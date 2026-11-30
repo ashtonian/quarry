@@ -2,17 +2,17 @@
 
 package client
 
-// The client against the corpora parse and the TypeScript SDK are judged by
-// (parse's testdata/filter_conformance.json and patch_conformance.json).
+// The client against the corpora quarry and the TypeScript SDK are judged by
+// (quarry's testdata/filter_conformance.json and patch_conformance.json).
 // Every corpus case is classified: the client builds it, refuses it itself,
 // or cannot express it because its types rule it out. A new corpus case
 // fails these tests until it is classified.
 //
-// What the client builds is recorded in parse's
-// testdata/client_requests.json, and parse's conformance_test.go
+// What the client builds is recorded in quarry's
+// testdata/client_requests.json, and quarry's conformance_test.go
 // holds the server to it: a filter built for a case means what the case's
 // input means, with its verdict, code, AST and SQL. This module imports no
-// parse package, so the server reads the requests there. Regenerate after
+// quarry package, so the server reads the requests there. Regenerate after
 // an intentional change to what the client sends:
 //
 //	go test -tags=unit -run TestClientRequests -update ./
@@ -605,8 +605,8 @@ func TestConformance_CatalogCoversTheCorpusFields(t *testing.T) {
 	}
 }
 
-// clientRequests is parse's testdata/client_requests.json: the requests
-// this client builds for parse's tests to read, by what each is for.
+// clientRequests is quarry's testdata/client_requests.json: the requests
+// this client builds for quarry's tests to read, by what each is for.
 type clientRequests struct {
 	Filters    map[string]json.RawMessage `json:"filters"`
 	GeoFilters map[string]json.RawMessage `json:"geo_filters"`
@@ -640,7 +640,7 @@ func buildClientRequests(t *testing.T) clientRequests {
 		r.Filters[name] = marshal(t, f)
 	}
 
-	// Geo filters on parse's tests' place resource: a jsonb location.
+	// Geo filters on quarry's tests' place resource: a jsonb location.
 	location := NewGeo("location")
 	nyc := Point{Lat: 40.7128, Lon: -74.006}
 	box := Box(Point{Lat: 40.8, Lon: -74.1}, Point{Lat: 40.65, Lon: -73.7})
@@ -652,7 +652,7 @@ func buildClientRequests(t *testing.T) clientRequests {
 		"intersects_box": marshal(t, location.Intersects(box)),
 	}
 
-	// Every list parameter, on parse's tests' widgets resource.
+	// Every list parameter, on quarry's tests' widgets resource.
 	name, rank := NewSortableText("name"), NewSortableOrdered[int64]("rank")
 	params := ListParams{
 		Filter:         And(name.Eq("beta"), rank.Gte(1)),
@@ -672,7 +672,7 @@ func buildClientRequests(t *testing.T) clientRequests {
 	r.List.Body, err = params.Body()
 	must(t, err)
 
-	// Each Operation constructor, on parse's tests' doc_entities (the array
+	// Each Operation constructor, on quarry's tests' doc_entities (the array
 	// and relation) and op_entities (every RFC 6902 operation).
 	tags, scores := NewRelation[string]("tags"), NewOrderedArray[int16]("scores")
 	pname, note := Pointer("name"), Pointer("note")
@@ -712,7 +712,7 @@ func buildClientRequests(t *testing.T) clientRequests {
 	return r
 }
 
-// The requests parse's conformance_test.go reads are the ones this
+// The requests quarry's conformance_test.go reads are the ones this
 // client builds.
 func TestClientRequests(t *testing.T) {
 	out, err := json.MarshalIndent(buildClientRequests(t), "", "  ")

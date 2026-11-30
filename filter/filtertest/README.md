@@ -1,6 +1,6 @@
-# parse/filter/filtertest
+# quarry/filter/filtertest
 
-The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort. The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filter.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for parse's filter grammar, in this module or outside it, is conformant when it passes every family.
+The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort. The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filter.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
 
 ## Configuration
 
@@ -8,7 +8,7 @@ The fixture holds fixed data and reads no environment. Its parsers pin the clock
 
 ## External dependencies
 
-`parse/core` and `parse/filter`; the standard library's `testing`, through which every `Run*` function reports; `github.com/shopspring/decimal` for the decimal family's rows. A backend brings its own database.
+`quarry/core` and `quarry/filter`; the standard library's `testing`, through which every `Run*` function reports; `github.com/shopspring/decimal` for the decimal family's rows. A backend brings its own database.
 
 ## API
 
@@ -43,7 +43,7 @@ go test -tags=integration ./...                   # PostgreSQL and SQLite: see .
 
 ## Operations
 
-A family failing on one backend and passing on the others is a disagreement between that backend and parse's semantics: the subtest names the family and the case, and the message gives the IDs the backend returned against the IDs every backend must. Check the backend's rendering of the operator in the case first, then the case's rows. A case is never changed to fit a backend.
+A family failing on one backend and passing on the others is a disagreement between that backend and quarry's semantics: the subtest names the family and the case, and the message gives the IDs the backend returned against the IDs every backend must. Check the backend's rendering of the operator in the case first, then the case's rows. A case is never changed to fit a backend.
 
 ## Security
 

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // End-to-end smoke on each engine. Exercises every surface the relation tag
@@ -31,11 +31,11 @@ import (
 //
 // Fixture entity opts into the full activation matrix on the Tags field.
 type widget struct {
-	ID       string   `db:"id" json:"id" parse:"sort" sort_default:"asc"`
-	TenantID string   `db:"tenant_id" json:"tenant_id" parse:"filter"`
-	Name     string   `db:"name" json:"name" parse:"filter,patch,sort"`
-	Color    string   `db:"color" json:"color" parse:"filter,patch,facet" facet:"terms:10"`
-	Tags     []string `db:"-" json:"-" parse:"filter,patch,facet,include" filter_ops:"eq,in,nin" facet:"terms:10" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
+	ID       string   `db:"id" json:"id" quarry:"sort" sort_default:"asc"`
+	TenantID string   `db:"tenant_id" json:"tenant_id" quarry:"filter"`
+	Name     string   `db:"name" json:"name" quarry:"filter,patch,sort"`
+	Color    string   `db:"color" json:"color" quarry:"filter,patch,facet" facet:"terms:10"`
+	Tags     []string `db:"-" json:"-" quarry:"filter,patch,facet,include" filter_ops:"eq,in,nin" facet:"terms:10" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
 }
 
 // widgetDB is a fresh database of b holding the widgets: t1 owns w1, w2 and
@@ -215,8 +215,8 @@ func includeRows(t *testing.T, db *sql.DB, q filter.IncludeQuery) filter.Include
 }
 
 type widgetEdges struct {
-	ID      string   `db:"id" json:"id" parse:"filter"`
-	Targets []string `db:"-" json:"-" parse:"filter,include,facet" filter_ops:"eq,in" relation:"widget_edges,from_id,to_id"`
+	ID      string   `db:"id" json:"id" quarry:"filter"`
+	Targets []string `db:"-" json:"-" quarry:"filter,include,facet" filter_ops:"eq,in" relation:"widget_edges,from_id,to_id"`
 }
 
 // Two typed edges between one owner and one target are one pair: the

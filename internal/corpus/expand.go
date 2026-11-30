@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // expandedPage is the part of a page's encoding expansions write: each
@@ -69,7 +69,7 @@ const (
 func expandRelations(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, _ := loadRelations(t, b)
-		r := parsetest.RelationResources(t, p)
+		r := quarrytest.RelationResources(t, p)
 		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands,type,tags"}, filter.ParamPageSize: {"50"}})
 		require.NoError(t, err)
 		wantKeys := map[string]map[string][]string{
@@ -83,7 +83,7 @@ func expandRelations(t *testing.T, engine Engine) {
 			list func() (expandedPage, error)
 		}{
 			{"List", func() (expandedPage, error) {
-				page, err := r.Devices.List(t.Context(), req, parsetest.RelationScopeT1())
+				page, err := r.Devices.List(t.Context(), req, quarrytest.RelationScopeT1())
 				if err != nil {
 					return expandedPage{}, err
 				}
@@ -91,7 +91,7 @@ func expandRelations(t *testing.T, engine Engine) {
 				return expansion, nil
 			}},
 			{"ListPartial", func() (expandedPage, error) {
-				page, err := r.Devices.ListPartial(t.Context(), req, parsetest.RelationScopeT1())
+				page, err := r.Devices.ListPartial(t.Context(), req, quarrytest.RelationScopeT1())
 				if err != nil {
 					return expandedPage{}, err
 				}
@@ -99,7 +99,7 @@ func expandRelations(t *testing.T, engine Engine) {
 				return expansion, nil
 			}},
 			{"OneSnapshot", func() (expandedPage, error) {
-				page, err := r.Devices.List(t.Context(), req, parsetest.RelationScopeT1(), parse.OneSnapshot())
+				page, err := r.Devices.List(t.Context(), req, quarrytest.RelationScopeT1(), quarry.OneSnapshot())
 				if err != nil {
 					return expandedPage{}, err
 				}
@@ -117,18 +117,18 @@ func expandRelations(t *testing.T, engine Engine) {
 		}
 
 		t.Run("typed rows", func(t *testing.T) {
-			page := listPage(t, r.Devices, req, parsetest.RelationScopeT1())
-			commands, err := parse.ExpandedRows[parsetest.RelCommand](page, "commands")
+			page := listPage(t, r.Devices, req, quarrytest.RelationScopeT1())
+			commands, err := quarry.ExpandedRows[quarrytest.RelCommand](page, "commands")
 			require.NoError(t, err)
 			require.Len(t, commands, 3)
 			assert.Equal(t, int64(5), commands["c2"].Item.Attempts)
 			assert.True(t, commands["c2"].Has("attempts"), "a row read without a mask carries every field")
-			_, err = parse.ExpandedRows[parsetest.RelDevice](page, "commands")
+			_, err = quarry.ExpandedRows[quarrytest.RelDevice](page, "commands")
 			require.Error(t, err, "the rows are commands")
 		})
 
 		t.Run("a policy-scoped expansion needs the target's policy", func(t *testing.T) {
-			_, err := r.Devices.List(t.Context(), req, parse.Scope{Tenant: "t1"})
+			_, err := r.Devices.List(t.Context(), req, quarry.Scope{Tenant: "t1"})
 			require.ErrorIs(t, err, filter.ErrRelatedPolicyRequired)
 		})
 
@@ -137,7 +137,7 @@ func expandRelations(t *testing.T, engine Engine) {
 			// included and expanded, and named once.
 			both, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"shared_types,commands"}, filter.ParamInclude: {"commands,tags"}})
 			require.NoError(t, err)
-			got := encodedExpansion(t, listPage(t, r.Devices, both, parsetest.RelationScopeT1()))
+			got := encodedExpansion(t, listPage(t, r.Devices, both, quarrytest.RelationScopeT1()))
 			assert.Equal(t, map[string]map[string][]string{
 				"commands":     wantKeys["commands"],
 				"tags":         wantKeys["tags"],
@@ -154,7 +154,7 @@ func expandRelations(t *testing.T, engine Engine) {
 func expandMasks(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, _ := loadRelations(t, b)
-		r := parsetest.RelationResources(t, p)
+		r := quarrytest.RelationResources(t, p)
 		query, err := r.Devices.ParseList(url.Values{
 			filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"status"},
 			filter.ExpandFieldsParam("type"): {"name,id"}, filter.ParamFields: {"name"},
@@ -167,12 +167,12 @@ func expandMasks(t *testing.T, engine Engine) {
 			"commands": `{"c1":{"status":"pending"},"c2":{"status":"failed"},"c3":{"status":"pending"}}`,
 			"type":     `{"pt":{"id":"pt","name":"pump-type"},"t1x":{"id":"t1x","name":"fan-type"}}`,
 		}
-		for name, req := range map[string]*parse.ListRequest{"query": query, "body": body} {
+		for name, req := range map[string]*quarry.ListRequest{"query": query, "body": body} {
 			t.Run(name, func(t *testing.T) {
 				assert.Equal(t, []string{"name"}, req.Fields(), "the list's own mask")
 				assert.Equal(t, []string{"status"}, req.ExpandFields("commands"))
 				assert.Equal(t, []string{"name", "id"}, req.ExpandFields("type"))
-				partial, err := r.Devices.ListPartial(t.Context(), req, parsetest.RelationScopeT1())
+				partial, err := r.Devices.ListPartial(t.Context(), req, quarrytest.RelationScopeT1())
 				require.NoError(t, err)
 				assertExpanded(t, want, encodedExpansion(t, partial))
 				data, err := json.Marshal(partial.Items)
@@ -183,15 +183,15 @@ func expandMasks(t *testing.T, engine Engine) {
 				for _, item := range items {
 					assert.Equal(t, []string{"name"}, slices.Sorted(maps.Keys(item)), "an item carries the list's mask")
 				}
-				page := listPage(t, r.Devices, req, parsetest.RelationScopeT1())
+				page := listPage(t, r.Devices, req, quarrytest.RelationScopeT1())
 				assertExpanded(t, want, encodedExpansion(t, page))
 
-				commands, err := parse.ExpandedRows[parsetest.RelCommand](page, "commands")
+				commands, err := quarry.ExpandedRows[quarrytest.RelCommand](page, "commands")
 				require.NoError(t, err)
 				c1 := commands["c1"]
 				assert.Equal(t, []string{"status"}, c1.Fields())
 				assert.False(t, c1.Has("attempts"))
-				assert.Equal(t, parsetest.RelCommand{ID: "c1", Status: "pending"}, c1.Item, "the row holds the mask's columns and the key")
+				assert.Equal(t, quarrytest.RelCommand{ID: "c1", Status: "pending"}, c1.Item, "the row holds the mask's columns and the key")
 			})
 		}
 	})
@@ -204,10 +204,10 @@ func expandSelfRelations(t *testing.T, engine Engine) {
 		p, db := loadRelations(t, b)
 		b.insert(t, db, sqlTable{name: "assets", columns: []sqlColumn{column[string]("id"), column[string]("tenant_id"), column[string]("name"), column[string]("parent_id")}},
 			[]any{"a4", "t1", "twig", "a1"}, []any{"x1", "t2", "foreign", "a1"})
-		r := parsetest.RelationResources(t, p)
+		r := quarrytest.RelationResources(t, p)
 		req, err := r.Assets.ParseList(url.Values{filter.ParamExpand: {"parent,children"}, filter.ExpandFieldsParam("children"): {"name"}, filter.ExpandFieldsParam("parent"): {"name"}})
 		require.NoError(t, err)
-		got := encodedExpansion(t, listPage(t, r.Assets, req, parse.Scope{Tenant: "t1"}))
+		got := encodedExpansion(t, listPage(t, r.Assets, req, quarry.Scope{Tenant: "t1"}))
 		assert.Equal(t, map[string]map[string][]string{
 			"parent":   {"a2": {"a1"}, "a4": {"a1"}},
 			"children": {"a1": {"a2"}}, // a4 is cut at one an owner; x1 is t2's
@@ -227,11 +227,11 @@ func expandGoverned(t *testing.T, engine Engine) {
 		p, db := loadRelations(t, b)
 		b.insert(t, db, sqlTable{name: "commands", columns: []sqlColumn{column[string]("id"), column[string]("tenant_id"), column[string]("device_id"), column[string]("status"), column[int64]("attempts"), column[string]("deleted_at")}},
 			[]any{"c8", "t2", "e1", "pending", 2, nil})
-		r := parsetest.RelationResources(t, p)
+		r := quarrytest.RelationResources(t, p)
 		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"id"}, filter.ExpandFieldsParam("type"): {"id"}})
 		require.NoError(t, err)
-		governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{parsetest.GovEq("tenant_id", "t1"), parsetest.GovEq("tenant_id", "t2")}}
-		scope := parse.Scope{Governance: governance, Related: parsetest.RelationScopeT1().Related}
+		governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{quarrytest.GovEq("tenant_id", "t1"), quarrytest.GovEq("tenant_id", "t2")}}
+		scope := quarry.Scope{Governance: governance, Related: quarrytest.RelationScopeT1().Related}
 		got := encodedExpansion(t, listPage(t, r.Devices, req, scope))
 		assert.Equal(t, map[string]map[string][]string{
 			// c9 is t2's command for t1's d4: d4's commands are t1's.
@@ -246,23 +246,23 @@ func expandGoverned(t *testing.T, engine Engine) {
 }
 
 type expandOwner struct {
-	ID   string `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 type expandItem struct {
-	ID      string `json:"id"       db:"id"       parse:"filter,sort"`
-	OwnerID string `json:"owner_id" db:"owner_id" parse:"filter"`
+	ID      string `json:"id"       db:"id"       quarry:"filter,sort"`
+	OwnerID string `json:"owner_id" db:"owner_id" quarry:"filter"`
 }
 
 type expandTag struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 // expandCapsResources are owners with items (a has-many, two an owner) and
 // tags (a many-to-many) on a fresh database of b, owners expanding at most
 // maxRows related rows a page.
-func expandCapsResources(t *testing.T, b sqlBackend, maxRows int) *parse.Resource[expandOwner] {
+func expandCapsResources(t *testing.T, b sqlBackend, maxRows int) *quarry.Resource[expandOwner] {
 	t.Helper()
 	p, db := b.open(t)
 	text := func(name string) sqlColumn {
@@ -277,11 +277,11 @@ func expandCapsResources(t *testing.T, b sqlBackend, maxRows int) *parse.Resourc
 		[][]any{{"k1"}, {"k2"}, {"k3"}})
 	b.load(t, db, sqlTable{name: "xc_owner_tags", key: []string{"owner_id", "tag_id"}, columns: []sqlColumn{text("owner_id"), text("tag_id")}},
 		[][]any{{"o1", "k1"}, {"o1", "k2"}, {"o1", "k3"}, {"o2", "k1"}, {"o2", "k2"}, {"o3", "k1"}})
-	owners := parse.MustResource[expandOwner](p, "xc_owners", parse.MaxExpandRows(maxRows))
-	items := parse.MustResource[expandItem](p, "xc_items")
-	tags := parse.MustResource[expandTag](p, "xc_tags")
-	owners.MustRelate("items", parse.HasMany(items, "owner_id", parse.Expandable(), parse.ExpandLimit(2)))
-	owners.MustRelate("tags", parse.ManyToMany(tags, parse.Through("xc_owner_tags", "owner_id", "tag_id"), parse.Expandable()))
+	owners := quarry.MustNew[expandOwner](p, "xc_owners", quarry.MaxExpandRows(maxRows))
+	items := quarry.MustNew[expandItem](p, "xc_items")
+	tags := quarry.MustNew[expandTag](p, "xc_tags")
+	owners.MustRelate("items", quarry.HasMany(items, "owner_id", quarry.Expandable(), quarry.ExpandLimit(2)))
+	owners.MustRelate("tags", quarry.ManyToMany(tags, quarry.Through("xc_owner_tags", "owner_id", "tag_id"), quarry.Expandable()))
 	return owners
 }
 
@@ -290,15 +290,15 @@ func expandCapsResources(t *testing.T, b sqlBackend, maxRows int) *parse.Resourc
 // either, and refuses a page too large to expand one row an owner.
 func expandCaps(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		list := func(t *testing.T, owners *parse.Resource[expandOwner], q url.Values) expandedPage {
+		list := func(t *testing.T, owners *quarry.Resource[expandOwner], q url.Values) expandedPage {
 			t.Helper()
 			req, err := owners.ParseList(q)
 			require.NoError(t, err)
-			expansion := encodedExpansion(t, listPage(t, owners, req, parse.Scope{}))
+			expansion := encodedExpansion(t, listPage(t, owners, req, quarry.Scope{}))
 			return expansion
 		}
 		t.Run("per owner", func(t *testing.T) {
-			got := list(t, expandCapsResources(t, b, parse.DefaultMaxExpandRows), url.Values{filter.ParamExpand: {"items,tags"}, filter.ParamPageSize: {"3"}})
+			got := list(t, expandCapsResources(t, b, quarry.DefaultMaxExpandRows), url.Values{filter.ParamExpand: {"items,tags"}, filter.ParamPageSize: {"3"}})
 			assert.Equal(t, map[string]map[string][]string{
 				"items": {"o1": {"i1", "i2"}, "o2": {"i5"}},
 				"tags":  {"o1": {"k1", "k2", "k3"}, "o2": {"k1", "k2"}, "o3": {"k1"}},

@@ -11,10 +11,10 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/decimals"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
-	"github.com/ashtonian/pkg/parse/internal/geo"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/decimals"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/internal/geo"
 )
 
 // SQLiteDialect generates SQLite-compatible SQL. JSON documents and arrays
@@ -421,7 +421,7 @@ func caseWhen(guard string, terms []string) string {
 }
 
 // geoCondition renders the geo operators over a JSONB point through
-// parsesql's functions (internal/geo), so SQLite decides them as PostGIS
+// quarrysql's functions (internal/geo), so SQLite decides them as PostGIS
 // and Evaluate do: $near by the WGS 84 geodesic distance, $within and
 // $intersects a box or polygon planar in lon/lat, boundary included. Each
 // function reads the point from its JSON text, with the member names bound,
@@ -517,7 +517,7 @@ func (SQLiteDialect) ReadColumn(column string, t core.SQLType) string {
 }
 
 // DecimalValue reads a column or a member through parse_decimal
-// (parsesql): its canonical decimal text, exact for an INTEGER or for
+// (quarrysql): its canonical decimal text, exact for an INTEGER or for
 // TEXT holding the number, where CAST(… AS NUMERIC) keeps 15 significant
 // digits. A parameter is the canonical text already.
 func (d SQLiteDialect) DecimalValue(o DecimalOperand) string {
@@ -534,7 +534,7 @@ func (d SQLiteDialect) DecimalValue(o DecimalOperand) string {
 	panic(o.invalid())
 }
 
-// DecimalOrder reads the operand through parse_decimal_key (parsesql), a
+// DecimalOrder reads the operand through parse_decimal_key (quarrysql), a
 // BLOB that orders bytewise as the decimal does. parse_decimal_key reads
 // what parse_decimal reads, so a column and a member are keyed from their
 // own text, one function call per row, not two.
@@ -620,7 +620,7 @@ func (SQLiteDialect) checkTermsFacet(*FieldSchema) error { return nil }
 func (SQLiteDialect) checkKeyType(core.FieldType) error { return nil }
 
 // networkOrder reads expr, a network value's text, through
-// parse_network_key (parsesql): core.NetworkKey as a BLOB, which SQLite
+// parse_network_key (quarrysql): core.NetworkKey as a BLOB, which SQLite
 // orders bytewise, so an index on the expression serves the order.
 func (SQLiteDialect) networkOrder(expr string, _ core.FieldType) string {
 	order := dialect.SQLiteNetworkKeyFunc + "(" + expr + ")"
@@ -628,7 +628,7 @@ func (SQLiteDialect) networkOrder(expr string, _ core.FieldType) string {
 }
 
 // intervalOrder reads o, an interval's ISO 8601 text, column and bound
-// value alike, through parse_interval_key (parsesql): core.IntervalKey as a
+// value alike, through parse_interval_key (quarrysql): core.IntervalKey as a
 // BLOB, equal exactly where the values are, so an index on
 // parse_interval_key(column) serves equality and sets. Text that is no
 // interval is NULL.
@@ -696,7 +696,7 @@ func (d SQLiteDialect) numberKey(f *FieldSchema) string {
 // text: json_type selects the member's kind; json_extract reads it. A
 // decimal member is read as the JSON literal `->` returns, which keeps the
 // number as written where json_extract would round it to a double, through
-// parse_decimal (parsesql). An element path reads its json_each row: its
+// parse_decimal (quarrysql). An element path reads its json_each row: its
 // type and value are json_type's and json_extract's of the element, and
 // its literal is the source document's (the hidden json column) at its
 // fullkey.

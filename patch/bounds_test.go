@@ -10,21 +10,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type boundedDoc struct {
-	Currency string          `json:"currency" parse:"patch" minlen:"3" maxlen:"3"`
-	Note     *string         `json:"note"     parse:"patch" maxlen:"4"`
-	Codes    []string        `json:"codes"    parse:"patch" maxlen:"2"`
-	Level    int8            `json:"level"    parse:"patch" min:"1" max:"10"`
-	Count    uint64          `json:"count"    parse:"patch" max:"18446744073709551615"`
-	Offset   int64           `json:"offset"   parse:"patch" min:"-9223372036854775808" max:"-1"`
-	Rate     float32         `json:"rate"     parse:"patch" min:"0" max:"0.1"`
-	Ratio    float64         `json:"ratio"    parse:"patch" min:"-1.5" max:"1.5"`
-	Price    decimal.Decimal `json:"price"    parse:"patch" min:"0.01" max:"999.99"`
-	Scores   []int16         `json:"scores"   parse:"patch" min:"0" max:"100"`
+	Currency string          `json:"currency" quarry:"patch" minlen:"3" maxlen:"3"`
+	Note     *string         `json:"note"     quarry:"patch" maxlen:"4"`
+	Codes    []string        `json:"codes"    quarry:"patch" maxlen:"2"`
+	Level    int8            `json:"level"    quarry:"patch" min:"1" max:"10"`
+	Count    uint64          `json:"count"    quarry:"patch" max:"18446744073709551615"`
+	Offset   int64           `json:"offset"   quarry:"patch" min:"-9223372036854775808" max:"-1"`
+	Rate     float32         `json:"rate"     quarry:"patch" min:"0" max:"0.1"`
+	Ratio    float64         `json:"ratio"    quarry:"patch" min:"-1.5" max:"1.5"`
+	Price    decimal.Decimal `json:"price"    quarry:"patch" min:"0.01" max:"999.99"`
+	Scores   []int16         `json:"scores"   quarry:"patch" min:"0" max:"100"`
 }
 
 func boundedSchema(t *testing.T) *patch.PatchSchema {
@@ -106,16 +106,16 @@ func TestBounds_AdvertisedOnThePath(t *testing.T) {
 // A bound the field's type cannot hold fails schema generation.
 func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	type lengthOnInt struct {
-		N int `json:"n" parse:"patch" maxlen:"3"`
+		N int `json:"n" quarry:"patch" maxlen:"3"`
 	}
 	type numberOnString struct {
-		S string `json:"s" parse:"patch" max:"3"`
+		S string `json:"s" quarry:"patch" max:"3"`
 	}
 	type numberOnDocument struct {
-		M map[string]any `json:"m" parse:"patch" max:"3"`
+		M map[string]any `json:"m" quarry:"patch" max:"3"`
 	}
 	type onRelation struct {
-		Tags []string `json:"tags" db:"-" parse:"patch" relation:"doc_tags,doc_id,tag_id" maxlen:"8"`
+		Tags []string `json:"tags" db:"-" quarry:"patch" relation:"doc_tags,doc_id,tag_id" maxlen:"8"`
 	}
 	g := core.NewSchemaGenerator()
 	_, err := patch.GeneratePatchSchema[lengthOnInt](g)
@@ -128,10 +128,10 @@ func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	assert.ErrorContains(t, err, "field Tags: minlen, maxlen, min, max, minitems and maxitems do not apply to a relation")
 
 	type countOnString struct {
-		S string `json:"s" parse:"patch" minitems:"1"`
+		S string `json:"s" quarry:"patch" minitems:"1"`
 	}
 	type countOnRelation struct {
-		Tags []string `json:"tags" db:"-" parse:"patch" relation:"doc_tags,doc_id,tag_id" minitems:"1"`
+		Tags []string `json:"tags" db:"-" quarry:"patch" relation:"doc_tags,doc_id,tag_id" minitems:"1"`
 	}
 	_, err = patch.GeneratePatchSchema[countOnString](g)
 	assert.ErrorContains(t, err, "field S: minitems and maxitems bound arrays, not string")
@@ -139,17 +139,17 @@ func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	assert.ErrorContains(t, err, "do not apply to a relation")
 
 	type removeFromRequired struct {
-		Zones []string `json:"zones" parse:"patch" patch_ops:"replace,remove" minitems:"1"`
+		Zones []string `json:"zones" quarry:"patch" patch_ops:"replace,remove" minitems:"1"`
 	}
 	_, err = patch.GeneratePatchSchema[removeFromRequired](g)
 	assert.ErrorContains(t, err, "field Zones: patch operation remove empties the array, which minitems 1 refuses")
 }
 
 type countedDoc struct {
-	Zones  []string  `json:"zones"  parse:"patch" minitems:"1" maxitems:"3"`
-	Spares []int32   `json:"spares" parse:"patch" maxitems:"2"`
-	Hosts  *[]string `json:"hosts"  parse:"patch" minitems:"1"`
-	Codes  []string  `json:"codes"  parse:"patch" minitems:"1" maxlen:"2"`
+	Zones  []string  `json:"zones"  quarry:"patch" minitems:"1" maxitems:"3"`
+	Spares []int32   `json:"spares" quarry:"patch" maxitems:"2"`
+	Hosts  *[]string `json:"hosts"  quarry:"patch" minitems:"1"`
+	Codes  []string  `json:"codes"  quarry:"patch" minitems:"1" maxlen:"2"`
 }
 
 func countedSchema(t *testing.T) *patch.PatchSchema {

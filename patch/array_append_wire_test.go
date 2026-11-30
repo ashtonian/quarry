@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // arrayAppendSchema fakes a generated PatchSchema where the

@@ -35,7 +35,7 @@ const (
 // pairSpelling is how a dialect's reads of a relation with a target table
 // take a junction that spells a target row's key otherwise than the row
 // does, as a key compared case-insensitively lets one ("ABC" for the row
-// "abc", which parse's own writes never store, patch.RenderRelationOp
+// "abc", which quarry's own writes never store, patch.RenderRelationOp
 // writing the row's key). Either way each pair is named by its row's key.
 type pairSpelling int
 

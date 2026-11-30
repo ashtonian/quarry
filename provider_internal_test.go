@@ -1,10 +1,10 @@
 //go:build unit || concurrency
 
-package parse
+package quarry
 
 import (
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // compiling is a provider for d with no database, for an internal test of

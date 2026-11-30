@@ -21,8 +21,8 @@ import (
 // formDSNEnv names the server of a test that sets its DSN itself, and
 // requireEnv the variable that requires it.
 const (
-	formDSNEnv = "PARSE_DBTEST_FORM_DSN"
-	requireEnv = "PARSE_DBTEST_REQUIRE"
+	formDSNEnv = "QUARRY_DBTEST_FORM_DSN"
+	requireEnv = "QUARRY_DBTEST_REQUIRE"
 )
 
 // stopped ends a recordingTB's test the way FailNow and SkipNow end a real one.

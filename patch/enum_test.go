@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The filter and patch grammars hold an enum field to the same values, as
@@ -20,7 +20,7 @@ import (
 // refuses.
 func TestEnum_FilterAndPatchAgree(t *testing.T) {
 	type doc struct {
-		Mode string `json:"mode" parse:"filter,patch" enum:"' padded',b"`
+		Mode string `json:"mode" quarry:"filter,patch" enum:"' padded',b"`
 	}
 	gen := core.NewSchemaGenerator()
 	fs, err := filter.GenerateFilterSchema[doc](gen)
@@ -45,7 +45,7 @@ func TestEnum_FilterAndPatchAgree(t *testing.T) {
 // enum on an array field constrains each element, as on the filter side.
 func TestGeneratePatchSchema_EnumOnArrayChecksElements(t *testing.T) {
 	type doc struct {
-		Kinds []string `json:"kinds" parse:"patch" enum:"a, b"`
+		Kinds []string `json:"kinds" quarry:"patch" enum:"a, b"`
 	}
 	schema, err := patch.GeneratePatchSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -60,8 +60,8 @@ func TestGeneratePatchSchema_EnumOnArrayChecksElements(t *testing.T) {
 // enum field: enum bounds values, not their absence.
 func TestGeneratePatchSchema_NullClearsANullableEnumField(t *testing.T) {
 	type doc struct {
-		Mode  *string  `json:"mode"  parse:"patch" enum:"a,b"`
-		Kinds []string `json:"kinds" parse:"patch" enum:"a,b"`
+		Mode  *string  `json:"mode"  quarry:"patch" enum:"a,b"`
+		Kinds []string `json:"kinds" quarry:"patch" enum:"a,b"`
 	}
 	schema, err := patch.GeneratePatchSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)

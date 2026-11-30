@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Every schema document parse records reads into Schema and encodes back
+// Every schema document quarry records reads into Schema and encodes back
 // to itself: the registry's full document, and the schemas its filter and
 // patch corpora are judged against. The wire fixture's are its schema
 // answers (TestWire_AnswersRoundTrip).
@@ -34,7 +34,7 @@ func TestSchema_DocumentsRoundTrip(t *testing.T) {
 	roundTrip[Schema](t, patchConformancePath, patches.Schema)
 }
 
-// expandCase is one case of parse's expansion table
+// expandCase is one case of quarry's expansion table
 // (testdata/expand_conformance.json), which the server's list parsing reads
 // too: a resource's list bounds and expandable relations, each by its
 // limit, beside a field "id" that is no relation; a list's expansions and
@@ -118,7 +118,7 @@ func TestSchema_ExpandPerItem(t *testing.T) {
 	check(t, 0, got, "a schema without list bounds bounds no page")
 }
 
-// A schema document whose list bounds no parse server sends, a page size
+// A schema document whose list bounds no quarry server sends, a page size
 // that is not positive, a default past the maximum or no expanded rows, is
 // refused as it is decoded, and a Schema built with them refuses to bound
 // a page rather than divide by zero.
@@ -136,7 +136,7 @@ func TestSchema_RefusesListBoundsNoServerSends(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			doc := `{"version":1,"resource":"owners","list":` + encode(t, tt.list) + `}`
 			want := fmt.Sprintf("client: the schema document of \"owners\" bounds its lists with default_page_size %d, max_page_size %d and max_expand_rows %d; "+
-				"a parse server's are positive, the default at most the maximum", tt.list.DefaultPageSize, tt.list.MaxPageSize, tt.list.MaxExpandRows)
+				"a quarry server's are positive, the default at most the maximum", tt.list.DefaultPageSize, tt.list.MaxPageSize, tt.list.MaxExpandRows)
 			var decoded Schema
 			err := json.Unmarshal([]byte(doc), &decoded)
 			unexpected := err == nil || err.Error() != want

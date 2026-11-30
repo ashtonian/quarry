@@ -8,10 +8,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/ordertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/ordertest"
 )
 
 // keyedRow is a row keyed by Key, a value of one key type, and named by N.
@@ -47,7 +47,7 @@ func runOrderCaseKeyWalk(t *testing.T, b sqlBackend, c ordertest.Case) {
 	switch c.Type.Type {
 	case core.FieldTypeInterval:
 		require.False(t, b.supports(IntervalKeys))
-		_, err := parse.NewResource[keyedRow[core.Interval]](p, table, parse.PrimaryKey("key"))
+		_, err := quarry.New[keyedRow[core.Interval]](p, table, quarry.PrimaryKey("key"))
 		require.ErrorIs(t, err, core.ErrIntervalKey)
 	case core.FieldTypeInet:
 		if !b.supports(NetworkKeys) {
@@ -70,10 +70,10 @@ func runOrderCaseKeyWalk(t *testing.T, b sqlBackend, c ordertest.Case) {
 
 // requireNetworkKeyRefused holds p to its refusal of a resource keyed by a
 // network value of type K, when the resource is built.
-func requireNetworkKeyRefused[K any](t *testing.T, p *parse.Provider, table string) {
+func requireNetworkKeyRefused[K any](t *testing.T, p *quarry.Provider, table string) {
 	t.Helper()
-	_, err := parse.NewResource[keyedRow[K]](p, table, parse.PrimaryKey("key"))
-	require.ErrorIs(t, err, parse.ErrUnsupported)
+	_, err := quarry.New[keyedRow[K]](p, table, quarry.PrimaryKey("key"))
+	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
 }
 
@@ -94,7 +94,7 @@ func parsedValues[K any](t *testing.T, c ordertest.Case, parse func(string) (K, 
 // insertion order, and walks the resource T keyed by it in key order
 // (listWalk.check), each row named by id: the walk meets the rows in the
 // order values lists them.
-func runKeyWalk[T, K any](t *testing.T, b sqlBackend, p *parse.Provider, db *sql.DB, table string, key sqlColumn, values []K, id func(T) int64) {
+func runKeyWalk[T, K any](t *testing.T, b sqlBackend, p *quarry.Provider, db *sql.DB, table string, key sqlColumn, values []K, id func(T) int64) {
 	t.Helper()
 	rows := make([][]any, len(values))
 	for i := range values {
@@ -107,7 +107,7 @@ func runKeyWalk[T, K any](t *testing.T, b sqlBackend, p *parse.Provider, db *sql
 	for i := range want {
 		want[i] = int64(i)
 	}
-	res := parse.MustResource[T](p, table, parse.PrimaryKey("key"), parse.PageSize(1, len(values)))
+	res := quarry.MustNew[T](p, table, quarry.PrimaryKey("key"), quarry.PageSize(1, len(values)))
 	w := resourceWalk(res, id)
 	w.check(t, "", want)
 }

@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"database/sql"
@@ -20,25 +20,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type widget struct {
-	ID        string     `json:"id"         db:"id"         parse:"filter,sort"`
+	ID        string     `json:"id"         db:"id"         quarry:"filter,sort"`
 	TenantID  string     `json:"tenant_id"  db:"tenant_id"`
-	Name      string     `json:"name"       db:"name"       parse:"filter,sort,facet,search" facet:"terms:10"`
-	Rank      int64      `json:"rank"       db:"rank"       parse:"filter,sort"`
+	Name      string     `json:"name"       db:"name"       quarry:"filter,sort,facet,search" facet:"terms:10"`
+	Rank      int64      `json:"rank"       db:"rank"       quarry:"filter,sort"`
 	DeletedAt *time.Time `json:"deleted_at" db:"deleted_at"`
-	Tags      []string   `json:"tags"       db:"-"          parse:"filter,include" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
+	Tags      []string   `json:"tags"       db:"-"          quarry:"filter,include" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
 }
 
 // atOneInstant pins a resource's clock: a list request holds the instant
 // it was parsed at, so two parses of one request are equal only at one.
-func atOneInstant() parse.ResourceOption {
-	oneInstant := parse.ParserOptions(core.WithClock(func() time.Time {
+func atOneInstant() quarry.ResourceOption {
+	oneInstant := quarry.ParserOptions(core.WithClock(func() time.Time {
 		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 		return now
 	}))
@@ -46,50 +46,50 @@ func atOneInstant() parse.ResourceOption {
 }
 
 // widgets is the widget resource, compiling for SQLite without a database.
-func widgets(t *testing.T) *parse.Resource[widget] {
+func widgets(t *testing.T) *quarry.Resource[widget] {
 	t.Helper()
 	resource := widgetsOn(t, onSQLite)
 	return resource
 }
 
-func widgetsOn(t *testing.T, p *parse.Provider) *parse.Resource[widget] {
+func widgetsOn(t *testing.T, p *quarry.Provider) *quarry.Resource[widget] {
 	t.Helper()
-	r, err := parse.NewResource[widget](p, "widgets", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"), parse.PageSize(2, 3), atOneInstant())
+	r, err := quarry.New[widget](p, "widgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.PageSize(2, 3), atOneInstant())
 	require.NoError(t, err)
 	return r
 }
 
-func TestNewResource_RefusesBadDeclarations(t *testing.T) {
+func TestNew_RefusesBadDeclarations(t *testing.T) {
 	for name, build := range map[string]func() error{
-		"table": func() error { _, err := parse.NewResource[widget](onSQLite, "widgets; DROP"); return err },
+		"table": func() error { _, err := quarry.New[widget](onSQLite, "widgets; DROP"); return err },
 		"key column": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.PrimaryKey("uuid"))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.PrimaryKey("uuid"))
 			return err
 		},
 		"tenant column": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.TenantColumn("org_id"))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.TenantColumn("org_id"))
 			return err
 		},
 		"deleted column": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.DeletedColumn("removed_at"))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.DeletedColumn("removed_at"))
 			return err
 		},
 		"zero page": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.PageSize(0, 10))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.PageSize(0, 10))
 			return err
 		},
 		"max below def": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.PageSize(20, 10))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.PageSize(20, 10))
 			return err
 		},
 		"relation column": func() error {
-			_, err := parse.NewResource[widget](onSQLite, "widgets", parse.PrimaryKey("tags"))
+			_, err := quarry.New[widget](onSQLite, "widgets", quarry.PrimaryKey("tags"))
 			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) { assert.Error(t, build()) })
 	}
-	assert.Panics(t, func() { parse.MustResource[widget](onSQLite, "widgets", parse.PrimaryKey("nope")) })
+	assert.Panics(t, func() { quarry.MustNew[widget](onSQLite, "widgets", quarry.PrimaryKey("nope")) })
 }
 
 type hiddenStampA struct {
@@ -102,7 +102,7 @@ type hiddenStampB struct {
 
 // Fields the field-name tag hides keep their columns, so two of them on one
 // column are refused as any two fields are, at one depth or two.
-func TestNewResource_RefusesHiddenFieldsSharingAColumn(t *testing.T) {
+func TestNew_RefusesHiddenFieldsSharingAColumn(t *testing.T) {
 	type oneDepth struct {
 		hiddenStampA
 		hiddenStampB
@@ -113,38 +113,38 @@ func TestNewResource_RefusesHiddenFieldsSharingAColumn(t *testing.T) {
 		ID    string `json:"id" db:"id"`
 		Stamp string `json:"-"`
 	}
-	_, err := parse.NewResource[oneDepth](onSQLite, "stamps")
+	_, err := quarry.New[oneDepth](onSQLite, "stamps")
 	require.ErrorContains(t, err, `fields Stamp and Stamp are both column "stamp"`)
-	_, err = parse.NewResource[twoDepths](onSQLite, "stamps")
+	_, err = quarry.New[twoDepths](onSQLite, "stamps")
 	require.ErrorContains(t, err, `fields Stamp and Stamp are both column "stamp"`)
 }
 
-// A column beginning with the prefix of the columns parse's statements
+// A column beginning with the prefix of the columns quarry's statements
 // compute is refused in any case, naming the field and the column: an
 // expansion names those columns beside the table's.
-func TestNewResource_RefusesTheComputedColumnPrefix(t *testing.T) {
+func TestNew_RefusesTheComputedColumnPrefix(t *testing.T) {
 	type lower struct {
 		ID   string `json:"id"   db:"id"`
-		Rank int    `json:"rank" db:"parse__rank"`
+		Rank int    `json:"rank" db:"quarry__rank"`
 	}
 	type mixed struct {
 		ID   string `json:"id"   db:"id"`
-		More bool   `json:"more" db:"Parse__More"`
+		More bool   `json:"more" db:"Quarry__More"`
 	}
-	_, err := parse.NewResource[lower](onSQLite, "ranked")
-	require.EqualError(t, err, `parse: ranked: field Rank: column "parse__rank" begins with "parse__", which names the columns parse's statements compute`)
-	_, err = parse.NewResource[mixed](onSQLite, "ranked")
-	require.ErrorContains(t, err, `field More: column "Parse__More" begins with "parse__"`)
+	_, err := quarry.New[lower](onSQLite, "ranked")
+	require.EqualError(t, err, `quarry: ranked: field Rank: column "quarry__rank" begins with "quarry__", which names the columns quarry's statements compute`)
+	_, err = quarry.New[mixed](onSQLite, "ranked")
+	require.ErrorContains(t, err, `field More: column "Quarry__More" begins with "quarry__"`)
 }
 
-func TestNewResource_RefusesMisspeltTagKeys(t *testing.T) {
+func TestNew_RefusesMisspeltTagKeys(t *testing.T) {
 	type row struct {
 		ID   string `json:"id" db:"id"`
-		Name string `json:"name" db:"name" parse:"filter" filter_op:"eq"`
+		Name string `json:"name" db:"name" quarry:"filter" filter_op:"eq"`
 	}
-	_, err := parse.NewResource[row](onSQLite, "rows")
-	require.ErrorContains(t, err, `field Name of parse_test.row has tag key "filter_op"; did you mean "filter_ops"?`)
-	_, err = parse.NewResource[row](onSQLite, "rows", parse.ParserOptions(core.WithGeneratorOptions(core.WithForeignTagKeys("filter_op"))))
+	_, err := quarry.New[row](onSQLite, "rows")
+	require.ErrorContains(t, err, `field Name of quarry_test.row has tag key "filter_op"; did you mean "filter_ops"?`)
+	_, err = quarry.New[row](onSQLite, "rows", quarry.ParserOptions(core.WithGeneratorOptions(core.WithForeignTagKeys("filter_op"))))
 	require.NoError(t, err)
 }
 
@@ -158,7 +158,7 @@ func TestResource_DeclaresItsIdentity(t *testing.T) {
 	for _, item := range []any{widget{ID: "w9"}, &widget{ID: "w9"}} {
 		key, err := r.Key(item)
 		require.NoError(t, err)
-		assert.Equal(t, parse.Key{"w9"}, key)
+		assert.Equal(t, quarry.Key{"w9"}, key)
 	}
 	sys := r.FilterSchema().SystemFields
 	assert.Equal(t, core.FieldTypeTimestamp, sys["deleted_at"].DataType, "system fields are typed from T")
@@ -169,16 +169,16 @@ func TestResource_DeclaresItsIdentity(t *testing.T) {
 // includes name columns this one does not have.
 func TestResource_RefusesAnotherResourcesPlan(t *testing.T) {
 	r := widgets(t)
-	other, err := parse.NewResource[widget](onSQLite, "other_widgets", parse.TenantColumn("tenant_id"))
+	other, err := quarry.New[widget](onSQLite, "other_widgets", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	plan, err := other.BuildList(nil, parse.Scope{Tenant: "t1"})
+	plan, err := other.BuildList(nil, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 
 	_, err = r.Page(nil, plan)
 	require.ErrorContains(t, err, `list plan built for "other_widgets"`)
 	_, err = r.PagePointers(nil, plan)
 	require.Error(t, err)
-	_, err = r.IncludeQueries(plan, []parse.Key{{"w1"}})
+	_, err = r.IncludeQueries(plan, []quarry.Key{{"w1"}})
 	require.Error(t, err)
 	_, err = r.Page(nil, nil)
 	require.ErrorContains(t, err, "nil list plan")
@@ -194,23 +194,23 @@ func (parenthesizedColumns) MapColumn(table, column string, _ core.FieldType) st
 }
 
 // mappedColumns maps every field through parenthesizedColumns.
-func mappedColumns() parse.ResourceOption {
-	opt := parse.ParserOptions(core.WithGeneratorOptions(core.WithColumnMapper(parenthesizedColumns{})))
+func mappedColumns() quarry.ResourceOption {
+	opt := quarry.ParserOptions(core.WithGeneratorOptions(core.WithColumnMapper(parenthesizedColumns{})))
 	return opt
 }
 
 type team struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type TestDevice struct {
-	ID     string `json:"id"     parse:"filter"       filter_ops:"eq,in" indexed:"true"`
-	Name   string `json:"name"   parse:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
-	Status string `json:"status" parse:"filter,patch" filter_ops:"eq,ne" patch_ops:"replace" enum:"active,offline"`
+	ID     string `json:"id"     quarry:"filter"       filter_ops:"eq,in" indexed:"true"`
+	Name   string `json:"name"   quarry:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
+	Status string `json:"status" quarry:"filter,patch" filter_ops:"eq,ne" patch_ops:"replace" enum:"active,offline"`
 }
 
 func TestResource_ParsingSchemas(t *testing.T) {
-	tp, err := parse.NewResource[TestDevice](onPostgres, "test_devices")
+	tp, err := quarry.New[TestDevice](onPostgres, "test_devices")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,11 +230,11 @@ func TestResource_ParsingSchemas(t *testing.T) {
 
 func TestResource_Conventions(t *testing.T) {
 	type Item struct {
-		ID   string `bson:"id"   parse:"filter" filter_ops:"eq" sql:"item_id"`
-		Name string `bson:"name" parse:"filter,patch" filter_ops:"eq" patch_ops:"replace" sql:"item_name"`
+		ID   string `bson:"id"   quarry:"filter" filter_ops:"eq" sql:"item_id"`
+		Name string `bson:"name" quarry:"filter,patch" filter_ops:"eq" patch_ops:"replace" sql:"item_name"`
 	}
 
-	tp, err := parse.NewResource[Item](onPostgres, "item", parse.PrimaryKey("item_id"), parse.ParserOptions(core.WithGeneratorOptions(
+	tp, err := quarry.New[Item](onPostgres, "item", quarry.PrimaryKey("item_id"), quarry.ParserOptions(core.WithGeneratorOptions(
 		core.WithFieldNameTag("bson"),
 		core.WithColumnTag("sql"),
 	)))
@@ -260,47 +260,47 @@ func TestResource_Conventions(t *testing.T) {
 // written flat.
 
 type deviceFlat struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch,search"`
-	Rank     int64  `json:"rank"      db:"rank"      parse:"filter,sort,patch"`
-	Hash     string `json:"-"         db:"hash"      parse:"server"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch,search"`
+	Rank     int64  `json:"rank"      db:"rank"      quarry:"filter,sort,patch"`
+	Hash     string `json:"-"         db:"hash"      quarry:"server"`
 }
 
 type DeviceWire struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch,search"`
-	Rank     int64  `json:"rank"      db:"rank"      parse:"filter,sort,patch"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch,search"`
+	Rank     int64  `json:"rank"      db:"rank"      quarry:"filter,sort,patch"`
 }
 
 type deviceEmbedded struct {
 	DeviceWire
-	Hash string `json:"-" db:"hash" parse:"server"`
+	Hash string `json:"-" db:"hash" quarry:"server"`
 }
 
 type DeviceMiddle struct{ DeviceWire }
 
 type deviceTwoDeep struct {
 	DeviceMiddle
-	Hash string `json:"-" db:"hash" parse:"server"`
+	Hash string `json:"-" db:"hash" quarry:"server"`
 }
 
 type devicePointer struct {
 	*DeviceWire
-	Hash string `json:"-" db:"hash" parse:"server"`
+	Hash string `json:"-" db:"hash" quarry:"server"`
 }
 
 type deviceWire struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch,search"`
-	Rank     int64  `json:"rank"      db:"rank"      parse:"filter,sort,patch"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch,search"`
+	Rank     int64  `json:"rank"      db:"rank"      quarry:"filter,sort,patch"`
 }
 
 type deviceUnexported struct {
 	deviceWire
-	Hash string `json:"-" db:"hash" parse:"server"`
+	Hash string `json:"-" db:"hash" quarry:"server"`
 }
 
 // resourceView is everything a resource derives from its type.
@@ -320,7 +320,7 @@ type resourceView struct {
 
 func viewOf[T any](t *testing.T, row func(id, name string, rank int64, hash string) T) resourceView {
 	t.Helper()
-	r, err := parse.NewResource[T](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+	r, err := quarry.New[T](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
 	columns := r.Columns()
 	v := resourceView{Columns: columns, Filter: map[string]string{}, Sort: map[string]string{}, Patch: map[string]string{}, Server: map[string]string{}}
@@ -342,7 +342,7 @@ func viewOf[T any](t *testing.T, row func(id, name string, rank int64, hash stri
 
 	req, err := r.ParseList(url.Values{"name": {"pump"}, "sort": {"-rank,name"}, "page_size": {"2"}})
 	require.NoError(t, err, "a promoted field is filterable and sortable")
-	plan, err := r.BuildList(req, parse.Scope{Tenant: "t1"})
+	plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	v.FilterSQL, v.FilterArgs = plan.Page.SQL, plan.Page.Args
 	rows := []T{row("a", "pump", 3, "x"), row("b", "pump", 2, "y"), row("c", "pump", 1, "z")}
@@ -401,7 +401,7 @@ func TestEmbeddedWireType_IsTheFlatResource(t *testing.T) {
 // A patch through a nil embedded pointer allocates it, as encoding/json does
 // when decoding; the caller's value is untouched.
 func TestEmbeddedWireType_PatchAllocatesANilEmbed(t *testing.T) {
-	r, err := parse.NewResource[devicePointer](onPostgres, "devices")
+	r, err := quarry.New[devicePointer](onPostgres, "devices")
 	require.NoError(t, err)
 	patch, err := r.ParseMergePatch([]byte(`{"name":"valve"}`))
 	require.NoError(t, err)
@@ -417,34 +417,34 @@ func TestEmbeddedWireType_PatchAllocatesANilEmbed(t *testing.T) {
 }
 
 type enumSettings struct {
-	Mode  string   `json:"mode"  parse:"filter" enum:"a,b"`
-	Kinds []string `json:"kinds" parse:"filter" enum:"x,y"`
+	Mode  string   `json:"mode"  quarry:"filter" enum:"a,b"`
+	Kinds []string `json:"kinds" quarry:"filter" enum:"x,y"`
 }
 
 type enumAccount struct {
-	ID       string       `json:"id"       db:"id"       parse:"filter,sort"`
-	Terms    string       `json:"terms"    db:"terms"    parse:"filter" enum:"'net 30, eom',' padded',due"`
-	Settings enumSettings `json:"settings" db:"settings" parse:"filter"`
+	ID       string       `json:"id"       db:"id"       quarry:"filter,sort"`
+	Terms    string       `json:"terms"    db:"terms"    quarry:"filter" enum:"'net 30, eom',' padded',due"`
+	Settings enumSettings `json:"settings" db:"settings" quarry:"filter"`
 }
 
 // A value holding a comma or edge spaces is declared in quotes and
 // round-trips through the tag, request validation and the schema document;
 // a struct member's enum holds on its path as a column's does.
 func TestEnum_ValuesRoundTrip(t *testing.T) {
-	accounts := parse.MustResource[enumAccount](onSQLite, "enum_accounts")
+	accounts := quarry.MustNew[enumAccount](onSQLite, "enum_accounts")
 	for _, ok := range []string{`{"terms":"net 30, eom"}`, `{"terms":" padded"}`, `{"terms":"due"}`, `{"settings.mode":"a"}`, `{"settings.kinds":{"$contains":["y"]}}`} {
 		_, err := accounts.ParseFilter(ok)
 		require.NoError(t, err, ok)
 	}
 	for _, bad := range []string{`{"terms":"net 30"}`, `{"terms":"padded"}`, `{"settings.mode":"zzz"}`, `{"settings.kinds":{"$contains":["z"]}}`} {
 		_, err := accounts.ParseFilter(bad)
-		pe, ok := errors.AsType[*parse.ParseError](err)
+		pe, ok := errors.AsType[*quarry.ParseError](err)
 		require.True(t, ok, "%s: %v", bad, err)
 		assert.Equal(t, filter.ECodeInvalidEnumValue.String(), pe.Code, bad)
 	}
 
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, accounts))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, accounts))
 	doc := reg.SchemaFor("enum_accounts")
 	require.NotNil(t, doc)
 	assert.Equal(t, []string{"net 30, eom", " padded", "due"}, doc.Filter.Fields["terms"].EnumValues)
@@ -455,32 +455,32 @@ func TestEnum_ValuesRoundTrip(t *testing.T) {
 // be checked, so generation fails, naming the field.
 func TestEnum_OnlyStringsAndArraysOfStrings(t *testing.T) {
 	type intEnum struct {
-		ID   string `json:"id"   db:"id"   parse:"filter"`
-		Rank int    `json:"rank" db:"rank" parse:"filter" enum:"1,2"`
+		ID   string `json:"id"   db:"id"   quarry:"filter"`
+		Rank int    `json:"rank" db:"rank" quarry:"filter" enum:"1,2"`
 	}
 	type unfilteredIntEnum struct {
-		ID   string `json:"id"   db:"id"   parse:"filter"`
+		ID   string `json:"id"   db:"id"   quarry:"filter"`
 		Rank int    `json:"rank" db:"rank" enum:"1,2"`
 	}
 	type intMember struct {
-		Level int `json:"level" parse:"filter" enum:"1,2"`
+		Level int `json:"level" quarry:"filter" enum:"1,2"`
 	}
 	type memberEnum struct {
-		ID       string    `json:"id"       db:"id"       parse:"filter"`
-		Settings intMember `json:"settings" db:"settings" parse:"filter"`
+		ID       string    `json:"id"       db:"id"       quarry:"filter"`
+		Settings intMember `json:"settings" db:"settings" quarry:"filter"`
 	}
 	type badQuote struct {
-		ID   string `json:"id"   db:"id"   parse:"filter"`
-		Mode string `json:"mode" db:"mode" parse:"filter" enum:"'a"`
+		ID   string `json:"id"   db:"id"   quarry:"filter"`
+		Mode string `json:"mode" db:"mode" quarry:"filter" enum:"'a"`
 	}
 	for name, tc := range map[string]struct {
 		build func() error
 		want  string
 	}{
-		"an int field":         {func() error { _, err := parse.NewResource[intEnum](onSQLite, "t"); return err }, "field Rank: enum on a int field"},
-		"an unfiltered int":    {func() error { _, err := parse.NewResource[unfilteredIntEnum](onSQLite, "t"); return err }, "field Rank: enum on a int field"},
-		"an int member":        {func() error { _, err := parse.NewResource[memberEnum](onSQLite, "t"); return err }, "field Settings: path level: enum on a int field"},
-		"an unterminated tick": {func() error { _, err := parse.NewResource[badQuote](onSQLite, "t"); return err }, `field Mode: enum:"'a": value 1: unterminated quote`},
+		"an int field":         {func() error { _, err := quarry.New[intEnum](onSQLite, "t"); return err }, "field Rank: enum on a int field"},
+		"an unfiltered int":    {func() error { _, err := quarry.New[unfilteredIntEnum](onSQLite, "t"); return err }, "field Rank: enum on a int field"},
+		"an int member":        {func() error { _, err := quarry.New[memberEnum](onSQLite, "t"); return err }, "field Settings: path level: enum on a int field"},
+		"an unterminated tick": {func() error { _, err := quarry.New[badQuote](onSQLite, "t"); return err }, `field Mode: enum:"'a": value 1: unterminated quote`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ErrorContains(t, tc.build(), tc.want)
@@ -494,8 +494,8 @@ type ownedDoc struct {
 
 type ownedRow struct {
 	ID   string   `json:"id"   db:"id"`
-	Name string   `json:"name" db:"name" parse:"filter,patch" enum:"a,b"`
-	Code string   `json:"code" db:"code" parse:"patch" maxlen:"2"`
+	Name string   `json:"name" db:"name" quarry:"filter,patch" enum:"a,b"`
+	Code string   `json:"code" db:"code" quarry:"patch" maxlen:"2"`
 	Doc  ownedDoc `json:"doc"  db:"doc"`
 }
 
@@ -576,7 +576,7 @@ func TestFieldMetadata_CallerChangesReachNoOtherReader(t *testing.T) {
 		assert.Equal(t, []int{0}, kind.Route())
 	})
 
-	r := parse.MustResource[ownedRow](onPostgres, "owned", parse.ColumnType("doc", core.SQLJSONB))
+	r := quarry.MustNew[ownedRow](onPostgres, "owned", quarry.ColumnType("doc", core.SQLJSONB))
 	t.Run("a later resource", func(t *testing.T) {
 		_, err := r.ParseFilter(`{"name":"a"}`)
 		require.NoError(t, err)
@@ -652,20 +652,20 @@ func (m markedNull) Value() (driver.Value, error) {
 }
 
 // Each declaration below compiles statements no row can be served by, or
-// that move a row out of its tenant; NewResource refuses it, naming the
+// that move a row out of its tenant; New refuses it, naming the
 // column or field.
-func TestNewResource_RefusesIdentityDeclarations(t *testing.T) {
+func TestNew_RefusesIdentityDeclarations(t *testing.T) {
 	type patchedKey struct {
-		ID   string `json:"id"   db:"id"   parse:"filter,patch"`
-		Name string `json:"name" db:"name" parse:"patch"`
+		ID   string `json:"id"   db:"id"   quarry:"filter,patch"`
+		Name string `json:"name" db:"name" quarry:"patch"`
 	}
 	type patchedTenant struct {
 		ID       string `json:"id"        db:"id"`
-		TenantID string `json:"tenant_id" db:"tenant_id" parse:"filter,patch"`
+		TenantID string `json:"tenant_id" db:"tenant_id" quarry:"filter,patch"`
 	}
 	type serverKey struct {
-		ID   string `json:"id"   db:"id"   parse:"server"`
-		Name string `json:"name" db:"name" parse:"patch"`
+		ID   string `json:"id"   db:"id"   quarry:"server"`
+		Name string `json:"name" db:"name" quarry:"patch"`
 	}
 	type softDeleted struct {
 		ID        string          `json:"id"         db:"id"`
@@ -680,56 +680,56 @@ func TestNewResource_RefusesIdentityDeclarations(t *testing.T) {
 	}
 	type immutablePatch struct {
 		ID   string `json:"id"   db:"id"`
-		Slug string `json:"slug" db:"slug" parse:"filter,patch" immutable:"true"`
+		Slug string `json:"slug" db:"slug" quarry:"filter,patch" immutable:"true"`
 	}
 	for _, tc := range []struct {
 		name  string
 		build func() error
 		want  string
 	}{
-		{"a patched key", func() error { _, err := parse.NewResource[patchedKey](onPostgres, "docs"); return err },
-			`parse: docs: patch path /id: writes the key column "id"`},
+		{"a patched key", func() error { _, err := quarry.New[patchedKey](onPostgres, "docs"); return err },
+			`quarry: docs: patch path /id: writes the key column "id"`},
 		{"a patched tenant column", func() error {
-			_, err := parse.NewResource[patchedTenant](onPostgres, "docs", parse.TenantColumn("tenant_id"))
+			_, err := quarry.New[patchedTenant](onPostgres, "docs", quarry.TenantColumn("tenant_id"))
 			return err
-		}, `parse: docs: patch path /tenant_id: writes the tenant column "tenant_id"`},
-		{"a server-patched key", func() error { _, err := parse.NewResource[serverKey](onPostgres, "docs"); return err },
-			`parse: docs: patch path /id: writes the key column "id"`},
+		}, `quarry: docs: patch path /tenant_id: writes the tenant column "tenant_id"`},
+		{"a server-patched key", func() error { _, err := quarry.New[serverKey](onPostgres, "docs"); return err },
+			`quarry: docs: patch path /id: writes the key column "id"`},
 		{"the key as the deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("id"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("id"))
 			return err
-		}, `parse: odds: deleted column "id" is a key column`},
+		}, `quarry: odds: deleted column "id" is a key column`},
 		{"the tenant column as the deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.TenantColumn("tenant_id"), parse.DeletedColumn("tenant_id"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("tenant_id"))
 			return err
-		}, `parse: odds: deleted column "tenant_id" is the tenant column`},
+		}, `quarry: odds: deleted column "tenant_id" is the tenant column`},
 		{"a bool deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("deleted"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("deleted"))
 			return err
-		}, `parse: odds: deleted column "deleted" is bool, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "deleted" is bool, which cannot hold NULL`},
 		{"an int deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("n"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("n"))
 			return err
-		}, `parse: odds: deleted column "n" is int, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "n" is int, which cannot hold NULL`},
 		// Each is an sql.Scanner that never holds NULL: the UUID scans NULL
 		// as the nil UUID it writes back, and the decimal refuses it.
 		{"a UUID deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("ref"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("ref"))
 			return err
-		}, `parse: odds: deleted column "ref" is uuid.UUID, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "ref" is uuid.UUID, which cannot hold NULL`},
 		{"a decimal deleted column", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("amount"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("amount"))
 			return err
-		}, `parse: odds: deleted column "amount" is decimal.Decimal, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "amount" is decimal.Decimal, which cannot hold NULL`},
 		{"a Scanner that writes nothing", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("scanned"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("scanned"))
 			return err
-		}, `parse: odds: deleted column "scanned" is parse_test.scanOnly, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "scanned" is quarry_test.scanOnly, which cannot hold NULL`},
 		{"a Scanner whose zero value writes a value", func() error {
-			_, err := parse.NewResource[softDeleted](onPostgres, "odds", parse.DeletedColumn("marked"))
+			_, err := quarry.New[softDeleted](onPostgres, "odds", quarry.DeletedColumn("marked"))
 			return err
-		}, `parse: odds: deleted column "marked" is parse_test.markedNull, which cannot hold NULL`},
-		{"an immutable patched field", func() error { _, err := parse.NewResource[immutablePatch](onPostgres, "imms"); return err },
+		}, `quarry: odds: deleted column "marked" is quarry_test.markedNull, which cannot hold NULL`},
+		{"an immutable patched field", func() error { _, err := quarry.New[immutablePatch](onPostgres, "imms"); return err },
 			`field Slug: an immutable field cannot have the patch capability`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -738,47 +738,47 @@ func TestNewResource_RefusesIdentityDeclarations(t *testing.T) {
 	}
 }
 
-func TestNewResource_AcceptsWhatARowCanBeServedBy(t *testing.T) {
+func TestNew_AcceptsWhatARowCanBeServedBy(t *testing.T) {
 	type nullable struct {
 		ID        string              `json:"id"         db:"id"`
-		TenantID  string              `json:"tenant_id"  db:"tenant_id" parse:"filter"`
+		TenantID  string              `json:"tenant_id"  db:"tenant_id" quarry:"filter"`
 		At        *time.Time          `json:"at"         db:"at"`
 		NullTime  sql.NullTime        `json:"null_time"  db:"null_time"`
 		Generic   sql.Null[time.Time] `json:"generic"    db:"generic"`
-		Slug      string              `json:"slug"       db:"slug" parse:"filter,server" immutable:"true"`
-		DeletedAt *time.Time          `json:"deleted_at" db:"deleted_at" parse:"patch"`
+		Slug      string              `json:"slug"       db:"slug" quarry:"filter,server" immutable:"true"`
+		DeletedAt *time.Time          `json:"deleted_at" db:"deleted_at" quarry:"patch"`
 	}
 	for _, deleted := range []string{"at", "null_time", "generic"} {
-		_, err := parse.NewResource[nullable](onPostgres, "rows", parse.TenantColumn("tenant_id"), parse.DeletedColumn(deleted))
+		_, err := quarry.New[nullable](onPostgres, "rows", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn(deleted))
 		require.NoError(t, err, deleted)
 	}
 
 	type tenantKeyed struct {
-		TenantID string `json:"tenant_id" db:"tenant_id" parse:"filter"`
-		Name     string `json:"name"      db:"name"      parse:"patch"`
+		TenantID string `json:"tenant_id" db:"tenant_id" quarry:"filter"`
+		Name     string `json:"name"      db:"name"      quarry:"patch"`
 	}
-	_, err := parse.NewResource[tenantKeyed](onPostgres, "tenants", parse.PrimaryKey("tenant_id"), parse.TenantColumn("tenant_id"))
+	_, err := quarry.New[tenantKeyed](onPostgres, "tenants", quarry.PrimaryKey("tenant_id"), quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err, "a resource whose tenant column is its key")
 
 	// A pointer or a nullable wrapper is the type it holds, for a key or a
 	// tenant column too.
 	type pointerKeys struct {
 		ID       *int64  `json:"id"        db:"id"`
-		TenantID *string `json:"tenant_id" db:"tenant_id" parse:"filter"`
+		TenantID *string `json:"tenant_id" db:"tenant_id" quarry:"filter"`
 	}
-	_, err = parse.NewResource[pointerKeys](onPostgres, "pointed", parse.TenantColumn("tenant_id"))
+	_, err = quarry.New[pointerKeys](onPostgres, "pointed", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err, "a pointer key and tenant column")
 	type wrappedKeys struct {
 		ID       sql.NullInt64  `json:"id"        db:"id"`
-		TenantID sql.NullString `json:"tenant_id" db:"tenant_id" parse:"filter"`
+		TenantID sql.NullString `json:"tenant_id" db:"tenant_id" quarry:"filter"`
 	}
-	_, err = parse.NewResource[wrappedKeys](onPostgres, "wrapped", parse.TenantColumn("tenant_id"))
+	_, err = quarry.New[wrappedKeys](onPostgres, "wrapped", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err, "a wrapper key and tenant column")
 
-	r, err := parse.NewResource[nullable](onPostgres, "rows", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+	r, err := quarry.New[nullable](onPostgres, "rows", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, r))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, r))
 	doc := reg.SchemaFor("rows")
 	require.NotNil(t, doc.Patch)
 	assert.NotContains(t, doc.Patch.Paths, "/slug", "an immutable field is never a request patch path")
@@ -795,7 +795,7 @@ func TestDeletedColumn_AWrapperRowIsLiveWhileNull(t *testing.T) {
 		ID        string       `json:"id"         db:"id"`
 		DeletedAt sql.NullTime `json:"deleted_at" db:"deleted_at"`
 	}
-	r, err := parse.NewResource[note](onPostgres, "notes", parse.DeletedColumn("deleted_at"))
+	r, err := quarry.New[note](onPostgres, "notes", quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
 	schema := r.FilterSchema()
 	assert.Equal(t, core.FieldTypeTimestamp, schema.SystemFields["deleted_at"].DataType)
@@ -821,30 +821,30 @@ func TestDeletedColumn_AWrapperRowIsLiveWhileNull(t *testing.T) {
 }
 
 // Both update builders hold a write to the key or the tenant column to one
-// rule: a patch never names one (NewResource refuses the path), and a server
+// rule: a patch never names one (New refuses the path), and a server
 // column that does is refused by both alike.
 func TestUpdateBuilders_RefuseIdentityWritesAlike(t *testing.T) {
 	type versioned struct {
-		ID       int64  `json:"id"        db:"id"        parse:"filter"`
+		ID       int64  `json:"id"        db:"id"        quarry:"filter"`
 		TenantID string `json:"tenant_id" db:"tenant_id"`
-		Name     string `json:"name"      db:"name"      parse:"patch"`
-		Version  int64  `json:"version"   db:"version"   parse:"server"`
+		Name     string `json:"name"      db:"name"      quarry:"patch"`
+		Version  int64  `json:"version"   db:"version"   quarry:"server"`
 	}
-	r, err := parse.NewResource[versioned](onPostgres, "versioned", parse.TenantColumn("tenant_id"))
+	r, err := quarry.New[versioned](onPostgres, "versioned", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 	for _, tc := range []struct {
 		name   string
 		body   string
 		server bool
-		opts   []parse.UpdateOption
+		opts   []quarry.UpdateOption
 		refuse string
 	}{
 		{"a column", `{"name":"n"}`, false, nil, ""},
-		{"a counter", `{"name":"n"}`, false, []parse.UpdateOption{parse.Increment("version")}, ""},
+		{"a counter", `{"name":"n"}`, false, []quarry.UpdateOption{quarry.Increment("version")}, ""},
 		{"a server column", `{"version":7}`, true, nil, ""},
-		{"a counter on the key", `{"name":"n"}`, false, []parse.UpdateOption{parse.Increment("id")}, "cannot change identity column id"},
-		{"a stamp on the tenant column", `{"name":"n"}`, false, []parse.UpdateOption{parse.StampSQL("tenant_id", "'t2'")}, "cannot change identity column tenant_id"},
+		{"a counter on the key", `{"name":"n"}`, false, []quarry.UpdateOption{quarry.Increment("id")}, "cannot change identity column id"},
+		{"a stamp on the tenant column", `{"name":"n"}`, false, []quarry.UpdateOption{quarry.StampSQL("tenant_id", "'t2'")}, "cannot change identity column tenant_id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			parsed, err := r.ParseMergePatch([]byte(tc.body))
@@ -852,8 +852,8 @@ func TestUpdateBuilders_RefuseIdentityWritesAlike(t *testing.T) {
 				parsed, err = r.ParseServerMergePatch([]byte(tc.body))
 			}
 			require.NoError(t, err)
-			_, single := r.BuildUpdate(parsed, parse.ByID(int64(1)), scope, tc.opts...)
-			_, batch := r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: parsed}}, scope, parse.UpdateBatchLimits{}, tc.opts...)
+			_, single := r.BuildUpdate(parsed, quarry.ByID(int64(1)), scope, tc.opts...)
+			_, batch := r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed}}, scope, quarry.UpdateBatchLimits{}, tc.opts...)
 			if tc.refuse == "" {
 				assert.NoError(t, single)
 				assert.NoError(t, batch)
@@ -868,25 +868,25 @@ func TestUpdateBuilders_RefuseIdentityWritesAlike(t *testing.T) {
 // Two resources over one table: the wide one serves secret, the narrow one
 // withholds its column (ReadColumns).
 type wideUser struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch"`
-	Secret   string `json:"secret"    db:"secret"    parse:"filter,sort,patch"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
+	Secret   string `json:"secret"    db:"secret"    quarry:"filter,sort,patch"`
 }
 
 type narrowUser struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
 	Secret   string `json:"-"         db:"secret"`
 }
 
-func ownershipResources(t *testing.T, opts ...parse.ResourceOption) (*parse.Resource[wideUser], *parse.Resource[narrowUser]) {
+func ownershipResources(t *testing.T, opts ...quarry.ResourceOption) (*quarry.Resource[wideUser], *quarry.Resource[narrowUser]) {
 	t.Helper()
-	wide, err := parse.NewResource[wideUser](onPostgres, "users", parse.TenantColumn("tenant_id"))
+	wide, err := quarry.New[wideUser](onPostgres, "users", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	narrow, err := parse.NewResource[narrowUser](onPostgres, "users", append([]parse.ResourceOption{
-		parse.TenantColumn("tenant_id"), parse.ReadColumns("id", "tenant_id", "name"),
+	narrow, err := quarry.New[narrowUser](onPostgres, "users", append([]quarry.ResourceOption{
+		quarry.TenantColumn("tenant_id"), quarry.ReadColumns("id", "tenant_id", "name"),
 	}, opts...)...)
 	require.NoError(t, err)
 	return wide, narrow
@@ -901,7 +901,7 @@ func secretQuery() url.Values {
 // over the same table would reach a column it withholds.
 func TestBuildList_RefusesARequestItDidNotParse(t *testing.T) {
 	wide, narrow := ownershipResources(t)
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 
 	_, err := narrow.ParseList(secretQuery())
 	require.ErrorContains(t, err, "E2071", "the narrow resource has no secret field")
@@ -909,11 +909,11 @@ func TestBuildList_RefusesARequestItDidNotParse(t *testing.T) {
 	wideReq, err := wide.ParseList(secretQuery())
 	require.NoError(t, err)
 	_, err = narrow.BuildList(wideReq, scope)
-	require.ErrorIs(t, err, parse.ErrForeign)
-	require.ErrorContains(t, err, "parse: users: list request")
+	require.ErrorIs(t, err, quarry.ErrForeign)
+	require.ErrorContains(t, err, "quarry: users: list request")
 
-	_, err = narrow.BuildList(&parse.ListRequest{}, scope)
-	require.ErrorIs(t, err, parse.ErrForeign, "a hand-built request")
+	_, err = narrow.BuildList(&quarry.ListRequest{}, scope)
+	require.ErrorIs(t, err, quarry.ErrForeign, "a hand-built request")
 
 	own, err := narrow.ParseList(url.Values{filter.ParamFilter: {`{"name":"a"}`}})
 	require.NoError(t, err)
@@ -930,7 +930,7 @@ func TestWithPaths_ViewAndBaseKeepTheirOwnRequests(t *testing.T) {
 	_, base := ownershipResources(t)
 	view, err := base.WithPaths()
 	require.NoError(t, err)
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 	q := url.Values{filter.ParamFilter: {`{"name":"a"}`}}
 
 	baseReq, err := base.ParseList(q)
@@ -940,17 +940,17 @@ func TestWithPaths_ViewAndBaseKeepTheirOwnRequests(t *testing.T) {
 	_, err = view.BuildList(viewReq, scope)
 	require.NoError(t, err)
 	_, err = view.BuildList(baseReq, scope)
-	require.ErrorIs(t, err, parse.ErrForeign)
+	require.ErrorIs(t, err, quarry.ErrForeign)
 	_, err = base.BuildList(viewReq, scope)
-	require.ErrorIs(t, err, parse.ErrForeign)
+	require.ErrorIs(t, err, quarry.ErrForeign)
 
 	baseFilter, err := base.ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
 	p, err := base.ParseMergePatch([]byte(`{"name":"b"}`))
 	require.NoError(t, err)
-	_, err = view.BuildUpdate(p, parse.ByFilter(baseFilter), scope)
-	require.ErrorIs(t, err, parse.ErrForeign)
-	_, err = view.BuildUpdate(p, parse.ByID("u1"), scope)
+	_, err = view.BuildUpdate(p, quarry.ByFilter(baseFilter), scope)
+	require.ErrorIs(t, err, quarry.ErrForeign)
+	_, err = view.BuildUpdate(p, quarry.ByID("u1"), scope)
 	require.NoError(t, err, "the view shares its base's patch schema")
 }
 
@@ -958,7 +958,7 @@ func TestWithPaths_ViewAndBaseKeepTheirOwnRequests(t *testing.T) {
 // resource parsed.
 func TestBuildUpdate_RefusesAFilterOrPatchItDidNotParse(t *testing.T) {
 	wide, narrow := ownershipResources(t)
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 
 	ownPatch, err := narrow.ParseMergePatch([]byte(`{"name":"b"}`))
 	require.NoError(t, err)
@@ -971,30 +971,30 @@ func TestBuildUpdate_RefusesAFilterOrPatchItDidNotParse(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		patch  *patch.ParsedPatch
-		target parse.Target
+		target quarry.Target
 	}{
-		"another resource's filter": {ownPatch, parse.ByFilter(wideFilter)},
-		"an unmarked filter":        {ownPatch, parse.ByFilter(filter.NewParsedFilter(ast))},
-		"another resource's patch":  {widePatch, parse.ByID("u1")},
-		"a nil patch":               {nil, parse.ByID("u1")},
+		"another resource's filter": {ownPatch, quarry.ByFilter(wideFilter)},
+		"an unmarked filter":        {ownPatch, quarry.ByFilter(filter.NewParsedFilter(ast))},
+		"another resource's patch":  {widePatch, quarry.ByID("u1")},
+		"a nil patch":               {nil, quarry.ByID("u1")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := narrow.BuildUpdate(tc.patch, tc.target, scope)
-			require.ErrorIs(t, err, parse.ErrForeign)
+			require.ErrorIs(t, err, quarry.ErrForeign)
 		})
 	}
 
 	_, err = narrow.ApplyValidatedPatch(widePatch, narrowUser{})
-	require.ErrorIs(t, err, parse.ErrForeign)
-	_, err = narrow.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{"u1"}, Patch: ownPatch}, {Key: parse.Key{"u2"}, Patch: widePatch}}, scope, parse.UpdateBatchLimits{})
-	require.ErrorIs(t, err, parse.ErrForeign)
+	require.ErrorIs(t, err, quarry.ErrForeign)
+	_, err = narrow.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"u1"}, Patch: ownPatch}, {Key: quarry.Key{"u2"}, Patch: widePatch}}, scope, quarry.UpdateBatchLimits{})
+	require.ErrorIs(t, err, quarry.ErrForeign)
 	require.ErrorContains(t, err, "update batch row 1 patch")
 
 	serverPatch, err := narrow.ServerMergePatchMap(map[string]any{"name": "c"})
 	require.NoError(t, err)
 	ownFilter, err := narrow.ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
-	_, err = narrow.BuildUpdate(serverPatch, parse.ByFilter(ownFilter), scope)
+	_, err = narrow.BuildUpdate(serverPatch, quarry.ByFilter(ownFilter), scope)
 	require.NoError(t, err, "the server patch schema is the resource's too")
 }
 
@@ -1008,7 +1008,7 @@ func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 	wideFilter, err := wide.ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
 	_, err = req.WithFilter(wideFilter)
-	require.ErrorIs(t, err, parse.ErrForeign)
+	require.ErrorIs(t, err, quarry.ErrForeign)
 
 	own, err := narrow.ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
@@ -1017,7 +1017,7 @@ func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 	assert.Same(t, own, filtered.Filter())
 	assert.Equal(t, 7, filtered.PageSize())
 	assert.Nil(t, req.Filter(), "the original request is unchanged")
-	_, err = narrow.BuildList(filtered, parse.Scope{Tenant: "t1"})
+	_, err = narrow.BuildList(filtered, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 }
 
@@ -1025,8 +1025,8 @@ func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 // changes nothing the resource parses or the registry describes.
 func TestSchemaAccessors_HandOutCopies(t *testing.T) {
 	_, narrow := ownershipResources(t)
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, narrow))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, narrow))
 	secret := func() *filter.FieldSchema {
 		field := &filter.FieldSchema{ExternalName: "secret", Table: "users", Column: "secret", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq}}
 		return field
@@ -1054,17 +1054,17 @@ func TestSchemaAccessors_HandOutCopies(t *testing.T) {
 // Customization runs before the read-set checks, and a schema the function
 // keeps changes nothing once the resource is built.
 func TestCustomizeSchemas_IsHeldToTheReadSet(t *testing.T) {
-	_, err := parse.NewResource[narrowUser](onPostgres, "users", parse.ReadColumns("id", "tenant_id", "name"), parse.CustomizeSchemas(func(s parse.Schemas) error {
+	_, err := quarry.New[narrowUser](onPostgres, "users", quarry.ReadColumns("id", "tenant_id", "name"), quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		s.Filter.Fields["secret"] = &filter.FieldSchema{ExternalName: "secret", Table: "users", Column: "secret", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq}}
 		return nil
 	}))
 	require.ErrorContains(t, err, `"secret"`, "a customized field over a withheld column is refused")
 
-	_, err = parse.NewResource[narrowUser](onPostgres, "users", parse.CustomizeSchemas(func(parse.Schemas) error { return assert.AnError }))
+	_, err = quarry.New[narrowUser](onPostgres, "users", quarry.CustomizeSchemas(func(quarry.Schemas) error { return assert.AnError }))
 	require.ErrorIs(t, err, assert.AnError)
 
-	var kept parse.Schemas
-	_, narrow := ownershipResources(t, parse.CustomizeSchemas(func(s parse.Schemas) error {
+	var kept quarry.Schemas
+	_, narrow := ownershipResources(t, quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		kept = s
 		return nil
 	}))
@@ -1074,20 +1074,20 @@ func TestCustomizeSchemas_IsHeldToTheReadSet(t *testing.T) {
 }
 
 type customItem struct {
-	ID     string          `json:"id"     db:"id"     parse:"filter,sort"`
-	Custom json.RawMessage `json:"custom" db:"custom" parse:"filter"`
+	ID     string          `json:"id"     db:"id"     quarry:"filter,sort"`
+	Custom json.RawMessage `json:"custom" db:"custom" quarry:"filter"`
 }
 
 // A path sort key's cursor reads its document's row column, which a column
 // mapper's computed SQL does not name; the document field's Column does.
 func TestResource_WithPathsSortsAMappedDocument(t *testing.T) {
-	r, err := parse.NewResource[customItem](onSQLite, "custom_items", mappedColumns())
+	r, err := quarry.New[customItem](onSQLite, "custom_items", mappedColumns())
 	require.NoError(t, err)
 	view, err := r.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true})
 	require.NoError(t, err)
 	req, err := view.ParseList(url.Values{filter.ParamSort: {"custom.tier"}})
 	require.NoError(t, err)
-	plan, err := view.BuildList(req, parse.Scope{})
+	plan, err := view.BuildList(req, quarry.Scope{})
 	require.NoError(t, err)
 	require.NotEmpty(t, plan.Keyset.Keys)
 	assert.Equal(t, "custom.tier", plan.Keyset.Keys[0].Name)
@@ -1099,15 +1099,15 @@ func TestResource_WithPathsSortsAMappedDocument(t *testing.T) {
 // was.
 func TestResource_WithPathsViewRelatesNothing(t *testing.T) {
 	type tag struct {
-		ID string `json:"id" db:"id" parse:"filter"`
+		ID string `json:"id" db:"id" quarry:"filter"`
 	}
-	tags := parse.MustResource[tag](onSQLite, "tags")
-	items := parse.MustResource[customItem](onSQLite, "custom_items")
+	tags := quarry.MustNew[tag](onSQLite, "tags")
+	items := quarry.MustNew[customItem](onSQLite, "custom_items")
 	itemView, err := items.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true})
 	require.NoError(t, err)
 	tagView, err := tags.WithPaths()
 	require.NoError(t, err)
-	through := parse.Through("item_tags", "item_id", "tag_id")
+	through := quarry.Through("item_tags", "item_id", "tag_id")
 	shape := func() (filters, sorts, patches []string) {
 		filters = slices.Sorted(maps.Keys(items.FilterSchema().Fields))
 		sorts = slices.Sorted(maps.Keys(items.SortSchema().Fields))
@@ -1118,10 +1118,10 @@ func TestResource_WithPathsViewRelatesNothing(t *testing.T) {
 	}
 	filters, sorts, patches := shape()
 
-	err = itemView.Relate("tags", parse.ManyToMany(tags, through, parse.Writable()))
-	require.ErrorContains(t, err, `parse: custom_items: relation "tags": a view (WithPaths, In) declares no relations`)
-	err = items.Relate("tags", parse.ManyToMany(tagView, through, parse.Writable()))
-	require.ErrorContains(t, err, `parse: custom_items: relation "tags": the target is a view (WithPaths, In)`)
+	err = itemView.Relate("tags", quarry.ManyToMany(tags, through, quarry.Writable()))
+	require.ErrorContains(t, err, `quarry: custom_items: relation "tags": a view (WithPaths, In) declares no relations`)
+	err = items.Relate("tags", quarry.ManyToMany(tagView, through, quarry.Writable()))
+	require.ErrorContains(t, err, `quarry: custom_items: relation "tags": the target is a view (WithPaths, In)`)
 
 	gotFilters, gotSorts, gotPatches := shape()
 	assert.Equal(t, filters, gotFilters)
@@ -1130,7 +1130,7 @@ func TestResource_WithPathsViewRelatesNothing(t *testing.T) {
 	_, err = items.ParseMergePatch([]byte(`{"tags":["t1"]}`))
 	require.Error(t, err)
 
-	require.NoError(t, items.Relate("tags", parse.ManyToMany(tags, through, parse.Writable())))
+	require.NoError(t, items.Relate("tags", quarry.ManyToMany(tags, through, quarry.Writable())))
 	_, err = items.ParseMergePatch([]byte(`{"tags":["t1"]}`))
 	require.NoError(t, err)
 }
@@ -1155,14 +1155,14 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 	t.Run("pointer model", func(t *testing.T) {
 		checkResourceRowPages(t, []*pointerResourceRow{&first, &second})
 	})
-	for _, resource := range []interface{ Key(any) (parse.Key, error) }{
-		parse.MustResource[pointerResourceRow](onSQLite, "rows"),
-		parse.MustResource[*pointerResourceRow](onSQLite, "rows"),
+	for _, resource := range []interface{ Key(any) (quarry.Key, error) }{
+		quarry.MustNew[pointerResourceRow](onSQLite, "rows"),
+		quarry.MustNew[*pointerResourceRow](onSQLite, "rows"),
 	} {
 		for _, item := range []any{first, &first, new(&first)} {
 			key, err := resource.Key(item)
 			require.NoError(t, err)
-			assert.Equal(t, parse.Key{"r1"}, key)
+			assert.Equal(t, quarry.Key{"r1"}, key)
 		}
 		type otherRow pointerResourceRow
 		for _, item := range []any{nil, (*pointerResourceRow)(nil), new((*pointerResourceRow)(nil)), otherRow(first), 1} {
@@ -1170,8 +1170,8 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 			require.ErrorContains(t, err, "rows")
 		}
 	}
-	r := parse.MustResource[*pointerResourceRow](onSQLite, "rows", parse.PageSize(1, 10))
-	plan, err := r.BuildList(nil, parse.Scope{})
+	r := quarry.MustNew[*pointerResourceRow](onSQLite, "rows", quarry.PageSize(1, 10))
+	plan, err := r.BuildList(nil, quarry.Scope{})
 	require.NoError(t, err)
 	_, err = r.Page([]*pointerResourceRow{nil, &second}, plan)
 	require.ErrorContains(t, err, "nil row")
@@ -1179,8 +1179,8 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 
 func checkResourceRowPages[T any](t *testing.T, items []T) {
 	t.Helper()
-	r := parse.MustResource[T](onSQLite, "rows", parse.PageSize(1, 10))
-	plan, err := r.BuildList(nil, parse.Scope{})
+	r := quarry.MustNew[T](onSQLite, "rows", quarry.PageSize(1, 10))
+	plan, err := r.BuildList(nil, quarry.Scope{})
 	require.NoError(t, err)
 	page, err := r.Page(items, plan)
 	require.NoError(t, err)
@@ -1200,27 +1200,27 @@ func checkResourceRowPages[T any](t *testing.T, items []T) {
 
 type keyedDevice struct {
 	ID   googleuuid.UUID `json:"id"   db:"id"`
-	Name string          `json:"name" db:"name" parse:"filter"`
+	Name string          `json:"name" db:"name" quarry:"filter"`
 }
 
 // A primary key is an index by construction, so a request filtering on
 // the key's system field costs as an indexed condition: three key
 // equalities under $or fit the default MaxCost.
 func TestKeyFilter_CostsAsIndexed(t *testing.T) {
-	r := parse.MustResource[keyedDevice](onSQLite, "keyed_devices")
+	r := quarry.MustNew[keyedDevice](onSQLite, "keyed_devices")
 	a, b, c := googleuuid.NewString(), googleuuid.NewString(), googleuuid.NewString()
-	_, err := r.ParseListInput(parse.ListInput{Filter: `{"$or":[{"id":"` + a + `"},{"id":"` + b + `"},{"id":"` + c + `"}]}`})
+	_, err := r.ParseListInput(quarry.ListInput{Filter: `{"$or":[{"id":"` + a + `"},{"id":"` + b + `"},{"id":"` + c + `"}]}`})
 	require.NoError(t, err)
 }
 
 type stdlibKeyed struct {
-	ID   uuid.UUID `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string    `json:"name" db:"name" parse:"filter,sort"`
+	ID   uuid.UUID `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string    `json:"name" db:"name" quarry:"filter,sort"`
 }
 
 type googleKeyed struct {
-	ID   googleuuid.UUID `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string          `json:"name" db:"name" parse:"filter,sort"`
+	ID   googleuuid.UUID `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string          `json:"name" db:"name" quarry:"filter,sort"`
 }
 
 // A resource keyed by the standard library's uuid.UUID lists like one keyed
@@ -1229,20 +1229,20 @@ func TestUUIDKeyedResources_ListAlike(t *testing.T) {
 	const id = "0198a3c2-7a1e-7c00-8000-000000000001"
 	q := url.Values{"id": {"0198A3C2-7A1E-7C00-8000-000000000001"}, "sort": {"name"}, "page_size": {"1"}}
 
-	std, err := parse.NewResource[stdlibKeyed](onPostgres, "rows")
+	std, err := quarry.New[stdlibKeyed](onPostgres, "rows")
 	require.NoError(t, err)
 	stdReq, err := std.ParseList(q)
 	require.NoError(t, err)
-	stdPlan, err := std.BuildList(stdReq, parse.Scope{})
+	stdPlan, err := std.BuildList(stdReq, quarry.Scope{})
 	require.NoError(t, err)
 	stdPage, err := std.Page([]stdlibKeyed{{uuid.MustParse(id), "a"}, {uuid.MustParse(id), "b"}}, stdPlan)
 	require.NoError(t, err)
 
-	g, err := parse.NewResource[googleKeyed](onPostgres, "rows")
+	g, err := quarry.New[googleKeyed](onPostgres, "rows")
 	require.NoError(t, err)
 	gReq, err := g.ParseList(q)
 	require.NoError(t, err)
-	gPlan, err := g.BuildList(gReq, parse.Scope{})
+	gPlan, err := g.BuildList(gReq, quarry.Scope{})
 	require.NoError(t, err)
 	gPage, err := g.Page([]googleKeyed{{googleuuid.MustParse(id), "a"}, {googleuuid.MustParse(id), "b"}}, gPlan)
 	require.NoError(t, err)

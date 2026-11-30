@@ -21,7 +21,7 @@
       "node"
     ],
     "noEmit": true,
-    "tsBuildInfoFile": "./node_modules/.cache/parse/check.tsbuildinfo",
+    "tsBuildInfoFile": "./node_modules/.cache/quarry/check.tsbuildinfo",
     "inlineSources": true
   },
   "include": [

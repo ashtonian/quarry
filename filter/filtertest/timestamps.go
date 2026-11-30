@@ -3,15 +3,15 @@ package filtertest
 import (
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // TimestampRecord is the timestamp fixture: a timestamp column whose rows
 // were written in several UTC offsets. Its table is TimestampSchema's.
 type TimestampRecord struct {
-	ID string     `json:"id" db:"id" parse:"filter,sort"`
-	At *time.Time `json:"at" db:"at" parse:"filter,sort,facet"`
+	ID string     `json:"id" db:"id" quarry:"filter,sort"`
+	At *time.Time `json:"at" db:"at" quarry:"filter,sort,facet"`
 }
 
 // TimestampSchema returns TimestampRecord's generated filter schema.

@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/doctable"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/doctable"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // TestMain registers -update, with which TestCapabilityMatrix rewrites the
@@ -30,7 +30,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// matrixUpdate is the command, run in the parse module, that rewrites the
+// matrixUpdate is the command, run in the quarry module, that rewrites the
 // capability matrix, as each of its tables' opening line names it.
 const matrixUpdate = "go test -tags=integration -run TestCapabilityMatrix -update ./internal/corpus/"
 

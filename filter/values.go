@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // fromWire reads a request's operand for field under op in the field's wire

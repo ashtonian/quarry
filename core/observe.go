@@ -12,9 +12,9 @@ import (
 // starts and once as it ends, whether it succeeds, fails or panics: a
 // statement on a SQL provider, a part of a request on the memory
 // provider, and each statement that begins or settles a transaction. Logs,
-// metrics and traces hang off it without parse depending on any of them. A
-// provider is given one when it is opened (parsesql.Observer,
-// parsepgx.Observer, parsecrdb.Observer, parsememory.Observer), and calls
+// metrics and traces hang off it without quarry depending on any of them. A
+// provider is given one when it is opened (quarrysql.Observer,
+// quarrypgx.Observer, quarrycrdb.Observer, quarrymem.Observer), and calls
 // it for every resource on it and every transaction it begins.
 //
 // The provider calls StageStart before the stage runs and StageEnd once
@@ -23,7 +23,7 @@ import (
 // answers every request waiting on it, from a goroutine of its own;
 // stages of concurrent requests are reported concurrently, so an
 // Observer must be safe for concurrent use. A stage of a pipelined batch
-// (parsepgx, parsecrdb) starts when the batch is sent and ends when its
+// (quarrypgx, quarrycrdb) starts when the batch is sent and ends when its
 // result is read, so the stages of one batch overlap. Neither method may
 // block: the request waits for them.
 //
@@ -33,7 +33,7 @@ import (
 // memory provider's writer or a transaction's lock goes back as the panic
 // unwinds, so the next request proceeds. A panic in the catalog check's
 // read panics the request that started the read and fails every other
-// request waiting on it with parse.CatalogPanicError, which holds the
+// request waiting on it with quarry.CatalogPanicError, which holds the
 // panic's value and stack; once the request that started it has stopped
 // waiting, it ends the process, since no request remains to take it. A
 // nil Observer is none; a typed nil pointer is an Observer whose methods
@@ -61,10 +61,10 @@ const (
 	OperationUpdate      Operation = "update"
 	OperationUpdateBatch Operation = "update batch"
 	// OperationTransaction is the begin, commit and rollback of a
-	// transaction a provider began (parse.Provider.Begin).
+	// transaction a provider began (quarry.Provider.Begin).
 	OperationTransaction Operation = "transaction"
 	// OperationCheck is the read of the database's catalog that checks
-	// what resources declare of their columns (parse.Provider.Check, and
+	// what resources declare of their columns (quarry.Provider.Check, and
 	// a resource's first request).
 	OperationCheck Operation = "check"
 )
@@ -176,7 +176,7 @@ func paramType(arg any) string {
 }
 
 // Statement is the stage's name as a failure of it names it
-// (parse.StatementError.Statement): its Name, then its Relation if it has
+// (quarry.StatementError.Statement): its Name, then its Relation if it has
 // one ("include tags").
 func (d StageDescription) Statement() string {
 	statement := StatementName(d.Name, d.Relation)
@@ -198,10 +198,10 @@ func StatementName(name StageName, relation string) string {
 // changed, and its failure, nil when it succeeded. A stage that failed
 // may report the rows it read before it did.
 //
-// Err is the cause, never the *parse.StatementError a request's failure
+// Err is the cause, never the *quarry.StatementError a request's failure
 // names the stage with: the driver's or the store's error, a row's scan
 // failure, a COMMIT whose outcome is unknown wrapped with
-// parse.ErrCommitUnknown, ErrStageNotRun or ErrStagePanicked. A request
+// quarry.ErrCommitUnknown, ErrStageNotRun or ErrStagePanicked. A request
 // that fails at the stage returns an error that wraps Err, so
 // errors.Is(requestErr, end.Err) holds.
 type StageEnd struct {
@@ -209,8 +209,8 @@ type StageEnd struct {
 	Err  error
 }
 
-// ErrStageNotRun is the end of a stage of a pipelined batch (parsepgx,
-// parsecrdb) whose result was never read because another stage of the batch failed:
+// ErrStageNotRun is the end of a stage of a pipelined batch (quarrypgx,
+// quarrycrdb) whose result was never read because another stage of the batch failed:
 // one sent after the stage that failed, or panicked, or any stage of a
 // batch the driver refused before sending any of it, as it prepared or
 // encoded another of its statements. After the database's own failure it

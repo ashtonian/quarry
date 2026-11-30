@@ -1,7 +1,7 @@
 // Package jsonmask encodes values narrowed to the members a field mask
 // keeps, each kept member as the encoder wrote it. It is the one masked
-// encoding parse has: parsehttp.MaskPage writes a page's items through it,
-// and parse.Partial writes one item through it.
+// encoding quarry has: quarryhttp.MaskPage writes a page's items through it,
+// and quarry.Partial writes one item through it.
 package jsonmask
 
 import (

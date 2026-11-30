@@ -3,13 +3,13 @@ package backend
 import (
 	"context"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // CatalogReader reads the catalog of a provider's database, which declares
 // the type of each column of the tables the application created: the root
 // package checks what each resource declares of its columns against it
-// (parse.Provider.Check). The PostgreSQL and CockroachDB providers have
+// (quarry.Provider.Check). The PostgreSQL and CockroachDB providers have
 // one (Provider.Catalog); a database whose tables declare nothing a
 // resource could contradict (SQLite) or that holds its tables itself
 // (memory, Declarer) has none, and nothing to check.
@@ -22,6 +22,6 @@ type CatalogReader interface {
 	// every caller waiting on it and ctx, the starting caller's, carries
 	// its values but not its cancellation (context.WithoutCancel). A
 	// table the database lacks is absent from the catalog; a failure is
-	// the stage's (parse.StatementFailed).
+	// the stage's (quarry.StatementFailed).
 	ReadCatalog(ctx context.Context, table string, tables []string) (core.Catalog, error)
 }

@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse
+package quarry
 
 import (
 	"errors"
@@ -22,32 +22,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type fieldRuleTag struct {
 	ID   int64  `json:"id"   db:"id"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 type fieldRuleItem struct {
-	ID       int64          `json:"id"       db:"id"       parse:"filter,sort"`
-	Owner    uuid.UUID      `json:"owner"    db:"owner"    parse:"filter"`
-	Name     string         `json:"name"     db:"name"     parse:"filter,sort,patch" patch_ops:"replace,test,move"`
-	Note     *string        `json:"note"     db:"note"     parse:"patch" patch_ops:"replace,remove,move"`
-	Memo     *string        `json:"memo"     db:"memo"     parse:"patch" patch_ops:"replace"`
-	Title    string         `json:"title"    db:"title"    parse:"patch" maxlen:"3"`
-	Status   string         `json:"status"   db:"status"   parse:"filter,patch" enum:"active,offline"`
-	Rank     int64          `json:"rank"     db:"rank"     parse:"filter,sort,patch"`
-	Count    int64          `json:"count,string" db:"count" parse:"filter"`
-	Active   bool           `json:"active"   db:"active"   parse:"filter"`
-	Seen     time.Time      `json:"seen"     db:"seen"     parse:"filter"`
-	Scores   []int64        `json:"scores"   db:"scores"   parse:"filter"`
-	Attrs    map[string]any `json:"attrs"    db:"attrs"    parse:"filter,patch" paths:"size:int"`
-	Location map[string]any `json:"location" db:"location" parse:"filter" filter_ops:"near,within" geo:"jsonb"`
-	Spot     map[string]any `json:"spot"     db:"spot"     parse:"filter" filter_ops:"near" geo:"geography"`
+	ID       int64          `json:"id"       db:"id"       quarry:"filter,sort"`
+	Owner    uuid.UUID      `json:"owner"    db:"owner"    quarry:"filter"`
+	Name     string         `json:"name"     db:"name"     quarry:"filter,sort,patch" patch_ops:"replace,test,move"`
+	Note     *string        `json:"note"     db:"note"     quarry:"patch" patch_ops:"replace,remove,move"`
+	Memo     *string        `json:"memo"     db:"memo"     quarry:"patch" patch_ops:"replace"`
+	Title    string         `json:"title"    db:"title"    quarry:"patch" maxlen:"3"`
+	Status   string         `json:"status"   db:"status"   quarry:"filter,patch" enum:"active,offline"`
+	Rank     int64          `json:"rank"     db:"rank"     quarry:"filter,sort,patch"`
+	Count    int64          `json:"count,string" db:"count" quarry:"filter"`
+	Active   bool           `json:"active"   db:"active"   quarry:"filter"`
+	Seen     time.Time      `json:"seen"     db:"seen"     quarry:"filter"`
+	Scores   []int64        `json:"scores"   db:"scores"   quarry:"filter"`
+	Attrs    map[string]any `json:"attrs"    db:"attrs"    quarry:"filter,patch" paths:"size:int"`
+	Location map[string]any `json:"location" db:"location" quarry:"filter" filter_ops:"near,within" geo:"jsonb"`
+	Spot     map[string]any `json:"spot"     db:"spot"     quarry:"filter" filter_ops:"near" geo:"geography"`
 }
 
 // fieldRuleItems is a resource with a field of every kind a field code
@@ -55,9 +55,9 @@ type fieldRuleItem struct {
 func fieldRuleItems(t *testing.T) *Resource[fieldRuleItem] {
 	t.Helper()
 	p := compiling(filter.SQLiteDialect{})
-	tags, err := NewResource[fieldRuleTag](p, "tags")
+	tags, err := New[fieldRuleTag](p, "tags")
 	require.NoError(t, err)
-	items, err := NewResource[fieldRuleItem](p, "items", CustomizeSchemas(func(s Schemas) error {
+	items, err := New[fieldRuleItem](p, "items", CustomizeSchemas(func(s Schemas) error {
 		addPathErr := s.Patch.AddPath("/attrs/**", &patch.PathSchema{
 			AllowedOps: []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove},
 			DataType:   core.FieldTypeAny, SQLColumn: "attrs",
@@ -352,7 +352,7 @@ func fieldRules(t *testing.T, items *Resource[fieldRuleItem]) map[core.Code]fiel
 
 // The import paths a ParseError is named through.
 const (
-	rootPackagePath = "github.com/ashtonian/pkg/parse"
+	rootPackagePath = "github.com/ashtonian/pkg/quarry"
 	corePackagePath = rootPackagePath + "/core"
 )
 
@@ -378,7 +378,7 @@ func TestSource_BuildsParseErrorsThroughNewError(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		root := filepath.Dir(path) == "." && file.Name.Name == "parse"
+		root := filepath.Dir(path) == "." && file.Name.Name == "quarry"
 		for _, pos := range parseErrorLiterals(file, root) {
 			literals = append(literals, fset.Position(pos).String())
 		}
@@ -495,16 +495,16 @@ func TestParseErrorLiterals_FindsEverySpelling(t *testing.T) {
 		src  string
 		want int
 	}{
-		{"pointer", false, `import "github.com/ashtonian/pkg/parse/core"; var _ = &core.ParseError{Code: "E2071"}`, 1},
-		{"value", false, `import "github.com/ashtonian/pkg/parse/core"; var _ = core.ParseError{}`, 1},
-		{"renamed import", false, `import c "github.com/ashtonian/pkg/parse/core"; var _ = &c.ParseError{}`, 1},
-		{"root alias", false, `import "github.com/ashtonian/pkg/parse"; var _ = &parse.ParseError{}`, 1},
+		{"pointer", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = &core.ParseError{Code: "E2071"}`, 1},
+		{"value", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = core.ParseError{}`, 1},
+		{"renamed import", false, `import c "github.com/ashtonian/pkg/quarry/core"; var _ = &c.ParseError{}`, 1},
+		{"root alias", false, `import "github.com/ashtonian/pkg/quarry"; var _ = &quarry.ParseError{}`, 1},
 		{"unqualified in the root package", true, `var _ = &ParseError{}`, 1},
-		{"dot import", false, `import . "github.com/ashtonian/pkg/parse/core"; var _ = ParseError{}`, 1},
-		{"elided slice elements", false, `import "github.com/ashtonian/pkg/parse/core"; var _ = []*core.ParseError{{}, {Code: "E2071"}}`, 2},
-		{"elided map values", false, `import "github.com/ashtonian/pkg/parse/core"; var _ = map[string]core.ParseError{"a": {}}`, 1},
-		{"constructor", false, `import "github.com/ashtonian/pkg/parse/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
-		{"slice of errors", false, `import "github.com/ashtonian/pkg/parse/core"; var pe *core.ParseError; var _ = []*core.ParseError{pe}`, 0},
+		{"dot import", false, `import . "github.com/ashtonian/pkg/quarry/core"; var _ = ParseError{}`, 1},
+		{"elided slice elements", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = []*core.ParseError{{}, {Code: "E2071"}}`, 2},
+		{"elided map values", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = map[string]core.ParseError{"a": {}}`, 1},
+		{"constructor", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
+		{"slice of errors", false, `import "github.com/ashtonian/pkg/quarry/core"; var pe *core.ParseError; var _ = []*core.ParseError{pe}`, 0},
 		{"another package's ParseError", false, `import "example.com/other"; var _ = &other.ParseError{}`, 0},
 		{"unqualified outside the root package", false, `var _ = &ParseError{}`, 0},
 	}

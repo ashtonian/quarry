@@ -23,7 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/pkg/config"
-	"github.com/ashtonian/pkg/parse/parsememory"
+	"github.com/ashtonian/pkg/quarry/quarrymem"
 )
 
 // backend is a database provider the integration tests serve the products
@@ -35,10 +35,10 @@ type backend struct {
 }
 
 // The backends: SQLite in memory, PostgreSQL on a fresh schema of the
-// server PARSE_POSTGRES_DSN names, CockroachDB on a fresh database of the
-// cluster PARSE_COCKROACH_DSN names, and the memory provider. Without its
-// variable a server's subtests skip, unless PARSE_REQUIRE_PG=1 or
-// PARSE_REQUIRE_COCKROACH=1 fails them instead.
+// server QUARRY_POSTGRES_DSN names, CockroachDB on a fresh database of the
+// cluster QUARRY_COCKROACH_DSN names, and the memory provider. Without its
+// variable a server's subtests skip, unless QUARRY_REQUIRE_PG=1 or
+// QUARRY_REQUIRE_COCKROACH=1 fails them instead.
 var backends = []backend{
 	{name: "sqlite", config: func(t *testing.T) dbSettings {
 		return dbSettingsOf(t, map[string]any{})
@@ -71,20 +71,20 @@ func dbSettingsOf(t *testing.T, values map[string]any) dbSettings {
 	return *cfg
 }
 
-// freshSchema is PARSE_POSTGRES_DSN on a schema created for the test, first
+// freshSchema is QUARRY_POSTGRES_DSN on a schema created for the test, first
 // on the search path, and dropped once it ends.
 func freshSchema(t *testing.T) string {
 	t.Helper()
-	dsn := os.Getenv("PARSE_POSTGRES_DSN")
+	dsn := os.Getenv("QUARRY_POSTGRES_DSN")
 	if dsn == "" {
-		if os.Getenv("PARSE_REQUIRE_PG") == "1" {
-			t.Fatal("PARSE_REQUIRE_PG=1 and PARSE_POSTGRES_DSN is unset")
+		if os.Getenv("QUARRY_REQUIRE_PG") == "1" {
+			t.Fatal("QUARRY_REQUIRE_PG=1 and QUARRY_POSTGRES_DSN is unset")
 		}
-		t.Skip("PARSE_POSTGRES_DSN is unset")
+		t.Skip("QUARRY_POSTGRES_DSN is unset")
 	}
 	conn, err := pgx.Connect(t.Context(), dsn)
 	require.NoError(t, err)
-	schema := "parse_example_" + strings.ToLower(rand.Text())
+	schema := "quarry_example_" + strings.ToLower(rand.Text())
 	_, err = conn.Exec(t.Context(), "CREATE SCHEMA "+schema)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -107,22 +107,22 @@ func freshSchema(t *testing.T) string {
 	return u.String()
 }
 
-// freshDatabase is PARSE_COCKROACH_DSN on a database created for the test
+// freshDatabase is QUARRY_COCKROACH_DSN on a database created for the test
 // and dropped once it ends.
 func freshDatabase(t *testing.T) string {
 	t.Helper()
-	dsn := os.Getenv("PARSE_COCKROACH_DSN")
+	dsn := os.Getenv("QUARRY_COCKROACH_DSN")
 	if dsn == "" {
-		if os.Getenv("PARSE_REQUIRE_COCKROACH") == "1" {
-			t.Fatal("PARSE_REQUIRE_COCKROACH=1 and PARSE_COCKROACH_DSN is unset")
+		if os.Getenv("QUARRY_REQUIRE_COCKROACH") == "1" {
+			t.Fatal("QUARRY_REQUIRE_COCKROACH=1 and QUARRY_COCKROACH_DSN is unset")
 		}
-		t.Skip("PARSE_COCKROACH_DSN is unset")
+		t.Skip("QUARRY_COCKROACH_DSN is unset")
 	}
 	u, err := url.Parse(dsn)
-	require.NoError(t, err, "PARSE_COCKROACH_DSN is a URL")
+	require.NoError(t, err, "QUARRY_COCKROACH_DSN is a URL")
 	conn, err := pgx.Connect(t.Context(), dsn)
 	require.NoError(t, err)
-	database := "parse_example_" + strings.ToLower(rand.Text())
+	database := "quarry_example_" + strings.ToLower(rand.Text())
 	_, err = conn.Exec(t.Context(), "CREATE DATABASE "+database)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -247,7 +247,7 @@ func TestOpenDB_SeedKeepsWhatTheDatabaseHolds(t *testing.T) {
 			cfg.SQLite.DSN = filepath.Join(t.TempDir(), "products.db")
 		}
 		price := 1.0
-		if cfg.Provider == parsememory.Name {
+		if cfg.Provider == quarrymem.Name {
 			price = seedProducts[0].price
 		}
 		db := openAt(t, cfg)
@@ -309,7 +309,7 @@ func TestServer_ReadinessFollowsTheDatabase(t *testing.T) {
 func TestRun_ServesOnTheConfiguredDatabase(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		cfg := b.config(t)
-		t.Setenv("PARSE_SERVER_AUTH_SIGNING_KEY", testSigningKey)
+		t.Setenv("QUARRY_SERVER_AUTH_SIGNING_KEY", testSigningKey)
 		srv := serveRun(t, cfg, "--addr", "127.0.0.1:0")
 		assert.Equal(t, cfg.Provider, srv.opened)
 		token := mintThroughCLI(t, "token", "--tenant", tenantAcme, "--user", "ana")
@@ -347,15 +347,15 @@ type running struct {
 // serveRun runs the serve command args name, as the binary does, on the
 // database cfg names, which it hands to run through the environment as an
 // operator would, and returns once the server listens. The test's
-// PARSE_SERVER_AUTH_SIGNING_KEY, if set, is the server's.
+// QUARRY_SERVER_AUTH_SIGNING_KEY, if set, is the server's.
 func serveRun(t *testing.T, cfg dbSettings, args ...string) *running {
 	t.Helper()
-	t.Setenv("PARSE_SERVER_DB_PROVIDER", cfg.Provider)
+	t.Setenv("QUARRY_SERVER_DB_PROVIDER", cfg.Provider)
 	switch cfg.Provider {
 	case "postgres":
-		t.Setenv("PARSE_SERVER_DB_POSTGRES_DSN", cfg.Postgres.DSN)
+		t.Setenv("QUARRY_SERVER_DB_POSTGRES_DSN", cfg.Postgres.DSN)
 	case "cockroachdb":
-		t.Setenv("PARSE_SERVER_DB_COCKROACHDB_DSN", cfg.Cockroach.DSN)
+		t.Setenv("QUARRY_SERVER_DB_COCKROACHDB_DSN", cfg.Cockroach.DSN)
 	}
 	out, in := io.Pipe()
 	level := new(slog.LevelVar)
@@ -409,7 +409,7 @@ func (r *running) stop(t *testing.T) {
 }
 
 // mintThroughCLI is the token the token command args name prints, signed
-// with the test's PARSE_SERVER_AUTH_SIGNING_KEY on the test clock.
+// with the test's QUARRY_SERVER_AUTH_SIGNING_KEY on the test clock.
 func mintThroughCLI(t *testing.T, args ...string) string {
 	t.Helper()
 	var printed strings.Builder

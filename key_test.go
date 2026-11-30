@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"testing"
@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // keyTextRow has a column of each scalar type a key's text is read as.
@@ -31,7 +31,7 @@ type keyTextRow struct {
 	TS  time.Time       `json:"ts"  db:"ts"`
 	D   core.Date       `json:"d"   db:"d"`
 	Dec decimal.Decimal `json:"dec" db:"dec"`
-	Qty int             `json:"qty" db:"qty" parse:"patch"`
+	Qty int             `json:"qty" db:"qty" quarry:"patch"`
 }
 
 // ParseKey reads each column's text by the column's type and normalizes the
@@ -44,25 +44,25 @@ func TestResource_ParseKey(t *testing.T) {
 		name    string
 		key     []string
 		texts   []string
-		want    parse.Key
+		want    quarry.Key
 		wantErr string
 		// callers marks the caller's mistake (ErrKeyInvalid) rather than
 		// the request's (ErrNoSuchKey).
 		callers bool
 	}{
-		{name: "string", key: []string{"s"}, texts: []string{"a/b c"}, want: parse.Key{"a/b c"}},
-		{name: "negative int64", key: []string{"i64"}, texts: []string{"-42"}, want: parse.Key{int64(-42)}},
-		{name: "largest stored uint64", key: []string{"u64"}, texts: []string{"9223372036854775807"}, want: parse.Key{uint64(9223372036854775807)}},
-		{name: "leading zeros", key: []string{"i64"}, texts: []string{"007"}, want: parse.Key{int64(7)}},
-		{name: "float64", key: []string{"f64"}, texts: []string{"1e3"}, want: parse.Key{float64(1000)}},
-		{name: "float32 at its precision", key: []string{"f32"}, texts: []string{"0.1"}, want: parse.Key{float64(float32(0.1))}},
-		{name: "bool", key: []string{"b"}, texts: []string{"true"}, want: parse.Key{true}},
-		{name: "bool as ParseBool reads it", key: []string{"b"}, texts: []string{"0"}, want: parse.Key{false}},
-		{name: "uuid canonical", key: []string{"u"}, texts: []string{"0198A3C2-7A1E-7C00-8000-000000000001"}, want: parse.Key{"0198a3c2-7a1e-7c00-8000-000000000001"}},
-		{name: "timestamp canonical", key: []string{"ts"}, texts: []string{"2026-01-02T05:04:05+02:00"}, want: parse.Key{"2026-01-02T03:04:05.000000000Z"}},
-		{name: "date", key: []string{"d"}, texts: []string{"2028-02-29"}, want: parse.Key{"2028-02-29"}},
-		{name: "decimal", key: []string{"dec"}, texts: []string{"10.25"}, want: parse.Key{"10.25"}},
-		{name: "composite", key: []string{"s", "i64"}, texts: []string{"w1", "42"}, want: parse.Key{"w1", int64(42)}},
+		{name: "string", key: []string{"s"}, texts: []string{"a/b c"}, want: quarry.Key{"a/b c"}},
+		{name: "negative int64", key: []string{"i64"}, texts: []string{"-42"}, want: quarry.Key{int64(-42)}},
+		{name: "largest stored uint64", key: []string{"u64"}, texts: []string{"9223372036854775807"}, want: quarry.Key{uint64(9223372036854775807)}},
+		{name: "leading zeros", key: []string{"i64"}, texts: []string{"007"}, want: quarry.Key{int64(7)}},
+		{name: "float64", key: []string{"f64"}, texts: []string{"1e3"}, want: quarry.Key{float64(1000)}},
+		{name: "float32 at its precision", key: []string{"f32"}, texts: []string{"0.1"}, want: quarry.Key{float64(float32(0.1))}},
+		{name: "bool", key: []string{"b"}, texts: []string{"true"}, want: quarry.Key{true}},
+		{name: "bool as ParseBool reads it", key: []string{"b"}, texts: []string{"0"}, want: quarry.Key{false}},
+		{name: "uuid canonical", key: []string{"u"}, texts: []string{"0198A3C2-7A1E-7C00-8000-000000000001"}, want: quarry.Key{"0198a3c2-7a1e-7c00-8000-000000000001"}},
+		{name: "timestamp canonical", key: []string{"ts"}, texts: []string{"2026-01-02T05:04:05+02:00"}, want: quarry.Key{"2026-01-02T03:04:05.000000000Z"}},
+		{name: "date", key: []string{"d"}, texts: []string{"2028-02-29"}, want: quarry.Key{"2028-02-29"}},
+		{name: "decimal", key: []string{"dec"}, texts: []string{"10.25"}, want: quarry.Key{"10.25"}},
+		{name: "composite", key: []string{"s", "i64"}, texts: []string{"w1", "42"}, want: quarry.Key{"w1", int64(42)}},
 
 		{name: "int8 overflow", key: []string{"i8"}, texts: []string{"128"}, wantErr: "key column i8: 128 overflows int8"},
 		{name: "uint64 overflow", key: []string{"u64"}, texts: []string{"18446744073709551616"}, wantErr: "key column u64: 18446744073709551616 overflows uint64"},
@@ -84,17 +84,17 @@ func TestResource_ParseKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r, err := parse.NewResource[keyTextRow](onPostgres, "key_text_rows", parse.PrimaryKey(tt.key...))
+			r, err := quarry.New[keyTextRow](onPostgres, "key_text_rows", quarry.PrimaryKey(tt.key...))
 			require.NoError(t, err)
 			got, err := r.ParseKey(tt.texts...)
 			if tt.wantErr != "" {
-				want, not := parse.ErrNoSuchKey, parse.ErrKeyInvalid
+				want, not := quarry.ErrNoSuchKey, quarry.ErrKeyInvalid
 				if tt.callers {
 					want, not = not, want
 				}
 				require.ErrorIs(t, err, want)
 				require.NotErrorIs(t, err, not)
-				require.ErrorContains(t, err, "parse: key_text_rows: ")
+				require.ErrorContains(t, err, "quarry: key_text_rows: ")
 				assert.ErrorContains(t, err, tt.wantErr)
 				return
 			}
@@ -107,16 +107,16 @@ func TestResource_ParseKey(t *testing.T) {
 // A key ParseKey reads from text targets the row the same key's values
 // target through ByKey.
 func TestResource_ParseKeyTargetsAsByKey(t *testing.T) {
-	r, err := parse.NewResource[keyTextRow](onPostgres, "key_text_rows", parse.PrimaryKey("s", "i64"))
+	r, err := quarry.New[keyTextRow](onPostgres, "key_text_rows", quarry.PrimaryKey("s", "i64"))
 	require.NoError(t, err)
 	p, err := r.ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
 	parsed, err := r.ParseKey("w1", "42")
 	require.NoError(t, err)
 
-	fromText, err := r.BuildUpdate(p, parse.ByKey(parsed), parse.Scope{})
+	fromText, err := r.BuildUpdate(p, quarry.ByKey(parsed), quarry.Scope{})
 	require.NoError(t, err)
-	fromValues, err := r.BuildUpdate(p, parse.ByKey(parse.Key{"w1", 42}), parse.Scope{})
+	fromValues, err := r.BuildUpdate(p, quarry.ByKey(quarry.Key{"w1", 42}), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Equal(t, fromValues.Owner, fromText.Owner)
 }
@@ -169,7 +169,7 @@ func TestKeyField_OperatorsFollowItsType(t *testing.T) {
 
 // keyOperators are the operators the key field of a resource of T takes.
 func keyOperators[T any](t *testing.T) []filter.FilterOperator {
-	r, err := parse.NewResource[T](onSQLite, "keyed")
+	r, err := quarry.New[T](onSQLite, "keyed")
 	require.NoError(t, err)
 	key, ok := r.FilterSchema().RequestField("id")
 	require.True(t, ok)
@@ -178,38 +178,38 @@ func keyOperators[T any](t *testing.T) []filter.FilterOperator {
 
 type inetKeyed struct {
 	ID   core.Inet `json:"id"   db:"id"`
-	Name string    `json:"name" db:"name" parse:"filter"`
+	Name string    `json:"name" db:"name" quarry:"filter"`
 }
 
 // An inet key's $gt is refused as the field's operator: SQLite would
 // compare its text (10.0.0.10 < 10.0.0.9) and PostgreSQL its address.
 func TestKeyField_RefusesAnUnorderedTypesRange(t *testing.T) {
-	r, err := parse.NewResource[inetKeyed](onSQLite, "inet_keyed")
+	r, err := quarry.New[inetKeyed](onSQLite, "inet_keyed")
 	require.NoError(t, err)
-	_, err = r.ParseListInput(parse.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
+	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
 	var pe *core.ParseError
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeInvalidOperator.String(), pe.Code)
-	_, err = r.ParseListInput(parse.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
+	_, err = r.ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeInvalidOperator.String(), pe.Code)
-	_, err = r.ParseListInput(parse.ListInput{Filter: `{"id":{"$in":["10.0.0.9","10.0.0.10"]}}`})
+	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$in":["10.0.0.9","10.0.0.10"]}}`})
 	require.NoError(t, err, "an inet key keeps equality and $in")
 }
 
 type stockRow struct {
-	WarehouseID string     `json:"warehouse_id" db:"warehouse_id" parse:"filter,sort"`
-	SKU         string     `json:"sku"          db:"sku"          parse:"filter,sort"`
+	WarehouseID string     `json:"warehouse_id" db:"warehouse_id" quarry:"filter,sort"`
+	SKU         string     `json:"sku"          db:"sku"          quarry:"filter,sort"`
 	TenantID    string     `json:"tenant_id"    db:"tenant_id"`
-	Qty         int64      `json:"qty"          db:"qty"          parse:"filter,sort,patch"`
+	Qty         int64      `json:"qty"          db:"qty"          quarry:"filter,sort,patch"`
 	CountedAt   time.Time  `json:"counted_at"   db:"counted_at"`
 	DeletedAt   *time.Time `json:"deleted_at"   db:"deleted_at"`
 }
 
-func stockRows(t *testing.T, p *parse.Provider) *parse.Resource[stockRow] {
+func stockRows(t *testing.T, p *quarry.Provider) *quarry.Resource[stockRow] {
 	t.Helper()
-	r, err := parse.NewResource[stockRow](p, "stock_rows", parse.PrimaryKey("warehouse_id", "sku"),
-		parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+	r, err := quarry.New[stockRow](p, "stock_rows", quarry.PrimaryKey("warehouse_id", "sku"),
+		quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
 	return r
 }
@@ -219,18 +219,18 @@ func stockRows(t *testing.T, p *parse.Provider) *parse.Resource[stockRow] {
 func TestPrimaryKey_RefusesBadKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts []parse.ResourceOption
+		opts []quarry.ResourceOption
 		want string
 	}{
-		{"no column", []parse.ResourceOption{parse.PrimaryKey()}, "the key names no column"},
-		{"repeated", []parse.ResourceOption{parse.PrimaryKey("sku", "sku")}, `key column "sku" is listed twice`},
-		{"unknown", []parse.ResourceOption{parse.PrimaryKey("warehouse_id", "bin")}, `key column "bin" is not a column of parse_test.stockRow`},
-		{"computed", []parse.ResourceOption{parse.PrimaryKey("warehouse_id", "sku"), parse.ReadExpr("sku", parse.SQL("'x'"))}, `computed column "sku"`},
-		{"unread", []parse.ResourceOption{parse.PrimaryKey("warehouse_id", "sku"), parse.ReadColumns("warehouse_id", "qty")}, `the read columns omit the key column "sku"`},
-		{"soft-delete column", []parse.ResourceOption{parse.PrimaryKey("warehouse_id", "sku"), parse.DeletedColumn("sku")}, `deleted column "sku" is a key column`},
+		{"no column", []quarry.ResourceOption{quarry.PrimaryKey()}, "the key names no column"},
+		{"repeated", []quarry.ResourceOption{quarry.PrimaryKey("sku", "sku")}, `key column "sku" is listed twice`},
+		{"unknown", []quarry.ResourceOption{quarry.PrimaryKey("warehouse_id", "bin")}, `key column "bin" is not a column of quarry_test.stockRow`},
+		{"computed", []quarry.ResourceOption{quarry.PrimaryKey("warehouse_id", "sku"), quarry.ReadExpr("sku", quarry.SQL("'x'"))}, `computed column "sku"`},
+		{"unread", []quarry.ResourceOption{quarry.PrimaryKey("warehouse_id", "sku"), quarry.ReadColumns("warehouse_id", "qty")}, `the read columns omit the key column "sku"`},
+		{"soft-delete column", []quarry.ResourceOption{quarry.PrimaryKey("warehouse_id", "sku"), quarry.DeletedColumn("sku")}, `deleted column "sku" is a key column`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parse.NewResource[stockRow](onSQLite, "stock_rows", tc.opts...)
+			_, err := quarry.New[stockRow](onSQLite, "stock_rows", tc.opts...)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
@@ -238,19 +238,19 @@ func TestPrimaryKey_RefusesBadKeys(t *testing.T) {
 		ID   string         `json:"id"   db:"id"`
 		Spec map[string]any `json:"spec" db:"spec"`
 	}
-	_, err := parse.NewResource[documentKeyed](onSQLite, "documents", parse.PrimaryKey("id", "spec"))
+	_, err := quarry.New[documentKeyed](onSQLite, "documents", quarry.PrimaryKey("id", "spec"))
 	require.ErrorContains(t, err, `key column "spec" is json; a key column is a scalar`)
 	type intervalKeyed struct {
 		Retention core.Interval `json:"retention" db:"retention"`
 	}
-	for _, p := range []*parse.Provider{onSQLite, onPostgres} {
-		_, err = parse.NewResource[intervalKeyed](p, "retentions", parse.PrimaryKey("retention"))
+	for _, p := range []*quarry.Provider{onSQLite, onPostgres} {
+		_, err = quarry.New[intervalKeyed](p, "retentions", quarry.PrimaryKey("retention"))
 		require.ErrorIs(t, err, core.ErrIntervalKey, p.Name())
 		require.ErrorContains(t, err, `key column "retention" is interval`)
 	}
-	_, err = parse.NewResource[stockRow](onSQLite, "stock_rows", parse.PrimaryKey("warehouse_id", "counted_at"))
+	_, err = quarry.New[stockRow](onSQLite, "stock_rows", quarry.PrimaryKey("warehouse_id", "counted_at"))
 	require.NoError(t, err, "a timestamp is a key column")
-	r, err := parse.NewResource[stockRow](onSQLite, "stock_rows", parse.PrimaryKey("tenant_id", "sku"), parse.TenantColumn("tenant_id"))
+	r, err := quarry.New[stockRow](onSQLite, "stock_rows", quarry.PrimaryKey("tenant_id", "sku"), quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err, "the tenant column is a key column")
 	assert.Equal(t, []string{"tenant_id", "sku"}, r.PrimaryKeyColumns())
 }
@@ -262,10 +262,10 @@ func TestCompositeKey_ReadsAndDeclaresTheKey(t *testing.T) {
 	for _, item := range []any{stockRow{WarehouseID: "w1", SKU: "a"}, &stockRow{WarehouseID: "w1", SKU: "a"}} {
 		key, err := r.Key(item)
 		require.NoError(t, err)
-		assert.Equal(t, parse.Key{"w1", "a"}, key)
+		assert.Equal(t, quarry.Key{"w1", "a"}, key)
 	}
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, r))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, r))
 	assert.Equal(t, []string{"warehouse_id", "sku"}, reg.SchemaFor("stock_rows").Key)
 	for _, name := range []string{"warehouse_id", "sku"} {
 		assert.Contains(t, reg.SchemaFor("stock_rows").Filter.Fields, name, "every key column is a request field")
@@ -278,14 +278,14 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 	r := stockRows(t, onPostgres)
 	p, err := r.ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 
-	plan, err := r.BuildUpdate(p, parse.ByKey(parse.Key{"w1", "a"}), scope)
+	plan, err := r.BuildUpdate(p, quarry.ByKey(quarry.Key{"w1", "a"}), scope)
 	require.NoError(t, err)
 	assert.Contains(t, plan.Owner.SQL, `WHERE (("stock_rows"."tenant_id" = $2 AND "stock_rows"."deleted_at" IS NULL) AND ("stock_rows"."warehouse_id" = $3 AND "stock_rows"."sku" = $4))`)
 	assert.Equal(t, []any{"7", "t1", "w1", "a"}, plan.Owner.Args)
 
-	plan, err = r.BuildUpdate(p, parse.ByKeys(parse.Key{"w1", "a"}, parse.Key{"w2", "b"}), scope)
+	plan, err = r.BuildUpdate(p, quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"}), scope)
 	require.NoError(t, err)
 	assert.Contains(t, plan.Owner.SQL, `("stock_rows"."warehouse_id", "stock_rows"."sku") IN (SELECT "k"."warehouse_id", "k"."sku" FROM `+
 		`unnest(COALESCE($3, ARRAY[(NULL::"stock_rows")."warehouse_id"]), COALESCE($4, ARRAY[(NULL::"stock_rows")."sku"])) AS "k"("warehouse_id", "sku"))`)
@@ -293,41 +293,41 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 
 	for _, tc := range []struct {
 		name   string
-		target parse.Target
+		target quarry.Target
 		want   string
 	}{
-		{"ByID", parse.ByID("w1"), "1 values for the 2 key columns (warehouse_id, sku)"},
-		{"ByIDs", parse.ByIDs("w1", "w2"), "target key 0: not a value of the key column's type: 1 values for the 2 key columns (warehouse_id, sku)"},
-		{"long key", parse.ByKey(parse.Key{"w1", "a", "x"}), "3 values for the 2 key columns"},
-		{"mistyped column", parse.ByKey(parse.Key{"w1", 5}), "key column sku: expected string"},
+		{"ByID", quarry.ByID("w1"), "1 values for the 2 key columns (warehouse_id, sku)"},
+		{"ByIDs", quarry.ByIDs("w1", "w2"), "target key 0: not a value of the key column's type: 1 values for the 2 key columns (warehouse_id, sku)"},
+		{"long key", quarry.ByKey(quarry.Key{"w1", "a", "x"}), "3 values for the 2 key columns"},
+		{"mistyped column", quarry.ByKey(quarry.Key{"w1", 5}), "key column sku: expected string"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.BuildUpdate(p, tc.target, scope)
-			require.ErrorIs(t, err, parse.ErrKeyInvalid)
+			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
-	_, err = r.BuildUpdate(p, parse.ByKeys(), scope)
-	assert.ErrorIs(t, err, parse.ErrNoTarget)
+	_, err = r.BuildUpdate(p, quarry.ByKeys(), scope)
+	assert.ErrorIs(t, err, quarry.ErrNoTarget)
 }
 
 // A batch locks its rows in key order, whatever order its rows were given
 // in, and a key given twice is refused. The rows each update reaches are
 // the corpus's CompositeKeyUpdates.
 func TestCompositeKey_BatchLocksRowsInKeyOrder(t *testing.T) {
-	scope := parse.Scope{Tenant: "t1"}
+	scope := quarry.Scope{Tenant: "t1"}
 	r := stockRows(t, onSQLite)
 	seven, err := r.ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
 	one, err := r.ParseMergePatch([]byte(`{"qty":1}`))
 	require.NoError(t, err)
-	rows := []parse.RowUpdate{{Key: parse.Key{"w2", "a"}, Patch: one}, {Key: parse.Key{"w1", "b"}, Patch: seven}}
-	batch, err := r.BuildUpdateBatch(rows, scope, parse.UpdateBatchLimits{})
+	rows := []quarry.RowUpdate{{Key: quarry.Key{"w2", "a"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}
+	batch, err := r.BuildUpdateBatch(rows, scope, quarry.UpdateBatchLimits{})
 	require.NoError(t, err)
 	require.Len(t, batch.Chunks, 1)
-	assert.Equal(t, []parse.Key{{"w1", "b"}, {"w2", "a"}}, batch.Chunks[0].Keys, "rows lock in key order")
+	assert.Equal(t, []quarry.Key{{"w1", "b"}, {"w2", "a"}}, batch.Chunks[0].Keys, "rows lock in key order")
 	assert.Contains(t, batch.Chunks[0].Current.SQL, `ORDER BY "stock_rows"."warehouse_id" COLLATE BINARY, "stock_rows"."sku" COLLATE BINARY`)
 
-	_, err = r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{"w1", "b"}, Patch: one}, {Key: parse.Key{"w1", "b"}, Patch: seven}}, scope, parse.UpdateBatchLimits{})
+	_, err = r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"w1", "b"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}, scope, quarry.UpdateBatchLimits{})
 	assert.ErrorContains(t, err, "update batch row 1 key: duplicate key")
 }

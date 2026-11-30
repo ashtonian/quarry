@@ -1,4 +1,4 @@
-# parse/patch
+# quarry/patch
 
 JSON Patch and Merge Patch validation, SQL SET compilation, relation membership statements, and patch policy. Parsing checks the schema; application can still fail on runtime paths, tests, copy budgets, or destination constraints.
 
@@ -11,7 +11,7 @@ JSON Patch and Merge Patch validation, SQL SET compilation, relation membership 
 | [Junction statements and transaction requirements](../docs/pair-tables.md#update-membership) | Consumer guide |
 | [Error catalog](../docs/http-errors.md) | Consumer guide |
 
-patch names no database: every piece of SQL whose form differs between databases is a method of the dialect it compiles for (`SQLDialect`, `RelationDialect`), so a new SQL provider is one type implementing them, in `parse/filter` beside its read-side SQL (`filter.Dialect`). The set is sealed: both interfaces embed the module's internal dialect kind, and a type outside the module that embeds a built-in dialect to override a method is not a dialect parse supports ([dialects](../docs/queries.md#configuration)).
+patch names no database: every piece of SQL whose form differs between databases is a method of the dialect it compiles for (`SQLDialect`, `RelationDialect`), so a new SQL provider is one type implementing them, in `quarry/filter` beside its read-side SQL (`filter.Dialect`). The set is sealed: both interfaces embed the module's internal dialect kind, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/queries.md#configuration)).
 
 Parsers read their limits from `core.ParserConfig`; SQL compilation takes `PatchSQLOption`s ([patch configuration](../docs/patches.md#configuration)) and a policy its `PolicyOption`s ([policy](../docs/patches.md#policy)).
 
@@ -19,7 +19,7 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 
 ## API reference
 
-- Schemas: `GeneratePatchSchema[T]`, `GenerateServerPatchSchema[T]` (adds the `parse:"server"` fields, for the server's own writes), `NewPatchSchema`, `PatchSchema` (`AddPath`, `UpdatePath`, `Path` and `Paths`, which return copies, `MaxOperations`, `Clone`), `DefaultMaxOperations`, `PathSchema` (`AllowsOp`, `Nullable`; `EnumValues` and `Bounds` advertise its value tags), `Validator`, `DefaultPatchOps`, `IsValidOp`, `Ops`
+- Schemas: `GeneratePatchSchema[T]`, `GenerateServerPatchSchema[T]` (adds the `quarry:"server"` fields, for the server's own writes), `NewPatchSchema`, `PatchSchema` (`AddPath`, `UpdatePath`, `Path` and `Paths`, which return copies, `MaxOperations`, `Clone`), `DefaultMaxOperations`, `PathSchema` (`AllowsOp`, `Nullable`; `EnumValues` and `Bounds` advertise its value tags), `Validator`, `DefaultPatchOps`, `IsValidOp`, `Ops`
 - Parsing: `NewParser(schema, cfg)` (`Parse`, `ParseOps`), `ParseMergePatch(body, schema, cfg)`, `ParseMergePatchMap`, `ParsedPatch` (`AuditInfo`, `ParsedFor`: whether a parser validated it against a schema), `PatchOperation`, `RawPatchOp`, `PatchOp` (its `PatchOp*` constants, one per RFC 6902 operation and `array_append`); `ErrUnparsed` for a `ParsedPatch` no parser produced
 - Applying to Go values: `NewApplier[T](gen, cfg)` (`Apply`; `CheckSchema`: refuses a schema with a path reaching a field promoted through an unexported embedded pointer, which no patch can write), the Go-value counterpart of `BuildPatchSQL`
 - Composed updates, for any store ([composed updates](../docs/patches.md#composed-updates)): `ComposePatch(p, opts...)` (the composition options `WithAutoTimestamp`, `WithAutoTimestampSQL`, `WithIncrement`, `WithTimeFunc`; refuses every patch `BuildPatchSQL` refuses, with the same error), `ComposedPatch` (`Columns`: the SET clause's columns, in order; `Assigns`; `Empty`; `Preconditions`; `RelationOps`; `SQL(dialect, opts...)`: rendered for a dialect, with the rendering options `WithStartParam`, `WithTable` and `WithChangePredicate`; `Apply(row)`: applied to one row's stored values, in `core.StorageValue`'s form, as SQLite and PostgreSQL write them), `StoredRow` (a row's stored values by column), `RowWrite` (`Values`: one per column of `Columns`; `Changed`: `WithChangePredicate`'s verdict, compared as values, a document and an array in the forms SQLite's change predicate compares)
@@ -55,12 +55,12 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 
 ## Build, run and test
 
-From the module directory (`parse/`):
+From the module directory (`quarry/`):
 
 ```bash
 go test -tags=unit ./patch/...           # validation, typed apply, policy, SQL compilation, Apply's edge cases; the patch example
-PARSE_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./patch/...    # compiled patches executed on PostgreSQL
-go test -tags=integration -count=1 -run 'TestCorpus/ComposedPatch' ./parsesql/    # Apply against SQLite's UPDATE; ./parsepgx/ with PARSE_POSTGRES_DSN for PostgreSQL's
+QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./patch/...    # compiled patches executed on PostgreSQL
+go test -tags=integration -count=1 -run 'TestCorpus/ComposedPatch' ./quarrysql/    # Apply against SQLite's UPDATE; ./quarrypgx/ with QUARRY_POSTGRES_DSN for PostgreSQL's
 ```
 
 ## Operations
@@ -78,9 +78,9 @@ A path is checked against the schema before anything compiles, and a request's p
 
 ## Dependencies
 
-- *Imports*: `parse/core`, `parse/internal/{canonical,dialect,jsonmerge}`, `gowalker` (type text in errors), `jsonvalue` (declared JSON columns decode as rows scan them), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
-- *Imported by*: `parse`, the example server, and servers that apply patches themselves
-- *Package boundary*: standalone Parse module
+- *Imports*: `quarry/core`, `quarry/internal/{canonical,dialect,jsonmerge}`, `gowalker` (type text in errors), `jsonvalue` (declared JSON columns decode as rows scan them), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
+- *Imported by*: `quarry`, the example server, and servers that apply patches themselves
+- *Package boundary*: standalone Quarry module
 
 ## References
 

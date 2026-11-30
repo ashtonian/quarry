@@ -17,9 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // stageRecorder is an Observer that keeps each stage reported to it, in
@@ -34,20 +34,20 @@ type stageRecorder struct {
 // recordedStage is a stage as it started, and each end reported for it
 // with the context its start returned.
 type recordedStage struct {
-	parse.Stage
+	quarry.Stage
 	ends []recordedEnd
 }
 
 type recordedEnd struct {
-	stage parse.Stage
-	end   parse.StageEnd
+	stage quarry.Stage
+	end   quarry.StageEnd
 }
 
 // recordedKey holds, in the context a stage's start returned, the stage's
 // index in the recorder.
 type recordedKey struct{}
 
-func (r *stageRecorder) StageStart(ctx context.Context, s parse.Stage) context.Context {
+func (r *stageRecorder) StageStart(ctx context.Context, s quarry.Stage) context.Context {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stages = append(r.stages, recordedStage{Stage: s})
@@ -55,7 +55,7 @@ func (r *stageRecorder) StageStart(ctx context.Context, s parse.Stage) context.C
 	return stageStart
 }
 
-func (r *stageRecorder) StageEnd(ctx context.Context, s parse.Stage, end parse.StageEnd) {
+func (r *stageRecorder) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i, ok := ctx.Value(recordedKey{}).(int)
@@ -113,7 +113,7 @@ func (p *panickingObserver) fires(i int, ending bool) bool {
 	return true
 }
 
-func (p *panickingObserver) StageStart(ctx context.Context, s parse.Stage) context.Context {
+func (p *panickingObserver) StageStart(ctx context.Context, s quarry.Stage) context.Context {
 	p.mu.Lock()
 	i := p.started
 	if p.armed {
@@ -127,7 +127,7 @@ func (p *panickingObserver) StageStart(ctx context.Context, s parse.Stage) conte
 	return stageStart
 }
 
-func (p *panickingObserver) StageEnd(ctx context.Context, s parse.Stage, end parse.StageEnd) {
+func (p *panickingObserver) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
 	p.stageRecorder.StageEnd(ctx, s, end)
 	i, ok := ctx.Value(recordedKey{}).(int)
 	if ok && p.fires(i, true) {
@@ -162,8 +162,8 @@ func (r *retryInjector) arm(t *testing.T, db *sql.DB, failing int) {
 	r.db, r.failing = db, failing
 }
 
-func (r *retryInjector) StageStart(ctx context.Context, s parse.Stage) context.Context {
-	if r.db != nil && r.failing > 0 && s.Name == parse.StageAcquire && s.Attempt == r.failing+1 {
+func (r *retryInjector) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+	if r.db != nil && r.failing > 0 && s.Name == quarry.StageAcquire && s.Attempt == r.failing+1 {
 		for _, stmt := range append([]string{"SET " + r.setting + " = false"}, r.between...) {
 			_, err := r.db.ExecContext(ctx, stmt)
 			r.err = errors.Join(r.err, err)
@@ -197,8 +197,8 @@ func numbered(attempts ...[]string) []string {
 
 // observedStage is a stage that started and ended once.
 type observedStage struct {
-	parse.Stage
-	parse.StageEnd
+	quarry.Stage
+	quarry.StageEnd
 }
 
 // take is every stage recorded since the last take, each of which must
@@ -222,7 +222,7 @@ func (r *stageRecorder) take(t *testing.T) []observedStage {
 }
 
 // stageNames are the names stages' failures would carry, in order
-// (parse.StageDescription.Statement).
+// (quarry.StageDescription.Statement).
 func stageNames(stages []observedStage) []string {
 	names := make([]string, len(stages))
 	for i, s := range stages {
@@ -268,7 +268,7 @@ func observer(t *testing.T, engine Engine) {
 // begins or settles a transaction or savepoint, started and ended once,
 // in the order they run, under the stage names their failures carry.
 func runObserver(t *testing.T, b sqlBackend) {
-	open := func(t *testing.T) (*parse.Resource[parsetest.ExecItem], *sql.DB, *stageRecorder) {
+	open := func(t *testing.T) (*quarry.Resource[quarrytest.ExecItem], *sql.DB, *stageRecorder) {
 		t.Helper()
 		rec := &stageRecorder{}
 		r, db := openExec(t, b.with(observing(rec)))
@@ -291,7 +291,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 	}
 	// of holds every stage to the provider, the resource's table, op and
 	// the first attempt, succeeded.
-	of := func(t *testing.T, r *parse.Resource[parsetest.ExecItem], stages []observedStage, table string, op parse.Operation) {
+	of := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], stages []observedStage, table string, op quarry.Operation) {
 		t.Helper()
 		for _, s := range stages {
 			assert.Equal(t, r.Provider().Name(), s.Provider, "stage %q", s.Name)
@@ -306,11 +306,11 @@ func runObserver(t *testing.T, b sqlBackend) {
 			assert.NoError(t, s.Err, "stage %q", s.Name)
 		}
 	}
-	rename := func(t *testing.T, r *parse.Resource[parsetest.ExecItem], id, body string) parse.UpdateResult[parsetest.ExecItem] {
+	rename := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], id, body string) quarry.UpdateResult[quarrytest.ExecItem] {
 		t.Helper()
 		p, err := r.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		res, err := r.Update(t.Context(), p, parse.ByID(id), execScope(), parse.Increment("version"))
+		res, err := r.Update(t.Context(), p, quarry.ByID(id), execScope(), quarry.Increment("version"))
 		require.NoError(t, err)
 		return res
 	}
@@ -328,11 +328,11 @@ func runObserver(t *testing.T, b sqlBackend) {
 			[]string{"acquire", "page", "count", "acquire", "include tags"},
 			[]string{"page", "include tags"},
 		), stageNames(stages))
-		of(t, r, stages, "exec_items", parse.OperationList)
+		of(t, r, stages, "exec_items", quarry.OperationList)
 		succeeded(t, stages)
 		assert.Equal(t, int64(len(page.Items)), stageNamed(t, stages, "page").Rows)
 		include := stageNamed(t, stages, "include tags")
-		assert.Equal(t, parse.StageInclude, include.Name)
+		assert.Equal(t, quarry.StageInclude, include.Name)
 		assert.Equal(t, "tags", include.Relation, "the include's relation is its own field")
 		assert.Equal(t, int64(1), include.Rows, "e1's one pair")
 		if b.engine == Memory {
@@ -342,19 +342,19 @@ func runObserver(t *testing.T, b sqlBackend) {
 		plan, err := r.BuildList(req, execScope())
 		require.NoError(t, err)
 		described := plan.Describe()
-		assert.Equal(t, parse.OperationList, described.Operation)
+		assert.Equal(t, quarry.OperationList, described.Operation)
 		assert.Equal(t, "exec_items", described.Table)
 		// A plan describes its statements; the wait for a connection to
 		// send them on is the provider's.
 		statements := slices.DeleteFunc(slices.Clone(stages), func(s observedStage) bool {
-			del := s.Name == parse.StageAcquire
+			del := s.Name == quarry.StageAcquire
 			return del
 		})
 		require.Len(t, described.Stages, len(statements))
 		for i, s := range described.Stages {
 			assert.Equal(t, statements[i].Name, s.Name)
 			assert.Equal(t, statements[i].Relation, s.Relation)
-			if s.Name != parse.StageInclude {
+			if s.Name != quarry.StageInclude {
 				assert.Equal(t, statements[i].Params, s.Params, "stage %q binds what its plan describes", s.Name)
 			}
 		}
@@ -369,7 +369,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		r, _, rec := open(t)
 		req, err := r.ParseList(listing)
 		require.NoError(t, err)
-		_, err = r.List(t.Context(), req, execScope(), parse.OneSnapshot())
+		_, err = r.List(t.Context(), req, execScope(), quarry.OneSnapshot())
 		require.NoError(t, err)
 		stages := rec.take(t)
 		// The memory provider reads every part from one snapshot it holds
@@ -379,7 +379,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 			[]string{"acquire", "begin", "page", "count", "include tags", "commit"},
 			[]string{"page", "include tags"},
 		), stageNames(stages))
-		of(t, r, stages, "exec_items", parse.OperationList)
+		of(t, r, stages, "exec_items", quarry.OperationList)
 		succeeded(t, stages)
 	})
 
@@ -392,7 +392,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 			[]string{"acquire", "begin", "owner", "relations", "relations", "commit"},
 			[]string{"begin", "owner", "relations", "commit"},
 		), stageNames(stages))
-		of(t, r, stages, "exec_items", parse.OperationUpdate)
+		of(t, r, stages, "exec_items", quarry.OperationUpdate)
 		succeeded(t, stages)
 		assert.Equal(t, int64(1), stageNamed(t, stages, "owner").Rows, "the one row written")
 		assert.Equal(t, res.RelationRows, stageRows(stages, "relations"), "the pairs changed")
@@ -400,13 +400,13 @@ func runObserver(t *testing.T, b sqlBackend) {
 
 	t.Run("an update batch reports its targets' read and its writes", func(t *testing.T) {
 		r, _, rec := open(t)
-		var rows []parse.RowUpdate
+		var rows []quarry.RowUpdate
 		for _, id := range []string{"e1", "e2"} {
 			p, err := r.ParseMergePatch([]byte(`{"name":"batched"}`))
 			require.NoError(t, err)
-			rows = append(rows, parse.RowUpdate{Key: parse.Key{id}, Patch: p})
+			rows = append(rows, quarry.RowUpdate{Key: quarry.Key{id}, Patch: p})
 		}
-		_, err := r.UpdateBatch(t.Context(), rows, execScope(), parse.UpdateBatchLimits{})
+		_, err := r.UpdateBatch(t.Context(), rows, execScope(), quarry.UpdateBatchLimits{})
 		require.NoError(t, err)
 		stages := rec.take(t)
 		assert.Equal(t, on(
@@ -414,20 +414,20 @@ func runObserver(t *testing.T, b sqlBackend) {
 			[]string{"acquire", "begin", "current", "owner", "commit"},
 			[]string{"begin", "current", "owner", "commit"},
 		), stageNames(stages))
-		of(t, r, stages, "exec_items", parse.OperationUpdateBatch)
+		of(t, r, stages, "exec_items", quarry.OperationUpdateBatch)
 		succeeded(t, stages)
 		assert.Equal(t, int64(2), stageNamed(t, stages, "current").Rows)
 		assert.Equal(t, int64(2), stageNamed(t, stages, "owner").Rows)
 	})
 
 	// A transaction of the provider's own that the database aborts to keep
-	// transactions serializable (parse.ErrSerialization) runs again from its
+	// transactions serializable (quarry.ErrSerialization) runs again from its
 	// acquire, each attempt's stages under its number: a one-snapshot list
 	// after a failure at any statement or at its COMMIT, since its reads
 	// hold only once it commits, and an update alike. After one aborted
 	// attempt the next commits: the list returns that attempt's page alone,
 	// as a plain list reads it, and the update writes once. With every
-	// attempt aborted, the request fails with parse.ErrSerialization once
+	// attempt aborted, the request fails with quarry.ErrSerialization once
 	// its attempts run out, each having ended at its own failure.
 	t.Run("a transaction the database aborts runs again, each attempt's stages under its number", func(t *testing.T) {
 		if b.engine != Cockroach {
@@ -460,7 +460,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 				`UPDATE exec_items SET name = 'between' WHERE id = 'e1'`,
 				`INSERT INTO exec_tags VALUES ('e1','blue','t1')`,
 			}
-			open := func(t *testing.T, failing int) (*parse.Resource[parsetest.ExecItem], *retryInjector) {
+			open := func(t *testing.T, failing int) (*quarry.Resource[quarrytest.ExecItem], *retryInjector) {
 				t.Helper()
 				obs := &retryInjector{setting: inj.setting, between: between}
 				injected := b.with(observing(obs), sessionParams(Cockroach, map[string]string{inj.setting: "true"}),
@@ -475,10 +475,10 @@ func runObserver(t *testing.T, b sqlBackend) {
 				t.Helper()
 				var failed []string
 				for i, s := range stages {
-					if s.Err == nil || errors.Is(s.Err, parse.ErrStageNotRun) {
+					if s.Err == nil || errors.Is(s.Err, quarry.ErrStageNotRun) {
 						continue
 					}
-					require.ErrorIs(t, s.Err, parse.ErrSerialization, "stage %s", attemptStages(stages)[i])
+					require.ErrorIs(t, s.Err, quarry.ErrSerialization, "stage %s", attemptStages(stages)[i])
 					failed = append(failed, attemptStages(stages)[i])
 				}
 				return failed
@@ -487,7 +487,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 				r, obs := open(t, 1)
 				req, err := r.ParseList(listing)
 				require.NoError(t, err)
-				page, err := r.List(t.Context(), req, execScope(), parse.OneSnapshot())
+				page, err := r.List(t.Context(), req, execScope(), quarry.OneSnapshot())
 				require.NoError(t, err)
 				require.NoError(t, obs.err)
 				stages := obs.take(t)
@@ -512,13 +512,13 @@ func runObserver(t *testing.T, b sqlBackend) {
 				r, obs := open(t, 0)
 				req, err := r.ParseList(listing)
 				require.NoError(t, err)
-				_, err = r.List(t.Context(), req, execScope(), parse.OneSnapshot())
-				require.ErrorIs(t, err, parse.ErrSerialization)
+				_, err = r.List(t.Context(), req, execScope(), quarry.OneSnapshot())
+				require.ErrorIs(t, err, quarry.ErrSerialization)
 				listStages := obs.take(t)
 				p, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
-				_, err = r.Update(t.Context(), p, parse.ByID("e1"), execScope(), parse.Increment("version"))
-				require.ErrorIs(t, err, parse.ErrSerialization)
+				_, err = r.Update(t.Context(), p, quarry.ByID("e1"), execScope(), quarry.Increment("version"))
+				require.ErrorIs(t, err, quarry.ErrSerialization)
 				updateStages := obs.take(t)
 				for _, tc := range []struct {
 					stages []observedStage
@@ -573,8 +573,8 @@ func runObserver(t *testing.T, b sqlBackend) {
 				if b.postgresFamily() {
 					began = 2
 				}
-				of(t, r, slices.Concat(stages[:began], stages[len(stages)-1:]), "", parse.OperationTransaction)
-				of(t, r, stages[began:len(stages)-1], "exec_items", parse.OperationUpdate)
+				of(t, r, slices.Concat(stages[:began], stages[len(stages)-1:]), "", quarry.OperationTransaction)
+				of(t, r, stages[began:len(stages)-1], "exec_items", quarry.OperationUpdate)
 				succeeded(t, stages)
 			})
 		}
@@ -600,15 +600,15 @@ func runObserver(t *testing.T, b sqlBackend) {
 		require.Len(t, failed, 1, "one stage failed: %v", stageNames(stages))
 		assert.Equal(t, failing.statement, failed[0].Statement())
 		require.ErrorIs(t, err, failed[0].Err, "the stage's failure is the update's")
-		_, named := errors.AsType[*parse.StatementError](failed[0].Err)
+		_, named := errors.AsType[*quarry.StatementError](failed[0].Err)
 		assert.False(t, named, "a stage ends with the cause, which the update's error names: %v", failed[0].Err)
-		assert.Equal(t, parse.StageRollbackToSavepoint, stages[len(stages)-1].Name)
+		assert.Equal(t, quarry.StageRollbackToSavepoint, stages[len(stages)-1].Name)
 	})
 
 	t.Run("a failure in a batch ends the statements sent after it as not run", func(t *testing.T) {
 		b.sqlOnly(t, "lists a table dropped after the check")
 		r, db, rec := open(t)
-		missing := parse.MustResource[execMissing](r.Provider(), "exec_missing", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+		missing := quarry.MustNew[execMissing](r.Provider(), "exec_missing", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 		req, err := missing.ParseList(url.Values{filter.ParamIncludeTotal: {"true"}})
 		require.NoError(t, err)
 		droppedAfterCheck(t, b, r.Provider(), db)
@@ -622,10 +622,10 @@ func runObserver(t *testing.T, b sqlBackend) {
 		page := stageNamed(t, stages, "page")
 		require.Error(t, page.Err)
 		require.ErrorIs(t, err, page.Err)
-		_, named := errors.AsType[*parse.StatementError](page.Err)
+		_, named := errors.AsType[*quarry.StatementError](page.Err)
 		assert.False(t, named, "a stage ends with the cause, which the request's error names: %v", page.Err)
 		if b.postgresFamily() {
-			assert.ErrorIs(t, stageNamed(t, stages, "count").Err, parse.ErrStageNotRun)
+			assert.ErrorIs(t, stageNamed(t, stages, "count").Err, quarry.ErrStageNotRun)
 		}
 	})
 
@@ -635,27 +635,27 @@ func runObserver(t *testing.T, b sqlBackend) {
 	// back.
 	panicking := []struct {
 		name string
-		run  func(t *testing.T, panics *parse.Resource[execPanicItem])
+		run  func(t *testing.T, panics *quarry.Resource[execPanicItem])
 		want []string
 		// panicked is the stage the panic ran in.
 		panicked string
 	}{
 		{
 			name: "a list with its total",
-			run: func(t *testing.T, panics *parse.Resource[execPanicItem]) {
+			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
 				req, err := panics.ParseList(url.Values{filter.ParamIncludeTotal: {"true"}})
 				require.NoError(t, err)
-				_, _ = panics.List(t.Context(), req, parse.Scope{})
+				_, _ = panics.List(t.Context(), req, quarry.Scope{})
 			},
 			want:     on([]string{"page"}, []string{"acquire", "page", "count"}, []string{"page"}),
 			panicked: "page",
 		},
 		{
 			name: "a list in one snapshot",
-			run: func(t *testing.T, panics *parse.Resource[execPanicItem]) {
+			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
 				req, err := panics.ParseList(url.Values{filter.ParamIncludeTotal: {"true"}})
 				require.NoError(t, err)
-				_, _ = panics.List(t.Context(), req, parse.Scope{}, parse.OneSnapshot())
+				_, _ = panics.List(t.Context(), req, quarry.Scope{}, quarry.OneSnapshot())
 			},
 			// PostgreSQL's one batch holds the snapshot's COMMIT, which the
 			// server runs as the rest of the batch is read off the
@@ -669,20 +669,20 @@ func runObserver(t *testing.T, b sqlBackend) {
 		},
 		{
 			name: "an update",
-			run: func(t *testing.T, panics *parse.Resource[execPanicItem]) {
+			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
 				renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
-				_, _ = panics.Update(t.Context(), renaming, parse.ByID("p1"), parse.Scope{})
+				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{})
 			},
 			want:     on([]string{"begin", "owner", "rollback"}, []string{"acquire", "begin", "owner", "rollback"}, []string{"begin", "owner", "rollback"}),
 			panicked: "owner",
 		},
 		{
 			name: "an update that skips unchanged rows",
-			run: func(t *testing.T, panics *parse.Resource[execPanicItem]) {
+			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
 				renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
-				_, _ = panics.Update(t.Context(), renaming, parse.ByID("p1"), parse.Scope{}, parse.SkipUnchanged())
+				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}, quarry.SkipUnchanged())
 			},
 			want: on(
 				[]string{"begin", "current", "rollback"},
@@ -707,12 +707,12 @@ func runObserver(t *testing.T, b sqlBackend) {
 			for _, s := range stages {
 				switch {
 				case s.Statement() == tc.panicked:
-					require.ErrorIs(t, s.Err, parse.ErrStagePanicked, "stage %q", s.Name)
+					require.ErrorIs(t, s.Err, quarry.ErrStagePanicked, "stage %q", s.Name)
 					after = true
-				case s.Name == parse.StageRollback:
+				case s.Name == quarry.StageRollback:
 					require.NoError(t, s.Err, "the rollback that follows")
 				case after:
-					require.ErrorIs(t, s.Err, parse.ErrStageNotRun, "stage %q of the batch after the panic", s.Name)
+					require.ErrorIs(t, s.Err, quarry.ErrStageNotRun, "stage %q of the batch after the panic", s.Name)
 				default:
 					require.NoError(t, s.Err, "stage %q before the panic", s.Name)
 				}
@@ -723,24 +723,24 @@ func runObserver(t *testing.T, b sqlBackend) {
 	t.Run("an observer that panics leaves nothing held, so the next request proceeds", func(t *testing.T) {
 		requests := []struct {
 			name string
-			run  func(t *testing.T, r *parse.Resource[parsetest.ExecItem])
+			run  func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem])
 		}{
-			{"a list", func(t *testing.T, r *parse.Resource[parsetest.ExecItem]) {
+			{"a list", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
 				req, err := r.ParseList(listing)
 				require.NoError(t, err)
 				_, err = r.List(t.Context(), req, execScope())
 				require.NoError(t, err)
 			}},
-			{"a list in one snapshot", func(t *testing.T, r *parse.Resource[parsetest.ExecItem]) {
+			{"a list in one snapshot", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
 				req, err := r.ParseList(listing)
 				require.NoError(t, err)
-				_, err = r.List(t.Context(), req, execScope(), parse.OneSnapshot())
+				_, err = r.List(t.Context(), req, execScope(), quarry.OneSnapshot())
 				require.NoError(t, err)
 			}},
-			{"an update", func(t *testing.T, r *parse.Resource[parsetest.ExecItem]) {
+			{"an update", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
 				rename(t, r, "e1", `{"name":"renamed","tags":["blue"]}`)
 			}},
-			{"a transaction", func(t *testing.T, r *parse.Resource[parsetest.ExecItem]) {
+			{"a transaction", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
 				tx, err := r.Provider().Begin(t.Context())
 				require.NoError(t, err)
 				defer func() { _ = tx.Rollback(t.Context()) }()
@@ -784,7 +784,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 						defer cancel()
 						p, err := r.ParseMergePatch([]byte(`{"name":"next"}`))
 						require.NoError(t, err)
-						_, err = r.Update(ctx, p, parse.ByID("e2"), execScope())
+						_, err = r.Update(ctx, p, quarry.ByID("e2"), execScope())
 						require.NoError(t, err, "the next request proceeds")
 					})
 				}

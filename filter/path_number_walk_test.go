@@ -10,18 +10,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // A memory backend orders a float path's members by the values its
 // cursor carries (KeyValue, CompareKeyValues): exactly, as PostgreSQL
 // orders them.
 func TestPathNumberKeyValues_OrderAsPostgres(t *testing.T) {
-	keys := filter.Keyset(&filter.SortResult{Fields: []filter.SortField{{Name: "n", Direction: filter.SortAsc, Schema: parsetest.MeasureSorts().Fields["n"]}}},
+	keys := filter.Keyset(&filter.SortResult{Fields: []filter.SortField{{Name: "n", Direction: filter.SortAsc, Schema: quarrytest.MeasureSorts().Fields["n"]}}},
 		filter.CursorKey{Name: "id", Table: "measures", Column: "id", DataType: core.FieldTypeInt, NumberKind: reflect.Int64})
-	seeds := parsetest.MeasureSeeds()
+	seeds := quarrytest.MeasureSeeds()
 	values := map[int64][]any{}
 	for _, seed := range seeds {
 		token, err := filter.CursorPlan{Keys: keys}.Token(false, func(column string) (any, error) {
@@ -47,5 +47,5 @@ func TestPathNumberKeyValues_OrderAsPostgres(t *testing.T) {
 		}
 		return 0
 	})
-	assert.Equal(t, parsetest.PostgresMeasureOrder(), ids)
+	assert.Equal(t, quarrytest.PostgresMeasureOrder(), ids)
 }

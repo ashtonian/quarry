@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // validateAST checks depth, condition count, and cost limits on a parsed AST.

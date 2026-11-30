@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// The server's list parameters (parse/filter's Param constants), held equal
-// to the names parse records in its testdata/sdk_wire.json by this module's
+// The server's list parameters (quarry/filter's Param constants), held equal
+// to the names quarry records in its testdata/sdk_wire.json by this module's
 // tests.
 const (
 	paramFilter         = "filter"
@@ -26,13 +26,13 @@ const (
 )
 
 // expandFieldsParam is the parameter naming the field mask of an expanded
-// relation's rows (parse/filter's ExpandFieldsParam).
+// relation's rows (quarry/filter's ExpandFieldsParam).
 func expandFieldsParam(relation string) string {
 	fieldsParam := paramFields + "[" + relation + "]"
 	return fieldsParam
 }
 
-// ListParams is one list request: what parse's Resource.ParseList reads from
+// ListParams is one list request: what quarry's Resource.ParseList reads from
 // a query string. Zero members are left out, so the server applies its
 // defaults.
 type ListParams struct {
@@ -57,7 +57,7 @@ type ListParams struct {
 	// Fields names the members each row returns, the response field mask. A
 	// name that is no field of the response is E2071; the schema document
 	// lists the names it takes (Schema.Mask). A server that lists with
-	// parse's ListPartial selects only the columns the mask and the page
+	// quarry's ListPartial selects only the columns the mask and the page
 	// need; one that lists with List reads every column and narrows the
 	// rows it writes.
 	Fields []string
@@ -110,7 +110,7 @@ func (p ListParams) Values() (url.Values, error) {
 }
 
 // Body encodes p as a list body: the JSON document a server reads from a
-// POST (parse's Resource.ParseListBody), for a request too large for a URL.
+// POST (quarry's Resource.ParseListBody), for a request too large for a URL.
 // Its members are the query parameters Values sets, with the filter as a
 // document and the name lists as arrays, each of ExpandFields under its
 // parameter's name (fields[relation]); zero members are left out. It fails

@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package pgxtest opens fresh schemas of the test servers the pgx providers'
-// tests run on (parsepgx's PostgreSQL and PostGIS, parsecrdb's CockroachDB),
+// tests run on (quarrypgx's PostgreSQL and PostGIS, quarrycrdb's CockroachDB),
 // each named by an environment variable holding its DSN: as pgx configs and
 // pools, each test on a schema of its own on a shared server, dropped at
 // cleanup.
@@ -24,22 +24,22 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
 )
 
 // The test servers' variables, each a DSN pgx reads, as `make
-// parse-postgres-up` and `make parse-cockroach-up` print them: PostgreSQL
+// quarry-postgres-up` and `make quarry-cockroach-up` print them: PostgreSQL
 // (PostgresDSNEnv), PostgreSQL with PostGIS (PostGISDSNEnv, one server in
 // CI serving both) and CockroachDB (CockroachDSNEnv). A test that asks for
 // a server whose variable is unset skips, unless its require variable is 1
 // (NewServer).
 const (
-	PostgresDSNEnv      = "PARSE_POSTGRES_DSN"
-	PostGISDSNEnv       = "PARSE_POSTGIS_DSN"
-	RequirePostgresEnv  = "PARSE_REQUIRE_PG"
-	CockroachDSNEnv     = "PARSE_COCKROACH_DSN"
-	RequireCockroachEnv = "PARSE_REQUIRE_COCKROACH"
+	PostgresDSNEnv      = "QUARRY_POSTGRES_DSN"
+	PostGISDSNEnv       = "QUARRY_POSTGIS_DSN"
+	RequirePostgresEnv  = "QUARRY_REQUIRE_PG"
+	CockroachDSNEnv     = "QUARRY_COCKROACH_DSN"
+	RequireCockroachEnv = "QUARRY_REQUIRE_COCKROACH"
 )
 
 // TimeoutEnv names the deadline of a database test, a Go duration (default
@@ -47,7 +47,7 @@ const (
 // context Context returns. It is bounded so an unreachable server fails the
 // first call rather than stalling for the operating system's connect
 // timeout; raise it on a host contended enough to miss it.
-const TimeoutEnv = "PARSE_TEST_TIMEOUT"
+const TimeoutEnv = "QUARRY_TEST_TIMEOUT"
 
 const defaultTimeout = 30 * time.Second
 
@@ -168,8 +168,8 @@ func ClosePool(t testing.TB, pool *pgxpool.Pool) {
 // pgx connection, wrapped, and rolls it back unless fn settled it. The
 // transaction reports each statement it sends to dbtest.OnStatement's hook
 // (announced).
-func CallerTx(wrap func(pgx.Tx) *parse.Tx) func(ctx context.Context, conn *sql.Conn, fn func(tx *parse.Tx, query func(stmt string) ([]string, error)) error) error {
-	callerTx := func(ctx context.Context, conn *sql.Conn, fn func(tx *parse.Tx, query func(stmt string) ([]string, error)) error) error {
+func CallerTx(wrap func(pgx.Tx) *quarry.Tx) func(ctx context.Context, conn *sql.Conn, fn func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error) error {
+	callerTx := func(ctx context.Context, conn *sql.Conn, fn func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error) error {
 		err := conn.Raw(func(driverConn any) (err error) {
 			c, ok := driverConn.(*stdlib.Conn)
 			if !ok {
@@ -199,7 +199,7 @@ func CallerTx(wrap func(pgx.Tx) *parse.Tx) func(ctx context.Context, conn *sql.C
 
 // announced is a caller's pgx.Tx that reports each statement it sends to
 // the hook dbtest.OnStatement put in the statement's context, as the
-// database parsesql.HookedMemoryDB opens does on SQLite (dbtest.Hooked).
+// database quarrysql.HookedMemoryDB opens does on SQLite (dbtest.Hooked).
 type announced struct {
 	pgx.Tx
 }

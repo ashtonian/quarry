@@ -7,17 +7,17 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // Example is the README Quick Start: a generated schema, a parsed filter
 // and the SQL each dialect runs.
 func Example() {
 	type Device struct {
-		ID     string         `json:"id"     db:"id"     parse:"filter"`
-		Status string         `json:"status" db:"status" parse:"filter" enum:"active,offline"`
-		Labels map[string]any `json:"labels" db:"labels" parse:"filter" indexed:"true"`
+		ID     string         `json:"id"     db:"id"     quarry:"filter"`
+		Status string         `json:"status" db:"status" quarry:"filter" enum:"active,offline"`
+		Labels map[string]any `json:"labels" db:"labels" quarry:"filter" indexed:"true"`
 	}
 	schema, err := filter.GenerateFilterSchema[Device](core.NewSchemaGenerator())
 	if err != nil {
@@ -230,10 +230,10 @@ func ExampleNewPage() {
 
 func ExampleGenerateFilterSchema() {
 	type Product struct {
-		ID       string  `json:"id"       parse:"filter"       filter_ops:"eq,in" indexed:"true"`
-		Name     string  `json:"name"     parse:"filter,search" filter_ops:"eq,ilike" label:"Name" group:"basics" order:"1"`
-		Category string  `json:"category" parse:"filter,facet"  filter_ops:"eq,in" facet:"terms" enum:"electronics,books"`
-		Price    float64 `json:"price"    parse:"filter"        filter_ops:"gte,lte" db:"unit_price"`
+		ID       string  `json:"id"       quarry:"filter"       filter_ops:"eq,in" indexed:"true"`
+		Name     string  `json:"name"     quarry:"filter,search" filter_ops:"eq,ilike" label:"Name" group:"basics" order:"1"`
+		Category string  `json:"category" quarry:"filter,facet"  filter_ops:"eq,in" facet:"terms" enum:"electronics,books"`
+		Price    float64 `json:"price"    quarry:"filter"        filter_ops:"gte,lte" db:"unit_price"`
 	}
 
 	gen := core.NewSchemaGenerator()

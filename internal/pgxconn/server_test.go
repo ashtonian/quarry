@@ -14,12 +14,12 @@ func TestCheckProduct_RefusesTheOtherProvidersServer(t *testing.T) {
 	for _, tc := range []struct {
 		name, want, product, refusal string
 	}{
-		{"parsepgx", ProductPostgreSQL, ProductPostgreSQL, ""},
-		{"parsepgx", ProductPostgreSQL, ProductCockroachDB, "parsepgx: the server is CockroachDB, not PostgreSQL; open it with parsecrdb"},
-		{"parsepgx", ProductPostgreSQL, "MySQL", ""},
-		{"parsecrdb", ProductCockroachDB, ProductCockroachDB, ""},
-		{"parsecrdb", ProductCockroachDB, ProductPostgreSQL, "parsecrdb: the server is PostgreSQL, not CockroachDB; open it with parsepgx"},
-		{"parsecrdb", ProductCockroachDB, "MySQL", ""},
+		{"quarrypgx", ProductPostgreSQL, ProductPostgreSQL, ""},
+		{"quarrypgx", ProductPostgreSQL, ProductCockroachDB, "quarrypgx: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb"},
+		{"quarrypgx", ProductPostgreSQL, "MySQL", ""},
+		{"quarrycrdb", ProductCockroachDB, ProductCockroachDB, ""},
+		{"quarrycrdb", ProductCockroachDB, ProductPostgreSQL, "quarrycrdb: the server is PostgreSQL, not CockroachDB; open it with quarrypgx"},
+		{"quarrycrdb", ProductCockroachDB, "MySQL", ""},
 	} {
 		t.Run(tc.name+" on "+tc.product, func(t *testing.T) {
 			err := checkProduct(tc.name, tc.want, tc.product)

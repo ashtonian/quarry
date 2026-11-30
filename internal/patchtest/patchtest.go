@@ -11,8 +11,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // schema builds a test schema, which must be valid, holding at most
@@ -122,8 +122,8 @@ func MergeSchema(storage core.SQLType) *patch.PatchSchema {
 // RankedVisit's patchable columns are database/sql's nullable wrappers.
 type RankedVisit struct {
 	ID     int64         `json:"id"      db:"id"`
-	Score  sql.NullInt64 `json:"score"   db:"score"   parse:"patch" patch_ops:"replace,remove,test"`
-	SeenAt sql.NullTime  `json:"seen_at" db:"seen_at" parse:"patch" patch_ops:"replace,remove,test"`
+	Score  sql.NullInt64 `json:"score"   db:"score"   quarry:"patch" patch_ops:"replace,remove,test"`
+	SeenAt sql.NullTime  `json:"seen_at" db:"seen_at" quarry:"patch" patch_ops:"replace,remove,test"`
 }
 
 // RankedSeen is the seen_at a stored RankedVisit holds.
@@ -146,13 +146,13 @@ type ApplyDims struct {
 // document and a typed map.
 type ApplyRow struct {
 	ID     int64             `json:"id" db:"id"`
-	Name   string            `json:"name" db:"name" parse:"patch"`
-	Note   *string           `json:"note" db:"note" parse:"patch"`
-	Rank   int32             `json:"rank" db:"rank" parse:"patch"`
-	Tags   []string          `json:"tags" db:"tags" parse:"patch"`
-	Meta   map[string]any    `json:"meta" db:"meta" parse:"patch"`
-	Dims   ApplyDims         `json:"dims" db:"dims" parse:"patch"`
-	Labels map[string]string `json:"labels" db:"labels" parse:"patch"`
+	Name   string            `json:"name" db:"name" quarry:"patch"`
+	Note   *string           `json:"note" db:"note" quarry:"patch"`
+	Rank   int32             `json:"rank" db:"rank" quarry:"patch"`
+	Tags   []string          `json:"tags" db:"tags" quarry:"patch"`
+	Meta   map[string]any    `json:"meta" db:"meta" quarry:"patch"`
+	Dims   ApplyDims         `json:"dims" db:"dims" quarry:"patch"`
+	Labels map[string]string `json:"labels" db:"labels" quarry:"patch"`
 }
 
 // MemberPatchSchema is ApplyRow's generated patch schema, with add,

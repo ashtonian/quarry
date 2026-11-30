@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // KeySet is the set an OpKeyIn node tests a row against: the row's Fields,

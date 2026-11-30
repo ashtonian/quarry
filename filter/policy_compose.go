@@ -20,7 +20,7 @@ type RepositoryScope struct {
 	TenantColumn string
 	// TenantID is the tenant key as the tenant column holds it: a string or
 	// a canonical UUID string, or an int64 / uint64 for an integer column.
-	// parse.Resource normalizes Scope.Tenant to it. Nil or "" admits no row
+	// quarry.Resource normalizes Scope.Tenant to it. Nil or "" admits no row
 	// (BuildBaseConstraints).
 	TenantID       any
 	DeleteColumn   string

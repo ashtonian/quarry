@@ -13,7 +13,7 @@ import (
 // PoolSettings are a pool's limits: the pool settings both pgx providers'
 // Config embed, squashed, so each is a key of the provider's own in
 // configuration (github.com/ashtonian/pkg/config). The type is internal, so
-// code outside parse sets each field by assignment (cfg.MaxConns = 20),
+// code outside quarry sets each field by assignment (cfg.MaxConns = 20),
 // never in a composite literal. Its tags are config's.
 type PoolSettings struct {
 	MaxConns        int32         `koanf:"max_conns" default:"10" validate:"min=1" desc:"Most connections the pool opens"`

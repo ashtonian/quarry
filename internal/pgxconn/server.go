@@ -59,9 +59,9 @@ func checkProduct(name, want, product string) error {
 func providerFor(product string) string {
 	switch product {
 	case ProductPostgreSQL:
-		return "parsepgx"
+		return "quarrypgx"
 	case ProductCockroachDB:
-		return "parsecrdb"
+		return "quarrycrdb"
 	}
 	return ""
 }

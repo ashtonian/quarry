@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Authentication here is the least a tenant-scoped API needs, an example
@@ -202,7 +202,7 @@ func bearerToken(header string) string {
 // writePolicies are what each role may write of a product: an editor
 // every patchable path, pricing /price alone. A patch writing a path its
 // role may not is E2084, before it reaches the database.
-func writePolicies(products *parse.Resource[Product]) (map[role]*patch.PatchPolicyConstraints, error) {
+func writePolicies(products *quarry.Resource[Product]) (map[role]*patch.PatchPolicyConstraints, error) {
 	var paths []string
 	for key := range products.PatchSchema().Paths() {
 		paths = append(paths, key)

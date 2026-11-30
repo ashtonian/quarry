@@ -2,7 +2,7 @@ import { type FieldError, type Problem, problemFieldErrors } from "./problem.js"
 import type { ErrorBody } from "./types.js";
 
 /**
- * A failed response. For a non-2xx, `code` and `message` come from a parse
+ * A failed response. For a non-2xx, `code` and `message` come from a quarry
  * error body, or from an RFC 9457 problem document; `code` is `""` when the
  * body was neither. A 2xx without the JSON body the call reads is the
  * subclass {@link ResponseError}.
@@ -10,7 +10,7 @@ import type { ErrorBody } from "./types.js";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  /** The response body in parse's error shape; a problem's `code` and `message` as mapped. */
+  /** The response body in quarry's error shape; a problem's `code` and `message` as mapped. */
   readonly body: ErrorBody;
   /** The problem document, when the response was one. */
   readonly problem: Problem | undefined;

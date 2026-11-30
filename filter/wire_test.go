@@ -8,25 +8,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type quotedMember struct {
-	Qty int64 `json:"qty,string" parse:"filter"`
+	Qty int64 `json:"qty,string" quarry:"filter"`
 }
 
 type quotedDocument struct {
-	ID    string         `json:"id" parse:"filter"`
-	Spec  quotedMember   `json:"spec" parse:"filter"`
-	Lines []quotedMember `json:"lines" parse:"filter"`
+	ID    string         `json:"id" quarry:"filter"`
+	Spec  quotedMember   `json:"spec" quarry:"filter"`
+	Lines []quotedMember `json:"lines" quarry:"filter"`
 }
 
 type quotedSortDocument struct {
-	ID   string `json:"id" parse:"filter"`
+	ID   string `json:"id" quarry:"filter"`
 	Spec struct {
-		Qty int64 `json:"qty,string" parse:"sort"`
-	} `json:"spec" parse:"sort"`
+		Qty int64 `json:"qty,string" quarry:"sort"`
+	} `json:"spec" quarry:"sort"`
 }
 
 // A document holds a quoted member as a JSON string, which a number path
@@ -47,8 +47,8 @@ func TestQuotedDocumentMemberRefused(t *testing.T) {
 // data type's.
 func TestQuotedColumnWire(t *testing.T) {
 	type row struct {
-		ID    int64 `json:"id,string" parse:"filter"`
-		Count int64 `json:"count" parse:"filter"`
+		ID    int64 `json:"id,string" quarry:"filter"`
+		Count int64 `json:"count" quarry:"filter"`
 	}
 	schema, err := filter.GenerateFilterSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)

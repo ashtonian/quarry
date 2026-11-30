@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/patchtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/patchtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The cases holding patch's Applier, which patches a Go value, to the row
@@ -219,7 +219,7 @@ type rawMemberDoc struct {
 
 type rawMemberRow struct {
 	ID  int64        `json:"id" db:"id"`
-	Doc rawMemberDoc `json:"doc" db:"doc" parse:"patch"`
+	Doc rawMemberDoc `json:"doc" db:"doc" quarry:"patch"`
 }
 
 // A json.RawMessage member is an untyped document: an object merges into it,

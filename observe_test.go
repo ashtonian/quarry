@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // TestDescribe holds each plan's description to its stages, in the order
@@ -23,8 +23,8 @@ import (
 func TestDescribe(t *testing.T) {
 	const tenant, name = "tenant-4219", "needle-7731"
 	secrets := []string{tenant, name, "8812", "5531", "77001", "77002"}
-	scope := parse.Scope{Tenant: tenant}
-	redacted := func(t *testing.T, d parse.PlanDescription) {
+	scope := quarry.Scope{Tenant: tenant}
+	redacted := func(t *testing.T, d quarry.PlanDescription) {
 		t.Helper()
 		raw, err := json.Marshal(d)
 		require.NoError(t, err)
@@ -38,7 +38,7 @@ func TestDescribe(t *testing.T) {
 	}
 	// stages holds d's stages to want's names, as their failures name them,
 	// each with a parameter type for each of its arguments.
-	stages := func(t *testing.T, d parse.PlanDescription, want []stage) {
+	stages := func(t *testing.T, d quarry.PlanDescription, want []stage) {
 		t.Helper()
 		require.Len(t, d.Stages, len(want))
 		for i, w := range want {
@@ -48,7 +48,7 @@ func TestDescribe(t *testing.T) {
 	}
 	for _, tt := range computedDialects() {
 		t.Run(tt.dialect.Name(), func(t *testing.T) {
-			_, accounts, _, _ := parsetest.NewComputedResources(providertest.Compile(tt.dialect))
+			_, accounts, _, _ := quarrytest.NewComputedResources(providertest.Compile(tt.dialect))
 
 			t.Run("list", func(t *testing.T) {
 				req, err := accounts.ParseList(url.Values{
@@ -62,10 +62,10 @@ func TestDescribe(t *testing.T) {
 				plan, err := accounts.BuildList(req, scope)
 				require.NoError(t, err)
 				d := plan.Describe()
-				assert.Equal(t, parse.OperationList, d.Operation)
+				assert.Equal(t, quarry.OperationList, d.Operation)
 				assert.Equal(t, "accounts", d.Table)
 				stages(t, d, []stage{{"page", plan.Page.Args}, {"count", plan.Count.Args}, {"facets", plan.Facets.Args}, {"include groups", nil}})
-				assert.Equal(t, parse.StageDescription{Name: parse.StageInclude, Relation: "groups"}, d.Stages[3], "an include's relation is its own field")
+				assert.Equal(t, quarry.StageDescription{Name: quarry.StageInclude, Relation: "groups"}, d.Stages[3], "an include's relation is its own field")
 				assert.Contains(t, d.Stages[0].Params, "string", "the tenant and the name bind as strings")
 				redacted(t, d)
 			})
@@ -76,14 +76,14 @@ func TestDescribe(t *testing.T) {
 				// A guarded update reads its targets first, which locks them;
 				// an unguarded one of several rows locks them in key order on
 				// PostgreSQL, and SQLite's write transaction holds them all.
-				guarded, err := accounts.BuildUpdate(p, parse.ByIDs(77001, 77002), scope, parse.SkipUnchanged())
+				guarded, err := accounts.BuildUpdate(p, quarry.ByIDs(77001, 77002), scope, quarry.SkipUnchanged())
 				require.NoError(t, err)
 				require.NotNil(t, guarded.Current)
-				unguarded, err := accounts.BuildUpdate(p, parse.ByIDs(77001, 77002), scope)
+				unguarded, err := accounts.BuildUpdate(p, quarry.ByIDs(77001, 77002), scope)
 				require.NoError(t, err)
 				// relations and reread are compiled once the owner's rows
 				// are known.
-				rest := func(plan *parse.UpdatePlan) []stage {
+				rest := func(plan *quarry.UpdatePlan) []stage {
 					want := []stage{{"owner", plan.Owner.Args}, {"relations", nil}, {"reread", nil}}
 					return want
 				}
@@ -96,14 +96,14 @@ func TestDescribe(t *testing.T) {
 					assert.Nil(t, unguarded.Lock)
 				}
 				for _, tc := range []struct {
-					plan *parse.UpdatePlan
+					plan *quarry.UpdatePlan
 					want []stage
 				}{
 					{guarded, append([]stage{{"current", guarded.Current.Args}}, rest(guarded)...)},
 					{unguarded, append(lock, rest(unguarded)...)},
 				} {
 					d := tc.plan.Describe()
-					assert.Equal(t, parse.OperationUpdate, d.Operation)
+					assert.Equal(t, quarry.OperationUpdate, d.Operation)
 					assert.Equal(t, "accounts", d.Table)
 					stages(t, d, tc.want)
 					redacted(t, d)
@@ -113,11 +113,11 @@ func TestDescribe(t *testing.T) {
 			t.Run("update batch", func(t *testing.T) {
 				p, err := accounts.ParseMergePatch([]byte(`{"name":"` + name + `"}`))
 				require.NoError(t, err)
-				rows := []parse.RowUpdate{{Key: parse.Key{77001}, Patch: p}, {Key: parse.Key{77002}, Patch: p}}
-				plan, err := accounts.BuildUpdateBatch(rows, scope, parse.UpdateBatchLimits{})
+				rows := []quarry.RowUpdate{{Key: quarry.Key{77001}, Patch: p}, {Key: quarry.Key{77002}, Patch: p}}
+				plan, err := accounts.BuildUpdateBatch(rows, scope, quarry.UpdateBatchLimits{})
 				require.NoError(t, err)
 				d := plan.Describe()
-				assert.Equal(t, parse.OperationUpdateBatch, d.Operation)
+				assert.Equal(t, quarry.OperationUpdateBatch, d.Operation)
 				assert.Equal(t, "accounts", d.Table)
 				require.Len(t, plan.Chunks, 1)
 				require.NotNil(t, plan.Chunks[0].Owner)

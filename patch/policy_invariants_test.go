@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func p2Schema() *patch.PatchSchema {
@@ -28,7 +28,7 @@ func parseOps(t *testing.T, schema *patch.PatchSchema, body string) *patch.Parse
 	t.Helper()
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("quarry: %v", err)
 	}
 	return parsed
 }

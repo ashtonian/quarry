@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"database/sql/driver"
@@ -14,16 +14,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type limitedDoc struct {
-	ID   string         `json:"id"   db:"id"   parse:"filter"`
-	Name string         `json:"name" db:"name" parse:"filter,patch"`
-	Doc  map[string]any `json:"doc"  db:"doc"  parse:"patch"`
+	ID   string         `json:"id"   db:"id"   quarry:"filter"`
+	Name string         `json:"name" db:"name" quarry:"filter,patch"`
+	Doc  map[string]any `json:"doc"  db:"doc"  quarry:"patch"`
 }
 
 // nestedFilter nests a condition in levels $and groups.
@@ -72,9 +72,9 @@ func inSet(n int) string {
 // size, and a negative count limit or list body size fails construction
 // naming the option.
 func TestParserLimits_OneRule(t *testing.T) {
-	resource := func(t *testing.T, opts ...core.Option) *parse.Resource[limitedDoc] {
+	resource := func(t *testing.T, opts ...core.Option) *quarry.Resource[limitedDoc] {
 		t.Helper()
-		r, err := parse.NewResource[limitedDoc](onSQLite, "limited", parse.ParserOptions(opts...))
+		r, err := quarry.New[limitedDoc](onSQLite, "limited", quarry.ParserOptions(opts...))
 		require.NoError(t, err)
 		return r
 	}
@@ -82,7 +82,7 @@ func TestParserLimits_OneRule(t *testing.T) {
 
 	// depthBound asserts r refuses filters and patches one level past depth,
 	// and accepts them at depth.
-	depthBound := func(t *testing.T, r *parse.Resource[limitedDoc], depth int) {
+	depthBound := func(t *testing.T, r *quarry.Resource[limitedDoc], depth int) {
 		t.Helper()
 		// Cost and conditions grow with the depth; only depth is measured.
 		_, err := r.ParseFilterWithCost(nestedFilter(depth), 1<<20)
@@ -104,7 +104,7 @@ func TestParserLimits_OneRule(t *testing.T) {
 		depthBound(t, resource(t, core.WithMaxDepth(1)), 1)
 	})
 	t.Run("conditions", func(t *testing.T) {
-		for _, r := range []*parse.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxConditions(0))} {
+		for _, r := range []*quarry.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxConditions(0))} {
 			_, err := r.ParseFilterWithCost(conditions(def.MaxConditions), 1<<20)
 			require.NoError(t, err)
 			_, err = r.ParseFilterWithCost(conditions(def.MaxConditions+1), 1<<20)
@@ -112,13 +112,13 @@ func TestParserLimits_OneRule(t *testing.T) {
 		}
 	})
 	t.Run("cost", func(t *testing.T) {
-		for _, r := range []*parse.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxCost(0))} {
+		for _, r := range []*quarry.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxCost(0))} {
 			_, err := r.ParseFilter(conditions(def.MaxConditions))
 			assert.ErrorContains(t, err, fmt.Sprintf("exceeds maximum %d", def.MaxCost))
 		}
 	})
 	t.Run("array size", func(t *testing.T) {
-		for _, r := range []*parse.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxArraySize(0))} {
+		for _, r := range []*quarry.Resource[limitedDoc]{resource(t), resource(t, core.WithMaxArraySize(0))} {
 			_, err := r.ParseFilter(inSet(def.MaxArraySize))
 			require.NoError(t, err)
 			_, err = r.ParseFilter(inSet(def.MaxArraySize + 1))
@@ -148,8 +148,8 @@ func TestParserLimits_OneRule(t *testing.T) {
 			"WithMaxArraySize(-1)":    core.WithMaxArraySize(-1),
 			"WithMaxListBodySize(-1)": core.WithMaxListBodySize(-1),
 		} {
-			_, err := parse.NewResource[limitedDoc](onSQLite, "limited", parse.ParserOptions(opt))
-			assert.ErrorContains(t, err, "parse: limited: parser options: "+option+": a limit is never negative")
+			_, err := quarry.New[limitedDoc](onSQLite, "limited", quarry.ParserOptions(opt))
+			assert.ErrorContains(t, err, "quarry: limited: parser options: "+option+": a limit is never negative")
 		}
 	})
 }
@@ -158,10 +158,10 @@ func TestParserLimits_OneRule(t *testing.T) {
 // name tag of the other.
 func TestParserOptions_GeneratorOptionsAccumulate(t *testing.T) {
 	type row struct {
-		ID   string `sql:"id"        bson:"id"   parse:"filter"`
-		Name string `sql:"full_name" bson:"name" parse:"filter,patch"`
+		ID   string `sql:"id"        bson:"id"   quarry:"filter"`
+		Name string `sql:"full_name" bson:"name" quarry:"filter,patch"`
 	}
-	r, err := parse.NewResource[row](onSQLite, "rows", parse.ParserOptions(
+	r, err := quarry.New[row](onSQLite, "rows", quarry.ParserOptions(
 		core.WithGeneratorOptions(core.WithColumnTag("sql")),
 		core.WithGeneratorOptions(core.WithFieldNameTag("bson")),
 	))
@@ -173,11 +173,11 @@ func TestParserOptions_GeneratorOptionsAccumulate(t *testing.T) {
 // limitsDevice exercises every knob-relevant surface: filterable +
 // patchable fields, a timestamp field for clock threading.
 type limitsDevice struct {
-	ID        string    `json:"id"         parse:"filter"       filter_ops:"eq,in"`
-	Name      string    `json:"name"       parse:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
-	Status    string    `json:"status"     parse:"filter,patch" filter_ops:"eq,ne"   patch_ops:"replace"`
-	Count     int       `json:"count"      parse:"filter"       filter_ops:"eq,gt,lt,in"`
-	CreatedAt time.Time `json:"created_at" parse:"filter"       filter_ops:"eq,gt,lt"`
+	ID        string    `json:"id"         quarry:"filter"       filter_ops:"eq,in"`
+	Name      string    `json:"name"       quarry:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
+	Status    string    `json:"status"     quarry:"filter,patch" filter_ops:"eq,ne"   patch_ops:"replace"`
+	Count     int       `json:"count"      quarry:"filter"       filter_ops:"eq,gt,lt,in"`
+	CreatedAt time.Time `json:"created_at" quarry:"filter"       filter_ops:"eq,gt,lt"`
 }
 
 // countingCodec wraps JSON and records Unmarshal calls so tests can assert the
@@ -198,11 +198,11 @@ func (c countingCodec) Decode(data []byte, v any) error {
 }
 
 // TestLimitsThreadThroughResource asserts every core.WithX limit passed
-// to NewResource is enforced by the parse entry points: each sub-parser is
+// to New is enforced by the parse entry points: each sub-parser is
 // built with the resource's config, never the defaults.
 func TestLimitsThreadThroughResource(t *testing.T) {
 	t.Run("MaxConditions", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxConditions(1)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxConditions(1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxInputSize filter", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxInputSize(4)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxInputSize(4)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +228,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxInputSize patch", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxInputSize(4)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxInputSize(4)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxInputSize merge patch", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxInputSize(4)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxInputSize(4)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -250,7 +250,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxDepth", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxDepth(1)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxDepth(1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -262,7 +262,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxArraySize", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxArraySize(2)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxArraySize(2)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -273,7 +273,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 	})
 
 	t.Run("MaxCost", func(t *testing.T) {
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithMaxCost(1)))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithMaxCost(1)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,7 +285,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 
 	t.Run("Codec used by ParseFilter", func(t *testing.T) {
 		calls := 0
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithCodec(countingCodec{unmarshals: &calls})))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithCodec(countingCodec{unmarshals: &calls})))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -300,7 +300,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 
 	t.Run("Codec used by ParsePatch", func(t *testing.T) {
 		calls := 0
-		tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithCodec(countingCodec{unmarshals: &calls})))
+		tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithCodec(countingCodec{unmarshals: &calls})))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -318,7 +318,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 // relative-time anchor for `now±N` tokens through the primary API.
 func TestClockThreadsThroughResource(t *testing.T) {
 	frozen := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	tp, err := parse.NewResource[limitsDevice](onSQLite, "limits_devices", parse.ParserOptions(core.WithClock(func() time.Time { return frozen })))
+	tp, err := quarry.New[limitsDevice](onSQLite, "limits_devices", quarry.ParserOptions(core.WithClock(func() time.Time { return frozen })))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,9 +334,9 @@ func TestClockThreadsThroughResource(t *testing.T) {
 }
 
 type account struct {
-	ID         string `json:"id"          db:"id"          parse:"filter,sort"`
+	ID         string `json:"id"          db:"id"          quarry:"filter,sort"`
 	TenantID   string `json:"tenant_id"   db:"tenant_id"`
-	Email      string `json:"email"       db:"email"       parse:"filter,sort,patch"`
+	Email      string `json:"email"       db:"email"       quarry:"filter,sort,patch"`
 	SecretHash string `json:"-"           db:"secret_hash"`
 	UpdatedAt  string `json:"updated_at"  db:"updated_at"`
 }
@@ -345,18 +345,18 @@ type account struct {
 // and updates read only the declared columns, while stamps and validation
 // still know every column of T.
 func TestReadColumns_LimitWhatTheResourceReads(t *testing.T) {
-	r, err := parse.NewResource[account](onSQLite, "accounts", parse.TenantColumn("tenant_id"),
-		parse.ReadColumns("updated_at", "email", "id", "tenant_id"))
+	r, err := quarry.New[account](onSQLite, "accounts", quarry.TenantColumn("tenant_id"),
+		quarry.ReadColumns("updated_at", "email", "id", "tenant_id"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{`"accounts"."id"`, `"accounts"."tenant_id"`, `"accounts"."email"`, `"accounts"."updated_at"`}, r.Columns(), "in T's field order")
 
-	plan, err := r.BuildList(nil, parse.Scope{Tenant: "t1"})
+	plan, err := r.BuildList(nil, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at" FROM "accounts" `), plan.Page.SQL)
 
 	p, err := r.ParseMergePatch([]byte(`{"email":"a@example.com"}`))
 	require.NoError(t, err)
-	upd, err := r.BuildUpdate(p, parse.ByID("a1"), parse.Scope{Tenant: "t1"}, parse.StampSQL("updated_at", "NOW()"))
+	upd, err := r.BuildUpdate(p, quarry.ByID("a1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(upd.Owner.SQL, ` RETURNING "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at"`), upd.Owner.SQL)
 	assert.NotContains(t, upd.Owner.SQL+plan.Page.SQL, "secret_hash")
@@ -374,22 +374,22 @@ func TestReadColumns_RefusesWhatPagesCannotRead(t *testing.T) {
 		{"without a sort key", []string{"id", "tenant_id"}, `sort key "email": accounts does not read column "email"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parse.NewResource[account](onSQLite, "accounts", parse.ReadColumns(tc.read...))
+			_, err := quarry.New[account](onSQLite, "accounts", quarry.ReadColumns(tc.read...))
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }
 
 type profile struct {
-	ID    string         `json:"id"    db:"id"    parse:"filter,sort"`
-	Attrs map[string]any `json:"attrs" db:"attrs" parse:"filter"`
+	ID    string         `json:"id"    db:"id"    quarry:"filter,sort"`
+	Attrs map[string]any `json:"attrs" db:"attrs" quarry:"filter"`
 }
 
 // A request's path sort keys and facets read their document column, so a
 // view can neither sort nor facet by a document the resource does not read,
 // even one it may filter by.
 func TestReadColumns_RefusesAPathSortOrFacetOnAnUnreadDocument(t *testing.T) {
-	r, err := parse.NewResource[profile](onSQLite, "profiles", parse.ReadColumns("id"), parse.QueryOnlyColumns("attrs"))
+	r, err := quarry.New[profile](onSQLite, "profiles", quarry.ReadColumns("id"), quarry.QueryOnlyColumns("attrs"))
 	require.NoError(t, err)
 	_, err = r.WithPaths(filter.PathDecl{Path: "attrs.rank", Type: core.FieldTypeInt, Sort: true})
 	require.ErrorContains(t, err, `sort key "attrs.rank": profiles does not read column "attrs"`)
@@ -400,10 +400,10 @@ func TestReadColumns_RefusesAPathSortOrFacetOnAnUnreadDocument(t *testing.T) {
 }
 
 type apiKey struct {
-	ID     string          `json:"id"     db:"id"     parse:"filter,sort"`
-	Status string          `json:"status" db:"status" parse:"filter,facet"`
-	Token  string          `json:"token"  db:"token"  parse:"filter,facet"`
-	Attrs  json.RawMessage `json:"attrs"  db:"attrs"  parse:"filter" paths:"env:string:facet"`
+	ID     string          `json:"id"     db:"id"     quarry:"filter,sort"`
+	Status string          `json:"status" db:"status" quarry:"filter,facet"`
+	Token  string          `json:"token"  db:"token"  quarry:"filter,facet"`
+	Attrs  json.RawMessage `json:"attrs"  db:"attrs"  quarry:"filter" paths:"env:string:facet"`
 }
 
 // A facet's buckets are keyed by its column's values, so a facet over a
@@ -412,31 +412,31 @@ type apiKey struct {
 func TestReadColumns_RefusesAFacetOnAnUnreadColumn(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts []parse.ResourceOption
+		opts []quarry.ResourceOption
 		want string
 	}{
-		{"a column's facet", []parse.ResourceOption{parse.ReadColumns("id", "status", "attrs"), parse.QueryOnlyColumns("token")}, `facet "token": api_keys does not read column "token"`},
-		{"a document path's facet", []parse.ResourceOption{parse.ReadColumns("id", "status", "token"), parse.QueryOnlyColumns("attrs")}, `facet "attrs.env": api_keys does not read column "attrs"`},
-		{"a mapped column's facet", []parse.ResourceOption{mappedColumns(), parse.ReadColumns("id", "status", "attrs"), parse.QueryOnlyColumns("token")}, `facet "token": api_keys does not read column "token"`},
-		{"a mapped document path's facet", []parse.ResourceOption{mappedColumns(), parse.ReadColumns("id", "status", "token"), parse.QueryOnlyColumns("attrs")}, `facet "attrs.env": api_keys does not read column "attrs"`},
+		{"a column's facet", []quarry.ResourceOption{quarry.ReadColumns("id", "status", "attrs"), quarry.QueryOnlyColumns("token")}, `facet "token": api_keys does not read column "token"`},
+		{"a document path's facet", []quarry.ResourceOption{quarry.ReadColumns("id", "status", "token"), quarry.QueryOnlyColumns("attrs")}, `facet "attrs.env": api_keys does not read column "attrs"`},
+		{"a mapped column's facet", []quarry.ResourceOption{mappedColumns(), quarry.ReadColumns("id", "status", "attrs"), quarry.QueryOnlyColumns("token")}, `facet "token": api_keys does not read column "token"`},
+		{"a mapped document path's facet", []quarry.ResourceOption{mappedColumns(), quarry.ReadColumns("id", "status", "token"), quarry.QueryOnlyColumns("attrs")}, `facet "attrs.env": api_keys does not read column "attrs"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parse.NewResource[apiKey](onSQLite, "api_keys", tc.opts...)
+			_, err := quarry.New[apiKey](onSQLite, "api_keys", tc.opts...)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 
-	r, err := parse.NewResource[apiKey](onSQLite, "api_keys", mappedColumns(), parse.ReadColumns("id", "status", "token", "attrs"))
+	r, err := quarry.New[apiKey](onSQLite, "api_keys", mappedColumns(), quarry.ReadColumns("id", "status", "token", "attrs"))
 	require.NoError(t, err)
 	_, err = r.ParseList(url.Values{filter.ParamFacets: {"status,token,attrs.env"}})
 	assert.NoError(t, err, "facets on read columns")
 }
 
 type ticket struct {
-	ID     string `json:"id"     db:"id"     parse:"filter,sort"`
-	Title  string `json:"title"  db:"title"  parse:"filter,sort"`
-	Status string `json:"status" db:"status" parse:"filter"`
-	Body   string `json:"body"   db:"body"   parse:"search"`
+	ID     string `json:"id"     db:"id"     quarry:"filter,sort"`
+	Title  string `json:"title"  db:"title"  quarry:"filter,sort"`
+	Status string `json:"status" db:"status" quarry:"filter"`
+	Body   string `json:"body"   db:"body"   quarry:"search"`
 }
 
 // A filter or search returns no values, but its matches disclose them, so
@@ -444,23 +444,23 @@ type ticket struct {
 func TestReadColumns_RefusesAPredicateOnAnUnreadColumn(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts []parse.ResourceOption
+		opts []quarry.ResourceOption
 		want string
 	}{
-		{"a filter field", []parse.ResourceOption{parse.ReadColumns("id", "title", "body")}, `filter field "status": tickets does not read column "status"; QueryOnlyColumns admits`},
-		{"a search field", []parse.ResourceOption{parse.ReadColumns("id", "title", "status")}, `search field "body": tickets does not read column "body"; QueryOnlyColumns admits`},
-		{"a mapped filter field", []parse.ResourceOption{mappedColumns(), parse.ReadColumns("id", "title", "body")}, `filter field "status": tickets does not read column "status"`},
-		{"a mapped search field", []parse.ResourceOption{mappedColumns(), parse.ReadColumns("id", "title", "status")}, `search field "body": tickets does not read column "body"`},
+		{"a filter field", []quarry.ResourceOption{quarry.ReadColumns("id", "title", "body")}, `filter field "status": tickets does not read column "status"; QueryOnlyColumns admits`},
+		{"a search field", []quarry.ResourceOption{quarry.ReadColumns("id", "title", "status")}, `search field "body": tickets does not read column "body"; QueryOnlyColumns admits`},
+		{"a mapped filter field", []quarry.ResourceOption{mappedColumns(), quarry.ReadColumns("id", "title", "body")}, `filter field "status": tickets does not read column "status"`},
+		{"a mapped search field", []quarry.ResourceOption{mappedColumns(), quarry.ReadColumns("id", "title", "status")}, `search field "body": tickets does not read column "body"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parse.NewResource[ticket](onSQLite, "tickets", tc.opts...)
+			_, err := quarry.New[ticket](onSQLite, "tickets", tc.opts...)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }
 
 type member struct {
-	ID     string `json:"id"      db:"id"      parse:"filter,sort"`
+	ID     string `json:"id"      db:"id"      quarry:"filter,sort"`
 	TeamID string `json:"team_id" db:"team_id"`
 }
 
@@ -469,42 +469,42 @@ type member struct {
 // by the relation discloses that column as filtering by the column would, and
 // an include returns the pairs outright, so each side's read set holds.
 func TestReadColumns_RefusesARelationOverAnUnreadColumn(t *testing.T) {
-	teams := parse.MustResource[team](onSQLite, "teams")
-	withheld := parse.MustResource[member](onSQLite, "members", parse.ReadColumns("id"))
-	queryOnly := parse.MustResource[member](onSQLite, "members", parse.ReadColumns("id"), parse.QueryOnlyColumns("team_id"))
+	teams := quarry.MustNew[team](onSQLite, "teams")
+	withheld := quarry.MustNew[member](onSQLite, "members", quarry.ReadColumns("id"))
+	queryOnly := quarry.MustNew[member](onSQLite, "members", quarry.ReadColumns("id"), quarry.QueryOnlyColumns("team_id"))
 
-	err := withheld.Relate("team", parse.BelongsTo(teams, "team_id"))
+	err := withheld.Relate("team", quarry.BelongsTo(teams, "team_id"))
 	require.ErrorContains(t, err, `relation "team": members does not read column "team_id"; QueryOnlyColumns admits`, "the owner's foreign key")
 	assert.NotContains(t, withheld.FilterSchema().Fields, "team", "a refused relation is not declared")
-	require.NoError(t, queryOnly.Relate("team", parse.BelongsTo(teams, "team_id")))
+	require.NoError(t, queryOnly.Relate("team", quarry.BelongsTo(teams, "team_id")))
 
-	owners := parse.MustResource[team](onSQLite, "teams")
-	err = owners.Relate("members", parse.HasMany(withheld, "team_id"))
-	require.ErrorContains(t, err, `parse: teams: relation "members": members does not read column "team_id"; QueryOnlyColumns admits`, "the target's foreign key")
-	err = owners.Relate("members", parse.HasMany(queryOnly, "team_id", parse.Includable()))
+	owners := quarry.MustNew[team](onSQLite, "teams")
+	err = owners.Relate("members", quarry.HasMany(withheld, "team_id"))
+	require.ErrorContains(t, err, `quarry: teams: relation "members": members does not read column "team_id"; QueryOnlyColumns admits`, "the target's foreign key")
+	err = owners.Relate("members", quarry.HasMany(queryOnly, "team_id", quarry.Includable()))
 	require.ErrorContains(t, err, `relation "members": members does not read column "team_id"`, "an include returns the pairs")
-	assert.NoError(t, owners.Relate("members", parse.HasMany(queryOnly, "team_id")))
+	assert.NoError(t, owners.Relate("members", quarry.HasMany(queryOnly, "team_id")))
 }
 
 // A field whose SQL reads a column T does not declare cannot bypass the read
 // set: the resource cannot say whether it reads that column.
 func TestReadColumns_RefusesAFieldOverAnUndeclaredColumn(t *testing.T) {
 	type user struct {
-		ID   string `json:"id"   db:"id"   parse:"filter,sort"`
-		Hash string `json:"hash" db:"-"    parse:"filter"`
+		ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
+		Hash string `json:"hash" db:"-"    quarry:"filter"`
 	}
-	_, err := parse.NewResource[user](onSQLite, "users", parse.ReadColumns("id"))
+	_, err := quarry.New[user](onSQLite, "users", quarry.ReadColumns("id"))
 	assert.ErrorContains(t, err, `filter field "hash": "hash" is not a column of users`)
 }
 
 // QueryOnlyColumns lets requests filter and search by columns the resource
 // does not read; the page still selects only the read columns.
 func TestQueryOnlyColumns_FilterAndSearchUnreadColumns(t *testing.T) {
-	r, err := parse.NewResource[ticket](onSQLite, "tickets", parse.ReadColumns("id", "title"), parse.QueryOnlyColumns("status", "body"))
+	r, err := quarry.New[ticket](onSQLite, "tickets", quarry.ReadColumns("id", "title"), quarry.QueryOnlyColumns("status", "body"))
 	require.NoError(t, err)
 	req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"status":{"$eq":"open"}}`}, filter.ParamSearch: {"pump"}})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, parse.Scope{})
+	plan, err := r.BuildList(req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "tickets"."id", "tickets"."title" FROM "tickets" `), plan.Page.SQL)
 	assert.Contains(t, plan.Fragment, `"tickets"."status"`)
@@ -514,25 +514,25 @@ func TestQueryOnlyColumns_FilterAndSearchUnreadColumns(t *testing.T) {
 func TestQueryOnlyColumns_NameUnreadColumnsForPredicatesOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		opts []parse.ResourceOption
+		opts []quarry.ResourceOption
 		want string
 	}{
-		{"not a column", []parse.ResourceOption{parse.ReadColumns("id", "title", "status"), parse.QueryOnlyColumns("body", "nope")}, `query-only column "nope" is not a column`},
-		{"listed twice", []parse.ResourceOption{parse.ReadColumns("id", "title", "status"), parse.QueryOnlyColumns("body", "body")}, `query-only column "body" is listed twice`},
-		{"a read column", []parse.ResourceOption{parse.ReadColumns("id", "title", "status"), parse.QueryOnlyColumns("body", "title")}, `query-only column "title" is read`},
-		{"every column read", []parse.ResourceOption{parse.QueryOnlyColumns("body")}, `query-only column "body" is read`},
-		{"a sort key", []parse.ResourceOption{parse.ReadColumns("id", "status"), parse.QueryOnlyColumns("title", "body")}, `sort key "title": tickets does not read column "title"`},
+		{"not a column", []quarry.ResourceOption{quarry.ReadColumns("id", "title", "status"), quarry.QueryOnlyColumns("body", "nope")}, `query-only column "nope" is not a column`},
+		{"listed twice", []quarry.ResourceOption{quarry.ReadColumns("id", "title", "status"), quarry.QueryOnlyColumns("body", "body")}, `query-only column "body" is listed twice`},
+		{"a read column", []quarry.ResourceOption{quarry.ReadColumns("id", "title", "status"), quarry.QueryOnlyColumns("body", "title")}, `query-only column "title" is read`},
+		{"every column read", []quarry.ResourceOption{quarry.QueryOnlyColumns("body")}, `query-only column "body" is read`},
+		{"a sort key", []quarry.ResourceOption{quarry.ReadColumns("id", "status"), quarry.QueryOnlyColumns("title", "body")}, `sort key "title": tickets does not read column "title"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parse.NewResource[ticket](onSQLite, "tickets", tc.opts...)
+			_, err := quarry.New[ticket](onSQLite, "tickets", tc.opts...)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }
 
 type session struct {
-	ID      string   `json:"id"      db:"id"      parse:"filter,sort"`
-	Addr    string   `json:"addr"    db:"addr"    parse:"patch"`
+	ID      string   `json:"id"      db:"id"      quarry:"filter,sort"`
+	Addr    string   `json:"addr"    db:"addr"    quarry:"patch"`
 	Net     *string  `json:"net"     db:"net"`
 	Every   string   `json:"every"   db:"every"`
 	Allowed []string `json:"allowed" db:"allowed"`
@@ -541,15 +541,15 @@ type session struct {
 	Count   int      `json:"count"   db:"count"`
 }
 
-func sessionResource(t *testing.T, p *parse.Provider, opts ...parse.ResourceOption) (*parse.Resource[session], error) {
+func sessionResource(t *testing.T, p *quarry.Provider, opts ...quarry.ResourceOption) (*quarry.Resource[session], error) {
 	t.Helper()
-	resource, err := parse.NewResource[session](p, "sessions", append([]parse.ResourceOption{
-		parse.ColumnType("addr", core.SQLInet),
-		parse.ColumnType("net", core.SQLCIDR),
-		parse.ColumnType("every", core.SQLInterval),
-		parse.ColumnType("allowed", core.SQLInetArray),
-		parse.ColumnType("nets", core.SQLCIDRArray),
-		parse.ColumnType("spans", core.SQLIntervalArray),
+	resource, err := quarry.New[session](p, "sessions", append([]quarry.ResourceOption{
+		quarry.ColumnType("addr", core.SQLInet),
+		quarry.ColumnType("net", core.SQLCIDR),
+		quarry.ColumnType("every", core.SQLInterval),
+		quarry.ColumnType("allowed", core.SQLInetArray),
+		quarry.ColumnType("nets", core.SQLCIDRArray),
+		quarry.ColumnType("spans", core.SQLIntervalArray),
 	}, opts...)...)
 	return resource, err
 }
@@ -582,7 +582,7 @@ func TestColumnType_Projection(t *testing.T) {
 		`"sessions"."allowed"`, `"sessions"."nets"`, `"sessions"."spans"`, `"sessions"."count"`,
 	}, onLite.Columns())
 
-	only, err := sessionResource(t, onPostgres, parse.ReadColumns("id", "addr"))
+	only, err := sessionResource(t, onPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{`"sessions"."id"`, `abbrev("sessions"."addr") AS "addr"`}, only.Columns())
 }
@@ -592,7 +592,7 @@ func TestColumnType_Projection(t *testing.T) {
 func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 	names := []string{"id", "addr", "net", "every", "allowed", "nets", "spans", "count"}
 	for _, on := range []struct {
-		p *parse.Provider
+		p *quarry.Provider
 		d filter.Dialect
 	}{{onPostgres, filter.PostgresDialect{}}, {onSQLite, filter.SQLiteDialect{}}} {
 		r, err := sessionResource(t, on.p)
@@ -607,7 +607,7 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 		}
 	}
 
-	only, err := sessionResource(t, onPostgres, parse.ReadColumns("id", "addr"))
+	only, err := sessionResource(t, onPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"id", "addr"}, only.ColumnNames())
 
@@ -623,27 +623,27 @@ func TestColumnType_PlansReadTheProjection(t *testing.T) {
 	require.NoError(t, err)
 	req, err := r.ParseList(url.Values{})
 	require.NoError(t, err)
-	list, err := r.BuildList(req, parse.Scope{})
+	list, err := r.BuildList(req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, list.Page.SQL, `SELECT "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 
 	p, err := r.ParseMergePatch([]byte(`{"addr":"10.0.0.1"}`))
 	require.NoError(t, err)
-	upd, err := r.BuildUpdate(p, parse.ByID("s1"), parse.Scope{})
+	upd, err := r.BuildUpdate(p, quarry.ByID("s1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, upd.Owner.SQL, ` RETURNING "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 }
 
 func TestColumnType_RefusesWhatItCannotRead(t *testing.T) {
 	for name, tc := range map[string]struct {
-		opt  parse.ResourceOption
+		opt  quarry.ResourceOption
 		want string
 	}{
-		"not a column":      {parse.ColumnType("ip", core.SQLInet), `column type for "ip", which is not a column`},
-		"declared twice":    {parse.ColumnType("addr", core.SQLCIDR), `column "addr" has its type declared twice`},
-		"unknown type":      {parse.ColumnType("count", "money"), `declares type "money", which has no read rule`},
-		"scalar into int":   {parse.ColumnType("count", core.SQLInet), `column "count" is inet, read into a string, not int`},
-		"array into string": {parse.ColumnType("id", core.SQLInetArray), `column "id" is inet[], read into a slice of strings, not string`},
+		"not a column":      {quarry.ColumnType("ip", core.SQLInet), `column type for "ip", which is not a column`},
+		"declared twice":    {quarry.ColumnType("addr", core.SQLCIDR), `column "addr" has its type declared twice`},
+		"unknown type":      {quarry.ColumnType("count", "money"), `declares type "money", which has no read rule`},
+		"scalar into int":   {quarry.ColumnType("count", core.SQLInet), `column "count" is inet, read into a string, not int`},
+		"array into string": {quarry.ColumnType("id", core.SQLInetArray), `column "id" is inet[], read into a slice of strings, not string`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := sessionResource(t, onPostgres, tc.opt)
@@ -683,33 +683,33 @@ func (v *columnStorageTransform) UnmarshalJSON(raw []byte) error {
 }
 
 type columnStorageRow struct {
-	ID      string   `json:"id" db:"id" parse:"sort"`
-	Text    string   `json:"text" db:"document_text" parse:"filter,patch"`
-	Bytes   []byte   `json:"bytes" db:"document_bytes" parse:"filter,patch"`
-	Items   []string `json:"items" db:"document_items" parse:"filter,patch"`
-	Native  []string `json:"native" db:"native_items" parse:"filter,patch"`
-	Private string   `json:"-" db:"private_document" parse:"server"`
+	ID      string   `json:"id" db:"id" quarry:"sort"`
+	Text    string   `json:"text" db:"document_text" quarry:"filter,patch"`
+	Bytes   []byte   `json:"bytes" db:"document_bytes" quarry:"filter,patch"`
+	Items   []string `json:"items" db:"document_items" quarry:"filter,patch"`
+	Native  []string `json:"native" db:"native_items" quarry:"filter,patch"`
+	Private string   `json:"-" db:"private_document" quarry:"server"`
 }
 
 func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
-	documents := func(p *parse.Provider) *parse.Resource[columnStorageRow] {
-		r, err := parse.NewResource[columnStorageRow](p, "documents",
-			parse.ColumnType("document_text", core.SQLJSONB),
-			parse.ColumnType("document_bytes", core.SQLJSONB),
-			parse.ColumnType("document_items", core.SQLJSONB),
-			parse.ColumnType("native_items", core.SQLTextArray),
-			parse.ColumnType("private_document", core.SQLJSONB),
+	documents := func(p *quarry.Provider) *quarry.Resource[columnStorageRow] {
+		r, err := quarry.New[columnStorageRow](p, "documents",
+			quarry.ColumnType("document_text", core.SQLJSONB),
+			quarry.ColumnType("document_bytes", core.SQLJSONB),
+			quarry.ColumnType("document_items", core.SQLJSONB),
+			quarry.ColumnType("native_items", core.SQLTextArray),
+			quarry.ColumnType("private_document", core.SQLJSONB),
 		)
 		require.NoError(t, err)
 		return r
 	}
 	r, lite := documents(onPostgres), documents(onSQLite)
 	// update builds body's merge patch for ByID("one") with each resource.
-	update := func(t *testing.T, r *parse.Resource[columnStorageRow], body string) *parse.UpdatePlan {
+	update := func(t *testing.T, r *quarry.Resource[columnStorageRow], body string) *quarry.UpdatePlan {
 		t.Helper()
 		p, err := r.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := r.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+		plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		return plan
 	}
@@ -723,7 +723,7 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 		t.Run(tt.field, func(t *testing.T) {
 			req, err := r.ParseList(url.Values{"filter": {`{"` + tt.field + `":{"$eq":` + tt.input + `}}`}})
 			require.NoError(t, err)
-			plan, err := r.BuildList(req, parse.Scope{})
+			plan, err := r.BuildList(req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.Args, tt.encoded)
 			assert.Contains(t, plan.Page.SQL, "::jsonb")
@@ -739,29 +739,29 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 
 	p, err := r.ParseServerMergePatch([]byte(`{"private_document":"hidden"}`))
 	require.NoError(t, err)
-	pg, err := r.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+	pg, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, pg.Owner.Args, `"hidden"`)
 }
 
 func TestColumnStorage_ResourceProfilesAreIndependent(t *testing.T) {
 	type row struct {
-		ID   string `json:"id" db:"id" parse:"sort"`
-		Name string `json:"name" db:"stored_name" parse:"filter,patch"`
+		ID   string `json:"id" db:"id" quarry:"sort"`
+		Name string `json:"name" db:"stored_name" quarry:"filter,patch"`
 	}
-	document, err := parse.NewResource[row](onPostgres, "documents", parse.ColumnType("stored_name", core.SQLJSONB))
+	document, err := quarry.New[row](onPostgres, "documents", quarry.ColumnType("stored_name", core.SQLJSONB))
 	require.NoError(t, err)
-	text, err := parse.NewResource[row](onPostgres, "texts")
+	text, err := quarry.New[row](onPostgres, "texts")
 	require.NoError(t, err)
 	for _, tt := range []struct {
-		r       *parse.Resource[row]
+		r       *quarry.Resource[row]
 		encoded string
 	}{
 		{document, `"hello"`}, {text, "hello"}, {document, `"hello"`},
 	} {
 		p, err := tt.r.ParseMergePatch([]byte(`{"name":"hello"}`))
 		require.NoError(t, err)
-		plan, err := tt.r.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+		plan, err := tt.r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Owner.Args, tt.encoded)
 	}
@@ -769,7 +769,7 @@ func TestColumnStorage_ResourceProfilesAreIndependent(t *testing.T) {
 
 func TestColumnStorage_LowerLevelDeclarationOwnership(t *testing.T) {
 	type row struct {
-		Name string `json:"name" db:"stored_name" parse:"filter"`
+		Name string `json:"name" db:"stored_name" quarry:"filter"`
 	}
 	types := map[string]core.SQLType{"stored_name": core.SQLJSONB}
 	g := core.NewSchemaGenerator(core.WithColumnTypes(types))
@@ -782,19 +782,19 @@ func TestColumnStorage_LowerLevelDeclarationOwnership(t *testing.T) {
 func TestColumnStorage_DeclaredJSONControlsDriverValues(t *testing.T) {
 	type row struct {
 		ID     string              `json:"id" db:"id"`
-		Amount columnStorageAmount `json:"amount" db:"amount" parse:"patch" patch_ops:"replace"`
+		Amount columnStorageAmount `json:"amount" db:"amount" quarry:"patch" patch_ops:"replace"`
 	}
 	for _, declared := range []bool{false, true} {
-		var opts []parse.ResourceOption
+		var opts []quarry.ResourceOption
 		if declared {
-			opts = append(opts, parse.ColumnType("amount", core.SQLJSONB))
+			opts = append(opts, quarry.ColumnType("amount", core.SQLJSONB))
 		}
-		for _, provider := range []*parse.Provider{onPostgres, onSQLite} {
-			r, err := parse.NewResource[row](provider, "documents", opts...)
+		for _, provider := range []*quarry.Provider{onPostgres, onSQLite} {
+			r, err := quarry.New[row](provider, "documents", opts...)
 			require.NoError(t, err)
 			p, err := r.ParseMergePatch([]byte(`{"amount":"200"}`))
 			require.NoError(t, err)
-			plan, err := r.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+			plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			switch {
 			case declared:
@@ -813,14 +813,14 @@ func TestColumnStorage_DeclaredJSONControlsDriverValues(t *testing.T) {
 func TestColumnStorage_AppliedJSONMatchesSQLDecode(t *testing.T) {
 	type row struct {
 		ID      string                 `json:"id" db:"id"`
-		Data    columnStorageTransform `json:"data" db:"data" parse:"patch"`
-		Dynamic any                    `json:"dynamic" db:"dynamic" parse:"patch"`
+		Data    columnStorageTransform `json:"data" db:"data" quarry:"patch"`
+		Dynamic any                    `json:"dynamic" db:"dynamic" quarry:"patch"`
 	}
-	r, err := parse.NewResource[row](onPostgres, "documents", parse.ColumnType("data", core.SQLJSONB), parse.ColumnType("dynamic", core.SQLJSONB))
+	r, err := quarry.New[row](onPostgres, "documents", quarry.ColumnType("data", core.SQLJSONB), quarry.ColumnType("dynamic", core.SQLJSONB))
 	require.NoError(t, err)
 	p, err := r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/data", HasValue: true, Value: map[string]any{"count": 0}}})
 	require.NoError(t, err)
-	plan, err := r.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+	plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	var expected columnStorageTransform
 	raw, ok := plan.Owner.Args[0].(string)
@@ -842,24 +842,24 @@ func TestColumnStorage_AppliedJSONMatchesSQLDecode(t *testing.T) {
 func TestColumnStorage_JSONCapabilitiesFollowStorage(t *testing.T) {
 	type sorted struct {
 		ID   string `json:"id" db:"id"`
-		Name string `json:"name" db:"name" parse:"sort"`
+		Name string `json:"name" db:"name" quarry:"sort"`
 	}
-	_, err := parse.NewResource[sorted](onPostgres, "documents", parse.ColumnType("name", core.SQLJSONB))
+	_, err := quarry.New[sorted](onPostgres, "documents", quarry.ColumnType("name", core.SQLJSONB))
 	require.ErrorContains(t, err, "not sortable")
 	type searched struct {
 		ID   string `json:"id" db:"id"`
-		Name string `json:"name" db:"name" parse:"search"`
+		Name string `json:"name" db:"name" quarry:"search"`
 	}
-	_, err = parse.NewResource[searched](onPostgres, "documents", parse.ColumnType("name", core.SQLJSONB))
+	_, err = quarry.New[searched](onPostgres, "documents", quarry.ColumnType("name", core.SQLJSONB))
 	require.ErrorContains(t, err, "not json")
 	type object struct {
 		Value string `json:"value"`
 	}
 	type shaped struct {
 		ID   string `json:"id" db:"id"`
-		Body object `json:"body" db:"body" parse:"filter,patch"`
+		Body object `json:"body" db:"body" quarry:"filter,patch"`
 	}
-	r, err := parse.NewResource[shaped](onPostgres, "documents", parse.ColumnType("body", core.SQLJSONB))
+	r, err := quarry.New[shaped](onPostgres, "documents", quarry.ColumnType("body", core.SQLJSONB))
 	require.NoError(t, err)
 	assert.Equal(t, core.FieldTypeObject, r.FilterSchema().Fields["body"].DataType)
 }
@@ -867,7 +867,7 @@ func TestColumnStorage_JSONCapabilitiesFollowStorage(t *testing.T) {
 func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 	type row struct {
 		ID   string          `json:"id" db:"id"`
-		Data json.RawMessage `json:"data" db:"data" parse:"filter" paths:"key:string:filter+sort"`
+		Data json.RawMessage `json:"data" db:"data" quarry:"filter" paths:"key:string:filter+sort"`
 	}
 	for _, tt := range []struct {
 		name    string
@@ -881,11 +881,11 @@ func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 		{"json again", core.SQLJSON, filter.StorageJSON, `("documents"."data")::jsonb`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var opts []parse.ResourceOption
+			var opts []quarry.ResourceOption
 			if tt.storage != "" {
-				opts = append(opts, parse.ColumnType("data", tt.storage))
+				opts = append(opts, quarry.ColumnType("data", tt.storage))
 			}
-			r, err := parse.NewResource[row](onPostgres, "documents", opts...)
+			r, err := quarry.New[row](onPostgres, "documents", opts...)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, r.FilterSchema().Fields["data"].Storage)
 			pathStorage := tt.want
@@ -901,14 +901,14 @@ func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 			} {
 				req, err := r.ParseList(url.Values{"filter": {op.input}})
 				require.NoError(t, err)
-				plan, err := r.BuildList(req, parse.Scope{})
+				plan, err := r.BuildList(req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, plan.Page.SQL, tt.expr+op.sql+"$1::jsonb")
 			}
 
 			req, err := r.ParseList(url.Values{"filter": {`{"data.key":{"$eq":"value"}}`}, "sort": {"data.key"}})
 			require.NoError(t, err)
-			plan, err := r.BuildList(req, parse.Scope{})
+			plan, err := r.BuildList(req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.SQL, "jsonb_typeof("+tt.expr+" -> 'key')")
 			assert.Contains(t, plan.Page.SQL, "ORDER BY ")
@@ -923,16 +923,16 @@ func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 func TestColumnStorage_ConflictingDocumentStorageFailsConstruction(t *testing.T) {
 	type row struct {
 		ID   string          `json:"id" db:"id"`
-		Data json.RawMessage `json:"data" db:"data" parse:"filter" storage:"json" paths:"key:string:filter+sort"`
+		Data json.RawMessage `json:"data" db:"data" quarry:"filter" storage:"json" paths:"key:string:filter+sort"`
 	}
-	_, err := parse.NewResource[row](onPostgres, "documents", parse.ColumnType("data", core.SQLJSONB))
+	_, err := quarry.New[row](onPostgres, "documents", quarry.ColumnType("data", core.SQLJSONB))
 	require.ErrorContains(t, err, `field Data: storage "json" conflicts with declared column type "jsonb"`)
 	for _, declared := range []core.SQLType{core.SQLJSON, "", core.SQLJSON} {
-		var opts []parse.ResourceOption
+		var opts []quarry.ResourceOption
 		if declared != "" {
-			opts = append(opts, parse.ColumnType("data", declared))
+			opts = append(opts, quarry.ColumnType("data", declared))
 		}
-		r, err := parse.NewResource[row](onPostgres, "documents", opts...)
+		r, err := quarry.New[row](onPostgres, "documents", opts...)
 		require.NoError(t, err)
 		assert.Equal(t, filter.StorageJSON, r.FilterSchema().Fields["data"].Storage)
 		assert.Equal(t, filter.StorageJSON, r.SortSchema().Fields["data.key"].Path.Storage)

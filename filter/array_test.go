@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // mustDocument is text read as a document's Document.

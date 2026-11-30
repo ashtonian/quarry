@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // elementColumn is the SQL an unbound element field or element path reads
@@ -15,7 +15,7 @@ const elementColumn = "elem__"
 
 // documentElements derives the element schema of a JSON array document
 // the members of a slice-of-struct's elements tagged
-// `parse:"filter"`, or the `elements` tag's paths (grammar of `paths`) for
+// `quarry:"filter"`, or the `elements` tag's paths (grammar of `paths`) for
 // any JSON array. A document with element paths takes `$some` / `$none`,
 // whose filters one element must satisfy together. Nil when it has none.
 func documentElements(g *core.SchemaGenerator, field *core.Field, doc *FieldSchema) (*ResourceSchema, error) {

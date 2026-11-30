@@ -12,32 +12,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // A schema cannot advertise an operator its type has no meaning for.
 func TestGenerateFilterSchema_RejectsInapplicableOperators(t *testing.T) {
 	type likeOnInt struct {
-		N int `json:"n" parse:"filter" filter_ops:"eq,like"`
+		N int `json:"n" quarry:"filter" filter_ops:"eq,like"`
 	}
 	_, err := GenerateFilterSchema[likeOnInt](core.NewSchemaGenerator())
 	assert.ErrorContains(t, err, `operator "like" does not apply to int fields`)
 
 	type eqOnArray struct {
-		Tags []string `json:"tags" parse:"filter" filter_ops:"eq"`
+		Tags []string `json:"tags" quarry:"filter" filter_ops:"eq"`
 	}
 	_, err = GenerateFilterSchema[eqOnArray](core.NewSchemaGenerator())
 	assert.Error(t, err)
 
 	type containsOnRelation struct {
 		ID   string   `json:"-" db:"id"`
-		Tags []string `json:"-" parse:"filter" filter_ops:"contains" relation:"item_tags,item_id,tag_id"`
+		Tags []string `json:"-" quarry:"filter" filter_ops:"contains" relation:"item_tags,item_id,tag_id"`
 	}
 	_, err = GenerateFilterSchema[containsOnRelation](core.NewSchemaGenerator())
 	assert.ErrorContains(t, err, "relation (string target)")
 
 	type bad struct {
-		N int `json:"n" parse:"filter"`
+		N int `json:"n" quarry:"filter"`
 	}
 	g := core.NewSchemaGenerator(func(o *core.GeneratorOptions) {
 		o.DefaultFilterOps = map[core.FieldType][]string{core.FieldTypeInt: {"eq", "contains"}}
@@ -48,11 +48,11 @@ func TestGenerateFilterSchema_RejectsInapplicableOperators(t *testing.T) {
 
 func TestGenerateFilterSchema_DefaultsFollowTypeModel(t *testing.T) {
 	type doc struct {
-		Labels  map[string]any  `json:"labels"  parse:"filter"`
-		Tags    []string        `json:"tags"    parse:"filter"`
-		Tiers   []any           `json:"tiers"   parse:"filter"`
-		Counts  []int64         `json:"counts"  parse:"filter"`
-		Profile struct{ A int } `json:"profile" parse:"filter"`
+		Labels  map[string]any  `json:"labels"  quarry:"filter"`
+		Tags    []string        `json:"tags"    quarry:"filter"`
+		Tiers   []any           `json:"tiers"   quarry:"filter"`
+		Counts  []int64         `json:"counts"  quarry:"filter"`
+		Profile struct{ A int } `json:"profile" quarry:"filter"`
 	}
 	s, err := GenerateFilterSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -84,14 +84,14 @@ func TestOperators_EveryTypeOperatorIsDeclarable(t *testing.T) {
 
 func TestGenerateFilterSchema_ArrayElementOperators(t *testing.T) {
 	type declared struct {
-		Tags []string `json:"tags" parse:"filter" filter_ops:"some,none"`
+		Tags []string `json:"tags" quarry:"filter" filter_ops:"some,none"`
 	}
 	s, err := GenerateFilterSchema[declared](core.NewSchemaGenerator())
 	require.NoError(t, err)
 	assert.Equal(t, []FilterOperator{OpSome, OpNone}, s.Fields["tags"].AllowedOperators)
 
 	type defaulted struct {
-		Tags []string `json:"tags" parse:"filter"`
+		Tags []string `json:"tags" quarry:"filter"`
 	}
 	g := core.NewSchemaGenerator(func(o *core.GeneratorOptions) {
 		o.DefaultFilterOps = map[core.FieldType][]string{core.FieldTypeArray: {"contains", "some"}}

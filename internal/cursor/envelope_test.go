@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/internal/cursor"
+	"github.com/ashtonian/pkg/quarry/internal/cursor"
 )
 
 // samplePayload exercises exact integer cursor values.
@@ -19,7 +19,7 @@ type samplePayload struct {
 	Value int64  `msgpack:"v"`
 }
 
-// pageField and pageToken have the wire shape of parse/filter's PageToken:
+// pageField and pageToken have the wire shape of quarry/filter's PageToken:
 // an interface-typed value is what the decoder panicked on.
 type pageField struct {
 	Name      string `msgpack:"n"`

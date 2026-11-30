@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"cmp"
@@ -26,17 +26,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/doctable"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/doctable"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // exampleMarker precedes a fenced block that shows what an example prints:
 //
 //	<!-- output of Example_jsonDocuments -->
-//	<!-- output of parsesql.Example_quickStart -->
+//	<!-- output of quarrysql.Example_quickStart -->
 //
 // An example of this package is named alone, and one of a provider module's
 // package by its directory first: an example that runs on a database is the
@@ -45,7 +45,7 @@ import (
 // else is elided. The example's own Output comment is checked by go test,
 // so a change to what the compiler prints fails the example, then the
 // guide.
-var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(parsesql|parsepgx)\.)?(Example\w*) -->$`)
+var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(quarrysql|quarrypgx)\.)?(Example\w*) -->$`)
 
 // compilerOutput is a line only compiler output holds: SQL, bound
 // arguments' dialect labels, or a refused request's code.
@@ -110,7 +110,7 @@ func TestGuideProblems(t *testing.T) {
 		switch pkg {
 		case "":
 			return outputs, true
-		case "parsesql":
+		case "quarrysql":
 			provider := map[string]string{"Example_quickStart": "d1 switch"}
 			return provider, true
 		}
@@ -134,9 +134,9 @@ func TestGuideProblems(t *testing.T) {
 		{"a changed character", pinned("{\"a\":1}\npostgres WHERE (a = $2) …"), 1},
 		{"metacharacters are literal", pinned("{.\"a\":1}\npostgres WHERE (a = $1) …"), 1},
 		{"an example the package lacks", "<!-- output of Example_y -->\n```text\nx\n```\n", 1},
-		{"a provider's example", "<!-- output of parsesql.Example_quickStart -->\n```text\nd1 switch\n```\n", 0},
-		{"a provider's example it lacks", "<!-- output of parsesql.Example_y -->\n```text\nd1 switch\n```\n", 1},
-		{"a provider module not beside this one", "<!-- output of parsepgx.Example_y -->\n```text\nx\n```\n", 0},
+		{"a provider's example", "<!-- output of quarrysql.Example_quickStart -->\n```text\nd1 switch\n```\n", 0},
+		{"a provider's example it lacks", "<!-- output of quarrysql.Example_y -->\n```text\nd1 switch\n```\n", 1},
+		{"a provider module not beside this one", "<!-- output of quarrypgx.Example_y -->\n```text\nx\n```\n", 0},
 		{"a package that is no provider's", "<!-- output of core.Example_x -->\n```text\nWHERE x\n```\n", 1},
 		{"compiler output with no marker", "```text\npostgres WHERE (a = $1)\n```\n", 1},
 		{"a marker a line away from its block", "<!-- output of Example_x -->\n\n```sql\nSELECT 1\n```\n", 1},
@@ -250,7 +250,7 @@ func TestDocTables(t *testing.T) {
 		{File: "docs/http-errors.md", Name: "error-codes", Header: []string{"Code", "HTTP", "Meaning"}, Rows: errorCodeRows},
 		{File: "docs/grammar-mapping.md", Name: "mapping-operators", Header: []string{"Operator", "Flat parameter", "PostgREST", "django-filter", "ent"}, Rows: mappingOperatorRows},
 		{File: "docs/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent"}, Rows: mappingListParameterRows},
-		{File: "docs/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "parse", "PostgREST", "DRF", "ent"}, Rows: mappingPatchOperationRows},
+		{File: "docs/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent"}, Rows: mappingPatchOperationRows},
 	}
 	for _, table := range tables {
 		t.Run(table.Name, func(t *testing.T) {
@@ -261,7 +261,7 @@ func TestDocTables(t *testing.T) {
 }
 
 // operatorRows is a row per field type: the operators it may declare,
-// those a bare parse:"filter" field gets, and those a key column of the
+// those a bare quarry:"filter" field gets, and those a key column of the
 // type takes.
 func operatorRows(t *testing.T, kept doctable.Kept) [][]string {
 	defaults := filter.DefaultFilterOps()
@@ -293,7 +293,7 @@ func operatorRows(t *testing.T, kept doctable.Kept) [][]string {
 }
 
 // patchOperationRows is a row per field type: the operations a bare
-// parse:"patch" field gets.
+// quarry:"patch" field gets.
 func patchOperationRows(t *testing.T, _ doctable.Kept) [][]string {
 	defaults := patch.DefaultPatchOps()
 	var rows [][]string
@@ -312,8 +312,8 @@ func patchOperationRows(t *testing.T, _ doctable.Kept) [][]string {
 // row from, and a database enum the operators table reads its row from.
 type docRelationOwner struct {
 	ID    string   `json:"id"    db:"id"`
-	Tags  []string `json:"tags"  db:"-" parse:"filter,patch" relation:"owner_tags,owner_id,tag_id"`
-	Level string   `json:"level" db:"level" parse:"filter" storage:"enum" enum:"low,high"`
+	Tags  []string `json:"tags"  db:"-" quarry:"filter,patch" relation:"owner_tags,owner_id,tag_id"`
+	Level string   `json:"level" db:"level" quarry:"filter" storage:"enum" enum:"low,high"`
 }
 
 // parserOption is a row of the parser options table: the option, and the
@@ -408,7 +408,7 @@ func parameterType(fn reflect.Type) string {
 // prose, starting from the code's default message.
 func errorCodeRows(_ *testing.T, kept doctable.Kept) [][]string {
 	var rows [][]string
-	for _, c := range parse.Codes() {
+	for _, c := range quarry.Codes() {
 		meaning := kept.Cell(c.String(), 2)
 		if meaning == "" {
 			r, size := utf8.DecodeRuneInString(c.ErrorMessage())
@@ -487,7 +487,7 @@ func mappingListParameterRows(t *testing.T, kept doctable.Kept) [][]string {
 }
 
 // mappingPatchOperationRows is a row per patch operation, with what it does
-// in parse and its counterparts in prose.
+// in quarry and its counterparts in prose.
 func mappingPatchOperationRows(_ *testing.T, kept doctable.Kept) [][]string {
 	var rows [][]string
 	for _, op := range patch.Ops() {

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // A Precondition is what one JSON Patch operation on a member of a JSON

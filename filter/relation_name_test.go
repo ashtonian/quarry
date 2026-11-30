@@ -7,15 +7,15 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func TestGenerateFilterSchemaExplicitHiddenRelationName(t *testing.T) {
 	type row struct {
 		ID     string   `json:"-" db:"id"`
-		TagIDs []string `json:"-" db:"-" parse:"filter,facet,include" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		Groups []string `json:"-" db:"-" parse:"filter" relation:"row_groups,row_id,group_id"`
+		TagIDs []string `json:"-" db:"-" quarry:"filter,facet,include" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Groups []string `json:"-" db:"-" quarry:"filter" relation:"row_groups,row_id,group_id"`
 	}
 	schema, err := filter.GenerateFilterSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -33,7 +33,7 @@ func TestGenerateFilterSchemaExplicitHiddenRelationName(t *testing.T) {
 func TestGenerateFilterSchemaRelationNameDoesNotOverrideVisibleName(t *testing.T) {
 	type row struct {
 		ID   string   `json:"-" db:"id"`
-		Tags []string `json:"tags" db:"-" parse:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Tags []string `json:"tags" db:"-" quarry:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
 	}
 	schema, err := filter.GenerateFilterSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -44,13 +44,13 @@ func TestGenerateFilterSchemaRelationNameDoesNotOverrideVisibleName(t *testing.T
 func TestGenerateFilterSchemaRejectsRelationNameCollision(t *testing.T) {
 	type relationFirst struct {
 		ID     string   `json:"-" db:"id"`
-		TagIDs []string `json:"-" db:"-" parse:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		Alias  string   `json:"tag_ids" db:"alias" parse:"filter"`
+		TagIDs []string `json:"-" db:"-" quarry:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Alias  string   `json:"tag_ids" db:"alias" quarry:"filter"`
 	}
 	type scalarFirst struct {
 		ID     string   `json:"-" db:"id"`
-		Alias  string   `json:"tag_ids" db:"alias" parse:"filter"`
-		TagIDs []string `json:"-" db:"-" parse:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Alias  string   `json:"tag_ids" db:"alias" quarry:"filter"`
+		TagIDs []string `json:"-" db:"-" quarry:"filter" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
 	}
 	_, err := filter.GenerateFilterSchema[relationFirst](core.NewSchemaGenerator())
 	require.ErrorContains(t, err, `duplicate filter field name "tag_ids"`)

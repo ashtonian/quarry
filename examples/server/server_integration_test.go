@@ -24,9 +24,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // call sends body as application/json, as the SDK does: Content-Type goes
@@ -173,7 +173,7 @@ func TestServer_POSTListRefusals(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				var body parsehttp.Body
+				var body quarryhttp.Body
 				status := send(t, srv, http.MethodPost, tt.path, tt.contentType, tt.body, &body)
 				assert.Equal(t, http.StatusUnprocessableEntity, status)
 				assert.Equal(t, tt.code, body.Code)
@@ -264,7 +264,7 @@ func TestServer_ListAnswersItsFieldMask(t *testing.T) {
 				assert.NotNil(t, none.Items, "items is [], not null")
 				assert.Empty(t, none.Items)
 
-				var refused parsehttp.Body
+				var refused quarryhttp.Body
 				assert.Equal(t, http.StatusUnprocessableEntity, tt.list(t, cheap, []string{"name", "nmae"}, "", &refused))
 				assert.Equal(t, filter.ECodeUnknownField.String(), refused.Code)
 				assert.Equal(t, map[string]any{"field": "nmae"}, refused.Details)
@@ -381,7 +381,7 @@ func TestServer_BatchMergePatch(t *testing.T) {
 func TestServer_BatchMergePatchRefusals(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		srv := b.server(t)
-		var body parsehttp.Body
+		var body quarryhttp.Body
 		assert.Equal(t, http.StatusBadRequest, call(t, srv, http.MethodPatch, "/api/products", `{"price":7}`, &body), "no keys")
 		assert.Equal(t, codeBadRequest, body.Code)
 
@@ -414,7 +414,7 @@ func TestServer_BatchMergePatchRefusals(t *testing.T) {
 func TestServer_ErrorsCarryECodes(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		srv := b.server(t)
-		var body parsehttp.Body
+		var body quarryhttp.Body
 		status := call(t, srv, http.MethodGet, "/api/products?"+url.Values{filter.ParamFilter: {`{"nope":1}`}}.Encode(), "", &body)
 		assert.Equal(t, http.StatusUnprocessableEntity, status)
 		assert.Equal(t, filter.ECodeUnknownField.String(), body.Code)
@@ -440,7 +440,7 @@ func TestServer_ErrorsCarryECodes(t *testing.T) {
 
 		status = call(t, srv, http.MethodGet, "/api/unknown/schema", "", &body)
 		assert.Equal(t, http.StatusNotFound, status)
-		assert.Equal(t, parse.ECodeSchemaNotFound.String(), body.Code)
+		assert.Equal(t, quarry.ECodeSchemaNotFound.String(), body.Code)
 	})
 }
 
@@ -460,7 +460,7 @@ func TestServer_CombinedFiltersShareOneCostBudget(t *testing.T) {
 			var p page
 			require.Equal(t, http.StatusOK, call(t, srv, http.MethodGet, "/api/products?"+q.Encode(), "", &p))
 		}
-		var body parsehttp.Body
+		var body quarryhttp.Body
 		status := call(t, srv, http.MethodGet, "/api/products?"+parts.Encode(), "", &body)
 		require.Equal(t, http.StatusUnprocessableEntity, status)
 		require.Equal(t, filter.ECodeQueryTooExpensive.String(), body.Code)
@@ -486,7 +486,7 @@ func TestServer_QueriesThatLoseAParameterAreRefused(t *testing.T) {
 			{http.MethodGet, "/api/products?" + url.Values{filter.ParamFilter: {`{"category":"books"}`, `{"category":"toys"}`}}.Encode(), "", ""},
 			{http.MethodGet, "/api/products?page_size=2&page_size=500", "", ""},
 		} {
-			var body parsehttp.Body
+			var body quarryhttp.Body
 			status := send(t, srv, tt.method, tt.path, tt.contentType, tt.body, &body)
 			assert.Equal(t, http.StatusUnprocessableEntity, status, "%s %s", tt.method, tt.path)
 			assert.Equal(t, filter.ECodeInvalidListParam.String(), body.Code, "%s %s: %s", tt.method, tt.path, body.Message)
@@ -517,7 +517,7 @@ func TestServer_RequestBodies(t *testing.T) {
 			{http.MethodPatch, "/api/products?id[]=p03", "text/plain", `{"price":7}`, http.StatusUnprocessableEntity, "E2086"},
 			{http.MethodPost, "/api/products", "application/json", `{"search":"` + strings.Repeat("x", 90000) + `"}`, http.StatusUnprocessableEntity, "E2063"},
 		} {
-			var body parsehttp.Body
+			var body quarryhttp.Body
 			assert.Equal(t, tt.status, send(t, srv, tt.method, tt.path, tt.contentType, tt.body, &body), "%s %s %s", tt.method, tt.path, tt.contentType)
 			assert.Equal(t, tt.code, body.Code, "%s %s %s: %s", tt.method, tt.path, tt.contentType, body.Message)
 		}
@@ -526,7 +526,7 @@ func TestServer_RequestBodies(t *testing.T) {
 		}
 		require.Equal(t, http.StatusOK, call(t, srv, http.MethodPatch, "/api/products/p03", `{}`, &res))
 		assert.NotEqual(t, 7.0, res.Updated[0].Price, "a refused patch writes nothing")
-		require.Equal(t, http.StatusOK, send(t, srv, http.MethodPatch, "/api/products/p03", parse.MediaTypeMergePatch, `{"price":7}`, &res))
+		require.Equal(t, http.StatusOK, send(t, srv, http.MethodPatch, "/api/products/p03", quarry.MediaTypeMergePatch, `{"price":7}`, &res))
 		assert.InDelta(t, 7.0, res.Updated[0].Price, 0, "the merge patch media type is a merge patch")
 
 		db := b.open(t)
@@ -545,7 +545,7 @@ func TestServer_RequestBodies(t *testing.T) {
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)
 			assert.Equal(t, http.StatusBadRequest, rec.Code, tt.method)
-			var body parsehttp.Body
+			var body quarryhttp.Body
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 			assert.Equal(t, codeBadRequest, body.Code, tt.method)
 			assert.Contains(t, logs.String(), `"level":"WARN"`, tt.method)
@@ -560,7 +560,7 @@ func TestServer_FacetsRefusePageParameters(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		srv := b.server(t)
 		for _, query := range []string{"facets=category&cursor=x", "facets=category&sort=name", "facets=category&page_size=2"} {
-			var body parsehttp.Body
+			var body quarryhttp.Body
 			assert.Equal(t, http.StatusUnprocessableEntity, call(t, srv, http.MethodOptions, "/api/products?"+query, "", &body), query)
 			assert.Equal(t, filter.ECodeInvalidListParam.String(), body.Code, "%s: %s", query, body.Message)
 		}
@@ -603,7 +603,7 @@ func TestServer_DeadlinesAndCancellationsAreNoServerFaults(t *testing.T) {
 			t.Run("deadline "+rt.method+" "+rt.path, func(t *testing.T) {
 				rec := serve(expired, rt.method, rt.path, rt.body)
 				assert.Equal(t, http.StatusGatewayTimeout, rec.Code)
-				var body parsehttp.Body
+				var body quarryhttp.Body
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 				assert.Equal(t, codeTimeout, body.Code)
 				assert.Contains(t, logs.String(), `"level":"WARN"`)

@@ -19,12 +19,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // A column with a linguistic collation still walks in code-point order —
@@ -90,7 +90,7 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine Engine) 
 
 			q, err := lq.Build(filter.ListFilter(`{"name":{"$gt":"b"}}`), filter.ListSort("name"))
 			require.NoError(t, err)
-			above := parsetest.ItemIDs(queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...), func(r namedRow) string { return r.name })
+			above := quarrytest.ItemIDs(queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...), func(r namedRow) string { return r.name })
 			assert.Equal(t, []string{"z", "é"}, above)
 		})
 	}
@@ -118,13 +118,13 @@ func queryNames(t *testing.T, db *sql.DB, q string, args ...any) []namedRow {
 // a UUID primary key, nullable keys (pointers and sql.Null types), a
 // timestamp key and a decimal key.
 type trackItem struct {
-	ID        uuid.UUID        `json:"id"         db:"id"         parse:"filter,sort"`
-	Rank      *int64           `json:"rank"       db:"rank"       parse:"filter,sort"`
-	Score     sql.NullInt64    `json:"score"      db:"score"      parse:"filter,sort"`
-	Name      string           `json:"name"       db:"name"       parse:"filter,sort"`
-	CreatedAt time.Time        `json:"created_at" db:"created_at" parse:"filter,sort"`
-	SeenAt    sql.NullTime     `json:"seen_at"    db:"seen_at"    parse:"filter,sort"`
-	Price     *decimal.Decimal `json:"price"      db:"price"      parse:"filter,sort"`
+	ID        uuid.UUID        `json:"id"         db:"id"         quarry:"filter,sort"`
+	Rank      *int64           `json:"rank"       db:"rank"       quarry:"filter,sort"`
+	Score     sql.NullInt64    `json:"score"      db:"score"      quarry:"filter,sort"`
+	Name      string           `json:"name"       db:"name"       quarry:"filter,sort"`
+	CreatedAt time.Time        `json:"created_at" db:"created_at" quarry:"filter,sort"`
+	SeenAt    sql.NullTime     `json:"seen_at"    db:"seen_at"    quarry:"filter,sort"`
+	Price     *decimal.Decimal `json:"price"      db:"price"      quarry:"filter,sort"`
 }
 
 // A seed's score is its rank and its seen_at its created_at, NULL where its
@@ -228,7 +228,7 @@ func runTrackWalks(t *testing.T, b sqlBackend) {
 		rows[i] = []any{trackID(s.id), s.rank, s.rank, s.name, trackTime(s), trackSeen(s), s.price}
 	}
 	b.load(t, db, trackTable(), rows)
-	p, err := parse.NewResource[trackItem](prov, "track_items")
+	p, err := quarry.New[trackItem](prov, "track_items")
 	require.NoError(t, err)
 	if b.engine == Memory {
 		// No statement to page by hand: the resource's lists walk.
@@ -266,9 +266,9 @@ func lastPageLen(n int) int {
 // walkTrack pages through the list from cursor, following end cursors
 // forwards or start cursors backwards, and returns the ids seen in
 // presentation order (plus, going forwards, the last page's start cursor).
-func walkTrack(t *testing.T, d filter.Dialect, p *parse.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
+func walkTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
 	t.Helper()
-	parsetest.Checked(t, p.Provider())
+	quarrytest.Checked(t, p.Provider())
 	lq, err := p.ListQuery()
 	require.NoError(t, err)
 	var pages []string
@@ -325,10 +325,10 @@ func trackSuffix(id uuid.UUID) string {
 }
 
 // queryTrack reads res's page of track_items on p's provider.
-func queryTrack(t *testing.T, d filter.Dialect, p *parse.Resource[trackItem], res *filter.ListResult) []trackItem {
+func queryTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], res *filter.ListResult) []trackItem {
 	t.Helper()
-	st := parse.Statement{SQL: "SELECT " + parsetest.JoinColumns(p.Columns()) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
-	track := parsetest.ResourceRows(t, p, st)
+	st := quarry.Statement{SQL: "SELECT " + quarrytest.JoinColumns(p.Columns()) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
+	track := quarrytest.ResourceRows(t, p, st)
 	return track
 }
 
@@ -356,7 +356,7 @@ const walkPage = 2
 func pathWalks(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, _ := loadPathRecords(t, b, pathSchema(t, ""))
-		r, err := parse.NewResource[filtertest.PathRecord](p, "path_records", parse.PageSize(walkPage, 10))
+		r, err := quarry.New[filtertest.PathRecord](p, "path_records", quarry.PageSize(walkPage, 10))
 		require.NoError(t, err)
 		walkOrders(t, walker[filtertest.PathRecord]{resource: r,
 			id: func(r filtertest.PathRecord) string { return r.ID }}, filtertest.PathOrders)
@@ -365,7 +365,7 @@ func pathWalks(t *testing.T, engine Engine) {
 
 // walker lists a resource's rows on its provider; id names a row.
 type walker[T any] struct {
-	resource *parse.Resource[T]
+	resource *quarry.Resource[T]
 	id       func(T) string
 }
 
@@ -400,7 +400,7 @@ func (w walker[T]) walk(t *testing.T, sortParam, cursor string, backward bool) (
 		}
 		req, err := w.resource.ParseList(q)
 		require.NoError(t, err)
-		page := listPage(t, w.resource, req, parse.Scope{})
+		page := listPage(t, w.resource, req, quarry.Scope{})
 		var ids strings.Builder
 		for _, it := range page.Items {
 			ids.WriteString(w.id(it))
@@ -562,7 +562,7 @@ func renderPage(t *testing.T, db *sql.DB, d filter.Dialect, keys []filter.Cursor
 // eventRow is a row of the events whose created_at three rows share.
 type eventRow struct {
 	ID        int64  `json:"id"         db:"id"`
-	CreatedAt string `json:"created_at" db:"created_at" parse:"filter,sort" filter_ops:"gt,lt"`
+	CreatedAt string `json:"created_at" db:"created_at" quarry:"filter,sort" filter_ops:"gt,lt"`
 }
 
 // 5 rows with 3 sharing a created_at boundary value, page size 2; every
@@ -600,7 +600,7 @@ func integrationCursorWalkNoLossNoDup(t *testing.T, engine Engine) {
 			return query
 		}, id)
 		if b.engine == Memory {
-			w = resourceWalk(parse.MustResource[eventRow](p, "events", parse.PageSize(2, 5)), id)
+			w = resourceWalk(quarry.MustNew[eventRow](p, "events", quarry.PageSize(2, 5)), id)
 		}
 		for _, sort := range []string{"-created_at", "created_at"} {
 			t.Run(sort, func(t *testing.T) {
@@ -628,8 +628,8 @@ func queryEvents(t *testing.T, db *sql.DB, res *filter.ListResult) []eventRow {
 }
 
 type walkItem struct {
-	ID   int64  `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter,sort"`
+	ID   int64  `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter,sort"`
 }
 
 // walkItemList walks the walk_items rows by lq.
@@ -670,14 +670,14 @@ func listQueryKeyBreaksTies(t *testing.T, engine Engine) {
 			after func(cursor string) error
 		)
 		if b.engine == Memory {
-			items := parse.MustResource[walkItem](p, "walk_items", parse.PageSize(2, 6))
+			items := quarry.MustNew[walkItem](p, "walk_items", quarry.PageSize(2, 6))
 			w = resourceWalk(items, func(it walkItem) int64 { return it.ID })
 			after = func(cursor string) error {
-				req, err := items.ParseListInput(parse.ListInput{Sort: "name", Cursor: cursor})
+				req, err := items.ParseListInput(quarry.ListInput{Sort: "name", Cursor: cursor})
 				if err != nil {
 					return err
 				}
-				_, err = items.List(t.Context(), req, parse.Scope{})
+				_, err = items.List(t.Context(), req, quarry.Scope{})
 				return err
 			}
 		} else {
@@ -705,9 +705,9 @@ func listQueryKeyBreaksTies(t *testing.T, engine Engine) {
 }
 
 type stockItem struct {
-	WarehouseID string `json:"warehouse_id" db:"warehouse_id" parse:"filter,sort"`
-	SKU         string `json:"sku"          db:"sku"          parse:"filter,sort"`
-	Qty         int64  `json:"qty"          db:"qty"          parse:"filter,sort"`
+	WarehouseID string `json:"warehouse_id" db:"warehouse_id" quarry:"filter,sort"`
+	SKU         string `json:"sku"          db:"sku"          quarry:"filter,sort"`
+	Qty         int64  `json:"qty"          db:"qty"          quarry:"filter,sort"`
 }
 
 // A key of two columns ends every keyset with each column the sort does not
@@ -722,7 +722,7 @@ func listQueryCompositeKeyBreaksTies(t *testing.T, engine Engine) {
 		b.load(t, db, stockTable(), recordRows(t, stockTable(), rows))
 		var page func(sort string, size int, cursor string) (*filter.Page[stockItem], error)
 		if b.engine == Memory {
-			page = stockPages(t, parse.MustResource[stockItem](p, "stock_items", parse.PrimaryKey("warehouse_id", "sku"), parse.PageSize(1, len(rows))))
+			page = stockPages(t, quarry.MustNew[stockItem](p, "stock_items", quarry.PrimaryKey("warehouse_id", "sku"), quarry.PageSize(1, len(rows))))
 		} else {
 			page = stockStatements(t, b, db)
 		}
@@ -827,14 +827,14 @@ func stockStatements(t *testing.T, b sqlBackend, db *sql.DB) func(sort string, s
 }
 
 // stockPages pages stock_items through items, as its provider lists them.
-func stockPages(t *testing.T, items *parse.Resource[stockItem]) func(sort string, size int, cursor string) (*filter.Page[stockItem], error) {
+func stockPages(t *testing.T, items *quarry.Resource[stockItem]) func(sort string, size int, cursor string) (*filter.Page[stockItem], error) {
 	t.Helper()
 	pages := func(sort string, size int, cursor string) (*filter.Page[stockItem], error) {
-		req, err := items.ParseListInput(parse.ListInput{Sort: sort, PageSize: size, Cursor: cursor})
+		req, err := items.ParseListInput(quarry.ListInput{Sort: sort, PageSize: size, Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}
-		pages, err := items.List(t.Context(), req, parse.Scope{})
+		pages, err := items.List(t.Context(), req, quarry.Scope{})
 		return pages, err
 	}
 	return pages

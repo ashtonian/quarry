@@ -19,8 +19,8 @@ import (
 const gowalkerImport = "github.com/ashtonian/pkg/gowalker"
 
 // core's exported API names no gowalker type, so a gowalker change is no
-// break for core's callers; parse's packages that walk gowalker shapes
-// share them through parse/internal/shapes.
+// break for core's callers; quarry's packages that walk gowalker shapes
+// share them through quarry/internal/shapes.
 func TestExportedAPINamesNoGowalkerType(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)

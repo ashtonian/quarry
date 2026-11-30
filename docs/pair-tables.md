@@ -8,7 +8,7 @@ A relation field is virtual (`db:"-"`): it is not a column but a way to filter r
 |---|---|---|---|---|
 | Many-to-many (products ↔ collections) | `relation:"product_collections,product_id,collection_id"` — the junction | yes | yes | yes: membership rows, rendered by `patch.RenderRelationOp` for your transaction |
 | One-to-many (a product's reviews) | `relation:"reviews,product_id,id"` — the child table in the junction's place, its key as the target | by child ID, or child existence | yes: the children's IDs | **never** tag `patch`: membership patches would insert or delete child rows |
-| Belongs-to (a product's supplier) | the foreign-key column itself, `SupplierID uuid.UUID db:"supplier_id" parse:"filter"` | by the parent's ID | — | the column, like any other |
+| Belongs-to (a product's supplier) | the foreign-key column itself, `SupplierID uuid.UUID db:"supplier_id" quarry:"filter"` | by the parent's ID | — | the column, like any other |
 
 <!-- output of Example_relations -->
 ```text
@@ -32,7 +32,7 @@ A junction with a tenant column (`relation:"…,id,tenant_id"`) binds the caller
 
 ## Declare a pair table
 
-The tag grammar is `relation:"table,owner_column,target_column[,primary_key[,tenant_column]]"`. The owner primary key defaults to `id`. Every component must be an identifier. An owner key of several columns joins its columns with `+` in both the owner-column and primary-key parts, paired by position: `relation:"stock_tags,warehouse_id+sku,tag_id,warehouse_id+sku"` correlates `stock_tags.warehouse_id = stock.warehouse_id AND stock_tags.sku = stock.sku`. The field is a virtual slice of target IDs, usually `db:"-"`; its `parse` capabilities independently allow filtering, including, faceting, and patching. The slice's element types the target column, and the struct's fields holding the primary key's columns type the owner columns, so each primary key column must be a field of the struct (`core.SchemaGenerator.RelationTag`). Any scalar is a key, a decimal, a float or a timestamp as well as a string, UUID or integer, and every statement compares it as a filter compares its type: a pair stored as `"1.50"` belongs to the key `1.5`. A document, array or geometry has no equality to pair by and is refused, naming the column.
+The tag grammar is `relation:"table,owner_column,target_column[,primary_key[,tenant_column]]"`. The owner primary key defaults to `id`. Every component must be an identifier. An owner key of several columns joins its columns with `+` in both the owner-column and primary-key parts, paired by position: `relation:"stock_tags,warehouse_id+sku,tag_id,warehouse_id+sku"` correlates `stock_tags.warehouse_id = stock.warehouse_id AND stock_tags.sku = stock.sku`. The field is a virtual slice of target IDs, usually `db:"-"`; its `quarry` capabilities independently allow filtering, including, faceting, and patching. The slice's element types the target column, and the struct's fields holding the primary key's columns type the owner columns, so each primary key column must be a field of the struct (`core.SchemaGenerator.RelationTag`). Any scalar is a key, a decimal, a float or a timestamp as well as a string, UUID or integer, and every statement compares it as a filter compares its type: a pair stored as `"1.50"` belongs to the key `1.5`. A document, array or geometry has no equality to pair by and is refused, naming the column.
 
 A target key of several columns joins them with `+` in the target part, and the slice holds a struct with a field per target column, found by its column as the owner's are, which types it:
 
@@ -43,8 +43,8 @@ type StockRef struct {
 }
 
 type Tag struct {
-	ID    string     `json:"id" db:"id" parse:"filter,sort"`
-	Stock []StockRef `json:"stock" db:"-" relation:"stock_tags,tag_id,warehouse_id+sku" parse:"filter,include,facet,patch" indexed:"true"`
+	ID    string     `json:"id" db:"id" quarry:"filter,sort"`
+	Stock []StockRef `json:"stock" db:"-" relation:"stock_tags,tag_id,warehouse_id+sku" quarry:"filter,include,facet,patch" indexed:"true"`
 }
 ```
 
@@ -56,7 +56,7 @@ For a virtual relation hidden from the base row JSON, add `relation_name:"tag_id
 
 1. Validate the requested names with `filter.ParseIncludes(schema, parameter)`.
 2. Execute the base page query and collect its owner IDs.
-3. For each requested relation, call `filter.BuildIncludeQuery(field, dialect, ownerKeys, options...)`, each owner key a `core.Key` of a value per owner key column. The owner keys are typed as the relation's owner correlation fields (`FieldSchema.RelatedBy`, one per owner key column, which a resource sets; a field without one is an error) and bind on PostgreSQL as an array per owner key column, each read back as the pair table's own column type (`unnest`), and on SQLite as one JSON parameter, so the statement's text is the same for every page and no other column of the pair table is read. Each distinct owner reads its own pairs, to one past the cap: index the pair table on its owner columns and then its target columns, so an owner's read stops at the cap however many pairs it has. A UUID or integer target orders as its column does; a text target orders by code point, so on PostgreSQL its index column takes the code-point collation (`CREATE INDEX widget_tags_widget ON widget_tags (widget_id, tag_id COLLATE pg_c_utf8)`, `"C"` where `parsepgx` compiles under `C`). Scope it with `WithIncludeRelationScope`: a `Tenant` for tenant-scoped junctions, or a `RowTenant` with `WithIncludeOwner(ownerSchema)` when the owners span tenants.
+3. For each requested relation, call `filter.BuildIncludeQuery(field, dialect, ownerKeys, options...)`, each owner key a `core.Key` of a value per owner key column. The owner keys are typed as the relation's owner correlation fields (`FieldSchema.RelatedBy`, one per owner key column, which a resource sets; a field without one is an error) and bind on PostgreSQL as an array per owner key column, each read back as the pair table's own column type (`unnest`), and on SQLite as one JSON parameter, so the statement's text is the same for every page and no other column of the pair table is read. Each distinct owner reads its own pairs, to one past the cap: index the pair table on its owner columns and then its target columns, so an owner's read stops at the cap however many pairs it has. A UUID or integer target orders as its column does; a text target orders by code point, so on PostgreSQL its index column takes the code-point collation (`CREATE INDEX widget_tags_widget ON widget_tags (widget_id, tag_id COLLATE pg_c_utf8)`, `"C"` where `quarrypgx` compiles under `C`). Scope it with `WithIncludeRelationScope`: a `Tenant` for tenant-scoped junctions, or a `RowTenant` with `WithIncludeOwner(ownerSchema)` when the owners span tenants.
 4. Execute its SQL and read the rows with the query's `Scan`, which groups target IDs by owner and lists the owners whose IDs were cut at the cap in `Truncated`. A relation with a target table names each pair by the key of the row it joins, once an owner however many spellings of a case-insensitive key the pair table holds of it ([target keys compared case-insensitively](relations.md#target-keys-compared-case-insensitively)). An owner is named by its key's text, `core.KeyText`: a one-column key's value, a longer key's compact JSON array of its columns' texts (`["1","a"]`), which the statement writes for the row as Go writes it for the key.
 5. Attach the result to `filter.Page[T].Relations`, whose JSON name is `_relations`.
 

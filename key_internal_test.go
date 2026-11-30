@@ -1,18 +1,18 @@
 //go:build unit
 
-package parse
+package quarry
 
 import (
 	"cmp"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/internal/ordertest"
+	"github.com/ashtonian/pkg/quarry/internal/ordertest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // A batch chunk's preimage holds exactly its keys: the rows of two keys
@@ -21,9 +21,9 @@ func TestUpdateBatchChunk_CheckCurrentComparesWholeKeys(t *testing.T) {
 	type stock struct {
 		WarehouseID string `json:"warehouse_id" db:"warehouse_id"`
 		SKU         string `json:"sku"          db:"sku"`
-		Qty         int64  `json:"qty"          db:"qty"          parse:"patch"`
+		Qty         int64  `json:"qty"          db:"qty"          quarry:"patch"`
 	}
-	r, err := NewResource[stock](compiling(filter.SQLiteDialect{}), "stock_rows", PrimaryKey("warehouse_id", "sku"))
+	r, err := New[stock](compiling(filter.SQLiteDialect{}), "stock_rows", PrimaryKey("warehouse_id", "sku"))
 	require.NoError(t, err)
 	qty, err := r.ParseMergePatch([]byte(`{"qty":1}`))
 	require.NoError(t, err)

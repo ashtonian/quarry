@@ -1,6 +1,6 @@
 //go:build unit || concurrency
 
-package parse
+package quarry
 
 import (
 	"context"
@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // checkedItem is a row of the items table checkingProvider's reads find.
@@ -63,7 +63,7 @@ func checkedItems(t *testing.T, reader backend.CatalogReader) *Resource[checkedI
 func checkedItemsIn(t *testing.T, reader backend.CatalogReader, name string, dialect filter.Dialect) *Resource[checkedItem] {
 	t.Helper()
 	p := NewProvider(backend.Provider{Name: name, Dialect: dialect, Capabilities: backend.AllCapabilities, Catalog: reader})
-	items, err := NewResource[checkedItem](p, "items")
+	items, err := New[checkedItem](p, "items")
 	require.NoError(t, err)
 	return items
 }
@@ -151,7 +151,7 @@ func TestCheck_AReadOutlivesTheCallerThatStartedIt(t *testing.T) {
 // crashEnv names the environment variable under which
 // TestCheck_APanicNoCallerTakesEndsTheProcess runs its read in a process
 // of its own.
-const crashEnv = "PARSE_CHECK_PANIC_IN_A_PROCESS_OF_ITS_OWN"
+const crashEnv = "QUARRY_CHECK_PANIC_IN_A_PROCESS_OF_ITS_OWN"
 
 // A read that panics once the caller that started it has stopped waiting
 // has no caller to raise the panic in, so its own goroutine raises it and
@@ -231,7 +231,7 @@ func TestCheck_APanickingReadReachesEveryWaiter(t *testing.T) {
 		require.True(t, ok, "the starter panics with the read's *CatalogPanicError, got %#v", raised)
 		assert.Equal(t, errObserverPanicked, panicked.Value)
 		assert.Contains(t, string(panicked.Stack), "observerThatPanics", "the stack is the read's, where it panicked")
-		assert.Contains(t, panicked.Error(), "parse: postgres: reading the catalog: panicked: an observer that panics")
+		assert.Contains(t, panicked.Error(), "quarry: postgres: reading the catalog: panicked: an observer that panics")
 		for _, err := range waited {
 			var got *CatalogPanicError
 			require.ErrorAs(t, err, &got)
@@ -347,7 +347,7 @@ func TestCheck_ALookupTableIsReadOnDemandOnceAndKept(t *testing.T) {
 		cancel()
 		starter.Wait()
 		require.ErrorIs(t, started, context.Canceled, "the starter returns as its context ends, before the read does")
-		require.EqualError(t, started, "parse: items: awaiting the catalog of tables grants: context canceled")
+		require.EqualError(t, started, "quarry: items: awaiting the catalog of tables grants: context canceled")
 		close(release)
 		waiters.Wait()
 		for _, err := range waited {
@@ -389,14 +389,14 @@ func TestCheck_ALookupTableNotFoundIsReadAgain(t *testing.T) {
 	require.NoError(t, err, "the failed read is read again")
 	err = items.ready(t.Context(), lookingUp("absent", "grants"))
 	require.ErrorIs(t, err, ErrTableNotFound)
-	require.EqualError(t, err, "parse: items: table absent: the database has no such table")
+	require.EqualError(t, err, "quarry: items: table absent: the database has no such table")
 	err = items.ready(t.Context(), lookingUp("absent"))
 	require.ErrorIs(t, err, ErrTableNotFound, "the table not found is read again")
 	assert.Equal(t, [][]string{{"items"}, {"grants"}, {"grants"}, {"absent"}, {"absent"}}, reader.asked)
 
 	err = items.provider.Check(t.Context(), "absent", "roles")
 	require.ErrorIs(t, err, ErrTableNotFound)
-	require.EqualError(t, err, "parse: cockroachdb: table absent: the database has no such table")
+	require.EqualError(t, err, "quarry: cockroachdb: table absent: the database has no such table")
 	assert.Equal(t, heldCatalog("items", "grants", "roles"), items.provider.typing())
 	require.NoError(t, items.provider.Check(t.Context(), "grants", "roles"))
 	assert.Equal(t, 6, reader.reads, "Check reads only the tables no read has found")

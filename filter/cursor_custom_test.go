@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type pointerCursorNumber struct{ n int64 }
@@ -46,8 +46,8 @@ func TestCursorValuePointerMethods(t *testing.T) {
 
 func TestGeneratedPointerMethodSortCanCreateCursor(t *testing.T) {
 	type row struct {
-		ID   pointerCursorNumber `json:"id" db:"id" parse:"sort" storage:"scalar:int"`
-		Name *pointerCursorText  `json:"name" db:"name" parse:"sort" storage:"scalar:string"`
+		ID   pointerCursorNumber `json:"id" db:"id" quarry:"sort" storage:"scalar:int"`
+		Name *pointerCursorText  `json:"name" db:"name" quarry:"sort" storage:"scalar:string"`
 	}
 	schema, err := filter.GenerateSortSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)

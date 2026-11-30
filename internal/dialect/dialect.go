@@ -1,10 +1,10 @@
-// Package dialect is the SQL dialect kind parse compiles for: the
+// Package dialect is the SQL dialect kind quarry compiles for: the
 // placeholder, identifier and literal rules of PostgreSQL, CockroachDB and
 // SQLite.
 // filter's dialects embed a kind and add their SQL as methods, which
 // filter.Dialect and the interfaces patch consumes name: SQL differs by
 // database only there. A kind is also what a DSN names (KindOfDSN), which
-// parseprovider holds to the provider its configuration selects.
+// quarryprovider holds to the provider its configuration selects.
 //
 // The set is closed. Dialect has an unexported method, so only this
 // package's Postgres, Cockroach and SQLite, and the types embedding them,
@@ -20,8 +20,8 @@ import (
 )
 
 // ErrUnknownDSN is returned by KindOfDSN for a DSN that names no database
-// parse compiles SQL for.
-var ErrUnknownDSN = errors.New("parse: unsupported DSN")
+// quarry compiles SQL for.
+var ErrUnknownDSN = errors.New("quarry: unsupported DSN")
 
 // Dialect is the dialect-specific part of a statement: its kind, its
 // placeholders and identifier quoting.
@@ -46,7 +46,7 @@ type Dialect interface {
 	kind() Kind
 }
 
-// Kind is a database parse compiles SQL for.
+// Kind is a database quarry compiles SQL for.
 type Kind uint8
 
 const (
@@ -76,19 +76,19 @@ func (k Kind) String() string {
 }
 
 // SQLiteNetworkKeyFunc is the SQLite function filter.SQLiteDialect orders
-// an inet or cidr key through and parsesql registers: core.NetworkKey of
+// an inet or cidr key through and quarrysql registers: core.NetworkKey of
 // the value's text, as a BLOB.
 const SQLiteNetworkKeyFunc = "parse_network_key"
 
 // SQLiteIntervalKeyFunc is the SQLite function filter.SQLiteDialect
-// compares an interval through and parsesql registers: core.IntervalKey of
+// compares an interval through and quarrysql registers: core.IntervalKey of
 // the value's ISO 8601 text, as a BLOB.
 const SQLiteIntervalKeyFunc = "parse_interval_key"
 
 // Unsupported is the error of a switch on a kind that has no case for k: a
 // bug, since every Dialect has one of the kinds the switch names.
 func Unsupported(k Kind, what string) error {
-	err := fmt.Errorf("parse: %s has no form for dialect %s", what, k)
+	err := fmt.Errorf("quarry: %s has no form for dialect %s", what, k)
 	return err
 }
 
@@ -305,7 +305,7 @@ func (SQLite) QuoteIdent(name string) string {
 
 func placeholder(sigil byte, n int) string {
 	if n < 1 {
-		panic("parse: placeholder index must be >= 1, got " + strconv.Itoa(n))
+		panic("quarry: placeholder index must be >= 1, got " + strconv.Itoa(n))
 	}
 	s := string(sigil) + strconv.Itoa(n)
 	return s

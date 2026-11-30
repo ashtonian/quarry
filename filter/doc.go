@@ -8,13 +8,13 @@
 // recognized by [GenerateFilterSchema], [GenerateSortSchema], and
 // [GenerateSearchSchema]:
 //
-//	parse:"filter"          — include in filter schema
-//	parse:"filter,facet"    — include in filter + facet schemas
-//	parse:"filter,search"   — include in filter + search schemas
+//	quarry:"filter"          — include in filter schema
+//	quarry:"filter,facet"    — include in filter + facet schemas
+//	quarry:"filter,search"   — include in filter + search schemas
 //	filter_ops:"eq,ne,gt"   — allowed filter operators (each must apply to the type: [OperatorsFor])
 //	enum:"active,inactive"  — restrict to these values
 //	indexed:"true"          — cost estimation hint (indexed = cheaper)
-//	parse:"…,sort"          — mark as sortable
+//	quarry:"…,sort"          — mark as sortable
 //	sort_default:"desc"     — default sort field + direction
 //	relation:"tbl,src,tgt[,pk[,tenant_col]]" — M2M relation (correlated EXISTS); a+b names a key of several columns in src, tgt and pk
 //	db:"column_name"        — SQL column name (falls back to snake_case of json name)
@@ -23,7 +23,7 @@
 //	group:"section"         — UI sidebar section grouping
 //	order:"1"               — UI display order within group
 //	facet:"terms"           — facet type: "terms", "terms:20", "range:0-50,50-100,100+" (half-open, disjoint)
-//	parse:"filter,include"  — relation field projectable with the include parameter
+//	quarry:"filter,include"  — relation field projectable with the include parameter
 //	geo:"jsonb"             — geo field (jsonb | geography | geometry); geo_srid, geo_lat, geo_lon refine it
 //
 // # Filter Operators
@@ -49,7 +49,7 @@
 // json_each). These are the only dialects, and the set is sealed: [Dialect]
 // has unexported methods, so no type outside the module implements it of its
 // own. A type that embeds one of the two to override a method is not a
-// dialect parse supports, whatever it compiles to: the built-in methods call
+// dialect quarry supports, whatever it compiles to: the built-in methods call
 // their own receiver's (a statement quotes and binds as the embedded dialect
 // does, whatever the outer type declares), and a plan is matched to its
 // provider by Name alone. Every piece of SQL whose form differs between
@@ -62,12 +62,12 @@
 // a path's set unnested; SQLite reads the set with json_each. SQLite has no
 // exact decimal type and no geometry, so it compares and orders decimals,
 // bounds an int or float path's number members and decides geo filters
-// through deterministic functions the database must have: [github.com/ashtonian/pkg/parse/parsesql.Register] registers
-// them, and [github.com/ashtonian/pkg/parse/parsesql.Functions] lists
+// through deterministic functions the database must have: [github.com/ashtonian/pkg/quarry/quarrysql.Register] registers
+// them, and [github.com/ashtonian/pkg/quarry/quarrysql.Functions] lists
 // them for another driver. The plans need at least
-// [github.com/ashtonian/pkg/parse/parsesql.MinSQLiteVersion], whose JSON
+// [github.com/ashtonian/pkg/quarry/quarrysql.MinSQLiteVersion], whose JSON
 // paths read every quoted label as written, so they write and test a
-// document member whatever its name holds; parsesql.New refuses an older
+// document member whatever its name holds; quarrysql.New refuses an older
 // library when it opens the provider.
 //
 // A dialect's TwoValuedCondition renders some predicates a second way that

@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 type hiddenColumns struct {
@@ -52,7 +52,7 @@ func rowScannerEmbeddedStructs(t *testing.T, engine Engine) {
 			b.load(t, db, sqlTable{name: "by_value", columns: []sqlColumn{
 				column[string]("id"), column[string]("extra").required(), column[byValueDoc]("doc").required(),
 			}, key: []string{"id"}}, [][]any{{"a", "promoted", `{"x":"member","y":"own"}`}})
-			r, err := parse.NewResource[byValueRow](p, "by_value")
+			r, err := quarry.New[byValueRow](p, "by_value")
 			require.NoError(t, err)
 			rows := readRows(t, b, r, "by_value")
 			want := byValueRow{ID: "a", hiddenColumns: hiddenColumns{Extra: "promoted"}, Doc: byValueDoc{hiddenMembers: hiddenMembers{X: "member"}, Y: "own"}}
@@ -61,7 +61,7 @@ func rowScannerEmbeddedStructs(t *testing.T, engine Engine) {
 		t.Run("an unread column behind a pointer", func(t *testing.T) {
 			p, db := b.open(t)
 			b.load(t, db, sqlTable{name: "hidden_rows", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[string]("extra")}}, [][]any{{"a", "unread"}})
-			r, err := parse.NewResource[hiddenColumnRow](p, "hidden_rows", parse.ReadColumns("id"))
+			r, err := quarry.New[hiddenColumnRow](p, "hidden_rows", quarry.ReadColumns("id"))
 			require.NoError(t, err, "a column the resource does not read is never scanned")
 			rows := readRows(t, b, r, "hidden_rows")
 			assert.Equal(t, []hiddenColumnRow{{ID: "a"}}, rows)
@@ -116,7 +116,7 @@ func rowScannerStorage(t *testing.T, engine Engine) {
 			{"a", at, until, `{"x":1}`, `{"theme":"dark"}`, []string{"p", "q"}, []core.Interval{{Days: 1}}, json.RawMessage(`null`), `[1,"two"]`, core.Interval{Microseconds: 3_600_000_000}},
 			{"b", at, nil, nil, nil, nil, nil, nil, nil, core.Interval{Months: 1}},
 		})
-		r := parse.MustResource[storedRow](p, "stored")
+		r := quarry.MustNew[storedRow](p, "stored")
 		rows := readRows(t, b, r, "stored")
 		require.Len(t, rows, 2)
 		// A timestamp is the instant stored, in the location its driver
@@ -152,7 +152,7 @@ func rowScannerRefusesWhatTheRowCannotHold(t *testing.T, engine Engine) {
 			t.Run(name, func(t *testing.T) {
 				p, db := b.open(t)
 				b.load(t, db, storedTable(), [][]any{row})
-				_, err := readAll(t, b, parse.MustResource[storedRow](p, "stored"), "stored")
+				_, err := readAll(t, b, quarry.MustNew[storedRow](p, "stored"), "stored")
 				assert.Error(t, err)
 			})
 		}
@@ -163,7 +163,7 @@ func rowScannerRefusesWhatTheRowCannotHold(t *testing.T, engine Engine) {
 			p, db := b.open(t)
 			b.create(t, db, storedTable())
 			dbtest.Exec(t, db, `INSERT INTO "stored" VALUES ('a', 'yesterday', NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'PT1H')`)
-			_, err := readAll(t, b, parse.MustResource[storedRow](p, "stored"), "stored")
+			_, err := readAll(t, b, quarry.MustNew[storedRow](p, "stored"), "stored")
 			assert.Error(t, err)
 		})
 	})
@@ -172,7 +172,7 @@ func rowScannerRefusesWhatTheRowCannotHold(t *testing.T, engine Engine) {
 // readRows is every row of r's table, keyed by id, in key order: on the
 // Memory engine, as its lists page them; on a SQL engine, as a SELECT of
 // r's columns scans them.
-func readRows[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], table string) []T {
+func readRows[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], table string) []T {
 	t.Helper()
 	rows, err := readAll(t, b, r, table)
 	require.NoError(t, err)
@@ -180,21 +180,21 @@ func readRows[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], table str
 }
 
 // readAll is readRows with the read's error.
-func readAll[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], table string) ([]T, error) {
+func readAll[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], table string) ([]T, error) {
 	t.Helper()
 	if b.engine == Memory {
-		page, err := r.List(t.Context(), nil, parse.Scope{})
+		page, err := r.List(t.Context(), nil, quarry.Scope{})
 		if err != nil {
 			return nil, err
 		}
 		return page.Items, nil
 	}
-	query, err := r.Query(t.Context(), parse.Statement{SQL: `SELECT ` + parsetest.JoinColumns(r.Columns()) + ` FROM ` + b.dialect.QuoteIdent(table) + ` ORDER BY "id"`})
+	query, err := r.Query(t.Context(), quarry.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(r.Columns()) + ` FROM ` + b.dialect.QuoteIdent(table) + ` ORDER BY "id"`})
 	return query, err
 }
 
 type countedRow struct {
-	ID     string         `json:"id"     db:"id"     parse:"filter,sort"`
+	ID     string         `json:"id"     db:"id"     quarry:"filter,sort"`
 	Counts map[string]int `json:"counts" db:"counts"`
 }
 
@@ -205,8 +205,8 @@ func listNamesAScanFailureOnce(t *testing.T, engine Engine) {
 		p, db := b.open(t)
 		b.load(t, db, sqlTable{name: "counted", columns: []sqlColumn{column[string]("id"), column[map[string]int]("counts")}, key: []string{"id"}},
 			[][]any{{"a", json.RawMessage(`null`)}})
-		r := parse.MustResource[countedRow](p, "counted")
-		_, err := r.List(t.Context(), nil, parse.Scope{})
-		require.EqualError(t, err, "parse: counted: page: column counts: JSON document decodes to nil map[string]int; use json.RawMessage to preserve JSON null")
+		r := quarry.MustNew[countedRow](p, "counted")
+		_, err := r.List(t.Context(), nil, quarry.Scope{})
+		require.EqualError(t, err, "quarry: counted: page: column counts: JSON document decodes to nil map[string]int; use json.RawMessage to preserve JSON null")
 	})
 }

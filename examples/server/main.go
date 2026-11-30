@@ -1,26 +1,26 @@
-// Command server is a runnable API built on github.com/ashtonian/pkg/parse. It speaks the
+// Command server is a runnable API built on github.com/ashtonian/pkg/quarry. It speaks the
 // list contract HTTP handlers and the TypeScript SDK share
 // (filter.Param*): keyset-paginated lists with JSON or flat-parameter
 // filters, relation filters among them, read from a GET's query string or a
 // POST's JSON body, facets over OPTIONS, JSON Merge Patch updates under a
 // role's write policy, and schema discovery, each for the tenant a bearer
 // token names. It runs on the database its db settings name, which
-// parseprovider opens among the providers the binary links (parsesql,
-// parsepgx, parsecrdb, parsememory): an in-memory SQLite database by
+// quarryprovider opens among the providers the binary links (quarrysql,
+// quarrypgx, quarrycrdb, quarrymem): an in-memory SQLite database by
 // default, PostgreSQL, CockroachDB, or the memory provider, which holds the
 // rows in the process. It is a module of its own, outside the repository's
 // Go workspace; from its directory:
 //
-//	export PARSE_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
+//	export QUARRY_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
 //	GOWORK=off go run . --addr 127.0.0.1:8080 &
 //	TOKEN=$(GOWORK=off go run . token --tenant acme --user ana --role editor)
 //	curl -H "Authorization: Bearer $TOKEN" '127.0.0.1:8080/api/products?category=books&sort=-price&page_size=2'
 //
 // On PostgreSQL, CockroachDB or the memory provider:
 //
-//	PARSE_SERVER_DB_PROVIDER=postgres PARSE_SERVER_DB_POSTGRES_DSN='postgres://user:password@127.0.0.1:5432/app' GOWORK=off go run .
-//	PARSE_SERVER_DB_PROVIDER=cockroachdb PARSE_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/app?sslmode=disable' GOWORK=off go run .
-//	PARSE_SERVER_DB_PROVIDER=memory GOWORK=off go run .
+//	QUARRY_SERVER_DB_PROVIDER=postgres QUARRY_SERVER_DB_POSTGRES_DSN='postgres://user:password@127.0.0.1:5432/app' GOWORK=off go run .
+//	QUARRY_SERVER_DB_PROVIDER=cockroachdb QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/app?sslmode=disable' GOWORK=off go run .
+//	QUARRY_SERVER_DB_PROVIDER=memory GOWORK=off go run .
 package main
 
 import (
@@ -46,19 +46,19 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/parsecrdb"
-	"github.com/ashtonian/pkg/parse/parsememory"
-	"github.com/ashtonian/pkg/parse/parsepgx"
-	"github.com/ashtonian/pkg/parse/parseprovider"
-	"github.com/ashtonian/pkg/parse/parsesql"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/quarrycrdb"
+	"github.com/ashtonian/pkg/quarry/quarrymem"
+	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/pkg/quarry/quarryprovider"
+	"github.com/ashtonian/pkg/quarry/quarrysql"
 )
 
 const (
 	// serviceName names the process in its startup entry and its CLI.
-	serviceName = "parse-example"
+	serviceName = "quarry-example"
 	// envPrefix prefixes every setting's environment variable.
-	envPrefix = "PARSE_SERVER"
+	envPrefix = "QUARRY_SERVER"
 )
 
 type serverSettings struct {
@@ -80,11 +80,11 @@ type serverSettings struct {
 // dbSettings name the provider the server runs on, and set up each provider
 // it links; Open uses the named provider's settings alone.
 type dbSettings struct {
-	Provider  string             `koanf:"provider" default:"sqlite" validate:"oneof=sqlite postgres cockroachdb memory" desc:"Database parse runs on: sqlite, postgres, cockroachdb or memory"`
-	SQLite    parsesql.Config    `koanf:"sqlite"`
-	Postgres  parsepgx.Config    `koanf:"postgres"`
-	Cockroach parsecrdb.Config   `koanf:"cockroachdb"`
-	Memory    parsememory.Config `koanf:"memory"`
+	Provider  string            `koanf:"provider" default:"sqlite" validate:"oneof=sqlite postgres cockroachdb memory" desc:"Database quarry runs on: sqlite, postgres, cockroachdb or memory"`
+	SQLite    quarrysql.Config  `koanf:"sqlite"`
+	Postgres  quarrypgx.Config  `koanf:"postgres"`
+	Cockroach quarrycrdb.Config `koanf:"cockroachdb"`
+	Memory    quarrymem.Config  `koanf:"memory"`
 }
 
 // authSettings verify the API's bearer tokens and sign those the token
@@ -340,7 +340,7 @@ func serve(ctx context.Context, stop context.CancelFunc, settings *serverSetting
 // store is the database the server runs on and the resources, built on it
 // once, at startup.
 type store struct {
-	parseprovider.Database
+	quarryprovider.Database
 	catalog
 }
 
@@ -350,8 +350,8 @@ type store struct {
 // come first: on the memory provider they declare the tables the seed
 // writes. The check comes last, once the seed has created the tables.
 func openDB(ctx context.Context, cfg dbSettings) (*store, error) {
-	db, err := parseprovider.Open(ctx, cfg.Provider,
-		parsesql.Choice(cfg.SQLite), parsepgx.Choice(cfg.Postgres), parsecrdb.Choice(cfg.Cockroach), parsememory.Choice(cfg.Memory))
+	db, err := quarryprovider.Open(ctx, cfg.Provider,
+		quarrysql.Choice(cfg.SQLite), quarrypgx.Choice(cfg.Postgres), quarrycrdb.Choice(cfg.Cockroach), quarrymem.Choice(cfg.Memory))
 	if err != nil {
 		return nil, err
 	}
@@ -428,11 +428,11 @@ type seedSchema struct {
 }
 
 // The tables hold what the resources' types read: on SQLite the labels as
-// JSON text and the creation time as parse's timestamp text
+// JSON text and the creation time as quarry's timestamp text
 // (core.FormatTimestamp), on PostgreSQL and CockroachDB jsonb and
 // timestamptz. A product's supplier is one of its own tenant's, which the
 // foreign key over both columns holds. The indexes lead with the tenant,
-// which every statement parse sends filters by: the default sort's, and the
+// which every statement quarry sends filters by: the default sort's, and the
 // supplier's, which the relation filter and its facet read; the labels'
 // index is the one their indexed tag declares, PostgreSQL's GIN and
 // CockroachDB's inverted index, which the containment filter uses.
@@ -512,15 +512,15 @@ const (
 // persists keeps the changes made to them across restarts. The memory
 // provider's database starts empty on every start, its tables declared by
 // the resources: the seed puts every row.
-func seed(ctx context.Context, db parseprovider.Database) error {
+func seed(ctx context.Context, db quarryprovider.Database) error {
 	switch opened := db.(type) {
-	case *parsesql.Database:
+	case *quarrysql.Database:
 		return sqliteSeed.run(ctx, sqliteExec(opened.DB()))
-	case *parsepgx.Database:
+	case *quarrypgx.Database:
 		return postgresSeed.run(ctx, poolExec(opened.Pool()))
-	case *parsecrdb.Database:
+	case *quarrycrdb.Database:
 		return cockroachSeed.run(ctx, poolExec(opened.Pool()))
-	case *parsememory.Database:
+	case *quarrymem.Database:
 		return memorySeed(ctx, opened)
 	}
 	return fmt.Errorf("seeding: provider %s: no schema for it", db.Provider().Name())
@@ -529,18 +529,18 @@ func seed(ctx context.Context, db parseprovider.Database) error {
 // memorySeed puts the suppliers and products into the memory provider's
 // tables, each value as the application would bind it to SQL: the labels
 // as their JSON text, the creation time as a time.Time.
-func memorySeed(ctx context.Context, db *parsememory.Database) error {
-	suppliers := make([]parsememory.Row, len(seedSuppliers))
+func memorySeed(ctx context.Context, db *quarrymem.Database) error {
+	suppliers := make([]quarrymem.Row, len(seedSuppliers))
 	for i, s := range seedSuppliers {
-		suppliers[i] = parsememory.Row{"id": s.id, "tenant_id": s.tenant, "name": s.name, "country": s.country}
+		suppliers[i] = quarrymem.Row{"id": s.id, "tenant_id": s.tenant, "name": s.name, "country": s.country}
 	}
 	err := db.Put(ctx, "suppliers", suppliers...)
 	if err != nil {
 		return fmt.Errorf("seeding suppliers: %w", err)
 	}
-	products := make([]parsememory.Row, len(seedProducts))
+	products := make([]quarrymem.Row, len(seedProducts))
 	for i, p := range seedProducts {
-		products[i] = parsememory.Row{
+		products[i] = quarrymem.Row{
 			"id": seedID(i), "tenant_id": p.tenant, "supplier_id": p.supplier, "name": p.name, "category": p.category,
 			"price": p.price, "labels": json.RawMessage(p.labels), "created_at": seedCreatedAt(i),
 		}

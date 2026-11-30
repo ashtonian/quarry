@@ -3,7 +3,7 @@ package core
 import (
 	"reflect"
 
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // CustomJSON reports a type that encodes or decodes itself as JSON: it has

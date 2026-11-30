@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // GeneratorOption configures a SchemaGenerator.
@@ -67,7 +67,7 @@ type GeneratorOptions struct {
 	SearchLanguage string
 
 	// ForeignTagKeys are struct tag keys another library reads, left alone
-	// though one is a character from a key parse reads ("path" beside
+	// though one is a character from a key quarry reads ("path" beside
 	// "paths"). Any other such key fails schema generation as a misspelling.
 	ForeignTagKeys []string
 }
@@ -142,7 +142,7 @@ func WithColumnTag(tag string) GeneratorOption {
 }
 
 // WithForeignTagKeys names struct tag keys another library reads, which
-// schema generation would otherwise refuse as misspellings of keys parse
+// schema generation would otherwise refuse as misspellings of keys quarry
 // reads: a router's path beside paths, say. Calls accumulate.
 func WithForeignTagKeys(keys ...string) GeneratorOption {
 	generatorOption := func(o *GeneratorOptions) { o.ForeignTagKeys = append(o.ForeignTagKeys, keys...) }

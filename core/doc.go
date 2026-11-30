@@ -1,8 +1,8 @@
-// Package core provides shared types for the parse/filter and parse/patch
+// Package core provides shared types for the quarry/filter and quarry/patch
 // sub-packages: field types, error types, parser configuration, and the
 // schema generator with configurable naming conventions.
 //
-// Most users import parse or its sub-packages (filter, patch) directly.
+// Most users import quarry or its sub-packages (filter, patch) directly.
 // Import core when you need shared types for custom schema construction or
 // when configuring the schema generator.
 //

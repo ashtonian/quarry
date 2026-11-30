@@ -9,14 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type faultWidget struct {
-	ID    string   `db:"id" json:"id" parse:"filter"`
-	Tags  []string `db:"-" json:"-" parse:"filter,include" filter_ops:"eq,in,nin" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
-	Ranks []int64  `db:"-" json:"-" parse:"filter" filter_ops:"eq,gt" relation:"widget_ranks,widget_id,rank_id,id,-" indexed:"true"`
+	ID    string   `db:"id" json:"id" quarry:"filter"`
+	Tags  []string `db:"-" json:"-" quarry:"filter,include" filter_ops:"eq,in,nin" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
+	Ranks []int64  `db:"-" json:"-" quarry:"filter" filter_ops:"eq,gt" relation:"widget_ranks,widget_id,rank_id,id,-" indexed:"true"`
 }
 
 // What the server declares or wires so that a relation cannot be evaluated
@@ -28,7 +28,7 @@ type faultWidget struct {
 func TestRelation_ServerFaultsAreSentinels(t *testing.T) {
 	schema, err := filter.GenerateFilterSchema[faultWidget](core.NewSchemaGenerator())
 	require.NoError(t, err)
-	// The owner's key, which a resource supplies (parse.NewResource).
+	// The owner's key, which a resource supplies (quarry.New).
 	owner := []*filter.FieldSchema{{ExternalName: "id", Table: "fault_widgets", Column: "id", DataType: core.FieldTypeString}}
 	schema.Fields["tags"].RelatedBy = owner
 	schema.Fields["ranks"].RelatedBy = owner

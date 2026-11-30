@@ -13,11 +13,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/ordertest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/ordertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // Every ordertest case's values, each held in the column type its case
@@ -114,7 +114,7 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 					assert.Zero(t, got, "%#v read back as stored", raw)
 					continue
 				}
-				resumed := parsetest.ResumeKeyValue(t, key, raw)
+				resumed := quarrytest.ResumeKeyValue(t, key, raw)
 				got, err := filter.CompareKeyValues(key, resumed, held[id])
 				require.NoError(t, err, "%#v resumed as %#v", raw, resumed)
 				assert.Zero(t, got, "%#v resumed as %#v", raw, resumed)
@@ -228,8 +228,8 @@ func runCanonicalOrderMemory(t *testing.T, b sqlBackend, cases []ordertest.Case)
 					assert.Zero(t, got, "%#v read back as %#v", s, scanned[i])
 					continue
 				}
-				held[i] = parsetest.KeyValue(t, key, s)
-				resumed := parsetest.ResumeKeyValue(t, key, scanned[i])
+				held[i] = quarrytest.KeyValue(t, key, s)
+				resumed := quarrytest.ResumeKeyValue(t, key, scanned[i])
 				got, err := filter.CompareKeyValues(key, resumed, held[i])
 				require.NoError(t, err, "%#v resumed as %#v", scanned[i], resumed)
 				assert.Zero(t, got, "%#v resumed as %#v", scanned[i], resumed)
@@ -258,7 +258,7 @@ func runCanonicalOrderMemory(t *testing.T, b sqlBackend, cases []ordertest.Case)
 				rowID := filter.CursorKey{Name: "id", Table: table, Column: "id", DataType: core.FieldTypeInt, NumberKind: reflect.Int64, Direction: filter.SortAsc}
 				for _, reverse := range []bool{false, true} {
 					for i := 0; i <= null; i++ {
-						resumed := parsetest.ResumeKeyValue(t, key, scanned[i])
+						resumed := quarrytest.ResumeKeyValue(t, key, scanned[i])
 						got := walk(t, nil, []filter.CursorKey{key}, &filter.PageToken{
 							Fields:  []filter.CursorField{{Name: key.Name, Value: resumed, Direction: key.Direction}},
 							Reverse: reverse,
@@ -315,7 +315,7 @@ func runSeeks(t *testing.T, db *sql.DB, d filter.Dialect, table string, c ordert
 	id := filter.CursorKey{Name: "id", Table: table, Column: "id", DataType: core.FieldTypeInt, NumberKind: reflect.Int64, Direction: filter.SortAsc}
 	for _, reverse := range []bool{false, true} {
 		for i := 0; i <= null; i++ {
-			v := parsetest.ResumeKeyValue(t, key, scanned[i])
+			v := quarrytest.ResumeKeyValue(t, key, scanned[i])
 			got := seekIDs(t, db, d, table, "", []filter.CursorKey{key}, &filter.PageToken{
 				Fields:  []filter.CursorField{{Name: key.Name, Value: v, Direction: key.Direction}},
 				Reverse: reverse,

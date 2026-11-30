@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 	"github.com/stretchr/testify/require"
 )
 
@@ -35,13 +35,13 @@ func TestPageSetInclude_ReplacesAndClearsOneField(t *testing.T) {
 }
 
 type widgetIncludable struct {
-	ID   string   `db:"id" json:"id" parse:"filter"`
-	Tags []string `db:"-" json:"-" parse:"filter,include" filter_ops:"eq,in" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
+	ID   string   `db:"id" json:"id" quarry:"filter"`
+	Tags []string `db:"-" json:"-" quarry:"filter,include" filter_ops:"eq,in" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
 }
 
 type widgetNoInclude struct {
-	ID   string   `db:"id" json:"id" parse:"filter"`
-	Tags []string `db:"-" json:"-" parse:"filter" filter_ops:"eq,in" relation:"widget_tags,widget_id,tag_id"`
+	ID   string   `db:"id" json:"id" quarry:"filter"`
+	Tags []string `db:"-" json:"-" quarry:"filter" filter_ops:"eq,in" relation:"widget_tags,widget_id,tag_id"`
 }
 
 func TestGenerateFilterSchema_IncludableTagSets_Includable(t *testing.T) {
@@ -53,7 +53,7 @@ func TestGenerateFilterSchema_IncludableTagSets_Includable(t *testing.T) {
 	withOwnerKeys(schema)
 	tags := schema.Fields["tags"]
 	if !tags.Includable {
-		t.Errorf("expected Includable=true on parse:\"filter,include\" field")
+		t.Errorf("expected Includable=true on quarry:\"filter,include\" field")
 	}
 }
 
@@ -70,11 +70,11 @@ func TestBuildIncludeQuery_Postgres_TenantScoped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	require.Equal(t, `SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT) `+
-		`FROM unnest(COALESCE($1, ARRAY[(NULL::"widget_tags")."widget_id"])) AS "owners__"("parse__owner") `+
-		`CROSS JOIN LATERAL (SELECT DISTINCT ON (parse__target) "j"."tag_id" COLLATE pg_c_utf8 AS parse__target FROM "widget_tags" j `+
-		`WHERE "j"."widget_id" = "owners__"."parse__owner" AND "j"."tenant_id" = $2 ORDER BY parse__target LIMIT 101) include__ `+
-		`ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target`, q.SQL,
+	require.Equal(t, `SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) `+
+		`FROM unnest(COALESCE($1, ARRAY[(NULL::"widget_tags")."widget_id"])) AS "owners__"("quarry__owner") `+
+		`CROSS JOIN LATERAL (SELECT DISTINCT ON (quarry__target) "j"."tag_id" COLLATE pg_c_utf8 AS quarry__target FROM "widget_tags" j `+
+		`WHERE "j"."widget_id" = "owners__"."quarry__owner" AND "j"."tenant_id" = $2 ORDER BY quarry__target LIMIT 101) include__ `+
+		`ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target`, q.SQL,
 		"each owner's pairs to the default cap and one past it, in the tenant")
 	require.Equal(t, []any{`{w1,w2}`, "tenant-A"}, q.Args, "one owner set and the tenant")
 }
@@ -110,7 +110,7 @@ func TestBuildIncludeQuery_RejectsNonIncludable(t *testing.T) {
 	withOwnerKeys(schema)
 	_, err = filter.BuildIncludeQuery(schema.Fields["tags"], filter.PostgresDialect{}, []core.Key{{"w1"}})
 	if err == nil {
-		t.Error("expected error on field without parse:\"include\"")
+		t.Error("expected error on field without quarry:\"include\"")
 	}
 }
 
@@ -223,12 +223,12 @@ func TestBuildIncludeQuery_CapsInSQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
-	require.Equal(t, `SELECT CAST(include__.parse__owner AS TEXT), CAST(include__.parse__target AS TEXT) `+
-		`FROM (SELECT DISTINCT +"keys__"."value" AS parse__owner, "pair__"."tag_id" COLLATE BINARY AS parse__target `+
+	require.Equal(t, `SELECT CAST(include__.quarry__owner AS TEXT), CAST(include__.quarry__target AS TEXT) `+
+		`FROM (SELECT DISTINCT +"keys__"."value" AS quarry__owner, "pair__"."tag_id" COLLATE BINARY AS quarry__target `+
 		`FROM json_each(?1) AS "keys__" JOIN "widget_tags" pair__ ON "pair__"."widget_id" = +"keys__"."value" `+
-		`WHERE "pair__"."tag_id" COLLATE BINARY IN (SELECT DISTINCT "j"."tag_id" COLLATE BINARY AS parse__target FROM "widget_tags" j `+
+		`WHERE "pair__"."tag_id" COLLATE BINARY IN (SELECT DISTINCT "j"."tag_id" COLLATE BINARY AS quarry__target FROM "widget_tags" j `+
 		`WHERE "j"."widget_id" = +"keys__"."value" ORDER BY "j"."tag_id" COLLATE BINARY LIMIT 3)) include__ `+
-		`ORDER BY include__.parse__owner COLLATE BINARY, include__.parse__target`, q.SQL,
+		`ORDER BY include__.quarry__owner COLLATE BINARY, include__.quarry__target`, q.SQL,
 		"a list of each owner's first distinct pairs, one past the cap of 2, and the junction's rows by it")
 	require.Equal(t, []any{`["w1"]`}, q.Args)
 }

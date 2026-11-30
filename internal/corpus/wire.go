@@ -23,42 +23,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // The wire fixture the SDKs are held to: the requests a client sends and
-// the answers parse's handlers gave them, recorded by serving resources
-// with parsehttp on each engine, whose answers all equal the one fixture.
-// The Go client's tests (parse/client, a module of its own) and the
+// the answers quarry's handlers gave them, recorded by serving resources
+// with quarryhttp on each engine, whose answers all equal the one fixture.
+// The Go client's tests (quarry/client, a module of its own) and the
 // TypeScript client's (sdk/ts/src/client.test.ts) replay each exchange: the
 // request they build must equal the recorded one, and they decode the
 // recorded answer, so both SDKs and the handlers agree on every byte.
 //
-// Regenerate after an intentional wire change, from parse (-update after the
+// Regenerate after an intentional wire change, from quarry (-update after the
 // package, which go test passes to the test binary):
 //
-//	go test -tags=integration -run 'TestCorpus/SDKWire' ./parsesql -update
+//	go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update
 
 type wireItem struct {
-	ID     string         `json:"id"     db:"id"     parse:"filter,sort"`
-	Name   string         `json:"name"   db:"name"   parse:"filter,sort,patch,facet" filter_ops:"eq,ne,like,in" enum:"alpha,bravo,charlie,delta,echo" facet:"terms:5"`
-	Labels map[string]any `json:"labels" db:"labels" parse:"filter,patch"`
+	ID     string         `json:"id"     db:"id"     quarry:"filter,sort"`
+	Name   string         `json:"name"   db:"name"   quarry:"filter,sort,patch,facet" filter_ops:"eq,ne,like,in" enum:"alpha,bravo,charlie,delta,echo" facet:"terms:5"`
+	Labels map[string]any `json:"labels" db:"labels" quarry:"filter,patch"`
 	// Unit's name holds "/" and "~", which a JSON Pointer escapes: the SDK
 	// must look it up as /unit~1si~0v.
-	Unit *string  `json:"unit/si~v" db:"unit" parse:"patch"`
-	Tags []string `json:"-" db:"-" parse:"filter,include" relation:"wire_item_tags,item_id,tag_id"`
+	Unit *string  `json:"unit/si~v" db:"unit" quarry:"patch"`
+	Tags []string `json:"-" db:"-" quarry:"filter,include" relation:"wire_item_tags,item_id,tag_id"`
 }
 
 // wirePart is the target of wireItem's declared relation "parts".
 type wirePart struct {
-	ID     string `json:"id"      db:"id"      parse:"filter"`
-	ItemID string `json:"item_id" db:"item_id" parse:"filter"`
-	State  string `json:"state"   db:"state"   parse:"filter" enum:"ok,worn"`
+	ID     string `json:"id"      db:"id"      quarry:"filter"`
+	ItemID string `json:"item_id" db:"item_id" quarry:"filter"`
+	State  string `json:"state"   db:"state"   quarry:"filter" enum:"ok,worn"`
 }
 
 // wireStock is keyed by two columns, so its item URL holds a segment per
@@ -66,7 +66,7 @@ type wirePart struct {
 type wireStock struct {
 	WarehouseID string `json:"warehouse_id" db:"warehouse_id"`
 	SKU         string `json:"sku"          db:"sku"`
-	Qty         int    `json:"qty"          db:"qty" parse:"patch"`
+	Qty         int    `json:"qty"          db:"qty" quarry:"patch"`
 }
 
 // wireRequest is a request as the server receives it. Query holds every
@@ -135,7 +135,7 @@ func runSDKWireFixture(t *testing.T, b sqlBackend) {
 	require.JSONEq(t, string(want), string(got), "wire fixture is stale; regenerate with -update")
 }
 
-// repositoryFixture is the path of one of parse's testdata files, which in
+// repositoryFixture is the path of one of quarry's testdata files, which in
 // the repository lie beside the provider package whose tests run the
 // corpus. A downloaded module has none beside it, and the case skips; in
 // the repository, a missing fixture fails.
@@ -144,7 +144,7 @@ func repositoryFixture(t testing.TB, name string) string {
 	const dir = "../testdata"
 	_, err := os.Stat(dir)
 	if errors.Is(err, fs.ErrNotExist) {
-		t.Skipf("%s is parse's testdata, in the repository beside the provider; a module archive does not carry it", dir)
+		t.Skipf("%s is quarry's testdata, in the repository beside the provider; a module archive does not carry it", dir)
 	}
 	require.NoError(t, err)
 	fixture := filepath.Join(dir, name)
@@ -170,7 +170,7 @@ const wirePartsPerOwner = 2
 
 // wireDB is the provider on b the fixture's server runs on, its database
 // seeded.
-func wireDB(t *testing.T, b sqlBackend) *parse.Provider {
+func wireDB(t *testing.T, b sqlBackend) *quarry.Provider {
 	t.Helper()
 	p, db := b.open(t)
 	text := func(name string) sqlColumn {
@@ -199,20 +199,20 @@ func wireDB(t *testing.T, b sqlBackend) *parse.Provider {
 	return p
 }
 
-// wireServer serves wire_items as a parse server does: lists by GET and
+// wireServer serves wire_items as a quarry server does: lists by GET and
 // POST, facets by OPTIONS, merge patches of one row or of the rows id[]
 // names, and the schema routes; and merge patches of one wire_stock row by
 // its key of two columns. A request whose X-Wire-View is "env" sees
 // wire_items through a view declaring the path labels.env, in its lists,
 // its facets and its schema document alike.
-func wireServer(t *testing.T, p *parse.Provider) http.Handler {
+func wireServer(t *testing.T, p *quarry.Provider) http.Handler {
 	t.Helper()
-	items := parse.MustResource[wireItem](p, "wire_items")
-	parts := parse.MustResource[wirePart](p, "wire_parts")
-	items.MustRelate("parts", parse.HasMany(parts, "item_id", parse.Indexed(), parse.Expandable(), parse.ExpandLimit(wirePartsPerOwner)))
-	stock := parse.MustResource[wireStock](p, "wire_stock", parse.PrimaryKey("warehouse_id", "sku"))
+	items := quarry.MustNew[wireItem](p, "wire_items")
+	parts := quarry.MustNew[wirePart](p, "wire_parts")
+	items.MustRelate("parts", quarry.HasMany(parts, "item_id", quarry.Indexed(), quarry.Expandable(), quarry.ExpandLimit(wirePartsPerOwner)))
+	stock := quarry.MustNew[wireStock](p, "wire_stock", quarry.PrimaryKey("warehouse_id", "sku"))
 	env := filter.PathDecl{Path: "labels.env", Type: core.FieldTypeString, Sort: true, Facet: &filter.FacetSchema{Type: filter.FacetTerms}}
-	view := func(ctx context.Context) (*parse.Resource[wireItem], error) {
+	view := func(ctx context.Context) (*quarry.Resource[wireItem], error) {
 		v := ctx.Value(wireViewKey{})
 		if v != "env" {
 			return items, nil
@@ -220,17 +220,17 @@ func wireServer(t *testing.T, p *parse.Provider) http.Handler {
 		view, err := items.WithPaths(env)
 		return view, err
 	}
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResourceViews(reg, items, view))
-	require.NoError(t, parse.RegisterResource(reg, parts))
-	require.NoError(t, parse.RegisterResource(reg, stock))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResourceViews(reg, items, view))
+	require.NoError(t, quarry.RegisterResource(reg, parts))
+	require.NoError(t, quarry.RegisterResource(reg, stock))
 
 	// handle answers a parse error with its body; any other error fails
 	// the recording.
 	handle := func(serve func(w http.ResponseWriter, r *http.Request) error) http.HandlerFunc {
 		handlerFunc := func(w http.ResponseWriter, r *http.Request) {
 			err := serve(w, r)
-			if err != nil && !parsehttp.WriteError(w, r, err) {
+			if err != nil && !quarryhttp.WriteError(w, r, err) {
 				t.Fatalf("%s %s: %v", r.Method, r.URL, err)
 			}
 		}
@@ -245,15 +245,15 @@ func wireServer(t *testing.T, p *parse.Provider) http.Handler {
 		if err != nil {
 			return err
 		}
-		req, err := parsehttp.ParseList(r, res)
+		req, err := quarryhttp.ParseList(r, res)
 		if err != nil {
 			return err
 		}
-		page, err := res.ListPartial(r.Context(), req, parse.Scope{})
+		page, err := res.ListPartial(r.Context(), req, quarry.Scope{})
 		if err != nil {
 			return err
 		}
-		err = parsehttp.WriteJSON(w, r, http.StatusOK, page)
+		err = quarryhttp.WriteJSON(w, r, http.StatusOK, page)
 		return err
 	})
 	mux.Handle("GET /wire_items", list)
@@ -263,41 +263,41 @@ func wireServer(t *testing.T, p *parse.Provider) http.Handler {
 		if err != nil {
 			return err
 		}
-		req, err := parsehttp.ParseFacets(r, res)
+		req, err := quarryhttp.ParseFacets(r, res)
 		if err != nil {
 			return err
 		}
-		facets, err := res.Facets(r.Context(), req, parse.Scope{})
+		facets, err := res.Facets(r.Context(), req, quarry.Scope{})
 		if err != nil {
 			return err
 		}
-		err = parsehttp.WriteJSON(w, r, http.StatusOK, parsehttp.FacetsAnswer{Facets: facets})
+		err = quarryhttp.WriteJSON(w, r, http.StatusOK, quarryhttp.FacetsAnswer{Facets: facets})
 		return err
 	}))
 	mux.Handle("PATCH /wire_items", handle(func(w http.ResponseWriter, r *http.Request) error {
-		q, err := parsehttp.Query(r)
+		q, err := quarryhttp.Query(r)
 		if err != nil {
 			return err
 		}
 		ids := q["id[]"]
-		updated, err := wireUpdate(r, items, parse.ByIDs(anys(ids)...))
+		updated, err := wireUpdate(r, items, quarry.ByIDs(anys(ids)...))
 		if err != nil {
 			return err
 		}
-		answer := parsehttp.PatchAnswer[wireItem]{Updated: updated}
+		answer := quarryhttp.PatchAnswer[wireItem]{Updated: updated}
 		for _, id := range ids {
 			if !slices.ContainsFunc(updated, func(it wireItem) bool {
 				ok := it.ID == id
 				return ok
 			}) {
-				answer.Failed = append(answer.Failed, parsehttp.PatchFailure{ID: id, Code: "E4004", Error: "wire item " + id + " not found"})
+				answer.Failed = append(answer.Failed, quarryhttp.PatchFailure{ID: id, Code: "E4004", Error: "wire item " + id + " not found"})
 			}
 		}
-		err = parsehttp.WriteJSON(w, r, http.StatusOK, answer)
+		err = quarryhttp.WriteJSON(w, r, http.StatusOK, answer)
 		return err
 	}))
-	mux.Handle("GET /{resource}/schema", parsehttp.SchemaHandler(reg))
-	mux.Handle("GET /schemas", parsehttp.SchemaListHandler(reg))
+	mux.Handle("GET /{resource}/schema", quarryhttp.SchemaHandler(reg))
+	mux.Handle("GET /schemas", quarryhttp.SchemaListHandler(reg))
 	server := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithValue(r.Context(), wireViewKey{}, r.Header.Get(wireViewHeader))
 		mux.ServeHTTP(w, r.WithContext(ctx))
@@ -306,36 +306,36 @@ func wireServer(t *testing.T, p *parse.Provider) http.Handler {
 }
 
 // routeItem serves the merge patch of one row of res below its table's
-// collection path, at a segment per key column (parsehttp.ItemPattern),
-// read back as the row's key (parsehttp.ItemKey).
-func routeItem[T any](t *testing.T, mux *http.ServeMux, res *parse.Resource[T],
+// collection path, at a segment per key column (quarryhttp.ItemPattern),
+// read back as the row's key (quarryhttp.ItemKey).
+func routeItem[T any](t *testing.T, mux *http.ServeMux, res *quarry.Resource[T],
 	handle func(func(http.ResponseWriter, *http.Request) error) http.HandlerFunc,
 ) {
 	t.Helper()
-	pattern, err := parsehttp.ItemPattern(res)
+	pattern, err := quarryhttp.ItemPattern(res)
 	require.NoError(t, err)
 	mux.Handle("PATCH /"+res.Table()+"/"+pattern, handle(func(w http.ResponseWriter, r *http.Request) error {
-		key, err := parsehttp.ItemKey(r, res)
+		key, err := quarryhttp.ItemKey(r, res)
 		if err != nil {
 			return err
 		}
-		updated, err := wireUpdate(r, res, parse.ByKey(key))
+		updated, err := wireUpdate(r, res, quarry.ByKey(key))
 		if err != nil {
 			return err
 		}
-		err = parsehttp.WriteJSON(w, r, http.StatusOK, parsehttp.PatchAnswer[T]{Updated: updated})
+		err = quarryhttp.WriteJSON(w, r, http.StatusOK, quarryhttp.PatchAnswer[T]{Updated: updated})
 		return err
 	}))
 }
 
 // wireUpdate applies r's merge patch to target's rows of res and returns
 // them as the update left them.
-func wireUpdate[T any](r *http.Request, res *parse.Resource[T], target parse.Target) ([]T, error) {
-	parsed, err := parsehttp.ParsePatch(r, res)
+func wireUpdate[T any](r *http.Request, res *quarry.Resource[T], target quarry.Target) ([]T, error) {
+	parsed, err := quarryhttp.ParsePatch(r, res)
 	if err != nil {
 		return nil, err
 	}
-	updated, err := res.Update(r.Context(), parsed, target, parse.Scope{})
+	updated, err := res.Update(r.Context(), parsed, target, quarry.Scope{})
 	concat := slices.Concat(updated.Changed, updated.Unchanged)
 	return concat, err
 }
@@ -528,7 +528,7 @@ func buildSDKWire(t *testing.T, b sqlBackend) []byte {
 	})
 	byEnv.Header = map[string]string{wireViewHeader: "env"}
 	wire.Exchanges["list_view"] = record(t, h, byEnv)
-	require.Equal(t, []string{"d", "b"}, parsetest.ItemIDs(pageOf(t, wire.Exchanges["list_view"]).Items, func(it wireItem) string { return it.ID }))
+	require.Equal(t, []string{"d", "b"}, quarrytest.ItemIDs(pageOf(t, wire.Exchanges["list_view"]).Items, func(it wireItem) string { return it.ID }))
 
 	for name, call := range wire.Exchanges {
 		wantStatus := http.StatusOK
@@ -544,7 +544,7 @@ func buildSDKWire(t *testing.T, b sqlBackend) []byte {
 	}
 	require.Equal(t, []string{"error", "facets", "list_backward", "list_empty", "list_expanded", "list_expanded_post", "list_masked", "list_post", "list_total", "list_view", "patch", "patch_composite_key", "patch_many", "schema", "schema_not_found", "schema_not_modified", "schema_view", "schemas"},
 		slices.Sorted(maps.Keys(wire.Exchanges)))
-	var stocked parsehttp.PatchAnswer[wireStock]
+	var stocked quarryhttp.PatchAnswer[wireStock]
 	require.NoError(t, json.Unmarshal(wire.Exchanges["patch_composite_key"].Response.Body, &stocked))
 	require.Equal(t, []wireStock{{WarehouseID: "w1", SKU: "a/b", Qty: 3}}, stocked.Updated, "the pair names one row")
 
@@ -559,7 +559,7 @@ func buildSDKWire(t *testing.T, b sqlBackend) []byte {
 func facetExternalName(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		type labelled struct {
-			Label string `json:"display-name" db:"label" parse:"filter,facet"`
+			Label string `json:"display-name" db:"label" quarry:"filter,facet"`
 		}
 		s, err := filter.GenerateFilterSchema[labelled](core.NewSchemaGenerator())
 		require.NoError(t, err)
@@ -572,7 +572,7 @@ func facetExternalName(t *testing.T, engine Engine) {
 
 type wireTag struct {
 	ID   int64  `json:"id,string" db:"id"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 type wirePlainTag struct {
@@ -585,21 +585,21 @@ type wirePost struct {
 
 // wirePosts relates posts to quoted-key tags and to plain-key labels, both
 // writable, on p.
-func wirePosts(t *testing.T, p *parse.Provider) *parse.Resource[wirePost] {
+func wirePosts(t *testing.T, p *quarry.Provider) *quarry.Resource[wirePost] {
 	t.Helper()
-	tags, err := parse.NewResource[wireTag](p, "tags")
+	tags, err := quarry.New[wireTag](p, "tags")
 	require.NoError(t, err)
-	labels, err := parse.NewResource[wirePlainTag](p, "labels")
+	labels, err := quarry.New[wirePlainTag](p, "labels")
 	require.NoError(t, err)
-	posts, err := parse.NewResource[wirePost](p, "posts")
+	posts, err := quarry.New[wirePost](p, "posts")
 	require.NoError(t, err)
-	require.NoError(t, posts.Relate("tags", parse.ManyToMany(tags, parse.Through("post_tags", "post_id", "tag_id"), parse.Writable())))
-	require.NoError(t, posts.Relate("labels", parse.ManyToMany(labels, parse.Through("post_labels", "post_id", "label_id"), parse.Writable())))
+	require.NoError(t, posts.Relate("tags", quarry.ManyToMany(tags, quarry.Through("post_tags", "post_id", "tag_id"), quarry.Writable())))
+	require.NoError(t, posts.Relate("labels", quarry.ManyToMany(labels, quarry.Through("post_labels", "post_id", "label_id"), quarry.Writable())))
 	return posts
 }
 
 // A relation key that travels as a JSON string (json:",string"), as
-// parse/client's Relation[Quoted[K]] sends it (testdata/client_requests.json),
+// quarry/client's Relation[Quoted[K]] sends it (testdata/client_requests.json),
 // binds as the target's integer: on SQLite the junction's untyped column
 // keeps the type bound.
 func quotedRelationKeys(t *testing.T, engine Engine) {
@@ -627,7 +627,7 @@ func quotedRelationKeys(t *testing.T, engine Engine) {
 		posts := wirePosts(t, provider)
 		parsed, err := posts.ParseMergePatch(sent.QuotedRelation.MergePatch)
 		require.NoError(t, err, "%s", sent.QuotedRelation.MergePatch)
-		res, err := posts.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{})
+		res, err := posts.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Positive(t, res.RelationRows)
 		var pairs [][]any

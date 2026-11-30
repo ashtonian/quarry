@@ -1,4 +1,4 @@
-// Path patterns as the Go patch schema resolves them (parse/patch/pattern.go):
+// Path patterns as the Go patch schema resolves them (quarry/patch/pattern.go):
 // a schema key is a JSON Pointer whose tokens are each a literal, `*`
 // (exactly one token) or `**` (zero or more). A request path takes its exact
 // key, else the most specific pattern that matches it.

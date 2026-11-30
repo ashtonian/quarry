@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // Observing is what a provider reports its stages to: its observer, and
@@ -31,7 +31,7 @@ func (o *Observing) Request(table string, name core.Operation) Request {
 }
 
 // Request is one request a provider runs: the table its failures name
-// (parse.StatementFailed), and what each stage it reports to its
+// (quarry.StatementFailed), and what each stage it reports to its
 // provider's observer carries.
 type Request struct {
 	// Table is the resource's; empty for a transaction's own begin,

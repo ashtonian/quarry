@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"cmp"
@@ -12,8 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // A resource declares its columns' types in its struct tags, and a database
@@ -63,7 +63,7 @@ import (
 // values, so the observer sees its ids and trace. The verdict is
 // the catalog's when it was read, so a schema change the resources must
 // see takes a restart, as a change of provider does. A provider whose
-// database parse reads no catalog of (SQLite, memory) checks nothing, and
+// database quarry reads no catalog of (SQLite, memory) checks nothing, and
 // Check returns nil.
 //
 // tables are tables no resource names whose columns statements compare,
@@ -194,7 +194,7 @@ func (c *catalog) awaitTables(ctx context.Context, subject string, tables []stri
 	err := c.wait(ctx, claim)
 	if err != nil {
 		missing := slices.Sorted(maps.Keys(flights))
-		failed := fmt.Errorf("parse: %s: awaiting the catalog of tables %s: %w", subject, strings.Join(missing, ", "), err)
+		failed := fmt.Errorf("quarry: %s: awaiting the catalog of tables %s: %w", subject, strings.Join(missing, ", "), err)
 		return failed
 	}
 	err = c.answerTables(subject, flights)
@@ -260,7 +260,7 @@ func (c *catalog) answerTables(subject string, flights map[string]*catalogFlight
 		}
 		_, held := columns[table]
 		if !held {
-			errs = append(errs, fmt.Errorf("parse: %s: table %s: %w", subject, table, ErrTableNotFound))
+			errs = append(errs, fmt.Errorf("quarry: %s: table %s: %w", subject, table, ErrTableNotFound))
 		}
 	}
 	err := errors.Join(errs...)
@@ -437,7 +437,7 @@ func (c *catalog) awaitFailed(rc *resourceCheck, err error) error {
 	if rc != nil {
 		name = rc.table
 	}
-	failed := fmt.Errorf("parse: %s: awaiting the catalog check: %w", name, err)
+	failed := fmt.Errorf("quarry: %s: awaiting the catalog check: %w", name, err)
 	return failed
 }
 
@@ -516,7 +516,7 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight) {
 		if value == nil {
 			// runtime.Goexit, which no recover stops: nothing to raise, but
 			// no caller may wait on f for an answer it will never get.
-			ended := fmt.Errorf("parse: %s: reading the catalog: %w", c.provider, ErrStagePanicked)
+			ended := fmt.Errorf("quarry: %s: reading the catalog: %w", c.provider, ErrStagePanicked)
 			c.settle(f, nil, ended, nil)
 			return
 		}
@@ -529,7 +529,7 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight) {
 	read, err := c.reader.ReadCatalog(ctx, f.table, f.tables)
 	if err != nil && f.table == "" {
 		// The stage's failure names no table: name the provider.
-		err = fmt.Errorf("parse: %s: %w", c.provider, err)
+		err = fmt.Errorf("quarry: %s: %w", c.provider, err)
 	}
 	c.settle(f, read, err, nil)
 	settled = true
@@ -729,10 +729,10 @@ func (s checkSubject) judge(resource string, read core.Catalog) (*checkVerdict, 
 // name.
 func tableNotFound(resource string, t checkedTable) error {
 	if t.relation == "" {
-		err := fmt.Errorf("parse: %s: table %s: %w", resource, t.name, ErrTableNotFound)
+		err := fmt.Errorf("quarry: %s: table %s: %w", resource, t.name, ErrTableNotFound)
 		return err
 	}
-	err := fmt.Errorf("parse: %s: relation %s: table %s: %w", resource, t.relation, t.name, ErrTableNotFound)
+	err := fmt.Errorf("quarry: %s: relation %s: table %s: %w", resource, t.relation, t.name, ErrTableNotFound)
 	return err
 }
 

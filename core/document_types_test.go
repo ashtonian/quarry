@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/jsonkeys"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
 )
 
-// Document types encoding/json reads and writes, that parse's row walk
+// Document types encoding/json reads and writes, that quarry's row walk
 // refuses: their names come from the json tag alone.
 type (
 	lockedDoc struct {
@@ -36,16 +36,16 @@ type (
 	}
 	documentHolder struct {
 		ID      string                    `json:"id" db:"id"`
-		Locked  map[string]*lockedDoc     `json:"locked" db:"locked" parse:"patch"`
-		Foreign map[string]*foreignTagDoc `json:"foreign" db:"foreign" parse:"patch"`
-		Ties    map[string]*tieDoc        `json:"ties" db:"ties" parse:"patch"`
+		Locked  map[string]*lockedDoc     `json:"locked" db:"locked" quarry:"patch"`
+		Foreign map[string]*foreignTagDoc `json:"foreign" db:"foreign" quarry:"patch"`
+		Ties    map[string]*tieDoc        `json:"ties" db:"ties" quarry:"patch"`
 	}
 )
 
 // A document type is named the same wherever it is stored: as a map value
 // it builds, validates as a scan validates it, and takes a merge patch.
 func TestDocumentTypes_AsMapValuesScanValidateAndMergePatch(t *testing.T) {
-	resource, err := parse.NewResource[documentHolder](providertest.Compile(filter.SQLiteDialect{}), "holders")
+	resource, err := quarry.New[documentHolder](providertest.Compile(filter.SQLiteDialect{}), "holders")
 	require.NoError(t, err)
 
 	for _, typ := range []reflect.Type{

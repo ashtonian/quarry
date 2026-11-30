@@ -4,16 +4,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // FoldRecord is the `$ilike` case fixture: names whose letters lower-case
 // differently from how Unicode case folding equates them. Its table is
 // "fold_records".
 type FoldRecord struct {
-	ID   string `json:"id"   db:"id"   parse:"filter" filter_ops:"eq,in"`
-	Name string `json:"name" db:"name" parse:"filter" filter_ops:"like,ilike"`
+	ID   string `json:"id"   db:"id"   quarry:"filter" filter_ops:"eq,in"`
+	Name string `json:"name" db:"name" quarry:"filter" filter_ops:"like,ilike"`
 }
 
 // FoldRecords is the fixture data: the long s, the final sigma and the

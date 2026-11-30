@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // keysetWalk is one key a walk orders rows by, and each row's stored value
@@ -109,7 +109,7 @@ func BenchmarkKeysetWalk(b *testing.B) {
 }
 
 // BenchmarkKeysetWalkCanonical is BenchmarkKeysetWalk over each row's key
-// read once (filter.KeyValueOrder), as parsememory's walk reads a row's
+// read once (filter.KeyValueOrder), as quarrymem's walk reads a row's
 // sort keys: a key whose canonical text orders as its values compares by
 // code point, where BenchmarkKeysetWalk parses a timestamp's, a date's or
 // a UUID's two texts on every comparison.

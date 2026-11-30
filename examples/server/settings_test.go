@@ -41,8 +41,8 @@ func reloaderFrom(t *testing.T, args []string, opts ...config.ReloadOption) (*co
 }
 
 func TestSettings_ExplicitFlagsOverrideEnvironmentWithoutMaskingIt(t *testing.T) {
-	t.Setenv("PARSE_SERVER_ADDR", "127.0.0.1:9090")
-	t.Setenv("PARSE_SERVER_SHUTDOWN_GRACE", "30s")
+	t.Setenv("QUARRY_SERVER_ADDR", "127.0.0.1:9090")
+	t.Setenv("QUARRY_SERVER_SHUTDOWN_GRACE", "30s")
 	settings, err := settingsFrom(t, "--addr", "127.0.0.1:9091")
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:9091", settings.Addr)
@@ -67,10 +67,10 @@ func TestSettings_DatabaseDefaultsToInMemorySQLite(t *testing.T) {
 	assert.Equal(t, 1, settings.DB.SQLite.MaxOpenConns)
 	assert.Equal(t, 5*time.Second, settings.DB.SQLite.BusyTimeout)
 
-	t.Setenv("PARSE_SERVER_DB_PROVIDER", "postgres")
-	t.Setenv("PARSE_SERVER_DB_POSTGRES_DSN", "postgres://app@db.example.com/app")
-	t.Setenv("PARSE_SERVER_DB_POSTGRES_MAX_CONNS", "4")
-	t.Setenv("PARSE_SERVER_DB_POSTGRES_COLLATION", "C")
+	t.Setenv("QUARRY_SERVER_DB_PROVIDER", "postgres")
+	t.Setenv("QUARRY_SERVER_DB_POSTGRES_DSN", "postgres://app@db.example.com/app")
+	t.Setenv("QUARRY_SERVER_DB_POSTGRES_MAX_CONNS", "4")
+	t.Setenv("QUARRY_SERVER_DB_POSTGRES_COLLATION", "C")
 	settings, err = settingsFrom(t)
 	require.NoError(t, err)
 	assert.Equal(t, "postgres", settings.DB.Provider)
@@ -84,8 +84,8 @@ func TestSettings_DatabaseDefaultsToInMemorySQLite(t *testing.T) {
 	assert.Equal(t, 5*time.Minute, settings.DB.Postgres.MaxConnLifetimeJitter)
 	assert.Equal(t, 100_000, settings.DB.Memory.MaxRows)
 
-	t.Setenv("PARSE_SERVER_DB_PROVIDER", "memory")
-	t.Setenv("PARSE_SERVER_DB_MEMORY_MAX_ROWS", "500")
+	t.Setenv("QUARRY_SERVER_DB_PROVIDER", "memory")
+	t.Setenv("QUARRY_SERVER_DB_MEMORY_MAX_ROWS", "500")
 	settings, err = settingsFrom(t)
 	require.NoError(t, err)
 	assert.Equal(t, "memory", settings.DB.Provider)
@@ -93,8 +93,8 @@ func TestSettings_DatabaseDefaultsToInMemorySQLite(t *testing.T) {
 }
 
 func TestSettings_RejectsAMemoryProviderHoldingNoRows(t *testing.T) {
-	t.Setenv("PARSE_SERVER_DB_PROVIDER", "memory")
-	t.Setenv("PARSE_SERVER_DB_MEMORY_MAX_ROWS", "0")
+	t.Setenv("QUARRY_SERVER_DB_PROVIDER", "memory")
+	t.Setenv("QUARRY_SERVER_DB_MEMORY_MAX_ROWS", "0")
 	_, err := settingsFrom(t)
 	require.ErrorIs(t, err, config.ErrValidation)
 }
@@ -107,7 +107,7 @@ func TestSettings_TheDatabaseHasNoFlags(t *testing.T) {
 }
 
 func TestSettings_RejectsAnUnknownProvider(t *testing.T) {
-	t.Setenv("PARSE_SERVER_DB_PROVIDER", "mysql")
+	t.Setenv("QUARRY_SERVER_DB_PROVIDER", "mysql")
 	_, err := settingsFrom(t)
 	require.ErrorIs(t, err, config.ErrValidation)
 }
@@ -126,7 +126,7 @@ func TestSettings_RejectsAnUnknownLogLevel(t *testing.T) {
 func TestSettings_FileSitsBeneathEnvironmentAndFlags(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.yaml")
 	require.NoError(t, os.WriteFile(path, []byte("addr: 127.0.0.1:9092\nrequest_timeout: 3s\nlog_level: debug\n"), 0o600))
-	t.Setenv("PARSE_SERVER_REQUEST_TIMEOUT", "4s")
+	t.Setenv("QUARRY_SERVER_REQUEST_TIMEOUT", "4s")
 	settings, err := settingsFrom(t, "--config", path, "--log-level=error")
 	require.NoError(t, err)
 	assert.Equal(t, "127.0.0.1:9092", settings.Addr)
@@ -174,8 +174,8 @@ func TestSettings_AReloadChangesTheLogLevelLive(t *testing.T) {
 // The startup entry is written at any level, with the service, its version,
 // the effective level and the settings.
 func TestLogStart_WritesTheStartupEntryPastTheLevel(t *testing.T) {
-	t.Setenv("PARSE_SERVER_DB_SQLITE_DSN", "file:products.db?mode=rwc&password-like=hunter2")
-	t.Setenv("PARSE_SERVER_DB_POSTGRES_DSN", "postgres://app:hunter3@db.example.com/app")
+	t.Setenv("QUARRY_SERVER_DB_SQLITE_DSN", "file:products.db?mode=rwc&password-like=hunter2")
+	t.Setenv("QUARRY_SERVER_DB_POSTGRES_DSN", "postgres://app:hunter3@db.example.com/app")
 	settings, err := settingsFrom(t, "--request-timeout=7s")
 	require.NoError(t, err)
 	var logs bytes.Buffer

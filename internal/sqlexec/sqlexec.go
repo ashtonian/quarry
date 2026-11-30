@@ -1,5 +1,5 @@
-// Package sqlexec is the executor parse's SQL providers share (parsesql,
-// parsepgx): it compiles each composed request (internal/backend) for the
+// Package sqlexec is the executor quarry's SQL providers share (quarrysql,
+// quarrypgx): it compiles each composed request (internal/backend) for the
 // provider's dialect through internal/sqlplan, sends the statements over
 // the provider's connection in the order and round trips execute.go
 // describes, and hands their rows to the request's sink. A provider package
@@ -15,14 +15,14 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // Config is a SQL provider's parts (Provider).
 type Config struct {
-	// Name is the provider's name (parse.Provider.Name), the one its
+	// Name is the provider's name (quarry.Provider.Name), the one its
 	// stages are reported under.
 	Name string
 	// Dialect is the one the provider's statements compile for, and DB
@@ -35,7 +35,7 @@ type Config struct {
 	// Observer is told of every stage; nil for none.
 	Observer core.Observer
 	// Catalog reads the database's catalog for the root package's check
-	// (backend.CatalogReader); nil for a database parse reads none of
+	// (backend.CatalogReader); nil for a database quarry reads none of
 	// (SQLite).
 	Catalog Catalog
 }
@@ -75,7 +75,7 @@ func (c catalogReader) ReadCatalog(ctx context.Context, table string, tables []s
 }
 
 // NewTx is tx, a transaction of the application's own a provider package
-// wraps (parsesql.Tx, parsepgx.Tx), as a backend.Tx. A resource runs in it
+// wraps (quarrysql.Tx, quarrypgx.Tx), as a backend.Tx. A resource runs in it
 // through its provider's database (backend.DB.Join), under that database's
 // dialect, settle timeout and observer; the transaction's own commit and
 // rollback, which no provider began, are reported to none.

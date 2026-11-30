@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // SetSizes are the `$in` / `$nin` set sizes the set cases generate: empty,

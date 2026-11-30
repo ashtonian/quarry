@@ -5,15 +5,15 @@ package filter_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func TestGenerateFilterSchema_CapabilityTags(t *testing.T) {
 	type Row struct {
-		ID     string `json:"id" parse:"filter"`
-		Status string `json:"status" parse:"filter,facet"`
-		Name   string `json:"name" parse:"filter,search,include"`
+		ID     string `json:"id" quarry:"filter"`
+		Status string `json:"status" quarry:"filter,facet"`
+		Name   string `json:"name" quarry:"filter,search,include"`
 	}
 
 	gen := core.NewSchemaGenerator()

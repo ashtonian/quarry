@@ -1,14 +1,14 @@
-package parse
+package quarry
 
 import (
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
-// ResourceOption configures NewResource.
+// ResourceOption configures New.
 type ResourceOption func(*resourceConfig)
 
 type resourceConfig struct {
@@ -37,7 +37,7 @@ type columnType struct {
 // are stable over a non-unique sort, and an update by key (ByID, ByKey)
 // reaches the rows holding the key. Columns two rows share page one of the
 // rows out of every list and let an update by key change both. A key may
-// include the tenant column, as (tenant_id, sku) does. NewResource refuses
+// include the tenant column, as (tenant_id, sku) does. New refuses
 // no column, a column listed twice, and a column that is not one of T's,
 // is computed (ReadExpr), is not read (ReadColumns) or is the soft-delete
 // column.
@@ -52,7 +52,7 @@ type columnType struct {
 // compares its type (a decimal stored as "1.50" is the key 1.5), and Go
 // tells keys apart by their canonical text (core.KeyTextOf). A document,
 // array or geometry column has no equality to identify a row by, and an
-// interval none the backends share (core.ErrIntervalKey): NewResource
+// interval none the backends share (core.ErrIntervalKey): New
 // refuses either as a key column.
 func PrimaryKey(columns ...string) ResourceOption {
 	primaryKey := func(c *resourceConfig) { c.pk = slices.Clone(columns) }
@@ -116,7 +116,7 @@ func MaxExpandRows(n int) ResourceOption {
 // includes and facets pair. A filter, search or relation over an unread
 // column returns no values, but its matches disclose them by inference, so
 // it must be read too unless QueryOnlyColumns names it. A relation is held to
-// its target's read set as well as its owner's. NewResource, Relate and
+// its target's read set as well as its owner's. New, Relate and
 // WithPaths refuse a declaration that needs another column.
 func ReadColumns(columns ...string) ResourceOption {
 	resourceOption := func(c *resourceConfig) { c.read = append(c.read, columns...) }
@@ -138,7 +138,7 @@ func QueryOnlyColumns(columns ...string) ResourceOption {
 
 // ColumnType declares a column's storage role, including JSON documents and
 // native SQL arrays, or a dialect read cast for network/interval values.
-// NewResource validates the field representation and refuses duplicate or
+// New validates the field representation and refuses duplicate or
 // unknown declarations. Values still require their declared storage codec.
 func ColumnType(column string, t core.SQLType) ResourceOption {
 	resourceOption := func(c *resourceConfig) { c.sqlTypes = append(c.sqlTypes, columnType{column, t}) }
@@ -156,14 +156,14 @@ func ParserOptions(opts ...core.Option) ResourceOption {
 // leaves them alone; any other parameter that is neither a list parameter
 // (filter.Param*) nor a filterable field is an error (E2071). A name that is
 // a list parameter, the search parameter, or a flat filter on a request
-// field (filter.CheckAcceptedParam) is refused by NewResource, and by Relate
+// field (filter.CheckAcceptedParam) is refused by New, and by Relate
 // and WithPaths for the fields they add: ParseList would skip that filter.
 func AcceptParams(names ...string) ResourceOption {
 	acceptParams := func(c *resourceConfig) { c.accepted = append(c.accepted, names...) }
 	return acceptParams
 }
 
-// Schemas are the schemas NewResource generates from T's struct tags, as
+// Schemas are the schemas New generates from T's struct tags, as
 // CustomizeSchemas hands them over.
 type Schemas struct {
 	Filter *filter.ResourceSchema
@@ -177,12 +177,12 @@ type Schemas struct {
 // CustomizeSchemas changes the generated schemas while the resource is
 // built: a patch path pattern (patch.PatchSchema.AddPath), a patch path's
 // validator or narrower operation set (UpdatePath), a filter field's
-// narrower operator set. NewResource runs the functions in order, before its
+// narrower operator set. New runs the functions in order, before its
 // checks, so a customized schema is held to the read set (ReadColumns), the
 // column declarations and the computed columns as a generated one is; an
-// error fails NewResource. The key and system fields are set after the
+// error fails New. The key and system fields are set after the
 // functions run. The resource keeps copies: a schema a function holds on to
-// changes nothing once NewResource returns, and the accessors hand out
+// changes nothing once New returns, and the accessors hand out
 // copies too.
 func CustomizeSchemas(fn func(Schemas) error) ResourceOption {
 	customizeSchemas := func(c *resourceConfig) { c.customize = append(c.customize, fn) }

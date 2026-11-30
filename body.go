@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"bytes"
@@ -11,10 +11,10 @@ import (
 	"net/url"
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/httpjson"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/httpjson"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The patch media types ParsePatchRequest reads.
@@ -27,7 +27,7 @@ const (
 
 // ParsePatchRequest validates a patch request: the value of its
 // Content-Type header and its body, for a transport that hands a handler
-// those parts rather than an *http.Request (parsehttp.ParsePatch is this
+// those parts rather than an *http.Request (quarryhttp.ParsePatch is this
 // over one). The media type names the grammar: MediaTypeMergePatch, or
 // application/json as clients send by default, is a JSON Merge Patch
 // (ParseMergePatch), and MediaTypeJSONPatch a JSON Patch (ParsePatch). Any
@@ -213,7 +213,7 @@ func (r *resourceCore) listMember(in *ListInput, name string, raw json.RawMessag
 // ParseListPost validates a list request a POST sends: its query string,
 // the value of its Content-Type header and its body, for a transport that
 // hands a handler those parts rather than an *http.Request
-// (parsehttp.ParseList is this over one). The body is read with
+// (quarryhttp.ParseList is this over one). The body is read with
 // ParseListBody. The query string carries only the parameters the endpoint
 // reads itself (AcceptParams), so one request cannot carry two filters, and
 // the body is application/json; anything else is E2067.

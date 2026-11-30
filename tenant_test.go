@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"slices"
@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // relateInOrder declares relations in order, or reversed, and returns the
@@ -38,11 +38,11 @@ func declarationOrders(t *testing.T, run func(t *testing.T, ownerFirst bool)) {
 }
 
 // listArgs is the page statement's arguments for filterJSON under tenant.
-func listArgs[T any](t *testing.T, r *parse.Resource[T], filterJSON, tenant string) ([]any, error) {
+func listArgs[T any](t *testing.T, r *quarry.Resource[T], filterJSON, tenant string) ([]any, error) {
 	t.Helper()
-	req, err := r.ParseListInput(parse.ListInput{Filter: filterJSON})
+	req, err := r.ParseListInput(quarry.ListInput{Filter: filterJSON})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, parse.Scope{Tenant: tenant})
+	plan, err := r.BuildList(req, quarry.Scope{Tenant: tenant})
 	if err != nil {
 		return nil, err
 	}
@@ -56,57 +56,57 @@ func TestTenantKey_EveryDepthBindsOneType(t *testing.T) {
 			declare func(ownerFirst bool) error
 		}{
 			{"integer owner, string at depth two", func(ownerFirst bool) error {
-				devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[string]](onPostgres, "logs")
+				devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[string]](onPostgres, "logs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+						err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 						return err
 					})
 				return err
 			}},
 			{"string owner, integer at depth two", func(ownerFirst bool) error {
-				devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[string]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[int]](onPostgres, "logs")
+				devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[string]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[int]](onPostgres, "logs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+						err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 						return err
 					})
 				return err
 			}},
 			{"through a policy-scoped target's relations", func(ownerFirst bool) error {
-				devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[string]](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[string]](onPostgres, "logs")
+				devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[string]](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[string]](onPostgres, "logs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.PolicyScoped(), parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.PolicyScoped(), quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+						err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 						return err
 					})
 				return err
 			}},
 			{"through a cycle", func(ownerFirst bool) error {
-				devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[string]](onPostgres, "logs")
+				devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[string]](onPostgres, "logs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := commands.Relate("device", parse.BelongsTo(devices, "device_id"))
+						err := commands.Relate("device", quarry.BelongsTo(devices, "device_id"))
 						return err
 					},
 					func() error {
-						err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+						err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 						return err
 					})
 				return err
@@ -122,39 +122,39 @@ func TestTenantKey_EveryDepthBindsOneType(t *testing.T) {
 	})
 
 	t.Run("a refused relation leaves the graph as it was", func(t *testing.T) {
-		devices, commands := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands")
-		devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
-		require.Error(t, commands.Relate("logs", parse.HasMany(parsetest.Tenanted[parsetest.GraphLog[uuid.UUID]](onPostgres, "logs"), "command_id", parse.Indexed())))
+		devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands")
+		devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
+		require.Error(t, commands.Relate("logs", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphLog[uuid.UUID]](onPostgres, "logs"), "command_id", quarry.Indexed())))
 
-		_, err := commands.ParseListInput(parse.ListInput{Filter: `{"logs":{"$some":{}}}`})
+		_, err := commands.ParseListInput(quarry.ListInput{Filter: `{"logs":{"$some":{}}}`})
 		require.Error(t, err, "the refused relation is not declared")
 		_, err = listArgs(t, commands, "", "t-44")
 		assert.NoError(t, err, "commands reaches no UUID column")
-		require.NoError(t, commands.Relate("logs", parse.HasMany(parsetest.Tenanted[parsetest.GraphLog[int32]](onPostgres, "logs"), "command_id", parse.Indexed())),
+		require.NoError(t, commands.Relate("logs", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphLog[int32]](onPostgres, "logs"), "command_id", quarry.Indexed())),
 			"the refused target is not reached")
-		args, err := listArgs(t, devices, parsetest.DepthTwoFilter, "44")
+		args, err := listArgs(t, devices, quarrytest.DepthTwoFilter, "44")
 		require.NoError(t, err)
 		assert.Contains(t, args, "44")
 	})
 
 	t.Run("an owner without a tenant binds a depth-two column's type", func(t *testing.T) {
 		declarationOrders(t, func(t *testing.T, ownerFirst bool) {
-			devices, commands, logs := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[int]](onPostgres, "logs")
+			devices, commands, logs := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[int]](onPostgres, "logs")
 			require.NoError(t, relateInOrder(ownerFirst,
 				func() error {
-					err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+					err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 					return err
 				},
 				func() error {
-					err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+					err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 					return err
 				}))
 
-			args, err := listArgs(t, devices, parsetest.DepthTwoFilter, "44")
+			args, err := listArgs(t, devices, quarrytest.DepthTwoFilter, "44")
 			require.NoError(t, err)
 			assert.Contains(t, args, "44", "the tenant binds as the integer's canonical text")
-			_, err = listArgs(t, devices, parsetest.DepthTwoFilter, "t-44")
-			assert.ErrorIs(t, err, parse.ErrTenantInvalid)
+			_, err = listArgs(t, devices, quarrytest.DepthTwoFilter, "t-44")
+			assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 		})
 	})
 }
@@ -170,8 +170,8 @@ func TestTenantKey_IntegersAreRangeCheckedAgainstEveryColumn(t *testing.T) {
 		{
 			name: "int64 owner, int32 target",
 			declare: func(ownerFirst bool) (func(*testing.T, string) ([]any, error), error) {
-				devices, commands := parsetest.Tenanted[parsetest.GraphDevice[int64]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[int32]](onPostgres, "commands")
-				err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+				devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[int64]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[int32]](onPostgres, "commands")
+				err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 				declare := func(t *testing.T, tenant string) ([]any, error) {
 					declare, listArgsErr := listArgs(t, devices, `{"commands":{"$some":{"status":"sent"}}}`, tenant)
 					return declare, listArgsErr
@@ -183,15 +183,15 @@ func TestTenantKey_IntegersAreRangeCheckedAgainstEveryColumn(t *testing.T) {
 		{
 			name: "an owner without a tenant, int32 and int64 targets",
 			declare: func(ownerFirst bool) (func(*testing.T, string) ([]any, error), error) {
-				devices := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices")
-				narrow, wide := parsetest.Tenanted[parsetest.GraphCommand[int32]](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphCommand[int64]](onPostgres, "jobs")
+				devices := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices")
+				narrow, wide := quarrytest.Tenanted[quarrytest.GraphCommand[int32]](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphCommand[int64]](onPostgres, "jobs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(narrow, "device_id", parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(narrow, "device_id", quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := devices.Relate("jobs", parse.HasMany(wide, "device_id", parse.Indexed()))
+						err := devices.Relate("jobs", quarry.HasMany(wide, "device_id", quarry.Indexed()))
 						return err
 					})
 				declare := func(t *testing.T, tenant string) ([]any, error) {
@@ -205,18 +205,18 @@ func TestTenantKey_IntegersAreRangeCheckedAgainstEveryColumn(t *testing.T) {
 		{
 			name: "int64 owner, int32 at depth two",
 			declare: func(ownerFirst bool) (func(*testing.T, string) ([]any, error), error) {
-				devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[int64]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[int32]](onPostgres, "logs")
+				devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[int64]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[int32]](onPostgres, "logs")
 				err := relateInOrder(ownerFirst,
 					func() error {
-						err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+						err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 						return err
 					},
 					func() error {
-						err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+						err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 						return err
 					})
 				declare := func(t *testing.T, tenant string) ([]any, error) {
-					declare, listArgsErr := listArgs(t, devices, parsetest.DepthTwoFilter, tenant)
+					declare, listArgsErr := listArgs(t, devices, quarrytest.DepthTwoFilter, tenant)
 					return declare, listArgsErr
 				}
 				return declare, err
@@ -226,8 +226,8 @@ func TestTenantKey_IntegersAreRangeCheckedAgainstEveryColumn(t *testing.T) {
 		{
 			name: "uint64 owner, int32 target",
 			declare: func(ownerFirst bool) (func(*testing.T, string) ([]any, error), error) {
-				devices, commands := parsetest.Tenanted[parsetest.GraphDevice[uint64]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[int32]](onPostgres, "commands")
-				err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+				devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[uint64]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[int32]](onPostgres, "commands")
+				err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 				declare := func(t *testing.T, tenant string) ([]any, error) {
 					declare, listArgsErr := listArgs(t, devices, `{"commands":{"$some":{"status":"sent"}}}`, tenant)
 					return declare, listArgsErr
@@ -244,7 +244,7 @@ func TestTenantKey_IntegersAreRangeCheckedAgainstEveryColumn(t *testing.T) {
 				require.NoError(t, err, "integer columns of different widths agree")
 				for _, tenant := range tt.refused {
 					_, err := list(t, tenant)
-					require.ErrorIs(t, err, parse.ErrTenantInvalid, tenant)
+					require.ErrorIs(t, err, quarry.ErrTenantInvalid, tenant)
 				}
 				args, err := list(t, "44")
 				require.NoError(t, err)
@@ -261,8 +261,8 @@ func TestTenantKey_StringBesideUUIDBindsTheCanonicalUUID(t *testing.T) {
 		declare func(ownerFirst bool) (func(t *testing.T, tenant string) ([]any, error), error)
 	}{
 		{"uuid owner, string target", func(bool) (func(*testing.T, string) ([]any, error), error) {
-			devices, commands := parsetest.Tenanted[parsetest.GraphDevice[uuid.UUID]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[string]](onPostgres, "commands")
-			err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+			devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[uuid.UUID]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[string]](onPostgres, "commands")
+			err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 			fn := func(t *testing.T, tenant string) ([]any, error) {
 				args, listArgsErr := listArgs(t, devices, `{"commands":{"$some":{"status":"sent"}}}`, tenant)
 				return args, listArgsErr
@@ -270,8 +270,8 @@ func TestTenantKey_StringBesideUUIDBindsTheCanonicalUUID(t *testing.T) {
 			return fn, err
 		}},
 		{"string owner, uuid target", func(bool) (func(*testing.T, string) ([]any, error), error) {
-			devices, commands := parsetest.Tenanted[parsetest.GraphDevice[string]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[uuid.UUID]](onPostgres, "commands")
-			err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+			devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[string]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[uuid.UUID]](onPostgres, "commands")
+			err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 			fn := func(t *testing.T, tenant string) ([]any, error) {
 				args, listArgsErr := listArgs(t, devices, `{"commands":{"$some":{"status":"sent"}}}`, tenant)
 				return args, listArgsErr
@@ -279,18 +279,18 @@ func TestTenantKey_StringBesideUUIDBindsTheCanonicalUUID(t *testing.T) {
 			return fn, err
 		}},
 		{"string owner, uuid at depth two", func(ownerFirst bool) (func(*testing.T, string) ([]any, error), error) {
-			devices, commands, logs := parsetest.Tenanted[parsetest.GraphDevice[string]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands"), parsetest.Tenanted[parsetest.GraphLog[uuid.UUID]](onPostgres, "logs")
+			devices, commands, logs := quarrytest.Tenanted[quarrytest.GraphDevice[string]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands"), quarrytest.Tenanted[quarrytest.GraphLog[uuid.UUID]](onPostgres, "logs")
 			err := relateInOrder(ownerFirst,
 				func() error {
-					err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+					err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 					return err
 				},
 				func() error {
-					err := commands.Relate("logs", parse.HasMany(logs, "command_id", parse.Indexed()))
+					err := commands.Relate("logs", quarry.HasMany(logs, "command_id", quarry.Indexed()))
 					return err
 				})
 			fn := func(t *testing.T, tenant string) ([]any, error) {
-				args, listArgsErr := listArgs(t, devices, parsetest.DepthTwoFilter, tenant)
+				args, listArgsErr := listArgs(t, devices, quarrytest.DepthTwoFilter, tenant)
 				return args, listArgsErr
 			}
 			return fn, err
@@ -306,37 +306,37 @@ func TestTenantKey_StringBesideUUIDBindsTheCanonicalUUID(t *testing.T) {
 				assert.Contains(t, args, canonical)
 				assert.NotContains(t, args, given, "every tenant column binds the canonical text")
 				_, err = list(t, "t-44")
-				assert.ErrorIs(t, err, parse.ErrTenantInvalid, "a UUID column is reached")
+				assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "a UUID column is reached")
 			})
 		})
 	}
 
 	t.Run("an integer beside a UUID is refused", func(t *testing.T) {
-		devices, commands := parsetest.Tenanted[parsetest.GraphDevice[uuid.UUID]](onPostgres, "devices"), parsetest.Tenanted[parsetest.GraphCommand[int]](onPostgres, "commands")
-		assert.ErrorContains(t, devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed())), "hold different types")
+		devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[uuid.UUID]](onPostgres, "devices"), quarrytest.Tenanted[quarrytest.GraphCommand[int]](onPostgres, "commands")
+		assert.ErrorContains(t, devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed())), "hold different types")
 	})
 }
 
 func TestTenantKey_PairTablesBindTheResourceKey(t *testing.T) {
-	pairs := parse.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}
+	pairs := quarry.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}
 
 	t.Run("an owner without a tenant binds its typed key into every pair table", func(t *testing.T) {
 		tests := []struct {
 			name  string
-			typed func(devices *parse.Resource[parsetest.UntenantedDevice]) func() error
+			typed func(devices *quarry.Resource[quarrytest.UntenantedDevice]) func() error
 		}{
-			{"a typed target", func(devices *parse.Resource[parsetest.UntenantedDevice]) func() error {
+			{"a typed target", func(devices *quarry.Resource[quarrytest.UntenantedDevice]) func() error {
 				fn := func() error {
-					err := devices.Relate("commands", parse.HasMany(parsetest.Tenanted[parsetest.GraphCommand[int]](onPostgres, "commands"), "device_id", parse.Indexed()))
+					err := devices.Relate("commands", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphCommand[int]](onPostgres, "commands"), "device_id", quarry.Indexed()))
 					return err
 				}
 				return fn
 			}},
-			{"a typed column at depth two", func(devices *parse.Resource[parsetest.UntenantedDevice]) func() error {
-				commands := parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands")
-				commands.MustRelate("logs", parse.HasMany(parsetest.Tenanted[parsetest.GraphLog[int]](onPostgres, "logs"), "command_id", parse.Indexed()))
+			{"a typed column at depth two", func(devices *quarry.Resource[quarrytest.UntenantedDevice]) func() error {
+				commands := quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands")
+				commands.MustRelate("logs", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphLog[int]](onPostgres, "logs"), "command_id", quarry.Indexed()))
 				fn := func() error {
-					err := devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
+					err := devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
 					return err
 				}
 				return fn
@@ -345,12 +345,12 @@ func TestTenantKey_PairTablesBindTheResourceKey(t *testing.T) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				declarationOrders(t, func(t *testing.T, ownerFirst bool) {
-					devices := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices")
-					tags := parse.MustResource[parsetest.UntenantedTag](onPostgres, "tags")
+					devices := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices")
+					tags := quarry.MustNew[quarrytest.UntenantedTag](onPostgres, "tags")
 					require.NoError(t, relateInOrder(ownerFirst,
 						tt.typed(devices),
 						func() error {
-							err := devices.Relate("tags", parse.ManyToMany(tags, pairs, parse.Indexed()))
+							err := devices.Relate("tags", quarry.ManyToMany(tags, pairs, quarry.Indexed()))
 							return err
 						}))
 
@@ -358,15 +358,15 @@ func TestTenantKey_PairTablesBindTheResourceKey(t *testing.T) {
 					require.NoError(t, err)
 					assert.Contains(t, args, "44", "the pair table's tenant is the request's one tenant")
 					_, err = listArgs(t, devices, `{"tags":20}`, "t-44")
-					assert.ErrorIs(t, err, parse.ErrTenantInvalid, "the pair table's tenant is read as the typed column's")
+					assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "the pair table's tenant is read as the typed column's")
 				})
 			})
 		}
 	})
 
 	t.Run("a graph without a typed tenant column binds the text", func(t *testing.T) {
-		devices := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices")
-		devices.MustRelate("tags", parse.ManyToMany(parse.MustResource[parsetest.UntenantedTag](onPostgres, "tags"), pairs, parse.Indexed()))
+		devices := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices")
+		devices.MustRelate("tags", quarry.ManyToMany(quarry.MustNew[quarrytest.UntenantedTag](onPostgres, "tags"), pairs, quarry.Indexed()))
 		args, err := listArgs(t, devices, `{"tags":20}`, "t-44")
 		require.NoError(t, err)
 		assert.Contains(t, args, "t-44")
@@ -374,24 +374,24 @@ func TestTenantKey_PairTablesBindTheResourceKey(t *testing.T) {
 }
 
 func TestBuildUpdateBatch_RefusesAnInvalidTenantBeforeItsRows(t *testing.T) {
-	devices := parsetest.Tenanted[parsetest.GraphDevice[int32]](onPostgres, "devices")
-	duplicate := func() []parse.RowUpdate {
+	devices := quarrytest.Tenanted[quarrytest.GraphDevice[int32]](onPostgres, "devices")
+	duplicate := func() []quarry.RowUpdate {
 		p, err := devices.ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
-		rows := []parse.RowUpdate{{Key: parse.Key{1}, Patch: p}, {Key: parse.Key{1}, Patch: p}}
+		rows := []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: p}, {Key: quarry.Key{1}, Patch: p}}
 		return rows
 	}
 	tests := []struct {
 		name string
-		rows []parse.RowUpdate
+		rows []quarry.RowUpdate
 	}{
 		{"no rows", nil},
 		{"rows the batch would refuse", duplicate()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := devices.BuildUpdateBatch(tt.rows, parse.Scope{Tenant: "t-44"}, parse.UpdateBatchLimits{})
-			assert.ErrorIs(t, err, parse.ErrTenantInvalid)
+			_, err := devices.BuildUpdateBatch(tt.rows, quarry.Scope{Tenant: "t-44"}, quarry.UpdateBatchLimits{})
+			assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 		})
 	}
 }
@@ -409,55 +409,55 @@ func TestTenantKey_ErrorsNameEachPartOnce(t *testing.T) {
 		{
 			name: "the resource's own column",
 			err: func() error {
-				_, err := listArgs(t, parsetest.Tenanted[parsetest.GraphDevice[int32]](onPostgres, "devices"), "", "abc")
+				_, err := listArgs(t, quarrytest.Tenanted[quarrytest.GraphDevice[int32]](onPostgres, "devices"), "", "abc")
 				return err
 			},
-			want: `parse: devices: Scope.Tenant is not a value of the tenant column's type: tenant_id: "abc" is not a decimal integer`,
+			want: `quarry: devices: Scope.Tenant is not a value of the tenant column's type: tenant_id: "abc" is not a decimal integer`,
 		},
 		{
 			name: "a related column",
 			err: func() error {
-				devices := parsetest.Tenanted[parsetest.GraphDevice[int64]](onPostgres, "devices")
-				devices.MustRelate("commands", parse.HasMany(parsetest.Tenanted[parsetest.GraphCommand[int32]](onPostgres, "commands"), "device_id", parse.Indexed()))
+				devices := quarrytest.Tenanted[quarrytest.GraphDevice[int64]](onPostgres, "devices")
+				devices.MustRelate("commands", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphCommand[int32]](onPostgres, "commands"), "device_id", quarry.Indexed()))
 				_, err := listArgs(t, devices, "", "3000000000")
 				return err
 			},
-			want: `parse: devices: Scope.Tenant is not a value of the tenant column's type: commands.tenant_id: 3000000000 overflows int32`,
+			want: `quarry: devices: Scope.Tenant is not a value of the tenant column's type: commands.tenant_id: 3000000000 overflows int32`,
 		},
 		{
 			name: "beyond 64 bits",
 			err: func() error {
-				_, err := listArgs(t, parsetest.Tenanted[parsetest.GraphDevice[uint64]](onPostgres, "devices"), "", "18446744073709551616")
+				_, err := listArgs(t, quarrytest.Tenanted[quarrytest.GraphDevice[uint64]](onPostgres, "devices"), "", "18446744073709551616")
 				return err
 			},
-			want: `parse: devices: Scope.Tenant is not a value of the tenant column's type: tenant_id: 18446744073709551616 overflows uint64`,
+			want: `quarry: devices: Scope.Tenant is not a value of the tenant column's type: tenant_id: 18446744073709551616 overflows uint64`,
 		},
 		{
 			name: "a type that is no tenant key",
 			err: func() error {
-				_, err := parse.NewResource[floatTenant](onPostgres, "readings", parse.TenantColumn("tenant_id"))
+				_, err := quarry.New[floatTenant](onPostgres, "readings", quarry.TenantColumn("tenant_id"))
 				return err
 			},
-			want: `parse: readings: tenant column tenant_id is float; a tenant key is a string, a UUID or an integer`,
+			want: `quarry: readings: tenant column tenant_id is float; a tenant key is a string, a UUID or an integer`,
 		},
 		{
 			name: "a target of another type",
 			err: func() error {
-				devices := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices")
-				err := devices.Relate("commands", parse.HasMany(parsetest.Tenanted[parsetest.GraphCommand[string]](onPostgres, "commands"), "device_id", parse.Indexed()))
+				devices := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices")
+				err := devices.Relate("commands", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphCommand[string]](onPostgres, "commands"), "device_id", quarry.Indexed()))
 				return err
 			},
-			want: `parse: devices: relation "commands": tenant columns tenant_id (int) and commands.tenant_id (string) hold different types, but one request binds its tenant to both`,
+			want: `quarry: devices: relation "commands": tenant columns tenant_id (int) and commands.tenant_id (string) hold different types, but one request binds its tenant to both`,
 		},
 		{
 			name: "a dependant reaching another type",
 			err: func() error {
-				devices, commands := parsetest.Tenanted[parsetest.GraphDevice[int]](onPostgres, "devices"), parse.MustResource[parsetest.UntenantedCommand](onPostgres, "commands")
-				devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
-				err := commands.Relate("logs", parse.HasMany(parsetest.Tenanted[parsetest.GraphLog[string]](onPostgres, "logs"), "command_id", parse.Indexed()))
+				devices, commands := quarrytest.Tenanted[quarrytest.GraphDevice[int]](onPostgres, "devices"), quarry.MustNew[quarrytest.UntenantedCommand](onPostgres, "commands")
+				devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
+				err := commands.Relate("logs", quarry.HasMany(quarrytest.Tenanted[quarrytest.GraphLog[string]](onPostgres, "logs"), "command_id", quarry.Indexed()))
 				return err
 			},
-			want: `parse: commands: relation "logs": devices binds one request's tenant to tenant columns devices.tenant_id (int) and logs.tenant_id (string), which hold different types`,
+			want: `quarry: commands: relation "logs": devices binds one request's tenant to tenant columns devices.tenant_id (int) and logs.tenant_id (string), which hold different types`,
 		},
 	}
 	for _, tt := range tests {
@@ -468,51 +468,51 @@ func TestTenantKey_ErrorsNameEachPartOnce(t *testing.T) {
 }
 
 type int32TenantDevice struct {
-	ID       int    `json:"id"   db:"id"   parse:"filter,sort"`
+	ID       int    `json:"id"   db:"id"   quarry:"filter,sort"`
 	TenantID int32  `json:"-"    db:"tenant_id"`
-	Name     string `json:"name" db:"name" parse:"filter,sort,patch"`
+	Name     string `json:"name" db:"name" quarry:"filter,sort,patch"`
 }
 
 type uint64TenantDevice struct {
-	ID       int    `json:"id"   db:"id"   parse:"filter,sort"`
+	ID       int    `json:"id"   db:"id"   quarry:"filter,sort"`
 	TenantID uint64 `json:"-"    db:"tenant_id"`
-	Name     string `json:"name" db:"name" parse:"filter,sort,patch"`
+	Name     string `json:"name" db:"name" quarry:"filter,sort,patch"`
 }
 
 type uuidTenantDevice struct {
-	ID       int       `json:"id"   db:"id"   parse:"filter,sort"`
+	ID       int       `json:"id"   db:"id"   quarry:"filter,sort"`
 	TenantID uuid.UUID `json:"-"    db:"tenant_id"`
-	Name     string    `json:"name" db:"name" parse:"filter,sort,patch"`
+	Name     string    `json:"name" db:"name" quarry:"filter,sort,patch"`
 }
 
 type stringTenantDevice struct {
-	ID       int    `json:"id"   db:"id"   parse:"filter,sort"`
+	ID       int    `json:"id"   db:"id"   quarry:"filter,sort"`
 	TenantID string `json:"-"    db:"tenant_id"`
-	Name     string `json:"name" db:"name" parse:"filter,sort,patch"`
+	Name     string `json:"name" db:"name" quarry:"filter,sort,patch"`
 }
 
 // tenantKeyCase builds a plan's statements for a resource with one tenant
 // key type.
 type tenantKeyCase struct {
 	name  string
-	build func(t *testing.T, tenant string) (list, count, update parse.Statement, err error)
+	build func(t *testing.T, tenant string) (list, count, update quarry.Statement, err error)
 }
 
-func tenantKeyStatements[T any](t *testing.T, tenant string) (parse.Statement, parse.Statement, parse.Statement, error) {
+func tenantKeyStatements[T any](t *testing.T, tenant string) (quarry.Statement, quarry.Statement, quarry.Statement, error) {
 	t.Helper()
-	r, err := parse.NewResource[T](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+	r, err := quarry.New[T](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	req, err := r.ParseListInput(parse.ListInput{IncludeTotal: true})
+	req, err := r.ParseListInput(quarry.ListInput{IncludeTotal: true})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, parse.Scope{Tenant: tenant})
+	plan, err := r.BuildList(req, quarry.Scope{Tenant: tenant})
 	if err != nil {
-		return parse.Statement{}, parse.Statement{}, parse.Statement{}, err
+		return quarry.Statement{}, quarry.Statement{}, quarry.Statement{}, err
 	}
 	p, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
 	require.NoError(t, err)
-	update, err := r.BuildUpdate(p, parse.ByID(1), parse.Scope{Tenant: tenant})
+	update, err := r.BuildUpdate(p, quarry.ByID(1), quarry.Scope{Tenant: tenant})
 	if err != nil {
-		return parse.Statement{}, parse.Statement{}, parse.Statement{}, err
+		return quarry.Statement{}, quarry.Statement{}, quarry.Statement{}, err
 	}
 	return plan.Page, *plan.Count, update.Owner, nil
 }
@@ -542,7 +542,7 @@ func TestTenantColumn_BindsTheKeyType(t *testing.T) {
 			w := want[tc.name]
 			list, count, update, err := tc.build(t, w.tenant)
 			require.NoError(t, err)
-			for _, st := range []parse.Statement{list, count, update} {
+			for _, st := range []quarry.Statement{list, count, update} {
 				assert.Contains(t, st.Args, w.bound, st.SQL)
 				if w.bound != w.tenant {
 					assert.NotContains(t, st.Args, w.tenant, "the text is normalized, never bound as given")
@@ -554,7 +554,7 @@ func TestTenantColumn_BindsTheKeyType(t *testing.T) {
 	// An unsigned tenant column holds only the integers every provider
 	// stores, so a tenant beyond them is the server's mistake.
 	_, _, _, err := tenantKeyStatements[uint64TenantDevice](t, "9223372036854775808")
-	require.ErrorIs(t, err, parse.ErrTenantInvalid)
+	require.ErrorIs(t, err, quarry.ErrTenantInvalid)
 	require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
 }
 
@@ -568,12 +568,12 @@ func TestTenantColumn_RefusesTextTheKeyCannotHold(t *testing.T) {
 		for _, tenant := range invalid[tc.name] {
 			t.Run(tc.name+"/"+tenant, func(t *testing.T) {
 				_, _, _, err := tc.build(t, tenant)
-				assert.ErrorIs(t, err, parse.ErrTenantInvalid)
+				assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 			})
 		}
 		t.Run(tc.name+"/empty", func(t *testing.T) {
 			_, _, _, err := tc.build(t, "")
-			assert.ErrorIs(t, err, parse.ErrTenantRequired)
+			assert.ErrorIs(t, err, quarry.ErrTenantRequired)
 		})
 	}
 }
@@ -587,61 +587,61 @@ func TestTenantColumn_RefusesTypesThatAreNoTenantKey(t *testing.T) {
 		ID       int       `json:"id" db:"id"`
 		TenantID time.Time `json:"-"  db:"tenant_id"`
 	}
-	_, err := parse.NewResource[floatTenant](onPostgres, "a", parse.TenantColumn("tenant_id"))
+	_, err := quarry.New[floatTenant](onPostgres, "a", quarry.TenantColumn("tenant_id"))
 	require.ErrorContains(t, err, "a tenant key is a string, a UUID or an integer")
-	_, err = parse.NewResource[timeTenant](onPostgres, "b", parse.TenantColumn("tenant_id"))
+	_, err = quarry.New[timeTenant](onPostgres, "b", quarry.TenantColumn("tenant_id"))
 	assert.ErrorContains(t, err, "a tenant key is a string, a UUID or an integer")
 }
 
 type tenantKeyLabel struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"-"         db:"tenant_id"`
-	DeviceID int    `json:"device_id" db:"device_id" parse:"filter"`
-	Label    string `json:"label"     db:"label"     parse:"filter"`
+	DeviceID int    `json:"device_id" db:"device_id" quarry:"filter"`
+	Label    string `json:"label"     db:"label"     quarry:"filter"`
 }
 
 func TestRelate_TenantKeysAgree(t *testing.T) {
-	commands := parse.MustResource[parsetest.TenantKeyCommand](onPostgres, "commands", parse.TenantColumn("tenant_id"))
-	labels := parse.MustResource[tenantKeyLabel](onPostgres, "labels", parse.TenantColumn("tenant_id"))
+	commands := quarry.MustNew[quarrytest.TenantKeyCommand](onPostgres, "commands", quarry.TenantColumn("tenant_id"))
+	labels := quarry.MustNew[tenantKeyLabel](onPostgres, "labels", quarry.TenantColumn("tenant_id"))
 
 	t.Run("a target holding the tenant as another type is refused", func(t *testing.T) {
-		devices := parse.MustResource[int32TenantDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-		err := devices.Relate("labels", parse.HasMany(labels, "device_id"))
+		devices := quarry.MustNew[int32TenantDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+		err := devices.Relate("labels", quarry.HasMany(labels, "device_id"))
 		assert.ErrorContains(t, err, "tenant columns tenant_id (int) and labels.tenant_id (string) hold different types")
 	})
 
 	t.Run("a policy-scoped target's tenancy is its policy's", func(t *testing.T) {
-		devices := parse.MustResource[int32TenantDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-		require.NoError(t, devices.Relate("labels", parse.HasMany(labels, "device_id", parse.PolicyScoped())))
+		devices := quarry.MustNew[int32TenantDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+		require.NoError(t, devices.Relate("labels", quarry.HasMany(labels, "device_id", quarry.PolicyScoped())))
 	})
 
 	t.Run("an owner without a tenant takes its target's key type", func(t *testing.T) {
-		devices := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices")
-		devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
-		req, err := devices.ParseListInput(parse.ListInput{Filter: `{"commands":{"$some":{"status":"pending"}}}`})
+		devices := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices")
+		devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
+		req, err := devices.ParseListInput(quarry.ListInput{Filter: `{"commands":{"$some":{"status":"pending"}}}`})
 		require.NoError(t, err)
-		plan, err := devices.BuildList(req, parse.Scope{Tenant: "44"})
+		plan, err := devices.BuildList(req, quarry.Scope{Tenant: "44"})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.Args, "44")
 
-		_, err = devices.BuildList(req, parse.Scope{Tenant: "t-44"})
-		assert.ErrorIs(t, err, parse.ErrTenantInvalid)
+		_, err = devices.BuildList(req, quarry.Scope{Tenant: "t-44"})
+		assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 	})
 
 	t.Run("includes bind the typed key", func(t *testing.T) {
-		junction := parse.Junction{Table: "device_commands", Source: []string{"device_id"}, Target: []string{"command_id"}, Tenant: "tenant_id"}
-		devices := parse.MustResource[int32TenantDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-		devices.MustRelate("commands", parse.ManyToMany(commands, junction, parse.Includable(), parse.Writable()))
+		junction := quarry.Junction{Table: "device_commands", Source: []string{"device_id"}, Target: []string{"command_id"}, Tenant: "tenant_id"}
+		devices := quarry.MustNew[int32TenantDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+		devices.MustRelate("commands", quarry.ManyToMany(commands, junction, quarry.Includable(), quarry.Writable()))
 
-		req, err := devices.ParseListInput(parse.ListInput{Include: []string{"commands"}})
+		req, err := devices.ParseListInput(quarry.ListInput{Include: []string{"commands"}})
 		require.NoError(t, err)
-		plan, err := devices.BuildList(req, parse.Scope{Tenant: "44"})
+		plan, err := devices.BuildList(req, quarry.Scope{Tenant: "44"})
 		require.NoError(t, err)
-		includes, err := devices.IncludeQueries(plan, []parse.Key{{1}})
+		includes, err := devices.IncludeQueries(plan, []quarry.Key{{1}})
 		require.NoError(t, err)
 		require.Len(t, includes, 1)
 		assert.Contains(t, includes[0].Args, "44")
-		_, err = devices.BuildList(req, parse.Scope{Tenant: "3000000000"})
-		assert.ErrorIs(t, err, parse.ErrTenantInvalid, "the junction's tenant is read as the int32 column's")
+		_, err = devices.BuildList(req, quarry.Scope{Tenant: "3000000000"})
+		assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "the junction's tenant is read as the int32 column's")
 	})
 }

@@ -18,11 +18,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // listWalk pages through a list's rows: page lists the page of at most
@@ -57,12 +57,12 @@ func queryWalk[T any](lq *filter.ListQuery, query func(t *testing.T, res *filter
 
 // resourceWalk walks the pages res lists, as its provider lists them. res's
 // largest page must hold as many rows as a walk's.
-func resourceWalk[T any](res *parse.Resource[T], id func(T) int64) listWalk[T] {
+func resourceWalk[T any](res *quarry.Resource[T], id func(T) int64) listWalk[T] {
 	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
 		t.Helper()
-		req, err := res.ParseListInput(parse.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
+		req, err := res.ParseListInput(quarry.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
 		require.NoError(t, err)
-		page := listPage(t, res, req, parse.Scope{})
+		page := listPage(t, res, req, quarry.Scope{})
 		return page
 	}
 	walk := listWalk[T]{page: page, id: id}
@@ -179,7 +179,7 @@ func (c *sortCode) Scan(src any) error {
 // codedItem sorts by a codec its storage tag declares a string.
 type codedItem struct {
 	ID   int64    `json:"id"   db:"id"`
-	Code sortCode `json:"code" db:"code" parse:"sort" storage:"scalar:string"`
+	Code sortCode `json:"code" db:"code" quarry:"sort" storage:"scalar:string"`
 }
 
 // runCodedWalks stores codedSeeds in a text column of the database's
@@ -224,7 +224,7 @@ func runCodedWalks(t *testing.T, b sqlBackend) {
 	id := func(r codedItem) int64 { return r.ID }
 	var w listWalk[codedItem]
 	if b.engine == Memory {
-		w = resourceWalk(parse.MustResource[codedItem](p, table, parse.PageSize(1, len(codedSeeds))), id)
+		w = resourceWalk(quarry.MustNew[codedItem](p, table, quarry.PageSize(1, len(codedSeeds))), id)
 	} else {
 		w = queryWalk(mustListQuery(t, schema, sorts, b.dialect), func(t *testing.T, res *filter.ListResult) []codedItem {
 			query := queryCoded(t, db, table, res)
@@ -270,7 +270,7 @@ func toInts(ids []int64) []int {
 }
 
 // scoreRow is a row of a number column that holds NaN and the infinities,
-// written outside parse: request values are finite, stored ones need not
+// written outside quarry: request values are finite, stored ones need not
 // be. Score is the value as the driver scans it.
 type scoreRow struct {
 	ID    int64 `db:"id"`
@@ -327,7 +327,7 @@ func nonFiniteFloatFacet(t *testing.T, engine Engine) {
 
 // SQLite has no decimal NaN or infinity: a decimal column holds a number
 // literal, and parse_decimal reads PostgreSQL's NaN and infinity texts,
-// which only a table written outside parse holds, as NULL. A page ending
+// which only a table written outside quarry holds, as NULL. A page ending
 // on one is a NULL boundary there (the cursor carries the text), so the
 // rows page as the NULL ones the statement orders them as, and no facet
 // keys them.
@@ -623,7 +623,7 @@ func queryScores(t *testing.T, db *sql.DB, res *filter.ListResult) []scoreRow {
 // id.
 func pathNumberWalk(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		want := parsetest.PostgresMeasureOrder()
+		want := quarrytest.PostgresMeasureOrder()
 		if b.engine == SQLite {
 			want = sqliteMeasureOrder()
 		}
@@ -637,13 +637,13 @@ func pathNumberWalk(t *testing.T, engine Engine) {
 func pathNumberWalkPostgresResumesAFloat64TokenFromItsRoundedValue(t *testing.T, engine Engine) {
 	m := measuresOn(t, sqlBackendOf(engine))
 	storeMeasures(t, m)
-	lq := mustListQuery(t, measureSchema(), parsetest.MeasureSorts(), m.dialect)
+	lq := mustListQuery(t, measureSchema(), quarrytest.MeasureSorts(), m.dialect)
 	cursor, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{
 		{Name: "n", Value: 0.10000000000000001, Direction: filter.SortAsc},
 		{Name: "id", Value: int64(2), Direction: filter.SortAsc},
 	}})
 	require.NoError(t, err)
-	res, err := lq.Build(filter.ListSort("n"), filter.ListLimit(len(parsetest.MeasureSeeds())), filter.ListCursor(cursor))
+	res, err := lq.Build(filter.ListSort("n"), filter.ListLimit(len(quarrytest.MeasureSeeds())), filter.ListCursor(cursor))
 	require.NoError(t, err)
 	var ids []int64
 	for _, r := range queryMeasures(t, m.db, res) {
@@ -692,7 +692,7 @@ func sqliteMeasureOrder() []int64 {
 // with p the provider on it.
 type measureDB struct {
 	b       sqlBackend
-	p       *parse.Provider
+	p       *quarry.Provider
 	db      *sql.DB
 	dialect filter.Dialect
 }
@@ -715,40 +715,40 @@ type measureItem struct {
 
 // measureWalk walks the stored measures by the float path n, whose sort
 // is named n on a SQL engine and doc.n on the Memory engine's resource.
-func measureWalk(t *testing.T, m measureDB) (w listWalk[parsetest.MeasureRow], n string) {
+func measureWalk(t *testing.T, m measureDB) (w listWalk[quarrytest.MeasureRow], n string) {
 	t.Helper()
-	id := func(r parsetest.MeasureRow) int64 { return r.ID }
+	id := func(r quarrytest.MeasureRow) int64 { return r.ID }
 	if m.b.engine != Memory {
-		lq := mustListQuery(t, measureSchema(), parsetest.MeasureSorts(), m.dialect)
-		w = queryWalk(lq, func(t *testing.T, res *filter.ListResult) []parsetest.MeasureRow {
+		lq := mustListQuery(t, measureSchema(), quarrytest.MeasureSorts(), m.dialect)
+		w = queryWalk(lq, func(t *testing.T, res *filter.ListResult) []quarrytest.MeasureRow {
 			query := queryMeasures(t, m.db, res)
 			return query
 		}, id)
 		return w, "n"
 	}
-	items := resourceWalk(parse.MustResource[measureItem](m.p, "measures", parse.PageSize(1, len(parsetest.MeasureSeeds()))),
+	items := resourceWalk(quarry.MustNew[measureItem](m.p, "measures", quarry.PageSize(1, len(quarrytest.MeasureSeeds()))),
 		func(r measureItem) int64 { return r.ID })
-	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[parsetest.MeasureRow] {
+	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[quarrytest.MeasureRow] {
 		t.Helper()
 		p := items.page(t, sort, limit, cursor)
-		rows := make([]parsetest.MeasureRow, len(p.Items))
+		rows := make([]quarrytest.MeasureRow, len(p.Items))
 		for i, it := range p.Items {
-			rows[i] = parsetest.MeasureRow{ID: it.ID, Doc: string(it.Doc)}
+			rows[i] = quarrytest.MeasureRow{ID: it.ID, Doc: string(it.Doc)}
 		}
-		measured := &filter.Page[parsetest.MeasureRow]{Items: rows, PageInfo: p.PageInfo}
+		measured := &filter.Page[quarrytest.MeasureRow]{Items: rows, PageInfo: p.PageInfo}
 		return measured
 	}
-	walk := listWalk[parsetest.MeasureRow]{page: page, id: id}
+	walk := listWalk[quarrytest.MeasureRow]{page: page, id: id}
 	return walk, "doc.n"
 }
 
 // storedMeasures are the measures as the database reads them back: the
 // seeds as the Memory engine, which reads nothing back outside a list,
 // was given them.
-func storedMeasures(t *testing.T, m measureDB) []parsetest.MeasureRow {
+func storedMeasures(t *testing.T, m measureDB) []quarrytest.MeasureRow {
 	t.Helper()
 	if m.b.engine == Memory {
-		measures := parsetest.MeasureSeeds()
+		measures := quarrytest.MeasureSeeds()
 		return measures
 	}
 	measures := queryMeasures(t, m.db, &filter.ListResult{Fragment: "ORDER BY measures.id"})
@@ -772,7 +772,7 @@ func runPathNumberWalks(t *testing.T, m measureDB, want []int64) {
 // storeMeasures stores the seeds in a measures table.
 func storeMeasures(t *testing.T, m measureDB) {
 	t.Helper()
-	seeds := parsetest.MeasureSeeds()
+	seeds := quarrytest.MeasureSeeds()
 	rows := make([][]any, len(seeds))
 	for i, seed := range seeds {
 		rows[i] = []any{seed.ID, seed.Doc}
@@ -791,23 +791,23 @@ func measureSchema() *filter.ResourceSchema {
 			"id": {ExternalName: "id", Table: "measures", Column: "id", DataType: core.FieldTypeInt},
 		},
 		Fields: map[string]*filter.FieldSchema{
-			"n": {ExternalName: "n", DataType: core.FieldTypeFloat, Path: parsetest.MeasurePath("n"), Facetable: true,
+			"n": {ExternalName: "n", DataType: core.FieldTypeFloat, Path: quarrytest.MeasurePath("n"), Facetable: true,
 				AllowedOperators: []filter.FilterOperator{filter.OpEq, filter.OpNe, filter.OpGt, filter.OpGte, filter.OpLt, filter.OpLte, filter.OpIn, filter.OpNin, filter.OpNull}},
-			"ns": {ExternalName: "ns", DataType: core.FieldTypeArray, Elem: core.FieldTypeFloat, Path: parsetest.MeasurePath("ns"), Facetable: true,
+			"ns": {ExternalName: "ns", DataType: core.FieldTypeArray, Elem: core.FieldTypeFloat, Path: quarrytest.MeasurePath("ns"), Facetable: true,
 				AllowedOperators: []filter.FilterOperator{filter.OpContains, filter.OpSome, filter.OpNone, filter.OpNull}},
 		},
 	}
 	return schema
 }
 
-func queryMeasures(t *testing.T, db *sql.DB, res *filter.ListResult) []parsetest.MeasureRow {
+func queryMeasures(t *testing.T, db *sql.DB, res *filter.ListResult) []quarrytest.MeasureRow {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT measures.id, measures.doc FROM measures "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)
 	defer func() { require.NoError(t, rows.Close()) }()
-	var items []parsetest.MeasureRow
+	var items []quarrytest.MeasureRow
 	for rows.Next() {
-		var r parsetest.MeasureRow
+		var r quarrytest.MeasureRow
 		require.NoError(t, rows.Scan(&r.ID, &r.Doc))
 		items = append(items, r)
 	}
@@ -858,8 +858,8 @@ func selectedMeasures(t *testing.T, m measureDB, schema *filter.ResourceSchema, 
 		slices.Sort(selected)
 		return selected
 	}
-	lq := mustListQuery(t, schema, parsetest.MeasureSorts(), m.dialect)
-	res, err := lq.Build(filter.ListFilterAST(ast), filter.ListLimit(len(parsetest.MeasureSeeds())))
+	lq := mustListQuery(t, schema, quarrytest.MeasureSorts(), m.dialect)
+	res, err := lq.Build(filter.ListFilterAST(ast), filter.ListLimit(len(quarrytest.MeasureSeeds())))
 	require.NoError(t, err)
 	for _, r := range queryMeasures(t, m.db, res) {
 		selected = append(selected, r.ID)
@@ -876,7 +876,7 @@ func runPathNumberFacets(t *testing.T, m measureDB) {
 	storeMeasures(t, m)
 	schema := measureSchema()
 	stored := storedMeasures(t, m)
-	limit := len(parsetest.MeasureSeeds())
+	limit := len(quarrytest.MeasureSeeds())
 	for _, name := range []string{"n", "ns"} {
 		t.Run(name, func(t *testing.T) {
 			field := schema.Fields[name]
@@ -900,10 +900,10 @@ func runPathNumberFacets(t *testing.T, m measureDB) {
 // as their value, NULL while Valid is false. A scalar's default operators
 // leave out the NULL tests, as a pointer's do; score and seen_at add them.
 type visit struct {
-	ID        string        `json:"id"         db:"id"         parse:"filter,sort"`
-	Score     sql.NullInt64 `json:"score"      db:"score"      parse:"filter,sort" filter_ops:"eq,gt,gte,lt,lte,null,not_null"`
-	SeenAt    sql.NullTime  `json:"seen_at"    db:"seen_at"    parse:"filter,sort" filter_ops:"eq,gt,gte,lt,lte,null,not_null"`
-	DeletedAt sql.NullTime  `json:"deleted_at" db:"deleted_at" parse:"filter"`
+	ID        string        `json:"id"         db:"id"         quarry:"filter,sort"`
+	Score     sql.NullInt64 `json:"score"      db:"score"      quarry:"filter,sort" filter_ops:"eq,gt,gte,lt,lte,null,not_null"`
+	SeenAt    sql.NullTime  `json:"seen_at"    db:"seen_at"    quarry:"filter,sort" filter_ops:"eq,gt,gte,lt,lte,null,not_null"`
+	DeletedAt sql.NullTime  `json:"deleted_at" db:"deleted_at" quarry:"filter"`
 }
 
 func visitAt(sec int) sql.NullTime {
@@ -1043,15 +1043,15 @@ type visitList func(t *testing.T, filter string, policy *filter.PolicyConstraint
 // visitLists lists the visits on db: through the statements ListQuery
 // compiles of fs and ss on a SQL engine, through a resource of visit on
 // p, at most rows a page, on the Memory engine.
-func visitLists(t *testing.T, b sqlBackend, p *parse.Provider, db *sql.DB, fs *filter.ResourceSchema, ss *filter.SortSchema, rows int) visitList {
+func visitLists(t *testing.T, b sqlBackend, p *quarry.Provider, db *sql.DB, fs *filter.ResourceSchema, ss *filter.SortSchema, rows int) visitList {
 	t.Helper()
 	if b.engine == Memory {
-		visits := parse.MustResource[visit](p, "visits", parse.PageSize(1, rows))
+		visits := quarry.MustNew[visit](p, "visits", quarry.PageSize(1, rows))
 		lists := func(t *testing.T, f string, policy *filter.PolicyConstraints, sort string, limit int, cursor string) *filter.Page[visit] {
 			t.Helper()
-			req, err := visits.ParseListInput(parse.ListInput{Filter: f, Sort: sort, PageSize: limit, Cursor: cursor})
+			req, err := visits.ParseListInput(quarry.ListInput{Filter: f, Sort: sort, PageSize: limit, Cursor: cursor})
 			require.NoError(t, err)
-			lists := listPage(t, visits, req, parse.Scope{Policy: policy})
+			lists := listPage(t, visits, req, quarry.Scope{Policy: policy})
 			return lists
 		}
 		return lists

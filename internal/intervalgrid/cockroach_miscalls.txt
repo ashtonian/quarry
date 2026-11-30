@@ -1,5 +1,5 @@
 # Pairs of interval values CockroachDB v26.4.1's own = calls unequal and
-# PostgreSQL's interval comparison (interval_cmp_value), and so parse's,
+# PostgreSQL's interval comparison (interval_cmp_value), and so quarry's,
 # calls equal: every such pair of 2000 Grid values against the 2000 lowest
 # by value, as a probe on that server found them. CockroachDB's = called no
 # pair of the whole grid equal that PostgreSQL calls unequal.

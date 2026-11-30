@@ -22,7 +22,7 @@ import (
 // WorkloadPlansEnv names a directory the workload writes every plan it
 // reads to, one file per engine, case and statement, as each engine prints
 // it; unset, plans are read and judged but not kept.
-const WorkloadPlansEnv = "PARSE_WORKLOAD_PLANS"
+const WorkloadPlansEnv = "QUARRY_WORKLOAD_PLANS"
 
 // wlPlan is what one statement's plan does, in the terms a budget judges:
 // the tables and indexes it reads, whether it sorts, and on an engine that

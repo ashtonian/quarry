@@ -12,26 +12,26 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // partialItem is a row of partial_items, wider than the masks the case
 // lists it under: its notes and attrs are what a mask leaves unread unless
 // the sort reads them.
 type partialItem struct {
-	ID    string          `json:"id"    db:"id"    parse:"filter,sort"`
-	Name  string          `json:"name"  db:"name"  parse:"filter,sort"`
-	Rank  int64           `json:"rank"  db:"rank"  parse:"filter,sort"`
+	ID    string          `json:"id"    db:"id"    quarry:"filter,sort"`
+	Name  string          `json:"name"  db:"name"  quarry:"filter,sort"`
+	Rank  int64           `json:"rank"  db:"rank"  quarry:"filter,sort"`
 	Notes string          `json:"notes" db:"notes"`
 	Attrs json.RawMessage `json:"attrs" db:"attrs" paths:"k:string:sort"`
-	Tags  []string        `json:"tags"  db:"-"     parse:"filter,include" relation:"partial_tags,item_id,tag_id,id"`
+	Tags  []string        `json:"tags"  db:"-"     quarry:"filter,include" relation:"partial_tags,item_id,tag_id,id"`
 }
 
 // A list read under a field mask (Resource.ListPartial) pages as the list
 // does without one: the same cursors, total and includes, and items that
-// encode as parsehttp.MaskPage narrows the List page's, byte for byte. It
+// encode as quarryhttp.MaskPage narrows the List page's, byte for byte. It
 // reads only the mask's columns and the page's own (the key, the sort's,
 // a document whose member the sort reads): a column it leaves out is zero
 // in the item, though every row holds a value there, and a column it reads
@@ -40,7 +40,7 @@ type partialItem struct {
 func listPartialReadsTheMaskAndWhatThePageNeeds(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := b.open(t)
-		items := parse.MustResource[partialItem](p, "partial_items", parse.PageSize(2, 10))
+		items := quarry.MustNew[partialItem](p, "partial_items", quarry.PageSize(2, 10))
 		b.load(t, db, sqlTable{name: "partial_items", key: []string{"id"}, columns: []sqlColumn{
 			column[string]("id").required(), column[string]("name").required(), column[int64]("rank").required(),
 			column[string]("notes").required(), column[json.RawMessage]("attrs").required(),
@@ -81,16 +81,16 @@ func listPartialReadsTheMaskAndWhatThePageNeeds(t *testing.T, engine Engine) {
 				for {
 					req, err := items.ParseList(q)
 					require.NoError(t, err)
-					plain, err := items.List(t.Context(), req, parse.Scope{})
+					plain, err := items.List(t.Context(), req, quarry.Scope{})
 					require.NoError(t, err)
-					partial, err := items.ListPartial(t.Context(), req, parse.Scope{})
+					partial, err := items.ListPartial(t.Context(), req, quarry.Scope{})
 					require.NoError(t, err)
 
 					assert.Equal(t, plain.PageInfo, partial.PageInfo)
 					assert.Equal(t, plain.Relations, partial.Relations)
 					want := any(plain)
 					if tc.fields != "" {
-						want, err = parsehttp.MaskPage(plain, req.FieldMembers())
+						want, err = quarryhttp.MaskPage(plain, req.FieldMembers())
 						require.NoError(t, err)
 					}
 					wantJSON, err := json.Marshal(want)

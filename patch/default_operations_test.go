@@ -8,12 +8,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type operationBoundRow struct {
-	Name string `json:"name" db:"name" parse:"patch" maxlen:"1"`
+	Name string `json:"name" db:"name" quarry:"patch" maxlen:"1"`
 }
 
 func TestGeneratedSchemaOperationLimit(t *testing.T) {

@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func testPatchSchema() *patch.PatchSchema {
 	patchSchema := newSchema("devices", 50, map[string]*patch.PathSchema{
 		"/name":   {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "name"},
 		"/status": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "status", Validators: []patch.Validator{enumValidator("active", "offline")}},
-		// ID not in schema — not patchable (no parse:"patch" tag)
+		// ID not in schema — not patchable (no quarry:"patch" tag)
 	})
 	return patchSchema
 }
@@ -250,9 +250,9 @@ func TestApplyPatchPolicy_AllowedValues(t *testing.T) {
 
 func TestGeneratePatchSchema(t *testing.T) {
 	type Device struct {
-		ID     string `json:"id"     parse:"filter"`
-		Name   string `json:"name"   parse:"filter,patch" patch_ops:"replace"`
-		Status string `json:"status" parse:"patch" patch_ops:"replace" enum:"active,offline"`
+		ID     string `json:"id"     quarry:"filter"`
+		Name   string `json:"name"   quarry:"filter,patch" patch_ops:"replace"`
+		Status string `json:"status" quarry:"patch" patch_ops:"replace" enum:"active,offline"`
 	}
 	gen := core.NewSchemaGenerator()
 	schema, err := patch.GeneratePatchSchema[Device](gen)
@@ -269,6 +269,6 @@ func TestGeneratePatchSchema(t *testing.T) {
 	}
 	_, ok = schema.Path("/id")
 	if ok {
-		t.Error("/id should not be patchable (no parse:patch tag)")
+		t.Error("/id should not be patchable (no quarry:patch tag)")
 	}
 }

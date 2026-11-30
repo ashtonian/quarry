@@ -8,15 +8,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // sharedColumn has two request fields over one column, one by convention
-// and one by tag, which a schema generated outside parse.NewResource allows.
+// and one by tag, which a schema generated outside quarry.New allows.
 type sharedColumn struct {
-	Code   string `json:"sharedCode" parse:"filter"`
-	Number int    `json:"number"     db:"shared_code" parse:"filter"`
+	Code   string `json:"sharedCode" quarry:"filter"`
+	Number int    `json:"number"     db:"shared_code" quarry:"filter"`
 }
 
 // A column two fields hold is refused as a policy name every time, and each

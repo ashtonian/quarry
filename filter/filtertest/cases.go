@@ -3,7 +3,7 @@ package filtertest
 import (
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func ids(s string) []string {

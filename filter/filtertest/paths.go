@@ -5,30 +5,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // Window is a nested struct member of Settings.
 type Window struct {
-	From time.Time `json:"from" parse:"filter"`
+	From time.Time `json:"from" quarry:"filter"`
 }
 
 // Settings is a typed (struct) document; its tagged members are paths
 // settings.mode, settings.level, settings.window.from.
 type Settings struct {
-	Mode   string  `json:"mode"   parse:"filter,facet" filter_ops:"eq,ne,gt,lt,in,null,exists"`
-	Level  int64   `json:"level"  parse:"filter,sort,facet" facet:"range:0-5,5+"`
-	Window *Window `json:"window" parse:"filter"`
+	Mode   string  `json:"mode"   quarry:"filter,facet" filter_ops:"eq,ne,gt,lt,in,null,exists"`
+	Level  int64   `json:"level"  quarry:"filter,sort,facet" facet:"range:0-5,5+"`
+	Window *Window `json:"window" quarry:"filter"`
 	Note   string  `json:"note"`
 }
 
 // PathRecord holds two documents: Attrs, a map with declared paths, and
 // Settings, a struct whose members are paths. Its table is "path_records".
 type PathRecord struct {
-	ID       string          `json:"id"       db:"id"       parse:"filter" filter_ops:"eq,in"`
-	Attrs    json.RawMessage `json:"attrs"    db:"attrs"    parse:"filter" paths:"color:string:filter+sort+facet;size:int:filter+sort;ratio:float;price:decimal:filter+sort+facet;on:bool:facet;seen:timestamp:filter+sort;owner:uuid;dims.w:float;null:string:filter+sort+facet;n.null:string;tags.0:string:filter+sort+facet"`
-	Settings *Settings       `json:"settings" db:"settings" parse:"filter"`
+	ID       string          `json:"id"       db:"id"       quarry:"filter" filter_ops:"eq,in"`
+	Attrs    json.RawMessage `json:"attrs"    db:"attrs"    quarry:"filter" paths:"color:string:filter+sort+facet;size:int:filter+sort;ratio:float;price:decimal:filter+sort+facet;on:bool:facet;seen:timestamp:filter+sort;owner:uuid;dims.w:float;null:string:filter+sort+facet;n.null:string;tags.0:string:filter+sort+facet"`
+	Settings *Settings       `json:"settings" db:"settings" quarry:"filter"`
 }
 
 // PathRecords is the path fixture. Rows c, d, f and h hold no typed member

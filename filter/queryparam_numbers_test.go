@@ -10,13 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type numberParams struct {
-	N     int64   `json:"n"     db:"n"     parse:"filter"`
-	Price float64 `json:"price" db:"price" parse:"filter"`
+	N     int64   `json:"n"     db:"n"     quarry:"filter"`
+	Price float64 `json:"price" db:"price" quarry:"filter"`
 }
 
 // A flat parameter is read as a JSON number, as the JSON filter and the

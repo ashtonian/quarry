@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"errors"
@@ -11,12 +11,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // A statement's failure names its resource's table once, and its stage
@@ -26,21 +26,21 @@ func TestStatementFailed(t *testing.T) {
 	cause := assert.AnError
 	for _, tc := range []struct {
 		name, table string
-		stage       parse.StageName
+		stage       quarry.StageName
 		relation    string
 		statement   string
 		want        string
 	}{
-		{"a resource's include", "widgets", parse.StageInclude, "tags", "include tags", "parse: widgets: include tags: " + cause.Error()},
-		{"a resource's page", "widgets", parse.StagePage, "", "page", "parse: widgets: page: " + cause.Error()},
-		{"a transaction's own statement", "", parse.StageCommit, "", "commit", "commit: " + cause.Error()},
+		{"a resource's include", "widgets", quarry.StageInclude, "tags", "include tags", "quarry: widgets: include tags: " + cause.Error()},
+		{"a resource's page", "widgets", quarry.StagePage, "", "page", "quarry: widgets: page: " + cause.Error()},
+		{"a transaction's own statement", "", quarry.StageCommit, "", "commit", "commit: " + cause.Error()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			require.NoError(t, parse.StatementFailed(tc.table, tc.stage, tc.relation, nil))
-			err := parse.StatementFailed(tc.table, tc.stage, tc.relation, cause)
+			require.NoError(t, quarry.StatementFailed(tc.table, tc.stage, tc.relation, nil))
+			err := quarry.StatementFailed(tc.table, tc.stage, tc.relation, cause)
 			require.ErrorIs(t, err, cause)
 			require.EqualError(t, err, tc.want)
-			failed, ok := errors.AsType[*parse.StatementError](err)
+			failed, ok := errors.AsType[*quarry.StatementError](err)
 			require.True(t, ok)
 			assert.Equal(t, tc.table, failed.Table)
 			assert.Equal(t, tc.statement, failed.Statement)
@@ -54,70 +54,70 @@ func TestStatementFailed(t *testing.T) {
 // provider of the kind, needs a database: the corpus's
 // In_TransactionsOfItsProvider.
 func TestIn_RefusesATransactionOfAnotherKind(t *testing.T) {
-	r := parsetest.ExecItems(onSQLite)
+	r := quarrytest.ExecItems(onSQLite)
 	assert.Same(t, onSQLite, r.Provider())
 
-	scoped, err := r.In(parse.NewTx(backend.Transaction{Provider: "sqlite"}))
+	scoped, err := r.In(quarry.NewTx(backend.Transaction{Provider: "sqlite"}))
 	require.NoError(t, err)
 	assert.Same(t, onSQLite, scoped.Provider())
-	err = scoped.Relate("again", parse.HasMany(r, "id"))
-	require.ErrorContains(t, err, `parse: exec_items: relation "again": a view (WithPaths, In) declares no relations`)
+	err = scoped.Relate("again", quarry.HasMany(r, "id"))
+	require.ErrorContains(t, err, `quarry: exec_items: relation "again": a view (WithPaths, In) declares no relations`)
 
-	_, err = r.In(parse.NewTx(backend.Transaction{Provider: "postgres"}))
-	require.ErrorIs(t, err, parse.ErrProviderMismatch)
-	require.ErrorContains(t, err, "parse: exec_items: postgres transaction for a resource on sqlite")
+	_, err = r.In(quarry.NewTx(backend.Transaction{Provider: "postgres"}))
+	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
+	require.ErrorContains(t, err, "quarry: exec_items: postgres transaction for a resource on sqlite")
 	_, err = r.In(nil)
-	require.ErrorContains(t, err, "parse: exec_items: nil transaction")
+	require.ErrorContains(t, err, "quarry: exec_items: nil transaction")
 
-	devices := parse.MustResource[parsetest.UntenantedDevice](onPostgres, "devices")
-	_, err = devices.In(parse.NewTx(backend.Transaction{Provider: "sqlite"}))
-	require.ErrorIs(t, err, parse.ErrProviderMismatch)
-	require.ErrorContains(t, err, "parse: devices: sqlite transaction for a resource on postgres")
+	devices := quarry.MustNew[quarrytest.UntenantedDevice](onPostgres, "devices")
+	_, err = devices.In(quarry.NewTx(backend.Transaction{Provider: "sqlite"}))
+	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
+	require.ErrorContains(t, err, "quarry: devices: sqlite transaction for a resource on postgres")
 }
 
 type faultLabel struct {
-	ID       string `json:"id"        db:"id"        parse:"filter"`
+	ID       string `json:"id"        db:"id"        quarry:"filter"`
 	TenantID string `json:"-"         db:"tenant_id"`
-	DeviceID int    `json:"device_id" db:"device_id" parse:"filter"`
-	Name     string `json:"name"      db:"name"      parse:"filter"`
+	DeviceID int    `json:"device_id" db:"device_id" quarry:"filter"`
+	Name     string `json:"name"      db:"name"      quarry:"filter"`
 }
 
 type faultDevice struct {
-	ID       int    `json:"id"        db:"id"        parse:"filter"`
+	ID       int    `json:"id"        db:"id"        quarry:"filter"`
 	TenantID string `json:"-"         db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter"`
+	Name     string `json:"name"      db:"name"      quarry:"filter"`
 }
 
 type faultBoard struct {
-	ID   int    `json:"id"   db:"id"   parse:"filter"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	ID   int    `json:"id"   db:"id"   quarry:"filter"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 type unsignedRow struct {
 	ID string `json:"id" db:"id"`
-	N  uint64 `json:"n"  db:"n"  parse:"filter"`
+	N  uint64 `json:"n"  db:"n"  quarry:"filter"`
 }
 
 // What the server supplies and cannot build — a policy-scoped relation
 // without its policy, a tenant-scoped pair table without a tenant, a policy
 // naming a field the resource lacks or holding a value of the wrong shape —
 // is the server's fault: a plain error matching its sentinel, which
-// parsehttp.WriteError declines without writing, so the handler logs it and
+// quarryhttp.WriteError declines without writing, so the handler logs it and
 // answers its own 500 instead of telling the client its request was invalid.
 func TestBuildList_ServerFaultsAreNoParseError(t *testing.T) {
-	labels := parse.MustResource[faultLabel](onPostgres, "labels", parse.TenantColumn("tenant_id"))
-	devices := parse.MustResource[faultDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-	devices.MustRelate("labels", parse.HasMany(labels, "device_id", parse.PolicyScoped(), parse.Indexed()))
-	boards := parse.MustResource[faultBoard](onPostgres, "boards")
-	boards.MustRelate("labels", parse.ManyToMany(labels,
-		parse.Junction{Table: "board_labels", Source: []string{"board_id"}, Target: []string{"label_id"}, Tenant: "tenant_id"}, parse.Indexed()))
+	labels := quarry.MustNew[faultLabel](onPostgres, "labels", quarry.TenantColumn("tenant_id"))
+	devices := quarry.MustNew[faultDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+	devices.MustRelate("labels", quarry.HasMany(labels, "device_id", quarry.PolicyScoped(), quarry.Indexed()))
+	boards := quarry.MustNew[faultBoard](onPostgres, "boards")
+	boards.MustRelate("labels", quarry.ManyToMany(labels,
+		quarry.Junction{Table: "board_labels", Source: []string{"board_id"}, Target: []string{"label_id"}, Tenant: "tenant_id"}, quarry.Indexed()))
 
 	build := func(t *testing.T, r interface {
-		ParseListInput(parse.ListInput) (*parse.ListRequest, error)
-		BuildList(*parse.ListRequest, parse.Scope) (*parse.ListPlan, error)
-	}, f string, scope parse.Scope) error {
+		ParseListInput(quarry.ListInput) (*quarry.ListRequest, error)
+		BuildList(*quarry.ListRequest, quarry.Scope) (*quarry.ListPlan, error)
+	}, f string, scope quarry.Scope) error {
 		t.Helper()
-		req, err := r.ParseListInput(parse.ListInput{Filter: f})
+		req, err := r.ParseListInput(quarry.ListInput{Filter: f})
 		require.NoError(t, err, "the request is valid")
 		_, err = r.BuildList(req, scope)
 		return err
@@ -132,27 +132,27 @@ func TestBuildList_ServerFaultsAreNoParseError(t *testing.T) {
 		sentinel error
 	}{
 		{"a policy-scoped relation built without the target's policy", func(t *testing.T) error {
-			err := build(t, devices, `{"labels":{"$some":{"name":"x"}}}`, parse.Scope{Tenant: "t1"})
+			err := build(t, devices, `{"labels":{"$some":{"name":"x"}}}`, quarry.Scope{Tenant: "t1"})
 			return err
 		}, filter.ErrRelatedPolicyRequired},
 		{"a tenant-scoped pair table on a resource built without a tenant", func(t *testing.T) error {
-			err := build(t, boards, `{"labels":"l1"}`, parse.Scope{})
+			err := build(t, boards, `{"labels":"l1"}`, quarry.Scope{})
 			return err
 		}, filter.ErrRelationTenantRequired},
 		{"a policy naming a field the resource lacks", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, parse.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "owner_org", Operator: filter.OpEq, Value: "o"})})
+			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "owner_org", Operator: filter.OpEq, Value: "o"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy $in with a scalar", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, parse.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "name", Operator: filter.OpIn, Value: "a"})})
+			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "name", Operator: filter.OpIn, Value: "a"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy operator the field's type does not take", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, parse.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "id", Operator: filter.OpLike, Value: "a%"})})
+			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "id", Operator: filter.OpLike, Value: "a%"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy negating an empty group", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, parse.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{And: []*filter.PolicyConstraints{{Not: true}}}})
+			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{And: []*filter.PolicyConstraints{{Not: true}}}})
 			return err
 		}, filter.ErrPolicyInvalid},
 	} {
@@ -163,7 +163,7 @@ func TestBuildList_ServerFaultsAreNoParseError(t *testing.T) {
 			assert.False(t, isParseError, "%v", err)
 
 			w := httptest.NewRecorder()
-			assert.False(t, parsehttp.WriteError(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/devices", nil), err))
+			assert.False(t, quarryhttp.WriteError(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/devices", nil), err))
 			assert.Zero(t, w.Body.Len(), "nothing is written")
 			assert.Empty(t, w.Header())
 		})
@@ -174,16 +174,16 @@ func TestBuildList_ServerFaultsAreNoParseError(t *testing.T) {
 // the request's E2073, as a typed field's Go kind refuses one: an unsigned
 // field parses it, and no row holds it.
 func TestBuildList_AnUnsignedOperandNoProviderStores(t *testing.T) {
-	for _, on := range []*parse.Provider{onSQLite, onPostgres} {
-		rows := parse.MustResource[unsignedRow](on, "rows")
+	for _, on := range []*quarry.Provider{onSQLite, onPostgres} {
+		rows := quarry.MustNew[unsignedRow](on, "rows")
 		for _, f := range []string{
 			`{"n":18446744073709551615}`,
 			`{"n":{"$gt":9223372036854775808}}`,
 			`{"n":{"$in":[1,18446744073709551615]}}`,
 		} {
-			req, err := rows.ParseListInput(parse.ListInput{Filter: f})
+			req, err := rows.ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err, f)
-			_, err = rows.BuildList(req, parse.Scope{})
+			_, err = rows.BuildList(req, quarry.Scope{})
 			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
 			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*core.ParseError](err)

@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Update is a composed update compiled for a dialect: the statements that
-// read, judge, lock and write its targets (parse.UpdatePlan describes
+// read, judge, lock and write its targets (quarry.UpdatePlan describes
 // each), and what decides the statements that follow once its owners' keys
 // are known (Relations, Reread).
 type Update struct {
@@ -42,7 +42,7 @@ func (u *Update) ConflictError(op int64) error {
 			return err
 		}
 	}
-	err := fmt.Errorf("parse: %s: the conflict statement returned operation %d, which it does not judge", u.table, op)
+	err := fmt.Errorf("quarry: %s: the conflict statement returned operation %d, which it does not judge", u.table, op)
 	return err
 }
 
@@ -212,7 +212,7 @@ func Relations(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, 
 		var stmts []patch.RenderedRelationStatement
 		stmts, err = patch.RenderRelationOp(op, d, owners, opts)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: relation %q: %w", res.Table, op.Field, err)
+			err = fmt.Errorf("quarry: %s: relation %q: %w", res.Table, op.Field, err)
 			return nil, err
 		}
 		out = append(out, stmts...)
@@ -224,7 +224,7 @@ func Relations(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, 
 // Relations was given, as the resource's Columns again: an update runs it
 // after the relation statements, in their transaction, and its rows
 // replace the ones Owner and Current returned, in no particular order. A
-// computed column (parse.ReadExpr) may read a relation's pairs, which Owner
+// computed column (quarry.ReadExpr) may read a relation's pairs, which Owner
 // and Current read before the statements changed them. Nil when plan
 // changes no relation, the resource has no computed column or there are no
 // keys: the rows already read are current.
@@ -249,12 +249,12 @@ func Reread(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, own
 	pc.Constraints = append(pc.Constraints, &filter.PolicyConstraint{Fields: res.Key, Operator: filter.OpIn, Value: owners})
 	ast, err := filter.ApplyPolicyConstraints(res.Schema, nil, pc)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: reread: %w", res.Table, err)
+		err = fmt.Errorf("quarry: %s: reread: %w", res.Table, err)
 		return nil, err
 	}
 	where, err := filter.NewSQLBuilder(res.Schema, d).Build(ast)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: reread: %w", res.Table, err)
+		err = fmt.Errorf("quarry: %s: reread: %w", res.Table, err)
 		return nil, err
 	}
 	stmt := &Statement{

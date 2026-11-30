@@ -13,8 +13,8 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/pkg/jsonvalue"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/jsonmerge"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
 )
 
 // ErrUnparsed is returned for a ParsedPatch no parser produced: one assembled
@@ -380,7 +380,7 @@ func wrapperField(f *core.Field) (core.NullWrapper, bool) {
 // the applier cannot write: one promoted through an unexported embedded
 // pointer (core.Field.CheckWritable), reached by an exact key or a pattern.
 // GeneratePatchSchema refuses such a field's tags; this refuses a path added
-// by hand (PatchSchema.AddPath). NewResource checks its schemas once they
+// by hand (PatchSchema.AddPath). New checks its schemas once they
 // are customized; a caller composing a schema and an applier itself checks
 // the finished schema, or Apply fails the write.
 func (a *Applier[T]) CheckSchema(schema *PatchSchema) error {

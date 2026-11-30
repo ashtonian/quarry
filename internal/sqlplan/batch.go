@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Batch is a composed update batch compiled for a dialect: its rows in
@@ -64,7 +64,7 @@ func CompileBatch(untyped filter.Dialect, req backend.UpdateBatchRequest) (*Batc
 		}
 		if offset+len(item.args) > maxParameters {
 			if len(compiled) == 0 {
-				err = fmt.Errorf("parse: %s: one update exceeds the parameter budget", req.Resource.Table)
+				err = fmt.Errorf("quarry: %s: one update exceeds the parameter budget", req.Resource.Table)
 				return nil, err
 			}
 			chunk, err := renderChunk(d, req, sql, compiled)
@@ -78,7 +78,7 @@ func CompileBatch(untyped filter.Dialect, req backend.UpdateBatchRequest) (*Batc
 				return nil, err
 			}
 			if len(item.args) > maxParameters {
-				err = fmt.Errorf("parse: %s: one update exceeds the parameter budget", req.Resource.Table)
+				err = fmt.Errorf("quarry: %s: one update exceeds the parameter budget", req.Resource.Table)
 				return nil, err
 			}
 		}

@@ -22,7 +22,7 @@ export type FieldType =
   | "geo";
 
 /**
- * Error body a parse-backed server returns (Go `parsehttp.Body`): an E-code, a
+ * Error body a quarry-backed server returns (Go `quarryhttp.Body`): an E-code, a
  * message, the JSON Pointer of the patch member (`path`) and the position of
  * the JSON Patch operation (`index`) a patch error is about, and optional
  * structured details.
@@ -92,7 +92,7 @@ export interface ListRequestOptions extends RequestOptions {
   /** The list's transport: `"GET"` sends its parameters in the query
    *  string, `"POST"` the same request as a JSON body to the same path,
    *  which the server must route to its list handler (Go
-   *  `parsehttp.ParseList` or `Resource.ParseListPost`). Unset, a list is a
+   *  `quarryhttp.ParseList` or `Resource.ParseListPost`). Unset, a list is a
    *  GET unless `ClientConfig.maxURLLength` is set and its URL would be
    *  longer. */
   method?: "GET" | "POST";

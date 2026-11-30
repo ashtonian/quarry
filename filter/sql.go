@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a
 // renumber of `$1` never substring-corrupts a multi-digit `$10` / `$11`.
 var rawPlaceholderRe = regexp.MustCompile(`\$(\d+)`)
 
-// Dialect generates database-specific SQL: every piece of SQL parse writes
+// Dialect generates database-specific SQL: every piece of SQL quarry writes
 // whose form differs between databases is one of its methods, for filters,
 // lists, facets and includes here, for patches (the methods
 // patch.SQLDialect and patch.RelationDialect name), and for a row scan
@@ -105,7 +105,7 @@ type Dialect interface {
 	// cannot type itself as catalog, the database's own catalog of the
 	// columns statements compare them with or write them to, declares
 	// those columns typed: a SQL provider compiles each request for the
-	// dialect its check's catalog types (parse.Provider.Check), and a
+	// dialect its check's catalog types (quarry.Provider.Check), and a
 	// statement compiled for the dialect without one binds as the database
 	// types it. CockroachDialect casts what CockroachDB types otherwise; a
 	// dialect whose database types every parameter is itself.
@@ -300,7 +300,7 @@ type Dialect interface {
 	// than the driver's own value. A scan decodes two such texts: a
 	// timestamp's canonical text (core.FormatTimestamp) and a document's or
 	// an array's JSON, as SQLite stores them and MarshalValue writes them.
-	// parse.RowScanner refuses a dialect reporting true for any other type
+	// quarry.RowScanner refuses a dialect reporting true for any other type
 	// a field the driver cannot scan itself holds.
 	StoresAsText(t core.FieldType) bool
 }
@@ -347,7 +347,7 @@ func DecimalParam(placeholder string) DecimalOperand {
 }
 
 func (o DecimalOperand) invalid() string {
-	invalid := "parse: DecimalOperand of source " + strconv.Itoa(int(o.source)) + " is no operand"
+	invalid := "quarry: DecimalOperand of source " + strconv.Itoa(int(o.source)) + " is no operand"
 	return invalid
 }
 

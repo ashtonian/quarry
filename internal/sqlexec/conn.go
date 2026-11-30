@@ -6,15 +6,15 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // Step is one statement a provider sends, a stage of the request Send
 // was given (backend.Request.Start): page, count, facets, include,
 // expand, query, current, conflict, lock, owner, relations or reread, or a
 // snapshot's begin, snapshot (its transaction's check) or commit. The
-// provider reports a failed step as parse.StatementFailed(op.Table,
+// provider reports a failed step as quarry.StatementFailed(op.Table,
 // step.Name, step.Relation, err).
 type Step struct {
 	Name core.StageName
@@ -33,7 +33,7 @@ type Step struct {
 
 // Sender sends statements: a Conn, or the read a Conn holds one snapshot
 // for (Conn.Snapshot). op is the request whose statements they are: every
-// failure the provider reports names its table (parse.StatementFailed),
+// failure the provider reports names its table (quarry.StatementFailed),
 // and every statement is a stage of it (backend.Request.Start).
 type Sender interface {
 	// Send runs steps in order and stops at the first that fails. A
@@ -55,14 +55,14 @@ type Conn interface {
 	// 40001 once the transaction has read or written), whose failure the
 	// error joins. Every settling statement runs under
 	// Settle with the settle timeout. An error means nothing apply wrote is
-	// kept, unless errors.Is(err, parse.ErrCommitUnknown). apply's error is
+	// kept, unless errors.Is(err, quarry.ErrCommitUnknown). apply's error is
 	// returned as it is, joined with the failure of the statements that
 	// undo its writes, if they fail too. A panic in apply settles as an
 	// error does on its way out. Each statement that begins or settles the
 	// transaction or savepoint is a stage of op, named as its failure is,
 	// and apply is given the request its statements are stages of: op,
 	// or, from a provider that runs a transaction of its own again
-	// (parsecrdb), the attempt's, whose Attempt is 2 on, apply then
+	// (quarrycrdb), the attempt's, whose Attempt is 2 on, apply then
 	// running once per attempt and discarding what an earlier one kept.
 	Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(tx Conn, op backend.Request) error) error
 	// Snapshot runs read with every statement it sends reading one
@@ -76,7 +76,7 @@ type Conn interface {
 	// read unwinds, each settling statement under Settle with the settle
 	// timeout. In a transaction it reads there when the transaction holds
 	// one snapshot for its life, and otherwise refuses with
-	// parse.ErrSnapshotIsolation before any of read's rows reach a sink.
+	// quarry.ErrSnapshotIsolation before any of read's rows reach a sink.
 	// Each statement that begins, checks or ends the snapshot is a stage
 	// of op, and read is given the request its statements are stages of,
 	// and run once per attempt, as Transact's apply is.
@@ -149,11 +149,11 @@ var errNoRow = errors.New("no row")
 // DB is a SQL provider's database.
 type DB interface {
 	Conn
-	// Begin begins a transaction the caller settles (parse.Provider.Begin),
+	// Begin begins a transaction the caller settles (quarry.Provider.Begin),
 	// each statement that takes its connection or begins it a stage of op.
 	// The transaction is not bound to ctx's cancellation: it lasts until
 	// Commit or Rollback. A failure names the stage it failed at
-	// (parse.StatementFailed), and leaves nothing held, as does a panic of
+	// (quarry.StatementFailed), and leaves nothing held, as does a panic of
 	// op's observer.
 	Begin(ctx context.Context, op backend.Request) (Tx, error)
 }
@@ -161,7 +161,7 @@ type DB interface {
 // Tx is a transaction a caller holds and settles. Rollback of a
 // transaction already settled does nothing and returns nil. Commit's and
 // Rollback's errors are the causes (backend.Tx): a COMMIT whose outcome is
-// unknown wraps parse.ErrCommitUnknown.
+// unknown wraps quarry.ErrCommitUnknown.
 type Tx interface {
 	Conn
 	Commit(ctx context.Context) error

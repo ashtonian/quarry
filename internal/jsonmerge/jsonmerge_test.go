@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/internal/jsonmerge"
+	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
 )
 
 // The fifteen examples of RFC 7396 Appendix A, then further cases. Each row

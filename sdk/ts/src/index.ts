@@ -1,13 +1,13 @@
 /**
- * @ashtonian/parse — TypeScript SDK for the parse package.
+ * @ashtonian/quarry — TypeScript SDK for the quarry package.
  *
  * Provides type-safe filter building, sort building, schema validation,
  * faceted search support, and a fetch-based API client for servers built
- * with the Go parse package.
+ * with the Go quarry package.
  *
  * @example
  * ```ts
- * import { createClient, filter, sort } from "@ashtonian/parse";
+ * import { createClient, filter, sort } from "@ashtonian/quarry";
  *
  * const client = createClient({ baseURL: "https://api.example.com" });
  * const products = client.resource<Product>("products");

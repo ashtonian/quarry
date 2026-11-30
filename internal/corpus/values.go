@@ -18,14 +18,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func civilDateSQL(t *testing.T, engine Engine) {
@@ -38,10 +38,10 @@ func civilDateSQL(t *testing.T, engine Engine) {
 			_, err := db.ExecContext(t.Context(), `INSERT INTO tasks VALUES ('legacy','2026-10-26T00:00:00Z')`)
 			require.NoError(t, err)
 		}
-		resource := parse.MustResource[parsetest.CivilTask](provider, "tasks")
+		resource := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
 		query, err := resource.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"2026-10-26"}}`}, "sort": {"due_on,id"}})
 		require.NoError(t, err)
-		found := listPage(t, resource, query, parse.Scope{}).Items
+		found := listPage(t, resource, query, quarry.Scope{}).Items
 		if backend.engine == SQLite {
 			require.Len(t, found, 2)
 			assert.Equal(t, "legacy", found[0].ID)
@@ -55,7 +55,7 @@ func civilDateSQL(t *testing.T, engine Engine) {
 		for _, body := range []string{`{"due_on":"2028-02-29"}`, `{"due_on":null}`} {
 			patch, err := resource.ParseMergePatch([]byte(body))
 			require.NoError(t, err)
-			res, err := applyUpdate(t, resource, false, patch, parse.ByID("today"), parse.Scope{})
+			res, err := applyUpdate(t, resource, false, patch, quarry.ByID("today"), quarry.Scope{})
 			require.NoError(t, err)
 			require.Len(t, res.Changed, 1)
 			row := res.Changed[0]
@@ -95,7 +95,7 @@ func runDecimalSQL(t *testing.T, b sqlBackend) {
 		('a','10.25',NULL), ('b','9.5','0.25'), ('c','-1',NULL),
 		('d','2.00','1'), ('e','100',NULL), ('g','2','2.0')`)
 	require.NoError(t, err)
-	resource := parse.MustResource[parsetest.LedgerLine](provider, "ledger_lines")
+	resource := quarry.MustNew[quarrytest.LedgerLine](provider, "ledger_lines")
 
 	for filterDoc, want := range map[string]string{
 		`{"amount":{"$gt":"9.5"}}`:                                  "ae",
@@ -114,7 +114,7 @@ func runDecimalSQL(t *testing.T, b sqlBackend) {
 
 	p, err := resource.ParseMergePatch([]byte(`{"amount":"10.50","fee":"0.10"}`))
 	require.NoError(t, err)
-	res, err := applyUpdate(t, resource, false, p, parse.ByID("c"), parse.Scope{})
+	res, err := applyUpdate(t, resource, false, p, quarry.ByID("c"), quarry.Scope{})
 	require.NoError(t, err)
 	require.Len(t, res.Changed, 1)
 	row := res.Changed[0]
@@ -132,7 +132,7 @@ func decimalSQLPostgresIsExact(t *testing.T, engine Engine) {
 	_, err := db.ExecContext(t.Context(), `INSERT INTO ledger_lines VALUES ('a','0.1',NULL), ('b','0.10000000000000001',NULL),
 		('c','123456789012345678901234567890.5',NULL), ('d','123456789012345678901234567890.25',NULL)`)
 	require.NoError(t, err)
-	resource := parse.MustResource[parsetest.LedgerLine](provider, "ledger_lines")
+	resource := quarry.MustNew[quarrytest.LedgerLine](provider, "ledger_lines")
 	for filterDoc, want := range map[string]string{
 		`{"amount":"0.1"}`:                                       "a",
 		`{"amount":"0.10000000000000001"}`:                       "b",
@@ -153,8 +153,8 @@ func decimalSQLPostgresIsExact(t *testing.T, engine Engine) {
 		}
 		req, err := resource.ParseList(q)
 		require.NoError(t, err)
-		page := listPage(t, resource, req, parse.Scope{})
-		walked = append(walked, parsetest.ItemIDs(page.Items, ledgerLineID)...)
+		page := listPage(t, resource, req, quarry.Scope{})
+		walked = append(walked, quarrytest.ItemIDs(page.Items, ledgerLineID)...)
 		if !page.PageInfo.HasNextPage {
 			break
 		}
@@ -163,23 +163,23 @@ func decimalSQLPostgresIsExact(t *testing.T, engine Engine) {
 	assert.Equal(t, []string{"a", "b", "d", "c"}, walked)
 }
 
-func ledgerLineID(l parsetest.LedgerLine) string { return l.ID }
+func ledgerLineID(l quarrytest.LedgerLine) string { return l.ID }
 
 // listLedger runs one list request and returns the matched ids, sorted.
-func listLedger(t *testing.T, resource *parse.Resource[parsetest.LedgerLine], q url.Values) string {
+func listLedger(t *testing.T, resource *quarry.Resource[quarrytest.LedgerLine], q url.Values) string {
 	t.Helper()
 	req, err := resource.ParseList(q)
 	require.NoError(t, err)
-	ledger := strings.Join(sortedIDs(listPage(t, resource, req, parse.Scope{}).Items, ledgerLineID), "")
+	ledger := strings.Join(sortedIDs(listPage(t, resource, req, quarry.Scope{}).Items, ledgerLineID), "")
 	return ledger
 }
 
 func float32FilterAndPatchSQLiteParity(t *testing.T, engine Engine) {
 	type row struct {
-		ID    int64   `json:"id" db:"id" parse:"filter,sort"`
-		Ratio float32 `json:"ratio" db:"ratio" parse:"filter,patch"`
+		ID    int64   `json:"id" db:"id" quarry:"filter,sort"`
+		Ratio float32 `json:"ratio" db:"ratio" quarry:"filter,patch"`
 	}
-	p, err := parse.NewResource[row](providertest.Compile(filter.SQLiteDialect{}), "ratios")
+	p, err := quarry.New[row](providertest.Compile(filter.SQLiteDialect{}), "ratios")
 	require.NoError(t, err)
 	db := sqlBackendOf(engine).db(t)
 	_, err = db.ExecContext(t.Context(), "CREATE TABLE ratios (id INTEGER PRIMARY KEY, ratio REAL)")
@@ -220,25 +220,25 @@ type ContractStamps struct {
 
 // contractEmbedded promotes a column from an embedded pointer.
 type contractEmbedded struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 	*ContractStamps
 }
 
 // contractConvention names a column by its JSON name, untagged.
 type contractConvention struct {
-	ID    string `json:"id" db:"id" parse:"filter,sort"`
-	Title string `json:"name" parse:"filter"`
+	ID    string `json:"id" db:"id" quarry:"filter,sort"`
+	Title string `json:"name" quarry:"filter"`
 }
 
 // contractColumnTag names its columns by the sql tag.
 type contractColumnTag struct {
-	ID   string `json:"id" sql:"doc_id" parse:"filter,sort"`
+	ID   string `json:"id" sql:"doc_id" quarry:"filter,sort"`
 	Name string `json:"name" sql:"doc_name"`
 }
 
 // contractCrossed's untagged JSON names cross its Go names.
 type contractCrossed struct {
-	ID    string `json:"id" db:"id" parse:"filter,sort"`
+	ID    string `json:"id" db:"id" quarry:"filter,sort"`
 	Left  string `json:"right"`
 	Right string `json:"left"`
 }
@@ -276,34 +276,34 @@ func rowContract(t *testing.T, engine Engine) {
 	})
 }
 
-func runRowContract(t *testing.T, p *parse.Provider) {
+func runRowContract(t *testing.T, p *quarry.Provider) {
 	t.Helper()
 	t.Run("embedded pointer", func(t *testing.T) {
-		items := contractPage(t, parse.MustResource[contractEmbedded](p, "embedded"))
+		items := contractPage(t, quarry.MustNew[contractEmbedded](p, "embedded"))
 		require.NotNil(t, items[0].ContractStamps, "the embedded pointer is allocated")
 		assert.Equal(t, contractEmbedded{ID: "value-of-id", ContractStamps: &ContractStamps{CreatedBy: "value-of-created_by"}}, items[0])
 	})
 	t.Run("convention-named column", func(t *testing.T) {
-		items := contractPage(t, parse.MustResource[contractConvention](p, "convention"))
+		items := contractPage(t, quarry.MustNew[contractConvention](p, "convention"))
 		assert.Equal(t, contractConvention{ID: "value-of-id", Title: "value-of-name"}, items[0])
 	})
 	t.Run("configured column tag", func(t *testing.T) {
-		items := contractPage(t, parse.MustResource[contractColumnTag](p, "column_tag", parse.PrimaryKey("doc_id"),
-			parse.ParserOptions(core.WithGeneratorOptions(core.WithColumnTag("sql")))))
+		items := contractPage(t, quarry.MustNew[contractColumnTag](p, "column_tag", quarry.PrimaryKey("doc_id"),
+			quarry.ParserOptions(core.WithGeneratorOptions(core.WithColumnTag("sql")))))
 		assert.Equal(t, contractColumnTag{ID: "value-of-doc_id", Name: "value-of-doc_name"}, items[0])
 	})
 	t.Run("crossed names", func(t *testing.T) {
-		items := contractPage(t, parse.MustResource[contractCrossed](p, "crossed"))
+		items := contractPage(t, quarry.MustNew[contractCrossed](p, "crossed"))
 		assert.Equal(t, contractCrossed{ID: "value-of-id", Left: "value-of-right", Right: "value-of-left"}, items[0],
 			"each field holds the column its JSON name compiles to")
 	})
 }
 
-func contractPage[T any](t *testing.T, r *parse.Resource[T]) []T {
+func contractPage[T any](t *testing.T, r *quarry.Resource[T]) []T {
 	t.Helper()
 	req, err := r.ParseList(url.Values{})
 	require.NoError(t, err)
-	page := listPage(t, r, req, parse.Scope{})
+	page := listPage(t, r, req, quarry.Scope{})
 	require.Len(t, page.Items, 1)
 	return page.Items
 }
@@ -326,7 +326,7 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 		provider, db := b.open(t)
 		table := networkEventTable()
 		b.create(t, db, table)
-		resource := parse.MustResource[parsetest.NetworkEvent](provider, "network_events")
+		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 		insert := func(id string, at core.LocalTime, retention core.Interval, actorIP, network string, device any, spans []string, allowed ...string) {
 			t.Helper()
 			ip, err := core.ParseInet(actorIP)
@@ -345,23 +345,23 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 		// 720:00:00, a third spelling of P1M's value.
 		insert("d", "12:00:00", core.Interval{Microseconds: 720 * 3_600_000_000}, "10.9.9.9", "10.9.0.0/16", nil, []string{"PT720H"})
 
-		list := func(filterJSON, sort string) []parsetest.NetworkEvent {
+		list := func(filterJSON, sort string) []quarrytest.NetworkEvent {
 			t.Helper()
 			query, err := resource.ParseList(url.Values{"filter": {filterJSON}, "sort": {sort}})
 			require.NoError(t, err)
 			if b.engine == Memory {
-				items := listPage(t, resource, query, parse.Scope{}).Items
+				items := listPage(t, resource, query, quarry.Scope{}).Items
 				return items
 			}
-			parsetest.Checked(t, resource.Provider())
-			plan, err := resource.BuildList(query, parse.Scope{})
+			quarrytest.Checked(t, resource.Provider())
+			plan, err := resource.BuildList(query, quarry.Scope{})
 			require.NoError(t, err)
-			resourceRows := parsetest.ResourceRows(t, resource, plan.Page)
+			resourceRows := quarrytest.ResourceRows(t, resource, plan.Page)
 			return resourceRows
 		}
 		ids := func(filterJSON string) []string {
 			t.Helper()
-			ids := parsetest.ItemIDs(list(filterJSON, "id"), func(e parsetest.NetworkEvent) string { return e.ID })
+			ids := quarrytest.ItemIDs(list(filterJSON, "id"), func(e quarrytest.NetworkEvent) string { return e.ID })
 			return ids
 		}
 
@@ -429,16 +429,16 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 		patch, err := resource.ParseMergePatch([]byte(`{"at":"07:15:00.250000","retention":"PT90M","actor_ip":"::ffff:10.0.0.9",
 			"network":"10.1.0.0/16","device":"0800.2b01.0205","allowed_ips":["2001:0db8:0:0:0:0:0:2"],"spans":["P1W","PT3600S"]}`))
 		require.NoError(t, err)
-		var updated []parsetest.NetworkEvent
+		var updated []quarrytest.NetworkEvent
 		if b.engine == Memory {
-			res, err := applyUpdate(t, resource, false, patch, parse.ByID("b"), parse.Scope{})
+			res, err := applyUpdate(t, resource, false, patch, quarry.ByID("b"), quarry.Scope{})
 			require.NoError(t, err)
 			updated = res.Changed
 		} else {
-			parsetest.Checked(t, resource.Provider())
-			update, err := resource.BuildUpdate(patch, parse.ByID("b"), parse.Scope{})
+			quarrytest.Checked(t, resource.Provider())
+			update, err := resource.BuildUpdate(patch, quarry.ByID("b"), quarry.Scope{})
 			require.NoError(t, err)
-			updated = parsetest.ResourceRows(t, resource, update.Owner)
+			updated = quarrytest.ResourceRows(t, resource, update.Owner)
 		}
 		require.Len(t, updated, 1)
 		wire, err = json.Marshal(updated[0])
@@ -452,16 +452,16 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 // heldText is a row of held_text, whose day a text column holds: a field's
 // column need not be of the field's type.
 type heldText struct {
-	ID  string    `json:"id"  db:"id"  parse:"filter,sort"`
-	Day core.Date `json:"day" db:"day" parse:"filter,patch" filter_ops:"eq,in,nin"`
-	At  time.Time `json:"at"  db:"at"  parse:"filter" filter_ops:"eq,in,nin"`
+	ID  string    `json:"id"  db:"id"  quarry:"filter,sort"`
+	Day core.Date `json:"day" db:"day" quarry:"filter,patch" filter_ops:"eq,in,nin"`
+	At  time.Time `json:"at"  db:"at"  quarry:"filter" filter_ops:"eq,in,nin"`
 }
 
 // heldNum reads held_text's num, a text column, as the integer it holds:
 // filters only, since pgx scans no text into an int64.
 type heldNum struct {
-	ID  string `json:"id"  db:"id"  parse:"filter"`
-	Num int64  `json:"num" db:"num" parse:"filter" filter_ops:"eq,in,nin"`
+	ID  string `json:"id"  db:"id"  quarry:"filter"`
+	Num int64  `json:"num" db:"num" quarry:"filter" filter_ops:"eq,in,nin"`
 }
 
 // On PostgreSQL and CockroachDB every value binds as its canonical text,
@@ -478,15 +478,15 @@ func setsMatchAsEqualityMatches(t *testing.T, engine Engine) {
 		dbtest.Exec(t, db,
 			"CREATE TABLE held_text (id text PRIMARY KEY, day text NOT NULL, num text NOT NULL, at timestamptz NOT NULL)",
 			`INSERT INTO held_text VALUES ('a', '2026-01-02', '7', '2026-01-02T03:04:05.0000015Z'), ('b', '2026-01-03', '8', '2026-01-03T03:04:05Z')`)
-		resource := parse.MustResource[heldText](provider, "held_text")
+		resource := quarry.MustNew[heldText](provider, "held_text")
 		ids := func(filterJSON string) []string {
 			t.Helper()
 			query, err := resource.ParseList(url.Values{"filter": {filterJSON}, "sort": {"id"}})
 			require.NoError(t, err)
-			ids := parsetest.ItemIDs(listPage(t, resource, query, parse.Scope{}).Items, func(r heldText) string { return r.ID })
+			ids := quarrytest.ItemIDs(listPage(t, resource, query, quarry.Scope{}).Items, func(r heldText) string { return r.ID })
 			return ids
 		}
-		nums := parse.MustResource[heldNum](provider, "held_text")
+		nums := quarry.MustNew[heldNum](provider, "held_text")
 		numIDs := func(filterJSON string) []string {
 			t.Helper()
 			f, err := nums.ParseFilter(filterJSON)
@@ -533,7 +533,7 @@ func setsMatchAsEqualityMatches(t *testing.T, engine Engine) {
 
 		parsed, err := resource.ParseMergePatch([]byte(`{"day":"2026-01-04"}`))
 		require.NoError(t, err)
-		_, err = applyUpdate(t, resource, false, parsed, parse.ByID("b"), parse.Scope{})
+		_, err = applyUpdate(t, resource, false, parsed, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"2026-01-04"}, dbtest.QueryRows[string](t, db, "SELECT day FROM held_text WHERE id = 'b'"), "the date is stored as its text")
 		assert.Equal(t, []string{"b"}, ids(`{"day":"2026-01-04"}`))
@@ -544,15 +544,15 @@ func setsMatchAsEqualityMatches(t *testing.T, engine Engine) {
 // each have a TEXT column and an INTEGER one, whose float field has those
 // and a REAL one, and whose string field has a NOCASE column.
 type heldAffinity struct {
-	ID      string    `json:"id"      db:"id"      parse:"filter"`
-	NText   int64     `json:"n_text"  db:"n_text"  parse:"filter" filter_ops:"eq,in,nin"`
-	NInt    int64     `json:"n_int"   db:"n_int"   parse:"filter" filter_ops:"eq,in,nin"`
-	FText   float64   `json:"f_text"  db:"f_text"  parse:"filter" filter_ops:"eq,in,nin"`
-	FInt    float64   `json:"f_int"   db:"f_int"   parse:"filter" filter_ops:"eq,in,nin"`
-	FReal   float64   `json:"f_real"  db:"f_real"  parse:"filter" filter_ops:"eq,in,nin"`
-	DText   core.Date `json:"d_text"  db:"d_text"  parse:"filter" filter_ops:"eq,in,nin"`
-	DInt    core.Date `json:"d_int"   db:"d_int"   parse:"filter" filter_ops:"eq,in,nin"`
-	SNoCase string    `json:"s_nocase" db:"s_nocase" parse:"filter" filter_ops:"eq,in,nin"`
+	ID      string    `json:"id"      db:"id"      quarry:"filter"`
+	NText   int64     `json:"n_text"  db:"n_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	NInt    int64     `json:"n_int"   db:"n_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	FText   float64   `json:"f_text"  db:"f_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	FInt    float64   `json:"f_int"   db:"f_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	FReal   float64   `json:"f_real"  db:"f_real"  quarry:"filter" filter_ops:"eq,in,nin"`
+	DText   core.Date `json:"d_text"  db:"d_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	DInt    core.Date `json:"d_int"   db:"d_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	SNoCase string    `json:"s_nocase" db:"s_nocase" quarry:"filter" filter_ops:"eq,in,nin"`
 }
 
 // On SQLite a set's member compares with a column as `$eq`'s parameter
@@ -583,7 +583,7 @@ func setsMatchAsEqualityMatchesUnderAffinity(t *testing.T, engine Engine) {
 		}
 		require.Equal(t, [][]any{{"100.0", "integer", "real"}}, dbtest.QueryRows[[]any](t, db, "SELECT f_text, typeof(f_int), typeof(f_real) FROM held_affinity WHERE id = 'b'"),
 			"a TEXT column holds the integral float's text, an INTEGER one the integer, a REAL one the real")
-		r := parse.MustResource[heldAffinity](provider, "held_affinity")
+		r := quarry.MustNew[heldAffinity](provider, "held_affinity")
 		ids := func(filterJSON string) []string {
 			t.Helper()
 			f, err := r.ParseFilter(filterJSON)
@@ -680,13 +680,13 @@ func timestamps(t *testing.T, engine Engine) {
 // each row in its own offset, then checks that facets, filters, sorts and
 // keyset walks on the column read instants: the buckets, rows and orders
 // the fixture names, the same on every backend. provider is the one on db.
-func runTimestamps(t *testing.T, b sqlBackend, provider *parse.Provider, db *sql.DB) {
+func runTimestamps(t *testing.T, b sqlBackend, provider *quarry.Provider, db *sql.DB) {
 	t.Helper()
 	schema, err := filtertest.TimestampSchema()
 	require.NoError(t, err)
 	table := schemaTable(schema)
 	b.load(t, db, table, recordRows(t, table, filtertest.TimestampRecords()))
-	res, err := parse.NewResource[filtertest.TimestampRecord](provider, schema.Name, parse.PageSize(walkPage, walkPage))
+	res, err := quarry.New[filtertest.TimestampRecord](provider, schema.Name, quarry.PageSize(walkPage, walkPage))
 	require.NoError(t, err)
 
 	t.Run("facet", func(t *testing.T) {
@@ -724,9 +724,9 @@ func typedDocumentSQLiteParity(t *testing.T, engine Engine) {
 	}
 	type row struct {
 		ID  string   `json:"id,omitempty" db:"id"`
-		Doc document `json:"doc" db:"doc" parse:"patch"`
+		Doc document `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := parse.NewResource[row](providertest.Compile(filter.SQLiteDialect{}), "rows")
+	p, err := quarry.New[row](providertest.Compile(filter.SQLiteDialect{}), "rows")
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		name, body string
@@ -774,14 +774,14 @@ func typedDocumentSQLiteParity(t *testing.T, engine Engine) {
 }
 
 type numericEntity struct {
-	ID    int64          `json:"id"    db:"id"    parse:"filter,sort"`
-	Small int8           `json:"small" db:"small" parse:"filter,patch"`
-	U8    uint8          `json:"u8"    db:"u8"    parse:"filter,patch"`
-	PU64  *uint64        `json:"pu64"  db:"pu64"  parse:"patch"`
-	PI    *int           `json:"pi"    db:"pi"    parse:"patch"`
-	Big   int64          `json:"big"   db:"big"   parse:"filter,patch" patch_ops:"replace,test"`
-	Ratio float32        `json:"ratio" db:"ratio" parse:"patch"`
-	Meta  map[string]any `json:"meta"  db:"meta"  parse:"patch"`
+	ID    int64          `json:"id"    db:"id"    quarry:"filter,sort"`
+	Small int8           `json:"small" db:"small" quarry:"filter,patch"`
+	U8    uint8          `json:"u8"    db:"u8"    quarry:"filter,patch"`
+	PU64  *uint64        `json:"pu64"  db:"pu64"  quarry:"patch"`
+	PI    *int           `json:"pi"    db:"pi"    quarry:"patch"`
+	Big   int64          `json:"big"   db:"big"   quarry:"filter,patch" patch_ops:"replace,test"`
+	Ratio float32        `json:"ratio" db:"ratio" quarry:"patch"`
+	Meta  map[string]any `json:"meta"  db:"meta"  quarry:"patch"`
 }
 
 // An integer beyond float64's exact range reaches the database as the
@@ -794,7 +794,7 @@ func exactIntegers(t *testing.T, engine Engine) {
 func runExactIntegers(t *testing.T, b sqlBackend) {
 	// setup is the resource on a fresh database whose rows 1 to 3 hold 2^53
 	// and its two neighbours above.
-	setup := func(t *testing.T) (*parse.Resource[numericEntity], *sql.DB) {
+	setup := func(t *testing.T) (*quarry.Resource[numericEntity], *sql.DB) {
 		t.Helper()
 		p, db := b.open(t)
 		integer := func(name string) sqlColumn {
@@ -804,7 +804,7 @@ func runExactIntegers(t *testing.T, b sqlBackend) {
 		b.load(t, db, sqlTable{name: "numeric_entities", key: []string{"id"}, columns: []sqlColumn{
 			integer("id"), integer("small"), integer("u8"), integer("big"), column[float32]("ratio").required(),
 		}}, [][]any{{1, 0, 0, int64(9007199254740992), 0}, {2, 0, 0, int64(9007199254740993), 0}, {3, 0, 0, int64(9007199254740994), 0}})
-		r, err := parse.NewResource[numericEntity](p, "numeric_entities")
+		r, err := quarry.New[numericEntity](p, "numeric_entities")
 		require.NoError(t, err)
 		return r, db
 	}
@@ -814,7 +814,7 @@ func runExactIntegers(t *testing.T, b sqlBackend) {
 		parsed, err := r.ParseMergePatch([]byte(`{"big": 9007199254740993}`))
 		require.NoError(t, err)
 		if b.engine == Memory {
-			res, err := applyUpdate(t, r, false, parsed, parse.ByID(1), parse.Scope{})
+			res, err := applyUpdate(t, r, false, parsed, quarry.ByID(1), quarry.Scope{})
 			require.NoError(t, err)
 			require.Len(t, res.Changed, 1)
 			assert.Equal(t, int64(9007199254740993), res.Changed[0].Big)
@@ -889,16 +889,16 @@ func runExactIntegers(t *testing.T, b sqlBackend) {
 // stores as 64-bit signed integers: a BIGINT and a BIGINT[] on PostgreSQL,
 // an INTEGER and JSON text on SQLite.
 type wideCount struct {
-	ID     int64    `json:"id"     db:"id"     parse:"filter,sort"`
-	Count  uint64   `json:"count"  db:"count"  parse:"filter,sort,patch" filter_ops:"eq,in"`
-	Counts []uint64 `json:"counts" db:"counts" parse:"filter,patch" filter_ops:"contains"`
+	ID     int64    `json:"id"     db:"id"     quarry:"filter,sort"`
+	Count  uint64   `json:"count"  db:"count"  quarry:"filter,sort,patch" filter_ops:"eq,in"`
+	Counts []uint64 `json:"counts" db:"counts" quarry:"filter,patch" filter_ops:"contains"`
 }
 
 // An unsigned value above int64's range is one the field's Go type holds
 // and no backend stores. Filtering by it is the request's E2073 and writing
 // it the request's E2077, on every backend before any statement runs, never
 // a database's out-of-range error, and the write changes nothing. A cursor
-// bound beyond it comes from no page parse served, since every bound is a
+// bound beyond it comes from no page quarry served, since every bound is a
 // stored value: E2082, the invalid cursor.
 func integersBeyondStorage(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
@@ -907,7 +907,7 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 			column[int64]("id"), column[uint64]("count").required(), column[[]uint64]("counts").required(),
 		}}
 		b.load(t, db, table, [][]any{{int64(1), int64(7), []uint64{7}}})
-		r, err := parse.NewResource[wideCount](p, "wide_counts", parse.CustomizeSchemas(func(s parse.Schemas) error {
+		r, err := quarry.New[wideCount](p, "wide_counts", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 			err := s.Patch.AddPath("/counts/*", &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpAdd}, DataType: core.FieldTypeAny})
 			return err
 		}))
@@ -919,7 +919,7 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 			t.Run(name, func(t *testing.T) {
 				req, err := r.ParseList(url.Values{filter.ParamFilter: {body}})
 				require.NoError(t, err, "a uint64 holds the value")
-				_, err = r.List(t.Context(), req, parse.Scope{})
+				_, err = r.List(t.Context(), req, quarry.Scope{})
 				requireParseCode(t, err, filter.ECodeValueTypeMismatch)
 			})
 		}
@@ -953,11 +953,11 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 			t.Run(name, func(t *testing.T) {
 				parsed, err := write()
 				require.NoError(t, err, "a uint64 holds the value")
-				_, err = applyUpdate(t, r, false, parsed, parse.ByID(int64(1)), parse.Scope{})
+				_, err = applyUpdate(t, r, false, parsed, quarry.ByID(int64(1)), quarry.Scope{})
 				requireParseCode(t, err, patch.ECodePatchValueInvalid)
 				req, err := r.ParseList(url.Values{})
 				require.NoError(t, err)
-				page := listPage(t, r, req, parse.Scope{})
+				page := listPage(t, r, req, quarry.Scope{})
 				assert.Equal(t, []wideCount{{ID: 1, Count: 7, Counts: []uint64{7}}}, page.Items, "nothing is written")
 			})
 		}
@@ -965,9 +965,9 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 			cursor := mintCursor(t, false,
 				filter.CursorField{Name: "count", Value: uint64(math.MaxInt64) + 1, Direction: filter.SortAsc},
 				filter.CursorField{Name: "id", Value: int64(1), Direction: filter.SortAsc})
-			req, err := r.ParseListInput(parse.ListInput{Sort: "count", Cursor: cursor})
+			req, err := r.ParseListInput(quarry.ListInput{Sort: "count", Cursor: cursor})
 			require.NoError(t, err)
-			_, err = r.List(t.Context(), req, parse.Scope{})
+			_, err = r.List(t.Context(), req, quarry.Scope{})
 			requireParseCode(t, err, filter.ECodeInvalidCursor)
 		})
 	})

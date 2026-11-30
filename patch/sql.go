@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // PatchSQLResult holds the generated SQL SET clause and arguments.
@@ -456,7 +456,7 @@ func checkSQLCompilable(op *PatchOperation) error {
 // and quoting, value binding for composite types, and one method per piece
 // of SQL whose form differs between databases. patch decides what a patch
 // writes; the dialect decides how its database spells it, so a new provider
-// is one type and patch names no database. The parse/filter dialects
+// is one type and patch names no database. The quarry/filter dialects
 // implement it: PostgreSQL over jsonb and native arrays, SQLite over JSON
 // text.
 //
@@ -486,7 +486,7 @@ type SQLDialect interface {
 
 	// AssignedParam is param, the placeholder of a value written whole to
 	// column of table (WithTable; "" when unnamed), as the database must be
-	// told it is typed to take it: the parse/filter dialect a catalog types
+	// told it is typed to take it: the quarry/filter dialect a catalog types
 	// casts what its database types otherwise (filter.Dialect.WithCatalog),
 	// and refuses a table its catalog lacks, "" included, with an error
 	// wrapping core.ErrCatalogUnchecked; any other dialect returns param.

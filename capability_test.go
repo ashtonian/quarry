@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"errors"
@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
 )
 
 type bareNote struct {
-	ID        int64     `json:"id"         db:"id"         parse:"filter,sort"`
-	Title     string    `json:"title"      db:"title"      parse:"filter,search,patch,facet" facet:"terms"`
+	ID        int64     `json:"id"         db:"id"         quarry:"filter,sort"`
+	Title     string    `json:"title"      db:"title"      quarry:"filter,search,patch,facet" facet:"terms"`
 	Slug      string    `json:"slug"       db:"slug"`
 	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
 }
@@ -29,13 +29,13 @@ type bareNote struct {
 // executor.
 func requireUnsupported(t *testing.T, err error, capability string) {
 	t.Helper()
-	require.ErrorIs(t, err, parse.ErrUnsupported)
+	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.NotErrorIs(t, err, providertest.ErrNoDatabase)
-	unsupported, ok := errors.AsType[*parse.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
 	require.True(t, ok)
 	assert.Equal(t, "bare", unsupported.Provider)
 	assert.Equal(t, capability, unsupported.Capability)
-	require.EqualError(t, err, "parse: notes: the bare provider does not support "+capability)
+	require.EqualError(t, err, "quarry: notes: the bare provider does not support "+capability)
 }
 
 // A provider that compiles no SQL and supports none of what a provider may
@@ -45,10 +45,10 @@ func requireUnsupported(t *testing.T, err error, capability string) {
 func TestCapabilities_RefusedBeforeTheExecutor(t *testing.T) {
 	bare := providertest.Bare("bare")
 
-	_, err := parse.NewResource[bareNote](bare, "notes", parse.ReadExpr("slug", parse.SQL("lower(title)")))
+	_, err := quarry.New[bareNote](bare, "notes", quarry.ReadExpr("slug", quarry.SQL("lower(title)")))
 	requireUnsupported(t, err, "computed columns")
 
-	notes, err := parse.NewResource[bareNote](bare, "notes")
+	notes, err := quarry.New[bareNote](bare, "notes")
 	require.NoError(t, err)
 	assert.Nil(t, notes.Columns(), "no projection without a dialect")
 	patch, err := notes.ParseMergePatch([]byte(`{"title":"x"}`))
@@ -60,51 +60,51 @@ func TestCapabilities_RefusedBeforeTheExecutor(t *testing.T) {
 
 	t.Run("operations", func(t *testing.T) {
 		ctx := t.Context()
-		_, err := notes.Query(ctx, parse.Statement{SQL: "SELECT 1"})
+		_, err := notes.Query(ctx, quarry.Statement{SQL: "SELECT 1"})
 		requireUnsupported(t, err, "Query")
-		_, err = notes.List(ctx, search, parse.Scope{})
+		_, err = notes.List(ctx, search, quarry.Scope{})
 		requireUnsupported(t, err, "search")
-		_, err = notes.Facets(ctx, search, parse.Scope{})
+		_, err = notes.Facets(ctx, search, quarry.Scope{})
 		requireUnsupported(t, err, "search")
-		_, err = notes.Update(ctx, patch, parse.ByID(int64(1)), parse.Scope{}, parse.StampSQL("updated_at", "CURRENT_TIMESTAMP"))
+		_, err = notes.Update(ctx, patch, quarry.ByID(int64(1)), quarry.Scope{}, quarry.StampSQL("updated_at", "CURRENT_TIMESTAMP"))
 		requireUnsupported(t, err, "StampSQL")
-		_, err = notes.UpdateBatch(ctx, []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{}, parse.UpdateBatchLimits{}, parse.StampSQL("updated_at", "CURRENT_TIMESTAMP"))
+		_, err = notes.UpdateBatch(ctx, []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{}, quarry.UpdateBatchLimits{}, quarry.StampSQL("updated_at", "CURRENT_TIMESTAMP"))
 		requireUnsupported(t, err, "StampSQL")
 	})
 
 	t.Run("SQL builders", func(t *testing.T) {
-		_, err := notes.BuildList(nil, parse.Scope{})
+		_, err := notes.BuildList(nil, quarry.Scope{})
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.BuildFacets(facets, parse.Scope{})
+		_, err = notes.BuildFacets(facets, quarry.Scope{})
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.IncludeQueries(&parse.ListPlan{}, []parse.Key{{int64(1)}})
+		_, err = notes.IncludeQueries(&quarry.ListPlan{}, []quarry.Key{{int64(1)}})
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.Page(nil, &parse.ListPlan{})
+		_, err = notes.Page(nil, &quarry.ListPlan{})
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.PagePointers(nil, &parse.ListPlan{})
+		_, err = notes.PagePointers(nil, &quarry.ListPlan{})
 		requireUnsupported(t, err, "SQL builders")
 		_, err = notes.ListQuery()
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.BuildUpdate(patch, parse.ByID(int64(1)), parse.Scope{})
+		_, err = notes.BuildUpdate(patch, quarry.ByID(int64(1)), quarry.Scope{})
 		requireUnsupported(t, err, "SQL builders")
-		_, err = notes.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{}, parse.UpdateBatchLimits{})
+		_, err = notes.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		requireUnsupported(t, err, "SQL builders")
 	})
 
 	t.Run("requests the executor runs", func(t *testing.T) {
 		ctx := t.Context()
-		_, err := notes.List(ctx, nil, parse.Scope{})
+		_, err := notes.List(ctx, nil, quarry.Scope{})
 		require.ErrorIs(t, err, providertest.ErrNoDatabase)
-		_, err = notes.Facets(ctx, facets, parse.Scope{})
+		_, err = notes.Facets(ctx, facets, quarry.Scope{})
 		require.ErrorIs(t, err, providertest.ErrNoDatabase)
-		_, err = notes.Update(ctx, patch, parse.ByID(int64(1)), parse.Scope{}, parse.Stamp("updated_at", time.Unix(1, 0)))
+		_, err = notes.Update(ctx, patch, quarry.ByID(int64(1)), quarry.Scope{}, quarry.Stamp("updated_at", time.Unix(1, 0)))
 		require.ErrorIs(t, err, providertest.ErrNoDatabase)
-		_, err = notes.UpdateBatch(ctx, []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{}, parse.UpdateBatchLimits{})
+		_, err = notes.UpdateBatch(ctx, []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		require.ErrorIs(t, err, providertest.ErrNoDatabase)
 
-		scoped, err := notes.In(parse.NewTx(backend.Transaction{Provider: "bare"}))
+		scoped, err := notes.In(quarry.NewTx(backend.Transaction{Provider: "bare"}))
 		require.NoError(t, err)
-		_, err = scoped.List(ctx, nil, parse.Scope{})
+		_, err = scoped.List(ctx, nil, quarry.Scope{})
 		require.ErrorIs(t, err, providertest.ErrNoDatabase)
 	})
 }
@@ -113,30 +113,30 @@ func TestCapabilities_RefusedBeforeTheExecutor(t *testing.T) {
 func TestCapabilities_SQLProvidersSupportEvery(t *testing.T) {
 	assert.Equal(t, "SQL builders, Query, search, computed columns, StampSQL", backend.AllCapabilities.String())
 	assert.Equal(t, "no capability", backend.Capabilities(0).String())
-	notes, err := parse.NewResource[bareNote](onSQLite, "notes", parse.ReadExpr("slug", parse.SQL("lower(title)")))
+	notes, err := quarry.New[bareNote](onSQLite, "notes", quarry.ReadExpr("slug", quarry.SQL("lower(title)")))
 	require.NoError(t, err)
 	_, err = notes.ListQuery()
 	require.NoError(t, err)
 }
 
 type reading struct {
-	ID    int64   `json:"id"    db:"id"    parse:"filter,sort"`
-	Value float32 `json:"value" db:"value" parse:"filter,facet" facet:"terms"`
+	ID    int64   `json:"id"    db:"id"    quarry:"filter,sort"`
+	Value float32 `json:"value" db:"value" quarry:"filter,facet" facet:"terms"`
 }
 
 // A provider whose dialect cannot key a facet the schema declares refuses
 // the resource as it is built, naming the facet: CockroachDB renders no
 // float32 key. The same resource builds on PostgreSQL.
-func TestNewResource_RefusesFacetsTheDialectCannotKey(t *testing.T) {
-	_, err := parse.NewResource[reading](providertest.Compile(filter.CockroachDialect{}), "readings")
-	require.ErrorIs(t, err, parse.ErrUnsupported)
+func TestNew_RefusesFacetsTheDialectCannotKey(t *testing.T) {
+	_, err := quarry.New[reading](providertest.Compile(filter.CockroachDialect{}), "readings")
+	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
-	unsupported, ok := errors.AsType[*parse.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "cockroachdb", unsupported.Provider)
 	assert.Equal(t, "the facets the schema declares", unsupported.Capability)
-	require.ErrorContains(t, err, "parse: readings: the cockroachdb provider does not support the facets the schema declares: facet value: float32 values")
+	require.ErrorContains(t, err, "quarry: readings: the cockroachdb provider does not support the facets the schema declares: facet value: float32 values")
 
-	_, err = parse.NewResource[reading](onPostgres, "readings")
+	_, err = quarry.New[reading](onPostgres, "readings")
 	require.NoError(t, err)
 }

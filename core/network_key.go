@@ -27,9 +27,9 @@ const (
 //
 // It is the one order of network values: CompareCanonical and the memory
 // provider order them by it, SQLite orders a network key column through it
-// (parse_network_key, which parsesql registers), and PostgreSQL's own inet
-// and cidr order (network_cmp) is the same order, which parse's corpus
-// holds every provider to. CockroachDB's is not, and parse refuses a
+// (parse_network_key, which quarrysql registers), and PostgreSQL's own inet
+// and cidr order (network_cmp) is the same order, which quarry's corpus
+// holds every provider to. CockroachDB's is not, and quarry refuses a
 // network key there.
 func NetworkKey(text string) ([]byte, error) {
 	inet, err := ParseInet(text)

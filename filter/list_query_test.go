@@ -5,8 +5,8 @@ package filter_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func mustListQuery(t testing.TB, fs *filter.ResourceSchema, ss *filter.SortSchema, d filter.Dialect) *filter.ListQuery {
@@ -19,7 +19,7 @@ func mustListQuery(t testing.TB, fs *filter.ResourceSchema, ss *filter.SortSchem
 }
 
 // withOwnerKeys gives every relation field the owner's string key as its
-// correlation field, as parse.NewResource does.
+// correlation field, as quarry.New does.
 func withOwnerKeys(schema *filter.ResourceSchema) {
 	for _, f := range schema.Fields {
 		if f.Relation != nil && f.RelatedBy == nil {

@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse
+package quarry
 
 import (
 	"database/sql"
@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/pkg/jsonvalue"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/jsonkeys"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
 )
 
 type decodedJSON struct {
@@ -112,7 +112,7 @@ func TestHeldDocument_ScanBytesCopiesTheDriversMemory(t *testing.T) {
 // scanned and the driver's buffer is overwritten, however the driver hands
 // the text over. A row whose document fails fails the result.
 func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
-	r := MustResource[scannedDocRow](compiling(filter.SQLiteDialect{}), "scanned_docs")
+	r := MustNew[scannedDocRow](compiling(filter.SQLiteDialect{}), "scanned_docs")
 	require.Equal(t, []string{"id", "raw", "tags", "at"}, r.ColumnNames())
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	text := core.FormatTimestamp(at)
@@ -167,7 +167,7 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates")
 	}
-	r := MustResource[rawDocRow](compiling(filter.SQLiteDialect{}), "raw_docs")
+	r := MustNew[rawDocRow](compiling(filter.SQLiteDialect{}), "raw_docs")
 	decode := rawDocDecodeAllocs(t)
 	var scanErr error
 	allocs := func(n int) float64 {
@@ -196,7 +196,7 @@ func TestRowScanner_AllocatesOnlyTheRowsValues(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates, and sync.Pool drops entries at random")
 	}
-	r := MustResource[rawDocRow](compiling(filter.SQLiteDialect{}), "raw_docs")
+	r := MustNew[rawDocRow](compiling(filter.SQLiteDialect{}), "raw_docs")
 	scanner, err := r.RowScanner()
 	require.NoError(t, err)
 	decode := rawDocDecodeAllocs(t)

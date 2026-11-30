@@ -1,4 +1,4 @@
-// Package client builds requests in parse's grammar from Go: filters, sort
+// Package client builds requests in quarry's grammar from Go: filters, sort
 // orders, list parameters, a row's item path (ItemPath), merge-patch members
 // and JSON Patch operations. It decodes the answers: a list's Page, a
 // FacetsAnswer, a PatchAnswer, a refused request's Error with its Code, and

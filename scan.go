@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"fmt"
@@ -11,9 +11,9 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/pkg/jsonvalue"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/jsonkeys"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
 )
 
 // RowScanner reads the rows of one statement over the resource into T: a
@@ -28,7 +28,7 @@ import (
 // tag (core.WithColumnTag, default db), else the column convention over the
 // field's JSON name, with embedded structs promoted as encoding/json
 // promotes them and nil embedded pointers allocated. Fields of columns the
-// resource does not read (ReadColumns) stay zero. NewResource refuses a read
+// resource does not read (ReadColumns) stay zero. New refuses a read
 // column no row can hold (checkScannable).
 //
 // A JSON document is decoded into its field once the driver's scan has
@@ -40,7 +40,7 @@ import (
 // field (core.TypeOf) whose type is not an sql.Scanner. A timestamp on
 // SQLite is its text (core.FormatTimestamp) and is parsed. The provider's
 // dialect says which values it stores as text (filter.Dialect.StoresAsText);
-// NewResource refuses a column of a type the dialect stores so and no scan
+// New refuses a column of a type the dialect stores so and no scan
 // decodes. The driver scans every other column into its field.
 type RowScanner[T any] struct {
 	rules *rowRules
@@ -102,7 +102,7 @@ type scanConfig struct {
 
 // ScanJSON decodes the named columns as stored JSON documents, as a
 // declared JSON column is. It is for a driver that learns from the result
-// which columns hold JSON where the resource declares none: parsepgx names
+// which columns hold JSON where the resource declares none: quarrypgx names
 // the columns PostgreSQL reports as json or jsonb.
 func ScanJSON(columns ...string) ScanOption {
 	scanJSON := func(c *scanConfig) { c.json = append(c.json, columns...) }
@@ -116,7 +116,7 @@ var scannerType = reflect.TypeFor[sql.Scanner]()
 func (r *Resource[T]) RowScanner(opts ...ScanOption) (*RowScanner[T], error) {
 	rules, err := r.rowRules(opts...)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", r.table, err)
+		err = fmt.Errorf("quarry: %s: %w", r.table, err)
 		return nil, err
 	}
 	scanner := &RowScanner[T]{rules: &rules}
@@ -227,7 +227,7 @@ func (r *resourceCore) checkScannable() error {
 		f := r.columnFields[name]
 		err := f.CheckWritable()
 		if err != nil {
-			err = fmt.Errorf("parse: %s: column %s: %w", r.table, name, err)
+			err = fmt.Errorf("quarry: %s: column %s: %w", r.table, name, err)
 			return err
 		}
 		err = jsonkeys.CheckDecodable(f.Type())
@@ -237,7 +237,7 @@ func (r *resourceCore) checkScannable() error {
 		storage, declared := r.sqlTypes[name]
 		matched := declared && storage.IsJSON() || !scans(f.Type())
 		if matched {
-			err = fmt.Errorf("parse: %s: column %s: %w", r.table, name, err)
+			err = fmt.Errorf("quarry: %s: column %s: %w", r.table, name, err)
 			return err
 		}
 		if r.undecodable == nil {
@@ -268,7 +268,7 @@ func (s *RowScanner[T]) Scan(scan func(dest ...any) error) (T, error) {
 	slot.scan.release()
 	s.scans.Put(slot)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", s.rules.table, err)
+		err = fmt.Errorf("quarry: %s: %w", s.rules.table, err)
 		return zero, err
 	}
 	return item, nil
@@ -472,7 +472,7 @@ func inUTC(dest any) {
 }
 
 // timestampColumn parses the text a provider stores timestamps as (SQLite's
-// parsesql) into target, a time.Time or *time.Time field, in UTC. A driver
+// quarrysql) into target, a time.Time or *time.Time field, in UTC. A driver
 // that reads the column's declared type as a timestamp hands over a
 // time.Time instead.
 type timestampColumn struct{ target reflect.Value }

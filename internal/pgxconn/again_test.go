@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/sqlexec"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
 )
 
 func refusal(code string) *pgconn.PgError {
@@ -30,7 +30,7 @@ func refusal(code string) *pgconn.PgError {
 // read after one at any statement, its COMMIT included, and after a COMMIT
 // whose outcome is unknown, which an update never runs again.
 func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
-	serialization := parse.StatementFailed("accounts", core.StagePage, "", classify(refusal("40001")))
+	serialization := quarry.StatementFailed("accounts", core.StagePage, "", classify(refusal("40001")))
 	for _, tc := range []struct {
 		name     string
 		err      error
@@ -38,13 +38,13 @@ func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
 		snapshot bool
 	}{
 		{"a serialization failure at a statement", serialization, true, true},
-		{"a deadlock at a statement", parse.StatementFailed("accounts", core.StageOwner, "", classify(refusal("40P01"))), true, true},
-		{"a serialization failure at COMMIT", parse.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001"))), true, true},
-		{"an ambiguous COMMIT", parse.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40003"))), false, true},
-		{"the connection lost during COMMIT", parse.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF)), false, true},
-		{"a COMMIT whose outcome is unknown after a serialization failure", fmt.Errorf("%w: %w", parse.ErrCommitUnknown, serialization), false, true},
-		{"a refusal at a statement", parse.StatementFailed("accounts", core.StagePage, "", classify(refusal("23505"))), false, false},
-		{"the connection lost at a statement", parse.StatementFailed("accounts", core.StagePage, "", classify(io.ErrUnexpectedEOF)), false, false},
+		{"a deadlock at a statement", quarry.StatementFailed("accounts", core.StageOwner, "", classify(refusal("40P01"))), true, true},
+		{"a serialization failure at COMMIT", quarry.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001"))), true, true},
+		{"an ambiguous COMMIT", quarry.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40003"))), false, true},
+		{"the connection lost during COMMIT", quarry.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF)), false, true},
+		{"a COMMIT whose outcome is unknown after a serialization failure", fmt.Errorf("%w: %w", quarry.ErrCommitUnknown, serialization), false, true},
+		{"a refusal at a statement", quarry.StatementFailed("accounts", core.StagePage, "", classify(refusal("23505"))), false, false},
+		{"the connection lost at a statement", quarry.StatementFailed("accounts", core.StagePage, "", classify(io.ErrUnexpectedEOF)), false, false},
 		{"an ended context", context.Canceled, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,8 +57,8 @@ func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
 // The retry hears that an attempt may run again only from a failed one, as
 // the transaction's rule says; without a retry each attempt runs once.
 func TestDB_AttemptsReportWhetherEachMayRunAgain(t *testing.T) {
-	serialization := parse.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001")))
-	unknown := parse.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF))
+	serialization := quarry.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001")))
+	unknown := quarry.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF))
 	op := (*backend.Observing)(nil).Request("accounts", core.OperationList)
 	for _, tc := range []struct {
 		name  string
@@ -166,16 +166,16 @@ func TestSend_MarksABatchsCommitByItsOutcome(t *testing.T) {
 			op := backend.NewObserving("cockroachdb", observed).Request("accounts", core.OperationList)
 			err := send(t.Context(), op, &replayed{errs: tc.errs}, steps)
 			require.ErrorIs(t, err, tc.errs[len(tc.errs)-1])
-			failed, named := errors.AsType[*parse.StatementError](err)
+			failed, named := errors.AsType[*quarry.StatementError](err)
 			require.True(t, named, "%v", err)
 			assert.Equal(t, string(tc.failed), failed.Statement)
-			assert.Equal(t, tc.unknown, errors.Is(err, parse.ErrCommitUnknown))
-			assert.Equal(t, tc.serialization, errors.Is(err, parse.ErrSerialization))
+			assert.Equal(t, tc.unknown, errors.Is(err, quarry.ErrCommitUnknown))
+			assert.Equal(t, tc.serialization, errors.Is(err, quarry.ErrSerialization))
 			end := observed.ends[tc.failed]
-			assert.Equal(t, tc.unknown, errors.Is(end, parse.ErrCommitUnknown), "the stage ends as the request does: %v", end)
-			assert.Equal(t, tc.serialization, errors.Is(end, parse.ErrSerialization))
+			assert.Equal(t, tc.unknown, errors.Is(end, quarry.ErrCommitUnknown), "the stage ends as the request does: %v", end)
+			assert.Equal(t, tc.serialization, errors.Is(end, quarry.ErrSerialization))
 			if tc.failed == core.StageBegin {
-				require.ErrorIs(t, observed.ends[core.StageCommit], parse.ErrStageNotRun)
+				require.ErrorIs(t, observed.ends[core.StageCommit], quarry.ErrStageNotRun)
 			}
 		})
 	}

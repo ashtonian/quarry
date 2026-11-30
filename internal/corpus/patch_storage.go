@@ -18,12 +18,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/patchtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/patchtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The cases holding a composed patch applied to a row's stored values
@@ -38,55 +38,55 @@ import (
 // SQLite, one TEXT there), a boolean, timestamps, a date, the value types,
 // a UUID, nullable wrappers, native arrays of every element type, a slice
 // of decimals (a document), untyped documents (raw declared json on
-// PostgreSQL, body a text column there), a document parse reads as its
+// PostgreSQL, body a text column there), a document quarry reads as its
 // text (exact, a text column on PostgreSQL), so its numbers keep every
 // digit, a map, a struct document, a typed map and the server's counter
 // and stamp.
 type storedPatchRow struct {
 	ID        int64               `json:"id" db:"id"`
-	Name      string              `json:"name" db:"name" parse:"patch"`
-	Email     string              `json:"email" db:"email" parse:"patch"`
-	Mood      string              `json:"mood" db:"mood" parse:"patch" storage:"enum" enum:"sad,ok,happy"`
-	Note      *string             `json:"note" db:"note" parse:"patch" patch_ops:"replace,add,remove,test,move,copy"`
-	Rank      int64               `json:"rank" db:"rank" parse:"patch"`
-	Ratio     float64             `json:"ratio" db:"ratio" parse:"patch"`
-	Ratio32   float32             `json:"ratio32" db:"ratio32" parse:"patch"`
-	Flag      bool                `json:"flag" db:"flag" parse:"patch"`
-	Price     decimal.Decimal     `json:"price" db:"price" parse:"patch"`
-	Amount    decimal.Decimal     `json:"amount" db:"amount" parse:"patch"`
-	Cost      decimal.Decimal     `json:"cost" db:"cost" parse:"patch"`
-	At        time.Time           `json:"at" db:"at" parse:"patch"`
-	Day       *core.Date          `json:"day" db:"day" parse:"patch" patch_ops:"replace,remove"`
-	Clock     *core.LocalTime     `json:"clock" db:"clock" parse:"patch" patch_ops:"replace,remove"`
-	Span      *core.Interval      `json:"span" db:"span" parse:"patch" patch_ops:"replace,remove"`
-	Addr      *core.Inet          `json:"addr" db:"addr" parse:"patch" patch_ops:"replace,remove"`
-	Subnet    *core.CIDR          `json:"subnet" db:"subnet" parse:"patch" patch_ops:"replace,remove"`
-	Mac       *core.MACAddr       `json:"mac" db:"mac" parse:"patch" patch_ops:"replace,remove"`
-	Ref       uuid.UUID           `json:"ref" db:"ref" parse:"patch"`
-	Score     sql.NullInt64       `json:"score" db:"score" parse:"patch" patch_ops:"replace,remove"`
-	SeenAt    sql.NullTime        `json:"seen_at" db:"seen_at" parse:"patch" patch_ops:"replace,remove"`
-	Tags      []string            `json:"tags" db:"tags" parse:"patch"`
-	Counts    []int64             `json:"counts" db:"counts" parse:"patch"`
-	Times     []time.Time         `json:"times" db:"times" parse:"patch"`
-	Flags     []bool              `json:"flags" db:"flags" parse:"patch"`
-	Ratios    []float64           `json:"ratios" db:"ratios" parse:"patch"`
-	Refs      []uuid.UUID         `json:"refs" db:"refs" parse:"patch"`
-	Days      []core.Date         `json:"days" db:"days" parse:"patch"`
-	Clocks    []core.LocalTime    `json:"clocks" db:"clocks" parse:"patch"`
-	Spans     []core.Interval     `json:"spans" db:"spans" parse:"patch"`
-	Addrs     []core.Inet         `json:"addrs" db:"addrs" parse:"patch"`
-	Subnets   []core.CIDR         `json:"subnets" db:"subnets" parse:"patch"`
-	Macs      []core.MACAddr      `json:"macs" db:"macs" parse:"patch"`
-	Prices    []decimal.Decimal   `json:"prices" db:"prices" parse:"patch"`
-	Doc       any                 `json:"doc" db:"doc" parse:"patch" patch_ops:"replace,add,remove,array_append"`
-	Raw       any                 `json:"raw" db:"raw" parse:"patch"`
-	Body      any                 `json:"body" db:"body" parse:"patch"`
-	Exact     json.RawMessage     `json:"exact" db:"exact" parse:"patch"`
-	Meta      map[string]any      `json:"meta" db:"meta" parse:"patch"`
-	Dims      patchtest.ApplyDims `json:"dims" db:"dims" parse:"patch"`
-	Labels    map[string]string   `json:"labels" db:"labels" parse:"patch"`
-	Version   int64               `json:"version" db:"version" parse:"patch"`
-	UpdatedAt *time.Time          `json:"updated_at" db:"updated_at" parse:"patch"`
+	Name      string              `json:"name" db:"name" quarry:"patch"`
+	Email     string              `json:"email" db:"email" quarry:"patch"`
+	Mood      string              `json:"mood" db:"mood" quarry:"patch" storage:"enum" enum:"sad,ok,happy"`
+	Note      *string             `json:"note" db:"note" quarry:"patch" patch_ops:"replace,add,remove,test,move,copy"`
+	Rank      int64               `json:"rank" db:"rank" quarry:"patch"`
+	Ratio     float64             `json:"ratio" db:"ratio" quarry:"patch"`
+	Ratio32   float32             `json:"ratio32" db:"ratio32" quarry:"patch"`
+	Flag      bool                `json:"flag" db:"flag" quarry:"patch"`
+	Price     decimal.Decimal     `json:"price" db:"price" quarry:"patch"`
+	Amount    decimal.Decimal     `json:"amount" db:"amount" quarry:"patch"`
+	Cost      decimal.Decimal     `json:"cost" db:"cost" quarry:"patch"`
+	At        time.Time           `json:"at" db:"at" quarry:"patch"`
+	Day       *core.Date          `json:"day" db:"day" quarry:"patch" patch_ops:"replace,remove"`
+	Clock     *core.LocalTime     `json:"clock" db:"clock" quarry:"patch" patch_ops:"replace,remove"`
+	Span      *core.Interval      `json:"span" db:"span" quarry:"patch" patch_ops:"replace,remove"`
+	Addr      *core.Inet          `json:"addr" db:"addr" quarry:"patch" patch_ops:"replace,remove"`
+	Subnet    *core.CIDR          `json:"subnet" db:"subnet" quarry:"patch" patch_ops:"replace,remove"`
+	Mac       *core.MACAddr       `json:"mac" db:"mac" quarry:"patch" patch_ops:"replace,remove"`
+	Ref       uuid.UUID           `json:"ref" db:"ref" quarry:"patch"`
+	Score     sql.NullInt64       `json:"score" db:"score" quarry:"patch" patch_ops:"replace,remove"`
+	SeenAt    sql.NullTime        `json:"seen_at" db:"seen_at" quarry:"patch" patch_ops:"replace,remove"`
+	Tags      []string            `json:"tags" db:"tags" quarry:"patch"`
+	Counts    []int64             `json:"counts" db:"counts" quarry:"patch"`
+	Times     []time.Time         `json:"times" db:"times" quarry:"patch"`
+	Flags     []bool              `json:"flags" db:"flags" quarry:"patch"`
+	Ratios    []float64           `json:"ratios" db:"ratios" quarry:"patch"`
+	Refs      []uuid.UUID         `json:"refs" db:"refs" quarry:"patch"`
+	Days      []core.Date         `json:"days" db:"days" quarry:"patch"`
+	Clocks    []core.LocalTime    `json:"clocks" db:"clocks" quarry:"patch"`
+	Spans     []core.Interval     `json:"spans" db:"spans" quarry:"patch"`
+	Addrs     []core.Inet         `json:"addrs" db:"addrs" quarry:"patch"`
+	Subnets   []core.CIDR         `json:"subnets" db:"subnets" quarry:"patch"`
+	Macs      []core.MACAddr      `json:"macs" db:"macs" quarry:"patch"`
+	Prices    []decimal.Decimal   `json:"prices" db:"prices" quarry:"patch"`
+	Doc       any                 `json:"doc" db:"doc" quarry:"patch" patch_ops:"replace,add,remove,array_append"`
+	Raw       any                 `json:"raw" db:"raw" quarry:"patch"`
+	Body      any                 `json:"body" db:"body" quarry:"patch"`
+	Exact     json.RawMessage     `json:"exact" db:"exact" quarry:"patch"`
+	Meta      map[string]any      `json:"meta" db:"meta" quarry:"patch"`
+	Dims      patchtest.ApplyDims `json:"dims" db:"dims" quarry:"patch"`
+	Labels    map[string]string   `json:"labels" db:"labels" quarry:"patch"`
+	Version   int64               `json:"version" db:"version" quarry:"patch"`
+	UpdatedAt *time.Time          `json:"updated_at" db:"updated_at" quarry:"patch"`
 }
 
 // storedPatchSeed is the row every case starts from, before its own seed.
@@ -135,7 +135,7 @@ type storedPatchCase struct {
 	// only that engine holds.
 	only Kind
 	// seed changes the seeded row; seedSQL then writes on each engine what
-	// parse would not, such as a document's reordered keys.
+	// quarry would not, such as a document's reordered keys.
 	seed    func(*storedPatchRow)
 	seedSQL map[Kind]string
 	// body is a JSON Patch when it is an array, a merge patch otherwise.
@@ -182,7 +182,7 @@ func storedDocumentSeed(column, start string) func(*storedPatchRow) {
 
 func storedPatchCases(t *testing.T) []storedPatchCase {
 	// An interval of 24 hours in each engine's text: PostgreSQL's equality
-	// holds it equal to one day, its text and parse's do not.
+	// holds it equal to one day, its text and quarry's do not.
 	inHours := map[Kind]string{
 		SQLite:   `UPDATE patch_rows SET span = 'PT24H', spans = '["PT24H"]'`,
 		Postgres: `UPDATE patch_rows SET span = '24 hours', spans = '{"24 hours"}'`,
@@ -502,7 +502,7 @@ func jsonTextEqual(a, b string) bool {
 type storedPatchFixture struct {
 	b        sqlBackend
 	db       *sql.DB
-	r        *parse.Resource[storedPatchRow]
+	r        *quarry.Resource[storedPatchRow]
 	table    sqlTable
 	columns  map[string]core.TypeInfo
 	identity *backend.Resource
@@ -539,7 +539,7 @@ func newStoredPatchFixture(t *testing.T, b sqlBackend) *storedPatchFixture {
 	}
 	all := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove, patch.PatchOpArrayAppend, patch.PatchOpMove, patch.PatchOpCopy, patch.PatchOpTest}
 	members := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
-	r, err := parse.NewResource[storedPatchRow](provider, "patch_rows", parse.ColumnType("raw", core.SQLJSON), parse.CustomizeSchemas(func(s parse.Schemas) error {
+	r, err := quarry.New[storedPatchRow](provider, "patch_rows", quarry.ColumnType("raw", core.SQLJSON), quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		for path, column := range map[string]string{"/doc/**": "doc", "/raw/**": "raw", "/body/**": "body", "/meta/**": "meta"} {
 			err := s.Patch.AddPath(path, &patch.PathSchema{AllowedOps: all, DataType: core.FieldTypeAny, SQLColumn: column})
 			if err != nil {
@@ -612,7 +612,7 @@ type storedCell struct {
 }
 
 // readExpr is how row reads column on f's engine: as stored on SQLite; on
-// PostgreSQL an array and a document as JSON text, a value type as parse
+// PostgreSQL an array and a document as JSON text, a value type as quarry
 // reads it (filter.Dialect.ReadColumn), and any type a driver scans into no
 // Go value of its own as text.
 func (f *storedPatchFixture) readExpr(column string) string {
@@ -702,10 +702,10 @@ func (f *storedPatchFixture) stored(t *testing.T, row map[string]storedCell) map
 }
 
 // options are the update's: the stamp, the version and tc's counters.
-func (f *storedPatchFixture) options(tc storedPatchCase) []parse.UpdateOption {
-	opts := []parse.UpdateOption{parse.Stamp("updated_at", f.at), parse.Increment("version")}
+func (f *storedPatchFixture) options(tc storedPatchCase) []quarry.UpdateOption {
+	opts := []quarry.UpdateOption{quarry.Stamp("updated_at", f.at), quarry.Increment("version")}
 	for _, column := range tc.increments {
-		opts = append(opts, parse.Increment(column))
+		opts = append(opts, quarry.Increment(column))
 	}
 	return opts
 }
@@ -837,7 +837,7 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 				before := f.row(t)
 				want, memoryChanged, memoryErr := f.apply(t, tc, parsed, before)
 
-				_, err := f.r.Update(ctx, parsed, parse.ByID(int64(1)), parse.Scope{}, f.options(tc)...)
+				_, err := f.r.Update(ctx, parsed, quarry.ByID(int64(1)), quarry.Scope{}, f.options(tc)...)
 				if tc.refused != "" {
 					sameRefusal(t, err, memoryErr, tc.refused)
 					assert.Equal(t, before, f.row(t), "a refused update writes nothing")
@@ -854,7 +854,7 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 				}
 				assert.Equal(t, changed, memoryChanged, "Apply's verdict")
 				f.reset(t, tc)
-				res, err := f.r.Update(ctx, parsed, parse.ByID(int64(1)), parse.Scope{}, append(f.options(tc), parse.SkipUnchanged())...)
+				res, err := f.r.Update(ctx, parsed, quarry.ByID(int64(1)), quarry.Scope{}, append(f.options(tc), quarry.SkipUnchanged())...)
 				require.NoError(t, err)
 				assert.Equal(t, changed, len(res.Changed) == 1, "the update skipping unchanged rows writes the row")
 				if !changed {
@@ -873,7 +873,7 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 			before := f.row(t)
 			_, _, memoryErr := f.apply(t, tc, parsed, before)
 			require.ErrorContains(t, memoryErr, "patch: counter column version holds 9223372036854775807, the largest integer it can")
-			_, err := f.r.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{}, f.options(tc)...)
+			_, err := f.r.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{}, f.options(tc)...)
 			require.Error(t, err)
 			assert.Equal(t, before, f.row(t), "the failed update writes nothing")
 		})
@@ -902,11 +902,11 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 			}
 			refusal, _ := onEngine(want, b.engine)
 			require.ErrorContains(t, err, refusal)
-			_, err = f.r.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{}, append(f.options(tc), parse.SkipUnchanged())...)
+			_, err = f.r.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{}, append(f.options(tc), quarry.SkipUnchanged())...)
 			require.Error(t, err)
 			assert.Equal(t, "not json", f.storedText(t, "body"), "the failed updates write nothing")
 
-			_, err = f.r.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{}, f.options(tc)...)
+			_, err = f.r.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{}, f.options(tc)...)
 			require.NoError(t, err)
 			assert.JSONEq(t, `{"a":1}`, f.storedText(t, "body"))
 		})
@@ -946,7 +946,7 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 					assert.Equal(t, n.changed, changed, "the predicate's verdict on %s", n.stored)
 				}
 				seed()
-				res, err := f.r.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{}, append(f.options(tc), parse.SkipUnchanged())...)
+				res, err := f.r.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{}, append(f.options(tc), quarry.SkipUnchanged())...)
 				if refuses {
 					require.ErrorContains(t, err, overflow)
 					assert.Equal(t, n.stored, f.storedText(t, "exact"), "the failed updates write nothing")
@@ -956,7 +956,7 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 				}
 
 				seed()
-				_, err = f.r.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{}, f.options(tc)...)
+				_, err = f.r.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{}, f.options(tc)...)
 				require.NoError(t, err)
 				assert.Equal(t, n.written, f.storedText(t, "exact"))
 			}
@@ -964,9 +964,9 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 
 		// A scalar that holds no value of its column's type, which only
 		// SQLite stores, compares as stored there and in Apply, as no form
-		// of a value: the write that stores parse's text changes it. A
-		// legacy midnight timestamp in a date column, which parse reads as
-		// its date, is one; text that is no UUID or timestamp, which parse
+		// of a value: the write that stores quarry's text changes it. A
+		// legacy midnight timestamp in a date column, which quarry reads as
+		// its date, is one; text that is no UUID or timestamp, which quarry
 		// refuses to read, is another.
 		if b.engine == SQLite {
 			t.Run("scalars stored as text of no value of their type", func(t *testing.T) {
@@ -991,13 +991,13 @@ func composedPatchApplyAgreesWithTheDatabase(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					assert.True(t, changed, "the predicate's verdict on %v", held)
 					for column := range held {
-						assert.NotEqual(t, held[column], f.storedText(t, column), "the write stores parse's text in %s", column)
+						assert.NotEqual(t, held[column], f.storedText(t, column), "the write stores quarry's text in %s", column)
 					}
 				}
 				f.reset(t, storedPatchCase{})
 				_, err := f.db.ExecContext(t.Context(), "UPDATE patch_rows SET day = '2026-01-02T00:00:00Z'")
 				require.NoError(t, err)
-				res, err := f.r.Update(t.Context(), f.parse(t, `{"day":"2026-01-02"}`), parse.ByID(int64(1)), parse.Scope{}, append(f.options(storedPatchCase{}), parse.SkipUnchanged())...)
+				res, err := f.r.Update(t.Context(), f.parse(t, `{"day":"2026-01-02"}`), quarry.ByID(int64(1)), quarry.Scope{}, append(f.options(storedPatchCase{}), quarry.SkipUnchanged())...)
 				require.NoError(t, err)
 				assert.Len(t, res.Changed, 1, "the update skipping unchanged rows writes the legacy date")
 				assert.Equal(t, "2026-01-02", f.storedText(t, "day"))

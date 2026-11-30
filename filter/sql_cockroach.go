@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/canonical"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
-	"github.com/ashtonian/pkg/parse/internal/geo"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/internal/geo"
 )
 
 // CockroachDialect generates SQL for CockroachDB, which reads PostgreSQL's
@@ -58,7 +58,7 @@ import (
 // The SQL providers compile no statement over such a table at all
 // (Typed). Every other render needs no column's type and works without a
 // catalog. A caller compiling for the dialect itself reads one with
-// parsecrdb.ReadCatalog.
+// quarrycrdb.ReadCatalog.
 type CockroachDialect struct {
 	dialect.Cockroach
 	ContainmentMaxValues int
@@ -611,7 +611,7 @@ func (d CockroachDialect) geoCondition(field *FieldSchema, op FilterOperator, va
 		if err != nil {
 			return "", err
 		}
-		near := "ST_DWithin(ST_SetSRID(ST_MakePoint(parse_pt.lon, " + crdbGeodeticLat("parse_pt.r") + "), 4326)::geography, " +
+		near := "ST_DWithin(ST_SetSRID(ST_MakePoint(quarry_pt.lon, " + crdbGeodeticLat("quarry_pt.r") + "), 4326)::geography, " +
 			"ST_SetSRID(ST_MakePoint(" + number(v.Lon) + ", " + number(v.Lat) + "), 4326)::geography, " + number(meters) + ")"
 		geoCondition := d.pointPredicate(field, near, true)
 		return geoCondition, nil
@@ -620,8 +620,8 @@ func (d CockroachDialect) geoCondition(field *FieldSchema, op FilterOperator, va
 			break
 		}
 		box := geoBox(v)
-		covers := "parse_pt.lat >= " + number(box.South) + " AND parse_pt.lat <= " + number(box.North) +
-			" AND parse_pt.lon >= " + number(box.West) + " AND parse_pt.lon <= " + number(box.East)
+		covers := "quarry_pt.lat >= " + number(box.South) + " AND quarry_pt.lat <= " + number(box.North) +
+			" AND quarry_pt.lon >= " + number(box.West) + " AND quarry_pt.lon <= " + number(box.East)
 		geoCondition := d.pointPredicate(field, covers, false)
 		return geoCondition, nil
 	case *GeoPolygon:
@@ -635,10 +635,10 @@ func (d CockroachDialect) geoCondition(field *FieldSchema, op FilterOperator, va
 	return "", geoOperatorTakeErr
 }
 
-// pointPredicate is holds, a predicate of the field's point as parse_pt.lat
-// and parse_pt.lon, NULL for a NULL point and false for a point with NaN or
+// pointPredicate is holds, a predicate of the field's point as quarry_pt.lat
+// and quarry_pt.lon, NULL for a NULL point and false for a point with NaN or
 // an infinity (x - x is 0 for a finite x alone). The point is read once, in
-// a scalar subquery; with geodetic set it also holds parse_pt.r, the
+// a scalar subquery; with geodetic set it also holds quarry_pt.r, the
 // latitude reduced to [-180, 180] for crdbGeodeticLat: fmod, then a turn
 // either way, each exact.
 func (d CockroachDialect) pointPredicate(field *FieldSchema, holds string, geodetic bool) string {
@@ -650,11 +650,11 @@ func (d CockroachDialect) pointPredicate(field *FieldSchema, holds string, geode
 	point := "SELECT " + member(latKey) + " AS lat, " + member(lonKey) + " AS lon"
 	if geodetic {
 		point = "SELECT lat, lon, CASE WHEN m > 180 THEN m - 360 WHEN m < -180 THEN m + 360 ELSE m END AS r" +
-			" FROM (SELECT lat, lon, lat % 360 AS m FROM (" + point + ") AS parse_coords) AS parse_coords"
+			" FROM (SELECT lat, lon, lat % 360 AS m FROM (" + point + ") AS quarry_coords) AS quarry_coords"
 	}
-	pointPredicate := "(SELECT CASE WHEN parse_pt.lat IS NULL OR parse_pt.lon IS NULL THEN NULL" +
-		" WHEN parse_pt.lat - parse_pt.lat <> 0 OR parse_pt.lon - parse_pt.lon <> 0 THEN false" +
-		" ELSE " + holds + " END FROM (" + point + ") AS parse_pt)"
+	pointPredicate := "(SELECT CASE WHEN quarry_pt.lat IS NULL OR quarry_pt.lon IS NULL THEN NULL" +
+		" WHEN quarry_pt.lat - quarry_pt.lat <> 0 OR quarry_pt.lon - quarry_pt.lon <> 0 THEN false" +
+		" ELSE " + holds + " END FROM (" + point + ") AS quarry_pt)"
 	return pointPredicate
 }
 
@@ -667,7 +667,7 @@ func crdbGeodeticLat(r string) string {
 	return geodeticLat
 }
 
-// crdbCoveredBy is geo.CoveredBy of the point parse_pt by ring: the ring's
+// crdbCoveredBy is geo.CoveredBy of the point quarry_pt by ring: the ring's
 // edges are bound as four float8 array literals (pgArray) of each
 // coordinate's text, which float8's input reads back bit for bit
 // (pgFloatText), a repeated point's edge dropped, and each edge whose
@@ -688,14 +688,14 @@ func crdbCoveredBy(ring []geo.Point, bind func(any) string) string {
 	}
 	edges := bind(pgArray(aLat)) + "::FLOAT8[], " + bind(pgArray(aLon)) + "::FLOAT8[], " +
 		bind(pgArray(bLat)) + "::FLOAT8[], " + bind(pgArray(bLon)) + "::FLOAT8[]"
-	onEdge := "e.a_lon <= parse_pt.lon AND parse_pt.lon < e.b_lon OR e.a_lon >= parse_pt.lon AND parse_pt.lon > e.b_lon" +
-		" OR e.a_lat <= parse_pt.lat AND parse_pt.lat < e.b_lat OR e.a_lat >= parse_pt.lat AND parse_pt.lat > e.b_lat"
-	winding := "CASE WHEN e.side < 0 AND e.a_lat <= parse_pt.lat AND parse_pt.lat < e.b_lat THEN 1" +
-		" WHEN e.side > 0 AND e.b_lat <= parse_pt.lat AND parse_pt.lat < e.a_lat THEN -1 ELSE 0 END"
+	onEdge := "e.a_lon <= quarry_pt.lon AND quarry_pt.lon < e.b_lon OR e.a_lon >= quarry_pt.lon AND quarry_pt.lon > e.b_lon" +
+		" OR e.a_lat <= quarry_pt.lat AND quarry_pt.lat < e.b_lat OR e.a_lat >= quarry_pt.lat AND quarry_pt.lat > e.b_lat"
+	winding := "CASE WHEN e.side < 0 AND e.a_lat <= quarry_pt.lat AND quarry_pt.lat < e.b_lat THEN 1" +
+		" WHEN e.side > 0 AND e.b_lat <= quarry_pt.lat AND quarry_pt.lat < e.a_lat THEN -1 ELSE 0 END"
 	coveredBy := "COALESCE((SELECT bool_or(e.side = 0 AND (" + onEdge + ")) OR sum(" + winding + ") <> 0" +
-		" FROM (SELECT a_lat, a_lon, b_lat, b_lon, (parse_pt.lon - a_lon) * (b_lat - a_lat) - (b_lon - a_lon) * (parse_pt.lat - a_lat) AS side" +
+		" FROM (SELECT a_lat, a_lon, b_lat, b_lon, (quarry_pt.lon - a_lon) * (b_lat - a_lat) - (b_lon - a_lon) * (quarry_pt.lat - a_lat) AS side" +
 		" FROM unnest(" + edges + ") AS edges(a_lat, a_lon, b_lat, b_lon)" +
-		" WHERE parse_pt.lat <= greatest(a_lat, b_lat) AND parse_pt.lat >= least(a_lat, b_lat)) AS e), false)"
+		" WHERE quarry_pt.lat <= greatest(a_lat, b_lat) AND quarry_pt.lat >= least(a_lat, b_lat)) AS e), false)"
 	return coveredBy
 }
 
@@ -876,12 +876,12 @@ func crdbDocumentChanged(column, written string) string {
 // that holds none. A path is its keys' JSON strings and its indexes in
 // brackets, one way to spell each place.
 func crdbNumberScales(doc string) string {
-	numberScales := "(WITH RECURSIVE parse_walk(path, v) AS (SELECT ''::STRING, " + doc +
-		" UNION ALL SELECT parse_walk.path || c.k, c.x FROM parse_walk, LATERAL (" +
-		"SELECT to_json(key)::STRING, value FROM jsonb_each(CASE WHEN jsonb_typeof(parse_walk.v) = 'object' THEN parse_walk.v END)" +
-		" UNION ALL SELECT '[' || (n - 1)::STRING || ']', value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(parse_walk.v) = 'array' THEN parse_walk.v END)" +
+	numberScales := "(WITH RECURSIVE quarry_walk(path, v) AS (SELECT ''::STRING, " + doc +
+		" UNION ALL SELECT quarry_walk.path || c.k, c.x FROM quarry_walk, LATERAL (" +
+		"SELECT to_json(key)::STRING, value FROM jsonb_each(CASE WHEN jsonb_typeof(quarry_walk.v) = 'object' THEN quarry_walk.v END)" +
+		" UNION ALL SELECT '[' || (n - 1)::STRING || ']', value FROM jsonb_array_elements(CASE WHEN jsonb_typeof(quarry_walk.v) = 'array' THEN quarry_walk.v END)" +
 		" WITH ORDINALITY AS e(value, n)) AS c(k, x))" +
-		" SELECT jsonb_object_agg(path, scale(v::DECIMAL)) FROM parse_walk WHERE jsonb_typeof(v) = 'number')"
+		" SELECT jsonb_object_agg(path, scale(v::DECIMAL)) FROM quarry_walk WHERE jsonb_typeof(v) = 'number')"
 	return numberScales
 }
 

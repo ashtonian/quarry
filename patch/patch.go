@@ -9,7 +9,7 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // Parser parses and validates JSON Patch documents.

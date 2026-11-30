@@ -1,11 +1,11 @@
-// Package pgxconn is the transport parse's pgx providers share (parsepgx,
-// parsecrdb): a pgx pool or transaction as the connection the SQL executor
+// Package pgxconn is the transport quarry's pgx providers share (quarrypgx,
+// quarrycrdb): a pgx pool or transaction as the connection the SQL executor
 // sends its statements on (internal/sqlexec). The statements of one step go
 // in one pgx batch, one round trip; an update runs in a transaction of its
 // own, or under a savepoint of the caller's; a one-snapshot list reads in a
 // read-only transaction whose BEGIN and COMMIT ride its own batches; and
-// every failure is reported as the stage it is (parse.StatementFailed),
-// marked with the parse sentinel its SQLSTATE means (classify,
+// every failure is reported as the stage it is (quarry.StatementFailed),
+// marked with the quarry sentinel its SQLSTATE means (classify,
 // commitOutcome). Every statement, the wait for a pool's connection
 // included (core.StageAcquire), is a stage of the request it serves,
 // reported to the provider's observer (backend.Request). The two databases
@@ -27,10 +27,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/sqlexec"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
 )
 
 // SQLSTATE codes the transport reads.
@@ -42,8 +42,8 @@ const (
 
 // Config is how a provider runs its database (NewDB).
 type Config struct {
-	// Provider is the provider's name (parse.Provider.Name), which a
-	// capability the database refuses names (parse.UnsupportedError).
+	// Provider is the provider's name (quarry.Provider.Name), which a
+	// capability the database refuses names (quarry.UnsupportedError).
 	Provider string
 	// Savepoint names the savepoint an update takes in a transaction Begin
 	// began.
@@ -97,7 +97,7 @@ func NewDB(pool *pgxpool.Pool, cfg Config) DB {
 func (d DB) acquire(ctx context.Context, op backend.Request) (*pgxpool.Conn, error) {
 	if !op.Observed() {
 		conn, err := d.pool.Acquire(ctx)
-		err = parse.StatementFailed(op.Table, core.StageAcquire, "", err)
+		err = quarry.StatementFailed(op.Table, core.StageAcquire, "", err)
 		return conn, err
 	}
 	var conn *pgxpool.Conn
@@ -113,7 +113,7 @@ func (d DB) acquire(ctx context.Context, op backend.Request) (*pgxpool.Conn, err
 		return err
 	})
 	if err != nil {
-		err = parse.StatementFailed(op.Table, core.StageAcquire, "", err)
+		err = quarry.StatementFailed(op.Table, core.StageAcquire, "", err)
 		return nil, err
 	}
 	handed = true
@@ -150,7 +150,7 @@ func (d DB) attempts(ctx context.Context, op backend.Request, again func(error) 
 // commit whose outcome is unknown never does, whatever it wraps, since the
 // update may have been applied.
 func updateAgain(err error) bool {
-	ok := errors.Is(err, parse.ErrSerialization) && !errors.Is(err, parse.ErrCommitUnknown)
+	ok := errors.Is(err, quarry.ErrSerialization) && !errors.Is(err, quarry.ErrCommitUnknown)
 	return ok
 }
 
@@ -160,14 +160,14 @@ func updateAgain(err error) bool {
 // Its reads hold only once its COMMIT has succeeded, and it wrote nothing
 // another run could apply twice, unlike an update.
 func snapshotAgain(err error) bool {
-	ok := errors.Is(err, parse.ErrSerialization) || errors.Is(err, parse.ErrCommitUnknown)
+	ok := errors.Is(err, quarry.ErrSerialization) || errors.Is(err, quarry.ErrCommitUnknown)
 	return ok
 }
 
 // Transact runs apply in a transaction of its own on a connection it takes
 // (acquire), settled only once apply has returned, every row read and
 // scanned: an error means nothing apply wrote is kept, but for
-// parse.ErrCommitUnknown (commitOutcome). Once apply succeeds the update
+// quarry.ErrCommitUnknown (commitOutcome). Once apply succeeds the update
 // is finished whatever ctx does since, so a reported error never hides an
 // applied update; each settling statement therefore runs under its own
 // settle context (sqlexec.Settle), as pgx sends nothing on a done context.
@@ -212,7 +212,7 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 		return err
 	})
 	if err != nil {
-		err = parse.StatementFailed(op.Table, core.StageBegin, "", err)
+		err = quarry.StatementFailed(op.Table, core.StageBegin, "", err)
 		return err
 	}
 	err = apply(transaction{tx: tx, savepoint: d.cfg.Savepoint}, op)
@@ -221,7 +221,7 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 		// nothing to roll back.
 		undone := op.Settle(ctx, core.StageRollback, rollback, rollback)
 		if !errors.Is(undone, pgx.ErrTxClosed) {
-			err = errors.Join(err, parse.StatementFailed(op.Table, core.StageRollback, "", undone))
+			err = errors.Join(err, quarry.StatementFailed(op.Table, core.StageRollback, "", undone))
 		}
 		return err
 	}
@@ -230,7 +230,7 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.Commit))
 		return commitOutcomeErr
 	}
-	err = parse.StatementFailed(op.Table, core.StageCommit, "", op.Settle(ctx, core.StageCommit, commit, rollback))
+	err = quarry.StatementFailed(op.Table, core.StageCommit, "", op.Settle(ctx, core.StageCommit, commit, rollback))
 	return err
 }
 
@@ -274,8 +274,8 @@ func (d DB) snapshot(ctx context.Context, op backend.Request, settle time.Durati
 	defer conn.Release()
 	pgConn := conn.Conn().PgConn()
 	if statementPooled(pgConn) {
-		unsupported := &parse.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (parse.OneSnapshot) behind PgBouncer in statement pooling mode"}
-		err = fmt.Errorf("parse: %s: %w", op.Table, unsupported)
+		unsupported := &quarry.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
+		err = fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 		return err
 	}
 	defer func() {
@@ -314,7 +314,7 @@ func endSnapshot(ctx context.Context, op backend.Request, settle time.Duration, 
 		})
 		return err
 	}
-	err := parse.StatementFailed(op.Table, core.StageRollback, "", op.Settle(ctx, core.StageRollback, rollback, rollback))
+	err := quarry.StatementFailed(op.Table, core.StageRollback, "", op.Settle(ctx, core.StageRollback, rollback, rollback))
 	return err
 }
 
@@ -360,7 +360,7 @@ func (d DB) BeginTx(ctx context.Context, op backend.Request, opts pgx.TxOptions)
 		return err
 	})
 	if err != nil {
-		err = parse.StatementFailed("", core.StageBegin, "", err)
+		err = quarry.StatementFailed("", core.StageBegin, "", err)
 		return nil, err
 	}
 	handed = true
@@ -397,7 +397,7 @@ func (t transaction) Send(ctx context.Context, op backend.Request, steps ...sqle
 // apply succeeds and rolled back to otherwise, or as a panic in apply
 // unwinds. The savepoint is taken by hand rather than through pgx's nested
 // Begin, whose failed release can no longer be rolled back. A database that
-// aborted the whole transaction (parse.ErrSerialization on CockroachDB)
+// aborted the whole transaction (quarry.ErrSerialization on CockroachDB)
 // refuses the rollback to the savepoint too, and the error says so: the
 // caller's transaction must then be rolled back. It runs apply once,
 // whatever the database's retry: the transaction is the caller's.
@@ -408,7 +408,7 @@ func (t transaction) Transact(ctx context.Context, op backend.Request, settle ti
 		return err
 	})
 	if err != nil {
-		err = parse.StatementFailed(op.Table, core.StageSavepoint, "", err)
+		err = quarry.StatementFailed(op.Table, core.StageSavepoint, "", err)
 		return err
 	}
 	returned := false
@@ -430,7 +430,7 @@ func (t transaction) Transact(ctx context.Context, op backend.Request, settle ti
 		return classifyErr
 	})
 	if err != nil {
-		err = errors.Join(parse.StatementFailed(op.Table, core.StageReleaseSavepoint, "", err), t.undoSavepoint(ctx, op, settle))
+		err = errors.Join(quarry.StatementFailed(op.Table, core.StageReleaseSavepoint, "", err), t.undoSavepoint(ctx, op, settle))
 		return err
 	}
 	return nil
@@ -441,7 +441,7 @@ func (t transaction) Transact(ctx context.Context, op backend.Request, settle ti
 // follower read's included. The check leads read's first batch, so it
 // costs no round trip, and refuses a transaction at READ COMMITTED (or
 // READ UNCOMMITTED, which PostgreSQL runs as it) with
-// parse.ErrSnapshotIsolation before the batch's other rows reach a sink.
+// quarry.ErrSnapshotIsolation before the batch's other rows reach a sink.
 // It runs read once, whatever the database's retry: the transaction is the
 // caller's.
 func (t transaction) Snapshot(ctx context.Context, op backend.Request, _ time.Duration, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
@@ -462,7 +462,7 @@ func holdsOneSnapshot(rows backend.Rows) error {
 	case "repeatable read", "serializable":
 		return nil
 	}
-	err = fmt.Errorf("%w (%s)", parse.ErrSnapshotIsolation, strings.ToUpper(level))
+	err = fmt.Errorf("%w (%s)", quarry.ErrSnapshotIsolation, strings.ToUpper(level))
 	return err
 }
 
@@ -504,7 +504,7 @@ func (t transaction) undoSavepoint(ctx context.Context, op backend.Request, sett
 		err := errors.Join(rollback, release)
 		return err
 	})
-	err = parse.StatementFailed(op.Table, core.StageRollbackToSavepoint, "", err)
+	err = quarry.StatementFailed(op.Table, core.StageRollbackToSavepoint, "", err)
 	return err
 }
 
@@ -520,7 +520,7 @@ func (t transaction) settleExec(ctx context.Context, settle time.Duration, state
 
 // commitOutcome is a failed COMMIT's cause, saying whether it may have
 // taken: err, marked as classify marks it, or err wrapped with
-// parse.ErrCommitUnknown. The database answers a COMMIT it refuses with an
+// quarry.ErrCommitUnknown. The database answers a COMMIT it refuses with an
 // ERROR (a deferred constraint, a serialization failure) and rolls the
 // transaction back, as it does for the COMMIT of an aborted transaction
 // (pgx.ErrTxCommitRollback); pgx reports a COMMIT it never sent as safe to
@@ -539,12 +539,12 @@ func commitOutcome(err error) error {
 		err = classify(err)
 		return err
 	}
-	err = fmt.Errorf("%w: %w", parse.ErrCommitUnknown, err)
+	err = fmt.Errorf("%w: %w", quarry.ErrCommitUnknown, err)
 	return err
 }
 
 // classify marks err, a statement's failure as pgx reported it, with
-// parse.ErrSerialization when the database aborted the transaction for a
+// quarry.ErrSerialization when the database aborted the transaction for a
 // concurrent one (40001, 40P01). Any other error, nil included, is
 // returned as it is. A 40003 is not marked here: before its COMMIT a
 // transaction has kept nothing, and the rollback that follows a failed
@@ -556,7 +556,7 @@ func classify(err error) error {
 		return err
 	}
 	if pgErr.Code == serializationFailure || pgErr.Code == deadlockDetected {
-		err = fmt.Errorf("%w: %w", parse.ErrSerialization, err)
+		err = fmt.Errorf("%w: %w", quarry.ErrSerialization, err)
 		return err
 	}
 	return err
@@ -575,7 +575,7 @@ type batcher interface {
 // context, as a statement sent alone is (core.Observer), and a batch of
 // several under ctx. A failure ends the
 // failed step's stage with its cause and every other stage not yet ended
-// with parse.ErrStageNotRun, its result never read (failedAt). A panic
+// with quarry.ErrStageNotRun, its result never read (failedAt). A panic
 // leaves the rest of the batch unread and the connection busy; the rest is
 // read off it as the panic unwinds (unwind), so it is free for the settle
 // that follows.
@@ -609,16 +609,16 @@ func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.S
 	}
 	// A step's read names its own failure, marked; a failure the batch
 	// reports on Close is marked here.
-	_, named := errors.AsType[*parse.StatementError](err)
+	_, named := errors.AsType[*quarry.StatementError](err)
 	failed := failedAt(steps, r.done, err)
 	if !named {
 		err = mark(steps, failed, err)
 	}
-	r.endSpans(failed, err, parse.ErrStageNotRun)
+	r.endSpans(failed, err, quarry.ErrStageNotRun)
 	if named || failed >= len(steps) {
 		return err
 	}
-	err = parse.StatementFailed(op.Table, steps[failed].Name, steps[failed].Relation, err)
+	err = quarry.StatementFailed(op.Table, steps[failed].Name, steps[failed].Relation, err)
 	return err
 }
 
@@ -681,7 +681,7 @@ func (r *batchRead) queue(b *pgx.Batch, i int, step sqlexec.Step) {
 		err = classify(errors.Join(err, rs.Err()))
 		span.End(err)
 		if err != nil {
-			err = parse.StatementFailed(r.table, name, relation, err)
+			err = quarry.StatementFailed(r.table, name, relation, err)
 			return err
 		}
 		r.done++
@@ -701,10 +701,10 @@ func (r *batchRead) span(i int) backend.StageSpan {
 // unwind closes results as a panic unwinds, so the rest of the batch is
 // read off the connection without a read running (unwinding), and ends
 // every stage not yet ended: the step the panic ran in with
-// parse.ErrStagePanicked and the later ones with parse.ErrStageNotRun, or,
+// quarry.ErrStagePanicked and the later ones with quarry.ErrStageNotRun, or,
 // for a panic before any result was read (in the observer as the stages
 // started, or in a parameter's driver.Valuer as the batch was sent), every
-// stage with parse.ErrStagePanicked. results is nil when SendBatch itself
+// stage with quarry.ErrStagePanicked. results is nil when SendBatch itself
 // panicked, which leaves the connection busy, so the pool discards it.
 func (r *batchRead) unwind(results pgx.BatchResults) {
 	r.unwinding = true
@@ -712,10 +712,10 @@ func (r *batchRead) unwind(results pgx.BatchResults) {
 		_ = results.Close()
 	}
 	if r.running < 0 {
-		r.endSpans(0, parse.ErrStagePanicked, parse.ErrStagePanicked)
+		r.endSpans(0, quarry.ErrStagePanicked, quarry.ErrStagePanicked)
 		return
 	}
-	r.endSpans(r.running, parse.ErrStagePanicked, parse.ErrStageNotRun)
+	r.endSpans(r.running, quarry.ErrStagePanicked, quarry.ErrStageNotRun)
 }
 
 // endSpans ends step failed's stage with err and every other stage with
@@ -748,7 +748,7 @@ func startSpans(ctx context.Context, op backend.Request, steps []sqlexec.Step, s
 
 // mark marks err, the failure the batch reported on Close at step failed,
 // as that step's outcome: a COMMIT the batch sent as commitOutcome says, so
-// one in flight as the connection was lost is parse.ErrCommitUnknown, and
+// one in flight as the connection was lost is quarry.ErrCommitUnknown, and
 // any other step, or a COMMIT pgx refused before sending the batch
 // (pgx.ErrPreprocessingBatch), as classify does.
 func mark(steps []sqlexec.Step, failed int, err error) error {

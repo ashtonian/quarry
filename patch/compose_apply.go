@@ -8,9 +8,9 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/canonical"
-	"github.com/ashtonian/pkg/parse/internal/jsonmerge"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a

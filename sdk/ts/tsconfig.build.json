@@ -3,7 +3,7 @@
   "compilerOptions": {
     "types": [],
     "noEmit": false,
-    "tsBuildInfoFile": "./node_modules/.cache/parse/build.tsbuildinfo"
+    "tsBuildInfoFile": "./node_modules/.cache/quarry/build.tsbuildinfo"
   },
   "exclude": [
     "dist",

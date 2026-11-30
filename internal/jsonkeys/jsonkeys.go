@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // CanonicalMapKey decodes a member name into a key of map key type t, as

@@ -10,25 +10,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
 )
 
 type pathDims struct {
-	W float64 `json:"w" parse:"filter" indexed:"true"`
+	W float64 `json:"w" quarry:"filter" indexed:"true"`
 }
 
 type pathDoc struct {
-	Mode string    `json:"mode" parse:"filter"`
-	Dims *pathDims `json:"dims" parse:"filter"`
+	Mode string    `json:"mode" quarry:"filter"`
+	Dims *pathDims `json:"dims" quarry:"filter"`
 	Skip string    `json:"skip"`
 }
 
 type pathItem struct {
-	ID    string          `json:"id"    db:"id"    parse:"filter"`
-	Attrs json.RawMessage `json:"attrs" db:"attrs" parse:"filter" paths:"color:string;size:int:filter+indexed;a-b.c_d:uuid" storage:"json"`
-	Doc   *pathDoc        `json:"doc"   db:"doc"   parse:"filter"`
+	ID    string          `json:"id"    db:"id"    quarry:"filter"`
+	Attrs json.RawMessage `json:"attrs" db:"attrs" quarry:"filter" paths:"color:string;size:int:filter+indexed;a-b.c_d:uuid" storage:"json"`
+	Doc   *pathDoc        `json:"doc"   db:"doc"   quarry:"filter"`
 }
 
 func TestPaths_Declared(t *testing.T) {
@@ -67,50 +67,50 @@ func TestPaths_Declared(t *testing.T) {
 
 func TestPaths_Refused(t *testing.T) {
 	type badSegment struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"x.y z:string"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"x.y z:string"`
 	}
 	type badType struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"x:object"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"x:object"`
 	}
 	type badCap struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"x:string:sortable"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"x:string:sortable"`
 	}
 	type notDocument struct {
-		A string `json:"a" db:"a" parse:"filter" paths:"x:string"`
+		A string `json:"a" db:"a" quarry:"filter" paths:"x:string"`
 	}
 	type badStorage struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" storage:"xml"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" storage:"xml"`
 	}
 	type scalarWithPaths struct {
-		A struct{ V string } `json:"a" db:"a" parse:"filter" storage:"scalar:float" paths:"v:string"`
+		A struct{ V string } `json:"a" db:"a" quarry:"filter" storage:"scalar:float" paths:"v:string"`
 	}
 	type tooDeep struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"a.b.c.d.e.f.g.h.i:string"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"a.b.c.d.e.f.g.h.i:string"`
 	}
 	type collides struct {
-		A  json.RawMessage `json:"a"   db:"a"  parse:"filter" paths:"x:string"`
-		AX string          `json:"a.x" db:"ax" parse:"filter"`
+		A  json.RawMessage `json:"a"   db:"a"  quarry:"filter" paths:"x:string"`
+		AX string          `json:"a.x" db:"ax" quarry:"filter"`
 	}
 	type arrayOfObjects struct {
 		A *struct {
-			L []struct{ V string } `json:"l" parse:"filter"`
-		} `json:"a" db:"a" parse:"filter"`
+			L []struct{ V string } `json:"l" quarry:"filter"`
+		} `json:"a" db:"a" quarry:"filter"`
 	}
 	type arrayOfDocuments struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"l:[]json"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"l:[]json"`
 	}
 	type arraySort struct {
-		A json.RawMessage `json:"a" db:"a" parse:"filter" paths:"l:[]string:sort"`
+		A json.RawMessage `json:"a" db:"a" quarry:"filter" paths:"l:[]string:sort"`
 	}
 	type arrayStructSort struct {
 		A *struct {
-			L []string `json:"l" parse:"filter,sort"`
-		} `json:"a" db:"a" parse:"filter"`
+			L []string `json:"l" quarry:"filter,sort"`
+		} `json:"a" db:"a" quarry:"filter"`
 	}
 	type arrayRange struct {
 		A *struct {
-			L []int `json:"l" parse:"filter,facet" facet:"range:0-5,5+"`
-		} `json:"a" db:"a" parse:"filter"`
+			L []int `json:"l" quarry:"filter,facet" facet:"range:0-5,5+"`
+		} `json:"a" db:"a" quarry:"filter"`
 	}
 	g := core.NewSchemaGenerator()
 	for name, gen := range map[string]func() error{
@@ -175,7 +175,7 @@ func TestPaths_ElementPathsReadElements(t *testing.T) {
 func TestPaths_ScalarStorage(t *testing.T) {
 	type decimal struct{ Units, Scale int64 }
 	type item struct {
-		Price decimal `json:"price" db:"price" parse:"filter" storage:"scalar:float"`
+		Price decimal `json:"price" db:"price" quarry:"filter" storage:"scalar:float"`
 	}
 	s, err := filter.GenerateFilterSchema[item](core.NewSchemaGenerator())
 	require.NoError(t, err)

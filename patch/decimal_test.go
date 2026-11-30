@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type invoice struct {
-	Total decimal.Decimal  `json:"total" db:"total" parse:"patch"`
-	Tip   *decimal.Decimal `json:"tip"   db:"tip"   parse:"patch"`
+	Total decimal.Decimal  `json:"total" db:"total" quarry:"patch"`
+	Tip   *decimal.Decimal `json:"tip"   db:"tip"   quarry:"patch"`
 }
 
 func TestDecimal_PatchSchema(t *testing.T) {

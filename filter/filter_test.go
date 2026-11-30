@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // --- Test Helpers ---
@@ -512,9 +512,9 @@ func TestNewPage_HasMore(t *testing.T) {
 
 func TestGenerateFilterSchema(t *testing.T) {
 	type Device struct {
-		ID     string `json:"id"     parse:"filter" filter_ops:"eq,in" indexed:"true"`
-		Name   string `json:"name"   parse:"filter" filter_ops:"eq,like" label:"Device Name" group:"basics" order:"1"`
-		Status string `json:"status" parse:"filter,facet" filter_ops:"eq" facet:"terms" enum:"active,offline"`
+		ID     string `json:"id"     quarry:"filter" filter_ops:"eq,in" indexed:"true"`
+		Name   string `json:"name"   quarry:"filter" filter_ops:"eq,like" label:"Device Name" group:"basics" order:"1"`
+		Status string `json:"status" quarry:"filter,facet" filter_ops:"eq" facet:"terms" enum:"active,offline"`
 	}
 	gen := core.NewSchemaGenerator()
 	schema, err := filter.GenerateFilterSchema[Device](gen)
@@ -546,8 +546,8 @@ func TestGenerateFilterSchema(t *testing.T) {
 
 func TestGenerateSortSchema(t *testing.T) {
 	type Device struct {
-		Name      string `json:"name" parse:"filter,sort" filter_ops:"eq"`
-		CreatedAt string `json:"created_at" parse:"filter,sort" filter_ops:"gt" sort_default:"desc"`
+		Name      string `json:"name" quarry:"filter,sort" filter_ops:"eq"`
+		CreatedAt string `json:"created_at" quarry:"filter,sort" filter_ops:"gt" sort_default:"desc"`
 	}
 	gen := core.NewSchemaGenerator()
 	ss, err := filter.GenerateSortSchema[Device](gen)
@@ -564,8 +564,8 @@ func TestGenerateSortSchema(t *testing.T) {
 
 func TestGenerateSearchSchema(t *testing.T) {
 	type Device struct {
-		Name        string `json:"name" parse:"filter,search"`
-		Description string `json:"description" parse:"search"`
+		Name        string `json:"name" quarry:"filter,search"`
+		Description string `json:"description" quarry:"search"`
 	}
 	gen := core.NewSchemaGenerator()
 	ss, err := filter.GenerateSearchSchema[Device](gen)
@@ -584,7 +584,7 @@ func TestGenerateSearchSchema(t *testing.T) {
 // schema is generated.
 func TestGenerateSearchSchema_Language(t *testing.T) {
 	type Device struct {
-		Name string `json:"name" parse:"search"`
+		Name string `json:"name" quarry:"search"`
 	}
 	ss, err := filter.GenerateSearchSchema[Device](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -600,7 +600,7 @@ func TestGenerateSearchSchema_Language(t *testing.T) {
 // to_tsvector over jsonb, which PostgreSQL refuses at query time.
 func TestGenerateSearchSchema_RefusesNonText(t *testing.T) {
 	type Device struct {
-		Attrs map[string]any `json:"attrs" parse:"search"`
+		Attrs map[string]any `json:"attrs" quarry:"search"`
 	}
 	_, err := filter.GenerateSearchSchema[Device](core.NewSchemaGenerator())
 	unexpected := err == nil || !strings.Contains(err.Error(), "only string fields are searchable")
@@ -841,8 +841,8 @@ func TestFilterParser_IntAcceptsWholeFloat(t *testing.T) {
 
 func TestGenerateFilterSchema_Immutable(t *testing.T) {
 	type Entity struct {
-		ID   string `json:"id"   parse:"filter" filter_ops:"eq" immutable:"true"`
-		Name string `json:"name" parse:"filter" filter_ops:"eq"`
+		ID   string `json:"id"   quarry:"filter" filter_ops:"eq" immutable:"true"`
+		Name string `json:"name" quarry:"filter" filter_ops:"eq"`
 	}
 	gen := core.NewSchemaGenerator()
 	schema, err := filter.GenerateFilterSchema[Entity](gen)

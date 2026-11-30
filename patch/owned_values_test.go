@@ -9,15 +9,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type ownedRow struct {
-	Meta map[string]any `json:"meta" db:"meta" parse:"patch"`
-	Any  any            `json:"any"  db:"any"  parse:"patch"`
-	List []any          `json:"list" db:"list" parse:"patch"`
+	Meta map[string]any `json:"meta" db:"meta" quarry:"patch"`
+	Any  any            `json:"any"  db:"any"  quarry:"patch"`
+	List []any          `json:"list" db:"list" quarry:"patch"`
 }
 
 // A parsed patch owns its values, and Apply gives each result values of its

@@ -1,17 +1,17 @@
-// Package backend is the contract between parse's root package and the
+// Package backend is the contract between quarry's root package and the
 // providers. The root package composes every request (filter.ComposedList
 // for a list; an update's filter, keys, patch and options), scans every row
 // into the resource's type and builds every page and result; it holds no
 // executor. Each provider runs composed requests through an executor of its
 // own (Executor), and hands every result's rows to a sink the root package
 // implements (ListSink, UpdateSink, BatchSink, QuerySink). The SQL providers
-// (parsesql, parsepgx) share one executor, internal/sqlexec, which compiles
+// (quarrysql, quarrypgx) share one executor, internal/sqlexec, which compiles
 // the requests to SQL through internal/sqlplan; nothing here assumes SQL, so
 // a provider that evaluates requests in Go implements the same interfaces
 // over its own store. A provider runs each request as a Request whose
 // stages it reports to the observer it was opened with (Observing). The package
 // imports filter, patch and core alone, and is internal so that only
-// parse's own packages open a provider.
+// quarry's own packages open a provider.
 package backend
 
 import (
@@ -22,13 +22,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Provider is what a provider package hands the root package
-// (parse.NewProvider): the provider's name in configuration, the dialect its
+// (quarry.NewProvider): the provider's name in configuration, the dialect its
 // SQL compiles for (nil for a provider that compiles none), its database,
 // and the operations it supports.
 type Provider struct {
@@ -40,7 +40,7 @@ type Provider struct {
 	Storage      Storage
 	DB           DB
 	Capabilities Capabilities
-	// Catalog reads the database's catalog; nil for a database parse
+	// Catalog reads the database's catalog; nil for a database quarry
 	// reads none of (CatalogReader).
 	Catalog CatalogReader
 }
@@ -55,24 +55,24 @@ type Storage interface {
 }
 
 // Capabilities is a set of the operations a provider may lack. The root
-// package refuses an operation its provider lacks (parse.ErrUnsupported)
+// package refuses an operation its provider lacks (quarry.ErrUnsupported)
 // before the request reaches the provider's executor, and never
 // approximates it.
 type Capabilities uint8
 
 const (
 	// SQLBuilders compiles a resource's requests to SQL for the caller:
-	// parse.Resource's BuildList, BuildFacets, IncludeQueries, BuildUpdate,
+	// quarry.Resource's BuildList, BuildFacets, IncludeQueries, BuildUpdate,
 	// BuildUpdateBatch, Page and PagePointers. It needs a Dialect.
 	SQLBuilders Capabilities = 1 << iota
-	// Query runs a statement of the application's own (parse.Resource.Query).
+	// Query runs a statement of the application's own (quarry.Resource.Query).
 	Query
 	// Search narrows a list or a facets request by full-text search.
 	Search
-	// ComputedColumns reads a column through an expression (parse.ReadExpr).
+	// ComputedColumns reads a column through an expression (quarry.ReadExpr).
 	ComputedColumns
 	// StampSQL stamps an update with an expression the database evaluates
-	// (parse.StampSQL).
+	// (quarry.StampSQL).
 	StampSQL
 )
 
@@ -86,7 +86,7 @@ func (c Capabilities) Has(want Capabilities) bool {
 }
 
 // String names c's capabilities, in declaration order: the name
-// parse.UnsupportedError gives the one a provider lacks.
+// quarry.UnsupportedError gives the one a provider lacks.
 func (c Capabilities) String() string {
 	names := []struct {
 		capability Capabilities
@@ -112,7 +112,7 @@ func (c Capabilities) String() string {
 }
 
 // Transaction is a transaction a provider package wraps for the root
-// package (parse.NewTx): the name of the provider it belongs to and the
+// package (quarry.NewTx): the name of the provider it belongs to and the
 // transaction. A resource runs in it once its provider's database joins it
 // (DB.Join).
 type Transaction struct {
@@ -132,7 +132,7 @@ type Rows interface {
 
 // Resource is a resource's descriptor: what an executor knows of the table
 // every request it runs reads. The root package builds it once, when the
-// resource is built (parse.NewResource, and parse.Resource.WithPaths for a
+// resource is built (quarry.New, and quarry.Resource.WithPaths for a
 // view), and nothing writes it after.
 type Resource struct {
 	Table string
@@ -157,12 +157,12 @@ type Resource struct {
 	Schema *filter.ResourceSchema
 	// PatchRelations are the many-to-many relations the resource's patches
 	// write that Schema does not hold, by field name: a field patched but
-	// not filtered (`parse:"patch"`), or a relation path a patch schema
+	// not filtered (`quarry:"patch"`), or a relation path a patch schema
 	// was customized with. Schema holds every other relation a patch
-	// writes, a declared one (parse.Resource.Relate) included.
+	// writes, a declared one (quarry.Resource.Relate) included.
 	PatchRelations map[string]*core.RelationSchema
 	// Computed reports whether the resource reads a column through an
-	// expression (parse.ReadExpr).
+	// expression (quarry.ReadExpr).
 	Computed bool
 	// SQL is the SQL text the resource's statements are compiled around;
 	// nil on a provider without a dialect.
@@ -217,8 +217,8 @@ type Column struct {
 
 // Declarer is a provider's database that holds its tables itself rather
 // than reading a schema the application created: the root package declares
-// each resource's table to it as the resource is built (parse.NewResource)
-// and again when a relation adds a pair table (parse.Resource.Relate).
+// each resource's table to it as the resource is built (quarry.New)
+// and again when a relation adds a pair table (quarry.Resource.Relate).
 // Declare declares res's table, with its key and every column of
 // TableColumns, and the pair table of each many-to-many relation its
 // Schema or PatchRelations hold, whose rows are keyed by every column.
@@ -251,11 +251,11 @@ type ListRequest struct {
 	// carries.
 	Include []string
 	// Snapshot asks for every part of a list (page, count, facets and
-	// includes) to read one snapshot of the database (parse.OneSnapshot).
+	// includes) to read one snapshot of the database (quarry.OneSnapshot).
 	Snapshot bool
 	// Columns are the columns the page's rows hold, a subsequence of
 	// Resource.Columns, for a list read under a field mask
-	// (parse.Resource.ListPartial): the mask's columns and the ones the
+	// (quarry.Resource.ListPartial): the mask's columns and the ones the
 	// page needs, its key and keyset columns. Nil holds every column.
 	Columns []string
 	// Expand are the relations whose related rows the page carries beside
@@ -269,7 +269,7 @@ type ListRequest struct {
 	Catalog core.Catalog
 }
 
-// Expansion is a relation a list expands (parse.Expandable): the related
+// Expansion is a relation a list expands (quarry.Expandable): the related
 // keys of the page's rows, read as an include of Relation is read and
 // capped at PerOwner keys an owner, and the rows of Target those keys
 // name. An executor reads both from the page's keys (ListSink.Keys) and
@@ -291,7 +291,7 @@ type Expansion struct {
 }
 
 // QueryRequest is a statement of the application's own over the resource's
-// table, selecting its Columns (parse.Resource.Query).
+// table, selecting its Columns (quarry.Resource.Query).
 type QueryRequest struct {
 	Resource *Resource
 	SQL      string
@@ -387,7 +387,7 @@ type ListSink interface {
 	Expanded(field string, rows Rows) error
 	// Reset discards everything the sink kept, for an executor that reads
 	// a one-snapshot list again from its start after the database aborted
-	// its transaction (parse.ErrSerialization).
+	// its transaction (quarry.ErrSerialization).
 	Reset()
 }
 
@@ -419,7 +419,7 @@ type UpdateSink interface {
 	RelationRows(int64)
 	// Reset discards everything the sink kept, for an executor that runs
 	// the update again from its start after the database aborted its
-	// transaction (parse.ErrSerialization).
+	// transaction (quarry.ErrSerialization).
 	Reset()
 }
 
@@ -431,7 +431,7 @@ type BatchSink interface {
 	// call is the next part, numbered from zero.
 	Targets(keys []core.Key, rows Rows) error
 	// Check refuses the targets when a part's rows are not exactly its
-	// keys, before the batch writes (parse.ErrUpdateBatchTargets).
+	// keys, before the batch writes (quarry.ErrUpdateBatchTargets).
 	Check() error
 	// Changed scans the rows the batch wrote of part, as it left them.
 	Changed(part int, rows Rows) error
@@ -449,11 +449,11 @@ type BatchSink interface {
 // that asks for one snapshot (ListRequest.Snapshot) reads every part from
 // one: outside a transaction, in a read of the executor's own that holds
 // one; in a transaction, there when the transaction holds one snapshot for
-// its life, and otherwise it is refused with parse.ErrSnapshotIsolation
+// its life, and otherwise it is refused with quarry.ErrSnapshotIsolation
 // before any of its rows reach the sink. An update or a batch runs in one
 // transaction, or under a savepoint of the transaction the executor runs
 // in, settled only once every row has scanned: an error means nothing it
-// wrote is kept, unless errors.Is(err, parse.ErrCommitUnknown). Under a
+// wrote is kept, unless errors.Is(err, quarry.ErrCommitUnknown). Under a
 // savepoint the transaction keeps what it wrote before, unless the
 // database aborted it whole, as CockroachDB's 40001 does once it has read
 // or written.
@@ -470,14 +470,14 @@ type Executor interface {
 // DB is a provider's database, which runs requests outside a transaction.
 type DB interface {
 	Executor
-	// Begin begins a transaction the caller settles (parse.Provider.Begin).
+	// Begin begins a transaction the caller settles (quarry.Provider.Begin).
 	// The transaction is not bound to ctx's cancellation: it lasts until
 	// Commit or Rollback. A failure names the stage it failed at
-	// (parse.StatementFailed): the begin, or PostgreSQL's acquire.
+	// (quarry.StatementFailed): the begin, or PostgreSQL's acquire.
 	Begin(ctx context.Context) (Tx, error)
 	// Join is the executor that runs requests in tx, a transaction Begin
 	// began or a provider package wrapped (Transaction), configured as the
-	// database is: a resource in a transaction (parse.Resource.In) runs as
+	// database is: a resource in a transaction (quarry.Resource.In) runs as
 	// its provider runs, whichever of the provider's transactions it is.
 	Join(tx Tx) (Executor, error)
 }
@@ -486,10 +486,10 @@ type DB interface {
 // through the executor its provider's database joins to it (DB.Join),
 // configured as that database is. Rollback of a transaction already
 // settled does nothing and returns nil. Commit's and Rollback's errors are
-// the causes, the commit's or the rollback's stage's end, which parse.Tx
-// names (parse.StatementFailed): sqlexec, which reports those stages for
+// the causes, the commit's or the rollback's stage's end, which quarry.Tx
+// names (quarry.StatementFailed): sqlexec, which reports those stages for
 // the SQL providers, cannot. A COMMIT whose outcome is unknown wraps
-// parse.ErrCommitUnknown.
+// quarry.ErrCommitUnknown.
 type Tx interface {
 	Commit(ctx context.Context) error
 	Rollback(ctx context.Context) error
@@ -517,8 +517,8 @@ func (o UpdateOptions) Compose(p *patch.ParsedPatch) (*patch.ComposedPatch, erro
 }
 
 // CheckUpdate refuses an update that assigns a key column or the tenant
-// column. NewResource refuses a patch path over either, so only a server
-// column (parse.Stamp, parse.Increment) can name one here; every executor
+// column. New refuses a patch path over either, so only a server
+// column (quarry.Stamp, quarry.Increment) can name one here; every executor
 // holds every update to the rule before it runs one, and an update that
 // assigns nothing is never refused.
 func (r *Resource) CheckUpdate(update *patch.ComposedPatch) error {
@@ -535,7 +535,7 @@ func (r *Resource) CheckUpdate(update *patch.ComposedPatch) error {
 func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) error {
 	relationOps := update.RelationOps()
 	if len(relationOps) != 0 {
-		err := fmt.Errorf("parse: %s: update batch relation mutations are unsupported", r.Table)
+		err := fmt.Errorf("quarry: %s: update batch relation mutations are unsupported", r.Table)
 		return err
 	}
 	preconditions := update.Preconditions()
@@ -551,7 +551,7 @@ func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) erro
 func (r *Resource) checkIdentity(update *patch.ComposedPatch, builder string) error {
 	for _, column := range update.Columns() {
 		if slices.Contains(r.Key, column) || (r.Tenant != "" && column == r.Tenant) {
-			err := fmt.Errorf("parse: %s: %s cannot change identity column %s", r.Table, builder, column)
+			err := fmt.Errorf("quarry: %s: %s cannot change identity column %s", r.Table, builder, column)
 			return err
 		}
 	}

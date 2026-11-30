@@ -1,6 +1,6 @@
 package filter
 
-import "github.com/ashtonian/pkg/parse/core"
+import "github.com/ashtonian/pkg/quarry/core"
 
 // JSON document semantics shared by every backend. They are
 // PostgreSQL jsonb's: `$eq` / `$ne` compare documents (core.JSONEqual),

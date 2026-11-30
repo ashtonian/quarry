@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // expandField is an includable relation field of devices over rel, its
@@ -56,20 +56,20 @@ func TestBuildExpandQuery(t *testing.T) {
 		opts := []filter.IncludeQueryOption{filter.WithIncludeRelationScope(filter.RelationScope{Tenant: "t1"}), filter.WithMaxIncludePerRelation(2)}
 		q, err := filter.BuildExpandQuery(field, filter.PostgresDialect{}, []core.Key{{"d1"}, {"d2"}, {"d1"}}, status, opts...)
 		require.NoError(t, err)
-		assert.Equal(t, `SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT), include__.parse__more, include__."status", include__."label" `+
-			`FROM unnest(COALESCE($1, ARRAY[(NULL::"commands")."device_id"])) AS "owners__"("parse__owner") `+
-			`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER w AS parse__rank, (ROW_NUMBER() OVER w = 2 AND LEAD(1) OVER w IS NOT NULL) AS parse__more `+
-			`FROM (SELECT DISTINCT ON (parse__target_o) "commands"."id" AS parse__target, "commands"."id" COLLATE pg_c_utf8 AS parse__target_o, "commands"."status", lower(status) AS "label" `+
-			`FROM "commands" WHERE "commands"."device_id" = "owners__"."parse__owner" AND "commands"."tenant_id" = $2 ORDER BY parse__target_o LIMIT 3) pairs__ `+
-			`WINDOW w AS (ORDER BY parse__target_o)) include__ WHERE include__.parse__rank <= 2 `+
-			`ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target_o`,
+		assert.Equal(t, `SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT), include__.quarry__more, include__."status", include__."label" `+
+			`FROM unnest(COALESCE($1, ARRAY[(NULL::"commands")."device_id"])) AS "owners__"("quarry__owner") `+
+			`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER w AS quarry__rank, (ROW_NUMBER() OVER w = 2 AND LEAD(1) OVER w IS NOT NULL) AS quarry__more `+
+			`FROM (SELECT DISTINCT ON (quarry__target_o) "commands"."id" AS quarry__target, "commands"."id" COLLATE pg_c_utf8 AS quarry__target_o, "commands"."status", lower(status) AS "label" `+
+			`FROM "commands" WHERE "commands"."device_id" = "owners__"."quarry__owner" AND "commands"."tenant_id" = $2 ORDER BY quarry__target_o LIMIT 3) pairs__ `+
+			`WINDOW w AS (ORDER BY quarry__target_o)) include__ WHERE include__.quarry__rank <= 2 `+
+			`ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target_o`,
 			q.SQL)
 		assert.Equal(t, []any{`{d1,d2}`, "t1"}, q.Args, "each owner once")
 		assert.Equal(t, "commands", q.Table)
 		assert.Equal(t, 2, q.Limit)
 		include, err := filter.BuildIncludeQuery(field, filter.PostgresDialect{}, []core.Key{{"d1"}, {"d2"}, {"d1"}}, opts...)
 		require.NoError(t, err)
-		assert.Contains(t, include.SQL, "ORDER BY parse__target LIMIT 3) include__", "both read the key one past the cap")
+		assert.Contains(t, include.SQL, "ORDER BY quarry__target LIMIT 3) include__", "both read the key one past the cap")
 		assert.Equal(t, include.Args, q.Args)
 	})
 
@@ -86,9 +86,9 @@ func TestBuildExpandQuery(t *testing.T) {
 		q, err := filter.BuildExpandQuery(field, filter.PostgresDialect{}, []core.Key{{"d1"}}, status,
 			filter.WithIncludeRelationScope(filter.RelationScope{RowTenant: "tenant_id"}), filter.WithIncludeOwner(owner), filter.WithMaxIncludePerRelation(2))
 		require.NoError(t, err)
-		assert.Contains(t, q.SQL, `AS "owners__"("parse__owner") JOIN "devices" owner__ ON "owner__"."id" = "owners__"."parse__owner" CROSS JOIN LATERAL (`,
+		assert.Contains(t, q.SQL, `AS "owners__"("quarry__owner") JOIN "devices" owner__ ON "owner__"."id" = "owners__"."quarry__owner" CROSS JOIN LATERAL (`,
 			"the owner's row joins the owners, once an owner")
-		assert.Contains(t, q.SQL, `FROM "commands" WHERE "commands"."device_id" = "owners__"."parse__owner" AND "commands"."tenant_id" = "owner__"."tenant_id" ORDER BY`,
+		assert.Contains(t, q.SQL, `FROM "commands" WHERE "commands"."device_id" = "owners__"."quarry__owner" AND "commands"."tenant_id" = "owner__"."tenant_id" ORDER BY`,
 			"the subquery reading the columns reads the table alone")
 	})
 
@@ -104,15 +104,15 @@ func TestBuildExpandQuery(t *testing.T) {
 		// spelling, in the junction's order, and the zone it joins is read
 		// once, its columns with it, where the junction's columns are out of
 		// reach of the bare name; the zones come in their keys' order.
-		assert.Equal(t, `SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT), include__.parse__more, include__."id", include__."label" `+
-			`FROM unnest(COALESCE($1, ARRAY[(NULL::"device_zones")."device_id"])) AS "owners__"("parse__owner") `+
-			`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER w AS parse__rank, (ROW_NUMBER() OVER w = 2 AND LEAD(1) OVER w IS NOT NULL) AS parse__more `+
-			`FROM (SELECT DISTINCT ON (parse__target_o) "zones"."id" AS parse__target, "j"."parse__pair" COLLATE pg_c_utf8 AS parse__target_o, "zones"."id", lower(name) AS "label" `+
-			`FROM (SELECT "j"."zone_id" AS parse__pair FROM "device_zones" j WHERE "j"."device_id" = "owners__"."parse__owner") j `+
-			`JOIN "zones" ON "zones"."id" = "j"."parse__pair" `+
-			`ORDER BY parse__target_o LIMIT 3) pairs__ WINDOW w AS (ORDER BY parse__target_o)) include__ `+
-			`WHERE include__.parse__rank <= 2 `+
-			`ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target COLLATE pg_c_utf8`,
+		assert.Equal(t, `SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT), include__.quarry__more, include__."id", include__."label" `+
+			`FROM unnest(COALESCE($1, ARRAY[(NULL::"device_zones")."device_id"])) AS "owners__"("quarry__owner") `+
+			`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER w AS quarry__rank, (ROW_NUMBER() OVER w = 2 AND LEAD(1) OVER w IS NOT NULL) AS quarry__more `+
+			`FROM (SELECT DISTINCT ON (quarry__target_o) "zones"."id" AS quarry__target, "j"."quarry__pair" COLLATE pg_c_utf8 AS quarry__target_o, "zones"."id", lower(name) AS "label" `+
+			`FROM (SELECT "j"."zone_id" AS quarry__pair FROM "device_zones" j WHERE "j"."device_id" = "owners__"."quarry__owner") j `+
+			`JOIN "zones" ON "zones"."id" = "j"."quarry__pair" `+
+			`ORDER BY quarry__target_o LIMIT 3) pairs__ WINDOW w AS (ORDER BY quarry__target_o)) include__ `+
+			`WHERE include__.quarry__rank <= 2 `+
+			`ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target COLLATE pg_c_utf8`,
 			q.SQL)
 		assert.Equal(t, "zones", q.Table)
 	})
@@ -137,14 +137,14 @@ func TestBuildExpandQuery(t *testing.T) {
 		// The list holds one spelling of each stock row a device pairs: a pair
 		// spelling its row's key byte for byte, or else the lowest pair that
 		// joins the row.
-		first := `SELECT DISTINCT "j"."warehouse_id" COLLATE BINARY AS parse__target, "j"."sku" COLLATE BINARY AS parse__target_1 FROM "device_stock" j ` +
+		first := `SELECT DISTINCT "j"."warehouse_id" COLLATE BINARY AS quarry__target, "j"."sku" COLLATE BINARY AS quarry__target_1 FROM "device_stock" j ` +
 			`JOIN "stock" target__ ON "target__"."warehouse" = "j"."warehouse_id" AND "target__"."code" = "j"."sku" ` +
 			`WHERE "j"."device_id" = %[1]s ` + spelling + `ORDER BY "j"."warehouse_id" COLLATE BINARY, "j"."sku" COLLATE BINARY `
-		assert.Equal(t, `WITH owners__ AS MATERIALIZED (SELECT +"keys__"."value" AS parse__owner, `+
-			`EXISTS (SELECT 1 FROM (`+fmt.Sprintf(first, `+"keys__"."value"`)+`LIMIT 1 OFFSET 100)) AS parse__more FROM json_each(?1) AS "keys__") `+
-			`SELECT CAST(owners__.parse__owner AS TEXT), json_array(CAST("stock"."warehouse" COLLATE BINARY AS TEXT), CAST("stock"."code" COLLATE BINARY AS TEXT)), owners__.parse__more, "stock"."qty" `+
-			`FROM owners__ JOIN "stock" ON ("stock"."warehouse", "stock"."code") IN (SELECT parse__target, parse__target_1 FROM (`+fmt.Sprintf(first, "owners__.parse__owner")+`LIMIT 100)) `+
-			`ORDER BY owners__.parse__owner COLLATE BINARY, "stock"."warehouse" COLLATE BINARY, "stock"."code" COLLATE BINARY`,
+		assert.Equal(t, `WITH owners__ AS MATERIALIZED (SELECT +"keys__"."value" AS quarry__owner, `+
+			`EXISTS (SELECT 1 FROM (`+fmt.Sprintf(first, `+"keys__"."value"`)+`LIMIT 1 OFFSET 100)) AS quarry__more FROM json_each(?1) AS "keys__") `+
+			`SELECT CAST(owners__.quarry__owner AS TEXT), json_array(CAST("stock"."warehouse" COLLATE BINARY AS TEXT), CAST("stock"."code" COLLATE BINARY AS TEXT)), owners__.quarry__more, "stock"."qty" `+
+			`FROM owners__ JOIN "stock" ON ("stock"."warehouse", "stock"."code") IN (SELECT quarry__target, quarry__target_1 FROM (`+fmt.Sprintf(first, "owners__.quarry__owner")+`LIMIT 100)) `+
+			`ORDER BY owners__.quarry__owner COLLATE BINARY, "stock"."warehouse" COLLATE BINARY, "stock"."code" COLLATE BINARY`,
 			q.SQL)
 		assert.Equal(t, []any{`["d1"]`}, q.Args)
 		assert.Equal(t, "stock", q.Table)
@@ -182,8 +182,8 @@ func TestBuildExpandQuery(t *testing.T) {
 		}{
 			{"none", nil, `BuildExpandQuery: field "rel": an expansion reads at least one column of its rows`},
 			{"no term", []filter.ExpandColumn{{Name: "status"}}, `BuildExpandQuery: field "rel": expansion column "status" (term "") needs a name and a term`},
-			{"a computed column's name", []filter.ExpandColumn{{Name: "Parse__more", Term: `"commands"."Parse__more"`}},
-				`BuildExpandQuery: field "rel": expansion column "Parse__more" begins with parse__, which names the columns the statement computes`},
+			{"a computed column's name", []filter.ExpandColumn{{Name: "Quarry__more", Term: `"commands"."Quarry__more"`}},
+				`BuildExpandQuery: field "rel": expansion column "Quarry__more" begins with quarry__, which names the columns the statement computes`},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				_, err := filter.BuildExpandQuery(field, filter.PostgresDialect{}, []core.Key{{"d1"}}, tt.columns, unscoped)
@@ -234,30 +234,30 @@ func TestBuildIncludeQuery_TargetTable(t *testing.T) {
 
 	q, err := filter.BuildIncludeQuery(field, filter.PostgresDialect{}, []core.Key{{"d1"}}, unscoped, capped)
 	require.NoError(t, err)
-	assert.Equal(t, `SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT) `+
-		`FROM unnest(COALESCE($1, ARRAY[(NULL::"device_zones")."device_id"])) AS "owners__"("parse__owner") `+
-		`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER (ORDER BY parse__target_o) AS parse__rank `+
-		`FROM (SELECT DISTINCT ON (parse__target_o) "target__"."id" COLLATE pg_c_utf8 AS parse__target, "j"."zone_id" COLLATE pg_c_utf8 AS parse__target_o FROM "device_zones" j `+
+	assert.Equal(t, `SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) `+
+		`FROM unnest(COALESCE($1, ARRAY[(NULL::"device_zones")."device_id"])) AS "owners__"("quarry__owner") `+
+		`CROSS JOIN LATERAL (SELECT pairs__.*, ROW_NUMBER() OVER (ORDER BY quarry__target_o) AS quarry__rank `+
+		`FROM (SELECT DISTINCT ON (quarry__target_o) "target__"."id" COLLATE pg_c_utf8 AS quarry__target, "j"."zone_id" COLLATE pg_c_utf8 AS quarry__target_o FROM "device_zones" j `+
 		`JOIN "zones" target__ ON "target__"."id" = "j"."zone_id" `+
-		`WHERE "j"."device_id" = "owners__"."parse__owner" ORDER BY parse__target_o LIMIT 3) pairs__) include__ `+
-		`ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__rank > 2, include__.parse__target`,
+		`WHERE "j"."device_id" = "owners__"."quarry__owner" ORDER BY quarry__target_o LIMIT 3) pairs__) include__ `+
+		`ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__rank > 2, include__.quarry__target`,
 		q.SQL)
 
 	q, err = filter.BuildIncludeQuery(field, filter.SQLiteDialect{}, []core.Key{{"d1"}}, unscoped, capped)
 	require.NoError(t, err)
 	others := `SELECT 1 FROM "device_zones" spelling__ WHERE "spelling__"."device_id" = %[1]s AND `
-	first := `SELECT DISTINCT "j"."zone_id" COLLATE BINARY AS parse__target FROM "device_zones" j JOIN "zones" target__ ON "target__"."id" = "j"."zone_id" ` +
+	first := `SELECT DISTINCT "j"."zone_id" COLLATE BINARY AS quarry__target FROM "device_zones" j JOIN "zones" target__ ON "target__"."id" = "j"."zone_id" ` +
 		`WHERE "j"."device_id" = %[1]s AND (CAST("j"."zone_id" AS TEXT) COLLATE BINARY = CAST("target__"."id" AS TEXT) COLLATE BINARY OR (` +
 		`NOT EXISTS (` + others + `"spelling__"."zone_id" COLLATE BINARY = "target__"."id" COLLATE BINARY AND CAST("spelling__"."zone_id" AS TEXT) COLLATE BINARY = CAST("target__"."id" AS TEXT) COLLATE BINARY) AND ` +
 		`NOT EXISTS (` + others + `"spelling__"."zone_id" COLLATE BINARY < "j"."zone_id" COLLATE BINARY AND "target__"."id" = "spelling__"."zone_id"))) ` +
 		`ORDER BY "j"."zone_id" COLLATE BINARY `
-	assert.Equal(t, `WITH owners__ AS MATERIALIZED (SELECT +"keys__"."value" AS parse__owner, `+
-		`EXISTS (SELECT 1 FROM (`+fmt.Sprintf(first, `+"keys__"."value"`)+`LIMIT 1 OFFSET 2)) AS parse__more FROM json_each(?1) AS "keys__") `+
-		`SELECT CAST(include__.parse__owner AS TEXT), CAST(include__.parse__target AS TEXT) `+
-		`FROM (SELECT owners__.parse__owner AS parse__owner, "zones"."id" COLLATE BINARY AS parse__target, 0 AS parse__rank `+
-		`FROM owners__ JOIN "zones" ON "zones"."id" IN (SELECT parse__target FROM (`+fmt.Sprintf(first, "owners__.parse__owner")+`LIMIT 2)) `+
-		`UNION ALL SELECT owners__.parse__owner AS parse__owner, NULL AS parse__target, 1 AS parse__rank FROM owners__ WHERE owners__.parse__more) include__ `+
-		`ORDER BY include__.parse__owner COLLATE BINARY, include__.parse__rank, include__.parse__target`,
+	assert.Equal(t, `WITH owners__ AS MATERIALIZED (SELECT +"keys__"."value" AS quarry__owner, `+
+		`EXISTS (SELECT 1 FROM (`+fmt.Sprintf(first, `+"keys__"."value"`)+`LIMIT 1 OFFSET 2)) AS quarry__more FROM json_each(?1) AS "keys__") `+
+		`SELECT CAST(include__.quarry__owner AS TEXT), CAST(include__.quarry__target AS TEXT) `+
+		`FROM (SELECT owners__.quarry__owner AS quarry__owner, "zones"."id" COLLATE BINARY AS quarry__target, 0 AS quarry__rank `+
+		`FROM owners__ JOIN "zones" ON "zones"."id" IN (SELECT quarry__target FROM (`+fmt.Sprintf(first, "owners__.quarry__owner")+`LIMIT 2)) `+
+		`UNION ALL SELECT owners__.quarry__owner AS quarry__owner, NULL AS quarry__target, 1 AS quarry__rank FROM owners__ WHERE owners__.quarry__more) include__ `+
+		`ORDER BY include__.quarry__owner COLLATE BINARY, include__.quarry__rank, include__.quarry__target`,
 		q.SQL)
 }
 

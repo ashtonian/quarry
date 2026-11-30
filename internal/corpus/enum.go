@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // levelKeyed is a row keyed by a level, a label of a database enum
@@ -23,14 +23,14 @@ import (
 // SQLite and the memory provider as text. Its tag lists levelLabels.
 type levelKeyed struct {
 	Key string `json:"key" db:"key" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
-	N   int64  `json:"n"   db:"n"   parse:"patch"`
+	N   int64  `json:"n"   db:"n"   quarry:"patch"`
 }
 
 // leveled is a row keyed by N holding a level, or none, which it filters,
 // sorts and facets by. Its tag lists levelLabels.
 type leveled struct {
 	N     int64   `json:"n"     db:"n"`
-	Level *string `json:"level" db:"level" parse:"filter,sort,facet,patch" filter_ops:"eq,ne,in,nin,null" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
+	Level *string `json:"level" db:"level" quarry:"filter,sort,facet,patch" filter_ops:"eq,ne,in,nin,null" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
 }
 
 // levelLabels are the enum's labels in the order its type declares them,
@@ -86,7 +86,7 @@ type levelTicket struct {
 // pair table; the tag names the enum its target column holds.
 type taggedTicket struct {
 	ID     int64    `json:"id"     db:"id"`
-	Levels []string `json:"levels" db:"-"  parse:"filter,include,facet" relation:"kw_tagged_levels,ticket_id,level" indexed:"true" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
+	Levels []string `json:"levels" db:"-"  quarry:"filter,include,facet" relation:"kw_tagged_levels,ticket_id,level" indexed:"true" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
 }
 
 // enumKeys keys a resource by a database enum's labels (EnumColumns) and
@@ -103,24 +103,24 @@ func enumKeys(t *testing.T, engine Engine) {
 		levelType(t, db, b, "kw_level")
 		labels := levelLabels()
 		runKeyWalk(t, b, p, db, "kw_levels", levelColumn(t, "key", "kw_level"), labels, func(r levelKeyed) int64 { return r.N })
-		res := parse.MustResource[levelKeyed](p, "kw_levels", parse.PrimaryKey("key"))
+		res := quarry.MustNew[levelKeyed](p, "kw_levels", quarry.PrimaryKey("key"))
 
 		t.Run("key filter", func(t *testing.T) {
 			got := filteredNs(t, res, `{"key":{"$in":["it's urgent","low"]}}`, func(r levelKeyed) int64 { return r.N })
 			assert.Equal(t, []int64{0, 3}, got)
 		})
 		t.Run("a key that is no label", func(t *testing.T) {
-			_, err := res.ParseListInput(parse.ListInput{Filter: `{"key":{"$in":["low","nope"]}}`})
+			_, err := res.ParseListInput(quarry.ListInput{Filter: `{"key":{"$in":["low","nope"]}}`})
 			requireParseCode(t, err, filter.ECodeInvalidEnumValue)
 			patched, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/n","value":9}]`))
 			require.NoError(t, err)
-			_, err = res.Update(t.Context(), patched, parse.ByIDs("low", "nope"), parse.Scope{})
-			require.ErrorIs(t, err, parse.ErrKeyInvalid)
+			_, err = res.Update(t.Context(), patched, quarry.ByIDs("low", "nope"), quarry.Scope{})
+			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 		})
 		t.Run("update by keys", func(t *testing.T) {
 			patched, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/n","value":7}]`))
 			require.NoError(t, err)
-			result, err := res.Update(t.Context(), patched, parse.ByIDs("high", "low", "it's urgent"), parse.Scope{})
+			result, err := res.Update(t.Context(), patched, quarry.ByIDs("high", "low", "it's urgent"), quarry.Scope{})
 			require.NoError(t, err)
 			changed := make([]string, len(result.Changed))
 			for i, r := range result.Changed {
@@ -131,13 +131,13 @@ func enumKeys(t *testing.T, engine Engine) {
 			assert.Equal(t, []string{"high", "it's urgent", "low"}, changed)
 		})
 		t.Run("a batch by keys", func(t *testing.T) {
-			rows := make([]parse.RowUpdate, 0, 2)
+			rows := make([]quarry.RowUpdate, 0, 2)
 			for i, key := range []string{"it's urgent", "medium"} {
 				patched, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/n","value":` + strconv.Itoa(20+i) + `}]`))
 				require.NoError(t, err)
-				rows = append(rows, parse.RowUpdate{Key: parse.Key{key}, Patch: patched})
+				rows = append(rows, quarry.RowUpdate{Key: quarry.Key{key}, Patch: patched})
 			}
-			result, err := res.UpdateBatch(t.Context(), rows, parse.Scope{}, parse.UpdateBatchLimits{}, parse.SkipUnchanged())
+			result, err := res.UpdateBatch(t.Context(), rows, quarry.Scope{}, quarry.UpdateBatchLimits{}, quarry.SkipUnchanged())
 			require.NoError(t, err)
 			written := map[string]int64{}
 			for _, r := range result.Changed {
@@ -158,14 +158,14 @@ func enumKeys(t *testing.T, engine Engine) {
 		}
 		t.Run("relations", func(t *testing.T) {
 			tickets(t, "kw_tickets", "kw_ticket_levels")
-			owners := parse.MustResource[levelTicket](p, "kw_tickets")
-			levels := parse.ManyToMany(res, parse.Through("kw_ticket_levels", "ticket_id", "level"), parse.Indexed(), parse.Includable(), parse.Facetable())
+			owners := quarry.MustNew[levelTicket](p, "kw_tickets")
+			levels := quarry.ManyToMany(res, quarry.Through("kw_ticket_levels", "ticket_id", "level"), quarry.Indexed(), quarry.Includable(), quarry.Facetable())
 			require.NoError(t, owners.Relate("levels", levels))
 			relatedLevels(t, owners, func(r levelTicket) int64 { return r.ID }, wantLevels, wantBuckets)
 		})
 		t.Run("tag relations", func(t *testing.T) {
 			tickets(t, "kw_tagged", "kw_tagged_levels")
-			owners := parse.MustResource[taggedTicket](p, "kw_tagged")
+			owners := quarry.MustNew[taggedTicket](p, "kw_tagged")
 			relatedLevels(t, owners, func(r taggedTicket) int64 { return r.ID }, wantLevels, wantBuckets)
 		})
 	})
@@ -191,7 +191,7 @@ func enumColumns(t *testing.T, engine Engine) {
 			rows[n] = []any{int64(n), v}
 		}
 		b.load(t, db, sqlTable{name: "levels", key: []string{"n"}, columns: []sqlColumn{column[int64]("n").required(), level}}, rows)
-		res := parse.MustResource[leveled](p, "levels", parse.PrimaryKey("n"), parse.PageSize(1, len(held)))
+		res := quarry.MustNew[leveled](p, "levels", quarry.PrimaryKey("n"), quarry.PageSize(1, len(held)))
 		n := func(r leveled) int64 { return r.N }
 
 		t.Run("sort", func(t *testing.T) {
@@ -244,15 +244,15 @@ func enumColumns(t *testing.T, engine Engine) {
 				{"pattern", `{"level":{"$like":"l%"}}`, filter.ECodeInvalidOperator},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					_, err := res.ParseListInput(parse.ListInput{Filter: tc.filter})
+					_, err := res.ParseListInput(quarry.ListInput{Filter: tc.filter})
 					requireParseCode(t, err, tc.code)
 				})
 			}
 		})
 		t.Run("facet", func(t *testing.T) {
-			req, err := res.ParseListInput(parse.ListInput{Facets: []string{"level"}, PageSize: len(held)})
+			req, err := res.ParseListInput(quarry.ListInput{Facets: []string{"level"}, PageSize: len(held)})
 			require.NoError(t, err)
-			page := listPage(t, res, req, parse.Scope{})
+			page := listPage(t, res, req, quarry.Scope{})
 			want := []filter.FacetBucket{{Key: "low", Count: 2}, {Key: "high", Count: 2}, {Key: "medium", Count: 1}, {Key: "it's urgent", Count: 1}}
 			assert.Equal(t, map[string][]filter.FacetBucket{"level": want}, page.Facets)
 		})
@@ -260,7 +260,7 @@ func enumColumns(t *testing.T, engine Engine) {
 		t.Run("writes", func(t *testing.T) {
 			label, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/level","value":"it's urgent"}]`))
 			require.NoError(t, err)
-			result, err := res.Update(t.Context(), label, parse.ByIDs(int64(1), int64(4)), parse.Scope{}, parse.SkipUnchanged())
+			result, err := res.Update(t.Context(), label, quarry.ByIDs(int64(1), int64(4)), quarry.Scope{}, quarry.SkipUnchanged())
 			require.NoError(t, err)
 			require.Len(t, result.Changed, 2)
 			for _, r := range result.Changed {
@@ -269,7 +269,7 @@ func enumColumns(t *testing.T, engine Engine) {
 			}
 			cleared, err := res.ParseMergePatch([]byte(`{"level":null}`))
 			require.NoError(t, err)
-			_, err = res.Update(t.Context(), cleared, parse.ByID(int64(0)), parse.Scope{})
+			_, err = res.Update(t.Context(), cleared, quarry.ByID(int64(0)), quarry.Scope{})
 			require.NoError(t, err)
 			assert.Equal(t, []int64{1, 3, 4}, filteredNs(t, res, `{"level":"it's urgent"}`, n))
 			assert.Equal(t, []int64{0, 2}, filteredNs(t, res, `{"level":{"$null":true}}`, n))
@@ -283,25 +283,25 @@ func enumColumns(t *testing.T, engine Engine) {
 // relatedLevels holds owners' levels relation to the levels it relates:
 // each owner's include in key order (want), its terms facet's buckets
 // (buckets), a filter by a label and the refusal of one by no label.
-func relatedLevels[T any](t *testing.T, owners *parse.Resource[T], id func(T) int64, want map[string][]string, buckets []filter.FacetBucket) {
+func relatedLevels[T any](t *testing.T, owners *quarry.Resource[T], id func(T) int64, want map[string][]string, buckets []filter.FacetBucket) {
 	t.Helper()
-	req, err := owners.ParseListInput(parse.ListInput{Include: []string{"levels"}, Facets: []string{"levels"}})
+	req, err := owners.ParseListInput(quarry.ListInput{Include: []string{"levels"}, Facets: []string{"levels"}})
 	require.NoError(t, err)
-	page := listPage(t, owners, req, parse.Scope{})
+	page := listPage(t, owners, req, quarry.Scope{})
 	assert.Equal(t, want, page.Relations["levels"], "each owner's levels in key order")
 	assert.Equal(t, buckets, page.Facets["levels"], "buckets of one count in key order")
 	assert.Equal(t, []int64{1}, filteredNs(t, owners, `{"levels":"it's urgent"}`, id))
-	_, err = owners.ParseListInput(parse.ListInput{Filter: `{"levels":"nope"}`})
+	_, err = owners.ParseListInput(quarry.ListInput{Filter: `{"levels":"nope"}`})
 	requireParseCode(t, err, filter.ECodeInvalidEnumValue)
 }
 
 // filteredNs lists res's rows a filter document selects, in key order, as
 // n names them.
-func filteredNs[T any](t *testing.T, res *parse.Resource[T], doc string, n func(T) int64) []int64 {
+func filteredNs[T any](t *testing.T, res *quarry.Resource[T], doc string, n func(T) int64) []int64 {
 	t.Helper()
-	req, err := res.ParseListInput(parse.ListInput{Filter: doc, PageSize: 100})
+	req, err := res.ParseListInput(quarry.ListInput{Filter: doc, PageSize: 100})
 	require.NoError(t, err)
-	page := listPage(t, res, req, parse.Scope{})
+	page := listPage(t, res, req, quarry.Scope{})
 	ns := make([]int64, len(page.Items))
 	for i, row := range page.Items {
 		ns[i] = n(row)

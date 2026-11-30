@@ -1,13 +1,13 @@
-package parse
+package quarry
 
 import (
 	"context"
 	"fmt"
 	"reflect"
 
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // A resource awaits its check against the database's catalog the first
@@ -18,17 +18,17 @@ import (
 // Which statements run, in which order and round trips, is the
 // executor's: the SQL providers' is internal/sqlexec.
 
-// Provider is the provider the resource was built on (NewResource).
+// Provider is the provider the resource was built on (New).
 func (r *resourceCore) Provider() *Provider { return r.provider }
 
 // In is r scoped to tx: its List, Facets, Query, Update and UpdateBatch run
 // in tx, so several operations, on several resources, commit or roll back
 // together, with the application's own SQL in the same transaction
-// (parsesql.Tx, parsepgx.Tx). An update in tx runs under a savepoint: one
+// (quarrysql.Tx, quarrypgx.Tx). An update in tx runs under a savepoint: one
 // that fails leaves tx as it was and usable, but for an ErrSerialization on
 // CockroachDB once tx has read or written, when the database has aborted
 // tx whole and refused the rollback to the savepoint, which the error
-// joins: roll tx back (parsecrdb). The scoped resource is a view
+// joins: roll tx back (quarrycrdb). The scoped resource is a view
 // (as WithPaths is), a value for the transaction's life: it parses and
 // builds as r does, declares no relation and is no relation's target. A
 // transaction another provider began (Provider.Begin), or a wrapped one of
@@ -41,7 +41,7 @@ func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
 	}
 	exec, err := r.provider.db.Join(tx.tx)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %s transaction: %w", r.table, tx.provider, err)
+		err = fmt.Errorf("quarry: %s: %s transaction: %w", r.table, tx.provider, err)
 		return nil, err
 	}
 	scoped := *r
@@ -53,15 +53,15 @@ func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
 // joins refuses a transaction the resource cannot run in (In).
 func (r *resourceCore) joins(tx *Tx) error {
 	if tx == nil {
-		err := fmt.Errorf("parse: %s: nil transaction", r.table)
+		err := fmt.Errorf("quarry: %s: nil transaction", r.table)
 		return err
 	}
 	if tx.provider != r.provider.name {
-		err := fmt.Errorf("parse: %s: %s transaction for a resource on %s: %w", r.table, tx.provider, r.provider.name, ErrProviderMismatch)
+		err := fmt.Errorf("quarry: %s: %s transaction for a resource on %s: %w", r.table, tx.provider, r.provider.name, ErrProviderMismatch)
 		return err
 	}
 	if tx.began != nil && tx.began != r.provider {
-		err := fmt.Errorf("parse: %s: transaction another %s provider began: %w", r.table, tx.provider, ErrProviderMismatch)
+		err := fmt.Errorf("quarry: %s: transaction another %s provider began: %w", r.table, tx.provider, ErrProviderMismatch)
 		return err
 	}
 	return nil
@@ -129,7 +129,7 @@ func (r *Resource[T]) List(ctx context.Context, req *ListRequest, s Scope, opts 
 // columns of the fields the mask names, and the ones the page reads its
 // cursors and includes from, its key and its sort's columns. Each item
 // says which fields it carries (Partial) and encodes as those alone, as
-// parsehttp.MaskPage narrows a List page. Without a mask it reads every
+// quarryhttp.MaskPage narrows a List page. Without a mask it reads every
 // column, and each item carries every field.
 func (r *Resource[T]) ListPartial(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (*filter.Page[Partial[T]], error) {
 	err := r.ready(ctx, s)
@@ -365,11 +365,11 @@ func (r *resourceCore) ownsPlan(plan *ListPlan) error {
 		return err
 	}
 	if plan == nil {
-		err = fmt.Errorf("parse: %s: nil list plan", r.table)
+		err = fmt.Errorf("quarry: %s: nil list plan", r.table)
 		return err
 	}
 	if plan.table != r.table {
-		err = fmt.Errorf("parse: %s: list plan built for %q", r.table, plan.table)
+		err = fmt.Errorf("quarry: %s: list plan built for %q", r.table, plan.table)
 		return err
 	}
 	return nil

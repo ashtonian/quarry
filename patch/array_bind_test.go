@@ -10,19 +10,19 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type arrayRow struct {
-	IDs    []uuid.UUID `json:"ids"    db:"ids"    parse:"patch"`
-	Counts []int32     `json:"counts" db:"counts" parse:"patch"`
-	Big    []int64     `json:"big"    db:"big"    parse:"patch"`
-	Ratios []float64   `json:"ratios" db:"ratios" parse:"patch"`
-	Flags  []bool      `json:"flags"  db:"flags"  parse:"patch"`
-	Times  []time.Time `json:"times"  db:"times"  parse:"patch"`
-	Names  []string    `json:"names"  db:"names"  parse:"patch"`
+	IDs    []uuid.UUID `json:"ids"    db:"ids"    quarry:"patch"`
+	Counts []int32     `json:"counts" db:"counts" quarry:"patch"`
+	Big    []int64     `json:"big"    db:"big"    quarry:"patch"`
+	Ratios []float64   `json:"ratios" db:"ratios" quarry:"patch"`
+	Flags  []bool      `json:"flags"  db:"flags"  quarry:"patch"`
+	Times  []time.Time `json:"times"  db:"times"  quarry:"patch"`
+	Names  []string    `json:"names"  db:"names"  quarry:"patch"`
 }
 
 // A replaced array binds on PostgreSQL as one array literal of its

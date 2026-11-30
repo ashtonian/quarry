@@ -6,7 +6,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // Truth is the value of a filter on one row under SQL's three-valued logic.

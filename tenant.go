@@ -1,11 +1,11 @@
-package parse
+package quarry
 
 import (
 	"fmt"
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // tenantColumn is a resource's TenantColumn and its Go type.
@@ -246,14 +246,14 @@ func (n *tenantNode) reached() []*tenantColumn {
 func (r *resourceCore) bindTenant(text string) (any, error) {
 	if text == "" {
 		if r.tenant != "" {
-			err := fmt.Errorf("parse: %s: %w", r.table, ErrTenantRequired)
+			err := fmt.Errorf("quarry: %s: %w", r.table, ErrTenantRequired)
 			return nil, err
 		}
 		return nil, nil
 	}
 	v, err := r.tenantNode.key.value(r.table, text)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w: %w", r.table, ErrTenantInvalid, err)
+		err = fmt.Errorf("quarry: %s: %w: %w", r.table, ErrTenantInvalid, err)
 		return nil, err
 	}
 	return v, nil

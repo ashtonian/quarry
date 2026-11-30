@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"bytes"
@@ -20,10 +20,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Go⇔TS filter-grammar conformance corpus.
@@ -35,7 +35,7 @@ import (
 // serves for the corpus's resources, and the server's verdict on a set of
 // sort strings and list requests. The TypeScript client
 // (sdk/ts/src/filter/conformance.test.ts) validates every input against
-// those documents and must agree; parse/client's tests classify every case,
+// those documents and must agree; quarry/client's tests classify every case,
 // and the TestClient tests read the filters the client builds for them;
 // filter's own tests require a valid and an invalid case for every operator
 // and every filterable type.
@@ -64,41 +64,41 @@ func confClock() time.Time {
 // confEntity is the resource the corpus is generated against
 // (confEntities), with a field of every filterable type.
 type confEntity struct {
-	ID      string          `json:"id"      parse:"filter,sort" filter_ops:"eq,ne,in,nin"`
-	Name    string          `json:"name"    parse:"filter,sort" filter_ops:"eq,ne,like,ilike,contains,null,not_null,exists"`
-	Status  string          `json:"status"  parse:"filter,facet" filter_ops:"eq,ne,in,nin" enum:"active,offline,error" facet:"terms:5"`
-	Count   int             `json:"count"   parse:"filter,sort" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
-	Price   decimal.Decimal `json:"price"   parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
-	Active  bool            `json:"active"  parse:"filter" filter_ops:"eq,ne"`
-	Created time.Time       `json:"created" parse:"filter,sort" filter_ops:"eq,gt,gte,lt,lte"`
-	Meta    map[string]any  `json:"meta"    parse:"filter" paths:"region:string;labels:[]string;sizes:[]int"`
-	Note    *string         `json:"note"    parse:"filter" filter_ops:"not_null"`
-	Lines   []confLine      `json:"lines"   parse:"filter"`
-	Tags    []string        `json:"tags"    parse:"filter"`
+	ID      string          `json:"id"      quarry:"filter,sort" filter_ops:"eq,ne,in,nin"`
+	Name    string          `json:"name"    quarry:"filter,sort" filter_ops:"eq,ne,like,ilike,contains,null,not_null,exists"`
+	Status  string          `json:"status"  quarry:"filter,facet" filter_ops:"eq,ne,in,nin" enum:"active,offline,error" facet:"terms:5"`
+	Count   int             `json:"count"   quarry:"filter,sort" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
+	Price   decimal.Decimal `json:"price"   quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
+	Active  bool            `json:"active"  quarry:"filter" filter_ops:"eq,ne"`
+	Created time.Time       `json:"created" quarry:"filter,sort" filter_ops:"eq,gt,gte,lt,lte"`
+	Meta    map[string]any  `json:"meta"    quarry:"filter" paths:"region:string;labels:[]string;sizes:[]int"`
+	Note    *string         `json:"note"    quarry:"filter" filter_ops:"not_null"`
+	Lines   []confLine      `json:"lines"   quarry:"filter"`
+	Tags    []string        `json:"tags"    quarry:"filter"`
 	// Serial and Live travel as JSON strings (json:",string").
-	Serial int64          `json:"serial,string" parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
-	Live   bool           `json:"live,string"   parse:"filter" filter_ops:"eq,ne"`
-	Big    uint64         `json:"big,string"    parse:"filter" filter_ops:"eq,gt"`
-	Ratio  float64        `json:"ratio,string"  parse:"filter" filter_ops:"eq,lt"`
-	Score  float64        `json:"score"         parse:"filter" filter_ops:"gt,lte"`
-	Day    core.Date      `json:"day"           parse:"filter" filter_ops:"eq,gt,lt"`
-	At     core.LocalTime `json:"at"            parse:"filter" filter_ops:"eq,gte"`
-	Span   core.Interval  `json:"span"          parse:"filter" filter_ops:"eq,in"`
-	Addr   core.Inet      `json:"addr"          parse:"filter" filter_ops:"eq,in"`
-	Subnet core.CIDR      `json:"subnet"        parse:"filter" filter_ops:"eq"`
-	Mac    core.MACAddr   `json:"mac"           parse:"filter" filter_ops:"eq,ne"`
-	Key    uuid.UUID      `json:"key"           parse:"filter" filter_ops:"eq,in"`
-	Spot   map[string]any `json:"spot"          parse:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
-	Dims   confDims       `json:"dims"          parse:"filter" filter_ops:"eq,has_key"`
-	Blob   []byte         `json:"blob"          parse:"filter" filter_ops:"null"`
+	Serial int64          `json:"serial,string" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
+	Live   bool           `json:"live,string"   quarry:"filter" filter_ops:"eq,ne"`
+	Big    uint64         `json:"big,string"    quarry:"filter" filter_ops:"eq,gt"`
+	Ratio  float64        `json:"ratio,string"  quarry:"filter" filter_ops:"eq,lt"`
+	Score  float64        `json:"score"         quarry:"filter" filter_ops:"gt,lte"`
+	Day    core.Date      `json:"day"           quarry:"filter" filter_ops:"eq,gt,lt"`
+	At     core.LocalTime `json:"at"            quarry:"filter" filter_ops:"eq,gte"`
+	Span   core.Interval  `json:"span"          quarry:"filter" filter_ops:"eq,in"`
+	Addr   core.Inet      `json:"addr"          quarry:"filter" filter_ops:"eq,in"`
+	Subnet core.CIDR      `json:"subnet"        quarry:"filter" filter_ops:"eq"`
+	Mac    core.MACAddr   `json:"mac"           quarry:"filter" filter_ops:"eq,ne"`
+	Key    uuid.UUID      `json:"key"           quarry:"filter" filter_ops:"eq,in"`
+	Spot   map[string]any `json:"spot"          quarry:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
+	Dims   confDims       `json:"dims"          quarry:"filter" filter_ops:"eq,has_key"`
+	Blob   []byte         `json:"blob"          quarry:"filter" filter_ops:"null"`
 	// OwnerID is the key the relation "owner" joins on; no filter field.
 	OwnerID string `json:"-" db:"owner_id"`
 }
 
 // confLine is an element of confEntity's lines array.
 type confLine struct {
-	SKU string `json:"sku" parse:"filter" filter_ops:"eq,in"`
-	Qty int    `json:"qty" parse:"filter" filter_ops:"eq,gt,lt"`
+	SKU string `json:"sku" quarry:"filter" filter_ops:"eq,in"`
+	Qty int    `json:"qty" quarry:"filter" filter_ops:"eq,gt,lt"`
 }
 
 // confDims is confEntity's struct-typed (object) field.
@@ -110,16 +110,16 @@ type confDims struct {
 // confPart is the target of confEntity's has-many relation "parts"
 // (parts.entity_id = conf_entities.id).
 type confPart struct {
-	ID       string `json:"id"    parse:"filter" filter_ops:"eq,in"`
+	ID       string `json:"id"    quarry:"filter" filter_ops:"eq,in"`
 	EntityID string `json:"-"     db:"entity_id"`
-	State    string `json:"state" parse:"filter" filter_ops:"eq,ne" enum:"ok,worn"`
+	State    string `json:"state" quarry:"filter" filter_ops:"eq,ne" enum:"ok,worn"`
 }
 
 // confOwner is the target of confEntity's belongs-to relation "owner"
 // (conf_entities.owner_id = owners.id).
 type confOwner struct {
-	ID   string `json:"id"   parse:"filter" filter_ops:"eq,in"`
-	Name string `json:"name" parse:"filter" filter_ops:"eq,like"`
+	ID   string `json:"id"   quarry:"filter" filter_ops:"eq,in"`
+	Name string `json:"name" quarry:"filter" filter_ops:"eq,like"`
 }
 
 // confBareEntity is a resource with nothing to filter, sort or patch: its
@@ -137,9 +137,9 @@ const (
 // confCorpusResources are the corpus's resources, registered as a server
 // registers them.
 type confCorpusResources struct {
-	entities *parse.Resource[confEntity]
-	bare     *parse.Resource[confBareEntity]
-	registry *parse.SchemaRegistry
+	entities *quarry.Resource[confEntity]
+	bare     *quarry.Resource[confBareEntity]
+	registry *quarry.SchemaRegistry
 }
 
 // confResources builds the corpus's resources. The corpus leaves the cost
@@ -148,21 +148,21 @@ type confCorpusResources struct {
 // (buildWhere), so the resources' own provider is any.
 func confResources(t *testing.T) confCorpusResources {
 	t.Helper()
-	parts, err := parse.NewResource[confPart](onSQLite, "parts")
+	parts, err := quarry.New[confPart](onSQLite, "parts")
 	require.NoError(t, err)
-	owners, err := parse.NewResource[confOwner](onSQLite, "owners")
+	owners, err := quarry.New[confOwner](onSQLite, "owners")
 	require.NoError(t, err)
-	entities, err := parse.NewResource[confEntity](onSQLite, confEntities, parse.ParserOptions(core.WithClock(confClock), core.WithMaxCost(1<<20)))
+	entities, err := quarry.New[confEntity](onSQLite, confEntities, quarry.ParserOptions(core.WithClock(confClock), core.WithMaxCost(1<<20)))
 	require.NoError(t, err)
-	require.NoError(t, entities.Relate("parts", parse.HasMany(parts, "entity_id", parse.Indexed(), parse.Includable())))
-	require.NoError(t, entities.Relate("owner", parse.BelongsTo(owners, "owner_id", parse.Indexed())))
-	bare, err := parse.NewResource[confBareEntity](onSQLite, confBare)
+	require.NoError(t, entities.Relate("parts", quarry.HasMany(parts, "entity_id", quarry.Indexed(), quarry.Includable())))
+	require.NoError(t, entities.Relate("owner", quarry.BelongsTo(owners, "owner_id", quarry.Indexed())))
+	bare, err := quarry.New[confBareEntity](onSQLite, confBare)
 	require.NoError(t, err)
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, entities))
-	require.NoError(t, parse.RegisterResource(reg, parts))
-	require.NoError(t, parse.RegisterResource(reg, owners))
-	require.NoError(t, parse.RegisterResource(reg, bare))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, entities))
+	require.NoError(t, quarry.RegisterResource(reg, parts))
+	require.NoError(t, quarry.RegisterResource(reg, owners))
+	require.NoError(t, quarry.RegisterResource(reg, bare))
 	resources := confCorpusResources{entities: entities, bare: bare, registry: reg}
 	return resources
 }
@@ -566,7 +566,7 @@ type filterCorpus struct {
 	// Schemas are the documents the registry serves for the corpus's
 	// resources, by name: the client validates against them, relation
 	// targets included.
-	Schemas map[string]*parse.SchemaResponse `json:"schemas"`
+	Schemas map[string]*quarry.SchemaResponse `json:"schemas"`
 	// Cases are filters on confEntities.
 	Cases []conformanceCase `json:"cases"`
 	// Sort are sort parameters to confEntities' list.
@@ -659,11 +659,11 @@ func listInputs() []listCase {
 // listVerdict is a list handler's verdict on q: nil, or the ParseError it
 // answers. Anything else fails the test: a request is never refused with a
 // server fault.
-func listVerdict[T any](t *testing.T, name string, res *parse.Resource[T], q url.Values) (valid bool, code string) {
+func listVerdict[T any](t *testing.T, name string, res *quarry.Resource[T], q url.Values) (valid bool, code string) {
 	t.Helper()
 	req, err := res.ParseList(q)
 	if err == nil {
-		_, err = res.BuildList(req, parse.Scope{})
+		_, err = res.BuildList(req, quarry.Scope{})
 	}
 	if err == nil {
 		return true, ""
@@ -680,7 +680,7 @@ func buildFilterCorpus(t *testing.T) []byte {
 	t.Helper()
 	res := confResources(t)
 	schema := res.entities.FilterSchema()
-	corpus := filterCorpus{Schemas: map[string]*parse.SchemaResponse{}}
+	corpus := filterCorpus{Schemas: map[string]*quarry.SchemaResponse{}}
 	for _, name := range res.registry.ResourceNames() {
 		corpus.Schemas[name] = res.registry.SchemaFor(name)
 	}
@@ -763,41 +763,41 @@ const patchConformancePath = "testdata/patch_conformance.json"
 
 type confPatch struct {
 	ID       string          `json:"id"        db:"id"`
-	Name     string          `json:"name"      db:"name"      parse:"patch"`
-	Nick     *string         `json:"nick"      db:"nick"      parse:"patch"`
-	Status   string          `json:"status"    db:"status"    parse:"patch" enum:"active,offline"`
-	Count    int32           `json:"count"     db:"count"     parse:"patch"`
-	Small    int8            `json:"small"     db:"small"     parse:"patch"`
-	Ratio    float64         `json:"ratio"     db:"ratio"     parse:"patch"`
-	Price    decimal.Decimal `json:"price"     db:"price"     parse:"patch"`
-	Active   bool            `json:"active"    db:"active"    parse:"patch"`
-	Tags     []string        `json:"tags"      db:"tags"      parse:"patch"`
-	Scores   []int16         `json:"scores"    db:"scores"    parse:"patch"`
-	Labels   map[string]any  `json:"labels"    db:"labels"    parse:"patch"`
-	SeenAt   *time.Time      `json:"seen_at"   db:"seen_at"   parse:"patch"`
+	Name     string          `json:"name"      db:"name"      quarry:"patch"`
+	Nick     *string         `json:"nick"      db:"nick"      quarry:"patch"`
+	Status   string          `json:"status"    db:"status"    quarry:"patch" enum:"active,offline"`
+	Count    int32           `json:"count"     db:"count"     quarry:"patch"`
+	Small    int8            `json:"small"     db:"small"     quarry:"patch"`
+	Ratio    float64         `json:"ratio"     db:"ratio"     quarry:"patch"`
+	Price    decimal.Decimal `json:"price"     db:"price"     quarry:"patch"`
+	Active   bool            `json:"active"    db:"active"    quarry:"patch"`
+	Tags     []string        `json:"tags"      db:"tags"      quarry:"patch"`
+	Scores   []int16         `json:"scores"    db:"scores"    quarry:"patch"`
+	Labels   map[string]any  `json:"labels"    db:"labels"    quarry:"patch"`
+	SeenAt   *time.Time      `json:"seen_at"   db:"seen_at"   quarry:"patch"`
 	Readonly string          `json:"readonly"  db:"readonly"`
-	Modes    []string        `json:"modes"     db:"modes"     parse:"patch" enum:"auto,manual"`
-	Mode     *string         `json:"mode"      db:"mode"      parse:"patch" enum:"auto,manual"`
-	Currency string          `json:"currency"  db:"currency"  parse:"patch" minlen:"3" maxlen:"3"`
-	Level    int32           `json:"level"     db:"level"     parse:"patch" min:"1" max:"10"`
-	Rate     float32         `json:"rate"      db:"rate"      parse:"patch" min:"0" max:"0.1"`
-	Amount   decimal.Decimal `json:"amount"    db:"amount"    parse:"patch" min:"0.01" max:"999.99"`
-	Codes    []string        `json:"codes"     db:"codes"     parse:"patch" maxlen:"2"`
-	Zones    []string        `json:"zones"     db:"zones"     parse:"patch" minitems:"1" maxitems:"2"`
+	Modes    []string        `json:"modes"     db:"modes"     quarry:"patch" enum:"auto,manual"`
+	Mode     *string         `json:"mode"      db:"mode"      quarry:"patch" enum:"auto,manual"`
+	Currency string          `json:"currency"  db:"currency"  quarry:"patch" minlen:"3" maxlen:"3"`
+	Level    int32           `json:"level"     db:"level"     quarry:"patch" min:"1" max:"10"`
+	Rate     float32         `json:"rate"      db:"rate"      quarry:"patch" min:"0" max:"0.1"`
+	Amount   decimal.Decimal `json:"amount"    db:"amount"    quarry:"patch" min:"0.01" max:"999.99"`
+	Codes    []string        `json:"codes"     db:"codes"     quarry:"patch" maxlen:"2"`
+	Zones    []string        `json:"zones"     db:"zones"     quarry:"patch" minitems:"1" maxitems:"2"`
 	// Pinned is nullable, but its only operation is replace: null, a
 	// remove, is not one it takes.
-	Pinned *string `json:"pinned" db:"pinned" parse:"patch" patch_ops:"replace"`
+	Pinned *string `json:"pinned" db:"pinned" quarry:"patch" patch_ops:"replace"`
 	// Serial, Big, Quota, Live and Share travel as JSON strings
 	// (json:",string").
-	Serial int64   `json:"serial,string" db:"serial" parse:"patch"`
-	Big    uint64  `json:"big,string"    db:"big"    parse:"patch"`
-	Quota  int64   `json:"quota,string"  db:"quota"  parse:"patch" min:"0" max:"9007199254740993"`
-	Live   bool    `json:"live,string"   db:"live"   parse:"patch"`
-	Share  float32 `json:"share,string"  db:"share"  parse:"patch"`
-	Opt    *int64  `json:"opt,string"    db:"opt"    parse:"patch"`
+	Serial int64   `json:"serial,string" db:"serial" quarry:"patch"`
+	Big    uint64  `json:"big,string"    db:"big"    quarry:"patch"`
+	Quota  int64   `json:"quota,string"  db:"quota"  quarry:"patch" min:"0" max:"9007199254740993"`
+	Live   bool    `json:"live,string"   db:"live"   quarry:"patch"`
+	Share  float32 `json:"share,string"  db:"share"  quarry:"patch"`
+	Opt    *int64  `json:"opt,string"    db:"opt"    quarry:"patch"`
 	// Members is a writable relation: its patch value is the membership's
 	// target keys.
-	Members []string `json:"members" db:"-" parse:"patch" relation:"conf_members,patch_id,member_id"`
+	Members []string `json:"members" db:"-" quarry:"patch" relation:"conf_members,patch_id,member_id"`
 }
 
 // confTag is the target of confPatch's writable relation quoted_tags, a key
@@ -815,8 +815,8 @@ type patchCase struct {
 }
 
 type patchCorpus struct {
-	Schema *parse.SchemaResponse `json:"schema"`
-	Cases  []patchCase           `json:"cases"`
+	Schema *quarry.SchemaResponse `json:"schema"`
+	Cases  []patchCase            `json:"cases"`
 }
 
 // nestedDocuments is a document holding n empty documents: a merge patch
@@ -929,11 +929,11 @@ func patchInputs() []patchCase {
 
 func buildPatchCorpus(t *testing.T) []byte {
 	t.Helper()
-	res := parse.MustResource[confPatch](onSQLite, "conf_patches")
-	res.MustRelate("quoted_tags", parse.ManyToMany(parse.MustResource[confTag](onSQLite, "conf_tags"),
-		parse.Through("conf_patch_tags", "patch_id", "tag_id"), parse.Writable()))
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, res))
+	res := quarry.MustNew[confPatch](onSQLite, "conf_patches")
+	res.MustRelate("quoted_tags", quarry.ManyToMany(quarry.MustNew[confTag](onSQLite, "conf_tags"),
+		quarry.Through("conf_patch_tags", "patch_id", "tag_id"), quarry.Writable()))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, res))
 	out := patchCorpus{Schema: reg.SchemaFor("conf_patches")}
 	for _, c := range patchInputs() {
 		body, err := json.Marshal(c.Input)
@@ -1010,8 +1010,8 @@ func TestFilterConformance_ThroughBothListTransports(t *testing.T) {
 	}
 }
 
-// The server's half of parse/client's conformance. parse/client is a module
-// of its own that imports no parse package, and parse does not require it:
+// The server's half of quarry/client's conformance. quarry/client is a module
+// of its own that imports no quarry package, and quarry does not require it:
 // its tests build each request the TestClient tests check and record it in
 // testdata/client_requests.json, failing when the client builds anything
 // else. Here the server reads every recorded request: a filter for a corpus
@@ -1019,13 +1019,13 @@ func TestFilterConformance_ThroughBothListTransports(t *testing.T) {
 // filters and JSON Patch documents parse as the server's grammar has them.
 //
 // Regenerate after an intentional change to the client's encoding, from
-// parse/client:
+// quarry/client:
 //
 //	go test -tags=unit -run TestClientRequests -update ./
 
 const clientRequestsPath = "testdata/client_requests.json"
 
-// clientRequests is testdata/client_requests.json: the requests parse/client
+// clientRequests is testdata/client_requests.json: the requests quarry/client
 // builds, by what each is for.
 type clientRequests struct {
 	// Filters are the documents it builds for filter corpus cases, by case.
@@ -1055,7 +1055,7 @@ type clientRequests struct {
 func readClientRequests(t *testing.T) clientRequests {
 	t.Helper()
 	data, err := os.ReadFile(clientRequestsPath)
-	require.NoError(t, err, "missing fixture; regenerate it from parse/client with -update")
+	require.NoError(t, err, "missing fixture; regenerate it from quarry/client with -update")
 	var requests clientRequests
 	require.NoError(t, json.Unmarshal(data, &requests))
 	return requests
@@ -1096,7 +1096,7 @@ func TestClient_FiltersMeanWhatTheCorpusMeans(t *testing.T) {
 }
 
 func TestClient_JSONPatchOperationsParse(t *testing.T) {
-	res, err := parse.NewResource[schemaDocEntity](onPostgres, "doc_entities", parse.TenantColumn("tenant_id"))
+	res, err := quarry.New[schemaDocEntity](onPostgres, "doc_entities", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
 	body := readClientRequests(t).JSONPatch
 	parsed, err := res.ParsePatch(body)
@@ -1118,16 +1118,16 @@ func TestClient_JSONPatchOperationsParse(t *testing.T) {
 // constructor's document reaches BuildUpdate.
 type opEntity struct {
 	ID   string  `json:"id"   db:"id"`
-	Name string  `json:"name" db:"name" parse:"patch" patch_ops:"replace,add,move,copy,test"`
-	Note *string `json:"note" db:"note" parse:"patch" patch_ops:"replace,add,remove,move,copy,test"`
+	Name string  `json:"name" db:"name" quarry:"patch" patch_ops:"replace,add,move,copy,test"`
+	Note *string `json:"note" db:"note" quarry:"patch" patch_ops:"replace,add,remove,move,copy,test"`
 }
 
 // Every Operation constructor writes a document the server parses, and
 // BuildUpdate compiles it or answers the code its docs give.
 func TestClient_EveryOperationConstructorParses(t *testing.T) {
-	docs, err := parse.NewResource[schemaDocEntity](onPostgres, "doc_entities", parse.TenantColumn("tenant_id"))
+	docs, err := quarry.New[schemaDocEntity](onPostgres, "doc_entities", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	ops, err := parse.NewResource[opEntity](onPostgres, "op_entities")
+	ops, err := quarry.New[opEntity](onPostgres, "op_entities")
 	require.NoError(t, err)
 	tests := map[string]struct {
 		docs bool // on schemaDocEntity, whose array and relation take it; else opEntity
@@ -1162,15 +1162,15 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 			assert.Equal(t, tt.want, parsed.Operations[0].Op)
 
 			if tt.docs {
-				_, err = docs.BuildUpdate(parsed, parse.ByID("e1"), parse.Scope{Tenant: "t1"})
+				_, err = docs.BuildUpdate(parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})
 			} else {
-				_, err = ops.BuildUpdate(parsed, parse.ByID("e1"), parse.Scope{})
+				_, err = ops.BuildUpdate(parsed, quarry.ByID("e1"), quarry.Scope{})
 			}
 			if tt.code == "" {
 				assert.NoError(t, err, "%s", body)
 				return
 			}
-			pe, ok := errors.AsType[*parse.ParseError](err)
+			pe, ok := errors.AsType[*quarry.ParseError](err)
 			require.True(t, ok, "%s: want a ParseError, got %v", body, err)
 			assert.Equal(t, tt.code, pe.Code, "%s", body)
 		})
@@ -1190,7 +1190,7 @@ func TestClient_ListParamsAreTheServersParameters(t *testing.T) {
 
 	got, err := res.ParseList(list.Query)
 	require.NoError(t, err)
-	want, err := res.ParseListInput(parse.ListInput{
+	want, err := res.ParseListInput(quarry.ListInput{
 		Filter: `{"$and":[{"name":{"$eq":"beta"}},{"rank":{"$gte":1}}]}`, Sort: "-rank,name", Cursor: "abc",
 		PageSize: 3, IncludeTotal: true, IncludeDeleted: true, Search: "b",
 		Facets: []string{"name"}, Include: []string{"tags"}, Fields: []string{"id", "name"},
@@ -1212,9 +1212,9 @@ func TestClient_ListParamsAreTheServersParameters(t *testing.T) {
 func TestClient_GeoFiltersParse(t *testing.T) {
 	type place struct {
 		ID       string         `json:"id"       db:"id"`
-		Location map[string]any `json:"location" parse:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
+		Location map[string]any `json:"location" quarry:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
 	}
-	res, err := parse.NewResource[place](onPostgres, "places")
+	res, err := quarry.New[place](onPostgres, "places")
 	require.NoError(t, err)
 	built := readClientRequests(t).GeoFilters
 	require.NotEmpty(t, built)

@@ -20,7 +20,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	flag.Bool("update", false, "rewrite parse's testdata/client_requests.json from the requests this client builds")
+	flag.Bool("update", false, "rewrite quarry's testdata/client_requests.json from the requests this client builds")
 	flag.Parse()
 	os.Exit(m.Run())
 }
@@ -31,8 +31,8 @@ func updating() bool {
 	return ok
 }
 
-// The corpora parse records from its handlers and registry, and the
-// requests this client builds for parse's tests to read. They are parse's
+// The corpora quarry records from its handlers and registry, and the
+// requests this client builds for quarry's tests to read. They are quarry's
 // testdata, beside this module in the repository; the module's archive does
 // not carry them.
 const (
@@ -45,14 +45,14 @@ const (
 	expandConformancePath = "../testdata/expand_conformance.json"
 )
 
-// readCorpus reads one of parse's corpora. Outside the repository, where a
-// downloaded module has no parse testdata beside it, the test skips; in it,
+// readCorpus reads one of quarry's corpora. Outside the repository, where a
+// downloaded module has no quarry testdata beside it, the test skips; in it,
 // a missing corpus fails.
 func readCorpus(t *testing.T, path string) []byte {
 	t.Helper()
 	_, err := os.Stat(filepath.Dir(path))
 	if errors.Is(err, fs.ErrNotExist) {
-		t.Skipf("%s is parse's testdata, in the repository beside this module; a module archive does not carry it", path)
+		t.Skipf("%s is quarry's testdata, in the repository beside this module; a module archive does not carry it", path)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -61,7 +61,7 @@ func readCorpus(t *testing.T, path string) []byte {
 	return data
 }
 
-// decodeCorpus decodes one of parse's corpora into v.
+// decodeCorpus decodes one of quarry's corpora into v.
 func decodeCorpus(t *testing.T, path string, v any) {
 	t.Helper()
 	err := json.Unmarshal(readCorpus(t, path), v)

@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -15,20 +15,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type isEntity struct {
-	ID   string `json:"id"   parse:"filter"`
-	Name string `json:"name" parse:"filter,patch"`
+	ID   string `json:"id"   quarry:"filter"`
+	Name string `json:"name" quarry:"filter,patch"`
 }
 
 // Code identity survives wrapping alongside cause, path and operation index.
 func TestParseError_IsByCode(t *testing.T) {
-	p, err := parse.NewResource[isEntity](onSQLite, "is_entities")
+	p, err := quarry.New[isEntity](onSQLite, "is_entities")
 	require.NoError(t, err)
 
 	_, err = p.ParseFilter(`{"absent":1}`)
@@ -57,19 +57,19 @@ func TestParseError_IsByCode(t *testing.T) {
 // itself carries none.
 func TestRootSentinels_OnePrefixShape(t *testing.T) {
 	type device struct {
-		ID       string `json:"id"        db:"id"        parse:"filter"`
+		ID       string `json:"id"        db:"id"        quarry:"filter"`
 		TenantID int64  `json:"tenant_id" db:"tenant_id"`
-		Name     string `json:"name"      db:"name"      parse:"filter,patch"`
+		Name     string `json:"name"      db:"name"      quarry:"filter,patch"`
 	}
-	devices := parse.MustResource[device](onSQLite, "devices", parse.TenantColumn("tenant_id"))
-	other := parse.MustResource[device](onSQLite, "devices", parse.TenantColumn("tenant_id"))
+	devices := quarry.MustNew[device](onSQLite, "devices", quarry.TenantColumn("tenant_id"))
+	other := quarry.MustNew[device](onSQLite, "devices", quarry.TenantColumn("tenant_id"))
 	rename, err := devices.ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
 	foreign, err := other.ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
-	tenant := parse.Scope{Tenant: "1"}
-	reg := parse.NewSchemaRegistry()
-	parse.MustRegisterResource(reg, devices)
+	tenant := quarry.Scope{Tenant: "1"}
+	reg := quarry.NewSchemaRegistry()
+	quarry.MustRegisterResource(reg, devices)
 	// A batch's targets are judged against the rows its Current reads, so
 	// ErrUpdateBatchTargets comes from a database: the corpus holds it to
 	// this shape (UpdateBatch_MissingTargetNamesItsResourceOnce).
@@ -83,46 +83,46 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 		err  error
 		want error
 	}{
-		{"a list without a tenant", run(func() error { _, err := devices.BuildList(nil, parse.Scope{}); return err }), parse.ErrTenantRequired},
-		{"an update without a tenant", run(func() error { _, err := devices.BuildUpdate(rename, parse.ByID("a"), parse.Scope{}); return err }), parse.ErrTenantRequired},
-		{"a tenant the column cannot hold", run(func() error { _, err := devices.BuildList(nil, parse.Scope{Tenant: "abc"}); return err }), parse.ErrTenantInvalid},
-		{"no target", run(func() error { _, err := devices.BuildUpdate(rename, parse.Target{}, tenant); return err }), parse.ErrNoTarget},
-		{"a key of another type", run(func() error { _, err := devices.BuildUpdate(rename, parse.ByID(7), tenant); return err }), parse.ErrKeyInvalid},
-		{"one of several keys of another type", run(func() error { _, err := devices.BuildUpdate(rename, parse.ByIDs("a", 7), tenant); return err }), parse.ErrKeyInvalid},
-		{"a key holding U+0000", run(func() error { _, err := devices.BuildUpdate(rename, parse.ByID("a\x00b"), tenant); return err }), parse.ErrKeyInvalid},
-		{"a key of invalid UTF-8", run(func() error { _, err := devices.BuildUpdate(rename, parse.ByIDs("a", "\xff"), tenant); return err }), parse.ErrKeyInvalid},
+		{"a list without a tenant", run(func() error { _, err := devices.BuildList(nil, quarry.Scope{}); return err }), quarry.ErrTenantRequired},
+		{"an update without a tenant", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID("a"), quarry.Scope{}); return err }), quarry.ErrTenantRequired},
+		{"a tenant the column cannot hold", run(func() error { _, err := devices.BuildList(nil, quarry.Scope{Tenant: "abc"}); return err }), quarry.ErrTenantInvalid},
+		{"no target", run(func() error { _, err := devices.BuildUpdate(rename, quarry.Target{}, tenant); return err }), quarry.ErrNoTarget},
+		{"a key of another type", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID(7), tenant); return err }), quarry.ErrKeyInvalid},
+		{"one of several keys of another type", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByIDs("a", 7), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a key holding U+0000", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID("a\x00b"), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a key of invalid UTF-8", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByIDs("a", "\xff"), tenant); return err }), quarry.ErrKeyInvalid},
 		{"a batch key holding U+0000", run(func() error {
-			_, err := devices.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{"a\x00"}, Patch: rename}}, tenant, parse.UpdateBatchLimits{})
+			_, err := devices.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"a\x00"}, Patch: rename}}, tenant, quarry.UpdateBatchLimits{})
 			return err
-		}), parse.ErrKeyInvalid},
+		}), quarry.ErrKeyInvalid},
 		{"a batch key of another type", run(func() error {
-			_, err := devices.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{7}, Patch: rename}}, tenant, parse.UpdateBatchLimits{})
+			_, err := devices.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{7}, Patch: rename}}, tenant, quarry.UpdateBatchLimits{})
 			return err
-		}), parse.ErrKeyInvalid},
+		}), quarry.ErrKeyInvalid},
 		{"a widening scope", run(func() error {
-			_, err := devices.BuildUpdate(rename, parse.ByID("a"), parse.Scope{Tenant: "1", IncludeDeleted: true})
+			_, err := devices.BuildUpdate(rename, quarry.ByID("a"), quarry.Scope{Tenant: "1", IncludeDeleted: true})
 			return err
-		}), parse.ErrUpdateScope},
-		{"another resource's patch", run(func() error { _, err := devices.BuildUpdate(foreign, parse.ByID("a"), tenant); return err }), parse.ErrForeign},
-		{"a taken name", parse.RegisterResource(reg, other), parse.ErrRegistered},
+		}), quarry.ErrUpdateScope},
+		{"another resource's patch", run(func() error { _, err := devices.BuildUpdate(foreign, quarry.ByID("a"), tenant); return err }), quarry.ErrForeign},
+		{"a taken name", quarry.RegisterResource(reg, other), quarry.ErrRegistered},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			require.ErrorIs(t, tt.err, tt.want)
 			msg := tt.err.Error()
-			assert.True(t, strings.HasPrefix(msg, "parse: devices: "), msg)
-			assert.Equal(t, 1, strings.Count(msg, "parse:"), msg)
+			assert.True(t, strings.HasPrefix(msg, "quarry: devices: "), msg)
+			assert.Equal(t, 1, strings.Count(msg, "quarry:"), msg)
 			assert.Equal(t, 1, strings.Count(msg, "devices"), msg)
-			assert.NotContains(t, tt.want.Error(), "parse:")
+			assert.NotContains(t, tt.want.Error(), "quarry:")
 			_, isParseError := errors.AsType[*core.ParseError](tt.err)
 			assert.False(t, isParseError, "the server's mistake, never the request's")
 		})
 	}
 }
 
-func TestParseCodesCatalog(t *testing.T) {
-	codes := parse.Codes()
+func TestQuarryCodesCatalog(t *testing.T) {
+	codes := quarry.Codes()
 	require.NotEmpty(t, codes)
-	seen := make(map[parse.Code]bool)
+	seen := make(map[quarry.Code]bool)
 	for _, code := range codes {
 		assert.False(t, seen[code], "duplicate code %s", code)
 		seen[code] = true
@@ -130,8 +130,8 @@ func TestParseCodesCatalog(t *testing.T) {
 		assert.Contains(t, []int{400, 404, 422, 500}, code.ErrorHTTPStatus(), code)
 		assert.True(t, code.IsErrorUserFacing(), code)
 	}
-	assert.Contains(t, seen, parse.Code("E2061"))
-	assert.Contains(t, seen, parse.Code("E2064"))
+	assert.Contains(t, seen, quarry.Code("E2061"))
+	assert.Contains(t, seen, quarry.Code("E2064"))
 }
 
 func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
@@ -140,7 +140,7 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 		Status  int    `json:"status"`
 		Message string `json:"message"`
 	}
-	codes := parse.Codes()
+	codes := quarry.Codes()
 	slices.Sort(codes)
 	got := make([]entry, len(codes))
 	for i, code := range codes {
@@ -154,7 +154,7 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 }
 
 func TestParseError_AnswersItsCodesStatus(t *testing.T) {
-	for _, code := range parse.Codes() {
+	for _, code := range quarry.Codes() {
 		assert.Equal(t, code.ErrorHTTPStatus(), core.NewError(code, "").ErrorHTTPStatus(), code)
 	}
 	assert.Equal(t, http.StatusUnprocessableEntity, core.NewError("E9999", "").ErrorHTTPStatus())
@@ -174,22 +174,22 @@ type markedDocRow struct {
 	ID  string `json:"id" db:"id"`
 	Doc struct {
 		Kind string `json:"kind" note:"tag-value-marker"`
-	} `json:"doc" db:"doc" parse:"patch"`
+	} `json:"doc" db:"doc" quarry:"patch"`
 }
 
 type markedFilterRow struct {
 	ID   string `json:"id" db:"id"`
 	Meta struct {
 		X int `json:"x" note:"tag-value-marker"`
-	} `json:"meta" db:"meta" parse:"filter"`
+	} `json:"meta" db:"meta" quarry:"filter"`
 }
 
 // An error naming a row, document, patch-target or filter-field type names
 // it as gowalker.TypeText writes it: without its fields' tags.
 func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
-	docs := func(t *testing.T) *parse.Resource[markedDocRow] {
+	docs := func(t *testing.T) *quarry.Resource[markedDocRow] {
 		t.Helper()
-		r, err := parse.NewResource[markedDocRow](onPostgres, "docs", parse.ColumnType("doc", core.SQLJSONB), parse.CustomizeSchemas(func(s parse.Schemas) error {
+		r, err := quarry.New[markedDocRow](onPostgres, "docs", quarry.ColumnType("doc", core.SQLJSONB), quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 			err := s.Patch.AddPath("/doc/*", &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeAny, SQLColumn: "doc"})
 			return err
 		}))
@@ -204,7 +204,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 		{
 			name: "row type",
 			err: func(t *testing.T) error {
-				_, err := parse.NewResource[markedRow](onPostgres, "rows", parse.TenantColumn("tenant_id"))
+				_, err := quarry.New[markedRow](onPostgres, "rows", quarry.TenantColumn("tenant_id"))
 				return err
 			},
 			want: `tenant column "tenant_id" is not a column of struct { ID string }`,
@@ -230,7 +230,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 		{
 			name: "filter field type",
 			err: func(t *testing.T) error {
-				_, err := parse.NewResource[markedFilterRow](onPostgres, "filters", parse.ColumnType("meta", core.SQLDate))
+				_, err := quarry.New[markedFilterRow](onPostgres, "filters", quarry.ColumnType("meta", core.SQLDate))
 				return err
 			},
 			want: `column "meta" declares a civil date; use core.Date, not struct { X int }`,

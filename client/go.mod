@@ -1,3 +1,3 @@
-module github.com/ashtonian/pkg/parse/client
+module github.com/ashtonian/pkg/quarry/client
 
 go 1.27.0

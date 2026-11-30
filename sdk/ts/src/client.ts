@@ -1,8 +1,8 @@
 /**
- * API client for servers built with the parse package.
+ * API client for servers built with the quarry package.
  * Provides typed list, filter, sort, facet, search, and patch operations
  * with optional client-side schema validation, and a typed request method
- * for the routes a server serves beside parse's.
+ * for the routes a server serves beside quarry's.
  * @module
  */
 
@@ -24,7 +24,7 @@ import { SchemaValidator } from "./validate.js";
 
 // A document in another format could rename or redefine a member the
 // validators read, so it would validate requests wrongly rather than fail,
-// and list bounds no parse server sends bound no page. The document the
+// and list bounds no quarry server sends bound no page. The document the
 // cache keeps is frozen: every caller and validator reads the same one, so
 // none can change what the others see.
 function checkDocument(schema: ResourceSchema): ResourceSchema {
@@ -252,7 +252,7 @@ function problemBody(problem: Problem, fallbackMessage: string): ErrorBody {
   return { code, message: problem.detail || problem.title || fallbackMessage };
 }
 
-// A body in parse's shape keeps its own code, message and details, and is
+// A body in quarry's shape keeps its own code, message and details, and is
 // also read as a problem when it is one. A body in neither shape (a proxy's
 // HTML error page, an empty body, unrelated JSON) keeps only the status.
 async function readApiError(res: Response): Promise<ApiError> {
@@ -368,7 +368,7 @@ export interface ClientConfig {
   /** Path below `baseURL` under which the server serves schema documents:
    *  `{schemaPrefix}/{resource}/schema` and `{schemaPrefix}/schemas`.
    *  Unset, schemas are beside the collections,
-   *  `{baseURL}/{resource}/schema`, where parse's example server serves
+   *  `{baseURL}/{resource}/schema`, where quarry's example server serves
    *  them. Leading and trailing slashes are ignored. */
   schemaPrefix?: string;
   /** Validate filters, sorts, and patches against the server schema before sending. */
@@ -386,7 +386,7 @@ export interface ClientConfig {
    *  `{ method: "POST" }`.
    *
    *  Set it only once the server routes POST lists to the collection path,
-   *  through Go `parsehttp.ParseList` or `Resource.ParseListPost`: a server
+   *  through Go `quarryhttp.ParseList` or `Resource.ParseListPost`: a server
    *  without that route answers 405, or hands the list to its create
    *  handler. `facets` and `patchMany` always send in the URL. Must be a
    *  positive integer. */
@@ -495,7 +495,7 @@ export interface Resource<T, K extends ResourceKey = KeyValue, C = T> {
 
   /**
    * Send `method` to the collection, or to the row `opts.key` names, with
-   * `opts.path` below it: a route the server serves beside parse's, such as
+   * `opts.path` below it: a route the server serves beside quarry's, such as
    * create, get or delete. The key is a path segment per value, escaped and
    * refused as {@link Resource.patch} does it. It is {@link Client.request}
    * on the handle's URL: the client's transport, body encoder and error
@@ -544,7 +544,7 @@ export interface Client {
   /**
    * Send `method` to `path` below `baseURL` (slashes at either end ignored,
    * dynamic segments escaped by the caller) for a route the server serves
-   * beside parse's: create, get, delete, or any other a generated SDK binds.
+   * beside quarry's: create, get, delete, or any other a generated SDK binds.
    * The request takes the client's headers, timeout and `fetch`; its body is
    * encoded as every payload is, refusing a value JSON would write as null before
    * anything is sent; a non-2xx is an {@link ApiError} read as the resource
@@ -557,7 +557,7 @@ export interface Client {
 }
 
 /**
- * Create an API client for servers built with the parse package.
+ * Create an API client for servers built with the quarry package.
  *
  * @example
  * ```ts
@@ -1020,7 +1020,7 @@ export function createClient(cfg: ClientConfig): Client {
         return res.facets ?? {};
       }
 
-      // Not a parse operation, so it never reads the schema: validation on
+      // Not a quarry operation, so it never reads the schema: validation on
       // or off, it sends the same request.
       async function request<R = unknown, B = unknown>(method: string, opts: ResourceSendOptions<K, B, R> = {}, reqOpts?: RequestOptions): Promise<R> {
         const item = opts.key === undefined ? "" : itemPath(keyValues(opts.key));

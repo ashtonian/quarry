@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -8,21 +8,21 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Example: one struct drives filter, sort, keyset pagination and patch
 // compilation.
 func Example() {
 	type Device struct {
-		ID     string `json:"id"     db:"id"     parse:"filter,sort"`
-		Name   string `json:"name"   db:"name"   parse:"filter,sort,patch"`
-		Status string `json:"status" db:"status" parse:"filter,patch" enum:"active,offline"`
+		ID     string `json:"id"     db:"id"     quarry:"filter,sort"`
+		Name   string `json:"name"   db:"name"   quarry:"filter,sort,patch"`
+		Status string `json:"status" db:"status" quarry:"filter,patch" enum:"active,offline"`
 	}
-	tp, err := parse.NewResource[Device](onPostgres, "devices")
+	tp, err := quarry.New[Device](onPostgres, "devices")
 	if err != nil {
 		panic(err)
 	}
@@ -61,14 +61,14 @@ func Example() {
 	// SET "status" = $1 [offline]
 }
 
-func ExampleNewResource_filter() {
+func ExampleNew_filter() {
 	type Device struct {
-		ID     string `json:"id"     parse:"filter"       filter_ops:"eq,in" indexed:"true"`
-		Name   string `json:"name"   parse:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
-		Status string `json:"status" parse:"filter,patch" filter_ops:"eq,ne" patch_ops:"replace" enum:"active,offline"`
+		ID     string `json:"id"     quarry:"filter"       filter_ops:"eq,in" indexed:"true"`
+		Name   string `json:"name"   quarry:"filter,patch" filter_ops:"eq,like" patch_ops:"replace"`
+		Status string `json:"status" quarry:"filter,patch" filter_ops:"eq,ne" patch_ops:"replace" enum:"active,offline"`
 	}
 
-	tp, err := parse.NewResource[Device](onPostgres, "devices")
+	tp, err := quarry.New[Device](onPostgres, "devices")
 	if err != nil {
 		fmt.Println("error:", err)
 		return
@@ -89,12 +89,12 @@ func ExampleNewResource_filter() {
 
 func ExampleResource_ApplyPatch() {
 	type Item struct {
-		ID     string `json:"id"     parse:"filter"`
-		Name   string `json:"name"   parse:"filter,patch" filter_ops:"eq" patch_ops:"replace"`
-		Status string `json:"status" parse:"patch" patch_ops:"replace" enum:"active,inactive"`
+		ID     string `json:"id"     quarry:"filter"`
+		Name   string `json:"name"   quarry:"filter,patch" filter_ops:"eq" patch_ops:"replace"`
+		Status string `json:"status" quarry:"patch" patch_ops:"replace" enum:"active,inactive"`
 	}
 
-	tp, err := parse.NewResource[Item](onPostgres, "items")
+	tp, err := quarry.New[Item](onPostgres, "items")
 	if err != nil {
 		fmt.Println("error:", err)
 		return
@@ -120,13 +120,13 @@ func ExampleResource_ApplyPatch() {
 
 func ExampleSchemaRegistry() {
 	type Product struct {
-		ID       string `json:"id"       parse:"filter"       filter_ops:"eq" indexed:"true"`
-		Name     string `json:"name"     parse:"filter,patch,search" filter_ops:"eq,ilike" patch_ops:"replace" label:"Name" group:"basics"`
-		Category string `json:"category" parse:"filter,facet"  filter_ops:"eq,in" facet:"terms" enum:"electronics,books"`
+		ID       string `json:"id"       quarry:"filter"       filter_ops:"eq" indexed:"true"`
+		Name     string `json:"name"     quarry:"filter,patch,search" filter_ops:"eq,ilike" patch_ops:"replace" label:"Name" group:"basics"`
+		Category string `json:"category" quarry:"filter,facet"  filter_ops:"eq,in" facet:"terms" enum:"electronics,books"`
 	}
 
-	reg := parse.NewSchemaRegistry()
-	parse.MustRegister[Product](reg)
+	reg := quarry.NewSchemaRegistry()
+	quarry.MustRegister[Product](reg)
 
 	schema := reg.SchemaFor("products")
 	fmt.Println("resource:", schema.Resource)
@@ -144,25 +144,25 @@ func ExampleSchemaRegistry() {
 	// category facetable: true
 }
 
-func ExampleNewResource_facetedListPage() {
+func ExampleNew_facetedListPage() {
 	type Product struct {
-		ID        string  `json:"id"         parse:"filter"              filter_ops:"eq,in" indexed:"true"`
-		Name      string  `json:"name"       parse:"filter,patch,search" filter_ops:"eq,ilike" patch_ops:"replace" label:"Product Name" group:"basics" order:"1"`
-		Category  string  `json:"category"   parse:"filter,facet"        filter_ops:"eq,in" facet:"terms:10" label:"Category" group:"browse" order:"1" enum:"electronics,clothing,books,home"`
-		Price     float64 `json:"price"      parse:"filter,facet"        filter_ops:"gte,lte" facet:"range:0-50,50-100,100+" label:"Price" group:"browse" order:"2"`
-		Condition string  `json:"condition"  parse:"filter,facet"        filter_ops:"eq,in" facet:"terms" label:"Condition" group:"details" order:"1" enum:"new,like_new,used"`
-		CreatedAt string  `json:"created_at" parse:"filter,sort"         filter_ops:"gt,lt,gte,lte" sort_default:"desc" indexed:"true"`
+		ID        string  `json:"id"         quarry:"filter"              filter_ops:"eq,in" indexed:"true"`
+		Name      string  `json:"name"       quarry:"filter,patch,search" filter_ops:"eq,ilike" patch_ops:"replace" label:"Product Name" group:"basics" order:"1"`
+		Category  string  `json:"category"   quarry:"filter,facet"        filter_ops:"eq,in" facet:"terms:10" label:"Category" group:"browse" order:"1" enum:"electronics,clothing,books,home"`
+		Price     float64 `json:"price"      quarry:"filter,facet"        filter_ops:"gte,lte" facet:"range:0-50,50-100,100+" label:"Price" group:"browse" order:"2"`
+		Condition string  `json:"condition"  quarry:"filter,facet"        filter_ops:"eq,in" facet:"terms" label:"Condition" group:"details" order:"1" enum:"new,like_new,used"`
+		CreatedAt string  `json:"created_at" quarry:"filter,sort"         filter_ops:"gt,lt,gte,lte" sort_default:"desc" indexed:"true"`
 	}
 
-	tp, err := parse.NewResource[Product](onPostgres, "products")
+	tp, err := quarry.New[Product](onPostgres, "products")
 	if err != nil {
 		fmt.Println("error:", err)
 		return
 	}
 
 	// Schema discovery.
-	reg := parse.NewSchemaRegistry()
-	parse.MustRegisterResource(reg, tp)
+	reg := quarry.NewSchemaRegistry()
+	quarry.MustRegisterResource(reg, tp)
 	schema := reg.SchemaFor("products")
 	fmt.Println("=== Schema ===")
 	fmt.Println("resource:", schema.Resource)
@@ -221,13 +221,13 @@ func ExampleNewResource_facetedListPage() {
 	// has more: true
 }
 
-func ExampleNewResource_conventions() {
+func ExampleNew_conventions() {
 	type Device struct {
-		ID   string `bson:"id"   parse:"filter" filter_ops:"eq" sql:"device_id"`
-		Name string `bson:"name" parse:"filter,patch" filter_ops:"eq" patch_ops:"replace" sql:"device_name"`
+		ID   string `bson:"id"   quarry:"filter" filter_ops:"eq" sql:"device_id"`
+		Name string `bson:"name" quarry:"filter,patch" filter_ops:"eq" patch_ops:"replace" sql:"device_name"`
 	}
 
-	tp, err := parse.NewResource[Device](onPostgres, "device", parse.PrimaryKey("device_id"), parse.ParserOptions(core.WithGeneratorOptions(
+	tp, err := quarry.New[Device](onPostgres, "device", quarry.PrimaryKey("device_id"), quarry.ParserOptions(core.WithGeneratorOptions(
 		core.WithFieldNameTag("bson"),
 		core.WithColumnTag("sql"),
 	)))
@@ -254,10 +254,10 @@ func ExampleNewResource_conventions() {
 func ExampleResource_ListQuery_customComposition() {
 	type Item struct {
 		ID     string `json:"id,omitempty" db:"id"`
-		Status string `json:"status" parse:"filter" filter_ops:"eq"`
+		Status string `json:"status" quarry:"filter" filter_ops:"eq"`
 	}
 
-	tp := parse.MustResource[Item](onPostgres, "items")
+	tp := quarry.MustNew[Item](onPostgres, "items")
 	lq, _ := tp.ListQuery()
 	result, _ := lq.Build(filter.ListFilter(`{"status":"active"}`))
 
@@ -274,17 +274,17 @@ func ExampleResource_ListQuery_customComposition() {
 }
 
 type Device struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort,patch"`
-	Status   string `json:"status"    db:"status"    parse:"filter,patch" enum:"active,offline"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
+	Status   string `json:"status"    db:"status"    quarry:"filter,patch" enum:"active,offline"`
 }
 
 // A list request — flat and JSON filters, sort, page size — compiled for
 // PostgreSQL under the server's tenant: the key is the final keyset column,
 // and the page reads one row more than it returns to know there is a next.
 func ExampleResource_BuildList() {
-	devices := parse.MustResource[Device](onPostgres, "devices", parse.TenantColumn("tenant_id"), parse.PageSize(25, 100))
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"), quarry.PageSize(25, 100))
 
 	q, _ := url.ParseQuery(`status=active&filter={"name":{"$ne":"spare"}}&sort=name&page_size=10`)
 	req, err := devices.ParseList(q)
@@ -292,7 +292,7 @@ func ExampleResource_BuildList() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := devices.BuildList(req, parse.Scope{Tenant: "t1"})
+	plan, err := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -308,7 +308,7 @@ func ExampleResource_BuildList() {
 // with the Go types of the values it binds and never the values or the
 // SQL: a log line's or a trace attribute's view of a request.
 func ExampleListPlan_Describe() {
-	devices := parse.MustResource[Device](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 
 	q, _ := url.ParseQuery(`status=active&include_total=true&page_size=10`)
 	req, err := devices.ParseList(q)
@@ -316,7 +316,7 @@ func ExampleListPlan_Describe() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := devices.BuildList(req, parse.Scope{Tenant: "t1"})
+	plan, err := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -335,14 +335,14 @@ func ExampleListPlan_Describe() {
 // server's tenant: the SET placeholders come first, then the tenant floor and
 // the target, and the statement returns the row as the update left it.
 func ExampleResource_BuildUpdate() {
-	devices := parse.MustResource[Device](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 
 	parsed, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := devices.BuildUpdate(parsed, parse.ByID("d1"), parse.Scope{Tenant: "t1"})
+	plan, err := devices.BuildUpdate(parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -360,14 +360,14 @@ func ExampleResource_BuildUpdate() {
 // as it stands, so a device it returns and the update does not is found and
 // unchanged; neither returning it means it is not found.
 func ExampleSkipUnchanged() {
-	devices := parse.MustResource[Device](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 
 	parsed, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := devices.BuildUpdate(parsed, parse.ByID("d1"), parse.Scope{Tenant: "t1"}, parse.SkipUnchanged())
+	plan, err := devices.BuildUpdate(parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"}, quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -384,11 +384,11 @@ func ExampleSkipUnchanged() {
 }
 
 type Command struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	DeviceID string `json:"device_id" db:"device_id" parse:"filter"`
-	Status   string `json:"status"    db:"status"    parse:"filter"`
-	Attempts int64  `json:"attempts"  db:"attempts"  parse:"filter"`
+	DeviceID string `json:"device_id" db:"device_id" quarry:"filter"`
+	Status   string `json:"status"    db:"status"    quarry:"filter"`
+	Attempts int64  `json:"attempts"  db:"attempts"  quarry:"filter"`
 }
 
 // Devices have commands and tags: a request filters devices by their
@@ -396,12 +396,12 @@ type Command struct {
 // on one command, held to the tenant; a many-to-many's target filter joins
 // the target to the pair table inside the subquery.
 func ExampleResource_Relate() {
-	devices := parse.MustResource[Device](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-	commands := parse.MustResource[Command](onPostgres, "commands", parse.TenantColumn("tenant_id"))
-	tags := parse.MustResource[Tag](onPostgres, "tags", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
-	devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))
-	devices.MustRelate("tags", parse.ManyToMany(tags, parse.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}, parse.Indexed()))
-	commands.MustRelate("device", parse.BelongsTo(devices, "device_id"))
+	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+	commands := quarry.MustNew[Command](onPostgres, "commands", quarry.TenantColumn("tenant_id"))
+	tags := quarry.MustNew[Tag](onPostgres, "tags", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+	devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))
+	devices.MustRelate("tags", quarry.ManyToMany(tags, quarry.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}, quarry.Indexed()))
+	commands.MustRelate("device", quarry.BelongsTo(devices, "device_id"))
 
 	for _, f := range []string{
 		`{"commands":{"$some":{"status":"pending","attempts":{"$gt":2}}}}`,
@@ -413,7 +413,7 @@ func ExampleResource_Relate() {
 			fmt.Println(err)
 			return
 		}
-		plan, err := devices.BuildList(req, parse.Scope{Tenant: "t1"})
+		plan, err := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
 		if err != nil {
 			fmt.Println(err)
 			return
@@ -431,16 +431,16 @@ func ExampleResource_Relate() {
 }
 
 type StockItem struct {
-	WarehouseID string `json:"warehouse_id" db:"warehouse_id" parse:"filter,sort"`
-	SKU         string `json:"sku"          db:"sku"          parse:"filter,sort"`
-	Qty         int64  `json:"qty"          db:"qty"          parse:"filter,sort,patch"`
+	WarehouseID string `json:"warehouse_id" db:"warehouse_id" quarry:"filter,sort"`
+	SKU         string `json:"sku"          db:"sku"          quarry:"filter,sort"`
+	Qty         int64  `json:"qty"          db:"qty"          quarry:"filter,sort,patch"`
 }
 
 // A resource keyed by two columns: a list's keyset ends on both, so a page
 // resumes after exactly one row; an update reaches one row by its whole
 // key, and several rows by a set of keys bound as one parameter.
 func ExamplePrimaryKey() {
-	stock := parse.MustResource[StockItem](onPostgres, "stock", parse.PrimaryKey("warehouse_id", "sku"))
+	stock := quarry.MustNew[StockItem](onPostgres, "stock", quarry.PrimaryKey("warehouse_id", "sku"))
 
 	q, _ := url.ParseQuery(`filter={"qty":{"$gt":0}}&sort=-qty&page_size=2`)
 	req, err := stock.ParseList(q)
@@ -448,7 +448,7 @@ func ExamplePrimaryKey() {
 		fmt.Println(err)
 		return
 	}
-	list, err := stock.BuildList(req, parse.Scope{})
+	list, err := stock.BuildList(req, quarry.Scope{})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -461,11 +461,11 @@ func ExamplePrimaryKey() {
 		fmt.Println(err)
 		return
 	}
-	for _, target := range []parse.Target{
-		parse.ByKey(parse.Key{"w1", "a"}),
-		parse.ByKeys(parse.Key{"w1", "a"}, parse.Key{"w2", "a"}),
+	for _, target := range []quarry.Target{
+		quarry.ByKey(quarry.Key{"w1", "a"}),
+		quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "a"}),
 	} {
-		update, err := stock.BuildUpdate(parsed, target, parse.Scope{})
+		update, err := stock.BuildUpdate(parsed, target, quarry.Scope{})
 		if err != nil {
 			fmt.Println(err)
 			return

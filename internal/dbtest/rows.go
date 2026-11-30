@@ -1,6 +1,6 @@
 //go:build unit || integration
 
-// Package dbtest reads rows back from the databases parse's result-based
+// Package dbtest reads rows back from the databases quarry's result-based
 // tests run on (QueryRows, Exec), so the SQL the builders emit is executed
 // and the rows returned and stored are asserted, never the SQL text alone,
 // and reports each statement a hooked connection runs (Hooked,
@@ -31,7 +31,7 @@ func QueryRows[T any](t testing.TB, db Queryer, query string, args ...any) []T {
 	return rows
 }
 
-// QueryRowsContext is QueryRows under ctx, for a lookup that parse calls
+// QueryRowsContext is QueryRows under ctx, for a lookup that quarry calls
 // with a context of its own.
 func QueryRowsContext[T any](ctx context.Context, t testing.TB, db Queryer, query string, args ...any) []T {
 	t.Helper()

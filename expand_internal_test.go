@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse
+package quarry
 
 import (
 	"encoding/json"
@@ -14,21 +14,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type capOwner struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type capItem struct {
-	ID      string `json:"id"       db:"id"       parse:"filter,sort"`
-	OwnerID string `json:"owner_id" db:"owner_id" parse:"filter"`
+	ID      string `json:"id"       db:"id"       quarry:"filter,sort"`
+	OwnerID string `json:"owner_id" db:"owner_id" quarry:"filter"`
 }
 
 // expandConformancePath records the server's verdict on a table of list
-// expansions, which parse/client (Schema.ExpandPerItem) and the TypeScript
+// expansions, which quarry/client (Schema.ExpandPerItem) and the TypeScript
 // client (expandPerItem, validateExpand) read and must agree with.
 // Regenerate it after an intentional change to how a page's expanded rows
 // are shared:
@@ -111,8 +111,8 @@ func expandInputs() []expandCase {
 func (c expandCase) verdict(t *testing.T) expandCase {
 	t.Helper()
 	p := compiling(filter.PostgresDialect{})
-	owners := MustResource[capOwner](p, "cap_owners", PageSize(c.List.DefaultPageSize, c.List.MaxPageSize), MaxExpandRows(c.List.MaxExpandRows))
-	items := MustResource[capItem](p, "cap_items")
+	owners := MustNew[capOwner](p, "cap_owners", PageSize(c.List.DefaultPageSize, c.List.MaxPageSize), MaxExpandRows(c.List.MaxExpandRows))
+	items := MustNew[capItem](p, "cap_items")
 	for _, name := range slices.Sorted(maps.Keys(c.Relations)) {
 		owners.MustRelate(name, HasMany(items, "owner_id", Expandable(), ExpandLimit(c.Relations[name])))
 	}

@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // The products fixture runs the builders end to end on each SQL engine: a
@@ -27,21 +27,21 @@ import (
 // product is a row of the products, its fields productSchema's.
 type product struct {
 	ID       int64   `json:"id"       db:"id"`
-	Name     string  `json:"name"     db:"name"     parse:"filter,sort" filter_ops:"eq,like,ilike"`
-	Category string  `json:"category" db:"category" parse:"filter,facet" filter_ops:"eq,in"`
-	Price    float64 `json:"price"    db:"price"    parse:"filter,sort" filter_ops:"eq,gt,gte,lt,lte"`
-	Status   string  `json:"status"   db:"status"   parse:"filter" filter_ops:"eq,ne,in"`
+	Name     string  `json:"name"     db:"name"     quarry:"filter,sort" filter_ops:"eq,like,ilike"`
+	Category string  `json:"category" db:"category" quarry:"filter,facet" filter_ops:"eq,in"`
+	Price    float64 `json:"price"    db:"price"    quarry:"filter,sort" filter_ops:"eq,gt,gte,lt,lte"`
+	Status   string  `json:"status"   db:"status"   quarry:"filter" filter_ops:"eq,ne,in"`
 }
 
 // productsDB is a fresh database of b holding the products: three
 // electronics (Keyboard inactive), two clothing (Jacket inactive) and two
 // books. On the Memory engine, products is the resource listing them; on a
 // SQL engine it is nil.
-func productsDB(t *testing.T, b sqlBackend) (products *parse.Resource[product], db *sql.DB) {
+func productsDB(t *testing.T, b sqlBackend) (products *quarry.Resource[product], db *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	if b.engine == Memory {
-		products = parse.MustResource[product](p, "products")
+		products = quarry.MustNew[product](p, "products")
 	}
 	table := sqlTable{name: "products", key: []string{"id"}, columns: []sqlColumn{
 		column[int64]("id"), column[string]("name").required(), column[string]("category").required(),
@@ -60,7 +60,7 @@ func productsDB(t *testing.T, b sqlBackend) (products *parse.Resource[product], 
 }
 
 // productPage lists in under s through products.
-func productPage(t *testing.T, products *parse.Resource[product], in parse.ListInput, s parse.Scope) *filter.Page[product] {
+func productPage(t *testing.T, products *quarry.Resource[product], in quarry.ListInput, s quarry.Scope) *filter.Page[product] {
 	t.Helper()
 	req, err := products.ParseListInput(in)
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func productPage(t *testing.T, products *parse.Resource[product], in parse.ListI
 
 // productNames is the names of page's products, in order.
 func productNames(page *filter.Page[product]) []string {
-	names := parsetest.ItemIDs(page.Items, func(p product) string { return p.Name })
+	names := quarrytest.ItemIDs(page.Items, func(p product) string { return p.Name })
 	return names
 }
 
@@ -109,7 +109,7 @@ func filteredProducts(t *testing.T, b sqlBackend, input string) []string {
 	t.Helper()
 	products, db := productsDB(t, b)
 	if b.engine == Memory {
-		names := productNames(productPage(t, products, parse.ListInput{Filter: input, PageSize: 100}, parse.Scope{}))
+		names := productNames(productPage(t, products, quarry.ListInput{Filter: input, PageSize: 100}, quarry.Scope{}))
 		return names
 	}
 	schema := productSchema()
@@ -158,7 +158,7 @@ func integrationListQuerySortAndLimit(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		products, db := productsDB(t, b)
 		if b.engine == Memory {
-			page := productPage(t, products, parse.ListInput{Filter: `{"status":"active"}`, Sort: "price", PageSize: 3}, parse.Scope{})
+			page := productPage(t, products, quarry.ListInput{Filter: `{"status":"active"}`, Sort: "price", PageSize: 3}, quarry.Scope{})
 			assert.Equal(t, []string{"T-Shirt", "Mouse", "Clean Code"}, productNames(page), "cheapest first")
 			assert.True(t, page.PageInfo.HasNextPage, "two active products more")
 			return
@@ -188,7 +188,7 @@ func integrationListQueryPolicyConstraints(t *testing.T, engine Engine) {
 			},
 		}
 		if b.engine == Memory {
-			page := productPage(t, products, parse.ListInput{Filter: `{"category":"electronics"}`, PageSize: 100}, parse.Scope{Policy: pc})
+			page := productPage(t, products, quarry.ListInput{Filter: `{"category":"electronics"}`, PageSize: 100}, quarry.Scope{Policy: pc})
 			assert.ElementsMatch(t, []string{"Laptop", "Mouse"}, productNames(page), "Keyboard is inactive")
 			return
 		}
@@ -209,7 +209,7 @@ func integrationListQueryWithCount(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		products, db := productsDB(t, b)
 		if b.engine == Memory {
-			page := productPage(t, products, parse.ListInput{Filter: `{"status":"active"}`, IncludeTotal: true, PageSize: 2}, parse.Scope{})
+			page := productPage(t, products, quarry.ListInput{Filter: `{"status":"active"}`, IncludeTotal: true, PageSize: 2}, quarry.Scope{})
 			require.NotNil(t, page.PageInfo.TotalCount)
 			assert.Equal(t, int64(5), *page.PageInfo.TotalCount)
 			return
@@ -246,7 +246,7 @@ func integrationFacets(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		products, db := productsDB(t, b)
 		if b.engine == Memory {
-			page := productPage(t, products, parse.ListInput{Filter: `{"status":"active"}`, Facets: []string{"category"}, PageSize: 100}, parse.Scope{})
+			page := productPage(t, products, quarry.ListInput{Filter: `{"status":"active"}`, Facets: []string{"category"}, PageSize: 100}, quarry.Scope{})
 			assert.Equal(t, map[string][]filter.FacetBucket{"category": {{Key: "books", Count: 2}, {Key: "electronics", Count: 2}, {Key: "clothing", Count: 1}}}, page.Facets)
 			return
 		}

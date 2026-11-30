@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // authenticatedRoutes are a request to every route that needs a token.
@@ -48,9 +48,9 @@ func TestAuth_EveryAPIRouteNeedsAToken(t *testing.T) {
 		for _, tt := range []struct {
 			name, token, challenge, message string
 		}{
-			{"no token", "", `Bearer realm="parse-example"`, "a bearer token is required"},
-			{"an invalid token", "v1.e30.AAAA", `Bearer realm="parse-example", error="invalid_token"`, "the bearer token is not valid"},
-			{"an expired token", stale, `Bearer realm="parse-example", error="invalid_token", error_description="the token has expired"`, "the bearer token has expired"},
+			{"no token", "", `Bearer realm="quarry-example"`, "a bearer token is required"},
+			{"an invalid token", "v1.e30.AAAA", `Bearer realm="quarry-example", error="invalid_token"`, "the bearer token is not valid"},
+			{"an expired token", stale, `Bearer realm="quarry-example", error="invalid_token", error_description="the token has expired"`, "the bearer token has expired"},
 		} {
 			for _, rt := range authenticatedRoutes() {
 				req, err := http.NewRequestWithContext(t.Context(), rt.method, srv.URL+rt.path, strings.NewReader(rt.body))
@@ -61,12 +61,12 @@ func TestAuth_EveryAPIRouteNeedsAToken(t *testing.T) {
 				}
 				res, err := srv.Client().Do(req)
 				require.NoError(t, err)
-				var body parsehttp.Body
+				var body quarryhttp.Body
 				require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
 				require.NoError(t, res.Body.Close())
 				assert.Equal(t, http.StatusUnauthorized, res.StatusCode, "%s: %s %s", tt.name, rt.method, rt.path)
 				assert.Equal(t, tt.challenge, res.Header.Get("WWW-Authenticate"), "%s: %s %s", tt.name, rt.method, rt.path)
-				assert.Equal(t, parsehttp.Body{Code: codeUnauthenticated, Message: tt.message}, body, "%s: %s %s", tt.name, rt.method, rt.path)
+				assert.Equal(t, quarryhttp.Body{Code: codeUnauthenticated, Message: tt.message}, body, "%s: %s %s", tt.name, rt.method, rt.path)
 			}
 		}
 		var p page
@@ -110,18 +110,18 @@ func TestAuth_ATenantReachesItsOwnProductsAlone(t *testing.T) {
 		require.Equal(t, http.StatusOK, call(t, acme, http.MethodGet, "/api/products?"+german, "", &de))
 		assert.Equal(t, []string{"p09", "p05", "p03", "p01"}, ids(de), "acme's German supplier's products")
 
-		var facets parsehttp.FacetsAnswer
+		var facets quarryhttp.FacetsAnswer
 		require.Equal(t, http.StatusOK, call(t, globex, http.MethodOptions, "/api/products?facets=supplier_id", "", &facets))
 		assert.Equal(t, map[string][]filter.FacetBucket{"supplier_id": {{Key: "s04", Count: 2}, {Key: "s05", Count: 1}}}, facets.Facets)
 
-		var missing parsehttp.Body
+		var missing quarryhttp.Body
 		require.Equal(t, http.StatusNotFound, call(t, globex, http.MethodPatch, "/api/products/p01", `{"price":1}`, &missing))
-		assert.Equal(t, parsehttp.Body{Code: codeNotFound, Message: "product p01 not found"}, missing)
-		var batch parsehttp.PatchAnswer[Product]
+		assert.Equal(t, quarryhttp.Body{Code: codeNotFound, Message: "product p01 not found"}, missing)
+		var batch quarryhttp.PatchAnswer[Product]
 		require.Equal(t, http.StatusOK, call(t, globex, http.MethodPatch, "/api/products?id[]=p01&id[]=p11", `{"price":2}`, &batch))
 		require.Len(t, batch.Updated, 1)
 		assert.Equal(t, "p11", batch.Updated[0].ID)
-		assert.Equal(t, []parsehttp.PatchFailure{{ID: "p01", Code: codeNotFound, Error: "product p01 not found"}}, batch.Failed)
+		assert.Equal(t, []quarryhttp.PatchFailure{{ID: "p01", Code: codeNotFound, Error: "product p01 not found"}}, batch.Failed)
 
 		var p01 page
 		require.Equal(t, http.StatusOK, call(t, acme, http.MethodGet, "/api/products?id=p01", "", &p01))
@@ -137,7 +137,7 @@ func TestAuth_PricingWritesThePriceAlone(t *testing.T) {
 		editor := b.server(t)
 		pricing := editor.as(t, principal{Tenant: tenantAcme, User: "pat", Role: rolePricing})
 
-		var res parsehttp.PatchAnswer[Product]
+		var res quarryhttp.PatchAnswer[Product]
 		require.Equal(t, http.StatusOK, call(t, pricing, http.MethodPatch, "/api/products/p02", `{"price":24}`, &res))
 		require.Len(t, res.Updated, 1)
 		assert.InDelta(t, 24.0, res.Updated[0].Price, 0)
@@ -148,7 +148,7 @@ func TestAuth_PricingWritesThePriceAlone(t *testing.T) {
 			{"/api/products/p02", `{"price":25,"category":"home"}`, "category"},
 			{"/api/products?id[]=p02&id[]=p03", `{"name":"Mouse"}`, "name"},
 		} {
-			var refused parsehttp.Body
+			var refused quarryhttp.Body
 			assert.Equal(t, http.StatusUnprocessableEntity, call(t, pricing, http.MethodPatch, tt.path, tt.body, &refused), tt.body)
 			assert.Equal(t, "E2084", refused.Code, "%s: %s", tt.body, refused.Message)
 			assert.Equal(t, map[string]any{"field": tt.field}, refused.Details, tt.body)

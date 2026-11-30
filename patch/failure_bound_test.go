@@ -10,12 +10,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type boundedRow struct {
-	Tags []string `json:"tags" db:"tags" parse:"patch" enum:"a,b"`
+	Tags []string `json:"tags" db:"tags" quarry:"patch" enum:"a,b"`
 }
 
 // An operation reports its first failures and how many there were, not one

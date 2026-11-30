@@ -45,7 +45,7 @@ func (a PatchAnswer[T]) MarshalJSON() ([]byte, error) {
 }
 
 // PatchFailure is one key of a batch patch that updated no row. Code and
-// Error are the server application's: parse defines no code for a key that
+// Error are the server application's: quarry defines no code for a key that
 // names no row.
 type PatchFailure struct {
 	ID    string `json:"id"`

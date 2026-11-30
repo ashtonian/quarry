@@ -219,10 +219,10 @@ func WithMaxInputSize(size int) Option {
 	return option
 }
 
-// WithMaxListBodySize bounds a list request sent as a POST body (parse's
+// WithMaxListBodySize bounds a list request sent as a POST body (quarry's
 // Resource.ParseListBody), in bytes. Zero, the default, derives the bound
 // from MaxInputSize (ListBodyLimit); a list body is never unbounded, and
-// parse.NewResource refuses a negative size. Set it to at least MaxInputSize
+// quarry.New refuses a negative size. Set it to at least MaxInputSize
 // plus room for the members beside the filter, or a filter that a GET
 // carries is refused in a body.
 func WithMaxListBodySize(size int) Option {

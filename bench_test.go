@@ -1,43 +1,43 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"net/url"
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 
-	"github.com/ashtonian/pkg/parse"
+	"github.com/ashtonian/pkg/quarry"
 )
 
 type benchWidget struct {
-	ID        string     `json:"id"         db:"id"         parse:"filter,sort"`
+	ID        string     `json:"id"         db:"id"         quarry:"filter,sort"`
 	TenantID  string     `json:"tenant_id"  db:"tenant_id"`
-	Name      string     `json:"name"       db:"name"       parse:"filter,sort,patch,search"`
-	Status    string     `json:"status"     db:"status"     parse:"filter,patch,facet" enum:"active,inactive"`
-	Rank      int64      `json:"rank"       db:"rank"       parse:"filter,sort,patch"`
-	CreatedAt time.Time  `json:"created_at" db:"created_at" parse:"filter,sort"`
+	Name      string     `json:"name"       db:"name"       quarry:"filter,sort,patch,search"`
+	Status    string     `json:"status"     db:"status"     quarry:"filter,patch,facet" enum:"active,inactive"`
+	Rank      int64      `json:"rank"       db:"rank"       quarry:"filter,sort,patch"`
+	CreatedAt time.Time  `json:"created_at" db:"created_at" quarry:"filter,sort"`
 	DeletedAt *time.Time `json:"deleted_at" db:"deleted_at"`
 }
 
-func benchWidgetResource(b *testing.B) *parse.Resource[benchWidget] {
+func benchWidgetResource(b *testing.B) *quarry.Resource[benchWidget] {
 	b.Helper()
-	r, err := parse.NewResource[benchWidget](onPostgres, "widgets", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+	r, err := quarry.New[benchWidget](onPostgres, "widgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	if err != nil {
 		b.Fatal(err)
 	}
 	return r
 }
 
-// BenchmarkNewResource is the boot cost of one resource: every schema, the
+// BenchmarkNew is the boot cost of one resource: every schema, the
 // columns and the parser for its type.
-func BenchmarkNewResource(b *testing.B) {
+func BenchmarkNew(b *testing.B) {
 	for b.Loop() {
-		_, err := parse.NewResource[benchWidget](onPostgres, "widgets", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+		_, err := quarry.New[benchWidget](onPostgres, "widgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -52,7 +52,7 @@ func BenchmarkResourcePage(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	plan, err := r.BuildList(req, parse.Scope{Tenant: "t1"})
+	plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func BenchmarkParseList(b *testing.B) {
 	req, err := r.ParseList(q)
 	unexpected := err != nil || req.Filter() == nil
 	if unexpected {
-		b.Fatalf("parse: %+v, %v", req, err)
+		b.Fatalf("quarry: %+v, %v", req, err)
 	}
 	for b.Loop() {
 		_, err = r.ParseList(q)
@@ -118,7 +118,7 @@ func BenchmarkParseMergePatch(b *testing.B) {
 	body := []byte(`{"name":"pump","status":"inactive","rank":7}`)
 	p, err := r.ParseMergePatch(body)
 	if err != nil || len(p.Operations) != 3 {
-		b.Fatalf("parse: %+v, %v", p, err)
+		b.Fatalf("quarry: %+v, %v", p, err)
 	}
 	for b.Loop() {
 		_, err = r.ParseMergePatch(body)
@@ -134,7 +134,7 @@ func BenchmarkParseJSONPatch(b *testing.B) {
 	body := []byte(`[{"op":"replace","path":"/name","value":"pump"},{"op":"replace","path":"/rank","value":7}]`)
 	p, err := r.ParsePatch(body)
 	if err != nil || len(p.Operations) != 2 {
-		b.Fatalf("parse: %+v, %v", p, err)
+		b.Fatalf("quarry: %+v, %v", p, err)
 	}
 	for b.Loop() {
 		_, err = r.ParsePatch(body)
@@ -145,7 +145,7 @@ func BenchmarkParseJSONPatch(b *testing.B) {
 }
 
 func BenchmarkApplyPatch_DirectPath(b *testing.B) {
-	tp, err := parse.NewResource[TestDevice](onPostgres, "test_devices")
+	tp, err := quarry.New[TestDevice](onPostgres, "test_devices")
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func BenchmarkApplyPatch_DirectPath(b *testing.B) {
 }
 
 func BenchmarkApplyPatch_JSONPath(b *testing.B) {
-	tp, err := parse.NewResource[TestDeviceMovable](onPostgres, "test_device_movables")
+	tp, err := quarry.New[TestDeviceMovable](onPostgres, "test_device_movables")
 	if err != nil {
 		b.Fatal(err)
 	}

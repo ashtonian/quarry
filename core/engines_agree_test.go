@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // taggedPlain is an unexported struct a tag names, which encoding/json

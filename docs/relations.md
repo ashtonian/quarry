@@ -9,15 +9,15 @@ A relation lets a request filter rows by the rows they are related to. Declare i
 Relate both resources after constructing them, so they can name each other, and before they serve requests:
 
 ```go
-devices := parse.MustResource[Device](provider, "devices", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
-commands := parse.MustResource[Command](provider, "commands", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
-types := parse.MustResource[DeviceType](provider, "device_types", parse.TenantColumn("tenant_id"))
-tags := parse.MustResource[Tag](provider, "tags", parse.TenantColumn("tenant_id"))
+devices := quarry.MustNew[Device](provider, "devices", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+commands := quarry.MustNew[Command](provider, "commands", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+types := quarry.MustNew[DeviceType](provider, "device_types", quarry.TenantColumn("tenant_id"))
+tags := quarry.MustNew[Tag](provider, "tags", quarry.TenantColumn("tenant_id"))
 
-devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed()))     // commands.device_id = devices.id
-devices.MustRelate("type", parse.BelongsTo(types, "type_id", parse.PolicyScoped()))      // device_types.id = devices.type_id
-devices.MustRelate("tags", parse.ManyToMany(tags, parse.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}, parse.Indexed()))
-commands.MustRelate("device", parse.BelongsTo(devices, "device_id"))
+devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed()))     // commands.device_id = devices.id
+devices.MustRelate("type", quarry.BelongsTo(types, "type_id", quarry.PolicyScoped()))      // device_types.id = devices.type_id
+devices.MustRelate("tags", quarry.ManyToMany(tags, quarry.Junction{Table: "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}, quarry.Indexed()))
+commands.MustRelate("device", quarry.BelongsTo(devices, "device_id"))
 ```
 
 | Declaration | Relates | Correlation |
@@ -35,7 +35,7 @@ commands.MustRelate("device", parse.BelongsTo(devices, "device_id"))
 | `References(columns...)` | The columns a foreign key holds when they are not the referenced resource's key, paired with the foreign key's columns by position. An includable, facetable or expandable has-many correlates on the owner's key, and an expandable belongs-to on the target's key, so neither takes `References` |
 | `Includable()` | A list may include the related rows' keys (`include=<name>`): a has-many's children, a many-to-many's targets, as visible to the request ([include related keys](#include-related-keys)). A belongs-to's key is the owner's own foreign-key column |
 | `Expandable()` | A list may return the related rows beside its own (`expand=<name>`), each under its own field mask (`fields[<name>]`): a has-many's children, a belongs-to's parent, a many-to-many's targets, as visible to the request ([expand related rows](#expand-related-rows)) |
-| `ExpandLimit(n)` | The most rows of the relation an expansion carries per owner (`parse.DefaultExpandLimit`, 20); only beside `Expandable()` |
+| `ExpandLimit(n)` | The most rows of the relation an expansion carries per owner (`quarry.DefaultExpandLimit`, 20); only beside `Expandable()` |
 | `Facetable()` | A list may count its rows per related key (`facets=<name>`): distinct owners per visible child or target ([facet by related keys](#facet-by-related-keys)). A belongs-to facets through its foreign-key column |
 | `Writable()` | A patch may change a many-to-many's membership with target keys ([change membership](#change-membership)). A pair is written as its key columns and tenant alone: any other column of the pair table takes its default |
 | `Describe(label, description)` | The label and description schema discovery serves for the relation field, as the `label` and `description` tags do for a column |
@@ -87,21 +87,21 @@ A many-to-many correlates on both resources' keys, which are always read; its pa
 
 <!-- output of ExampleResource_Relate_readColumns -->
 ```text
-parse: teams: relation "members": members does not read column "team_id"
+quarry: teams: relation "members": members does not read column "team_id"
 ```
 
 ### Keys of several columns
 
-A resource keyed by several columns (`parse.PrimaryKey("warehouse_id", "sku")`, [keys](schema-configuration.md#keys)) relates as any other, the foreign key or each side of the pair table naming a column per key column, in key order:
+A resource keyed by several columns (`quarry.PrimaryKey("warehouse_id", "sku")`, [keys](schema-configuration.md#keys)) relates as any other, the foreign key or each side of the pair table naming a column per key column, in key order:
 
 ```go
-stock := parse.MustResource[Stock](provider, "stock", parse.PrimaryKey("warehouse_id", "sku"))
+stock := quarry.MustNew[Stock](provider, "stock", quarry.PrimaryKey("warehouse_id", "sku"))
 key := []string{"warehouse_id", "sku"}
-stock.MustRelate("moves", parse.HasMany(moves, key, parse.Indexed(), parse.Includable()))
-stock.MustRelate("tags", parse.ManyToMany(tags, parse.Through("stock_tags", key, "tag_id"), parse.Writable()))
-moves.MustRelate("stock", parse.BelongsTo(stock, key))
-tags.MustRelate("stock", parse.ManyToMany(stock, parse.Through("stock_tags", "tag_id", key), parse.Writable()))
-bins.MustRelate("stock", parse.HasMany(stock, "warehouse_id"))
+stock.MustRelate("moves", quarry.HasMany(moves, key, quarry.Indexed(), quarry.Includable()))
+stock.MustRelate("tags", quarry.ManyToMany(tags, quarry.Through("stock_tags", key, "tag_id"), quarry.Writable()))
+moves.MustRelate("stock", quarry.BelongsTo(stock, key))
+tags.MustRelate("stock", quarry.ManyToMany(stock, quarry.Through("stock_tags", "tag_id", key), quarry.Writable()))
+bins.MustRelate("stock", quarry.HasMany(stock, "warehouse_id"))
 ```
 
 `HasMany`, `BelongsTo` and `Through` take a column (`"warehouse_id"`) or a `[]string`; `References` and `Junction`'s `Source` and `Target` take lists. Each list pairs by position with the key it holds, and the correlation is the AND of the pairs' equalities: `"moves"."warehouse_id" = "stock"."warehouse_id" AND "moves"."sku" = "stock"."sku"`. A relation whose lists are one column each compiles exactly as before. `Relate` refuses a list of another length than its key, a column named twice, a column its table lacks, and a pair of columns of different key kinds (a string or UUID beside an integer), naming the relation and the columns: `HasMany(moves, "sku")` on stock is `relation "moves": foreign key (sku) pairs by position with stock's key (warehouse_id, sku), so it names as many columns`. A has-many need not hold the whole of the target's key: `bins` relates the stock rows whose `warehouse_id` is its key.
@@ -114,7 +114,7 @@ bins.MustRelate("stock", parse.HasMany(stock, "warehouse_id"))
 | Membership patch | Owner keys are the update's target (`ByKey`, `ByKeys`) | Each key is an array of a value per column: `{"stock":[[1,"a"],[2,"b"]]}` |
 | [Outside SQL](#outside-sql) | The owner's key fields among the related rows' keys (`OpKeyIn`) | Target keys compared column by column, each as its type compares |
 
-A key of several columns is named in an include and a facet by its text, `core.KeyText`: the compact JSON array of its columns' texts, `["1","a"]`, which PostgreSQL's `array_to_json` and SQLite's `json_array` write for the same row and Go writes for a `parse.Key`. So `_relations.moves` maps `["1","a"]` to `["10","11"]`, and a facet on `tags.stock` counts the bucket `["1","a"]`; `core.KeyText(key)` of `Resource.Key(item)` finds a page row's entry. A one-column key is its value's text, as before. The schema document lists a membership path's target key columns (`key`: each column's `data_type`, `wire` and `number_kind`), from which the TypeScript SDK validates each key.
+A key of several columns is named in an include and a facet by its text, `core.KeyText`: the compact JSON array of its columns' texts, `["1","a"]`, which PostgreSQL's `array_to_json` and SQLite's `json_array` write for the same row and Go writes for a `quarry.Key`. So `_relations.moves` maps `["1","a"]` to `["10","11"]`, and a facet on `tags.stock` counts the bucket `["1","a"]`; `core.KeyText(key)` of `Resource.Key(item)` finds a page row's entry. A one-column key is its value's text, as before. The schema document lists a membership path's target key columns (`key`: each column's `data_type`, `wire` and `number_kind`), from which the TypeScript SDK validates each key.
 
 ## Filter by related rows
 
@@ -138,7 +138,7 @@ WHERE (NOT EXISTS (SELECT 1 FROM "commands" WHERE "commands"."device_id" = "devi
 WHERE (EXISTS (SELECT 1 FROM "device_tags" "rel1__" JOIN "tags" ON "tags"."id" = "rel1__"."tag_id" WHERE "rel1__"."device_id" = "devices"."id" AND "rel1__"."tenant_id" = $1 AND "tags"."tenant_id" = $2 AND "tags"."deleted_at" IS NULL AND "tags"."label" = $3) AND "devices"."tenant_id" = $4) … [t1 t1 red t1]
 ```
 
-A many-to-many with a target filter, the last, joins the target to the pair table inside the subquery. A target's [computed column](queries.md#computed-columns) (`parse.ReadExpr`) filters as the target's expression for the owner's dialect, and fails the build where the subquery aliases the target's table, as a relation back to the owner's table does; any other target field computed from something other than its table's column cannot be used through a relation (the build fails); a relation without a target resource takes no target filter (E2083).
+A many-to-many with a target filter, the last, joins the target to the pair table inside the subquery. A target's [computed column](queries.md#computed-columns) (`quarry.ReadExpr`) filters as the target's expression for the owner's dialect, and fails the build where the subquery aliases the target's table, as a relation back to the owner's table does; any other target field computed from something other than its table's column cannot be used through a relation (the build fails); a relation without a target resource takes no target filter (E2083).
 
 ### Outside SQL
 
@@ -157,8 +157,8 @@ Declare `Includable()` on a has-many or many-to-many and a list may ask for its 
 Declare `Expandable()` on a relation and a list may ask for the related rows one hop away: `expand=commands,type` puts each page row's related keys in `_relations`, as an include does, and each related row once in the page's `_expanded`, under its relation and its key's text, however many page rows name it. The rows are the relation's target resource's rows as visible to the request: a has-many's live children in the tenant, a belongs-to's parent, a many-to-many's live targets in the tenant, and for a policy-scoped relation those `Scope.Related` admits. A governed list's rows expand their own tenant's related rows. A has-many or many-to-many expands on the owner's key and a belongs-to by the target's key, so neither takes `References` (`Relate` refuses it); a pair-table tag (`relation:"…"`) names no target resource and has no rows to expand. A relation of the target is not expanded: a second hop (`expand=commands.receipts`) is E2071.
 
 ```go
-devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Expandable(), parse.ExpandLimit(10)))
-devices.MustRelate("type", parse.BelongsTo(types, "type_id", parse.PolicyScoped(), parse.Expandable()))
+devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Expandable(), quarry.ExpandLimit(10)))
+devices.MustRelate("type", quarry.BelongsTo(types, "type_id", quarry.PolicyScoped(), quarry.Expandable()))
 ```
 
 ```
@@ -179,9 +179,9 @@ GET /devices?expand=commands,type&fields[commands]=status,attempts&page_size=20
 
 `fields[<relation>]` is the expanded rows' field mask: names of the target's response fields ([field mask](queries.md#field-mask)), E2071 naming the parameter for any other name, and E2067 for a relation the list does not expand. The rows read the columns the mask names and the target's key, which names each row; a relation without a mask carries every field. The list's own `fields` masks its items alone, and the two are given together: `fields=name&fields[commands]=status` on a query, `{"fields": ["name"], "fields[commands]": ["status"]}` in a body. The bracket names a relation of the list's resource, not a type as JSON:API's sparse fieldsets (`fields[articles]`) do: two relations to one target take a mask each.
 
-Each expansion is bounded twice. An owner carries at most the relation's `ExpandLimit` (20 by default) rows, the first in key order as an include ranks them, and an owner cut there is named in `_truncated`. A page carries at most `MaxExpandRows(n)` related rows (`parse.DefaultMaxExpandRows`, 500), a resource option, shared evenly among the list's expansions: each owner carries at most its relation's share over the page size (`MaxExpandRows / len(expand) / page_size`), and a page too large to carry one row per owner is E2067 on `page_size`. At the default page size of 50 rows, one expansion carries up to 10 rows an owner, two up to 5 each and three up to 3 each; one expansion takes pages of up to 500 rows, three of up to 166. An expansion counts against `filter.MaxIncludes` (3) with the includes (E2083 beyond); a relation both included and expanded counts once and reads its keys under the expansion's cap. An unknown relation is E2071, and a field that is no expandable relation E2083. The schema document states both bounds: each expandable field's `expand_limit`, and the resource's `list` (`default_page_size`, `max_page_size`, `max_expand_rows`), so a client computes the rows per owner and refuses a page too large before it sends, as the Go client's `Schema.ExpandPerItem` and the TypeScript client's `validateBeforeSend` do, each agreeing with the server on every case of `testdata/expand_conformance.json` (`TestEmitExpandConformance`).
+Each expansion is bounded twice. An owner carries at most the relation's `ExpandLimit` (20 by default) rows, the first in key order as an include ranks them, and an owner cut there is named in `_truncated`. A page carries at most `MaxExpandRows(n)` related rows (`quarry.DefaultMaxExpandRows`, 500), a resource option, shared evenly among the list's expansions: each owner carries at most its relation's share over the page size (`MaxExpandRows / len(expand) / page_size`), and a page too large to carry one row per owner is E2067 on `page_size`. At the default page size of 50 rows, one expansion carries up to 10 rows an owner, two up to 5 each and three up to 3 each; one expansion takes pages of up to 500 rows, three of up to 166. An expansion counts against `filter.MaxIncludes` (3) with the includes (E2083 beyond); a relation both included and expanded counts once and reads its keys under the expansion's cap. An unknown relation is E2071, and a field that is no expandable relation E2083. The schema document states both bounds: each expandable field's `expand_limit`, and the resource's `list` (`default_page_size`, `max_page_size`, `max_expand_rows`), so a client computes the rows per owner and refuses a page too large before it sends, as the Go client's `Schema.ExpandPerItem` and the TypeScript client's `validateBeforeSend` do, each agreeing with the server on every case of `testdata/expand_conformance.json` (`TestEmitExpandConformance`).
 
-Go reads the rows with `parse.ExpandedRows[Command](page, "commands")`: a `map[string]parse.Partial[Command]` by the key text `_relations` names, each carrying the fields of the relation's mask (`Has`, `Fields`), from `List` and `ListPartial` alike. `BuildList` refuses a request that expands: its plan holds no statement for the rows. `BuildFacets` reads no expansion.
+Go reads the rows with `quarry.ExpandedRows[Command](page, "commands")`: a `map[string]quarry.Partial[Command]` by the key text `_relations` names, each carrying the fields of the relation's mask (`Has`, `Fields`), from `List` and `ListPartial` alike. `BuildList` refuses a request that expands: its plan holds no statement for the rows. `BuildFacets` reads no expansion.
 
 On a SQL provider an expansion is one statement after the page (`expand <name>` in a statement error): each owner's pairs, read as its include reads them, with the target's rows they name, so the keys `_relations` names for an expanded relation and the rows `_expanded` carries come from one snapshot without `OneSnapshot()`, and every key has its row. Each owner's pairs are read in key order to one past its cap: the pair past the cap only marks a cut list, so the statement returns at most the page's owners times the cap, whatever the relation holds. On PostgreSQL the statement reads each related row once, where it reads the pairs: a has-many's pairs are rows of the target's own table, and a many-to-many's, whose pairs are the junction's rows, and a belongs-to's, whose pair is the owner's own row, join the row each pair names to name it by the row's key and hold it to the visible rows, and read its columns there. On SQLite every relation's expansion reads the pairs by the relation's index and then the one row each kept pair's key names. The related rows' columns, computed columns among them, read the target's table as its own statements do ([reserved column names](providers.md#reserved-column-names)). Where an index orders each owner's pairs by the related key in code-point order, the owner's read stops there, and an owner with a million pairs costs what one with the cap does: index the foreign key or the pair table's owner columns, then the related key, a string key's column in the code-point collation on PostgreSQL ([index and query design](operations.md#index-and-query-design)). A target row several owners name (a many-to-many's shared target, a belongs-to's parent) comes back once per owner and is carried once, all within the page's `MaxExpandRows`. The memory provider resolves the include as `ResolveInclude` does and reads each kept key's row by key.
 
@@ -191,7 +191,7 @@ Declare `Facetable()` on a has-many or many-to-many and `facets=tags` counts the
 
 ### Target keys compared case-insensitively
 
-A target's key column may compare case-insensitively: citext or a nondeterministic ICU collation on PostgreSQL, NOCASE on SQLite, `CITEXT` or the collation `und-u-ks-level2` on CockroachDB. `"ABC"` then names the row `abc`. Includes and expansions, a belongs-to's expansion among them, name each related row by the row's own key, `abc`, however the pair table spells it, and each row once an owner. Membership writes store the row's own key ([change membership](#change-membership)). A pair table written outside parse, or by an earlier version, can hold other spellings, and its column decides whether a spelling joins its row and how the cap counts two spellings of one row under one owner:
+A target's key column may compare case-insensitively: citext or a nondeterministic ICU collation on PostgreSQL, NOCASE on SQLite, `CITEXT` or the collation `und-u-ks-level2` on CockroachDB. `"ABC"` then names the row `abc`. Includes and expansions, a belongs-to's expansion among them, name each related row by the row's own key, `abc`, however the pair table spells it, and each row once an owner. Membership writes store the row's own key ([change membership](#change-membership)). A pair table written outside quarry, or by an earlier version, can hold other spellings, and its column decides whether a spelling joins its row and how the cap counts two spellings of one row under one owner:
 
 | Pair table's target column | A spelling joins its row | Two spellings of one row, one owner |
 |---|---|---|
@@ -201,7 +201,7 @@ A target's key column may compare case-insensitively: citext or a nondeterminist
 | PostgreSQL, the key's nondeterministic collation | Yes | A place of the cap each |
 | CockroachDB `CITEXT`, under a `CITEXT` key | Yes | A place of the cap each: an include reads the key as a plain `STRING` |
 | CockroachDB, the key's collation (`STRING COLLATE "und-u-ks-level2"`) | Yes | A place of the cap each |
-| CockroachDB `STRING`, under a `CITEXT` key | No: parse reads the `CITEXT` key as a `STRING` where it meets the pair table, as PostgreSQL compares citext with text | No spelling but the row's joins |
+| CockroachDB `STRING`, under a `CITEXT` key | No: quarry reads the `CITEXT` key as a `STRING` where it meets the pair table, as PostgreSQL compares citext with text | No spelling but the row's joins |
 
 Where each spelling takes a place, the owner's spellings past the first fill places its other rows would take. The owner carries fewer rows than the cap and, when a pair lies past the cap, is named in `_truncated`. No row is named twice. Give the pair table's target column the target key's comparison (citext with citext, the key's own collation), with a unique index on the owner and target columns. The index then refuses a second spelling of a row under one owner, since a unique index compares as its column does. On SQLite, a pair that spells its row's key otherwise than the row does is checked against the owner's other pairs, so an owner whose L pairs are all misspelled reads O(L²) pairs; pairs spelled as their rows cost nothing more. Facets bucket the pairs by the pair table's spelling, by code point ([facet by related keys](#facet-by-related-keys)), so the `ABC` and `abc` pairs of one row are two buckets. The memory provider compares keys byte for byte, so no spelling names another row there.
 
@@ -209,9 +209,9 @@ Where each spelling takes a place, the owner's spellings past the first fill pla
 
 Declare `Writable()` on a many-to-many and a patch changes its membership with target keys: a merge patch `{"tags": ["red", "blue"]}` replaces the set, `{"tags": []}` or `{"tags": null}` clears it, and a JSON Patch `add` / `remove` on `/tags` with a list of at least one key adds or removes keys. A key is never null (E2118); the parser decides each operation's value, so a membership change it accepts always renders. Keys travel as the target's key does: a target key tagged `json:",string"` takes them as JSON strings (`{"tags":["5"]}`), as responses write it and the relation's filter shorthands take it, and the schema document marks the path `"wire": "string"` ([quoted values](schema-configuration.md#quoted-values)). A target key of several columns is an array of a value per column, in key order (`{"stock":[[1,"a"],[2,"b"]]}`), each value taking its column's type and wire form; the schema document lists the columns in the path's `key`. `Update` runs the owner statement, then the membership statements for the keys it returned, in one transaction. Pairs are made only with targets the request may relate — live, in the tenant, or admitted by the target's policy — by selecting the owner and target rows rather than binding raw keys, and a replace or remove reaches only pairs to such targets, so pairs the request cannot see stay. A key names its target row as the target's key column compares it: under a case-insensitive key (citext, NOCASE, a nondeterministic collation) `"ABC"` names the row `abc`, an add or a replace writes the pair with the row's own key, `abc`, and a remove or a replace's removal reaches the pairs that join the rows the keys name, as a read joins them, whatever the pair table's own column compares; a key no visible row has pairs nothing. A JSON Patch `add` of `["red","blue"]` to `/tags` on device `d1`:
 
-parsesql's `Example_updateMembership` adds the tags red, blue (deleted) and green (another tenant's) to a device of tenant t1; the statement pairs the device with red alone:
+quarrysql's `Example_updateMembership` adds the tags red, blue (deleted) and green (another tenant's) to a device of tenant t1; the statement pairs the device with red alone:
 
-<!-- output of parsesql.Example_updateMembership -->
+<!-- output of quarrysql.Example_updateMembership -->
 ```text
 pairs written: 1
 d1 red t1

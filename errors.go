@@ -1,11 +1,11 @@
-package parse
+package quarry
 
 import (
 	"errors"
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // Code identifies a parse error without an application error catalog.
@@ -14,8 +14,8 @@ type Code = core.Code
 // ParseError carries a code and the location and context of a refused request.
 type ParseError = core.ParseError
 
-// The schema discovery codes parsehttp.SchemaHandler and
-// parsehttp.SchemaListHandler answer.
+// The schema discovery codes quarryhttp.SchemaHandler and
+// quarryhttp.SchemaListHandler answer.
 const (
 	// ECodeSchemaNotFound is a resource the registry has not registered,
 	// answered 404.
@@ -28,7 +28,7 @@ const (
 	ECodeSchemaViewFailed = core.CodeSchemaViewFailed
 )
 
-// Codes returns every code parse and its packages answer, in order, each
+// Codes returns every code quarry and its packages answer, in order, each
 // with one status and message. filter.Codes and patch.Codes are the codes of
 // their grammars; a limit both enforce has one code.
 func Codes() []Code {
@@ -98,7 +98,7 @@ var ErrCommitUnknown = errors.New("commit outcome unknown")
 // abort to break a deadlock (40P01). An update, or a one-snapshot list
 // (OneSnapshot), in a transaction of its own keeps nothing, and running it
 // again may succeed: a provider that retries does so within its bound
-// before it returns this (parsecrdb). A one-snapshot list's reads hold only
+// before it returns this (quarrycrdb). A one-snapshot list's reads hold only
 // once its COMMIT succeeds, so this at its COMMIT discards them too. In a
 // caller's transaction (Resource.In) it is returned at once, never
 // retried. The update's savepoint undoes its own writes and the
@@ -176,7 +176,7 @@ var ErrTableNotFound = errors.New("the database has no such table")
 // it either. SQL an application
 // compiles for filter.CockroachDialect itself returns it too, from each
 // render that needs a column's type over a table the dialect's catalog
-// lacks: read one with parsecrdb.ReadCatalog and type the dialect with it
+// lacks: read one with quarrycrdb.ReadCatalog and type the dialect with it
 // (filter.Dialect.WithCatalog) (core.ErrCatalogUnchecked).
 var ErrCatalogUnchecked = core.ErrCatalogUnchecked
 
@@ -200,7 +200,7 @@ type CatalogPanicError struct {
 }
 
 func (e *CatalogPanicError) Error() string {
-	msg := fmt.Sprintf("parse: %s: reading the catalog: panicked: %v\n\n%s", e.Provider, e.Value, e.Stack)
+	msg := fmt.Sprintf("quarry: %s: reading the catalog: panicked: %v\n\n%s", e.Provider, e.Value, e.Stack)
 	return msg
 }
 
@@ -240,7 +240,7 @@ type EnumMismatchError struct {
 
 func (e *EnumMismatchError) Error() string {
 	var b strings.Builder
-	b.WriteString("parse: ")
+	b.WriteString("quarry: ")
 	if e.Relation != "" {
 		b.WriteString(e.Resource + ": relation " + e.Relation + ": ")
 	}
@@ -285,7 +285,7 @@ func (e *StatementError) Error() string {
 		msg := e.Statement + ": " + e.Err.Error()
 		return msg
 	}
-	msg := "parse: " + e.Table + ": " + e.Statement + ": " + e.Err.Error()
+	msg := "quarry: " + e.Table + ": " + e.Statement + ": " + e.Err.Error()
 	return msg
 }
 
@@ -295,7 +295,7 @@ func (e *StatementError) Unwrap() error { return e.Err }
 // an include or an expansion (empty for any other), one of table's resource
 // ("" for a transaction's own): a *StatementError whose Statement is the
 // name the stage's observer sees (core.StatementName), or nil when err is
-// nil. parse's provider packages report each statement's failure so.
+// nil. quarry's provider packages report each statement's failure so.
 func StatementFailed(table string, name StageName, relation string, err error) error {
 	if err == nil {
 		return nil
@@ -318,7 +318,7 @@ type BodyReadError struct {
 }
 
 func (e *BodyReadError) Error() string {
-	msg := fmt.Sprintf("parse: %s: reading %s body: %v", e.Table, e.Request, e.Err)
+	msg := fmt.Sprintf("quarry: %s: reading %s body: %v", e.Table, e.Request, e.Err)
 	return msg
 }
 

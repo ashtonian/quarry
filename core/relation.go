@@ -33,8 +33,8 @@ const (
 // owner's foreign key (OwnerKey). Column lists pair by position, so a key
 // of several columns correlates as the AND of its columns' equalities.
 //
-// The struct lives in parse/core (rather than parse/filter) because both
-// parse/filter and parse/patch need to consult the same descriptor when
+// The struct lives in quarry/core (rather than quarry/filter) because both
+// quarry/filter and quarry/patch need to consult the same descriptor when
 // emitting SQL.
 type RelationSchema struct {
 	// Kind is the relation's cardinality.
@@ -64,7 +64,7 @@ type RelationSchema struct {
 	TargetTypes []TypeInfo
 
 	// TenantColumn names a tenant-scope column on the junction (typically
-	// "tenant_id"). When non-empty, every junction statement parse emits —
+	// "tenant_id"). When non-empty, every junction statement quarry emits —
 	// filter, facet, include and relation patch — binds it to the caller's
 	// tenant, and a builder without a bound tenant fails closed unless the
 	// caller opts into unscoped relations explicitly. Empty
@@ -468,7 +468,7 @@ func (g *SchemaGenerator) columnField(fields *StructFields, column string) (*Fie
 }
 
 // IsIdentifier reports whether s is a plain SQL identifier
-// ([A-Za-z_][A-Za-z0-9_]*): the names parse accepts for tables and columns.
+// ([A-Za-z_][A-Za-z0-9_]*): the names quarry accepts for tables and columns.
 // It does not say a name is no reserved word; every statement quotes the
 // names it writes (Dialect.QuoteIdent), so a reserved or mixed-case name
 // reads the column spelt exactly so.

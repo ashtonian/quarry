@@ -2,7 +2,7 @@
 
 package main
 
-// The Go resource client (parse/client/resource) against the example's
+// The Go resource client (quarry/client/quarryclient) against the example's
 // routes on every backend: what a generated Go SDK sends and reads.
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/pkg/config"
-	"github.com/ashtonian/pkg/parse/client"
-	"github.com/ashtonian/pkg/parse/client/resource"
+	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/pkg/quarry/client/quarryclient"
 )
 
 // productPatch is the products' merge patch, as a generator emits it.
@@ -46,21 +46,21 @@ func productCatalog() productFields {
 
 // apiAt is the API of the example at srv below path, with cfg's other
 // settings, its requests carrying srv's credential.
-func apiAt(t *testing.T, srv *apiServer, path string, cfg resource.Config) *resource.API {
+func apiAt(t *testing.T, srv *apiServer, path string, cfg quarryclient.Config) *quarryclient.API {
 	t.Helper()
 	cfg.BaseURL = srv.URL + path
 	httpClient := srv.httpClient()
 	httpClient.Timeout = 10 * time.Second
-	api, err := resource.NewAPI(cfg, httpClient)
+	api, err := quarryclient.NewAPI(cfg, httpClient)
 	require.NoError(t, err)
 	return api
 }
 
 // productsAt is the products collection of the example at srv, the API at
 // its /api with cfg's other settings.
-func productsAt(t *testing.T, srv *apiServer, cfg resource.Config) *resource.Client[Product, productPatch] {
+func productsAt(t *testing.T, srv *apiServer, cfg quarryclient.Config) *quarryclient.Client[Product, productPatch] {
 	t.Helper()
-	products, err := resource.NewClient[Product, productPatch](apiAt(t, srv, "/api", cfg), "products")
+	products, err := quarryclient.NewClient[Product, productPatch](apiAt(t, srv, "/api", cfg), "products")
 	require.NoError(t, err)
 	return products
 }
@@ -69,21 +69,21 @@ func productsAt(t *testing.T, srv *apiServer, cfg resource.Config) *resource.Cli
 // pkg/config: the defaults fill what the source leaves out.
 func TestClient_ConfigLoadsThroughPkgConfig(t *testing.T) {
 	srv := backends[0].server(t)
-	cfg, err := config.Decode[resource.Config](t.Context(), map[string]any{"base_url": srv.URL + "/api", "max_url_length": 2048})
+	cfg, err := config.Decode[quarryclient.Config](t.Context(), map[string]any{"base_url": srv.URL + "/api", "max_url_length": 2048})
 	require.NoError(t, err)
-	assert.Equal(t, resource.Config{BaseURL: srv.URL + "/api", MaxURLLength: 2048, MaxResponseBytes: 10 << 20}, *cfg)
-	api, err := resource.NewAPI(*cfg, srv.httpClient())
+	assert.Equal(t, quarryclient.Config{BaseURL: srv.URL + "/api", MaxURLLength: 2048, MaxResponseBytes: 10 << 20}, *cfg)
+	api, err := quarryclient.NewAPI(*cfg, srv.httpClient())
 	require.NoError(t, err)
-	products, err := resource.NewClient[Product, productPatch](api, "products")
+	products, err := quarryclient.NewClient[Product, productPatch](api, "products")
 	require.NoError(t, err)
 	page, err := products.List(t.Context(), client.ListParams{PageSize: 1})
 	require.NoError(t, err)
 	assert.Len(t, page.Items, 1)
 
-	_, err = config.Decode[resource.Config](t.Context(), map[string]any{})
+	_, err = config.Decode[quarryclient.Config](t.Context(), map[string]any{})
 	require.Error(t, err, "the base URL is required")
 	assert.Contains(t, err.Error(), "base_url")
-	_, err = config.Decode[resource.Config](t.Context(), map[string]any{"base_url": "http://127.0.0.1", "max_url_length": -1})
+	_, err = config.Decode[quarryclient.Config](t.Context(), map[string]any{"base_url": "http://127.0.0.1", "max_url_length": -1})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "max_url_length")
 }
@@ -97,7 +97,7 @@ func TestClient_WalksThePagesOnEitherTransport(t *testing.T) {
 		params := client.ListParams{Filter: f.Category.Eq("books"), Sort: client.Sort{f.Price.Desc()}, PageSize: 2, IncludeTotal: true}
 		for _, bound := range []int{0, 1} {
 			var names []string
-			for page, err := range productsAt(t, srv, resource.Config{MaxURLLength: bound}).Pages(t.Context(), params) {
+			for page, err := range productsAt(t, srv, quarryclient.Config{MaxURLLength: bound}).Pages(t.Context(), params) {
 				require.NoError(t, err)
 				require.NotNil(t, page.PageInfo.TotalCount)
 				assert.Equal(t, int64(3), *page.PageInfo.TotalCount)
@@ -112,9 +112,9 @@ func TestClient_WalksThePagesOnEitherTransport(t *testing.T) {
 
 func TestClient_CountsFacets(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
-		products := productsAt(t, b.server(t), resource.Config{})
+		products := productsAt(t, b.server(t), quarryclient.Config{})
 		f := productCatalog()
-		counts, err := products.Facets(t.Context(), resource.FacetParams{Facets: []string{"category"}, Filter: f.Price.Lte(50)})
+		counts, err := products.Facets(t.Context(), quarryclient.FacetParams{Facets: []string{"category"}, Filter: f.Price.Lte(50)})
 		require.NoError(t, err)
 		assert.Equal(t, []client.FacetBucket{{Key: "books", Count: 3}, {Key: "electronics", Count: 2}, {Key: "clothing", Count: 1}}, counts.Facets["category"])
 
@@ -126,16 +126,16 @@ func TestClient_CountsFacets(t *testing.T) {
 
 func TestClient_PatchesProducts(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
-		products := productsAt(t, b.server(t), resource.Config{})
+		products := productsAt(t, b.server(t), quarryclient.Config{})
 		ctx := t.Context()
 
-		one, err := products.Patch(ctx, resource.Key{"p01"}, productPatch{Price: client.Set(999.0), Labels: client.Set(map[string]any{"sale": "summer"})})
+		one, err := products.Patch(ctx, quarryclient.Key{"p01"}, productPatch{Price: client.Set(999.0), Labels: client.Set(map[string]any{"sale": "summer"})})
 		require.NoError(t, err)
 		require.Len(t, one.Updated, 1)
 		assert.InDelta(t, 999.0, one.Updated[0].Price, 0)
 		assert.Equal(t, map[string]any{"brand": "zephyr", "refurb": false, "sale": "summer"}, one.Updated[0].Labels, "a merge patch keeps the document's siblings")
 
-		ops, err := products.PatchOps(ctx, resource.Key{"p02"}, []client.Operation{client.Replace("/name", "Silent Mouse")})
+		ops, err := products.PatchOps(ctx, quarryclient.Key{"p02"}, []client.Operation{client.Replace("/name", "Silent Mouse")})
 		require.NoError(t, err)
 		require.Len(t, ops.Updated, 1)
 		assert.Equal(t, "Silent Mouse", ops.Updated[0].Name)
@@ -147,13 +147,13 @@ func TestClient_PatchesProducts(t *testing.T) {
 		require.Len(t, many.Failed, 1)
 		assert.Equal(t, client.PatchFailure{ID: "nope", Code: codeNotFound, Error: "product nope not found"}, many.Failed[0])
 
-		_, err = products.Patch(ctx, resource.Key{"nope"}, productPatch{Price: client.Set(1.0)})
+		_, err = products.Patch(ctx, quarryclient.Key{"nope"}, productPatch{Price: client.Set(1.0)})
 		refused, ok := errors.AsType[*client.Error](err)
 		require.True(t, ok, "%v is a *client.Error", err)
 		assert.Equal(t, http.StatusNotFound, refused.Status)
 		assert.Equal(t, client.Code(codeNotFound), refused.Code, "a missing row is the application's code")
 
-		_, err = products.Patch(ctx, resource.Key{"p01"}, productPatch{Category: client.Set("toys")})
+		_, err = products.Patch(ctx, quarryclient.Key{"p01"}, productPatch{Category: client.Set("toys")})
 		assert.ErrorIs(t, err, client.CodePatchValueInvalid)
 	})
 }
@@ -161,7 +161,7 @@ func TestClient_PatchesProducts(t *testing.T) {
 func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		srv := b.server(t)
-		products := productsAt(t, srv, resource.Config{})
+		products := productsAt(t, srv, quarryclient.Config{})
 		ctx := t.Context()
 
 		doc, err := products.Schema(ctx)
@@ -175,12 +175,12 @@ func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 		_, err = products.List(ctx, client.ListParams{Filter: productCatalog().Name.Gt("a")})
 		assert.ErrorIs(t, err, client.CodeInvalidOperator)
 
-		list, err := apiAt(t, srv, "/api", resource.Config{}).Schemas(ctx)
+		list, err := apiAt(t, srv, "/api", quarryclient.Config{}).Schemas(ctx)
 		require.NoError(t, err)
 		require.Len(t, list.Schemas, 2, "the products and the suppliers")
 		assert.Equal(t, doc, list.Schemas[0])
 		assert.Equal(t, "suppliers", list.Schemas[1].Resource)
-		gadgets, err := resource.NewClient[Product, productPatch](apiAt(t, srv, "/api", resource.Config{}), "products", resource.WithSchemaName("gadgets"))
+		gadgets, err := quarryclient.NewClient[Product, productPatch](apiAt(t, srv, "/api", quarryclient.Config{}), "products", quarryclient.WithSchemaName("gadgets"))
 		require.NoError(t, err)
 		_, err = gadgets.Schema(ctx)
 		assert.ErrorIs(t, err, client.CodeSchemaNotFound, "no resource is registered as gadgets")
@@ -188,9 +188,9 @@ func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 		// The application's own routes go through Do: the readiness probe,
 		// and a route the example does not serve.
 		var ready readyAnswer
-		require.NoError(t, apiAt(t, srv, "", resource.Config{}).Do(ctx, http.MethodGet, resource.Call{Path: "readyz"}, &ready))
+		require.NoError(t, apiAt(t, srv, "", quarryclient.Config{}).Do(ctx, http.MethodGet, quarryclient.Call{Path: "readyz"}, &ready))
 		assert.Equal(t, "ready", ready.Status)
-		err = products.Do(ctx, http.MethodDelete, resource.Key{"p01"}, resource.Call{}, nil)
+		err = products.Do(ctx, http.MethodDelete, quarryclient.Key{"p01"}, quarryclient.Call{}, nil)
 		refused, ok := errors.AsType[*client.Error](err)
 		require.True(t, ok, "%v is a *client.Error", err)
 		assert.Equal(t, http.StatusMethodNotAllowed, refused.Status)

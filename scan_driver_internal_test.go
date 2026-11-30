@@ -1,6 +1,6 @@
 //go:build unit || concurrency
 
-package parse
+package quarry
 
 import (
 	"database/sql"

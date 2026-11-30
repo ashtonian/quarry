@@ -18,42 +18,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // The workload is the corpus's benchmark half: the catalog of
 // workload_data.go, seeded once, and the requests a catalog API serves over
 // it, each a case of workload_cases.go. On every engine a case's request
-// runs through parse's resources and must answer as the golden answer in
-// parse's testdata/workload.json records it, making no more allocations
+// runs through quarry's resources and must answer as the golden answer in
+// quarry's testdata/workload.json records it, making no more allocations
 // than the case's budget on that engine. On a SQL engine a hand-written
-// statement must answer alike, and the plan of every statement parse sends
+// statement must answer alike, and the plan of every statement quarry sends
 // is read and held to the case's budget on that engine: the indexes it
 // reads through, the tables it may read whole, whether it may sort, the
 // rows it may read, and its estimates against the rows produced.
 // RunWorkload judges every case; BenchWorkload judges each, then times
-// parse's request and the hand-written statements.
+// quarry's request and the hand-written statements.
 
 // wlCase is one request of the workload.
 type wlCase struct {
 	name string
-	// parse prepares the request on c and returns its run: parsing the
+	// quarry prepares the request on c and returns its run: parsing the
 	// request and answering it through the resource, as a handler does.
-	parse func(t testing.TB, c wlCatalog) wlRun
+	quarry func(t testing.TB, c wlCatalog) wlRun
 	// hand prepares the hand-written statements on q's engine that answer
 	// the request alike, for a SQL engine.
 	hand func(t testing.TB, q wlSQL) wlRun
-	// statements are the statements parse sends for the request, by role
+	// statements are the statements quarry sends for the request, by role
 	// (page, count, facets, include, lock, owner), whose plans the budgets
 	// judge.
-	statements func(t testing.TB, c wlCatalog) map[string]parse.Statement
+	statements func(t testing.TB, c wlCatalog) map[string]quarry.Statement
 	// budgets are each statement's budget, by engine and role. CockroachDB
 	// takes PostgreSQL's unless it names its own, and a role without one
 	// takes the zero budget.
 	budgets map[Kind]map[string]wlBudget
-	// allocs is the most allocations parse's request may make a run, by
+	// allocs is the most allocations quarry's request may make a run, by
 	// engine (wlAllocations), under the race detector too: work a request
 	// does for each row it reads, rather than each row it answers, overruns
 	// it many times. Every case names one for every engine, CockroachDB
@@ -70,7 +70,7 @@ func (c wlCase) allocating(budgets map[Kind]float64) wlCase {
 // wlRun answers a request once.
 type wlRun func(ctx context.Context) (wlAnswer, error)
 
-// wlAnswer is what a request answers, in a form parse's answer and the
+// wlAnswer is what a request answers, in a form quarry's answer and the
 // hand-written statements' share: a page's product ids and whether more
 // follow, its total, its includes, a facet request's buckets, or an
 // update's rows.
@@ -115,14 +115,14 @@ func openWorkload(t testing.TB, engine Engine) wlWorld {
 	p, db := b.open(t)
 	w := wlWorld{engine: engine, catalog: wlResources(t, p), db: db}
 	wlSeed(t, b, db)
-	parsetest.Checked(t, p)
+	quarrytest.Checked(t, p)
 	return w
 }
 
 // RunWorkload judges every case of the workload on engine: its answer
 // against the golden answer, and on a SQL engine the hand-written
 // statements' answer and each statement's plan against its budget. With
-// -update the golden answers are rewritten from parse's.
+// -update the golden answers are rewritten from quarry's.
 func RunWorkload(t *testing.T, engine Engine) {
 	w := openWorkload(t, engine)
 	golden := wlGolden(t)
@@ -138,16 +138,16 @@ func RunWorkload(t *testing.T, engine Engine) {
 }
 
 // BenchWorkload judges each case of the workload on engine as RunWorkload
-// does, then times parse's request (case/parse) and, on a SQL engine, the
+// does, then times quarry's request (case/quarry) and, on a SQL engine, the
 // hand-written statements (case/sql). Each timing runs under the pprof
 // labels case and path, so a CPU profile of the run separates them
-// (go tool pprof -tagfocus=path=parse).
+// (go tool pprof -tagfocus=path=quarry).
 func BenchWorkload(b *testing.B, engine Engine) {
 	w := openWorkload(b, engine)
 	golden := wlGolden(b)
 	for _, c := range wlCases() {
 		w.judge(b, c, golden)
-		runs := map[string]wlRun{"parse": c.parse(b, w.catalog)}
+		runs := map[string]wlRun{"quarry": c.quarry(b, w.catalog)}
 		if engine.Kind != Memory {
 			runs["sql"] = c.hand(b, w.sql(b))
 		}
@@ -169,31 +169,31 @@ func BenchWorkload(b *testing.B, engine Engine) {
 	}
 }
 
-// judge runs c on w: parse's answer against the golden one, and on a SQL
-// engine the hand-written statements' answer against parse's and each
-// statement's plans against its budget. It returns parse's answer.
+// judge runs c on w: quarry's answer against the golden one, and on a SQL
+// engine the hand-written statements' answer against quarry's and each
+// statement's plans against its budget. It returns quarry's answer.
 func (w wlWorld) judge(t testing.TB, c wlCase, golden map[string]wlAnswer) wlAnswer {
 	t.Helper()
-	run := c.parse(t, w.catalog)
+	run := c.quarry(t, w.catalog)
 	got, err := run(t.Context())
-	require.NoError(t, err, "%s: parse", c.name)
+	require.NoError(t, err, "%s: quarry", c.name)
 	got = got.canonical(t)
 	want, ok := golden[c.name]
 	if !updating() {
 		require.True(t, ok, "%s has no golden answer; record it with -update", c.name)
-		assert.Equal(t, want, got, "%s: parse's answer", c.name)
+		assert.Equal(t, want, got, "%s: quarry's answer", c.name)
 	}
 	allocs := wlAllocations(t, run)
 	t.Logf("%s: %.0f allocations a request on %s", c.name, allocs, w.engine.Kind)
 	budget, ok := onEngine(c.allocs, w.engine.Kind)
 	require.True(t, ok, "%s names no allocation budget on %s", c.name, w.engine.Kind)
-	assert.LessOrEqual(t, allocs, budget, "%s: parse's allocations a request on %s", c.name, w.engine.Kind)
+	assert.LessOrEqual(t, allocs, budget, "%s: quarry's allocations a request on %s", c.name, w.engine.Kind)
 	if w.engine.Kind == Memory {
 		return got
 	}
 	hand, err := c.hand(t, w.sql(t))(t.Context())
 	require.NoError(t, err, "%s: hand-written", c.name)
-	assert.Equal(t, got, hand.canonical(t), "%s: the hand-written statements answer otherwise than parse", c.name)
+	assert.Equal(t, got, hand.canonical(t), "%s: the hand-written statements answer otherwise than quarry", c.name)
 
 	x := newExplainer(t, w.engine, w.db)
 	budgets, _ := onEngine(c.budgets, w.engine.Kind)
@@ -233,7 +233,7 @@ func wlAllocations(t testing.TB, run wlRun) float64 {
 	return fewest
 }
 
-// wlGoldenName is the golden answers' file among parse's testdata: every
+// wlGoldenName is the golden answers' file among quarry's testdata: every
 // provider answers the workload alike.
 const wlGoldenName = "workload.json"
 

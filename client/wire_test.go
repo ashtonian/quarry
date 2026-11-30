@@ -2,8 +2,8 @@
 
 package client
 
-// The client against parse's recorded wire (parse's testdata/sdk_wire.json):
-// the requests parse's handlers answered and their answers, recorded from
+// The client against quarry's recorded wire (quarry's testdata/sdk_wire.json):
+// the requests quarry's handlers answered and their answers, recorded from
 // the handlers themselves. Every answer decodes into its type here and
 // encodes back to the recorded JSON, so a member the server adds, drops or
 // spells differently fails these tests; every request the client builds is
@@ -51,7 +51,7 @@ type wireCall struct {
 
 type sdkWire struct {
 	// Params are the server's list parameter names, by the name of their
-	// constant in parse's filter package.
+	// constant in quarry's filter package.
 	Params    map[string]string   `json:"params"`
 	PageSize  int                 `json:"page_size"`
 	Sort      string              `json:"sort"`
@@ -83,7 +83,7 @@ const (
 )
 
 // answerKind is the kind of c's answer, from the route the request took
-// (parse/sdk/ts/README.md's server contract).
+// (quarry/sdk/ts/README.md's server contract).
 func answerKind(t *testing.T, name string, c wireCall) string {
 	t.Helper()
 	switch {

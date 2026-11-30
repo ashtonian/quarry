@@ -1,7 +1,7 @@
 // Package jsonmerge implements RFC 7396 (JSON Merge Patch) on top of
 // stdlib encoding/json's `any` representation.
 //
-// parse applies merge patches to documents with it. The algorithm is small,
+// quarry applies merge patches to documents with it. The algorithm is small,
 // but it has a few subtle rules worth restating:
 //
 //   - When the patch is an object, recursively merge it into the

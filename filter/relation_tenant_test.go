@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // widgetWithRelation is a struct fixture for tenant-scoped junction tests.
@@ -15,8 +15,8 @@ import (
 // field from SELECT/INSERT, json:"-" hides from response bodies, and the
 // 5-arg relation tag opts the junction into tenant scoping.
 type widgetWithRelation struct {
-	ID   string   `db:"id" json:"id" parse:"filter,sort" sort_default:"asc"`
-	Tags []string `db:"-" json:"-" parse:"filter" filter_ops:"eq,in,nin" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
+	ID   string   `db:"id" json:"id" quarry:"filter,sort" sort_default:"asc"`
+	Tags []string `db:"-" json:"-" quarry:"filter" filter_ops:"eq,in,nin" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
 }
 
 func TestParseRelationTag_TenantSlot(t *testing.T) {
@@ -124,8 +124,8 @@ func TestRelation_NoTenantBound_FailsClosed(t *testing.T) {
 }
 
 type widgetGlobalRel struct {
-	ID   string   `db:"id" json:"id" parse:"filter"`
-	Tags []string `db:"-" json:"-" parse:"filter" filter_ops:"eq,in" relation:"system_tags,id,tag_id,id,-"`
+	ID   string   `db:"id" json:"id" quarry:"filter"`
+	Tags []string `db:"-" json:"-" quarry:"filter" filter_ops:"eq,in" relation:"system_tags,id,tag_id,id,-"`
 }
 
 func TestSubqueryRelation_TenantOptOut(t *testing.T) {

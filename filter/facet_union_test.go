@@ -8,16 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestBuildFacetQuery_Postgres(t *testing.T) {
 	q, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(),
+		quarrytest.FacetSchema(),
 		filter.PostgresDialect{},
 		`"items"."tenant_id" = $1`,
 		[]any{"t1"},
@@ -68,7 +68,7 @@ func TestBuildFacetQuery_Postgres(t *testing.T) {
 
 func TestBuildFacetQuery_SQLite(t *testing.T) {
 	q, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(),
+		quarrytest.FacetSchema(),
 		filter.SQLiteDialect{},
 		`"items"."tenant_id" = ?1`,
 		[]any{"t1"},
@@ -94,7 +94,7 @@ func TestBuildFacetQuery_SQLite(t *testing.T) {
 
 func TestBuildFacetQuery_RejectsNonFacetable(t *testing.T) {
 	_, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(),
+		quarrytest.FacetSchema(),
 		filter.SQLiteDialect{},
 		"1=1", nil,
 		[]filter.FacetRequest{{Field: "name"}},
@@ -110,7 +110,7 @@ func TestBuildFacetQuery_RejectsNonFacetable(t *testing.T) {
 
 func TestBuildFacetQuery_RejectsUnknownField(t *testing.T) {
 	_, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(),
+		quarrytest.FacetSchema(),
 		filter.SQLiteDialect{},
 		"1=1", nil,
 		[]filter.FacetRequest{{Field: "missing"}},
@@ -124,7 +124,7 @@ func TestBuildFacetQuery_RejectsUnknownField(t *testing.T) {
 
 func TestBuildFacetQuery_RejectsEmpty(t *testing.T) {
 	_, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(), filter.SQLiteDialect{}, "1=1", nil, nil,
+		quarrytest.FacetSchema(), filter.SQLiteDialect{}, "1=1", nil, nil,
 	)
 	if err == nil {
 		t.Fatal("expected error for empty facets list")
@@ -134,7 +134,7 @@ func TestBuildFacetQuery_RejectsEmpty(t *testing.T) {
 func TestBuildFacetQuery_DefaultLimit(t *testing.T) {
 	// owner_id has no FacetSchema; should default to terms with limit 50.
 	q, err := filter.BuildFacetQuery(
-		parsetest.FacetSchema(), filter.PostgresDialect{}, "1=1", nil,
+		quarrytest.FacetSchema(), filter.PostgresDialect{}, "1=1", nil,
 		[]filter.FacetRequest{{Field: "owner_id"}},
 	)
 	if err != nil {
@@ -148,7 +148,7 @@ func TestBuildFacetQuery_DefaultLimit(t *testing.T) {
 // FacetBuckets is the order a backend counting in Go returns, the order
 // the SQL facet query returns.
 func TestFacetBuckets_OrderAsTheQueryDoes(t *testing.T) {
-	got := filter.FacetBuckets(parsetest.FacetSchema().Fields["price"], map[string]int64{"100+": 2, "0-50": 2, "50-100": 1, "unused": 0}, 0)
+	got := filter.FacetBuckets(quarrytest.FacetSchema().Fields["price"], map[string]int64{"100+": 2, "0-50": 2, "50-100": 1, "unused": 0}, 0)
 	want := []filter.FacetBucket{{Key: "0-50", Count: 2}, {Key: "50-100", Count: 1}, {Key: "100+", Count: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ranges = %+v, want %+v", got, want)
@@ -208,7 +208,7 @@ func TestFacetBuckets_NumbersTieByValue(t *testing.T) {
 // BuildFacetQuery numbers its own parameters after filterArgs, so a
 // fragment numbered from an offset would collide with them; it is refused.
 func TestBuildFacetQuery_RefusesAnOffsetFragment(t *testing.T) {
-	schema := parsetest.FacetSchema()
+	schema := quarrytest.FacetSchema()
 	ast, err := filter.NewFilterParser(schema, nil).Parse(`{"status":"active"}`)
 	require.NoError(t, err)
 	for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {

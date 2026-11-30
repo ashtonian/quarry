@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/decimals"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/decimals"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // JSONStorage is how a document column holds its JSON. Documents are jsonb

@@ -68,7 +68,7 @@ type walkthroughStep struct {
 // The setup block's lines, each one the test runs as the README means it.
 var (
 	setupBuild = regexp.MustCompile(`^GOWORK=off go build -o (\S+) \.$`)
-	setupKey   = regexp.MustCompile(`^export PARSE_SERVER_AUTH_SIGNING_KEY=\$\(openssl rand -hex 32\)$`)
+	setupKey   = regexp.MustCompile(`^export QUARRY_SERVER_AUTH_SIGNING_KEY=\$\(openssl rand -hex 32\)$`)
 	setupServe = regexp.MustCompile(`^\./(\S+) (.*) &$`)
 	setupAPI   = regexp.MustCompile(`^API=http://(\S+)$`)
 	setupToken = regexp.MustCompile(`^([A-Z_]+)=\$\(\./(\S+) token (.*)\)$`)
@@ -96,7 +96,7 @@ func parseWalkthrough(t *testing.T, readme string) walkthrough {
 		case m(setupBuild) != nil:
 			binary = m(setupBuild)[1]
 		case m(setupKey) != nil:
-			t.Setenv("PARSE_SERVER_AUTH_SIGNING_KEY", testSigningKey)
+			t.Setenv("QUARRY_SERVER_AUTH_SIGNING_KEY", testSigningKey)
 		case m(setupServe) != nil:
 			require.Equal(t, binary, m(setupServe)[1], "the setup serves the binary it builds")
 			w.serve = words(t, m(setupServe)[2], nil)

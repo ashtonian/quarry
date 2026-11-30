@@ -37,7 +37,7 @@ const (
 // while the canonical text Go and the memory provider tell keys apart by
 // (KeyTextOf) holds both.
 var ErrIntervalKey = errors.New("PostgreSQL and CockroachDB compare 1 mon and 30 days as one interval, " +
-	"which parse's canonical text tells apart, so an interval does not name one row on every backend")
+	"which quarry's canonical text tells apart, so an interval does not name one row on every backend")
 
 // IsKeyType reports a type a relation, a key set or a membership may
 // compare by, and a key column may have but for an interval

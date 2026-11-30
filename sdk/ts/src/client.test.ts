@@ -749,7 +749,7 @@ async function outcome(call: Promise<unknown>): Promise<unknown> {
   }
 }
 
-// The routes a generated SDK binds beside parse's: create, get, delete and
+// The routes a generated SDK binds beside quarry's: create, get, delete and
 // the rest go through request, on the client or on a handle.
 describe("request", () => {
   interface NewItem {
@@ -809,8 +809,8 @@ describe("request", () => {
     expect(server.calls[0]?.headers.get("Idempotency-Key")).toBe("k1");
   });
 
-  // parse serves no create, get or delete, so the corpus has no exchange of
-  // one; replaying parse's recorded exchanges through request holds its path,
+  // quarry serves no create, get or delete, so the corpus has no exchange of
+  // one; replaying quarry's recorded exchanges through request holds its path,
   // key segments, body and answers to the requests the Go client builds and
   // the answers the Go handlers gave.
   it("sends the recorded requests and reads the recorded answers as patch, list and schema read them", async () => {
@@ -942,7 +942,7 @@ describe("request", () => {
   });
 });
 
-// The example server's mux (parse/examples/server/server.go): its route
+// The example server's mux (quarry/examples/server/server.go): its route
 // patterns exactly, http.ServeMux's 307 for a path holding "//", and 404
 // text/plain for anything else, so a URL the client builds wrong fails here
 // as it would against the server.

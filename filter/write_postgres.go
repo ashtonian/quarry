@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/canonical"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/canonical"
 )
 
 // ChangedCondition is column IS DISTINCT FROM expr and, where a type's
@@ -36,7 +36,7 @@ func pgChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	}
 	// A type's equality can be coarser than the text a read returns — an
 	// interval's units, a float's zero sign, citext, a nondeterministic
-	// collation — so the text decides. Every other type parse writes, an
+	// collation — so the text decides. Every other type quarry writes, an
 	// array's elements included, has one output text per value, so the text
 	// is the value. The equality goes first because PostgreSQL types a
 	// placeholder at its first use and the WHERE precedes the SET clause: it

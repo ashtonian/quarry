@@ -117,7 +117,7 @@ func (n *Nullable[T]) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// The RFC 6902 operations the builders write, and parse's array_append
+// The RFC 6902 operations the builders write, and quarry's array_append
 // extension.
 const (
 	patchAdd         = "add"
@@ -195,7 +195,7 @@ func Test(path string, value any) Operation {
 }
 
 // Append appends element to the array at path, creating the array when it
-// is missing or null: parse's array_append extension, which a server
+// is missing or null: quarry's array_append extension, which a server
 // compiles to one atomic SQL expression on an array column.
 func Append(path string, element any) Operation {
 	operation := valued(patchArrayAppend, path, element)

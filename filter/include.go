@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // DefaultMaxIncludePerRelation caps the target rows an include query
@@ -27,8 +27,8 @@ const MaxIncludes = 3
 // expansion reads its columns in the subquery that computes the pairs',
 // where a column of a computed column's name would be two columns of one
 // name. BuildExpandQuery refuses such a column, and
-// parse.NewResource a declared column beginning with it, in any case.
-const ComputedColumnPrefix = "parse__"
+// quarry.New a declared column beginning with it, in any case.
+const ComputedColumnPrefix = "quarry__"
 
 // IncludeQuery is a single batched read of related IDs: one SQL statement
 // that returns (owner, related key) rows for every owner in ownerPKs, at
@@ -135,14 +135,14 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 // form items carry, whatever the column type and driver (a native UUID
 // scanned into any is a byte array). On PostgreSQL:
 //
-//	SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT)
-//	FROM unnest(COALESCE($1, ARRAY[(NULL::<junction>).<source>])) AS "owners__"("parse__owner")
+//	SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT)
+//	FROM unnest(COALESCE($1, ARRAY[(NULL::<junction>).<source>])) AS "owners__"("quarry__owner")
 //	CROSS JOIN LATERAL (
-//	  SELECT DISTINCT ON (parse__target) j.<target> COLLATE pg_c_utf8 AS parse__target FROM <junction> j
+//	  SELECT DISTINCT ON (quarry__target) j.<target> COLLATE pg_c_utf8 AS quarry__target FROM <junction> j
 //	  [JOIN <target> target__ ON target__.<key> = j.<target>]
-//	  WHERE j.<source> = "owners__"."parse__owner" [AND <scope>]
-//	  ORDER BY parse__target LIMIT <cap+1>) include__
-//	ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target
+//	  WHERE j.<source> = "owners__"."quarry__owner" [AND <scope>]
+//	  ORDER BY quarry__target LIMIT <cap+1>) include__
+//	ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target
 //
 // Each owner reads its own pairs, stopping one past the cap, so an owner
 // with a million pairs costs what one with the cap does where an index
@@ -159,15 +159,15 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 // the junction's order, as above, and ranked, so the pairs within the cap
 // come in their rows' keys' order and the pair past the cap after them:
 //
-//	SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT)
+//	SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT)
 //	FROM <the owners> CROSS JOIN LATERAL (
-//	  SELECT pairs__.*, ROW_NUMBER() OVER (ORDER BY parse__target_o) AS parse__rank FROM (
-//	    SELECT DISTINCT ON (parse__target_o) target__.<key> COLLATE pg_c_utf8 AS parse__target,
-//	           j.<target> COLLATE pg_c_utf8 AS parse__target_o
+//	  SELECT pairs__.*, ROW_NUMBER() OVER (ORDER BY quarry__target_o) AS quarry__rank FROM (
+//	    SELECT DISTINCT ON (quarry__target_o) target__.<key> COLLATE pg_c_utf8 AS quarry__target,
+//	           j.<target> COLLATE pg_c_utf8 AS quarry__target_o
 //	    FROM <junction> j JOIN <target> target__ ON target__.<key> = j.<target>
-//	    WHERE j.<source> = "owners__"."parse__owner" [AND <scope>]
-//	    ORDER BY parse__target_o LIMIT <cap+1>) pairs__) include__
-//	ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__rank > <cap>, include__.parse__target
+//	    WHERE j.<source> = "owners__"."quarry__owner" [AND <scope>]
+//	    ORDER BY quarry__target_o LIMIT <cap+1>) pairs__) include__
+//	ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__rank > <cap>, include__.quarry__target
 //
 // SQLite holds each row an owner pairs to one spelling before the cap
 // counts it and reads the rows its first pairs name by key, as its
@@ -180,7 +180,7 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 // owner is read once and named by its key as bound.
 //
 // A key of several columns projects a column per key column
-// (parse__target, parse__target_1, …), orders by all of them and comes
+// (quarry__target, quarry__target_1, …), orders by all of them and comes
 // back as its text (core.KeyText), so Scan reads every include alike. The
 // columns the statement computes are named under ComputedColumnPrefix.
 //
@@ -270,19 +270,19 @@ func (q ExpandQuery) Pairs() *ExpandPairs {
 // column names, system columns (xmin) and whole-row reference read the
 // table as the target's own statements read it:
 //
-//	SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT), include__.parse__more, include__.<name>, …
+//	SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT), include__.quarry__more, include__.<name>, …
 //	FROM <the include's owners> [JOIN <owner> owner__ ON <the owner's key>] CROSS JOIN LATERAL (
-//	  SELECT pairs__.*, ROW_NUMBER() OVER w AS parse__rank,
-//	         (ROW_NUMBER() OVER w = <cap> AND LEAD(1) OVER w IS NOT NULL) AS parse__more
-//	  FROM (SELECT DISTINCT ON (parse__target_o) <the include's pair columns>, <term>, … FROM <table>
-//	        WHERE <the include's correlation and scope> ORDER BY parse__target_o LIMIT <cap+1>) pairs__
-//	  WINDOW w AS (ORDER BY parse__target_o)) include__
-//	WHERE include__.parse__rank <= <cap>
-//	ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target_o
+//	  SELECT pairs__.*, ROW_NUMBER() OVER w AS quarry__rank,
+//	         (ROW_NUMBER() OVER w = <cap> AND LEAD(1) OVER w IS NOT NULL) AS quarry__more
+//	  FROM (SELECT DISTINCT ON (quarry__target_o) <the include's pair columns>, <term>, … FROM <table>
+//	        WHERE <the include's correlation and scope> ORDER BY quarry__target_o LIMIT <cap+1>) pairs__
+//	  WINDOW w AS (ORDER BY quarry__target_o)) include__
+//	WHERE include__.quarry__rank <= <cap>
+//	ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target_o
 //
 // A row tenant's owner row (RelationScope.RowTenant) joins the owners there,
 // once an owner, outside the subquery reading the terms. A relation with a
-// target table — a many-to-many, and a belongs-to, which parse reads as a
+// target table — a many-to-many, and a belongs-to, which quarry reads as a
 // many-to-many through the owner's own table — reads its columns in that
 // subquery too, over the target rows its pairs join to be named and
 // scoped, the target under its own name; the junction stands there as a
@@ -292,14 +292,14 @@ func (q ExpandQuery) Pairs() *ExpandPairs {
 //	SELECT … the same, include__.<name>, …
 //	FROM <the include's owners> [JOIN <owner> owner__ ON <the owner's key>] CROSS JOIN LATERAL (
 //	  SELECT pairs__.*, <the rank and the flag, as above>
-//	  FROM (SELECT DISTINCT ON (parse__target_o) <target>.<key> AS parse__target,
-//	               j.parse__pair COLLATE pg_c_utf8 AS parse__target_o, <term>, …
-//	        FROM (SELECT j.<pair column> AS parse__pair FROM <junction> j WHERE <the include's correlation and the junction's scope>) j
-//	        JOIN <target> ON <target>.<key> = j.parse__pair <and the target's scope>
-//	        ORDER BY parse__target_o LIMIT <cap+1>) pairs__
-//	  WINDOW w AS (ORDER BY parse__target_o)) include__
-//	WHERE include__.parse__rank <= <cap>
-//	ORDER BY "owners__"."parse__owner" COLLATE pg_c_utf8, include__.parse__target COLLATE pg_c_utf8
+//	  FROM (SELECT DISTINCT ON (quarry__target_o) <target>.<key> AS quarry__target,
+//	               j.quarry__pair COLLATE pg_c_utf8 AS quarry__target_o, <term>, …
+//	        FROM (SELECT j.<pair column> AS quarry__pair FROM <junction> j WHERE <the include's correlation and the junction's scope>) j
+//	        JOIN <target> ON <target>.<key> = j.quarry__pair <and the target's scope>
+//	        ORDER BY quarry__target_o LIMIT <cap+1>) pairs__
+//	  WINDOW w AS (ORDER BY quarry__target_o)) include__
+//	WHERE include__.quarry__rank <= <cap>
+//	ORDER BY "owners__"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__target COLLATE pg_c_utf8
 //
 // Two pairs spelling one row's key apart name the row twice, on adjacent
 // rows, which ExpandPairs.Scan names once (pairSpelling).
@@ -1023,7 +1023,7 @@ func includeConfig(field *FieldSchema, opts ...IncludeQueryOption) (*includeQuer
 		return nil, err
 	}
 	if !field.Includable {
-		err := fmt.Errorf("field %q is not opted into include via parse:\"include\"", field.ExternalName)
+		err := fmt.Errorf("field %q is not opted into include via quarry:\"include\"", field.ExternalName)
 		return nil, err
 	}
 	if field.Relation.Policy && field.Related == nil {

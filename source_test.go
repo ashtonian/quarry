@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"bytes"
@@ -27,23 +27,23 @@ import (
 
 	// Linked so that a change to what any of them imports changes the test
 	// binary: go test's cache does not see what the go list subprocess reads.
-	_ "github.com/ashtonian/pkg/parse"
-	_ "github.com/ashtonian/pkg/parse/core"
-	_ "github.com/ashtonian/pkg/parse/filter"
-	_ "github.com/ashtonian/pkg/parse/internal/backend"
-	_ "github.com/ashtonian/pkg/parse/internal/sqlexec"
-	_ "github.com/ashtonian/pkg/parse/internal/sqlplan"
-	_ "github.com/ashtonian/pkg/parse/patch"
+	_ "github.com/ashtonian/pkg/quarry"
+	_ "github.com/ashtonian/pkg/quarry/core"
+	_ "github.com/ashtonian/pkg/quarry/filter"
+	_ "github.com/ashtonian/pkg/quarry/internal/backend"
+	_ "github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	_ "github.com/ashtonian/pkg/quarry/internal/sqlplan"
+	_ "github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The packages a server compiles whatever its transport link no HTTP stack:
-// net/http, and crypto/tls with it, belong to parsehttp.
+// net/http, and crypto/tls with it, belong to quarryhttp.
 func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 	for _, pkg := range []string{
-		"github.com/ashtonian/pkg/parse",
-		"github.com/ashtonian/pkg/parse/core",
-		"github.com/ashtonian/pkg/parse/filter",
-		"github.com/ashtonian/pkg/parse/patch",
+		"github.com/ashtonian/pkg/quarry",
+		"github.com/ashtonian/pkg/quarry/core",
+		"github.com/ashtonian/pkg/quarry/filter",
+		"github.com/ashtonian/pkg/quarry/patch",
 	} {
 		out, err := exec.CommandContext(t.Context(), "go", "list", "-deps", pkg).Output()
 		require.NoError(t, err, pkg)
@@ -63,7 +63,7 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 // reaches the root package.
 func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	const (
-		root     = "github.com/ashtonian/pkg/parse"
+		root     = "github.com/ashtonian/pkg/quarry"
 		backend  = root + "/internal/backend"
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
@@ -173,7 +173,7 @@ func TestSource_FormatsTypesThroughTypeText(t *testing.T) {
 	assert.Empty(t, violations, "format each type through gowalker.TypeText")
 }
 
-const modulePath = "github.com/ashtonian/pkg/parse"
+const modulePath = "github.com/ashtonian/pkg/quarry"
 
 // listedPackage is the part of `go list -json` the check reads.
 type listedPackage struct {

@@ -13,12 +13,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/intervalgrid"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/intervalgrid"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // intervalIndexes are the indexes the providers' READMEs advise for an
@@ -117,7 +117,7 @@ func intervalGridSQL(t *testing.T, engine Engine) {
 					statements := append(layout.indexes(table.name), analyzeStatement(b.engine, table.name))
 					dbtest.Exec(t, db, statements...)
 				}
-				resource := parse.MustResource[parsetest.NetworkEvent](provider, table.name)
+				resource := quarry.MustNew[quarrytest.NetworkEvent](provider, table.name)
 				runIntervalGrid(t, b, db, resource, sample)
 			})
 		}
@@ -144,7 +144,7 @@ func intervalGridRows(sample []core.Interval) [][]any {
 	return rows
 }
 
-func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *parse.Resource[parsetest.NetworkEvent], sample []core.Interval) {
+func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *quarry.Resource[quarrytest.NetworkEvent], sample []core.Interval) {
 	t.Helper()
 	n := len(sample)
 	values := make([]string, n)
@@ -268,7 +268,7 @@ func intervalPlans(t *testing.T, engine Engine) {
 		}
 		statements := append([]string{fill}, intervalIndexes(b.engine, table.name)...)
 		dbtest.Exec(t, db, append(statements, analyzeStatement(b.engine, table.name))...)
-		resource := parse.MustResource[parsetest.NetworkEvent](provider, table.name)
+		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, table.name)
 		// The plan cache's plan as each plan_cache_mode picks it; SQLite
 		// has none.
 		type planMode struct {
@@ -346,12 +346,12 @@ func skipUnchangedIntervalsCompareStoredText(t *testing.T, engine Engine) {
 		provider, db := b.open(t)
 		table := networkEventTable()
 		b.load(t, db, table, [][]any{{"a", core.LocalTime("10:00:00"), core.Interval{Months: 1}, nil, nil, nil, []string(nil), []string{"P1M"}}})
-		resource := parse.MustResource[parsetest.NetworkEvent](provider, "network_events")
-		apply := func(body string) parse.UpdateResult[parsetest.NetworkEvent] {
+		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
+		apply := func(body string) quarry.UpdateResult[quarrytest.NetworkEvent] {
 			t.Helper()
 			p, err := resource.ParseMergePatch([]byte(body))
 			require.NoError(t, err)
-			res, err := applyUpdate(t, resource, false, p, parse.ByID("a"), parse.Scope{}, parse.SkipUnchanged())
+			res, err := applyUpdate(t, resource, false, p, quarry.ByID("a"), quarry.Scope{}, quarry.SkipUnchanged())
 			require.NoError(t, err, body)
 			return res
 		}

@@ -29,7 +29,7 @@ const stringOption = "string"
 // as encoding/json follows — is a bool, integer, float or string that does
 // not marshal itself (MarshalsJSON, encoding.TextMarshaler, on the value or
 // its pointer). The option is read from the generator's field-name tag, the
-// tag parse names fields by.
+// tag quarry names fields by.
 func (f *Field) Quoted() bool {
 	if !f.HasFieldNameOption(stringOption) {
 		return false
@@ -56,7 +56,7 @@ func (f *Field) Quoted() bool {
 // Wire is the field's wire form: WireString for a bool, integer or float
 // field encoding/json quotes (Quoted), else the zero Wire. A quoted string
 // field, which encoding/json quotes a second time, keeps the string form:
-// parse compares its text.
+// quarry compares its text.
 func (f *Field) Wire() Wire {
 	if !f.Quoted() {
 		return ""
@@ -112,7 +112,7 @@ func (g *SchemaGenerator) MemberWire(t reflect.Type, path []string) (Wire, error
 //     float field (returned as json.Number), true or false for a bool. The
 //     syntax is JSON's, stricter than encoding/json's quoted decoding (no
 //     "+1", "01", " 1", "NaN"); an integer may be any integral spelling
-//     ("1.0", "1e3"), as parse reads integers anywhere;
+//     ("1.0", "1e3"), as quarry reads integers anywhere;
 //   - a bare JSON number (json.Number, which request bodies decode to) is an
 //     error naming the expected form;
 //   - a Go number or bool, as code and policy pass, is the value itself;

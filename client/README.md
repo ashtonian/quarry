@@ -1,14 +1,14 @@
-# parse/client
+# quarry/client
 
 ## Overview
 
-The Go side of parse's wire, for SDKs that call a parse server. It builds requests in parse's grammar: typed filters, sort orders, list parameters, a row's item path, merge-patch members and JSON Patch operations. It decodes the answers: a list's page with its page info, includes, expanded related rows and facets, a facets answer, a patch answer, a refused request's error with its code, and the schema document.
+The Go side of quarry's wire, for SDKs that call a quarry server. It builds requests in quarry's grammar: typed filters, sort orders, list parameters, a row's item path, merge-patch members and JSON Patch operations. It decodes the answers: a list's page with its page info, includes, expanded related rows and facets, a facets answer, a patch answer, a refused request's error with its code, and the schema document.
 
-It is a module of its own, `github.com/ashtonian/pkg/parse/client`, and requires nothing beyond the standard library: a program that imports it lists it alone in its module graph, and links no parse server package and no `net/http`. It is held to the same filter and patch corpora as the TypeScript SDK, and to the exchanges parse records from its handlers ([Testing](#testing)).
+It is a module of its own, `github.com/ashtonian/pkg/quarry/client`, and requires nothing beyond the standard library: a program that imports it lists it alone in its module graph, and links no quarry server package and no `net/http`. It is held to the same filter and patch corpora as the TypeScript SDK, and to the exchanges quarry records from its handlers ([Testing](#testing)).
 
 ## Quick start
 
-Requires Go 1.27 or later. Install with `go get github.com/ashtonian/pkg/parse/client@latest`.
+Requires Go 1.27 or later. Install with `go get github.com/ashtonian/pkg/quarry/client@latest`.
 
 ```go
 package main
@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/client"
+	"github.com/ashtonian/pkg/quarry/client"
 )
 
 // Device is a row of the devices resource.
@@ -108,7 +108,7 @@ A `Quoted[T]` travels as encoding/json writes a `json:",string"` field: its JSON
 - **Filter** encodes every condition in operator form (`{"name":{"$eq":"a"}}`), so a document value whose members start with `$` is never read as operators. `And` and `Or` flatten nested groups, so a filter built up in a loop stays within the server's nesting depth. The zero `Filter` matches every row and encodes as `{}`.
 - **ListParams** encodes the list parameters the server's `ParseList` reads (`filter`, `sort`, `cursor`, `page_size`, `include_total`, `include_deleted`, `search`, `facets`, `include`, `fields`, `expand`, and `fields[<relation>]` for each relation in `ExpandFields`) and leaves zero members out: `Values` as a query string, `Body` as the JSON document the server's `ParseListBody` reads from a POST, for a request too large for a URL.
 - **Nullable[T]** is a merge-patch (RFC 7396) member: with the `omitzero` tag option the zero value is absent, `Null[T]()` clears the field, `Set(v)` writes it. Tag every `Nullable` member `omitzero`: `omitempty` does not omit a struct, so an absent member under it (or under no option) would encode as `null` and clear its column; encoding one is `ErrAbsentMember` instead. `Set` of a nil slice or map writes the empty one, and `Set` of a nil pointer is `Null`, since that is what it encodes.
-- **Operation** is a JSON Patch (RFC 6902) operation; a `[]Operation` is the document. `Append(path, element)` and `Array[E].Append(e)` write parse's `array_append` extension, which appends one element to an array column atomically. `Pointer(tokens...)` escapes member names into a JSON Pointer.
+- **Operation** is a JSON Patch (RFC 6902) operation; a `[]Operation` is the document. `Append(path, element)` and `Array[E].Append(e)` write quarry's `array_append` extension, which appends one element to an array column atomically. `Pointer(tokens...)` escapes member names into a JSON Pointer.
 - **ItemPath(key...)** is the path of one row below its collection's path, the item route the server registers: a segment per key value, in key order, each escaped on its own (`url.PathEscape`), so `ItemPath("w1", "a/b")` is `w1/a%2Fb`. A value is written as the server's `ParseKey` reads its column: a string as itself, an integer in decimal, a float as its JSON number, a bool as `true` or `false`, a `Quoted` value as its value, and a `MarshalText` value (a UUID, a decimal, a `time.Time`) as its text.
 
 ## Decoding
@@ -126,11 +126,11 @@ The answer types mirror the JSON the server writes, member for member, so each d
 
 `T` is the caller's row type: a narrower struct for a field mask (`ListParams.Fields`), whose items hold the masked members only, or `json.RawMessage` to keep each item as sent. An expansion (`ListParams.Expand`, a relation the schema field marks `Expandable`) returns the relation's rows one hop away beside the page: `Relations[relation][owner]` names an item's related keys, and `ExpandedRows[U](page, relation)[key]` is that row as `U`, the target's row type or a narrower one for the relation's mask (`ListParams.ExpandFields`). Each row comes once however many items name it. The server caps the rows per item (the relation's `ExpandLimit`, 20 by default; an item cut there is in `Truncated`) and per page (`MaxExpandRows`, 500 by default, shared among the expansions over the page size): a page too large to carry one row per item is E2067 on `page_size`. The schema document states both caps (`FilterFieldSchema.ExpandLimit`, `Schema.List`), and `Schema.ExpandPerItem(relation, params)` reads them as the server does: the most rows of `relation` each item of the page carries, or, before the request is sent, the server's refusal of `params.Expand` as an `*Error` without a `Status`, in the server's order: a name of no field (E2071) or of no expandable relation (E2083), then a page too large (E2067 on `page_size`). It counts neither `ExpandFields` nor `Include`: a mask of a relation not expanded and more than three relations included and expanded together are the server's to refuse, which it does before a page too large. A document whose `list` bounds no page, a page size or `max_expand_rows` that is not positive or a default page size past the maximum, is refused as it is decoded, and a `Schema` built by hand with one makes `ExpandPerItem` return an error. `Page`, `PatchAnswer` and `FacetsAnswer` encode a nil `Items`, `Updated` or `Facets` as `[]` or `{}`, as the server does, so a test server built on them answers what a real one does.
 
-`DecodeError(status, body)` reads any non-2xx answer: a body in parse's shape (a JSON object whose `code` and `message` are strings) fills the `*Error`; anything else (a proxy's page, an empty body) leaves it the status alone, with no `Code`. `path`, `index` and `details` are read one by one: a member of another JSON type is left out, and the code and message are kept, as the TypeScript SDK reads the same body. Match it with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes parse answers ([error catalog](../docs/http-errors.md#error-codes)), named as parse's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant (`PatchFailure.Code` is always the application's).
+`DecodeError(status, body)` reads any non-2xx answer: a body in quarry's shape (a JSON object whose `code` and `message` are strings) fills the `*Error`; anything else (a proxy's page, an empty body) leaves it the status alone, with no `Code`. `path`, `index` and `details` are read one by one: a member of another JSON type is left out, and the code and message are kept, as the TypeScript SDK reads the same body. Match it with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error catalog](../docs/http-errors.md#error-codes)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant (`PatchFailure.Code` is always the application's).
 
 Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `version` is not `SchemaVersion` with a `*SchemaVersionError`: the server raises the version when a member is removed, renamed or redefined, so a client that reads another version would misread it.
 
-`Schema.Revision` is a hash of the document's content, so a cache keys a document by `Resource` and `Revision`: two documents with both equal are one document. A server whose grammar differs per request (parse's `RegisterResourceViews`, a tenant's declared fields) serves each request its view's document, with its own revision. `GET /{resource}/schema` sends the revision as the `ETag`; a request with `If-None-Match: "<revision>"` is answered 304 with no body while the document is unchanged, which a cache sends to revalidate the document it holds.
+`Schema.Revision` is a hash of the document's content, so a cache keys a document by `Resource` and `Revision`: two documents with both equal are one document. A server whose grammar differs per request (quarry's `RegisterResourceViews`, a tenant's declared fields) serves each request its view's document, with its own revision. `GET /{resource}/schema` sends the revision as the `ETag`; a request with `If-None-Match: "<revision>"` is answered 304 with no body while the document is unchanged, which a cache sends to revalidate the document it holds.
 
 ## Errors
 
@@ -145,7 +145,7 @@ The client refuses only what the grammar cannot express; the server judges every
 | `ErrElementCondition` | A comparison of an array's `Element()` outside that array's `Some` or `None` (carried when nested in another `Some`, `None`, `Is` or `IsNot`; returned when encoded at the top), or a field's condition inside them |
 | `ErrAbsentMember` | An absent `Nullable` encoded: its struct member is not tagged `omitzero` |
 | `ErrKeyValue` | A key `ItemPath` cannot write: no value, a value of a type with no text (a struct, nil), a pointer (nil or not, whatever it points to: pass the value), a non-finite float, or a value whose text is `""`, `.` or `..`, which URL parsing drops from a path. It wraps the cause |
-| `*Error` | The server refused the request: its status and parse's error body (`DecodeError`) |
+| `*Error` | The server refused the request: its status and quarry's error body (`DecodeError`) |
 | `*SchemaVersionError` | A schema document in a format version this client does not read |
 
 ## For generated SDKs
@@ -157,9 +157,9 @@ A generator emits, per resource, from its schema document (`Schema`):
 - **A merge-patch struct** of `Nullable` members tagged `omitzero`, one per `patch.paths` entry; `Relation[K].Add`, `Remove` and `Replace` for membership paths (`relation: true`), with `Quoted` keys where `key` or `wire` says `string`.
 - **The key**: `ItemPath` takes a value per `key` column, in order.
 
-The routes are the server application's (the TypeScript SDK's [server contract](../sdk/ts/README.md#server-contract) lists the ones parse serves): send `ListParams.Values` on a GET of the collection's path, or `ListParams.Body` as a POST when the URL would be too long; the facets as an OPTIONS with the same parameters; a patch as a PATCH of the collection's path, a slash and `ItemPath`. Decode a 2xx answer into its type and any other with `DecodeError`. [`parse/client/resource`](resource/README.md) does all of that over an httpx client, so a generated SDK binds each resource to a `resource.Client` instead of sending requests itself ([its generator notes](resource/README.md#for-generated-sdks)). The generated code then re-declares no wire type and imports no parse server package.
+The routes are the server application's (the TypeScript SDK's [server contract](../sdk/ts/README.md#server-contract) lists the ones quarry serves): send `ListParams.Values` on a GET of the collection's path, or `ListParams.Body` as a POST when the URL would be too long; the facets as an OPTIONS with the same parameters; a patch as a PATCH of the collection's path, a slash and `ItemPath`. Decode a 2xx answer into its type and any other with `DecodeError`. [`quarry/client/quarryclient`](quarryclient/README.md) does all of that over an httpx client, so a generated SDK binds each resource to a `quarryclient.Client` instead of sending requests itself ([its generator notes](quarryclient/README.md#for-generated-sdks)). The generated code then re-declares no wire type and imports no quarry server package.
 
-The module versions apart from parse. What holds them together is the wire, which both sides' tests pin to the exchanges parse records, and the schema document's `version`: regenerate when it changes.
+The module releases with quarry, at quarry's version, as `quarry/client/quarryclient` does: a client and the server it was generated against share a release. What holds them together across releases is the wire, which both sides' tests pin to the exchanges quarry records, and the schema document's `version`: regenerate when it changes.
 
 ## API reference
 
@@ -199,27 +199,27 @@ GOWORK=off go vet -tags=unit ./...
 GOWORK=off go mod tidy -diff
 ```
 
-From the repository root, `make test-parse-client` runs the tests in the workspace. `make parse-client-release-check` installs a candidate module ZIP into a fresh consumer, runs its tests, checks that its module graph holds this module alone, that it links only the standard library and no `net/http`, and runs the quick start above.
+From the repository root, `make test-quarry-client` runs the tests in the workspace. `make quarry-client-release-check` installs a candidate module ZIP into a fresh consumer, runs its tests, checks that its module graph holds this module alone, that it links only the standard library and no `net/http`, and runs the quick start above.
 
 ## Testing
 
-The module's tests read parse's recorded wire and corpora from `../testdata`, beside it in the repository; a module ZIP does not carry them, so outside the repository those tests skip.
+The module's tests read quarry's recorded wire and corpora from `../testdata`, beside it in the repository; a module ZIP does not carry them, so outside the repository those tests skip.
 
-- `wire_test.go` replays `testdata/sdk_wire.json`, the exchanges parse records from its handlers on every engine (regenerated from parse with `go test -tags=integration -run 'TestCorpus/SDKWire' ./parsesql -update`): every answer decodes into its type, refusing a member the type does not hold, and encodes back to the recorded JSON; every request the client builds (the list parameters and body, a keyset walk following the decoded cursors, the item paths and patch bodies, a list through a request's view) is the recorded one; a schema document's revision is its `ETag`, a view's document has its own, and the conditional GET by the revision is answered 304 with no body; and the list parameter names are the server's.
-- `error_test.go` holds the `Code*` constants to the server's catalog (`testdata/error_codes.json`) and to parse's core declarations, so a code the server adds fails until it is mirrored.
-- `schema_test.go` round-trips every schema document parse records: `testdata/schema_document.json` and the schemas the corpora are judged against; holds `ExpandPerItem` to the server's verdict on every case of `testdata/expand_conformance.json` (regenerated from parse with `go test -tags=unit -run TestEmitExpandConformance -update ./`), which the TypeScript client reads too; and refuses list bounds no server sends, decoded or built by hand.
+- `wire_test.go` replays `testdata/sdk_wire.json`, the exchanges quarry records from its handlers on every engine (regenerated from quarry with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`): every answer decodes into its type, refusing a member the type does not hold, and encodes back to the recorded JSON; every request the client builds (the list parameters and body, a keyset walk following the decoded cursors, the item paths and patch bodies, a list through a request's view) is the recorded one; a schema document's revision is its `ETag`, a view's document has its own, and the conditional GET by the revision is answered 304 with no body; and the list parameter names are the server's.
+- `error_test.go` holds the `Code*` constants to the server's catalog (`testdata/error_codes.json`) and to quarry's core declarations, so a code the server adds fails until it is mirrored.
+- `schema_test.go` round-trips every schema document quarry records: `testdata/schema_document.json` and the schemas the corpora are judged against; holds `ExpandPerItem` to the server's verdict on every case of `testdata/expand_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitExpandConformance -update ./`), which the TypeScript client reads too; and refuses list bounds no server sends, decoded or built by hand.
 - `conformance_test.go` classifies every case of `testdata/filter_conformance.json` and `testdata/patch_conformance.json`: the client builds it, refuses it itself, or cannot express it because its types rule it out. A new corpus case fails until it is classified, and a classification that names no corpus case fails too. A merge patch the client builds equals the corpus input.
-- `TestClientRequests` records what the client builds in `testdata/client_requests.json` and fails when it builds anything else. parse's `conformance_test.go` reads that file as the server: each filter means what its corpus case means (verdict, code, AST and SQL), the list parameters and body are `ParseList`'s request, every `Operation` constructor's document parses and `BuildUpdate` compiles or answers its documented code, and the geo filters parse. Regenerate it after an intentional change to what the client sends: `go test -tags=unit -run TestClientRequests -update ./`.
+- `TestClientRequests` records what the client builds in `testdata/client_requests.json` and fails when it builds anything else. quarry's `conformance_test.go` reads that file as the server: each filter means what its corpus case means (verdict, code, AST and SQL), the list parameters and body are `ParseList`'s request, every `Operation` constructor's document parses and `BuildUpdate` compiles or answers its documented code, and the geo filters parse. Regenerate it after an intentional change to what the client sends: `go test -tags=unit -run TestClientRequests -update ./`.
 
-parse imports nothing of this module, and this module imports nothing of parse: each side checks the other through those files, in the same commit.
+quarry imports nothing of this module, and this module imports nothing of quarry: each side checks the other through those files, in the same commit.
 
 ## Operations
 
-The module builds requests and decodes answers, and sends nothing ([`parse/client/resource`](resource/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error catalog](../docs/http-errors.md#error-codes)); `DecodeError` reads it. When the client and a server disagree:
+The module builds requests and decodes answers, and sends nothing ([`quarry/client/quarryclient`](quarryclient/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error catalog](../docs/http-errors.md#error-codes)); `DecodeError` reads it. When the client and a server disagree:
 
 - A request the server refuses that it should take: compare the request the client built with `testdata/sdk_wire.json`'s record of the same request.
 - An answer that fails to decode: a `*SchemaVersionError` means the server serves another schema document version (upgrade the client); a JSON type error names the member whose shape changed, so compare the answer with the recorded one.
-- An `*Error` with no `Code`: the body was not parse's (a proxy, a load balancer, an application handler of its own); its `Status` is the HTTP status.
+- An `*Error` with no `Code`: the body was not quarry's (a proxy, a load balancer, an application handler of its own); its `Status` is the HTTP status.
 
 ## Security
 
@@ -245,11 +245,11 @@ The client encodes values with encoding/json and query parameters with `net/url`
 | `answer.go` | `FacetsAnswer`, `PatchAnswer`, `PatchFailure`: the facets and patch answers |
 | `error.go` | `Code` and the `Code*` constants, `Error`, `DecodeError`: a refused request |
 | `schema.go` | `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types: the schema document; `Schema.ExpandPerItem` |
-| `../../tools/check-parse-client-release.sh` | The candidate archive in a fresh consumer: module graph, dependencies, tests and the quick start |
+| `../../tools/check-quarry-client-release.sh` | The candidate archive in a fresh consumer: module graph, dependencies, tests and the quick start |
 
 ## References
 
-- [parse](../README.md) · [Queries](../docs/queries.md) · [Patches](../docs/patches.md) · [HTTP contract and errors](../docs/http-errors.md) · [Client integration](../docs/integrations.md#go-client)
+- [quarry](../README.md) · [Queries](../docs/queries.md) · [Patches](../docs/patches.md) · [HTTP contract and errors](../docs/http-errors.md) · [Client integration](../docs/integrations.md#go-client)
 
 ## License
 

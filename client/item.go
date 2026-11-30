@@ -22,10 +22,10 @@ var ErrKeyValue = errors.New("client: a key value no path segment carries")
 // (url.PathEscape), so ItemPath("w1", "a/b") is "w1/a%2Fb" and a slash in a
 // value stays in its segment. A request to the collection's path, a slash
 // and ItemPath reaches the item route the server registers with
-// parsehttp.ItemPattern.
+// quarryhttp.ItemPattern.
 //
 // Each value is written as the server reads its column's text
-// (parse.Resource.ParseKey): a string as itself, an integer in decimal, a
+// (quarry.Resource.ParseKey): a string as itself, an integer in decimal, a
 // float as its JSON number, a bool as true or false, a Quoted value as its
 // value, and a value with a MarshalText method (a UUID, a decimal, a
 // time.Time) as the text it marshals. A pointer is refused, nil or not:

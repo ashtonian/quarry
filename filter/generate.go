@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // rowColumn is the row column a field named name reads, the column the
@@ -76,7 +76,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		if tags.Relation != "" {
 			fieldName = field.RelationName()
 		}
-		if !tags.Parse.Filter || fieldName == "" {
+		if !tags.Quarry.Filter || fieldName == "" {
 			c, ok := policyColumn(g, tableName, field)
 			if ok {
 				candidates = append(candidates, c)
@@ -149,9 +149,9 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			Label:            tags.Label,
 			Description:      tags.Description,
 			Group:            tags.Group,
-			Facetable:        tags.Parse.Facet,
-			Searchable:       tags.Parse.Search,
-			Includable:       tags.Parse.Include,
+			Facetable:        tags.Quarry.Facet,
+			Searchable:       tags.Quarry.Search,
+			Includable:       tags.Quarry.Include,
 		}
 
 		if tags.Relation == "" {
@@ -320,8 +320,8 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 		}
 
 		// One sort grammar: a scalar field is sortable when it opts in
-		// with parse:"…,sort".
-		if !tags.Parse.Excluded {
+		// with quarry:"…,sort".
+		if !tags.Quarry.Excluded {
 			dt := info.Type
 			if core.IsDocument(dt) {
 				addDocSortPathsErr := addDocSortPaths(g, fields, tableName, field, dt)
@@ -331,7 +331,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 				}
 			}
 		}
-		if !tags.Parse.Sort {
+		if !tags.Quarry.Sort {
 			if tags.SortDefault != "" {
 				err = fmt.Errorf("field %s: sort_default:%q on a field without the sort capability", field.GoName(), tags.SortDefault)
 				return nil, err
@@ -424,7 +424,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 
 // --- Defaults ---
 
-// defaultFilterOps maps FieldType to the operators a bare `parse:"filter"`
+// defaultFilterOps maps FieldType to the operators a bare `quarry:"filter"`
 // field gets; each is a subset of typeOperators. It is unexported so no
 // caller can change another's defaults; DefaultFilterOps returns a copy.
 //

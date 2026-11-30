@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"net/url"
@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // A list's expansions name expandable relations, each mask names its
@@ -21,7 +21,7 @@ import (
 // refusal is the code a client branches on, naming the field or
 // parameter.
 func TestParseList_Expand(t *testing.T) {
-	r := parsetest.RelationResources(t, onPostgres)
+	r := quarrytest.RelationResources(t, onPostgres)
 	for _, tc := range []struct {
 		name         string
 		query        url.Values
@@ -78,9 +78,9 @@ func TestParseList_Expand(t *testing.T) {
 	t.Run("BuildList compiles no expansion", func(t *testing.T) {
 		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands"}, filter.ParamFacets: {"commands"}})
 		require.NoError(t, err)
-		_, err = r.Devices.BuildList(req, parsetest.RelationScopeT1())
-		require.EqualError(t, err, "parse: devices: BuildList: the list request expands commands, whose rows List and ListPartial read")
-		facets, err := r.Devices.BuildFacets(req, parsetest.RelationScopeT1())
+		_, err = r.Devices.BuildList(req, quarrytest.RelationScopeT1())
+		require.EqualError(t, err, "quarry: devices: BuildList: the list request expands commands, whose rows List and ListPartial read")
+		facets, err := r.Devices.BuildFacets(req, quarrytest.RelationScopeT1())
 		require.NoError(t, err, "a facet reads no expansion")
 		assert.NotNil(t, facets)
 	})
@@ -91,31 +91,31 @@ func TestParseList_Expand(t *testing.T) {
 // positive limit, and a limit only beside Expandable. MaxExpandRows is
 // positive.
 func TestRelate_Expandable(t *testing.T) {
-	commands := parse.MustResource[parsetest.RelCommand](onPostgres, "commands", parse.TenantColumn("tenant_id"))
+	commands := quarry.MustNew[quarrytest.RelCommand](onPostgres, "commands", quarry.TenantColumn("tenant_id"))
 	for _, tc := range []struct {
 		name    string
-		rel     parse.Relation
+		rel     quarry.Relation
 		wantErr string
 	}{
-		{"a limit without Expandable", parse.HasMany(commands, "device_id", parse.ExpandLimit(3)), `parse: devices: relation "rel": ExpandLimit caps an expansion, and the relation is not Expandable`},
-		{"a limit below one", parse.HasMany(commands, "device_id", parse.Expandable(), parse.ExpandLimit(-1)), `parse: devices: relation "rel": ExpandLimit -1 is not positive`},
-		{"a limit of none", parse.HasMany(commands, "device_id", parse.Expandable(), parse.ExpandLimit(0)), `parse: devices: relation "rel": ExpandLimit 0 is not positive`},
-		{"a has-many on another owner column", parse.HasMany(commands, "device_id", parse.References("name"), parse.Expandable()), `parse: devices: relation "rel": an expansion groups related rows by the owner's key (id), and the relation correlates on name`},
-		{"a belongs-to referencing another target column", parse.BelongsTo(commands, "name", parse.References("status"), parse.Expandable()), `parse: devices: relation "rel": an expansion names a belongs-to's target by its key (id), and the foreign key references status`},
+		{"a limit without Expandable", quarry.HasMany(commands, "device_id", quarry.ExpandLimit(3)), `quarry: devices: relation "rel": ExpandLimit caps an expansion, and the relation is not Expandable`},
+		{"a limit below one", quarry.HasMany(commands, "device_id", quarry.Expandable(), quarry.ExpandLimit(-1)), `quarry: devices: relation "rel": ExpandLimit -1 is not positive`},
+		{"a limit of none", quarry.HasMany(commands, "device_id", quarry.Expandable(), quarry.ExpandLimit(0)), `quarry: devices: relation "rel": ExpandLimit 0 is not positive`},
+		{"a has-many on another owner column", quarry.HasMany(commands, "device_id", quarry.References("name"), quarry.Expandable()), `quarry: devices: relation "rel": an expansion groups related rows by the owner's key (id), and the relation correlates on name`},
+		{"a belongs-to referencing another target column", quarry.BelongsTo(commands, "name", quarry.References("status"), quarry.Expandable()), `quarry: devices: relation "rel": an expansion names a belongs-to's target by its key (id), and the foreign key references status`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			devices := parse.MustResource[parsetest.RelDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
+			devices := quarry.MustNew[quarrytest.RelDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 			require.EqualError(t, devices.Relate("rel", tc.rel), tc.wantErr)
 		})
 	}
-	_, err := parse.NewResource[parsetest.RelDevice](onPostgres, "devices", parse.MaxExpandRows(0))
-	require.EqualError(t, err, "parse: devices: MaxExpandRows 0 is not positive")
+	_, err := quarry.New[quarrytest.RelDevice](onPostgres, "devices", quarry.MaxExpandRows(0))
+	require.EqualError(t, err, "quarry: devices: MaxExpandRows 0 is not positive")
 
-	devices := parse.MustResource[parsetest.RelDevice](onPostgres, "devices", parse.TenantColumn("tenant_id"))
-	require.NoError(t, devices.Relate("commands", parse.HasMany(commands, "device_id", parse.Expandable())))
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, devices))
-	require.NoError(t, parse.RegisterResource(reg, commands))
+	devices := quarry.MustNew[quarrytest.RelDevice](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
+	require.NoError(t, devices.Relate("commands", quarry.HasMany(commands, "device_id", quarry.Expandable())))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, devices))
+	require.NoError(t, quarry.RegisterResource(reg, commands))
 	f := reg.SchemaFor("devices").Filter.Fields["commands"]
 	require.NotNil(t, f)
 	assert.True(t, f.Expandable, "the schema document lists the expansion")

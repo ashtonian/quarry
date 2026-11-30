@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
 )
 
 type walkBase struct {
@@ -96,13 +96,13 @@ func jsonKeys(t *testing.T, v any) []string {
 }
 
 type walkWire struct {
-	ID   string `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter,patch"`
+	ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter,patch"`
 }
 
 type walkFlat struct {
-	ID     string `json:"id"   db:"id"   parse:"filter,sort"`
-	Name   string `json:"name" db:"name" parse:"filter,patch"`
+	ID     string `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name   string `json:"name" db:"name" quarry:"filter,patch"`
 	Secret string `json:"-"    db:"secret"`
 }
 
@@ -157,7 +157,7 @@ func describe(t *testing.T, v any) []describedField {
 		require.True(t, ok)
 		fv, err := rv.FieldByIndexErr(f.Route())
 		require.NoError(t, err)
-		out = append(out, describedField{External: f.External(), Column: col, Caps: f.Tags().Parse, Value: fv.Interface()})
+		out = append(out, describedField{External: f.External(), Column: col, Caps: f.Tags().Quarry, Value: fv.Interface()})
 	}
 	return out
 }
@@ -265,7 +265,7 @@ func TestStructFields_ARowSettlesAnEmbeddedTie(t *testing.T) {
 }
 
 type walkMisspelt struct {
-	Name string `json:"name" parse:"fitler"`
+	Name string `json:"name" quarry:"fitler"`
 }
 
 func TestStructFields_RefuseCapabilityAliases(t *testing.T) {
@@ -273,10 +273,10 @@ func TestStructFields_RefuseCapabilityAliases(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			typ := reflect.StructOf([]reflect.StructField{{
 				Name: "Name", Type: reflect.TypeFor[string](),
-				Tag: reflect.StructTag(`json:"name" parse:"filter,` + name + `"`),
+				Tag: reflect.StructTag(`json:"name" quarry:"filter,` + name + `"`),
 			}})
 			_, err := core.StructFieldsOf(typ, "json", "db")
-			require.ErrorContains(t, err, `unknown parse capability "`+name+`"`)
+			require.ErrorContains(t, err, `unknown quarry tag capability "`+name+`"`)
 		})
 	}
 }
@@ -289,7 +289,7 @@ func TestStructFields_RefuseAmbiguousNamesAndUnknownCapabilities(t *testing.T) {
 		typ  reflect.Type
 		want string
 	}{
-		"a misspelt capability":           {reflect.TypeFor[walkMisspelt](), `unknown parse capability "fitler"`},
+		"a misspelt capability":           {reflect.TypeFor[walkMisspelt](), `unknown quarry tag capability "fitler"`},
 		"an embedded struct hidden whole": {reflect.TypeFor[walkWithHiddenSection](), `hide its fields one by one`},
 		"an unexported embedded struct named whole": {
 			reflect.TypeFor[walkWithNamedSection](),
@@ -365,9 +365,9 @@ func TestStructFields_ReadBooleanTagsStrictly(t *testing.T) {
 
 	type misspelt struct {
 		ID   string `json:"id" db:"id"`
-		Slug string `json:"slug" db:"slug" parse:"filter" indexed:"yes"`
+		Slug string `json:"slug" db:"slug" quarry:"filter" indexed:"yes"`
 	}
-	_, err := parse.NewResource[misspelt](providertest.Compile(filter.SQLiteDialect{}), "misspelts")
+	_, err := quarry.New[misspelt](providertest.Compile(filter.SQLiteDialect{}), "misspelts")
 	assert.ErrorContains(t, err, `field Slug: indexed: "yes" is neither true nor false`)
 }
 
@@ -378,7 +378,7 @@ func registryTypes(n int) []reflect.Type {
 	for i := range types {
 		types[i] = reflect.StructOf([]reflect.StructField{
 			{Name: "ID", Type: reflect.TypeFor[string](), Tag: `json:"id" db:"id"`},
-			{Name: fmt.Sprintf("F%d", i), Type: reflect.TypeFor[int](), Tag: reflect.StructTag(fmt.Sprintf(`json:"f%d" parse:"filter"`, i))},
+			{Name: fmt.Sprintf("F%d", i), Type: reflect.TypeFor[int](), Tag: reflect.StructTag(fmt.Sprintf(`json:"f%d" quarry:"filter"`, i))},
 		})
 	}
 	return types
@@ -436,7 +436,7 @@ type misspeltRow struct {
 }
 
 // Schema generation refuses each walked field's tag key that misspells one
-// parse reads, through embedded structs and on hidden fields, naming the
+// quarry reads, through embedded structs and on hidden fields, naming the
 // field, the key written and the key meant; the keys named as another
 // library's, and the configured tags, are left alone. The walk itself
 // refuses nothing.

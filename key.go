@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"encoding/json"
@@ -10,8 +10,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // Key is a row's key: a value per key column, in the order PrimaryKey
@@ -27,7 +27,7 @@ func (r *resourceCore) ownerKeys(keys []Key) ([]core.Key, error) {
 	for i, k := range keys {
 		normalized, err := kc.normalize(k)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: owner key %d: %w", r.table, i, err)
+			err = fmt.Errorf("quarry: %s: owner key %d: %w", r.table, i, err)
 			return nil, err
 		}
 		out[i] = normalized
@@ -213,7 +213,7 @@ func checkKeyColumns(key []string, columns map[string]reflect.Type, model reflec
 }
 
 // ParseKey reads a key from its columns' texts, one per key column in key
-// order, as an item route's path segments carry them (parsehttp.ItemKey).
+// order, as an item route's path segments carry them (quarryhttp.ItemKey).
 // An integer column's text is decimal digits with an optional minus sign, a
 // float column's a JSON number, a bool column's what strconv.ParseBool
 // reads, as a filter's query parameter is read, and every other column's
@@ -227,7 +227,7 @@ func checkKeyColumns(key []string, columns map[string]reflect.Type, model reflec
 func (r *resourceCore) ParseKey(texts ...string) (Key, error) {
 	kc := r.keyColumns()
 	if len(texts) != len(kc.names) {
-		err := fmt.Errorf("parse: %s: %w: %d texts for the %d key columns (%s)",
+		err := fmt.Errorf("quarry: %s: %w: %d texts for the %d key columns (%s)",
 			r.table, ErrKeyInvalid, len(texts), len(kc.names), strings.Join(kc.names, ", "))
 		return nil, err
 	}
@@ -238,13 +238,13 @@ func (r *resourceCore) ParseKey(texts ...string) (Key, error) {
 			key[i], err = scalarText(kc.types[i], text)
 		}
 		if err != nil {
-			err = fmt.Errorf("parse: %s: %w: key column %s: %w", r.table, ErrNoSuchKey, kc.names[i], err)
+			err = fmt.Errorf("quarry: %s: %w: key column %s: %w", r.table, ErrNoSuchKey, kc.names[i], err)
 			return nil, err
 		}
 	}
 	normalized, err := core.NormalizeKey(kc.types, key)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", r.table, kc.columnError(ErrNoSuchKey, err))
+		err = fmt.Errorf("quarry: %s: %w", r.table, kc.columnError(ErrNoSuchKey, err))
 		return nil, err
 	}
 	return normalized, nil

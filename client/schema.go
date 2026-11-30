@@ -8,7 +8,7 @@ import (
 )
 
 // SchemaVersion is the schema document format this client reads
-// (parse.SchemaVersion). The server raises it when a member is removed,
+// (quarry.SchemaVersion). The server raises it when a member is removed,
 // renamed or redefined; adding a member keeps it.
 const SchemaVersion = 1
 
@@ -24,7 +24,7 @@ func (e *SchemaVersionError) Error() string {
 	return msg
 }
 
-// Schema is a resource's schema document, what parse's schema route serves:
+// Schema is a resource's schema document, what quarry's schema route serves:
 // the names a request may filter, sort, search and patch, and the values
 // each takes. Types and operators are the server's names for them
 // ("decimal", "has_key", "array_append").
@@ -33,7 +33,7 @@ type Schema struct {
 	Resource string `json:"resource"`
 	// Revision identifies the document's content, a hash the server
 	// computes: Resource and Revision are the document's identity, the key
-	// a client caches it by. A request's view of the resource (parse's
+	// a client caches it by. A request's view of the resource (quarry's
 	// RegisterResourceViews) has the revision of the paths it declares. The
 	// schema route sends it as the document's ETag, so a GET with
 	// If-None-Match: "<revision>" is answered 304 while it holds.
@@ -69,7 +69,7 @@ type Schema struct {
 // requests the server's answer is not the E2067 this returns. Zero, with
 // no error, for a relation p does not expand or one the schema does not
 // bound, a schema without List, or a negative page size, which the server
-// refuses on its own. A Schema built by hand whose List no parse server
+// refuses on its own. A Schema built by hand whose List no quarry server
 // sends (ListSchema) is an error.
 func (s *Schema) ExpandPerItem(relation string, p ListParams) (int, error) {
 	if s.List == nil {
@@ -150,7 +150,7 @@ func listNames(names []string) []string {
 
 // ListSchema is a resource's list bounds: the page sizes and the related
 // rows its expansions share (ListParams.PageSize, ListParams.Expand). A
-// parse server's are positive, the default page size at most the maximum;
+// quarry server's are positive, the default page size at most the maximum;
 // decoding a Schema refuses others, under which a page's share of the
 // expanded rows is no number.
 type ListSchema struct {
@@ -165,18 +165,18 @@ type ListSchema struct {
 	MaxExpandRows int `json:"max_expand_rows"`
 }
 
-// check refuses bounds no parse server sends, those of resource's document.
+// check refuses bounds no quarry server sends, those of resource's document.
 func (l *ListSchema) check(resource string) error {
 	if l.DefaultPageSize > 0 && l.DefaultPageSize <= l.MaxPageSize && l.MaxExpandRows > 0 {
 		return nil
 	}
 	err := fmt.Errorf("client: the schema document of %q bounds its lists with default_page_size %d, max_page_size %d and max_expand_rows %d; "+
-		"a parse server's are positive, the default at most the maximum", resource, l.DefaultPageSize, l.MaxPageSize, l.MaxExpandRows)
+		"a quarry server's are positive, the default at most the maximum", resource, l.DefaultPageSize, l.MaxPageSize, l.MaxExpandRows)
 	return err
 }
 
 // UnmarshalJSON decodes a schema document, refusing a version other than
-// SchemaVersion with a *SchemaVersionError, and list bounds no parse
+// SchemaVersion with a *SchemaVersionError, and list bounds no quarry
 // server sends (ListSchema).
 func (s *Schema) UnmarshalJSON(data []byte) error {
 	type document Schema

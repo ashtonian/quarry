@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // reservedParams are the list request parameters (params.go), never
@@ -125,7 +125,7 @@ func NewQueryParamParser(schema *ResourceSchema, opts ...QueryParamOption) (*Que
 }
 
 // CheckAcceptedParam refuses name as a parameter an endpoint reads itself
-// (QueryParamAccept, parse.AcceptParams, a resource's search parameter)
+// (QueryParamAccept, quarry.AcceptParams, a resource's search parameter)
 // with an *AcceptedParamError when the list grammar reads it already: a
 // list parameter (IsListParam), or a flat filter on a request field of
 // schema, suffix forms included (FlatParamField: price_gte filters price).

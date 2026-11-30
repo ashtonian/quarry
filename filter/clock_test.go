@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // steppingClock is an hour later on each reading, so two readings in one
@@ -60,7 +60,7 @@ func assertOneInstant(t *testing.T, values []any, n int) {
 	}
 }
 
-// One parse reads its clock once, so `$gte now` with `$lte now` can hold;
+// One quarry reads its clock once, so `$gte now` with `$lte now` can hold;
 // a list request's filter and policy share the instant.
 func TestClock_OneReadingPerRequest(t *testing.T) {
 	both := `{"at":{"$gte":"now","$lte":"now"}}`

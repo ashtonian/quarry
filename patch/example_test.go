@@ -6,18 +6,18 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Example is the README Quick Start: a generated schema validates a JSON
 // Patch and a merge patch, and each compiles to one SET clause.
 func Example() {
 	type Device struct {
-		Name   string         `json:"name"   db:"name"   parse:"patch"`
-		Tags   []string       `json:"tags"   db:"tags"   parse:"patch"`
-		Labels map[string]any `json:"labels" db:"labels" parse:"patch"`
+		Name   string         `json:"name"   db:"name"   quarry:"patch"`
+		Tags   []string       `json:"tags"   db:"tags"   quarry:"patch"`
+		Labels map[string]any `json:"labels" db:"labels" quarry:"patch"`
 	}
 	schema, err := patch.GeneratePatchSchema[Device](core.NewSchemaGenerator())
 	if err != nil {
@@ -104,9 +104,9 @@ func ExampleBuildPatchSQL() {
 
 func ExampleGeneratePatchSchema() {
 	type Device struct {
-		ID     string `json:"id"     parse:"filter"`
-		Name   string `json:"name"   parse:"patch" patch_ops:"replace" db:"device_name"`
-		Status string `json:"status" parse:"patch" patch_ops:"replace" enum:"active,offline"`
+		ID     string `json:"id"     quarry:"filter"`
+		Name   string `json:"name"   quarry:"patch" patch_ops:"replace" db:"device_name"`
+		Status string `json:"status" quarry:"patch" patch_ops:"replace" enum:"active,offline"`
 	}
 
 	gen := core.NewSchemaGenerator()

@@ -1,9 +1,9 @@
-package parse
+package quarry
 
 import (
 	"fmt"
 
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // ParsePatch validates and parses a JSON Patch document.
@@ -40,7 +40,7 @@ func (r *resourceCore) MergePatchMap(m map[string]any, opts ...PatchOption) (*pa
 }
 
 // ServerMergePatchMap is MergePatchMap for a write the server makes, which
-// may also set the `parse:"server"` fields (ParseServerMergePatch).
+// may also set the `quarry:"server"` fields (ParseServerMergePatch).
 func (r *resourceCore) ServerMergePatchMap(m map[string]any) (*patch.ParsedPatch, error) {
 	serverMergePatchMap, err := patch.ParseMergePatchMap(m, r.serverPatchSchema, r.cfg)
 	return serverMergePatchMap, err
@@ -78,7 +78,7 @@ func applyPatchOptions(parsed *patch.ParsedPatch, opts []PatchOption) (*patch.Pa
 }
 
 // ParseServerMergePatch parses a JSON Merge Patch the server itself writes:
-// it may also set the `parse:"server"` fields — columns only the server
+// it may also set the `quarry:"server"` fields — columns only the server
 // sets, such as a rotated credential's fingerprint. Never pass it a request
 // body; ParseMergePatch is the request path. The result applies through the
 // same repositories, ApplyValidatedPatch included.
@@ -107,7 +107,7 @@ func (r *resourceCore) ownsPatch(p *patch.ParsedPatch, role string) error {
 	if p.ParsedFor(r.patchSchema) || p.ParsedFor(r.serverPatchSchema) {
 		return nil
 	}
-	err := fmt.Errorf("parse: %s: %s: %w", r.table, role, ErrForeign)
+	err := fmt.Errorf("quarry: %s: %s: %w", r.table, role, ErrForeign)
 	return err
 }
 

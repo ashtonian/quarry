@@ -1,16 +1,16 @@
-package parse
+package quarry
 
-import "github.com/ashtonian/pkg/parse/core"
+import "github.com/ashtonian/pkg/quarry/core"
 
 // Observer is told of each stage a provider runs (core.Observer). A
-// provider takes one when it is opened (parsesql.Observer,
-// parsepgx.Observer, parsecrdb.Observer, parsememory.Observer) and reports
+// provider takes one when it is opened (quarrysql.Observer,
+// quarrypgx.Observer, quarrycrdb.Observer, quarrymem.Observer) and reports
 // to it the stages of every resource's requests on it, in a transaction
 // (In) or not, so no resource can be left unobserved, and the begin,
 // commit and rollback of every transaction it begins (Provider.Begin). A
-// transaction the application began and wrapped (parsesql.Tx, parsepgx.Tx,
-// parsecrdb.Tx, parsememory.Tx), or a follower read
-// (parsecrdb.FollowerRead), settles without the provider, so its commit
+// transaction the application began and wrapped (quarrysql.Tx, quarrypgx.Tx,
+// quarrycrdb.Tx, quarrymem.Tx), or a follower read
+// (quarrycrdb.FollowerRead), settles without the provider, so its commit
 // and rollback are not reported.
 type Observer = core.Observer
 

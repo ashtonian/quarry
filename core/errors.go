@@ -129,7 +129,7 @@ func (e *ParseError) ErrorHTTPStatus() int {
 }
 
 // IsErrorUserFacing reports whether the message is safe to show the caller,
-// as its code's catalog row says: parse raises a ParseError only for what
+// as its code's catalog row says: quarry raises a ParseError only for what
 // the request did, so its message describes the request, never the
 // database. A code outside the catalog vouches for nothing.
 func (e *ParseError) IsErrorUserFacing() bool {

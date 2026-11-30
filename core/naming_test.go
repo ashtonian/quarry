@@ -5,7 +5,7 @@ package core_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 func TestSnakeCase(t *testing.T) {

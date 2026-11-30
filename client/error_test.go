@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// The parse core package's code declarations, beside this module in the
+// The quarry core package's code declarations, beside this module in the
 // repository.
 const coreCodesPath = "../core/code.go"
 
@@ -54,7 +54,7 @@ func codeConstants(t *testing.T, file string, src []byte) map[string]string {
 	return codes
 }
 
-// The codes are the server's catalog, under the names parse's core package
+// The codes are the server's catalog, under the names quarry's core package
 // gives them.
 func TestCodes_AreTheServersCatalog(t *testing.T) {
 	var catalog []struct {

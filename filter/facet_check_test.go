@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func TestParseFacetTag_RefusesWhatNoQueryCounts(t *testing.T) {
@@ -56,34 +56,34 @@ func TestParseFacetTag_ReadsWellFormedTags(t *testing.T) {
 
 func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 	type jsonTerms struct {
-		Meta json.RawMessage `json:"meta" parse:"filter,facet"`
+		Meta json.RawMessage `json:"meta" quarry:"filter,facet"`
 	}
 	type mapTerms struct {
-		Attrs map[string]any `json:"attrs" parse:"filter,facet"`
+		Attrs map[string]any `json:"attrs" quarry:"filter,facet"`
 	}
 	type textRange struct {
-		Name string `json:"name" parse:"filter,facet" facet:"range:0-1,1+"`
+		Name string `json:"name" quarry:"filter,facet" facet:"range:0-1,1+"`
 	}
 	type listRange struct {
-		Ranks []int `json:"ranks" parse:"filter,facet" facet:"range:0-1,1+"`
+		Ranks []int `json:"ranks" quarry:"filter,facet" facet:"range:0-1,1+"`
 	}
 	type unfaceted struct {
-		Rank int `json:"rank" parse:"filter" facet:"range:0-1,1+"`
+		Rank int `json:"rank" quarry:"filter" facet:"range:0-1,1+"`
 	}
 	type badRanges struct {
-		Rank int `json:"rank" parse:"filter,facet" facet:"range:0-10,5+"`
+		Rank int `json:"rank" quarry:"filter,facet" facet:"range:0-10,5+"`
 	}
 	type settings struct {
-		Mode string `json:"mode" parse:"filter,facet" facet:"range:0-1"`
+		Mode string `json:"mode" quarry:"filter,facet" facet:"range:0-1"`
 	}
 	type memberRange struct {
-		Settings settings `json:"settings" parse:"filter"`
+		Settings settings `json:"settings" quarry:"filter"`
 	}
 	type unfacetedMember struct {
-		Mode string `json:"mode" parse:"filter" facet:"terms"`
+		Mode string `json:"mode" quarry:"filter" facet:"terms"`
 	}
 	type memberTag struct {
-		Settings unfacetedMember `json:"settings" parse:"filter"`
+		Settings unfacetedMember `json:"settings" quarry:"filter"`
 	}
 	g := core.NewSchemaGenerator()
 	for name, tc := range map[string]struct {
@@ -105,11 +105,11 @@ func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 	}
 
 	type keyed struct {
-		Status string         `json:"status" parse:"filter,facet"`
-		Rank   int            `json:"rank"   parse:"filter,facet" facet:"range:0-10,10+"`
-		Tags   []string       `json:"tags"   parse:"filter,facet" facet:"terms:5"`
-		Opens  core.LocalTime `json:"opens"  parse:"filter,facet"`
-		MAC    core.MACAddr   `json:"mac"    parse:"filter,facet"`
+		Status string         `json:"status" quarry:"filter,facet"`
+		Rank   int            `json:"rank"   quarry:"filter,facet" facet:"range:0-10,10+"`
+		Tags   []string       `json:"tags"   quarry:"filter,facet" facet:"terms:5"`
+		Opens  core.LocalTime `json:"opens"  quarry:"filter,facet"`
+		MAC    core.MACAddr   `json:"mac"    quarry:"filter,facet"`
 	}
 	s, err := filter.GenerateFilterSchema[keyed](g)
 	require.NoError(t, err)
@@ -119,7 +119,7 @@ func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 
 func TestWithPaths_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 	type doc struct {
-		Labels map[string]any `json:"labels" parse:"filter"`
+		Labels map[string]any `json:"labels" quarry:"filter"`
 	}
 	s, err := filter.GenerateFilterSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)

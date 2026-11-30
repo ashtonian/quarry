@@ -10,14 +10,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // The member cap the pattern enforces is the one its error states.
 func TestWithPaths_MemberLengthIsStated(t *testing.T) {
 	type doc struct {
-		Labels map[string]any `json:"labels" parse:"filter"`
+		Labels map[string]any `json:"labels" quarry:"filter"`
 	}
 	s, err := filter.GenerateFilterSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)

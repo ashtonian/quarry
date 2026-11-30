@@ -8,17 +8,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type errorTextRow struct {
 	ID     string   `json:"-" db:"id"`
-	Name   string   `json:"name" parse:"patch" enum:"a,b"`
-	Count  int8     `json:"count" parse:"patch"`
-	Tags   []string `json:"tags" parse:"patch" maxitems:"1" enum:"x"`
-	Note   *string  `json:"note" parse:"patch" patch_ops:"replace"`
-	Things []string `json:"things" parse:"patch" relation:"row_things,row_id,thing_id"`
+	Name   string   `json:"name" quarry:"patch" enum:"a,b"`
+	Count  int8     `json:"count" quarry:"patch"`
+	Tags   []string `json:"tags" quarry:"patch" maxitems:"1" enum:"x"`
+	Note   *string  `json:"note" quarry:"patch" patch_ops:"replace"`
+	Things []string `json:"things" quarry:"patch" relation:"row_things,row_id,thing_id"`
 }
 
 // Both wire formats judge a value by one rule and frame its failures their

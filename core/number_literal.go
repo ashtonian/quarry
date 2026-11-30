@@ -105,7 +105,7 @@ func (l numberLiteral) exponent() int64 {
 	return e
 }
 
-// exponentFitsInt32 reports an exponent parse reads: a Decimal's exponent
+// exponentFitsInt32 reports an exponent quarry reads: a Decimal's exponent
 // is an int32, and the SDK refuses a literal whose exponent is not one, a
 // zero's included.
 func (l numberLiteral) exponentFitsInt32() bool {

@@ -5,16 +5,16 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // QuotedRecord is the quoted-integer fixture: N is an int64 tagged
 // json:",string", whose filter operands are decimal text. Its values sit
 // where a double loses them: both ends of int64 and either side of 2^53.
 type QuotedRecord struct {
-	ID string `json:"id" db:"id" parse:"filter" filter_ops:"eq,in"`
-	N  *int64 `json:"n,string" db:"n" parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null"`
+	ID string `json:"id" db:"id" quarry:"filter" filter_ops:"eq,in"`
+	N  *int64 `json:"n,string" db:"n" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null"`
 }
 
 // QuotedRecords is the fixture data; f's N is NULL.

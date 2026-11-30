@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // ParseMergePatch parses a JSON Merge Patch (RFC 7396) body into a ParsedPatch.

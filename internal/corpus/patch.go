@@ -19,14 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/canonical"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/jsonmerge"
-	"github.com/ashtonian/pkg/parse/internal/patchtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
+	"github.com/ashtonian/pkg/quarry/internal/patchtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The cases of patch's SQL (patch.BuildPatchSQL), each statement executed on
@@ -143,8 +143,8 @@ func changeTableOn(engine Kind) changeTable {
 
 type changeCase struct {
 	name string
-	// seed patches the row before the case, unguarded, as parse writes it;
-	// seedSQL then writes what parse would not, such as reordered keys.
+	// seed patches the row before the case, unguarded, as quarry writes it;
+	// seedSQL then writes what quarry would not, such as reordered keys.
 	seed    string
 	seedSQL string
 	patch   string
@@ -849,7 +849,7 @@ func decodeDoc(t *testing.T, s string) any {
 
 // A JSON Patch whose path names a member holding a double quote or a
 // backslash writes it on SQLite as json-patch does. The path quotes the
-// label with its escapes, which every SQLite parsesql.New opens a provider
+// label with its escapes, which every SQLite quarrysql.New opens a provider
 // on reads as the member (dialect.SQLiteMinVersion).
 func buildPatchSQLSQLiteWritesAQuoteOrBackslashInAMember(t *testing.T, engine Engine) {
 	b := sqlBackendOf(engine)
@@ -1014,10 +1014,10 @@ func wrapperCases() []wrapperCase {
 // patchedRow is a row each JSON Patch operation updates: note takes every
 // operation a scalar field may declare, tags array_append.
 type patchedRow struct {
-	ID   string   `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string   `json:"name" db:"name" parse:"patch" patch_ops:"replace"`
-	Note *string  `json:"note" db:"note" parse:"patch" patch_ops:"add,remove,replace,move,copy,test"`
-	Tags []string `json:"tags" db:"tags" parse:"patch" patch_ops:"replace,array_append"`
+	ID   string   `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string   `json:"name" db:"name" quarry:"patch" patch_ops:"replace"`
+	Note *string  `json:"note" db:"note" quarry:"patch" patch_ops:"add,remove,replace,move,copy,test"`
+	Tags []string `json:"tags" db:"tags" quarry:"patch" patch_ops:"replace,array_append"`
 }
 
 // Each JSON Patch operation (patch.Ops) through a resource's update, on
@@ -1050,10 +1050,10 @@ func patchOperations(t *testing.T, engine Engine) {
 				b.load(t, db, sqlTable{name: "patched_rows", key: []string{"id"}, columns: []sqlColumn{
 					column[string]("id"), column[string]("name"), column[*string]("note"), column[[]string]("tags"),
 				}}, [][]any{{seed.ID, seed.Name, seed.Note, seed.Tags}})
-				r := parse.MustResource[patchedRow](p, "patched_rows")
+				r := quarry.MustNew[patchedRow](p, "patched_rows")
 				parsed, err := r.ParsePatch([]byte(tc.body))
 				require.NoError(t, err)
-				_, err = r.Update(t.Context(), parsed, parse.ByID("o1"), parse.Scope{})
+				_, err = r.Update(t.Context(), parsed, quarry.ByID("o1"), quarry.Scope{})
 				capability := patchOp(op)
 				if !b.supports(capability) {
 					refusal, ok := errors.AsType[*core.ParseError](err)
@@ -1135,7 +1135,7 @@ func runWrapperUpdates(t *testing.T, b sqlBackend) {
 	for _, tt := range wrapperCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			p, db := b.open(t)
-			visits := parse.MustResource[patchtest.RankedVisit](p, "ranked_visits")
+			visits := quarry.MustNew[patchtest.RankedVisit](p, "ranked_visits")
 			b.load(t, db, table, [][]any{{seeded.ID, seeded.Score.Int64, seeded.SeenAt.Time}})
 			var parsed *patch.ParsedPatch
 			var err error
@@ -1145,7 +1145,7 @@ func runWrapperUpdates(t *testing.T, b sqlBackend) {
 				parsed, err = visits.ParsePatch([]byte(tt.body))
 			}
 			require.NoError(t, err)
-			res, err := visits.Update(t.Context(), parsed, parse.ByID(seeded.ID), parse.Scope{})
+			res, err := visits.Update(t.Context(), parsed, quarry.ByID(seeded.ID), quarry.Scope{})
 			require.NoError(t, err)
 			require.Len(t, res.Changed, 1)
 			assertRankedVisit(t, tt.want, res.Changed[0], "returned")
@@ -1191,7 +1191,7 @@ type labelDocs struct {
 // removed and added through patches, which bind theirs: each finds the
 // member the stored text names, and the member the add writes decodes to
 // the label exactly, once. A label escaped wrongly on both sides alike
-// would pass a test that wrote and read through parse alone. A filter's
+// would pass a test that wrote and read through quarry alone. A filter's
 // declared members are names alone (filter.MaxPathMemberLen), so its path
 // is built by hand.
 //

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // textKey types a relation column holding a string key.
@@ -20,7 +20,7 @@ func textKey() []core.TypeInfo {
 // facetSchemaWithRelation extends facetSchema with a M2M relation field.
 // The relation is tenant-scoped so we can verify the predicate emission.
 func facetSchemaWithRelation() *filter.ResourceSchema {
-	rs := parsetest.FacetSchema()
+	rs := quarrytest.FacetSchema()
 	rs.Fields["tags"] = &filter.FieldSchema{
 		ExternalName:     "tags",
 		DataType:         core.FieldTypeString,

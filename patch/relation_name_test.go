@@ -6,16 +6,16 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 	"github.com/stretchr/testify/require"
 )
 
 func TestHiddenRelationDeclaredPatchName(t *testing.T) {
 	type row struct {
 		ID     string   `json:"-" db:"id"`
-		TagIDs []string `json:"-" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		TagIDs []string `json:"-" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
 	}
 	g := core.NewSchemaGenerator()
 	schema, err := patch.GeneratePatchSchema[row](g)
@@ -44,8 +44,8 @@ func TestHiddenRelationDeclaredPatchName(t *testing.T) {
 func TestRelationPatchNameUsesVisibleTagFirst(t *testing.T) {
 	type row struct {
 		ID     string   `json:"-" db:"id"`
-		TagIDs []string `json:"visible_tags" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		Name   string   `json:"name" parse:"patch" relation_name:"ignored"`
+		TagIDs []string `json:"visible_tags" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Name   string   `json:"name" quarry:"patch" relation_name:"ignored"`
 	}
 	schema, err := patch.GeneratePatchSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -59,22 +59,22 @@ func TestDuplicatePatchNamesFailConstruction(t *testing.T) {
 	g := core.NewSchemaGenerator()
 	type relationFirst struct {
 		ID     string   `json:"-" db:"id"`
-		TagIDs []string `json:"-" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		Scalar string   `json:"tag_ids" parse:"patch"`
+		TagIDs []string `json:"-" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Scalar string   `json:"tag_ids" quarry:"patch"`
 	}
 	type scalarFirst struct {
 		ID     string   `json:"-" db:"id"`
-		Scalar string   `json:"tag_ids" parse:"patch"`
-		TagIDs []string `json:"-" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		Scalar string   `json:"tag_ids" quarry:"patch"`
+		TagIDs []string `json:"-" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
 	}
 	type relations struct {
 		ID       string   `json:"-" db:"id"`
-		TagIDs   []string `json:"-" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
-		OtherIDs []string `json:"-" db:"-" parse:"patch" relation_name:"tag_ids" relation:"row_others,row_id,other_id"`
+		TagIDs   []string `json:"-" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_tags,row_id,tag_id"`
+		OtherIDs []string `json:"-" db:"-" quarry:"patch" relation_name:"tag_ids" relation:"row_others,row_id,other_id"`
 	}
 	type scalars struct {
-		First  string `api:"name" parse:"patch"`
-		Second string `api:"name" parse:"patch"`
+		First  string `api:"name" quarry:"patch"`
+		Second string `api:"name" quarry:"patch"`
 	}
 	for name, generate := range map[string]func() (*patch.PatchSchema, error){
 		"relation_first": func() (*patch.PatchSchema, error) {
@@ -101,8 +101,8 @@ func TestDuplicatePatchNamesFailConstruction(t *testing.T) {
 		t.Run(name, func(t *testing.T) { _, err := generate(); require.ErrorContains(t, err, want) })
 	}
 	type serverCollision struct {
-		Scalar string `json:"name" parse:"patch"`
-		Secret string `json:"-" db:"name" parse:"server"`
+		Scalar string `json:"name" quarry:"patch"`
+		Secret string `json:"-" db:"name" quarry:"server"`
 	}
 	_, err := patch.GenerateServerPatchSchema[serverCollision](g)
 	require.ErrorContains(t, err, "duplicate patch path")

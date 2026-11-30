@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"errors"
@@ -6,11 +6,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/sqlplan"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/sqlplan"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Target names the rows an update changes: keys or a filter. The zero
@@ -239,11 +239,11 @@ func (r *resourceCore) composeUpdate(p *patch.ParsedPatch, target Target, s Scop
 		return backend.UpdateRequest{}, err
 	}
 	if target.filter != nil && !target.filter.ParsedFor(r.filterSchema) {
-		err = fmt.Errorf("parse: %s: target filter: %w", r.table, ErrForeign)
+		err = fmt.Errorf("quarry: %s: target filter: %w", r.table, ErrForeign)
 		return backend.UpdateRequest{}, err
 	}
 	if target.empty() {
-		err = fmt.Errorf("parse: %s: %w", r.table, ErrNoTarget)
+		err = fmt.Errorf("quarry: %s: %w", r.table, ErrNoTarget)
 		return backend.UpdateRequest{}, err
 	}
 	keys, err := r.targetKeys(target.keys)
@@ -326,10 +326,10 @@ func (r *resourceCore) targetKeys(keys []Key) ([]Key, error) {
 		v, err := r.keyColumns().requested(key)
 		if err != nil {
 			if len(keys) == 1 {
-				err = fmt.Errorf("parse: %s: target key: %w", r.table, err)
+				err = fmt.Errorf("quarry: %s: target key: %w", r.table, err)
 				return nil, err
 			}
-			err = fmt.Errorf("parse: %s: target key %d: %w", r.table, i, err)
+			err = fmt.Errorf("quarry: %s: target key %d: %w", r.table, i, err)
 			return nil, err
 		}
 		out[i] = v
@@ -349,17 +349,17 @@ func (r *resourceCore) rowKey(row any) (any, error) {
 	for i, v := range k {
 		_, null, err := core.StoredValue(v)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: row key: key column %s: %w", r.table, r.pk[i], err)
+			err = fmt.Errorf("quarry: %s: row key: key column %s: %w", r.table, r.pk[i], err)
 			return nil, err
 		}
 		if null {
-			err = fmt.Errorf("parse: %s: a row has no key: key column %s holds no value", r.table, r.pk[i])
+			err = fmt.Errorf("quarry: %s: a row has no key: key column %s holds no value", r.table, r.pk[i])
 			return nil, err
 		}
 	}
 	id, err := r.keyColumns().identity(k)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: row key: %w", r.table, err)
+		err = fmt.Errorf("quarry: %s: row key: %w", r.table, err)
 		return nil, err
 	}
 	return id, nil
@@ -390,7 +390,7 @@ func (s updateScope) relations() filter.RelationScope {
 // rows in each.
 func (r *resourceCore) bindUpdateScope(s Scope) (updateScope, error) {
 	if s.Governance != nil || s.IncludeDeleted {
-		err := fmt.Errorf("parse: %s: %w", r.table, ErrUpdateScope)
+		err := fmt.Errorf("quarry: %s: %w", r.table, ErrUpdateScope)
 		return updateScope{}, err
 	}
 	tenant, err := r.bindTenant(s.Tenant)
@@ -436,7 +436,7 @@ func (r *resourceCore) updateOptions(opts []UpdateOption) (backend.UpdateOptions
 	if cfg.stampColumn != "" {
 		_, ok := r.tableColumns[cfg.stampColumn]
 		if !ok || !core.IsIdentifier(cfg.stampColumn) {
-			err := fmt.Errorf("parse: %s: stamp column %q is not a column of the resource", r.table, cfg.stampColumn)
+			err := fmt.Errorf("quarry: %s: stamp column %q is not a column of the resource", r.table, cfg.stampColumn)
 			return backend.UpdateOptions{}, err
 		}
 		if r.computed(cfg.stampColumn) {
@@ -444,7 +444,7 @@ func (r *resourceCore) updateOptions(opts []UpdateOption) (backend.UpdateOptions
 			return backend.UpdateOptions{}, err
 		}
 		if cfg.stampSQL == "" && cfg.stampValue.IsZero() {
-			err := fmt.Errorf("parse: %s: stamp column %q has no time", r.table, cfg.stampColumn)
+			err := fmt.Errorf("quarry: %s: stamp column %q has no time", r.table, cfg.stampColumn)
 			return backend.UpdateOptions{}, err
 		}
 		if cfg.stampSQL != "" {
@@ -458,7 +458,7 @@ func (r *resourceCore) updateOptions(opts []UpdateOption) (backend.UpdateOptions
 	for _, col := range cfg.increments {
 		t, ok := r.tableColumns[col]
 		if !ok || !core.IsIdentifier(col) {
-			err := fmt.Errorf("parse: %s: increment column %q is not a column of the resource", r.table, col)
+			err := fmt.Errorf("quarry: %s: increment column %q is not a column of the resource", r.table, col)
 			return backend.UpdateOptions{}, err
 		}
 		if r.computed(col) {
@@ -467,7 +467,7 @@ func (r *resourceCore) updateOptions(opts []UpdateOption) (backend.UpdateOptions
 		}
 		typeOf := core.TypeOf(t)
 		if typeOf.Type != core.FieldTypeInt {
-			err := fmt.Errorf("parse: %s: increment column %q is not an integer column", r.table, col)
+			err := fmt.Errorf("quarry: %s: increment column %q is not an integer column", r.table, col)
 			return backend.UpdateOptions{}, err
 		}
 		options.Increments = append(options.Increments, col)
@@ -583,7 +583,7 @@ func (r *resourceCore) composeBatch(rows []RowUpdate, scope Scope, limits Update
 		return backend.UpdateBatchRequest{}, err
 	}
 	if len(rows) > limits.MaxRows {
-		err = fmt.Errorf("parse: %s: update batch exceeds %d rows", r.table, limits.MaxRows)
+		err = fmt.Errorf("quarry: %s: update batch exceeds %d rows", r.table, limits.MaxRows)
 		return backend.UpdateBatchRequest{}, err
 	}
 	options, err := r.updateOptions(opts)
@@ -605,16 +605,16 @@ func (r *resourceCore) composeBatch(rows []RowUpdate, scope Scope, limits Update
 			normalized, err = key.stored(r.dialect, normalized)
 		}
 		if err != nil {
-			err = fmt.Errorf("parse: %s: update batch row %d key: %w", r.table, i, err)
+			err = fmt.Errorf("quarry: %s: update batch row %d key: %w", r.table, i, err)
 			return backend.UpdateBatchRequest{}, err
 		}
 		id, err := key.identity(normalized)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: update batch row %d key: %w", r.table, i, err)
+			err = fmt.Errorf("quarry: %s: update batch row %d key: %w", r.table, i, err)
 			return backend.UpdateBatchRequest{}, err
 		}
 		if seen[id] {
-			err = fmt.Errorf("parse: %s: update batch row %d key: duplicate key", r.table, i)
+			err = fmt.Errorf("quarry: %s: update batch row %d key: duplicate key", r.table, i)
 			return backend.UpdateBatchRequest{}, err
 		}
 		seen[id], row.Key = true, normalized
@@ -633,7 +633,7 @@ func (r *resourceCore) composeBatch(rows []RowUpdate, scope Scope, limits Update
 		return c
 	})
 	if orderErr != nil {
-		parseErr := fmt.Errorf("parse: %s: update batch: %w", r.table, orderErr)
+		parseErr := fmt.Errorf("quarry: %s: update batch: %w", r.table, orderErr)
 		return backend.UpdateBatchRequest{}, parseErr
 	}
 	batch := make([]backend.BatchRow, len(ordered))
@@ -665,7 +665,7 @@ func updateRowPolicy(common, row *filter.PolicyConstraints) *filter.PolicyConstr
 // a zero MaxParameters is the executor's own budget.
 func updateBatchLimits(limits UpdateBatchLimits) (UpdateBatchLimits, error) {
 	if limits.MaxRows < 0 || limits.MaxParameters < 0 {
-		err := errors.New("parse: update batch limits must not be negative")
+		err := errors.New("quarry: update batch limits must not be negative")
 		return limits, err
 	}
 	if limits.MaxRows == 0 {

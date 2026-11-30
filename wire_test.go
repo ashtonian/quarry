@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -11,28 +11,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // quotedItem's quoted fields travel as JSON strings, as encoding/json writes
 // them; Count is a plain number. Key is the key, so the quoted int64 ID can
 // be patched.
 type quotedItem struct {
-	Key   int64   `json:"key"          db:"key"   parse:"filter,sort"`
-	ID    int64   `json:"id,string"    db:"id"    parse:"filter,sort,patch" patch_ops:"replace,test,copy"`
-	Big   uint64  `json:"big,string"   db:"big"   parse:"filter,patch"`
-	Ratio float64 `json:"ratio,string" db:"ratio" parse:"filter,patch"`
-	On    bool    `json:"on,string"    db:"on"    parse:"filter,patch"`
-	Opt   *int64  `json:"opt,string"   db:"opt"   parse:"filter,patch" filter_ops:"eq,in,nin,null" patch_ops:"add,replace,remove,copy"`
-	Count int64   `json:"count"        db:"count" parse:"filter,patch" patch_ops:"replace,copy" max:"100"`
+	Key   int64   `json:"key"          db:"key"   quarry:"filter,sort"`
+	ID    int64   `json:"id,string"    db:"id"    quarry:"filter,sort,patch" patch_ops:"replace,test,copy"`
+	Big   uint64  `json:"big,string"   db:"big"   quarry:"filter,patch"`
+	Ratio float64 `json:"ratio,string" db:"ratio" quarry:"filter,patch"`
+	On    bool    `json:"on,string"    db:"on"    quarry:"filter,patch"`
+	Opt   *int64  `json:"opt,string"   db:"opt"   quarry:"filter,patch" filter_ops:"eq,in,nin,null" patch_ops:"add,replace,remove,copy"`
+	Count int64   `json:"count"        db:"count" quarry:"filter,patch" patch_ops:"replace,copy" max:"100"`
 }
 
-func quotedItems(t *testing.T) *parse.Resource[quotedItem] {
+func quotedItems(t *testing.T) *quarry.Resource[quotedItem] {
 	t.Helper()
-	r, err := parse.NewResource[quotedItem](onSQLite, "quoted_items", parse.PrimaryKey("key"))
+	r, err := quarry.New[quotedItem](onSQLite, "quoted_items", quarry.PrimaryKey("key"))
 	require.NoError(t, err)
 	return r
 }
@@ -182,8 +182,8 @@ func TestWireStringApply(t *testing.T) {
 }
 
 func TestWireStringSchemaDocument(t *testing.T) {
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.Register[quotedItem](reg))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.Register[quotedItem](reg))
 	doc := reg.SchemaFor("quoted_items")
 	require.NotNil(t, doc)
 	for name, want := range map[string]string{"id": "string", "big": "string", "ratio": "string", "on": "string", "opt": "string", "count": ""} {
@@ -225,9 +225,9 @@ func TestWireStringGoValues(t *testing.T) {
 func TestWireStringTestValidates(t *testing.T) {
 	type bounded struct {
 		ID  int64 `json:"id"         db:"id"`
-		Qty int64 `json:"qty,string" db:"qty" parse:"patch" patch_ops:"replace,test" min:"1" max:"9007199254740993"`
+		Qty int64 `json:"qty,string" db:"qty" quarry:"patch" patch_ops:"replace,test" min:"1" max:"9007199254740993"`
 	}
-	r, err := parse.NewResource[bounded](onSQLite, "bounded")
+	r, err := quarry.New[bounded](onSQLite, "bounded")
 	require.NoError(t, err)
 	_, err = r.ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740993"}]`))
 	require.NoError(t, err)
@@ -237,22 +237,22 @@ func TestWireStringTestValidates(t *testing.T) {
 
 type wireAuthor struct {
 	ID   int64  `json:"id,string" db:"id"`
-	Name string `json:"name"      db:"name" parse:"filter"`
+	Name string `json:"name"      db:"name" quarry:"filter"`
 }
 
 type wireBook struct {
 	ID       int64  `json:"id,string"        db:"id"`
-	AuthorID *int64 `json:"author_id,string" db:"author_id" parse:"filter"`
+	AuthorID *int64 `json:"author_id,string" db:"author_id" quarry:"filter"`
 }
 
 // A json:",string" key reaches the request as text even untagged for
 // filtering, and a relation's shorthand compares its target's key that way.
 func TestWireStringKeysAndRelations(t *testing.T) {
-	authors, err := parse.NewResource[wireAuthor](onSQLite, "authors")
+	authors, err := quarry.New[wireAuthor](onSQLite, "authors")
 	require.NoError(t, err)
-	books, err := parse.NewResource[wireBook](onSQLite, "books")
+	books, err := quarry.New[wireBook](onSQLite, "books")
 	require.NoError(t, err)
-	require.NoError(t, books.Relate("author", parse.BelongsTo(authors, "author_id")))
+	require.NoError(t, books.Relate("author", quarry.BelongsTo(authors, "author_id")))
 
 	_, err = books.ParseFilter(`{"author":"9007199254740993"}`)
 	require.NoError(t, err)
@@ -278,16 +278,16 @@ type wireSpec struct {
 func TestWireStringDeclaredMemberRefused(t *testing.T) {
 	type tagged struct {
 		ID   string   `json:"id"   db:"id"`
-		Spec wireSpec `json:"spec" db:"spec" parse:"filter" paths:"qty:int"`
+		Spec wireSpec `json:"spec" db:"spec" quarry:"filter" paths:"qty:int"`
 	}
-	_, err := parse.NewResource[tagged](onSQLite, "tagged")
+	_, err := quarry.New[tagged](onSQLite, "tagged")
 	require.ErrorContains(t, err, `json:",string"`)
 
 	type plain struct {
 		ID   string   `json:"id"   db:"id"`
-		Spec wireSpec `json:"spec" db:"spec" parse:"filter"`
+		Spec wireSpec `json:"spec" db:"spec" quarry:"filter"`
 	}
-	r, err := parse.NewResource[plain](onSQLite, "plain")
+	r, err := quarry.New[plain](onSQLite, "plain")
 	require.NoError(t, err)
 	_, err = r.WithPaths(filter.PathDecl{Path: "spec.qty", Type: core.FieldTypeInt})
 	require.ErrorContains(t, err, `json:",string"`)
@@ -300,15 +300,15 @@ func TestWireStringDeclaredMemberRefused(t *testing.T) {
 // identifier, and not_null in both grammars.
 
 type docRow struct {
-	ID   string         `json:"id" db:"id" parse:"sort"`
-	Doc  map[string]any `json:"doc" db:"doc" parse:"filter"`
-	Nums []uint64       `json:"nums" db:"nums" parse:"filter"`
+	ID   string         `json:"id" db:"id" quarry:"sort"`
+	Doc  map[string]any `json:"doc" db:"doc" quarry:"filter"`
+	Nums []uint64       `json:"nums" db:"nums" quarry:"filter"`
 }
 
 // A JSON number some backend would round is rejected, not answered
 // differently per backend.
 func TestFilter_JSONNumbersStayInThePortableDomain(t *testing.T) {
-	p, err := parse.NewResource[docRow](onSQLite, "doc_rows")
+	p, err := quarry.New[docRow](onSQLite, "doc_rows")
 	require.NoError(t, err)
 
 	for _, bad := range []string{
@@ -345,13 +345,13 @@ func TestPortableDecimal(t *testing.T) {
 
 type nullable struct {
 	ID    string  `json:"id,omitempty" db:"id"`
-	Name  *string `json:"name"  parse:"filter" filter_ops:"not_null"`
-	Other *string `json:"other" parse:"filter" filter_ops:"eq"`
+	Name  *string `json:"name"  quarry:"filter" filter_ops:"not_null"`
+	Other *string `json:"other" quarry:"filter" filter_ops:"eq"`
 }
 
 // not_null has a wire spelling, and every NULL test is one capability.
 func TestFilter_NotNullIsAWireOperator(t *testing.T) {
-	p, err := parse.NewResource[nullable](onSQLite, "nullables")
+	p, err := quarry.New[nullable](onSQLite, "nullables")
 	require.NoError(t, err)
 
 	for filterJSON, want := range map[string]filter.FilterOperator{
@@ -372,10 +372,10 @@ func TestFilter_NotNullIsAWireOperator(t *testing.T) {
 func TestQueryParams_NotNullSuffix(t *testing.T) {
 	type row struct {
 		ID      string  `json:"id,omitempty" db:"id"`
-		Name    *string `json:"name"     parse:"filter" filter_ops:"not_null"`
-		NameNot *string `json:"name_not" parse:"filter" filter_ops:"null"`
+		Name    *string `json:"name"     quarry:"filter" filter_ops:"not_null"`
+		NameNot *string `json:"name_not" quarry:"filter" filter_ops:"null"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	require.NoError(t, err)
 	qp := queryParams(t, p.FilterSchema())
 
@@ -387,7 +387,7 @@ func TestQueryParams_NotNullSuffix(t *testing.T) {
 
 type wireTag struct {
 	ID   int64  `json:"id,string" db:"id"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 type wirePlainTag struct {
@@ -400,16 +400,16 @@ type wirePost struct {
 
 // wirePosts relates posts to quoted-key tags and to plain-key labels, both
 // writable, on p.
-func wirePosts(t *testing.T, p *parse.Provider) *parse.Resource[wirePost] {
+func wirePosts(t *testing.T, p *quarry.Provider) *quarry.Resource[wirePost] {
 	t.Helper()
-	tags, err := parse.NewResource[wireTag](p, "tags")
+	tags, err := quarry.New[wireTag](p, "tags")
 	require.NoError(t, err)
-	labels, err := parse.NewResource[wirePlainTag](p, "labels")
+	labels, err := quarry.New[wirePlainTag](p, "labels")
 	require.NoError(t, err)
-	posts, err := parse.NewResource[wirePost](p, "posts")
+	posts, err := quarry.New[wirePost](p, "posts")
 	require.NoError(t, err)
-	require.NoError(t, posts.Relate("tags", parse.ManyToMany(tags, parse.Through("post_tags", "post_id", "tag_id"), parse.Writable())))
-	require.NoError(t, posts.Relate("labels", parse.ManyToMany(labels, parse.Through("post_labels", "post_id", "label_id"), parse.Writable())))
+	require.NoError(t, posts.Relate("tags", quarry.ManyToMany(tags, quarry.Through("post_tags", "post_id", "tag_id"), quarry.Writable())))
+	require.NoError(t, posts.Relate("labels", quarry.ManyToMany(labels, quarry.Through("post_labels", "post_id", "label_id"), quarry.Writable())))
 	return posts
 }
 
@@ -448,14 +448,14 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	requireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	// The schema document says each key is quoted.
-	reg := parse.NewSchemaRegistry()
-	require.NoError(t, parse.RegisterResource(reg, posts))
+	reg := quarry.NewSchemaRegistry()
+	require.NoError(t, quarry.RegisterResource(reg, posts))
 	paths := reg.SchemaFor("posts").Patch.Paths
 	assert.Equal(t, "string", string(paths["/tags"].Wire))
 	assert.Empty(t, paths["/labels"].Wire)
 }
 
-// parse/client's Relation[Quoted[K]] sends the keys the server takes
+// quarry/client's Relation[Quoted[K]] sends the keys the server takes
 // (testdata/client_requests.json) as the target's integers. The corpus's
 // QuotedRelationKeys holds the relation statements to binding them so.
 func TestClientQuotedRelationOperationsParse(t *testing.T) {

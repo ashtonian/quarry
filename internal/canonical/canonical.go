@@ -1,7 +1,7 @@
 // Package canonical is the form a stored value takes when an update asks
 // whether its write changes a column: the one rule SQLite's change
 // predicate (filter.SQLiteDialect, through the parse_canonical function
-// parsesql registers) and patch.ComposedPatch.Apply both follow, so each
+// quarrysql registers) and patch.ComposedPatch.Apply both follow, so each
 // compares a column by its value, as PostgreSQL's typed columns do,
 // whatever text another writer stored.
 package canonical
@@ -17,12 +17,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/decimals"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/decimals"
 )
 
 // SQLiteFunc is the SQLite function filter.SQLiteDialect calls and
-// parsesql registers: Value, of the stored value and its Kind's name.
+// quarrysql registers: Value, of the stored value and its Kind's name.
 const SQLiteFunc = "parse_canonical"
 
 // Kind is how the stored values of a column compare, by the name SQLite's
@@ -162,7 +162,7 @@ func Text(kind Kind, v any) (string, error) {
 // a date column — is v itself, compared as stored, as Apply compares it: it
 // equals another value only where the two are one as stored, since every
 // form is a value of kind and Text is idempotent, so the write that stores
-// parse's form counts as a change.
+// quarry's form counts as a change.
 func Value(kind Kind, v any) (any, error) {
 	if v == nil {
 		return nil, nil

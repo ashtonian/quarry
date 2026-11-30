@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // buildElements compiles `$some` / `$none` to one EXISTS / NOT EXISTS over

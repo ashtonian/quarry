@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // SearchField describes a single field included in full-text search.
@@ -92,7 +92,7 @@ func generateSearchSchema(g *core.SchemaGenerator, t reflect.Type) (*SearchSchem
 
 	for field := range walk.Fields() {
 		tags := field.Tags()
-		if !tags.Parse.Search {
+		if !tags.Quarry.Search {
 			continue
 		}
 		fieldName := field.External()

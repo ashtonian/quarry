@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // FilterOperator represents a comparison or logical operator.
@@ -86,7 +86,7 @@ type ResourceSchema struct {
 	// schema documents leave them out.
 	PolicyFields map[string]*FieldSchema
 	// Computed are the columns the resource reads through an expression
-	// (parse.ReadExpr), in declaration order, each resolved for the dialect
+	// (quarry.ReadExpr), in declaration order, each resolved for the dialect
 	// the schema's statements compile for. A statement reads such a
 	// column's fields, sort keys and search fields through its expression
 	// (ComputedSQL), and a relation's target the same way; the schema

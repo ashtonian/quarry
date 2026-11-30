@@ -3,7 +3,7 @@
 // every other call must. The calls that compile also run, through a client
 // whose fetch records each body, so a typed call is seen to send its input
 // unchanged. The server's side, the sibling a partial merge leaves, is
-// parse's TestTypedMergePatchPreservesSiblings.
+// quarry's TestTypedMergePatchPreservesSiblings.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 

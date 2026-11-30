@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
 )
 
 // Every timestamp normalizes to text of one width that normalizes to
@@ -114,7 +114,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 
 	type event struct {
 		ID string    `json:"id" db:"id"`
-		At time.Time `json:"at" db:"at" parse:"filter,patch"`
+		At time.Time `json:"at" db:"at" quarry:"filter,patch"`
 	}
 	schema, err := filter.GenerateFilterSchema[event](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -126,7 +126,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 		assert.Equal(t, core.CodeValueTypeMismatch.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 
-	events, err := parse.NewResource[event](providertest.Compile(filter.SQLiteDialect{}), "events")
+	events, err := quarry.New[event](providertest.Compile(filter.SQLiteDialect{}), "events")
 	require.NoError(t, err)
 	for _, in := range inputs[:8] {
 		_, err := events.MergePatchMap(map[string]any{"at": in})

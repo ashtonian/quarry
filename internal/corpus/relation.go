@@ -17,21 +17,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // relWidget has a tenant-scoped M2M relation. Owner ids are tenant-local:
 // "shared" exists in tenants A and B, and only B's carries tag secret-B.
 type relWidget struct {
-	ID       string   `json:"id"        db:"id"        parse:"filter"`
-	TenantID string   `json:"tenant_id" db:"tenant_id" parse:"filter"`
-	Status   string   `json:"status"    db:"status"    parse:"filter,facet"`
-	Tags     []string `json:"-"         db:"-"         parse:"filter,facet,include" filter_ops:"eq,ne,in,nin,null,not_null" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
+	ID       string   `json:"id"        db:"id"        quarry:"filter"`
+	TenantID string   `json:"tenant_id" db:"tenant_id" quarry:"filter"`
+	Status   string   `json:"status"    db:"status"    quarry:"filter,facet"`
+	Tags     []string `json:"-"         db:"-"         quarry:"filter,facet,include" filter_ops:"eq,ne,in,nin,null,not_null" relation:"widget_tags,widget_id,tag_id,id,tenant_id"`
 }
 
 type relSeed struct {
@@ -97,11 +97,11 @@ func relWidgetTags() sqlTable {
 }
 
 // relParser builds the widgets resource on p.
-func relParser(t *testing.T, p *parse.Provider) *parse.Resource[relWidget] {
+func relParser(t *testing.T, p *quarry.Provider) *quarry.Resource[relWidget] {
 	t.Helper()
 	// Unindexed relation predicates exceed the default cost ceiling; the
 	// cost gate is orthogonal to the semantics under test.
-	r, err := parse.NewResource[relWidget](p, "widgets", parse.ParserOptions(core.WithMaxCost(1000)))
+	r, err := quarry.New[relWidget](p, "widgets", quarry.ParserOptions(core.WithMaxCost(1000)))
 	require.NoError(t, err)
 	return r
 }
@@ -136,23 +136,23 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 
 	var lq *filter.ListQuery
 	if b.engine != Memory {
-		parsetest.Checked(t, provider)
+		quarrytest.Checked(t, provider)
 		var err error
 		lq, err = p.ListQuery()
 		require.NoError(t, err)
 	}
-	scope := parse.Scope{Tenant: "A", Policy: tenantA()}
+	scope := quarry.Scope{Tenant: "A", Policy: tenantA()}
 	// list lists tenant A's widgets doc admits, with their count and
 	// facets: through the resource's lists on the Memory engine, through
 	// the list query's statements on a SQL engine.
 	list := func(t *testing.T, doc string, facets ...string) ([]string, int64, map[string]map[string]int64) {
 		t.Helper()
 		if b.engine == Memory {
-			req, err := p.ParseListInput(parse.ListInput{Filter: doc, PageSize: 50, IncludeTotal: true, Facets: facets})
+			req, err := p.ParseListInput(quarry.ListInput{Filter: doc, PageSize: 50, IncludeTotal: true, Facets: facets})
 			require.NoError(t, err)
 			page := listPage(t, p, req, scope)
 			require.NotNil(t, page.PageInfo.TotalCount)
-			itemIDs := parsetest.ItemIDs(page.Items, func(w relWidget) string { return w.ID })
+			itemIDs := quarrytest.ItemIDs(page.Items, func(w relWidget) string { return w.ID })
 			counts := pageCounts(page.Facets)
 			return itemIDs, *page.PageInfo.TotalCount, counts
 		}
@@ -180,9 +180,9 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 
 	t.Run("missing tenant fails closed", func(t *testing.T) {
 		if b.engine == Memory {
-			req, err := p.ParseListInput(parse.ListInput{Filter: `{"tags":"red"}`})
+			req, err := p.ParseListInput(quarry.ListInput{Filter: `{"tags":"red"}`})
 			require.NoError(t, err)
-			_, err = p.List(t.Context(), req, parse.Scope{Policy: tenantA()})
+			_, err = p.List(t.Context(), req, quarry.Scope{Policy: tenantA()})
 			require.ErrorIs(t, err, filter.ErrRelationTenantRequired)
 			return
 		}
@@ -209,16 +209,16 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 }
 
 type crxBin struct {
-	ID   int64  `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	ID   int64  `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 // crxPairTag is a tag whose stock is a pair table compared by key: the
 // relation tag names the target key's columns, and crxStockRef, the struct
 // the field holds, types them.
 type crxPairTag struct {
-	ID    string        `json:"id"    db:"id"    parse:"filter,sort"`
-	Stock []crxStockRef `json:"stock" db:"-"     relation:"crx_stock_tags,tag_id,warehouse_id+sku" parse:"filter,include,facet,patch" indexed:"true"`
+	ID    string        `json:"id"    db:"id"    quarry:"filter,sort"`
+	Stock []crxStockRef `json:"stock" db:"-"     relation:"crx_stock_tags,tag_id,warehouse_id+sku" quarry:"filter,include,facet,patch" indexed:"true"`
 }
 
 type crxStockRef struct {
@@ -229,29 +229,29 @@ type crxStockRef struct {
 // crxGraph relates stock, keyed by (warehouse_id, sku), as the owner and as
 // the target of a has-many, a belongs-to and a many-to-many each.
 type crxGraph struct {
-	bins  *parse.Resource[crxBin]
-	stock *parse.Resource[parsetest.CrStock]
-	moves *parse.Resource[parsetest.CrMove]
-	tags  *parse.Resource[parsetest.CrTag]
+	bins  *quarry.Resource[crxBin]
+	stock *quarry.Resource[quarrytest.CrStock]
+	moves *quarry.Resource[quarrytest.CrMove]
+	tags  *quarry.Resource[quarrytest.CrTag]
 }
 
 // crxResources builds the graph on p.
-func crxResources(t *testing.T, p *parse.Provider) crxGraph {
+func crxResources(t *testing.T, p *quarry.Provider) crxGraph {
 	t.Helper()
 	g := crxGraph{
-		bins:  parse.MustResource[crxBin](p, "crx_bins"),
-		stock: parse.MustResource[parsetest.CrStock](p, "crx_stock", parse.PrimaryKey("warehouse_id", "sku")),
-		moves: parse.MustResource[parsetest.CrMove](p, "crx_moves"),
-		tags:  parse.MustResource[parsetest.CrTag](p, "crx_tags"),
+		bins:  quarry.MustNew[crxBin](p, "crx_bins"),
+		stock: quarry.MustNew[quarrytest.CrStock](p, "crx_stock", quarry.PrimaryKey("warehouse_id", "sku")),
+		moves: quarry.MustNew[quarrytest.CrMove](p, "crx_moves"),
+		tags:  quarry.MustNew[quarrytest.CrTag](p, "crx_tags"),
 	}
 	key := []string{"warehouse_id", "sku"}
-	all := []parse.RelationOption{parse.Indexed(), parse.Includable(), parse.Facetable(), parse.Expandable()}
-	require.NoError(t, g.bins.Relate("stock", parse.HasMany(g.stock, "warehouse_id", all...)))
-	require.NoError(t, g.stock.Relate("bin", parse.BelongsTo(g.bins, "warehouse_id", parse.Expandable())))
-	require.NoError(t, g.stock.Relate("moves", parse.HasMany(g.moves, key, all...)))
-	require.NoError(t, g.stock.Relate("tags", parse.ManyToMany(g.tags, parse.Through("crx_stock_tags", key, "tag_id"), append(all, parse.Writable())...)))
-	require.NoError(t, g.moves.Relate("stock", parse.BelongsTo(g.stock, key, parse.Expandable())))
-	require.NoError(t, g.tags.Relate("stock", parse.ManyToMany(g.stock, parse.Through("crx_stock_tags", "tag_id", key), append(all, parse.Writable())...)))
+	all := []quarry.RelationOption{quarry.Indexed(), quarry.Includable(), quarry.Facetable(), quarry.Expandable()}
+	require.NoError(t, g.bins.Relate("stock", quarry.HasMany(g.stock, "warehouse_id", all...)))
+	require.NoError(t, g.stock.Relate("bin", quarry.BelongsTo(g.bins, "warehouse_id", quarry.Expandable())))
+	require.NoError(t, g.stock.Relate("moves", quarry.HasMany(g.moves, key, all...)))
+	require.NoError(t, g.stock.Relate("tags", quarry.ManyToMany(g.tags, quarry.Through("crx_stock_tags", key, "tag_id"), append(all, quarry.Writable())...)))
+	require.NoError(t, g.moves.Relate("stock", quarry.BelongsTo(g.stock, key, quarry.Expandable())))
+	require.NoError(t, g.tags.Relate("stock", quarry.ManyToMany(g.stock, quarry.Through("crx_stock_tags", "tag_id", key), append(all, quarry.Writable())...)))
 	return g
 }
 
@@ -287,7 +287,7 @@ func compositeKeyRelations(t *testing.T, engine Engine) {
 
 func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 	// setup opens a fresh database holding the fixture, with its provider.
-	setup := func(t *testing.T) (*parse.Provider, *sql.DB) {
+	setup := func(t *testing.T) (*quarry.Provider, *sql.DB) {
 		t.Helper()
 		p, db := b.open(t)
 		loadCrx(t, b, db)
@@ -393,9 +393,9 @@ func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 		moves := crxPage(t, g.moves, url.Values{filter.ParamExpand: {"stock"}, filter.ExpandFieldsParam("stock"): {"name"}})
 		assert.Equal(t, map[string][]string{"10": {`["1","a"]`}, "11": {`["1","a"]`}, "12": {`["2","b"]`}}, moves.Relations["stock"])
 		assert.JSONEq(t, `{"[\"1\",\"a\"]":{"name":"bolt"},"[\"2\",\"b\"]":{"name":"bolt"}}`, string(expanded(t, moves)["stock"]))
-		typed, err := parse.ExpandedRows[parsetest.CrStock](moves, "stock")
+		typed, err := quarry.ExpandedRows[quarrytest.CrStock](moves, "stock")
 		require.NoError(t, err)
-		assert.Equal(t, parsetest.CrStock{WarehouseID: 1, SKU: "a", Name: "bolt"}, typed[`["1","a"]`].Item, "the row holds its key whatever its mask")
+		assert.Equal(t, quarrytest.CrStock{WarehouseID: 1, SKU: "a", Name: "bolt"}, typed[`["1","a"]`].Item, "the row holds its key whatever its mask")
 
 		bins := crxPage(t, g.bins, url.Values{filter.ParamExpand: {"stock"}, filter.ExpandFieldsParam("stock"): {"sku"}})
 		assert.Equal(t, map[string][]string{"1": {`["1","a"]`, `["1","b"]`}, "2": {`["2","a"]`, `["2","b"]`}}, bins.Relations["stock"])
@@ -409,8 +409,8 @@ func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 	// The pair rows are the relation: a pair whose target key names no
 	// stock row still pairs, as no target table is read.
 	t.Run("pair table tagged by key", func(t *testing.T) {
-		pairTags := func(p *parse.Provider) *parse.Resource[crxPairTag] {
-			pairTags := parse.MustResource[crxPairTag](p, "crx_tags")
+		pairTags := func(p *quarry.Provider) *quarry.Resource[crxPairTag] {
+			pairTags := quarry.MustNew[crxPairTag](p, "crx_tags")
 			return pairTags
 		}
 		tags := pairTags(p)
@@ -436,21 +436,21 @@ func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 
 		for _, tt := range []struct {
 			name   string
-			update func(t *testing.T, tags *parse.Resource[crxPairTag])
+			update func(t *testing.T, tags *quarry.Resource[crxPairTag])
 			want   []string
 		}{
 			{
 				name: "replace",
-				update: func(t *testing.T, tags *parse.Resource[crxPairTag]) {
-					crxUpdate(t, tags, `{"stock":[[1,"b"],[9,"z"],[1,"b"]]}`, parse.ByID("red"))
+				update: func(t *testing.T, tags *quarry.Resource[crxPairTag]) {
+					crxUpdate(t, tags, `{"stock":[[1,"b"],[9,"z"],[1,"b"]]}`, quarry.ByID("red"))
 				},
 				want: []string{"1/a/blue", "1/b/red", "2/b/blue", "9/z/red"},
 			},
 			{
 				name: "add and remove",
-				update: func(t *testing.T, tags *parse.Resource[crxPairTag]) {
-					crxUpdatePatch(t, tags, `[{"op":"add","path":"/stock","value":[[1,"b"],[2,"a"]]}]`, parse.ByID("green"))
-					crxUpdatePatch(t, tags, `[{"op":"remove","path":"/stock","value":[[1,"a"],[2,"b"]]}]`, parse.ByID("blue"))
+				update: func(t *testing.T, tags *quarry.Resource[crxPairTag]) {
+					crxUpdatePatch(t, tags, `[{"op":"add","path":"/stock","value":[[1,"b"],[2,"a"]]}]`, quarry.ByID("green"))
+					crxUpdatePatch(t, tags, `[{"op":"remove","path":"/stock","value":[[1,"a"],[2,"b"]]}]`, quarry.ByID("blue"))
 				},
 				want: []string{"1/a/red", "1/b/green", "2/a/green", "2/a/red"},
 			},
@@ -474,36 +474,36 @@ func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 			{
 				name: "owner key replaces its targets",
 				update: func(t *testing.T, g crxGraph) {
-					crxUpdate(t, g.stock, `{"tags":["green","red"]}`, parse.ByKey(parse.Key{int64(1), "b"}))
+					crxUpdate(t, g.stock, `{"tags":["green","red"]}`, quarry.ByKey(quarry.Key{int64(1), "b"}))
 				},
 				want: []string{"1/a/blue", "1/a/red", "1/b/green", "1/b/red", "2/a/red", "2/b/blue"},
 			},
 			{
 				name: "owner keys add a target",
 				update: func(t *testing.T, g crxGraph) {
-					crxUpdatePatch(t, g.stock, `[{"op":"add","path":"/tags","value":["green"]}]`, parse.ByKeys(parse.Key{int64(1), "a"}, parse.Key{int64(2), "a"}))
+					crxUpdatePatch(t, g.stock, `[{"op":"add","path":"/tags","value":["green"]}]`, quarry.ByKeys(quarry.Key{int64(1), "a"}, quarry.Key{int64(2), "a"}))
 				},
 				want: []string{"1/a/blue", "1/a/green", "1/a/red", "2/a/green", "2/a/red", "2/b/blue"},
 			},
 			{
 				name: "target keys replace",
 				update: func(t *testing.T, g crxGraph) {
-					crxUpdate(t, g.tags, `{"stock":[[1,"b"],[2,"b"],[2,"b"]]}`, parse.ByID("red"))
+					crxUpdate(t, g.tags, `{"stock":[[1,"b"],[2,"b"],[2,"b"]]}`, quarry.ByID("red"))
 				},
 				want: []string{"1/a/blue", "1/b/red", "2/b/blue", "2/b/red"},
 			},
 			{
 				name: "target keys add and remove",
 				update: func(t *testing.T, g crxGraph) {
-					crxUpdatePatch(t, g.tags, `[{"op":"add","path":"/stock","value":[[1,"b"],[2,"a"]]}]`, parse.ByID("blue"))
-					crxUpdatePatch(t, g.tags, `[{"op":"remove","path":"/stock","value":[[1,"a"],[2,"a"]]}]`, parse.ByID("red"))
+					crxUpdatePatch(t, g.tags, `[{"op":"add","path":"/stock","value":[[1,"b"],[2,"a"]]}]`, quarry.ByID("blue"))
+					crxUpdatePatch(t, g.tags, `[{"op":"remove","path":"/stock","value":[[1,"a"],[2,"a"]]}]`, quarry.ByID("red"))
 				},
 				want: []string{"1/a/blue", "1/b/blue", "2/a/blue", "2/b/blue"},
 			},
 			{
 				name: "a target key that names no row pairs nothing",
 				update: func(t *testing.T, g crxGraph) {
-					crxUpdatePatch(t, g.tags, `[{"op":"add","path":"/stock","value":[[1,"c"],[3,"a"]]}]`, parse.ByID("green"))
+					crxUpdatePatch(t, g.tags, `[{"op":"add","path":"/stock","value":[[1,"c"],[3,"a"]]}]`, quarry.ByID("green"))
 				},
 				want: []string{"1/a/blue", "1/a/red", "2/a/red", "2/b/blue"},
 			},
@@ -529,12 +529,12 @@ func crxPairs(t *testing.T, b sqlBackend, db *sql.DB) []string {
 	return pairs
 }
 
-func crxStockKey(s parsetest.CrStock) string {
+func crxStockKey(s quarrytest.CrStock) string {
 	stockKey := fmt.Sprintf("%d/%s", s.WarehouseID, s.SKU)
 	return stockKey
 }
 
-func crxMoveKey(m parsetest.CrMove) string {
+func crxMoveKey(m quarrytest.CrMove) string {
 	moveKey := fmt.Sprint(m.ID)
 	return moveKey
 }
@@ -544,11 +544,11 @@ func crxBinKey(b crxBin) string {
 	return binKey
 }
 
-func crxTagKey(t parsetest.CrTag) string { return t.ID }
+func crxTagKey(t quarrytest.CrTag) string { return t.ID }
 
 // crxList lists r's rows a filter document admits, each as key names it,
 // in key order.
-func crxList[T any](r *parse.Resource[T], key func(T) string) func(t *testing.T, doc string) []string {
+func crxList[T any](r *quarry.Resource[T], key func(T) string) func(t *testing.T, doc string) []string {
 	fn := func(t *testing.T, doc string) []string {
 		t.Helper()
 		var out []string
@@ -560,16 +560,16 @@ func crxList[T any](r *parse.Resource[T], key func(T) string) func(t *testing.T,
 	return fn
 }
 
-func crxPage[T any](t *testing.T, r *parse.Resource[T], q url.Values) *filter.Page[T] {
+func crxPage[T any](t *testing.T, r *quarry.Resource[T], q url.Values) *filter.Page[T] {
 	t.Helper()
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
-	page := listPage(t, r, req, parse.Scope{})
+	page := listPage(t, r, req, quarry.Scope{})
 	return page
 }
 
 // crxUpdate applies a merge patch to the target's rows.
-func crxUpdate[T any](t *testing.T, r *parse.Resource[T], body string, target parse.Target) {
+func crxUpdate[T any](t *testing.T, r *quarry.Resource[T], body string, target quarry.Target) {
 	t.Helper()
 	p, err := r.ParseMergePatch([]byte(body))
 	require.NoError(t, err)
@@ -577,16 +577,16 @@ func crxUpdate[T any](t *testing.T, r *parse.Resource[T], body string, target pa
 }
 
 // crxUpdatePatch applies a JSON Patch to the target's rows.
-func crxUpdatePatch[T any](t *testing.T, r *parse.Resource[T], body string, target parse.Target) {
+func crxUpdatePatch[T any](t *testing.T, r *quarry.Resource[T], body string, target quarry.Target) {
 	t.Helper()
 	p, err := r.ParsePatch([]byte(body))
 	require.NoError(t, err)
 	crxApply(t, r, p, target)
 }
 
-func crxApply[T any](t *testing.T, r *parse.Resource[T], p *patch.ParsedPatch, target parse.Target) {
+func crxApply[T any](t *testing.T, r *quarry.Resource[T], p *patch.ParsedPatch, target quarry.Target) {
 	t.Helper()
-	_, err := r.Update(t.Context(), p, target, parse.Scope{})
+	_, err := r.Update(t.Context(), p, target, quarry.Scope{})
 	require.NoError(t, err)
 }
 
@@ -594,7 +594,7 @@ func crxApply[T any](t *testing.T, r *parse.Resource[T], p *patch.ParsedPatch, t
 func declaredRelations(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
-		runRelationCases(t, b, parsetest.RelationResources(t, p), db)
+		runRelationCases(t, b, quarrytest.RelationResources(t, p), db)
 	})
 }
 
@@ -602,41 +602,41 @@ func declaredRelationsMemberships(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
 		typed := b.typed(t, db)
-		runRelationMemberships(t, parsetest.RelationResources(t, p), typed.dialect, db)
+		runRelationMemberships(t, quarrytest.RelationResources(t, p), typed.dialect, db)
 	})
 }
 
 func declaredRelationsIncludes(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
-		runRelationIncludes(t, b, parsetest.RelationResources(t, p), db)
+		runRelationIncludes(t, b, quarrytest.RelationResources(t, p), db)
 	})
 }
 
 func declaredRelationsFacets(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
-		runRelationFacets(t, b, parsetest.RelationResources(t, p), db)
+		runRelationFacets(t, b, quarrytest.RelationResources(t, p), db)
 	})
 }
 
 func declaredRelationsUnknownPolicy(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
-		runRelationUnknownPolicy(t, b, parsetest.RelationResources(t, p), db)
+		runRelationUnknownPolicy(t, b, quarrytest.RelationResources(t, p), db)
 	})
 }
 
 func declaredRelationsWrites(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := loadRelations(t, b)
-		runRelationWrites(t, b, parsetest.RelationResources(t, p), db)
+		runRelationWrites(t, b, quarrytest.RelationResources(t, p), db)
 	})
 }
 
 // loadRelations seeds a fresh database of b with the fixture, and returns
 // its provider and the database.
-func loadRelations(t *testing.T, b sqlBackend) (*parse.Provider, *sql.DB) {
+func loadRelations(t *testing.T, b sqlBackend) (*quarry.Provider, *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	text := func(name string) sqlColumn {
@@ -706,16 +706,16 @@ func relationCases() []relationCase {
 
 // runRelationCases lists each case: through the resource's lists on the
 // Memory engine, through BuildList's statement on a SQL engine.
-func runRelationCases(t *testing.T, b sqlBackend, r parsetest.RelResources, db *sql.DB) {
+func runRelationCases(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
 	for _, tc := range relationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			q := url.Values{filter.ParamFilter: {tc.filter}, filter.ParamPageSize: {"50"}}
 			var got []string
 			if tc.assets {
-				got = relationList(t, b, r.Assets, db, q, parse.Scope{Tenant: "t1"}, func(a parsetest.RelAsset) string { return a.ID })
+				got = relationList(t, b, r.Assets, db, q, quarry.Scope{Tenant: "t1"}, func(a quarrytest.RelAsset) string { return a.ID })
 			} else {
-				got = relationList(t, b, r.Devices, db, q, parsetest.RelationScopeT1(), func(d parsetest.RelDevice) string { return d.ID })
+				got = relationList(t, b, r.Devices, db, q, quarrytest.RelationScopeT1(), func(d quarrytest.RelDevice) string { return d.ID })
 			}
 			slices.Sort(got)
 			assert.Equal(t, tc.want, got)
@@ -726,15 +726,15 @@ func runRelationCases(t *testing.T, b sqlBackend, r parsetest.RelResources, db *
 // relationList is the ids of the rows r lists for q under s: on the Memory
 // engine, its page's items; on a SQL engine, the rows of BuildList's page
 // statement.
-func relationList[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], db *sql.DB, q url.Values, s parse.Scope, id func(T) string) []string {
+func relationList[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], db *sql.DB, q url.Values, s quarry.Scope, id func(T) string) []string {
 	t.Helper()
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
 	if b.engine == Memory {
-		itemIDs := parsetest.ItemIDs(listPage(t, r, req, s).Items, id)
+		itemIDs := quarrytest.ItemIDs(listPage(t, r, req, s).Items, id)
 		return itemIDs
 	}
-	parsetest.Checked(t, r.Provider())
+	quarrytest.Checked(t, r.Provider())
 	plan, err := r.BuildList(req, s)
 	require.NoError(t, err)
 	iDs := rowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
@@ -746,17 +746,17 @@ func relationList[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], db *s
 // the owner's correlation field, here answered by the database itself, and
 // the resolved filter — comparisons on the owner's columns only — must select
 // the rows the EXISTS predicates select.
-func runRelationMemberships(t *testing.T, r parsetest.RelResources, d filter.Dialect, db *sql.DB) {
+func runRelationMemberships(t *testing.T, r quarrytest.RelResources, d filter.Dialect, db *sql.DB) {
 	t.Helper()
 	lookup := sqlMembershipLookup{t: t, d: d, db: db}
 	for _, tc := range relationCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			q := url.Values{filter.ParamFilter: {tc.filter}, filter.ParamPageSize: {"50"}}
-			scope := parsetest.RelationScopeT1()
-			parsetest.Checked(t, r.Devices.Provider())
-			var plan *parse.ListPlan
+			scope := quarrytest.RelationScopeT1()
+			quarrytest.Checked(t, r.Devices.Provider())
+			var plan *quarry.ListPlan
 			if tc.assets {
-				scope = parse.Scope{Tenant: "t1"}
+				scope = quarry.Scope{Tenant: "t1"}
 				req, err := r.Assets.ParseList(q)
 				require.NoError(t, err)
 				resolved, err := filter.ResolveMemberships(t.Context(), req.Filter(), lookup,
@@ -794,7 +794,7 @@ func runRelationMemberships(t *testing.T, r parsetest.RelResources, d filter.Dia
 	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired)
 }
 
-func relationFilter(t *testing.T, r parsetest.RelResources, f string) *filter.ParsedFilter {
+func relationFilter(t *testing.T, r quarrytest.RelResources, f string) *filter.ParsedFilter {
 	t.Helper()
 	req, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {f}})
 	require.NoError(t, err)
@@ -914,7 +914,7 @@ func (k keysOnlyLookup) LookupValues(ctx context.Context, lk *filter.Lookup) ([]
 // runRelationIncludes lists t1's devices including their commands, tags and
 // shared types: only related rows the request may see, and none for an
 // owner without them.
-func runRelationIncludes(t *testing.T, b sqlBackend, r parsetest.RelResources, db *sql.DB) {
+func runRelationIncludes(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
 	req, err := r.Devices.ParseList(url.Values{filter.ParamInclude: {"commands,tags,shared_types"}, filter.ParamPageSize: {"50"}})
 	require.NoError(t, err)
@@ -927,16 +927,16 @@ func runRelationIncludes(t *testing.T, b sqlBackend, r parsetest.RelResources, d
 	require.Error(t, err, "a belongs-to is not includable")
 
 	if b.engine == Memory {
-		page := listPage(t, r.Devices, req, parsetest.RelationScopeT1())
+		page := listPage(t, r.Devices, req, quarrytest.RelationScopeT1())
 		assert.Equal(t, want, page.Relations)
-		_, err = r.Devices.List(t.Context(), req, parse.Scope{Tenant: "t1"})
+		_, err = r.Devices.List(t.Context(), req, quarry.Scope{Tenant: "t1"})
 		assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
 		return
 	}
-	parsetest.Checked(t, r.Devices.Provider())
-	plan, err := r.Devices.BuildList(req, parsetest.RelationScopeT1())
+	quarrytest.Checked(t, r.Devices.Provider())
+	plan, err := r.Devices.BuildList(req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
-	queries, err := r.Devices.IncludeQueries(plan, []parse.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+	queries, err := r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 	require.NoError(t, err)
 	require.Len(t, queries, 3)
 	got := map[string]map[string][]string{}
@@ -953,14 +953,14 @@ func runRelationIncludes(t *testing.T, b sqlBackend, r parsetest.RelResources, d
 	}
 	assert.Equal(t, want, got)
 
-	plan, err = r.Devices.BuildList(req, parse.Scope{Tenant: "t1"})
+	plan, err = r.Devices.BuildList(req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
-	_, err = r.Devices.IncludeQueries(plan, []parse.Key{{"d1"}})
+	_, err = r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}})
 	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
 }
 
 // runRelationFacets counts t1's devices per visible related key.
-func runRelationFacets(t *testing.T, b sqlBackend, r parsetest.RelResources, db *sql.DB) {
+func runRelationFacets(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
 	req, err := r.Devices.ParseList(url.Values{filter.ParamFacets: {"commands,tags,shared_types"}})
 	require.NoError(t, err)
@@ -970,11 +970,11 @@ func runRelationFacets(t *testing.T, b sqlBackend, r parsetest.RelResources, db 
 		"shared_types": {"pt": 1, "t1x": 1},
 	}
 	if b.engine == Memory {
-		assert.Equal(t, want, pageCounts(listPage(t, r.Devices, req, parsetest.RelationScopeT1()).Facets))
+		assert.Equal(t, want, pageCounts(listPage(t, r.Devices, req, quarrytest.RelationScopeT1()).Facets))
 		return
 	}
-	parsetest.Checked(t, r.Devices.Provider())
-	plan, err := r.Devices.BuildList(req, parsetest.RelationScopeT1())
+	quarrytest.Checked(t, r.Devices.Provider())
+	plan, err := r.Devices.BuildList(req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
 	require.NotNil(t, plan.Facets)
 	got := map[string]map[string]int64{}
@@ -1014,23 +1014,23 @@ func pageCounts(facets map[string][]filter.FacetBucket) map[string]map[string]in
 // include or facet holds no related row. That holds where the target is
 // aliased too: in an include and a facet, and in a relation back to the
 // owner's own table. Raw policy SQL is still refused under an alias.
-func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResources, db *sql.DB) {
+func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
-	unknown := func(table string) parse.Scope {
-		scope := parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
+	unknown := func(table string) quarry.Scope {
+		scope := quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			table: {Constraints: []*filter.PolicyConstraint{filter.UnknownConstraint()}},
 		}}
 		return scope
 	}
 	list := func(t *testing.T, owner interface {
-		Provider() *parse.Provider
-		ParseList(url.Values) (*parse.ListRequest, error)
-		BuildList(*parse.ListRequest, parse.Scope) (*parse.ListPlan, error)
-	}, q url.Values, s parse.Scope) *parse.ListPlan {
+		Provider() *quarry.Provider
+		ParseList(url.Values) (*quarry.ListRequest, error)
+		BuildList(*quarry.ListRequest, quarry.Scope) (*quarry.ListPlan, error)
+	}, q url.Values, s quarry.Scope) *quarry.ListPlan {
 		t.Helper()
 		req, err := owner.ParseList(q)
 		require.NoError(t, err)
-		parsetest.Checked(t, owner.Provider())
+		quarrytest.Checked(t, owner.Provider())
 		plan, err := owner.BuildList(req, s)
 		require.NoError(t, err)
 		return plan
@@ -1042,14 +1042,14 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResourc
 
 	t.Run("relation filter", func(t *testing.T) {
 		if b.engine == Memory {
-			assert.Empty(t, relationList(t, b, r.Devices, db, url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}}, unknown("device_types"), func(d parsetest.RelDevice) string { return d.ID }))
+			assert.Empty(t, relationList(t, b, r.Devices, db, url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}}, unknown("device_types"), func(d quarrytest.RelDevice) string { return d.ID }))
 			return
 		}
 		plan := list(t, r.Devices, url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}}, unknown("device_types"))
 		assert.Empty(t, ids(t, plan.Page.SQL, plan.Page.Args), plan.Page.SQL)
 	})
 	// page is the Memory engine's page of t1's devices for q.
-	page := func(t *testing.T, q url.Values) *filter.Page[parsetest.RelDevice] {
+	page := func(t *testing.T, q url.Values) *filter.Page[quarrytest.RelDevice] {
 		t.Helper()
 		req, err := r.Devices.ParseList(q)
 		require.NoError(t, err)
@@ -1062,7 +1062,7 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResourc
 			return
 		}
 		plan := list(t, r.Devices, url.Values{filter.ParamInclude: {"shared_types"}}, unknown("device_types"))
-		queries, err := r.Devices.IncludeQueries(plan, []parse.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+		queries, err := r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		assert.Empty(t, dbtest.QueryRows[[]any](t, db, queries[0].SQL, queries[0].Args...), queries[0].SQL)
@@ -1079,19 +1079,19 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResourc
 
 	// A second resource over the assets table relates each asset to its
 	// parent through the policy, so the target is the owner's own table.
-	assets := parse.MustResource[parsetest.RelAsset](r.Assets.Provider(), "assets", parse.TenantColumn("tenant_id"))
-	assets.MustRelate("parent", parse.BelongsTo(assets, "parent_id", parse.PolicyScoped()))
+	assets := quarry.MustNew[quarrytest.RelAsset](r.Assets.Provider(), "assets", quarry.TenantColumn("tenant_id"))
+	assets.MustRelate("parent", quarry.BelongsTo(assets, "parent_id", quarry.PolicyScoped()))
 	t.Run("aliased relation filter", func(t *testing.T) {
 		if b.engine == Memory {
-			assetIDs := func(t *testing.T, s parse.Scope) []string {
-				assetIDs := relationList(t, b, assets, db, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, s, func(a parsetest.RelAsset) string { return a.ID })
+			assetIDs := func(t *testing.T, s quarry.Scope) []string {
+				assetIDs := relationList(t, b, assets, db, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, s, func(a quarrytest.RelAsset) string { return a.ID })
 				return assetIDs
 			}
-			assert.Equal(t, []string{"a2"}, assetIDs(t, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}}), "an empty policy admits every parent")
+			assert.Equal(t, []string{"a2"}, assetIDs(t, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}}), "an empty policy admits every parent")
 			assert.Empty(t, assetIDs(t, unknown("assets")))
 			return
 		}
-		all := list(t, assets, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}})
+		all := list(t, assets, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}})
 		assert.Equal(t, []string{"a2"}, ids(t, all.Page.SQL, all.Page.Args), "an empty policy admits every parent")
 		plan := list(t, assets, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, unknown("assets"))
 		assert.Empty(t, ids(t, plan.Page.SQL, plan.Page.Args), plan.Page.SQL)
@@ -1099,15 +1099,15 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResourc
 	t.Run("raw SQL under an alias", func(t *testing.T) {
 		req, err := assets.ParseList(url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}})
 		require.NoError(t, err)
-		raw := parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
+		raw := quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"assets": {Constraints: []*filter.PolicyConstraint{{RawSQL: "assets.name = $1", RawArgs: []any{"root"}}}},
 		}}
 		if !b.supports(RawPolicies) {
 			_, err = assets.List(t.Context(), req, raw)
-			assert.ErrorIs(t, err, parse.ErrUnsupported, "raw policy SQL runs on no table of a provider that runs no SQL")
+			assert.ErrorIs(t, err, quarry.ErrUnsupported, "raw policy SQL runs on no table of a provider that runs no SQL")
 			return
 		}
-		parsetest.Checked(t, assets.Provider())
+		quarrytest.Checked(t, assets.Provider())
 		_, err = assets.BuildList(req, raw)
 		assert.ErrorContains(t, err, "raw SQL cannot be applied to the aliased relation table")
 	})
@@ -1117,7 +1117,7 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r parsetest.RelResourc
 // with targets the request may relate (live, in the tenant, or admitted by
 // the target's policy), and a replace or remove reaches only pairs to such
 // targets, so pairs the request cannot see stay.
-func runRelationWrites(t *testing.T, b sqlBackend, r parsetest.RelResources, db *sql.DB) {
+func runRelationWrites(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
 	apply := func(id, body string, merge bool) {
 		t.Helper()
@@ -1129,7 +1129,7 @@ func runRelationWrites(t *testing.T, b sqlBackend, r parsetest.RelResources, db 
 			p, err = r.Devices.ParsePatch([]byte(body))
 		}
 		require.NoError(t, err, body)
-		_, err = r.Devices.Update(t.Context(), p, parse.ByID(id), parsetest.RelationScopeT1())
+		_, err = r.Devices.Update(t.Context(), p, quarry.ByID(id), quarrytest.RelationScopeT1())
 		require.NoError(t, err, body)
 	}
 	pairs := func(table, column, device string) []string {
@@ -1194,7 +1194,7 @@ func resolvedStores(t *testing.T, db *sql.DB, b sqlBackend, tables ...string) (g
 // assertResolvedFilters requires each filter document to select the rows
 // of r outside SQL that it selects in SQL on r's provider, through every
 // lookup.
-func assertResolvedFilters[T any](t *testing.T, store governedMemory, lookups map[string]resolvedLookup, r *parse.Resource[T], docs ...string) {
+func assertResolvedFilters[T any](t *testing.T, store governedMemory, lookups map[string]resolvedLookup, r *quarry.Resource[T], docs ...string) {
 	t.Helper()
 	types := resourceKeyTypes(t, r)
 	for _, doc := range docs {
@@ -1229,7 +1229,7 @@ func assertResolvedFilters[T any](t *testing.T, store governedMemory, lookups ma
 // assertResolvedIncludes requires each include of every row of r outside
 // SQL to name the owners and targets SQL on r's provider names, through
 // every lookup.
-func assertResolvedIncludes[T any](t *testing.T, lookups map[string]resolvedLookup, r *parse.Resource[T], fields ...string) {
+func assertResolvedIncludes[T any](t *testing.T, lookups map[string]resolvedLookup, r *quarry.Resource[T], fields ...string) {
 	t.Helper()
 	page := crxPage(t, r, url.Values{filter.ParamInclude: {strings.Join(fields, ",")}})
 	owners := make([]core.Key, len(page.Items))
@@ -1257,7 +1257,7 @@ func assertResolvedIncludes[T any](t *testing.T, lookups map[string]resolvedLook
 
 // resourceKeyTypes are the types of r's key columns, as its filter schema
 // declares them.
-func resourceKeyTypes[T any](t *testing.T, r *parse.Resource[T]) []core.TypeInfo {
+func resourceKeyTypes[T any](t *testing.T, r *quarry.Resource[T]) []core.TypeInfo {
 	t.Helper()
 	schema := r.FilterSchema()
 	var types []core.TypeInfo
@@ -1275,7 +1275,7 @@ func resourceKeyTypes[T any](t *testing.T, r *parse.Resource[T]) []core.TypeInfo
 }
 
 // rowKey is a stored row's key, a value per key column of r.
-func rowKey[T any](r *parse.Resource[T], row map[string]any) core.Key {
+func rowKey[T any](r *quarry.Resource[T], row map[string]any) core.Key {
 	columns := r.PrimaryKeyColumns()
 	key := make(core.Key, len(columns))
 	for i, c := range columns {

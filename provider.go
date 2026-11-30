@@ -1,21 +1,21 @@
-package parse
+package quarry
 
 import (
 	"context"
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // Provider is the database an application's resources run on, opened by
-// one of parse's provider packages: SQLite by parsesql.New, PostgreSQL by
-// parsepgx.New, or whichever a setting names by parseprovider.Open. An
+// one of quarry's provider packages: SQLite by quarrysql.New, PostgreSQL by
+// quarrypgx.New, or whichever a setting names by quarryprovider.Open. An
 // application opens one at startup and builds every resource on it
-// (NewResource); a resource composes its requests and hands them to the
+// (New); a resource composes its requests and hands them to the
 // provider's executor, which runs them on its database for the resource's
-// whole life. Providers are alternatives with one API: parse never moves
+// whole life. Providers are alternatives with one API: quarry never moves
 // data, cursors or plans from one provider to another, and never layers
 // one on another. An operation a provider does not support is refused
 // before anything runs (ErrUnsupported). A Provider is safe for concurrent
@@ -31,12 +31,12 @@ type Provider struct {
 	// are refused (supports).
 	capabilities backend.Capabilities
 	// catalog checks the resources against the database's catalog
-	// (Check); nil for a database parse reads no catalog of.
+	// (Check); nil for a database quarry reads no catalog of.
 	catalog *catalog
 }
 
-// NewProvider is for parse's provider packages, which open a provider for
-// an application (parsesql.New, parsepgx.New).
+// NewProvider is for quarry's provider packages, which open a provider for
+// an application (quarrysql.New, quarrypgx.New).
 func NewProvider(p backend.Provider) *Provider {
 	provider := &Provider{name: p.Name, dialect: p.Dialect, storage: p.Storage, db: p.DB, capabilities: p.Capabilities}
 	if provider.storage == nil && p.Dialect != nil {
@@ -55,7 +55,7 @@ func (p *Provider) supports(table string, capability backend.Capabilities) error
 		return nil
 	}
 	unsupported := &UnsupportedError{Provider: p.name, Capability: capability.String()}
-	err := fmt.Errorf("parse: %s: %w", table, unsupported)
+	err := fmt.Errorf("quarry: %s: %w", table, unsupported)
 	return err
 }
 
@@ -70,7 +70,7 @@ func (p *Provider) Name() string { return p.name }
 func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 	tx, err := p.db.Begin(ctx)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", p.name, err)
+		err = fmt.Errorf("quarry: %s: %w", p.name, err)
 		return nil, err
 	}
 	begun := &Tx{provider: p.name, began: p, tx: tx}
@@ -79,7 +79,7 @@ func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 
 // Tx is a transaction resources run in (Resource.In): one Provider.Begin
 // began, or an application's own that a provider package wraps
-// (parsesql.Tx, parsepgx.Tx), so that the application's SQL and parse's
+// (quarrysql.Tx, quarrypgx.Tx), so that the application's SQL and quarry's
 // statements commit together. An update in it runs under a savepoint, so a
 // failed update leaves the transaction as it was and usable. A Tx is used
 // by one goroutine at a time, as the transaction under it is.
@@ -91,8 +91,8 @@ type Tx struct {
 	tx    backend.Tx
 }
 
-// NewTx is for parse's provider packages, which wrap an application's
-// transaction (parsesql.Tx, parsepgx.Tx).
+// NewTx is for quarry's provider packages, which wrap an application's
+// transaction (quarrysql.Tx, quarrypgx.Tx).
 func NewTx(t backend.Transaction) *Tx {
 	tx := &Tx{provider: t.Provider, tx: t.Tx}
 	return tx
@@ -103,7 +103,7 @@ func NewTx(t backend.Transaction) *Tx {
 func (tx *Tx) Commit(ctx context.Context) error {
 	err := tx.tx.Commit(ctx)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", tx.provider, StatementFailed("", StageCommit, "", err))
+		err = fmt.Errorf("quarry: %s: %w", tx.provider, StatementFailed("", StageCommit, "", err))
 		return err
 	}
 	return nil
@@ -115,7 +115,7 @@ func (tx *Tx) Commit(ctx context.Context) error {
 func (tx *Tx) Rollback(ctx context.Context) error {
 	err := tx.tx.Rollback(ctx)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", tx.provider, StatementFailed("", StageRollback, "", err))
+		err = fmt.Errorf("quarry: %s: %w", tx.provider, StatementFailed("", StageRollback, "", err))
 		return err
 	}
 	return nil
@@ -134,12 +134,12 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 // the call for that long and no longer. On PostgreSQL and CockroachDB the
 // ROLLBACK of a one-snapshot list (OneSnapshot) that failed runs so too; its
 // COMMIT rides its last batch, under the request's context. Each provider
-// package takes the timeout as an option (parsesql.SettleTimeout,
-// parsepgx.SettleTimeout, parsecrdb.SettleTimeout).
+// package takes the timeout as an option (quarrysql.SettleTimeout,
+// quarrypgx.SettleTimeout, quarrycrdb.SettleTimeout).
 const DefaultSettleTimeout = 10 * time.Second
 
 // DefaultCatalogTimeout bounds each read of the database's catalog
 // (Provider.Check) when the PostgreSQL or CockroachDB provider is opened
-// without a catalog timeout (parsepgx.CatalogTimeout,
-// parsecrdb.CatalogTimeout).
+// without a catalog timeout (quarrypgx.CatalogTimeout,
+// quarrycrdb.CatalogTimeout).
 const DefaultCatalogTimeout = 5 * time.Second

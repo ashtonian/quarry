@@ -15,12 +15,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
-// The catalog check (parse.Provider.Check): PostgreSQL's and CockroachDB's
+// The catalog check (quarry.Provider.Check): PostgreSQL's and CockroachDB's
 // catalogs declare each column's type, and a resource is checked against
 // them once, by Check or by its first request, a declaration the schema
 // contradicts refused for the resource's life. SQLite and the memory
@@ -29,21 +29,21 @@ import (
 // undeclaredLevel reads a level column as text: it declares no enum.
 type undeclaredLevel struct {
 	N     int64   `json:"n"     db:"n"`
-	Level *string `json:"level" db:"level" parse:"filter,sort"`
+	Level *string `json:"level" db:"level" quarry:"filter,sort"`
 }
 
 // reorderedLevel declares its level column an enum of levelLabels in
 // another order.
 type reorderedLevel struct {
 	N     int64   `json:"n"     db:"n"`
-	Level *string `json:"level" db:"level" parse:"filter,sort" storage:"enum" enum:"low,high,medium,'it''s urgent'"`
+	Level *string `json:"level" db:"level" quarry:"filter,sort" storage:"enum" enum:"low,high,medium,'it''s urgent'"`
 }
 
 // untaggedTicket relates tickets to levels through a tag relation that
 // declares no enum.
 type untaggedTicket struct {
 	ID     int64    `json:"id"     db:"id"`
-	Levels []string `json:"levels" db:"-"  parse:"filter,include" relation:"cc_ticket_levels,ticket_id,level" indexed:"true"`
+	Levels []string `json:"levels" db:"-"  quarry:"filter,include" relation:"cc_ticket_levels,ticket_id,level" indexed:"true"`
 }
 
 // catalogLevelTable creates table, keyed by n, with a level column of the
@@ -55,12 +55,12 @@ func catalogLevelTable(t *testing.T, db *sql.DB, table string) {
 }
 
 // checkReads are the tables each of stages' reads of the catalog names
-// (parse.Stage.Table): a resource's for a check of one, "" for a check of
+// (quarry.Stage.Table): a resource's for a check of one, "" for a check of
 // several.
 func checkReads(stages []observedStage) []string {
 	var tables []string
 	for _, s := range stages {
-		if s.Operation == parse.OperationCheck && s.Name == parse.StageCatalog {
+		if s.Operation == quarry.OperationCheck && s.Name == quarry.StageCatalog {
 			tables = append(tables, s.Table)
 		}
 	}
@@ -68,11 +68,11 @@ func checkReads(stages []observedStage) []string {
 }
 
 // firstPage lists r's first page, for its error alone.
-func firstPage[T any](ctx context.Context, t *testing.T, r *parse.Resource[T]) error {
+func firstPage[T any](ctx context.Context, t *testing.T, r *quarry.Resource[T]) error {
 	t.Helper()
-	req, err := r.ParseListInput(parse.ListInput{})
+	req, err := r.ParseListInput(quarry.ListInput{})
 	require.NoError(t, err)
-	_, err = r.List(ctx, req, parse.Scope{})
+	_, err = r.List(ctx, req, quarry.Scope{})
 	return err
 }
 
@@ -104,14 +104,14 @@ func catalogRefusals(t *testing.T, engine Engine) {
 			labels = "(low, medium, high, it's urgent)"
 			tag    = `enum:"low,medium,high,it's urgent"`
 		)
-		undeclaredText := "parse: cc_undeclared.level: the database declares enum cc_level " + labels + `, and the resource declares no labels; declare it storage:"enum" with ` + tag
-		undeclared := parse.MustResource[undeclaredLevel](p, "cc_undeclared", parse.PrimaryKey("n"))
+		undeclaredText := "quarry: cc_undeclared.level: the database declares enum cc_level " + labels + `, and the resource declares no labels; declare it storage:"enum" with ` + tag
+		undeclared := quarry.MustNew[undeclaredLevel](p, "cc_undeclared", quarry.PrimaryKey("n"))
 
 		t.Run("at its first request", func(t *testing.T) {
 			err := firstPage(t.Context(), t, undeclared)
-			mismatch, ok := errors.AsType[*parse.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*quarry.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, parse.EnumMismatchError{
+			assert.Equal(t, quarry.EnumMismatchError{
 				Resource: "cc_undeclared", Table: "cc_undeclared", Column: "level",
 				Type: "cc_level", Enum: true, Labels: levelLabels(),
 			}, *mismatch)
@@ -128,22 +128,22 @@ func catalogRefusals(t *testing.T, engine Engine) {
 			assert.Empty(t, recorder.take(t), "a refusal is not read again")
 		})
 		t.Run("at Check", func(t *testing.T) {
-			reordered := parse.MustResource[reorderedLevel](p, "cc_reordered", parse.PrimaryKey("n"))
-			text := parse.MustResource[leveled](p, "cc_text", parse.PrimaryKey("n"))
-			domain := parse.MustResource[leveled](p, "cc_domain", parse.PrimaryKey("n"))
-			parse.MustResource[untaggedTicket](p, "cc_tickets")
+			reordered := quarry.MustNew[reorderedLevel](p, "cc_reordered", quarry.PrimaryKey("n"))
+			text := quarry.MustNew[leveled](p, "cc_text", quarry.PrimaryKey("n"))
+			domain := quarry.MustNew[leveled](p, "cc_domain", quarry.PrimaryKey("n"))
+			quarry.MustNew[untaggedTicket](p, "cc_tickets")
 			err := p.Check(t.Context())
 			require.Error(t, err)
 			assert.Equal(t, []string{
-				"parse: cc_reordered.level: enum labels (low, high, medium, it's urgent) differ from the database's cc_level " + labels + " in members or order",
-				"parse: cc_text.level: the resource declares enum labels " + labels + ", and the database's column is text, not an enum",
-				"parse: cc_tickets: relation levels: cc_ticket_levels.level: the database declares enum cc_level " + labels + `, and the resource declares no labels; declare it storage:"enum" with ` + tag,
+				"quarry: cc_reordered.level: enum labels (low, high, medium, it's urgent) differ from the database's cc_level " + labels + " in members or order",
+				"quarry: cc_text.level: the resource declares enum labels " + labels + ", and the database's column is text, not an enum",
+				"quarry: cc_tickets: relation levels: cc_ticket_levels.level: the database declares enum cc_level " + labels + `, and the resource declares no labels; declare it storage:"enum" with ` + tag,
 				undeclaredText,
 			}, strings.Split(err.Error(), "\n"), "in the order of their tables")
 			assert.Equal(t, []string{""}, checkReads(recorder.take(t)), "one read for every resource Check had not read")
 
 			err = firstPage(t.Context(), t, reordered)
-			mismatch, ok := errors.AsType[*parse.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*quarry.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, []string{"low", "high", "medium", "it's urgent"}, mismatch.Declared)
 			require.NoError(t, firstPage(t.Context(), t, domain), "a domain over the enum its resource declares")
@@ -161,8 +161,8 @@ type checkSignal struct {
 	acquiring chan struct{}
 }
 
-func (s *checkSignal) StageStart(ctx context.Context, stage parse.Stage) context.Context {
-	if stage.Operation == parse.OperationCheck && stage.Name == parse.StageAcquire {
+func (s *checkSignal) StageStart(ctx context.Context, stage quarry.Stage) context.Context {
+	if stage.Operation == quarry.OperationCheck && stage.Name == quarry.StageAcquire {
 		s.once.Do(func() { close(s.acquiring) })
 	}
 	stageCtx := s.stageRecorder.StageStart(ctx, stage)
@@ -189,7 +189,7 @@ func catalogSharedRead(t *testing.T, engine Engine) {
 		p, db := b.with(observing(signal), onePooledConnection()).open(t)
 		levelType(t, db, b, "cc_level")
 		catalogLevelTable(t, db, "cc_levels")
-		res := parse.MustResource[leveled](p, "cc_levels", parse.PrimaryKey("n"))
+		res := quarry.MustNew[leveled](p, "cc_levels", quarry.PrimaryKey("n"))
 		held, err := db.Conn(t.Context())
 		require.NoError(t, err)
 
@@ -224,19 +224,19 @@ func catalogRetry(t *testing.T, engine Engine) {
 		p, db := b.with(observing(recorder), onePooledConnection(), catalogTimeout(time.Second)).open(t)
 		levelType(t, db, b, "cc_level")
 		catalogLevelTable(t, db, "cc_levels")
-		res := parse.MustResource[leveled](p, "cc_levels", parse.PrimaryKey("n"))
+		res := quarry.MustNew[leveled](p, "cc_levels", quarry.PrimaryKey("n"))
 		held, err := db.Conn(t.Context())
 		require.NoError(t, err)
 
 		err = firstPage(t.Context(), t, res)
-		failed, ok := errors.AsType[*parse.StatementError](err)
+		failed, ok := errors.AsType[*quarry.StatementError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "cc_levels", failed.Table)
 		assert.Equal(t, "acquire", failed.Statement)
 		require.ErrorIs(t, err, context.DeadlineExceeded, "the catalog timeout ends the read")
 		stages := recorder.take(t)
 		require.Len(t, stages, 1)
-		assert.Equal(t, parse.OperationCheck, stages[0].Operation)
+		assert.Equal(t, quarry.OperationCheck, stages[0].Operation)
 		require.ErrorIs(t, err, stages[0].Err, "the stage ends with the request's failure")
 
 		require.NoError(t, held.Close())
@@ -261,19 +261,19 @@ func catalogIncremental(t *testing.T, engine Engine) {
 		_, err := db.ExecContext(t.Context(), "CREATE TABLE cc_pairs (first_n bigint, second_n bigint, PRIMARY KEY (first_n, second_n))")
 		require.NoError(t, err)
 
-		first := parse.MustResource[leveled](p, "cc_first", parse.PrimaryKey("n"))
+		first := quarry.MustNew[leveled](p, "cc_first", quarry.PrimaryKey("n"))
 		require.NoError(t, p.Check(t.Context()))
 		assert.Equal(t, []string{"cc_first"}, checkReads(recorder.take(t)))
 		require.NoError(t, p.Check(t.Context()))
 		assert.Empty(t, checkReads(recorder.take(t)), "nothing is left to read")
 
-		second := parse.MustResource[leveled](p, "cc_second", parse.PrimaryKey("n"))
+		second := quarry.MustNew[leveled](p, "cc_second", quarry.PrimaryKey("n"))
 		require.NoError(t, p.Check(t.Context()))
 		assert.Equal(t, []string{"cc_second"}, checkReads(recorder.take(t)), "the resource built since")
 		require.NoError(t, firstPage(t.Context(), t, second))
 		assert.Empty(t, checkReads(recorder.take(t)))
 
-		require.NoError(t, first.Relate("seconds", parse.ManyToMany(second, parse.Through("cc_pairs", "first_n", "second_n"))))
+		require.NoError(t, first.Relate("seconds", quarry.ManyToMany(second, quarry.Through("cc_pairs", "first_n", "second_n"))))
 		require.NoError(t, p.Check(t.Context()))
 		assert.Equal(t, []string{"cc_first"}, checkReads(recorder.take(t)), "the resource a relation was added to")
 		require.NoError(t, firstPage(t.Context(), t, first))
@@ -289,12 +289,12 @@ func catalogTableCreatedLater(t *testing.T, engine Engine) {
 		recorder := &stageRecorder{}
 		p, db := b.with(observing(recorder)).open(t)
 		levelType(t, db, b, "cc_level")
-		res := parse.MustResource[leveled](p, "cc_later", parse.PrimaryKey("n"))
+		res := quarry.MustNew[leveled](p, "cc_later", quarry.PrimaryKey("n"))
 
 		err := p.Check(t.Context())
-		require.ErrorIs(t, err, parse.ErrTableNotFound)
-		require.EqualError(t, err, "parse: cc_later: table cc_later: the database has no such table")
-		require.ErrorIs(t, firstPage(t.Context(), t, res), parse.ErrTableNotFound)
+		require.ErrorIs(t, err, quarry.ErrTableNotFound)
+		require.EqualError(t, err, "quarry: cc_later: table cc_later: the database has no such table")
+		require.ErrorIs(t, firstPage(t.Context(), t, res), quarry.ErrTableNotFound)
 		assert.Equal(t, []string{"cc_later", "cc_later"}, checkReads(recorder.take(t)), "each reads the catalog again")
 
 		catalogLevelTable(t, db, "cc_later")
@@ -308,7 +308,7 @@ func catalogTableCreatedLater(t *testing.T, engine Engine) {
 // the catalog check has read. CockroachDB, which cannot type every
 // parameter itself, refuses to build over a table no read has found, the
 // resource's own or a relation's, until Check reads it
-// (parse.ErrCatalogUnchecked); PostgreSQL and SQLite build without one.
+// (quarry.ErrCatalogUnchecked); PostgreSQL and SQLite build without one.
 // Each statement built selects the rows the filter admits.
 func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
@@ -320,25 +320,25 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		_, err = db.ExecContext(t.Context(), "INSERT INTO cc_first (n, level) VALUES (1, 'high'), (2, 'low'), (3, 'medium')")
 		require.NoError(t, err)
-		first := parse.MustResource[leveled](p, "cc_first", parse.PrimaryKey("n"))
+		first := quarry.MustNew[leveled](p, "cc_first", quarry.PrimaryKey("n"))
 		req, err := first.ParseList(url.Values{filter.ParamFilter: {`{"level":{"$in":["high","medium"]}}`}})
 		require.NoError(t, err)
 		listed := func(t *testing.T) ([]int64, error) {
 			t.Helper()
-			plan, err := first.BuildList(req, parse.Scope{})
+			plan, err := first.BuildList(req, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
-			rows := parsetest.ResourceRows(t, first, plan.Page)
-			ns := parsetest.ItemIDs(rows, func(l leveled) int64 { return l.N })
+			rows := quarrytest.ResourceRows(t, first, plan.Page)
+			ns := quarrytest.ItemIDs(rows, func(l leveled) int64 { return l.N })
 			return ns, nil
 		}
 		refuses := b.engine == Cockroach
 
 		ns, err := listed(t)
 		if refuses {
-			require.ErrorIs(t, err, parse.ErrCatalogUnchecked)
-			require.EqualError(t, err, "parse: cc_first: table cc_first: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
+			require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
+			require.EqualError(t, err, "quarry: cc_first: table cc_first: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
 		} else {
 			require.NoError(t, err, "a database that types every parameter itself needs no check")
 			assert.Equal(t, []int64{1, 3}, ns)
@@ -348,12 +348,12 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		assert.Equal(t, []int64{1, 3}, ns)
 
-		second := parse.MustResource[leveled](p, "cc_second", parse.PrimaryKey("n"))
-		require.NoError(t, first.Relate("seconds", parse.ManyToMany(second, parse.Through("cc_pairs", "first_n", "second_n"))))
+		second := quarry.MustNew[leveled](p, "cc_second", quarry.PrimaryKey("n"))
+		require.NoError(t, first.Relate("seconds", quarry.ManyToMany(second, quarry.Through("cc_pairs", "first_n", "second_n"))))
 		ns, err = listed(t)
 		if refuses {
-			require.ErrorIs(t, err, parse.ErrCatalogUnchecked)
-			require.EqualError(t, err, "parse: cc_first: tables cc_pairs, cc_second: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
+			require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
+			require.EqualError(t, err, "quarry: cc_first: tables cc_pairs, cc_second: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
 		} else {
 			require.NoError(t, err)
 			assert.Equal(t, []int64{1, 3}, ns)
@@ -372,7 +372,7 @@ func catalogNothingToCheck(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		recorder := &stageRecorder{}
 		p, _ := b.with(observing(recorder)).open(t)
-		parse.MustResource[leveled](p, "cc_levels", parse.PrimaryKey("n"))
+		quarry.MustNew[leveled](p, "cc_levels", quarry.PrimaryKey("n"))
 		require.NoError(t, p.Check(t.Context()))
 		assert.Empty(t, recorder.take(t))
 	})

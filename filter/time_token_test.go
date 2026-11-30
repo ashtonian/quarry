@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 func TestResolveRelativeTime(t *testing.T) {
@@ -77,7 +77,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 	t.Run("gte token resolves to absolute timestamp in AST", func(t *testing.T) {
 		ast, err := p.Parse(`{"created_at": {"$gte": "now-7d"}}`)
 		if err != nil {
-			t.Fatalf("parse: %v", err)
+			t.Fatalf("quarry: %v", err)
 		}
 		// The AST holds the resolved canonical string; the SQL builder sees an
 		// absolute value and never has to know about clocks.
@@ -91,7 +91,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 	t.Run("eq token resolves at parse time", func(t *testing.T) {
 		ast, err := p.Parse(`{"created_at": "now"}`)
 		if err != nil {
-			t.Fatalf("parse: %v", err)
+			t.Fatalf("quarry: %v", err)
 		}
 		expected := core.FormatTimestamp(frozen)
 		got := findValue(t, ast.Root)
@@ -103,7 +103,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 	t.Run("rfc3339 string normalizes to the canonical form", func(t *testing.T) {
 		ast, err := p.Parse(`{"created_at": {"$gte": "2026-04-01T02:00:00+02:00"}}`)
 		if err != nil {
-			t.Fatalf("parse: %v", err)
+			t.Fatalf("quarry: %v", err)
 		}
 		got := findValue(t, ast.Root)
 		if got != "2026-04-01T00:00:00.000000000Z" {
@@ -121,7 +121,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 		wp := filter.NewFilterParser(&filter.ResourceSchema{Name: "events", Fields: map[string]*filter.FieldSchema{"created_at": &wide}}, cfg)
 		ast, err := wp.Parse(`{"created_at": {"$in": ["now-7d", "2026-04-01T02:00:00+02:00"]}}`)
 		if err != nil {
-			t.Fatalf("parse: %v", err)
+			t.Fatalf("quarry: %v", err)
 		}
 		want := []any{core.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour)), "2026-04-01T00:00:00.000000000Z"}
 		got, ok := ast.Root.Value.([]any)

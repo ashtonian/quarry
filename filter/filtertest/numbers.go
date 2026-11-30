@@ -4,20 +4,20 @@ import (
 	"encoding/json"
 	"math"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // NumberKeyRecord is the numeric facet key fixture: number members written
 // several ways, float64, float32 and int columns, and a float32 array
 // column. Its table is NumberKeySchema's.
 type NumberKeyRecord struct {
-	ID     string          `json:"id"     db:"id"     parse:"filter"`
-	Attrs  json.RawMessage `json:"attrs"  db:"attrs"  parse:"filter" paths:"n:int:facet;r:float:facet;ns:[]float:facet"`
-	F64    float64         `json:"f64"    db:"f64"    parse:"filter,facet"`
-	F32    float32         `json:"f32"    db:"f32"    parse:"filter,facet"`
-	I      int64           `json:"i"      db:"i"      parse:"filter,facet"`
-	Ratios []float32       `json:"ratios" db:"ratios" parse:"filter,facet"`
+	ID     string          `json:"id"     db:"id"     quarry:"filter"`
+	Attrs  json.RawMessage `json:"attrs"  db:"attrs"  quarry:"filter" paths:"n:int:facet;r:float:facet;ns:[]float:facet"`
+	F64    float64         `json:"f64"    db:"f64"    quarry:"filter,facet"`
+	F32    float32         `json:"f32"    db:"f32"    quarry:"filter,facet"`
+	I      int64           `json:"i"      db:"i"      quarry:"filter,facet"`
+	Ratios []float32       `json:"ratios" db:"ratios" quarry:"filter,facet"`
 }
 
 // NumberKeySchema returns NumberKeyRecord's generated filter schema.

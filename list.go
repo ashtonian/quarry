@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"errors"
@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/sqlplan"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/sqlplan"
 )
 
 // ListRequest is a list request validated against its resource: what the
@@ -57,7 +57,7 @@ func (req *ListRequest) Filter() *filter.ParsedFilter { return req.filter }
 // for another schema is ErrForeign.
 func (req *ListRequest) WithFilter(f *filter.ParsedFilter) (*ListRequest, error) {
 	if f != nil && !f.ParsedFor(req.schema) {
-		err := fmt.Errorf("parse: %s: list request filter: %w", req.schema.Name, ErrForeign)
+		err := fmt.Errorf("quarry: %s: list request filter: %w", req.schema.Name, ErrForeign)
 		return nil, err
 	}
 	out := *req
@@ -144,14 +144,14 @@ func (req *ListRequest) expansions() []listExpansion {
 // column, which the service fills. ListPartial reads only the columns the
 // mask and the page need, and its items carry the masked fields alone;
 // List reads every column whatever the mask names, and the service applies
-// the mask to the items it writes (parsehttp.WriteList).
+// the mask to the items it writes (quarryhttp.WriteList).
 func (req *ListRequest) Fields() []string {
 	fields := slices.Clone(req.fields)
 	return fields
 }
 
 // FieldMembers is the field mask as the JSON members its fields encode as,
-// the names a JSON response narrows each item to (parsehttp.WriteList). They
+// the names a JSON response narrows each item to (quarryhttp.WriteList). They
 // are the Fields when the field-name tag is json. Under another tag each is
 // the name encoding/json gives the same struct field, and a field it writes
 // no member for has none, so a mask can name fields and have no members.
@@ -677,7 +677,7 @@ type ListPlan struct {
 func (r *resourceCore) BuildList(req *ListRequest, s Scope) (*ListPlan, error) {
 	expansions := req.expansions()
 	if len(expansions) > 0 {
-		err := fmt.Errorf("parse: %s: BuildList: the list request expands %s, whose rows List and ListPartial read", r.table, strings.Join(req.Expand(), ", "))
+		err := fmt.Errorf("quarry: %s: BuildList: the list request expands %s, whose rows List and ListPartial read", r.table, strings.Join(req.Expand(), ", "))
 		return nil, err
 	}
 	listPlan, err := r.buildList(req, s)
@@ -724,7 +724,7 @@ func (r *resourceCore) composeList(req *ListRequest, s Scope) (backend.ListReque
 		req = &ListRequest{pageSize: r.pageSize, now: r.cfg.Now(), schema: r.filterSchema}
 	}
 	if req.schema != r.filterSchema {
-		err := fmt.Errorf("parse: %s: list request: %w", r.table, ErrForeign)
+		err := fmt.Errorf("quarry: %s: list request: %w", r.table, ErrForeign)
 		return backend.ListRequest{}, err
 	}
 	if req.search != "" {
@@ -946,7 +946,7 @@ func (r *resourceCore) ParseRequestFilter(q url.Values, opts ...filter.QueryPara
 	}
 	qp, err := filter.NewQueryParamParser(r.filterSchema, flatOpts...)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: %w", r.table, err)
+		err = fmt.Errorf("quarry: %s: %w", r.table, err)
 		return nil, err
 	}
 	flatAST, err := qp.At(now).Parse(q)
@@ -990,7 +990,7 @@ func (r *resourceCore) ParseSort(sortParam string) (*filter.SortResult, error) {
 // ListQuery returns a ListQuery builder for the provider's dialect,
 // pre-loaded with this type's filter, sort, and search schemas and the
 // parser's config, so ListFilter input is held to the same limits, codec
-// and clock as ParseFilter. When the type declares `parse:"...,search"`
+// and clock as ParseFilter. When the type declares `quarry:"...,search"`
 // fields, a ListSearch query composes the dialect's search predicate. A
 // computed column (ReadExpr) compiles as its expression. Its parameters are
 // typed as BuildList's are, by the catalog the provider's checks have read
@@ -1025,7 +1025,7 @@ func newListQuery(fs *filter.ResourceSchema, ss *filter.SortSchema, search *filt
 // positive budget comes from server policy; request parsing uses ParseFilter.
 func (r *resourceCore) ParseFilterWithCost(query string, maxCost int) (*filter.ParsedFilter, error) {
 	if maxCost <= 0 {
-		err := fmt.Errorf("parse: filter cost budget must be positive")
+		err := fmt.Errorf("quarry: filter cost budget must be positive")
 		return nil, err
 	}
 	cfg := *r.cfg

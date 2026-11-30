@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // columnRecorder is a ColumnMapper that records the columns it is handed.
@@ -25,9 +25,9 @@ func (r *columnRecorder) MapColumn(table, column string, _ core.FieldType) strin
 }
 
 type mappedFields struct {
-	Name  string `json:"displayName" db:"display_nm" parse:"filter,sort"`
+	Name  string `json:"displayName" db:"display_nm" quarry:"filter,sort"`
 	Owner int    `json:"-"           db:"owner_ref"`
-	Note  string `json:"noteText"    parse:"search"`
+	Note  string `json:"noteText"    quarry:"search"`
 	Kind  string `json:"kindCode"`
 }
 

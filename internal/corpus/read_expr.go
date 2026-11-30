@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 func readExpr(t *testing.T, engine Engine) {
@@ -38,11 +38,11 @@ func readExpr(t *testing.T, engine Engine) {
 func requireComputedRefused(t *testing.T, b sqlBackend) {
 	t.Helper()
 	p, _ := b.open(t)
-	_, groups := parse.NewResource[parsetest.AccessGroup](p, "access_groups", parse.TenantColumn("tenant_id"), parse.ReadExpr("size", parse.SQL(parsetest.GroupSizeExpr)))
-	_, accounts := parse.NewResource[parsetest.ComputedAccount](p, "accounts", parse.TenantColumn("tenant_id"), parse.ReadExpr("member_count", parse.SQL(parsetest.MemberCountExpr)))
+	_, groups := quarry.New[quarrytest.AccessGroup](p, "access_groups", quarry.TenantColumn("tenant_id"), quarry.ReadExpr("size", quarry.SQL(quarrytest.GroupSizeExpr)))
+	_, accounts := quarry.New[quarrytest.ComputedAccount](p, "accounts", quarry.TenantColumn("tenant_id"), quarry.ReadExpr("member_count", quarry.SQL(quarrytest.MemberCountExpr)))
 	for _, err := range []error{groups, accounts} {
-		require.ErrorIs(t, err, parse.ErrUnsupported)
-		unsupported, ok := errors.AsType[*parse.UnsupportedError](err)
+		require.ErrorIs(t, err, quarry.ErrUnsupported)
+		unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "computed columns", unsupported.Capability)
 	}
@@ -52,17 +52,17 @@ func requireComputedRefused(t *testing.T, b sqlBackend) {
 // read them through their own expressions.
 func runReadExpr(t *testing.T, b sqlBackend) {
 	provider, db := b.open(t)
-	accessGroups, computedAccounts, accountTenants, accountMemberships := parsetest.NewComputedResources(provider)
-	page := func(t *testing.T, req *parse.ListRequest) *filter.Page[parsetest.ComputedAccount] {
-		page := listPage(t, computedAccounts, req, parse.Scope{Tenant: "t1"})
+	accessGroups, computedAccounts, accountTenants, accountMemberships := quarrytest.NewComputedResources(provider)
+	page := func(t *testing.T, req *quarry.ListRequest) *filter.Page[quarrytest.ComputedAccount] {
+		page := listPage(t, computedAccounts, req, quarry.Scope{Tenant: "t1"})
 		return page
 	}
-	dbtest.Exec(t, db, parsetest.ComputedAccountFixture()...)
+	dbtest.Exec(t, db, quarrytest.ComputedAccountFixture()...)
 	list := func(t *testing.T, q url.Values) []int {
 		t.Helper()
 		req, err := computedAccounts.ParseList(q)
 		require.NoError(t, err)
-		itemIDs := parsetest.ItemIDs(page(t, req).Items, computedAccountID)
+		itemIDs := quarrytest.ItemIDs(page(t, req).Items, computedAccountID)
 		return itemIDs
 	}
 
@@ -71,8 +71,8 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 		require.NoError(t, err)
 		items := page(t, req).Items
 		require.Len(t, items, 2)
-		assert.Equal(t, parsetest.ComputedAccount{ID: 1, TenantID: "t1", Name: "a", Email: "a@example.com", MemberCount: 2, GroupIDs: []int64{10, 20}, Contact: "a@example.com"}, items[0])
-		assert.Equal(t, parsetest.ComputedAccount{ID: 2, TenantID: "t1", Name: "b", Email: "", MemberCount: 1, GroupIDs: []int64{20}, Contact: "b"}, items[1])
+		assert.Equal(t, quarrytest.ComputedAccount{ID: 1, TenantID: "t1", Name: "a", Email: "a@example.com", MemberCount: 2, GroupIDs: []int64{10, 20}, Contact: "a@example.com"}, items[0])
+		assert.Equal(t, quarrytest.ComputedAccount{ID: 2, TenantID: "t1", Name: "b", Email: "", MemberCount: 1, GroupIDs: []int64{20}, Contact: "b"}, items[1])
 	})
 
 	t.Run("a policy compares a computed column requests cannot filter by", func(t *testing.T) {
@@ -80,15 +80,15 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 			contact := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "contact", Operator: filter.OpEq, Value: value}}}
 			return contact
 		}
-		assert.Equal(t, []string{"2"}, keysOf(t, db, computedAccounts, `{}`, parse.Scope{Tenant: "t1", Policy: contact("b")}), "the name stands in for the NULL email")
-		assert.Equal(t, []string{"t1"}, keysOf(t, db, accountTenants, `{"shared_accounts":{"$some":{}}}`, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": contact("b")}}), "the target's policy")
-		assert.Equal(t, []string{"t2"}, keysOf(t, db, accountTenants, `{"shared_accounts":{"$some":{}}}`, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": contact("f@example.com")}}))
+		assert.Equal(t, []string{"2"}, keysOf(t, db, computedAccounts, `{}`, quarry.Scope{Tenant: "t1", Policy: contact("b")}), "the name stands in for the NULL email")
+		assert.Equal(t, []string{"t1"}, keysOf(t, db, accountTenants, `{"shared_accounts":{"$some":{}}}`, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": contact("b")}}), "the target's policy")
+		assert.Equal(t, []string{"t2"}, keysOf(t, db, accountTenants, `{"shared_accounts":{"$some":{}}}`, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": contact("f@example.com")}}))
 	})
 
 	t.Run("relations filter by their targets' computed columns", func(t *testing.T) {
-		t1 := parse.Scope{Tenant: "t1"}
-		related := func(policy *filter.PolicyConstraint) parse.Scope {
-			related := parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": {Constraints: []*filter.PolicyConstraint{policy}}}}
+		t1 := quarry.Scope{Tenant: "t1"}
+		related := func(policy *filter.PolicyConstraint) quarry.Scope {
+			related := quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"accounts": {Constraints: []*filter.PolicyConstraint{policy}}}}
 			return related
 		}
 		tests := []struct {
@@ -132,7 +132,7 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 			req, err := computedAccounts.ParseList(q)
 			require.NoError(t, err)
 			p := page(t, req)
-			got = append(got, parsetest.ItemIDs(p.Items, computedAccountID)...)
+			got = append(got, quarrytest.ItemIDs(p.Items, computedAccountID)...)
 			if !p.PageInfo.HasNextPage {
 				break
 			}
@@ -148,13 +148,13 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 			req, err := computedAccounts.ParseList(q)
 			require.NoError(t, err)
 			whole := page(t, req)
-			partial, err := computedAccounts.ListPartial(t.Context(), req, parse.Scope{Tenant: "t1"})
+			partial, err := computedAccounts.ListPartial(t.Context(), req, quarry.Scope{Tenant: "t1"})
 			require.NoError(t, err)
 			assert.Equal(t, whole.PageInfo, partial.PageInfo)
 			require.Len(t, partial.Items, len(whole.Items))
 			for i, item := range partial.Items {
 				w := whole.Items[i]
-				assert.Equal(t, parsetest.ComputedAccount{ID: w.ID, Name: w.Name, MemberCount: w.MemberCount}, item.Item,
+				assert.Equal(t, quarrytest.ComputedAccount{ID: w.ID, Name: w.Name, MemberCount: w.MemberCount}, item.Item,
 					"the key, the mask's name and the sort's computed count, and none of the other computed columns")
 				assert.False(t, item.Has("member_count"))
 				walked = append(walked, item.Item.ID)
@@ -166,7 +166,7 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 		}
 		all, err := computedAccounts.ParseList(url.Values{filter.ParamSort: {"-member_count"}, filter.ParamPageSize: {"10"}})
 		require.NoError(t, err)
-		assert.Equal(t, parsetest.ItemIDs(page(t, all).Items, computedAccountID), walked)
+		assert.Equal(t, quarrytest.ItemIDs(page(t, all).Items, computedAccountID), walked)
 	})
 
 	t.Run("filters and counts compare the computed value", func(t *testing.T) {
@@ -177,7 +177,7 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 		})
 		require.NoError(t, err)
 		listed := page(t, req)
-		assert.Equal(t, []int{1, 3}, parsetest.ItemIDs(listed.Items, computedAccountID), "t2's account 6 has more, but is not t1's")
+		assert.Equal(t, []int{1, 3}, quarrytest.ItemIDs(listed.Items, computedAccountID), "t2's account 6 has more, but is not t1's")
 		require.NotNil(t, listed.PageInfo.TotalCount)
 		assert.Equal(t, int64(2), *listed.PageInfo.TotalCount)
 
@@ -192,7 +192,7 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 	t.Run("an update returns the computed columns", func(t *testing.T) {
 		p, err := computedAccounts.ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
-		plan, err := computedAccounts.BuildUpdate(p, parse.ByID(3), parse.Scope{Tenant: "t1"})
+		plan, err := computedAccounts.BuildUpdate(p, quarry.ByID(3), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		rows := dbtest.QueryRows[[]any](t, db, plan.Owner.SQL, plan.Owner.Args...)
 		require.Len(t, rows, 1)
@@ -201,21 +201,21 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 	})
 
 	t.Run("an update reads computed columns after its relation changes", func(t *testing.T) {
-		update := func(t *testing.T, body string, target parse.Target, opts ...parse.UpdateOption) parse.UpdateResult[parsetest.ComputedAccount] {
+		update := func(t *testing.T, body string, target quarry.Target, opts ...quarry.UpdateOption) quarry.UpdateResult[quarrytest.ComputedAccount] {
 			t.Helper()
 			p, err := computedAccounts.ParseMergePatch([]byte(body))
 			require.NoError(t, err)
-			res, err := applyUpdate(t, computedAccounts, false, p, target, parse.Scope{Tenant: "t1"}, opts...)
+			res, err := applyUpdate(t, computedAccounts, false, p, target, quarry.Scope{Tenant: "t1"}, opts...)
 			require.NoError(t, err)
 			return res
 		}
-		res := update(t, `{"groups":[30]}`, parse.ByID(1))
+		res := update(t, `{"groups":[30]}`, quarry.ByID(1))
 		assert.Empty(t, res.Changed, "a relation-only patch writes no column")
 		require.Len(t, res.Unchanged, 1)
 		assert.Equal(t, []int64{30}, res.Unchanged[0].GroupIDs, "the pairs the patch left, not the ones Owner read")
 		assert.Equal(t, int64(3), res.RelationRows, "10 and 20 removed, 30 added")
 
-		res = update(t, `{"name":"a","groups":[20]}`, parse.ByIDs(1, 4), parse.SkipUnchanged())
+		res = update(t, `{"name":"a","groups":[20]}`, quarry.ByIDs(1, 4), quarry.SkipUnchanged())
 		require.Len(t, res.Changed, 1)
 		require.Len(t, res.Unchanged, 1)
 		assert.Equal(t, 4, res.Changed[0].ID, "d is renamed")
@@ -226,15 +226,15 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 	})
 }
 
-func computedAccountID(a parsetest.ComputedAccount) int { return a.ID }
+func computedAccountID(a quarrytest.ComputedAccount) int { return a.ID }
 
 // keysOf runs the page r builds for filterJSON on db and returns its rows'
 // keys.
-func keysOf[T any](t *testing.T, db *sql.DB, r *parse.Resource[T], filterJSON string, scope parse.Scope) []string {
+func keysOf[T any](t *testing.T, db *sql.DB, r *quarry.Resource[T], filterJSON string, scope quarry.Scope) []string {
 	t.Helper()
 	req, err := r.ParseList(url.Values{filter.ParamFilter: {filterJSON}})
 	require.NoError(t, err)
-	parsetest.Checked(t, r.Provider())
+	quarrytest.Checked(t, r.Provider())
 	plan, err := r.BuildList(req, scope)
 	require.NoError(t, err)
 	key := slices.Index(r.ColumnNames(), r.PrimaryKeyColumns()[0])
@@ -255,28 +255,28 @@ func readExprRelationIncludesCompileTheTargetsPolicy(t *testing.T, engine Engine
 			requireComputedRefused(t, b)
 			return
 		}
-		scope := parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
+		scope := quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"accounts": {Constraints: []*filter.PolicyConstraint{{Field: "member_count", Operator: filter.OpGte, Value: 1}}},
 		}}
 		provider, db := b.open(t)
-		dbtest.Exec(t, db, parsetest.ComputedAccountFixture()...)
-		_, accounts, tenants, _ := parsetest.NewComputedResources(provider)
+		dbtest.Exec(t, db, quarrytest.ComputedAccountFixture()...)
+		_, accounts, tenants, _ := quarrytest.NewComputedResources(provider)
 		req, err := tenants.ParseList(url.Values{filter.ParamInclude: {"shared_accounts"}})
 		require.NoError(t, err)
-		parsetest.Checked(t, provider)
+		quarrytest.Checked(t, provider)
 		plan, err := tenants.BuildList(req, scope)
 		require.NoError(t, err)
-		_, err = tenants.IncludeQueries(plan, []parse.Key{{"t1"}})
+		_, err = tenants.IncludeQueries(plan, []quarry.Key{{"t1"}})
 		require.ErrorContains(t, err, "field member_count is not a column of accounts and cannot be filtered through a relation")
 
 		// A membership change holds its pairs to the targets the same policy
 		// admits, once the owner statement has returned the group, and so
 		// writes nothing.
-		groups := parsetest.NewAccessGroups(provider)
-		groups.MustRelate("accounts", parse.ManyToMany(accounts, parse.Through("account_groups", "group_id", "account_id"), parse.Writable(), parse.PolicyScoped()))
+		groups := quarrytest.NewAccessGroups(provider)
+		groups.MustRelate("accounts", quarry.ManyToMany(accounts, quarry.Through("account_groups", "group_id", "account_id"), quarry.Writable(), quarry.PolicyScoped()))
 		p, err := groups.ParseMergePatch([]byte(`{"accounts":[1]}`))
 		require.NoError(t, err)
-		_, err = groups.Update(t.Context(), p, parse.ByID(20), scope)
+		_, err = groups.Update(t.Context(), p, quarry.ByID(20), scope)
 		require.ErrorContains(t, err, "field member_count is not a column of accounts and cannot be filtered through a relation")
 		assert.Equal(t, []string{"1:10", "1:20", "2:20", "3:30"}, dbtest.QueryRows[string](t, db, `SELECT account_id || ':' || group_id FROM account_groups ORDER BY 1`))
 	})
@@ -293,9 +293,9 @@ func readExprUpdateRereadsAfterRelationChanges(t *testing.T, engine Engine) {
 			return
 		}
 		provider, db := b.open(t)
-		dbtest.Exec(t, db, parsetest.ComputedAccountFixture()...)
-		_, accounts, _, _ := parsetest.NewComputedResources(provider)
-		scope := parse.Scope{Tenant: "t1"}
+		dbtest.Exec(t, db, quarrytest.ComputedAccountFixture()...)
+		_, accounts, _, _ := quarrytest.NewComputedResources(provider)
+		scope := quarry.Scope{Tenant: "t1"}
 		var statements []string
 		record := func(_ context.Context, query string) {
 			if !strings.Contains(query, "SAVEPOINT") {
@@ -303,16 +303,16 @@ func readExprUpdateRereadsAfterRelationChanges(t *testing.T, engine Engine) {
 			}
 		}
 		reread := "SELECT " + strings.Join(accounts.Columns(), ", ") + ` FROM "accounts" WHERE `
-		update := func(t *testing.T, body string) parse.UpdateResult[parsetest.ComputedAccount] {
+		update := func(t *testing.T, body string) quarry.UpdateResult[quarrytest.ComputedAccount] {
 			t.Helper()
 			statements = nil
-			var res parse.UpdateResult[parsetest.ComputedAccount]
-			callerTx(t, b, db, func(tx *parse.Tx, _ inTx) {
+			var res quarry.UpdateResult[quarrytest.ComputedAccount]
+			callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
 				scoped, err := accounts.In(tx)
 				require.NoError(t, err)
 				p, err := accounts.ParseMergePatch([]byte(body))
 				require.NoError(t, err)
-				res, err = scoped.Update(dbtest.OnStatement(t.Context(), record), p, parse.ByID(1), scope)
+				res, err = scoped.Update(dbtest.OnStatement(t.Context(), record), p, quarry.ByID(1), scope)
 				require.NoError(t, err)
 			})
 			require.NotEmpty(t, statements)

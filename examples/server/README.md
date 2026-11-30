@@ -1,33 +1,33 @@
-# parse/examples/server
+# quarry/examples/server
 
-Serve a seeded, tenant-scoped product API from the database its settings name: an in-memory SQLite database by default, PostgreSQL, CockroachDB, or the memory provider, which holds the rows in the process and needs no database. The example exercises Resource lists over both transports (a GET query string, or the same request as a POST body for a filter too large for a URL), relation filters (`{"supplier":{"$is":{"country":"DE"}}}`), keyset pages, schema discovery, facets and Merge Patch of one product or a batch, each request held to the tenant its bearer token names and each patch to its holder's role. [`parseprovider`](../../parseprovider/README.md) opens the provider the `db` settings name, once at startup, among the four the binary links ([`parsesql`](../../parsesql/README.md) for SQLite, [`parsepgx`](../../parsepgx/README.md) for PostgreSQL, [`parsecrdb`](../../parsecrdb/README.md) for CockroachDB, [`parsememory`](../../parsememory/README.md) for memory), and the resources run every request on it; the handlers, the resources and the answers are the same on each. It serves every route the TypeScript SDK calls ([server contract](../../sdk/ts/README.md#server-contract)) and the Go resource client [`parse/client/resource`](../../client/resource/README.md) sends, and a readiness probe.
+Serve a seeded, tenant-scoped product API from the database its settings name: an in-memory SQLite database by default, PostgreSQL, CockroachDB, or the memory provider, which holds the rows in the process and needs no database. The example exercises Resource lists over both transports (a GET query string, or the same request as a POST body for a filter too large for a URL), relation filters (`{"supplier":{"$is":{"country":"DE"}}}`), keyset pages, schema discovery, facets and Merge Patch of one product or a batch, each request held to the tenant its bearer token names and each patch to its holder's role. [`quarryprovider`](../../quarryprovider/README.md) opens the provider the `db` settings name, once at startup, among the four the binary links ([`quarrysql`](../../quarrysql/README.md) for SQLite, [`quarrypgx`](../../quarrypgx/README.md) for PostgreSQL, [`quarrycrdb`](../../quarrycrdb/README.md) for CockroachDB, [`quarrymem`](../../quarrymem/README.md) for memory), and the resources run every request on it; the handlers, the resources and the answers are the same on each. It serves every route the TypeScript SDK calls ([server contract](../../sdk/ts/README.md#server-contract)) and the Go resource client [`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends, and a readiness probe.
 
-It is also the complete recipe for serving a parse resource over `net/http`: one declaration of the resources (`catalog.go`), an authenticated tenant scope (`auth.go`), and the list, facet, patch and schema handlers with their error handling (`server.go`). Its [walkthrough](#walkthrough) is the README's and the tests' alike: `TestWalkthrough` runs every step on every provider.
+It is also the complete recipe for serving a quarry resource over `net/http`: one declaration of the resources (`catalog.go`), an authenticated tenant scope (`auth.go`), and the list, facet, patch and schema handlers with their error handling (`server.go`). Its [walkthrough](#walkthrough) is the README's and the tests' alike: `TestWalkthrough` runs every step on every provider.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    client["HTTP client"] -->|"Send a list, schema or patch request with a bearer token"| server["examples/server [Service]<br/>Resource API on a parse provider"]
+    client["HTTP client"] -->|"Send a list, schema or patch request with a bearer token"| server["examples/server [Service]<br/>Resource API on a quarry provider"]
     server -->|"Return JSON or a native error envelope"| client
     server -->|"Parameterized SQL, or requests evaluated in Go"| db[("SQLite (embedded), PostgreSQL, CockroachDB, or the memory provider's tables")]
 ```
 
-**Entry points:** `main` reads the command line: `serve`, the command run when none is named, loads settings and runs the HTTP server; `token` prints a bearer token. `openDB` opens the configured database through `parseprovider.Open`, handing it `parsesql.Choice`, `parsepgx.Choice`, `parsecrdb.Choice` and `parsememory.Choice`, builds the resources on its provider once (`newCatalog`: suppliers, and products related to them), seeds them, and checks them against the database's catalog (`Provider.Check`) before anything is served; `newServer` wires the routes to those resources behind the bearer token check (`authenticate`).
+**Entry points:** `main` reads the command line: `serve`, the command run when none is named, loads settings and runs the HTTP server; `token` prints a bearer token. `openDB` opens the configured database through `quarryprovider.Open`, handing it `quarrysql.Choice`, `quarrypgx.Choice`, `quarrycrdb.Choice` and `quarrymem.Choice`, builds the resources on its provider once (`newCatalog`: suppliers, and products related to them), seeds them, and checks them against the database's catalog (`Provider.Check`) before anything is served; `newServer` wires the routes to those resources behind the bearer token check (`authenticate`).
 
 **Exit points:** Parameterized SQL goes to SQLite, PostgreSQL or CockroachDB; on the memory provider every request is evaluated in the process; JSON pages, schema documents, facets and native error envelopes go to the HTTP client.
 
-**Failure modes:** Invalid settings fail startup, and so does a database setting the chosen provider refuses (`parsesql: <setting>: …`, `parsepgx: <setting>: …`, `parsecrdb: <setting>: …`, `parsememory: max_rows: …`, never quoting the DSN), an `auth.signing_key` that is not hex of at least 32 bytes, a database that does not answer, a SQLite older than 3.47.0, a PostgreSQL without the configured collation (`pg_c_utf8` before 17: set `db.postgres.collation` to `C`), or a CockroachDB older than the provider supports, and so do resources the PostgreSQL or CockroachDB catalog contradicts (`*parse.EnumMismatchError`) or a catalog read that times out or is denied ([the catalog check](../../docs/operations.md#the-catalog-check)); without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request. A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge; invalid requests return Parse E-codes, and a patch writing a path its role may not is 422 `E2084`; a patch of a missing product, another tenant's included, or of a key its columns cannot hold, is 404 `E4004`, and a batch's missing keys, and those its column cannot hold, are its `failed` items; a request body the client did not finish sending is 400 `E4001`, logged at WARN; a request that outlives `--request-timeout` is 504 `E5004`, logged at WARN, and a request whose client left is not answered and is logged at DEBUG; any other database failure is 500 `E5001`, logged at ERROR; a database that stops answering makes `GET /readyz` 503 `E5003`, logged at WARN; response failures are observed by the handler; an expired shutdown grace forces connections closed.
+**Failure modes:** Invalid settings fail startup, and so does a database setting the chosen provider refuses (`quarrysql: <setting>: …`, `quarrypgx: <setting>: …`, `quarrycrdb: <setting>: …`, `quarrymem: max_rows: …`, never quoting the DSN), an `auth.signing_key` that is not hex of at least 32 bytes, a database that does not answer, a SQLite older than 3.47.0, a PostgreSQL without the configured collation (`pg_c_utf8` before 17: set `db.postgres.collation` to `C`), or a CockroachDB older than the provider supports, and so do resources the PostgreSQL or CockroachDB catalog contradicts (`*quarry.EnumMismatchError`) or a catalog read that times out or is denied ([the catalog check](../../docs/operations.md#the-catalog-check)); without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request. A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge; invalid requests return quarry E-codes, and a patch writing a path its role may not is 422 `E2084`; a patch of a missing product, another tenant's included, or of a key its columns cannot hold, is 404 `E4004`, and a batch's missing keys, and those its column cannot hold, are its `failed` items; a request body the client did not finish sending is 400 `E4001`, logged at WARN; a request that outlives `--request-timeout` is 504 `E5004`, logged at WARN, and a request whose client left is not answered and is logged at DEBUG; any other database failure is 500 `E5001`, logged at ERROR; a database that stops answering makes `GET /readyz` 503 `E5003`, logged at WARN; response failures are observed by the handler; an expired shutdown grace forces connections closed.
 
-**Dependencies:** The example is a module of its own. It imports Parse and its provider modules `parsesql`, `parsepgx`, `parsecrdb` and `parsememory`, each replaced by the working tree it sits in, and its tests the Go client modules `parse/client` and `parse/client/resource`, replaced the same way (with the released `httpx` they require), the released `pkg/config` and Kong provider, Kong, and pgx for the PostgreSQL and CockroachDB seed; through the provider modules it links the pure-Go SQLite driver, pgx's pool and the memory provider's B-tree (`github.com/tidwall/btree`). Parse itself requires no database driver and none of the CLI and configuration modules: a binary that links only `parsesql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
+**Dependencies:** The example is a module of its own. It imports quarry and its provider modules `quarrysql`, `quarrypgx`, `quarrycrdb` and `quarrymem`, each replaced by the working tree it sits in, and its tests the Go client modules `quarry/client` and `quarry/client/quarryclient`, replaced the same way (with the released `httpx` they require), the released `pkg/config` and Kong provider, Kong, and pgx for the PostgreSQL and CockroachDB seed; through the provider modules it links the pure-Go SQLite driver, pgx's pool and the memory provider's B-tree (`github.com/tidwall/btree`). Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
 
 ## Quick Start
 
-From this directory (`parse/examples/server` in a repository checkout), a module outside the repository's Go workspace, so with `GOWORK=off`. Every `/api` route takes a bearer token, which the server signs with `auth.signing_key` and its `token` command prints:
+From this directory (`quarry/examples/server` in a repository checkout), a module outside the repository's Go workspace, so with `GOWORK=off`. Every `/api` route takes a bearer token, which the server signs with `auth.signing_key` and its `token` command prints:
 
 ```bash
 GOWORK=off go build -o server .
-export PARSE_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
+export QUARRY_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
 ./server --addr 127.0.0.1:8080 &
 TOKEN=$(./server token --tenant acme --user ana --role editor)
 curl -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:8080/api/products?category=books&sort=-price&page_size=2'
@@ -41,30 +41,30 @@ The second request is the same list as a POST body ([HTTP contract](../../docs/h
 On PostgreSQL 17 or later, the database selected by the environment (the `db` and `auth` settings have no flags, so a DSN's password and the signing key stay out of the process list and shell history):
 
 ```bash
-docker run -d --name parse-example-pg -e POSTGRES_PASSWORD=example -p 127.0.0.1:5432:5432 postgres:18
-PARSE_SERVER_DB_PROVIDER=postgres \
-PARSE_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
+docker run -d --name quarry-example-pg -e POSTGRES_PASSWORD=example -p 127.0.0.1:5432:5432 postgres:18
+QUARRY_SERVER_DB_PROVIDER=postgres \
+QUARRY_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
 ./server --addr 127.0.0.1:8080
 ```
 
 On CockroachDB, one insecure node for a local trial:
 
 ```bash
-docker run -d --name parse-example-crdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure
-PARSE_SERVER_DB_PROVIDER=cockroachdb \
-PARSE_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
+docker run -d --name quarry-example-crdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure
+QUARRY_SERVER_DB_PROVIDER=cockroachdb \
+QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
 ./server --addr 127.0.0.1:8080
 ```
 
-Startup creates the `suppliers` and `products` tables when they are missing, with indexes that lead with the tenant (on PostgreSQL a GIN index and on CockroachDB an inverted index on `labels`, the index its `indexed` tag declares), and inserts the demonstration rows they do not hold, so a database that persists — PostgreSQL, CockroachDB, or SQLite at a file path such as `PARSE_SERVER_DB_SQLITE_DSN=./products.db` — keeps the changes made to them across restarts. On PostgreSQL 14 to 16 add `PARSE_SERVER_DB_POSTGRES_COLLATION=C`.
+Startup creates the `suppliers` and `products` tables when they are missing, with indexes that lead with the tenant (on PostgreSQL a GIN index and on CockroachDB an inverted index on `labels`, the index its `indexed` tag declares), and inserts the demonstration rows they do not hold, so a database that persists — PostgreSQL, CockroachDB, or SQLite at a file path such as `QUARRY_SERVER_DB_SQLITE_DSN=./products.db` — keeps the changes made to them across restarts. On PostgreSQL 14 to 16 add `QUARRY_SERVER_DB_POSTGRES_COLLATION=C`.
 
 On the memory provider, nothing outside the process:
 
 ```bash
-PARSE_SERVER_DB_PROVIDER=memory ./server --addr 127.0.0.1:8080
+QUARRY_SERVER_DB_PROVIDER=memory ./server --addr 127.0.0.1:8080
 ```
 
-There is no schema to create: building the resources declares their tables to the provider, and the seed then writes the rows through `parsememory.Database.Put`. The database starts empty on every start, so the changes made last until the process exits.
+There is no schema to create: building the resources declares their tables to the provider, and the seed then writes the rows through `quarrymem.Database.Put`. The database starts empty on every start, so the changes made last until the process exits.
 
 The seed holds two tenants. `acme` has ten products from three suppliers: `s01` in Germany (`p01`, `p03`, `p05`, `p09`), `s02` in France and `s03` in the United States. `globex` has three products, `p11` to `p13`, from a German and a Japanese supplier; no request of `acme`'s reaches them.
 
@@ -74,7 +74,7 @@ A session against a fresh server, the same on every database: `TestWalkthrough` 
 
 ```bash
 GOWORK=off go build -o server .
-export PARSE_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
+export QUARRY_SERVER_AUTH_SIGNING_KEY=$(openssl rand -hex 32)
 ./server --addr 127.0.0.1:8080 &
 API=http://127.0.0.1:8080
 ACME_EDITOR=$(./server token --tenant acme --user ana --role editor)
@@ -183,7 +183,7 @@ curl -sS -X PATCH -H "Authorization: Bearer $ACME_EDITOR" -H 'Content-Type: appl
 }
 ```
 
-**No credential.** Every `/api` route needs a bearer token; the answer carries `WWW-Authenticate: Bearer realm="parse-example"`.
+**No credential.** Every `/api` route needs a bearer token; the answer carries `WWW-Authenticate: Bearer realm="quarry-example"`.
 
 ```bash
 curl -sS "$API/api/products" # 401
@@ -229,31 +229,31 @@ Every route but `GET /readyz` takes `Authorization: Bearer <token>` and serves t
 
 | Route | SDK call | Served by |
 |---|---|---|
-| `GET /api/products` | `list` | `parsehttp.ParseList`, `Resource.ListPartial` under the principal's tenant, `parsehttp.WriteJSON`: the page, with the count and facets when asked; under a `fields` mask it selects only the masked columns and the page's own, and each product carries the masked members ([field mask](../../docs/queries.md#field-mask)) |
+| `GET /api/products` | `list` | `quarryhttp.ParseList`, `Resource.ListPartial` under the principal's tenant, `quarryhttp.WriteJSON`: the page, with the count and facets when asked; under a `fields` mask it selects only the masked columns and the page's own, and each product carries the masked members ([field mask](../../docs/queries.md#field-mask)) |
 | `POST /api/products` | `list` over the body transport | The same handler |
-| `OPTIONS /api/products?facets=…` | `facets` | `parsehttp.ParseFacets`, `Resource.Facets`: `{"facets": {…}}`, `{}` when nothing matches; a page parameter (`cursor`, `sort`, `page_size`, …) is 422 `E2067` |
-| `PATCH /api/products/{id}` | `patch` | The pattern is the collection's path, a slash and `parsehttp.ItemPattern(products)`, a wildcard per key column; `parsehttp.ItemKey` reads the key, `parsehttp.ParsePatch` the patch under the role's write policy, then `Resource.Update(…, parse.ByKey(key), …)`: a `parsehttp.PatchAnswer`, `{"updated": [product]}`, or 404 `E4004` for a key that names no product of the tenant, one its columns cannot hold included |
-| `PATCH /api/products?id[]=…` | `patchMany` | `parsehttp.Query`, `Resource.ParseKey` per `id[]`, `parsehttp.ParsePatch`, `Resource.Update(…, parse.ByKeys(…), …)` for 1 to 100 keys: `{"updated": [...], "failed": [{"id", "code": "E4004", "error"}]}`; no key or more than 100 is 400 `E4001` |
-| `GET /api/{resource}/schema` | `schema` | `parsehttp.SchemaHandler`: the document of `products` or `suppliers`, the relation's target, or 404 `E2078` |
-| `GET /api/schemas` | `schemas` | `parsehttp.SchemaListHandler`: `{"schemas": [...]}`, every registered resource's document |
-| `GET /readyz` | none: the readiness probe | The opened provider's `Ping` (`parseprovider.Database`) under the request timeout, with no credential: 200 `{"status": "ready"}`, or 503 `E5003` while the database does not answer |
+| `OPTIONS /api/products?facets=…` | `facets` | `quarryhttp.ParseFacets`, `Resource.Facets`: `{"facets": {…}}`, `{}` when nothing matches; a page parameter (`cursor`, `sort`, `page_size`, …) is 422 `E2067` |
+| `PATCH /api/products/{id}` | `patch` | The pattern is the collection's path, a slash and `quarryhttp.ItemPattern(products)`, a wildcard per key column; `quarryhttp.ItemKey` reads the key, `quarryhttp.ParsePatch` the patch under the role's write policy, then `Resource.Update(…, quarry.ByKey(key), …)`: a `quarryhttp.PatchAnswer`, `{"updated": [product]}`, or 404 `E4004` for a key that names no product of the tenant, one its columns cannot hold included |
+| `PATCH /api/products?id[]=…` | `patchMany` | `quarryhttp.Query`, `Resource.ParseKey` per `id[]`, `quarryhttp.ParsePatch`, `Resource.Update(…, quarry.ByKeys(…), …)` for 1 to 100 keys: `{"updated": [...], "failed": [{"id", "code": "E4004", "error"}]}`; no key or more than 100 is 400 `E4001` |
+| `GET /api/{resource}/schema` | `schema` | `quarryhttp.SchemaHandler`: the document of `products` or `suppliers`, the relation's target, or 404 `E2078` |
+| `GET /api/schemas` | `schemas` | `quarryhttp.SchemaListHandler`: `{"schemas": [...]}`, every registered resource's document |
+| `GET /readyz` | none: the readiness probe | The opened provider's `Ping` (`quarryprovider.Database`) under the request timeout, with no credential: 200 `{"status": "ready"}`, or 503 `E5003` while the database does not answer |
 
 The patch routes read no query parameter but a batch's `id[]`, and answer any other with 400 `E4001`: a parameter a patch ignored, a filter meant to narrow it, would let it write rows the client did not mean to.
 
-The item route derives from the resource's key: products, keyed by `id`, are `/api/products/{id}`, and a resource keyed by several columns, `parse.PrimaryKey("warehouse_id", "sku")`, would be `/api/stock/{warehouse_id}/{sku}` from the same code. Each key value is a path segment escaped on its own, so the SKU `a/b` travels as `a%2Fb` and stays in its segment: `PATCH /api/stock/w1/a%2Fb`, as the TypeScript SDK's `patch(["w1", "a/b"], …)` sends it. `ItemKey` reads each segment as its column's text (`Resource.ParseKey`, an integer column's as decimal digits). A batch's `id[]` holds one value per row, so `patchMany` addresses only a key of one column.
+The item route derives from the resource's key: products, keyed by `id`, are `/api/products/{id}`, and a resource keyed by several columns, `quarry.PrimaryKey("warehouse_id", "sku")`, would be `/api/stock/{warehouse_id}/{sku}` from the same code. Each key value is a path segment escaped on its own, so the SKU `a/b` travels as `a%2Fb` and stays in its segment: `PATCH /api/stock/w1/a%2Fb`, as the TypeScript SDK's `patch(["w1", "a/b"], …)` sends it. `ItemKey` reads each segment as its column's text (`Resource.ParseKey`, an integer column's as decimal digits). A batch's `id[]` holds one value per row, so `patchMany` addresses only a key of one column.
 
 Suppliers have no list route: they are registered for schema discovery, so a client reads the relation target's fields to build a `supplier` filter.
 
-`E4001`, `E4004`, `E4010` (no bearer token, or one that does not verify or has expired), `E5001` (internal error), `E5003` (the database does not answer) and `E5004` (the request timeout expired) are the example's own codes: parse's catalog holds request errors, and whether a request is authenticated, a row exists or the server failed is the application's to say. Every other code is parse's ([HTTP contract](../../docs/http-errors.md)).
+`E4001`, `E4004`, `E4010` (no bearer token, or one that does not verify or has expired), `E5001` (internal error), `E5003` (the database does not answer) and `E5004` (the request timeout expired) are the example's own codes: quarry's catalog holds request errors, and whether a request is authenticated, a row exists or the server failed is the application's to say. Every other code is quarry's ([HTTP contract](../../docs/http-errors.md)).
 
 ## Authentication and authorization
 
-The token is the example's own minimal scheme, there to show how an authenticated identity becomes parse's `Scope`: the seam, not a product. A real service uses its own authentication, verifying its identity provider's credentials (OIDC tokens, mTLS, API keys) where `authenticate` verifies these, and keeps the rest.
+The token is the example's own minimal scheme, there to show how an authenticated identity becomes quarry's `Scope`: the seam, not a product. A real service uses its own authentication, verifying its identity provider's credentials (OIDC tokens, mTLS, API keys) where `authenticate` verifies these, and keeps the rest.
 
 - **The token** is `v1.<claims>.<mac>`: the claims `{"tenant", "sub", "role", "exp"}` as base64url JSON, and the HMAC-SHA256 of `v1.<claims>` under `auth.signing_key`, compared in constant time (`hmac.Equal`). A token is at most 1 KiB; its claims are read strictly, an unknown claim refused; the tenant and user are 1 to 64 of `a-z`, `0-9`, `-` and `_`; it is refused from its `exp` on. `token` prints one, valid for `--ttl` (an hour by default).
-- **The tenant** is the token's alone, never the request's: every handler runs with the verified principal (`authenticated`), and every list, facet and patch runs under `parse.Scope{Tenant: …}`, the tenant floor of both resources (`parse.TenantColumn("tenant_id")`), the `supplier` relation's included. Another tenant's product is not found, and no request names a tenant.
-- **The role** decides what a patch may write: `editor` every patchable path, `pricing` `/price` alone, through `parse.WithPatchPolicy` with a policy `patch.PatchPolicyFromWritableFields` builds from the resource's patch schema (`writePolicies`), so a path added to `Product` is forbidden to `pricing` until it is granted. A forbidden path is 422 `E2084`, refused before any statement runs.
-- **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="parse-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
+- **The tenant** is the token's alone, never the request's: every handler runs with the verified principal (`authenticated`), and every list, facet and patch runs under `quarry.Scope{Tenant: …}`, the tenant floor of both resources (`quarry.TenantColumn("tenant_id")`), the `supplier` relation's included. Another tenant's product is not found, and no request names a tenant.
+- **The role** decides what a patch may write: `editor` every patchable path, `pricing` `/price` alone, through `quarry.WithPatchPolicy` with a policy `patch.PatchPolicyFromWritableFields` builds from the resource's patch schema (`writePolicies`), so a path added to `Product` is forbidden to `pricing` until it is granted. A forbidden path is 422 `E2084`, refused before any statement runs.
+- **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
 
 The `token` command:
 
@@ -284,63 +284,63 @@ SIGINT or SIGTERM stops new requests and drains active requests for the configur
 
 ## Configuration
 
-`pkg/config` owns defaults, the settings file, environment decoding, validation and reloads; Kong supplies explicit command-line overrides. Each source sits above the one before: defaults, the `--config` file, the environment, then the flags given. An omitted flag preserves the environment value. Environment variables use the `PARSE_SERVER_` prefix. The file's keys are the settings' names below the prefix, lowercased, the `db` and `auth` settings nested under theirs: `log_level: debug`, `db: {provider: postgres}`. With no settings at all the server listens on `127.0.0.1:8080` over an in-memory SQLite database, and refuses every `/api` request until `auth.signing_key` is set.
+`pkg/config` owns defaults, the settings file, environment decoding, validation and reloads; Kong supplies explicit command-line overrides. Each source sits above the one before: defaults, the `--config` file, the environment, then the flags given. An omitted flag preserves the environment value. Environment variables use the `QUARRY_SERVER_` prefix. The file's keys are the settings' names below the prefix, lowercased, the `db` and `auth` settings nested under theirs: `log_level: debug`, `db: {provider: postgres}`. With no settings at all the server listens on `127.0.0.1:8080` over an in-memory SQLite database, and refuses every `/api` request until `auth.signing_key` is set.
 
 | Flag | Environment | Type | Default | Purpose |
 |---|---|---|---|---|
 | `--config` | none | path | none | Settings file, YAML (`.yaml`, `.yml`) or JSON (`.json`); it must exist when named. A change to it, or SIGHUP, reloads the settings, and `log_level` applies live |
-| `--log-level` | `PARSE_SERVER_LOG_LEVEL` | string | `warn` | Minimum log level: `trace`, `debug`, `info`, `warn` or `error`; the `starting` and `log level changed` entries are written at any level |
-| `--addr` | `PARSE_SERVER_ADDR` | string | `127.0.0.1:8080` | HTTP listen address |
-| `--request-timeout` | `PARSE_SERVER_REQUEST_TIMEOUT` | duration, positive | `5s` | Deadline on each request's context, which its database work runs under; a request that outlives it is 504 `E5004` |
-| `--shutdown-grace` | `PARSE_SERVER_SHUTDOWN_GRACE` | duration, positive | `10s` | Drain active requests before forced connection closure |
-| `--read-header-timeout` | `PARSE_SERVER_READ_HEADER_TIMEOUT` | duration, positive | `5s` | Bound header reads |
-| `--read-timeout` | `PARSE_SERVER_READ_TIMEOUT` | duration, positive | `10s` | Bound request reads |
-| `--write-timeout` | `PARSE_SERVER_WRITE_TIMEOUT` | duration, positive | `10s` | Bound response writes |
-| `--idle-timeout` | `PARSE_SERVER_IDLE_TIMEOUT` | duration, positive | `60s` | Bound idle keep-alive connections |
+| `--log-level` | `QUARRY_SERVER_LOG_LEVEL` | string | `warn` | Minimum log level: `trace`, `debug`, `info`, `warn` or `error`; the `starting` and `log level changed` entries are written at any level |
+| `--addr` | `QUARRY_SERVER_ADDR` | string | `127.0.0.1:8080` | HTTP listen address |
+| `--request-timeout` | `QUARRY_SERVER_REQUEST_TIMEOUT` | duration, positive | `5s` | Deadline on each request's context, which its database work runs under; a request that outlives it is 504 `E5004` |
+| `--shutdown-grace` | `QUARRY_SERVER_SHUTDOWN_GRACE` | duration, positive | `10s` | Drain active requests before forced connection closure |
+| `--read-header-timeout` | `QUARRY_SERVER_READ_HEADER_TIMEOUT` | duration, positive | `5s` | Bound header reads |
+| `--read-timeout` | `QUARRY_SERVER_READ_TIMEOUT` | duration, positive | `10s` | Bound request reads |
+| `--write-timeout` | `QUARRY_SERVER_WRITE_TIMEOUT` | duration, positive | `10s` | Bound response writes |
+| `--idle-timeout` | `QUARRY_SERVER_IDLE_TIMEOUT` | duration, positive | `60s` | Bound idle keep-alive connections |
 
 The authentication and database settings have no flags: set them in the environment or the settings file. Each takes a restart.
 
 | Setting | Environment | Type | Default | Purpose |
 |---|---|---|---|---|
-| `auth.signing_key` | `PARSE_SERVER_AUTH_SIGNING_KEY` | string, secret | none | HMAC-SHA256 key bearer tokens are signed and verified with, as hex: at least 32 bytes (64 digits), as `openssl rand -hex 32` prints. Unset, the server starts and refuses every `/api` request, and `token` refuses to mint. Redacted in the startup entry |
+| `auth.signing_key` | `QUARRY_SERVER_AUTH_SIGNING_KEY` | string, secret | none | HMAC-SHA256 key bearer tokens are signed and verified with, as hex: at least 32 bytes (64 digits), as `openssl rand -hex 32` prints. Unset, the server starts and refuses every `/api` request, and `token` refuses to mint. Redacted in the startup entry |
 
-The database settings sit under `db`: the provider's name, then each provider's own settings, `parsesql.Config` under `db.sqlite`, `parsepgx.Config` under `db.postgres`, `parsecrdb.Config` under `db.cockroachdb` and `parsememory.Config` under `db.memory`. Only the named provider's settings are used, so a DSN with no default may stay unset on another provider. The provider checks its settings again at startup and names the one it refuses.
+The database settings sit under `db`: the provider's name, then each provider's own settings, `quarrysql.Config` under `db.sqlite`, `quarrypgx.Config` under `db.postgres`, `quarrycrdb.Config` under `db.cockroachdb` and `quarrymem.Config` under `db.memory`. Only the named provider's settings are used, so a DSN with no default may stay unset on another provider. The provider checks its settings again at startup and names the one it refuses.
 
 | Setting | Environment | Type | Default | Purpose |
 |---|---|---|---|---|
-| `db.provider` | `PARSE_SERVER_DB_PROVIDER` | string | `sqlite` | The database parse runs on: `sqlite`, `postgres`, `cockroachdb` or `memory` |
-| `db.sqlite.dsn` | `PARSE_SERVER_DB_SQLITE_DSN` | string, secret | `:memory:` | A file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI or `:memory:`, without `_txlock` or `_busy_timeout`. Redacted in the startup entry |
-| `db.sqlite.settle_timeout` | `PARSE_SERVER_DB_SQLITE_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update in a transaction the application holds: savepoint release and rollback |
-| `db.sqlite.max_open_conns` | `PARSE_SERVER_DB_SQLITE_MAX_OPEN_CONNS` | int, at least 1 | `1` | Connections the SQLite database holds open, never recycled; an in-memory database without `cache=shared` needs 1 |
-| `db.sqlite.busy_timeout` | `PARSE_SERVER_DB_SQLITE_BUSY_TIMEOUT` | duration, not negative | `5s` | How long a SQLite statement waits for another connection's write lock before `SQLITE_BUSY` |
-| `db.postgres.dsn` | `PARSE_SERVER_DB_POSTGRES_DSN` | string, secret | none | A `postgres://` URL or a keyword/value string, without `pool_*` parameters; required on `postgres`. Redacted in the startup entry |
-| `db.postgres.settle_timeout` | `PARSE_SERVER_DB_POSTGRES_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction: commit, rollback, savepoint release |
-| `db.postgres.catalog_timeout` | `PARSE_SERVER_DB_POSTGRES_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, its wait for a connection included |
-| `db.postgres.collation` | `PARSE_SERVER_DB_POSTGRES_COLLATION` | string | `pg_c_utf8` | Code-point collation strings sort and compare under: `pg_c_utf8` (PostgreSQL 17+) or `C` (14 to 16) |
-| `db.postgres.containment_max_values` | `PARSE_SERVER_DB_POSTGRES_CONTAINMENT_MAX_VALUES` | int | `0` | Largest `$in` set a jsonb path compares by containment; 0 is parse's default, negative compares none |
-| `db.postgres.max_conns` | `PARSE_SERVER_DB_POSTGRES_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
-| `db.postgres.min_conns` | `PARSE_SERVER_DB_POSTGRES_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
-| `db.postgres.max_conn_lifetime` | `PARSE_SERVER_DB_POSTGRES_MAX_CONN_LIFETIME` | duration, positive | `1h` | Age at which the pool closes a connection once it is released |
-| `db.postgres.max_conn_lifetime_jitter` | `PARSE_SERVER_DB_POSTGRES_MAX_CONN_LIFETIME_JITTER` | duration, not negative | `5m` | Most time the pool adds at random to each connection's age limit, so connections opened together do not all reconnect at once |
-| `db.postgres.max_conn_idle_time` | `PARSE_SERVER_DB_POSTGRES_MAX_CONN_IDLE_TIME` | duration, positive | `30m` | Idle time after which the pool closes a connection |
-| `db.postgres.health_check_period` | `PARSE_SERVER_DB_POSTGRES_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the pool checks idle connections |
-| `db.postgres.connect_timeout` | `PARSE_SERVER_DB_POSTGRES_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one connection, TLS and authentication included |
-| `db.cockroachdb.dsn` | `PARSE_SERVER_DB_COCKROACHDB_DSN` | string, secret | none | A `postgresql://`, `cockroach://`, `cockroachdb://` or `crdb://` URL or a keyword/value string, without `pool_*` parameters; required on `cockroachdb`. Redacted in the startup entry |
-| `db.cockroachdb.settle_timeout` | `PARSE_SERVER_DB_COCKROACHDB_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction: commit, rollback, savepoint release |
-| `db.cockroachdb.catalog_timeout` | `PARSE_SERVER_DB_COCKROACHDB_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, its wait for a connection included |
-| `db.cockroachdb.containment_max_values` | `PARSE_SERVER_DB_COCKROACHDB_CONTAINMENT_MAX_VALUES` | int | `0` | Largest `$in` set a JSONB path compares in a form an inverted index serves; 0 is parse's default, negative compares none |
-| `db.cockroachdb.max_attempts` | `PARSE_SERVER_DB_COCKROACHDB_MAX_ATTEMPTS` | int, at least 1 | `5` | Most times a patch runs after serialization failures (`40001`), its first attempt included; 1 never retries |
-| `db.cockroachdb.retry_backoff` | `PARSE_SERVER_DB_COCKROACHDB_RETRY_BACKOFF` | duration, positive | `10ms` | Bound on the random wait before a patch's second attempt; each later bound doubles |
-| `db.cockroachdb.retry_backoff_max` | `PARSE_SERVER_DB_COCKROACHDB_RETRY_BACKOFF_MAX` | duration, at least `retry_backoff` | `1s` | Largest bound on the wait between a patch's attempts |
-| `db.cockroachdb.follower_read_staleness` | `PARSE_SERVER_DB_COCKROACHDB_FOLLOWER_READ_STALENESS` | duration, not negative | `0s` | How far in the past `parsecrdb.Database.FollowerRead` reads; the example's routes read the current state and begin no follower read |
-| `db.cockroachdb.max_conns` | `PARSE_SERVER_DB_COCKROACHDB_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
-| `db.cockroachdb.min_conns` | `PARSE_SERVER_DB_COCKROACHDB_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
-| `db.cockroachdb.max_conn_lifetime` | `PARSE_SERVER_DB_COCKROACHDB_MAX_CONN_LIFETIME` | duration, positive | `1h` | Age at which the pool closes a connection once it is released; keep it below the load balancer's idle timeout |
-| `db.cockroachdb.max_conn_lifetime_jitter` | `PARSE_SERVER_DB_COCKROACHDB_MAX_CONN_LIFETIME_JITTER` | duration, not negative | `5m` | Most time the pool adds at random to each connection's age limit, so connections opened together, as after a rolling restart, do not all reconnect at once |
-| `db.cockroachdb.max_conn_idle_time` | `PARSE_SERVER_DB_COCKROACHDB_MAX_CONN_IDLE_TIME` | duration, positive | `30m` | Idle time after which the pool closes a connection |
-| `db.cockroachdb.health_check_period` | `PARSE_SERVER_DB_COCKROACHDB_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the pool checks idle connections |
-| `db.cockroachdb.connect_timeout` | `PARSE_SERVER_DB_COCKROACHDB_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one connection, TLS and authentication included |
-| `db.memory.max_rows` | `PARSE_SERVER_DB_MEMORY_MAX_ROWS` | int, at least 1 | `100000` | Rows one table of the memory provider may hold; a write past it fails with `parsememory.ErrRowLimit` and keeps nothing it wrote |
+| `db.provider` | `QUARRY_SERVER_DB_PROVIDER` | string | `sqlite` | The database quarry runs on: `sqlite`, `postgres`, `cockroachdb` or `memory` |
+| `db.sqlite.dsn` | `QUARRY_SERVER_DB_SQLITE_DSN` | string, secret | `:memory:` | A file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI or `:memory:`, without `_txlock` or `_busy_timeout`. Redacted in the startup entry |
+| `db.sqlite.settle_timeout` | `QUARRY_SERVER_DB_SQLITE_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update in a transaction the application holds: savepoint release and rollback |
+| `db.sqlite.max_open_conns` | `QUARRY_SERVER_DB_SQLITE_MAX_OPEN_CONNS` | int, at least 1 | `1` | Connections the SQLite database holds open, never recycled; an in-memory database without `cache=shared` needs 1 |
+| `db.sqlite.busy_timeout` | `QUARRY_SERVER_DB_SQLITE_BUSY_TIMEOUT` | duration, not negative | `5s` | How long a SQLite statement waits for another connection's write lock before `SQLITE_BUSY` |
+| `db.postgres.dsn` | `QUARRY_SERVER_DB_POSTGRES_DSN` | string, secret | none | A `postgres://` URL or a keyword/value string, without `pool_*` parameters; required on `postgres`. Redacted in the startup entry |
+| `db.postgres.settle_timeout` | `QUARRY_SERVER_DB_POSTGRES_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction: commit, rollback, savepoint release |
+| `db.postgres.catalog_timeout` | `QUARRY_SERVER_DB_POSTGRES_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, its wait for a connection included |
+| `db.postgres.collation` | `QUARRY_SERVER_DB_POSTGRES_COLLATION` | string | `pg_c_utf8` | Code-point collation strings sort and compare under: `pg_c_utf8` (PostgreSQL 17+) or `C` (14 to 16) |
+| `db.postgres.containment_max_values` | `QUARRY_SERVER_DB_POSTGRES_CONTAINMENT_MAX_VALUES` | int | `0` | Largest `$in` set a jsonb path compares by containment; 0 is quarry's default, negative compares none |
+| `db.postgres.max_conns` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
+| `db.postgres.min_conns` | `QUARRY_SERVER_DB_POSTGRES_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
+| `db.postgres.max_conn_lifetime` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONN_LIFETIME` | duration, positive | `1h` | Age at which the pool closes a connection once it is released |
+| `db.postgres.max_conn_lifetime_jitter` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONN_LIFETIME_JITTER` | duration, not negative | `5m` | Most time the pool adds at random to each connection's age limit, so connections opened together do not all reconnect at once |
+| `db.postgres.max_conn_idle_time` | `QUARRY_SERVER_DB_POSTGRES_MAX_CONN_IDLE_TIME` | duration, positive | `30m` | Idle time after which the pool closes a connection |
+| `db.postgres.health_check_period` | `QUARRY_SERVER_DB_POSTGRES_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the pool checks idle connections |
+| `db.postgres.connect_timeout` | `QUARRY_SERVER_DB_POSTGRES_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one connection, TLS and authentication included |
+| `db.cockroachdb.dsn` | `QUARRY_SERVER_DB_COCKROACHDB_DSN` | string, secret | none | A `postgresql://`, `cockroach://`, `cockroachdb://` or `crdb://` URL or a keyword/value string, without `pool_*` parameters; required on `cockroachdb`. Redacted in the startup entry |
+| `db.cockroachdb.settle_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction: commit, rollback, savepoint release |
+| `db.cockroachdb.catalog_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, its wait for a connection included |
+| `db.cockroachdb.containment_max_values` | `QUARRY_SERVER_DB_COCKROACHDB_CONTAINMENT_MAX_VALUES` | int | `0` | Largest `$in` set a JSONB path compares in a form an inverted index serves; 0 is quarry's default, negative compares none |
+| `db.cockroachdb.max_attempts` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_ATTEMPTS` | int, at least 1 | `5` | Most times a patch runs after serialization failures (`40001`), its first attempt included; 1 never retries |
+| `db.cockroachdb.retry_backoff` | `QUARRY_SERVER_DB_COCKROACHDB_RETRY_BACKOFF` | duration, positive | `10ms` | Bound on the random wait before a patch's second attempt; each later bound doubles |
+| `db.cockroachdb.retry_backoff_max` | `QUARRY_SERVER_DB_COCKROACHDB_RETRY_BACKOFF_MAX` | duration, at least `retry_backoff` | `1s` | Largest bound on the wait between a patch's attempts |
+| `db.cockroachdb.follower_read_staleness` | `QUARRY_SERVER_DB_COCKROACHDB_FOLLOWER_READ_STALENESS` | duration, not negative | `0s` | How far in the past `quarrycrdb.Database.FollowerRead` reads; the example's routes read the current state and begin no follower read |
+| `db.cockroachdb.max_conns` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_CONNS` | int, at least 1 | `10` | Most connections the pool opens |
+| `db.cockroachdb.min_conns` | `QUARRY_SERVER_DB_COCKROACHDB_MIN_CONNS` | int, 0 to `max_conns` | `0` | Connections the pool keeps open while idle |
+| `db.cockroachdb.max_conn_lifetime` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_CONN_LIFETIME` | duration, positive | `1h` | Age at which the pool closes a connection once it is released; keep it below the load balancer's idle timeout |
+| `db.cockroachdb.max_conn_lifetime_jitter` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_CONN_LIFETIME_JITTER` | duration, not negative | `5m` | Most time the pool adds at random to each connection's age limit, so connections opened together, as after a rolling restart, do not all reconnect at once |
+| `db.cockroachdb.max_conn_idle_time` | `QUARRY_SERVER_DB_COCKROACHDB_MAX_CONN_IDLE_TIME` | duration, positive | `30m` | Idle time after which the pool closes a connection |
+| `db.cockroachdb.health_check_period` | `QUARRY_SERVER_DB_COCKROACHDB_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the pool checks idle connections |
+| `db.cockroachdb.connect_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one connection, TLS and authentication included |
+| `db.memory.max_rows` | `QUARRY_SERVER_DB_MEMORY_MAX_ROWS` | int, at least 1 | `100000` | Rows one table of the memory provider may hold; a write past it fails with `quarrymem.ErrRowLimit` and keeps nothing it wrote |
 
 ## Request flow
 
@@ -348,11 +348,11 @@ The database settings sit under `db`: the provider's name, then each provider's 
 sequenceDiagram
     participant C as HTTP client
     participant H as examples/server
-    participant R as parse.Resource
+    participant R as quarry.Resource
     participant DB as SQLite, PostgreSQL, CockroachDB or memory
     C->>H: GET /api/products?… or POST /api/products with a JSON body, and a bearer token
     H->>H: authenticate: the token's principal (tenant, user, role), or 401 E4010
-    H->>R: parsehttp.ParseList(request)
+    H->>R: quarryhttp.ParseList(request)
     H->>R: List(ctx, request, Scope{Tenant})
     R->>DB: page, count and facet statements under the tenant floor, then include statements (on memory, one pass over the rows, then the includes)
     DB-->>R: Rows, scanned through the resource's row contract
@@ -366,13 +366,13 @@ sequenceDiagram
 
 **Failure modes:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string, or a body that is not `application/json`, is E2067; a body over the resource's list body limit (80 KiB at the default limits) is E2063, read no further. Database execution and page construction errors reach the HTTP error boundary.
 
-**Dependencies:** The request's context, carrying `--request-timeout`, flows to database execution; the Resource compiles the request for its provider's dialect, runs the statements on the provider's database (an update in one transaction, on SQLite begun IMMEDIATE, as `parsesql.Open` opens it, and on CockroachDB run again after a serialization failure within `db.cockroachdb.max_attempts`), or on the memory provider evaluates it over the published snapshot of the tables (an update under its one writer), and owns grammar and page construction. A patch answers every target row it matched: those it wrote and those it left as they were.
+**Dependencies:** The request's context, carrying `--request-timeout`, flows to database execution; the Resource compiles the request for its provider's dialect, runs the statements on the provider's database (an update in one transaction, on SQLite begun IMMEDIATE, as `quarrysql.Open` opens it, and on CockroachDB run again after a serialization failure within `db.cockroachdb.max_attempts`), or on the memory provider evaluates it over the published snapshot of the tables (an update under its one writer), and owns grammar and page construction. A patch answers every target row it matched: those it wrote and those it left as they were.
 
 ## Security and operation
 
 The default listener is loopback, and the example serves no TLS: put it behind a proxy that terminates TLS before a bearer token crosses a network. Every `/api` route is authenticated and tenant-scoped, and patches are held to the role's policy ([Authentication and authorization](#authentication-and-authorization)); the token scheme is an example, without revocation or key rotation, and a service replaces it with its identity provider's. With the default DSN, and on the memory provider, the data is in memory and disappears when the process exits. The secrets are the DSNs and `auth.signing_key`: set them in the environment or a settings file readable only by the service, never on the command line (they have no flags); they are redacted from the startup entry, the providers' errors name a DSN's setting without quoting it, and no entry carries a token. Anyone holding the signing key mints tokens for any tenant.
 
-JSON logs report startup at any level, request and response failures at WARN and ERROR, and, at `info`, the database opened, every request and the shutdown. To follow one request, filter the entries by its `request_id`, the `X-Request-ID` of its answer; to follow one tenant or user, by `tenant` or `user_id`. Every `/api` request answering 401 with the server's own tokens: check that the server started with `auth.signing_key` set (the `auth.signing_key is unset` WARN), then that the token was minted with the same key and has not expired; the `request not authenticated` DEBUG entry says which. `request deadline exceeded` (WARN) means a request's queries outlived `--request-timeout`: when ordinary requests log it, check the filter and sort in the entry's path against the indexed fields, then the timeout; on PostgreSQL and CockroachDB also check the pool's `max_conns` against the requests in flight, since a request waiting for a connection spends its deadline. `request failed` (ERROR) is a server fault: its `error` names the table and the statement (`parse: products: page: …`); on CockroachDB, `parse: serialization failure` on a patch means it conflicted on every one of `db.cockroachdb.max_attempts` attempts. `database not ready` (WARN) is `GET /readyz` failing its ping: check that the database is up and reachable at the provider's DSN (`db.sqlite.dsn`, `db.postgres.dsn`, `db.cockroachdb.dsn`), then the pool's connections; the memory provider fails its ping only once it is closed (`parsememory: database closed`), during shutdown. On the memory provider, `parsememory: row limit` on a patch means a membership change would hold more than `db.memory.max_rows` rows in a pair table: raise it, or keep fewer memberships. HTTP and database deadlines bound active work; the example has a readiness probe and no metrics endpoint.
+JSON logs report startup at any level, request and response failures at WARN and ERROR, and, at `info`, the database opened, every request and the shutdown. To follow one request, filter the entries by its `request_id`, the `X-Request-ID` of its answer; to follow one tenant or user, by `tenant` or `user_id`. Every `/api` request answering 401 with the server's own tokens: check that the server started with `auth.signing_key` set (the `auth.signing_key is unset` WARN), then that the token was minted with the same key and has not expired; the `request not authenticated` DEBUG entry says which. `request deadline exceeded` (WARN) means a request's queries outlived `--request-timeout`: when ordinary requests log it, check the filter and sort in the entry's path against the indexed fields, then the timeout; on PostgreSQL and CockroachDB also check the pool's `max_conns` against the requests in flight, since a request waiting for a connection spends its deadline. `request failed` (ERROR) is a server fault: its `error` names the table and the statement (`quarry: products: page: …`); on CockroachDB, `quarry: serialization failure` on a patch means it conflicted on every one of `db.cockroachdb.max_attempts` attempts. `database not ready` (WARN) is `GET /readyz` failing its ping: check that the database is up and reachable at the provider's DSN (`db.sqlite.dsn`, `db.postgres.dsn`, `db.cockroachdb.dsn`), then the pool's connections; the memory provider fails its ping only once it is closed (`quarrymem: database closed`), during shutdown. On the memory provider, `quarrymem: row limit` on a patch means a membership change would hold more than `db.memory.max_rows` rows in a pair table: raise it, or keep fewer memberships. HTTP and database deadlines bound active work; the example has a readiness probe and no metrics endpoint.
 
 ## Verification
 
@@ -381,12 +381,12 @@ From this directory:
 ```bash
 GOWORK=off go test -tags=unit ./...
 GOWORK=off go test -tags=integration -race ./...
-PARSE_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
-PARSE_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
+QUARRY_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
+QUARRY_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
   GOWORK=off go test -tags=integration -race ./...
 ```
 
-`make parse-example-check` from the repository root runs both tags, after `go mod tidy -diff`, `go vet` and staticcheck; CI's `parse-example` job runs it whenever Parse or the example changes, with PostgreSQL and CockroachDB servers and `PARSE_REQUIRE_PG=1` and `PARSE_REQUIRE_COCKROACH=1`, so the walkthrough runs on all four providers. Locally, `eval "$(make -s parse-postgres-up)"` and `eval "$(make -s parse-cockroach-up)"` start the servers and export the variables. The integration checks run every case on in-memory SQLite, on the memory provider and, when `PARSE_POSTGRES_DSN` names a PostgreSQL 17+ server and `PARSE_COCKROACH_DSN` a CockroachDB cluster, again on each, every test on a schema or database of its own that it drops after; without a variable its subtests skip, and `PARSE_REQUIRE_PG=1` or `PARSE_REQUIRE_COCKROACH=1` fails them instead.
+`make quarry-example-check` from the repository root runs both tags, after `go mod tidy -diff`, `go vet` and staticcheck; CI's `quarry-example` job runs it whenever quarry or the example changes, with PostgreSQL and CockroachDB servers and `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1`, so the walkthrough runs on all four providers. Locally, `eval "$(make -s quarry-postgres-up)"` and `eval "$(make -s quarry-cockroach-up)"` start the servers and export the variables. The integration checks run every case on in-memory SQLite, on the memory provider and, when `QUARRY_POSTGRES_DSN` names a PostgreSQL 17+ server and `QUARRY_COCKROACH_DSN` a CockroachDB cluster, again on each, every test on a schema or database of its own that it drops after; without a variable its subtests skip, and `QUARRY_REQUIRE_PG=1` or `QUARRY_REQUIRE_COCKROACH=1` fails them instead.
 
 `TestWalkthrough` runs the [walkthrough](#walkthrough) as this README writes it on each database: the setup's server through `run`, the binary's entry point, on the database the environment names, its tokens through the `token` command, then each step's curl command, its variables substituted, held to the step's status and body. A setup line or a curl flag it does not run fails it, so the walkthrough cannot drift from what it runs. The unit checks cover explicit flags over environment values, omitted-flag precedence, the settings file beneath both, rejection of an unbounded shutdown and of an unknown log level, a reload changing the log level live, the startup entry at any level, the TRACE level's name, the request entry at each level with its request ID, schema discovery at trace, the bound address logged after binding, a port in use failing before `listening`, the shutdown entry, and the request timeout on every request's context; the database settings' defaults (in-memory SQLite), the environment selecting PostgreSQL, CockroachDB and memory, the refusal of an unknown provider, the database having no flags, the DSNs and the signing key redacted from the startup entry; and the tokens: one minted verifies to its principal, and a token past its expiry, signed with another key, altered, of another version or format, holding an unknown claim or an invalid tenant, user or role, or longer than its bound is refused, as is a signing key that is short or not hex. The integration checks request every route of the Routes table, on each database, each request authenticated as `acme`'s editor, and send the same routes through the Go resource client with that credential: page walks over GET and POST, facets, merge patches and JSON Patches of a product and a batch, the schema routes, coded errors, the readiness probe through its `Do`, and its `Config` loaded through `pkg/config`; a request with no token, an invalid one or an expired one is 401 `E4010` with its challenge, on every authenticated route, and `GET /readyz` needs none; another tenant reaches none of `acme`'s products, by list, facet, relation filter or patch; the `pricing` role writes the price and nothing else; the request entry names the tenant, user and role. `run` serves on the database the settings select (with none set, in-memory SQLite) to the holders of tokens its `token` command prints, and closes it after the drain; the seed keeps a persisted database's changes and holds each row once, and the memory provider's database is seeded afresh on every open; the readiness probe follows the database's ping. A list under a field mask, over GET and POST, answers only the masked members of each product, with the unmasked list's cursors, total and facets, a cursor that continues the walk, `[]` for no match and 422 `E2071` for a name that is no field. The integration checks include an expired deadline (504 `E5004`, no ERROR entry) and a cancelled request (nothing written, a DEBUG entry) on every route that reaches the database. See [the module overview](../../README.md), [query guide](../../docs/queries.md) and [error contract](../../docs/http-errors.md).
 
@@ -394,13 +394,13 @@ PARSE_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable
 
 | File | Responsibility |
 |---|---|
-| `go.mod` | The example's own module: Kong, the released config modules and pgx, Parse, its provider modules and its Go client modules replaced by this working tree |
-| `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads (the `db` settings name the provider and hold `parsesql.Config`, `parsepgx.Config`, `parsecrdb.Config` and `parsememory.Config`; the `auth` settings hold the signing key), the live log level, HTTP lifecycle, and the database: `openDB` opens it through `parseprovider.Open` and builds the resources on it, and the seed creates and fills the tables in the opened provider's SQL, or puts the rows through `parsememory.Database.Put` |
+| `go.mod` | The example's own module: Kong, the released config modules and pgx, quarry, its provider modules and its Go client modules replaced by this working tree |
+| `main.go` | The command line (`serve`, the default, and `token`), configuration and its reloads (the `db` settings name the provider and hold `quarrysql.Config`, `quarrypgx.Config`, `quarrycrdb.Config` and `quarrymem.Config`; the `auth` settings hold the signing key), the live log level, HTTP lifecycle, and the database: `openDB` opens it through `quarryprovider.Open` and builds the resources on it, and the seed creates and fills the tables in the opened provider's SQL, or puts the rows through `quarrymem.Database.Put` |
 | `catalog.go` | The resources, declared once: `Product` and `Supplier`, both tenant-scoped, and the products' `supplier` relation (`newCatalog`) |
 | `auth.go` | The bearer token (`tokens`: mint, verify), the principal and its roles, and each role's write policy (`writePolicies`) |
 | `log.go` | The JSON logger: the TRACE level, the request's facts (its ID, then its principal) on every entry, entries written past the level |
 | `request_log.go` | The request ID and the one entry per request, with its detail by level |
-| `server.go` | Routes (the item route from the key, `parsehttp.ItemPattern`), authentication (`authenticate`, the 401 challenge), list (GET and POST, read and written under its field mask by `Resource.ListPartial`), facet, schema, single (key read by `parsehttp.ItemKey`) and batch patch handlers under the principal's scope and policy, the readiness probe, the example's error codes |
+| `server.go` | Routes (the item route from the key, `quarryhttp.ItemPattern`), authentication (`authenticate`, the 401 challenge), list (GET and POST, read and written under its field mask by `Resource.ListPartial`), facet, schema, single (key read by `quarryhttp.ItemKey`) and batch patch handlers under the principal's scope and policy, the readiness probe, the example's error codes |
 | `settings_test.go` | Configuration source precedence, bounded shutdown, the log level, its live change, the database and authentication settings and the startup entry |
 | `auth_test.go` | Tokens: minting, verification and every refusal, the signing key's checks, the bearer header |
 | `server_test.go` | The request timeout on every request's context, the request log, listening and shutdown |
@@ -409,4 +409,4 @@ PARSE_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable
 | `auth_integration_test.go` | Authentication on every route, tenant isolation, the roles' write policies and the principal on the request log, on each database |
 | `walkthrough_integration_test.go` | `TestWalkthrough`: the README's walkthrough, parsed and run on each database, and the shell splitting it relies on |
 | `client_integration_test.go` | The Go resource client against the routes on each database, its requests carrying the editor's bearer token, and its settings loaded through `pkg/config` |
-| `backend_integration_test.go` | The databases the integration checks run on (in-memory SQLite; the memory provider; PostgreSQL on a fresh schema when `PARSE_POSTGRES_DSN` is set; CockroachDB on a fresh database when `PARSE_COCKROACH_DSN` is set), `run` serving on each, the seed on a persisted database, the readiness probe, the bearer-token HTTP client the Go resource client sends through |
+| `backend_integration_test.go` | The databases the integration checks run on (in-memory SQLite; the memory provider; PostgreSQL on a fresh schema when `QUARRY_POSTGRES_DSN` is set; CockroachDB on a fresh database when `QUARRY_COCKROACH_DSN` is set), `run` serving on each, the seed on a persisted database, the readiness probe, the bearer-token HTTP client the Go resource client sends through |

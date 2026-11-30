@@ -11,15 +11,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
 )
 
 // planPrice is a SQLite row whose decimal column holds its canonical text.
 type planPrice struct {
-	ID     int64           `json:"id"     db:"id"     parse:"filter,sort"`
-	Amount decimal.Decimal `json:"amount" db:"amount" parse:"filter,sort"`
+	ID     int64           `json:"id"     db:"id"     quarry:"filter,sort"`
+	Amount decimal.Decimal `json:"amount" db:"amount" quarry:"filter,sort"`
 }
 
 // SQLite compares a decimal by its key for equality and sets, as it does for
@@ -150,9 +150,9 @@ func keysetSeekSQLiteSearchesTheSortIndex(t *testing.T, engine Engine) {
 // pricedItem's amount is a decimal held as TEXT, which SQLite orders through
 // parse_decimal_key: an index on the key's expression serves its seeks.
 type pricedItem struct {
-	ID     int64           `json:"id"     db:"id"     parse:"filter,sort"`
-	Qty    int64           `json:"qty"    db:"qty"    parse:"filter,sort"`
-	Amount decimal.Decimal `json:"amount" db:"amount" parse:"filter,sort"`
+	ID     int64           `json:"id"     db:"id"     quarry:"filter,sort"`
+	Qty    int64           `json:"qty"    db:"qty"    quarry:"filter,sort"`
+	Amount decimal.Decimal `json:"amount" db:"amount" quarry:"filter,sort"`
 }
 
 // SQLite seeks a row value's index only from a bare leading column, so a
@@ -213,12 +213,12 @@ func keysetSeekSQLiteDecimalKeySearchesItsIndex(t *testing.T, engine Engine) {
 // networkKeyed is a SQLite row keyed by an inet, which its TEXT column
 // holds as canonical text.
 type networkKeyed struct {
-	Key core.Inet `json:"key" db:"key" parse:"filter"`
+	Key core.Inet `json:"key" db:"key" quarry:"filter"`
 	N   int64     `json:"n"   db:"n"`
 }
 
 // A key of inet values orders through parse_network_key, which the TEXT
-// primary key's own index does not hold, so the index the parsesql guide
+// primary key's own index does not hold, so the index the quarrysql guide
 // recommends, an expression index on parse_network_key(key), serves each
 // page: the plan SEARCHes it from a cursor, forwards and backwards, or
 // SCANs it in order for the first page, and needs no sort of its own. An
@@ -260,12 +260,12 @@ func keysetSeekSQLiteNetworkKeySearchesItsIndex(t *testing.T, engine Engine) {
 // planLevel is a SQLite row holding a level, a label of a database enum,
 // as text.
 type planLevel struct {
-	ID    int64  `json:"id"    db:"id"    parse:"filter,sort"`
-	Level string `json:"level" db:"level" parse:"filter,sort" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
+	ID    int64  `json:"id"    db:"id"    quarry:"filter,sort"`
+	Level string `json:"level" db:"level" quarry:"filter,sort" storage:"enum" enum:"low,medium,high,'it''s urgent'"`
 }
 
 // SQLite orders and seeks a database enum by its label's position, a CASE
-// that names the labels, so the expression index the parsesql guide
+// that names the labels, so the expression index the quarrysql guide
 // recommends, the CASE and then the keyset's tiebreaker, serves its sorts
 // and keyset seeks without a sort of their own. Equality compares the
 // column's text, which an index on the column serves.

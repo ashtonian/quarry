@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // The expansions below are a list's related rows beside their keys
@@ -90,19 +90,19 @@ type expansion struct {
 func (r *resourceCore) checkExpandable(name string, rel Relation, rs *core.RelationSchema) error {
 	switch {
 	case !rel.expandable && rel.expandLimit != nil:
-		err := fmt.Errorf("parse: %s: relation %q: ExpandLimit caps an expansion, and the relation is not Expandable", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q: ExpandLimit caps an expansion, and the relation is not Expandable", r.table, name)
 		return err
 	case !rel.expandable:
 		return nil
 	case rel.expandLimit != nil && *rel.expandLimit < 1:
-		err := fmt.Errorf("parse: %s: relation %q: ExpandLimit %d is not positive", r.table, name, *rel.expandLimit)
+		err := fmt.Errorf("quarry: %s: relation %q: ExpandLimit %d is not positive", r.table, name, *rel.expandLimit)
 		return err
 	case rel.kind == core.BelongsTo && !slices.Equal(rs.SourceColumns, rel.target.PrimaryKeyColumns()):
-		err := fmt.Errorf("parse: %s: relation %q: an expansion names a belongs-to's target by its key (%s), and the foreign key references %s",
+		err := fmt.Errorf("quarry: %s: relation %q: an expansion names a belongs-to's target by its key (%s), and the foreign key references %s",
 			r.table, name, strings.Join(rel.target.PrimaryKeyColumns(), ", "), strings.Join(rs.SourceColumns, ", "))
 		return err
 	case rel.kind != core.BelongsTo && !slices.Equal(rs.OwnerColumns(), r.pk):
-		err := fmt.Errorf("parse: %s: relation %q: an expansion groups related rows by the owner's key (%s), and the relation correlates on %s",
+		err := fmt.Errorf("quarry: %s: relation %q: an expansion groups related rows by the owner's key (%s), and the relation correlates on %s",
 			r.table, name, strings.Join(r.pk, ", "), strings.Join(rs.OwnerColumns(), ", "))
 		return err
 	}
@@ -317,7 +317,7 @@ func ExpandedRows[U, T any](page *filter.Page[T], relation string) (map[string]P
 	for key, row := range rows {
 		p, ok := row.(*Partial[U])
 		if !ok {
-			err := fmt.Errorf("parse: expanded rows of %q: row %s is %s, not %s",
+			err := fmt.Errorf("quarry: expanded rows of %q: row %s is %s, not %s",
 				relation, key, gowalker.TypeText(reflect.TypeOf(row)), gowalker.TypeText(reflect.TypeFor[*Partial[U]]()))
 			return nil, err
 		}

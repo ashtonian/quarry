@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/client"
+	"github.com/ashtonian/pkg/quarry/client"
 )
 
 // A generated SDK declares one catalog per resource; this is a hand-written

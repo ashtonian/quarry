@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 func TestSchemaGenerator_ColumnName(t *testing.T) {

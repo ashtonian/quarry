@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/jsonkeys"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
 )
 
 // checkJSONMembers rejects members of data, a value the codec encoded, that a

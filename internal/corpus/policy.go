@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func policyServerFields(t *testing.T, engine Engine) {
@@ -33,12 +33,12 @@ func runPolicyServerFields(t *testing.T, b sqlBackend) {
 	}
 	b.load(t, db, sqlTable{name: "documents", key: []string{"id"}, columns: []sqlColumn{integer("id"), integer("owner_id"), text("region_code"), text("title"), integer("folder_id")}},
 		[][]any{{1, 7, "eu", "alpha", 1}, {2, 7, "us", "beta", 1}, {3, 8, "eu", "alpha", 2}, {4, 7, "eu", "gamma", 2}})
-	docs := parsetest.ServerFieldDocuments(t, p)
+	docs := quarrytest.ServerFieldDocuments(t, p)
 	req, err := docs.ParseList(url.Values{filter.ParamIncludeTotal: {"true"}, filter.ParamFacets: {"title"}})
 	require.NoError(t, err)
-	page := listPage(t, docs, req, parsetest.OwnerEUPolicy())
+	page := listPage(t, docs, req, quarrytest.OwnerEUPolicy())
 
-	assert.Equal(t, []int{1, 4}, parsetest.ItemIDs(page.Items, func(d parsetest.ServerFieldDocument) int { return d.ID }))
+	assert.Equal(t, []int{1, 4}, quarrytest.ItemIDs(page.Items, func(d quarrytest.ServerFieldDocument) int { return d.ID }))
 	require.NotNil(t, page.PageInfo.TotalCount)
 	assert.Equal(t, int64(2), *page.PageInfo.TotalCount)
 	counts := map[string]int64{}
@@ -54,26 +54,26 @@ func runPolicyServerFields(t *testing.T, b sqlBackend) {
 // for the whole fragment, not its first disjunct.
 
 type rawPolicyNote struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	OwnerID  string `json:"owner_id"  db:"owner_id"  parse:"filter"`
-	Public   bool   `json:"public"    db:"public"    parse:"filter"`
-	Title    string `json:"title"     db:"title"     parse:"filter,search,patch"`
+	OwnerID  string `json:"owner_id"  db:"owner_id"  quarry:"filter"`
+	Public   bool   `json:"public"    db:"public"    quarry:"filter"`
+	Title    string `json:"title"     db:"title"     quarry:"filter,search,patch"`
 }
 
 type rawPolicyLabel struct {
-	ID    string `json:"id"    db:"id"    parse:"filter,sort"`
-	Level string `json:"level" db:"level" parse:"filter"`
-	Open  bool   `json:"open"  db:"open"  parse:"filter"`
+	ID    string `json:"id"    db:"id"    quarry:"filter,sort"`
+	Level string `json:"level" db:"level" quarry:"filter"`
+	Open  bool   `json:"open"  db:"open"  quarry:"filter"`
 }
 
-func rawPolicyNotes(t *testing.T, p *parse.Provider) *parse.Resource[rawPolicyNote] {
+func rawPolicyNotes(t *testing.T, p *quarry.Provider) *quarry.Resource[rawPolicyNote] {
 	t.Helper()
-	notes, err := parse.NewResource[rawPolicyNote](p, "notes", parse.TenantColumn("tenant_id"))
+	notes, err := quarry.New[rawPolicyNote](p, "notes", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	labels, err := parse.NewResource[rawPolicyLabel](p, "labels")
+	labels, err := quarry.New[rawPolicyLabel](p, "labels")
 	require.NoError(t, err)
-	require.NoError(t, notes.Relate("labels", parse.ManyToMany(labels, parse.Through("note_labels", "note_id", "label_id"), parse.PolicyScoped(), parse.Indexed())))
+	require.NoError(t, notes.Relate("labels", quarry.ManyToMany(labels, quarry.Through("note_labels", "note_id", "label_id"), quarry.PolicyScoped(), quarry.Indexed())))
 	return notes
 }
 
@@ -83,7 +83,7 @@ func rawPolicyNotes(t *testing.T, p *parse.Provider) *parse.Resource[rawPolicyNo
 // n2 and n5; the search "alpha" drops n4 and the user filter drops n5.
 // Labels visible under the label policy are high-closed (its level) and
 // low-open (open).
-func loadRawPolicy(t *testing.T, b sqlBackend) (*parse.Resource[rawPolicyNote], *sql.DB) {
+func loadRawPolicy(t *testing.T, b sqlBackend) (*quarry.Resource[rawPolicyNote], *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	text := func(name string) sqlColumn {
@@ -113,8 +113,8 @@ func rawOwnerOrPublic() *filter.PolicyConstraints {
 	return policy
 }
 
-func rawPolicyScope() parse.Scope {
-	scope := parse.Scope{Tenant: "t1", Policy: rawOwnerOrPublic()}
+func rawPolicyScope() quarry.Scope {
+	scope := quarry.Scope{Tenant: "t1", Policy: rawOwnerOrPublic()}
 	return scope
 }
 
@@ -131,7 +131,7 @@ func rawPolicy(t *testing.T, engine Engine) {
 func runRawPolicy(t *testing.T, b sqlBackend) {
 	t.Helper()
 	noteID := func(n rawPolicyNote) string { return n.ID }
-	rename := func(t *testing.T, r *parse.Resource[rawPolicyNote]) *patch.ParsedPatch {
+	rename := func(t *testing.T, r *quarry.Resource[rawPolicyNote]) *patch.ParsedPatch {
 		t.Helper()
 		parsed, err := r.ParseMergePatch([]byte(`{"title":"changed"}`))
 		require.NoError(t, err)
@@ -142,17 +142,17 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 		req, err := r.ParseList(url.Values{})
 		require.NoError(t, err)
 		_, err = r.List(t.Context(), req, rawPolicyScope())
-		require.ErrorIs(t, err, parse.ErrUnsupported, "list")
-		_, err = r.Update(t.Context(), rename(t, r), parse.ByID("n2"), rawPolicyScope())
-		require.ErrorIs(t, err, parse.ErrUnsupported, "update")
-		_, err = r.UpdateBatch(t.Context(), []parse.RowUpdate{{Key: parse.Key{"n2"}, Patch: rename(t, r)}}, rawPolicyScope(), parse.UpdateBatchLimits{})
-		require.ErrorIs(t, err, parse.ErrUnsupported, "update batch")
+		require.ErrorIs(t, err, quarry.ErrUnsupported, "list")
+		_, err = r.Update(t.Context(), rename(t, r), quarry.ByID("n2"), rawPolicyScope())
+		require.ErrorIs(t, err, quarry.ErrUnsupported, "update")
+		_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"n2"}, Patch: rename(t, r)}}, rawPolicyScope(), quarry.UpdateBatchLimits{})
+		require.ErrorIs(t, err, quarry.ErrUnsupported, "update batch")
 		related, err := r.ParseList(url.Values{filter.ParamFilter: {`{"labels":{"$some":{}}}`}})
 		require.NoError(t, err)
-		_, err = r.List(t.Context(), related, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
+		_, err = r.List(t.Context(), related, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"labels": {Constraints: []*filter.PolicyConstraint{{RawSQL: "labels.level = $1", RawArgs: []any{"high"}}}},
 		}})
-		require.ErrorIs(t, err, parse.ErrUnsupported, "a raw related policy")
+		require.ErrorIs(t, err, quarry.ErrUnsupported, "a raw related policy")
 		return
 	}
 	renamed := func(t *testing.T, db *sql.DB) []string {
@@ -177,7 +177,7 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 			page := listPage(t, r, req, rawPolicyScope())
 			require.NotNil(t, page.PageInfo.TotalCount)
 			assert.Equal(t, int64(2), *page.PageInfo.TotalCount)
-			seen = append(seen, parsetest.ItemIDs(page.Items, noteID)...)
+			seen = append(seen, quarrytest.ItemIDs(page.Items, noteID)...)
 			if !page.PageInfo.HasNextPage {
 				break
 			}
@@ -197,9 +197,9 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 		} {
 			t.Run(tc.key, func(t *testing.T) {
 				r, db := loadRawPolicy(t, b)
-				res, err := r.Update(t.Context(), rename(t, r), parse.ByID(tc.key), rawPolicyScope())
+				res, err := r.Update(t.Context(), rename(t, r), quarry.ByID(tc.key), rawPolicyScope())
 				require.NoError(t, err)
-				assert.Equal(t, tc.want, parsetest.ItemIDs(res.Changed, noteID))
+				assert.Equal(t, tc.want, quarrytest.ItemIDs(res.Changed, noteID))
 				assert.Equal(t, tc.want, renamed(t, db))
 			})
 		}
@@ -212,11 +212,11 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 			wantErr error
 		}{
 			{key: "n2", want: []string{"n2"}},
-			{key: "n6", want: nil, wantErr: parse.ErrUpdateBatchTargets},
+			{key: "n6", want: nil, wantErr: quarry.ErrUpdateBatchTargets},
 		} {
 			t.Run(tc.key, func(t *testing.T) {
 				r, db := loadRawPolicy(t, b)
-				_, err := r.UpdateBatch(t.Context(), []parse.RowUpdate{{Key: parse.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope(), parse.UpdateBatchLimits{})
+				_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope(), quarry.UpdateBatchLimits{})
 				if tc.wantErr != nil {
 					require.ErrorIs(t, err, tc.wantErr)
 				} else {
@@ -228,8 +228,8 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 				// it writes; its Owner statement holds the scope by itself
 				// too, run alone on a fresh database.
 				r, db = loadRawPolicy(t, b)
-				parsetest.Checked(t, r.Provider())
-				plan, err := r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope(), parse.UpdateBatchLimits{})
+				quarrytest.Checked(t, r.Provider())
+				plan, err := r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope(), quarry.UpdateBatchLimits{})
 				require.NoError(t, err)
 				require.Len(t, plan.Chunks, 1)
 				owner := plan.Chunks[0].Owner
@@ -244,9 +244,9 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 		r, _ := loadRawPolicy(t, b)
 		req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"labels":{"$some":{}}}`}, filter.ParamPageSize: {"50"}})
 		require.NoError(t, err)
-		page := listPage(t, r, req, parse.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
+		page := listPage(t, r, req, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"labels": {Constraints: []*filter.PolicyConstraint{{RawSQL: "labels.level = $1 OR labels.open = $2", RawArgs: []any{"high", true}}}},
 		}})
-		assert.Equal(t, []string{"n2", "n3"}, parsetest.ItemIDs(page.Items, noteID))
+		assert.Equal(t, []string{"n2", "n3"}, quarrytest.ItemIDs(page.Items, noteID))
 	})
 }

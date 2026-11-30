@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // Array members and columns on each backend: SQLite holds the document and
@@ -158,8 +158,8 @@ func numberKeys(t *testing.T, engine Engine) {
 // rangeBoundRecord is an integer column faceted into ranges whose bounds
 // are fractional.
 type rangeBoundRecord struct {
-	ID string `json:"id" db:"id" parse:"filter"`
-	N  int64  `json:"n"  db:"n"  parse:"filter,facet" facet:"range:0-2.5,2.5-7.5,7.5+"`
+	ID string `json:"id" db:"id" quarry:"filter"`
+	N  int64  `json:"n"  db:"n"  quarry:"filter,facet" facet:"range:0-2.5,2.5-7.5,7.5+"`
 }
 
 // A range facet compares an integer column with its bounds by value, the
@@ -196,7 +196,7 @@ func facetOwner(n int) string {
 	return owner
 }
 
-// facetDB is a fresh database of b holding parsetest.FacetSchema's items:
+// facetDB is a fresh database of b holding quarrytest.FacetSchema's items:
 // tenant t1's five rows, three active and two pending, and tenant t2's one.
 // inStock marks t1's active rows in stock, the rest out of it.
 func facetDB(t *testing.T, b sqlBackend, inStock bool) *sql.DB {
@@ -229,7 +229,7 @@ func facetDB(t *testing.T, b sqlBackend, inStock bool) *sql.DB {
 // tenantFacets runs reqs over tenant t1's items on db.
 func tenantFacets(t *testing.T, b sqlBackend, db *sql.DB, reqs ...filter.FacetRequest) []filter.FacetResult {
 	t.Helper()
-	facets := facetsOfTenant(t, b, db, parsetest.FacetSchema(), "t1", filter.RelationScope{}, reqs...)
+	facets := facetsOfTenant(t, b, db, quarrytest.FacetSchema(), "t1", filter.RelationScope{}, reqs...)
 	return facets
 }
 

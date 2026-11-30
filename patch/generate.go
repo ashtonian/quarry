@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/jsonkeys"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
 )
 
 // GeneratePatchSchema generates a PatchSchema from struct tags on type T.
@@ -25,7 +25,7 @@ func GeneratePatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, error) {
 
 // GenerateServerPatchSchema generates the patch schema of the server's own
 // writes: every field GeneratePatchSchema admits, and every field tagged
-// `parse:"server"` — a column only the server sets, such as a credential's
+// `quarry:"server"` — a column only the server sets, such as a credential's
 // fingerprint, which a request body must never reach. A server field the
 // field-name tag hides (`json:"-"`) is addressed by its column.
 func GenerateServerPatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, error) {
@@ -43,7 +43,7 @@ func GenerateServerPatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, er
 // for a field that is not a server field.
 func serverFieldName(g *core.SchemaGenerator, field *core.Field) (name string, ok bool) {
 	tags := field.Tags()
-	if !tags.Parse.Server {
+	if !tags.Quarry.Server {
 		return "", false
 	}
 	external := field.External()
@@ -75,12 +75,12 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, server bool) (
 
 	for field := range walk.Fields() {
 		tags := field.Tags()
-		serverField := server && tags.Parse.Server
-		if !tags.Parse.Patch && !serverField {
+		serverField := server && tags.Quarry.Server
+		if !tags.Quarry.Patch && !serverField {
 			continue
 		}
 		bounds := field.Bounds()
-		if tags.Parse.Patch && tags.Immutable {
+		if tags.Quarry.Patch && tags.Immutable {
 			// Nothing creates rows through a patch, so every patch of the
 			// field would change it. The server's own write is not a
 			// request's: a server field may stay immutable.
@@ -203,7 +203,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, server bool) (
 			}
 		}
 
-		// a field carrying both `parse:"patch"` and `relation:"…"`
+		// a field carrying both `quarry:"patch"` and `relation:"…"`
 		// becomes a relation-patch path. Override the allowed-ops to the
 		// relation-verb subset (replace / add / remove) and clear SQLColumn
 		// so BuildPatchSQL routes it into RelationOps instead of the SET

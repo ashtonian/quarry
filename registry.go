@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"sync"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // SchemaRegistry is the schema document's source: the schemas of each
@@ -93,22 +93,22 @@ func Register[T any](r *SchemaRegistry) error {
 
 	filterSchema, err := filter.GenerateFilterSchema[T](r.generator)
 	if err != nil {
-		err = fmt.Errorf("parse: registering %s: filter schema: %w", gowalker.TypeText(t), err)
+		err = fmt.Errorf("quarry: registering %s: filter schema: %w", gowalker.TypeText(t), err)
 		return err
 	}
 	patchSchema, err := patch.GeneratePatchSchema[T](r.generator)
 	if err != nil {
-		err = fmt.Errorf("parse: registering %s: patch schema: %w", gowalker.TypeText(t), err)
+		err = fmt.Errorf("quarry: registering %s: patch schema: %w", gowalker.TypeText(t), err)
 		return err
 	}
 	sortSchema, err := filter.GenerateSortSchema[T](r.generator)
 	if err != nil {
-		err = fmt.Errorf("parse: registering %s: sort schema: %w", gowalker.TypeText(t), err)
+		err = fmt.Errorf("quarry: registering %s: sort schema: %w", gowalker.TypeText(t), err)
 		return err
 	}
 	searchSchema, err := filter.GenerateSearchSchema[T](r.generator)
 	if err != nil {
-		err = fmt.Errorf("parse: registering %s: search schema: %w", gowalker.TypeText(t), err)
+		err = fmt.Errorf("quarry: registering %s: search schema: %w", gowalker.TypeText(t), err)
 		return err
 	}
 	err = r.add(newEntry(filterSchema.Name, filterSchema, patchSchema, sortSchema, searchSchema, newDocumentCache()))
@@ -144,7 +144,7 @@ func RegisterResource[T any](r *SchemaRegistry, res *Resource[T]) error {
 // for concurrent use. A resource caches its document, so a view built per
 // request builds its document per request; return a view held per set of
 // declarations to serve its cached one. view's error fails the request: a
-// parse error is answered as it is (parsehttp.WriteError), so an unknown
+// parse error is answered as it is (quarryhttp.WriteError), so an unknown
 // tenant can be E2078, and any other 500/E2121. A resource it returns that
 // is neither res nor a view of it fails the request too.
 func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func(context.Context) (*Resource[T], error)) error {
@@ -153,7 +153,7 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func
 		return err
 	}
 	if view == nil {
-		err = fmt.Errorf("parse: %s: registering views without the function that picks a request's view", res.table)
+		err = fmt.Errorf("quarry: %s: registering views without the function that picks a request's view", res.table)
 		return err
 	}
 	entry := resourceEntry(&res.resourceCore)
@@ -178,11 +178,11 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func
 // registrable refuses a resource the registry cannot register.
 func registrable[T any](res *Resource[T]) error {
 	if res == nil {
-		err := errors.New("parse: registering a nil resource")
+		err := errors.New("quarry: registering a nil resource")
 		return err
 	}
 	if res.view {
-		err := fmt.Errorf("parse: %s: a view (WithPaths, In) is a value for one request and is not registered", res.table)
+		err := fmt.Errorf("quarry: %s: a view (WithPaths, In) is a value for one request and is not registered", res.table)
 		return err
 	}
 	return nil
@@ -193,7 +193,7 @@ func (r *SchemaRegistry) add(e registryEntry) error {
 	defer r.mu.Unlock()
 	_, taken := r.entries[e.name]
 	if taken {
-		err := fmt.Errorf("parse: %s: %w", e.name, ErrRegistered)
+		err := fmt.Errorf("quarry: %s: %w", e.name, ErrRegistered)
 		return err
 	}
 	r.entries[e.name] = e
@@ -291,7 +291,7 @@ func (r *SchemaRegistry) ResourceNames() []string {
 // schema-introspection endpoint serves (GET /api/{resource}/schema, see
 // examples/server). Clients validate requests against it and generators read
 // filter parameters from it, so it is a versioned format, pinned by a golden
-// snapshot (testdata/schema_document.json). parse builds it with SchemaFor;
+// snapshot (testdata/schema_document.json). quarry builds it with SchemaFor;
 // the consumer's HTTP layer serializes it.
 
 // SchemaVersion is the schema document's format version. It changes when a
@@ -571,7 +571,7 @@ func (s EncodedSchema) WriteTo(w io.Writer) (int64, error) {
 
 // EncodedSchemaForContext is SchemaForContext's document encoded, for a
 // handler that writes it without building or encoding it per request
-// (parsehttp.SchemaHandler): the JSON json.Marshal gives for the document
+// (quarryhttp.SchemaHandler): the JSON json.Marshal gives for the document
 // SchemaForContext returns. A resource's document, and a view's, is built
 // and encoded on its first request and again only after Relate changes the
 // resource; a view function that builds a view per request
@@ -586,7 +586,7 @@ func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource s
 	}
 	d := e.encoded()
 	if d.err != nil {
-		err = fmt.Errorf("parse: %s: encoding the schema document: %w: %w", resource, ECodeSchemaEncodingFailed, d.err)
+		err = fmt.Errorf("quarry: %s: encoding the schema document: %w: %w", resource, ECodeSchemaEncodingFailed, d.err)
 		return EncodedSchema{}, err
 	}
 	enc := EncodedSchema{revision: d.revision, etag: d.etag, json: d.json}
@@ -606,7 +606,7 @@ func (r *SchemaRegistry) entryForContext(ctx context.Context, resource string) (
 	}
 	v, err := e.view(ctx)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: view: %w", resource, err)
+		err = fmt.Errorf("quarry: %s: view: %w", resource, err)
 		return registryEntry{}, err
 	}
 	return v, nil

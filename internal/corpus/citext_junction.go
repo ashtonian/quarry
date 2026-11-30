@@ -11,21 +11,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // citextOwner and citextLabel are the rows a relation whose target key is
 // citext relates through a junction whose column is plain text.
 type citextOwner struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type citextLabel struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 // A citext target key over a junction column of plain text compares as
@@ -51,23 +51,23 @@ func relationCitextTargetOverATextJunction(t *testing.T, engine Engine) {
 		b.load(t, db, sqlTable{name: "ci_labels", key: []string{"id"}, columns: []sqlColumn{key}}, [][]any{{"abc"}, {"def"}, {"ghi"}})
 		b.load(t, db, sqlTable{name: "ci_owner_labels", key: []string{"owner_id", "label_id"}, columns: []sqlColumn{text("owner_id"), text("label_id")}},
 			[][]any{{"o1", "abc"}, {"o1", "DEF"}, {"o2", "ABC"}, {"o2", "ghi"}, {"o3", "xyz"}})
-		owners := parse.MustResource[citextOwner](p, "ci_owners")
-		labels := parse.MustResource[citextLabel](p, "ci_labels")
-		owners.MustRelate("labels", parse.ManyToMany(labels, parse.Through("ci_owner_labels", "owner_id", "label_id"),
-			parse.Indexed(), parse.Includable(), parse.Facetable(), parse.Expandable(), parse.Writable()))
+		owners := quarry.MustNew[citextOwner](p, "ci_owners")
+		labels := quarry.MustNew[citextLabel](p, "ci_labels")
+		owners.MustRelate("labels", quarry.ManyToMany(labels, quarry.Through("ci_owner_labels", "owner_id", "label_id"),
+			quarry.Indexed(), quarry.Includable(), quarry.Facetable(), quarry.Expandable(), quarry.Writable()))
 
 		list := func(t *testing.T, values url.Values) *filter.Page[citextOwner] {
 			t.Helper()
 			values.Set(filter.ParamSort, "id")
 			req, err := owners.ParseList(values)
 			require.NoError(t, err)
-			page := listPage(t, owners, req, parse.Scope{})
+			page := listPage(t, owners, req, quarry.Scope{})
 			return page
 		}
 		selected := func(t *testing.T, doc string) []string {
 			t.Helper()
 			page := list(t, url.Values{filter.ParamFilter: {doc}})
-			ids := parsetest.ItemIDs(page.Items, func(o citextOwner) string { return o.ID })
+			ids := quarrytest.ItemIDs(page.Items, func(o citextOwner) string { return o.ID })
 			return ids
 		}
 		pairs := func(t *testing.T) []string {
@@ -113,7 +113,7 @@ func relationCitextTargetOverATextJunction(t *testing.T, engine Engine) {
 				t.Helper()
 				parsed, err := owners.ParsePatch([]byte(body))
 				require.NoError(t, err, body)
-				_, err = owners.Update(t.Context(), parsed, parse.ByID(id), parse.Scope{})
+				_, err = owners.Update(t.Context(), parsed, quarry.ByID(id), quarry.Scope{})
 				require.NoError(t, err, body)
 			}
 			// An add finds the row its value names as the target's key

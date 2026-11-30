@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 var countField = &FieldSchema{ExternalName: "count", Column: "count", DataType: core.FieldTypeInt}
@@ -253,10 +253,10 @@ func TestEvaluateHandBuiltElement(t *testing.T) {
 
 func TestEvaluateElementsOfDecodedDocuments(t *testing.T) {
 	type item struct {
-		Qty int64 `json:"qty" parse:"filter"`
+		Qty int64 `json:"qty" quarry:"filter"`
 	}
 	type order struct {
-		Items []item `json:"items" db:"items" parse:"filter"`
+		Items []item `json:"items" db:"items" quarry:"filter"`
 	}
 	schema, err := GenerateFilterSchema[order](core.NewSchemaGenerator())
 	require.NoError(t, err)

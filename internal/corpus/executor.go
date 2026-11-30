@@ -17,17 +17,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // execScope is the executor contract's scope: tenant t1.
-func execScope() parse.Scope {
-	scope := parse.Scope{Tenant: "t1"}
+func execScope() quarry.Scope {
+	scope := quarry.Scope{Tenant: "t1"}
 	return scope
 }
 
@@ -87,7 +87,7 @@ func execPanicTable() sqlTable {
 // it in tx, statement is the statement it fails at, and name reads the
 // row's name, which the failure leaves as it was, "one".
 type execFailure struct {
-	run       func(t *testing.T, tx *parse.Tx) error
+	run       func(t *testing.T, tx *quarry.Tx) error
 	statement string
 	name      func(t *testing.T) string
 }
@@ -97,16 +97,16 @@ type execFailure struct {
 // CHECK constraint refuses, which fails the relations statement; on the
 // Memory engine, which holds no constraint, the rename of exec_docs' d1,
 // whose stored document fails to scan as the changed row is read.
-func execFailureOf(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.ExecItem], db *sql.DB) execFailure {
+func execFailureOf(t *testing.T, b sqlBackend, r *quarry.Resource[quarrytest.ExecItem], db *sql.DB) execFailure {
 	t.Helper()
 	if b.engine != Memory {
 		renaming, err := r.ParseMergePatch([]byte(`{"name":"renamed","tags":["forbidden"]}`))
 		require.NoError(t, err)
 		failure := execFailure{
-			run: func(t *testing.T, tx *parse.Tx) error {
+			run: func(t *testing.T, tx *quarry.Tx) error {
 				scoped, err := r.In(tx)
 				require.NoError(t, err)
-				_, err = scoped.Update(t.Context(), renaming, parse.ByID("e1"), execScope(), parse.Increment("version"))
+				_, err = scoped.Update(t.Context(), renaming, quarry.ByID("e1"), execScope(), quarry.Increment("version"))
 				return err
 			},
 			statement: "relations",
@@ -117,15 +117,15 @@ func execFailureOf(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.ExecI
 		}
 		return failure
 	}
-	docs := parse.MustResource[execDoc](r.Provider(), "exec_docs")
+	docs := quarry.MustNew[execDoc](r.Provider(), "exec_docs")
 	loadExecDocs(t, b, db)
 	renaming, err := docs.ParseMergePatch([]byte(`{"name":"renamed"}`))
 	require.NoError(t, err)
 	failure := execFailure{
-		run: func(t *testing.T, tx *parse.Tx) error {
+		run: func(t *testing.T, tx *quarry.Tx) error {
 			scoped, err := docs.In(tx)
 			require.NoError(t, err)
-			_, err = scoped.Update(t.Context(), renaming, parse.ByID("d1"), parse.Scope{})
+			_, err = scoped.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
 			return err
 		},
 		statement: "owner",
@@ -137,25 +137,25 @@ func execFailureOf(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.ExecI
 	return failure
 }
 
-func execItemID(item parsetest.ExecItem) string { return item.ID }
+func execItemID(item quarrytest.ExecItem) string { return item.ID }
 
 // execMissing has a facet and a relation over a junction table no fixture
 // creates: on exec_items its include is the statement that fails, and on a
 // table no fixture creates every statement is.
 type execMissing struct {
-	ID        string     `json:"id"         db:"id"         parse:"filter,sort"`
+	ID        string     `json:"id"         db:"id"         quarry:"filter,sort"`
 	TenantID  string     `json:"tenant_id"  db:"tenant_id"`
-	Name      string     `json:"name"       db:"name"       parse:"filter,patch,facet" facet:"terms:10"`
+	Name      string     `json:"name"       db:"name"       quarry:"filter,patch,facet" facet:"terms:10"`
 	Version   int64      `json:"version"    db:"version"`
 	DeletedAt *time.Time `json:"deleted_at" db:"deleted_at"`
-	Tags      []string   `json:"tags"       db:"-"          parse:"filter,include" relation:"exec_missing_tags,item_id,tag_id,id,tenant_id" indexed:"true"`
+	Tags      []string   `json:"tags"       db:"-"          quarry:"filter,include" relation:"exec_missing_tags,item_id,tag_id,id,tenant_id" indexed:"true"`
 }
 
 // execDoc's counts decode into a map of integers, so a stored document of
 // another shape is a row that fails to scan.
 type execDoc struct {
-	ID     string         `json:"id"     db:"id"     parse:"filter,sort"`
-	Name   string         `json:"name"   db:"name"   parse:"filter,patch"`
+	ID     string         `json:"id"     db:"id"     quarry:"filter,sort"`
+	Name   string         `json:"name"   db:"name"   quarry:"filter,patch"`
 	Counts map[string]int `json:"counts" db:"counts"`
 }
 
@@ -180,13 +180,13 @@ func (d *execPanicDoc) UnmarshalJSON(raw []byte) error {
 }
 
 type execPanicItem struct {
-	ID   string       `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string       `json:"name" db:"name" parse:"filter,patch"`
+	ID   string       `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string       `json:"name" db:"name" quarry:"filter,patch"`
 	Doc  execPanicDoc `json:"doc"  db:"doc"`
 }
 
-func execPanics(p *parse.Provider) *parse.Resource[execPanicItem] {
-	panics := parse.MustResource[execPanicItem](p, "exec_panics")
+func execPanics(p *quarry.Provider) *quarry.Resource[execPanicItem] {
+	panics := quarry.MustNew[execPanicItem](p, "exec_panics")
 	return panics
 }
 
@@ -196,7 +196,7 @@ func execPanics(p *parse.Provider) *parse.Resource[execPanicItem] {
 // (Store.Begin). x reads and writes in that transaction beside the
 // resources fn runs there. The transaction is rolled back after fn unless
 // fn settled it.
-func callerTx(t *testing.T, b sqlBackend, db *sql.DB, fn func(tx *parse.Tx, x inTx)) {
+func callerTx(t *testing.T, b sqlBackend, db *sql.DB, fn func(tx *quarry.Tx, x inTx)) {
 	t.Helper()
 	if b.engine == Memory {
 		txn, err := storeOf(t, db).Begin(t.Context())
@@ -209,7 +209,7 @@ func callerTx(t *testing.T, b sqlBackend, db *sql.DB, fn func(tx *parse.Tx, x in
 	conn, err := db.Conn(t.Context())
 	require.NoError(t, err)
 	defer func() { require.NoError(t, conn.Close()) }()
-	err = b.opener.CallerTx(t.Context(), conn, func(tx *parse.Tx, query func(stmt string) ([]string, error)) error {
+	err = b.opener.CallerTx(t.Context(), conn, func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error {
 		fn(tx, inTx{t: t, query: query})
 		return nil
 	})
@@ -282,7 +282,7 @@ func (x inTx) run(stmt string) []string {
 // under the settings scan holds (the planner's scan methods), sending the
 // connection's PostgreSQL backend PID to pids before the update (0 when it
 // has none), so a test can watch the update wait for a lock.
-func updateAlone(ctx context.Context, b sqlBackend, db *sql.DB, r *parse.Resource[parsetest.ExecItem], p *patch.ParsedPatch, target parse.Target, opts []parse.UpdateOption, scan []string, pids chan<- uint32) (err error) {
+func updateAlone(ctx context.Context, b sqlBackend, db *sql.DB, r *quarry.Resource[quarrytest.ExecItem], p *patch.ParsedPatch, target quarry.Target, opts []quarry.UpdateOption, scan []string, pids chan<- uint32) (err error) {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		pids <- 0
@@ -307,7 +307,7 @@ func updateAlone(ctx context.Context, b sqlBackend, db *sql.DB, r *parse.Resourc
 	if err != nil {
 		return err
 	}
-	callerTxErr := b.opener.CallerTx(ctx, conn, func(tx *parse.Tx, _ func(string) ([]string, error)) error {
+	callerTxErr := b.opener.CallerTx(ctx, conn, func(tx *quarry.Tx, _ func(string) ([]string, error)) error {
 		scoped, err := r.In(tx)
 		if err != nil {
 			return err
@@ -334,16 +334,16 @@ func executorContract(t *testing.T, engine Engine) {
 
 // openExec opens a fresh database of b holding execFixture, and the
 // contract's resource on its provider.
-func openExec(t *testing.T, b sqlBackend) (*parse.Resource[parsetest.ExecItem], *sql.DB) {
+func openExec(t *testing.T, b sqlBackend) (*quarry.Resource[quarrytest.ExecItem], *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	if b.engine == Memory {
-		r := parsetest.ExecItems(p)
+		r := quarrytest.ExecItems(p)
 		loadExecRows(t, db)
 		return r, db
 	}
 	dbtest.Exec(t, db, execFixture(b.columnType(core.TypeInfo{Type: core.FieldTypeTimestamp}))...)
-	r := parsetest.ExecItems(p)
+	r := quarrytest.ExecItems(p)
 	require.NoError(t, p.Check(t.Context()), "the contract's resource agrees with the catalog")
 	return r, db
 }
@@ -352,7 +352,7 @@ func openExec(t *testing.T, b sqlBackend) (*parse.Resource[parsetest.ExecItem], 
 // has p check them, then drops the tables: the resources' statements fail,
 // each naming itself, where a check would refuse the tables it found
 // missing before any statement ran.
-func droppedAfterCheck(t *testing.T, b sqlBackend, p *parse.Provider, db *sql.DB) {
+func droppedAfterCheck(t *testing.T, b sqlBackend, p *quarry.Provider, db *sql.DB) {
 	t.Helper()
 	timestamp := b.columnType(core.TypeInfo{Type: core.FieldTypeTimestamp})
 	dbtest.Exec(t, db,
@@ -366,40 +366,40 @@ func droppedAfterCheck(t *testing.T, b sqlBackend, p *parse.Provider, db *sql.DB
 func runExecutorContract(t *testing.T, b sqlBackend) {
 	d := b.dialect
 	timestamp := b.columnType(core.TypeInfo{Type: core.FieldTypeTimestamp})
-	setup := func(t *testing.T) (*parse.Resource[parsetest.ExecItem], *sql.DB) {
+	setup := func(t *testing.T) (*quarry.Resource[quarrytest.ExecItem], *sql.DB) {
 		t.Helper()
 		resource, db := openExec(t, b)
 		return resource, db
 	}
-	parsed := func(t *testing.T, r *parse.Resource[parsetest.ExecItem], body string) *patch.ParsedPatch {
+	parsed := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], body string) *patch.ParsedPatch {
 		t.Helper()
 		p, err := r.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
 		return p
 	}
 	// update applies body to target in t1, counting versions.
-	update := func(ctx context.Context, t *testing.T, r *parse.Resource[parsetest.ExecItem], body string, target parse.Target, opts ...parse.UpdateOption) (parse.UpdateResult[parsetest.ExecItem], error) {
+	update := func(ctx context.Context, t *testing.T, r *quarry.Resource[quarrytest.ExecItem], body string, target quarry.Target, opts ...quarry.UpdateOption) (quarry.UpdateResult[quarrytest.ExecItem], error) {
 		t.Helper()
-		updateResult, err := r.Update(ctx, parsed(t, r, body), target, execScope(), append([]parse.UpdateOption{parse.Increment("version")}, opts...)...)
+		updateResult, err := r.Update(ctx, parsed(t, r, body), target, execScope(), append([]quarry.UpdateOption{quarry.Increment("version")}, opts...)...)
 		return updateResult, err
 	}
 	// stored is the row of id as the table holds it, whatever its tenant
 	// or deletion.
-	stored := func(t *testing.T, r *parse.Resource[parsetest.ExecItem], db *sql.DB, id string) parsetest.ExecItem {
+	stored := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], db *sql.DB, id string) quarrytest.ExecItem {
 		t.Helper()
 		if b.engine == Memory {
-			var got []parsetest.ExecItem
+			var got []quarrytest.ExecItem
 			for _, row := range b.tableRows(t, db, "exec_items", "id", "tenant_id", "name", "version") {
 				if row[0] == id {
-					got = append(got, parsetest.ExecItem{ID: id, TenantID: columnText(t, row[1]), Name: columnText(t, row[2]), Version: asInt64(t, row[3])})
+					got = append(got, quarrytest.ExecItem{ID: id, TenantID: columnText(t, row[1]), Name: columnText(t, row[2]), Version: asInt64(t, row[3])})
 				}
 			}
 			require.Len(t, got, 1)
 			stored := got[0]
 			return stored
 		}
-		got := parsetest.ResourceRows(t, r, parse.Statement{
-			SQL:  `SELECT ` + parsetest.JoinColumns(r.Columns()) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
+		got := quarrytest.ResourceRows(t, r, quarry.Statement{
+			SQL:  `SELECT ` + quarrytest.JoinColumns(r.Columns()) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
 			Args: []any{id},
 		})
 		require.Len(t, got, 1)
@@ -413,35 +413,35 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	}
 	statementOf := func(t *testing.T, err error) string {
 		t.Helper()
-		failed, ok := errors.AsType[*parse.StatementError](err)
-		require.True(t, ok, "a *parse.StatementError: %v", err)
+		failed, ok := errors.AsType[*quarry.StatementError](err)
+		require.True(t, ok, "a *quarry.StatementError: %v", err)
 		return failed.Statement
 	}
 
 	for _, tc := range []struct {
 		name               string
 		body               string
-		target             parse.Target
-		opts               []parse.UpdateOption
+		target             quarry.Target
+		opts               []quarry.UpdateOption
 		changed, unchanged []string
 		relationRows       int64
 		e1Name             string
 		e1Version          int64
 		e1Tags             []string
 	}{
-		{name: "columns change every target the scope admits", body: `{"name":"x"}`, target: parse.ByIDs("e1", "e2", "e3", "f1"),
+		{name: "columns change every target the scope admits", body: `{"name":"x"}`, target: quarry.ByIDs("e1", "e2", "e3", "f1"),
 			changed: []string{"e1", "e2"}, e1Name: "x", e1Version: 2, e1Tags: []string{"red"}},
-		{name: "a guarded update reports the rows it left", body: `{"name":"one"}`, target: parse.ByIDs("e1", "e2"), opts: []parse.UpdateOption{parse.SkipUnchanged()},
+		{name: "a guarded update reports the rows it left", body: `{"name":"one"}`, target: quarry.ByIDs("e1", "e2"), opts: []quarry.UpdateOption{quarry.SkipUnchanged()},
 			changed: []string{"e2"}, unchanged: []string{"e1"}, e1Name: "one", e1Version: 1, e1Tags: []string{"red"}},
-		{name: "a relation-only patch writes no column and counts its pairs", body: `{"tags":["blue"]}`, target: parse.ByID("e1"),
+		{name: "a relation-only patch writes no column and counts its pairs", body: `{"tags":["blue"]}`, target: quarry.ByID("e1"),
 			unchanged: []string{"e1"}, relationRows: 2, e1Name: "one", e1Version: 1, e1Tags: []string{"blue"}},
-		{name: "a relation-only patch of what the row holds counts none", body: `{"tags":["red"]}`, target: parse.ByID("e1"),
+		{name: "a relation-only patch of what the row holds counts none", body: `{"tags":["red"]}`, target: quarry.ByID("e1"),
 			unchanged: []string{"e1"}, e1Name: "one", e1Version: 1, e1Tags: []string{"red"}},
-		{name: "columns and relations, guarded: both sides change memberships", body: `{"name":"one","tags":["red","blue"]}`, target: parse.ByIDs("e1", "e2"), opts: []parse.UpdateOption{parse.SkipUnchanged()},
+		{name: "columns and relations, guarded: both sides change memberships", body: `{"name":"one","tags":["red","blue"]}`, target: quarry.ByIDs("e1", "e2"), opts: []quarry.UpdateOption{quarry.SkipUnchanged()},
 			changed: []string{"e2"}, unchanged: []string{"e1"}, relationRows: 3, e1Name: "one", e1Version: 1, e1Tags: []string{"blue", "red"}},
-		{name: "an empty patch is a scoped read", body: `{}`, target: parse.ByIDs("e1", "f1"),
+		{name: "an empty patch is a scoped read", body: `{}`, target: quarry.ByIDs("e1", "f1"),
 			unchanged: []string{"e1"}, e1Name: "one", e1Version: 1, e1Tags: []string{"red"}},
-		{name: "another tenant's row is not found", body: `{"name":"x","tags":["blue"]}`, target: parse.ByID("f1"),
+		{name: "another tenant's row is not found", body: `{"name":"x","tags":["blue"]}`, target: quarry.ByID("f1"),
 			e1Name: "one", e1Version: 1, e1Tags: []string{"red"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -460,9 +460,9 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	}
 
 	t.Run("a membership change that fails undoes the row change", func(t *testing.T) {
-		b.sqlOnly(t, "refuses a membership write by a CHECK constraint; a memory relation write fails only past MaxRows (parsememory's ErrRowLimit tests)")
+		b.sqlOnly(t, "refuses a membership write by a CHECK constraint; a memory relation write fails only past MaxRows (quarrymem's ErrRowLimit tests)")
 		r, db := setup(t)
-		res, err := update(t.Context(), t, r, `{"name":"renamed","tags":["forbidden"]}`, parse.ByID("e1"))
+		res, err := update(t.Context(), t, r, `{"name":"renamed","tags":["forbidden"]}`, quarry.ByID("e1"))
 		assert.Equal(t, "relations", statementOf(t, err), "every provider names the statement that failed")
 		assert.Zero(t, res)
 		assert.Equal(t, "one", stored(t, r, db, "e1").Name)
@@ -475,8 +475,8 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	t.Run("a statement that fails is named", func(t *testing.T) {
 		b.sqlOnly(t, "fails statements on tables dropped after the check, where a memory resource declares its own")
 		r, db := setup(t)
-		on := func(table string) *parse.Resource[execMissing] {
-			resource := parse.MustResource[execMissing](r.Provider(), table, parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+		on := func(table string) *quarry.Resource[execMissing] {
+			resource := quarry.MustNew[execMissing](r.Provider(), table, quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 			return resource
 		}
 		missing, orphans := on("exec_missing"), on("exec_items")
@@ -485,7 +485,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		include, err := orphans.ParseList(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 		expanding := on("exec_items")
-		expanding.MustRelate("missing", parse.HasMany(missing, "name", parse.Expandable()))
+		expanding.MustRelate("missing", quarry.HasMany(missing, "name", quarry.Expandable()))
 		expand, err := expanding.ParseList(url.Values{filter.ParamExpand: {"missing"}})
 		require.NoError(t, err)
 		droppedAfterCheck(t, b, r.Provider(), db)
@@ -516,23 +516,23 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 				return err
 			}},
 			{"a query", "query", func(ctx context.Context) error {
-				_, err := missing.Query(ctx, parse.Statement{SQL: `SELECT ` + parsetest.JoinColumns(missing.Columns()) + ` FROM "exec_missing"`})
+				_, err := missing.Query(ctx, quarry.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(missing.Columns()) + ` FROM "exec_missing"`})
 				return err
 			}},
 			{"an update's owner", "owner", func(ctx context.Context) error {
-				_, err := missing.Update(ctx, rename, parse.ByID("e1"), execScope())
+				_, err := missing.Update(ctx, rename, quarry.ByID("e1"), execScope())
 				return err
 			}},
 			{"an update's lock of several rows, where the dialect locks rows", lock, func(ctx context.Context) error {
-				_, err := missing.Update(ctx, rename, parse.ByIDs("e1", "e2"), execScope())
+				_, err := missing.Update(ctx, rename, quarry.ByIDs("e1", "e2"), execScope())
 				return err
 			}},
 			{"a guarded update's current", "current", func(ctx context.Context) error {
-				_, err := missing.Update(ctx, rename, parse.ByID("e1"), execScope(), parse.SkipUnchanged())
+				_, err := missing.Update(ctx, rename, quarry.ByID("e1"), execScope(), quarry.SkipUnchanged())
 				return err
 			}},
 			{"a batch's current", "current", func(ctx context.Context) error {
-				_, err := missing.UpdateBatch(ctx, []parse.RowUpdate{{Key: parse.Key{"e1"}, Patch: rename}}, execScope(), parse.UpdateBatchLimits{})
+				_, err := missing.UpdateBatch(ctx, []quarry.RowUpdate{{Key: quarry.Key{"e1"}, Patch: rename}}, execScope(), quarry.UpdateBatchLimits{})
 				return err
 			}},
 		} {
@@ -546,11 +546,11 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	t.Run("in the caller's transaction a failure leaves it usable and its rollback undoes the rest", func(t *testing.T) {
 		r, db := setup(t)
 		failing := execFailureOf(t, b, r, db)
-		callerTx(t, b, db, func(tx *parse.Tx, _ inTx) {
+		callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
 			assert.Equal(t, failing.statement, statementOf(t, failing.run(t, tx)))
-			res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, parse.ByID("e2"))
+			res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, quarry.ByID("e2"))
 			require.NoError(t, err, "the transaction survives the failed update")
 			assert.Equal(t, []string{"e2"}, sortedIDs(res.Changed, execItemID))
 			assert.Equal(t, int64(1), res.RelationRows)
@@ -562,11 +562,11 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 
 	t.Run("in the caller's transaction an update commits with the caller's own statements", func(t *testing.T) {
 		r, db := setup(t)
-		callerTx(t, b, db, func(tx *parse.Tx, x inTx) {
+		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			assert.Equal(t, []string{"e2"}, x.set(t.Context(), "exec_items", "name", "e2", "by the application"))
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
-			res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, parse.ByID("e1"))
+			res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, quarry.ByID("e1"))
 			require.NoError(t, err)
 			assert.Equal(t, []string{"e1"}, sortedIDs(res.Changed, execItemID))
 			assert.Equal(t, []string{"renamed"}, x.values(t.Context(), "exec_items", "name", "id", "e1"), "the update is visible in the transaction")
@@ -591,7 +591,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 				require.NoError(t, err)
 				scoped, err := r.In(tx)
 				require.NoError(t, err)
-				res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, parse.ByID("e1"))
+				res, err := update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, quarry.ByID("e1"))
 				require.NoError(t, err)
 				assert.Equal(t, []string{"e1"}, sortedIDs(res.Changed, execItemID))
 				assert.Equal(t, int64(2), res.RelationRows)
@@ -619,7 +619,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
 			assert.Equal(t, failing.statement, statementOf(t, failing.run(t, tx)))
-			_, err = update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, parse.ByID("e2"))
+			_, err = update(t.Context(), t, scoped, `{"name":"renamed","tags":["blue"]}`, quarry.ByID("e2"))
 			require.NoError(t, err, "the savepoint the failed update ran under kept the transaction usable")
 			require.NoError(t, tx.Commit(t.Context()))
 			assert.Equal(t, "one", failing.name(t), "the failed update kept nothing")
@@ -634,19 +634,19 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	// the transaction the provider settles after scanning can undo it.
 	t.Run("a row that fails to scan writes nothing", func(t *testing.T) {
 		r, db := setup(t)
-		execDocs := parse.MustResource[execDoc](r.Provider(), "exec_docs")
+		execDocs := quarry.MustNew[execDoc](r.Provider(), "exec_docs")
 		loadExecDocs(t, b, db)
 		renaming, err := execDocs.ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 
-		_, err = execDocs.Update(t.Context(), renaming, parse.ByID("d1"), parse.Scope{})
+		_, err = execDocs.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
 		assert.Equal(t, "owner", statementOf(t, err))
 		assert.Equal(t, []string{"one"}, columnOf(t, b, db, "exec_docs", "name", "id", "d1"))
 
-		callerTx(t, b, db, func(tx *parse.Tx, x inTx) {
+		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			scoped, err := execDocs.In(tx)
 			require.NoError(t, err)
-			_, err = scoped.Update(t.Context(), renaming, parse.ByID("d1"), parse.Scope{})
+			_, err = scoped.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
 			assert.Equal(t, "owner", statementOf(t, err))
 			assert.Equal(t, []string{"one"}, x.values(t.Context(), "exec_docs", "name", "id", "d1"), "the caller's transaction is usable and keeps nothing")
 		})
@@ -675,10 +675,10 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 						cancel()
 					}
 				})
-				callerTx(t, b, db, func(tx *parse.Tx, x inTx) {
+				callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 					scoped, err := r.In(tx)
 					require.NoError(t, err)
-					_, err = scoped.Update(ctx, renaming, parse.ByID("e1"), execScope())
+					_, err = scoped.Update(ctx, renaming, quarry.ByID("e1"), execScope())
 					// The update's context is cancelled: what it left is read without
 					// its cancellation.
 					read := context.WithoutCancel(ctx)
@@ -708,7 +708,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		const bound = time.Hour
 		p, db := b.openSettling(t, bound)
 		dbtest.Exec(t, db, execFixture(timestamp)...)
-		r := parsetest.ExecItems(p)
+		r := quarrytest.ExecItems(p)
 		renaming := parsed(t, r, `{"name":"renamed","tags":["blue"]}`)
 		type sent struct {
 			query    string
@@ -721,10 +721,10 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 			seen = append(seen, sent{query: query, deadline: deadline, bounded: bounded})
 		})
 		start := time.Now()
-		callerTx(t, b, db, func(tx *parse.Tx, _ inTx) {
+		callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
-			_, err = scoped.Update(ctx, renaming, parse.ByID("e1"), execScope())
+			_, err = scoped.Update(ctx, renaming, quarry.ByID("e1"), execScope())
 			require.NoError(t, err)
 		})
 		end := time.Now()
@@ -753,8 +753,8 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		b.load(t, db, execPanicTable(), [][]any{execPanicRow()})
 		renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
-		updating := func(r *parse.Resource[execPanicItem]) func() {
-			fn := func() { _, _ = r.Update(t.Context(), renaming, parse.ByID("p1"), parse.Scope{}) }
+		updating := func(r *quarry.Resource[execPanicItem]) func() {
+			fn := func() { _, _ = r.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}) }
 			return fn
 		}
 
@@ -773,7 +773,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		}
 		assert.Equal(t, []string{"one"}, columnOf(t, b, db, "exec_panics", "name", "id", "p1"))
 
-		callerTx(t, b, db, func(tx *parse.Tx, x inTx) {
+		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			scoped, err := panics.In(tx)
 			require.NoError(t, err)
 			assert.PanicsWithValue(t, execPanicked, updating(scoped))
@@ -798,11 +798,11 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		for _, tc := range []struct {
 			name string
 			body string
-			opts []parse.UpdateOption
+			opts []quarry.UpdateOption
 		}{
 			{"columns alone", `{"name":"x"}`, nil},
 			{"columns and relations", `{"name":"x","tags":["blue"]}`, nil},
-			{"guarded", `{"name":"x"}`, []parse.UpdateOption{parse.SkipUnchanged()}},
+			{"guarded", `{"name":"x"}`, []quarry.UpdateOption{quarry.SkipUnchanged()}},
 			{"relations alone", `{"tags":["blue"]}`, nil},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -820,8 +820,8 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 				slices.Reverse(reversed)
 				// Each update parses its own patch, as two requests would.
 				patches := []*patch.ParsedPatch{parsed(t, r, tc.body), parsed(t, r, tc.body)}
-				opts := append([]parse.UpdateOption{parse.Increment("version")}, tc.opts...)
-				targets := []parse.Target{parse.ByIDs(keys...), parse.ByIDs(reversed...)}
+				opts := append([]quarry.UpdateOption{quarry.Increment("version")}, tc.opts...)
+				targets := []quarry.Target{quarry.ByIDs(keys...), quarry.ByIDs(reversed...)}
 				scans := [][]string{
 					{"SET enable_indexscan = off", "SET enable_bitmapscan = off", "SET enable_indexonlyscan = off"},
 					{"SET enable_seqscan = off", "SET enable_bitmapscan = off"},
@@ -863,9 +863,9 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 
 	t.Run("a batch reports changed and unchanged rows and writes nothing when a target is missing", func(t *testing.T) {
 		r, db := setup(t)
-		batch := func(t *testing.T, rows map[string]string) (parse.UpdateResult[parsetest.ExecItem], error) {
+		batch := func(t *testing.T, rows map[string]string) (quarry.UpdateResult[quarrytest.ExecItem], error) {
 			t.Helper()
-			var updates []parse.RowUpdate
+			var updates []quarry.RowUpdate
 			for _, id := range slices.Sorted(func(yield func(string) bool) {
 				for id := range rows {
 					if !yield(id) {
@@ -873,9 +873,9 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 					}
 				}
 			}) {
-				updates = append(updates, parse.RowUpdate{Key: parse.Key{id}, Patch: parsed(t, r, rows[id])})
+				updates = append(updates, quarry.RowUpdate{Key: quarry.Key{id}, Patch: parsed(t, r, rows[id])})
 			}
-			batch, err := r.UpdateBatch(t.Context(), updates, execScope(), parse.UpdateBatchLimits{}, parse.SkipUnchanged(), parse.Increment("version"))
+			batch, err := r.UpdateBatch(t.Context(), updates, execScope(), quarry.UpdateBatchLimits{}, quarry.SkipUnchanged(), quarry.Increment("version"))
 			return batch, err
 		}
 		res, err := batch(t, map[string]string{"e1": `{"name":"one"}`, "e2": `{"name":"new"}`})
@@ -885,7 +885,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		assert.Equal(t, int64(2), stored(t, r, db, "e2").Version)
 
 		res, err = batch(t, map[string]string{"e1": `{"name":"must-not-write"}`, "f1": `{"name":"x"}`})
-		require.ErrorIs(t, err, parse.ErrUpdateBatchTargets)
+		require.ErrorIs(t, err, quarry.ErrUpdateBatchTargets)
 		assert.Zero(t, res)
 		assert.Equal(t, "one", stored(t, r, db, "e1").Name)
 	})
@@ -920,7 +920,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	// would have written e1.
 	t.Run("a value another resource parsed is refused before any statement", func(t *testing.T) {
 		r, db := setup(t)
-		elsewhere := parse.MustResource[parsetest.ExecItem](r.Provider(), "exec_items_elsewhere", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+		elsewhere := quarry.MustNew[quarrytest.ExecItem](r.Provider(), "exec_items_elsewhere", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 		foreign := parsed(t, elsewhere, `{"name":"x"}`)
 		req, err := elsewhere.ParseList(url.Values{})
 		require.NoError(t, err)
@@ -929,11 +929,11 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 			run  func(ctx context.Context) error
 		}{
 			{"update", func(ctx context.Context) error {
-				_, err := r.Update(ctx, foreign, parse.ByID("e1"), execScope())
+				_, err := r.Update(ctx, foreign, quarry.ByID("e1"), execScope())
 				return err
 			}},
 			{"update batch", func(ctx context.Context) error {
-				_, err := r.UpdateBatch(ctx, []parse.RowUpdate{{Key: parse.Key{"e1"}, Patch: foreign}}, execScope(), parse.UpdateBatchLimits{})
+				_, err := r.UpdateBatch(ctx, []quarry.RowUpdate{{Key: quarry.Key{"e1"}, Patch: foreign}}, execScope(), quarry.UpdateBatchLimits{})
 				return err
 			}},
 			{"list", func(ctx context.Context) error {
@@ -946,8 +946,8 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 			}},
 		} {
 			err := run.run(t.Context())
-			require.ErrorIs(t, err, parse.ErrForeign, run.kind)
-			_, ran := errors.AsType[*parse.StatementError](err)
+			require.ErrorIs(t, err, quarry.ErrForeign, run.kind)
+			_, ran := errors.AsType[*quarry.StatementError](err)
 			assert.False(t, ran, run.kind)
 		}
 		assert.Equal(t, "one", stored(t, r, db, "e1").Name)

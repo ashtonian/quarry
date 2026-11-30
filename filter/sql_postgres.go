@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // PostgresDialect generates PostgreSQL-compatible SQL. JSON documents are
@@ -64,7 +64,7 @@ func (c PostgresCollation) String() string {
 	case CollationC:
 		return `"C"`
 	}
-	panic("parse: PostgresCollation(" + strconv.Itoa(int(c)) + ") is no collation")
+	panic("quarry: PostgresCollation(" + strconv.Itoa(int(c)) + ") is no collation")
 }
 
 // Condition renders one predicate; see Dialect.Condition.

@@ -8,26 +8,26 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // A tag generation would otherwise ignore fails it, naming the field and
 // the tag, before any request arrives.
 func TestGenerate_RefusesTagsItWouldIgnore(t *testing.T) {
 	type orderWord struct {
-		Name string `json:"name" parse:"filter" order:"abc"`
+		Name string `json:"name" quarry:"filter" order:"abc"`
 	}
 	type descending struct {
-		Name string `json:"name" parse:"sort" sort_default:"descending"`
+		Name string `json:"name" quarry:"sort" sort_default:"descending"`
 	}
 	type twoDefaults struct {
-		Name string `json:"name" parse:"sort" sort_default:"asc"`
-		Rank int    `json:"rank" parse:"sort" sort_default:"desc"`
+		Name string `json:"name" quarry:"sort" sort_default:"asc"`
+		Rank int    `json:"rank" quarry:"sort" sort_default:"desc"`
 	}
 	type unsortedDefault struct {
-		ID   string `json:"id"   parse:"sort"`
-		Name string `json:"name" parse:"filter" sort_default:"asc"`
+		ID   string `json:"id"   quarry:"sort"`
+		Name string `json:"name" quarry:"filter" sort_default:"asc"`
 	}
 	g := core.NewSchemaGenerator()
 	for name, build := range map[string]func() error{
@@ -46,8 +46,8 @@ func TestGenerate_RefusesTagsItWouldIgnore(t *testing.T) {
 
 func TestGenerate_ReadsOrderAndSortDefault(t *testing.T) {
 	type row struct {
-		ID   string `json:"id"   parse:"filter,sort" order:"-2"`
-		Name string `json:"name" parse:"sort" sort_default:"desc"`
+		ID   string `json:"id"   quarry:"filter,sort" order:"-2"`
+		Name string `json:"name" quarry:"sort" sort_default:"desc"`
 	}
 	fs, err := filter.GenerateFilterSchema[row](core.NewSchemaGenerator())
 	require.NoError(t, err)

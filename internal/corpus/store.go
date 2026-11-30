@@ -13,10 +13,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
 )
 
 // Store is the Memory engine's database, which holds its own tables. The
@@ -56,9 +56,9 @@ type Store interface {
 
 // StoreTx is a transaction of the application's own on a Store: its Put
 // writes in it and its Rows read in it, as the Store's do, and Tx is it as
-// resources run in it (parse.Resource.In). Settling Tx settles it.
+// resources run in it (quarry.Resource.In). Settling Tx settles it.
 type StoreTx interface {
-	Tx() *parse.Tx
+	Tx() *quarry.Tx
 	Put(ctx context.Context, table string, rows ...map[string]any) error
 	Rows(ctx context.Context, table string) ([]map[string]any, error)
 }

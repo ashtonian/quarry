@@ -204,7 +204,7 @@ describe("expansion validation", () => {
         { default_page_size: 1.5, max_page_size: 200, max_expand_rows: 500 },
       ]) {
         expect(() => new SchemaValidator({ version: SCHEMA_VERSION, resource: "owners", list }))
-          .toThrow(new RangeError(`the schema document of owners bounds its lists with default_page_size ${String(list.default_page_size)}, max_page_size ${String(list.max_page_size)} and max_expand_rows ${String(list.max_expand_rows)}; a parse server's are positive, the default at most the maximum`));
+          .toThrow(new RangeError(`the schema document of owners bounds its lists with default_page_size ${String(list.default_page_size)}, max_page_size ${String(list.max_page_size)} and max_expand_rows ${String(list.max_expand_rows)}; a quarry server's are positive, the default at most the maximum`));
       }
     });
   });

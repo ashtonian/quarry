@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
 )
 
 // pairField is an includable relation field over rel, its owner
@@ -48,7 +48,7 @@ func manyToManyOf(pairs, target string) *core.RelationSchema {
 }
 
 // belongsToOf is a belongs-to of child's rows to parent's by their
-// owner_id, as parse reads its expansion: a many-to-many through the
+// owner_id, as quarry reads its expansion: a many-to-many through the
 // child's own table, from its id to the parent's key its owner_id holds.
 func belongsToOf(child, parent string) *core.RelationSchema {
 	rel := &core.RelationSchema{
@@ -410,7 +410,7 @@ func expandReadsTableColumnsOfComputedNames(t *testing.T, engine Engine) {
 		q := b.dialect.QuoteIdent
 		// computed are the names of the columns the statements compute, a
 		// column of each on every table holding "x", no row's key.
-		computed := []string{"parse__target", "parse__target_o", "parse__owner", "parse__rank", "parse__more", "parse__pair"}
+		computed := []string{"quarry__target", "quarry__target_o", "quarry__owner", "quarry__rank", "quarry__more", "quarry__pair"}
 		table := func(name string, key []string, columns ...string) sqlTable {
 			out := sqlTable{name: name, key: key}
 			for _, c := range append(columns, computed...) {
@@ -471,8 +471,8 @@ func expandReadsTableColumnsOfComputedNames(t *testing.T, engine Engine) {
 				assert.Equal(t, tc.want, expanded)
 				assert.Equal(t, tc.states, values, "the table's own column")
 
-				_, err = filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filter.ExpandColumn{{Name: "parse__more", Term: q(tc.table) + "." + q("parse__more")}}, capped)
-				require.ErrorContains(t, err, "begins with parse__")
+				_, err = filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filter.ExpandColumn{{Name: "quarry__more", Term: q(tc.table) + "." + q("quarry__more")}}, capped)
+				require.ErrorContains(t, err, "begins with quarry__")
 			})
 		}
 	})

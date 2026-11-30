@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
-// The filter conformance corpus (parse/testdata/filter_conformance.json,
-// emitted by parse's TestEmitFilterConformance) holds, for every operator of
+// The filter conformance corpus (quarry/testdata/filter_conformance.json,
+// emitted by quarry's TestEmitFilterConformance) holds, for every operator of
 // the grammar and every type a field may filter on, a case the server
 // accepts and a case it refuses. Adding an operator or a filterable type
 // fails this test until the corpus, and so the clients held to it, covers it.

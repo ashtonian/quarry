@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Code is a parse error code, the code member of the error body a parse
+// Code is a parse error code, the code member of the error body a quarry
 // server answers a refused request with. A Code is an errors.Is target for
 // *Error: errors.Is(err, client.CodeUnknownField).
 type Code string
@@ -17,9 +17,9 @@ func (c Code) Error() string {
 	return msg
 }
 
-// The codes parse answers (parse.Codes), named as parse's core package names
+// The codes quarry answers (quarry.Codes), named as quarry's core package names
 // them. This module's tests hold the list equal to the server's catalog
-// (parse's testdata/error_codes.json). An application may answer codes of
+// (quarry's testdata/error_codes.json). An application may answer codes of
 // its own beside these.
 const (
 	CodeQueryTooExpensive      Code = "E2061"
@@ -61,8 +61,8 @@ const (
 	CodeSchemaViewFailed       Code = "E2121"
 )
 
-// Error is a refused request: the HTTP status and the error body a parse
-// server answers with (parsehttp's). Match it with errors.As, and its code
+// Error is a refused request: the HTTP status and the error body a quarry
+// server answers with (quarryhttp's). Match it with errors.As, and its code
 // with errors.Is.
 type Error struct {
 	// Status is the answer's HTTP status; the body does not carry it.
@@ -78,7 +78,7 @@ type Error struct {
 }
 
 // DecodeError reads the answer to a refused request: its HTTP status and
-// body. A body in parse's shape, a JSON object whose code and message are
+// body. A body in quarry's shape, a JSON object whose code and message are
 // strings, fills the Error. Any other body (a proxy's HTML page, an empty
 // one, another JSON document) leaves it the status alone, with no Code. The
 // optional members are read one by one, so a path, index or details of

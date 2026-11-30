@@ -1,5 +1,5 @@
 //go:build unit && !race
 
-package parse
+package quarry
 
 const raceEnabled = false

@@ -3,7 +3,7 @@ package filter
 import "slices"
 
 // ComputedColumn is a column statements read through an expression instead
-// of the table's column (parse.ReadExpr): SQL is trusted application SQL in
+// of the table's column (quarry.ReadExpr): SQL is trusted application SQL in
 // the dialect the schema's statements compile for, naming the schema's own
 // columns.
 type ComputedColumn struct {

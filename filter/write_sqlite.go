@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/canonical"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // ChangedCondition is column COLLATE BINARY IS NOT expr: the stored value
@@ -18,7 +18,7 @@ import (
 // store. A column of a type whose text spells one value more than one way
 // (canonical.KindOf: a document, an array, a decimal, a UUID, a timestamp,
 // a value type) must also differ by value: their parse_canonical forms
-// (parsesql), which patch.ComposedPatch.Apply compares too. The stored
+// (quarrysql), which patch.ComposedPatch.Apply compares too. The stored
 // comparison goes first, so a row holding the very value written costs no
 // call.
 func (SQLiteDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
@@ -118,7 +118,7 @@ func (SQLiteDialect) IsObject(doc string, member []string, bind func(any) string
 // sqliteMemberPath binds member's JSON path (dialect.SQLiteJSONPath). It
 // escapes a double quote or a backslash inside a quoted label, which SQLite
 // reads as written from dialect.SQLiteMinVersion, the oldest release
-// parsesql.New opens a provider on.
+// quarrysql.New opens a provider on.
 func sqliteMemberPath(member []string, bind func(any) string) string {
 	memberPath := bind(dialect.SQLiteJSONPath(member))
 	return memberPath

@@ -55,7 +55,7 @@ function listNames(names: readonly string[]): string[] {
  * (lists available fields, operators, enums, facets, etc.).
  */
 export class SchemaValidator {
-  /** Throws `RangeError` for a document whose list bounds no parse server
+  /** Throws `RangeError` for a document whose list bounds no quarry server
    *  sends ({@link checkListBounds}). */
   constructor(private readonly schema: ResourceSchema) {
     checkListBounds(schema);

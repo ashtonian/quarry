@@ -109,7 +109,7 @@ func heldAsIs(v any) bool {
 }
 
 // typedScalar reports a type TypeOf classifies by the type itself rather
-// than by its kind: one whose canonical form parse defines.
+// than by its kind: one whose canonical form quarry defines.
 func typedScalar(t reflect.Type) bool {
 	_, ok := valueTypes[t]
 	if ok {

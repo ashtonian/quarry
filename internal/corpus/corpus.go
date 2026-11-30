@@ -1,26 +1,26 @@
 //go:build integration
 
-// Package corpus is the database-backed suite parse's providers run: every
-// case runs parse over a fresh database, through resources on a provider
+// Package corpus is the database-backed suite quarry's providers run: every
+// case runs quarry over a fresh database, through resources on a provider
 // or through filter's and patch's builders on the database itself, and
 // asserts the rows that come back, the rows stored and the statements
-// sent. parsesql's tests run it on SQLite, parsepgx's on PostgreSQL,
-// parsecrdb's on CockroachDB and parsememory's on the memory provider
+// sent. quarrysql's tests run it on SQLite, quarrypgx's on PostgreSQL,
+// quarrycrdb's on CockroachDB and quarrymem's on the memory provider
 // (Run), so each provider and dialect is held to the same cases. A case that asks a SQL database for what the
 // memory provider does not hold (statements of its own, the SQL builders,
 // constraints, query plans) names why (sqlCase.sqlOnly), and the Memory
 // engine skips it. Each case names the capabilities it executes, which
 // docs/capabilities.md renders against each engine (TestCapabilityMatrix).
 // The fixtures the root package's and filter's own tests also use live in
-// internal/parsetest.
+// internal/quarrytest.
 package corpus
 
 import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // sqlCase is one case of the corpus: a subtest of Run.

@@ -27,7 +27,7 @@ func (c Code) ErrorCode() string {
 	return errorCode
 }
 
-// The codes, each defined once: filter, patch and parse name the ones
+// The codes, each defined once: filter, patch and quarry name the ones
 // their grammars raise, and a limit both grammars enforce has one code.
 const (
 	CodeQueryTooExpensive      Code = "E2061"

@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -15,32 +15,32 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // The guides' remaining SQL: each example's output is quoted by a block in
 // docs/*.md, which TestGuideBlocksMatchTheirExamples compares with it.
 
 type LineItem struct {
-	SKU string `json:"sku" parse:"filter"`
-	Qty int64  `json:"qty" parse:"filter"`
+	SKU string `json:"sku" quarry:"filter"`
+	Qty int64  `json:"qty" quarry:"filter"`
 }
 
 type Order struct {
-	ID     string          `json:"id"     db:"id"     parse:"filter,sort"`
-	Items  []LineItem      `json:"items"  db:"items"  parse:"filter"`
-	Scores []int64         `json:"scores" db:"scores" parse:"filter"`
-	Doc    json.RawMessage `json:"doc"    db:"doc"    parse:"filter" paths:"tags:[]string"`
+	ID     string          `json:"id"     db:"id"     quarry:"filter,sort"`
+	Items  []LineItem      `json:"items"  db:"items"  quarry:"filter"`
+	Scores []int64         `json:"scores" db:"scores" quarry:"filter"`
+	Doc    json.RawMessage `json:"doc"    db:"doc"    quarry:"filter" paths:"tags:[]string"`
 }
 
 // guideProvider is a provider a guide example compiles for, with the name
 // its lines start with.
 type guideProvider struct {
 	name     string
-	provider *parse.Provider
+	provider *quarry.Provider
 }
 
 // guideProviders are the providers a guide example compiles for, in the
@@ -53,7 +53,7 @@ func guideProviders() []guideProvider {
 // showList compiles one list request on each guide provider, the resource
 // built on it by resource, and prints its WHERE, ORDER BY and bound
 // arguments.
-func showList[T any](resource func(*parse.Provider) *parse.Resource[T], opts ...filter.ListOption) {
+func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts ...filter.ListOption) {
 	for _, g := range guideProviders() {
 		lq, err := resource(g.provider).ListQuery()
 		if err != nil {
@@ -71,13 +71,13 @@ func showList[T any](resource func(*parse.Provider) *parse.Resource[T], opts ...
 
 // showFilter prints a JSON filter, then what it compiles to on each guide
 // provider.
-func showFilter[T any](resource func(*parse.Provider) *parse.Resource[T], f string) {
+func showFilter[T any](resource func(*quarry.Provider) *quarry.Resource[T], f string) {
 	fmt.Println(f)
 	showList(resource, filter.ListFilter(f))
 }
 
-func guideOrders(p *parse.Provider) *parse.Resource[Order] {
-	orders := parse.MustResource[Order](p, "orders")
+func guideOrders(p *quarry.Provider) *quarry.Resource[Order] {
+	orders := quarry.MustNew[Order](p, "orders")
 	return orders
 }
 
@@ -106,25 +106,25 @@ func Example_arraysOfObjects() {
 }
 
 type Document struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
-	Title    string `json:"title"     db:"title"     parse:"filter"`
+	Title    string `json:"title"     db:"title"     quarry:"filter"`
 }
 
 type Note struct {
-	ID         string     `json:"id"          db:"id"          parse:"filter,sort"`
+	ID         string     `json:"id"          db:"id"          quarry:"filter,sort"`
 	TenantID   string     `json:"tenant_id"   db:"tenant_id"`
-	DocumentID string     `json:"document_id" db:"document_id" parse:"filter"`
-	Title      string     `json:"title"       db:"title"       parse:"filter,patch"`
-	Body       string     `json:"body"        db:"body"        parse:"filter,patch"`
-	Rank       int64      `json:"rank"        db:"rank"        parse:"filter,sort,patch"`
+	DocumentID string     `json:"document_id" db:"document_id" quarry:"filter"`
+	Title      string     `json:"title"       db:"title"       quarry:"filter,patch"`
+	Body       string     `json:"body"        db:"body"        quarry:"filter,patch"`
+	Rank       int64      `json:"rank"        db:"rank"        quarry:"filter,sort,patch"`
 	Version    int64      `json:"version"     db:"version"`
 	UpdatedAt  time.Time  `json:"updated_at"  db:"updated_at"`
 	DeletedAt  *time.Time `json:"-"           db:"deleted_at"`
 }
 
-func noteResource(p *parse.Provider) *parse.Resource[Note] {
-	resource := parse.MustResource[Note](p, "notes", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"))
+func noteResource(p *quarry.Provider) *quarry.Resource[Note] {
+	resource := quarry.MustNew[Note](p, "notes", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	return resource
 }
 
@@ -132,20 +132,20 @@ func noteResource(p *parse.Provider) *parse.Resource[Note] {
 // here tenant A's documents and B's b1. A related row is compared with the
 // tenant of the listed row it hangs from, not bound to one tenant.
 func ExampleResource_BuildList_governed() {
-	documents := parse.MustResource[Document](onPostgres, "documents", parse.TenantColumn("tenant_id"))
-	documents.MustRelate("notes", parse.HasMany(noteResource(onPostgres), "document_id", parse.Indexed()))
+	documents := quarry.MustNew[Document](onPostgres, "documents", quarry.TenantColumn("tenant_id"))
+	documents.MustRelate("notes", quarry.HasMany(noteResource(onPostgres), "document_id", quarry.Indexed()))
 	eq := func(field string, v any) *filter.PolicyConstraints {
 		policy := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: field, Operator: filter.OpEq, Value: v}}}
 		return policy
 	}
 	governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{eq("tenant_id", "A"), eq("id", "b1")}}
 
-	req, err := documents.ParseListInput(parse.ListInput{Filter: `{"notes":{"$some":{"body":"urgent"}}}`})
+	req, err := documents.ParseListInput(quarry.ListInput{Filter: `{"notes":{"$some":{"body":"urgent"}}}`})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := documents.BuildList(req, parse.Scope{Governance: governance})
+	plan, err := documents.BuildList(req, quarry.Scope{Governance: governance})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -167,8 +167,8 @@ func ExampleSkipUnchanged_stamped() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := notes.BuildUpdate(parsed, parse.ByID("n1"), parse.Scope{Tenant: "t1"},
-		parse.StampSQL("updated_at", "NOW()"), parse.Increment("version"), parse.SkipUnchanged())
+	plan, err := notes.BuildUpdate(parsed, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"},
+		quarry.StampSQL("updated_at", "NOW()"), quarry.Increment("version"), quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -185,33 +185,33 @@ func ExampleSkipUnchanged_stamped() {
 }
 
 type Tag struct {
-	ID        string     `json:"id"         db:"id"         parse:"filter,sort"`
+	ID        string     `json:"id"         db:"id"         quarry:"filter,sort"`
 	TenantID  string     `json:"tenant_id"  db:"tenant_id"`
-	Label     string     `json:"label"      db:"label"      parse:"filter"`
+	Label     string     `json:"label"      db:"label"      quarry:"filter"`
 	DeletedAt *time.Time `json:"-"          db:"deleted_at"`
 }
 
 type Team struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type Member struct {
-	ID     string `json:"id"      db:"id"      parse:"filter,sort"`
+	ID     string `json:"id"      db:"id"      quarry:"filter,sort"`
 	TeamID string `json:"team_id" db:"team_id"`
 }
 
 // An include returns the related pairs outright, so an includable relation
 // needs its correlation column read; QueryOnlyColumns admits a filter only.
 func ExampleResource_Relate_readColumns() {
-	teams := parse.MustResource[Team](onPostgres, "teams")
-	members := parse.MustResource[Member](onPostgres, "members", parse.ReadColumns("id"), parse.QueryOnlyColumns("team_id"))
-	fmt.Println(teams.Relate("members", parse.HasMany(members, "team_id", parse.Includable())))
+	teams := quarry.MustNew[Team](onPostgres, "teams")
+	members := quarry.MustNew[Member](onPostgres, "members", quarry.ReadColumns("id"), quarry.QueryOnlyColumns("team_id"))
+	fmt.Println(teams.Relate("members", quarry.HasMany(members, "team_id", quarry.Includable())))
 	// Output:
-	// parse: teams: relation "members": members does not read column "team_id"
+	// quarry: teams: relation "members": members does not read column "team_id"
 }
 
 type Account struct {
-	ID       int     `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       int     `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string  `json:"-"         db:"tenant_id"`
 	GroupIDs []int64 `json:"group_ids" db:"group_ids"`
 }
@@ -220,20 +220,20 @@ type Account struct {
 // (sql) AS column on PostgreSQL, and a resource on SQLite is refused when it
 // is built, naming the table, the column and the dialect.
 func ExampleReadExpr() {
-	groups := parse.ReadExpr("group_ids", func(d filter.Dialect) (string, error) {
+	groups := quarry.ReadExpr("group_ids", func(d filter.Dialect) (string, error) {
 		_, postgres := d.(filter.PostgresDialect)
 		if !postgres {
 			return "", filter.ErrUnsupportedDialect
 		}
 		return "array(SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 	})
-	accounts := parse.MustResource[Account](onPostgres, "accounts", parse.TenantColumn("tenant_id"), groups)
+	accounts := quarry.MustNew[Account](onPostgres, "accounts", quarry.TenantColumn("tenant_id"), groups)
 	fmt.Println(strings.Join(accounts.Columns(), ", "))
-	_, err := parse.NewResource[Account](onSQLite, "accounts", parse.TenantColumn("tenant_id"), groups)
+	_, err := quarry.New[Account](onSQLite, "accounts", quarry.TenantColumn("tenant_id"), groups)
 	fmt.Println(err)
 	// Output:
 	// "accounts"."id", "accounts"."tenant_id", (array(SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)) AS "group_ids"
-	// parse: accounts: computed column "group_ids" for dialect sqlite: unsupported SQL dialect
+	// quarry: accounts: computed column "group_ids" for dialect sqlite: unsupported SQL dialect
 }
 
 // Product is the resource the README's request → SQL examples compile
@@ -242,27 +242,27 @@ func ExampleReadExpr() {
 // child table stands in the junction's place, so it filters and includes
 // but must never take patch.
 type Product struct {
-	ID          uuid.UUID      `json:"id"          db:"id"          parse:"filter,sort"`
-	Name        string         `json:"name"        db:"name"        parse:"filter,sort,patch,search"`
-	Category    string         `json:"category"    db:"category"    parse:"filter,facet,patch" facet:"terms:10" enum:"tools,books,garden" indexed:"true"`
-	Price       float64        `json:"price"       db:"price"       parse:"filter,sort,facet,patch" facet:"range:0-50,50-100,100+"`
-	Stock       *int64         `json:"stock"       db:"stock"       parse:"filter,patch" filter_ops:"eq,gt,lt,null"`
-	Tags        []string       `json:"tags"        db:"tags"        parse:"filter,patch" indexed:"true"`
-	Attrs       map[string]any `json:"attrs"       db:"attrs"       parse:"filter,patch" indexed:"true"`
-	SupplierID  uuid.UUID      `json:"supplier_id" db:"supplier_id" parse:"filter" indexed:"true"`
-	CreatedAt   time.Time      `json:"created_at"  db:"created_at"  parse:"filter,sort" sort_default:"desc"`
-	Collections []uuid.UUID    `json:"collections" db:"-" parse:"filter,patch,include" relation:"product_collections,product_id,collection_id" indexed:"true"`
-	Reviews     []uuid.UUID    `json:"reviews"     db:"-" parse:"filter,include" relation:"reviews,product_id,id" indexed:"true"`
+	ID          uuid.UUID      `json:"id"          db:"id"          quarry:"filter,sort"`
+	Name        string         `json:"name"        db:"name"        quarry:"filter,sort,patch,search"`
+	Category    string         `json:"category"    db:"category"    quarry:"filter,facet,patch" facet:"terms:10" enum:"tools,books,garden" indexed:"true"`
+	Price       float64        `json:"price"       db:"price"       quarry:"filter,sort,facet,patch" facet:"range:0-50,50-100,100+"`
+	Stock       *int64         `json:"stock"       db:"stock"       quarry:"filter,patch" filter_ops:"eq,gt,lt,null"`
+	Tags        []string       `json:"tags"        db:"tags"        quarry:"filter,patch" indexed:"true"`
+	Attrs       map[string]any `json:"attrs"       db:"attrs"       quarry:"filter,patch" indexed:"true"`
+	SupplierID  uuid.UUID      `json:"supplier_id" db:"supplier_id" quarry:"filter" indexed:"true"`
+	CreatedAt   time.Time      `json:"created_at"  db:"created_at"  quarry:"filter,sort" sort_default:"desc"`
+	Collections []uuid.UUID    `json:"collections" db:"-" quarry:"filter,patch,include" relation:"product_collections,product_id,collection_id" indexed:"true"`
+	Reviews     []uuid.UUID    `json:"reviews"     db:"-" quarry:"filter,include" relation:"reviews,product_id,id" indexed:"true"`
 }
 
 // products is the resource the examples share, on p, with a fixed clock so
 // relative times print the same every run.
-func products(p *parse.Provider) *parse.Resource[Product] {
+func products(p *quarry.Provider) *quarry.Resource[Product] {
 	clock := func() time.Time {
 		clock := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 		return clock
 	}
-	tp, err := parse.NewResource[Product](p, "products", parse.ParserOptions(core.WithClock(clock)))
+	tp, err := quarry.New[Product](p, "products", quarry.ParserOptions(core.WithClock(clock)))
 	if err != nil {
 		panic(err)
 	}
@@ -422,7 +422,7 @@ func Example_include() {
 	fmt.Println(q.SQL)
 	fmt.Println(q.Args)
 	// Output:
-	// SELECT CAST("owners__"."parse__owner" AS TEXT), CAST(include__.parse__target AS TEXT) FROM unnest(COALESCE($1, ARRAY[(NULL::"product_collections")."product_id"])) AS "owners__"("parse__owner") CROSS JOIN LATERAL (SELECT DISTINCT ON (parse__target) "j"."collection_id" AS parse__target FROM "product_collections" j WHERE "j"."product_id" = "owners__"."parse__owner" ORDER BY parse__target LIMIT 101) include__ ORDER BY "owners__"."parse__owner", include__.parse__target
+	// SELECT CAST("owners__"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) FROM unnest(COALESCE($1, ARRAY[(NULL::"product_collections")."product_id"])) AS "owners__"("quarry__owner") CROSS JOIN LATERAL (SELECT DISTINCT ON (quarry__target) "j"."collection_id" AS quarry__target FROM "product_collections" j WHERE "j"."product_id" = "owners__"."quarry__owner" ORDER BY quarry__target LIMIT 101) include__ ORDER BY "owners__"."quarry__owner", include__.quarry__target
 	// [{0190f3c2-0000-7000-8000-000000000011,0190f3c2-0000-7000-8000-000000000012}]
 }
 
@@ -508,7 +508,7 @@ func TestParseRequestFilter(t *testing.T) {
 	assert.Equal(t, []any{"tools", "10"}, res.Args)
 
 	// Each part is affordable alone; together they are not.
-	strict, err := parse.NewResource[Product](onPostgres, "products", parse.ParserOptions(core.WithMaxCost(25)))
+	strict, err := quarry.New[Product](onPostgres, "products", quarry.ParserOptions(core.WithMaxCost(25)))
 	require.NoError(t, err)
 	q := url.Values{"filter": {`{"name":{"$like":"a%"}}`}, "price_gte": {"10"}, "created_at_gte": {"2026-01-01T00:00:00Z"}}
 	_, err = strict.ParseRequestFilter(url.Values{"filter": q["filter"]})

@@ -1,6 +1,6 @@
 //go:build unit || concurrency
 
-package parse_test
+package quarry_test
 
 import (
 	"fmt"
@@ -11,37 +11,37 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type registrySnapshotEntity struct {
 	ID   string `json:"id"   db:"id"`
-	Name string `json:"name" db:"name" parse:"filter,sort,patch,search" filter_ops:"eq" patch_ops:"replace" enum:"a,b"`
+	Name string `json:"name" db:"name" quarry:"filter,sort,patch,search" filter_ops:"eq" patch_ops:"replace" enum:"a,b"`
 }
 
 type filterBudgetDocument struct {
-	ID      string         `json:"id" db:"id" parse:"filter"`
-	Enabled bool           `json:"enabled" db:"enabled" parse:"filter"`
-	Labels  map[string]any `json:"labels" db:"labels" parse:"filter"`
+	ID      string         `json:"id" db:"id" quarry:"filter"`
+	Enabled bool           `json:"enabled" db:"enabled" quarry:"filter"`
+	Labels  map[string]any `json:"labels" db:"labels" quarry:"filter"`
 }
 
 // Registrations under new names run beside snapshots of a registered one,
 // and what a snapshot's reader changes stays in the snapshot.
 func TestSchemaRegistryConcurrentSnapshots(t *testing.T) {
-	r := parse.NewSchemaRegistry(core.WithSQLTableName("items"))
-	parse.MustRegister[registrySnapshotEntity](r)
+	r := quarry.NewSchemaRegistry(core.WithSQLTableName("items"))
+	quarry.MustRegister[registrySnapshotEntity](r)
 	var workers sync.WaitGroup
 	for w := range 8 {
 		workers.Go(func() {
 			for i := range 50 {
-				res, err := parse.NewResource[registrySnapshotEntity](onPostgres, fmt.Sprintf("items_%d_%d", w, i))
+				res, err := quarry.New[registrySnapshotEntity](onPostgres, fmt.Sprintf("items_%d_%d", w, i))
 				if err == nil {
-					err = parse.RegisterResource(r, res)
+					err = quarry.RegisterResource(r, res)
 				}
 				if err != nil {
 					t.Error(err)
@@ -62,7 +62,7 @@ func TestSchemaRegistryConcurrentSnapshots(t *testing.T) {
 }
 
 func TestParseFilterWithCostIsolatesResourceBudget(t *testing.T) {
-	resource, err := parse.NewResource[filterBudgetDocument](onPostgres, "budget_documents")
+	resource, err := quarry.New[filterBudgetDocument](onPostgres, "budget_documents")
 	require.NoError(t, err)
 	const query = `{"enabled":true,"labels":{"$contains":{"role":"worker"}}}`
 	_, err = resource.ParseFilter(query)
@@ -93,13 +93,13 @@ func TestParseFilterWithCostIsolatesResourceBudget(t *testing.T) {
 // expressions.
 func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 	type computedSet struct {
-		accounts      *parse.Resource[parsetest.ComputedAccount]
-		tenants       *parse.Resource[parsetest.AccountTenant]
-		req, ownerReq *parse.ListRequest
+		accounts      *quarry.Resource[quarrytest.ComputedAccount]
+		tenants       *quarry.Resource[quarrytest.AccountTenant]
+		req, ownerReq *quarry.ListRequest
 	}
 	sets := make([]computedSet, len(computedDialects()))
 	for i, tt := range computedDialects() {
-		_, accounts, tenants, _ := parsetest.NewComputedResources(providertest.Compile(tt.dialect))
+		_, accounts, tenants, _ := quarrytest.NewComputedResources(providertest.Compile(tt.dialect))
 		req, err := accounts.ParseList(url.Values{
 			filter.ParamFilter: {`{"email":{"$ne":""}}`},
 			filter.ParamSort:   {"-member_count"},
@@ -110,7 +110,7 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 		require.NoError(t, err)
 		sets[i] = computedSet{accounts: accounts, tenants: tenants, req: req, ownerReq: ownerReq}
 	}
-	plans := make([]*parse.ListPlan, 64)
+	plans := make([]*quarry.ListPlan, 64)
 	errs := make([]error, len(plans))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -119,9 +119,9 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 			<-start
 			set := sets[i%2]
 			if i%4 < 2 {
-				plans[i], errs[i] = set.accounts.BuildList(set.req, parse.Scope{Tenant: "t1"})
+				plans[i], errs[i] = set.accounts.BuildList(set.req, quarry.Scope{Tenant: "t1"})
 			} else {
-				plans[i], errs[i] = set.tenants.BuildList(set.ownerReq, parse.Scope{Tenant: "t1"})
+				plans[i], errs[i] = set.tenants.BuildList(set.ownerReq, quarry.Scope{Tenant: "t1"})
 			}
 		})
 	}
@@ -134,7 +134,7 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 		if i%4 < 2 {
 			assert.Contains(t, plan.Page.SQL, "("+tt.groupIDs+`) AS "group_ids"`)
 		} else {
-			assert.Contains(t, plan.Page.SQL, "("+parsetest.GroupSizeExpr+") = ")
+			assert.Contains(t, plan.Page.SQL, "("+quarrytest.GroupSizeExpr+") = ")
 		}
 	}
 }

@@ -1,10 +1,10 @@
-// Package sqlplan compiles parse's composed requests (internal/backend) to
+// Package sqlplan compiles quarry's composed requests (internal/backend) to
 // SQL for a dialect: a list's page, fragment, count, facet and include
 // statements; an update's Current, Conflict, Lock and Owner, then its
 // relation statements and rereads once its owners' keys are known; and an
 // update batch's chunks. Each statement is compiled here and nowhere else:
 // the SQL executor (internal/sqlexec) runs what it compiles, and the root
-// package's SQL builders (parse.Resource.BuildList, BuildFacets,
+// package's SQL builders (quarry.Resource.BuildList, BuildFacets,
 // IncludeQueries, BuildUpdate, BuildUpdateBatch) return it. It reads a
 // resource through its descriptor (backend.Resource) and its SQL text
 // (backend.SQLResource), and imports neither the root package nor the
@@ -19,9 +19,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // Statement is one parameterized SQL statement.
@@ -35,13 +35,13 @@ type Statement struct {
 // table res's statements name (filter.Dialect.Typed), its refusal, which
 // wraps core.ErrCatalogUnchecked. A request's catalog is its check's, read
 // before it compiles, so only a SQL builder called before
-// parse.Provider.Check is refused; PostgreSQL's and SQLite's dialects type
+// quarry.Provider.Check is refused; PostgreSQL's and SQLite's dialects type
 // every table.
 func Typed(untyped filter.Dialect, catalog core.Catalog, res *backend.Resource) (filter.Dialect, error) {
 	d := untyped.WithCatalog(catalog)
 	err := d.Typed(res.Tables())
 	if err != nil {
-		refused := fmt.Errorf("parse: %s: %w", res.Table, err)
+		refused := fmt.Errorf("quarry: %s: %w", res.Table, err)
 		return nil, refused
 	}
 	return d, nil
@@ -51,7 +51,7 @@ func Typed(untyped filter.Dialect, catalog core.Catalog, res *backend.Resource) 
 // root package renders for a provider with a dialect.
 func sqlOf(res *backend.Resource) (*backend.SQLResource, error) {
 	if res.SQL == nil {
-		err := fmt.Errorf("parse: %s: the resource has no SQL for a dialect", res.Table)
+		err := fmt.Errorf("quarry: %s: the resource has no SQL for a dialect", res.Table)
 		return nil, err
 	}
 	return res.SQL, nil

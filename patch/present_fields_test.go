@@ -8,17 +8,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type presentRow struct {
-	Nick  string   `json:"nick,omitempty"         db:"nick"  parse:"patch" patch_ops:"replace,test,copy"`
-	Alias string   `json:"alias"                  db:"alias" parse:"patch" patch_ops:"replace,copy"`
-	Note  *string  `json:"note,omitempty"         db:"note"  parse:"patch" patch_ops:"replace,remove,test,move"`
-	Prev  *string  `json:"prev"                   db:"prev"  parse:"patch" patch_ops:"replace,remove,move"`
-	Count int64    `json:"count,string,omitempty" db:"count" parse:"patch" patch_ops:"replace,test"`
-	Tags  []string `json:"tags,omitzero"          db:"tags"  parse:"patch" patch_ops:"replace,test"`
+	Nick  string   `json:"nick,omitempty"         db:"nick"  quarry:"patch" patch_ops:"replace,test,copy"`
+	Alias string   `json:"alias"                  db:"alias" quarry:"patch" patch_ops:"replace,copy"`
+	Note  *string  `json:"note,omitempty"         db:"note"  quarry:"patch" patch_ops:"replace,remove,test,move"`
+	Prev  *string  `json:"prev"                   db:"prev"  quarry:"patch" patch_ops:"replace,remove,move"`
+	Count int64    `json:"count,string,omitempty" db:"count" quarry:"patch" patch_ops:"replace,test"`
+	Tags  []string `json:"tags,omitzero"          db:"tags"  quarry:"patch" patch_ops:"replace,test"`
 }
 
 // Every top-level field exists for every operation: test, copy and move read

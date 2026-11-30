@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type codecDims struct {
@@ -18,7 +18,7 @@ type codecDims struct {
 
 type codecRow struct {
 	ID   string    `json:"id" db:"id"`
-	Dims codecDims `json:"dims" db:"dims" parse:"patch"`
+	Dims codecDims `json:"dims" db:"dims" quarry:"patch"`
 }
 
 // A typed document's members are checked on the encoding the codec decodes:

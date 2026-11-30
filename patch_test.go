@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -17,14 +17,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func TestResource_ParsePatch(t *testing.T) {
-	tp := parse.MustResource[TestDevice](onPostgres, "test_devices")
+	tp := quarry.MustNew[TestDevice](onPostgres, "test_devices")
 	result, err := tp.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"new"}]`))
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestResource_ParsePatch(t *testing.T) {
 }
 
 func TestResource_ParsePatch_UnknownPath(t *testing.T) {
-	tp := parse.MustResource[TestDevice](onPostgres, "test_devices")
+	tp := quarry.MustNew[TestDevice](onPostgres, "test_devices")
 	_, err := tp.ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"x"}]`))
 	if err == nil {
 		t.Fatal("expected error for field not in patch schema")
@@ -43,7 +43,7 @@ func TestResource_ParsePatch_UnknownPath(t *testing.T) {
 }
 
 func TestResource_ApplyPatch(t *testing.T) {
-	tp := parse.MustResource[TestDevice](onPostgres, "test_devices")
+	tp := quarry.MustNew[TestDevice](onPostgres, "test_devices")
 	original := TestDevice{ID: "d1", Name: "Old", Status: "active"}
 	updated, err := tp.ApplyPatch(
 		[]byte(`[{"op":"replace","path":"/name","value":"New"}]`),
@@ -61,15 +61,15 @@ func TestResource_ApplyPatch(t *testing.T) {
 }
 
 type TestDeviceMovable struct {
-	ID   string  `json:"id"   parse:"filter" filter_ops:"eq"`
-	Name *string `json:"name" parse:"filter,patch" filter_ops:"eq" patch_ops:"replace,remove,move,copy"`
-	Alt  *string `json:"alt"  parse:"patch" patch_ops:"replace,remove,move,copy"`
+	ID   string  `json:"id"   quarry:"filter" filter_ops:"eq"`
+	Name *string `json:"name" quarry:"filter,patch" filter_ops:"eq" patch_ops:"replace,remove,move,copy"`
+	Alt  *string `json:"alt"  quarry:"patch" patch_ops:"replace,remove,move,copy"`
 }
 
 // --- ApplyValidatedPatch fast path vs slow path ---
 
 func TestApplyPatch_DirectFastPath(t *testing.T) {
-	tp := parse.MustResource[TestDevice](onPostgres, "test_devices")
+	tp := quarry.MustNew[TestDevice](onPostgres, "test_devices")
 	original := TestDevice{ID: "d1", Name: "Old", Status: "active"}
 
 	// Merge patch — all top-level replaces → uses direct reflection path.
@@ -92,7 +92,7 @@ func TestApplyPatch_DirectFastPath(t *testing.T) {
 }
 
 func TestApplyPatch_MergePatchFastPath(t *testing.T) {
-	tp := parse.MustResource[TestDevice](onPostgres, "test_devices")
+	tp := quarry.MustNew[TestDevice](onPostgres, "test_devices")
 	original := TestDevice{ID: "d1", Name: "Old", Status: "active"}
 
 	parsed, err := tp.ParseMergePatch([]byte(`{"name":"Merged"}`))
@@ -115,7 +115,7 @@ func TestApplyPatch_MergePatchFastPath(t *testing.T) {
 }
 
 func TestApplyPatch_SlowPathForMoveOp(t *testing.T) {
-	tp := parse.MustResource[TestDeviceMovable](onPostgres, "test_device_movables")
+	tp := quarry.MustNew[TestDeviceMovable](onPostgres, "test_device_movables")
 	name := "Original"
 	original := TestDeviceMovable{ID: "d1", Name: &name}
 
@@ -136,10 +136,10 @@ func TestApplyPatch_SlowPathForMoveOp(t *testing.T) {
 }
 
 type TestDeviceTimestamped struct {
-	ID        string     `json:"id"         parse:"filter"       filter_ops:"eq"`
-	Name      string     `json:"name"       parse:"filter,patch" filter_ops:"eq" patch_ops:"replace"`
-	RevokedAt *time.Time `json:"revoked_at" parse:"filter,patch" patch_ops:"replace"`
-	SeenAt    time.Time  `json:"seen_at"    parse:"filter,patch" patch_ops:"replace"`
+	ID        string     `json:"id"         quarry:"filter"       filter_ops:"eq"`
+	Name      string     `json:"name"       quarry:"filter,patch" filter_ops:"eq" patch_ops:"replace"`
+	RevokedAt *time.Time `json:"revoked_at" quarry:"filter,patch" patch_ops:"replace"`
+	SeenAt    time.Time  `json:"seen_at"    quarry:"filter,patch" patch_ops:"replace"`
 }
 
 // The direct-apply fast path must coerce JSON RFC 3339 strings into
@@ -147,7 +147,7 @@ type TestDeviceTimestamped struct {
 // arrives from a merge-patch body, and the memory repositories apply
 // patches through this path (SQL backends coerce in the database).
 func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
-	tp, err := parse.NewResource[TestDeviceTimestamped](onPostgres, "test_device_timestampeds")
+	tp, err := quarry.New[TestDeviceTimestamped](onPostgres, "test_device_timestampeds")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,11 +182,11 @@ func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
 
 type sensor struct {
 	ID        string         `json:"id"         db:"id"`
-	Name      string         `json:"name"       db:"name"       parse:"patch"`
-	Rate      int32          `json:"rate"       db:"rate"       parse:"patch"`
-	SeenAt    *time.Time     `json:"seen_at"    db:"seen_at"    parse:"patch"`
-	Labels    map[string]any `json:"labels"     db:"labels"     parse:"patch"`
-	Rotated   *time.Time     `json:"rotated"    db:"rotated"    parse:"server"`
+	Name      string         `json:"name"       db:"name"       quarry:"patch"`
+	Rate      int32          `json:"rate"       db:"rate"       quarry:"patch"`
+	SeenAt    *time.Time     `json:"seen_at"    db:"seen_at"    quarry:"patch"`
+	Labels    map[string]any `json:"labels"     db:"labels"     quarry:"patch"`
+	Rotated   *time.Time     `json:"rotated"    db:"rotated"    quarry:"server"`
 	CreatedAt time.Time      `json:"created_at" db:"created_at"`
 }
 
@@ -200,7 +200,7 @@ func setSQL(t *testing.T, p *patch.ParsedPatch) (string, []any) {
 // A patch built in code validates as the same patch parsed from JSON does,
 // Go values of the paths' types included, without a JSON round trip.
 func TestMergePatchMap_IsTheBodysPatch(t *testing.T) {
-	p, err := parse.NewResource[sensor](onSQLite, "sensors")
+	p, err := quarry.New[sensor](onSQLite, "sensors")
 	require.NoError(t, err)
 	at := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
@@ -236,18 +236,18 @@ type gaugeSettings struct {
 
 type gauge struct {
 	ID       string            `json:"id"       db:"id"`
-	Note     *string           `json:"note"     db:"note"     parse:"patch"`
-	Tags     []string          `json:"tags"     db:"tags"     parse:"patch"`
-	Labels   map[string]string `json:"labels"   db:"labels"   parse:"patch"`
-	Settings gaugeSettings     `json:"settings" db:"settings" parse:"patch"`
-	Rotated  *time.Time        `json:"-"        db:"rotated"  parse:"server"`
+	Note     *string           `json:"note"     db:"note"     quarry:"patch"`
+	Tags     []string          `json:"tags"     db:"tags"     quarry:"patch"`
+	Labels   map[string]string `json:"labels"   db:"labels"   quarry:"patch"`
+	Settings gaugeSettings     `json:"settings" db:"settings" quarry:"patch"`
+	Rotated  *time.Time        `json:"-"        db:"rotated"  quarry:"server"`
 }
 
 // A Go value encoding/json writes as null — a nil pointer, map or slice —
 // is the merge patch's null, in a nested object too, so a map holding the
 // server's typed values patches as its JSON encoding would.
 func TestMergePatchMap_NilIsJSONNull(t *testing.T) {
-	p, err := parse.NewResource[gauge](onSQLite, "gauges")
+	p, err := quarry.New[gauge](onSQLite, "gauges")
 	require.NoError(t, err)
 	for name, tc := range map[string]struct {
 		m    map[string]any
@@ -290,7 +290,7 @@ func TestMergePatchMap_NilIsJSONNull(t *testing.T) {
 
 // Operations built in code validate like a JSON Patch body.
 func TestValidateOperations_IsTheBodysPatch(t *testing.T) {
-	p, err := parse.NewResource[sensor](onSQLite, "sensors")
+	p, err := quarry.New[sensor](onSQLite, "sensors")
 	require.NoError(t, err)
 	ops := []patch.RawPatchOp{{Op: "replace", Path: "/rate", Value: 7}, {Op: "remove", Path: "/seen_at"}}
 	built, err := p.ValidateOperations(ops)
@@ -313,13 +313,13 @@ func TestValidateOperations_IsTheBodysPatch(t *testing.T) {
 // A ParsedPatch assembled by hand skipped validation: applying or compiling
 // it is an error, never a panic or a write.
 func TestHandBuiltPatchIsRefused(t *testing.T) {
-	p, err := parse.NewResource[sensor](onSQLite, "sensors")
+	p, err := quarry.New[sensor](onSQLite, "sensors")
 	require.NoError(t, err)
 	byHand := &patch.ParsedPatch{Operations: []*patch.PatchOperation{{Op: patch.PatchOpReplace, Path: "/name", Value: "x"}}}
 	_, err = p.ApplyValidatedPatch(byHand, sensor{})
-	require.ErrorIs(t, err, parse.ErrForeign)
-	_, err = p.BuildUpdate(byHand, parse.ByID("1"), parse.Scope{})
-	assert.ErrorIs(t, err, parse.ErrForeign)
+	require.ErrorIs(t, err, quarry.ErrForeign)
+	_, err = p.BuildUpdate(byHand, quarry.ByID("1"), quarry.Scope{})
+	assert.ErrorIs(t, err, quarry.ErrForeign)
 }
 
 type docConfig struct {
@@ -330,15 +330,15 @@ type docConfig struct {
 // easily gets wrong.
 type docEntity struct {
 	ID      string         `json:"id,omitempty" db:"id"`
-	Name    string         `json:"name"    db:"name"    parse:"patch" patch_ops:"replace,test"`
-	Alias   *string        `json:"alias"   db:"alias"   parse:"patch" patch_ops:"replace,remove,move,copy"`
-	Slashed string         `json:"a/b"     db:"a_b"     parse:"patch"`
-	Tags    []string       `json:"tags"    db:"tags"    parse:"patch"`
-	Owner   uuid.UUID      `json:"owner"   db:"owner"   parse:"patch"`
-	Meta    map[string]any `json:"meta"    db:"meta"    parse:"patch" patch_ops:"replace,add,remove,test"`
-	Counter *int64         `json:"counter" db:"counter" parse:"patch" patch_ops:"replace,copy,test"`
-	Copied  *int64         `json:"copied"  db:"copied"  parse:"patch" patch_ops:"replace,copy"`
-	Config  *docConfig     `json:"config"  db:"config"  parse:"patch"`
+	Name    string         `json:"name"    db:"name"    quarry:"patch" patch_ops:"replace,test"`
+	Alias   *string        `json:"alias"   db:"alias"   quarry:"patch" patch_ops:"replace,remove,move,copy"`
+	Slashed string         `json:"a/b"     db:"a_b"     quarry:"patch"`
+	Tags    []string       `json:"tags"    db:"tags"    quarry:"patch"`
+	Owner   uuid.UUID      `json:"owner"   db:"owner"   quarry:"patch"`
+	Meta    map[string]any `json:"meta"    db:"meta"    quarry:"patch" patch_ops:"replace,add,remove,test"`
+	Counter *int64         `json:"counter" db:"counter" quarry:"patch" patch_ops:"replace,copy,test"`
+	Copied  *int64         `json:"copied"  db:"copied"  quarry:"patch" patch_ops:"replace,copy"`
+	Config  *docConfig     `json:"config"  db:"config"  quarry:"patch"`
 	Secret  string         `json:"secret"  db:"secret"`
 }
 
@@ -347,16 +347,16 @@ func docMetaOps() []patch.PatchOp {
 	return ops
 }
 
-func docParser(t *testing.T, opts ...core.Option) *parse.Resource[docEntity] {
+func docParser(t *testing.T, opts ...core.Option) *quarry.Resource[docEntity] {
 	t.Helper()
 	parser := docResource(t, docMetaOps(), opts...)
 	return parser
 }
 
 // docResource declares /meta/* with metaOps.
-func docResource(t *testing.T, metaOps []patch.PatchOp, opts ...core.Option) *parse.Resource[docEntity] {
+func docResource(t *testing.T, metaOps []patch.PatchOp, opts ...core.Option) *quarry.Resource[docEntity] {
 	t.Helper()
-	p, err := parse.NewResource[docEntity](onSQLite, "doc_entities", parse.ParserOptions(opts...), parse.CustomizeSchemas(func(s parse.Schemas) error {
+	p, err := quarry.New[docEntity](onSQLite, "doc_entities", quarry.ParserOptions(opts...), quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		// Nested members are reachable only through explicit wildcard paths.
 		err := errors.Join(
 			s.Patch.AddPath("/meta/*", &patch.PathSchema{AllowedOps: slices.Clone(metaOps), DataType: core.FieldTypeAny}),
@@ -368,7 +368,7 @@ func docResource(t *testing.T, metaOps []patch.PatchOp, opts ...core.Option) *pa
 	return p
 }
 
-func apply(t *testing.T, p *parse.Resource[docEntity], body string, target docEntity) (docEntity, error) {
+func apply(t *testing.T, p *quarry.Resource[docEntity], body string, target docEntity) (docEntity, error) {
 	t.Helper()
 	parsed, err := p.ParsePatch([]byte(body))
 	if err != nil {
@@ -504,16 +504,16 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 func TestSchemaIsolation_DefaultOperatorSlices(t *testing.T) {
 	type entity struct {
 		ID    string            `json:"id,omitempty" db:"id"`
-		Name  string            `json:"name" parse:"filter,patch"`
-		Attrs map[string]string `json:"attrs" parse:"patch"`
+		Name  string            `json:"name" quarry:"filter,patch"`
+		Attrs map[string]string `json:"attrs" quarry:"patch"`
 	}
-	a, err := parse.NewResource[entity](onSQLite, "entities", parse.CustomizeSchemas(func(s parse.Schemas) error {
+	a, err := quarry.New[entity](onSQLite, "entities", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		s.Filter.Fields["name"].AllowedOperators[0] = filter.OpGt
 		err := s.Patch.UpdatePath("/attrs", func(ps *patch.PathSchema) { ps.AllowedOps[0] = patch.PatchOpTest })
 		return err
 	}))
 	require.NoError(t, err)
-	b, err := parse.NewResource[entity](onSQLite, "entities")
+	b, err := quarry.New[entity](onSQLite, "entities")
 	require.NoError(t, err)
 
 	assert.Equal(t, patch.PatchOpTest, pathOf(a.PatchSchema(), "/attrs").AllowedOps[0])
@@ -526,7 +526,7 @@ func TestSchemaIsolation_DefaultOperatorSlices(t *testing.T) {
 	assert.Equal(t, patch.PatchOpReplace, pathOf(b.PatchSchema(), "/attrs").AllowedOps[0], "the accessor hands out a copy")
 	assert.Equal(t, filter.OpEq, b.FilterSchema().Fields["name"].AllowedOperators[0], "the accessor hands out a copy")
 
-	c, err := parse.NewResource[entity](onSQLite, "entities")
+	c, err := quarry.New[entity](onSQLite, "entities")
 	require.NoError(t, err)
 	assert.Equal(t, patch.PatchOpReplace, pathOf(c.PatchSchema(), "/attrs").AllowedOps[0])
 	assert.Equal(t, filter.OpEq, c.FilterSchema().Fields["name"].AllowedOperators[0])
@@ -538,13 +538,13 @@ func TestSchemaIsolation_DefaultOperatorSlices(t *testing.T) {
 func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 	type defaults struct {
 		ID     string          `json:"id,omitempty" db:"id"`
-		Config struct{ A int } `json:"config" parse:"patch"`
-		Meta   map[string]any  `json:"meta"   parse:"patch"`
-		Note   string          `json:"note"   parse:"patch"`
-		Alias  *string         `json:"alias"  parse:"patch"`
-		Hidden *bool           `json:"hidden" parse:"patch"`
+		Config struct{ A int } `json:"config" quarry:"patch"`
+		Meta   map[string]any  `json:"meta"   quarry:"patch"`
+		Note   string          `json:"note"   quarry:"patch"`
+		Alias  *string         `json:"alias"  quarry:"patch"`
+		Hidden *bool           `json:"hidden" quarry:"patch"`
 	}
-	p, err := parse.NewResource[defaults](onSQLite, "defaults")
+	p, err := quarry.New[defaults](onSQLite, "defaults")
 	require.NoError(t, err)
 	paths := maps.Collect(p.PatchSchema().Paths())
 	assert.NotContains(t, paths["/config"].AllowedOps, patch.PatchOpRemove)
@@ -562,7 +562,7 @@ func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 	assert.Nil(t, got.Hidden)
 
 	// Configured defaults are taken as given.
-	q, err := parse.NewResource[defaults](onSQLite, "defaults", parse.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
+	q, err := quarry.New[defaults](onSQLite, "defaults", quarry.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"replace"}}
 	})))
 	require.NoError(t, err)
@@ -570,24 +570,24 @@ func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 
 	type tagged struct {
 		ID   string `json:"id,omitempty" db:"id"`
-		Name string `json:"name" parse:"patch" patch_ops:"replace,remove"`
+		Name string `json:"name" quarry:"patch" patch_ops:"replace,remove"`
 	}
-	_, err = parse.NewResource[tagged](onSQLite, "taggeds")
+	_, err = quarry.New[tagged](onSQLite, "taggeds")
 	assert.ErrorIs(t, err, patch.ErrRemoveNeedsNull)
 }
 
 func TestGeneratorOptions_DefaultPatchOpsHonoured(t *testing.T) {
 	type entity struct {
 		ID   string `json:"id,omitempty" db:"id"`
-		Name string `json:"name" parse:"patch"`
+		Name string `json:"name" quarry:"patch"`
 	}
-	p, err := parse.NewResource[entity](onSQLite, "entities", parse.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
+	p, err := quarry.New[entity](onSQLite, "entities", quarry.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"replace", "test"}}
 	})))
 	require.NoError(t, err)
 	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpTest}, pathOf(p.PatchSchema(), "/name").AllowedOps)
 
-	_, err = parse.NewResource[entity](onSQLite, "entities", parse.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
+	_, err = quarry.New[entity](onSQLite, "entities", quarry.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"bogus"}}
 	})))
 	assert.Error(t, err)
@@ -595,22 +595,22 @@ func TestGeneratorOptions_DefaultPatchOpsHonoured(t *testing.T) {
 
 type shapeEntity struct {
 	ID    string  `json:"id,omitempty" db:"id"`
-	Pair  [2]int  `json:"pair"  db:"pair"  parse:"patch"`
-	Note  *string `json:"note"  db:"note"  parse:"patch" patch_ops:"replace,add,remove,test"`
-	From  *string `json:"from"  db:"from"  parse:"patch" patch_ops:"replace,remove,move"`
-	To    *string `json:"to"    db:"to"    parse:"patch" patch_ops:"replace,move,copy"`
-	Num   *int64  `json:"num"   db:"num"   parse:"patch" patch_ops:"replace,move,copy"`
-	Fixed string  `json:"fixed" db:"fixed" parse:"patch" patch_ops:"replace,move,copy"`
+	Pair  [2]int  `json:"pair"  db:"pair"  quarry:"patch"`
+	Note  *string `json:"note"  db:"note"  quarry:"patch" patch_ops:"replace,add,remove,test"`
+	From  *string `json:"from"  db:"from"  quarry:"patch" patch_ops:"replace,remove,move"`
+	To    *string `json:"to"    db:"to"    quarry:"patch" patch_ops:"replace,move,copy"`
+	Num   *int64  `json:"num"   db:"num"   quarry:"patch" patch_ops:"replace,move,copy"`
+	Fixed string  `json:"fixed" db:"fixed" quarry:"patch" patch_ops:"replace,move,copy"`
 }
 
-func shapeParser(t *testing.T) *parse.Resource[shapeEntity] {
+func shapeParser(t *testing.T) *quarry.Resource[shapeEntity] {
 	t.Helper()
-	p, err := parse.NewResource[shapeEntity](onSQLite, "shape_entities")
+	p, err := quarry.New[shapeEntity](onSQLite, "shape_entities")
 	require.NoError(t, err)
 	return p
 }
 
-func applyShape(t *testing.T, p *parse.Resource[shapeEntity], body string, target shapeEntity) (shapeEntity, error) {
+func applyShape(t *testing.T, p *quarry.Resource[shapeEntity], body string, target shapeEntity) (shapeEntity, error) {
 	t.Helper()
 	parsed, err := p.ParsePatch([]byte(body))
 	if err != nil {
@@ -645,9 +645,9 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 
 	type declared struct {
 		ID   string `json:"id,omitempty" db:"id"`
-		Pair [2]int `json:"pair" db:"pair" parse:"patch" patch_ops:"replace,array_append"`
+		Pair [2]int `json:"pair" db:"pair" quarry:"patch" patch_ops:"replace,array_append"`
 	}
-	_, err = parse.NewResource[declared](onSQLite, "declareds")
+	_, err = quarry.New[declared](onSQLite, "declareds")
 	require.ErrorContains(t, err, "fixed-size array")
 }
 
@@ -740,16 +740,16 @@ func TestPatchShapes_TransferSourceRules(t *testing.T) {
 
 type policyDoc struct {
 	ID     string         `json:"id" db:"id"`
-	Attrs  map[string]any `json:"attrs" db:"attrs" parse:"patch"`
-	Status *string        `json:"status" db:"status" parse:"patch"`
-	Tags   []string       `json:"tags" db:"tags" parse:"patch"`
+	Attrs  map[string]any `json:"attrs" db:"attrs" quarry:"patch"`
+	Status *string        `json:"status" db:"status" quarry:"patch"`
+	Tags   []string       `json:"tags" db:"tags" quarry:"patch"`
 }
 
 // Policy reaches a forbidden member, a denied element or a cleared field
 // however the request reaches it: through its parent, a whole-array write, or
 // a remove carrying a stray value.
 func TestPatchPolicy_JudgesWhatIsWritten(t *testing.T) {
-	docs, err := parse.NewResource[policyDoc](onSQLite, "docs")
+	docs, err := quarry.New[policyDoc](onSQLite, "docs")
 	require.NoError(t, err)
 
 	secret := mustPolicy(t, patch.ForbidPaths("/attrs/secret/**"))
@@ -775,9 +775,9 @@ func TestPatchPolicy_JudgesWhatIsWritten(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var err error
 			if tc.merge {
-				_, err = docs.ParseMergePatch([]byte(tc.body), parse.WithPatchPolicy(tc.policy, nil))
+				_, err = docs.ParseMergePatch([]byte(tc.body), quarry.WithPatchPolicy(tc.policy, nil))
 			} else {
-				_, err = docs.ParsePatch([]byte(tc.body), parse.WithPatchPolicy(tc.policy, nil))
+				_, err = docs.ParsePatch([]byte(tc.body), quarry.WithPatchPolicy(tc.policy, nil))
 			}
 			requireCode(t, err, tc.code)
 		})
@@ -793,25 +793,25 @@ func mustPolicy(t *testing.T, opts ...patch.PolicyOption) *patch.PatchPolicyCons
 
 // A remove clears the field whatever value the client attached.
 func TestPatch_RemoveCarriesNoValue(t *testing.T) {
-	docs, err := parse.NewResource[policyDoc](onSQLite, "docs")
+	docs, err := quarry.New[policyDoc](onSQLite, "docs")
 	require.NoError(t, err)
 	parsed, err := docs.ParsePatch([]byte(`[{"op":"remove","path":"/status","value":"active"}]`))
 	require.NoError(t, err)
 	assert.Nil(t, parsed.Operations[0].Value)
 
-	plan, err := docs.BuildUpdate(parsed, parse.ByID("1"), parse.Scope{})
+	plan, err := docs.BuildUpdate(parsed, quarry.ByID("1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Owner.SQL, `SET "status" = NULL`)
 }
 
 type transferRow struct {
 	ID     string  `json:"id,omitempty" db:"id"`
-	Source *string `json:"source" parse:"patch" patch_ops:"replace,remove,copy,move"`
-	Status string  `json:"status" parse:"patch" patch_ops:"replace,copy,move" enum:"active,offline"`
+	Source *string `json:"source" quarry:"patch" patch_ops:"replace,remove,copy,move"`
+	Status string  `json:"status" quarry:"patch" patch_ops:"replace,copy,move" enum:"active,offline"`
 }
 
 func TestPatchTransferDestinationValidation(t *testing.T) {
-	p, err := parse.NewResource[transferRow](onSQLite, "transfer_rows")
+	p, err := quarry.New[transferRow](onSQLite, "transfer_rows")
 	require.NoError(t, err)
 	for _, verb := range []string{"copy", "move"} {
 		for _, tc := range []struct {
@@ -850,7 +850,7 @@ func TestPatchTransferDestinationValidation(t *testing.T) {
 
 func TestPatchTransferUsesCurrentValueAndCustomValidator(t *testing.T) {
 	sentinel := errors.New("destination validator")
-	p, err := parse.NewResource[transferRow](onSQLite, "transfer_rows", parse.CustomizeSchemas(func(s parse.Schemas) error {
+	p, err := quarry.New[transferRow](onSQLite, "transfer_rows", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		err := s.Patch.UpdatePath("/status", func(status *patch.PathSchema) {
 			status.Validators = append(status.Validators, func(value any) error {
 				if value == "offline" {
@@ -878,18 +878,18 @@ func TestPatchTransferUsesCurrentValueAndCustomValidator(t *testing.T) {
 		require.Equal(t, "invalid", *target.Source)
 	}
 	// A policy-constrained destination remains rejected before document execution.
-	_, err = p.ParsePatch([]byte(`[{"op":"copy","from":"/source","path":"/status"}]`), parse.WithPatchPolicy(mustPolicy(t, patch.ConstrainValues("/status", patch.ValueConstraint{AllowedValues: []any{"active"}})), nil))
+	_, err = p.ParsePatch([]byte(`[{"op":"copy","from":"/source","path":"/status"}]`), quarry.WithPatchPolicy(mustPolicy(t, patch.ConstrainValues("/status", patch.ValueConstraint{AllowedValues: []any{"active"}})), nil))
 	require.Error(t, err)
 }
 
 type emptyKeyRow struct {
 	ID   string         `json:"id,omitempty" db:"id"`
-	Meta map[string]any `json:"meta" parse:"patch"`
+	Meta map[string]any `json:"meta" quarry:"patch"`
 }
 
-func emptyKeyParser(t *testing.T, opts ...core.Option) *parse.Resource[emptyKeyRow] {
+func emptyKeyParser(t *testing.T, opts ...core.Option) *quarry.Resource[emptyKeyRow] {
 	t.Helper()
-	p, err := parse.NewResource[emptyKeyRow](onSQLite, "empty_key_rows", parse.ParserOptions(opts...), parse.CustomizeSchemas(func(s parse.Schemas) error {
+	p, err := quarry.New[emptyKeyRow](onSQLite, "empty_key_rows", quarry.ParserOptions(opts...), quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		err := s.Patch.AddPath("/meta/**", &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove, patch.PatchOpCopy, patch.PatchOpMove, patch.PatchOpTest}})
 		return err
 	}))
@@ -954,14 +954,14 @@ func TestPatchCopyBudgetCountsOverwritesAcrossRuns(t *testing.T) {
 
 type nullablePatchRow struct {
 	ID       string       `json:"id" db:"id"`
-	At       *time.Time   `json:"at" db:"at" parse:"patch"`
-	Required time.Time    `json:"required" db:"required" parse:"patch"`
-	Times    []*time.Time `json:"times" db:"times" parse:"patch" patch_ops:"replace,array_append"`
-	Values   []time.Time  `json:"values" db:"values" parse:"patch" patch_ops:"replace,array_append"`
+	At       *time.Time   `json:"at" db:"at" quarry:"patch"`
+	Required time.Time    `json:"required" db:"required" quarry:"patch"`
+	Times    []*time.Time `json:"times" db:"times" quarry:"patch" patch_ops:"replace,array_append"`
+	Values   []time.Time  `json:"values" db:"values" quarry:"patch" patch_ops:"replace,array_append"`
 }
 
 func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
-	p, err := parse.NewResource[nullablePatchRow](onSQLite, "nullable_patch_rows")
+	p, err := quarry.New[nullablePatchRow](onSQLite, "nullable_patch_rows")
 	require.NoError(t, err)
 	at := time.Date(2026, 10, 25, 1, 2, 3, 123456789, time.UTC)
 	var absent *time.Time
@@ -1006,7 +1006,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 	assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
 	assert.Contains(t, pe.Message, "not nullable")
 
-	server, err := parse.NewResource[sensor](onSQLite, "sensors")
+	server, err := quarry.New[sensor](onSQLite, "sensors")
 	require.NoError(t, err)
 	cleared, err := server.ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: absent}})
 	require.NoError(t, err)
@@ -1014,7 +1014,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 }
 
 func TestValidateOperations_TypedNilArrayElement(t *testing.T) {
-	p, err := parse.NewResource[nullablePatchRow](onSQLite, "nullable_patch_rows")
+	p, err := quarry.New[nullablePatchRow](onSQLite, "nullable_patch_rows")
 	require.NoError(t, err)
 	var absent *time.Time
 	for _, op := range []string{"replace", "array_append"} {
@@ -1036,7 +1036,7 @@ func TestValidateOperations_TypedNilArrayElement(t *testing.T) {
 }
 
 func TestValidateOperations_CyclicPointerIsNotNull(t *testing.T) {
-	p, err := parse.NewResource[nullablePatchRow](onSQLite, "nullable_patch_rows")
+	p, err := quarry.New[nullablePatchRow](onSQLite, "nullable_patch_rows")
 	require.NoError(t, err)
 	var cycle any
 	cycle = &cycle
@@ -1074,16 +1074,16 @@ func TestValidateOperations_TypedNilValidatorValue(t *testing.T) {
 
 type credentialRow struct {
 	ID          string    `json:"id" db:"id"`
-	Name        string    `json:"name" db:"name" parse:"filter,patch"`
-	Fingerprint *string   `json:"fingerprint" db:"fingerprint" parse:"filter,server"`
-	HasSecret   bool      `json:"-" db:"has_secret" parse:"server"`
-	CreatedAt   time.Time `json:"created_at" db:"created_at" parse:"filter"`
+	Name        string    `json:"name" db:"name" quarry:"filter,patch"`
+	Fingerprint *string   `json:"fingerprint" db:"fingerprint" quarry:"filter,server"`
+	HasSecret   bool      `json:"-" db:"has_secret" quarry:"server"`
+	CreatedAt   time.Time `json:"created_at" db:"created_at" quarry:"filter"`
 }
 
 // A request body cannot reach a server field; the server's own patch can,
 // hidden ones included, and the repositories apply it like any other.
 func TestResource_ServerMergePatch(t *testing.T) {
-	p, err := parse.NewResource[credentialRow](onPostgres, "credential_rows")
+	p, err := quarry.New[credentialRow](onPostgres, "credential_rows")
 	require.NoError(t, err)
 
 	for _, body := range []string{`{"fingerprint":"abc"}`, `{"has_secret":true}`} {
@@ -1115,19 +1115,19 @@ func TestResource_ServerMergePatch(t *testing.T) {
 //
 //	probes corrupted.
 type numericEntity struct {
-	ID    int64          `json:"id"    db:"id"    parse:"filter,sort"`
-	Small int8           `json:"small" db:"small" parse:"filter,patch"`
-	U8    uint8          `json:"u8"    db:"u8"    parse:"filter,patch"`
-	PU64  *uint64        `json:"pu64"  db:"pu64"  parse:"patch"`
-	PI    *int           `json:"pi"    db:"pi"    parse:"patch"`
-	Big   int64          `json:"big"   db:"big"   parse:"filter,patch" patch_ops:"replace,test"`
-	Ratio float32        `json:"ratio" db:"ratio" parse:"patch"`
-	Meta  map[string]any `json:"meta"  db:"meta"  parse:"patch"`
+	ID    int64          `json:"id"    db:"id"    quarry:"filter,sort"`
+	Small int8           `json:"small" db:"small" quarry:"filter,patch"`
+	U8    uint8          `json:"u8"    db:"u8"    quarry:"filter,patch"`
+	PU64  *uint64        `json:"pu64"  db:"pu64"  quarry:"patch"`
+	PI    *int           `json:"pi"    db:"pi"    quarry:"patch"`
+	Big   int64          `json:"big"   db:"big"   quarry:"filter,patch" patch_ops:"replace,test"`
+	Ratio float32        `json:"ratio" db:"ratio" quarry:"patch"`
+	Meta  map[string]any `json:"meta"  db:"meta"  quarry:"patch"`
 }
 
-func numericParser(t *testing.T) *parse.Resource[numericEntity] {
+func numericParser(t *testing.T) *quarry.Resource[numericEntity] {
 	t.Helper()
-	p, err := parse.NewResource[numericEntity](onSQLite, "numeric_entities")
+	p, err := quarry.New[numericEntity](onSQLite, "numeric_entities")
 	require.NoError(t, err)
 	return p
 }
@@ -1235,7 +1235,7 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 
 // A patch that fails part-way must not leave a pointer target half-written.
 func TestApplyValidatedPatch_PointerTargetUntouchedOnFailure(t *testing.T) {
-	p, err := parse.NewResource[*numericEntity](onSQLite, "numeric_entities")
+	p, err := quarry.New[*numericEntity](onSQLite, "numeric_entities")
 	require.NoError(t, err)
 	parsed, err := p.ParseMergePatch([]byte(`{"big": 5, "meta": {"a": 1}}`))
 	require.NoError(t, err)
@@ -1261,14 +1261,14 @@ func TestApplyValidatedPatch_PointerTargetUntouchedOnFailure(t *testing.T) {
 
 type productionPatchRow struct {
 	ID       string  `json:"id,omitempty" db:"id"`
-	Name     string  `json:"name" parse:"patch" patch_ops:"replace,test"`
-	Optional *string `json:"optional,omitempty" parse:"patch" patch_ops:"replace,remove"`
-	Secret   bool    `json:"-" db:"secret" parse:"server"`
+	Name     string  `json:"name" quarry:"patch" patch_ops:"replace,test"`
+	Optional *string `json:"optional,omitempty" quarry:"patch" patch_ops:"replace,remove"`
+	Secret   bool    `json:"-" db:"secret" quarry:"server"`
 	private  string
 }
 
 func TestDocumentPatchPreservesHiddenState(t *testing.T) {
-	p, err := parse.NewResource[productionPatchRow](onSQLite, "production_patch_rows")
+	p, err := quarry.New[productionPatchRow](onSQLite, "production_patch_rows")
 	require.NoError(t, err)
 	original := productionPatchRow{Name: "old", Secret: true, private: "keep"}
 	got, err := p.ApplyPatch([]byte(`[{"op":"test","path":"/name","value":"old"},{"op":"replace","path":"/name","value":"new"}]`), original)
@@ -1280,7 +1280,7 @@ func TestDocumentPatchPreservesHiddenState(t *testing.T) {
 }
 
 func TestDocumentPatchOmittedFieldMatchesDirect(t *testing.T) {
-	p, err := parse.NewResource[productionPatchRow](onSQLite, "production_patch_rows")
+	p, err := quarry.New[productionPatchRow](onSQLite, "production_patch_rows")
 	require.NoError(t, err)
 	for _, operation := range []string{`{"op":"replace","path":"/optional","value":"new"}`, `{"op":"remove","path":"/optional"}`} {
 		direct, err := p.ApplyPatch([]byte("["+operation+"]"), productionPatchRow{Name: "old"})
@@ -1292,7 +1292,7 @@ func TestDocumentPatchOmittedFieldMatchesDirect(t *testing.T) {
 }
 
 func TestPatchRejectsNullDocument(t *testing.T) {
-	p, err := parse.NewResource[productionPatchRow](onSQLite, "production_patch_rows")
+	p, err := quarry.New[productionPatchRow](onSQLite, "production_patch_rows")
 	require.NoError(t, err)
 	_, err = p.ParsePatch([]byte(`null`))
 	require.Error(t, err)
@@ -1302,7 +1302,7 @@ func TestPatchRejectsNullDocument(t *testing.T) {
 
 func TestMergeNullRunsDestinationValidators(t *testing.T) {
 	rejected := errors.New("clearing optional")
-	p, err := parse.NewResource[productionPatchRow](onSQLite, "production_patch_rows", parse.CustomizeSchemas(func(s parse.Schemas) error {
+	p, err := quarry.New[productionPatchRow](onSQLite, "production_patch_rows", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		err := s.Patch.UpdatePath("/optional", func(ps *patch.PathSchema) {
 			ps.Validators = []patch.Validator{func(value any) error {
 				if value == nil {
@@ -1323,10 +1323,10 @@ func TestMergeNullRunsDestinationValidators(t *testing.T) {
 func TestPatchNullableArrayElements(t *testing.T) {
 	type row struct {
 		ID       string `json:"id,omitempty" db:"id"`
-		Numbers  []int  `json:"numbers" parse:"patch" patch_ops:"replace,array_append"`
-		Optional []*int `json:"optional" parse:"patch" patch_ops:"replace,array_append"`
+		Numbers  []int  `json:"numbers" quarry:"patch" patch_ops:"replace,array_append"`
+		Optional []*int `json:"optional" quarry:"patch" patch_ops:"replace,array_append"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	require.NoError(t, err)
 	_, err = p.ParsePatch([]byte(`[{"op":"array_append","path":"/numbers","value":null}]`))
 	require.Error(t, err)
@@ -1340,11 +1340,11 @@ func TestPatchNullableArrayElements(t *testing.T) {
 }
 
 func TestDocumentPatchNilTarget(t *testing.T) {
-	p, err := parse.NewResource[*productionPatchRow](onSQLite, "production_patch_rows")
+	p, err := quarry.New[*productionPatchRow](onSQLite, "production_patch_rows")
 	require.NoError(t, err)
 	_, err = p.ApplyPatch([]byte(`[{"op":"test","path":"/name","value":"old"}]`), nil)
 	require.Error(t, err)
-	maps, err := parse.NewResource[*emptyKeyRow](onSQLite, "empty_key_rows")
+	maps, err := quarry.New[*emptyKeyRow](onSQLite, "empty_key_rows")
 	require.NoError(t, err)
 	parsed, err := maps.ParseMergePatch([]byte(`{"meta":{"x":1}}`))
 	require.NoError(t, err)
@@ -1360,10 +1360,10 @@ func TestDocumentPatchPreservesUnrelatedNestedState(t *testing.T) {
 	}
 	type row struct {
 		ID      string  `json:"id,omitempty" db:"id"`
-		Name    string  `json:"name" parse:"patch" patch_ops:"replace,test"`
+		Name    string  `json:"name" quarry:"patch" patch_ops:"replace,test"`
 		Details details `json:"details"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	require.NoError(t, err)
 	target := row{Name: "old", Details: details{Visible: "visible", Hidden: "hidden", private: "private"}}
 	got, err := p.ApplyPatch([]byte(`[{"op":"test","path":"/name","value":"old"},{"op":"replace","path":"/name","value":"new"}]`), target)
@@ -1375,9 +1375,9 @@ func TestDocumentPatchPreservesUnrelatedNestedState(t *testing.T) {
 func TestDocumentPatchRequiresMatchingFieldCodec(t *testing.T) {
 	type row struct {
 		ID   string `json:"id,omitempty" db:"id"`
-		Name string `bson:"name" json:"-" parse:"patch" patch_ops:"replace,test"`
+		Name string `bson:"name" json:"-" quarry:"patch" patch_ops:"replace,test"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows", parse.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
+	p, err := quarry.New[row](onSQLite, "rows", quarry.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
 	require.NoError(t, err)
 	got, err := p.ApplyPatch([]byte(`[{"op":"replace","path":"/name","value":"new"}]`), row{Name: "old"})
 	require.NoError(t, err)
@@ -1389,7 +1389,7 @@ func TestDocumentPatchRequiresMatchingFieldCodec(t *testing.T) {
 // An accepted request leaves the caller's target as it was, and the patched
 // copy keeps the state no patch reaches.
 func TestPatchApplyPreservesTarget(t *testing.T) {
-	p, err := parse.NewResource[*productionPatchRow](onSQLite, "production_patch_rows")
+	p, err := quarry.New[*productionPatchRow](onSQLite, "production_patch_rows")
 	require.NoError(t, err)
 	tests := []struct {
 		name         string

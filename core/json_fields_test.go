@@ -144,7 +144,7 @@ func TestJSONFieldsOf_NamesWhatEncodingJSONWrites(t *testing.T) {
 
 func TestJSONFieldsOf_IsSharedAndReadsNoRowTags(t *testing.T) {
 	type doc struct {
-		A int `json:"a,omitempty" min:"abc" parse:"nonsense" indexed:"maybe"`
+		A int `json:"a,omitempty" min:"abc" quarry:"nonsense" indexed:"maybe"`
 	}
 	first, err := JSONFieldsOf(reflect.TypeFor[*doc]())
 	require.NoError(t, err)

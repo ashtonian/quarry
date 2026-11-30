@@ -26,10 +26,10 @@ func OnStatement(ctx context.Context, hook func(ctx context.Context, query strin
 }
 
 // SQLiteDSN is one in-memory SQLite database whose transactions begin
-// IMMEDIATE, as parsesql documents for its updates.
+// IMMEDIATE, as quarrysql documents for its updates.
 const SQLiteDSN = ":memory:?_txlock=immediate"
 
-// Hooked opens dsn through d, a driver parse's SQLite functions are
+// Hooked opens dsn through d, a driver quarry's SQLite functions are
 // registered on, wrapping each connection so it calls the hook OnStatement
 // put in a statement's context; one connection, so every statement sees
 // the same in-memory database, closed at test cleanup. Statements run
@@ -53,7 +53,7 @@ func HookedPool(t testing.TB, d driver.Driver, dsn string, conns int) *sql.DB {
 	return db
 }
 
-// hookedConnector opens connections of driver, the driver parse's SQLite
+// hookedConnector opens connections of driver, the driver quarry's SQLite
 // functions are registered on, each wrapped in a hookedConn.
 type hookedConnector struct {
 	driver driver.Driver

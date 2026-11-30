@@ -12,14 +12,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type parityItem struct {
-	Status string    `json:"status" db:"status" parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,like,ilike,contains,null,not_null"`
-	Count  int64     `json:"count"  db:"count"  parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null"`
-	At     time.Time `json:"at"     db:"at"     parse:"filter" filter_ops:"eq,gt,null"`
+	Status string    `json:"status" db:"status" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,like,ilike,contains,null,not_null"`
+	Count  int64     `json:"count"  db:"count"  quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null"`
+	At     time.Time `json:"at"     db:"at"     quarry:"filter" filter_ops:"eq,gt,null"`
 }
 
 // paritySchema is parityItem's filter schema with the system fields a

@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // ResolveOption configures ResolveMemberships' relation scoping, as the SQL

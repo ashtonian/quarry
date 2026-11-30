@@ -6,16 +6,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type constrainedPatch struct {
-	Mode   string   `json:"mode" parse:"patch" enum:"on,off"`
-	Title  string   `json:"title" parse:"patch" maxlen:"3"`
-	Values []string `json:"values" parse:"patch" enum:"a,b" maxitems:"2"`
+	Mode   string   `json:"mode" quarry:"patch" enum:"on,off"`
+	Title  string   `json:"title" quarry:"patch" maxlen:"3"`
+	Values []string `json:"values" quarry:"patch" enum:"a,b" maxitems:"2"`
 }
 
 func constraintParseErrors(err error) []*core.ParseError {
@@ -67,11 +67,11 @@ func TestDeclaredConstraintFailures(t *testing.T) {
 }
 
 type constraintLimits struct {
-	Short   string   `json:"short" parse:"patch" minlen:"3"`
-	Minimum int      `json:"minimum" parse:"patch" min:"5"`
-	Maximum int      `json:"maximum" parse:"patch" max:"10"`
-	Items   []string `json:"items" parse:"patch" minitems:"1"`
-	Rate    float32  `json:"rate" parse:"patch" max:"0.1"`
+	Short   string   `json:"short" quarry:"patch" minlen:"3"`
+	Minimum int      `json:"minimum" quarry:"patch" min:"5"`
+	Maximum int      `json:"maximum" quarry:"patch" max:"10"`
+	Items   []string `json:"items" quarry:"patch" minitems:"1"`
+	Rate    float32  `json:"rate" quarry:"patch" max:"0.1"`
 }
 
 func TestDeclaredConstraintLimits(t *testing.T) {

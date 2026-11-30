@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/cursor"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/cursor"
 )
 
 // Keyset pagination.
@@ -652,7 +652,7 @@ func SeekPredicate(d Dialect, keys []CursorKey, token *PageToken, bind func(any)
 // seekPredicate renders "rows strictly after the token" in the walk order.
 // Keys that all walk one direction, none nullable and no value NULL, take a
 // row-value comparison, (key_0, …, key_n) > (v_0, …, v_n), which every
-// dialect has (SQLite from 3.15.0, below the release parse supports) and
+// dialect has (SQLite from 3.15.0, below the release quarry supports) and
 // which seeks an index on the keys to the cursor's row; led by a key that is
 // no bare column (bareColumn), it also bounds key_0 on its own. Others take
 // the lexicographic expansion, OR over depth i of (key_0 = v_0 AND … AND
@@ -936,7 +936,7 @@ func cursorKeyValue(k CursorKey, raw any) (any, error) {
 		return nil, err
 	}
 	if k.DataType == core.FieldTypeInt {
-		// No row holds the bound, so parse minted no cursor with it.
+		// No row holds the bound, so quarry minted no cursor with it.
 		err = core.StoredInteger(v)
 		if err != nil {
 			return nil, err
@@ -972,7 +972,7 @@ type PageToken struct {
 	Reverse bool          `msgpack:"r,omitempty" json:"reverse,omitempty"`
 }
 
-// cursorGeneration versions the parse cursor wire format. Generation 3:
+// cursorGeneration versions the quarry cursor wire format. Generation 3:
 // canonical scalar values and the NULL / reverse seek model.
 //
 // A release reads its own generation only. DecodeCursor answers a token of

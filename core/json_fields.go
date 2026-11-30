@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // JSONFieldsOf walks struct type t (or a pointer to one) as encoding/json
@@ -16,7 +16,7 @@ import (
 // document type is named the same wherever it is stored and whatever tags
 // other libraries put on it; a tag reflect cannot read whole is refused, as
 // it is on a row. A Field carries its name, type and route, and of its Tags
-// only FieldNameOptions; StructFieldsOf is the walk with parse's row rules.
+// only FieldNameOptions; StructFieldsOf is the walk with quarry's row rules.
 // Each type is walked once.
 func JSONFieldsOf(t reflect.Type) (*StructFields, error) {
 	for t.Kind() == reflect.Pointer {

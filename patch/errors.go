@@ -3,7 +3,7 @@ package patch
 import (
 	"errors"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // Error codes for patch operations.

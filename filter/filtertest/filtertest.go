@@ -14,8 +14,8 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 	"github.com/shopspring/decimal"
 )
 
@@ -23,17 +23,17 @@ import (
 // so the cases cover the full operator × type matrix. Its table is
 // "records".
 type Record struct {
-	ID     string             `json:"id"     db:"id"     parse:"filter" filter_ops:"eq,in"`
-	Name   *string            `json:"name"   db:"name"   parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,like,ilike,contains,null,not_null,exists"`
-	Count  *int64             `json:"count"  db:"count"  parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
-	Score  *float64           `json:"score"  db:"score"  parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
-	Amount *decimal.Decimal   `json:"amount" db:"amount" parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
-	Active *bool              `json:"active" db:"active" parse:"filter" filter_ops:"eq,ne,in,nin,null,not_null,exists"`
-	At     *time.Time         `json:"at"     db:"at"     parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
-	Ref    *uuid.UUID         `json:"ref"    db:"ref"    parse:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
-	Doc    json.RawMessage    `json:"doc"    db:"doc"    parse:"filter" filter_ops:"eq,ne,contains,null,not_null,exists"`
-	Tags   []string           `json:"tags"   db:"tags"   parse:"filter" filter_ops:"contains,null,not_null,exists"`
-	Loc    map[string]float64 `json:"loc"    db:"loc"    parse:"filter" filter_ops:"near,within,intersects,null,not_null,exists" geo:"jsonb"`
+	ID     string             `json:"id"     db:"id"     quarry:"filter" filter_ops:"eq,in"`
+	Name   *string            `json:"name"   db:"name"   quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,like,ilike,contains,null,not_null,exists"`
+	Count  *int64             `json:"count"  db:"count"  quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
+	Score  *float64           `json:"score"  db:"score"  quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
+	Amount *decimal.Decimal   `json:"amount" db:"amount" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
+	Active *bool              `json:"active" db:"active" quarry:"filter" filter_ops:"eq,ne,in,nin,null,not_null,exists"`
+	At     *time.Time         `json:"at"     db:"at"     quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
+	Ref    *uuid.UUID         `json:"ref"    db:"ref"    quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null,exists"`
+	Doc    json.RawMessage    `json:"doc"    db:"doc"    quarry:"filter" filter_ops:"eq,ne,contains,null,not_null,exists"`
+	Tags   []string           `json:"tags"   db:"tags"   quarry:"filter" filter_ops:"contains,null,not_null,exists"`
+	Loc    map[string]float64 `json:"loc"    db:"loc"    quarry:"filter" filter_ops:"near,within,intersects,null,not_null,exists" geo:"jsonb"`
 }
 
 // Base is the instant timestamps are offset from; Now is the parser clock

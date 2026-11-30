@@ -11,8 +11,8 @@ import (
 	googleuuid "github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // LookupTable is a table membership cases select from. A backend creates it

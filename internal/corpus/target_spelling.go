@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // A target key compared case-insensitively names one row by several
@@ -25,16 +25,16 @@ import (
 // spellingOwner and spellingTag are the rows a case-insensitive target key
 // relates: an owner pairs tags through a junction.
 type spellingOwner struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type spellingTag struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 // spellingNote belongs to a spellingTag by its tag_id.
 type spellingNote struct {
-	ID    string `json:"id" db:"id" parse:"filter,sort"`
+	ID    string `json:"id" db:"id" quarry:"filter,sort"`
 	TagID string `json:"tag_id" db:"tag_id"`
 }
 
@@ -104,7 +104,7 @@ func spellingPairs(t *testing.T, b sqlBackend, db *sql.DB, table, owner string) 
 
 // spellingPairMark is the mark column of owner's one pair spelled key in
 // table, byte for byte, "" where it is NULL. A case marks the pairs it
-// loads, and parse writes a pair's owner and target columns alone, so a
+// loads, and quarry writes a pair's owner and target columns alone, so a
 // pair a statement deleted and inserted again holds no mark.
 func spellingPairMark(t *testing.T, b sqlBackend, db *sql.DB, table, owner, key string) string {
 	t.Helper()
@@ -116,7 +116,7 @@ func spellingPairMark(t *testing.T, b sqlBackend, db *sql.DB, table, owner, key 
 	return mark
 }
 
-// A junction written outside parse, or by an older version, may spell a
+// A junction written outside quarry, or by an older version, may spell a
 // target row's key otherwise than the row does ("ABC" for "abc"), and one
 // row twice ("ABC" and "Abc"). An include, an expansion and a belongs-to's
 // expansion name each row its spellings join by the row's own key, once an
@@ -143,12 +143,12 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 					[][]any{{"o1", "ABC"}, {"o1", "Abc"}, {"o1", "def"}, {"o2", "GHI"}, {"o3", "abc"}, {"o3", "def"}, {"o3", "ghi"}})
 				b.load(t, db, sqlTable{name: "spelled_notes", key: []string{"id"}, columns: []sqlColumn{text("id"), text("tag_id").holding(b.engine, s.pair)}},
 					[][]any{{"n1", "ABC"}, {"n2", "def"}, {"n3", "XYZ"}})
-				owners := parse.MustResource[spellingOwner](p, "spelled_owners")
-				tags := parse.MustResource[spellingTag](p, "spelled_tags")
-				notes := parse.MustResource[spellingNote](p, "spelled_notes")
-				owners.MustRelate("tags", parse.ManyToMany(tags, parse.Through("spelled_owner_tags", "owner_id", "tag_id"),
-					parse.Includable(), parse.Facetable(), parse.Expandable(), parse.ExpandLimit(2)))
-				notes.MustRelate("tag", parse.BelongsTo(tags, "tag_id", parse.Expandable()))
+				owners := quarry.MustNew[spellingOwner](p, "spelled_owners")
+				tags := quarry.MustNew[spellingTag](p, "spelled_tags")
+				notes := quarry.MustNew[spellingNote](p, "spelled_notes")
+				owners.MustRelate("tags", quarry.ManyToMany(tags, quarry.Through("spelled_owner_tags", "owner_id", "tag_id"),
+					quarry.Includable(), quarry.Facetable(), quarry.Expandable(), quarry.ExpandLimit(2)))
+				notes.MustRelate("tag", quarry.BelongsTo(tags, "tag_id", quarry.Expandable()))
 
 				// Each owner's rows, uncapped and at a cap of two.
 				all := map[string][]string{"o1": {"abc", "def"}, "o2": {"ghi"}, "o3": {"abc", "def", "ghi"}}
@@ -172,7 +172,7 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 					t.Helper()
 					req, err := owners.ParseList(values)
 					require.NoError(t, err)
-					expansion := encodedExpansion(t, listPage(t, owners, req, parse.Scope{}))
+					expansion := encodedExpansion(t, listPage(t, owners, req, quarry.Scope{}))
 					return expansion
 				}
 				got := list(url.Values{filter.ParamInclude: {"tags"}, filter.ParamSort: {"id"}})
@@ -192,14 +192,14 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 				req, err := owners.ParseList(url.Values{filter.ParamFacets: {"tags"}})
 				require.NoError(t, err)
 				counts := map[string]int64{}
-				for _, bucket := range listPage(t, owners, req, parse.Scope{}).Facets["tags"] {
+				for _, bucket := range listPage(t, owners, req, quarry.Scope{}).Facets["tags"] {
 					counts[bucket.Key] = bucket.Count
 				}
 				assert.Equal(t, buckets, counts, "the facet buckets the pairs by the junction's spelling")
 
 				noteReq, err := notes.ParseList(url.Values{filter.ParamExpand: {"tag"}, filter.ParamSort: {"id"}})
 				require.NoError(t, err)
-				gotNotes := encodedExpansion(t, listPage(t, notes, noteReq, parse.Scope{}))
+				gotNotes := encodedExpansion(t, listPage(t, notes, noteReq, quarry.Scope{}))
 				assert.Equal(t, noted, gotNotes.Relations["tag"], "a belongs-to names its row by the row's own key")
 				assertExpanded(t, map[string]string{"tag": notedRows}, gotNotes)
 			})
@@ -230,10 +230,10 @@ func relationWritesTargetKeySpelling(t *testing.T, engine Engine) {
 				b.load(t, db, sqlTable{name: "spelled_tags", key: []string{"id"}, columns: []sqlColumn{text("id").holding(b.engine, s.key)}}, [][]any{{"abc"}, {"def"}, {"ghi"}})
 				b.load(t, db, sqlTable{name: "spelled_owner_tags", key: []string{"owner_id", "tag_id"},
 					columns: []sqlColumn{text("owner_id"), text("tag_id").holding(b.engine, s.pair), column[string]("mark")}}, [][]any{{"o1", "abc", "loaded"}})
-				owners := parse.MustResource[spellingOwner](p, "spelled_owners")
-				tags := parse.MustResource[spellingTag](p, "spelled_tags")
-				owners.MustRelate("tags", parse.ManyToMany(tags, parse.Through("spelled_owner_tags", "owner_id", "tag_id"),
-					parse.Includable(), parse.Facetable(), parse.Writable()))
+				owners := quarry.MustNew[spellingOwner](p, "spelled_owners")
+				tags := quarry.MustNew[spellingTag](p, "spelled_tags")
+				owners.MustRelate("tags", quarry.ManyToMany(tags, quarry.Through("spelled_owner_tags", "owner_id", "tag_id"),
+					quarry.Includable(), quarry.Facetable(), quarry.Writable()))
 				update := func(id, body string, merge bool) error {
 					t.Helper()
 					var parsed *patch.ParsedPatch
@@ -244,7 +244,7 @@ func relationWritesTargetKeySpelling(t *testing.T, engine Engine) {
 						parsed, err = owners.ParsePatch([]byte(body))
 					}
 					require.NoError(t, err, body)
-					_, err = owners.Update(t.Context(), parsed, parse.ByID(id), parse.Scope{})
+					_, err = owners.Update(t.Context(), parsed, quarry.ByID(id), quarry.Scope{})
 					return err
 				}
 				apply := func(id, body string, merge bool) {
@@ -271,7 +271,7 @@ func relationWritesTargetKeySpelling(t *testing.T, engine Engine) {
 
 				req, err := owners.ParseList(url.Values{filter.ParamInclude: {"tags"}, filter.ParamFacets: {"tags"}, filter.ParamSort: {"id"}})
 				require.NoError(t, err)
-				page := listPage(t, owners, req, parse.Scope{})
+				page := listPage(t, owners, req, quarry.Scope{})
 				got := encodedExpansion(t, page)
 				assert.Equal(t, map[string][]string{"o1": {"def"}, "o2": {"abc"}}, got.Relations["tags"], "the include names the pairs as written")
 				assert.Empty(t, got.Truncated)

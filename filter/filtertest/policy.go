@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // PolicyCase is a policy over Records, ANDed with a request filter, and the

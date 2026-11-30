@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type benchItem struct {
-	ID        string         `json:"id"         db:"id"         parse:"filter,sort" filter_ops:"eq,in" indexed:"true"`
-	Status    string         `json:"status"     db:"status"     parse:"filter,facet" filter_ops:"eq,ne,in" enum:"active,inactive,suspended"`
-	Name      string         `json:"name"       db:"name"       parse:"filter,sort" filter_ops:"eq,like,ilike,contains"`
-	Count     int64          `json:"count"      db:"count"      parse:"filter" filter_ops:"eq,gt,gte,lt,lte"`
-	Price     float64        `json:"price"      db:"price"      parse:"filter" filter_ops:"gte,lte"`
-	Labels    map[string]any `json:"labels"     db:"labels"     parse:"filter"`
-	CreatedAt time.Time      `json:"created_at" db:"created_at" parse:"filter,sort" filter_ops:"gt,gte,lt,lte" indexed:"true" sort_default:"desc"`
+	ID        string         `json:"id"         db:"id"         quarry:"filter,sort" filter_ops:"eq,in" indexed:"true"`
+	Status    string         `json:"status"     db:"status"     quarry:"filter,facet" filter_ops:"eq,ne,in" enum:"active,inactive,suspended"`
+	Name      string         `json:"name"       db:"name"       quarry:"filter,sort" filter_ops:"eq,like,ilike,contains"`
+	Count     int64          `json:"count"      db:"count"      quarry:"filter" filter_ops:"eq,gt,gte,lt,lte"`
+	Price     float64        `json:"price"      db:"price"      quarry:"filter" filter_ops:"gte,lte"`
+	Labels    map[string]any `json:"labels"     db:"labels"     quarry:"filter"`
+	CreatedAt time.Time      `json:"created_at" db:"created_at" quarry:"filter,sort" filter_ops:"gt,gte,lt,lte" indexed:"true" sort_default:"desc"`
 	TenantID  string         `json:"-"          db:"tenant_id"`
 }
 

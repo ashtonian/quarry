@@ -12,11 +12,11 @@ import (
 	"unicode"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/internal/shapes"
+	"github.com/ashtonian/pkg/quarry/internal/shapes"
 )
 
 // StructFields is a struct type's fields, walked once and
-// shared by every view parse builds: columns, the filter, sort, search and
+// shared by every view quarry builds: columns, the filter, sort, search and
 // patch schemas, keyset cursor values, server-only patch paths and document
 // members. The fields are the ones encoding/json writes under the
 // generator's field-name tag — embedded structs promoted as encoding/json
@@ -224,13 +224,13 @@ func allocateEmbedded(p reflect.Value) error {
 	return nil
 }
 
-// Tags are the struct tags parse reads on a field, but for the enum and
+// Tags are the struct tags quarry reads on a field, but for the enum and
 // bounds tags (Field.Enum, Field.Bounds). Option-bearing tags hold their raw
 // text for the view that interprets them. Tags holds no reference: a copy
 // shares nothing with the walk it came from.
 type Tags struct {
-	// Parse is the field's parse capabilities.
-	Parse Capabilities
+	// Quarry is the field's `quarry` tag.
+	Quarry Capabilities
 	// Column is the column tag's text: empty when absent, "-" for a field
 	// that is not a column.
 	Column string
@@ -250,7 +250,7 @@ type Tags struct {
 	SortDefault            string
 }
 
-// Capability is a value of a field's `parse` tag. A document's `paths`
+// Capability is a value of a field's `quarry` tag. A document's `paths`
 // tag grants its members the same filter, sort and facet capabilities.
 type Capability string
 
@@ -264,8 +264,8 @@ const (
 	CapabilityServer  Capability = "server"
 )
 
-// Capabilities are the values of a field's `parse` tag. Excluded is
-// `parse:"-"`, which also keeps a document's declared paths out of sorts.
+// Capabilities are the values of a field's `quarry` tag. Excluded is
+// `quarry:"-"`, which also keeps a document's declared paths out of sorts.
 type Capabilities struct {
 	Filter, Sort, Patch, Search, Facet, Include, Server bool
 	Excluded                                            bool
@@ -292,7 +292,7 @@ func (c Capabilities) Has(capability Capability) bool {
 	return false
 }
 
-// parseCapabilities reads a `parse` tag. "-" or an empty tag grants
+// parseCapabilities reads a `quarry` tag. "-" or an empty tag grants
 // nothing; any other value must be a list of known capabilities, so a
 // misspelt one fails schema generation instead of silently turning a
 // capability off.
@@ -324,7 +324,7 @@ func parseCapabilities(tag string) (Capabilities, error) {
 		case CapabilityServer:
 			c.Server = true
 		default:
-			err := fmt.Errorf("unknown parse capability %q", strings.TrimSpace(part))
+			err := fmt.Errorf("unknown quarry tag capability %q", strings.TrimSpace(part))
 			return Capabilities{}, err
 		}
 	}
@@ -345,11 +345,11 @@ var fieldCaches sync.Map // fieldsKey -> *gowalker.TypeCache[*StructFields]
 // tag pair. A name two fields claim goes to the field encoding/json writes
 // under it: the shallower one, then at one depth the one the tag names.
 // Two fields that claim a name at one depth, both tagged or both untagged,
-// are an error naming both, since encoding/json writes neither and parse
+// are an error naming both, since encoding/json writes neither and quarry
 // must see exactly the fields it writes. A stored document's members are
 // named by JSONFieldsOf, which drops such a tie as encoding/json does.
 //
-// A walked field's tag key parse does not read that misspells one it does
+// A walked field's tag key quarry does not read that misspells one it does
 // (gowalker.MisspeltTagKey) is an error naming the field, the key written
 // and the key meant, unless GeneratorOptions.ForeignTagKeys names it.
 func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
@@ -512,7 +512,7 @@ type (
 )
 
 // textTags and boolTags pair each key readTags reads with its field of t.
-// parseTagKeys lists their keys, so a key is listed as parse's exactly when
+// quarryTagKeys lists their keys, so a key is listed as quarry's exactly when
 // it is read.
 func textTags(t *Tags) []taggedText {
 	tags := []taggedText{
@@ -547,12 +547,12 @@ func boolTags(t *Tags) []taggedBool {
 
 func readTags(sf reflect.StructField, k fieldsKey) (Tags, error) {
 	tag := sf.Tag
-	caps, err := parseCapabilities(tag.Get("parse"))
+	caps, err := parseCapabilities(tag.Get("quarry"))
 	if err != nil {
 		return Tags{}, err
 	}
 	_, opts, _ := strings.Cut(tag.Get(k.name), ",")
-	t := Tags{Parse: caps, Column: tag.Get(k.column), FieldNameOptions: opts}
+	t := Tags{Quarry: caps, Column: tag.Get(k.column), FieldNameOptions: opts}
 	for _, b := range boolTags(&t) {
 		*b.into, err = boolTag(tag, b.key)
 		if err != nil {

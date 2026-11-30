@@ -7,8 +7,8 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // DecimalRecord is the exact-decimal fixture: a decimal column and a
@@ -17,9 +17,9 @@ import (
 // them: around 2^53 and 2^63, at 20 and 38 digits, and negatives that
 // differ in the seventeenth digit.
 type DecimalRecord struct {
-	ID     string           `json:"id"     db:"id"     parse:"filter,sort" filter_ops:"eq,in"`
-	Amount *decimal.Decimal `json:"amount" db:"amount" parse:"filter,sort,facet" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null" facet:"range:0-1,1-100,100+"`
-	Doc    json.RawMessage  `json:"doc"    db:"doc"    parse:"filter" paths:"price:decimal:filter+sort+facet"`
+	ID     string           `json:"id"     db:"id"     quarry:"filter,sort" filter_ops:"eq,in"`
+	Amount *decimal.Decimal `json:"amount" db:"amount" quarry:"filter,sort,facet" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin,null,not_null" facet:"range:0-1,1-100,100+"`
+	Doc    json.RawMessage  `json:"doc"    db:"doc"    quarry:"filter" paths:"price:decimal:filter+sort+facet"`
 }
 
 // DecimalRecords is the fixture data. Amounts are written as decimal text,

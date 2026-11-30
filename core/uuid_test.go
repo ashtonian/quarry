@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
 )
 
 type md5Sum [16]byte
@@ -47,7 +47,7 @@ func (failingText) MarshalText() ([]byte, error) {
 	return nil, err
 }
 
-// parse imports no UUID package. A UUID type is a named 16-byte array that
+// quarry imports no UUID package. A UUID type is a named 16-byte array that
 // writes a UUID's text — the standard library's and github.com/google/uuid's
 // alike; one that writes other text is that text, and a bare 16-byte array
 // is binary.
@@ -165,8 +165,8 @@ func (u *ulid) UnmarshalText(text []byte) error {
 }
 
 type ulidEvent struct {
-	ID   ulid   `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter"`
+	ID   ulid   `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter"`
 }
 
 // A UUID type is one whose text is a UUID's; a 16-byte identifier with
@@ -181,24 +181,24 @@ func TestUUIDTypes_AreRecognizedByBehaviour(t *testing.T) {
 	text, _ := first.MarshalText()
 	require.Equal(t, "01ARZ3NDEKTSV4RRFFQ69G5FAV", string(text))
 
-	events, err := parse.NewResource[ulidEvent](providertest.Compile(filter.SQLiteDialect{}), "events")
+	events, err := quarry.New[ulidEvent](providertest.Compile(filter.SQLiteDialect{}), "events")
 	require.NoError(t, err)
 	req, err := events.ParseList(url.Values{"id": {"01ARZ3NDEKTSV4RRFFQ69G5FAV"}})
 	require.NoError(t, err)
-	plan, err := events.BuildList(req, parse.Scope{})
+	plan, err := events.BuildList(req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.Args, "01ARZ3NDEKTSV4RRFFQ69G5FAV")
 
 	req, err = events.ParseList(url.Values{filter.ParamPageSize: {"1"}})
 	require.NoError(t, err)
-	plan, err = events.BuildList(req, parse.Scope{})
+	plan, err = events.BuildList(req, quarry.Scope{})
 	require.NoError(t, err)
 	page, err := events.Page([]ulidEvent{{ID: first}, {ID: second}}, plan)
 	require.NoError(t, err)
 	require.True(t, page.PageInfo.HasNextPage)
 	next, err := events.ParseList(url.Values{filter.ParamCursor: {string(page.PageInfo.EndCursor)}})
 	require.NoError(t, err)
-	plan, err = events.BuildList(next, parse.Scope{})
+	plan, err = events.BuildList(next, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.Args, "01ARZ3NDEKTSV4RRFFQ69G5FAV", "the seek is past the first row's text")
 }

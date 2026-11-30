@@ -12,10 +12,10 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
-	"github.com/ashtonian/pkg/parse/internal/sqlexec"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
 )
 
 // ErrNoDatabase is a statement sent to a Compile provider, or a request
@@ -29,10 +29,10 @@ var ErrNoDatabase = errors.New("providertest: a compile-only provider has no dat
 // d's, as the provider package for d names its providers, and a wrapped
 // transaction of that name, with none under it, runs as its database
 // does.
-func Compile(d filter.Dialect) *parse.Provider {
-	p := sqlexec.Provider(sqlexec.Config{Name: d.Name(), Dialect: d, DB: noDatabase{}, Settle: parse.DefaultSettleTimeout})
+func Compile(d filter.Dialect) *quarry.Provider {
+	p := sqlexec.Provider(sqlexec.Config{Name: d.Name(), Dialect: d, DB: noDatabase{}, Settle: quarry.DefaultSettleTimeout})
 	p.DB = compiling{DB: p.DB}
-	provider := parse.NewProvider(p)
+	provider := quarry.NewProvider(p)
 	return provider
 }
 
@@ -66,10 +66,10 @@ func (noDatabase) Begin(context.Context, backend.Request) (sqlexec.Tx, error) {
 // supports none of the operations a provider may lack
 // (backend.Capabilities), with no database: a test of what the root
 // package refuses before a request reaches a provider's executor
-// (parse.ErrUnsupported). A request it does hand over fails with
+// (quarry.ErrUnsupported). A request it does hand over fails with
 // ErrNoDatabase.
-func Bare(name string) *parse.Provider {
-	p := parse.NewProvider(backend.Provider{Name: name, DB: bareDatabase{}})
+func Bare(name string) *quarry.Provider {
+	p := quarry.NewProvider(backend.Provider{Name: name, DB: bareDatabase{}})
 	return p
 }
 

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type orderDims struct {
@@ -19,8 +19,8 @@ type orderDims struct {
 
 type orderRow struct {
 	ID   string     `json:"id" db:"id"`
-	Dims orderDims  `json:"dims" db:"dims" parse:"patch"`
-	Opt  *orderDims `json:"opt" db:"opt" parse:"patch"`
+	Dims orderDims  `json:"dims" db:"dims" quarry:"patch"`
+	Opt  *orderDims `json:"opt" db:"opt" quarry:"patch"`
 }
 
 // A typed struct merge refused for more than one member reports the same

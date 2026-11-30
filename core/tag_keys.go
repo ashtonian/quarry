@@ -7,13 +7,13 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 )
 
-// parseTagKeys are the struct tag keys parse reads on a walked field,
-// beside the generator's field-name and column tags: the parse tag, the
+// quarryTagKeys are the struct tag keys quarry reads on a walked field,
+// beside the generator's field-name and column tags: the quarry tag, the
 // keys readTags reads (textTags, boolTags) and the constraints
 // readConstraints reads.
-func parseTagKeys() []string {
+func quarryTagKeys() []string {
 	var t Tags
-	keys := []string{"parse"}
+	keys := []string{"quarry"}
 	for _, b := range boolTags(&t) {
 		keys = append(keys, b.key)
 	}
@@ -24,7 +24,7 @@ func parseTagKeys() []string {
 	return keys
 }
 
-// misspeltTagKey is a key on a walked field's tag that parse does not read,
+// misspeltTagKey is a key on a walked field's tag that quarry does not read,
 // so close to one it does that it most likely means that one.
 type misspeltTagKey struct {
 	declaring reflect.Type
@@ -43,7 +43,7 @@ func (m misspeltTagKey) err() error {
 // character from them, bson beside json.
 func misspeltTagKeys(d gowalker.Declaration, k fieldsKey) []misspeltTagKey {
 	var found []misspeltTagKey
-	known := parseTagKeys()
+	known := quarryTagKeys()
 	for key := range d.TagKeys() {
 		if key == k.name || key == k.column {
 			continue

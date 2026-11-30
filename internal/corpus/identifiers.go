@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // The tables and columns below are reserved words (user, order, group,
@@ -22,30 +22,30 @@ import (
 // statement must quote them to read them at all, and PostgreSQL folds an
 // unquoted createdAt to a column that does not exist.
 type reservedUser struct {
-	ID        int64  `json:"id"        db:"id"        parse:"filter,sort"`
+	ID        int64  `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID  int64  `json:"-"         db:"tenant_id"`
-	Order     int64  `json:"order"     db:"order"     parse:"filter,sort,patch"`
-	Group     string `json:"group"     db:"group"     parse:"filter,sort,patch,facet,search"`
-	CreatedAt string `json:"createdAt" db:"createdAt" parse:"filter,sort"`
+	Order     int64  `json:"order"     db:"order"     quarry:"filter,sort,patch"`
+	Group     string `json:"group"     db:"group"     quarry:"filter,sort,patch,facet,search"`
+	CreatedAt string `json:"createdAt" db:"createdAt" quarry:"filter,sort"`
 }
 
 type reservedCheck struct {
-	ID       int64  `json:"id"    db:"id"    parse:"filter,sort"`
+	ID       int64  `json:"id"    db:"id"    quarry:"filter,sort"`
 	TenantID int64  `json:"-"     db:"tenant_id"`
-	User     int64  `json:"user"  db:"user"  parse:"filter"`
-	Limit    string `json:"limit" db:"limit" parse:"filter"`
+	User     int64  `json:"user"  db:"user"  quarry:"filter"`
+	Limit    string `json:"limit" db:"limit" quarry:"filter"`
 }
 
 type reservedTable struct {
-	ID       int64  `json:"id"     db:"id"     parse:"filter,sort"`
+	ID       int64  `json:"id"     db:"id"     quarry:"filter,sort"`
 	TenantID int64  `json:"-"      db:"tenant_id"`
-	Column   string `json:"column" db:"column" parse:"filter"`
+	Column   string `json:"column" db:"column" quarry:"filter"`
 }
 
 // reservedTypo reads the user table through a column it does not have.
 type reservedTypo struct {
-	ID    int64 `json:"id"   db:"id"   parse:"filter,sort"`
-	Order int64 `json:"ordr" db:"ordr" parse:"filter,sort"`
+	ID    int64 `json:"id"   db:"id"   quarry:"filter,sort"`
+	Order int64 `json:"ordr" db:"ordr" quarry:"filter,sort"`
 }
 
 // loadReserved loads the reserved tables. Tenant 2's rows point at tenant
@@ -72,15 +72,15 @@ func loadReserved(t *testing.T, b sqlBackend, db *sql.DB) {
 	}}, [][]any{{int64(1), int64(20), int64(1)}, {int64(2), int64(20), int64(1)}, {int64(2), int64(21), int64(1)}, {int64(3), int64(22), int64(2)}})
 }
 
-func reservedUsers(t *testing.T, p *parse.Provider) *parse.Resource[reservedUser] {
+func reservedUsers(t *testing.T, p *quarry.Provider) *quarry.Resource[reservedUser] {
 	t.Helper()
-	users := parse.MustResource[reservedUser](p, "user", parse.TenantColumn("tenant_id"))
-	checks := parse.MustResource[reservedCheck](p, "check", parse.TenantColumn("tenant_id"))
-	tables := parse.MustResource[reservedTable](p, "table", parse.TenantColumn("tenant_id"))
-	users.MustRelate("checks", parse.HasMany(checks, "user", parse.Indexed()))
-	users.MustRelate("tables", parse.ManyToMany(tables,
-		parse.Junction{Table: "grant", Source: []string{"user"}, Target: []string{"table"}, Tenant: "tenant_id"},
-		parse.Indexed(), parse.Includable(), parse.Facetable(), parse.Writable()))
+	users := quarry.MustNew[reservedUser](p, "user", quarry.TenantColumn("tenant_id"))
+	checks := quarry.MustNew[reservedCheck](p, "check", quarry.TenantColumn("tenant_id"))
+	tables := quarry.MustNew[reservedTable](p, "table", quarry.TenantColumn("tenant_id"))
+	users.MustRelate("checks", quarry.HasMany(checks, "user", quarry.Indexed()))
+	users.MustRelate("tables", quarry.ManyToMany(tables,
+		quarry.Junction{Table: "grant", Source: []string{"user"}, Target: []string{"table"}, Tenant: "tenant_id"},
+		quarry.Indexed(), quarry.Includable(), quarry.Facetable(), quarry.Writable()))
 	return users
 }
 
@@ -96,11 +96,11 @@ func runReservedIdentifiers(t *testing.T, b sqlBackend) {
 		t.Helper()
 		req, err := users.ParseList(q)
 		require.NoError(t, err)
-		page := listPage(t, users, req, parse.Scope{Tenant: "1"})
+		page := listPage(t, users, req, quarry.Scope{Tenant: "1"})
 		return page
 	}
 	ids := func(p *filter.Page[reservedUser]) []int64 {
-		ids := parsetest.ItemIDs(p.Items, func(u reservedUser) int64 { return u.ID })
+		ids := quarrytest.ItemIDs(p.Items, func(u reservedUser) int64 { return u.ID })
 		return ids
 	}
 
@@ -131,8 +131,8 @@ func runReservedIdentifiers(t *testing.T, b sqlBackend) {
 		if !b.supports(Search) {
 			req, err := users.ParseList(url.Values{filter.ParamSearch: {"alpha"}})
 			require.NoError(t, err)
-			_, err = users.List(t.Context(), req, parse.Scope{Tenant: "1"})
-			require.ErrorIs(t, err, parse.ErrUnsupported, "the memory provider does not search")
+			_, err = users.List(t.Context(), req, quarry.Scope{Tenant: "1"})
+			require.ErrorIs(t, err, quarry.ErrUnsupported, "the memory provider does not search")
 		} else {
 			assert.Equal(t, []int64{2, 3}, ids(list(url.Values{filter.ParamSearch: {"alpha"}, filter.ParamSort: {"id"}})))
 		}
@@ -169,19 +169,19 @@ func runReservedIdentifiers(t *testing.T, b sqlBackend) {
 	t.Run("updates columns and memberships", func(t *testing.T) {
 		parsed, err := users.ParseMergePatch([]byte(`{"order":7,"group":"gamma"}`))
 		require.NoError(t, err)
-		res, err := users.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{Tenant: "1"}, parse.SkipUnchanged())
+		res, err := users.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{Tenant: "1"}, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		require.Len(t, res.Changed, 1)
 		assert.Equal(t, int64(7), res.Changed[0].Order)
 		assert.Equal(t, "gamma", res.Changed[0].Group)
-		res, err = users.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{Tenant: "1"}, parse.SkipUnchanged())
+		res, err = users.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{Tenant: "1"}, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		assert.Empty(t, res.Changed, "the unchanged row is skipped")
 		require.Len(t, res.Unchanged, 1)
 
 		parsed, err = users.ParseMergePatch([]byte(`{"tables":[21]}`))
 		require.NoError(t, err)
-		res, err = users.Update(t.Context(), parsed, parse.ByID(int64(1)), parse.Scope{Tenant: "1"})
+		res, err = users.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{Tenant: "1"})
 		require.NoError(t, err)
 		require.Len(t, res.Unchanged, 1)
 		assert.Equal(t, int64(2), res.RelationRows, "20 removed, 21 added")
@@ -196,16 +196,16 @@ func runReservedIdentifiers(t *testing.T, b sqlBackend) {
 	})
 
 	t.Run("updates a batch", func(t *testing.T) {
-		var rows []parse.RowUpdate
+		var rows []quarry.RowUpdate
 		for _, u := range []struct {
 			id  int64
 			raw string
 		}{{2, `{"order":5}`}, {3, `{"group":"delta"}`}} {
 			parsed, err := users.ParseMergePatch([]byte(u.raw))
 			require.NoError(t, err)
-			rows = append(rows, parse.RowUpdate{Key: parse.Key{u.id}, Patch: parsed})
+			rows = append(rows, quarry.RowUpdate{Key: quarry.Key{u.id}, Patch: parsed})
 		}
-		res, err := users.UpdateBatch(t.Context(), rows, parse.Scope{Tenant: "1"}, parse.UpdateBatchLimits{}, parse.SkipUnchanged())
+		res, err := users.UpdateBatch(t.Context(), rows, quarry.Scope{Tenant: "1"}, quarry.UpdateBatchLimits{}, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		assert.Len(t, res.Changed, 2)
 		assert.Empty(t, res.Unchanged)
@@ -230,14 +230,14 @@ func runReservedIdentifiers(t *testing.T, b sqlBackend) {
 	// would compare and sort a misspelt column as a constant.
 	t.Run("a misspelt column fails", func(t *testing.T) {
 		b.sqlOnly(t, "reads a column the table lacks, where a memory resource declares the columns it reads")
-		typo := parse.MustResource[reservedTypo](p, "user")
+		typo := quarry.MustNew[reservedTypo](p, "user")
 		for _, q := range []url.Values{
 			{filter.ParamFilter: {`{"ordr":1}`}},
 			{filter.ParamSort: {"ordr"}},
 		} {
 			req, err := typo.ParseList(q)
 			require.NoError(t, err)
-			_, err = typo.List(t.Context(), req, parse.Scope{})
+			_, err = typo.List(t.Context(), req, quarry.Scope{})
 			assert.ErrorContains(t, err, "ordr", q.Encode())
 		}
 	})

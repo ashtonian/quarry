@@ -1,4 +1,4 @@
-// Package shapes holds the gowalker engines, caches and checks parse's
+// Package shapes holds the gowalker engines, caches and checks quarry's
 // packages share: encoding/json's member naming, the compiled shape of the
 // documents a type decodes from, the refusal of a field a write cannot
 // reach, and the wording of a walk's errors. core wraps them in its own

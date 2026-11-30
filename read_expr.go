@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"fmt"
@@ -6,17 +6,17 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // ColumnExpr is a computed column's SQL expression for the dialect of the
 // provider the resource is built on: trusted application SQL, never request
 // text, naming the resource's own columns qualified by its table.
-// NewResource calls it once, with its provider's dialect, so one
+// New calls it once, with its provider's dialect, so one
 // declaration serves whichever provider an application's configuration
 // opens; it returns an error, such as filter.ErrUnsupportedDialect, for a
-// dialect it cannot serve, and NewResource fails.
+// dialect it cannot serve, and New fails.
 type ColumnExpr func(filter.Dialect) (string, error)
 
 // SQL is a ColumnExpr that every dialect reads alike.
@@ -33,8 +33,8 @@ func SQL(sql string) ColumnExpr {
 // and a field tagged filter, sort, facet or search compiles those against
 // the same expression, as does a server policy naming the column
 // (filter.ResourceSchema.PolicyField), hidden or not filterable.
-// NewResource resolves the expression once, for its provider's dialect; a
-// dialect the expression refuses fails NewResource, naming the table, the
+// New resolves the expression once, for its provider's dialect; a
+// dialect the expression refuses fails New, naming the table, the
 // column and the dialect.
 //
 // A computed column must be read, and cannot be the key, the tenant or the
@@ -92,7 +92,7 @@ func newComputedColumns(table string, cfg resourceConfig, columns map[string]ref
 }
 
 func (c *computedColumns) errorf(column, format string, args ...any) error {
-	err := fmt.Errorf("parse: %s: computed column %q: %w", c.table, column, fmt.Errorf(format, args...))
+	err := fmt.Errorf("quarry: %s: computed column %q: %w", c.table, column, fmt.Errorf(format, args...))
 	return err
 }
 
@@ -107,7 +107,7 @@ func (c *computedColumns) writeError(column, how string) error {
 // tag, that correlates on a computed column: the related rows' subquery
 // compares a stored column with it.
 func computedCorrelation(table, relation, column string) error {
-	err := fmt.Errorf("parse: %s: relation %q correlates on computed column %q", table, relation, column)
+	err := fmt.Errorf("quarry: %s: relation %q correlates on computed column %q", table, relation, column)
 	return err
 }
 
@@ -174,12 +174,12 @@ func (c *computedColumns) resolve(d filter.Dialect) ([]filter.ComputedColumn, er
 	for i, col := range c.columns {
 		sql, err := col.expr(d)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: computed column %q for dialect %s: %w", c.table, col.column, d.Name(), err)
+			err = fmt.Errorf("quarry: %s: computed column %q for dialect %s: %w", c.table, col.column, d.Name(), err)
 			return nil, err
 		}
 		trimmed := strings.TrimSpace(sql)
 		if trimmed == "" {
-			err = fmt.Errorf("parse: %s: computed column %q for dialect %s: no expression", c.table, col.column, d.Name())
+			err = fmt.Errorf("quarry: %s: computed column %q for dialect %s: no expression", c.table, col.column, d.Name())
 			return nil, err
 		}
 		out[i] = filter.ComputedColumn{Column: col.column, SQL: sql}

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // MaxPathDepth bounds how many members deep a declared path may reach.
@@ -228,7 +228,7 @@ func structPaths(g *core.SchemaGenerator, t reflect.Type, prefix []string, want 
 	var kinds []reflect.Kind
 	for m := range walk.Fields() {
 		tags := m.Tags()
-		caps := tags.Parse
+		caps := tags.Quarry
 		if !caps.Has(want) {
 			continue
 		}
@@ -453,7 +453,7 @@ func applyStorage(g *core.SchemaGenerator, fs *FieldSchema, field *core.Field) e
 }
 
 // docSortPaths builds the path sort keys a document field declares: struct
-// members tagged parse:"sort" and `paths` entries with the sort capability.
+// members tagged quarry:"sort" and `paths` entries with the sort capability.
 func docSortPaths(g *core.SchemaGenerator, field *core.Field, docType core.FieldType, table, column, expr string) (map[string]*SortFieldSchema, error) {
 	tag, err := fieldStorage(g, field)
 	if err != nil {

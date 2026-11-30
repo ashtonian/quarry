@@ -6,13 +6,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/parse"
+	"github.com/ashtonian/pkg/quarry"
 )
 
 // Database is a provider opened on a pool of its own and the pool under
 // it: what both pgx providers' Open returns, their Database embedding it.
 type Database struct {
-	provider *parse.Provider
+	provider *quarry.Provider
 	pool     *pgxpool.Pool
 	// name is the provider package's, which its errors start with.
 	name string
@@ -21,7 +21,7 @@ type Database struct {
 // Open opens a pool from config and the provider newProvider opens on it,
 // for the provider package name. A provider newProvider refuses closes the
 // pool.
-func Open(ctx context.Context, name string, config *pgxpool.Config, newProvider func(context.Context, *pgxpool.Pool) (*parse.Provider, error)) (Database, error) {
+func Open(ctx context.Context, name string, config *pgxpool.Config, newProvider func(context.Context, *pgxpool.Pool) (*quarry.Provider, error)) (Database, error) {
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		err = fmt.Errorf("%s: opening the pool: %w", name, err)
@@ -36,11 +36,11 @@ func Open(ctx context.Context, name string, config *pgxpool.Config, newProvider 
 	return opened, nil
 }
 
-// Provider is the provider to build resources on (parse.NewResource).
-func (d Database) Provider() *parse.Provider { return d.provider }
+// Provider is the provider to build resources on (quarry.New).
+func (d Database) Provider() *quarry.Provider { return d.provider }
 
 // Pool is the pool, for the application's own SQL on it: its schema, its
-// own statements, a transaction it shares with parse.
+// own statements, a transaction it shares with quarry.
 func (d Database) Pool() *pgxpool.Pool { return d.pool }
 
 // Ping checks that the database answers, for a readiness probe.

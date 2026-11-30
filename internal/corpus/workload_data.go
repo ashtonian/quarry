@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
 )
 
 // The workload's catalog: wlTenants tenants, each with its own suppliers,
@@ -44,49 +44,49 @@ const (
 // are, so no planner estimates a containment from a list of common
 // documents.
 type wlProduct struct {
-	ID         int64           `json:"id"          db:"id"          parse:"filter,sort"`
+	ID         int64           `json:"id"          db:"id"          quarry:"filter,sort"`
 	TenantID   int64           `json:"tenant_id"   db:"tenant_id"`
-	SupplierID int64           `json:"supplier_id" db:"supplier_id" parse:"filter,facet" facet:"terms"`
-	Name       string          `json:"name"        db:"name"        parse:"filter,sort,patch"`
-	Status     string          `json:"status"      db:"status"      parse:"filter,facet,patch" enum:"active,draft,archived" facet:"terms"`
-	Price      float64         `json:"price"       db:"price"       parse:"filter,sort,patch"`
-	Rating     *float64        `json:"rating"      db:"rating"      parse:"filter,sort"`
-	CreatedAt  time.Time       `json:"created_at"  db:"created_at"  parse:"filter,sort"`
-	Attrs      json.RawMessage `json:"attrs"       db:"attrs"       parse:"filter" paths:"color:string:filter+facet+indexed;size:int;labels:[]string:filter+indexed"`
+	SupplierID int64           `json:"supplier_id" db:"supplier_id" quarry:"filter,facet" facet:"terms"`
+	Name       string          `json:"name"        db:"name"        quarry:"filter,sort,patch"`
+	Status     string          `json:"status"      db:"status"      quarry:"filter,facet,patch" enum:"active,draft,archived" facet:"terms"`
+	Price      float64         `json:"price"       db:"price"       quarry:"filter,sort,patch"`
+	Rating     *float64        `json:"rating"      db:"rating"      quarry:"filter,sort"`
+	CreatedAt  time.Time       `json:"created_at"  db:"created_at"  quarry:"filter,sort"`
+	Attrs      json.RawMessage `json:"attrs"       db:"attrs"       quarry:"filter" paths:"color:string:filter+facet+indexed;size:int;labels:[]string:filter+indexed"`
 }
 
 type wlSupplier struct {
-	ID       int64  `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       int64  `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID int64  `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter,sort"`
-	Country  string `json:"country"   db:"country"   parse:"filter,facet"`
+	Name     string `json:"name"      db:"name"      quarry:"filter,sort"`
+	Country  string `json:"country"   db:"country"   quarry:"filter,facet"`
 }
 
 type wlTag struct {
-	ID       int64  `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       int64  `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID int64  `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter"`
+	Name     string `json:"name"      db:"name"      quarry:"filter"`
 }
 
 // wlCatalog is the catalog's resources on one provider: a product belongs
 // to its supplier and has its tags through wl_product_tags, each held to
 // the request's tenant.
 type wlCatalog struct {
-	products  *parse.Resource[wlProduct]
-	suppliers *parse.Resource[wlSupplier]
-	tags      *parse.Resource[wlTag]
+	products  *quarry.Resource[wlProduct]
+	suppliers *quarry.Resource[wlSupplier]
+	tags      *quarry.Resource[wlTag]
 }
 
-func wlResources(t testing.TB, p *parse.Provider) wlCatalog {
+func wlResources(t testing.TB, p *quarry.Provider) wlCatalog {
 	t.Helper()
 	c := wlCatalog{
-		products:  parse.MustResource[wlProduct](p, "wl_products", parse.TenantColumn("tenant_id"), parse.PageSize(wlPageLen, 100)),
-		suppliers: parse.MustResource[wlSupplier](p, "wl_suppliers", parse.TenantColumn("tenant_id")),
-		tags:      parse.MustResource[wlTag](p, "wl_tags", parse.TenantColumn("tenant_id")),
+		products:  quarry.MustNew[wlProduct](p, "wl_products", quarry.TenantColumn("tenant_id"), quarry.PageSize(wlPageLen, 100)),
+		suppliers: quarry.MustNew[wlSupplier](p, "wl_suppliers", quarry.TenantColumn("tenant_id")),
+		tags:      quarry.MustNew[wlTag](p, "wl_tags", quarry.TenantColumn("tenant_id")),
 	}
-	require.NoError(t, c.products.Relate("supplier", parse.BelongsTo(c.suppliers, "supplier_id")))
-	pairs := parse.Junction{Table: "wl_product_tags", Source: []string{"product_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}
-	require.NoError(t, c.products.Relate("tags", parse.ManyToMany(c.tags, pairs, parse.Indexed(), parse.Includable(), parse.Facetable())))
+	require.NoError(t, c.products.Relate("supplier", quarry.BelongsTo(c.suppliers, "supplier_id")))
+	pairs := quarry.Junction{Table: "wl_product_tags", Source: []string{"product_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"}
+	require.NoError(t, c.products.Relate("tags", quarry.ManyToMany(c.tags, pairs, quarry.Indexed(), quarry.Includable(), quarry.Facetable())))
 	return c
 }
 
@@ -108,7 +108,7 @@ func wlEpoch() time.Time {
 }
 
 // The catalog's vocabularies. Names mix cases and a non-ASCII letter, so a
-// text sort's order is code point order only under parse's collation.
+// text sort's order is code point order only under quarry's collation.
 func wlCountries() []string {
 	countries := []string{"DE", "US", "FR", "JP", "BR"}
 	return countries
@@ -231,7 +231,7 @@ func wlTables() (products, suppliers, tags, pairs sqlTable) {
 // per sort, its key last; the foreign keys; the attributes' document, by
 // PostgreSQL's GIN index and CockroachDB's inverted index (SQLite has no
 // index a path's comparison reads); the pair table both ways. On
-// PostgreSQL a text sort's index takes the collation parse compares under,
+// PostgreSQL a text sort's index takes the collation quarry compares under,
 // and a nullable key's the NULLS LAST its ascending order puts NULLs at.
 func wlIndexes(engine Kind) []string {
 	common := []string{

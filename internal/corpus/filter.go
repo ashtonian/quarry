@@ -18,16 +18,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // Exact decimals on each backend: SQLite holds amounts as decimal text and
-// prices in JSON text, compared through parsesql's functions;
+// prices in JSON text, compared through quarrysql's functions;
 // PostgreSQL numeric amounts and jsonb prices.
 func decimalMatrix(t *testing.T, engine Engine) {
 	runOn(t, engine, runDecimalMatrix)
@@ -47,7 +47,7 @@ func runDecimalMatrix(t *testing.T, b sqlBackend) {
 		filtertest.RunDecimals(t, schema, b.filterIDs(t, db, schema))
 	})
 	t.Run("walks", func(t *testing.T) {
-		r, err := parse.NewResource[filtertest.DecimalRecord](provider, schema.Name, parse.PageSize(walkPage, 10))
+		r, err := quarry.New[filtertest.DecimalRecord](provider, schema.Name, quarry.PageSize(walkPage, 10))
 		require.NoError(t, err)
 		walkOrders(t, walker[filtertest.DecimalRecord]{resource: r,
 			id: func(r filtertest.DecimalRecord) string { return r.ID }}, filtertest.DecimalOrders)
@@ -77,8 +77,8 @@ func runDecimalMatrix(t *testing.T, b sqlBackend) {
 // elementRelationCases are element predicates through the children
 // self-relation, which rebases the related fields onto an alias while each
 // element predicate binds its own element.
-func elementRelationCases() []parsetest.ElementCase {
-	cases := []parsetest.ElementCase{
+func elementRelationCases() []quarrytest.ElementCase {
+	cases := []quarrytest.ElementCase{
 		{Name: "an element path through a relation", Filter: `{"children":{"$some":{"items":{"$some":{"sku":"a","qty":{"$gt":2}}}}}}`, Want: []string{"o1", "o4"}},
 		{Name: "an array path's element through a relation", Filter: `{"children":{"$some":{"meta.tags":{"$some":{"$eq":"x"}}}}}`, Want: []string{"o1"}},
 		{Name: "no related row with an element", Filter: `{"children":{"$none":{"items":{"$some":{}}}}}`, Want: []string{"o2", "o3", "o5", "o6"}},
@@ -91,26 +91,26 @@ func elementRelationCases() []parsetest.ElementCase {
 func elementPredicates(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := b.open(t)
-		orders := parsetest.OrderResource(t, p)
+		orders := quarrytest.OrderResource(t, p)
 		loadOrders(t, b, db)
 		runElementCases(t, b, orders, db)
 	})
 }
 
-// loadOrders writes parsetest.OrderRows into orders on db: its id and
+// loadOrders writes quarrytest.OrderRows into orders on db: its id and
 // parent_id text, its other columns documents.
 func loadOrders(t *testing.T, b sqlBackend, db *sql.DB) {
 	t.Helper()
 	table := sqlTable{name: "orders", key: []string{"id"}}
-	for _, name := range parsetest.OrderColumns() {
+	for _, name := range quarrytest.OrderColumns() {
 		c := column[json.RawMessage](name)
 		if name == "id" || name == "parent_id" {
 			c = column[string](name)
 		}
 		table.columns = append(table.columns, c)
 	}
-	rows := make([][]any, len(parsetest.OrderRows()))
-	for i, r := range parsetest.OrderRows() {
+	rows := make([][]any, len(quarrytest.OrderRows()))
+	for i, r := range quarrytest.OrderRows() {
 		rows[i] = r[:]
 	}
 	b.load(t, db, table, rows)
@@ -120,9 +120,9 @@ func loadOrders(t *testing.T, b sqlBackend, db *sql.DB) {
 // orders compiles on a SQL engine, as the provider's lists evaluate the
 // filter on the Memory engine. The fixture's documents take shapes an
 // Order does not decode, so the cases read ids alone.
-func runElementCases(t *testing.T, b sqlBackend, orders *parse.Resource[parsetest.Order], db *sql.DB) {
+func runElementCases(t *testing.T, b sqlBackend, orders *quarry.Resource[quarrytest.Order], db *sql.DB) {
 	t.Helper()
-	for _, tc := range slices.Concat(parsetest.ElementCases(), elementRelationCases()) {
+	for _, tc := range slices.Concat(quarrytest.ElementCases(), elementRelationCases()) {
 		t.Run(tc.Name, func(t *testing.T) {
 			q := url.Values{filter.ParamFilter: {tc.Filter}}
 			if b.engine == Memory {
@@ -135,8 +135,8 @@ func runElementCases(t *testing.T, b sqlBackend, orders *parse.Resource[parsetes
 			}
 			req, err := orders.ParseList(q)
 			require.NoError(t, err)
-			parsetest.Checked(t, orders.Provider())
-			plan, err := orders.BuildList(req, parse.Scope{})
+			quarrytest.Checked(t, orders.Provider())
+			plan, err := orders.BuildList(req, quarry.Scope{})
 			require.NoError(t, err)
 			got := rowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
 			slices.Sort(got)
@@ -424,7 +424,7 @@ func runFoldMatrix(t *testing.T, b sqlBackend, unicode bool) {
 	filtertest.RunFold(t, unicode, b.filterIDs(t, db, schema))
 }
 
-// Stored points on each backend: JSON text read through parsesql's
+// Stored points on each backend: JSON text read through quarrysql's
 // functions on SQLite, jsonb read as PostgreSQL casts its members on
 // PostGIS.
 func geoMatrix(t *testing.T, engine Engine) {
@@ -465,8 +465,8 @@ func hasKeyDocs() []hasKeyCase {
 }
 
 type hasKeyDoc struct {
-	ID  string          `json:"id"  db:"id"  parse:"filter"`
-	Doc json.RawMessage `json:"doc" db:"doc" parse:"filter"`
+	ID  string          `json:"id"  db:"id"  quarry:"filter"`
+	Doc json.RawMessage `json:"doc" db:"doc" quarry:"filter"`
 }
 
 // `$has_key` on each backend against every shape, on SQLite's JSON text as
@@ -557,7 +557,7 @@ func pathMatrix(t *testing.T, engine Engine) {
 // loadPathRecords writes filtertest.PathRecords into path_records on a
 // fresh database of b, its documents held as schema declares them, and
 // returns the provider over it and the test's own handle on it.
-func loadPathRecords(t *testing.T, b sqlBackend, schema *filter.ResourceSchema) (*parse.Provider, *sql.DB) {
+func loadPathRecords(t *testing.T, b sqlBackend, schema *filter.ResourceSchema) (*quarry.Provider, *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	table := schemaTable(schema)
@@ -907,9 +907,9 @@ func nullOperandCases(field *filter.FieldSchema, c nullColumn) []nullOperandCase
 // a binary column, a field of type any, each filtered by every operator its
 // type takes (filter.OperatorsFor).
 type filteredDoc struct {
-	ID   string        `json:"id"   db:"id"   parse:"filter,sort"`
-	Dims *filteredDims `json:"dims" db:"dims" parse:"filter" filter_ops:"eq,ne,contains,has_key,null,not_null,exists"`
-	Blob []byte        `json:"blob" db:"blob" parse:"filter" filter_ops:"null,not_null,exists"`
+	ID   string        `json:"id"   db:"id"   quarry:"filter,sort"`
+	Dims *filteredDims `json:"dims" db:"dims" quarry:"filter" filter_ops:"eq,ne,contains,has_key,null,not_null,exists"`
+	Blob []byte        `json:"blob" db:"blob" quarry:"filter" filter_ops:"null,not_null,exists"`
 }
 
 type filteredDims struct {
@@ -930,7 +930,7 @@ func structAndBinaryFilters(t *testing.T, engine Engine) {
 			{"b", &filteredDims{W: 2}, nil},
 			{"c", nil, []byte{}},
 		})
-		r := parse.MustResource[filteredDoc](p, "filtered_docs", parse.PageSize(10, 10))
+		r := quarry.MustNew[filteredDoc](p, "filtered_docs", quarry.PageSize(10, 10))
 		for _, tc := range []struct {
 			filter string
 			want   []string
@@ -949,8 +949,8 @@ func structAndBinaryFilters(t *testing.T, engine Engine) {
 		} {
 			req, err := r.ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamSort: {"id"}})
 			require.NoError(t, err, tc.filter)
-			page := listPage(t, r, req, parse.Scope{})
-			assert.Equal(t, tc.want, parsetest.ItemIDs(page.Items, func(d filteredDoc) string { return d.ID }), tc.filter)
+			page := listPage(t, r, req, quarry.Scope{})
+			assert.Equal(t, tc.want, quarrytest.ItemIDs(page.Items, func(d filteredDoc) string { return d.ID }), tc.filter)
 		}
 	})
 }

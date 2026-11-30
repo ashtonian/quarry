@@ -15,18 +15,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // TestJSONDefaultOpsAndNinSymmetry verifies a bare
-// parse:"filter" JSON field is filterable with a portable op set, and every
+// quarry:"filter" JSON field is filterable with a portable op set, and every
 // type that admits $in also admits $nin.
 func TestJSONDefaultOpsAndNinSymmetry(t *testing.T) {
 	type Doc struct {
-		Meta  map[string]any `json:"meta"  parse:"filter"`
-		Name  string         `json:"name"  parse:"filter"`
-		Count int            `json:"count" parse:"filter"`
+		Meta  map[string]any `json:"meta"  quarry:"filter"`
+		Name  string         `json:"name"  quarry:"filter"`
+		Count int            `json:"count" quarry:"filter"`
 	}
 	schema, err := filter.GenerateFilterSchema[Doc](core.NewSchemaGenerator())
 	if err != nil {
@@ -213,10 +213,10 @@ func TestSearchFallbackEscapesLike(t *testing.T) {
 // of FieldTypeTimestamp.
 func TestSearchSchemaPtrTimeDetection(t *testing.T) {
 	type withTime struct {
-		SeenAt time.Time `json:"seen_at" parse:"search"`
+		SeenAt time.Time `json:"seen_at" quarry:"search"`
 	}
 	type withPtrTime struct {
-		SeenAt *time.Time `json:"seen_at" parse:"search"`
+		SeenAt *time.Time `json:"seen_at" quarry:"search"`
 	}
 	rec := &recordingMapper{}
 	gen := core.NewSchemaGenerator(core.WithColumnMapper(rec))
@@ -250,7 +250,7 @@ func (r *recordingMapper) MapColumn(table, field string, ft core.FieldType) stri
 // TestEnumTagValuesTrimmed: enum:"a, b" admitted " b" and rejected "b".
 func TestEnumTagValuesTrimmed(t *testing.T) {
 	type withEnum struct {
-		Status string `json:"status" parse:"filter" filter_ops:"eq" enum:"active, inactive"`
+		Status string `json:"status" quarry:"filter" filter_ops:"eq" enum:"active, inactive"`
 	}
 	gen := core.NewSchemaGenerator()
 	schema, err := filter.GenerateFilterSchema[withEnum](gen)

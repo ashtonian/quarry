@@ -21,12 +21,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/parsehttp"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/quarryhttp"
 )
 
 // governedTables are the fixture's tables, each with its rows: the memory
@@ -82,13 +82,13 @@ func govDeleted() time.Time {
 
 // loadGoverned creates and fills the fixture's tables on a fresh database
 // of b, and returns the documents built on its provider.
-func loadGoverned(t *testing.T, b sqlBackend) *parse.Resource[parsetest.GovDocument] {
+func loadGoverned(t *testing.T, b sqlBackend) *quarry.Resource[quarrytest.GovDocument] {
 	t.Helper()
 	p, db := b.open(t)
 	for _, tb := range governedTables() {
 		b.load(t, db, tb.sqlTable, tb.rows)
 	}
-	governed := parsetest.GovernedDocuments(t, p)
+	governed := quarrytest.GovernedDocuments(t, p)
 	return governed
 }
 
@@ -105,7 +105,7 @@ func governedListsMemory(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		r := loadGoverned(t, b)
 		runGovernedMemory(t, r, func(t *testing.T, filterJSON string) governedResult {
-			sqlResult := listGoverned(t, b, r, filterJSON, parse.Scope{Governance: parsetest.GovernanceA()})
+			sqlResult := listGoverned(t, b, r, filterJSON, quarry.Scope{Governance: quarrytest.GovernanceA()})
 			return sqlResult
 		})
 	})
@@ -159,7 +159,7 @@ func governedIncludes() []string {
 	return relations
 }
 
-func listGoverned(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.GovDocument], filterJSON string, scope parse.Scope) governedResult {
+func listGoverned(t *testing.T, b sqlBackend, r *quarry.Resource[quarrytest.GovDocument], filterJSON string, scope quarry.Scope) governedResult {
 	t.Helper()
 	governed := listRelated(t, b, r, filterJSON, scope, governedIncludes())
 	return governed
@@ -168,7 +168,7 @@ func listGoverned(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.GovDoc
 // listRelated lists filterJSON under scope on r's provider, b's, including
 // and faceting relations; on a SQL engine its plan counts and facets in
 // statements of their own.
-func listRelated[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], filterJSON string, scope parse.Scope, relations []string) governedResult {
+func listRelated[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], filterJSON string, scope quarry.Scope, relations []string) governedResult {
 	t.Helper()
 	q := url.Values{
 		filter.ParamPageSize: {"50"}, filter.ParamIncludeTotal: {"true"},
@@ -180,7 +180,7 @@ func listRelated[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], filter
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
 	if b.engine != Memory {
-		parsetest.Checked(t, r.Provider())
+		quarrytest.Checked(t, r.Provider())
 		plan, err := r.BuildList(req, scope)
 		require.NoError(t, err)
 		require.NotNil(t, plan.Count)
@@ -209,18 +209,18 @@ func listRelated[T any](t *testing.T, b sqlBackend, r *parse.Resource[T], filter
 
 // runGovernedLists holds a governed list of r to its rows and each row's
 // relations to the row's tenant, on r's database.
-func runGovernedLists(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.GovDocument]) {
+func runGovernedLists(t *testing.T, b sqlBackend, r *quarry.Resource[quarrytest.GovDocument]) {
 	t.Helper()
 	for _, tc := range governedCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			got := listGoverned(t, b, r, tc.filter, parse.Scope{Governance: parsetest.GovernanceA()})
+			got := listGoverned(t, b, r, tc.filter, quarry.Scope{Governance: quarrytest.GovernanceA()})
 			assert.Equal(t, tc.want, got.ids)
 			assert.Equal(t, int64(len(got.ids)), got.count, "the count is the page's")
 			assert.Equal(t, facetsOfIncludes(got.ids, got.includes, governedIncludes()), got.facets, "the facets count the page's related rows")
 
 			// A's rows are what the tenant floor lists: governance only
 			// adds the grant.
-			floor := listGoverned(t, b, r, tc.filter, parse.Scope{Tenant: "A"})
+			floor := listGoverned(t, b, r, tc.filter, quarry.Scope{Tenant: "A"})
 			var own []string
 			for _, id := range got.ids {
 				if id != "b1" {
@@ -230,13 +230,13 @@ func runGovernedLists(t *testing.T, b sqlBackend, r *parse.Resource[parsetest.Go
 			assert.Equal(t, own, floor.ids)
 
 			// Governance that grants nothing beyond the tenant is the floor.
-			ungranted := listGoverned(t, b, r, tc.filter, parse.Scope{Governance: parsetest.GovEq("tenant_id", "A")})
+			ungranted := listGoverned(t, b, r, tc.filter, quarry.Scope{Governance: quarrytest.GovEq("tenant_id", "A")})
 			assert.Equal(t, floor, ungranted)
 		})
 	}
 
 	t.Run("includes and facets of a granted row are its own tenant's", func(t *testing.T) {
-		got := listGoverned(t, b, r, ``, parse.Scope{Governance: parsetest.GovernanceA()})
+		got := listGoverned(t, b, r, ``, quarry.Scope{Governance: quarrytest.GovernanceA()})
 		assert.Equal(t, map[string]map[string][]string{
 			"notes":  {"a1": {"n1"}, "b1": {"n2"}},       // not A's n3 or the deleted n5
 			"labels": {"a1": {"la"}, "b1": {"lb", "lc"}}, // not A's pair to la, or B's on a2
@@ -268,7 +268,7 @@ func facetsOfIncludes(ids []string, includes map[string]map[string][]string, rel
 // runGovernedMemory lists each case of r as a backend holding rows in
 // memory does: the composed policy selects the rows, and each tenant's rows are
 // filtered and included with the relations resolved for that tenant.
-func runGovernedMemory(t *testing.T, r *parse.Resource[parsetest.GovDocument], sqlResult func(t *testing.T, filterJSON string) governedResult) {
+func runGovernedMemory(t *testing.T, r *quarry.Resource[quarrytest.GovDocument], sqlResult func(t *testing.T, filterJSON string) governedResult) {
 	t.Helper()
 	store := governedMemory{}
 	for _, tb := range governedTables() {
@@ -282,7 +282,7 @@ func runGovernedMemory(t *testing.T, r *parse.Resource[parsetest.GovDocument], s
 	}
 	for _, tc := range governedCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			got := store.list(t, r, tc.filter, parsetest.GovernanceA())
+			got := store.list(t, r, tc.filter, quarrytest.GovernanceA())
 			assert.Equal(t, tc.want, got.ids)
 			want := sqlResult(t, tc.filter)
 			assert.Equal(t, want.ids, got.ids)
@@ -294,10 +294,10 @@ func runGovernedMemory(t *testing.T, r *parse.Resource[parsetest.GovDocument], s
 // governedMemory is a store holding each table's rows by bare column.
 type governedMemory map[string][]map[string]any
 
-func (m governedMemory) list(t *testing.T, r *parse.Resource[parsetest.GovDocument], filterJSON string, governance *filter.PolicyConstraints) governedResult {
+func (m governedMemory) list(t *testing.T, r *quarry.Resource[quarrytest.GovDocument], filterJSON string, governance *filter.PolicyConstraints) governedResult {
 	t.Helper()
 	ctx := context.Background()
-	req, err := r.ParseListInput(parse.ListInput{Filter: filterJSON})
+	req, err := r.ParseListInput(quarry.ListInput{Filter: filterJSON})
 	require.NoError(t, err)
 	schema := r.FilterSchema()
 	policy, err := filter.ApplyPolicyConstraints(schema, nil, filter.ComposeConstraints(
@@ -478,21 +478,21 @@ func governedProject(table string, row map[string]any, columns []string) (any, e
 // the owner's type.
 
 type mixDevice[K any] struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID K      `json:"tenant_id" db:"tenant_id"`
 }
 
 type mixCommand[K any] struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID K      `json:"tenant_id" db:"tenant_id"`
-	DeviceID string `json:"device_id" db:"device_id" parse:"filter"`
-	Status   string `json:"status"    db:"status"    parse:"filter"`
+	DeviceID string `json:"device_id" db:"device_id" quarry:"filter"`
+	Status   string `json:"status"    db:"status"    quarry:"filter"`
 }
 
 type mixTag[K any] struct {
-	ID       string `json:"id"        db:"id"        parse:"filter,sort"`
+	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID K      `json:"tenant_id" db:"tenant_id"`
-	Name     string `json:"name"      db:"name"      parse:"filter"`
+	Name     string `json:"name"      db:"name"      quarry:"filter"`
 }
 
 const (
@@ -506,14 +506,14 @@ func mixRelations() []string {
 }
 
 // mixedDevices builds the graph under prefix on p.
-func mixedDevices[O, R any](p *parse.Provider, prefix string) *parse.Resource[mixDevice[O]] {
-	devices := parse.MustResource[mixDevice[O]](p, prefix+"devices", parse.TenantColumn("tenant_id"))
-	commands := parse.MustResource[mixCommand[R]](p, prefix+"commands", parse.TenantColumn("tenant_id"))
-	tags := parse.MustResource[mixTag[R]](p, prefix+"tags", parse.TenantColumn("tenant_id"))
-	devices.MustRelate("commands", parse.HasMany(commands, "device_id", parse.Indexed(), parse.Includable(), parse.Facetable()))
-	devices.MustRelate("tags", parse.ManyToMany(tags,
-		parse.Junction{Table: prefix + "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"},
-		parse.Indexed(), parse.Includable(), parse.Facetable()))
+func mixedDevices[O, R any](p *quarry.Provider, prefix string) *quarry.Resource[mixDevice[O]] {
+	devices := quarry.MustNew[mixDevice[O]](p, prefix+"devices", quarry.TenantColumn("tenant_id"))
+	commands := quarry.MustNew[mixCommand[R]](p, prefix+"commands", quarry.TenantColumn("tenant_id"))
+	tags := quarry.MustNew[mixTag[R]](p, prefix+"tags", quarry.TenantColumn("tenant_id"))
+	devices.MustRelate("commands", quarry.HasMany(commands, "device_id", quarry.Indexed(), quarry.Includable(), quarry.Facetable()))
+	devices.MustRelate("tags", quarry.ManyToMany(tags,
+		quarry.Junction{Table: prefix + "device_tags", Source: []string{"device_id"}, Target: []string{"tag_id"}, Tenant: "tenant_id"},
+		quarry.Indexed(), quarry.Includable(), quarry.Facetable()))
 	return devices
 }
 
@@ -543,7 +543,7 @@ func loadMixed[O, R any](t *testing.T, b sqlBackend, db *sql.DB, prefix string) 
 func runGovernedMixedTypes(t *testing.T, b sqlBackend) {
 	t.Helper()
 	p, db := b.open(t)
-	governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{parsetest.GovEq("tenant_id", mixU1), parsetest.GovEq("id", "d2")}}
+	governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{quarrytest.GovEq("tenant_id", mixU1), quarrytest.GovEq("id", "d2")}}
 	check := func(t *testing.T, list func(filterJSON string) governedResult) {
 		t.Helper()
 		for _, tc := range []struct {
@@ -570,7 +570,7 @@ func runGovernedMixedTypes(t *testing.T, b sqlBackend) {
 		loadMixed[uuid.UUID, string](t, b, db, "u_")
 		r := mixedDevices[uuid.UUID, string](p, "u_")
 		check(t, func(f string) governedResult {
-			related := listRelated(t, b, r, f, parse.Scope{Governance: governance}, mixRelations())
+			related := listRelated(t, b, r, f, quarry.Scope{Governance: governance}, mixRelations())
 			return related
 		})
 	})
@@ -578,16 +578,16 @@ func runGovernedMixedTypes(t *testing.T, b sqlBackend) {
 		loadMixed[string, uuid.UUID](t, b, db, "s_")
 		r := mixedDevices[string, uuid.UUID](p, "s_")
 		check(t, func(f string) governedResult {
-			related := listRelated(t, b, r, f, parse.Scope{Governance: governance}, mixRelations())
+			related := listRelated(t, b, r, f, quarry.Scope{Governance: governance}, mixRelations())
 			return related
 		})
 	})
 }
 
 type gizmo struct {
-	ID   int    `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter,sort"`
-	Rank int    `json:"rank" db:"rank" parse:"filter,sort"`
+	ID   int    `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter,sort"`
+	Rank int    `json:"rank" db:"rank" quarry:"filter,sort"`
 }
 
 // loadGizmos writes the gizmos into db.
@@ -607,14 +607,14 @@ func listBodyTransport(t *testing.T, engine Engine) {
 func runListBodyTransport(t *testing.T, b sqlBackend) {
 	p, db := b.open(t)
 	loadGizmos(t, b, db)
-	gizmos := parse.MustResource[gizmo](p, "gizmos", parse.PageSize(2, 10))
+	gizmos := quarry.MustNew[gizmo](p, "gizmos", quarry.PageSize(2, 10))
 	const doc = `{"name":{"$in":["a","b","c"]}}`
 
 	page := func(r *http.Request) *filter.Page[gizmo] {
 		t.Helper()
-		req, err := parsehttp.ParseList(r, gizmos)
+		req, err := quarryhttp.ParseList(r, gizmos)
 		require.NoError(t, err)
-		page := listPage(t, gizmos, req, parse.Scope{})
+		page := listPage(t, gizmos, req, quarry.Scope{})
 		return page
 	}
 	get := func(cursor string) *http.Request {
@@ -637,7 +637,7 @@ func runListBodyTransport(t *testing.T, b sqlBackend) {
 		return r
 	}
 	ids := func(p *filter.Page[gizmo]) []int {
-		ids := parsetest.ItemIDs(p.Items, func(g gizmo) int { return g.ID })
+		ids := quarrytest.ItemIDs(p.Items, func(g gizmo) int { return g.ID })
 		return ids
 	}
 

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // DefaultTermsLimit caps a terms facet's bucket count when neither

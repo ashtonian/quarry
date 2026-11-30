@@ -1,4 +1,4 @@
-package parse
+package quarry
 
 import (
 	"fmt"
@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // RelatedResource is a resource a relation leads to. Every *Resource[U] is
@@ -250,42 +250,42 @@ func Describe(label, description string) RelationOption {
 // derived from.
 func (r *resourceCore) Relate(name string, rel Relation) error {
 	if r.view {
-		err := fmt.Errorf("parse: %s: relation %q: a view (WithPaths, In) declares no relations; relate the resource it is derived from", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q: a view (WithPaths, In) declares no relations; relate the resource it is derived from", r.table, name)
 		return err
 	}
 	if !core.IsIdentifier(name) {
-		err := fmt.Errorf("parse: %s: relation name %q is not an identifier", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation name %q is not an identifier", r.table, name)
 		return err
 	}
 	fs := r.filterSchema
 	_, ok := fs.Fields[name]
 	if ok {
-		err := fmt.Errorf("parse: %s: relation %q names an existing field", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q names an existing field", r.table, name)
 		return err
 	}
 	_, ok = fs.SystemFields[name]
 	if ok {
-		err := fmt.Errorf("parse: %s: relation %q names a system field", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q names a system field", r.table, name)
 		return err
 	}
 	// Refused here rather than as ambiguous later: a relation under a name
 	// policies already resolve would change what those policies constrain.
 	_, ok, _ = fs.PolicyField(name)
 	if ok {
-		err := fmt.Errorf("parse: %s: relation %q is a name server policies resolve (filter.ResourceSchema.PolicyField)", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q is a name server policies resolve (filter.ResourceSchema.PolicyField)", r.table, name)
 		return err
 	}
 	if rel.target == nil {
-		err := fmt.Errorf("parse: %s: relation %q has no target", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q has no target", r.table, name)
 		return err
 	}
 	if rel.target.isView() {
-		err := fmt.Errorf("parse: %s: relation %q: the target is a view (WithPaths, In), a value for one request; relate the resource it is derived from", r.table, name)
+		err := fmt.Errorf("quarry: %s: relation %q: the target is a view (WithPaths, In), a value for one request; relate the resource it is derived from", r.table, name)
 		return err
 	}
 	provider := rel.target.Provider()
 	if provider != r.provider {
-		err := fmt.Errorf("parse: %s: relation %q: target %s: %w", r.table, name, rel.target.Table(), ErrProviderMismatch)
+		err := fmt.Errorf("quarry: %s: relation %q: target %s: %w", r.table, name, rel.target.Table(), ErrProviderMismatch)
 		return err
 	}
 	rs, err := r.relationSchema(name, rel)
@@ -308,7 +308,7 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 	}
 	err = rs.Check()
 	if err != nil {
-		err = fmt.Errorf("parse: %s: relation %q: %w", r.table, name, err)
+		err = fmt.Errorf("quarry: %s: relation %q: %w", r.table, name, err)
 		return err
 	}
 	for _, c := range rs.OwnerColumns() {
@@ -320,24 +320,24 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 	if rel.kind != core.ManyToMany {
 		for _, c := range rs.SourceColumns {
 			if rel.target.computed(c) {
-				err = fmt.Errorf("parse: %s: relation %q correlates on %s's computed column %q", r.table, name, rel.target.Table(), c)
+				err = fmt.Errorf("quarry: %s: relation %q correlates on %s's computed column %q", r.table, name, rel.target.Table(), c)
 				return err
 			}
 		}
 	}
 	if rel.includable && rel.kind == core.BelongsTo {
-		err = fmt.Errorf("parse: %s: relation %q: a belongs-to's key is the owner's foreign key; it is not included", r.table, name)
+		err = fmt.Errorf("quarry: %s: relation %q: a belongs-to's key is the owner's foreign key; it is not included", r.table, name)
 		return err
 	}
 	matched := rel.includable && !slices.Equal(rs.OwnerColumns(), r.pk)
 	if matched {
-		err = fmt.Errorf("parse: %s: relation %q: an include groups related keys by the owner's key (%s), and the relation correlates on %s",
+		err = fmt.Errorf("quarry: %s: relation %q: an include groups related keys by the owner's key (%s), and the relation correlates on %s",
 			r.table, name, strings.Join(r.pk, ", "), strings.Join(rs.OwnerColumns(), ", "))
 		return err
 	}
 	matched = rel.facetable && (rel.kind == core.BelongsTo || !slices.Equal(rs.OwnerColumns(), r.pk))
 	if matched {
-		err = fmt.Errorf("parse: %s: relation %q: a facet counts owners per key of a relation on the owner's key; facet a belongs-to by its foreign-key column", r.table, name)
+		err = fmt.Errorf("quarry: %s: relation %q: a facet counts owners per key of a relation on the owner's key; facet a belongs-to by its foreign-key column", r.table, name)
 		return err
 	}
 	err = r.checkExpandable(name, rel, rs)
@@ -346,17 +346,17 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 	}
 	if rel.writable {
 		if rel.kind != core.ManyToMany {
-			err = fmt.Errorf("parse: %s: relation %q: only a many-to-many's membership is written through its owner; a belongs-to writes its foreign-key column", r.table, name)
+			err = fmt.Errorf("quarry: %s: relation %q: only a many-to-many's membership is written through its owner; a belongs-to writes its foreign-key column", r.table, name)
 			return err
 		}
 		if rs.TenantColumn != "" && r.tenant == "" && rs.TargetTenant == "" {
-			err = fmt.Errorf("parse: %s: relation %q: the pair table's tenant cannot be taken from the owner or the target", r.table, name)
+			err = fmt.Errorf("quarry: %s: relation %q: the pair table's tenant cannot be taken from the owner or the target", r.table, name)
 			return err
 		}
 		for _, schema := range []*patch.PatchSchema{r.patchSchema, r.serverPatchSchema} {
 			_, taken := schema.Path(core.FormatPointer(name))
 			if taken {
-				err = fmt.Errorf("parse: %s: relation %q names an existing patch path", r.table, name)
+				err = fmt.Errorf("quarry: %s: relation %q names an existing patch path", r.table, name)
 				return err
 			}
 		}
@@ -374,7 +374,7 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 	if rel.writable {
 		membership, err = patch.RelationPath(rs, keys...)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: relation %q: %w", r.table, name, err)
+			err = fmt.Errorf("quarry: %s: relation %q: %w", r.table, name, err)
 			return err
 		}
 	}
@@ -418,12 +418,12 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 	related.Fields[name] = field
 	err = r.checkQueryParams(&related)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: relation %q: %w", r.table, name, err)
+		err = fmt.Errorf("quarry: %s: relation %q: %w", r.table, name, err)
 		return err
 	}
 	addEdge, err := r.tenantNode.relate(t.tenantGraph(), rel.policy)
 	if err != nil {
-		err = fmt.Errorf("parse: %s: relation %q: %w", r.table, name, err)
+		err = fmt.Errorf("quarry: %s: relation %q: %w", r.table, name, err)
 		return err
 	}
 	// The last check: past it nothing fails, so neither the graph nor the
@@ -448,7 +448,7 @@ func (r *resourceCore) Relate(name string, rel Relation) error {
 		for _, schema := range []*patch.PatchSchema{r.patchSchema, r.serverPatchSchema} {
 			err = schema.AddPath(core.FormatPointer(name), membership)
 			if err != nil {
-				err = fmt.Errorf("parse: %s: relation %q: %w", r.table, name, err)
+				err = fmt.Errorf("quarry: %s: relation %q: %w", r.table, name, err)
 				return err
 			}
 		}
@@ -534,12 +534,12 @@ func (r *resourceCore) checkRelationKeys(name string, rs *core.RelationSchema, t
 	}
 	for _, c := range columns {
 		if !c.ok {
-			err := fmt.Errorf("parse: %s: relation %q: %q is not a column of %s", r.table, name, c.name, c.table)
+			err := fmt.Errorf("quarry: %s: relation %q: %q is not a column of %s", r.table, name, c.name, c.table)
 			return err
 		}
 		info := core.TypeOf(c.typ)
 		if !core.IsKeyType(info.Type) {
-			err := fmt.Errorf("parse: %s: relation %q: %s.%s is %s; a relation correlates on scalar keys", r.table, name, c.table, c.name, info.Type)
+			err := fmt.Errorf("quarry: %s: relation %q: %s.%s is %s; a relation correlates on scalar keys", r.table, name, c.table, c.name, info.Type)
 			return err
 		}
 	}
@@ -554,7 +554,7 @@ func (r *resourceCore) checkRelationKeys(name string, rs *core.RelationSchema, t
 		kind := keyKind(o)
 		fieldType := keyKind(s)
 		if kind != fieldType {
-			err := fmt.Errorf("parse: %s: relation %q: %s.%s is %s and %s.%s, its pair, is %s; paired columns hold one kind of key",
+			err := fmt.Errorf("quarry: %s: relation %q: %s.%s is %s and %s.%s, its pair, is %s; paired columns hold one kind of key",
 				r.table, name, r.table, owner, o, target.Table(), source, s)
 			return err
 		}
@@ -585,7 +585,7 @@ func (r *resourceCore) MustRelate(name string, rel Relation) {
 func (r *resourceCore) relationSchema(name string, rel Relation) (*core.RelationSchema, error) {
 	t := rel.target
 	fail := func(format string, args ...any) error {
-		err := fmt.Errorf("parse: %s: relation %q: %s", r.table, name, fmt.Sprintf(format, args...))
+		err := fmt.Errorf("quarry: %s: relation %q: %s", r.table, name, fmt.Sprintf(format, args...))
 		return err
 	}
 	ownerHas := func(col string) bool {

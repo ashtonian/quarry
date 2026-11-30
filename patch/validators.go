@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/parse/core"
+	"github.com/ashtonian/pkg/quarry/core"
 )
 
 // eachValue runs check on a value, or on each element of an array value,

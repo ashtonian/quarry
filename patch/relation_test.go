@@ -12,17 +12,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
-// Smoke test: a struct carrying both `parse:"patch"` and `relation:"…"`
+// Smoke test: a struct carrying both `quarry:"patch"` and `relation:"…"`
 // is recognized by the schema generator and the path comes back with a
 // non-nil Relation, restricted to the relation-verb subset.
 type widgetPatch struct {
-	ID   string   `db:"id" json:"id" parse:"patch"`
-	Tags []string `db:"-" json:"-" parse:"patch" relation:"widget_tags,widget_id,tag_id"`
+	ID   string   `db:"id" json:"id" quarry:"patch"`
+	Tags []string `db:"-" json:"-" quarry:"patch" relation:"widget_tags,widget_id,tag_id"`
 }
 
 func TestGeneratePatchSchema_RelationField(t *testing.T) {
@@ -202,7 +202,7 @@ func TestRelationValuesAreDecidedAtParse(t *testing.T) {
 func TestRelationRefusesNullableKeys(t *testing.T) {
 	type nullableKeys struct {
 		ID    string    `db:"id" json:"id"`
-		PTags []*string `db:"-" json:"ptags" parse:"patch" relation:"widget_ptags,widget_id,tag_id"`
+		PTags []*string `db:"-" json:"ptags" quarry:"patch" relation:"widget_ptags,widget_id,tag_id"`
 	}
 	_, err := patch.GeneratePatchSchema[nullableKeys](core.NewSchemaGenerator())
 	require.ErrorContains(t, err, "never null")

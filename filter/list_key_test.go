@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // A list query cannot exist without a key it can end every keyset on: a
@@ -45,6 +45,6 @@ func TestNewListQuery_RequiresATypedKey(t *testing.T) {
 }
 
 type walkItem struct {
-	ID   int64  `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string `json:"name" db:"name" parse:"filter,sort"`
+	ID   int64  `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter,sort"`
 }

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/geo"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/geo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -284,7 +284,7 @@ func TestGeoSQL_Cockroach_BindsText(t *testing.T) {
 	}
 }
 
-// --- SQL: SQLite, through parsesql's geo functions ---
+// --- SQL: SQLite, through quarrysql's geo functions ---
 
 // SQLite passes a JSONB point's text and member names to a parse_geo
 // function, with the operand bound.
@@ -368,8 +368,8 @@ func TestGeoSQL_NativeStorageNeedsPostGIS(t *testing.T) {
 
 func TestGenerateFilterSchema_GeoTag(t *testing.T) {
 	type GeoDevice struct {
-		ID       string         `json:"id" parse:"filter" filter_ops:"eq"`
-		Location map[string]any `json:"location" parse:"filter" filter_ops:"near,within" geo:"jsonb" geo_srid:"4326"`
+		ID       string         `json:"id" quarry:"filter" filter_ops:"eq"`
+		Location map[string]any `json:"location" quarry:"filter" filter_ops:"near,within" geo:"jsonb" geo_srid:"4326"`
 	}
 
 	gen := core.NewSchemaGenerator()

@@ -11,21 +11,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
-// fixed is a decimal library type parse does not recognize by shape: its
+// fixed is a decimal library type quarry does not recognize by shape: its
 // column declares it with storage:"scalar:decimal".
 type fixed struct{ text string }
 
 func (f fixed) Value() (driver.Value, error) { return f.text, nil }
 
 type priced struct {
-	ID    string           `json:"id"    db:"id"    parse:"filter,sort"`
-	Price decimal.Decimal  `json:"price" db:"price" parse:"filter,sort"`
-	Cost  *decimal.Decimal `json:"cost"  db:"cost"  parse:"filter,sort"`
-	Fee   fixed            `json:"fee"   db:"fee"   parse:"filter,sort" storage:"scalar:decimal"`
+	ID    string           `json:"id"    db:"id"    quarry:"filter,sort"`
+	Price decimal.Decimal  `json:"price" db:"price" quarry:"filter,sort"`
+	Cost  *decimal.Decimal `json:"cost"  db:"cost"  quarry:"filter,sort"`
+	Fee   fixed            `json:"fee"   db:"fee"   quarry:"filter,sort" storage:"scalar:decimal"`
 }
 
 func pricedSchemas(t *testing.T) (*filter.ResourceSchema, *filter.SortSchema) {
@@ -199,8 +199,8 @@ func TestDecimal_SeekBindsExactNumbers(t *testing.T) {
 
 func TestDecimal_Paths(t *testing.T) {
 	type doc struct {
-		ID    string         `json:"id"    db:"id"    parse:"filter"`
-		Attrs map[string]any `json:"attrs" db:"attrs" parse:"filter" paths:"price:decimal:filter+sort"`
+		ID    string         `json:"id"    db:"id"    quarry:"filter"`
+		Attrs map[string]any `json:"attrs" db:"attrs" quarry:"filter" paths:"price:decimal:filter+sort"`
 	}
 	fs, err := filter.GenerateFilterSchema[doc](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -232,7 +232,7 @@ func TestDecimal_Paths(t *testing.T) {
 
 func TestDecimal_StorageScalar(t *testing.T) {
 	type badScalar struct {
-		Fee fixed `json:"fee" db:"fee" parse:"filter" storage:"scalar:money"`
+		Fee fixed `json:"fee" db:"fee" quarry:"filter" storage:"scalar:money"`
 	}
 	_, err := filter.GenerateFilterSchema[badScalar](core.NewSchemaGenerator())
 	assert.ErrorContains(t, err, "a scalar is string, int, float, decimal, bool, timestamp or uuid")

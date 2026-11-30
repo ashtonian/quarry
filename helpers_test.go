@@ -1,16 +1,16 @@
 //go:build unit || concurrency
 
-package parse_test
+package quarry_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // onSQLite and onPostgres compile for SQLite and PostgreSQL without a
@@ -32,8 +32,8 @@ type computedDialect struct {
 // each one's expressions.
 func computedDialects() []computedDialect {
 	dialects := []computedDialect{
-		{filter.PostgresDialect{}, parsetest.PgEmailExpr, parsetest.PgGroupIDsExpr, parsetest.PgContactExpr},
-		{filter.SQLiteDialect{}, parsetest.SqliteEmailExpr, parsetest.SqliteGroupIDsExpr, parsetest.SqliteContactExpr},
+		{filter.PostgresDialect{}, quarrytest.PgEmailExpr, quarrytest.PgGroupIDsExpr, quarrytest.PgContactExpr},
+		{filter.SQLiteDialect{}, quarrytest.SqliteEmailExpr, quarrytest.SqliteGroupIDsExpr, quarrytest.SqliteContactExpr},
 	}
 	return dialects
 }

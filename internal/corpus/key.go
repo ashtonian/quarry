@@ -19,24 +19,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 type ckStock struct {
-	WarehouseID string `json:"warehouse_id" db:"warehouse_id" parse:"filter,sort"`
-	SKU         string `json:"sku"          db:"sku"          parse:"filter,sort"`
-	Qty         int64  `json:"qty"          db:"qty"          parse:"filter,sort,patch"`
-	Name        string `json:"name"         db:"name"         parse:"filter,sort"`
+	WarehouseID string `json:"warehouse_id" db:"warehouse_id" quarry:"filter,sort"`
+	SKU         string `json:"sku"          db:"sku"          quarry:"filter,sort"`
+	Qty         int64  `json:"qty"          db:"qty"          quarry:"filter,sort,patch"`
+	Name        string `json:"name"         db:"name"         quarry:"filter,sort"`
 }
 
-func ckStockResource(t *testing.T, p *parse.Provider) *parse.Resource[ckStock] {
+func ckStockResource(t *testing.T, p *quarry.Provider) *quarry.Resource[ckStock] {
 	t.Helper()
-	r, err := parse.NewResource[ckStock](p, "ck_stock", parse.PrimaryKey("warehouse_id", "sku"))
+	r, err := quarry.New[ckStock](p, "ck_stock", quarry.PrimaryKey("warehouse_id", "sku"))
 	require.NoError(t, err)
 	return r
 }
@@ -83,7 +83,7 @@ func testCompositeKeyPaging(t *testing.T, b sqlBackend) {
 		}
 		req, err := r.ParseList(q)
 		require.NoError(t, err)
-		page := listPage(t, r, req, parse.Scope{})
+		page := listPage(t, r, req, quarry.Scope{})
 		return page
 	}
 	keyOf := func(s ckStock) string {
@@ -160,7 +160,7 @@ func testCompositeKeyUpdates(t *testing.T, b sqlBackend) {
 	}
 	// open is a provider on a fresh ck_stock, the resource on it, and the
 	// patch that sets a row's quantity to 70.
-	open := func(t *testing.T) (*sql.DB, *parse.Resource[ckStock], *patch.ParsedPatch) {
+	open := func(t *testing.T) (*sql.DB, *quarry.Resource[ckStock], *patch.ParsedPatch) {
 		t.Helper()
 		provider, db := b.open(t)
 		ckStockDB(t, b, db)
@@ -172,16 +172,16 @@ func testCompositeKeyUpdates(t *testing.T, b sqlBackend) {
 
 	for _, tc := range []struct {
 		name   string
-		target parse.Target
+		target quarry.Target
 		want   []string
 	}{
-		{"by key", parse.ByKey(parse.Key{"w2", "b"}), []string{"w2/b"}},
-		{"by keys", parse.ByKeys(parse.Key{"w1", "c"}, parse.Key{"w3", "a"}, parse.Key{"w9", "a"}), []string{"w1/c", "w3/a"}},
+		{"by key", quarry.ByKey(quarry.Key{"w2", "b"}), []string{"w2/b"}},
+		{"by keys", quarry.ByKeys(quarry.Key{"w1", "c"}, quarry.Key{"w3", "a"}, quarry.Key{"w9", "a"}), []string{"w1/c", "w3/a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, r, setQty := open(t)
 			before := quantities(t, db)
-			res, err := applyUpdate(t, r, false, setQty, tc.target, parse.Scope{})
+			res, err := applyUpdate(t, r, false, setQty, tc.target, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Len(t, res.Changed, len(tc.want))
 			assert.ElementsMatch(t, tc.want, written(t, db, before))
@@ -193,10 +193,10 @@ func testCompositeKeyUpdates(t *testing.T, b sqlBackend) {
 		before := quantities(t, db)
 		other, err := r.ParseMergePatch([]byte(`{"qty":80}`))
 		require.NoError(t, err)
-		res, err := r.UpdateBatch(t.Context(), []parse.RowUpdate{
-			{Key: parse.Key{"w3", "b"}, Patch: other},
-			{Key: parse.Key{"w1", "b"}, Patch: setQty},
-		}, parse.Scope{}, parse.UpdateBatchLimits{})
+		res, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{
+			{Key: quarry.Key{"w3", "b"}, Patch: other},
+			{Key: quarry.Key{"w1", "b"}, Patch: setQty},
+		}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		require.NoError(t, err)
 		assert.Len(t, res.Changed, 2)
 		after := quantities(t, db)
@@ -216,9 +216,9 @@ func (c skuCode) Value() (driver.Value, error) {
 }
 
 type skuItem struct {
-	ID   skuCode  `json:"id"   db:"id"  parse:"filter,sort"`
-	Qty  int64    `json:"qty"  db:"qty" parse:"patch"`
-	Tags []string `json:"tags" db:"-"   parse:"patch" relation:"sku_tags,sku_id,tag_id"`
+	ID   skuCode  `json:"id"   db:"id"  quarry:"filter,sort"`
+	Qty  int64    `json:"qty"  db:"qty" quarry:"patch"`
+	Tags []string `json:"tags" db:"-"   quarry:"patch" relation:"sku_tags,sku_id,tag_id"`
 }
 
 func valuerKeys(t *testing.T, engine Engine) {
@@ -232,7 +232,7 @@ func valuerKeys(t *testing.T, engine Engine) {
 func runValuerKeys(t *testing.T, b sqlBackend) {
 	ctx := t.Context()
 	provider, db := b.open(t)
-	items, err := parse.NewResource[skuItem](provider, "sku_items")
+	items, err := quarry.New[skuItem](provider, "sku_items")
 	require.NoError(t, err)
 	b.load(t, db, sqlTable{name: "sku_items", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[int64]("qty").required()}},
 		[][]any{{skuCode("ab"), 0}})
@@ -240,7 +240,7 @@ func runValuerKeys(t *testing.T, b sqlBackend) {
 
 	parsed, err := items.ParsePatch([]byte(`[{"op":"replace","path":"/qty","value":7},{"op":"add","path":"/tags","value":["t1"]}]`))
 	require.NoError(t, err)
-	res, err := items.Update(ctx, parsed, parse.ByKey(parse.Key{skuCode("ab")}), parse.Scope{})
+	res, err := items.Update(ctx, parsed, quarry.ByKey(quarry.Key{skuCode("ab")}), quarry.Scope{})
 	require.NoError(t, err)
 	require.Len(t, res.Changed, 1, "the target names the stored row")
 
@@ -274,7 +274,7 @@ func runValuerKeys(t *testing.T, b sqlBackend) {
 // over.
 type uuidKeyed struct {
 	ID   uuid.UUID `json:"id"   db:"id"`
-	Name string    `json:"name" db:"name" parse:"filter"`
+	Name string    `json:"name" db:"name" quarry:"filter"`
 }
 
 // uuidKeys straddle the boundaries a UUID order could disagree on: a digit
@@ -330,7 +330,7 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 		rows[i] = []any{id, string(rune('a' + i))}
 	}
 	b.load(t, db, sqlTable{name: "uuid_keyed", key: []string{"id"}, columns: []sqlColumn{column[uuid.UUID]("id"), column[string]("name").required()}}, rows)
-	r, err := parse.NewResource[uuidKeyed](provider, "uuid_keyed")
+	r, err := quarry.New[uuidKeyed](provider, "uuid_keyed")
 	require.NoError(t, err)
 
 	for _, tc := range uuidKeyRanges() {
@@ -339,7 +339,7 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 			for i, k := range tc.want {
 				want[i] = keys[k]
 			}
-			req, err := r.ParseListInput(parse.ListInput{Filter: tc.filter})
+			req, err := r.ParseListInput(quarry.ListInput{Filter: tc.filter})
 			require.NoError(t, err)
 
 			var evaluated []uuid.UUID
@@ -358,14 +358,14 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 
 			var page []uuidKeyed
 			if b.engine == Memory {
-				page = listPage(t, r, req, parse.Scope{}).Items
+				page = listPage(t, r, req, quarry.Scope{}).Items
 			} else {
-				parsetest.Checked(t, r.Provider())
-				plan, err := r.BuildList(req, parse.Scope{})
+				quarrytest.Checked(t, r.Provider())
+				plan, err := r.BuildList(req, quarry.Scope{})
 				require.NoError(t, err)
-				page = parsetest.ResourceRows(t, r, plan.Page)
+				page = quarrytest.ResourceRows(t, r, plan.Page)
 			}
-			selected := parsetest.ItemIDs(page, func(k uuidKeyed) uuid.UUID { return k.ID })
+			selected := quarrytest.ItemIDs(page, func(k uuidKeyed) uuid.UUID { return k.ID })
 			assert.Equal(t, want, selected, provider.Name())
 			assert.True(t, slices.IsSortedFunc(selected, func(a, b uuid.UUID) int {
 				cmp := strings.Compare(a.String(), b.String())
@@ -380,69 +380,69 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 // join, a key set, an include, a facet, a batch update and a membership —
 // compares it as a filter compares its type.
 type ktPrice struct {
-	ID   decimal.Decimal `json:"id"   db:"id"   parse:"filter,sort"`
-	Name string          `json:"name" db:"name" parse:"filter,patch"`
+	ID   decimal.Decimal `json:"id"   db:"id"   quarry:"filter,sort"`
+	Name string          `json:"name" db:"name" quarry:"filter,patch"`
 }
 
 type ktNote struct {
-	ID      string          `json:"id"       db:"id"       parse:"filter,sort"`
-	PriceID decimal.Decimal `json:"price_id" db:"price_id" parse:"filter"`
+	ID      string          `json:"id"       db:"id"       quarry:"filter,sort"`
+	PriceID decimal.Decimal `json:"price_id" db:"price_id" quarry:"filter"`
 }
 
 type ktTag struct {
-	ID string `json:"id" db:"id" parse:"filter,sort"`
+	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 type ktTick struct {
-	At   time.Time `json:"at"   db:"at"   parse:"filter,sort"`
-	Name string    `json:"name" db:"name" parse:"filter,patch"`
+	At   time.Time `json:"at"   db:"at"   quarry:"filter,sort"`
+	Name string    `json:"name" db:"name" quarry:"filter,patch"`
 }
 
 type ktReading struct {
-	DeviceID string    `json:"device_id" db:"device_id" parse:"filter,sort"`
-	At       time.Time `json:"at"        db:"at"        parse:"filter,sort"`
-	Value    int64     `json:"value"     db:"value"     parse:"filter,patch"`
+	DeviceID string    `json:"device_id" db:"device_id" quarry:"filter,sort"`
+	At       time.Time `json:"at"        db:"at"        quarry:"filter,sort"`
+	Value    int64     `json:"value"     db:"value"     quarry:"filter,patch"`
 }
 
 type ktAlert struct {
-	ID       string    `json:"id"        db:"id"        parse:"filter,sort"`
-	DeviceID string    `json:"device_id" db:"device_id" parse:"filter"`
-	At       time.Time `json:"at"        db:"at"        parse:"filter"`
+	ID       string    `json:"id"        db:"id"        quarry:"filter,sort"`
+	DeviceID string    `json:"device_id" db:"device_id" quarry:"filter"`
+	At       time.Time `json:"at"        db:"at"        quarry:"filter"`
 }
 
 type ktGraph struct {
-	prices   *parse.Resource[ktPrice]
-	notes    *parse.Resource[ktNote]
-	tags     *parse.Resource[ktTag]
-	ticks    *parse.Resource[ktTick]
-	readings *parse.Resource[ktReading]
-	alerts   *parse.Resource[ktAlert]
+	prices   *quarry.Resource[ktPrice]
+	notes    *quarry.Resource[ktNote]
+	tags     *quarry.Resource[ktTag]
+	ticks    *quarry.Resource[ktTick]
+	readings *quarry.Resource[ktReading]
+	alerts   *quarry.Resource[ktAlert]
 }
 
 // ktResources declares the key-type resources on p and relates them.
-func ktResources(t *testing.T, p *parse.Provider) ktGraph {
+func ktResources(t *testing.T, p *quarry.Provider) ktGraph {
 	t.Helper()
 	g := ktGraph{
-		prices:   parse.MustResource[ktPrice](p, "kt_prices"),
-		notes:    parse.MustResource[ktNote](p, "kt_notes"),
-		tags:     parse.MustResource[ktTag](p, "kt_tags"),
-		ticks:    parse.MustResource[ktTick](p, "kt_ticks", parse.PrimaryKey("at")),
-		readings: parse.MustResource[ktReading](p, "kt_readings", parse.PrimaryKey("device_id", "at")),
-		alerts:   parse.MustResource[ktAlert](p, "kt_alerts"),
+		prices:   quarry.MustNew[ktPrice](p, "kt_prices"),
+		notes:    quarry.MustNew[ktNote](p, "kt_notes"),
+		tags:     quarry.MustNew[ktTag](p, "kt_tags"),
+		ticks:    quarry.MustNew[ktTick](p, "kt_ticks", quarry.PrimaryKey("at")),
+		readings: quarry.MustNew[ktReading](p, "kt_readings", quarry.PrimaryKey("device_id", "at")),
+		alerts:   quarry.MustNew[ktAlert](p, "kt_alerts"),
 	}
-	all := []parse.RelationOption{parse.Indexed(), parse.Includable(), parse.Facetable(), parse.Expandable()}
-	writable := slices.Concat(all, []parse.RelationOption{parse.Writable()})
+	all := []quarry.RelationOption{quarry.Indexed(), quarry.Includable(), quarry.Facetable(), quarry.Expandable()}
+	writable := slices.Concat(all, []quarry.RelationOption{quarry.Writable()})
 	reading := []string{"device_id", "at"}
-	require.NoError(t, g.prices.Relate("notes", parse.HasMany(g.notes, "price_id", all...)))
-	require.NoError(t, g.prices.Relate("tags", parse.ManyToMany(g.tags, parse.Through("kt_price_tags", "price_id", "tag_id"), writable...)))
-	require.NoError(t, g.notes.Relate("price", parse.BelongsTo(g.prices, "price_id", parse.Expandable())))
-	require.NoError(t, g.tags.Relate("prices", parse.ManyToMany(g.prices, parse.Through("kt_price_tags", "tag_id", "price_id"), writable...)))
-	require.NoError(t, g.ticks.Relate("tags", parse.ManyToMany(g.tags, parse.Through("kt_tick_tags", "tick_at", "tag_id"), writable...)))
-	require.NoError(t, g.tags.Relate("ticks", parse.ManyToMany(g.ticks, parse.Through("kt_tick_tags", "tag_id", "tick_at"), writable...)))
-	require.NoError(t, g.readings.Relate("alerts", parse.HasMany(g.alerts, reading, all...)))
-	require.NoError(t, g.readings.Relate("tags", parse.ManyToMany(g.tags, parse.Through("kt_reading_tags", reading, "tag_id"), writable...)))
-	require.NoError(t, g.alerts.Relate("reading", parse.BelongsTo(g.readings, reading, parse.Expandable())))
-	require.NoError(t, g.tags.Relate("readings", parse.ManyToMany(g.readings, parse.Through("kt_reading_tags", "tag_id", reading), writable...)))
+	require.NoError(t, g.prices.Relate("notes", quarry.HasMany(g.notes, "price_id", all...)))
+	require.NoError(t, g.prices.Relate("tags", quarry.ManyToMany(g.tags, quarry.Through("kt_price_tags", "price_id", "tag_id"), writable...)))
+	require.NoError(t, g.notes.Relate("price", quarry.BelongsTo(g.prices, "price_id", quarry.Expandable())))
+	require.NoError(t, g.tags.Relate("prices", quarry.ManyToMany(g.prices, quarry.Through("kt_price_tags", "tag_id", "price_id"), writable...)))
+	require.NoError(t, g.ticks.Relate("tags", quarry.ManyToMany(g.tags, quarry.Through("kt_tick_tags", "tick_at", "tag_id"), writable...)))
+	require.NoError(t, g.tags.Relate("ticks", quarry.ManyToMany(g.ticks, quarry.Through("kt_tick_tags", "tag_id", "tick_at"), writable...)))
+	require.NoError(t, g.readings.Relate("alerts", quarry.HasMany(g.alerts, reading, all...)))
+	require.NoError(t, g.readings.Relate("tags", quarry.ManyToMany(g.tags, quarry.Through("kt_reading_tags", reading, "tag_id"), writable...)))
+	require.NoError(t, g.alerts.Relate("reading", quarry.BelongsTo(g.readings, reading, quarry.Expandable())))
+	require.NoError(t, g.tags.Relate("readings", quarry.ManyToMany(g.readings, quarry.Through("kt_reading_tags", "tag_id", reading), writable...)))
 	return g
 }
 
@@ -679,8 +679,8 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 	})
 
 	t.Run("memberships", func(t *testing.T) {
-		member := func(field, table, project string) parse.Scope {
-			scope := parse.Scope{Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
+		member := func(field, table, project string) quarry.Scope {
+			scope := quarry.Scope{Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
 				{Field: field, Member: &filter.Lookup{Table: table, Project: project}},
 			}}}
 			return scope
@@ -692,9 +692,9 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 
 	t.Run("batch updates", func(t *testing.T) {
 		_, g := setup(t)
-		prices := ktBatch(t, g.prices, []parse.RowUpdate{
-			{Key: parse.Key{"12345678901234567890"}, Patch: ktPatch(t, g.prices, `{"name":"b"}`)},
-			{Key: parse.Key{1.5}, Patch: ktPatch(t, g.prices, `{"name":"a"}`)},
+		prices := ktBatch(t, g.prices, []quarry.RowUpdate{
+			{Key: quarry.Key{"12345678901234567890"}, Patch: ktPatch(t, g.prices, `{"name":"b"}`)},
+			{Key: quarry.Key{1.5}, Patch: ktPatch(t, g.prices, `{"name":"a"}`)},
 		}, ktPriceKey)
 		assert.Equal(t, []string{"1.5", "12345678901234567890"}, prices)
 		assert.Equal(t, []string{"1.5=a", "2=two", "12345678901234567890=b", "12345678901234567891=bigger"},
@@ -703,9 +703,9 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 				return name
 			}))
 
-		readings := ktBatch(t, g.readings, []parse.RowUpdate{
-			{Key: parse.Key{"d2", ktT0}, Patch: ktPatch(t, g.readings, `{"value":8}`)},
-			{Key: parse.Key{"d1", t1Elsewhere}, Patch: ktPatch(t, g.readings, `{"value":7}`)},
+		readings := ktBatch(t, g.readings, []quarry.RowUpdate{
+			{Key: quarry.Key{"d2", ktT0}, Patch: ktPatch(t, g.readings, `{"value":8}`)},
+			{Key: quarry.Key{"d1", t1Elsewhere}, Patch: ktPatch(t, g.readings, `{"value":7}`)},
 		}, ktReadingKey)
 		assert.Equal(t, []string{"d1/" + ktText(ktT1), "d2/" + ktText(ktT0)}, readings)
 		assert.Equal(t, []string{"d1/" + ktText(ktT0) + "=1", "d1/" + ktText(ktT1) + "=7", "d2/" + ktText(ktT0) + "=8"},
@@ -714,21 +714,21 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 				return name
 			}))
 
-		ticks := ktBatch(t, g.ticks, []parse.RowUpdate{
-			{Key: parse.Key{ktT2.In(time.FixedZone("", 7200))}, Patch: ktPatch(t, g.ticks, `{"name":"deux"}`)},
+		ticks := ktBatch(t, g.ticks, []quarry.RowUpdate{
+			{Key: quarry.Key{ktT2.In(time.FixedZone("", 7200))}, Patch: ktPatch(t, g.ticks, `{"name":"deux"}`)},
 		}, ktTickKey)
 		assert.Equal(t, []string{ktText(ktT2)}, ticks)
 
 		// PostgreSQL holds microseconds and rounds a finer key to them, so a
 		// key 400ns past t0 names t0's row there and no row on SQLite.
-		finer := []parse.RowUpdate{{Key: parse.Key{ktT0.Add(400 * time.Nanosecond)}, Patch: ktPatch(t, g.ticks, `{"name":"zéro"}`)}}
-		res, err := g.ticks.UpdateBatch(t.Context(), finer, parse.Scope{}, parse.UpdateBatchLimits{})
+		finer := []quarry.RowUpdate{{Key: quarry.Key{ktT0.Add(400 * time.Nanosecond)}, Patch: ktPatch(t, g.ticks, `{"name":"zéro"}`)}}
+		res, err := g.ticks.UpdateBatch(t.Context(), finer, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		if b.postgresFamily() {
 			require.NoError(t, err)
 			require.Len(t, res.Changed, 1)
 			assert.Equal(t, ktText(ktT0), ktTickKey(res.Changed[0]))
 		} else {
-			assert.ErrorIs(t, err, parse.ErrUpdateBatchTargets)
+			assert.ErrorIs(t, err, quarry.ErrUpdateBatchTargets)
 		}
 	})
 
@@ -738,14 +738,14 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 	t.Run("batch lock order", func(t *testing.T) {
 		b.sqlOnly(t, "reads a batch's rows through its Current statement (Resource.BuildUpdateBatch)")
 		db, g := setup(t)
-		parsetest.Checked(t, g.prices.Provider())
-		rename := func(r parse.Key) parse.RowUpdate {
-			update := parse.RowUpdate{Key: r, Patch: ktPatch(t, g.prices, `{"name":"n"}`)}
+		quarrytest.Checked(t, g.prices.Provider())
+		rename := func(r quarry.Key) quarry.RowUpdate {
+			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.prices, `{"name":"n"}`)}
 			return update
 		}
-		prices, err := g.prices.BuildUpdateBatch([]parse.RowUpdate{
-			rename(parse.Key{"12345678901234567891"}), rename(parse.Key{"2"}), rename(parse.Key{"12345678901234567890"}), rename(parse.Key{"1.50"}),
-		}, parse.Scope{}, parse.UpdateBatchLimits{})
+		prices, err := g.prices.BuildUpdateBatch([]quarry.RowUpdate{
+			rename(quarry.Key{"12345678901234567891"}), rename(quarry.Key{"2"}), rename(quarry.Key{"12345678901234567890"}), rename(quarry.Key{"1.50"}),
+		}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		require.NoError(t, err)
 		require.Len(t, prices.Chunks, 1)
 		chunk := prices.Chunks[0]
@@ -753,13 +753,13 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 		assert.Equal(t, want, ktChunkKeys(t, chunk.Keys))
 		assert.Equal(t, want, ktCurrentKeys(t, db, chunk.Current, 1))
 
-		revalue := func(r parse.Key) parse.RowUpdate {
-			update := parse.RowUpdate{Key: r, Patch: ktPatch(t, g.readings, `{"value":0}`)}
+		revalue := func(r quarry.Key) quarry.RowUpdate {
+			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.readings, `{"value":0}`)}
 			return update
 		}
-		readings, err := g.readings.BuildUpdateBatch([]parse.RowUpdate{
-			revalue(parse.Key{"d2", ktT0}), revalue(parse.Key{"d1", t1Elsewhere}), revalue(parse.Key{"d1", ktT0}),
-		}, parse.Scope{}, parse.UpdateBatchLimits{})
+		readings, err := g.readings.BuildUpdateBatch([]quarry.RowUpdate{
+			revalue(quarry.Key{"d2", ktT0}), revalue(quarry.Key{"d1", t1Elsewhere}), revalue(quarry.Key{"d1", ktT0}),
+		}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		require.NoError(t, err)
 		require.Len(t, readings.Chunks, 1)
 		chunk = readings.Chunks[0]
@@ -770,13 +770,13 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 
 	t.Run("updates by keys", func(t *testing.T) {
 		_, g := setup(t)
-		crxUpdate(t, g.readings, `{"value":9}`, parse.ByKeys(parse.Key{"d1", t1Elsewhere}, parse.Key{"d2", ktT0}))
+		crxUpdate(t, g.readings, `{"value":9}`, quarry.ByKeys(quarry.Key{"d1", t1Elsewhere}, quarry.Key{"d2", ktT0}))
 		assert.Equal(t, []string{"d1/" + ktText(ktT0) + "=1", "d1/" + ktText(ktT1) + "=9", "d2/" + ktText(ktT0) + "=9"},
 			ktNames(t, g.readings, func(r ktReading) string {
 				name := ktReadingKey(r) + "=" + fmt.Sprint(r.Value)
 				return name
 			}))
-		crxUpdate(t, g.prices, `{"name":"x"}`, parse.ByKeys(parse.Key{"1.500"}, parse.Key{"12345678901234567891"}))
+		crxUpdate(t, g.prices, `{"name":"x"}`, quarry.ByKeys(quarry.Key{"1.500"}, quarry.Key{"12345678901234567891"}))
 		assert.Equal(t, []string{"1.5=x", "2=two", "12345678901234567890=big", "12345678901234567891=x"},
 			ktNames(t, g.prices, func(p ktPrice) string {
 				name := ktPriceKey(p) + "=" + p.Name
@@ -795,7 +795,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 				// 1.5 is red's under another spelling; 2 leaves.
 				name: "decimal targets replace",
 				update: func(t *testing.T, g ktGraph) {
-					crxUpdate(t, g.tags, `{"prices":["1.50","12345678901234567891"]}`, parse.ByID("red"))
+					crxUpdate(t, g.tags, `{"prices":["1.50","12345678901234567891"]}`, quarry.ByID("red"))
 				},
 				pairs: []string{"kt_price_tags", "price_id", "tag_id"},
 				want:  []string{"1.5/blue", "1.5/red", "12345678901234567890/blue", "12345678901234567891/green", "12345678901234567891/red"},
@@ -803,7 +803,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			{
 				name: "decimal owner adds what it holds under another spelling",
 				update: func(t *testing.T, g ktGraph) {
-					crxUpdatePatch(t, g.prices, `[{"op":"add","path":"/tags","value":["red","green"]}]`, parse.ByKey(parse.Key{"1.5"}))
+					crxUpdatePatch(t, g.prices, `[{"op":"add","path":"/tags","value":["red","green"]}]`, quarry.ByKey(quarry.Key{"1.5"}))
 				},
 				pairs: []string{"kt_price_tags", "price_id", "tag_id"},
 				want:  []string{"1.5/blue", "1.5/green", "1.5/red", "2/red", "12345678901234567890/blue", "12345678901234567891/green"},
@@ -811,7 +811,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			{
 				name: "decimal targets remove",
 				update: func(t *testing.T, g ktGraph) {
-					crxUpdatePatch(t, g.tags, `[{"op":"remove","path":"/prices","value":["1.5","12345678901234567890"]}]`, parse.ByID("blue"))
+					crxUpdatePatch(t, g.tags, `[{"op":"remove","path":"/prices","value":["1.5","12345678901234567890"]}]`, quarry.ByID("blue"))
 				},
 				pairs: []string{"kt_price_tags", "price_id", "tag_id"},
 				want:  []string{"1.5/red", "2/red", "12345678901234567891/green"},
@@ -819,7 +819,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			{
 				name: "composite targets replace",
 				update: func(t *testing.T, g ktGraph) {
-					crxUpdate(t, g.tags, `{"readings":[["d1","`+t1Elsewhere+`"],["d2","`+ktText(ktT0)+`"]]}`, parse.ByID("red"))
+					crxUpdate(t, g.tags, `{"readings":[["d1","`+t1Elsewhere+`"],["d2","`+ktText(ktT0)+`"]]}`, quarry.ByID("red"))
 				},
 				pairs: []string{"kt_reading_tags", "device_id", "at", "tag_id"},
 				want:  []string{"d1/" + ktText(ktT1) + "/blue", "d1/" + ktText(ktT1) + "/red", "d2/" + ktText(ktT0) + "/red"},
@@ -827,7 +827,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			{
 				name: "timestamp owner adds",
 				update: func(t *testing.T, g ktGraph) {
-					crxUpdatePatch(t, g.ticks, `[{"op":"add","path":"/tags","value":["green"]}]`, parse.ByKey(parse.Key{t1Elsewhere}))
+					crxUpdatePatch(t, g.ticks, `[{"op":"add","path":"/tags","value":["green"]}]`, quarry.ByKey(quarry.Key{t1Elsewhere}))
 				},
 				pairs: []string{"kt_tick_tags", "tick_at", "tag_id"},
 				want:  []string{ktText(ktT0) + "/red", ktText(ktT1) + "/blue", ktText(ktT1) + "/green"},
@@ -846,7 +846,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 // read reads it.
 func ktExpanded[U, T any, V any](t *testing.T, page *filter.Page[T], relation string, read func(U) V) map[string]V {
 	t.Helper()
-	rows, err := parse.ExpandedRows[U](page, relation)
+	rows, err := quarry.ExpandedRows[U](page, relation)
 	require.NoError(t, err)
 	out := make(map[string]V, len(rows))
 	for key, row := range rows {
@@ -877,7 +877,7 @@ func ktAlertKey(a ktAlert) string { return a.ID }
 func crxTagKeyOf(t ktTag) string { return t.ID }
 
 // ktKeys lists the rows of r a scope admits, each as key names it.
-func ktKeys[T any](t *testing.T, r *parse.Resource[T], scope parse.Scope, key func(T) string) []string {
+func ktKeys[T any](t *testing.T, r *quarry.Resource[T], scope quarry.Scope, key func(T) string) []string {
 	t.Helper()
 	req, err := r.ParseList(url.Values{})
 	require.NoError(t, err)
@@ -889,13 +889,13 @@ func ktKeys[T any](t *testing.T, r *parse.Resource[T], scope parse.Scope, key fu
 }
 
 // ktNames lists every row of r, each as name writes it, in key order.
-func ktNames[T any](t *testing.T, r *parse.Resource[T], name func(T) string) []string {
+func ktNames[T any](t *testing.T, r *quarry.Resource[T], name func(T) string) []string {
 	t.Helper()
-	names := ktKeys(t, r, parse.Scope{}, name)
+	names := ktKeys(t, r, quarry.Scope{}, name)
 	return names
 }
 
-func ktPatch[T any](t *testing.T, r *parse.Resource[T], raw string) *patch.ParsedPatch {
+func ktPatch[T any](t *testing.T, r *quarry.Resource[T], raw string) *patch.ParsedPatch {
 	t.Helper()
 	p, err := r.ParseMergePatch([]byte(raw))
 	require.NoError(t, err)
@@ -904,9 +904,9 @@ func ktPatch[T any](t *testing.T, r *parse.Resource[T], raw string) *patch.Parse
 
 // ktBatch applies one update batch and returns the changed rows' keys, as
 // key names them, in the order the batch returns them.
-func ktBatch[T any](t *testing.T, r *parse.Resource[T], rows []parse.RowUpdate, key func(T) string) []string {
+func ktBatch[T any](t *testing.T, r *quarry.Resource[T], rows []quarry.RowUpdate, key func(T) string) []string {
 	t.Helper()
-	res, err := r.UpdateBatch(t.Context(), rows, parse.Scope{}, parse.UpdateBatchLimits{})
+	res, err := r.UpdateBatch(t.Context(), rows, quarry.Scope{}, quarry.UpdateBatchLimits{})
 	require.NoError(t, err)
 	var out []string
 	for _, row := range res.Changed {
@@ -928,7 +928,7 @@ func ktPairs(t *testing.T, b sqlBackend, db *sql.DB, table string, columns ...st
 }
 
 // ktChunkKeys are a batch chunk's keys as ktPairs writes a row's.
-func ktChunkKeys(t *testing.T, keys []parse.Key) []string {
+func ktChunkKeys(t *testing.T, keys []quarry.Key) []string {
 	t.Helper()
 	out := make([]string, len(keys))
 	for i, k := range keys {
@@ -939,7 +939,7 @@ func ktChunkKeys(t *testing.T, keys []parse.Key) []string {
 
 // ktCurrentKeys runs a chunk's Current statement and returns the keys of
 // the rows it reads, in its order, the key being the first width columns.
-func ktCurrentKeys(t *testing.T, db *sql.DB, current parse.Statement, width int) []string {
+func ktCurrentKeys(t *testing.T, db *sql.DB, current quarry.Statement, width int) []string {
 	t.Helper()
 	var out []string
 	for _, row := range dbtest.QueryRows[[]any](t, db, current.SQL, current.Args...) {

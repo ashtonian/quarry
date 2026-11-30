@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // ArrayRecord is the scalar-array fixture, a row as a store holds it: a
@@ -22,29 +22,29 @@ import (
 // float8[] whose JSON text writes each element past float64's precision
 // (FloatsPastPrecision).
 type ArrayRecord struct {
-	ID      string              `json:"id"      db:"id"      parse:"filter" filter_ops:"eq,in"`
-	Doc     json.RawMessage     `json:"doc"     db:"doc"     parse:"filter" paths:"tags:[]string:filter+facet;counts:[]int;prices:[]decimal;seen:[]timestamp;flags:[]bool:facet"`
-	Labels  []*string           `json:"labels"  db:"labels"  parse:"filter,facet"`
-	Scores  []int64             `json:"scores"  db:"scores"  parse:"filter,facet"`
-	Weights FloatsPastPrecision `json:"weights" db:"weights" parse:"filter"`
-	Lines   json.RawMessage     `json:"lines"   db:"lines"   parse:"filter" elements:"sku:string;tags:[]string"`
+	ID      string              `json:"id"      db:"id"      quarry:"filter" filter_ops:"eq,in"`
+	Doc     json.RawMessage     `json:"doc"     db:"doc"     quarry:"filter" paths:"tags:[]string:filter+facet;counts:[]int;prices:[]decimal;seen:[]timestamp;flags:[]bool:facet"`
+	Labels  []*string           `json:"labels"  db:"labels"  quarry:"filter,facet"`
+	Scores  []int64             `json:"scores"  db:"scores"  quarry:"filter,facet"`
+	Weights FloatsPastPrecision `json:"weights" db:"weights" quarry:"filter"`
+	Lines   json.RawMessage     `json:"lines"   db:"lines"   quarry:"filter" elements:"sku:string;tags:[]string"`
 }
 
 // arrayResource is the resource ArrayRecords are rows of, as it declares
 // them: ArrayRecord with Labels an array of strings and Weights of
 // float64s. Every other field and every tag is ArrayRecord's.
 type arrayResource struct {
-	ID      string          `json:"id"      db:"id"      parse:"filter" filter_ops:"eq,in"`
-	Doc     json.RawMessage `json:"doc"     db:"doc"     parse:"filter" paths:"tags:[]string:filter+facet;counts:[]int;prices:[]decimal;seen:[]timestamp;flags:[]bool:facet"`
-	Labels  []string        `json:"labels"  db:"labels"  parse:"filter,facet"`
-	Scores  []int64         `json:"scores"  db:"scores"  parse:"filter,facet"`
-	Weights []float64       `json:"weights" db:"weights" parse:"filter"`
-	Lines   json.RawMessage `json:"lines"   db:"lines"   parse:"filter" elements:"sku:string;tags:[]string"`
+	ID      string          `json:"id"      db:"id"      quarry:"filter" filter_ops:"eq,in"`
+	Doc     json.RawMessage `json:"doc"     db:"doc"     quarry:"filter" paths:"tags:[]string:filter+facet;counts:[]int;prices:[]decimal;seen:[]timestamp;flags:[]bool:facet"`
+	Labels  []string        `json:"labels"  db:"labels"  quarry:"filter,facet"`
+	Scores  []int64         `json:"scores"  db:"scores"  quarry:"filter,facet"`
+	Weights []float64       `json:"weights" db:"weights" quarry:"filter"`
+	Lines   json.RawMessage `json:"lines"   db:"lines"   quarry:"filter" elements:"sku:string;tags:[]string"`
 }
 
 // FloatsPastPrecision is a float8[] column's elements whose JSON text
 // writes each with digits past float64's precision — 1 as
-// 1.0000000000000000001 — as a writer other than parse may: a backend
+// 1.0000000000000000001 — as a writer other than quarry may: a backend
 // holding the array as that text (SQLite, the memory store) reads each
 // element as the float64 nearest it, as PostgreSQL reads the float8, never
 // as the decimal the text spells, so `$contains [1]` holds.

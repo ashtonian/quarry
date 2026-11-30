@@ -1,4 +1,4 @@
-module github.com/ashtonian/pkg/parse
+module github.com/ashtonian/pkg/quarry
 
 go 1.27.0
 

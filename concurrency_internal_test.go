@@ -1,6 +1,6 @@
 //go:build unit || concurrency
 
-package parse
+package quarry
 
 import (
 	"context"
@@ -13,13 +13,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type cachedItem struct {
 	ID   string `json:"id"   db:"id"`
-	Name string `json:"name" db:"name" parse:"filter,sort"`
+	Name string `json:"name" db:"name" quarry:"filter,sort"`
 }
 
 type cachedView struct{}
@@ -28,7 +28,7 @@ type cachedView struct{}
 // build each once: every request is answered the encoding its cache keeps,
 // and the two agree on the revision.
 func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
-	items, err := NewResource[cachedItem](compiling(filter.SQLiteDialect{}), "items")
+	items, err := New[cachedItem](compiling(filter.SQLiteDialect{}), "items")
 	require.NoError(t, err)
 	view, err := items.WithPaths()
 	require.NoError(t, err)
@@ -77,7 +77,7 @@ func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
 // pooled state of their own: every row reads as its own driver wrote it,
 // after every goroutine's scans and with each driver's buffer overwritten.
 func TestRowScanner_ConcurrentScansShareNoState(t *testing.T) {
-	r := MustResource[scannedDocRow](compiling(filter.SQLiteDialect{}), "scanned_docs")
+	r := MustNew[scannedDocRow](compiling(filter.SQLiteDialect{}), "scanned_docs")
 	scanner, err := r.RowScanner()
 	require.NoError(t, err)
 	text := core.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))

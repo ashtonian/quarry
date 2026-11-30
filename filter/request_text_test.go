@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // A request string holding U+0000 or invalid UTF-8 is refused before any
@@ -50,8 +50,8 @@ func TestRequestText_Refused(t *testing.T) {
 
 	t.Run("cursor", func(t *testing.T) {
 		type row struct {
-			ID   string `json:"id" db:"id" parse:"sort"`
-			Name string `json:"name" db:"name" parse:"sort"`
+			ID   string `json:"id" db:"id" quarry:"sort"`
+			Name string `json:"name" db:"name" quarry:"sort"`
 		}
 		schema, err := filter.GenerateSortSchema[row](core.NewSchemaGenerator())
 		require.NoError(t, err)

@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/ordertest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/ordertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // A keyset orders key values as their type's case orders them, in every
@@ -77,7 +77,7 @@ func TestKeyValueOrder_OrdersAsCompareKeyValues(t *testing.T) {
 				for _, a := range x.Spellings {
 					v, err := order.Read(a)
 					require.NoError(t, err, "%#v", a)
-					resumed, err := order.ReadCursor(parsetest.ResumeKeyValue(t, key, a))
+					resumed, err := order.ReadCursor(quarrytest.ResumeKeyValue(t, key, a))
 					require.NoError(t, err, "%#v", a)
 					read[i] = append(read[i], v, resumed)
 				}
@@ -124,7 +124,7 @@ func TestKeyValueOrder_CursorsRoundTripEverySpelling(t *testing.T) {
 			key := filter.CursorKey{Name: "v", Column: "v", DataType: c.Type.Type, NumberKind: c.Type.NumberKind, Nullable: true, Direction: filter.SortAsc}
 			for _, x := range c.Values {
 				for _, a := range x.Spellings {
-					resumed := parsetest.ResumeKeyValue(t, key, a)
+					resumed := quarrytest.ResumeKeyValue(t, key, a)
 					got, err := filter.CompareKeyValues(key, resumed, x.Spellings[0])
 					require.NoError(t, err, "%#v resumed as %#v", a, resumed)
 					assert.Zero(t, got, "%#v resumed as %#v", a, resumed)

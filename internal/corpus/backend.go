@@ -18,13 +18,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
-	"github.com/ashtonian/pkg/parse/internal/dbtest"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // Kind is the database an Engine is.
@@ -60,18 +60,18 @@ type Engine struct {
 	// Open opens a fresh database for one case, as v asks: the provider
 	// resources run on there, and a handle on the same database for the
 	// case's own statements. A variant the engine cannot honor fails t.
-	Open func(t testing.TB, v Variant) (*parse.Provider, *sql.DB)
+	Open func(t testing.TB, v Variant) (*quarry.Provider, *sql.DB)
 	// CallerTx runs fn in a transaction of the application's own begun on
-	// conn, as the provider takes one (parsesql.Tx, parsepgx.Tx), whose
+	// conn, as the provider takes one (quarrysql.Tx, quarrypgx.Tx), whose
 	// statements are reported to dbtest.OnStatement's hook. query reads the
 	// first column of a statement's rows as text in that transaction. The
 	// transaction is rolled back after fn unless fn settled it, and fn's
 	// error is returned.
-	CallerTx func(ctx context.Context, conn *sql.Conn, fn func(tx *parse.Tx, query func(stmt string) ([]string, error)) error) error
+	CallerTx func(ctx context.Context, conn *sql.Conn, fn func(tx *quarry.Tx, query func(stmt string) ([]string, error)) error) error
 	// OpenStore opens a fresh Memory database for one case, as v asks: the
 	// provider resources run on there, and the database's own tables, which
 	// the case's fixtures are written to.
-	OpenStore func(t testing.TB, v Variant) (*parse.Provider, Store)
+	OpenStore func(t testing.TB, v Variant) (*quarry.Provider, Store)
 	// SimpleQuery runs query over PostgreSQL's simple protocol on conn and
 	// returns the first column of each row as text: args written into the
 	// text as literals by the driver, or, with none, the text as written,
@@ -81,7 +81,7 @@ type Engine struct {
 	SimpleQuery func(ctx context.Context, conn *sql.Conn, query string, args []any) ([]string, error)
 	// ReadCatalog reads on conn what the database's catalog declares of
 	// the columns of every table conn's schema holds
-	// (parsecrdb.ReadCatalog), which types the dialect a case compiles its
+	// (quarrycrdb.ReadCatalog), which types the dialect a case compiles its
 	// own statements for (sqlBackend.typed). Nil for an engine whose
 	// dialect needs no catalog.
 	ReadCatalog func(ctx context.Context, conn *sql.Conn) (core.Catalog, error)
@@ -100,23 +100,23 @@ type Variant struct {
 	// ContainmentMaxValues the PostgreSQL and CockroachDB providers'.
 	Collation            filter.PostgresCollation
 	ContainmentMaxValues int
-	// PostGIS opens PostgreSQL on the PARSE_POSTGIS_DSN server, PostGIS
+	// PostGIS opens PostgreSQL on the QUARRY_POSTGIS_DSN server, PostGIS
 	// enabled.
 	PostGIS bool
 	// SessionParams are PostgreSQL or CockroachDB runtime parameters, such
 	// as TimeZone, every connection starts with.
 	SessionParams map[string]string
-	// Observer is told of every stage the provider runs (parsesql.Observer,
-	// parsepgx.Observer, parsecrdb.Observer, parsememory.Observer); nil for
+	// Observer is told of every stage the provider runs (quarrysql.Observer,
+	// quarrypgx.Observer, quarrycrdb.Observer, quarrymem.Observer); nil for
 	// none.
-	Observer parse.Observer
+	Observer quarry.Observer
 	// MaxConns caps the PostgreSQL provider's pool at that many
 	// connections; 0 for the pool's default. SQLite's in-memory database
 	// is one connection whatever it says.
 	MaxConns int32
 	// CatalogTimeout bounds each read of the catalog by the PostgreSQL
-	// and CockroachDB providers (parsepgx.CatalogTimeout,
-	// parsecrdb.CatalogTimeout); 0 for their default.
+	// and CockroachDB providers (quarrypgx.CatalogTimeout,
+	// quarrycrdb.CatalogTimeout); 0 for their default.
 	CatalogTimeout time.Duration
 }
 
@@ -180,15 +180,15 @@ func runOn(t *testing.T, engine Engine, fn func(t *testing.T, b sqlBackend), opt
 
 // open opens a fresh database on b: the provider resources run on there,
 // compiling for b's dialect, and a handle for the test's own statements.
-func (b sqlBackend) open(t testing.TB) (*parse.Provider, *sql.DB) {
+func (b sqlBackend) open(t testing.TB) (*quarry.Provider, *sql.DB) {
 	t.Helper()
-	settling, bSettling := b.openSettling(t, parse.DefaultSettleTimeout)
+	settling, bSettling := b.openSettling(t, quarry.DefaultSettleTimeout)
 	return settling, bSettling
 }
 
 // openSettling is open with each statement that settles an update bounded
-// by settle (parsesql.SettleTimeout, parsepgx.SettleTimeout).
-func (b sqlBackend) openSettling(t testing.TB, settle time.Duration) (*parse.Provider, *sql.DB) {
+// by settle (quarrysql.SettleTimeout, quarrypgx.SettleTimeout).
+func (b sqlBackend) openSettling(t testing.TB, settle time.Duration) (*quarry.Provider, *sql.DB) {
 	t.Helper()
 	if b.engine == Memory {
 		require.False(t, b.variant.PostGIS || len(b.variant.SessionParams) > 0, "the memory engine has no PostGIS server or session parameters")
@@ -278,7 +278,7 @@ func storing(ft core.FieldType, columnType string) sqlBackendOption {
 	return backendOption
 }
 
-// onPostGIS opens PostgreSQL on the PARSE_POSTGIS_DSN server, PostGIS
+// onPostGIS opens PostgreSQL on the QUARRY_POSTGIS_DSN server, PostGIS
 // enabled.
 func onPostGIS() sqlBackendOption {
 	backendOption := on(Postgres, func(b *sqlBackend) { b.variant.PostGIS = true })
@@ -309,7 +309,7 @@ func sessionParams(engine Kind, params map[string]string) sqlBackendOption {
 }
 
 // observing reports every stage of the provider b opens to o.
-func observing(o parse.Observer) sqlBackendOption {
+func observing(o quarry.Observer) sqlBackendOption {
 	backendOption := func(b *sqlBackend) { b.variant.Observer = o }
 	return backendOption
 }
@@ -405,7 +405,7 @@ func (b sqlBackend) columnType(kind core.TypeInfo) string {
 }
 
 // clock is the SQL expression for the database's current time, as a
-// timestamp column on b holds it: on SQLite parse's canonical text, UTC.
+// timestamp column on b holds it: on SQLite quarry's canonical text, UTC.
 func (b sqlBackend) clock() string {
 	if b.engine == SQLite {
 		return `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
@@ -799,7 +799,7 @@ func columnText(t *testing.T, v any) string {
 // which must be text.
 func rowIDs(t testing.TB, rows [][]any) []string {
 	t.Helper()
-	iDs := parsetest.ItemIDs(rows, func(row []any) string {
+	iDs := quarrytest.ItemIDs(rows, func(row []any) string {
 		id, ok := row[0].(string)
 		require.True(t, ok, "an id is text: %T %v", row[0], row[0])
 		return id
@@ -814,16 +814,16 @@ func (b sqlBackend) load(t testing.TB, db *sql.DB, table sqlTable, rows [][]any)
 	b.insert(t, db, table, rows...)
 }
 
-// sortedIDs is parsetest.ItemIDs sorted: the rows a statement returned, compared as a
+// sortedIDs is quarrytest.ItemIDs sorted: the rows a statement returned, compared as a
 // set whatever order they came back in.
 func sortedIDs[T any, K cmp.Ordered](items []T, id func(T) K) []K {
-	out := parsetest.ItemIDs(items, id)
+	out := quarrytest.ItemIDs(items, id)
 	slices.Sort(out)
 	return out
 }
 
 // listPage lists req under s on r's provider (Resource.List).
-func listPage[T any](t testing.TB, r *parse.Resource[T], req *parse.ListRequest, s parse.Scope) *filter.Page[T] {
+func listPage[T any](t testing.TB, r *quarry.Resource[T], req *quarry.ListRequest, s quarry.Scope) *filter.Page[T] {
 	t.Helper()
 	page, err := r.List(t.Context(), req, s)
 	require.NoError(t, err)
@@ -833,7 +833,7 @@ func listPage[T any](t testing.TB, r *parse.Resource[T], req *parse.ListRequest,
 // applyUpdate applies p to target under s on r's provider (Resource.Update),
 // or with inTx in a transaction it rolls back after the call, the update
 // under a savepoint of it (Resource.In).
-func applyUpdate[T any](t testing.TB, r *parse.Resource[T], inTx bool, p *patch.ParsedPatch, target parse.Target, s parse.Scope, opts ...parse.UpdateOption) (parse.UpdateResult[T], error) {
+func applyUpdate[T any](t testing.TB, r *quarry.Resource[T], inTx bool, p *patch.ParsedPatch, target quarry.Target, s quarry.Scope, opts ...quarry.UpdateOption) (quarry.UpdateResult[T], error) {
 	t.Helper()
 	if !inTx {
 		updateResult, err := r.Update(t.Context(), p, target, s, opts...)

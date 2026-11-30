@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"errors"
@@ -13,39 +13,39 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/internal/providertest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 func TestBuildUpdate_Refuses(t *testing.T) {
-	r := parsetest.Gadgets(t, onPostgres)
+	r := quarrytest.Gadgets(t, onPostgres)
 	p, err := r.ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
 	empty, err := r.ParseFilterMap(map[string]any{})
 	require.NoError(t, err)
-	t1 := parse.Scope{Tenant: "t1"}
+	t1 := quarry.Scope{Tenant: "t1"}
 	for name, tc := range map[string]struct {
-		target parse.Target
-		scope  parse.Scope
-		opts   []parse.UpdateOption
+		target quarry.Target
+		scope  quarry.Scope
+		opts   []quarry.UpdateOption
 		want   error
 	}{
-		"no target":                {parse.Target{}, t1, nil, parse.ErrNoTarget},
-		"no keys":                  {parse.ByIDs(), t1, nil, parse.ErrNoTarget},
-		"no filter":                {parse.ByFilter(nil), t1, nil, parse.ErrNoTarget},
-		"empty filter":             {parse.ByFilter(empty), t1, nil, parse.ErrNoTarget},
-		"no tenant":                {parse.ByID("g1"), parse.Scope{}, nil, parse.ErrTenantRequired},
-		"governance":               {parse.ByID("g1"), parse.Scope{Tenant: "t1", Governance: &filter.PolicyConstraints{}}, nil, parse.ErrUpdateScope},
-		"deleted rows":             {parse.ByID("g1"), parse.Scope{Tenant: "t1", IncludeDeleted: true}, nil, parse.ErrUpdateScope},
-		"stamp a non-column":       {parse.ByID("g1"), t1, []parse.UpdateOption{parse.StampSQL("touched_at", "NOW()")}, nil},
-		"stamp without time":       {parse.ByID("g1"), t1, []parse.UpdateOption{parse.Stamp("updated_at", time.Time{})}, nil},
-		"increment a non-column":   {parse.ByID("g1"), t1, []parse.UpdateOption{parse.Increment("revision")}, nil},
-		"increment a text column":  {parse.ByID("g1"), t1, []parse.UpdateOption{parse.Increment("name")}, nil},
-		"increment a column twice": {parse.ByID("g1"), t1, []parse.UpdateOption{parse.Increment("rank"), parse.Increment("rank")}, nil},
+		"no target":                {quarry.Target{}, t1, nil, quarry.ErrNoTarget},
+		"no keys":                  {quarry.ByIDs(), t1, nil, quarry.ErrNoTarget},
+		"no filter":                {quarry.ByFilter(nil), t1, nil, quarry.ErrNoTarget},
+		"empty filter":             {quarry.ByFilter(empty), t1, nil, quarry.ErrNoTarget},
+		"no tenant":                {quarry.ByID("g1"), quarry.Scope{}, nil, quarry.ErrTenantRequired},
+		"governance":               {quarry.ByID("g1"), quarry.Scope{Tenant: "t1", Governance: &filter.PolicyConstraints{}}, nil, quarry.ErrUpdateScope},
+		"deleted rows":             {quarry.ByID("g1"), quarry.Scope{Tenant: "t1", IncludeDeleted: true}, nil, quarry.ErrUpdateScope},
+		"stamp a non-column":       {quarry.ByID("g1"), t1, []quarry.UpdateOption{quarry.StampSQL("touched_at", "NOW()")}, nil},
+		"stamp without time":       {quarry.ByID("g1"), t1, []quarry.UpdateOption{quarry.Stamp("updated_at", time.Time{})}, nil},
+		"increment a non-column":   {quarry.ByID("g1"), t1, []quarry.UpdateOption{quarry.Increment("revision")}, nil},
+		"increment a text column":  {quarry.ByID("g1"), t1, []quarry.UpdateOption{quarry.Increment("name")}, nil},
+		"increment a column twice": {quarry.ByID("g1"), t1, []quarry.UpdateOption{quarry.Increment("rank"), quarry.Increment("rank")}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := r.BuildUpdate(p, tc.target, tc.scope, tc.opts...)
@@ -58,16 +58,16 @@ func TestBuildUpdate_Refuses(t *testing.T) {
 }
 
 func TestBuildUpdate_LocksRelationOwnersOnPostgres(t *testing.T) {
-	r := parsetest.Gadgets(t, onPostgres)
+	r := quarrytest.Gadgets(t, onPostgres)
 	p, err := r.ParseMergePatch([]byte(`{"tags":["blue"]}`))
 	require.NoError(t, err)
-	plan, err := r.BuildUpdate(p, parse.ByID("g1"), parse.Scope{Tenant: "t1"})
+	plan, err := r.BuildUpdate(p, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(plan.Owner.SQL, " FOR UPDATE"), plan.Owner.SQL)
 
 	sc, err := r.ParseMergePatch([]byte(`{"name":"n","rank":2}`))
 	require.NoError(t, err)
-	plan, err = r.BuildUpdate(sc, parse.ByID("g1"), parse.Scope{Tenant: "t1"}, parse.StampSQL("updated_at", "NOW()"))
+	plan, err = r.BuildUpdate(sc, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
 	require.NoError(t, err)
 	assert.Equal(t, `UPDATE "gadgets" SET "name" = $1, "rank" = $2, "updated_at" = NOW() WHERE (("gadgets"."tenant_id" = $3 AND "gadgets"."deleted_at" IS NULL) AND "gadgets"."id" = $4) `+
 		`RETURNING "gadgets"."id", "gadgets"."tenant_id", "gadgets"."name", "gadgets"."rank", "gadgets"."version", "gadgets"."updated_at", "gadgets"."deleted_at"`, plan.Owner.SQL)
@@ -75,25 +75,25 @@ func TestBuildUpdate_LocksRelationOwnersOnPostgres(t *testing.T) {
 }
 
 func TestUpdateBatchRefusals(t *testing.T) {
-	r := parsetest.UpdateBatchResource(t, onPostgres)
-	patch := parsetest.UpdateBatchPatch(t, r, `{"reference":"new"}`)
+	r := quarrytest.UpdateBatchResource(t, onPostgres)
+	patch := quarrytest.UpdateBatchPatch(t, r, `{"reference":"new"}`)
 	for _, test := range []struct {
 		name   string
-		rows   []parse.RowUpdate
-		scope  parse.Scope
-		limits parse.UpdateBatchLimits
-		opts   []parse.UpdateOption
+		rows   []quarry.RowUpdate
+		scope  quarry.Scope
+		limits quarry.UpdateBatchLimits
+		opts   []quarry.UpdateOption
 	}{
-		{"duplicate-normalized", []parse.RowUpdate{{Key: parse.Key{int32(1)}, Patch: patch}, {Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{}, nil},
-		{"missing-tenant", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{}, parse.UpdateBatchLimits{}, nil},
-		{"widened-scope", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{Tenant: "t1", IncludeDeleted: true}, parse.UpdateBatchLimits{}, nil},
-		{"negative-limit", nil, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{MaxRows: -1}, nil},
-		{"row-limit", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}, {Key: parse.Key{int64(2)}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{MaxRows: 1}, nil},
-		{"parameter-limit", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{MaxParameters: 1}, nil},
-		{"invalid-key", []parse.RowUpdate{{Key: parse.Key{"not-an-integer"}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{}, nil},
-		{"relation", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: parsetest.UpdateBatchPatch(t, r, `{"tags":["x"]}`)}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{}, nil},
-		{"key-write", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{}, []parse.UpdateOption{parse.Increment("id")}},
-		{"tenant-write", []parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: patch}}, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{}, []parse.UpdateOption{parse.StampSQL("tenant_id", "'t2'")}},
+		{"duplicate-normalized", []quarry.RowUpdate{{Key: quarry.Key{int32(1)}, Patch: patch}, {Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{}, nil},
+		{"missing-tenant", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{}, quarry.UpdateBatchLimits{}, nil},
+		{"widened-scope", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{Tenant: "t1", IncludeDeleted: true}, quarry.UpdateBatchLimits{}, nil},
+		{"negative-limit", nil, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{MaxRows: -1}, nil},
+		{"row-limit", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}, {Key: quarry.Key{int64(2)}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{MaxRows: 1}, nil},
+		{"parameter-limit", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{MaxParameters: 1}, nil},
+		{"invalid-key", []quarry.RowUpdate{{Key: quarry.Key{"not-an-integer"}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{}, nil},
+		{"relation", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: quarrytest.UpdateBatchPatch(t, r, `{"tags":["x"]}`)}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{}, nil},
+		{"key-write", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{}, []quarry.UpdateOption{quarry.Increment("id")}},
+		{"tenant-write", []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: patch}}, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{}, []quarry.UpdateOption{quarry.StampSQL("tenant_id", "'t2'")}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			plan, err := r.BuildUpdateBatch(test.rows, test.scope, test.limits, test.opts...)
@@ -101,7 +101,7 @@ func TestUpdateBatchRefusals(t *testing.T) {
 			require.Nil(t, plan)
 		})
 	}
-	empty, err := r.BuildUpdateBatch(nil, parse.Scope{Tenant: "t1"}, parse.UpdateBatchLimits{})
+	empty, err := r.BuildUpdateBatch(nil, quarry.Scope{Tenant: "t1"}, quarry.UpdateBatchLimits{})
 	require.NoError(t, err)
 	require.Empty(t, empty.Chunks)
 }
@@ -111,14 +111,14 @@ func TestUpdateBatchRefusals(t *testing.T) {
 func TestUpdateBatchLocksInTheDialectsCodePointOrder(t *testing.T) {
 	type row struct {
 		Code string `db:"code"`
-		Name string `json:"name" db:"name" parse:"patch"`
+		Name string `json:"name" db:"name" quarry:"patch"`
 	}
 	for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.PostgresDialect{Collation: filter.CollationC}, filter.SQLiteDialect{}} {
-		r, err := parse.NewResource[row](providertest.Compile(d), "coded_rows", parse.PrimaryKey("code"))
+		r, err := quarry.New[row](providertest.Compile(d), "coded_rows", quarry.PrimaryKey("code"))
 		require.NoError(t, err)
 		p, err := r.ParseMergePatch([]byte(`{"name":"new"}`))
 		require.NoError(t, err)
-		plan, err := r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{"b"}, Patch: p}, {Key: parse.Key{"a"}, Patch: p}}, parse.Scope{}, parse.UpdateBatchLimits{})
+		plan, err := r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: p}, {Key: quarry.Key{"a"}, Patch: p}}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 		require.NoError(t, err)
 		require.Contains(t, plan.Chunks[0].Current.SQL, " ORDER BY "+d.CodePointOrder(`"coded_rows"."code"`)+d.RowLock())
 	}
@@ -129,18 +129,18 @@ func TestUpdateBatchLocksInTheDialectsCodePointOrder(t *testing.T) {
 // policy composed by one rule (filter.ComposeConstraints), so a floor that
 // rule gains bounds updates as it bounds lists.
 func TestBuildUpdate_ScopesRowsAsAListDoes(t *testing.T) {
-	s := parse.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "rank", Operator: filter.OpGte, Value: 1}}}}
+	s := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "rank", Operator: filter.OpGte, Value: 1}}}}
 
-	for _, provider := range []*parse.Provider{onPostgres, onSQLite} {
+	for _, provider := range []*quarry.Provider{onPostgres, onSQLite} {
 		t.Run(provider.Name(), func(t *testing.T) {
-			r := parsetest.Notes(t, provider)
+			r := quarrytest.Notes(t, provider)
 			req, err := r.ParseList(url.Values{"title": {"one"}})
 			require.NoError(t, err)
 			p, err := r.ParseMergePatch([]byte(`{"rank":2}`))
 			require.NoError(t, err)
 			list, err := r.BuildList(req, s)
 			require.NoError(t, err)
-			update, err := r.BuildUpdate(p, parse.ByFilter(req.Filter()), s, parse.SkipUnchanged())
+			update, err := r.BuildUpdate(p, quarry.ByFilter(req.Filter()), s, quarry.SkipUnchanged())
 			require.NoError(t, err)
 			require.NotNil(t, update.Current, "SkipUnchanged reads the target rows first")
 
@@ -158,10 +158,10 @@ func TestBuildUpdate_ScopesRowsAsAListDoes(t *testing.T) {
 }
 
 func TestSkipUnchanged_SQL(t *testing.T) {
-	at := core.FormatTimestamp(parsetest.SkipAt())
+	at := core.FormatTimestamp(quarrytest.SkipAt())
 	const columns = `"notes"."id", "notes"."tenant_id", "notes"."title", "notes"."rank", "notes"."version", "notes"."updated_at", "notes"."deleted_at"`
 	for _, tc := range []struct {
-		provider       *parse.Provider
+		provider       *quarry.Provider
 		rank           any
 		owner, current string
 	}{
@@ -180,7 +180,7 @@ func TestSkipUnchanged_SQL(t *testing.T) {
 			`SELECT ` + columns + ` FROM "notes" WHERE (("notes"."tenant_id" = ?1 AND "notes"."deleted_at" IS NULL) AND "notes"."id" = ?2)`},
 	} {
 		t.Run(tc.provider.Name(), func(t *testing.T) {
-			plan := parsetest.SkipUpdate(t, parsetest.Notes(t, tc.provider), `{"title":"n","rank":2}`, parse.ByID("n1"))
+			plan := quarrytest.SkipUpdate(t, quarrytest.Notes(t, tc.provider), `{"title":"n","rank":2}`, quarry.ByID("n1"))
 			assert.Equal(t, tc.owner, plan.Owner.SQL)
 			assert.Equal(t, []any{tc.rank, "n", at, "t1", "n1"}, plan.Owner.Args, "the predicate binds nothing of its own")
 			require.NotNil(t, plan.Current)
@@ -196,31 +196,31 @@ func TestSkipUnchanged_SQL(t *testing.T) {
 // and Lock, which an unguarded UPDATE of several rows runs first, since the
 // UPDATE takes its own locks in the order its plan reads the rows. One row
 // needs no order, and SQLite locks no rows. The corpus's ExecutorContract
-// case runs the deadlock itself on PostgreSQL (parsepgx's TestCorpus).
+// case runs the deadlock itself on PostgreSQL (quarrypgx's TestCorpus).
 func TestBuildUpdate_LocksSeveralRowsInKeyOrder(t *testing.T) {
-	pg := parsetest.Notes(t, onPostgres)
+	pg := quarrytest.Notes(t, onPostgres)
 	byTitle, err := pg.ParseFilterMap(map[string]any{"title": "one"})
 	require.NoError(t, err)
 	const ordered = ` ORDER BY "notes"."id" COLLATE pg_c_utf8 FOR UPDATE`
-	build := func(t *testing.T, r *parse.Resource[parsetest.Note], body string, target parse.Target, opts ...parse.UpdateOption) *parse.UpdatePlan {
+	build := func(t *testing.T, r *quarry.Resource[quarrytest.Note], body string, target quarry.Target, opts ...quarry.UpdateOption) *quarry.UpdatePlan {
 		t.Helper()
 		p, err := r.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := r.BuildUpdate(p, target, parse.Scope{Tenant: "t1"}, opts...)
+		plan, err := r.BuildUpdate(p, target, quarry.Scope{Tenant: "t1"}, opts...)
 		require.NoError(t, err)
 		return plan
 	}
 	for _, tc := range []struct {
 		name   string
-		target parse.Target
+		target quarry.Target
 		suffix string
 	}{
-		{"several keys", parse.ByIDs("n2", "n1"), ordered},
-		{"a filter", parse.ByFilter(byTitle), ordered},
-		{"one key", parse.ByID("n1"), ") FOR UPDATE"},
+		{"several keys", quarry.ByIDs("n2", "n1"), ordered},
+		{"a filter", quarry.ByFilter(byTitle), ordered},
+		{"one key", quarry.ByID("n1"), ") FOR UPDATE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			current := build(t, pg, `{"title":"x"}`, tc.target, parse.SkipUnchanged()).Current
+			current := build(t, pg, `{"title":"x"}`, tc.target, quarry.SkipUnchanged()).Current
 			require.NotNil(t, current)
 			assert.True(t, strings.HasSuffix(current.SQL, tc.suffix), current.SQL)
 			owner := build(t, pg, `{"tags":["blue"]}`, tc.target).Owner
@@ -235,23 +235,23 @@ func TestBuildUpdate_LocksSeveralRowsInKeyOrder(t *testing.T) {
 			require.NotNil(t, unguarded.Lock)
 			assert.True(t, strings.HasPrefix(unguarded.Lock.SQL, `SELECT 1 FROM "notes" WHERE `), unguarded.Lock.SQL)
 			assert.True(t, strings.HasSuffix(unguarded.Lock.SQL, tc.suffix), unguarded.Lock.SQL)
-			assert.Nil(t, build(t, pg, `{"title":"x"}`, tc.target, parse.SkipUnchanged()).Lock, "Current locks the rows of a guarded update")
+			assert.Nil(t, build(t, pg, `{"title":"x"}`, tc.target, quarry.SkipUnchanged()).Lock, "Current locks the rows of a guarded update")
 		})
 	}
 	t.Run("sqlite", func(t *testing.T) {
-		lite := parsetest.Notes(t, onSQLite)
-		current := build(t, lite, `{"title":"x"}`, parse.ByIDs("n2", "n1"), parse.SkipUnchanged()).Current
+		lite := quarrytest.Notes(t, onSQLite)
+		current := build(t, lite, `{"title":"x"}`, quarry.ByIDs("n2", "n1"), quarry.SkipUnchanged()).Current
 		require.NotNil(t, current)
 		assert.NotContains(t, current.SQL, "ORDER BY")
-		assert.Nil(t, build(t, lite, `{"title":"x"}`, parse.ByIDs("n2", "n1")).Lock)
+		assert.Nil(t, build(t, lite, `{"title":"x"}`, quarry.ByIDs("n2", "n1")).Lock)
 	})
 }
 
 func TestSkipUnchanged_LeavesTheDefaultAlone(t *testing.T) {
-	r := parsetest.Notes(t, onPostgres)
+	r := quarrytest.Notes(t, onPostgres)
 	p, err := r.ParseMergePatch([]byte(`{"title":"n","rank":2}`))
 	require.NoError(t, err)
-	plan, err := r.BuildUpdate(p, parse.ByID("n1"), parse.Scope{Tenant: "t1"}, parse.Increment("version"))
+	plan, err := r.BuildUpdate(p, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"}, quarry.Increment("version"))
 	require.NoError(t, err)
 	assert.Nil(t, plan.Current)
 	assert.NotContains(t, plan.Owner.SQL, "DISTINCT")
@@ -261,10 +261,10 @@ func TestSkipUnchanged_LeavesTheDefaultAlone(t *testing.T) {
 // to: Current locks the targets, Conflict names the failing operation, and
 // Owner's WHERE holds the same precondition.
 func TestBuildUpdate_MembersPlanAConflictRead(t *testing.T) {
-	r := parsetest.GadgetAttrsResource(t, onPostgres)
+	r := quarrytest.GadgetAttrsResource(t, onPostgres)
 	parsed, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/attrs/color","value":"red"}]`))
 	require.NoError(t, err)
-	plan, err := r.BuildUpdate(parsed, parse.ByID(int64(1)), parse.Scope{})
+	plan, err := r.BuildUpdate(parsed, quarry.ByID(int64(1)), quarry.Scope{})
 	require.NoError(t, err)
 	require.NotNil(t, plan.Current)
 	require.NotNil(t, plan.Conflict)
@@ -273,7 +273,7 @@ func TestBuildUpdate_MembersPlanAConflictRead(t *testing.T) {
 
 	whole, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/attrs","value":{"color":"red"}}]`))
 	require.NoError(t, err)
-	plan, err = r.BuildUpdate(whole, parse.ByID(int64(1)), parse.Scope{})
+	plan, err = r.BuildUpdate(whole, quarry.ByID(int64(1)), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Nil(t, plan.Conflict, "a whole-document write needs nothing of the stored row")
 }
@@ -281,17 +281,17 @@ func TestBuildUpdate_MembersPlanAConflictRead(t *testing.T) {
 // A batch compiles its rows' documents whole: a member operation the stored
 // row decides is refused, one the row's own patch settles is not.
 func TestBuildUpdateBatch_MembersTheStoredRowDecides(t *testing.T) {
-	r := parsetest.GadgetAttrsResource(t, onPostgres)
+	r := quarrytest.GadgetAttrsResource(t, onPostgres)
 	member, err := r.ParsePatch([]byte(`[{"op":"remove","path":"/attrs/old"}]`))
 	require.NoError(t, err)
-	_, err = r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: member}}, parse.Scope{}, parse.UpdateBatchLimits{})
+	_, err = r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: member}}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 	pe, ok := errors.AsType[*core.ParseError](err)
 	require.True(t, ok, "%v is no ParseError", err)
 	assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), pe.Code)
 
 	settled, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/attrs","value":{}},{"op":"add","path":"/attrs/new","value":1}]`))
 	require.NoError(t, err)
-	_, err = r.BuildUpdateBatch([]parse.RowUpdate{{Key: parse.Key{int64(1)}, Patch: settled}}, parse.Scope{}, parse.UpdateBatchLimits{})
+	_, err = r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: settled}}, quarry.Scope{}, quarry.UpdateBatchLimits{})
 	require.NoError(t, err)
 }
 
@@ -304,8 +304,8 @@ type gadgetSpec struct {
 
 type typedGadget struct {
 	ID    int64       `json:"id"    db:"id"`
-	Spec  gadgetSpec  `json:"spec"  db:"spec"  parse:"patch"`
-	Sizes map[int]int `json:"sizes" db:"sizes" parse:"patch"`
+	Spec  gadgetSpec  `json:"spec"  db:"spec"  quarry:"patch"`
+	Sizes map[int]int `json:"sizes" db:"sizes" quarry:"patch"`
 }
 
 // A member of a typed document is held to the field's Go type when the
@@ -313,7 +313,7 @@ type typedGadget struct {
 // a map key as encoding/json writes it, and a value that decodes as the
 // member, tag options included.
 func TestParsePatch_TypedDocumentMembers(t *testing.T) {
-	r, err := parse.NewResource[typedGadget](onPostgres, "typed_gadgets", parse.CustomizeSchemas(func(s parse.Schemas) error {
+	r, err := quarry.New[typedGadget](onPostgres, "typed_gadgets", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
 		ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
 		for path, column := range map[string]string{"/spec/**": "spec", "/sizes/*": "sizes"} {
 			err := s.Patch.AddPath(path, &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: column})
@@ -359,14 +359,14 @@ func TestParsePatch_TypedDocumentMembers(t *testing.T) {
 }
 
 type clockDevice struct {
-	ID        string    `json:"id"         db:"id"         parse:"filter,sort"`
-	TypeID    *string   `json:"type_id"    db:"type_id"    parse:"filter"`
-	CreatedAt time.Time `json:"created_at" db:"created_at" parse:"filter" filter_ops:"gt,lt"`
+	ID        string    `json:"id"         db:"id"         quarry:"filter,sort"`
+	TypeID    *string   `json:"type_id"    db:"type_id"    quarry:"filter"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" quarry:"filter" filter_ops:"gt,lt"`
 }
 
 type clockType struct {
-	ID        string    `json:"id"         db:"id"         parse:"filter,sort"`
-	CreatedAt time.Time `json:"created_at" db:"created_at" parse:"filter"`
+	ID        string    `json:"id"         db:"id"         quarry:"filter,sort"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" quarry:"filter"`
 }
 
 // A list request reads the clock once: its JSON filter, its flat
@@ -379,16 +379,16 @@ func TestClock_OneInstantPerListRequest(t *testing.T) {
 		at = at.Add(time.Hour)
 		return at
 	}
-	types := parse.MustResource[clockType](onPostgres, "clock_types")
-	devices, err := parse.NewResource[clockDevice](onPostgres, "clock_devices", parse.ParserOptions(core.WithClock(stepping), core.WithMaxCost(1<<10)))
+	types := quarry.MustNew[clockType](onPostgres, "clock_types")
+	devices, err := quarry.New[clockDevice](onPostgres, "clock_devices", quarry.ParserOptions(core.WithClock(stepping), core.WithMaxCost(1<<10)))
 	require.NoError(t, err)
-	devices.MustRelate("type", parse.BelongsTo(types, "type_id", parse.PolicyScoped()))
-	devices.MustRelate("shared_types", parse.ManyToMany(types, parse.Through("clock_device_types", "device_id", "type_id"), parse.PolicyScoped(), parse.Includable()))
+	devices.MustRelate("type", quarry.BelongsTo(types, "type_id", quarry.PolicyScoped()))
+	devices.MustRelate("shared_types", quarry.ManyToMany(types, quarry.Through("clock_device_types", "device_id", "type_id"), quarry.PolicyScoped(), quarry.Includable()))
 	q := url.Values{
 		filter.ParamFilter: {`{"created_at":{"$gt":"now-1h"}}`},
 		"created_at_lt":    {"now"},
 	}
-	scope := parse.Scope{
+	scope := quarry.Scope{
 		Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "created_at", Operator: filter.OpLt, Value: "now+1h"}}},
 		Related: map[string]*filter.PolicyConstraints{
 			"clock_types": {Constraints: []*filter.PolicyConstraint{{Field: "created_at", Operator: filter.OpLt, Value: "now+2h"}}},
@@ -412,7 +412,7 @@ func TestClock_OneInstantPerListRequest(t *testing.T) {
 		assert.Equal(t, time.Hour, instants[3].Sub(instants[2]), "the related policy's now is the request's")
 		assert.Equal(t, instants[3], instants[4], "a related table's policy is one instant however often it is named")
 
-		includes, err := devices.IncludeQueries(plan, []parse.Key{{"d1"}})
+		includes, err := devices.IncludeQueries(plan, []quarry.Key{{"d1"}})
 		require.NoError(t, err)
 		require.Len(t, includes, 1)
 		assert.Equal(t, []time.Time{instants[3]}, timestamps(t, includes[0].Args), "an include admits the related rows its list did")
@@ -450,9 +450,9 @@ func timestamps(t *testing.T, args []any) []time.Time {
 }
 
 type clockItem struct {
-	ID        string    `json:"id"         db:"id"         parse:"filter,sort"`
-	Name      string    `json:"name"       db:"name"       parse:"filter,patch"`
-	CreatedAt time.Time `json:"created_at" db:"created_at" parse:"filter"`
+	ID        string    `json:"id"         db:"id"         quarry:"filter,sort"`
+	Name      string    `json:"name"       db:"name"       quarry:"filter,patch"`
+	CreatedAt time.Time `json:"created_at" db:"created_at" quarry:"filter"`
 }
 
 // An update plan reads the resource clock once: its Owner, its Current and
@@ -467,11 +467,11 @@ func TestClock_OneInstantPerUpdatePlan(t *testing.T) {
 		at = at.Add(time.Hour)
 		return at
 	}
-	types := parse.MustResource[clockType](onPostgres, "clock_types")
-	items, err := parse.NewResource[clockItem](onPostgres, "clock_items", parse.ParserOptions(core.WithClock(stepping)))
+	types := quarry.MustNew[clockType](onPostgres, "clock_types")
+	items, err := quarry.New[clockItem](onPostgres, "clock_items", quarry.ParserOptions(core.WithClock(stepping)))
 	require.NoError(t, err)
-	items.MustRelate("shared_types", parse.ManyToMany(types, parse.Through("clock_item_types", "item_id", "type_id"), parse.PolicyScoped(), parse.Writable()))
-	scope := parse.Scope{
+	items.MustRelate("shared_types", quarry.ManyToMany(types, quarry.Through("clock_item_types", "item_id", "type_id"), quarry.PolicyScoped(), quarry.Writable()))
+	scope := quarry.Scope{
 		Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "created_at", Operator: filter.OpLt, Value: "now+1h"}}},
 		Related: map[string]*filter.PolicyConstraints{
 			"clock_types": {Constraints: []*filter.PolicyConstraint{{Field: "created_at", Operator: filter.OpLt, Value: "now+2h"}}},
@@ -481,7 +481,7 @@ func TestClock_OneInstantPerUpdatePlan(t *testing.T) {
 	t.Run("update", func(t *testing.T) {
 		p, err := items.ParseMergePatch([]byte(`{"name":"x","shared_types":["k1"]}`))
 		require.NoError(t, err)
-		plan, err := items.BuildUpdate(p, parse.ByID("i1"), scope, parse.SkipUnchanged())
+		plan, err := items.BuildUpdate(p, quarry.ByID("i1"), scope, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		read := at
 		require.NotNil(t, plan.Current)
@@ -494,8 +494,8 @@ func TestClock_OneInstantPerUpdatePlan(t *testing.T) {
 			require.NoError(t, err)
 			return p
 		}
-		rows := []parse.RowUpdate{{Key: parse.Key{"i1"}, Patch: rename("x")}, {Key: parse.Key{"i2"}, Patch: rename("y")}}
-		plan, err := items.BuildUpdateBatch(rows, scope, parse.UpdateBatchLimits{}, parse.SkipUnchanged())
+		rows := []quarry.RowUpdate{{Key: quarry.Key{"i1"}, Patch: rename("x")}, {Key: quarry.Key{"i2"}, Patch: rename("y")}}
+		plan, err := items.BuildUpdateBatch(rows, scope, quarry.UpdateBatchLimits{}, quarry.SkipUnchanged())
 		require.NoError(t, err)
 		read := at
 		require.Len(t, plan.Chunks, 1)

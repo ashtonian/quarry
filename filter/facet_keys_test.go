@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/filter/filtertest"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/filter/filtertest"
 )
 
 // FacetKeys over the number key fixture counts the buckets the SQL facet
@@ -116,7 +116,7 @@ func TestFacetKeys(t *testing.T) {
 // A path member's number keys exactly as written, past a double's digits.
 func TestFacetKeys_PathNumberExact(t *testing.T) {
 	type rec struct {
-		Doc json.RawMessage `json:"doc" db:"doc" parse:"filter" paths:"r:float:facet;at:timestamp:facet;id:uuid:facet"`
+		Doc json.RawMessage `json:"doc" db:"doc" quarry:"filter" paths:"r:float:facet;at:timestamp:facet;id:uuid:facet"`
 	}
 	schema, err := filter.GenerateFilterSchema[rec](core.NewSchemaGenerator())
 	require.NoError(t, err)

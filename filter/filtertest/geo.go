@@ -5,17 +5,17 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // GeoRecord is the stored-point fixture: JSONB points written in the forms
 // PostgreSQL reads with (doc->>'lat')::float8, which every backend must
 // read alike. Pos declares its own member names.
 type GeoRecord struct {
-	ID  string          `json:"id"  db:"id"  parse:"filter" filter_ops:"eq,in"`
-	Loc json.RawMessage `json:"loc" db:"loc" parse:"filter" filter_ops:"near,within,intersects,null" geo:"jsonb"`
-	Pos json.RawMessage `json:"pos" db:"pos" parse:"filter" filter_ops:"near,within" geo:"jsonb" geo_lat:"$.y" geo_lon:"$.x"`
+	ID  string          `json:"id"  db:"id"  quarry:"filter" filter_ops:"eq,in"`
+	Loc json.RawMessage `json:"loc" db:"loc" quarry:"filter" filter_ops:"near,within,intersects,null" geo:"jsonb"`
+	Pos json.RawMessage `json:"pos" db:"pos" quarry:"filter" filter_ops:"near,within" geo:"jsonb" geo_lat:"$.y" geo_lon:"$.x"`
 }
 
 // GeoRecords is the fixture data. a, b, j, k and o's points are all

@@ -23,7 +23,7 @@ var (
 	ErrOperand = errors.New("client: an operand the grammar cannot express")
 )
 
-// Filter is a filter expression in parse's request grammar, sent as a list's
+// Filter is a filter expression in quarry's request grammar, sent as a list's
 // filter parameter. The zero value matches every row. Filters are immutable:
 // field methods build conditions, and And, Or and Not combine them.
 //
@@ -48,8 +48,8 @@ type node struct {
 }
 
 // The operators the builders write, as the server's filter grammar
-// (parse/filter's operator table) names them; parse's client conformance
-// tests read the requests this module records (parse's
+// (quarry/filter's operator table) names them; quarry's client conformance
+// tests read the requests this module records (quarry's
 // testdata/client_requests.json) with the server's parser.
 const (
 	opAnd = "$and"

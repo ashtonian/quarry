@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"encoding/json"
@@ -12,24 +12,24 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // A patch writes the row it returns, never the row it is given, nor a parent
 // that row embeds by pointer and the caller still holds.
 
 type PatchParent struct {
-	Name  string `json:"name"  db:"name"  parse:"patch" patch_ops:"replace,test"`
-	Label string `json:"label" db:"label" parse:"patch" patch_ops:"replace"`
+	Name  string `json:"name"  db:"name"  quarry:"patch" patch_ops:"replace,test"`
+	Label string `json:"label" db:"label" quarry:"patch" patch_ops:"replace"`
 	Note  string `json:"note"  db:"note"`
 }
 
 type PatchMiddle struct {
 	*PatchParent
-	Rank int `json:"rank" db:"rank" parse:"patch" patch_ops:"replace"`
+	Rank int `json:"rank" db:"rank" quarry:"patch" patch_ops:"replace"`
 }
 
 // patchPrivate is embedded by an unexported pointer: a patch can write none
@@ -42,15 +42,15 @@ type patchPrivate struct {
 
 type promotedPatchRow struct {
 	ID      string `json:"id"      db:"id"`
-	Version int    `json:"version" db:"version" parse:"patch" patch_ops:"test"`
+	Version int    `json:"version" db:"version" quarry:"patch" patch_ops:"test"`
 	*PatchMiddle
 	*patchPrivate
 }
 
 // promotedReadColumns reads every column of promotedPatchRow but
 // patchPrivate's.
-func promotedReadColumns() parse.ResourceOption {
-	readColumns := parse.ReadColumns("id", "version", "name", "label", "note", "rank")
+func promotedReadColumns() quarry.ResourceOption {
+	readColumns := quarry.ReadColumns("id", "version", "name", "label", "note", "rank")
 	return readColumns
 }
 
@@ -108,7 +108,7 @@ func TestApplyPatch_LeavesTheRowAndItsEmbeddedParents(t *testing.T) {
 			assert.Equal(t, tc.row().patchPrivate, got.patchPrivate)
 		}
 		t.Run(tc.name+", value row", func(t *testing.T) {
-			r, err := parse.NewResource[promotedPatchRow](onSQLite, "promoted_rows", parse.ColumnType("attrs", core.SQLJSONB), promotedReadColumns())
+			r, err := quarry.New[promotedPatchRow](onSQLite, "promoted_rows", quarry.ColumnType("attrs", core.SQLJSONB), promotedReadColumns())
 			require.NoError(t, err)
 			in := tc.row()
 			kept := retainParents(in)
@@ -117,7 +117,7 @@ func TestApplyPatch_LeavesTheRowAndItsEmbeddedParents(t *testing.T) {
 			kept.assertUnchanged(t, tc.row(), in)
 		})
 		t.Run(tc.name+", pointer row", func(t *testing.T) {
-			r, err := parse.NewResource[*promotedPatchRow](onSQLite, "promoted_rows", parse.ColumnType("attrs", core.SQLJSONB), promotedReadColumns())
+			r, err := quarry.New[*promotedPatchRow](onSQLite, "promoted_rows", quarry.ColumnType("attrs", core.SQLJSONB), promotedReadColumns())
 			require.NoError(t, err)
 			in := new(promotedPatchRow)
 			*in = tc.row()
@@ -136,7 +136,7 @@ func TestApplyPatch_LeavesTheRowAndItsEmbeddedParents(t *testing.T) {
 // refused where the patch schema is built.
 
 type privatePatched struct {
-	Extra string `json:"extra" db:"extra" parse:"patch"`
+	Extra string `json:"extra" db:"extra" quarry:"patch"`
 }
 
 type privatePatchedRow struct {
@@ -145,7 +145,7 @@ type privatePatchedRow struct {
 }
 
 type privateServer struct {
-	Fingerprint string `json:"-" db:"fingerprint" parse:"server"`
+	Fingerprint string `json:"-" db:"fingerprint" quarry:"server"`
 }
 
 type privateServerRow struct {
@@ -154,7 +154,7 @@ type privateServerRow struct {
 }
 
 type privateDocument struct {
-	Attrs map[string]string `json:"attrs" db:"attrs" parse:"patch"`
+	Attrs map[string]string `json:"attrs" db:"attrs" quarry:"patch"`
 }
 
 type privateDocumentRow struct {
@@ -189,18 +189,18 @@ func TestPatchSchema_RefusesAFieldBehindAnUnexportedEmbeddedPointer(t *testing.T
 		{
 			name: "resource, value row",
 			build: func() error {
-				_, err := parse.NewResource[privatePatchedRow](onSQLite, "rows")
+				_, err := quarry.New[privatePatchedRow](onSQLite, "rows")
 				return err
 			},
-			field: "Extra", embedded: "*parse_test.privatePatched",
+			field: "Extra", embedded: "*quarry_test.privatePatched",
 		},
 		{
 			name: "resource, pointer row",
 			build: func() error {
-				_, err := parse.NewResource[*privatePatchedRow](onSQLite, "rows")
+				_, err := quarry.New[*privatePatchedRow](onSQLite, "rows")
 				return err
 			},
-			field: "Extra", embedded: "*parse_test.privatePatched",
+			field: "Extra", embedded: "*quarry_test.privatePatched",
 		},
 		{
 			name: "standalone patch schema",
@@ -208,23 +208,23 @@ func TestPatchSchema_RefusesAFieldBehindAnUnexportedEmbeddedPointer(t *testing.T
 				_, err := patch.GeneratePatchSchema[privatePatchedRow](core.NewSchemaGenerator(core.WithSQLTableName("rows")))
 				return err
 			},
-			field: "Extra", embedded: "*parse_test.privatePatched",
+			field: "Extra", embedded: "*quarry_test.privatePatched",
 		},
 		{
 			name: "schema registry",
 			build: func() error {
-				err := parse.Register[privatePatchedRow](parse.NewSchemaRegistry(core.WithSQLTableName("rows")))
+				err := quarry.Register[privatePatchedRow](quarry.NewSchemaRegistry(core.WithSQLTableName("rows")))
 				return err
 			},
-			field: "Extra", embedded: "*parse_test.privatePatched",
+			field: "Extra", embedded: "*quarry_test.privatePatched",
 		},
 		{
 			name: "server field, resource",
 			build: func() error {
-				_, err := parse.NewResource[privateServerRow](onSQLite, "rows")
+				_, err := quarry.New[privateServerRow](onSQLite, "rows")
 				return err
 			},
-			field: "Fingerprint", embedded: "*parse_test.privateServer",
+			field: "Fingerprint", embedded: "*quarry_test.privateServer",
 		},
 		{
 			name: "server field, standalone server patch schema",
@@ -232,23 +232,23 @@ func TestPatchSchema_RefusesAFieldBehindAnUnexportedEmbeddedPointer(t *testing.T
 				_, err := patch.GenerateServerPatchSchema[privateServerRow](core.NewSchemaGenerator(core.WithSQLTableName("rows")))
 				return err
 			},
-			field: "Fingerprint", embedded: "*parse_test.privateServer",
+			field: "Fingerprint", embedded: "*quarry_test.privateServer",
 		},
 		{
 			name: "document column",
 			build: func() error {
-				_, err := parse.NewResource[privateDocumentRow](onSQLite, "rows", parse.ColumnType("attrs", core.SQLJSONB))
+				_, err := quarry.New[privateDocumentRow](onSQLite, "rows", quarry.ColumnType("attrs", core.SQLJSONB))
 				return err
 			},
-			field: "Attrs", embedded: "*parse_test.privateDocument",
+			field: "Attrs", embedded: "*quarry_test.privateDocument",
 		},
 		{
 			name: "behind an exported embedded pointer",
 			build: func() error {
-				_, err := parse.NewResource[deepPrivateRow](onSQLite, "rows")
+				_, err := quarry.New[deepPrivateRow](onSQLite, "rows")
 				return err
 			},
-			field: "Extra", embedded: "*parse_test.privatePatched",
+			field: "Extra", embedded: "*quarry_test.privatePatched",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestPatchSchema_RefusesAFieldBehindAnUnexportedEmbeddedPointer(t *testing.T
 }
 
 func TestPatchSchema_AdmitsAFieldOfAnUnexportedStructEmbeddedByValue(t *testing.T) {
-	r, err := parse.NewResource[privateByValueRow](onSQLite, "rows")
+	r, err := quarry.New[privateByValueRow](onSQLite, "rows")
 	require.NoError(t, err)
 	in := privateByValueRow{ID: "1", privatePatched: privatePatched{Extra: "before"}}
 	got, err := r.ApplyPatch([]byte(`[{"op":"replace","path":"/extra","value":"after"}]`), in)
@@ -271,20 +271,20 @@ func TestPatchSchema_AdmitsAFieldOfAnUnexportedStructEmbeddedByValue(t *testing.
 	assert.Equal(t, "before", in.Extra)
 }
 
-func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *testing.T) {
+func TestNew_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *testing.T) {
 	replace := func(column string) *patch.PathSchema {
 		ps := &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeAny, SQLColumn: column}
 		return ps
 	}
 	for _, tt := range []struct {
 		name      string
-		customize func(parse.Schemas) error
+		customize func(quarry.Schemas) error
 		// wantPath is the refused key, "" when the resource builds.
 		wantPath, wantField string
 	}{
 		{
 			name: "exact path",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.Patch.AddPath("/extra", replace("extra"))
 				return err
 			},
@@ -292,7 +292,7 @@ func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *
 		},
 		{
 			name: "document member pattern",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.Patch.AddPath("/attrs/*", replace("attrs"))
 				return err
 			},
@@ -300,7 +300,7 @@ func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *
 		},
 		{
 			name: "top-level wildcard",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.Patch.AddPath("/*", replace(""))
 				return err
 			},
@@ -308,7 +308,7 @@ func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *
 		},
 		{
 			name: "any-depth wildcard",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.Patch.AddPath("/**", replace(""))
 				return err
 			},
@@ -316,7 +316,7 @@ func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *
 		},
 		{
 			name: "server patch schema",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.ServerPatch.AddPath("/extra", replace("extra"))
 				return err
 			},
@@ -324,21 +324,21 @@ func TestNewResource_RefusesACustomizedPathBehindAnUnexportedEmbeddedPointer(t *
 		},
 		{
 			name: "a pattern reaching only writable fields",
-			customize: func(s parse.Schemas) error {
+			customize: func(s quarry.Schemas) error {
 				err := s.Patch.AddPath("/label/*", replace("label"))
 				return err
 			},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := parse.NewResource[promotedPatchRow](onSQLite, "promoted_rows", parse.ColumnType("attrs", core.SQLJSONB), parse.CustomizeSchemas(tt.customize), promotedReadColumns())
+			_, err := quarry.New[promotedPatchRow](onSQLite, "promoted_rows", quarry.ColumnType("attrs", core.SQLJSONB), quarry.CustomizeSchemas(tt.customize), promotedReadColumns())
 			if tt.wantPath == "" {
 				require.NoError(t, err)
 				return
 			}
 			require.Error(t, err)
 			require.ErrorContains(t, err, "path "+tt.wantPath+": field "+tt.wantField+":")
-			require.ErrorContains(t, err, "unexported embedded *parse_test.patchPrivate")
+			require.ErrorContains(t, err, "unexported embedded *quarry_test.patchPrivate")
 		})
 	}
 }
@@ -373,7 +373,7 @@ func TestApplier_RefusesAnUncheckedPathBehindAnUnexportedEmbeddedPointer(t *test
 	refused := func(t *testing.T, err error, field string) {
 		t.Helper()
 		require.Error(t, err)
-		require.ErrorContains(t, err, "field "+field+": a write reaches it through the unexported embedded *parse_test.patchPrivate")
+		require.ErrorContains(t, err, "field "+field+": a write reaches it through the unexported embedded *quarry_test.patchPrivate")
 		_, isParseError := errors.AsType[*core.ParseError](err)
 		assert.False(t, isParseError, "the server's fault answers as no request error: %v", err)
 	}
@@ -439,14 +439,14 @@ func (k retainedParents) assertUnchanged(t *testing.T, want, row promotedPatchRo
 // via WithFieldNameTag; the direct-apply path must use the same tag.
 type bsonDevice struct {
 	ID     string `json:"id,omitempty" db:"id"`
-	Name   string `bson:"name"   parse:"filter,patch" patch_ops:"replace"`
-	Status string `bson:"status" parse:"filter,patch" patch_ops:"replace"`
+	Name   string `bson:"name"   quarry:"filter,patch" patch_ops:"replace"`
+	Status string `bson:"status" quarry:"filter,patch" patch_ops:"replace"`
 }
 
 // TestFieldNameTagThreadsToApply: with a non-json FieldNameTag, applying a
 // validated patch finds each field by that tag, not by its json name.
 func TestFieldNameTagThreadsToApply(t *testing.T) {
-	tp, err := parse.NewResource[bsonDevice](onSQLite, "bson_devices", parse.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
+	tp, err := quarry.New[bsonDevice](onSQLite, "bson_devices", quarry.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,14 +469,14 @@ func TestFieldNameTagThreadsToApply(t *testing.T) {
 // struct map can't resolve is an internal invariant violation, not a skip.
 type mixedTagDevice struct {
 	ID   string `json:"id,omitempty" db:"id"`
-	Name string `bson:"name" json:"-" parse:"filter,patch" patch_ops:"replace"`
+	Name string `bson:"name" json:"-" quarry:"filter,patch" patch_ops:"replace"`
 }
 
 func TestSchemaValidatedPathMissMustError(t *testing.T) {
 	// Schema reads bson ("name" patchable); the json tag hides the field from
 	// a json-keyed map. With bson threading the apply works; this pins that
 	// the two layers agree on the SAME tag rather than silently dropping ops.
-	tp, err := parse.NewResource[mixedTagDevice](onSQLite, "mixed_tag_devices", parse.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
+	tp, err := quarry.New[mixedTagDevice](onSQLite, "mixed_tag_devices", quarry.ParserOptions(core.WithGeneratorOptions(core.WithFieldNameTag("bson"))))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,16 +496,16 @@ func TestSchemaValidatedPathMissMustError(t *testing.T) {
 // a value outside an unsigned or narrow field's range is refused.
 type uintDevice struct {
 	ID     string  `json:"id,omitempty" db:"id"`
-	Count  uint    `json:"count"  parse:"filter,patch" patch_ops:"replace"`
-	Level  int     `json:"level"  parse:"filter,patch" patch_ops:"replace"`
-	Weight float64 `json:"weight" parse:"filter,patch" patch_ops:"replace"`
+	Count  uint    `json:"count"  quarry:"filter,patch" patch_ops:"replace"`
+	Level  int     `json:"level"  quarry:"filter,patch" patch_ops:"replace"`
+	Weight float64 `json:"weight" quarry:"filter,patch" patch_ops:"replace"`
 }
 
 // TestNumericCoercionGuards: -1 into a uint and 3.7 into an int are refused,
 // not wrapped or truncated; an integral float into an int and any finite
 // float into a float apply.
 func TestNumericCoercionGuards(t *testing.T) {
-	tp, err := parse.NewResource[uintDevice](onSQLite, "uint_devices")
+	tp, err := quarry.New[uintDevice](onSQLite, "uint_devices")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,14 +568,14 @@ func TestNumericCoercionGuards(t *testing.T) {
 
 type cfgEntity struct {
 	ID     string         `json:"id,omitempty" db:"id"`
-	Name   string         `json:"name"   parse:"filter,patch" patch_ops:"replace"`
-	Config map[string]any `json:"config" parse:"patch"        patch_ops:"replace,remove"`
+	Name   string         `json:"name"   quarry:"filter,patch" patch_ops:"replace"`
+	Config map[string]any `json:"config" quarry:"patch"        patch_ops:"replace,remove"`
 }
 
 // TestMergePatchPreservesSiblings: RFC 7396 §2 merges object values
 // recursively, so applying {"config":{"theme":"dark"}} keeps config.lang.
 func TestMergePatchPreservesSiblings(t *testing.T) {
-	tp, err := parse.NewResource[cfgEntity](onSQLite, "cfg_entities")
+	tp, err := quarry.New[cfgEntity](onSQLite, "cfg_entities")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -607,7 +607,7 @@ func TestMergePatchPreservesSiblings(t *testing.T) {
 // TestMergePatchNestedNullDeletes: within an object merge, null at a key
 // removes that key (RFC 7396); it is not stored as a JSON null.
 func TestMergePatchNestedNullDeletes(t *testing.T) {
-	tp, err := parse.NewResource[cfgEntity](onSQLite, "cfg_entities")
+	tp, err := quarry.New[cfgEntity](onSQLite, "cfg_entities")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,7 +633,7 @@ func TestMergePatchNestedNullDeletes(t *testing.T) {
 // TestTopLevelNullStillRemoves: a top-level null clears the whole field.
 // A map field clears to its empty value, never NULL.
 func TestTopLevelNullStillRemoves(t *testing.T) {
-	tp, err := parse.NewResource[cfgEntity](onSQLite, "cfg_entities")
+	tp, err := quarry.New[cfgEntity](onSQLite, "cfg_entities")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -658,11 +658,11 @@ type documentDimensions struct {
 
 type documentRow struct {
 	ID   string             `json:"id,omitempty" db:"id"`
-	Dims documentDimensions `json:"dims" db:"dims" parse:"patch"`
+	Dims documentDimensions `json:"dims" db:"dims" quarry:"patch"`
 }
 
 func TestTypedDocumentReplacementCanonicalizes(t *testing.T) {
-	p, err := parse.NewResource[documentRow](onSQLite, "document_rows")
+	p, err := quarry.New[documentRow](onSQLite, "document_rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -681,7 +681,7 @@ func TestTypedDocumentReplacementCanonicalizes(t *testing.T) {
 }
 
 func TestTypedDocumentMergePreservesSiblings(t *testing.T) {
-	p, err := parse.NewResource[documentRow](onSQLite, "document_rows")
+	p, err := quarry.New[documentRow](onSQLite, "document_rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -703,7 +703,7 @@ func TestTypedDocumentMergePreservesSiblings(t *testing.T) {
 }
 
 func TestTypedDocumentRejectsUnknownMembersAndRequiredDeletion(t *testing.T) {
-	p, err := parse.NewResource[documentRow](onSQLite, "document_rows")
+	p, err := quarry.New[documentRow](onSQLite, "document_rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -731,9 +731,9 @@ func TestTypedDocumentMergeNestedAndNullable(t *testing.T) {
 	}
 	type row struct {
 		ID  string `json:"id,omitempty" db:"id"`
-		Doc nested `json:"doc" db:"doc" parse:"patch"`
+		Doc nested `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -810,9 +810,9 @@ func TestTypedDocumentMergeNamesEmbeddedMembers(t *testing.T) {
 func TestTypedDocumentTestKeepsSuppliedShape(t *testing.T) {
 	type row struct {
 		ID   string             `json:"id,omitempty" db:"id"`
-		Dims documentDimensions `json:"dims" db:"dims" parse:"patch" patch_ops:"replace,test"`
+		Dims documentDimensions `json:"dims" db:"dims" quarry:"patch" patch_ops:"replace,test"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -833,9 +833,9 @@ func TestTypedDocumentMergeHonorsJSONStringTag(t *testing.T) {
 	}
 	type row struct {
 		ID  string   `json:"id,omitempty" db:"id"`
-		Doc document `json:"doc" db:"doc" parse:"patch"`
+		Doc document `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -866,9 +866,9 @@ func TestTypedDocumentMergeRejectsPotentiallyOmittedMap(t *testing.T) {
 	}
 	type row struct {
 		ID  string   `json:"id,omitempty" db:"id"`
-		Doc document `json:"doc" db:"doc" parse:"patch"`
+		Doc document `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -892,9 +892,9 @@ func TestTypedDocumentMergeRejectsPotentiallyOmittedMap(t *testing.T) {
 func TestTypedDocumentRawMessageMerge(t *testing.T) {
 	type row struct {
 		ID  string          `json:"id,omitempty" db:"id"`
-		Doc json.RawMessage `json:"doc" db:"doc" parse:"patch"`
+		Doc json.RawMessage `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := parse.NewResource[row](onSQLite, "rows")
+	p, err := quarry.New[row](onSQLite, "rows")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -919,20 +919,20 @@ func TestTypedDocumentRawMessageMerge(t *testing.T) {
 // A merge patch into a map keyed by an integer or by a type with text
 // methods applies as encoding/json decodes the members over the map.
 func TestMergePatch_MapKeysDecodeAsEncodingJSON(t *testing.T) {
-	r := parse.MustResource[parsetest.KeyedMaps](onSQLite, "keyed_maps")
-	for _, tc := range parsetest.KeyedMapMerges() {
+	r := quarry.MustNew[quarrytest.KeyedMaps](onSQLite, "keyed_maps")
+	for _, tc := range quarrytest.KeyedMapMerges() {
 		t.Run(tc.Name, func(t *testing.T) {
 			parsed, err := r.ParseMergePatch([]byte(tc.Body))
 			require.NoError(t, err)
-			got, err := r.ApplyValidatedPatch(parsed, parsetest.KeyedMapsRow())
+			got, err := r.ApplyValidatedPatch(parsed, quarrytest.KeyedMapsRow())
 			require.NoError(t, err)
-			assert.Equal(t, parsetest.MergedByEncodingJSON(t, parsetest.KeyedMapsRow(), tc.Body), got)
+			assert.Equal(t, quarrytest.MergedByEncodingJSON(t, quarrytest.KeyedMapsRow(), tc.Body), got)
 		})
 	}
 }
 
 func TestMergePatch_MapKeysRefused(t *testing.T) {
-	r := parse.MustResource[parsetest.KeyedMaps](onSQLite, "keyed_maps")
+	r := quarry.MustNew[quarrytest.KeyedMaps](onSQLite, "keyed_maps")
 	for _, tc := range keyedMapRefusals() {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(tc.body))

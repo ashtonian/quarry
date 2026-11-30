@@ -1,6 +1,6 @@
 //go:build unit
 
-package parse_test
+package quarry_test
 
 import (
 	"database/sql"
@@ -19,11 +19,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 var errStopScan = errors.New("stop")
@@ -59,14 +59,14 @@ func TestRowScanner_DecodesWhatTheDialectStoresAsText(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name    string
-		p       *parse.Provider
+		p       *quarry.Provider
 		decoded []string
 	}{
 		{"sqlite", onSQLite, []string{"at", "until", "counts", "settings", "tags", "spans", "raw", "dynamic"}},
 		{"postgres", onPostgres, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := parse.MustResource[storedRow](tc.p, "stored")
+			r := quarry.MustNew[storedRow](tc.p, "stored")
 			scanner, err := r.RowScanner()
 			require.NoError(t, err)
 			var decoded []string
@@ -95,10 +95,10 @@ func TestRowScanner_AnswersTimestampsInUTC(t *testing.T) {
 	elsewhere := at.In(time.FixedZone("CST", -6*60*60))
 	for _, tc := range []struct {
 		name string
-		p    *parse.Provider
+		p    *quarry.Provider
 	}{{"sqlite", onSQLite}, {"postgres", onPostgres}} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := parse.MustResource[storedRow](tc.p, "stored")
+			r := quarry.MustNew[storedRow](tc.p, "stored")
 			scanner, err := r.RowScanner()
 			require.NoError(t, err)
 			columns := r.ColumnNames()
@@ -195,7 +195,7 @@ type hiddenDocsRow struct {
 
 type patchedHiddenDocRow struct {
 	ID  string    `json:"id"  db:"id"`
-	Doc hiddenDoc `json:"doc" db:"doc" parse:"patch"`
+	Doc hiddenDoc `json:"doc" db:"doc" quarry:"patch"`
 }
 
 // scannedHiddenDoc decodes the driver's value itself, so its column is a
@@ -211,7 +211,7 @@ type scannedHiddenDocRow struct {
 	Doc scannedHiddenDoc `json:"doc" db:"doc"`
 }
 
-func TestNewResource_RefusesAColumnNoRowScanCanFill(t *testing.T) {
+func TestNew_RefusesAColumnNoRowScanCanFill(t *testing.T) {
 	const fix = "export the type or embed it by value"
 	for _, tt := range []struct {
 		name  string
@@ -223,66 +223,66 @@ func TestNewResource_RefusesAColumnNoRowScanCanFill(t *testing.T) {
 		{
 			name: "value row",
 			build: func() error {
-				_, err := parse.NewResource[hiddenColumnRow](onSQLite, "rows")
+				_, err := quarry.New[hiddenColumnRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"column extra: field Extra:", "unexported embedded *parse_test.hiddenColumns"},
+			want: []string{"column extra: field Extra:", "unexported embedded *quarry_test.hiddenColumns"},
 		},
 		{
 			name: "pointer row",
 			build: func() error {
-				_, err := parse.NewResource[*hiddenColumnRow](onSQLite, "rows")
+				_, err := quarry.New[*hiddenColumnRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"column extra: field Extra:", "unexported embedded *parse_test.hiddenColumns"},
+			want: []string{"column extra: field Extra:", "unexported embedded *quarry_test.hiddenColumns"},
 		},
 		{
 			name: "behind an exported embedded pointer",
 			build: func() error {
-				_, err := parse.NewResource[deepHiddenColumnRow](onSQLite, "rows")
+				_, err := quarry.New[deepHiddenColumnRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"column extra: field Extra:", "unexported embedded *parse_test.hiddenColumns"},
+			want: []string{"column extra: field Extra:", "unexported embedded *quarry_test.hiddenColumns"},
 		},
 		{
 			name: "computed column",
 			build: func() error {
-				_, err := parse.NewResource[hiddenColumnRow](onSQLite, "rows", parse.ReadExpr("extra", parse.SQL("'computed'")))
+				_, err := quarry.New[hiddenColumnRow](onSQLite, "rows", quarry.ReadExpr("extra", quarry.SQL("'computed'")))
 				return err
 			},
-			want: []string{"column extra: field Extra:", "unexported embedded *parse_test.hiddenColumns"},
+			want: []string{"column extra: field Extra:", "unexported embedded *quarry_test.hiddenColumns"},
 		},
 		{
 			name: "stored document",
 			build: func() error {
-				_, err := parse.NewResource[hiddenDocRow](onSQLite, "rows")
+				_, err := quarry.New[hiddenDocRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"column doc: parse_test.hiddenDoc: field X:", "unexported embedded *parse_test.hiddenMembers"},
+			want: []string{"column doc: quarry_test.hiddenDoc: field X:", "unexported embedded *quarry_test.hiddenMembers"},
 		},
 		{
 			name: "declared JSON document",
 			build: func() error {
-				_, err := parse.NewResource[hiddenDocRow](onSQLite, "rows", parse.ColumnType("doc", core.SQLJSONB))
+				_, err := quarry.New[hiddenDocRow](onSQLite, "rows", quarry.ColumnType("doc", core.SQLJSONB))
 				return err
 			},
-			want: []string{"column doc: parse_test.hiddenDoc: field X:", "unexported embedded *parse_test.hiddenMembers"},
+			want: []string{"column doc: quarry_test.hiddenDoc: field X:", "unexported embedded *quarry_test.hiddenMembers"},
 		},
 		{
 			name: "document held in a map of slices",
 			build: func() error {
-				_, err := parse.NewResource[hiddenDocsRow](onSQLite, "rows")
+				_, err := quarry.New[hiddenDocsRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"column docs: parse_test.hiddenDoc: field X:", "unexported embedded *parse_test.hiddenMembers"},
+			want: []string{"column docs: quarry_test.hiddenDoc: field X:", "unexported embedded *quarry_test.hiddenMembers"},
 		},
 		{
 			name: "patched document, resource",
 			build: func() error {
-				_, err := parse.NewResource[patchedHiddenDocRow](onSQLite, "rows")
+				_, err := quarry.New[patchedHiddenDocRow](onSQLite, "rows")
 				return err
 			},
-			want: []string{"field Doc: parse_test.hiddenDoc: field X:", "unexported embedded *parse_test.hiddenMembers"},
+			want: []string{"field Doc: quarry_test.hiddenDoc: field X:", "unexported embedded *quarry_test.hiddenMembers"},
 		},
 		{
 			name: "patched document, standalone patch schema",
@@ -290,7 +290,7 @@ func TestNewResource_RefusesAColumnNoRowScanCanFill(t *testing.T) {
 				_, err := patch.GeneratePatchSchema[patchedHiddenDocRow](core.NewSchemaGenerator(core.WithSQLTableName("rows")))
 				return err
 			},
-			want: []string{"field Doc: parse_test.hiddenDoc: field X:", "unexported embedded *parse_test.hiddenMembers"},
+			want: []string{"field Doc: quarry_test.hiddenDoc: field X:", "unexported embedded *quarry_test.hiddenMembers"},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -305,20 +305,20 @@ func TestNewResource_RefusesAColumnNoRowScanCanFill(t *testing.T) {
 }
 
 func TestRowScanner_RefusesScanJSONOnADocumentItCannotDecode(t *testing.T) {
-	for _, p := range []*parse.Provider{onPostgres, onSQLite} {
-		r, err := parse.NewResource[scannedHiddenDocRow](p, "rows")
+	for _, p := range []*quarry.Provider{onPostgres, onSQLite} {
+		r, err := quarry.New[scannedHiddenDocRow](p, "rows")
 		require.NoError(t, err, "the driver hands the column to its sql.Scanner")
 		_, err = r.RowScanner()
 		require.NoError(t, err)
-		_, err = r.RowScanner(parse.ScanJSON("doc"))
-		require.ErrorContains(t, err, `ScanJSON names "doc": parse_test.scannedHiddenDoc: field X:`)
-		require.ErrorContains(t, err, "unexported embedded *parse_test.hiddenMembers")
+		_, err = r.RowScanner(quarry.ScanJSON("doc"))
+		require.ErrorContains(t, err, `ScanJSON names "doc": quarry_test.scannedHiddenDoc: field X:`)
+		require.ErrorContains(t, err, "unexported embedded *quarry_test.hiddenMembers")
 	}
 }
 
 func TestRowScanner_RefusesScanJSONOfAColumnItDoesNotRead(t *testing.T) {
-	r := parse.MustResource[scannedHiddenDocRow](onSQLite, "rows")
-	_, err := r.RowScanner(parse.ScanJSON("nope"))
+	r := quarry.MustNew[scannedHiddenDocRow](onSQLite, "rows")
+	_, err := r.RowScanner(quarry.ScanJSON("nope"))
 	assert.ErrorContains(t, err, `ScanJSON names "nope", which the resource does not read`)
 }
 
@@ -332,7 +332,7 @@ func (c *sealedCode) Value() (driver.Value, error) {
 }
 
 // A value is read as the database holds it (core.StoredValue) by facets,
-// cursors and relation binds alike: each of the types parse keeps as they
+// cursors and relation binds alike: each of the types quarry keeps as they
 // are, and Valuers, which stand for what they write. Each reading ends in
 // the value's canonical text as its column's type.
 func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
@@ -430,28 +430,28 @@ func TestSQLiteDialect_MarshalValueWritesCanonicalTimestamps(t *testing.T) {
 }
 
 func TestCivilDateRequestContract(t *testing.T) {
-	resource := parse.MustResource[parsetest.CivilTask](onSQLite, "tasks")
-	_, err := parse.NewResource[parsetest.CivilTask](onSQLite, "tasks", parse.ColumnType("due_on", core.SQLDate))
+	resource := quarry.MustNew[quarrytest.CivilTask](onSQLite, "tasks")
+	_, err := quarry.New[quarrytest.CivilTask](onSQLite, "tasks", quarry.ColumnType("due_on", core.SQLDate))
 	require.NoError(t, err)
-	_, err = parse.NewResource[struct {
+	_, err = quarry.New[struct {
 		ID  string `db:"id"`
 		Day string `db:"day"`
-	}](onSQLite, "bad", parse.ColumnType("day", core.SQLDate))
+	}](onSQLite, "bad", quarry.ColumnType("day", core.SQLDate))
 	require.Error(t, err)
 
-	for _, provider := range []*parse.Provider{onPostgres, onSQLite} {
-		tasks := parse.MustResource[parsetest.CivilTask](provider, "tasks")
+	for _, provider := range []*quarry.Provider{onPostgres, onSQLite} {
+		tasks := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
 		for _, day := range []string{"2026-10-26", "2028-02-29"} {
 			query, err := tasks.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + day + `"}}`}, "sort": {"due_on,id"}})
 			require.NoError(t, err)
-			_, err = tasks.BuildList(query, parse.Scope{})
+			_, err = tasks.BuildList(query, quarry.Scope{})
 			require.NoError(t, err, provider.Name())
 		}
 	}
 	for _, day := range []string{"2026-10-26", "2028-02-29"} {
 		patch, err := resource.ParseMergePatch([]byte(`{"due_on":"` + day + `"}`))
 		require.NoError(t, err)
-		target, err := resource.ApplyValidatedPatch(patch, parsetest.CivilTask{ID: "one"})
+		target, err := resource.ApplyValidatedPatch(patch, quarrytest.CivilTask{ID: "one"})
 		require.NoError(t, err)
 		require.NotNil(t, target.DueOn)
 		assert.Equal(t, core.Date(day), *target.DueOn)
@@ -481,7 +481,7 @@ func TestCivilDateNullableBindings(t *testing.T) {
 
 func TestDecimalRequestContract(t *testing.T) {
 	for _, tt := range []struct {
-		provider *parse.Provider
+		provider *quarry.Provider
 		amount   string
 		fee      string
 		order    string
@@ -489,14 +489,14 @@ func TestDecimalRequestContract(t *testing.T) {
 		{onPostgres, `"ledger_lines"."amount" > $`, `"ledger_lines"."fee" <= $`, `"ledger_lines"."amount" DESC`},
 		{onSQLite, `parse_decimal_key("ledger_lines"."amount") > parse_decimal_key(?`, `parse_decimal_key("ledger_lines"."fee") <= parse_decimal_key(?`, `parse_decimal_key("ledger_lines"."amount") DESC`},
 	} {
-		resource := parse.MustResource[parsetest.LedgerLine](tt.provider, "ledger_lines")
+		resource := quarry.MustNew[quarrytest.LedgerLine](tt.provider, "ledger_lines")
 		query, err := resource.ParseList(url.Values{
 			"filter":  {`{"amount":{"$gt":"9.50"}}`},
 			"fee_lte": {"1.0"},
 			"sort":    {"-amount,id"},
 		})
 		require.NoError(t, err)
-		plan, err := resource.BuildList(query, parse.Scope{})
+		plan, err := resource.BuildList(query, quarry.Scope{})
 		require.NoError(t, err)
 		name := tt.provider.Name()
 		assert.Contains(t, plan.Page.SQL, tt.amount, name)
@@ -505,7 +505,7 @@ func TestDecimalRequestContract(t *testing.T) {
 		assert.Subset(t, plan.Page.Args, []any{"9.5", "1"}, name)
 	}
 
-	resource := parse.MustResource[parsetest.LedgerLine](onSQLite, "ledger_lines")
+	resource := quarry.MustNew[quarrytest.LedgerLine](onSQLite, "ledger_lines")
 
 	for _, bad := range []url.Values{
 		{"filter": {`{"amount":"ten"}`}},
@@ -519,7 +519,7 @@ func TestDecimalRequestContract(t *testing.T) {
 }
 
 func TestDecimalMergePatch(t *testing.T) {
-	resource := parse.MustResource[parsetest.LedgerLine](onSQLite, "ledger_lines")
+	resource := quarry.MustNew[quarrytest.LedgerLine](onSQLite, "ledger_lines")
 	tests := []struct {
 		body       string
 		wantAmount string
@@ -534,7 +534,7 @@ func TestDecimalMergePatch(t *testing.T) {
 		t.Run(tt.body, func(t *testing.T) {
 			p, err := resource.ParseMergePatch([]byte(tt.body))
 			require.NoError(t, err)
-			target, err := resource.ApplyValidatedPatch(p, parsetest.LedgerLine{ID: "one", Fee: new(decimal.RequireFromString("3"))})
+			target, err := resource.ApplyValidatedPatch(p, quarrytest.LedgerLine{ID: "one", Fee: new(decimal.RequireFromString("3"))})
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantAmount, target.Amount.String())
 			if tt.wantFee == nil {
@@ -544,7 +544,7 @@ func TestDecimalMergePatch(t *testing.T) {
 				assert.Equal(t, *tt.wantFee, target.Fee.String())
 			}
 
-			update, err := resource.BuildUpdate(p, parse.ByID("one"), parse.Scope{})
+			update, err := resource.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, update.Owner.Args, tt.wantAmount, "SET binds the canonical text")
 		})
@@ -561,13 +561,13 @@ func TestDecimalMergePatch(t *testing.T) {
 // The wire form a decimal marshals to is the form a patch and a filter
 // accept back.
 func TestDecimalWireRoundTrip(t *testing.T) {
-	resource := parse.MustResource[parsetest.LedgerLine](onSQLite, "ledger_lines")
+	resource := quarry.MustNew[quarrytest.LedgerLine](onSQLite, "ledger_lines")
 	wire, err := json.Marshal(map[string]any{"amount": decimal.RequireFromString("10.25")})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"amount":"10.25"}`, string(wire))
 	p, err := resource.ParseMergePatch(wire)
 	require.NoError(t, err)
-	target, err := resource.ApplyValidatedPatch(p, parsetest.LedgerLine{})
+	target, err := resource.ApplyValidatedPatch(p, quarrytest.LedgerLine{})
 	require.NoError(t, err)
 	assert.True(t, decimal.RequireFromString("10.25").Equal(target.Amount))
 
@@ -576,7 +576,7 @@ func TestDecimalWireRoundTrip(t *testing.T) {
 }
 
 func TestSQLTextValueFilters(t *testing.T) {
-	resource := parse.MustResource[parsetest.NetworkEvent](onSQLite, "network_events")
+	resource := quarry.MustNew[quarrytest.NetworkEvent](onSQLite, "network_events")
 	for _, tt := range []struct {
 		filter, canonical string
 	}{
@@ -590,11 +590,11 @@ func TestSQLTextValueFilters(t *testing.T) {
 		{`{"spans":{"$contains":["PT90M"]}}`, "PT1H30M"},
 	} {
 		t.Run(tt.filter, func(t *testing.T) {
-			for _, provider := range []*parse.Provider{onPostgres, onSQLite} {
-				events := parse.MustResource[parsetest.NetworkEvent](provider, "network_events")
+			for _, provider := range []*quarry.Provider{onPostgres, onSQLite} {
+				events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 				query, err := events.ParseList(url.Values{"filter": {tt.filter}})
 				require.NoError(t, err)
-				plan, err := events.BuildList(query, parse.Scope{})
+				plan, err := events.BuildList(query, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, boundText(plan.Page.Args), tt.canonical, "%s binds the canonical text", provider.Name())
 			}
@@ -639,10 +639,10 @@ func TestSQLTextValueFilters(t *testing.T) {
 // interval's canonical text, field by field: its own equality would match
 // P1M against P30D, which SQLite's text comparison does not.
 func TestSQLTextValueIntervalEquality(t *testing.T) {
-	resource := parse.MustResource[parsetest.NetworkEvent](onPostgres, "network_events")
+	resource := quarry.MustNew[quarrytest.NetworkEvent](onPostgres, "network_events")
 	query, err := resource.ParseList(url.Values{"filter": {`{"retention":"P30D"}`}})
 	require.NoError(t, err)
-	plan, err := resource.BuildList(query, parse.Scope{})
+	plan, err := resource.BuildList(query, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `isfinite("network_events"."retention")`)
 	assert.Contains(t, strings.Join(resource.Columns(), ","), `isfinite("network_events"."retention")`,
@@ -655,20 +655,20 @@ func TestSQLTextValueIntervalEquality(t *testing.T) {
 func TestSQLTextValuePatch(t *testing.T) {
 	const body = `{"at":"10:30:00.500","retention":"PT90M","actor_ip":"192.168.0.5/32",
 		"network":"10.0.0.0/8","device":"08-00-2B-01-02-03","allowed_ips":["10.0.0.1","2001:0db8::1"],"spans":["P14M"]}`
-	resource := parse.MustResource[parsetest.NetworkEvent](onSQLite, "network_events")
+	resource := quarry.MustNew[quarrytest.NetworkEvent](onSQLite, "network_events")
 	patch, err := resource.ParseMergePatch([]byte(body))
 	require.NoError(t, err)
-	target, err := resource.ApplyValidatedPatch(patch, parsetest.NetworkEvent{ID: "one"})
+	target, err := resource.ApplyValidatedPatch(patch, quarrytest.NetworkEvent{ID: "one"})
 	require.NoError(t, err)
 	wire, err := json.Marshal(target)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"id":"one","at":"10:30:00.5","retention":"PT1H30M","actor_ip":"192.168.0.5",
 		"network":"10.0.0.0/8","device":"08:00:2b:01:02:03","allowed_ips":["10.0.0.1","2001:db8::1"],"spans":["P1Y2M"]}`, string(wire))
-	for _, provider := range []*parse.Provider{onPostgres, onSQLite} {
-		events := parse.MustResource[parsetest.NetworkEvent](provider, "network_events")
+	for _, provider := range []*quarry.Provider{onPostgres, onSQLite} {
+		events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 		patch, err := events.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := events.BuildUpdate(patch, parse.ByID("one"), parse.Scope{})
+		plan, err := events.BuildUpdate(patch, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		args := boundText(plan.Owner.Args)
 		for _, canonical := range []string{"10:30:00.5", "PT1H30M", "192.168.0.5", "10.0.0.0/8", "08:00:2b:01:02:03", "P1Y2M"} {
@@ -684,9 +684,9 @@ func TestSQLTextValuePatch(t *testing.T) {
 }
 
 func TestSQLTextValueDeclarations(t *testing.T) {
-	_, err := parse.NewResource[parsetest.NetworkEvent](onPostgres, "network_events",
-		parse.ColumnType("actor_ip", core.SQLInet), parse.ColumnType("network", core.SQLCIDR),
-		parse.ColumnType("retention", core.SQLInterval), parse.ColumnType("allowed_ips", core.SQLInetArray))
+	_, err := quarry.New[quarrytest.NetworkEvent](onPostgres, "network_events",
+		quarry.ColumnType("actor_ip", core.SQLInet), quarry.ColumnType("network", core.SQLCIDR),
+		quarry.ColumnType("retention", core.SQLInterval), quarry.ColumnType("allowed_ips", core.SQLInetArray))
 	require.NoError(t, err)
 	for _, tt := range []struct {
 		column  string
@@ -699,23 +699,23 @@ func TestSQLTextValueDeclarations(t *testing.T) {
 		{"allowed_ips", core.SQLCIDRArray},
 		{"retention", core.SQLDate},
 	} {
-		_, err := parse.NewResource[parsetest.NetworkEvent](onPostgres, "network_events", parse.ColumnType(tt.column, tt.storage))
+		_, err := quarry.New[quarrytest.NetworkEvent](onPostgres, "network_events", quarry.ColumnType(tt.column, tt.storage))
 		require.Error(t, err, "%s declared %s", tt.column, tt.storage)
 	}
 
-	_, err = parse.NewResource[struct {
+	_, err = quarry.New[struct {
 		ID string     `db:"id"`
-		IP *core.Inet `db:"ip" parse:"sort"`
+		IP *core.Inet `db:"ip" quarry:"sort"`
 	}](onSQLite, "unsortable")
 	require.ErrorContains(t, err, "inet fields are not sortable")
-	_, err = parse.NewResource[struct {
+	_, err = quarry.New[struct {
 		ID  string        `db:"id"`
-		TTL core.Interval `db:"ttl" parse:"filter,facet"`
+		TTL core.Interval `db:"ttl" quarry:"filter,facet"`
 	}](onSQLite, "unfacetable")
 	require.ErrorContains(t, err, "interval values have no facet key")
-	_, err = parse.NewResource[struct {
+	_, err = quarry.New[struct {
 		ID  string      `db:"id"`
-		IPs []core.CIDR `db:"ips" parse:"filter,facet"`
+		IPs []core.CIDR `db:"ips" quarry:"filter,facet"`
 	}](onSQLite, "unfacetable")
 	assert.ErrorContains(t, err, "cidr values have no facet key")
 }

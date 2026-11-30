@@ -13,8 +13,8 @@ import (
 // one (filter.Dialect.Typed), and the dialect refuses each render whose SQL
 // depends on a column's type over such a table, a CITEXT set or a write
 // to a domain-typed column, when an application compiles for it itself
-// (filter.CockroachDialect). A SQL builder (parse.Resource.BuildList,
-// BuildUpdate, BuildUpdateBatch, ListQuery) called before parse.Provider.Check
+// (filter.CockroachDialect). A SQL builder (quarry.Resource.BuildList,
+// BuildUpdate, BuildUpdateBatch, ListQuery) called before quarry.Provider.Check
 // has read the resource's tables, or a policy lookup's table no resource
 // names, which Check reads when given it, is the usual cause; a request
 // reads both itself before it compiles.
@@ -23,7 +23,7 @@ var ErrCatalogUnchecked = errors.New("not yet read by a catalog check: call Prov
 // Catalog is what a database's catalog declares of the columns of tables:
 // by table, by the name statements quote it by, each table's columns by
 // name. A provider whose database has a catalog (PostgreSQL, CockroachDB)
-// reads it to check its resources against it (parse.Provider.Check), and a
+// reads it to check its resources against it (quarry.Provider.Check), and a
 // dialect types the parameters its database cannot type itself by it
 // (filter.Dialect.WithCatalog). A Catalog handed on is not changed after.
 type Catalog map[string]map[string]CatalogColumn

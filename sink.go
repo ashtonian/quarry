@@ -1,12 +1,12 @@
-package parse
+package quarry
 
 import (
 	"fmt"
 	"slices"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/backend"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/backend"
 )
 
 // The sinks below are what a resource hands its provider's executor with
@@ -78,7 +78,7 @@ func (s *listSink[T]) Expanded(field string, rows backend.Rows) error {
 		return ok
 	})
 	if i < 0 {
-		err := fmt.Errorf("parse: %s: related rows of %q, which the list does not expand", s.r.table, field)
+		err := fmt.Errorf("quarry: %s: related rows of %q, which the list does not expand", s.r.table, field)
 		return err
 	}
 	e := s.expand[i]
@@ -248,7 +248,7 @@ func (s *batchSink[T]) Check() error {
 		}
 		err = kc.checkTargets(part.keys, keys)
 		if err != nil {
-			err = fmt.Errorf("parse: %s: %w", s.r.table, err)
+			err = fmt.Errorf("quarry: %s: %w", s.r.table, err)
 			return err
 		}
 	}
@@ -257,7 +257,7 @@ func (s *batchSink[T]) Check() error {
 
 func (s *batchSink[T]) Changed(part int, rows backend.Rows) error {
 	if part < 0 || part >= len(s.parts) {
-		err := fmt.Errorf("parse: %s: update batch part %d of %d", s.r.table, part, len(s.parts))
+		err := fmt.Errorf("quarry: %s: update batch part %d of %d", s.r.table, part, len(s.parts))
 		return err
 	}
 	// A part writes at most the targets it read.

@@ -7,7 +7,7 @@
 // Patch schema generation is driven by struct tags. The following tags are
 // recognized by [GeneratePatchSchema]:
 //
-//	parse:"patch"           — include in patch schema
+//	quarry:"patch"           — include in patch schema
 //	patch_ops:"replace,add" — allowed operations (add, remove, replace, move, copy, test, array_append)
 //	enum:"active,inactive"  — restrict values to this set
 //	db:"column_name"        — SQL column name for SET clause (default: snake_case of field name)
@@ -17,7 +17,7 @@
 //
 // A field promoted through an unexported embedded pointer is never patched:
 // reflection can neither allocate that pointer nor point it at a copy, so
-// generation refuses parse:"patch" on it, and [Applier.CheckSchema] a path
+// generation refuses quarry:"patch" on it, and [Applier.CheckSchema] a path
 // added by hand that reaches it.
 //
 // # Parsing
@@ -52,7 +52,7 @@
 // method of the dialect it compiles for, [SQLDialect] for a SET clause and
 // its preconditions and [RelationDialect] for membership statements, so a
 // SQL provider is one type implementing them. The set is sealed: both embed
-// the module's internal dialect kind, so the parse/filter dialects implement
+// the module's internal dialect kind, so the quarry/filter dialects implement
 // them, and a new provider is a type there.
 //
 // # Policy Enforcement

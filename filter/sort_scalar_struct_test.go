@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 // sortCode is an application's codec: a struct its column holds as text.
@@ -21,7 +21,7 @@ func (c sortCode) Value() (driver.Value, error) { return c.s, nil }
 // codedItem sorts by a codec its storage tag declares a string.
 type codedItem struct {
 	ID   int64    `json:"id"   db:"id"`
-	Code sortCode `json:"code" db:"code" parse:"sort" storage:"scalar:string"`
+	Code sortCode `json:"code" db:"code" quarry:"sort" storage:"scalar:string"`
 }
 
 // A struct sort key orders as the scalar its column holds, which only its
@@ -31,7 +31,7 @@ type codedItem struct {
 // names the tag that fixes it.
 func TestGenerateSortSchema_StructKeyDeclaresItsScalar(t *testing.T) {
 	type untagged struct {
-		Code sortCode `json:"code" db:"code" parse:"sort"`
+		Code sortCode `json:"code" db:"code" quarry:"sort"`
 	}
 	_, err := filter.GenerateSortSchema[untagged](core.NewSchemaGenerator())
 	require.Error(t, err)

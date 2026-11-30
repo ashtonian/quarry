@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/internal/decimals"
-	"github.com/ashtonian/pkg/parse/internal/dialect"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/internal/decimals"
+	"github.com/ashtonian/pkg/quarry/internal/dialect"
 )
 
 // FieldExpr is the SQL expression of a field's value: its column (a decimal

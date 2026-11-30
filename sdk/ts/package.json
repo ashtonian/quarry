@@ -1,7 +1,7 @@
 {
-  "name": "@ashtonian/parse",
+  "name": "@ashtonian/quarry",
   "version": "0.21.0",
-  "description": "TypeScript SDK for the parse package — type-safe list, filter, sort, facet, search, and patch.",
+  "description": "TypeScript SDK for the quarry package — type-safe list, filter, sort, facet, search, and patch.",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -55,7 +55,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ashtonian/pkg.git",
-    "directory": "parse/sdk/ts"
+    "directory": "quarry/sdk/ts"
   },
   "bugs": {
     "url": "https://github.com/ashtonian/pkg/issues"

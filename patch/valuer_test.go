@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/patchtest"
-	"github.com/ashtonian/pkg/parse/patch"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/patchtest"
+	"github.com/ashtonian/pkg/quarry/patch"
 )
 
 // amount is a column type in the shape of decimal.Decimal: its JSON form is a
@@ -43,7 +43,7 @@ func (a amount) Value() (driver.Value, error) { return a.text, nil }
 func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 	type Limit struct {
 		ID  string `json:"id"`
-		Max amount `json:"max_value" db:"max_value" parse:"patch" patch_ops:"replace"`
+		Max amount `json:"max_value" db:"max_value" quarry:"patch" patch_ops:"replace"`
 	}
 	schema, err := patch.GeneratePatchSchema[Limit](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -70,7 +70,7 @@ func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 func TestGeneratePatchSchema_RemoveNeedsATypeThatHoldsNull(t *testing.T) {
 	type unclearable struct {
 		ID   string `json:"id"`
-		Name string `json:"name" db:"name" parse:"patch" patch_ops:"replace,remove"`
+		Name string `json:"name" db:"name" quarry:"patch" patch_ops:"replace,remove"`
 	}
 	_, err := patch.GeneratePatchSchema[unclearable](core.NewSchemaGenerator())
 	require.ErrorIs(t, err, patch.ErrRemoveNeedsNull)
@@ -81,7 +81,7 @@ func TestGeneratePatchSchema_RemoveNeedsATypeThatHoldsNull(t *testing.T) {
 func TestPatch_AnSQLNullColumnClearsToNull(t *testing.T) {
 	type Ranked struct {
 		ID    string        `json:"id"`
-		Score sql.NullInt64 `json:"score" db:"score" parse:"patch" patch_ops:"replace,remove"`
+		Score sql.NullInt64 `json:"score" db:"score" quarry:"patch" patch_ops:"replace,remove"`
 	}
 	gen := core.NewSchemaGenerator()
 	schema, err := patch.GeneratePatchSchema[Ranked](gen)
@@ -153,8 +153,8 @@ func TestPatch_ATestReadsAWrapperColumnsValue(t *testing.T) {
 // decimal.NullDecimal, whose own JSON writes NULL as null.
 type annotated struct {
 	ID    string                `json:"id"    db:"id"`
-	Notes []sql.NullString      `json:"notes" db:"notes" parse:"patch" patch_ops:"replace,array_append"`
-	Rates []decimal.NullDecimal `json:"rates" db:"rates" parse:"patch"`
+	Notes []sql.NullString      `json:"notes" db:"notes" quarry:"patch" patch_ops:"replace,array_append"`
+	Rates []decimal.NullDecimal `json:"rates" db:"rates" quarry:"patch"`
 }
 
 // Inside a document, null is what encoding/json writes: an element takes

@@ -13,7 +13,7 @@ export interface PatchSchema {
   max_relation_values?: number;
 }
 
-/** A single patchable path (mirrors Go parse.PatchPathResponse). */
+/** A single patchable path (mirrors Go quarry.PatchPathResponse). */
 export interface PatchPathSchema {
   allowed_ops: PatchOp[];
   data_type: FieldType;
@@ -56,7 +56,7 @@ export interface PatchPathSchema {
   key?: RelationKeyColumn[];
 }
 
-/** A target key column of a membership path (mirrors Go parse.RelationKeyResponse). */
+/** A target key column of a membership path (mirrors Go quarry.RelationKeyResponse). */
 export interface RelationKeyColumn {
   data_type: FieldType;
   /** "string" for an integer column whose value is a JSON string holding it (json:",string"). */
@@ -110,7 +110,7 @@ export type MergeValue<T> =
       : T extends object ? MergeDocument<T>
         : T;
 
-/** Result of a patch, as parse's `parsehttp.PatchAnswer` writes it. */
+/** Result of a patch, as quarry's `quarryhttp.PatchAnswer` writes it. */
 export interface PatchResult<T> {
   updated: T[];
   failed?: BatchItemError[];

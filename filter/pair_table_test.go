@@ -9,13 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
 )
 
 type rankedItem struct {
 	ID    int64   `json:"id" db:"id"`
-	Ranks []int64 `json:"-" parse:"filter" relation_name:"ranks" relation:"item_ranks,item_id,rank_id" filter_ops:"eq,in,gt,null" indexed:"true"`
+	Ranks []int64 `json:"-" quarry:"filter" relation_name:"ranks" relation:"item_ranks,item_id,rank_id" filter_ops:"eq,in,gt,null" indexed:"true"`
 }
 
 // A pair table the relation tag declares compiles through the one relation
@@ -24,7 +24,7 @@ type rankedItem struct {
 func TestPairTable_OperatorsBeyondEquality(t *testing.T) {
 	schema, err := filter.GenerateFilterSchema[rankedItem](core.NewSchemaGenerator())
 	require.NoError(t, err)
-	// The owner's key, which a resource supplies (parse.NewResource).
+	// The owner's key, which a resource supplies (quarry.New).
 	schema.Fields["ranks"].RelatedBy = []*filter.FieldSchema{{ExternalName: "id", Table: "ranked_items", Column: "id", DataType: core.FieldTypeInt}}
 	parsed, err := filter.NewFilterParser(schema, nil).Parse(`{"ranks":{"$gt":3}}`)
 	require.NoError(t, err)
@@ -57,7 +57,7 @@ type stockRef struct {
 
 type pairTag struct {
 	ID    string     `json:"id" db:"id"`
-	Stock []stockRef `json:"stock" db:"-" parse:"filter" relation:"stock_tags,tag_id,warehouse_id+sku" indexed:"true"`
+	Stock []stockRef `json:"stock" db:"-" quarry:"filter" relation:"stock_tags,tag_id,warehouse_id+sku" indexed:"true"`
 }
 
 // A pair table compared by a target key of several columns asks only whether

@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Page is a list answer, as parse's handlers write it: a page of items in
+// Page is a list answer, as quarry's handlers write it: a page of items in
 // the order the request sorted them, the page's position among the matched
 // rows, and the includes, expansions and facet counts the request asked
 // for. T is the item: the resource's row type, a narrower one for a field

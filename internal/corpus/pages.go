@@ -13,20 +13,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/parse"
-	"github.com/ashtonian/pkg/parse/core"
-	"github.com/ashtonian/pkg/parse/filter"
-	"github.com/ashtonian/pkg/parse/internal/parsetest"
+	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
 )
 
 // pagedWidget is the row the list cases page, facet and include through.
 type pagedWidget struct {
-	ID        string     `json:"id"         db:"id"         parse:"filter,sort"`
+	ID        string     `json:"id"         db:"id"         quarry:"filter,sort"`
 	TenantID  string     `json:"tenant_id"  db:"tenant_id"`
-	Name      string     `json:"name"       db:"name"       parse:"filter,sort,facet,search" facet:"terms:10"`
-	Rank      int64      `json:"rank"       db:"rank"       parse:"filter,sort"`
+	Name      string     `json:"name"       db:"name"       quarry:"filter,sort,facet,search" facet:"terms:10"`
+	Rank      int64      `json:"rank"       db:"rank"       quarry:"filter,sort"`
 	DeletedAt *time.Time `json:"deleted_at" db:"deleted_at"`
-	Tags      []string   `json:"tags"       db:"-"          parse:"filter,include" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
+	Tags      []string   `json:"tags"       db:"-"          quarry:"filter,include" relation:"widget_tags,widget_id,tag_id,id,tenant_id" indexed:"true"`
 }
 
 func widgetID(w pagedWidget) string { return w.ID }
@@ -34,7 +34,7 @@ func widgetID(w pagedWidget) string { return w.ID }
 // widgetStore is the widget resource on a fresh database of b: tenant t1
 // holds w1–w5 (w4 deleted; w1–w3 share rank 1), t2 holds x1; tags are pairs
 // in each row's tenant. The resource's clock reads one instant.
-func widgetStore(t *testing.T, b sqlBackend) (*parse.Resource[pagedWidget], *sql.DB) {
+func widgetStore(t *testing.T, b sqlBackend) (*quarry.Resource[pagedWidget], *sql.DB) {
 	t.Helper()
 	p, db := b.open(t)
 	deleted := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -47,7 +47,7 @@ func widgetStore(t *testing.T, b sqlBackend) (*parse.Resource[pagedWidget], *sql
 	b.load(t, db, sqlTable{name: "widget_tags", columns: []sqlColumn{column[string]("widget_id"), column[string]("tag_id"), column[string]("tenant_id")}},
 		[][]any{{"w1", "red", "t1"}, {"w1", "blue", "t1"}, {"w2", "red", "t1"}, {"x1", "red", "t2"}, {"w1", "green", "t2"}})
 	clock := core.WithClock(func() time.Time { return deleted })
-	r, err := parse.NewResource[pagedWidget](p, "widgets", parse.TenantColumn("tenant_id"), parse.DeletedColumn("deleted_at"), parse.PageSize(2, 3), parse.ParserOptions(clock))
+	r, err := quarry.New[pagedWidget](p, "widgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"), quarry.PageSize(2, 3), quarry.ParserOptions(clock))
 	require.NoError(t, err)
 	return r, db
 }
@@ -56,7 +56,7 @@ func widgetStore(t *testing.T, b sqlBackend) (*parse.Resource[pagedWidget], *sql
 // database, for a case that reads the plan's other statements itself. The
 // Memory engine, which plans no statement, lists query (Resource.List) and
 // returns no plan.
-func widgetList(t *testing.T, b sqlBackend, r *parse.Resource[pagedWidget], query string, s parse.Scope) (*filter.Page[pagedWidget], *parse.ListPlan) {
+func widgetList(t *testing.T, b sqlBackend, r *quarry.Resource[pagedWidget], query string, s quarry.Scope) (*filter.Page[pagedWidget], *quarry.ListPlan) {
 	t.Helper()
 	q, err := url.ParseQuery(query)
 	require.NoError(t, err)
@@ -66,10 +66,10 @@ func widgetList(t *testing.T, b sqlBackend, r *parse.Resource[pagedWidget], quer
 		page := listPage(t, r, req, s)
 		return page, nil
 	}
-	parsetest.Checked(t, r.Provider())
+	quarrytest.Checked(t, r.Provider())
 	plan, err := r.BuildList(req, s)
 	require.NoError(t, err)
-	page, err := r.Page(parsetest.ResourceRows(t, r, plan.Page), plan)
+	page, err := r.Page(quarrytest.ResourceRows(t, r, plan.Page), plan)
 	require.NoError(t, err)
 	return page, plan
 }
@@ -88,41 +88,41 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		r, _ := widgetStore(t, b)
 		var err error
 		if b.engine == Memory {
-			_, err = r.List(t.Context(), nil, parse.Scope{})
+			_, err = r.List(t.Context(), nil, quarry.Scope{})
 		} else {
-			_, err = r.BuildList(nil, parse.Scope{})
+			_, err = r.BuildList(nil, quarry.Scope{})
 		}
-		require.ErrorIs(t, err, parse.ErrTenantRequired, "a tenant-scoped list needs its tenant")
+		require.ErrorIs(t, err, quarry.ErrTenantRequired, "a tenant-scoped list needs its tenant")
 
 		for name, tc := range map[string]struct {
 			query string
-			scope parse.Scope
+			scope quarry.Scope
 			want  []string
 		}{
-			"tenant floor and deleted rows masked": {"page_size=3", parse.Scope{Tenant: "t1"}, []string{"w1", "w2", "w3"}},
-			"another tenant":                       {"", parse.Scope{Tenant: "t2"}, []string{"x1"}},
-			"deleted rows when the server says so": {"rank=2", parse.Scope{Tenant: "t1", IncludeDeleted: true}, []string{"w4", "w5"}},
-			"a request cannot ask for them alone":  {"rank=2&include_deleted=true", parse.Scope{Tenant: "t1"}, []string{"w5"}},
-			"policy ANDed with the request": {"page_size=3", parse.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{
+			"tenant floor and deleted rows masked": {"page_size=3", quarry.Scope{Tenant: "t1"}, []string{"w1", "w2", "w3"}},
+			"another tenant":                       {"", quarry.Scope{Tenant: "t2"}, []string{"x1"}},
+			"deleted rows when the server says so": {"rank=2", quarry.Scope{Tenant: "t1", IncludeDeleted: true}, []string{"w4", "w5"}},
+			"a request cannot ask for them alone":  {"rank=2&include_deleted=true", quarry.Scope{Tenant: "t1"}, []string{"w5"}},
+			"policy ANDed with the request": {"page_size=3", quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{
 				Constraints: []*filter.PolicyConstraint{{Field: "name", Operator: filter.OpIn, Value: []any{"alpha", "gamma", "beta"}}},
 			}}, []string{"w1", "w2", "w3"}},
-			"policy excludes": {"name=beta", parse.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{
+			"policy excludes": {"name=beta", quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{
 				Constraints: []*filter.PolicyConstraint{{Field: "id", Operator: filter.OpNe, Value: "w2"}},
 			}}, []string{"w5"}},
 			// A whole word: SQLite searches by substring, PostgreSQL by
 			// full-text match.
-			"search": {"search=gamma", parse.Scope{Tenant: "t1"}, []string{"w3"}},
+			"search": {"search=gamma", quarry.Scope{Tenant: "t1"}, []string{"w3"}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				if name == "search" && !b.supports(Search) {
 					req, err := r.ParseList(url.Values{"search": {"gamma"}})
 					require.NoError(t, err)
 					_, err = r.List(t.Context(), req, tc.scope)
-					require.ErrorIs(t, err, parse.ErrUnsupported, "the memory provider runs no search")
+					require.ErrorIs(t, err, quarry.ErrUnsupported, "the memory provider runs no search")
 					return
 				}
 				page, _ := widgetList(t, b, r, tc.query, tc.scope)
-				assert.Equal(t, tc.want, parsetest.ItemIDs(page.Items, widgetID))
+				assert.Equal(t, tc.want, quarrytest.ItemIDs(page.Items, widgetID))
 			})
 		}
 	})
@@ -131,7 +131,7 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 	// skipped nor repeated across pages, walking forward or back.
 	t.Run("tied sort values walk exactly", func(t *testing.T) {
 		r, db := widgetStore(t, b)
-		scope := parse.Scope{Tenant: "t1"}
+		scope := quarry.Scope{Tenant: "t1"}
 		var seen []string
 		query := "sort=rank&include_total=true"
 		var last *filter.Page[pagedWidget]
@@ -146,7 +146,7 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 				require.NoError(t, db.QueryRowContext(t.Context(), plan.Count.SQL, plan.Count.Args...).Scan(&total))
 			}
 			assert.Equal(t, int64(4), total, "the total counts the population, not the page")
-			seen = append(seen, parsetest.ItemIDs(page.Items, widgetID)...)
+			seen = append(seen, quarrytest.ItemIDs(page.Items, widgetID)...)
 			last = page
 			if !page.PageInfo.HasNextPage {
 				break
@@ -156,12 +156,12 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		assert.Equal(t, []string{"w1", "w2", "w3", "w5"}, seen)
 
 		back, _ := widgetList(t, b, r, "sort=rank&cursor="+url.QueryEscape(string(last.PageInfo.StartCursor)), scope)
-		assert.Equal(t, []string{"w1", "w2"}, parsetest.ItemIDs(back.Items, widgetID), "the page before the last, in presentation order")
+		assert.Equal(t, []string{"w1", "w2"}, quarrytest.ItemIDs(back.Items, widgetID), "the page before the last, in presentation order")
 	})
 
 	t.Run("facets count the population", func(t *testing.T) {
 		r, db := widgetStore(t, b)
-		page, plan := widgetList(t, b, r, "facets=name&rank=1", parse.Scope{Tenant: "t1"})
+		page, plan := widgetList(t, b, r, "facets=name&rank=1", quarry.Scope{Tenant: "t1"})
 		buckets := page.Facets["name"]
 		if b.engine != Memory {
 			require.NotNil(t, plan.Facets)
@@ -183,12 +183,12 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 
 	t.Run("includes read the page's relations in its tenant", func(t *testing.T) {
 		r, db := widgetStore(t, b)
-		page, plan := widgetList(t, b, r, "include=tags&page_size=3", parse.Scope{Tenant: "t1"})
+		page, plan := widgetList(t, b, r, "include=tags&page_size=3", quarry.Scope{Tenant: "t1"})
 		if b.engine == Memory {
 			assert.Equal(t, map[string][]string{"w1": {"blue", "red"}, "w2": {"red"}}, page.Relations["tags"], "w1's t2 pair is not t1's")
 			return
 		}
-		keys := make([]parse.Key, len(page.Items))
+		keys := make([]quarry.Key, len(page.Items))
 		for i, w := range page.Items {
 			var err error
 			keys[i], err = r.Key(w)
@@ -219,11 +219,11 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		r, _ := widgetStore(t, b)
 		req, err := r.ParseList(url.Values{"page_size": {"2"}})
 		require.NoError(t, err)
-		parsetest.Checked(t, r.Provider())
-		plan, err := r.BuildList(req, parse.Scope{Tenant: "t1"})
+		quarrytest.Checked(t, r.Provider())
+		plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		var ptrs []*pagedWidget
-		for _, w := range parsetest.ResourceRows(t, r, plan.Page) {
+		for _, w := range quarrytest.ResourceRows(t, r, plan.Page) {
 			ptrs = append(ptrs, &w)
 		}
 		page, err := r.PagePointers(ptrs, plan)
@@ -238,15 +238,15 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		req, err := r.ParseList(url.Values{"name": {"no such widget"}})
 		require.NoError(t, err)
 		if b.engine == Memory {
-			got, err := json.Marshal(listPage(t, r, req, parse.Scope{Tenant: "t1"}))
+			got, err := json.Marshal(listPage(t, r, req, quarry.Scope{Tenant: "t1"}))
 			require.NoError(t, err)
 			assert.JSONEq(t, `{"items":[],"page_info":{"has_next_page":false,"has_prev_page":false}}`, string(got))
 			return
 		}
-		parsetest.Checked(t, r.Provider())
-		plan, err := r.BuildList(req, parse.Scope{Tenant: "t1"})
+		quarrytest.Checked(t, r.Provider())
+		plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
-		scanned := parsetest.ResourceRows(t, r, plan.Page)
+		scanned := quarrytest.ResourceRows(t, r, plan.Page)
 		require.Empty(t, scanned)
 
 		rows := func(items []pagedWidget) func() (any, error) {
@@ -285,8 +285,8 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 }
 
 type customItem struct {
-	ID     string          `json:"id"     db:"id"     parse:"filter,sort"`
-	Custom json.RawMessage `json:"custom" db:"custom" parse:"filter"`
+	ID     string          `json:"id"     db:"id"     quarry:"filter,sort"`
+	Custom json.RawMessage `json:"custom" db:"custom" quarry:"filter"`
 }
 
 // A request declares its tenant's custom fields as paths on a view of the
@@ -297,7 +297,7 @@ func requestViewPaths(t *testing.T, engine Engine) {
 
 func runRequestViewPaths(t *testing.T, b sqlBackend) {
 	p, db := b.open(t)
-	r, err := parse.NewResource[customItem](p, "custom_items", parse.PageSize(10, 10))
+	r, err := quarry.New[customItem](p, "custom_items", quarry.PageSize(10, 10))
 	require.NoError(t, err)
 	view, err := r.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true, Facet: &filter.FacetSchema{Type: filter.FacetTerms}})
 	require.NoError(t, err)
@@ -313,15 +313,15 @@ func runRequestViewPaths(t *testing.T, b sqlBackend) {
 	b.load(t, db, sqlTable{name: "custom_items", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[json.RawMessage]("custom")}},
 		[][]any{{"a", `{"tier":"gold"}`}, {"b", `{"tier":"silver"}`}, {"c", `{"tier":"bronze"}`}, {"d", `{}`}, {"e", nil}})
 	if b.engine != Memory {
-		parsetest.Checked(t, view.Provider())
-		plan, err := view.BuildList(req, parse.Scope{})
+		quarrytest.Checked(t, view.Provider())
+		plan, err := view.BuildList(req, quarry.Scope{})
 		require.NoError(t, err)
 		require.NotNil(t, plan.Facets, "the view's path facets in a statement")
 	}
 
-	page, err := view.List(t.Context(), req, parse.Scope{})
+	page, err := view.List(t.Context(), req, quarry.Scope{})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"b", "a"}, parsetest.ItemIDs(page.Items, func(it customItem) string { return it.ID }), "silver then gold; bronze filtered out, absent tiers never match $ne")
+	assert.Equal(t, []string{"b", "a"}, quarrytest.ItemIDs(page.Items, func(it customItem) string { return it.ID }), "silver then gold; bronze filtered out, absent tiers never match $ne")
 
 	require.Len(t, page.Facets, 1)
 	assert.ElementsMatch(t, []filter.FacetBucket{{Key: "gold", Count: 1}, {Key: "silver", Count: 1}}, page.Facets["custom.tier"])

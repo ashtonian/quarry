@@ -155,6 +155,12 @@ Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week per 
 
 The configuration names every directory, and `tools/test_ci_dependabot.py` derives each list from the tracked tree: it fails when a module, pnpm project or composite action is missing, or when a listed directory holds none.
 
+Dependabot does not update the database images, which the Makefile and `ci.yml` pin by digest. To move one, read its tag's current digest from the registry, write it wherever the image is named, and run CI; `make test-ci` fails when two places name the same image at different digests.
+
+```bash
+docker buildx imagetools inspect postgis/postgis:18-3.6 --format '{{.Manifest.Digest}}'
+```
+
 A Dependabot pull request gets no checks of its own, and nothing runs its branch automatically. That is deliberate: CI runs on self-hosted runners with the repository's secrets, and a dependency update is code from outside the repository. For each one:
 
 1. Review the diff: the requirement and lockfile or `go.sum` changes, and the linked release notes. A new dependency, or a module path that changed, needs more care than a version bump.
@@ -308,7 +314,7 @@ Quarry requires Go 1.27 and publishes as `github.com/ashtonian/quarry`; its prov
 | `QUARRY_PGBOUNCER_STATEMENT_DSN` | unset | The same in `pool_mode = statement` |
 | `QUARRY_REQUIRE_PGBOUNCER` | unset | `1` fails a PgBouncer test whose variable is unset instead of skipping it |
 | `QUARRY_TEST_TIMEOUT` | `30s` | A Go duration bounding the fixture's statements, connecting included, and each `quarrypgx` PostgreSQL test; raise it on a contended host |
-| `QUARRY_PG_IMAGE` | `postgis/postgis:18-3.6` | Make variable: the image `quarry-postgres-up` runs, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
+| `QUARRY_PG_IMAGE` | `postgis/postgis:18-3.6@sha256:4a43…` | Make variable: the image `quarry-postgres-up` runs, pinned by digest, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
 | `QUARRY_PG_NAME` | `quarry-postgres` | Make variable: the container's name, which `quarry-postgres-down` removes |
 | `QUARRY_PG_PORT` | `55432` | Make variable: the server's port on 127.0.0.1 |
 | `QUARRY_PG_READY_SECONDS` | `180` | Make variable: how many seconds from a container's start `quarry-postgres-up` waits for its server to accept connections, the PostgreSQL server's and each PgBouncer's. A server that stops before then, or is not ready by then, fails the target |

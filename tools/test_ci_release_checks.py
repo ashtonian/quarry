@@ -337,6 +337,21 @@ class Scope(unittest.TestCase):
         self.assertIn("if: always()\n        run: make quarry-cockroach-down", example)
         self.assertNotIn("services:", example)
 
+    def test_every_database_image_is_pinned_by_one_digest(self):
+        # A tag moves, and nothing updates the pins: CI's jobs and the
+        # Makefile's servers run the same build of each image.
+        named = re.findall(r"\b((?:postgis/postgis|edoburu/pgbouncer|cockroachdb/cockroach):[\w.-]+)(@sha256:[0-9a-f]{64}\b)?", WORKFLOW + MAKEFILE)
+        self.assertEqual({tag.split(":")[0] for tag, _ in named}, {"postgis/postgis", "edoburu/pgbouncer", "cockroachdb/cockroach"})
+        digests = {}
+        for tag, digest in named:
+            with self.subTest(image=tag):
+                self.assertTrue(digest, "name the image's digest")
+                self.assertEqual(digests.setdefault(tag, digest), digest)
+        # Each leg runs the server its name says it does.
+        legs = re.findall(r"^          - postgres: '(\d+)'\n            image: postgis/postgis:(\d+)-", job("quarry-postgres"), re.M)
+        self.assertEqual(legs, [("17", "17"), ("18", "18")])
+        self.assertIn("        image: ${{ matrix.image }}\n", job("quarry-postgres"))
+
     def test_quarry_sqlc_regenerates_with_the_pinned_sqlc_when_its_inputs_change(self):
         # The regeneration is path-filtered to what sqlc reads and writes; the
         # example's own code runs quarry-example, never this job.

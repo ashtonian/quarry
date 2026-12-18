@@ -280,7 +280,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        postgres: ['17', '18']
+        include:
+          - postgres: '17'
+            image: postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095
+          - postgres: '18'
+            image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
     if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-postgres"')
     permissions:
       contents: read
@@ -291,7 +295,7 @@ jobs:
       PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"quarry-postgres"') && 'all' || needs.scope.outputs.go-args }}
     services:
       postgres:
-        image: postgis/postgis:${{ matrix.postgres }}-3.6
+        image: ${{ matrix.image }}
         env:
           POSTGRES_USER: quarry
           POSTGRES_PASSWORD: quarry

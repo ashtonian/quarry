@@ -163,8 +163,8 @@ test-quarry-cross-server:
 
 # The PostgreSQL integration server: one PostGIS server serves both DSN
 # variables. postgis/postgis publishes amd64 images only, so arm64 hosts run
-# it emulated.
-QUARRY_PG_IMAGE ?= postgis/postgis:18-3.6
+# it emulated. CI's jobs run the same image.
+QUARRY_PG_IMAGE ?= postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
 QUARRY_PG_NAME ?= quarry-postgres
 QUARRY_PG_PORT ?= 55432
 QUARRY_PG_READY_SECONDS ?= 180

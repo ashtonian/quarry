@@ -168,7 +168,7 @@ jobs:
               "testdata/error_codes.json": ["./client"],
               "testdata/error_bodies.json": ["./client"],
               "testdata/request_paths.json": ["./client/quarryclient"],
-              "testdata/schema_document.json": ["./client"],
+              "testdata/schema_document.json": ["./client", "./client/quarryclient", "./quarryopenapi"],
               "testdata/expand_conformance.json": ["./client"],
               "testdata/no_rows_conformance.json": ["./client"],
               "testdata/client_requests.json": ["./client", "./quarrypgx", "./quarrysql"],
@@ -602,6 +602,11 @@ jobs:
       - name: actionlint, go vet on the declared Go floor, staticcheck and golangci-lint on Go 1.27.4
         env:
           GOTOOLCHAIN: local
+          # Compiling internal/corpus peaks near 7 GB, and a build two wide
+          # compiled it twice at once (the package and its test variant) past
+          # the runner's 16 Gi, so the pod was OOM-killed. One at a time keeps
+          # the peak under it until pkg#639 shrinks the compile.
+          LINT_JOBS: "1"
         run: |
           go version | grep -F ' go1.27.0 '
           make lint

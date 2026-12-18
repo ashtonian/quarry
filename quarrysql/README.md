@@ -88,7 +88,7 @@ quarry's SQLite statements need **SQLite 3.47.0** or later (`MinSQLiteVersion`),
 
 ## Configuration
 
-`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](../../config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it (`quarrysql: max_open_conns: 0: must be at least 1`); its errors never quote the DSN.
+`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it (`quarrysql: max_open_conns: 0: must be at least 1`); its errors never quote the DSN.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|

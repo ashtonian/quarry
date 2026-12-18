@@ -18,11 +18,46 @@ QUARRY_SQLC_EXAMPLE := examples/sqlc
 # checked against this release (quarry-sqlc-generate-check). Its PostgreSQL
 # parser is cgo, so it builds with the host's C compiler.
 SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+# Staticcheck runs on Go 1.27.4 or later whatever toolchain vets. Earlier 1.27
+# releases write export data with a type's generic methods moved last, so its
+# facts for every method declared after a generic one belong to another method
+# (golang/go#82106), and SA4023 can panic on them.
+STATICCHECK := GOTOOLCHAIN=go1.27.4 go run honnef.co/go/tools/cmd/staticcheck@v0.8.2
+# go fix's fixers come with the toolchain, so the check pins the same release.
+# Three fixers are off. embedlit flattens literals of embedded structs, which
+# the tests of promoted fields spell out on purpose. omitzero deletes omitempty
+# from struct-typed fields, where only encoding/json ignores it: the patch
+# decoding reads it, and its tests pin that. stditerators turns Value.Field(i)
+# walks into Value.Fields(), which also builds each field's StructField: about
+# ten times the cost of the walk it replaces.
+GOFIX := GOTOOLCHAIN=go1.27.4 go fix -embedlit=false -omitzero=false -stditerators=false
+GOFMT = $(shell GOTOOLCHAIN=go1.27.4 go env GOROOT)/bin/gofmt
+LINT_TOOLCHAIN ?= $(CURDIR)/tools/lint-toolchain
+# actionlint checks every workflow: its YAML, its expressions and the contexts
+# they read, reusable workflows' inputs, secrets and permissions, and runner
+# labels, the self-hosted ones from .github/actionlint.yaml. Its shellcheck and
+# pyflakes passes are off: each runs whichever shellcheck or pyflakes the host
+# installed, or none, so a run's result would depend on the host.
+ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -shellcheck= -pyflakes=
+# govulncheck reports the known vulnerabilities (vuln.go.dev) a module's code
+# calls, in its dependencies and in the standard library of the Go that runs
+# it. It runs on the toolchain go selects, not the analyzers' pin: the nightly
+# job sets up the latest stable release, the one a build of these modules gets,
+# so a standard-library advisory clears once its fix is released.
+GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # The repository tools, released from github.com/ashtonian/ci and pinned here
 # as module@version. docs-check runs doccheck; the release scripts archive
 # with modarchive, which make exports to them.
 DOCCHECK := github.com/ashtonian/ci/doccheck@v0.1.0
 export MODARCHIVE := github.com/ashtonian/ci/modarchive@v0.1.0
+# Empty: golangci-lint reports only the issues on lines changed since the merge
+# base with origin/main (.lint-overlay.json). 1: every issue.
+LINT_ALL ?=
+GOLANGCI_LINT := GOTOOLCHAIN=go1.27.4 $(LINT_TOOLCHAIN) run$(if $(LINT_ALL), --new-from-merge-base=)
+# The server and sqlc examples, kept out of the workspace, are held to every
+# issue whatever LINT_ALL says: each conforms in full, and the job that checks
+# them fetches no merge base.
+GOLANGCI_LINT_EVERY := GOTOOLCHAIN=go1.27.4 $(LINT_TOOLCHAIN) run --new-from-merge-base=
 # The race build instruments every package, modernc.org/sqlite included, at
 # about five times the SQLite-backed suites' time. Excluding one package
 # (-gcflags=<pkg>=-race=false) leaves the linker its uninstrumented copies of
@@ -31,6 +66,12 @@ export MODARCHIVE := github.com/ashtonian/ci/modarchive@v0.1.0
 # (golang/go#83598).
 RACE := -race
 MODULE_PATH := github.com/ashtonian/quarry
+GITHUB_REPO := $(MODULE_PATH:github.com/%=%)
+# The release tools run from a checkout of go-ci-actions at the commit the
+# release workflow pins, kept in a cache every repository that uses them shares.
+GO_CI_ACTIONS_SHA = $(shell sed -n 's|.*ashtonian/go-ci-actions/release-please@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/release-please.yml | head -n 1)
+RELEASE_TOOLS ?= $(HOME)/.cache/go-ci-actions
+RELEASE_PLEASE := $(RELEASE_TOOLS)/release-please
 # The packages the test targets cover: "all", or the import paths a change
 # scope reaches.
 PACKAGES ?= all
@@ -55,16 +96,34 @@ module-packages = $(filter-out $(foreach n,$(call nested-modules,$(1)),$(MODULE_
 # named explicitly, so an explicit list keeps only the packages with a file.
 packages = $(strip $(if $(filter all,$(PACKAGES)),$(foreach m,$(1),$(call module-pattern,$(m))),$(call buildable,$(foreach m,$(1),$(call module-packages,$(m))),$(2))))
 # $(call buildable,<packages>,<build tags>): the import paths among them with a
-# Go file under the tags, and their path/... patterns as they are.
-buildable = $(call buildable-paths,$(filter-out %/...,$(1)),$(2)) $(filter %/...,$(1))
+# Go file under the tags, and their path/... patterns as they are, except the
+# root module's: as an import path it would match every nested module too.
+buildable = $(call buildable-paths,$(filter-out %/...,$(1)),$(2)) $(patsubst $(MODULE_PATH)/...,./...,$(filter %/...,$(1)))
 buildable-paths = $(if $(strip $(1)),$(shell go list -e -tags='$(2)' -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' $(1)))
 # $(call scoped,<command and flags>,<module dirs>[,<build tags>]): run it with
 # the tags over their covered packages; a change that reaches none of them runs
 # nothing.
 scoped = $(call scoped-over,$(strip $(1))$(if $(3), -tags=$(3)),$(2),$(call packages,$(2),$(3)))
 scoped-over = $(if $(3),$(1) $(3),@echo "no covered packages in $(strip $(2))")
+# $(call lint-dirs,<packages>): golangci-lint takes directories, not import
+# paths: ./ patterns as they are, and each import path's directory.
+lint-dirs = $(strip $(filter ./%,$(1)) $(if $(filter-out ./%,$(1)),$(shell go list -e -f '{{.Dir}}' $(filter-out ./%,$(1)))))
+LINT_TAGS := unit,integration
+RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-release-check
 
-.PHONY: test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check
+.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check
+
+## test: every module from the working tree (go.work), race detector on, and
+## the TypeScript SDK. The unit targets take UNIT_TEST_COUNT; -count=1 where a
+## test depends on state the test cache cannot see: processes it starts,
+## servers, files outside its module. The CockroachDB provider's integration
+## tests have a target of their own (test-quarry-cockroach).
+test: test-quarry-race-all test-quarry-integration test-quarry-client test-quarry-sdk
+
+## test-ci: the CI configuration's self-tests: the change scope, the workflows'
+## gates and the tools the workflows run.
+test-ci:
+	python3 -B -m unittest discover -s tools -p 'test_ci_*.py'
 
 ## test-quarry-unit: quarry unit tests, without the race detector.
 test-quarry-unit:
@@ -171,6 +230,12 @@ quarry-cockroach-down:
 test-quarry-client:
 	$(call scoped,go test $(RACE) -count=1,$(QUARRY_CLIENT_MODULES),unit)
 
+## release-check: each published module as a consumer gets it: outside the
+## workspace, its dependencies at the versions its go.mod requires. The test
+## targets run these tests under the race detector; these run them once without
+## it, against the archive and its required versions.
+release-check: $(RELEASE_CHECKS)
+
 ## quarry-release-check: quarry and its providers as a consumer gets them,
 ## outside the workspace, from module archives of the working tree, with
 ## client archived beside them at their shared version.
@@ -186,10 +251,11 @@ quarry-client-release-check:
 quarryclient-release-check:
 	bash tools/check-quarryclient-release.sh
 
-## test-quarry-sdk: the repository's pnpm contract, then the TypeScript SDK's
-## type checks, lint, tests and shared corpora, and its build.
+## test-quarry-sdk: the repository's pnpm contract and the check of it, then the
+## TypeScript SDK's type checks, lint, tests and shared corpora, and its build.
 test-quarry-sdk:
 	node tools/check-pnpm.mjs
+	node --test tools/check-pnpm.test.mjs
 	cd sdk/ts && pnpm install --frozen-lockfile && pnpm run check && pnpm run check:compat && pnpm run lint && pnpm test && pnpm run build
 
 ## quarry-sdk-release-check: the packed SDK in a fresh consumer (run
@@ -212,18 +278,19 @@ quarry-example-check: quarry-server-example-check quarry-sqlc-example-check
 
 ## quarry-server-example-check: check the server example's generated query
 ## catalogs (quarry-catalog-check) and OpenAPI client
-## (quarry-openapi-client-check), then tidy, vet and test it under race. Its
-## tests, the README's walkthrough among them, run on SQLite, and on
-## PostgreSQL and CockroachDB (quarry-example-check).
+## (quarry-openapi-client-check), then tidy, vet, go fix -diff, staticcheck,
+## golangci-lint (every issue) and test it under race. Its tests, the
+## README's walkthrough among them, run on SQLite, and on PostgreSQL and
+## CockroachDB (quarry-example-check).
 quarry-server-example-check: quarry-catalog-check quarry-openapi-client-check
-	cd $(QUARRY_EXAMPLE) && GOWORK=off go mod tidy -diff && GOWORK=off go vet -tags=unit,integration ./... && GOWORK=off go test $(RACE) -tags=unit,integration -count=1 ./...
+	cd $(QUARRY_EXAMPLE) && GOWORK=off go mod tidy -diff && GOWORK=off go vet -tags=unit,integration ./... && GOWORK=off $(GOFIX) -diff -tags=unit,integration ./... && GOWORK=off $(STATICCHECK) -tags=unit,integration ./... && GOWORK=off $(GOLANGCI_LINT_EVERY) --build-tags=unit,integration ./... && GOWORK=off go test $(RACE) -tags=unit,integration -count=1 ./...
 
-## quarry-sqlc-example-check: tidy, vet and test the sqlc example under race:
-## quarry and sqlc in one transaction on SQLite, and on PostgreSQL
-## (quarry-example-check). Its generated code is checked by
-## quarry-sqlc-generate-check.
+## quarry-sqlc-example-check: tidy, vet, go fix -diff, staticcheck,
+## golangci-lint (every issue) and test the sqlc example under race: quarry and
+## sqlc in one transaction on SQLite, and on PostgreSQL (quarry-example-check).
+## Its generated code is checked by quarry-sqlc-generate-check.
 quarry-sqlc-example-check:
-	cd $(QUARRY_SQLC_EXAMPLE) && GOWORK=off go mod tidy -diff && GOWORK=off go vet -tags=integration ./... && GOWORK=off go test $(RACE) -tags=integration -count=1 ./...
+	cd $(QUARRY_SQLC_EXAMPLE) && GOWORK=off go mod tidy -diff && GOWORK=off go vet -tags=integration ./... && GOWORK=off $(GOFIX) -diff -tags=integration ./... && GOWORK=off $(STATICCHECK) -tags=integration ./... && GOWORK=off $(GOLANGCI_LINT_EVERY) --build-tags=integration ./... && GOWORK=off go test $(RACE) -tags=integration -count=1 ./...
 
 ## quarry-sqlc-generate: regenerate the sqlc example's fixed queries
 ## (internal/pgdb, internal/litedb, internal/taggeddb) from its sqlc.yaml with
@@ -263,3 +330,70 @@ quarry-catalog-check:
 docs-check:
 	GOWORK=off go run $(DOCCHECK) -root . -allow .doccheck.json
 	go test -tags=unit -count=1 -run '^TestDocTables$$' . && go test -tags=integration -count=1 -run '^TestCapabilityMatrix$$' ./internal/corpus/
+
+## lint: actionlint over the workflows (lint-workflows), gofmt over every
+## tracked Go file, then go vet, go fix -diff, staticcheck and golangci-lint
+## over every published module's covered packages, with both build tags in one
+## pass: no file requires either tag's absence. golangci-lint reports only new
+## issues unless LINT_ALL=1; gofmt and go fix report every one. make fix applies
+## gofmt's and go fix's.
+lint: lint-workflows
+	@unformatted="$$(git ls-files '*.go' | xargs $(GOFMT) -l)" || exit 1; \
+	if [ -n "$$unformatted" ]; then printf 'gofmt: run make fix\n%s\n' "$$unformatted"; exit 1; fi
+	$(call scoped,go vet,$(MODULES),$(LINT_TAGS))
+	$(call scoped,$(GOFIX) -diff,$(MODULES),$(LINT_TAGS))
+	$(call scoped,$(STATICCHECK),$(MODULES),$(LINT_TAGS))
+	$(call scoped-over,$(GOLANGCI_LINT) --build-tags=$(LINT_TAGS),$(MODULES),$(call lint-dirs,$(call packages,$(MODULES),$(LINT_TAGS))))
+
+## lint-workflows: actionlint over every workflow in .github/workflows.
+lint-workflows:
+	$(ACTIONLINT)
+
+## fix: apply gofmt to every tracked Go file and go fix's fixers, as lint checks
+## them, to every published module's covered packages.
+fix:
+	git ls-files '*.go' | xargs $(GOFMT) -w
+	$(call scoped,$(GOFIX),$(MODULES),$(LINT_TAGS))
+
+## vulncheck: govulncheck over every published module, in the workspace, and
+## over each example on its own go.mod, against the vulnerability database as it
+## stands: it fails on a vulnerability the code calls, not on one in a package it
+## never reaches. The nightly workflow runs it whether main moved or not.
+# Every module's path is below the root's, so one pattern names them all.
+vulncheck:
+	$(GOVULNCHECK) $(MODULE_PATH)/...
+	set -e; for m in $(QUARRY_EXAMPLE) $(QUARRY_SQLC_EXAMPLE); do echo "vulncheck: $$m"; (cd $$m && GOWORK=off $(GOVULNCHECK) ./...); done
+
+## release-tools: the release tools at the commit the release workflow pins, in
+## RELEASE_TOOLS. The targets below run it.
+release-tools:
+	@test -n "$(GO_CI_ACTIONS_SHA)" || { echo 'no ashtonian/go-ci-actions/release-please pin in .github/workflows/release-please.yml' >&2; exit 2; }
+	@test -d $(RELEASE_TOOLS)/.git || git init -q $(RELEASE_TOOLS)
+	@test "$$(git -C $(RELEASE_TOOLS) rev-parse -q --verify HEAD)" = "$(GO_CI_ACTIONS_SHA)" || { \
+	  git -C $(RELEASE_TOOLS) fetch -q --depth 1 https://github.com/ashtonian/go-ci-actions $(GO_CI_ACTIONS_SHA) && \
+	  git -C $(RELEASE_TOOLS) checkout -q --detach FETCH_HEAD; }
+	@cd $(RELEASE_PLEASE) && npm ci --ignore-scripts --no-audit --no-fund --silent
+
+## release-config-check: the release-please configuration against what a release
+## needs of it: the tags, the linked group, and every version a release moves.
+release-config-check: release-tools
+	node $(RELEASE_PLEASE)/check-config.mjs
+
+## release-pr-check: the open release PR's merge into main, as origin has both
+## branches now: it is release-please's build on main's current head, its
+## commits made by GitHub for release-please's account, releases something, and
+## its go.work.sum holds the go.mod checksums that release requires. It changes
+## nothing. It reads GitHub's API with GITHUB_TOKEN, else gh auth token's.
+release-pr-check: release-tools
+	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/check-release-sums.mjs --pull-request --repo $(GITHUB_REPO)
+
+## release-merge: merge the open release PR: release-pr-check's check, then a
+## signed merge commit of the head it passed onto the main it read, pushed under
+## a lease on both. It merges nothing the check refuses, and nothing once main
+## or the release PR has moved. RELEASE_MERGE_DRY_RUN=1 prints the commit and
+## push commands instead of running them.
+release-merge: release-tools
+	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
+
+## ci: everything CI runs
+ci: test-ci lint test release-check release-config-check quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck

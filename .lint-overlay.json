@@ -1,0 +1,27 @@
+{
+  "config": {
+    "issues": {
+      "new-from-merge-base": "origin/main"
+    },
+    "linters": {
+      "exclusions": {
+        "rules": [
+          {
+            "path": "^filter/filtertest/filtertest\\.go$",
+            "linters": [
+              "gochecknoglobals"
+            ],
+            "text": "^Now is a global variable$"
+          },
+          {
+            "path": "^filter/filtertest/sets\\.go$",
+            "linters": [
+              "gochecknoglobals"
+            ],
+            "text": "^(recordSetCases|pathSetCases) is a global variable$"
+          }
+        ]
+      }
+    }
+  }
+}

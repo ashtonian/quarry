@@ -124,6 +124,8 @@ Every `ci.yml` run sets `GOPRIVATE` to `github.com/ashtonian/quarry`, so its job
 
 ### Repository settings
 
+On a new repository, set the Actions policy, the fork approval and the action pinning before attaching a runner. The repository is public, and an attached runner takes whatever job the settings of that moment let through.
+
 | Setting | Value | Without it |
 |---|---|---|
 | Runners labelled `arc-quarry` | Linux amd64 with Docker, Go's build cache and the artifact storage | Every job but `test-darwin` and `publish` waits for a runner. `.github/actionlint.yaml` lists the label: a job on one neither listed there nor hosted by GitHub fails `make lint` with `label "…" is unknown` |
@@ -132,9 +134,12 @@ Every `ci.yml` run sets `GOPRIVATE` to `github.com/ashtonian/quarry`, so its job
 | Secret `RELEASE_PLEASE_TOKEN`, variable `RELEASE_PLEASE_AUTHOR` | Optional ([Merging a release](#merging-a-release)) | release-please uses the job's `GITHUB_TOKEN`, as `github-actions[bot]` |
 | Variable `MACOS_CI` | `off` leaves `test-darwin` out | `test-darwin` runs |
 | Actions policy | Only the owner as an actor; events `push`, `pull_request`, `workflow_dispatch`, `schedule`, `workflow_call` and `workflow_run` | Anyone's pull request starts a workflow on the self-hosted runners. Without `workflow_run` in it, every `release-pr` run ends in `startup_failure` and the release PR stays as it was last built |
+| Fork pull request approval | "Require approval for all external contributors" (Settings → Actions → General) | GitHub asks for approval only on a first contribution by default, so the Actions policy alone keeps a returning contributor's workflow changes off the self-hosted runners |
+| Action pinning | "Require actions to be pinned to a full-length commit SHA" (Settings → Actions → General) | A workflow can name an action by a tag or branch, which its owner can move to other code |
 | Actions permissions | Actions may create pull requests | `release-pr` fails to open the release PR with `GITHUB_TOKEN` |
 | Merge settings | Merge commits, titled by the pull request's title, with an empty message | A merge's subject is not the conventional summary its release note comes from ([Commits](#commits)) |
 | Ruleset on `main` | Requires `Preserve complete validation coverage`; the owner bypasses it | A pull request whose jobs failed can merge. Without the bypass, `make release-merge`'s push is refused, since the release PR runs no CI |
+| Private vulnerability reporting | Enabled (Settings → Advanced Security) | The link in [SECURITY.md](SECURITY.md) takes no report, and a reporter has only public issues |
 | npm trusted publisher | [Quarry SDK publication](#quarry-sdk-publication) | `publish` fails to authenticate |
 
 ### Dependency updates

@@ -337,6 +337,19 @@ class Scope(unittest.TestCase):
         self.assertIn("if: always()\n        run: make quarry-cockroach-down", example)
         self.assertNotIn("services:", example)
 
+    def test_quarry_postgres_requires_the_servers_it_starts(self):
+        # Without its variable a server's tests skip, and the job passes
+        # having run none of them.
+        postgres = job("quarry-postgres")
+        step = postgres.split("      - name: Quarry SQLite and PostgreSQL integration with race detection\n", 1)[1]
+        for line in ("QUARRY_REQUIRE_PG: '1'", "QUARRY_REQUIRE_PGBOUNCER: '1'"):
+            with self.subTest(line=line):
+                self.assertIn(f"          {line}\n", step)
+        for name in ("QUARRY_POSTGRES_DSN", "QUARRY_POSTGIS_DSN", "QUARRY_PGBOUNCER_TRANSACTION_DSN", "QUARRY_PGBOUNCER_STATEMENT_DSN"):
+            with self.subTest(variable=name):
+                self.assertIn(f"          {name}: postgres://", step)
+        self.assertEqual(re.findall(r"run: make (\S+)", postgres), ["test-quarry-integration"])
+
     def test_every_database_image_is_pinned_by_one_digest(self):
         # A tag moves, and nothing updates the pins: CI's jobs and the
         # Makefile's servers run the same build of each image.

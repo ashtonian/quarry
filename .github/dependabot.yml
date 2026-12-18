@@ -1,0 +1,74 @@
+version: 2
+# Each directory is named here; tools/test_ci_dependabot.py derives every list
+# from the tracked tree and fails when one misses a directory or names one
+# that holds no manifest.
+updates:
+  # Every Go module, published or not.
+  - package-ecosystem: gomod
+    directories:
+      - /
+      - /client
+      - /client/quarryclient
+      - /examples/server
+      - /examples/sqlc
+      - /internal/pgxconn
+      - /quarrycrdb
+      - /quarrypgx
+      - /quarrysql
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      go:
+        patterns: ["*"]
+    ignore:
+      # The modules require each other at their own release (the providers
+      # quarry and pgxconn, quarryclient client), which release-please writes
+      # as it releases them together.
+      - dependency-name: github.com/ashtonian/quarry*
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # The TypeScript SDK.
+  - package-ecosystem: npm
+    directories:
+      - /sdk/ts
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+    # The SDK is published, so the default strategy would widen its
+    # development tools' ranges instead of raising them.
+    versioning-strategy: increase
+    commit-message:
+      prefix: chore
+      include: scope
+
+  # The workflows, and each composite action's own action.yml. One group, so
+  # an action both pin is raised in one pull request.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/quarry-sdk-checks
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      # First-party actions are the owner's own signed tags. The cooldown guards
+      # against third-party releases and would only delay them.
+      exclude: ["ashtonian/*"]
+    ignore:
+      # The lint toolchain's action stays on the release .lint-toolchain.lock.json
+      # pins, and moves with it. Its toolchain-v* tags are not versions Dependabot
+      # reads, so it would follow the action's default branch instead.
+      - dependency-name: ashtonian/golangci-lint
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

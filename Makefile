@@ -395,5 +395,7 @@ release-pr-check: release-tools
 release-merge: release-tools
 	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
 
-## ci: everything CI runs
+## ci: what CI runs, but test-quarry-cockroach, test-quarry-cross-server and
+## PostgreSQL 17. test's integration tests skip a database server whose DSN
+## variable is unset.
 ci: test-ci lint test release-check release-config-check quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck

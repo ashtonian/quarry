@@ -13,9 +13,10 @@ use (
 // quarry's modules release together at one version, and each requires the
 // others it uses at that version. Before a version is tagged the go command
 // cannot read its go.mod from the proxy when it loads the workspace's whole
-// module graph; the workspace's own copies answer for them.
+// module graph; the workspace's own copies answer for them. release-please moves
+// these pins with the group's version.
 replace (
-	github.com/ashtonian/quarry v0.33.0 => ./
-	github.com/ashtonian/quarry/client v0.33.0 => ./client
-	github.com/ashtonian/quarry/internal/pgxconn v0.33.0 => ./internal/pgxconn
+	github.com/ashtonian/quarry v0.33.0 => ./ // x-release-please-version
+	github.com/ashtonian/quarry/client v0.33.0 => ./client // x-release-please-version
+	github.com/ashtonian/quarry/internal/pgxconn v0.33.0 => ./internal/pgxconn // x-release-please-version
 )

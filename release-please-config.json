@@ -1,0 +1,140 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "go",
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "tag-separator": "/",
+  "bump-minor-pre-major": true,
+  "separate-pull-requests": false,
+  "always-update": true,
+  "plugins": [
+    "first-parent",
+    {
+      "type": "linked-versions",
+      "groupName": "quarry",
+      "components": [
+        "quarry",
+        "internal/pgxconn",
+        "quarrypgx",
+        "quarrycrdb",
+        "quarrysql",
+        "client",
+        "client/quarryclient"
+      ],
+      "merge": false
+    },
+    "go-work-sum"
+  ],
+  "bootstrap-sha": "fc5b694d03ad1c417bc61d043ec69ebe5e3d519c",
+  "packages": {
+    ".": {
+      "component": "quarry",
+      "include-component-in-tag": false,
+      "exclude-paths": [
+        ".github",
+        "tools",
+        "examples/server",
+        "examples/sqlc",
+        "client",
+        "internal/pgxconn",
+        "quarrypgx",
+        "quarrycrdb",
+        "quarrysql"
+      ],
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "json",
+          "path": "sdk/ts/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "internal/backend/release.go"
+        },
+        {
+          "type": "generic",
+          "path": "examples/server/go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "examples/sqlc/go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "/go.work"
+        }
+      ]
+    },
+    "internal/pgxconn": {
+      "component": "internal/pgxconn",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "contract.go"
+        }
+      ]
+    },
+    "quarrypgx": {
+      "component": "quarrypgx",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "contract.go"
+        }
+      ]
+    },
+    "quarrycrdb": {
+      "component": "quarrycrdb",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "contract.go"
+        }
+      ]
+    },
+    "quarrysql": {
+      "component": "quarrysql",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        },
+        {
+          "type": "generic",
+          "path": "contract.go"
+        }
+      ]
+    },
+    "client": {
+      "component": "client",
+      "exclude-paths": [
+        "client/quarryclient"
+      ]
+    },
+    "client/quarryclient": {
+      "component": "client/quarryclient",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "go.mod"
+        }
+      ]
+    }
+  }
+}

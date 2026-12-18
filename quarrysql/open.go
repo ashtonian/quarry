@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/quarryprovider"
 )
 
 // Config sets up the SQLite database Open opens. Its tags are

@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/canonical"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // ChangedCondition is column COLLATE BINARY IS NOT expr: the stored value

@@ -22,7 +22,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 // database is one database the tests run every case on: a Fleet on it,

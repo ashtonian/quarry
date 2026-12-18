@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // ProviderConfig is the configuration quarrypgx's and quarrycrdb's Config

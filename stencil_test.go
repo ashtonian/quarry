@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 )
 
 // maxStencilsPerRowType bounds the functions the compiler stencils for each
@@ -67,7 +67,7 @@ func stencilsIn(t *testing.T, pkg string) []string {
 		t.Fatalf("go tool nm %s: %v: %s", archive, err, exitErr.Stderr)
 	}
 	require.NoError(t, err, "go tool nm %s", archive)
-	const module = "github.com/ashtonian/pkg/quarry"
+	const module = "github.com/ashtonian/quarry"
 	const probe = module + "/internal/stencilprobe"
 	var stencils []string
 	for line := range strings.Lines(string(symbols)) {

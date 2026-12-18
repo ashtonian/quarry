@@ -7,11 +7,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // onSQLite and onPostgres compile for SQLite and PostgreSQL without a

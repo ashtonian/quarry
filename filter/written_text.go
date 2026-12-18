@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // writtenText is a column that holds whatever text its Go type's

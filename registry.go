@@ -12,10 +12,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // SchemaRegistry is the schema document's source: the schemas of each

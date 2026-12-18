@@ -31,8 +31,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/exchange/exchangetest"
-	"github.com/ashtonian/pkg/quarry/quarryopenapi"
+	"github.com/ashtonian/quarry/exchange/exchangetest"
+	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
 var updateOpenAPI = flag.Bool("update", false, "rewrite openapi.json from the document the server serves") //nolint:gochecknoglobals // a test flag

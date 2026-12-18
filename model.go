@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Model is a set of definitions and the relations among them, declared

@@ -9,8 +9,8 @@ import (
 	"io"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 )
 
 // JSONText is a Body that is JSON text already: a binding's JSON encoding

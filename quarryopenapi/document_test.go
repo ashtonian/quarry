@@ -17,13 +17,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/exchange/rowtag"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
-	"github.com/ashtonian/pkg/quarry/quarryopenapi"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange/rowtag"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
 // docOwner is the target of docItem's owner relation.

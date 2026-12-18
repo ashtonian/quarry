@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Error codes for filter and list operations.

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // reservedParams are the list request parameters (params.go), never

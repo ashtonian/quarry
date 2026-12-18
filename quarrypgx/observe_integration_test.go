@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarrypgx"
 )
 
 // stageKey holds, in the context a stageLog's StageStart returns, the

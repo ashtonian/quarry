@@ -12,7 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/internal/shapes"
+	"github.com/ashtonian/quarry/internal/shapes"
 )
 
 // StructFields is a struct type's fields, walked once and

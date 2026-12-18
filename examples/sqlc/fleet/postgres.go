@@ -10,9 +10,9 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/examples/sqlc/internal/pgdb"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/examples/sqlc/internal/pgdb"
+	"github.com/ashtonian/quarry/quarrypgx"
 )
 
 // ErrLocalTimestamps is a pool that decodes timestamptz in time.Local,

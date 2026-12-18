@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // ColumnExpr is a computed column's SQL expression for the dialect of the

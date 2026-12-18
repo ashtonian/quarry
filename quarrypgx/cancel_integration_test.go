@@ -22,9 +22,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarrypgx"
 )
 
 // These tests hold a statement where the test decides, in a lock or a

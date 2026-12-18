@@ -19,15 +19,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/filter/filtertest"
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
-	"github.com/ashtonian/pkg/quarry/internal/sqlwrite"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtertest"
+	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // Kind is the database an Engine is.

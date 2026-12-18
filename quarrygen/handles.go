@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
-const clientPath = "github.com/ashtonian/pkg/quarry/client"
+const clientPath = "github.com/ashtonian/quarry/client"
 
 type handle struct{ name, typ string }
 

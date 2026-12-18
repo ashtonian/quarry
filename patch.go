@@ -3,7 +3,7 @@ package quarry
 import (
 	"fmt"
 
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // ParsePatch validates and parses a JSON Patch document.

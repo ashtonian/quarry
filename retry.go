@@ -3,7 +3,7 @@ package quarry
 import (
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The default waits of a RetryPolicy, which the PostgreSQL and CockroachDB

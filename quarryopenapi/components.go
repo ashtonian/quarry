@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // The components a document holds once, whatever its resources.

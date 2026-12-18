@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The spellings quarry reads, as patterns (ECMA-262 regular expressions

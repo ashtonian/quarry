@@ -6,8 +6,8 @@ import (
 	"math/rand/v2"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
 )
 
 // Retrying is the Retry that runs a transaction of the database's own

@@ -10,10 +10,10 @@ import (
 	"database/sql"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/exactjson"
-	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/jsonkeys"
 )
 
 // RowScanner reads the rows of one statement over the resource into T: a

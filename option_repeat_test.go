@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // repeatedItem is a row whose columns serve every single-value option.

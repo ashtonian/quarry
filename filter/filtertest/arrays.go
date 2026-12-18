@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // ArrayRecord is the scalar-array fixture, a row as a store holds it: a

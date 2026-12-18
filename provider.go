@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // Provider is the database an application's resources run on, opened by one

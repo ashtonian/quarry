@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // NewBackend is the sqlexec.Config New opens the provider from over pool, for the corpus,

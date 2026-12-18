@@ -11,11 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/modeltest/device"
-	"github.com/ashtonian/pkg/quarry/internal/modeltest/tag"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/modeltest/device"
+	"github.com/ashtonian/quarry/internal/modeltest/tag"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 )
 
 type modelKeys struct{}
@@ -29,8 +29,8 @@ func (modelKeys) NewKey(context.Context) (quarry.Key, error) {
 // them both ways: neither package imports the other, and the model's
 // documents carry the relations a definition alone does not.
 func TestModel_RelatesDefinitionsOfPackagesThatImportNeither(t *testing.T) {
-	const devicePkg = "github.com/ashtonian/pkg/quarry/internal/modeltest/device"
-	const tagPkg = "github.com/ashtonian/pkg/quarry/internal/modeltest/tag"
+	const devicePkg = "github.com/ashtonian/quarry/internal/modeltest/device"
+	const tagPkg = "github.com/ashtonian/quarry/internal/modeltest/tag"
 	listed := packageImports(t, devicePkg, tagPkg)
 	assert.NotContains(t, listed[devicePkg].Deps, tagPkg)
 	assert.NotContains(t, listed[tagPkg].Deps, devicePkg)

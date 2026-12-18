@@ -16,8 +16,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // sqlCase is one case of the corpus: a subtest of Run.

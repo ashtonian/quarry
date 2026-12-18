@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // keptList's IsZero says no value of it is zero, so omitzero leaves none out.

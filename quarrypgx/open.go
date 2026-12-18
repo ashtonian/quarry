@@ -8,11 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/quarryprovider"
 )
 
 // Config sets up the PostgreSQL pool Open opens. Its tags are

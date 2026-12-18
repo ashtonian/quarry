@@ -12,10 +12,10 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 // TestMain registers -update, with which the corpus's fixture cases

@@ -1,13 +1,13 @@
 # quarry/quarrycrdb
 
-quarry's CockroachDB provider, a module of its own: `github.com/ashtonian/pkg/quarry/quarrycrdb`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool on a CockroachDB cluster from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.CockroachDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`), and `FollowerRead` begins a read-only one at a snapshot a little in the past, which the replicas nearest the client serve.
+quarry's CockroachDB provider, a module of its own: `github.com/ashtonian/quarry/quarrycrdb`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool on a CockroachDB cluster from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.CockroachDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`), and `FollowerRead` begins a read-only one at a snapshot a little in the past, which the replicas nearest the client serve.
 
 The provider's API is the one every quarry provider has: [`quarrypgx`](../quarrypgx/README.md) is PostgreSQL's, over the same pgx transport (`quarry/internal/pgxconn`), and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another. CockroachDB is the provider for horizontal scale: what it does differently from PostgreSQL, and why each difference is not a defect, is [below](#differences-from-postgresql).
 
 ## Quick Start
 
 ```sh
-go get github.com/ashtonian/pkg/quarry@latest github.com/ashtonian/pkg/quarry/quarrycrdb@latest
+go get github.com/ashtonian/quarry@latest github.com/ashtonian/quarry/quarrycrdb@latest
 ```
 
 ```go

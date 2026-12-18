@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
 // A request cancelled inside the caller's transaction still undoes the

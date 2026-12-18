@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/internal/httpjson"
 )
 
 // Codec encodes and decodes the documents of one media type, carrying the

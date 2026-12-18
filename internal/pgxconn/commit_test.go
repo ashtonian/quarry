@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
 )
 
 // unsent is an error pgx reports for a statement it never sent.

@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // Device and Tag are rows as an SDK declares them, for a device resource

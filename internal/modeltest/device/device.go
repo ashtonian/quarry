@@ -3,7 +3,7 @@
 // the model that relates them names both.
 package device
 
-import "github.com/ashtonian/pkg/quarry"
+import "github.com/ashtonian/quarry"
 
 // Device is a row of devices.
 type Device struct {

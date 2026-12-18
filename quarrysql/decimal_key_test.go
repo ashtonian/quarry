@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 // The dialect compares decimals by key, equality and sets included, where

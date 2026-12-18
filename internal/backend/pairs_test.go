@@ -7,7 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // The relation a pair bound names is the one whose operation takes the

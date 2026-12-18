@@ -3,12 +3,12 @@
 //
 // For filter-only or patch-only usage, import the sub-packages directly:
 //
-//	import "github.com/ashtonian/pkg/quarry/filter"
-//	import "github.com/ashtonian/pkg/quarry/patch"
+//	import "github.com/ashtonian/quarry/filter"
+//	import "github.com/ashtonian/quarry/patch"
 //
 // Shared types (FieldType, Error, ParserConfig, SchemaGenerator) live in:
 //
-//	import "github.com/ashtonian/pkg/quarry/core"
+//	import "github.com/ashtonian/quarry/core"
 //
 // # Provider and Resource
 //

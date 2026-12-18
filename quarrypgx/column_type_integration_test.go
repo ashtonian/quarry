@@ -6,16 +6,16 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 type endpoint struct {

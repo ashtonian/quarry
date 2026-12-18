@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // Product is the resource the example serves: its tags declare what

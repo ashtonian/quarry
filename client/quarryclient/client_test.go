@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 type device struct {

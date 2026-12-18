@@ -3,8 +3,8 @@ package filtertest
 import (
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // TimestampRecord is the timestamp fixture: a timestamp column whose rows

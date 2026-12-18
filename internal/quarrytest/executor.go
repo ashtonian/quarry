@@ -5,7 +5,7 @@ package quarrytest
 import (
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 type ExecItem struct {

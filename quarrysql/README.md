@@ -1,6 +1,6 @@
 # quarry/quarrysql
 
-quarry's SQLite provider, a module of its own: `github.com/ashtonian/pkg/quarry/quarrysql`, which brings `modernc.org/sqlite` into the module graph of an application that requires it, and no other driver. `Open` opens a SQLite database from `Config` through modernc.org/sqlite, with the SQL functions quarry's SQLite plans call registered, and returns the provider on it (`Database`). `New` opens a `quarry.Provider` over a `*sql.DB` the application opened itself, on any SQLite driver that has the functions. Every resource built on the provider (`quarry.New(p, …)`) compiles its statements for `filter.SQLiteDialect` and runs its lists, facets, queries and updates on that database, scanning rows into the resource's type through its row contract (`quarry.RowScanner`). `Tx` wraps a transaction of the application's own for a resource to run in (`quarry.Resource.In`).
+quarry's SQLite provider, a module of its own: `github.com/ashtonian/quarry/quarrysql`, which brings `modernc.org/sqlite` into the module graph of an application that requires it, and no other driver. `Open` opens a SQLite database from `Config` through modernc.org/sqlite, with the SQL functions quarry's SQLite plans call registered, and returns the provider on it (`Database`). `New` opens a `quarry.Provider` over a `*sql.DB` the application opened itself, on any SQLite driver that has the functions. Every resource built on the provider (`quarry.New(p, …)`) compiles its statements for `filter.SQLiteDialect` and runs its lists, facets, queries and updates on that database, scanning rows into the resource's type through its row contract (`quarry.RowScanner`). `Tx` wraps a transaction of the application's own for a resource to run in (`quarry.Resource.In`).
 
 The provider's API is the one every quarry provider has: [`quarrypgx`](../quarrypgx/README.md) is PostgreSQL's, and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another.
 
@@ -9,7 +9,7 @@ SQLite has no exact decimal type: a `NUMERIC` column converts text past 64-bit i
 ## Quick Start
 
 ```sh
-go get github.com/ashtonian/pkg/quarry@latest github.com/ashtonian/pkg/quarry/quarrysql@latest
+go get github.com/ashtonian/quarry@latest github.com/ashtonian/quarry/quarrysql@latest
 ```
 
 ```go
@@ -195,7 +195,7 @@ Held by `TestConnector_*` (`statements_internal_test.go`, under `-race`): a run 
 ## External Dependencies
 
 - `modernc.org/sqlite`, the driver `Open` opens databases through and `Register` registers the functions with, at the version this module's `go.mod` requires (a pure-Go SQLite; no cgo).
-- `github.com/ashtonian/pkg/quarry` at this module's own version: quarry and its provider modules release together at one version ([versions](#versions)).
+- `github.com/ashtonian/quarry` at this module's own version: quarry and its provider modules release together at one version ([versions](#versions)).
 - For `New` on another driver: `database/sql` and that driver, running at least `MinSQLiteVersion`, with every function `Functions()` lists registered. Statements that compare decimals, filter, sort or facet an int or float path, decide geo predicates, or skip unchanged rows need them.
 
 ## API Reference

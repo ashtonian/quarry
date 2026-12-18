@@ -7,10 +7,10 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"

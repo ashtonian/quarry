@@ -16,7 +16,7 @@ import (
 	"sync"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // Decoder decodes documents into values of one type (For).

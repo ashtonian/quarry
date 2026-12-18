@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 )
 
 // part is a row of a table whose indexes CockroachDB adds columns to.

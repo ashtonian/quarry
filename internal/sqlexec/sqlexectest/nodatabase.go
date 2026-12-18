@@ -10,8 +10,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/internal/backend"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // NoDatabase is a database, and a transaction on it, that answers every

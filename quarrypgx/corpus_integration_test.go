@@ -14,11 +14,11 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn/pgxtest"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
-	"github.com/ashtonian/pkg/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
+	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
 
 // TestMain registers -update, with which the corpus's fixture cases

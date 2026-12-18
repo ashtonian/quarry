@@ -10,9 +10,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/providertest"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/sdk_wire_openapi.json from the routes the SDK wire fixture was recorded through") //nolint:gochecknoglobals // a test flag

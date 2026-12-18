@@ -8,10 +8,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/examples/server/internal/catalog/productsq"
-	"github.com/ashtonian/pkg/quarry/examples/server/internal/catalog/suppliersq"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/examples/server/internal/catalog/productsq"
+	"github.com/ashtonian/quarry/examples/server/internal/catalog/suppliersq"
 )
 
 func TestCatalog_TypedQueries(t *testing.T) {

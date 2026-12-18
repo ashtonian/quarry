@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // TestJSONDefaultOpsAndNinSymmetry verifies a bare

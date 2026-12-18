@@ -13,11 +13,11 @@ A `Client` serves the routes quarry defines for a collection ([exchange](../../e
 
 A write of one row holds to the `IfMatch` it is given, the `ETag` a get or a write of the row answered, so it never writes over a state its caller did not read. `Do` sends any other route, one the application serves beside quarry's (an action) or one of quarry's with a header field the methods do not send (a `Prefer`), through the same transport, encoding and error decoding, with the header fields the call names (`Call.Header`).
 
-It is a module of its own, `github.com/ashtonian/pkg/quarry/client/quarryclient`, released with quarry at its version and requiring `quarry/client` at that version, the released `httpx`, and nothing of the quarry server: a program that imports it links the client's wire types, httpx's transports and httpx's two dependencies (`github.com/sony/gobreaker/v2`, `golang.org/x/time`), and no quarry server package. Its tests replay the exchanges quarry records from its handlers, and the [example server](../../examples/server/README.md) drives it on every provider ([Testing](#testing)).
+It is a module of its own, `github.com/ashtonian/quarry/client/quarryclient`, released with quarry at its version and requiring `quarry/client` at that version, the released `httpx`, and nothing of the quarry server: a program that imports it links the client's wire types, httpx's transports and httpx's two dependencies (`github.com/sony/gobreaker/v2`, `golang.org/x/time`), and no quarry server package. Its tests replay the exchanges quarry records from its handlers, and the [example server](../../examples/server/README.md) drives it on every provider ([Testing](#testing)).
 
 ## Quick start
 
-Requires Go 1.27 or later. Install with `go get github.com/ashtonian/pkg/quarry/client/quarryclient@latest`.
+Requires Go 1.27 or later. Install with `go get github.com/ashtonian/quarry/client/quarryclient@latest`.
 
 ```go
 package main
@@ -31,8 +31,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/client/quarryclient"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/client/quarryclient"
 )
 
 // Device is a row of the devices resource.
@@ -259,7 +259,7 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 
 ## External dependencies
 
-- [`github.com/ashtonian/pkg/quarry/client`](../README.md), at this module's version: the request builders and answer types. The two release together, and release-please moves the requirement as it releases them.
+- [`github.com/ashtonian/quarry/client`](../README.md), at this module's version: the request builders and answer types. The two release together, and release-please moves the requirement as it releases them.
 - [`github.com/ashtonian/pkg/httpx`](../../../httpx/README.md) v0.8.0: bounded body reads (`httpx.ReadAtMost`, `httpx.DrainAndClose`), the replay declaration of the list POST (`httpx.WithReplaySafe`), the redirects of a QUERY (`httpx.CheckQueryRedirect`), and the transports the caller builds its `*http.Client` with; through it `github.com/sony/gobreaker/v2` and `golang.org/x/time`.
 
 httpx is required at its released version, not the working tree: inside the repository's Go workspace the build uses the workspace's copy, and the release check builds the module against the released one, so a use of an httpx API not yet released fails there. The release check archives `quarry/client` from the working tree beside this module, as the two are released. The tests use the standard library alone, since a test dependency would be listed in every consumer's module graph.

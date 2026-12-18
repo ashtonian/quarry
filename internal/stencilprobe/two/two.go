@@ -5,8 +5,8 @@ package two
 import (
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/stencilprobe"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/stencilprobe"
 )
 
 type item struct {

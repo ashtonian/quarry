@@ -3,7 +3,7 @@
 package quarrytest
 
 import (
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // The graph fixtures: devices → commands → logs, each tenant column typed K

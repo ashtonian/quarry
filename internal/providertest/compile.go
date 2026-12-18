@@ -10,10 +10,10 @@ package providertest
 import (
 	"errors"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec/sqlexectest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/sqlexec/sqlexectest"
 )
 
 // ErrNoDatabase is a statement sent to a Compile provider.

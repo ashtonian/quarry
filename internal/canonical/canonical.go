@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/decimals"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/decimals"
 )
 
 // SQLiteFunc is the SQLite function filter.SQLiteDialect calls and

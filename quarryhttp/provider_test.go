@@ -3,8 +3,8 @@
 package quarryhttp_test
 
 import (
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/providertest"
 )
 
 // onSQLite is the provider the tests' resources compile for: the handlers

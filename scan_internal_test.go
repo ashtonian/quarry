@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/exactjson"
-	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/jsonkeys"
 )
 
 type decodedJSON struct {

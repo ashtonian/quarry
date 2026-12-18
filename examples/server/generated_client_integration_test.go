@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/examples/server/internal/productsapi"
+	"github.com/ashtonian/quarry/examples/server/internal/productsapi"
 )
 
 // generatedClient is the generated client of srv, its requests carrying

@@ -18,11 +18,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/exchange/exchangetest"
-	"github.com/ashtonian/pkg/quarry/quarryhttp"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange/exchangetest"
+	"github.com/ashtonian/quarry/quarryhttp"
 )
 
 // echo is a route that answers the JSON body it read, as it read it, with

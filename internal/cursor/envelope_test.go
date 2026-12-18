@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/internal/cursor"
 )
 
 // samplePayload exercises exact integer cursor values.

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 )
 
 // isolatedAccount is an account with the isolation level of the

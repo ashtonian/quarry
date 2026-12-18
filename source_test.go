@@ -26,17 +26,17 @@ import (
 
 	// Linked so that a change to what any of them imports changes the test
 	// binary: go test's cache does not see what the go list subprocess reads.
-	_ "github.com/ashtonian/pkg/quarry"
-	_ "github.com/ashtonian/pkg/quarry/core"
-	_ "github.com/ashtonian/pkg/quarry/exchange"
-	_ "github.com/ashtonian/pkg/quarry/exchange/rowtag"
-	_ "github.com/ashtonian/pkg/quarry/filter"
-	_ "github.com/ashtonian/pkg/quarry/internal/backend"
-	_ "github.com/ashtonian/pkg/quarry/internal/sqlexec"
-	_ "github.com/ashtonian/pkg/quarry/internal/sqlplan"
-	_ "github.com/ashtonian/pkg/quarry/patch"
+	_ "github.com/ashtonian/quarry"
+	_ "github.com/ashtonian/quarry/core"
+	_ "github.com/ashtonian/quarry/exchange"
+	_ "github.com/ashtonian/quarry/exchange/rowtag"
+	_ "github.com/ashtonian/quarry/filter"
+	_ "github.com/ashtonian/quarry/internal/backend"
+	_ "github.com/ashtonian/quarry/internal/sqlexec"
+	_ "github.com/ashtonian/quarry/internal/sqlplan"
+	_ "github.com/ashtonian/quarry/patch"
 
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 )
 
 // The packages a server compiles whatever its transport link no HTTP stack:
@@ -45,12 +45,12 @@ import (
 // module holds itself to the same.
 func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 	quarrytest.RequireNoImport(t, "net/http",
-		"github.com/ashtonian/pkg/quarry",
-		"github.com/ashtonian/pkg/quarry/core",
-		"github.com/ashtonian/pkg/quarry/filter",
-		"github.com/ashtonian/pkg/quarry/patch",
-		"github.com/ashtonian/pkg/quarry/exchange",
-		"github.com/ashtonian/pkg/quarry/exchange/rowtag",
+		"github.com/ashtonian/quarry",
+		"github.com/ashtonian/quarry/core",
+		"github.com/ashtonian/quarry/filter",
+		"github.com/ashtonian/quarry/patch",
+		"github.com/ashtonian/quarry/exchange",
+		"github.com/ashtonian/quarry/exchange/rowtag",
 	)
 }
 
@@ -65,7 +65,7 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 // package.
 func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	const (
-		root     = "github.com/ashtonian/pkg/quarry"
+		root     = "github.com/ashtonian/quarry"
 		backend  = root + "/internal/backend"
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
@@ -173,7 +173,7 @@ func TestSource_FormatsTypesThroughTypeText(t *testing.T) {
 	assert.Empty(t, violations, "format each type through gowalker.TypeText")
 }
 
-const modulePath = "github.com/ashtonian/pkg/quarry"
+const modulePath = "github.com/ashtonian/quarry"
 
 // listedPackage is the part of `go list -json` the check reads.
 type listedPackage struct {

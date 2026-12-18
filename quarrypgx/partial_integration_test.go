@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // statements is a pgx tracer that keeps the text of each statement its

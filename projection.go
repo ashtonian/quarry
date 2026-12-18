@@ -8,9 +8,9 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // Projection reads a query's page into U under the field mask derived from U.

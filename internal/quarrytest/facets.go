@@ -3,8 +3,8 @@
 package quarrytest
 
 import (
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // FacetSchema is a small schema with a mix of terms and range facets,

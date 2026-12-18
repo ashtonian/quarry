@@ -13,13 +13,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
-	"github.com/ashtonian/pkg/quarry/patch"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarrycrdb"
+	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 )
 
 // person is a row of the columns whose parameters CockroachDB cannot type

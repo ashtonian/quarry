@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 )
 
 // wholeRow is a row of fm_whole: a document of each kind of Go type in a

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The HTTP contract's own codes, which no store verb raises.

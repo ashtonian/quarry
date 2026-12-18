@@ -6,7 +6,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/internal/geo"
+	"github.com/ashtonian/quarry/internal/geo"
 )
 
 // A geo operator decides a JSONB point as PostGIS does (geoTruth): $near

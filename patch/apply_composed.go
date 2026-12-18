@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // RowReads is how a store reads back the rows an update writes

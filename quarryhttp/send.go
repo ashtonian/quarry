@@ -11,9 +11,9 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/internal/httpjson"
 )
 
 // Send writes res, exchange's answer to r: its header fields, then its

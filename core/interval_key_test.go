@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/intervalgrid"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/intervalgrid"
 )
 
 // The key's bytes are a persisted format: an index on parse_interval_key

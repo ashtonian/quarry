@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // keysetWalk is one key a walk orders rows by, and each row's stored value

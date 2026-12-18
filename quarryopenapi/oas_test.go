@@ -12,7 +12,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/quarryopenapi"
+	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
 // oasSchema is the OpenAPI 3.1 schema that validates a document and every

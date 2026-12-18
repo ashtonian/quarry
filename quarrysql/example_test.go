@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarryprovider"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 type Device struct {

@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // An operation's value is held in one of two forms. A path whose Go type

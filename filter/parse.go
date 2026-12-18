@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // FilterParser parses JSON filter expressions into a FilterAST.

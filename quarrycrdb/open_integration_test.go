@@ -18,14 +18,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn/pgxtest"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
-	"github.com/ashtonian/pkg/quarry/patch"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb/internal/crdbtest"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
+	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarrycrdb"
+	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry/quarryprovider"
 )
 
 // configOn is the Config its default tags give, on dsn.

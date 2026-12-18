@@ -5,8 +5,8 @@ package quarrytest
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // ComputedAccount reads four columns accounts has no column for: a count of

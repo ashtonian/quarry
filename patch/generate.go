@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/jsonkeys"
 )
 
 // GeneratePatchSchema generates a PatchSchema from struct tags on type T:

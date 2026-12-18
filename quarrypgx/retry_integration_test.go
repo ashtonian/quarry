@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
-	"github.com/ashtonian/pkg/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
 
 // A transaction PostgreSQL aborts to keep transactions serializable

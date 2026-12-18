@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a

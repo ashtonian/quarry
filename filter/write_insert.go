@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
 )
 
 // InsertRows binds one JSON array. Each row carries the values read

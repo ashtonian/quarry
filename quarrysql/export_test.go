@@ -6,7 +6,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // NewBackend is the sqlexec.Config New opens the provider from over db, for the corpus,

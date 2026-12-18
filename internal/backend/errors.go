@@ -3,7 +3,7 @@ package backend
 import (
 	"errors"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The errors the executor and the transports raise. The root package

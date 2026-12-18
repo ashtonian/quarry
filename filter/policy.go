@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // ErrPolicyInvalid is a policy the schema cannot compile: no schema, a field

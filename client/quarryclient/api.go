@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/httpx"
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // Config is where a quarry server's API is and how much of it a call reads.

@@ -2,7 +2,7 @@
 
 package patch_test
 
-import "github.com/ashtonian/pkg/quarry/patch"
+import "github.com/ashtonian/quarry/patch"
 
 // newSchema builds a test schema, which must be valid, holding at most
 // maxOperations operations (0: any number).

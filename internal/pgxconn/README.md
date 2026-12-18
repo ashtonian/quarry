@@ -42,7 +42,7 @@ None of its own to load. The settle and catalog timeouts, the savepoint's name a
 ## External Dependencies
 
 - `github.com/jackc/pgx/v5` — the pool, batches, transactions and `*pgconn.PgError`.
-- `github.com/ashtonian/pkg/quarry` — `core` (`RetryPolicy`, the stage names and `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
+- `github.com/ashtonian/quarry` — `core` (`RetryPolicy`, the stage names and `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
 
 ## API
 

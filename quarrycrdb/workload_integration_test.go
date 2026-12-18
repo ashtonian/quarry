@@ -5,7 +5,7 @@ package quarrycrdb_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus"
 )
 
 // TestWorkload judges the corpus's workload on a schema of the CockroachDB test server: each request's

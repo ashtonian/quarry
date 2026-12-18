@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // MinSQLiteVersion is the oldest SQLite release quarry's plans run on: the

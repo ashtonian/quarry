@@ -18,9 +18,9 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Definition supplies the application's Go row type and public schema.

@@ -43,7 +43,7 @@ Only the named provider's settings are read: the others' `Open` never runs, so a
 
 ## External Dependencies
 
-None of its own: the root module (`github.com/ashtonian/pkg/quarry`), which requires no database driver. The drivers come with the provider modules the application requires: `modernc.org/sqlite` through `quarrysql`, `github.com/jackc/pgx/v5` through `quarrypgx` and `quarrycrdb`.
+None of its own: the root module (`github.com/ashtonian/quarry`), which requires no database driver. The drivers come with the provider modules the application requires: `modernc.org/sqlite` through `quarrysql`, `github.com/jackc/pgx/v5` through `quarrypgx` and `quarrycrdb`.
 
 ## API
 

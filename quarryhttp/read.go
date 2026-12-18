@@ -9,11 +9,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
-	"github.com/ashtonian/pkg/quarry/internal/reqbody"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/internal/reqbody"
 )
 
 // ErrNoPathValue is a request whose route holds no value for one of the

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/internal/shapes"
+	"github.com/ashtonian/quarry/internal/shapes"
 )
 
 // GeneratorOption configures a SchemaGenerator.

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // Authentication here is the least a tenant-scoped API needs, an example

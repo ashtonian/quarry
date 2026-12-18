@@ -5,7 +5,7 @@ package quarrytest
 import (
 	"github.com/shopspring/decimal"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 type CivilTask struct {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
 )
 
 // Savepoint is how a transport takes a savepoint in a transaction already

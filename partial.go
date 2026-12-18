@@ -6,8 +6,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/jsonmask"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/jsonmask"
 )
 
 // Partial is an item of a page read under a field mask (ListPartial). Item

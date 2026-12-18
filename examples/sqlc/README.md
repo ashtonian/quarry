@@ -105,7 +105,7 @@ From the repository root:
 
 ```bash
 eval "$(make -s quarry-postgres-up)"   # start PostgreSQL and export QUARRY_POSTGRES_DSN
-make quarry-sqlc-example-check         # tidy -diff, vet, go fix -diff, staticcheck, golangci-lint (every issue), race tests
+make quarry-sqlc-example-check         # tidy -diff, vet, race tests
 make quarry-sqlc-generate              # regenerate internal/pgdb, internal/litedb and internal/taggeddb with the pinned sqlc
 make quarry-sqlc-generate-check        # fail when the committed code differs from what sqlc generates
 make quarry-postgres-down

@@ -1,0 +1,17 @@
+{
+  ".": {
+    "reverse": true
+  },
+  "client": {
+    "reverse": true
+  },
+  "client/quarryclient": {
+    "reverse": true
+  },
+  "internal/pgxconn": {
+    "reverse": true
+  },
+  "quarrycrdb": {
+    "reverse": true
+  }
+}

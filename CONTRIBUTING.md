@@ -124,7 +124,7 @@ Every `ci.yml` run sets `GOPRIVATE` to `github.com/ashtonian/quarry`, so its job
 
 ### Repository settings
 
-On a new repository, set the Actions policy, the fork approval and the action pinning before attaching a runner. The repository is public, and an attached runner takes whatever job the settings of that moment let through.
+On a new repository, set the Actions policy, the fork approval and the action pinning before attaching a runner. The repository is public, and an attached runner takes whatever job the settings of that moment let through. Create the `npm` environment before the first push that brings the workflows to `main`.
 
 | Setting | Value | Without it |
 |---|---|---|
@@ -140,6 +140,7 @@ On a new repository, set the Actions policy, the fork approval and the action pi
 | Merge settings | Merge commits, titled by the pull request's title, with an empty message | A merge's subject is not the conventional summary its release note comes from ([Commits](#commits)) |
 | Ruleset on `main` | Requires `Preserve complete validation coverage`; the owner bypasses it | A pull request whose jobs failed can merge. Without the bypass, `make release-merge`'s push is refused, since the release PR runs no CI |
 | Private vulnerability reporting | Enabled (Settings → Advanced Security) | The link in [SECURITY.md](SECURITY.md) takes no report, and a reporter has only public issues |
+| Environment `npm` | Deployment branches and tags limited to the branch `main` and the tag pattern `v*`; no required reviewers and no wait timer | The first `publish` job creates it with no rules, and npm then accepts a `publish` job run from any branch. A reviewer or a timer holds the push's run open, and the release PR is neither rebuilt nor merged until it finishes |
 | npm trusted publisher | [Quarry SDK publication](#quarry-sdk-publication) | `publish` fails to authenticate |
 
 ### Dependency updates
@@ -361,7 +362,7 @@ Both retry only pnpm's reports that the registry view it read lacks the version:
 
 Each install passes pnpm `--ignore-scripts`, the public registry, `--config.fetch-timeout=30000`, `--config.fetch-retries=1` and `--config.minimum-release-age=0`, which admits the version however recently it was published.
 
-Publication uses npm trusted publishing: `pnpm publish` exchanges the `publish` job's OIDC token with npm, so it needs no stored npm token. The job runs on a GitHub-hosted runner, the only kind npm's trusted publishing accepts. Configure the trusted publisher in the package's npm settings with repository `ashtonian/quarry`, workflow filename `release-please.yml` and no environment ([npm's trusted publisher requirements](https://docs.npmjs.com/trusted-publishers/)). Creating the package for the first time requires an authenticated package owner: dispatch the tag with `publish=false`, download its retained tarball, publish those exact bytes with `pnpm publish <tarball> --access public --registry=https://registry.npmjs.org/`, then configure the trusted publisher for subsequent releases.
+Publication uses npm trusted publishing: `pnpm publish` exchanges the `publish` job's OIDC token with npm, so it needs no stored npm token. The job runs on a GitHub-hosted runner, the only kind npm's trusted publishing accepts. Configure the trusted publisher in the package's npm settings with repository `ashtonian/quarry`, workflow filename `release-please.yml` and environment `npm` ([npm's trusted publisher requirements](https://docs.npmjs.com/trusted-publishers/)). Only the `publish` job names that environment, so npm refuses the token of any other job. The environment admits the refs `publish` runs on ([Repository settings](#repository-settings)): `main` for a push and for a dispatch that only prepares the package, and the release's `v*` tag for a dispatch that publishes. A `*` matches no `/`, so the other modules' tags, such as `client/vX.Y.Z`, are refused. Creating the package for the first time requires an authenticated package owner: dispatch the tag with `publish=false`, download its retained tarball, publish those exact bytes with `pnpm publish <tarball> --access public --registry=https://registry.npmjs.org/`, then configure the trusted publisher for subsequent releases.
 
 A push publishes the quarry release tagged at its commit once the push's `ci` has passed, whichever run's `release-please` job created the tag ([CI on main](#ci-on-main)). A dispatch prepares or publishes a tag already released. By default it writes nothing to the registry and retains the verified package as an artifact of the run:
 
@@ -385,4 +386,4 @@ The registry steps log each retry as `@ashtonian/quarry@X.Y.Z: not installable f
 - **`installing @ashtonian/quarry@X.Y.Z from …: pnpm add exited with status 1 (ERR_PNPM_…)`**: a failure that is not a missing version, such as `HTTP status client error (403 Forbidden)` or a 5xx from the registry; pnpm's output above it says which. Nothing was retried. Rerun once the registry answers.
 - **`… published version has different bytes`**: the registry's version is not the retained tarball. Inspect the retained tarball and the registry version; do not change an existing tag or overwrite a published version.
 - **`TS2305: Module '"@ashtonian/quarry"' has no exported member …`** from `check-quarry-sdk-release.sh --registry` on an older release: the consumer program exercises the current SDK's API. Run that release tag's own `tools/check-quarry-sdk-release.sh` against its SDK instead.
-- **On authentication failure** in `Publish with npm trusted publishing`: the package's trusted publisher does not name repository `ashtonian/quarry` and workflow `release-please.yml`, or names a GitHub environment, which the job does not use. Correct it in the package's npm settings, then rerun the failed jobs.
+- **On authentication failure** in `Publish with npm trusted publishing`: the package's trusted publisher does not name repository `ashtonian/quarry`, workflow `release-please.yml` and environment `npm`, each exactly. Correct it in the package's npm settings, then rerun the failed jobs.

@@ -167,6 +167,10 @@ jobs:
       group: quarry-sdk-publish
       cancel-in-progress: false
       queue: max
+    # npm's trusted publisher names this environment, so no other job's token
+    # publishes. Its deployment rules admit the refs this job runs on: main,
+    # and the release tag a publishing dispatch names.
+    environment: npm
     # npm's trusted publisher supports GitHub-hosted runners only.
     runs-on: ubuntu-latest
     # Above the SDK checks plus both registry steps' own limits, so those report first.

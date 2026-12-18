@@ -259,6 +259,13 @@ class OnePushPipeline(unittest.TestCase):
         self.assertIn("      RELEASE_TAG: ${{ inputs.tag || needs.sdk-release.outputs.tag }}\n", job(RELEASE, "publish"))
         self.assertEqual(set(jobs(RELEASE)), {"release-please", "release-sums", "sdk-release", "ci", "publish", "unpublished", "published"})
 
+    def test_the_publication_alone_names_the_environment_npm_trusts(self):
+        # Every job with id-token: write mints a token from this repository;
+        # npm tells the publication's by its environment.
+        named = {(path.name, name): found for path in sorted(WORKFLOWS.glob("*.yml")) for name in jobs(path.read_text())
+                 if (found := re.findall(r"^ *environment:.*$", job(path.read_text(), name), re.M))}
+        self.assertEqual(named, {("release-please.yml", "publish"): ["    environment: npm"]})
+
     def test_every_push_checks_the_release_at_its_commit_is_published(self):
         published = job(RELEASE, "published")
         self.assertEqual(permissions(published), {"contents": "read"})

@@ -138,7 +138,7 @@ On a new repository, set the Actions policy, the fork approval and the action pi
 | Action pinning | "Require actions to be pinned to a full-length commit SHA" (Settings → Actions → General) | A workflow can name an action by a tag or branch, which its owner can move to other code |
 | Actions permissions | Actions may create pull requests | `release-pr` fails to open the release PR with `GITHUB_TOKEN` |
 | Merge settings | Merge commits, titled by the pull request's title, with an empty message | A merge's subject is not the conventional summary its release note comes from ([Commits](#commits)) |
-| Ruleset on `main` | Requires `Preserve complete validation coverage`; the owner bypasses it | A pull request whose jobs failed can merge. Without the bypass, `make release-merge`'s push is refused, since the release PR runs no CI |
+| Ruleset on `main` | Requires `Preserve complete validation coverage`; the owner bypasses it | A pull request whose jobs failed can merge. Without the bypass, `make release-merge`'s push is refused, since no run has checked the merge commit it makes |
 | Private vulnerability reporting | Enabled (Settings → Advanced Security) | The link in [SECURITY.md](SECURITY.md) takes no report, and a reporter has only public issues |
 | Environment `npm` | Deployment branches and tags limited to the branch `main` and the tag pattern `v*`; no required reviewers and no wait timer | The first `publish` job creates it with no rules, and npm then accepts a `publish` job run from any branch. A reviewer or a timer holds the push's run open, and the release PR is neither rebuilt nor merged until it finishes |
 | npm trusted publisher | [Quarry SDK publication](#quarry-sdk-publication) | `publish` fails to authenticate |
@@ -232,7 +232,17 @@ When editing a release PR's description, preserve the standalone `---` lines aro
 
 ### Merging a release
 
-Merge the release PR with `make release-merge`, never by hand. The release PR runs no CI, since release-please's token opened it, so its check is the gate: `make release-merge` merges only the head that check passed. The check, which `make release-pr-check` runs alone, fetches main and `release-please--branches--main` as `origin` has them, and fails unless the branch is release-please's own build on main's current head, its commits made and signed by GitHub for release-please's account, changing a version in the manifest, with the `go.work.sum` lines its release requires.
+Merge the release PR with `make release-merge`, never by hand, once CI has passed on its head. No CI runs there by itself, since release-please's token opened the pull request, so start it and wait for it:
+
+```bash
+gh workflow run ci.yml -R ashtonian/quarry --ref release-please--branches--main
+gh run list -R ashtonian/quarry --workflow ci.yml --branch release-please--branches--main --event workflow_dispatch --limit 1
+gh run watch <run-id> -R ashtonian/quarry --exit-status
+```
+
+The run checks every job in full, and the merge's push reuses its passing jobs ([Continuous integration](#continuous-integration)). `make release-merge` does not look for it. Merged without it, the release gets its first CI after its tags exist, and a failure there leaves it tagged with the SDK unpublished. When `release-pr` rebuilds the release PR its head moves: run CI again on the new one.
+
+`make release-merge` merges only a head its own check passed. The check, which `make release-pr-check` runs alone, fetches main and `release-please--branches--main` as `origin` has them, and fails unless the branch is release-please's own build on main's current head, its commits made and signed by GitHub for release-please's account, changing a version in the manifest, with the `go.work.sum` lines its release requires.
 
 The merge is a commit `make release-merge` makes and signs itself and pushes in one atomic push, under a lease on both branches. GitHub refuses the whole push if either has moved, so a release never merges with commits its notes do not name. It needs push access to main, a git identity with a commit-signing key, and a `GITHUB_TOKEN` (`gh auth token`'s through make) that can read Actions runs and open pull requests. `RELEASE_MERGE_DRY_RUN=1` prints the commands instead.
 

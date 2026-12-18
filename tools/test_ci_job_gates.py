@@ -275,6 +275,13 @@ class AcceptanceGate(unittest.TestCase):
         self.assertTrue(runs(CI, "accepted", "pull_request", {}, actor="1"))
         self.assertFalse(runs(CI, "accepted", "push", {}))
 
+    def test_a_run_whose_scope_was_skipped_takes_no_self_hosted_runner(self):
+        runner = re.search(r"^    runs-on: (.+)$", job(CI, "accepted"), re.M)[1]
+        for result in RESULTS:
+            with self.subTest(scope=result):
+                want = "ubuntu-latest" if result == "skipped" else "arc-quarry"
+                self.assertEqual(evaluate(runner, context("pull_request", {"scope": result})), want)
+
     def test_it_refuses_a_run_any_job_of_which_failed_was_cancelled_or_never_started(self):
         first = job(CI, "accepted").split("    steps:\n", 1)[1]
         self.assertTrue(first.startswith("      - name: Require the change scope"))

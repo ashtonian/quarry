@@ -610,9 +610,12 @@ jobs:
     # The one check a ruleset on main requires. GitHub counts a skipped check
     # as passed, so always() runs this whatever the other jobs did, a run
     # cancelled by hand included, and its first step fails it unless the scope
-    # and every job the scope selected passed.
+    # passed and no other job failed or was cancelled. A skipped job passes: one
+    # the scope left out, or test-darwin under MACOS_CI=off.
     if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
-    runs-on: arc-quarry
+    # The scope is skipped in a run anyone but the owner starts, which is
+    # refused on a runner of GitHub's.
+    runs-on: ${{ needs.scope.result == 'skipped' && 'ubuntu-latest' || 'arc-quarry' }}
     timeout-minutes: 5
     permissions:
       contents: read

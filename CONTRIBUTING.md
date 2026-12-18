@@ -110,7 +110,7 @@ CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`
 | `lint` | any package, or the lint configuration | `make lint` on Go 1.27.0, the declared floor, so vet is also the floor's build check |
 | `quarry-benchmarks` | nightly | `tools/bench-quarry.sh`; the artifact `quarry-benchmarks-<commit>` holds each package's `benchmarks.txt`, `cpu.pprof` and `allocs.pprof` |
 | `vulncheck` | nightly | `make vulncheck`, whether main moved or not, since a vulnerability is published against code that has not changed |
-| `accepted` | every pull request and dispatch | `Preserve complete validation coverage`, the required check: it fails unless the scope and every job it selected passed, and records the run for the merge |
+| `accepted` | every pull request and dispatch | `Preserve complete validation coverage`, the required check: it fails unless the scope passed and no other job failed or was cancelled, and records the run for the merge. A job the scope left out counts as passed, and so does `test-darwin` under `MACOS_CI=off` |
 
 `accepted` runs whatever the other jobs did, because GitHub counts a required check whose job was skipped as passed. `tools/test_ci_job_gates.py` evaluates every job's `if` as Actions does and lists each job that runs after one that failed or was skipped, with the results it runs after.
 

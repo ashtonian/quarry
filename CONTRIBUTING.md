@@ -12,11 +12,14 @@ Development requires:
 - For the TypeScript SDK's targets, Node.js 22.13 or later (the SDK's `engines` floor) and the pnpm release `sdk/ts/package.json` pins in `packageManager` (pnpm 12). `make test-quarry-sdk` starts with `tools/check-pnpm.mjs`, which refuses any other pnpm on `PATH` and names the command that installs the pinned one (`npm install --global pnpm@X.Y.Z`).
 - Docker, for the PostgreSQL, PgBouncer and CockroachDB servers the integration targets run against ([Quarry SQL matrix](#quarry-sql-matrix)).
 - A C compiler for `make quarry-sqlc-generate` and `make quarry-sqlc-generate-check`: sqlc's PostgreSQL parser is cgo.
+- Python 3, for `make lint` (the lint toolchain's launcher) and `make test-ci`.
+- For the release targets, npm, and the GitHub CLI signed in (`gh auth login`) or a `GITHUB_TOKEN`.
 
 Run every target from the repository root.
 
 | Command | What it runs |
 |---|---|
+| `make test` | Every module's tests from the working tree, race detector on, SQLite alone unless a server's DSN is set, and the TypeScript SDK's: `test-quarry-race-all`, `test-quarry-integration`, `test-quarry-client` and `test-quarry-sdk` |
 | `make test-quarry-unit` / `make test-quarry-race` / `make test-quarry-race-all` | Quarry's unit tests (`-tags=unit`) over quarry and its provider modules without the race detector / under it, only the tests that run quarry code on several goroutines (files tagged `concurrency`) / every unit test under it. They replay unchanged packages' passing results ([test cache](#test-cache)) |
 | `make test-quarry-integration` | Quarry's integration race tests (`-tags=integration`) over every module but `quarrycrdb`; SQLite always runs, PostgreSQL, PostGIS and PgBouncer through explicit DSNs ([Quarry SQL matrix](#quarry-sql-matrix)) |
 | `make test-quarry-cockroach` | The CockroachDB provider's integration race tests, its corpus and workload among them, on the server `QUARRY_COCKROACH_DSN` names (`make quarry-cockroach-up` starts one) |
@@ -31,21 +34,35 @@ Run every target from the repository root.
 | `make quarry-sdk-release-check` | Packed SDK consumer, TypeScript declarations, runtime subpaths and sourcemaps; run `make test-quarry-sdk` first, which builds the SDK |
 | `make quarry-sdk-registry-check` | Registry readiness and retries: a version that appears late, never appears, or fails otherwise, through scripted pnpm and through the real pnpm against a loopback registry; integrity checks and the bounds' configuration |
 | `make quarry-example-check` | Both examples against the quarry working tree, on SQLite and on the servers `QUARRY_POSTGRES_DSN` and `QUARRY_COCKROACH_DSN` name: `make quarry-server-example-check` and `make quarry-sqlc-example-check` |
-| `make quarry-server-example-check` | The [server example](examples/server/README.md): its generated query catalogs regenerated and compared (`make quarry-catalog-check`), its OpenAPI client regenerated from its `openapi.json` and compared (`make quarry-openapi-client-check`), then `go mod tidy -diff`, `go vet` and its tagged tests under race, the README's walkthrough among them, on SQLite, and on PostgreSQL and CockroachDB |
-| `make quarry-sqlc-example-check` | The [sqlc example](examples/sqlc/README.md): `go mod tidy -diff`, `go vet` and its integration tests under race, quarry and sqlc in one transaction on SQLite and on PostgreSQL |
+| `make quarry-server-example-check` | The [server example](examples/server/README.md): its generated query catalogs regenerated and compared (`make quarry-catalog-check`), its OpenAPI client regenerated from its `openapi.json` and compared (`make quarry-openapi-client-check`), then `go mod tidy -diff`, `go vet`, `go fix -diff`, staticcheck, golangci-lint ([every issue](#lint)) and its tagged tests under race, the README's walkthrough among them, on SQLite, and on PostgreSQL and CockroachDB |
+| `make quarry-sqlc-example-check` | The [sqlc example](examples/sqlc/README.md): `go mod tidy -diff`, `go vet`, `go fix -diff`, staticcheck, golangci-lint ([every issue](#lint)) and its integration tests under race, quarry and sqlc in one transaction on SQLite and on PostgreSQL |
 | `make quarry-sqlc-generate` | Regenerates the sqlc example's committed query code from its `sqlc.yaml` and SQL with the pinned sqlc (`SQLC`) |
 | `make quarry-sqlc-generate-check` | Fails when the sqlc example's committed code differs from what the pinned sqlc generates (`sqlc diff`); `make quarry-sqlc-generate` fixes it |
 | `make docs-check` | Every module's Markdown, in the workspace or kept out of it, held to its code ([Documentation checks](#documentation-checks)) |
+| `make lint` | actionlint over every workflow (`make lint-workflows` alone), gofmt over every tracked Go file, then `go vet`, [`go fix -diff`](#gofmt-and-go-fix), staticcheck and golangci-lint ([new issues only](#lint)) over the workspace's modules, with both build tags in one pass |
+| `make fix` | Applies what `make lint`'s gofmt and `go fix -diff` report |
+| `make vulncheck` | [govulncheck](https://go.dev/doc/security/vuln/) over every workspace module, and over each example on its own `go.mod`, against the vulnerability database as it stands: it fails on a vulnerability the code calls, in a dependency or in the standard library of the Go that runs it, not on one in a package the code never reaches |
+| `make test-ci` | The CI configuration's self-tests (`tools/test_ci_*.py`): the change scope against the Makefile and the tracked tree, the workflows' gates, the Dependabot directories and `tools/db-up.sh` |
+| `make release-check` | Every module as a consumer gets it: the three module archive checks above. `RELEASE_CHECKS='quarry-release-check'` runs a subset |
+| `make release-config-check` | The release-please configuration against what a release needs of it: the tags, the linked group, and every version a release moves ([Releases](#releases)) |
+| `make release-pr-check` | The open release PR's merge into main, as `origin` has both now. It changes nothing ([Merging a release](#merging-a-release)) |
+| `make release-merge` | Merges the open release PR, after the same check ([Merging a release](#merging-a-release)) |
+| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
 
 | Make variable | Default | Description |
 |---|---|---|
-| `PACKAGES` | `all` | The packages the `test-*` targets cover: `all`, or space-separated import paths, as a change scope passes the packages a change reaches. `make test-quarry-unit PACKAGES='github.com/ashtonian/quarry github.com/ashtonian/quarry/filter'` tests those two packages; each target takes its own modules' paths, and one with none runs nothing |
-| `UNIT_TEST_COUNT` | empty | `go test`'s count flag for the unit targets: `test-quarry-unit`, `test-quarry-race` and `test-quarry-race-all`. Empty: a package replays its last passing result, shown `(cached)`, while its test binary and what its tests read are unchanged ([test cache](#test-cache)). `-count=1` reruns every test. Every other target passes `-count=1` itself |
+| `PACKAGES` | `all` | The packages the `test-*` and `lint` targets cover: `all`, or space-separated import paths, as CI passes the packages a change reaches. `make test-quarry-unit PACKAGES='github.com/ashtonian/quarry github.com/ashtonian/quarry/filter'` tests those two packages; each target takes its own modules' paths, and one with none runs nothing |
+| `UNIT_TEST_COUNT` | empty | `go test`'s count flag for the unit targets: `test-quarry-unit`, `test-quarry-race` and `test-quarry-race-all`. Empty: a package replays its last passing result, shown `(cached)`, while its test binary and what its tests read are unchanged ([test cache](#test-cache)). `-count=1` reruns every test, as the nightly run does. Every other target passes `-count=1` itself |
 | `MODARCHIVE` | `github.com/ashtonian/ci/modarchive@v0.1.0` | The [modarchive](https://github.com/ashtonian/ci/tree/main/modarchive) release the module archive checks run, as `module@version`; make exports it to their scripts, which refuse to run without it. It versions each module by `.release-please-manifest.json` |
 | `DOCCHECK` | `github.com/ashtonian/ci/doccheck@v0.1.0` | The [doccheck](https://github.com/ashtonian/ci/tree/main/doccheck) release `make docs-check` runs, as `module@version` |
 | `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1` | The sqlc release the generate targets run |
+| `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
+| `LINT_TOOLCHAIN` | `$(CURDIR)/tools/lint-toolchain` | The launcher that verifies the pinned lint release and composes the lint configuration |
+| `RELEASE_CHECKS` | every module's release check | The checks `make release-check` runs |
+| `RELEASE_TOOLS` | `~/.cache/go-ci-actions` | The checkout of [go-ci-actions](https://github.com/ashtonian/go-ci-actions) the release targets run, at the commit `release-please.yml` pins. `make release-tools` fetches that one commit and installs its locked dependencies, so the directory holds one revision |
+| `RELEASE_MERGE_DRY_RUN` | empty | Empty: `make release-merge` merges the release PR its check passes. `1`: it prints the `git commit-tree` and `git push` commands instead |
 
-Every package builds with the race detector, modernc's SQLite included, though instrumenting it makes the SQLite-backed suites about five times slower: a package built without it leaves the linker uninstrumented copies of the generic code all packages share, `sync.Map`'s among them, and the detector then reports a correct publish through any `sync.Map` in the binary as a race ([golang/go#83598](https://github.com/golang/go/issues/83598)). Quarry's one goroutine of its own is the catalog check's read, whose tests carry the `concurrency` tag; another test that starts a read waits for it as one caller does, so it can fail under race only for a race in the read, which the tagged tests exercise. A unit test file that starts goroutines or calls `t.Parallel` carries the tag.
+Every package builds with the race detector, modernc's SQLite included, though instrumenting it makes the SQLite-backed suites about five times slower: a package built without it leaves the linker uninstrumented copies of the generic code all packages share, `sync.Map`'s among them, and the detector then reports a correct publish through any `sync.Map` in the binary as a race ([golang/go#83598](https://github.com/golang/go/issues/83598)). Quarry's one goroutine of its own is the catalog check's read, whose tests carry the `concurrency` tag; another test that starts a read waits for it as one caller does, so it can fail under race only for a race in the read, which the tagged tests exercise. A unit test file that starts goroutines or calls `t.Parallel` carries the tag; `tools/test_ci_quarry_race.py` fails when one does not.
 
 Public modules contain source, tests, licenses and user documentation; project plans, reviews and audits stay outside the repository. The module archive checks refuse an archive that would publish one.
 
@@ -53,26 +70,218 @@ Public modules contain source, tests, licenses and user documentation; project p
 
 `go test` replays a package's last passing result, shown `(cached)`, when its test binary and its tests' inputs are unchanged. The binary's key covers the package, every package it links across the workspace, the build flags and tags (`-race` included) and the toolchain. The inputs are what the test process itself read: the environment variables it looked up, and the files and directories it opened or stat'ed inside its module, keyed by path, size and modification time (a directory by every entry's name and stat). Nothing else is seen: not files outside the module, not what a subprocess such as `go list` or `git` reads, not the network, a database or the clock.
 
-The unit targets take `UNIT_TEST_COUNT` and replay; every other `go test` passes `-count=1`: the integration targets (servers, PostgreSQL, CockroachDB), `test-quarry-client` (the corpora in `testdata`, outside its modules), the release checks (archives and the dependency versions their `go.mod` requires), and the example checks.
+The unit targets take `UNIT_TEST_COUNT` and replay; every other `go test` passes `-count=1`: the integration targets (servers, PostgreSQL, CockroachDB), `test-quarry-client` (the corpora in `testdata`, outside its modules), the release checks (archives and the dependency versions their `go.mod` requires), and the example checks. `tools/test_ci_test_cache.py` fails when a `go test` in the Makefile passes neither, when a release check or a workflow step's `go test` omits `-count=1`, and when the nightly run would not rerun the unit targets.
 
 A unit test therefore depends only on what it reads itself, inside its module. A test that needs more reads those inputs in-process or moves to an integration target. Quarry's type-text check is the example: it type-checks every package `go list ./...` finds, so it walks the module's directories itself (`readModuleTree`), and a package added where no test imports it reruns the check instead of replaying its last pass. `TestTransportFreePackages_ImportNoNetHTTP` links every package it lists for `go list -deps`, so a change to what they import changes the test binary.
+
+Across checkouts the key matches because CI's setup step (go-ci-actions, `test-input-mtimes: content`) gives every tracked file an mtime derived from its bytes and every directory holding one a fixed mtime. Without it, each checkout stamps files with the checkout time, and a test that reads a file misses; it never replays a stale result. The self-hosted runners keep results in a shared remote build cache, where a pull request reads `main`'s results and writes its own; the macOS job keeps them in the GitHub cache. A local working tree replays from the local `GOCACHE`.
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | A `(cached)` pass you suspect is stale | The test reads something the key does not cover | Rerun: `make <target> UNIT_TEST_COUNT=-count=1`. If it now fails, move what the test reads inside its module and the test process, or the test to an integration target |
 | A package reruns on every run | Its tests read a file written during the run, or one newer than two seconds (untracked files keep their times), or an environment variable that differs per run. `t.TempDir` reads `GOTMPDIR`, so a wrapper that sets a fresh `GOTMPDIR` per run defeats replay for every test that uses it | Read the fixture from the tracked tree; leave `GOTMPDIR` unset or fixed; `GODEBUG=gocachetest=1 go test …` prints why each result missed |
+| `go clean -testcache` in a job did not rerun a package | `go clean -testcache` expires results older than its stamp by the time the cache reports for each; the remote cache reports when it copied the result into the job | Pass `UNIT_TEST_COUNT=-count=1` |
+
+## Continuous integration
+
+`ci.yml` runs on pull requests, on dispatch, and for every push to `main`, where the `release-please` workflow calls it once the push's releases are tagged ([CI on main](#ci-on-main)). `release-notes.yml` checks a pull request's commit messages ([Commits](#commits)), `release-pr.yml` keeps the release pull request current, and `nightly.yml` runs everything once a day. `artifacts.yml`, on dispatch alone, stores and reads back an artifact from a runner, which checks the artifact storage by itself.
+
+GitHub Actions runs workflows here only for the repository owner: every workflow's jobs check the actor, and the repository's Actions policy refuses a run anyone else starts. Such a run ends in `startup_failure` with `Actor is not allowed to trigger Actions workflows`. A pull request a bot opens, such as Dependabot's or the release PR, therefore gets no checks. Run CI on its branch with `gh workflow run ci.yml -R ashtonian/quarry --ref <branch>`, and the pull request shows the results. A workflow that adds an event adds it to the policy first, or its runs end in `startup_failure` with `Event '<event>' is not allowed to trigger Actions workflows`.
+
+CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`](https://github.com/ashtonian/go-ci-actions), configured in `ci.yml`. A pull request is measured from the base its merge commit merges into, and a push from the newest `release-please` run on `main` whose every job passed, so a failed, cancelled or superseded run leaves no change unvalidated. The scope selects:
+
+- **The packages a change reaches**: each package holding a changed file (its directory, its `testdata` tree, or an embedded file), and every workspace package whose build or tests depend on one. A file a test reads from outside its package, such as a corpus in `testdata`, is declared in the scope's `go-owners`; `tools/test_ci_release_checks.py` fails when a test reads a tracked file outside its directory that `go-owners` does not name. The test and lint targets cover only the reached packages (`PACKAGES`).
+- **The jobs whose packages or paths the change reaches**, below.
+- **The release checks of the module trees it touches**, through `tools/ci_release_checks.py`. The modules job runs only when one is selected.
+
+`go-ignore` lists what no workspace Go code reads: this file, the changelogs, the release configuration, the lint toolchain's inputs, `tools/`, the SDK and the examples, whose own jobs read them. A module manifest, `go.work` or any other file no package owns reaches every package. Workflows, the Makefile and the CI scripts run every job, as do a dispatch, the `full-ci` label on a pull request (it applies from the next push or run) and a change the scope cannot measure. When a job you expected is skipped, or ran unexpectedly, read the scope step's log: each job's line names the file or package that selected it, and `reason` and `go-reason` say what the change was measured from and why the Go scope widened.
+
+| Job | Runs on a change to | Does |
+|---|---|---|
+| `scope` | anything | The self-tests (`make test-ci`), the runner labels, the [private references](#private-references) check and the change scope |
+| `test` | any package | `make test-quarry-unit`, `make test-quarry-race` and `make test-quarry-client` on the newest Go 1.27 patch; nightly, `make test-quarry-race-all` in place of the first two |
+| `test-darwin` | any package | The unit, SQLite integration and client tests on macOS, since modernc's SQLite is generated per platform. The repository variable `MACOS_CI=off` leaves the job out; `make test-quarry-unit test-quarry-integration test-quarry-client` on a Mac covers it then |
+| `quarry-postgres` | any package but the CockroachDB provider's and the client modules' | `make test-quarry-integration` beside PostgreSQL 17 and 18, each with both PgBouncer modes |
+| `quarry-cockroach` | a package the CockroachDB provider depends on | `make test-quarry-cockroach` on the node `make quarry-cockroach-up` starts |
+| `quarry-example` | either example, or any file of quarry's they build against | `make quarry-example-check` and `make test-quarry-cross-server`, with both servers up |
+| `quarry-sqlc` | the sqlc example's `sqlc.yaml`, SQL or generated code | `make quarry-sqlc-generate-check` |
+| `quarry-sdk` | the SDK, the corpora or the SDK's check scripts | The SDK's checks on its Node.js floor, then its runtime tests and packed consumer on the newest LTS |
+| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, and go-ci-actions' `check-config` (`make release-config-check`) |
+| `lint` | any package, or the lint configuration | `make lint` on Go 1.27.0, the declared floor, so vet is also the floor's build check |
+| `quarry-benchmarks` | nightly | `tools/bench-quarry.sh`; the artifact `quarry-benchmarks-<commit>` holds each package's `benchmarks.txt`, `cpu.pprof` and `allocs.pprof` |
+| `vulncheck` | nightly | `make vulncheck`, whether main moved or not, since a vulnerability is published against code that has not changed |
+| `accepted` | every pull request and dispatch | `Preserve complete validation coverage`, the required check: it fails unless the scope and every job it selected passed, and records the run for the merge |
+
+`accepted` runs whatever the other jobs did, because GitHub counts a required check whose job was skipped as passed. `tools/test_ci_job_gates.py` evaluates every job's `if` as Actions does and lists each job that runs after one that failed or was skipped, with the results it runs after.
+
+A merge onto `main` reuses its pull request's passing jobs (go-ci-actions' `acceptance`). `accepted` records a receipt naming the run, the commit it checked out, the workflow and a digest of the repository variables. The push uses it only on its first attempt, when the pull request's newest run attempt passed within seven days on GitHub's merge of the head into the push's base, with the push's tree; for a dispatched run, on the head itself. It then skips each selected job GitHub shows passed there on a selection that covers the push's. Anything else, including a squash or rebase merge, a direct push, a rerun or an older base, runs the push's scoped jobs.
+
+A newer run of the same pull request cancels the older one. A run on `main` is never cancelled once it has started, since the next push is measured from the last green one.
+
+The nightly runs every suite and release check at full scope, every unit test rerun rather than replayed and every quarry unit test under the race detector. It is the [test cache](#test-cache)'s backstop. A scheduled run selects nothing when the last green one was on the same commit; `gh workflow run nightly.yml -R ashtonian/quarry` always runs everything. Its failure is a regression that scoping or the targeted race run let through, or a new toolchain release breaking a floating Go or Node.js version: reproduce it with the failing step's make target and fix it on a branch. A `govulncheck` failure names the advisory and the call path to it. The fix is the module bump its "Fixed in" line gives; a standard-library advisory clears once the Go release that fixes it is out. GitHub turns off a public repository's schedules after 60 days without activity; turn the workflow back on from the Actions tab.
+
+Every `ci.yml` run sets `GOPRIVATE` to `github.com/ashtonian/quarry`, so its jobs fetch quarry's own modules straight from their tags on GitHub, with `git` over anonymous HTTPS. A version requested before its tag existed stays not found in proxy.golang.org and sum.golang.org until their negative cache expires, and a push can require versions tagged moments before. `go.sum` and `go.work.sum` still hold their checksums, and every other module goes through the proxy and the checksum database. The release checks set `GOPRIVATE` empty and serve the candidates they build from a file proxy.
+
+### Repository settings
+
+| Setting | Value | Without it |
+|---|---|---|
+| Runners labelled `arc-quarry` | Linux amd64 with Docker, Go's build cache and the artifact storage | Every job but `test-darwin` and `publish` waits for a runner. `.github/actionlint.yaml` lists the label: a job on one neither listed there nor hosted by GitHub fails `make lint` with `label "…" is unknown` |
+| Secret `CI_ARTIFACT_ENDPOINT` | The artifact storage's origin | `accepted`, the benchmarks and the SDK's retained package fail to store their artifacts |
+| Secret `PRIVATE_REFERENCE_PATTERNS` | The patterns ([Private references](#private-references)) | `scope` fails, and every job after it is skipped |
+| Secret `RELEASE_PLEASE_TOKEN`, variable `RELEASE_PLEASE_AUTHOR` | Optional ([Merging a release](#merging-a-release)) | release-please uses the job's `GITHUB_TOKEN`, as `github-actions[bot]` |
+| Variable `MACOS_CI` | `off` leaves `test-darwin` out | `test-darwin` runs |
+| Actions policy | Only the owner as an actor; events `push`, `pull_request`, `workflow_dispatch`, `schedule`, `workflow_call` and `workflow_run` | Anyone's pull request starts a workflow on the self-hosted runners. Without `workflow_run` in it, every `release-pr` run ends in `startup_failure` and the release PR stays as it was last built |
+| Actions permissions | Actions may create pull requests | `release-pr` fails to open the release PR with `GITHUB_TOKEN` |
+| Merge settings | Merge commits, titled by the pull request's title, with an empty message | A merge's subject is not the conventional summary its release note comes from ([Commits](#commits)) |
+| Ruleset on `main` | Requires `Preserve complete validation coverage`; the owner bypasses it | A pull request whose jobs failed can merge. Without the bypass, `make release-merge`'s push is refused, since the release PR runs no CI |
+| npm trusted publisher | [Quarry SDK publication](#quarry-sdk-publication) | `publish` fails to authenticate |
+
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week per ecosystem, for releases at least seven days old:
+
+| Ecosystem | Directories | Commit prefix |
+|---|---|---|
+| Go modules | Every module in the repository, the examples included. quarry's own modules are left out: a release raises them together | `chore(deps)` |
+| npm | The TypeScript SDK. A `package.json` range is raised, never widened | `chore(deps)`, or `chore(deps-dev)` for development dependencies |
+| GitHub Actions | The workflows, and the composite action under `.github/actions`. The owner's own actions skip the cooldown | `ci` |
+
+The configuration names every directory, and `tools/test_ci_dependabot.py` derives each list from the tracked tree: it fails when a module, pnpm project or composite action is missing, or when a listed directory holds none.
+
+A Dependabot pull request gets no checks of its own, and nothing runs its branch automatically. That is deliberate: CI runs on self-hosted runners with the repository's secrets, and a dependency update is code from outside the repository. For each one:
+
+1. Review the diff: the requirement and lockfile or `go.sum` changes, and the linked release notes. A new dependency, or a module path that changed, needs more care than a version bump.
+2. If the branch is behind `main`, comment `@dependabot rebase` on the pull request and wait for Dependabot's push.
+3. Run CI on the branch: `gh workflow run ci.yml -R ashtonian/quarry --ref <head branch>` (the branch is `dependabot/…`). A dispatched run runs every job at full scope and reports on the head commit, so the pull request shows the checks.
+4. Merge with a signed merge commit. The push reuses the dispatched run's passing jobs, since the branch already contained `main` (step 2). Dependabot's `chore(deps): …` releases nothing.
+
+A new push to the branch needs a new run. An update to go-ci-actions moves every pin of one of its actions together; the release targets then fetch the release tools at the new pin.
+
+### Lint
+
+`make lint` and CI use the native lint release pinned by version and manifest SHA-256 in `.lint-toolchain.lock.json`. The release includes stmtlint, ruleguard and the shared configuration. Repository options live in `.lint-overlay.json`; inspect the composed policy with `tools/lint-toolchain effective-config`. The lint and `quarry-example` jobs install it with the `ashtonian/golangci-lint` action pinned to the same release's tagged commit, so an upgrade changes the lock and both pins together; `tools/test_ci_release_checks.py` fails while the pins differ from one another or name another release than the lock. Dependabot leaves that action alone: it cannot read a `toolchain-v*` tag as a version and would pin the action's default branch.
+
+golangci-lint reports findings introduced since the merge base with `origin/main`, which needs main's history: CI fetches it, and a local clone needs `origin/main` up to date. `make lint LINT_ALL=1` includes existing findings. The filter conformance package keeps its assignable `Now` clock and memoizes its two 100,000-operand test corpora; the overlay exempts those three declarations from `gochecknoglobals`.
+
+The examples have no baseline: `make quarry-example-check` holds each to every issue. To reproduce or fix one of their findings, run the launcher from the example's directory outside the workspace: `GOWORK=off GOTOOLCHAIN=go1.27.4 <repository>/tools/lint-toolchain run --new-from-merge-base= ./...`, adding `--build-tags=unit,integration` for the server example, `--build-tags=integration` for the sqlc example, and `--fix` to apply stmtlint's rewrites. Read each rewrite before keeping it: `--fix` names a value it extracts after the call that made it (`getenv`, `uString`), so rename it to say what the value is.
+
+Staticcheck and golangci-lint run on Go 1.27.4 whatever toolchain vets: earlier 1.27 releases misorder generic methods in export data, and staticcheck's facts about methods are then misattributed ([golang/go#82106](https://github.com/golang/go/issues/82106)). actionlint's shellcheck and pyflakes passes are off, so the result does not depend on what a host installed.
+
+### gofmt and go fix
+
+`make lint` fails on any tracked Go file `gofmt -l` lists, and on any rewrite `go fix -diff` proposes for the packages and tags it vets. Unlike golangci-lint's baseline, both judge all code, not only changed lines. Both tools come from Go 1.27.4, so a newer toolchain's fixers reach the code only when the Makefile's `GOFIX` moves to it.
+
+`GOFIX` turns off three fixers:
+
+| Fixer | Why it is off |
+|---|---|
+| `embedlit` | It flattens composite literals of embedded structs; the tests of promoted fields spell the embedding out on purpose |
+| `omitzero` | It deletes `omitempty` from struct-typed fields, where only `encoding/json` ignores it. The patch decoding reads it, and its tests declare it on struct fields to pin that |
+| `stditerators` | It turns `reflect.Value.Field` walks into `reflect.Value.Fields`, which also builds each field's `StructField`: about ten times the cost of the walk it replaces |
+
+| Failure | Cause | Fix |
+|---|---|---|
+| `gofmt: run make fix` and a list of files | Those files are not gofmt-formatted | `make fix`, or `gofmt -w` the files |
+| `make lint` stops on gofmt's `<file>:<line>:<col>: expected …` | gofmt cannot parse a tracked Go file, including one no build tag compiles | Fix the syntax; a deliberately malformed fixture belongs in a file without the `.go` extension |
+| `make lint` prints a diff and fails after `go vet` | A `go fix` fixer has a rewrite for that code | `make fix`, review the result, commit it |
+| A fixer's rewrite is wrong for the code | The fixer does not know a constraint the code has | Restructure the code so it states the constraint (in place of a loop `slices.Contains` would replace, `slices.ContainsFunc` compares a `[]byte` without copying it), or turn the fixer off in `GOFIX` and add it to the table above |
+
+## Releases
+
+quarry's seven modules and the TypeScript SDK release together at one version. quarry itself is tagged `vX.Y.Z`; every module below the root is tagged with its directory as the prefix, as Go expects: `quarrypgx/vX.Y.Z`, `client/quarryclient/vX.Y.Z`. Versions follow [semantic versioning](https://semver.org); while the modules are at `v0`, a minor version may change their API. Each module's `CHANGELOG.md` lists what changed.
+
+[release-please](https://github.com/googleapis/release-please) cuts the releases from [Conventional Commits](https://www.conventionalcommits.org) on main. It keeps one release pull request, which raises every version the release moves; merging it tags the modules, writes their changelogs, publishes a GitHub release per module and, through the SDK's publication, the npm package. `feat` raises the minor version and `fix` the patch; a breaking change (`feat(quarrypgx)!: …`) raises the minor version while the modules are at `v0`. The workflows run release-please through go-ci-actions' `release-please` action, whose [guide](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md) is the reference for how it reads history, every check it makes and every error it prints. The stock `release-please-action` cannot load its plugins and refuses this configuration.
+
+### Commits
+
+Land a pull request as a signed merge commit with main as its first parent, titled as the conventional summary of the whole change: `gh pr merge N --merge --subject "<title> (#N)" --body ""`, which the repository's merge settings default to. Release notes come from main's first-parent history, so each pull request is one entry, its merge's subject. Put `!` in it when the change breaks anything.
+
+The conventional commits on the branch decide what the merge releases: the highest type among them, `BREAKING CHANGE` notes, `Release-As` and closed issues, counted per module by the files each commit touched. Mark the breaking branch commit itself (`feat(client)!: …` or a `BREAKING CHANGE:` footer). Because the modules are linked, a release of one is a release of all; a module with no change of its own gets a changelog section that says so.
+
+release-please drops a commit its parser cannot read, and with it the commit's type, notes and closed issues, and nothing fails. So every commit a pull request brings follows two rules:
+
+- The subject is a conventional header (`type: description`, with an optional `(scope)` and `!`), and no body line starts with a word running straight into `(` with a second `(` or a line break before its `)`, such as `parse_decimal(CAST('10.50' AS BLOB))`: it reads as a footer and can fail the parser.
+- A commit carries at most one `BREAKING CHANGE` footer or paragraph, since release-please keeps only the last. State every break in one.
+
+The `release notes` workflow checks both on every pull request, and again when its description changes, naming each commit whose type, notes or references would be lost. A `BEGIN_COMMIT_OVERRIDE … END_COMMIT_OVERRIDE` block in the description replaces each of the pull request's commits, follows the same rules, and is the fix once the commits cannot be reworded. Run the check before pushing, after `make release-tools`:
+
+```bash
+node ~/.cache/go-ci-actions/release-please/check-commits.mjs --base origin/main
+```
+
+### Release configuration
+
+`release-please-config.json` lists every module under `packages`, keyed by its directory, and `.release-please-manifest.json` holds their released versions. `linked-versions` releases the seven together. A release writes the version into each place that names it: the modules' requirements on one another, the `replace` pins in `go.work`, the version constants in the providers, the examples' requirements and the SDK's `package.json`. Each such line carries an `x-release-please-version` marker, or sits between `x-release-please-start-version` and `x-release-please-end`, and its file is an `extra-files` entry. `make release-config-check` simulates a release and fails on a pin of quarry's version no release would move, an entry that holds no version, group members at different versions, and a configuration that would open more than one release PR. CI runs it whenever one of those files changes.
+
+`bootstrap-sha` is the last commit whose changes 0.33.0 holds. release-please reads no further back than it while a module has no GitHub release, so the first release's notes hold what came after 0.33.0 and not the whole history. Once every module has a release, their own release commits are the boundaries and the setting does nothing.
+
+To see the release pull request the current main would produce, after `make release-tools`:
+
+```bash
+GITHUB_TOKEN="$(gh auth token)" node ~/.cache/go-ci-actions/release-please/run.mjs --repo ashtonian/quarry --dry-run
+```
+
+When editing a release PR's description, preserve the standalone `---` lines around the component `<details>` blocks: release-please reads the versions to publish from them after the merge. To correct a released changelog, edit its section in a `docs` commit, which releases nothing, and the GitHub release's notes to match.
+
+### Merging a release
+
+Merge the release PR with `make release-merge`, never by hand. The release PR runs no CI, since release-please's token opened it, so its check is the gate: `make release-merge` merges only the head that check passed. The check, which `make release-pr-check` runs alone, fetches main and `release-please--branches--main` as `origin` has them, and fails unless the branch is release-please's own build on main's current head, its commits made and signed by GitHub for release-please's account, changing a version in the manifest, with the `go.work.sum` lines its release requires.
+
+The merge is a commit `make release-merge` makes and signs itself and pushes in one atomic push, under a lease on both branches. GitHub refuses the whole push if either has moved, so a release never merges with commits its notes do not name. It needs push access to main, a git identity with a commit-signing key, and a `GITHUB_TOKEN` (`gh auth token`'s through make) that can read Actions runs and open pull requests. `RELEASE_MERGE_DRY_RUN=1` prints the commands instead.
+
+- **`release PR built from <X>, main is at <Y>; wait for release-pr to rebuild it`**: the `release-pr` workflow rebuilds it once the `release-please` run of main's newest push has finished, CI included. Run the target again then.
+- **`release PR is not release-please's build: …`**: someone merged into, pushed to or edited the branch. Rerun the latest `release-pr` run, which rebuilds the branch, or push to main. Never merge such a branch.
+- **`release PR's merge does not hold in go.work.sum …`**: main changed a released module's `go.mod` after the release PR was built, or someone edited it. Wait for the next `release-pr` run, or rerun the last one, which writes the lines; never edit the release PR's `go.work.sum`.
+
+go-ci-actions' guide covers [every other refusal](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-pr-check-and-merge) and a release PR GitHub [leaves unmerged](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-pr-left-unmerged).
+
+release-please runs with the job's `GITHUB_TOKEN`, as `github-actions[bot]`. To run it as another account, set the `RELEASE_PLEASE_TOKEN` secret and, in the same change, name the account in the `RELEASE_PLEASE_AUTHOR` repository variable, which the checks compare the release PR's commits with. Use a GitHub App's account (`<app-slug>[bot]`), which no one signs in as, rather than a user's. An installation token lasts an hour, so the `release-please` and `release-pr` jobs would mint it from the App's key in place of the secret.
+
+### CI on main
+
+Every push to `main` runs one pipeline, the `release-please` workflow. A release commit raises the modules' requirements on one another to the version it releases, which exists only once the workflow has tagged it, so CI on main follows the tagging:
+
+| Job | Needs | Does |
+|---|---|---|
+| `release-please` | nothing | Creates the releases every merged release PR describes, one run's job at a time |
+| `release-sums` | `release-please`, whatever its result | Checks that `go.work.sum` holds the `go.mod` checksums each release commit's tags serve |
+| `sdk-release` | `release-please` | Selects the quarry release tagged at the push's commit, and the ones no run can publish |
+| `ci` | `release-please`, `release-sums`, `sdk-release`, whatever the last's result | Runs `ci.yml` on the push; after a failed `sdk-release`, as a push that publishes nothing |
+| `publish` | `sdk-release`, `ci` | Publishes the selected release's SDK once `ci` has passed ([Quarry SDK publication](#quarry-sdk-publication)) |
+| `unpublished` | `sdk-release`, whatever else the run did | Fails the run, one error per quarry release no run can publish |
+| `published` | `release-sums`, `sdk-release`, `ci`, `publish`, whatever their results | Fails the run when a quarry release is tagged at the push's commit and nothing published it |
+
+Once the run has completed, whatever it concluded, `release-pr.yml` opens or rebuilds the release PR on main's head. `workflow_run` names the workflow by its `name:` and runs only main's copy of `release-pr.yml`, so a change to it takes effect once it is on main. `tools/test_ci_release_commit.py` holds the pipeline's triggers, concurrency groups and the job and step names the release tools read; `tools/test_ci_job_gates.py` holds when each job runs.
+
+- **The run shows `ci` skipped**: `release-please` or `release-sums` failed. For `release-please`, fix the cause and rerun the failed jobs. For `release-sums`, commit the `go.work.sum` lines its log names in a `chore` pull request; the fix's own push runs CI.
+- **`Quarry release not published`**: run the dispatch the error names, or rerun the failed jobs after a failed `ci`, `sdk-release` or `publish` ([Quarry SDK publication](#quarry-sdk-publication)).
+- **`ci` cancelled, with `Canceling since a higher priority waiting request for ci-push-refs/heads/main exists`**: a later push's `ci` replaced it while it waited, and checks its changes too. Nothing to do.
+- **The `release-please` job waits for a long time**: an earlier run's job holds `release-please-tags`. Its `timeout-minutes: 15` ends it, and the next one starts.
+- **`unknown revision <dir>/vX.Y.Z` in a CI run**: git found no such tag. Check `git ls-remote --tags origin '<dir>/vX.Y.Z'`; if it is missing, so is the release, and the `release-please` job's log says why.
+- **`verifying <module>@<version>/go.mod: checksum mismatch`**: `go.work.sum` holds the checksum of another `go.mod` than the tag serves. The `release-sums` job of the release's run names the lines to commit.
+- **`fatal: could not read Username for 'https://github.com'`**: anonymous `git` cannot fetch the repository, which happens only if it is no longer public. The direct fetch then needs git credentials in `ci.yml`'s jobs.
 
 ## Documentation checks
 
 `make docs-check` holds every module's Markdown, in the workspace or kept out of it, to its code: the Go identifiers its code spans name, its relative links and their anchors, and its code-map entries; for a module that opts in, every Go file in a code map, every export named and every option in a table row ([doccheck](https://github.com/ashtonian/ci/tree/main/doccheck), at the release `DOCCHECK` pins, with the allow list `.doccheck.json`, keyed by module directory, `.` for quarry). It then runs quarry's guide tables rendered from its code against the code: its operator, option and error tables (`TestDocTables`) and its capability matrix (`TestCapabilityMatrix`), which needs no database.
 
-This repository is public. Docs, comments, tests, fixtures and tooling describe code outside it generically ("a downstream consumer", "any server built on quarry") and cite only this repository's files and public modules; an "Imported by" line lists this repository's packages.
+### Private references
+
+This repository is public. Docs, comments, tests, fixtures and tooling describe code outside it generically ("a downstream consumer", "any server built on quarry") and cite only this repository's files and public modules; an "Imported by" line lists this repository's packages. CI's change-scope job runs go-ci-actions' [`private-references`](https://github.com/ashtonian/go-ci-actions#private-references), which fails on any tracked text line or path matching a pattern in the `PRIVATE_REFERENCE_PATTERNS` Actions secret: one POSIX extended regular expression per line, matched case-insensitively, `#` lines ignored. The patterns stay in the secret because they name what they guard, and the check reports only `path:line`, or `tracked path #N` for a path. Without the secret the check fails. Run it locally with a file of the same patterns, kept outside the repository:
+
+```bash
+make release-tools
+python3 ~/.cache/go-ci-actions/lib/private_references.py ~/path/to/private-patterns
+```
+
+To change the patterns, replace the secret (`gh secret set PRIVATE_REFERENCE_PATTERNS -R ashtonian/quarry < patterns`).
 
 ## Quarry SQL matrix
 
-Quarry requires Go 1.27 and publishes as `github.com/ashtonian/quarry`; its provider and client modules release with it at one version. The matrix is quarry's unit tests (every one under the race detector with `make test-quarry-race-all`, the ones tagged `concurrency` with `make test-quarry-race`), SQLite integration beside PostgreSQL 17 and 18 with PostGIS 3.6, PgBouncer in transaction and statement pool mode in front of the server, all under the race detector, the CockroachDB provider's integration tests and corpus on a single CockroachDB node, also under the race detector, the pgx providers' cross-server tests, both examples on every server, and the TypeScript SDK's shared corpora. The SDK release check installs its tarball in a fresh consumer and checks public declarations, runtime subpaths and self-contained JavaScript sourcemaps. The SDK package version follows quarry's. `tools/bench-quarry.sh` records the benchmark text, CPU profile and allocation profile of every quarry package with benchmarks ([verification](docs/operations.md#verification)).
+Quarry requires Go 1.27 and publishes as `github.com/ashtonian/quarry`; its provider and client modules release with it at one version. The matrix, which CI runs ([Continuous integration](#continuous-integration)), is quarry's unit tests (every one under the race detector with `make test-quarry-race-all`, the ones tagged `concurrency` with `make test-quarry-race`), SQLite integration beside PostgreSQL 17 and 18 with PostGIS 3.6, PgBouncer in transaction and statement pool mode in front of the server, all under the race detector, the CockroachDB provider's integration tests and corpus on a single CockroachDB node, also under the race detector, the pgx providers' cross-server tests, both examples on every server, and the TypeScript SDK's shared corpora. The SDK release check installs its tarball in a fresh consumer and checks public declarations, runtime subpaths and self-contained JavaScript sourcemaps. The SDK package version follows quarry's. `tools/bench-quarry.sh` records the benchmark text, CPU profile and allocation profile of every quarry package with benchmarks ([verification](docs/operations.md#verification)).
 
-`eval "$(make -s quarry-postgres-up)"` starts PostGIS 3.6 on PostgreSQL 18 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode; it waits until each accepts connections, and exports `QUARRY_POSTGRES_DSN` and `QUARRY_POSTGIS_DSN` pointing at the server and `QUARRY_PGBOUNCER_TRANSACTION_DSN` and `QUARRY_PGBOUNCER_STATEMENT_DSN` at the PgBouncers. `make quarry-postgres-up QUARRY_PG_IMAGE=postgis/postgis:17-3.6` starts PostgreSQL 17 instead. `make quarry-postgres-down` removes all three and their network. For an existing server, set the variables yourself; a PgBouncer must pool that same server and serve every database on it under its own name (a `*` entry in `[databases]`). Then run `make test-quarry-integration`. Each case gets a fresh schema, first on the search path of every connection it opens; a PgBouncer case gets a fresh database instead, since PgBouncer forwards `search_path` only where it tracks it (PostgreSQL 18 and later). A requested server that is unavailable fails; an unrequested PostgreSQL case skips, unless `QUARRY_REQUIRE_PG=1`, which a run that must cover PostgreSQL sets so that a missing variable fails rather than skipping its PostgreSQL coverage, and likewise a PgBouncer case unless `QUARRY_REQUIRE_PGBOUNCER=1`. The release check clears the DSN variables and both requirements. `make quarry-release-check` verifies a candidate archive independently of the workspace; publication additionally requires clean public-proxy installation of the immutable release.
+`eval "$(make -s quarry-postgres-up)"` starts PostGIS 3.6 on PostgreSQL 18 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode; it waits until each accepts connections, and exports `QUARRY_POSTGRES_DSN` and `QUARRY_POSTGIS_DSN` pointing at the server and `QUARRY_PGBOUNCER_TRANSACTION_DSN` and `QUARRY_PGBOUNCER_STATEMENT_DSN` at the PgBouncers. `make quarry-postgres-up QUARRY_PG_IMAGE=postgis/postgis:17-3.6` starts PostgreSQL 17 instead. `make quarry-postgres-down` removes all three and their network. For an existing server, set the variables yourself; a PgBouncer must pool that same server and serve every database on it under its own name (a `*` entry in `[databases]`). Then run `make test-quarry-integration`. Each case gets a fresh schema, first on the search path of every connection it opens; a PgBouncer case gets a fresh database instead, since PgBouncer forwards `search_path` only where it tracks it (PostgreSQL 18 and later). A requested server that is unavailable fails; an unrequested PostgreSQL case skips, unless `QUARRY_REQUIRE_PG=1`, which a run that must cover PostgreSQL sets, as CI's jobs do, so that a missing variable fails rather than skipping its PostgreSQL coverage, and likewise a PgBouncer case unless `QUARRY_REQUIRE_PGBOUNCER=1`. The release check clears the DSN variables and both requirements. `make quarry-release-check` verifies a candidate archive independently of the workspace; publication additionally requires clean public-proxy installation of the immutable release.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -91,7 +300,7 @@ Quarry requires Go 1.27 and publishes as `github.com/ashtonian/quarry`; its prov
 | `QUARRY_PGBOUNCER_TRANSACTION_PORT` | `56432` | Make variable: the transaction-mode PgBouncer's port on 127.0.0.1; its container is `<QUARRY_PG_NAME>-pgbouncer-transaction` |
 | `QUARRY_PGBOUNCER_STATEMENT_PORT` | `56433` | Make variable: the statement-mode PgBouncer's port on 127.0.0.1; its container is `<QUARRY_PG_NAME>-pgbouncer-statement` |
 
-`quarry-postgres-up` runs [`tools/db-up.sh`](tools/db-up.sh), as `quarry-cockroach-up` does without PgBouncer. It writes the exports alone to stdout and everything else to stderr. The PgBouncers reach the server over the docker network `<QUARRY_PG_NAME>-net`, as `DB_HOST=<QUARRY_PG_NAME>` with SCRAM authentication; a PgBouncer is ready once a query through it reaches the server. On a failure it prints the logs of the containers it created and removes them, so a rerun starts cleanly; it removes only a container it created. `tools/test_ci_db_up.py` holds that behaviour against a fake docker: `python3 -B -m unittest discover -s tools -p 'test_ci_*.py'`.
+`quarry-postgres-up` runs [`tools/db-up.sh`](tools/db-up.sh), as `quarry-cockroach-up` does without PgBouncer. It writes the exports alone to stdout and everything else to stderr. The PgBouncers reach the server over the docker network `<QUARRY_PG_NAME>-net`, as `DB_HOST=<QUARRY_PG_NAME>` with SCRAM authentication; a PgBouncer is ready once a query through it reaches the server. On a failure it prints the logs of the containers it created and removes them, so a rerun starts cleanly; it removes only a container it created. `tools/test_ci_db_up.py` holds that behaviour against a fake docker (`make test-ci`).
 
 - **`<name>: stopped while starting: exited (exit code N)`**, then the log: the server exited, and the log says why. Correct the cause and rerun.
 - **`<name>: not ready after Ns`**, then the log: the server was still starting. An arm64 host emulates the image and starts it slower, more so under load: raise `QUARRY_PG_READY_SECONDS`.
@@ -121,7 +330,7 @@ With both servers up and `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1` 
 
 ## Quarry SDK publication
 
-`@ashtonian/quarry` is published from a stable quarry release tag. At the tag, a publication runs the SDK's checks: on Node.js 22.13.0, the engines floor, `make test-quarry-sdk` (type checks, lint, tests and corpora, then the build), `make quarry-sdk-registry-check` and `make quarry-sdk-release-check`; on the newest LTS, `pnpm test` in `sdk/ts` and `make quarry-sdk-release-check` again. None of them needs Go or the workspace. It then requires the tag and the SDK package to agree on the version, verifies the packed consumer, and retains the exact tarball before publishing. Repeating a publication accepts an existing registry version only when its package integrity matches: `tools/check-quarry-sdk-registry.mjs needs-publish` reads npm's version document (`/@ashtonian%2Fquarry/X.Y.Z`), with a 30-second request deadline.
+The `release-please` workflow publishes `@ashtonian/quarry` from a stable quarry release tag, `vX.Y.Z`, on main. At the tag it runs the checks CI's `quarry-sdk` job runs, from the same composite action (`.github/actions/quarry-sdk-checks`): on Node.js 22.13.0, the engines floor, `make test-quarry-sdk` (type checks, lint, tests and corpora, then the build), `make quarry-sdk-registry-check` and `make quarry-sdk-release-check`; on the newest LTS, `pnpm test` in `sdk/ts` and `make quarry-sdk-release-check` again. None of them needs Go or the workspace, so a push's publication and a dispatch's check the same things, whatever CI did on the commit. It then requires the tag, the release manifest and the SDK package to agree on the version, verifies the packed consumer, and retains the exact tarball before publishing. Repeating a publication accepts an existing registry version only when its package integrity matches: `tools/check-quarry-sdk-registry.mjs needs-publish` reads npm's version document (`/@ashtonian%2Fquarry/X.Y.Z`), with a 30-second request deadline.
 
 `pnpm publish` moves the `latest` dist-tag to whatever it publishes unless told otherwise, so before publishing, `tools/check-quarry-sdk-registry.mjs dist-tag` reads the package's dist-tags (`/-/package/@ashtonian%2Fquarry/dist-tags`, which npm's CDN does not cache, with a 30-second request deadline) and chooses the tag the publication takes, by semver precedence, so that no dist-tag ever moves back to an older version:
 
@@ -133,7 +342,7 @@ With both servers up and `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1` 
 | The version `latest` or its line's tag names | None: the step fails, since that version is published already |
 | A pre-release | None: the step fails, `publication is stable-only: X.Y.Z-… is a pre-release` |
 
-A registry that does not answer, or names no `latest`, fails the step and nothing is published; the first publication is the owner's (below). Publication is stable-only: the dist-tag decision refuses a pre-release version. Run publications one at a time, so that each reads `latest` after the one before it has published.
+A registry that does not answer, or names no `latest`, fails the step and nothing is published; the first publication is the owner's (below). Publication is stable-only: `sdk-release` refuses a pre-release tag, which `unpublished` reports with `publication is stable-only` and no dispatch to try, `Validate release selection` refuses a pre-release tag or GitHub release before the build, and the dist-tag decision refuses a pre-release version as well. Publications run one at a time, none cancelled, in the job-level concurrency group `quarry-sdk-publish` with `queue: max`, so each reads `latest` after the one before it has published.
 
 npm scans packages before making them installable, so successful publication can precede availability by several minutes, and availability is not one fact. Each client resolves a version from its own form of the package metadata, which npm's CDN caches per form (`cache-control: public, max-age=300`, `vary: accept`): pnpm 12 reads the abbreviated document (`Accept: application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*`), npm 12 the full one (`Accept: application/json`), and the version document is not cached at all. A probe of one form says nothing about another, so readiness is the consumer's own installation. The `wait` step (`tools/check-quarry-sdk-registry.mjs wait`) runs the `pnpm add` the consumer check runs, from a new project, store and metadata cache each attempt, until it installs the exact version; then npm's version document must name the bytes pnpm locked, and those must be the retained package's. The consumer check (`tools/check-quarry-sdk-release.sh --registry X.Y.Z`) installs through the same code and retries as well, since a cached copy can still lag the one the wait read.
 
@@ -141,19 +350,34 @@ Both retry only pnpm's reports that the registry view it read lacks the version:
 
 | Variable | Default | Description |
 |---|---|---|
-| `QUARRY_SDK_REGISTRY_WAIT_SECONDS` | `900` | Whole seconds the `wait` step retries installing the published version before it fails; npm's processing time |
-| `QUARRY_SDK_REGISTRY_RETRY_SECONDS` | `300` | Whole seconds `check-quarry-sdk-release.sh --registry` retries a version not yet visible; the metadata cache's lifetime. `0` tries once |
+| `QUARRY_SDK_REGISTRY_WAIT_SECONDS` | `900` | Whole seconds the `wait` step retries installing the published version before it fails; npm's processing time. In the workflow, the step's `timeout-minutes: 16` stops it beyond that |
+| `QUARRY_SDK_REGISTRY_RETRY_SECONDS` | `300` | Whole seconds `check-quarry-sdk-release.sh --registry` retries a version not yet visible; the metadata cache's lifetime. `0` tries once. In the workflow, the step's `timeout-minutes: 10` stops it beyond that |
 | `QUARRY_SDK_DIR` | `sdk/ts` | The SDK whose tarball the release check packs and whose TypeScript compilers it runs |
 
 Each install passes pnpm `--ignore-scripts`, the public registry, `--config.fetch-timeout=30000`, `--config.fetch-retries=1` and `--config.minimum-release-age=0`, which admits the version however recently it was published.
 
-Publication uses npm trusted publishing: the publishing workflow's job exchanges its OIDC token with npm, so it needs no stored npm token, and npm provenance attests the workflow's commit, which must be the release commit. Configure the trusted publisher with repository `ashtonian/quarry` and the publishing workflow's filename in the package's npm settings ([npm's trusted publisher requirements](https://docs.npmjs.com/trusted-publishers/)). Creating the package for the first time, or under a repository a trusted publisher does not name yet, requires an authenticated package owner: take the retained tarball of the release, publish those exact bytes with `pnpm publish <tarball> --access public --registry=https://registry.npmjs.org/`, then configure the trusted publisher for subsequent releases. Never change an existing tag or overwrite a published version.
+Publication uses npm trusted publishing: `pnpm publish` exchanges the `publish` job's OIDC token with npm, so it needs no stored npm token. The job runs on a GitHub-hosted runner, the only kind npm's trusted publishing accepts. Configure the trusted publisher in the package's npm settings with repository `ashtonian/quarry`, workflow filename `release-please.yml` and no environment ([npm's trusted publisher requirements](https://docs.npmjs.com/trusted-publishers/)). Creating the package for the first time requires an authenticated package owner: dispatch the tag with `publish=false`, download its retained tarball, publish those exact bytes with `pnpm publish <tarball> --access public --registry=https://registry.npmjs.org/`, then configure the trusted publisher for subsequent releases.
+
+A push publishes the quarry release tagged at its commit once the push's `ci` has passed, whichever run's `release-please` job created the tag ([CI on main](#ci-on-main)). A dispatch prepares or publishes a tag already released. By default it writes nothing to the registry and retains the verified package as an artifact of the run:
+
+```bash
+gh workflow run release-please.yml -R ashtonian/quarry -f tag=vX.Y.Z
+```
+
+Add `--ref vX.Y.Z -f publish=true` to publish through the trusted publisher and verify registry consumption. npm provenance attests the run's own commit, so publication requires that commit to be the release's, which `--ref` selects. A dispatch that publishes nothing still verifies registry consumption when that exact package already exists. It creates no release PR and no GitHub release.
+
+A release can end without a run that publishes it, and then a run on main fails with `Quarry release not published`, naming the dispatch that publishes it:
+
+- **`unpublished`** reports a release at a commit the push brought before its head, whose provenance no run can attest, and one this run's `release-please` job tagged for an earlier push whose own run does not publish it. `sdk-release` asks the Actions API for that commit's runs of `release-please.yml`, and refuses the release unless one published it, is queued or is in progress. That publication takes `release-<major>.<minor>` when a newer version is published already, so `latest` stays on the newer one.
+- **`published`**, the last job of every push's run, reports a release tagged at the push's commit that neither the run's `publish` nor anything before it published. It reads the remote's tags as they are then.
+
+The guide to go-ci-actions' release tools lists [every state of a run and what it means](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-workflow-runs). Never change an existing tag or overwrite a published version: on an integrity mismatch, inspect the retained tarball and the registry version.
 
 The registry steps log each retry as `@ashtonian/quarry@X.Y.Z: not installable from https://registry.npmjs.org/ yet (pnpm add exited with status 1 (ERR_PNPM_…)); retrying in N s`, with pnpm's own output above it.
 
-- **`… not installable from https://registry.npmjs.org/ within 900 s (N attempts; last: …); inspect npm processing/review status before retrying acceptance`** (the `wait` step): npm has not made the version installable. Check the package's page and the publisher's npm notifications for a held or rejected version. Once a fresh `pnpm add @ashtonian/quarry@X.Y.Z` installs it, rerun the publication; the existing version is accepted when its integrity matches.
-- **`… within 300 s …`** (the consumer step, after `wait` passed): a cached copy of the metadata or tarball lagged past its lifetime. Rerun the consumer check; the `wait` step passes at once and the consumer retries again.
+- **`… not installable from https://registry.npmjs.org/ within 900 s (N attempts; last: …); inspect npm processing/review status before retrying acceptance`** (the `wait` step): npm has not made the version installable. Check the package's page and the publisher's npm notifications for a held or rejected version. Once a fresh `pnpm add @ashtonian/quarry@X.Y.Z` installs it, rerun the failed jobs or dispatch the tag (`publish=false` accepts the existing version).
+- **`… within 300 s …`** (the consumer step, after `wait` passed): a cached copy of the metadata or tarball lagged past its lifetime. Rerun the failed jobs; the `wait` step passes at once and the consumer retries again.
 - **`installing @ashtonian/quarry@X.Y.Z from …: pnpm add exited with status 1 (ERR_PNPM_…)`**: a failure that is not a missing version, such as `HTTP status client error (403 Forbidden)` or a 5xx from the registry; pnpm's output above it says which. Nothing was retried. Rerun once the registry answers.
 - **`… published version has different bytes`**: the registry's version is not the retained tarball. Inspect the retained tarball and the registry version; do not change an existing tag or overwrite a published version.
 - **`TS2305: Module '"@ashtonian/quarry"' has no exported member …`** from `check-quarry-sdk-release.sh --registry` on an older release: the consumer program exercises the current SDK's API. Run that release tag's own `tools/check-quarry-sdk-release.sh` against its SDK instead.
-- **On authentication failure** while publishing: verify the npm trusted publisher's repository and workflow filename.
+- **On authentication failure** in `Publish with npm trusted publishing`: the package's trusted publisher does not name repository `ashtonian/quarry` and workflow `release-please.yml`, or names a GitHub environment, which the job does not use. Correct it in the package's npm settings, then rerun the failed jobs.

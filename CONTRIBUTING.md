@@ -62,6 +62,7 @@ Run every target from the repository root.
 | `RELEASE_CHECKS` | every module's release check | The checks `make release-check` runs |
 | `RELEASE_TOOLS` | `~/.cache/go-ci-actions` | The checkout of [go-ci-actions](https://github.com/ashtonian/go-ci-actions) the release targets run, at the commit `release-please.yml` pins. `make release-tools` fetches that one commit and installs its locked dependencies, so the directory holds one revision |
 | `RELEASE_MERGE_DRY_RUN` | empty | Empty: `make release-merge` merges the release PR its check passes. `1`: it prints the `git commit-tree` and `git push` commands instead |
+| `RELEASE_MERGE_SKIP_CI` | empty | Empty: `make release-merge` refuses, dry run included, unless CI passed on the release PR's head, or else on the commit it is built on. `1`: it merges without that and prints what CI's state was |
 
 Every package builds with the race detector, modernc's SQLite included, though instrumenting it makes the SQLite-backed suites about five times slower: a package built without it leaves the linker uninstrumented copies of the generic code all packages share, `sync.Map`'s among them, and the detector then reports a correct publish through any `sync.Map` in the binary as a race ([golang/go#83598](https://github.com/golang/go/issues/83598)). Quarry's one goroutine of its own is the catalog check's read, whose tests carry the `concurrency` tag; another test that starts a read waits for it as one caller does, so it can fail under race only for a race in the read, which the tagged tests exercise. A unit test file that starts goroutines or calls `t.Parallel` carries the tag; `tools/test_ci_quarry_race.py` fails when one does not.
 
@@ -247,7 +248,7 @@ gh run list -R ashtonian/quarry --workflow ci.yml --branch release-please--branc
 gh run watch <run-id> -R ashtonian/quarry --exit-status
 ```
 
-The run checks every job in full, and the merge's push reuses its passing jobs ([Continuous integration](#continuous-integration)). `make release-merge` does not look for it. Merged without it, the release gets its first CI after its tags exist, and a failure there leaves it tagged with the SDK unpublished. When `release-pr` rebuilds the release PR its head moves: run CI again on the new one.
+The run checks every job in full, and the merge's push reuses its passing jobs ([Continuous integration](#continuous-integration)). `make release-merge` refuses without it, unless CI passed on the commit the release PR is built on. `RELEASE_MERGE_SKIP_CI=1` merges anyway: the release then gets its first CI after its tags exist, and a failure there leaves it tagged with the SDK unpublished. When `release-pr` rebuilds the release PR its head moves: run CI again on the new one.
 
 `make release-merge` merges only a head its own check passed. The check, which `make release-pr-check` runs alone, fetches main and `release-please--branches--main` as `origin` has them, and fails unless the branch is release-please's own build on main's current head, its commits made and signed by GitHub for release-please's account, changing a version in the manifest, with the `go.work.sum` lines its release requires.
 

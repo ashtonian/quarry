@@ -393,11 +393,12 @@ release-pr-check: release-tools
 
 ## release-merge: merge the open release PR: release-pr-check's check, then a
 ## signed merge commit of the head it passed onto the main it read, pushed under
-## a lease on both. It merges nothing the check refuses, and nothing once main
-## or the release PR has moved. RELEASE_MERGE_DRY_RUN=1 prints the commit and
-## push commands instead of running them.
+## a lease on both. It merges nothing the check refuses, nothing CI has not
+## passed for, and nothing once main or the release PR has moved.
+## RELEASE_MERGE_DRY_RUN=1 prints the commit and push commands instead of
+## running them. RELEASE_MERGE_SKIP_CI=1 merges whatever CI's result.
 release-merge: release-tools
-	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
+	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run) $(if $(RELEASE_MERGE_SKIP_CI),--skip-ci-check)
 
 ## ci: what CI runs, but test-quarry-cockroach, test-quarry-cross-server and
 ## PostgreSQL 17. test's integration tests skip a database server whose DSN

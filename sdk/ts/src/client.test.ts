@@ -1198,7 +1198,7 @@ describe("request", () => {
   });
 });
 
-// The example server's mux (quarry/examples/server/server.go): its route
+// The example server's mux (examples/server/server.go): its route
 // patterns exactly, http.ServeMux's 307 for a path holding "//", and 404
 // text/plain for anything else, so a URL the client builds wrong fails here
 // as it would against the server.

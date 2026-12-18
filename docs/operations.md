@@ -345,7 +345,7 @@ Inspect real query plans and benchmark with production-like cardinalities. The p
 
 ## Verification
 
-From the Quarry module directory (`quarry/` in a repository checkout):
+From the Quarry module directory, the repository root:
 
 ```bash
 go test -tags=unit -race ./...

@@ -53,7 +53,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 | `naming.go` | Column and table naming conventions, each a function, `Pluralize` |
 | `generator.go` | `SchemaGenerator`, `GeneratorOptions` and their options, `SQLColumnMapper` |
 | `tag_keys.go` | The tag keys quarry reads, and the walked fields' keys that misspell one, which `SchemaGenerator.StructFields` refuses |
-| `fields.go` | `StructFields` — one gowalker walk per struct type and tag pair, on `WithJSONFields` under the field-name tag: encoding/json field names with embedded structs promoted, hidden fields kept unnamed for columns, every tag parsed once (`Tags`); read-only handles whose accessors copy what a caller could change |
+| `fields.go` | `StructFields` — one gowalker walk per struct type and tag pair, on `gowalker.WithJSONFields` under the field-name tag: encoding/json field names with embedded structs promoted, hidden fields kept unnamed for columns, every tag parsed once (`Tags`); read-only handles whose accessors copy what a caller could change |
 | `violation.go` | `ConstraintError`, `ConstraintKind` and its constants, `ErrConflict`: a write's constraint violation, as every provider reports it |
 | `constraint.go` | The `Constraint*` names (each also the tag that declares it, and the constraint `patch.ConstraintError` names); `CheckEnumType` |
 | `bounds.go` | `Bounds` — the `minlen` / `maxlen` / `min` / `max` / `minitems` / `maxitems` tags, read and checked against the type a column holds a field's value as (`Check`) or a document member's (`CheckMember`); element counts take a list of any element encoding/json writes as an array |
@@ -80,7 +80,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 | `json.go` | `NormalizeJSON` — canonical JSON documents |
 | `custom_json.go` | `CustomJSON` / `MarshalsJSON`: whether a type codes itself as JSON, by either encoding/json version's methods, which `internal/shapes` lists once for these and for a stored document's leaves |
 | `json_equal.go` | `JSONEqual` — document equality, numbers by value |
-| `json_fields.go` | `JSONFieldsOf` — encoding/json's member naming for document types, on the naming engine `internal/shapes` builds (gowalker's `WithJSONFields` with ties dropped); no row tag read, a member's rule tags read once with it |
+| `json_fields.go` | `JSONFieldsOf` — encoding/json's member naming for document types, on the naming engine `internal/shapes` builds (`gowalker.WithJSONFields` with ties dropped); no row tag read, a member's rule tags read once with it |
 | `member_rules.go` | `MemberRules`, `WriteOperations` and the `default`, `default_on` and `required` tags of a document member, read once per type (`JSONFieldsOf`) |
 | `pointer.go` | RFC 6901 pointers |
 | `relation.go` | `RelationSchema`, its column and type check and the check that a pair table can be written (`CheckPairs`), `DeleteRule`, `KeyColumn`, `PairRows` and `PairTenant`, relation tag grammar and its typing from a struct (`SchemaGenerator.RelationTag`), `IsIdentifier` |

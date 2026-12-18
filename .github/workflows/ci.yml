@@ -1,0 +1,632 @@
+name: ci
+
+on:
+  pull_request:
+  # The repository's Actions policy runs workflows for the owner only, so a
+  # pull request a bot opens (Dependabot's, or a release PR opened with
+  # GITHUB_TOKEN) gets no checks. Run them on its branch with
+  # `gh workflow run ci.yml --ref <branch>`; they report on the head
+  # commit, so the pull request shows them.
+  workflow_dispatch:
+  # nightly.yml: every suite at full scope, every unit test rerun rather than
+  # replayed from the test cache, every quarry unit test under the race
+  # detector, and the benchmarks; nothing when main has not moved since the
+  # last green nightly (scope decides). release-please.yml: every push to
+  # main, once its release-please job has tagged what the push released.
+  workflow_call:
+    inputs:
+      nightly:
+        description: Rerun every unit test, every quarry unit test under the race detector.
+        type: boolean
+        default: false
+      publishes:
+        description: The push's run publishes a Quarry release once this passes, so no later push's run replaces it.
+        type: boolean
+        default: false
+    secrets:
+      CI_ARTIFACT_ENDPOINT:
+        required: true
+      PRIVATE_REFERENCE_PATTERNS:
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
+# A newer run of the same PR cancels the older one. A run on main is never
+# cancelled once started: a push is measured from the last green
+# release-please.yml run and reuses its pull request's jobs only over that
+# commit, so a cancelled push would hold the next one's base back. A push's
+# run still waiting behind another's is replaced by the next push's, which
+# covers both; its release-please.yml run then shows cancelled. A dispatched
+# run and a push's run that publishes, which publish waits for, each get a
+# group of their own and are never replaced. A called run's github context
+# is its caller's, so a push's group is ci-push-….
+concurrency:
+  group: ci-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' || inputs.publishes) && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI_ARTIFACT_ENDPOINT: ${{ secrets.CI_ARTIFACT_ENDPOINT }}
+  # The Makefile's unit targets replay a passing result from the build cache
+  # while the test binary and what its tests read are unchanged; setup stamps
+  # tracked files with content-derived mtimes so checkouts share results. The
+  # cache sees no file outside a test's module, so the client modules' target,
+  # whose tests read testdata at the root, reruns every time. The nightly reruns
+  # every one. go clean -testcache would not: it expires results
+  # by the time the cache reports for each, and the runners' remote cache
+  # reports when it copied the result into the job.
+  UNIT_TEST_COUNT: ${{ inputs.nightly && '-count=1' || '' }}
+  # Every run fetches the repository's own modules from their tags on
+  # GitHub, not through the module proxy and checksum database: a push can
+  # require versions tagged moments before, which either may still answer as
+  # not found from a request made before the tag existed. go.sum and
+  # go.work.sum hold their checksums. Every other module goes through both.
+  GOPRIVATE: github.com/ashtonian/quarry
+
+jobs:
+  scope:
+    name: CI change scope
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: arc-quarry
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      # A merge push runs only the jobs its pull request's run did not pass for this merge.
+      jobs: ${{ steps.accepted.outputs.remaining || steps.checks.outputs.jobs }}
+      wide-jobs: ${{ steps.scope.outputs.wide-jobs }}
+      go-args: ${{ steps.scope.outputs.go-args }}
+      checks: ${{ steps.checks.outputs.checks }}
+      config-check: ${{ steps.checks.outputs.config-check }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Every runs-on label must be one a runner of this repository carries,
+      # or the job waits until it is cancelled; macos-latest is GitHub's.
+      - uses: ashtonian/go-ci-actions/runner-labels@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+      # Go for scope's package graph; nothing is built.
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: '1.27.x'
+          cache-mode: off
+      - name: Verify CI scope policy
+        run: python3 -B -m unittest discover -s tools -p 'test_ci_*.py'
+      # The patterns name private code, so they live in a secret, not here;
+      # the check prints only path:line.
+      - name: Refuse private references
+        uses: ashtonian/go-ci-actions/private-references@685da2be47b3dc88a258d4207dc398800ea7357e # v1.15.0
+        with:
+          patterns: ${{ secrets.PRIVATE_REFERENCE_PATTERNS }}
+      # A job runs when one of its paths changed or the change reaches one of its
+      # packages. go-ignore lists what no workspace Go code reads; go-owners, the
+      # files tests read outside their package. tools/test_ci_release_checks.py
+      # keeps both, and the module lists, in step with the Makefile and tests.
+      # A push is measured from the last green release-please.yml run, whose
+      # ci job runs this; the jobs are this file's.
+      - id: scope
+        uses: ashtonian/go-ci-actions/scope@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          workflow: release-please.yml
+          jobs-workflow: ci.yml
+          jobs: |
+            {
+              "test": {"go": ["./..."]},
+              "test-darwin": {"go": ["./..."]},
+              "quarry-postgres": {"go": [".", "./cmd/...", "./core/...", "./exchange/...", "./filter/...", "./internal/...", "./patch/...", "./quarrygen/...", "./quarryhttp/...", "./quarryopenapi/...", "./quarrypgx/...", "./quarryprovider/...", "./quarrysql/..."]},
+              "quarry-cockroach": {"go": ["./quarrycrdb/..."]},
+              "quarry-example": ["**", "!.doccheck.json", "!.gitignore", "!.release-please-manifest.json", "!CONTRIBUTING.md", "!LICENSE", "!SECURITY.md", "!release-please-config.json", "!sdk/**", "!tools/bench-quarry.sh", "!tools/check-*"],
+              "quarry-sqlc": ["examples/sqlc/sqlc.yaml", "examples/sqlc/sql/**", "examples/sqlc/internal/**"],
+              "quarry-sdk": ["sdk/**", "testdata/**", "examples/server/README.md", "tools/check-quarry-sdk-*", "tools/check-pnpm*"],
+              "modules": ["**"],
+              "lint": {"paths": [".lint-overlay.json", ".lint-toolchain.lock.json", "tools/lint-toolchain"], "go": ["./..."]}
+            }
+          shared: |
+            .github/**
+            !.github/workflows/artifacts.yml
+            Makefile
+            tools/ci_*.py
+            tools/make_dry_run.py
+            tools/test_ci_*.py
+          # Every platform and -tags set CI compiles: a file joins a package only under some.
+          go-builds: |
+            GOOS=linux GOARCH=amd64
+            GOOS=darwin GOARCH=arm64
+          go-tags: |
+            -
+            unit
+            integration
+            concurrency
+            unit,integration
+          go-ignore: |
+            .doccheck.json
+            .gitignore
+            .lint-overlay.json
+            .lint-toolchain.lock.json
+            .release-please-manifest.json
+            CONTRIBUTING.md
+            LICENSE
+            SECURITY.md
+            release-please-config.json
+            **/CHANGELOG.md
+            examples/server/**
+            examples/sqlc/**
+            sdk/**
+            tools/**
+          go-owners: |
+            {
+              "testdata/filter_conformance.json": ["./filter", "./client", "./quarrygen", "./quarryopenapi"],
+              "testdata/patch_conformance.json": ["./client", "./quarrygen", "./quarryopenapi"],
+              "testdata/create_conformance.json": ["./client", "./quarryopenapi"],
+              "testdata/replace_conformance.json": ["./client", "./quarryopenapi"],
+              "testdata/sdk_wire.json": ["./client", "./client/quarryclient", "./quarrypgx", "./quarrysql"],
+              "testdata/sdk_wire_openapi.json": ["./quarryopenapi"],
+              "testdata/error_codes.json": ["./client"],
+              "testdata/error_bodies.json": ["./client"],
+              "testdata/request_paths.json": ["./client/quarryclient"],
+              "testdata/schema_document.json": ["./client"],
+              "testdata/expand_conformance.json": ["./client"],
+              "testdata/no_rows_conformance.json": ["./client"],
+              "testdata/client_requests.json": ["./client", "./quarrypgx", "./quarrysql"],
+              "core/code.go": ["./client"],
+              "go.mod": ["./quarrygen"],
+              "docs/*.md": ["."],
+              "docs/capabilities.md": ["./internal/corpus"],
+              "quarrypgx/*_test.go": ["."],
+              "quarrysql/*_test.go": ["."]
+            }
+      # Release checks follow the module trees a change touches, by the map in
+      # tools/ci_release_checks.py. On a merge push it also measures the merge
+      # from its first parent, as the pull request's run did, for acceptance to
+      # compare.
+      - id: checks
+        env:
+          SCOPE_JOBS: ${{ steps.scope.outputs.jobs }}
+          SCOPE_FULL: ${{ steps.scope.outputs.full }}
+          SCOPE_FILES: ${{ steps.scope.outputs.files }}
+          SCOPE_SELECTIONS: ${{ steps.scope.outputs.selections }}
+          SCOPE_PARENT_SELECTIONS: ${{ steps.scope.outputs.parent-selections }}
+          SCOPE_PARENT_FILES: ${{ steps.scope.outputs.parent-files }}
+        run: python3 -B tools/ci_release_checks.py
+      # A job is reused only when the pull request's run checked this merge,
+      # GitHub shows the job passed there, and its selection covers this one.
+      # The receipts are this file's pull request runs'; the base's green run
+      # is release-please.yml's, as the scope's is.
+      - id: accepted
+        if: github.event_name == 'push'
+        uses: ashtonian/go-ci-actions/acceptance@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          mode: verify
+          workflow: ci.yml
+          history-workflow: release-please.yml
+          base: ${{ steps.scope.outputs.base }}
+          required: ${{ steps.checks.outputs.jobs }}
+          selections: ${{ steps.checks.outputs.selections }}
+          parent-selections: ${{ steps.checks.outputs.parent-selections }}
+          variables: ${{ toJSON(vars) }}
+
+  test:
+    needs: scope
+    name: test (ubuntu-latest)
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"test"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    env:
+      # The import paths the change reaches, or every package when the job is
+      # wide; each target tests its modules' share.
+      PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"test"') && 'all' || needs.scope.outputs.go-args }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: "**/go.sum"
+      # Quarry's SQLite integration runs in quarry-postgres, beside PostgreSQL.
+      # Pull requests race only the quarry tests that run code concurrently;
+      # the nightly run races every one.
+      - name: Quarry unit tests
+        if: ${{ !inputs.nightly }}
+        run: make test-quarry-unit
+      - name: Quarry concurrency tests with race detection
+        if: ${{ !inputs.nightly }}
+        run: make test-quarry-race
+      - name: Quarry unit tests with race detection
+        if: ${{ inputs.nightly }}
+        run: make test-quarry-race-all
+      - name: Quarry client tests with race detection
+        run: make test-quarry-client
+  # quarry has no platform code of its own, but the SQLite the suites run on
+  # is generated per platform. The PostgreSQL legs skip: the runner has no
+  # server. The repository variable MACOS_CI=off leaves the job out while
+  # GitHub-hosted minutes are unavailable; `make test-quarry-unit
+  # test-quarry-integration test-quarry-client` on a Mac covers it then.
+  test-darwin:
+    needs: scope
+    name: test (macos-latest)
+    if: vars.MACOS_CI != 'off' && github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"test-darwin"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"test-darwin"') && 'all' || needs.scope.outputs.go-args }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: "**/go.sum"
+      - name: Quarry unit tests
+        run: make test-quarry-unit
+      - name: Quarry SQLite integration with race detection
+        run: make test-quarry-integration
+      - name: Quarry client tests with race detection
+        run: make test-quarry-client
+  quarry-postgres:
+    needs: scope
+    name: quarry integration (SQLite, PostgreSQL ${{ matrix.postgres }})
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ['17', '18']
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-postgres"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    env:
+      PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"quarry-postgres"') && 'all' || needs.scope.outputs.go-args }}
+    services:
+      postgres:
+        image: postgis/postgis:${{ matrix.postgres }}-3.6
+        env:
+          POSTGRES_USER: quarry
+          POSTGRES_PASSWORD: quarry
+          POSTGRES_DB: quarry
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U quarry -d quarry"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      # PgBouncer in front of the server, in the two pool modes whose
+      # behaviour quarrypgx documents: transaction mode runs every path,
+      # statement mode refuses a transaction. Each serves every database of
+      # the server under its own name, which the PgBouncer tests create.
+      pgbouncer-transaction:
+        image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+        env:
+          DB_HOST: postgres
+          DB_USER: quarry
+          DB_PASSWORD: quarry
+          AUTH_TYPE: scram-sha-256
+          POOL_MODE: transaction
+        ports:
+          - 6432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U quarry -d quarry"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      pgbouncer-statement:
+        image: edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+        env:
+          DB_HOST: postgres
+          DB_USER: quarry
+          DB_PASSWORD: quarry
+          AUTH_TYPE: scram-sha-256
+          POOL_MODE: statement
+        ports:
+          - 6433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U quarry -d quarry"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Quarry SQLite and PostgreSQL integration with race detection
+        env:
+          QUARRY_POSTGRES_DSN: postgres://quarry:quarry@localhost:5432/quarry?sslmode=disable
+          QUARRY_POSTGIS_DSN: postgres://quarry:quarry@localhost:5432/quarry?sslmode=disable
+          QUARRY_PGBOUNCER_TRANSACTION_DSN: postgres://quarry:quarry@localhost:6432/quarry?sslmode=disable
+          QUARRY_PGBOUNCER_STATEMENT_DSN: postgres://quarry:quarry@localhost:6433/quarry?sslmode=disable
+          # A missing DSN fails the fixture's tests here instead of skipping them.
+          QUARRY_REQUIRE_PG: '1'
+          QUARRY_REQUIRE_PGBOUNCER: '1'
+        run: make test-quarry-integration
+  # The CockroachDB provider's integration tests, its corpus run included, on
+  # the single node quarry-cockroach-up starts in the runner's Docker from the
+  # image the Makefile pins by digest: a service container cannot be given
+  # the node's start-single-node command.
+  quarry-cockroach:
+    needs: scope
+    name: quarry integration (CockroachDB)
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-cockroach"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    env:
+      PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"quarry-cockroach"') && 'all' || needs.scope.outputs.go-args }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Quarry CockroachDB integration with race detection
+        env:
+          # A missing DSN fails the fixture's tests here instead of skipping them.
+          QUARRY_REQUIRE_COCKROACH: '1'
+        run: |
+          eval "$(make -s quarry-cockroach-up)"
+          make test-quarry-cockroach
+      - name: Stop CockroachDB
+        if: always()
+        run: make quarry-cockroach-down
+  # The server example's checks, its README's walkthrough among its tests, on
+  # SQLite, PostgreSQL and CockroachDB, the servers the
+  # Makefile starts from the images it pins. The example replaces Quarry and
+  # its providers with this working tree, so a change to any of their files
+  # runs it; its databases stay out of the modules job, which runs on every
+  # change. With both servers up, it runs the pgx providers' tests that need
+  # both too (test-quarry-cross-server), which the single-server jobs skip.
+  quarry-example:
+    needs: scope
+    name: quarry server and sqlc examples and cross-server checks (SQLite, PostgreSQL, CockroachDB)
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-example"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Install pinned lint toolchain
+        uses: ashtonian/golangci-lint@cf175b4e17a8ce5a7b8ddf6b94db3e75a321dec6 # toolchain-v0.1.3
+      - name: Quarry server example checks on every provider, and the cross-server checks, with race detection
+        env:
+          # A missing DSN fails the PostgreSQL and CockroachDB legs here instead of skipping them.
+          QUARRY_REQUIRE_PG: '1'
+          QUARRY_REQUIRE_COCKROACH: '1'
+        run: |
+          eval "$(make -s quarry-postgres-up)"
+          eval "$(make -s quarry-cockroach-up)"
+          make quarry-example-check
+          make test-quarry-cross-server
+      - name: Stop PostgreSQL
+        if: always()
+        run: make quarry-postgres-down
+      - name: Stop CockroachDB
+        if: always()
+        run: make quarry-cockroach-down
+  # The sqlc example commits the code sqlc generates from its SQL and
+  # sqlc.yaml; this regenerates it with the pinned sqlc and fails on a
+  # difference, so the code never drifts from the queries. It runs when they
+  # or the generated code change; the example's tests run in quarry-example
+  # on every change to quarry.
+  quarry-sqlc:
+    needs: scope
+    name: quarry sqlc example's generated code
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-sqlc"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Regenerate the sqlc example with the pinned sqlc and fail on a difference
+        run: make quarry-sqlc-generate-check
+  quarry-sdk:
+    needs: scope
+    name: quarry TypeScript SDK and corpora (node 22.13.0 and lts/*)
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-sdk"')
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before pnpm: points pnpm at the runner's in-cluster npm cache when it answers,
+      # and leaves npmjs otherwise.
+      - uses: ashtonian/go-ci-actions/npm-registry@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+      # The SDK's checks, which every publication runs at its tag too.
+      - uses: ./.github/actions/quarry-sdk-checks
+  # The integration lane runs the database workload on every provider: the
+  # PostgreSQL service and the CockroachDB node quarry-cockroach-up starts,
+  # as the integration jobs provision them.
+  quarry-benchmarks:
+    needs: scope
+    name: quarry benchmark artifacts
+    # Nightly dispatches select all jobs. An unchanged scheduled run selects none.
+    if: github.actor_id == '4212452' && inputs.nightly && needs.scope.outputs.jobs != '[]'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+        env:
+          POSTGRES_USER: quarry
+          POSTGRES_PASSWORD: quarry
+          POSTGRES_DB: quarry
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U quarry -d quarry"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      QUARRY_POSTGRES_DSN: postgres://quarry:quarry@localhost:5432/quarry?sslmode=disable
+      QUARRY_POSTGIS_DSN: postgres://quarry:quarry@localhost:5432/quarry?sslmode=disable
+      # A missing database fails its provider's workload instead of skipping it.
+      QUARRY_REQUIRE_PG: '1'
+      QUARRY_REQUIRE_COCKROACH: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Start CockroachDB
+        run: make -s quarry-cockroach-up | sed -n "s/^export \([A-Z_]*\)='\(.*\)'$/\1=\2/p" >> "$GITHUB_ENV"
+      - name: Record every quarry package's benchmarks and profiles
+        run: tools/bench-quarry.sh quarry-benchmarks
+      - uses: ashtonian/go-ci-actions/upload-artifact@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          name: quarry-benchmarks-${{ github.sha }}
+          path: quarry-benchmarks
+      - name: Stop CockroachDB
+        if: always()
+        run: make quarry-cockroach-down
+  vulncheck:
+    name: govulncheck
+    # The nightly run's alone, and apart from the change scope, which runs
+    # nothing on a commit an earlier nightly passed: a vulnerability is
+    # published against code that has not moved.
+    if: github.actor_id == '4212452' && inputs.nightly
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Known vulnerabilities the published modules and the programs outside the workspace call
+        run: make vulncheck
+  modules:
+    needs: scope
+    name: module archives, documentation and release configuration
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"modules"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: stable
+          cache-dependency-path: "**/go.sum"
+      - name: Release configuration against the files a release moves
+        if: needs.scope.outputs.config-check == 'true'
+        uses: ashtonian/go-ci-actions/release-please@685da2be47b3dc88a258d4207dc398800ea7357e # v1.15.0
+        with:
+          command: check-config
+      - name: Release and documentation checks for the changed modules
+        if: needs.scope.outputs.checks != ''
+        env:
+          CHECKS: ${{ needs.scope.outputs.checks }}
+          # A summary per go command: the fresh consumers' dependency compiles
+          # should be remote hits (the scripts build with -trimpath).
+          GOCACHEPROG_LOG_LEVEL: info
+        run: |
+          read -ra checks <<< "$CHECKS"
+          make "${checks[@]}"
+  lint:
+    needs: scope
+    name: lint (go 1.27.0 floor)
+    if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"lint"')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: arc-quarry
+    timeout-minutes: 45
+    env:
+      PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"lint"') && 'all' || needs.scope.outputs.go-args }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # golangci-lint reports the issues new since the merge base with
+          # origin/main (.lint-overlay.json), which needs main's history.
+          fetch-depth: 0
+      - uses: ashtonian/go-ci-actions@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          go-version: '1.27.0'
+          cache-dependency-path: "**/go.sum"
+          test-input-mtimes: off
+      - name: Install pinned lint toolchain
+        uses: ashtonian/golangci-lint@cf175b4e17a8ce5a7b8ddf6b94db3e75a321dec6 # toolchain-v0.1.3
+      # Vet type-checks every package and test, so on the declared floor it is
+      # also the floor's build check.
+      - name: actionlint, go vet on the declared Go floor, staticcheck and golangci-lint on Go 1.27.4
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go version | grep -F ' go1.27.0 '
+          make lint
+
+  accepted:
+    name: Preserve complete validation coverage
+    needs: [scope, test, test-darwin, quarry-postgres, quarry-cockroach, quarry-example, quarry-sqlc, quarry-sdk, modules, lint]
+    # The one check a ruleset on main requires. GitHub counts a skipped check
+    # as passed, so always() runs this whatever the other jobs did, a run
+    # cancelled by hand included, and its first step fails it unless the scope
+    # and every job the scope selected passed.
+    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
+    runs-on: arc-quarry
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Require the change scope and every job it selected
+        if: ${{ needs.scope.result != 'success' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo '::error::A job this run needs failed, was cancelled or did not run; see the run. Nothing is accepted.'
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The receipt names the commit this run checked; the merge push reads
+      # which jobs passed from GitHub. A dispatched run on a bot's pull request
+      # branch checks every job in full and records too.
+      - uses: ashtonian/go-ci-actions/acceptance@32a1eeec10ffbfb7cc876c349beaa1389645803b # v1.14.1
+        with:
+          mode: record
+          results: ${{ toJSON(needs) }}
+          variables: ${{ toJSON(vars) }}

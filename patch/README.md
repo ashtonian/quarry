@@ -60,7 +60,7 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 
 ## Build, run and test
 
-From the module directory (`quarry/`):
+From the repository root:
 
 ```bash
 go test -tags=unit ./patch/...           # validation, typed apply, policy, SQL compilation, Apply's edge cases; the patch example

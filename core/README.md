@@ -91,7 +91,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 
 ## Build, run and test
 
-From the module directory (`quarry/`):
+From the repository root:
 
 ```bash
 go test -tags=unit ./core/...          # normalization, generation, pointers, codes; the core example

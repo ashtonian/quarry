@@ -280,7 +280,7 @@ Once the run has completed, whatever it concluded, `release-pr.yml` opens or reb
 
 ## Documentation checks
 
-`make docs-check` holds every module's Markdown, in the workspace or kept out of it, to its code: the Go identifiers its code spans name, its relative links and their anchors, and its code-map entries; for a module that opts in, every Go file in a code map, every export named and every option in a table row ([doccheck](https://github.com/ashtonian/ci/tree/main/doccheck), at the release `DOCCHECK` pins, with the allow list `.doccheck.json`, keyed by module directory, `.` for quarry). It then runs quarry's guide tables rendered from its code against the code: its operator, option and error tables (`TestDocTables`) and its capability matrix (`TestCapabilityMatrix`), which needs no database.
+`make docs-check` holds every module's Markdown, in the workspace or kept out of it, to its code: the Go identifiers its code spans name, its relative links and their anchors, and its code-map entries; for a module that opts in, every Go file in a code map, every export named and every option in a table row ([doccheck](https://github.com/ashtonian/ci/tree/main/doccheck), at the release `DOCCHECK` pins, with the allow list `.doccheck.json`, keyed by module directory, `.` for quarry). It then runs quarry's guide tables rendered from its code against the code: its operator, option and error tables (`TestDocTables`) and its capability matrix (`TestCapabilityMatrix`), which needs no database. Commands are held by the self-tests (`make test-ci`): each `./` package of a `go` command names a directory below the repository root or the document's own.
 
 ### Private references
 

@@ -83,9 +83,9 @@ None at runtime: the quarry module, `gowalker` and the standard library. The tes
 ## Build, Run, Test
 
 ```sh
-go test -tags=unit ./quarry/quarryopenapi                 # documents, handler, refusals and each route's codes, body and filter schemas
-go test -tags=integration ./quarry/quarryopenapi          # the SDK wire fixture's document
-go test -tags=integration -run TestWireDocument ./quarry/quarryopenapi -update   # rewrite testdata/sdk_wire_openapi.json
+go test -tags=unit ./quarryopenapi                 # documents, handler, refusals and each route's codes, body and filter schemas
+go test -tags=integration ./quarryopenapi          # the SDK wire fixture's document
+go test -tags=integration -run TestWireDocument ./quarryopenapi -update   # rewrite testdata/sdk_wire_openapi.json
 ```
 
 The unit tests hold every built document to the OAS 3.1 schema and its JSON Schema dialect, hold each kind of route's codes (`routes.go`) to what its routes answer, and hold the body and filter schemas to quarry's conformance corpora: every body and filter the parsers accept validates, and every one they refuse for its shape does not. The integration test renders the document of the routes `testdata/sdk_wire.json` was recorded through to `testdata/sdk_wire_openapi.json`; the [server example](../examples/server/README.md#openapi) replays every recorded exchange against that document with an independent validator (libopenapi-validator), validates each exchange of its own integration tests against the document it serves, and fails when its generated client (`make quarry-openapi-client-check`) is stale.

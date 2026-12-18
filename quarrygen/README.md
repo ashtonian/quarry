@@ -18,11 +18,11 @@ Call `Write(dir, defs...)` from an application-owned main. For a package that qu
 
 ## External dependencies, build and test
 
-The generator reads Quarry and its client vocabulary. Generated catalogs import the vocabulary and the row packages they use. Run the following from the workspace root:
+The generator reads Quarry and its client vocabulary. Generated catalogs import the vocabulary and the row packages they use. Run the following from the repository root:
 
 ```sh
-go run ./quarry/cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/model.Device
-go test -tags unit ./quarry/quarrygen
+go run ./cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/model.Device
+go test -tags unit ./quarrygen
 ```
 
 ## Operations and security
@@ -36,7 +36,7 @@ The command exits 0 once every catalog is written, 1 when the schema file cannot
 Each entry starts with the text the command prints, or the Go API returns; `<…>` stands for the name in the message.
 
 - **`quarrygen: -schema is required` or `quarrygen: unexpected argument "<file>"` (exit 2).** The schema file was not named with its flag. Run `quarrygen -schema <file> …`; every flag goes before the first argument that is not one.
-- **`open <file>: no such file or directory`.** The path is read relative to the working directory: from `go run ./quarry/cmd/quarrygen` at the workspace root, a file beside the SDK needs its path from there.
+- **`open <file>: no such file or directory`.** The path is read relative to the working directory: from `go run ./cmd/quarrygen` at the repository root, a file beside the SDK needs its path from there.
 - **`invalid character …` or `json: cannot unmarshal …`.** The file is not a schema document. Check that it holds the body of `GET <api>/schemas/{resource}` or `GET <api>/schemas`, not an error answer or an HTML page (a missing bearer token, a wrong base path).
 - **`quarrygen: empty schema list`.** The file is a schema list with no document: the server registered no resource for discovery. Check the server's registry, then the URL the file was saved from.
 - **`quarrygen: "<resource>" needs an SDK row import/path.Type`.** A `-row` value does not end in an exported type name after a package path. Give it as `<resource>=example.org/sdk.Device`.

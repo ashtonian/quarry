@@ -148,6 +148,15 @@ class OnePushPipeline(unittest.TestCase):
             with self.subTest(secret=secret):
                 self.assertIn(f"      {secret}: ${{{{ secrets.{secret} }}}}\n", ci)
 
+    def test_every_ci_job_declares_its_own_permissions(self):
+        # A job without a block inherits the workflow's, the union of what its
+        # jobs need: an OIDC token and the Actions API among them.
+        for name in jobs(CI):
+            with self.subTest(job=name):
+                self.assertRegex(job(CI, name), r"(?m)^    permissions:\n      contents: read$")
+        # The SDK job runs its npm dependencies' code and stores nothing.
+        self.assertEqual(permissions(job(CI, "quarry-sdk")), {"contents": "read"})
+
     def test_no_workflow_knows_a_release_commit_by_its_subject(self):
         for path in sorted(WORKFLOWS.glob("*.yml")):
             with self.subTest(workflow=path.name):

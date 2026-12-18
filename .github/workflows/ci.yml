@@ -456,6 +456,8 @@ jobs:
     needs: scope
     name: quarry TypeScript SDK and corpora (node 22.13.0 and lts/*)
     if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.user.id == 4212452 && github.event.pull_request.head.repo.full_name == github.repository)) && contains(needs.scope.outputs.jobs, '"quarry-sdk"')
+    permissions:
+      contents: read
     runs-on: arc-quarry
     timeout-minutes: 45
     steps:

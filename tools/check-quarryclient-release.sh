@@ -29,7 +29,7 @@ export GOMODCACHE="$scratch/modcache" GOPROXY="file://$scratch/proxy,https://pro
 # override it, and a GOPRIVATE there adds a cache-only lookup pass that
 # answers a nested module's path with its cached parent. The pattern covers
 # both archives' modules.
-export GOENV=off GOPRIVATE= GONOPROXY= GONOSUMDB="$client_module"
+export GOENV=off GOPRIVATE='' GONOPROXY='' GONOSUMDB="$client_module"
 mkdir "$scratch/consumer"
 cd "$scratch/consumer"
 go mod init example.com/quarryclient-consumer

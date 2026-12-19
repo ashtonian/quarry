@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.34.0](https://github.com/ashtonian/quarry/compare/v0.33.0...v0.34.0) (2026-12-19)
+## [0.34.0](https://github.com/ashtonian/quarry/compare/fc5b694d03ad1c417bc61d043ec69ebe5e3d519c...v0.34.0) (2026-12-19)
 
 
 ### ⚠ BREAKING CHANGES

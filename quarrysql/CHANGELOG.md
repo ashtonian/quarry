@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.34.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.33.0...quarrysql/v0.34.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* the module path is github.com/ashtonian/quarry. Replace github.com/ashtonian/pkg/quarry with it in imports and go.mod files.
+
+### Build System
+
+* move the modules to github.com/ashtonian/quarry ([878936f](https://github.com/ashtonian/quarry/commit/878936fd59d533ffcdad606bfda70b663717f5e5))
+
 ## [0.33.0](https://github.com/ashtonian/pkg/compare/quarry/quarrysql/v0.32.0...quarry/quarrysql/v0.33.0) (2026-12-18)
 
 

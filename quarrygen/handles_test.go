@@ -19,9 +19,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/quarrygen/testdata/shapes"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarrygen/testdata/shapes"
 )
 
 type imports struct {
@@ -249,7 +249,7 @@ func TestDefinitionCatalogTypes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const modelPath = "github.com/ashtonian/pkg/quarry/quarrygen/testdata/shapes"
+	const modelPath = "github.com/ashtonian/quarry/quarrygen/testdata/shapes"
 	const useCatalog = `package %[1]s
 %[2]s
 import client "%[3]s"

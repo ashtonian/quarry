@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // A list query cannot exist without a key it can end every keyset on: a

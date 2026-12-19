@@ -10,8 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 )
 
 // TypedRow is a row of typed_rows: one column of each scalar type a

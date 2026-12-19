@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // A resource declared UnverifiedKey serves the reads alone, whatever its

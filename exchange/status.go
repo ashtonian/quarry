@@ -1,6 +1,6 @@
 package exchange
 
-import "github.com/ashtonian/pkg/quarry"
+import "github.com/ashtonian/quarry"
 
 // statuses is each code's HTTP status, by the code's text. core keeps
 // each code's message, the catalog; its status is the HTTP contract's.

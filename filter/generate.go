@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // rowColumn is the row column a field named name reads, the column the

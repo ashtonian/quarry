@@ -10,11 +10,11 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
-	"github.com/ashtonian/pkg/quarry/internal/sqlplan"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // ECodeStoredValueDiffers is a replace body naming a member the replace does

@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
-	"github.com/ashtonian/pkg/quarry/internal/reqbody"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/internal/reqbody"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // The patch media types ParsePatchRequest reads.

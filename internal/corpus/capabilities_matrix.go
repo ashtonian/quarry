@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/doctable"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/doctable"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // matrixUpdate is the command, run in the quarry module, that rewrites the

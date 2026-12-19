@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 func TestGenerateFilterSchemaExplicitHiddenRelationName(t *testing.T) {

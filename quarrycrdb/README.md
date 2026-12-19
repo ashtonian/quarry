@@ -1,13 +1,13 @@
 # quarry/quarrycrdb
 
-quarry's CockroachDB provider, a module of its own: `github.com/ashtonian/pkg/quarry/quarrycrdb`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool on a CockroachDB cluster from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.CockroachDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`), and `FollowerRead` begins a read-only one at a snapshot a little in the past, which the replicas nearest the client serve.
+quarry's CockroachDB provider, a module of its own: `github.com/ashtonian/quarry/quarrycrdb`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool on a CockroachDB cluster from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.CockroachDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`), and `FollowerRead` begins a read-only one at a snapshot a little in the past, which the replicas nearest the client serve.
 
 The provider's API is the one every quarry provider has: [`quarrypgx`](../quarrypgx/README.md) is PostgreSQL's, over the same pgx transport (`quarry/internal/pgxconn`), and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another. CockroachDB is the provider for horizontal scale: what it does differently from PostgreSQL, and why each difference is not a defect, is [below](#differences-from-postgresql).
 
 ## Quick Start
 
 ```sh
-go get github.com/ashtonian/pkg/quarry@latest github.com/ashtonian/pkg/quarry/quarrycrdb@latest
+go get github.com/ashtonian/quarry@latest github.com/ashtonian/quarry/quarrycrdb@latest
 ```
 
 ```go
@@ -85,7 +85,7 @@ sequenceDiagram
 
 ## Configuration
 
-`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](../../config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share: configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types. The reader's, under `reader`, are its DSN and the same pool settings, its own: configuration defaults them as the pool's, and code built without configuration sets each (`cfg.Reader.DSN`, `cfg.Reader.MaxConns`, …), or `Open` refuses the first it finds out of range.
+`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share: configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types. The reader's, under `reader`, are its DSN and the same pool settings, its own: configuration defaults them as the pool's, and code built without configuration sets each (`cfg.Reader.DSN`, `cfg.Reader.MaxConns`, …), or `Open` refuses the first it finds out of range.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
@@ -305,7 +305,7 @@ QUARRY_COCKROACH_DSN=postgresql://root@127.0.0.1:56257/quarry?sslmode=disable \
   go test -tags=integration -count=1 ./...                                              # TestCorpus, retries, one-snapshot lists, follower reads
 ```
 
-From the repository root, `eval "$(make -s quarry-cockroach-up)"` starts a single insecure node, its memory bounded (`QUARRY_CRDB_MEMORY`, `2g`), and exports `QUARRY_COCKROACH_DSN`; `make test-quarry-cockroach` runs these tests under the race detector, and `make quarry-cockroach-down` removes the node ([CONTRIBUTING](../../CONTRIBUTING.md#quarry-sql-matrix)). With `QUARRY_REQUIRE_COCKROACH=1` an unset DSN fails the tests instead of skipping them, as CI runs them. `TestNew_RefusesAPostgreSQLServer` needs a PostgreSQL server too (`QUARRY_POSTGRES_DSN`, `make quarry-postgres-up`) and skips without it unless `QUARRY_REQUIRE_PG=1`; `make test-quarry-cross-server` runs it with quarrypgx's counterpart, as CI's `quarry-example` job does with both servers up. Each test's deadline is `QUARRY_TEST_TIMEOUT`, a Go duration (default `30s`).
+From the repository root, `eval "$(make -s quarry-cockroach-up)"` starts a single insecure node, its memory bounded (`QUARRY_CRDB_MEMORY`, `2g`), and exports `QUARRY_COCKROACH_DSN`; `make test-quarry-cockroach` runs these tests under the race detector, and `make quarry-cockroach-down` removes the node ([CONTRIBUTING](../CONTRIBUTING.md#quarry-sql-matrix)). With `QUARRY_REQUIRE_COCKROACH=1` an unset DSN fails the tests instead of skipping them, as CI runs them. `TestNew_RefusesAPostgreSQLServer` needs a PostgreSQL server too (`QUARRY_POSTGRES_DSN`, `make quarry-postgres-up`) and skips without it unless `QUARRY_REQUIRE_PG=1`; `make test-quarry-cross-server` runs it with quarrypgx's counterpart, as CI's `quarry-example` job does with both servers up. Each test's deadline is `QUARRY_TEST_TIMEOUT`, a Go duration (default `30s`).
 
 ## API Reference
 

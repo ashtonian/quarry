@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // shapes builds the JSON Schema of Go types as encoding/json writes them,

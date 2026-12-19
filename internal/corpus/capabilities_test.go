@@ -7,7 +7,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus"
 )
 
 // TestMain registers -update, with which TestCapabilityMatrix rewrites the

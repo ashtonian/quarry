@@ -1,7 +1,7 @@
 package filter
 
 import (
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // storesIntegers reports a field whose operands compare with an integer

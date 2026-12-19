@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // filterCorpus is quarry's filter conformance corpus: the schema

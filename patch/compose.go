@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // ComposedPatch is a parsed patch composed into the update it makes of a

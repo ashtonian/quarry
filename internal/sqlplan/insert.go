@@ -5,11 +5,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
-	"github.com/ashtonian/pkg/quarry/internal/sqlwrite"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // Insert is a composed insert compiled for a dialect: its rows in chunks,

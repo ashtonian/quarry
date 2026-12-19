@@ -22,9 +22,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // Rows are one result's rows as a provider reads them.

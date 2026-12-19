@@ -17,8 +17,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Every quarry/filter dialect renders write SQL; Of relies on it.

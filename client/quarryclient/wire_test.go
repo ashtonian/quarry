@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // wireRequest is a recorded request. Header holds the headers the

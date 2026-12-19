@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
 
 // PatchSQLResult holds the generated SQL SET clause and arguments.

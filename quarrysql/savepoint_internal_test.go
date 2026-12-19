@@ -9,8 +9,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // A write in a transaction takes the savepoint every transport takes, and

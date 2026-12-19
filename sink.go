@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/backend"
 )
 
 // The sinks below are what a resource hands its provider's executor with

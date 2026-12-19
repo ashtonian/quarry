@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Go resource client of a quarry server: it sends the requests [`quarry/client`](../README.md) builds and decodes their answers, over an `*http.Client` built with [`httpx`](../../../httpx/README.md). A generated Go SDK emits a resource's row, create, merge-patch and catalog types and binds the resource to a `Client`; everything between a typed call and the server's answer is here, once, instead of in every SDK.
+The Go resource client of a quarry server: it sends the requests [`quarry/client`](../README.md) builds and decodes their answers, over an `*http.Client` built with [`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md). A generated Go SDK emits a resource's row, create, merge-patch and catalog types and binds the resource to a `Client`; everything between a typed call and the server's answer is here, once, instead of in every SDK.
 
 A `Client` serves the routes quarry defines for a collection ([exchange](../../exchange/README.md#routes)):
 
@@ -13,11 +13,11 @@ A `Client` serves the routes quarry defines for a collection ([exchange](../../e
 
 A write of one row holds to the `IfMatch` it is given, the `ETag` a get or a write of the row answered, so it never writes over a state its caller did not read. `Do` sends any other route, one the application serves beside quarry's (an action) or one of quarry's with a header field the methods do not send (a `Prefer`), through the same transport, encoding and error decoding, with the header fields the call names (`Call.Header`).
 
-It is a module of its own, `github.com/ashtonian/pkg/quarry/client/quarryclient`, released with quarry at its version and requiring `quarry/client` at that version, the released `httpx`, and nothing of the quarry server: a program that imports it links the client's wire types, httpx's transports and httpx's two dependencies (`github.com/sony/gobreaker/v2`, `golang.org/x/time`), and no quarry server package. Its tests replay the exchanges quarry records from its handlers, and the [example server](../../examples/server/README.md) drives it on every provider ([Testing](#testing)).
+It is a module of its own, `github.com/ashtonian/quarry/client/quarryclient`, released with quarry at its version and requiring `quarry/client` at that version, the released `httpx`, and nothing of the quarry server: a program that imports it links the client's wire types, httpx's transports and httpx's two dependencies (`github.com/sony/gobreaker/v2`, `golang.org/x/time`), and no quarry server package. Its tests replay the exchanges quarry records from its handlers, and the [example server](../../examples/server/README.md) drives it on every provider ([Testing](#testing)).
 
 ## Quick start
 
-Requires Go 1.27 or later. Install with `go get github.com/ashtonian/pkg/quarry/client/quarryclient@latest`.
+Requires Go 1.27 or later. Install with `go get github.com/ashtonian/quarry/client/quarryclient@latest`.
 
 ```go
 package main
@@ -31,8 +31,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/client/quarryclient"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/client/quarryclient"
 )
 
 // Device is a row of the devices resource.
@@ -245,7 +245,7 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 
 ## Configuration
 
-`Config` carries the tags [`pkg/config`](../../../config/README.md) reads, so an application loads it with the rest of its settings, from files, the environment and Kong flags ([`config/kongprovider`](../../../config/kongprovider/README.md)): `API quarryclient.Config \`koanf:"api"\`` in its settings struct is the `api.*` keys below. A zero member is its default, so a `Config` built in code needs only `BaseURL`.
+`Config` carries the tags [`pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) reads, so an application loads it with the rest of its settings, from files, the environment and Kong flags ([`config/kongprovider`](https://github.com/ashtonian/pkg/blob/main/config/kongprovider/README.md)): `API quarryclient.Config \`koanf:"api"\`` in its settings struct is the `api.*` keys below. A zero member is its default, so a `Config` built in code needs only `BaseURL`.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
@@ -255,12 +255,12 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 | `list_body_method` | string | `POST` | Method of a list past `max_url_length`: `POST`, to `{collection}/query`, or `QUERY` ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)), to the collection itself; `exchange.Routes` serves both. It has no effect while `max_url_length` is `0` |
 | `max_response_bytes` | int64 | `10485760` | Largest answer body a call reads, error bodies included; `0` is `httpx.DefaultMaxResponseBytes` (10 MiB) |
 
-`NewAPI` refuses a nil `*http.Client`, a base URL that is not an absolute `http` or `https` URL or that holds credentials, a query or a fragment, a schema prefix with a query, a fragment, an empty segment, a `.` or `..` segment (spelt with dots or escaped, `%2e`) or a control character, a list body method other than `POST` and `QUERY`, and a negative bound. The timeouts, retries, connection limits, credentials, metrics and logging are the `*http.Client`'s ([`httpx`](../../../httpx/README.md)); a call's context bounds it as well.
+`NewAPI` refuses a nil `*http.Client`, a base URL that is not an absolute `http` or `https` URL or that holds credentials, a query or a fragment, a schema prefix with a query, a fragment, an empty segment, a `.` or `..` segment (spelt with dots or escaped, `%2e`) or a control character, a list body method other than `POST` and `QUERY`, and a negative bound. The timeouts, retries, connection limits, credentials, metrics and logging are the `*http.Client`'s ([`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md)); a call's context bounds it as well.
 
 ## External dependencies
 
-- [`github.com/ashtonian/pkg/quarry/client`](../README.md), at this module's version: the request builders and answer types. The two release together, and release-please moves the requirement as it releases them.
-- [`github.com/ashtonian/pkg/httpx`](../../../httpx/README.md) v0.8.0: bounded body reads (`httpx.ReadAtMost`, `httpx.DrainAndClose`), the replay declaration of the list POST (`httpx.WithReplaySafe`), the redirects of a QUERY (`httpx.CheckQueryRedirect`), and the transports the caller builds its `*http.Client` with; through it `github.com/sony/gobreaker/v2` and `golang.org/x/time`.
+- [`github.com/ashtonian/quarry/client`](../README.md), at this module's version: the request builders and answer types. The two release together, and release-please moves the requirement as it releases them.
+- [`github.com/ashtonian/pkg/httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) v0.8.0: bounded body reads (`httpx.ReadAtMost`, `httpx.DrainAndClose`), the replay declaration of the list POST (`httpx.WithReplaySafe`), the redirects of a QUERY (`httpx.CheckQueryRedirect`), and the transports the caller builds its `*http.Client` with; through it `github.com/sony/gobreaker/v2` and `golang.org/x/time`.
 
 httpx is required at its released version, not the working tree: inside the repository's Go workspace the build uses the workspace's copy, and the release check builds the module against the released one, so a use of an httpx API not yet released fails there. The release check archives `quarry/client` from the working tree beside this module, as the two are released. The tests use the standard library alone, since a test dependency would be listed in every consumer's module graph.
 
@@ -284,7 +284,7 @@ From the repository root, `make test-quarry-client` runs this module's tests wit
 
 ## Operations
 
-The module logs nothing and keeps no state beyond its configuration; a `Client` and an `API` are safe for concurrent use, as the `*http.Client` is. Retries are the transport's: httpx's `RetryTransport` retries the GETs, PUTs and DELETEs, a list's QUERY, and its POST to `{collection}/query`, which the client declares safe to replay; it sends a create, a patch and a restore once, as POST and PATCH, unless the caller's transport opts every request in (`httpx.WithRetryNonIdempotent`). Metrics, logs and traces of each request come from the `*http.Client` (httpx's `WithMetrics` and `WithLogging` hooks). When a call fails:
+The module logs nothing and keeps no state beyond its configuration; a `Client` and an `API` are safe for concurrent use, as the `*http.Client` is. Retries are the transport's: httpx's `RetryTransport` retries the GETs, PUTs and DELETEs, a list's QUERY, and its POST to `{collection}/query`, which the client declares safe to replay; it sends a create, a patch and a restore once, as POST and PATCH, unless the caller's transport opts every request in (`httpx.WithRetryNonIdempotent`). Metrics, logs and traces of each request come from the `*http.Client` (`httpx.WithMetrics` and `httpx.WithLogging` hooks). When a call fails:
 
 - `*client.Error` with a code: the server refused the request ([error catalog](../../docs/http-errors.md#error-codes)). A 422 names the field or operator; compare the request with the server's schema document (`Client.Schema`).
 - `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../../docs/http-errors.md#rfc-9457-problem-details)).
@@ -296,7 +296,7 @@ The module logs nothing and keeps no state beyond its configuration; a `Client` 
 - "a path has no \"..\" segment" (or `"."`, or their escape, `%2e`) from `NewAPI`, `NewClient` or `Do`: a proxy, router or browser would resolve the segment and send the request to another path (`items/../admin` is `/admin`). A dynamic segment that may be one cannot be sent below a path; `url.PathEscape` leaves dots as they are.
 - "a path holds no control character" from `NewAPI`, `NewClient` or `Do`: the path text carries a raw byte below 0x20 or 0x7f, often a newline from configuration or input read with its line ending. Trim it, or escape a segment that holds one with `url.PathEscape`.
 - A `*ResponseError` from `Pages` about the cursor: the server's keyset pagination is broken; the walk stopped instead of repeating a page.
-- A context deadline or an httpx error (`httpx.ErrCircuitOpen`, `httpx.ErrRateLimited`): the transport stopped the request; see httpx's [failure handling](../../../httpx/README.md#failure-handling-and-failover).
+- A context deadline or an httpx error (`httpx.ErrCircuitOpen`, `httpx.ErrRateLimited`): the transport stopped the request; see httpx's [failure handling](https://github.com/ashtonian/pkg/blob/main/httpx/README.md#failure-handling-and-failover).
 
 ## Security
 
@@ -313,11 +313,11 @@ Credentials are the transport's: `httpx.WithAuth` binds a provider to the API's 
 | `patch.go` | `Key`, `Client.Patch`, `Client.PatchOps`, `Client.PatchMany`, `Client.PatchManyOps`: a row's or a batch's merge patch or JSON Patch; the `id[]` query of a batch |
 | `shape.go` | The members each answer must hold before it decodes: a row, a page, a create, patch or delete answer, a facets answer, a schema list |
 | `errors.go` | `ResponseError`, `SchemaResourceError` |
-| `../../../tools/check-quarryclient-release.sh` | The candidate archive in a fresh consumer against the released requirements: module graph, linked modules, tests, the quick start and tidiness |
+| `../../tools/check-quarryclient-release.sh` | The candidate archive in a fresh consumer against the released requirements: module graph, linked modules, tests, the quick start and tidiness |
 
 ## References
 
-- [quarry/client](../README.md) · [httpx](../../../httpx/README.md) · [HTTP contract and errors](../../docs/http-errors.md) · [Client integration](../../docs/integrations.md#go-client) · [TypeScript SDK server contract](../../sdk/ts/README.md#server-contract)
+- [quarry/client](../README.md) · [httpx](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) · [HTTP contract and errors](../../docs/http-errors.md) · [Client integration](../../docs/integrations.md#go-client) · [TypeScript SDK server contract](../../sdk/ts/README.md#server-contract)
 
 ## License
 

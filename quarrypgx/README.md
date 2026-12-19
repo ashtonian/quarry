@@ -1,13 +1,13 @@
 # quarry/quarrypgx
 
-quarry's PostgreSQL provider, a module of its own: `github.com/ashtonian/pkg/quarry/quarrypgx`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.PostgresDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`).
+quarry's PostgreSQL provider, a module of its own: `github.com/ashtonian/quarry/quarrypgx`, which brings `github.com/jackc/pgx/v5` into the module graph of an application that requires it, and no other driver. `Open` opens a pgx pool from `Config`, with the limits its settings give, and returns the provider on it (`Database`). `New` opens a `*quarry.Provider` over a `*pgxpool.Pool` the application opened itself. Every resource built on the provider (`quarry.New`) compiles for `filter.PostgresDialect` and runs its lists, facets, queries and updates on that pool, the statements of each step in one pgx batch. `Tx` wraps a transaction of the application's own for a resource to run in (`Resource.In`).
 
 The provider's API is the one every quarry provider has: [`quarrysql`](../quarrysql/README.md) is SQLite's, and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another.
 
 ## Quick Start
 
 ```sh
-go get github.com/ashtonian/pkg/quarry@latest github.com/ashtonian/pkg/quarry/quarrypgx@latest
+go get github.com/ashtonian/quarry@latest github.com/ashtonian/quarry/quarrypgx@latest
 ```
 
 ```go
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## Configuration
 
-`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](../../config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share: configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types. The reader's, under `reader`, are its DSN and the same pool settings, its own: configuration defaults them as the pool's, and code built without configuration sets each (`cfg.Reader.DSN`, `cfg.Reader.MaxConns`, …), or `Open` refuses the first it finds out of range.
+`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. `Open` checks every setting whichever way it was built, and refuses one out of range naming it; its errors never quote a DSN. The provider settings, `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, and the pool settings, `max_conns` to `connect_timeout`, are fields of two embedded structs both pgx providers share: configuration reads them as keys of `Config` itself, as below, and code sets them by assignment (`cfg.SettleTimeout = 5 * time.Second`, `cfg.MaxConns = 20`), since a composite literal outside quarry cannot name the embedded types. The reader's, under `reader`, are its DSN and the same pool settings, its own: configuration defaults them as the pool's, and code built without configuration sets each (`cfg.Reader.DSN`, `cfg.Reader.MaxConns`, …), or `Open` refuses the first it finds out of range.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|

@@ -4,7 +4,7 @@
 // Package one binds one row type and package two binds two.
 package stencilprobe
 
-import "github.com/ashtonian/pkg/quarry"
+import "github.com/ashtonian/quarry"
 
 // Use binds T's resource on p and holds every generic entry point an
 // application reaches for T. Each value is held as an interface, so the

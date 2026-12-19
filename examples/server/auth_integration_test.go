@@ -17,8 +17,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // authenticatedRoutes are a request to every route that needs a token.

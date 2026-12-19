@@ -5,8 +5,8 @@ package filter_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 func TestGenerateFilterSchema_CapabilityTags(t *testing.T) {

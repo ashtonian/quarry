@@ -1,6 +1,6 @@
 // Package quarryclient sends quarry's requests to a quarry server and decodes its
 // answers: a resource client over the request builders and answer types of
-// github.com/ashtonian/pkg/quarry/client, on an *http.Client the caller builds
+// github.com/ashtonian/quarry/client, on an *http.Client the caller builds
 // with github.com/ashtonian/pkg/httpx, whose transports carry
 // authentication, token refresh, retries and timeouts. A generated SDK
 // emits the row, create, merge-patch and catalog types and binds each

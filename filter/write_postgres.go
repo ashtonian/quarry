@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
 )
 
 // ChangedCondition is column IS DISTINCT FROM expr and, where a type's

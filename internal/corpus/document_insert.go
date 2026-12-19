@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // undeclaredRow is a row of cr_undeclared, whose documents no ColumnType

@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/pkg/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange"
 )
 
 // An answer's media type is the offer Accept gives the highest quality, the

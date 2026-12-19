@@ -6,13 +6,13 @@ import (
 	"cmp"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/ordertest"
+	"github.com/ashtonian/quarry/internal/ordertest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // A batch part's targets are exactly its keys (batchSink.Check): the rows

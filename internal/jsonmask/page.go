@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // MaskPage returns page with each item narrowed to the JSON members names

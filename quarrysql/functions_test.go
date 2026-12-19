@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"modernc.org/sqlite"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/geo"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 func TestRegisterIsIdempotent(t *testing.T) {

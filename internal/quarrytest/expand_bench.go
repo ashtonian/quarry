@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // BenchOwner is a row of bench_owners, each owning benchChildren rows of

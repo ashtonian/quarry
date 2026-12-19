@@ -11,9 +11,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // KeyedMaps holds maps whose keys encoding/json writes as member names by a

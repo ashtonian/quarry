@@ -12,9 +12,9 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/backend"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // A resource declares its columns' types in its struct tags and its unique

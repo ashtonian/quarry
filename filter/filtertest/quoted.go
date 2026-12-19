@@ -5,8 +5,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // QuotedRecord is the quoted-integer fixture: N is an int64 tagged

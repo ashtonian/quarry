@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/vmihailenco/msgpack/v5"
 
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/exchange/exchangetest"
-	"github.com/ashtonian/pkg/quarry/quarryhttp"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange/exchangetest"
+	"github.com/ashtonian/quarry/quarryhttp"
 )
 
 // gadget is an answer whose JSON form differs from its Go form: tagged

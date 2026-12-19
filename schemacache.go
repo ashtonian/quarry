@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // documentCache holds the schema document of one set of schemas, built,

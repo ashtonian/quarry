@@ -1,4 +1,4 @@
-// Command server is a runnable API built on github.com/ashtonian/pkg/quarry. It serves
+// Command server is a runnable API built on github.com/ashtonian/quarry. It serves
 // the routes quarry/exchange builds and the TypeScript SDK and the Go
 // client call, mounted by quarryhttp: keyset-paginated lists with JSON or
 // flat-parameter filters, relation filters among them, read from a GET's
@@ -47,12 +47,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarrycrdb"
+	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarryprovider"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 const (

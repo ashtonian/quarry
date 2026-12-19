@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // A policy out of range is refused, naming its field; the defaults' waits

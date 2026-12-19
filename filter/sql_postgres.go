@@ -12,8 +12,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // PostgresDialect generates PostgreSQL-compatible SQL. JSON documents are

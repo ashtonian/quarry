@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // Each literal is selected as the database reads it: PostgreSQL whatever

@@ -9,9 +9,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/exchange"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
 )
 
 // Part is what Build describes: one resource's routes (Resource), the

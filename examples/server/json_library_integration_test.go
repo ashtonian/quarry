@@ -14,12 +14,12 @@ import (
 	gojsonv2 "github.com/goccy/go-json/v2"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/exchange/exchangetest"
-	"github.com/ashtonian/pkg/quarry/exchange/rowtag"
-	"github.com/ashtonian/pkg/quarry/quarryhttp"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange/exchangetest"
+	"github.com/ashtonian/quarry/exchange/rowtag"
+	"github.com/ashtonian/quarry/quarryhttp"
 )
 
 // What another JSON library takes before quarry reads requests or writes

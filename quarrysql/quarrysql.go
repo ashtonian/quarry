@@ -113,9 +113,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // Name is the provider's name in configuration (quarry.Provider.Name).

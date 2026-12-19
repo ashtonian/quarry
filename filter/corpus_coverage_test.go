@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
-// The filter conformance corpus (quarry/testdata/filter_conformance.json,
+// The filter conformance corpus (testdata/filter_conformance.json,
 // emitted by quarry's TestEmitFilterConformance) holds, for every operator of
 // the grammar and every type a field may filter on, a case the server
 // accepts and a case it refuses. Adding an operator or a filterable type

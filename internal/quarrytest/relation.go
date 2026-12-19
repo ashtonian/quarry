@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Stock keyed by (warehouse_id, sku), its moves and its tags: the resources

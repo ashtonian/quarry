@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/quarrytest"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // A patch writes the row it returns, never the row it is given, nor a parent

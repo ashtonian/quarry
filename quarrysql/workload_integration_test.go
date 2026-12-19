@@ -5,7 +5,7 @@ package quarrysql_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus"
 )
 
 // TestWorkload judges the corpus's workload on an in-memory SQLite database: each request's

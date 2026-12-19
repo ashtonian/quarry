@@ -7,8 +7,8 @@ import (
 	"iter"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Query is an immutable list expression bound to one resource.

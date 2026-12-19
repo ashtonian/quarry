@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn/pgxtest"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
+	"github.com/ashtonian/quarry/quarrycrdb"
 )
 
 // The helpers use the server pgxtest.CockroachDSNEnv names, a DSN pgx

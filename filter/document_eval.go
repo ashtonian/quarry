@@ -1,6 +1,6 @@
 package filter
 
-import "github.com/ashtonian/pkg/quarry/core"
+import "github.com/ashtonian/quarry/core"
 
 // typedMember reports a member of type t is compared, keyed and sorted by
 // its Scalar alone (readPathScalar), which every reading of it holds

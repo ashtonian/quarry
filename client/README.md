@@ -4,11 +4,11 @@
 
 The Go side of quarry's wire, for SDKs that call a quarry server. It builds requests in quarry's grammar: filters and sort orders typed by the resource's row, list parameters, a row's item path, merge-patch members and JSON Patch operations. It decodes the answers: a list's page with its page info, includes, expanded related rows and facets, a facets answer, a patch answer, a refused request's error with its code, and the schema document.
 
-It is a module of its own, `github.com/ashtonian/pkg/quarry/client`, and requires nothing beyond the standard library: a program that imports it lists it alone in its module graph, and links no quarry server package and no `net/http`. It is held to the same filter and patch corpora as the TypeScript SDK, and to the exchanges quarry records from its handlers ([Testing](#testing)).
+It is a module of its own, `github.com/ashtonian/quarry/client`, and requires nothing beyond the standard library: a program that imports it lists it alone in its module graph, and links no quarry server package and no `net/http`. It is held to the same filter and patch corpora as the TypeScript SDK, and to the exchanges quarry records from its handlers ([Testing](#testing)).
 
 ## Quick start
 
-Requires Go 1.27 or later. Install with `go get github.com/ashtonian/pkg/quarry/client@latest`.
+Requires Go 1.27 or later. Install with `go get github.com/ashtonian/quarry/client@latest`.
 
 ```go
 package main
@@ -20,7 +20,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // Device is a row of the devices resource.
@@ -278,7 +278,7 @@ The client encodes values with encoding/json and query parameters with `net/url`
 | `error.go` | `Code` and the `Code*` constants, `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`: a refused request |
 | `problem.go` | `Problem`, `FieldError`, `ProblemMediaType`: an RFC 9457 problem document, the rule that recognizes one and how it is read |
 | `schema.go` | `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types (`UniqueSchema` among them): the schema document; `Schema.ExpandPerItem` |
-| `../../tools/check-quarry-client-release.sh` | The candidate archive in a fresh consumer: module graph, dependencies, tests and the quick start |
+| `../tools/check-quarry-client-release.sh` | The candidate archive in a fresh consumer: module graph, dependencies, tests and the quick start |
 
 ## References
 

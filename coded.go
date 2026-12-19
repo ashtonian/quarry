@@ -3,7 +3,7 @@ package quarry
 import (
 	"errors"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The codes of the store's refusals, which Coded answers for the errors

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange"
 )
 
 const mediaPrefix = "application/vnd.oai.openapi+json;version="

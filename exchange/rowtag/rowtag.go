@@ -14,8 +14,8 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/exchange"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/exchange"
 )
 
 // VersionTagger tags a row with its version column's value.

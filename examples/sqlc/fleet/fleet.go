@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Fleet is a tenant's devices: quarry's resource for what clients shape,

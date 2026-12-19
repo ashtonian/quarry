@@ -1,0 +1,20 @@
+name: Artifact storage
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: artifact-storage-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    if: github.actor_id == '4212452'
+    uses: ashtonian/go-ci-actions/.github/workflows/artifact-consumer.yml@dd7f6ee6fffad19344b281d0a606c473f190e1df # v1.16.0
+    with:
+      runner: arc-quarry
+    secrets:
+      CI_ARTIFACT_ENDPOINT: ${{ secrets.CI_ARTIFACT_ENDPOINT }}

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/jsonmask"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/jsonmask"
 )
 
 // WideRow is a row of wide_rows, wider than the field masks a list reads it

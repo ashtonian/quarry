@@ -18,7 +18,7 @@ The pgx transport quarry's two pgx providers share, [`quarrypgx`](../../quarrypg
 - `Open` opens the pool and a provider on it, closing the pool if the provider refuses it, as both providers' `Open` returns it (`Database`: `Provider`, `Pool`, `Ping`, `Close`).
 - `CheckServer` reads the database product a pool's server runs (`ServerProduct`: `ProductPostgreSQL`, `ProductCockroachDB`) and refuses the other pgx provider's, naming the package that opens it, so each provider refuses the other's server when it opens.
 
-It is a module of its own because it imports pgx, which quarry's root module must not require, and it is internal: only quarry's provider modules import it. It releases with quarry at one version ([release-please](../../../tools/release-please/README.md)), its `contract.go` refusing another release of quarry as each provider's does.
+It is a module of its own because it imports pgx, which quarry's root module must not require, and it is internal: only quarry's provider modules import it. It releases with quarry at one version ([release-please](https://github.com/ashtonian/go-ci-actions)), its `contract.go` refusing another release of quarry as each provider's does.
 
 ## Configuration
 
@@ -42,7 +42,7 @@ None of its own to load. The settle and catalog timeouts, the savepoint's name a
 ## External Dependencies
 
 - `github.com/jackc/pgx/v5` — the pool, batches, transactions and `*pgconn.PgError`.
-- `github.com/ashtonian/pkg/quarry` — `core` (`RetryPolicy`, the stage names and `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
+- `github.com/ashtonian/quarry` — `core` (`RetryPolicy`, the stage names and `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
 
 ## API
 

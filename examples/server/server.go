@@ -10,13 +10,13 @@ import (
 
 	"github.com/ashtonian/pkg/httpx/codec/msgpack"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/exchange/rowtag"
-	"github.com/ashtonian/pkg/quarry/patch"
-	"github.com/ashtonian/pkg/quarry/quarryhttp"
-	"github.com/ashtonian/pkg/quarry/quarryopenapi"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/exchange/rowtag"
+	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryhttp"
+	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
 // The example's own error codes. Quarry's catalog (quarry.Codes) holds the

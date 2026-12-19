@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
 // statementCacheSizeEnv names the size of the Connector the test databases

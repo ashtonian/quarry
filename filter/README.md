@@ -96,7 +96,7 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 
 ## Build, run and test
 
-From the module directory (`quarry/`):
+From the repository root:
 
 ```bash
 go test -tags=unit ./filter/...                         # parser, SQL builders, Evaluate, the conformance families in memory

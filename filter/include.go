@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // DefaultMaxIncludePerRelation caps the target rows an include query

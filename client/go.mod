@@ -1,3 +1,3 @@
-module github.com/ashtonian/pkg/quarry/client
+module github.com/ashtonian/quarry/client
 
 go 1.27.0

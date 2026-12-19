@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 func TestCheck_LiveUnique(t *testing.T) {

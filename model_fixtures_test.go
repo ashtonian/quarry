@@ -2,7 +2,7 @@
 
 package quarry_test
 
-import "github.com/ashtonian/pkg/quarry"
+import "github.com/ashtonian/quarry"
 
 // The tickets and parts a model relates, for the model's unit tests and its
 // concurrent one.

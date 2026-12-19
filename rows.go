@@ -3,7 +3,7 @@ package quarry
 import (
 	"reflect"
 
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // rowSlice is a result's rows: a []T of the resource's row type T, held as

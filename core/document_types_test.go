@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/internal/providertest"
 )
 
 // Document types encoding/json reads and writes, that quarry's row walk

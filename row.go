@@ -9,7 +9,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // The members a Row writes after its item's (Row.MarshalJSONTo), named as

@@ -1,6 +1,6 @@
 package quarrypgx
 
-import "github.com/ashtonian/pkg/quarry/internal/backend"
+import "github.com/ashtonian/quarry/internal/backend"
 
 // This module's release, which release-please writes as it releases quarry
 // and its provider modules together at one version.

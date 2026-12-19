@@ -3,7 +3,7 @@ package patch
 import (
 	"encoding/json"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Input is a parsed patch or an encoded merge document awaiting schema validation.

@@ -6,14 +6,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 )
 
 // Through a native pgx connection — the production driver — UUID

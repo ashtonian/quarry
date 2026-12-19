@@ -7,7 +7,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/client"
+	"github.com/ashtonian/quarry/client"
 )
 
 // WriteSchema generates SDK catalogs from a served schema response or schema list.

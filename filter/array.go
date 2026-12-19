@@ -5,7 +5,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // A scalar array's elements are read unboxed, each as the core.Scalar it

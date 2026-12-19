@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/quarrygen"
+	"github.com/ashtonian/quarry/quarrygen"
 )
 
 // Exit statuses. A refused command line is 2, as the flag package exits.

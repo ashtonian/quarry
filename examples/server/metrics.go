@@ -14,11 +14,11 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarrycrdb"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
-	"github.com/ashtonian/pkg/quarry/quarryprovider"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarrycrdb"
+	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarryprovider"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 // metricsNamespace prefixes every metric the example defines.

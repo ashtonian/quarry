@@ -5,8 +5,8 @@ package quarrypgx_test
 import (
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/internal/providertest"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarrypgx"
 )
 
 // configOn is the default Config on dsn.

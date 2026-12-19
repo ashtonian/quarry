@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // DefaultListLimit is the default page size when no limit is specified.

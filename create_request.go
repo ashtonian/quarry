@@ -10,9 +10,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // The codes a create body and a create batch are refused with.

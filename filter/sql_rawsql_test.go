@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ashtonian/pkg/quarry/filter"
+	"github.com/ashtonian/quarry/filter"
 )
 
 func buildRaw(t *testing.T, rawSQL string, args ...any) *filter.SQLResult {

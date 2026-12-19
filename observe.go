@@ -1,8 +1,8 @@
 package quarry
 
 import (
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/sqlplan"
 )
 
 // Observer is told of each stage a provider runs (core.Observer). A

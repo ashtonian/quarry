@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/pkg/config"
-	"github.com/ashtonian/pkg/quarry/client"
-	"github.com/ashtonian/pkg/quarry/client/quarryclient"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/client/quarryclient"
 )
 
 // productPatch is the products' merge patch, as a generator emits it.

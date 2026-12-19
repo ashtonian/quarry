@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // errNoSchema refuses a parse with no schema to validate against.

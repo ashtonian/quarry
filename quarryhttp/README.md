@@ -116,7 +116,7 @@ Leave discovery off when the application handles OPTIONS, including catch-all pr
 - `ErrNoPathValue` — a request whose route holds no value for a route parameter: a handler registered on a pattern without the route's wildcards, or a router that matched an empty segment. Behind `Mount` it never happens, so there it is a server defect.
 - `ErrUnencodableDetails` — reported for a problem's details left out of its answer.
 
-The cost of a request through the binding, on an Apple M2 Max (`go test -tags=unit -bench . ./quarry/quarryhttp`, each request starting with no response header): a schema document 0.54 µs and 9 allocations, the conditional GET answered 304 0.55 µs and 8, the list of every document 0.62 µs and 13 (`BenchmarkSchemaRoutes`) — the header field values `net/http` allocates, the request's path parameters and query, and the boxed answer; a 100-item page of eight members 54 µs and 406 allocations (`BenchmarkSendPage`), all but a handful of them `encoding/json` encoding the items.
+The cost of a request through the binding, on an Apple M2 Max (`go test -tags=unit -bench . ./quarryhttp`, each request starting with no response header): a schema document 0.54 µs and 9 allocations, the conditional GET answered 304 0.55 µs and 8, the list of every document 0.62 µs and 13 (`BenchmarkSchemaRoutes`) — the header field values `net/http` allocates, the request's path parameters and query, and the boxed answer; a 100-item page of eight members 54 µs and 406 allocations (`BenchmarkSendPage`), all but a handful of them `encoding/json` encoding the items.
 
 ## External Dependencies
 
@@ -125,10 +125,10 @@ None at runtime: `net/http`, the quarry module and `gowalker` (type text in erro
 ## Build, Run, Test
 
 ```sh
-make test-quarry-unit   # includes go test -tags=unit ./quarry/quarryhttp
+make test-quarry-unit   # includes go test -tags=unit ./quarryhttp
 ```
 
-The tests are unit tests over `httptest`; they need no database. The binding is also held to every recorded exchange of `testdata/sdk_wire.json`, in JSON and in a second encoding, on SQLite, PostgreSQL and CockroachDB (`go test -tags=integration -run TestCorpus/SDKWire ./quarry/quarrysql`).
+The tests are unit tests over `httptest`; they need no database. The binding is also held to every recorded exchange of `testdata/sdk_wire.json`, in JSON and in a second encoding, on SQLite, PostgreSQL and CockroachDB (`go test -tags=integration -run TestCorpus/SDKWire ./quarrysql`).
 
 ## Operations
 

@@ -11,11 +11,11 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/canonical"
-	"github.com/ashtonian/pkg/quarry/internal/decimals"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
-	"github.com/ashtonian/pkg/quarry/internal/geo"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/decimals"
+	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/geo"
 )
 
 // SQLiteDialect generates SQLite-compatible SQL. JSON documents and arrays

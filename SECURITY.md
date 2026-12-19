@@ -1,6 +1,6 @@
 # Security
 
-Report suspected vulnerabilities through [private vulnerability reporting](https://github.com/ashtonian/pkg/security/advisories/new). If that channel is unavailable, request a private contact without including exploit details in a public issue.
+Report suspected vulnerabilities through [private vulnerability reporting](https://github.com/ashtonian/quarry/security/advisories/new). If that channel is unavailable, request a private contact without including exploit details in a public issue.
 
 Include the module and Go versions, backend/version, a minimal synthetic reproduction, and the affected trust boundary. Do not include credentials, private tenant data or production query payloads. Supported fixes target the latest published minor version; pre-1.0 minor versions may change the API.
 

@@ -38,7 +38,7 @@ The integration test runs this projection, exact count, terms and range facets, 
 
 ## Quick Start
 
-From this directory (`quarry/examples/server` in a repository checkout), a module outside the repository's Go workspace, so with `GOWORK=off`. Every `/api` route takes a bearer token, which the server signs with `auth.signing_key` and its `token` command prints:
+From this directory (`examples/server` in a repository checkout), a module outside the repository's Go workspace, so with `GOWORK=off`. Every `/api` route takes a bearer token, which the server signs with `auth.signing_key` and its `token` command prints:
 
 ```bash
 GOWORK=off go build -o server .

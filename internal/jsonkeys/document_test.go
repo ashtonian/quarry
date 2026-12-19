@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/internal/shapes"
+	"github.com/ashtonian/quarry/internal/shapes"
 )
 
 // cyclePointer points to itself: no document decodes into one past null.

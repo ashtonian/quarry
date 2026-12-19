@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ashtonian/pkg/quarry/examples/server/internal/catalogmodel"
-	"github.com/ashtonian/pkg/quarry/quarrygen"
+	"github.com/ashtonian/quarry/examples/server/internal/catalogmodel"
+	"github.com/ashtonian/quarry/quarrygen"
 )
 
 func main() {

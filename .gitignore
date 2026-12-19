@@ -1,0 +1,27 @@
+# Test and profile output
+*.test
+*.out
+*.prof
+coverage.*
+
+# Benchmarks and profiles tools/bench-quarry.sh writes by default
+/quarry-benchmarks/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# TypeScript dependencies and generated SDK output
+node_modules/
+/sdk/ts/dist/
+
+# Binaries go build leaves in a main package's directory
+/examples/server/server
+
+# Python bytecode from the tools/ tests
+__pycache__/
+
+# The composed lint configuration tools/lint-toolchain writes
+/.lint-toolchain.generated.json
+/.lint-toolchain.generated.json.tmp

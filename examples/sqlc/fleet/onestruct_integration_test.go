@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/examples/sqlc/internal/taggeddb"
-	"github.com/ashtonian/pkg/quarry/quarrypgx"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/examples/sqlc/internal/taggeddb"
+	"github.com/ashtonian/quarry/quarrypgx"
 )
 
 // The one-struct alternative: sqlc's generated model, given quarry's tags

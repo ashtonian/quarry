@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Observing is what a provider reports its stages to: its observer, and

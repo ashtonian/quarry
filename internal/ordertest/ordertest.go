@@ -23,7 +23,7 @@ import (
 	googleuuid "github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Case is one field type's values, ascending in its order. NULL, which

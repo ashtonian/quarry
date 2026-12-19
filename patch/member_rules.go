@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // documentRules are what a write holds a typed document of one Go type to

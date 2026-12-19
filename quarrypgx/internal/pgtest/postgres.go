@@ -24,7 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/pkg/quarry/internal/pgxconn/pgxtest"
+	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
 )
 
 // postgisLockKey serializes CREATE EXTENSION across test processes that share

@@ -5,7 +5,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // FacetKeys returns the terms buckets a value of f counts in, keyed as

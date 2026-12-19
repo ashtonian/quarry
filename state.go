@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
 )
 
 // Operations are the verbs the resource serves a client (Operations), in

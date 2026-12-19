@@ -12,9 +12,9 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/jsonkeys"
-	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // checkJSONMembers rejects members of data, a value encoded as JSON, that a

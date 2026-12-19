@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // JSONDecoder decodes request documents, JSON text: filters, patches, and

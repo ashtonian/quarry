@@ -3,7 +3,7 @@
 // the model that relates them names both.
 package tag
 
-import "github.com/ashtonian/pkg/quarry"
+import "github.com/ashtonian/quarry"
 
 // Tag is a row of tags.
 type Tag struct {

@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/filter/filtertest"
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
-	"github.com/ashtonian/pkg/quarry/internal/geo"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtertest"
+	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/geo"
 )
 
 // The cases holding internal/geo's measures to PostGIS's.

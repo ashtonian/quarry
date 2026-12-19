@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/examples/sqlc/internal/litedb"
-	"github.com/ashtonian/pkg/quarry/quarrysql"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/examples/sqlc/internal/litedb"
+	"github.com/ashtonian/quarry/quarrysql"
 )
 
 // NewSQLite is a Fleet on db, which quarry's provider and sqlc's queries

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/cursor"
 )
 
 // Keyset pagination.

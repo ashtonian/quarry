@@ -22,9 +22,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/filter"
-	"github.com/ashtonian/pkg/quarry/patch"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/patch"
 )
 
 type fieldRuleTag struct {
@@ -419,7 +419,7 @@ func fieldRules(t *testing.T, items *Resource[fieldRuleItem]) map[core.Code]fiel
 
 // The import paths an Error is named through.
 const (
-	rootPackagePath = "github.com/ashtonian/pkg/quarry"
+	rootPackagePath = "github.com/ashtonian/quarry"
 	corePackagePath = rootPackagePath + "/core"
 )
 
@@ -562,16 +562,16 @@ func TestErrorLiterals_FindsEverySpelling(t *testing.T) {
 		src  string
 		want int
 	}{
-		{"pointer", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = &core.Error{Code: "E2071"}`, 1},
-		{"value", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = core.Error{}`, 1},
-		{"renamed import", false, `import c "github.com/ashtonian/pkg/quarry/core"; var _ = &c.Error{}`, 1},
-		{"root alias", false, `import "github.com/ashtonian/pkg/quarry"; var _ = &quarry.Error{}`, 1},
+		{"pointer", false, `import "github.com/ashtonian/quarry/core"; var _ = &core.Error{Code: "E2071"}`, 1},
+		{"value", false, `import "github.com/ashtonian/quarry/core"; var _ = core.Error{}`, 1},
+		{"renamed import", false, `import c "github.com/ashtonian/quarry/core"; var _ = &c.Error{}`, 1},
+		{"root alias", false, `import "github.com/ashtonian/quarry"; var _ = &quarry.Error{}`, 1},
 		{"unqualified in the root package", true, `var _ = &Error{}`, 1},
-		{"dot import", false, `import . "github.com/ashtonian/pkg/quarry/core"; var _ = Error{}`, 1},
-		{"elided slice elements", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = []*core.Error{{}, {Code: "E2071"}}`, 2},
-		{"elided map values", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = map[string]core.Error{"a": {}}`, 1},
-		{"constructor", false, `import "github.com/ashtonian/pkg/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
-		{"slice of errors", false, `import "github.com/ashtonian/pkg/quarry/core"; var pe *core.Error; var _ = []*core.Error{pe}`, 0},
+		{"dot import", false, `import . "github.com/ashtonian/quarry/core"; var _ = Error{}`, 1},
+		{"elided slice elements", false, `import "github.com/ashtonian/quarry/core"; var _ = []*core.Error{{}, {Code: "E2071"}}`, 2},
+		{"elided map values", false, `import "github.com/ashtonian/quarry/core"; var _ = map[string]core.Error{"a": {}}`, 1},
+		{"constructor", false, `import "github.com/ashtonian/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
+		{"slice of errors", false, `import "github.com/ashtonian/quarry/core"; var pe *core.Error; var _ = []*core.Error{pe}`, 0},
 		{"another package's Error", false, `import "example.com/other"; var _ = &other.Error{}`, 0},
 		{"unqualified outside the root package", false, `var _ = &Error{}`, 0},
 	}

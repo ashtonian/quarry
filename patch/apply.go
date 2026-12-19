@@ -11,9 +11,9 @@ import (
 	"unsafe"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/exactjson"
-	"github.com/ashtonian/pkg/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/exactjson"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // ErrUnparsed is returned for a ParsedPatch no parser produced: one assembled

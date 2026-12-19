@@ -24,8 +24,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
 // The test servers' variables, each a DSN pgx reads, as `make

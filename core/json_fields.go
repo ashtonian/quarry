@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/pkg/quarry/internal/shapes"
+	"github.com/ashtonian/quarry/internal/shapes"
 )
 
 // JSONFieldsOf walks struct type t (or a pointer to one) as encoding/json

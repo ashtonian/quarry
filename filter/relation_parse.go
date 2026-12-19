@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/ashtonian/pkg/quarry/core"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Relation predicate limits: relations nest at most

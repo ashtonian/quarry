@@ -22,8 +22,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/quarryhttp"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarryhttp"
 )
 
 // Every request is served under the configured request timeout.

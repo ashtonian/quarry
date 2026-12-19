@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/exchange"
-	"github.com/ashtonian/pkg/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/internal/httpjson"
 )
 
 // Mount is a route table served below Prefix, as a binding mounts one: ""

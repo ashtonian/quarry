@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
-	"github.com/ashtonian/pkg/quarry/examples/server/internal/catalogmodel"
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/examples/server/internal/catalogmodel"
 )
 
 // Product and Supplier are the resources' rows, declared in catalogmodel so

@@ -57,8 +57,8 @@ None at runtime beyond the standard library and the quarry module. It is a test 
 ## Build, Run, Test
 
 ```sh
-go test -tags=unit ./quarry/exchange/exchangetest                              # Router, Check, the encodings
-go test -tags=integration -run 'TestCorpus/SDKWire' ./quarry/quarrysql         # every recorded exchange, every binding
+go test -tags=unit ./exchange/exchangetest                              # Router, Check, the encodings
+go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql         # every recorded exchange, every binding
 ```
 
 The unit tests hold `Router` to `ServeMux`'s routing (precedence, unescaped parameters, unrouted requests), `Check` to each mismatch it reports, quarryhttp in `JSON` and `HexJSON` to recorded exchanges, and a codec that reflects over Go structs to failing `Check`.

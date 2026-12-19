@@ -54,10 +54,9 @@
   "packageManager": "pnpm@12.23.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ashtonian/pkg.git",
-    "directory": "quarry/sdk/ts"
+    "url": "git+https://github.com/ashtonian/quarry.git"
   },
   "bugs": {
-    "url": "https://github.com/ashtonian/pkg/issues"
+    "url": "https://github.com/ashtonian/quarry/issues"
   }
 }

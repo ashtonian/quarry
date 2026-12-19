@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/quarry/core"
-	"github.com/ashtonian/pkg/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/dialect"
 )
 
 // FilterOperator represents a comparison or logical operator.

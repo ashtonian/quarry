@@ -98,7 +98,7 @@ func newSnippetChecker(t *testing.T) func(snippet string) error {
 			return err
 		}
 		withSnippet := append(slices.Clip(files), file)
-		_, err = conf.Check("github.com/ashtonian/pkg/quarry/client", fset, withSnippet, nil)
+		_, err = conf.Check("github.com/ashtonian/quarry/client", fset, withSnippet, nil)
 		return err
 	}
 	return check

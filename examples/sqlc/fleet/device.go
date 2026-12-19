@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/pkg/quarry"
+	"github.com/ashtonian/quarry"
 )
 
 // Device is the resource quarry serves. Its tags are the API's contract:

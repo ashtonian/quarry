@@ -157,9 +157,11 @@ test-quarry-cockroach:
 ## each provider's New refusing the other's, on QUARRY_POSTGRES_DSN and
 ## QUARRY_COCKROACH_DSN. Each skips without its other server, as the
 ## single-server suites run it, unless QUARRY_REQUIRE_PG=1 and
-## QUARRY_REQUIRE_COCKROACH=1.
+## QUARRY_REQUIRE_COCKROACH=1. It names their packages, since a pattern over
+## the providers would compile the corpus too, about 6 GB of memory.
+QUARRY_CROSS_SERVER_PACKAGES := $(MODULE_PATH)/quarrypgx/internal/crossserver $(MODULE_PATH)/quarrycrdb/internal/crossserver
 test-quarry-cross-server:
-	$(call scoped,go test $(RACE) -count=1 -timeout=5m -run '^TestNew_RefusesA(PostgreSQL|CockroachDB)Server$$',quarrypgx quarrycrdb,integration)
+	$(call scoped-over,go test $(RACE) -tags=integration -count=1 -timeout=5m,quarrypgx quarrycrdb,$(if $(filter all,$(PACKAGES)),$(QUARRY_CROSS_SERVER_PACKAGES),$(filter $(QUARRY_CROSS_SERVER_PACKAGES),$(PACKAGES))))
 
 # The PostgreSQL integration server: one PostGIS server serves both DSN
 # variables. postgis/postgis publishes amd64 images only, so arm64 hosts run

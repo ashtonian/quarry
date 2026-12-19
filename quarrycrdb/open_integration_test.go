@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +19,6 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/pgxconn"
-	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrycrdb"
@@ -127,31 +125,6 @@ func TestServerProduct_IsCockroachDB(t *testing.T) {
 	product, err := pgxconn.ServerProduct(crdbtest.Context(t), crdbtest.Pool(t))
 	require.NoError(t, err)
 	assert.Equal(t, pgxconn.ProductCockroachDB, product)
-}
-
-// postgres is the PostgreSQL test server, which the provider refuses.
-var postgres = pgxtest.NewServer(pgxtest.PostgresDSNEnv, pgxtest.RequirePostgresEnv, nil) //nolint:gochecknoglobals // one setup per test process for the server
-
-// New, and Open through it, refuse a PostgreSQL server, which answers the
-// same protocol and would run the provider's SQL with other results,
-// naming the provider that opens it, as a writer or a reader. The test runs where both servers are
-// set (make test-quarry-cross-server).
-func TestNew_RefusesAPostgreSQLServer(t *testing.T) {
-	const refusal = "quarrycrdb: the server is PostgreSQL, not CockroachDB; open it with quarrypgx"
-	_, err := quarrycrdb.New(crdbtest.Context(t), postgres.Pool(t))
-	require.EqualError(t, err, refusal)
-	opened, err := quarrycrdb.Open(crdbtest.Context(t), configOn(t, os.Getenv(pgxtest.PostgresDSNEnv)))
-	require.EqualError(t, err, refusal)
-	assert.Nil(t, opened)
-
-	const readerRefusal = "quarrycrdb: reader: the server is PostgreSQL, not CockroachDB; open it with quarrypgx"
-	_, err = quarrycrdb.New(crdbtest.Context(t), crdbtest.Pool(t), quarrycrdb.Reader(postgres.Pool(t)))
-	require.EqualError(t, err, readerRefusal)
-	cfg := configOn(t, newLedger(t).cockroachDSN(t))
-	cfg.Reader.DSN = os.Getenv(pgxtest.PostgresDSNEnv)
-	opened, err = quarrycrdb.Open(crdbtest.Context(t), cfg)
-	require.EqualError(t, err, readerRefusal)
-	assert.Nil(t, opened)
 }
 
 // A follower read reads one snapshot, taken staleness before it began: a

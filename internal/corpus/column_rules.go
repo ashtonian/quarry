@@ -289,7 +289,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 					f.seed(t)
 					err := path.write(t, f, tc.body)
 					if tc.missing != "" {
-						assertCode(t, err, quarry.ECodeRequiredMember, `member "`+tc.missing+`"`)
+						assertCode(t, err, core.CodeRequiredMember, `member "`+tc.missing+`"`)
 						_, getErr := f.r.Get(t.Context(), nil, quarry.Key{"b"}, quarry.Scope{})
 						require.ErrorIs(t, getErr, quarry.ErrNotFound, "nothing is written")
 						return
@@ -311,7 +311,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 				f.seed(t)
 				err := f.replaceA(t, tc.body)
 				if tc.missing != "" {
-					assertCode(t, err, quarry.ECodeRequiredMember, `a replace body must name member "`+tc.missing+`"`)
+					assertCode(t, err, core.CodeRequiredMember, `a replace body must name member "`+tc.missing+`"`)
 					assert.JSONEq(t, crSeeded, f.held(t, "a"), "nothing is written")
 					return
 				}

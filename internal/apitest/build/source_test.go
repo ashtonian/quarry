@@ -57,8 +57,8 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 
 // The packages around the provider contract import across it in one
 // direction. internal/backend, the requests and sinks the root package and
-// the SQL executor share, imports filter, patch, core and the standard
-// library alone, and reaches neither the SQL compiler nor the SQL
+// the SQL executor share, imports filter, patch, core, observe and the
+// standard library alone, and reaches neither the SQL compiler nor the SQL
 // executor, so the contract depends on neither. The root package composes
 // requests, compiles the SQL builders' statements through internal/sqlplan
 // and runs every request on the SQL executor (internal/sqlexec); the
@@ -70,13 +70,13 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		backend  = root + "/internal/backend"
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
-		contract = "filter, patch, core and the standard library"
+		contract = "filter, patch, core, observe and the standard library"
 	)
 	listed := fixture.PackageImports(t, root, backend, sqlplan, sqlexec)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
-		allowed := []string{root + "/filter", root + "/patch", root + "/core"}
+		allowed := []string{root + "/filter", root + "/patch", root + "/core", root + "/observe"}
 		assert.True(t, standard || slices.Contains(allowed, imported), "internal/backend imports %s; it may import %s only", imported, contract)
 	}
 	for pkg, forbidden := range map[string][]string{

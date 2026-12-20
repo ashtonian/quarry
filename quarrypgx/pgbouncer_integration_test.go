@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
 
@@ -60,7 +61,7 @@ func TestPgBouncer_StatementModeRefusesTransactions(t *testing.T) {
 			assert.True(t, planned.PageInfo.TotalCountEstimated)
 
 			_, err = products.Update(ctx, mergePatch(t, products, `{"name":"renamed"}`), quarry.ByID(c.ids["a"]), c.scopeA)
-			failed, ok := errors.AsType[*quarry.StatementError](err)
+			failed, ok := errors.AsType[*core.StatementError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "begin", failed.Statement)
 			pgErr, ok := errors.AsType[*pgconn.PgError](err)

@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Config is a SQL provider's parts, which its package hands the root
@@ -45,7 +45,7 @@ type Config struct {
 	Settle         time.Duration
 	CatalogTimeout time.Duration
 	// Observer is told of every stage; nil for none.
-	Observer core.Observer
+	Observer observe.Observer
 	// Catalog reads the database's catalog for the root package's check
 	// (Database.Catalog); nil for a provider that reads none
 	// (quarrysql.SkipCatalogCheck).
@@ -88,7 +88,7 @@ func (c Config) Validate() error {
 
 // Catalog reads the catalog of a provider's database: the columns of
 // tables and, unless the provider skips them, their constraints, a stage
-// of op (core.StageCatalog), within ctx's deadline, the catalog timeout
+// of op (observe.StageCatalog), within ctx's deadline, the catalog timeout
 // (Config.CatalogTimeout) (backend.CatalogReader).
 type Catalog interface {
 	ReadCatalog(ctx context.Context, op backend.Request, tables []string) (backend.CatalogRead, error)
@@ -164,7 +164,7 @@ func (d *Database) Catalog() backend.CatalogReader { return d.catalog }
 // Commit or Rollback. A failure names the stage it failed at
 // (backend.StatementFailed): the begin, or PostgreSQL's acquire.
 func (d *Database) Begin(ctx context.Context, attempt int) (Transaction, error) {
-	op := d.writer.request("", core.OperationTransaction)
+	op := d.writer.request("", observe.OperationTransaction)
 	op.Attempt = attempt
 	tx, err := d.db.Begin(ctx, op, d.writer.settle)
 	if err != nil {
@@ -185,7 +185,7 @@ func (d *Database) Begin(ctx context.Context, attempt int) (Transaction, error) 
 // from 1; a database with none runs it once. Its stages and attempts are
 // reported as a transaction's.
 func (d *Database) Attempts(ctx context.Context, attempt func(n int) (again bool, err error)) error {
-	op := d.writer.request("", core.OperationTransaction)
+	op := d.writer.request("", observe.OperationTransaction)
 	err := d.db.Attempts(ctx, op, func(op backend.Request) (bool, error) {
 		again, err := attempt(op.Attempt)
 		return again, err
@@ -228,7 +228,7 @@ type catalogReader struct {
 func (c catalogReader) ReadCatalog(ctx context.Context, table string, tables []string) (backend.CatalogRead, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	op := c.observing.Request(table, core.OperationCheck)
+	op := c.observing.Request(table, observe.OperationCheck)
 	read, err := c.catalog.ReadCatalog(ctx, op, tables)
 	return read, err
 }
@@ -289,7 +289,7 @@ func (e Executor) violation(res *backend.Resource, key string, index int) func(b
 }
 
 // request is the executor's request of operation name on table.
-func (e Executor) request(table string, name core.Operation) backend.Request {
+func (e Executor) request(table string, name observe.Operation) backend.Request {
 	request := e.observing.Request(table, name)
 	request.Attempt = e.attempt
 	return request
@@ -339,7 +339,7 @@ func NewTransaction(tx Tx) Transaction {
 // request is the transaction's own request, whose stages are its commit
 // and rollback.
 func (t Transaction) request() backend.Request {
-	request := t.observing.Request("", core.OperationTransaction)
+	request := t.observing.Request("", observe.OperationTransaction)
 	request.Attempt = t.attempt
 	return request
 }
@@ -356,7 +356,7 @@ func (t Transaction) Commit(ctx context.Context) error {
 		err := t.tx.Commit(ctx)
 		return err
 	}
-	err := t.request().Settle(ctx, core.StageCommit, commit, t.rollback)
+	err := t.request().Settle(ctx, observe.StageCommit, commit, t.rollback)
 	return err
 }
 
@@ -366,7 +366,7 @@ func (t Transaction) Rollback(ctx context.Context) error {
 		err := t.tx.Rollback(ctx)
 		return err
 	}
-	err := t.request().Settle(ctx, core.StageRollback, t.rollback, t.rollback)
+	err := t.request().Settle(ctx, observe.StageRollback, t.rollback, t.rollback)
 	return err
 }
 

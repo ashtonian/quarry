@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Savepoint is how a transport takes a savepoint in a transaction already
@@ -22,7 +22,7 @@ type Savepoint struct {
 	Classify func(error) error
 	// Failed reports a stage's failure as the transport reports every
 	// statement's (backend.StatementFailed), nil for a nil err.
-	Failed func(table string, stage core.StageName, relation string, err error) error
+	Failed func(table string, stage observe.StageName, relation string, err error) error
 }
 
 // UnderSavepoint runs apply in tx, a transaction already open, after a
@@ -46,8 +46,8 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 	// undoSavepoint is the rollback to savepoint stage: together the
 	// rollback to the savepoint and its release.
 	undoSavepoint := func() error {
-		err := op.Settle(ctx, core.StageRollbackToSavepoint, undo, undo)
-		failed := sp.Failed(op.Table, core.StageRollbackToSavepoint, "", err)
+		err := op.Settle(ctx, observe.StageRollbackToSavepoint, undo, undo)
+		failed := sp.Failed(op.Table, observe.StageRollbackToSavepoint, "", err)
 		return failed
 	}
 	defer func() {
@@ -57,14 +57,14 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 			_ = undoSavepoint()
 		}
 	}()
-	err := op.Run(ctx, core.StageSavepoint, func(ctx context.Context) error {
+	err := op.Run(ctx, observe.StageSavepoint, func(ctx context.Context) error {
 		execErr := sp.Exec(ctx, "SAVEPOINT "+sp.Name)
 		taken = execErr == nil
 		classified := sp.classified(execErr)
 		return classified
 	})
 	if err != nil {
-		failed := sp.Failed(op.Table, core.StageSavepoint, "", err)
+		failed := sp.Failed(op.Table, observe.StageSavepoint, "", err)
 		return failed
 	}
 	err = apply(tx, op)
@@ -78,9 +78,9 @@ func UnderSavepoint(ctx context.Context, op backend.Request, settle time.Duratio
 		classified := sp.classified(releaseErr)
 		return classified
 	}
-	err = op.Settle(ctx, core.StageReleaseSavepoint, release, undo)
+	err = op.Settle(ctx, observe.StageReleaseSavepoint, release, undo)
 	if err != nil {
-		err = errors.Join(sp.Failed(op.Table, core.StageReleaseSavepoint, "", err), undoSavepoint())
+		err = errors.Join(sp.Failed(op.Table, observe.StageReleaseSavepoint, "", err), undoSavepoint())
 		return err
 	}
 	return nil

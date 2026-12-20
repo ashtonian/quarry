@@ -27,13 +27,6 @@ const (
 	MediaTypeJSONPatch = "application/json-patch+json"
 )
 
-// ECodeUnsupportedMediaType is a request body whose Content-Type names a
-// media type its parser does not read, or names none: ParsePatchRequest's,
-// ParseCreateRequest's, ParseReplaceRequest's and ParseListRequest's.
-// Details[core.DetailAccept] lists the types it reads, in the order it
-// prefers them; exchange answers it 415 with them as Accept.
-const ECodeUnsupportedMediaType = core.CodeUnsupportedMediaType
-
 // requestMedia is the media type contentType, a request's Content-Type,
 // names, when it is one of accepted, the types the request's body is read
 // in; any other, or none, is E2123 listing them. request names the body
@@ -47,7 +40,7 @@ func requestMedia(contentType, request string, accepted ...string) (string, erro
 	if len(accepted) > 1 {
 		message = fmt.Sprintf("a %s body is one of %s", request, strings.Join(accepted, ", "))
 	}
-	refused := core.NewError(ECodeUnsupportedMediaType, message, core.WithDetail(core.DetailAccept, slices.Clone(accepted)))
+	refused := core.NewError(core.CodeUnsupportedMediaType, message, core.WithDetail(core.DetailAccept, slices.Clone(accepted)))
 	return "", refused
 }
 
@@ -63,7 +56,7 @@ func requestMedia(contentType, request string, accepted ...string) (string, erro
 // The body is read no further than its limit (core.ParserConfig's
 // PatchBodyLimit): MaxInputSize, the size the patch parsers hold a body to,
 // or 1 MiB when MaxInputSize is unlimited, and a longer one is E2063. A
-// read that fails is a *BodyReadError.
+// read that fails is a *core.BodyReadError.
 func (a *resourceAPI) ParsePatchRequest(contentType string, body io.Reader, opts ...PatchOption) (*patch.ParsedPatch, error) {
 	r := a.core
 	media, err := requestMedia(contentType, "patch", MediaTypeMergePatch, MediaTypeJSONPatch, httpjson.MediaType)
@@ -85,7 +78,7 @@ func (a *resourceAPI) ParsePatchRequest(contentType string, body io.Reader, opts
 // readBody reads body up to limit bytes, which is positive (a request body
 // is always bounded: ListBodyLimit, PatchBodyLimit), without reading past
 // it (reqbody.Read). A body over limit is E2063; a read that fails is a
-// *BodyReadError.
+// *core.BodyReadError.
 func (r *resourceCore) readBody(body io.Reader, limit int, request string) ([]byte, error) {
 	if body == nil {
 		return nil, nil
@@ -96,7 +89,7 @@ func (r *resourceCore) readBody(body io.Reader, limit int, request string) ([]by
 		return nil, err
 	}
 	if err != nil {
-		err = &BodyReadError{Table: r.table, Request: request, Err: err}
+		err = &core.BodyReadError{Table: r.table, Request: request, Err: err}
 		return nil, err
 	}
 	return data, nil
@@ -121,7 +114,7 @@ func (r *resourceCore) readBody(body io.Reader, limit int, request string) ([]by
 // is not one JSON object, or names a member twice, is E2086. An unknown
 // member, or a member of the wrong JSON type, is E2067, so a misspelt member
 // cannot widen a list. Flat field filters do not apply: a body has filter.
-// A read that fails is a *BodyReadError, not a request error.
+// A read that fails is a *core.BodyReadError, not a request error.
 func (a *resourceAPI) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	r := a.core
 	data, err := r.readBody(body, r.cfg.ListBodyLimit(), "list")

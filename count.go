@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // A count is a list's total alone: the list of the request for no rows
@@ -85,11 +86,11 @@ func (a *resourceAPI) Count(ctx context.Context, req *ListRequest, s Scope, opts
 	return sink.counted, nil
 }
 
-// BuildCount compiles Count of req under s into the statements Count
-// runs: a plan for no rows (ListPlan.NoRows) whose Count is the count,
-// bounded by UpTo, or by the resource's TotalsUpTo for a parsed request,
-// and whose Estimate reads the planner's estimate for a request for an
-// estimated total, as BuildList's does. Its Describe names OperationCount.
+// BuildCount compiles Count of req under s into the statements Count runs:
+// a plan for no rows (ListPlan.NoRows) whose Count is the count, bounded by
+// UpTo, or by the resource's TotalsUpTo for a parsed request, and whose
+// Estimate reads the planner's estimate for a request for an estimated
+// total, as BuildList's does. Its Describe names observe.OperationCount.
 func (a *resourceAPI) BuildCount(req *ListRequest, s Scope, opts ...CountOption) (*ListPlan, error) {
 	r := a.core
 	list, cfg, err := r.composeCount(req, s, opts)
@@ -133,7 +134,7 @@ func (r *resourceCore) composeCount(req *ListRequest, s Scope, opts []CountOptio
 	if err != nil {
 		return backend.ListRequest{}, countConfig{}, err
 	}
-	list.Op = OperationCount
+	list.Op = observe.OperationCount
 	return list, cfg, nil
 }
 
@@ -171,8 +172,8 @@ func (a *resourceAPI) Exists(ctx context.Context, key Key, s Scope, opts ...Exis
 // BuildExists compiles Exists of key under s into the statement it runs,
 // composed as Exists composes it: a get plan whose Rows selects the key's
 // columns alone, at most one row, which the check counts and never decodes,
-// and which includes nothing, described under OperationExists. It takes no
-// lock. Its errors are BuildGet's for one key.
+// and which includes nothing, described under observe.OperationExists. It
+// takes no lock. Its errors are BuildGet's for one key.
 func (a *resourceAPI) BuildExists(key Key, s Scope, opts ...ExistsOption) (*GetPlan, error) {
 	r := a.core
 	var cfg listConfig
@@ -197,7 +198,7 @@ func (r *resourceCore) composeExists(key Key, s Scope) (backend.ListRequest, key
 		return backend.ListRequest{}, keyTarget{}, err
 	}
 	list := get.composed
-	list.Op = OperationExists
+	list.Op = observe.OperationExists
 	list.Columns = r.maskColumns(nil, list.List.Plan())
 	return list, target, nil
 }

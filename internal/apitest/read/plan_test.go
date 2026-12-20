@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // builderOf is the name of the builder of the verb op: Build, then each of
@@ -39,7 +40,7 @@ func TestBuilders_EveryVerbHasOne(t *testing.T) {
 	r := fixture.Widgets(t)
 	served := r.Operations()
 	require.Contains(t, served, quarry.OperationRestore, "a resource with a deleted column serves restore")
-	verbs := slices.Concat(served, []quarry.Operation{quarry.OperationCount, quarry.OperationExists, quarry.OperationUpdateBatch})
+	verbs := slices.Concat(served, []quarry.Operation{observe.OperationCount, observe.OperationExists, observe.OperationUpdateBatch})
 	resource := reflect.TypeOf(r)
 	for _, op := range verbs {
 		name := builderOf(op)
@@ -78,7 +79,7 @@ func TestBuildGet_ReadsItsKeysRows(t *testing.T) {
 
 	described := plan.Describe()
 	assert.Equal(t, quarry.OperationGet, described.Operation)
-	assert.Equal(t, []quarry.StageName{quarry.StagePage, quarry.StageInclude}, []quarry.StageName{described.Stages[0].Name, described.Stages[1].Name})
+	assert.Equal(t, []observe.StageName{observe.StagePage, observe.StageInclude}, []observe.StageName{described.Stages[0].Name, described.Stages[1].Name})
 	assert.NotContains(t, strings.Join(described.Stages[0].Params, ","), "w1", "a parameter is described by its type")
 
 	none, err := r.BuildGet(nil, nil, t1)
@@ -109,9 +110,9 @@ func TestBuildExists_SelectsTheKeyAlone(t *testing.T) {
 	assert.Empty(t, plan.Include)
 	assert.Equal(t, []quarry.Key{{"w1"}}, plan.Keys)
 	described := plan.Describe()
-	assert.Equal(t, quarry.OperationExists, described.Operation)
+	assert.Equal(t, observe.OperationExists, described.Operation)
 	require.Len(t, described.Stages, 1)
-	assert.Equal(t, quarry.StagePage, described.Stages[0].Name)
+	assert.Equal(t, observe.StagePage, described.Stages[0].Name)
 }
 
 // IncludeQueries refuses a get plan another resource built, and a nil

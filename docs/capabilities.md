@@ -244,7 +244,7 @@ A route names a row's state with its tagger for `ETag`, and holds a write to the
 
 ## Application SQL and database-filled columns
 
-The operations that hand the application the SQL a request runs (the builders), run SQL the application writes (its statements and computed columns), and leave columns for the database to fill. What a provider's database cannot do it refuses with a `*quarry.UnsupportedError` naming the operation (`errors.Is(err, quarry.ErrUnsupported)`), as SQLite refuses stemmed full-text search, above.
+The operations that hand the application the SQL a request runs (the builders), run SQL the application writes (its statements and computed columns), and leave columns for the database to fill. What a provider's database cannot do it refuses with a `*core.UnsupportedError` naming the operation (`errors.Is(err, quarry.ErrUnsupported)`), as SQLite refuses stemmed full-text search, above.
 
 <!-- BEGIN rendered capabilities-sql: edit the code, then go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update -->
 

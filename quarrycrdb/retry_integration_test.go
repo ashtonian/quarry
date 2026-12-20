@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -23,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 )
@@ -319,7 +321,7 @@ func checked(t *testing.T, r *quarry.Resource[account]) {
 // statement it started as. ended, when set, runs first, on the request's
 // goroutine.
 type trail struct {
-	ended  func(ctx context.Context, s quarry.Stage, end quarry.StageEnd)
+	ended  func(ctx context.Context, s observe.Stage, end observe.StageEnd)
 	mu     sync.Mutex
 	stages []trailed
 	starts []*started
@@ -329,8 +331,8 @@ type trail struct {
 
 // trailed is a stage as it ended.
 type trailed struct {
-	quarry.Stage
-	quarry.StageEnd
+	observe.Stage
+	observe.StageEnd
 }
 
 // started is a stage as it started, and how many times it ended.
@@ -343,12 +345,12 @@ type started struct {
 type startedKey struct{}
 
 // step is a stage as its attempt and its statement ("2 include labels").
-func step(s quarry.Stage) string {
+func step(s observe.Stage) string {
 	text := strconv.Itoa(s.Attempt) + " " + s.Statement()
 	return text
 }
 
-func (tr *trail) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (tr *trail) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	st := &started{step: step(s)}
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
@@ -357,7 +359,7 @@ func (tr *trail) StageStart(ctx context.Context, s quarry.Stage) context.Context
 	return stageStart
 }
 
-func (tr *trail) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
+func (tr *trail) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
 	if tr.ended != nil {
 		tr.ended(ctx, s, end)
 	}
@@ -407,7 +409,7 @@ func (tr *trail) checked(t *testing.T) {
 	steps, stages := tr.take(t)
 	assert.Equal(t, []string{"1 acquire", "1 catalog", "1 constraints"}, steps, "the resources' check reads once")
 	for _, s := range stages {
-		assert.Equal(t, quarry.OperationCheck, s.Operation, "stage %s", step(s.Stage))
+		assert.Equal(t, observe.OperationCheck, s.Operation, "stage %s", step(s.Stage))
 	}
 }
 
@@ -421,7 +423,7 @@ func balancePatch(t *testing.T, r *quarry.Resource[account], balance int64) quar
 
 // retries is a policy of attempts attempts that waits a millisecond at most.
 func retries(attempts int) quarrycrdb.Option {
-	option := quarrycrdb.Retries(quarry.RetryPolicy{MaxAttempts: attempts, Backoff: time.Millisecond, MaxBackoff: time.Millisecond})
+	option := quarrycrdb.Retries(core.RetryPolicy{MaxAttempts: attempts, Backoff: time.Millisecond, MaxBackoff: time.Millisecond})
 	return option
 }
 
@@ -619,7 +621,7 @@ func TestUpdate_RetriesReportEachAttemptsStages(t *testing.T) {
 					continue
 				}
 				require.ErrorIs(t, s.Err, quarry.ErrSerialization)
-				_, named := errors.AsType[*quarry.StatementError](s.Err)
+				_, named := errors.AsType[*core.StatementError](s.Err)
 				assert.False(t, named, "a stage's end is its cause")
 			}
 		})

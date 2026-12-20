@@ -17,11 +17,6 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// ECodeStoredValueDiffers is a replace body naming a member the replace does
-// not write — the key, the tenant, a lifecycle column, a `quarry:"create"`,
-// `"server"` or read-only field — with a value other than the stored one.
-const ECodeStoredValueDiffers = core.CodeStoredValueDiffers
-
 // replaceOp is the operation a replace writes each member with: the whole
 // member, a document whole rather than merged, a relation's memberships
 // exactly.
@@ -115,7 +110,7 @@ func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRe
 // ParseReplaceRequest validates a replace body by its media type: JSON, as
 // ParseReplace validates it, read no further than its limit
 // (core.ParserConfig's PatchBodyLimit), a longer one E2063; another media
-// type is E2123. A read that fails is a *BodyReadError.
+// type is E2123. A read that fails is a *core.BodyReadError.
 func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
 	r := a.core
 	_, err := requestMedia(contentType, "replace", httpjson.MediaType)
@@ -153,11 +148,11 @@ func (r *resourceCore) clientReplace(members map[string]any, opts []PatchOption)
 			req.held = append(req.held, heldMember{name: name, column: column, value: value})
 			continue
 		case responds:
-			err := core.NewError(ECodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: the resource stores no column of it", name),
+			err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: the resource stores no column of it", name),
 				core.WithPath(pointer), core.WithField(name))
 			return nil, err
 		case inSchema:
-			err := core.NewError(ECodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: its operations allow no replace", name),
+			err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: its operations allow no replace", name),
 				core.WithPath(pointer), core.WithField(name))
 			return nil, err
 		}
@@ -214,7 +209,7 @@ func (r *resourceCore) replaceResets(members map[string]any, carried map[string]
 		return resets, nil
 	}
 	slices.Sort(missing)
-	err := core.NewError(ECodeRequiredMember, fmt.Sprintf("a replace body must name member %q", missing[0]),
+	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a replace body must name member %q", missing[0]),
 		core.WithPath(core.FormatPointer(missing[0])), core.WithField(missing[0]))
 	return nil, err
 }
@@ -552,7 +547,7 @@ func (r *resourceCore) judgeRow(held []heldMember, row reflect.Value) error {
 				core.WithPath(pointer), core.WithField(m.name))
 			return refused
 		}
-		refused := core.NewError(ECodeStoredValueDiffers, fmt.Sprintf("member %q is not written by a replace, and its value is not the stored one", m.name),
+		refused := core.NewError(core.CodeStoredValueDiffers, fmt.Sprintf("member %q is not written by a replace, and its value is not the stored one", m.name),
 			core.WithPath(pointer), core.WithField(m.name))
 		return refused
 	}

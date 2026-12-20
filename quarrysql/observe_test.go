@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // stageKey holds, in the context an indexingObserver's StageStart returns,
@@ -25,10 +26,10 @@ type stageKey struct{}
 // stage's index, and keeps the stages' names in the order they started.
 type indexingObserver struct {
 	mu     sync.Mutex
-	stages []quarry.StageName
+	stages []observe.StageName
 }
 
-func (o *indexingObserver) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (o *indexingObserver) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.stages = append(o.stages, s.Name)
@@ -36,10 +37,10 @@ func (o *indexingObserver) StageStart(ctx context.Context, s quarry.Stage) conte
 	return stageStart
 }
 
-func (o *indexingObserver) StageEnd(context.Context, quarry.Stage, quarry.StageEnd) {}
+func (o *indexingObserver) StageEnd(context.Context, observe.Stage, observe.StageEnd) {}
 
 // started is the stages started since the last call.
-func (o *indexingObserver) started() []quarry.StageName {
+func (o *indexingObserver) started() []observe.StageName {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	stages := o.stages
@@ -79,13 +80,13 @@ func TestObserver_EachStatementRunsUnderItsStagesContext(t *testing.T) {
 	_, err = items.Update(ctx, p, quarry.ByID("a"), quarry.Scope{})
 	require.NoError(t, err)
 	update := obs.started()
-	assert.Equal(t, []quarry.StageName{quarry.StageCatalog, quarry.StageConstraints, quarry.StageBegin, quarry.StageOwner, quarry.StageRelations, quarry.StageRelations, quarry.StageCommit}, update, "the first request checks its resource first")
+	assert.Equal(t, []observe.StageName{observe.StageCatalog, observe.StageConstraints, observe.StageBegin, observe.StageOwner, observe.StageRelations, observe.StageRelations, observe.StageCommit}, update, "the first request checks its resource first")
 	assert.Equal(t, []int{0, 1, 2, 3, 4, 5, 6}, taken(), "each stage's statements, in the order the stages ran")
 
 	req, err := items.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 	require.NoError(t, err)
 	_, err = items.List(ctx, req, quarry.Scope{}, quarry.OneSnapshot())
 	require.NoError(t, err)
-	assert.Equal(t, []quarry.StageName{quarry.StageBegin, quarry.StagePage, quarry.StageCount, quarry.StageCommit}, obs.started())
+	assert.Equal(t, []observe.StageName{observe.StageBegin, observe.StagePage, observe.StageCount, observe.StageCommit}, obs.started())
 	assert.Equal(t, []int{0, 1, 2, 3}, taken())
 }

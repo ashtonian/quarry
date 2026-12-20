@@ -1,5 +1,5 @@
 /**
- * The codes quarry answers (Go `quarry.Codes`), each named as Go's
+ * The codes quarry answers (Go `core.Codes`), each named as Go's
  * `client.Code` constants name them, without the prefix. A refusal's
  * `ApiError.code` is matched against them:
  * `err instanceof ApiError && err.code === Code.PreconditionFailed`. The

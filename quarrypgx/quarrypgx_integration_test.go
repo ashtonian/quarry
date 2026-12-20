@@ -12,14 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrypgx"
@@ -600,7 +602,7 @@ func TestList_OneSnapshotFailureRollsBack(t *testing.T) {
 
 			rename(t, ctx, c, tc.table, tc.column, "renamed")
 			page, err := o.products.List(ctx, req, c.scopeA, quarry.OneSnapshot())
-			failed, ok := errors.AsType[*quarry.StatementError](err)
+			failed, ok := errors.AsType[*core.StatementError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.statement, failed.Statement)
 			assert.Nil(t, page)
@@ -632,7 +634,7 @@ func TestList_OneSnapshotUnconfirmedRollbackDiscards(t *testing.T) {
 	rename(t, ctx, c, "products", "category", "renamed")
 	page, err := products.List(ctx, req, c.scopeA, quarry.OneSnapshot())
 	require.ErrorIs(t, err, context.DeadlineExceeded, "the rollback's settle timeout")
-	failed, ok := errors.AsType[*quarry.StatementError](err)
+	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "page", failed.Statement)
 	assert.Nil(t, page)
@@ -665,7 +667,7 @@ func TestList_StatementErrors(t *testing.T) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "42703", pgErr.Code, "undefined column")
-	failed, ok := errors.AsType[*quarry.StatementError](err)
+	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "products", failed.Table)
 	assert.Equal(t, "page", failed.Statement)
@@ -884,7 +886,7 @@ func TestUpdate_RelationFailureRollsBackTheRow(t *testing.T) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, "23514", pgErr.Code, "check violation")
-	failed, ok := errors.AsType[*quarry.StatementError](err)
+	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "products", failed.Table)
 	assert.Equal(t, "relations", failed.Statement)

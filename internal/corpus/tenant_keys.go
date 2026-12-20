@@ -428,7 +428,7 @@ func restrictHoldsWhereATriggerClears(t *testing.T, engine Engine) {
 
 		g, db = open(t, b, quarry.SetNull)
 		_, err = g.sites.Delete(t.Context(), byKey, t1)
-		declaration, ok := errors.AsType[*quarry.DeclarationError](err)
+		declaration, ok := errors.AsType[*core.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Contains(t, declaration.Database, "ON DELETE NO ACTION")
 		assert.Equal(t, []string{"t1/10/s1", "t1/2/s1", "t1/3/-", "t2/2/s1"}, tkSiteIDs(t, db))
@@ -548,7 +548,7 @@ func setNullKeepsTheTenant(t *testing.T, engine Engine) {
 			loadTk(t, db, "SET NULL")
 			g := tkResources(t, p, rels)
 			_, err := g.sites.Delete(t.Context(), quarry.ByKey(quarry.Key{"t1", "s1"}), t1)
-			declaration, ok := errors.AsType[*quarry.DeclarationError](err)
+			declaration, ok := errors.AsType[*core.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Contains(t, declaration.Database, clearsTheTenant)
 		}
@@ -562,7 +562,7 @@ func setNullKeepsTheTenant(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		quarrytest.BindModel(t, model, p)
 		err = p.Check(t.Context())
-		declaration, ok := errors.AsType[*quarry.DeclarationError](err)
+		declaration, ok := errors.AsType[*core.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "tk_visits", declaration.Table)
 		assert.Contains(t, declaration.Database, clearsTheTenant)

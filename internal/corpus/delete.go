@@ -15,8 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The cases of Resource.Delete and Resource.Restore: rows soft-deleted and
@@ -291,7 +293,7 @@ func deleteStagesUnderItsOperation(t *testing.T, engine Engine) {
 			t.Helper()
 			require.NotEmpty(t, stages)
 			for _, stage := range stages {
-				assert.Contains(t, []quarry.Operation{op, quarry.OperationTransaction}, stage.Operation, "stage %s", stage.Name)
+				assert.Contains(t, []quarry.Operation{op, observe.OperationTransaction}, stage.Operation, "stage %s", stage.Name)
 				assert.Equal(t, "cr_items", stage.Table, "stage %s", stage.Name)
 			}
 		}
@@ -308,10 +310,10 @@ func deleteStagesUnderItsOperation(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		stages := recorder.take(t)
 		only(quarry.OperationDelete, stages)
-		deletes := stagesNamed(stages, quarry.OperationDelete, quarry.StageDelete)
+		deletes := stagesNamed(stages, quarry.OperationDelete, observe.StageDelete)
 		require.Len(t, deletes, 1)
 		assert.Equal(t, int64(1), deletes[0].Rows)
-		relations := stagesNamed(stages, quarry.OperationDelete, quarry.StageRelations)
+		relations := stagesNamed(stages, quarry.OperationDelete, observe.StageRelations)
 		require.Len(t, relations, 1)
 		assert.Equal(t, int64(2), relations[0].Rows, "the pairs removed")
 	}, observing(recorder))
@@ -360,11 +362,11 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		described := hard.Describe()
 		describesWhatRan(t, described, quarry.OperationDelete, recorder.take(t))
-		var names []quarry.StageName
+		var names []observe.StageName
 		for _, stage := range described.Stages {
 			names = append(names, stage.Name)
 		}
-		want := []quarry.StageName{quarry.StageLock, quarry.StageRelations, quarry.StageDelete}
+		want := []observe.StageName{observe.StageLock, observe.StageRelations, observe.StageDelete}
 		if b.engine == SQLite {
 			want = want[1:]
 		}
@@ -385,16 +387,16 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine Engine) {
 func describesWhatRan(t *testing.T, described quarry.PlanDescription, op quarry.Operation, stages []observedStage) {
 	t.Helper()
 	assert.Equal(t, op, described.Operation)
-	providers := []quarry.StageName{
-		quarry.StageAcquire, quarry.StageBegin, quarry.StageSnapshot, quarry.StageSavepoint,
-		quarry.StageReleaseSavepoint, quarry.StageRollbackToSavepoint, quarry.StageRollback, quarry.StageCommit,
+	providers := []observe.StageName{
+		observe.StageAcquire, observe.StageBegin, observe.StageSnapshot, observe.StageSavepoint,
+		observe.StageReleaseSavepoint, observe.StageRollbackToSavepoint, observe.StageRollback, observe.StageCommit,
 	}
 	statements := slices.DeleteFunc(slices.Clone(stages), func(s observedStage) bool {
 		providerOwn := slices.Contains(providers, s.Name)
 		return providerOwn
 	})
-	compiledLate := []quarry.StageName{quarry.StageInclude, quarry.StageRelations, quarry.StageTouch, quarry.StageReread}
-	boundToLocked := []quarry.StageName{quarry.StageConflict, quarry.StageOwner, quarry.StageDelete}
+	compiledLate := []observe.StageName{observe.StageInclude, observe.StageRelations, observe.StageTouch, observe.StageReread}
+	boundToLocked := []observe.StageName{observe.StageConflict, observe.StageOwner, observe.StageDelete}
 	locks := false
 	ran := 0
 	for _, s := range described.Stages {
@@ -407,7 +409,7 @@ func describesWhatRan(t *testing.T, described quarry.PlanDescription, op quarry.
 		assert.Equal(t, observed.Name, s.Name, "the plan's stages %v, the verb's %v", described.Stages, stageNames(statements))
 		assert.Equal(t, observed.Relation, s.Relation, "stage %q", s.Name)
 		ran++
-		if s.Name == quarry.StageCurrent || s.Name == quarry.StageLock {
+		if s.Name == observe.StageCurrent || s.Name == observe.StageLock {
 			locks = true
 		}
 		if s.Params == nil && locks && slices.Contains(boundToLocked, s.Name) {
@@ -561,9 +563,9 @@ func deleteCarriesOutTheRules(t *testing.T, engine Engine) {
 		ctx := t.Context()
 
 		_, err := f.owners.Delete(ctx, quarry.ByKey(quarry.Key{"a"}), quarry.Scope{})
-		violation, ok := errors.AsType[*quarry.ConstraintError](err)
+		violation, ok := errors.AsType[*core.ConstraintError](err)
 		require.True(t, ok, "a restricted delete is a constraint violation: %v", err)
-		assert.Equal(t, quarry.ConstraintReference, violation.Kind)
+		assert.Equal(t, core.ConstraintReference, violation.Kind)
 		assert.Equal(t, "dl_owners", violation.Table)
 		assert.Equal(t, []string{"a", "b", "c"}, f.ids(t, b, "dl_owners"), "nothing is deleted")
 		assert.Equal(t, []string{"r1:a"}, f.links(t, b, "dl_restricted", "owner_id"))
@@ -621,7 +623,7 @@ func catalogHoldsTheDeleteRules(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					return
 				}
-				refusal, ok := errors.AsType[*quarry.DeclarationError](err)
+				refusal, ok := errors.AsType[*core.DeclarationError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, "dl_kids", refusal.Table)
 				named := "dl_kids_owner_id "

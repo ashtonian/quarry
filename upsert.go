@@ -16,19 +16,6 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-const (
-	// ECodeConflictTargetUnscoped is an OnConflict target of a
-	// tenant-scoped resource that does not hold the tenant column: the
-	// constraint spans tenants, so another tenant's row could hold a row's
-	// values of it.
-	ECodeConflictTargetUnscoped = core.CodeConflictTargetUnscoped
-	// ECodeConflictTargetFilled is an OnConflict target holding a column
-	// the server or the database fills: the key under GeneratedKeys or
-	// DatabaseKeys, part of a generated key under ClientOrGeneratedKeys,
-	// or a DatabaseDefault column.
-	ECodeConflictTargetFilled = core.CodeConflictTargetFilled
-)
-
 // KeyConflict is the OnConflict target of the resource's key: a row whose
 // key the table holds conflicts. Under ClientOrGeneratedKeys a row whose
 // key the KeyGenerator made conflicts with no row on it, nor on any target
@@ -169,7 +156,7 @@ func (r *resourceCore) checkConflictTarget(t conflictTarget, rows []*CreateReque
 		if !keyFilled && !databaseFilled {
 			continue
 		}
-		err := core.NewError(ECodeConflictTargetFilled,
+		err := core.NewError(core.CodeConflictTargetFilled,
 			fmt.Sprintf("conflict target %s holds column %s, which the server or the database fills for at least one row", t.name, column),
 			conflictTargetDetail(t)...)
 		return err
@@ -177,7 +164,7 @@ func (r *resourceCore) checkConflictTarget(t conflictTarget, rows []*CreateReque
 	if scoped {
 		return nil
 	}
-	err := core.NewError(ECodeConflictTargetUnscoped,
+	err := core.NewError(core.CodeConflictTargetUnscoped,
 		fmt.Sprintf("conflict target %s does not hold the tenant column %s, so another tenant's row could conflict", t.name, r.tenant),
 		conflictTargetDetail(t)...)
 	return err
@@ -386,7 +373,7 @@ func (r *resourceCore) composeMerge(row *CreateRequest, resolution ConflictResol
 		case responds && column != "":
 			held = append(held, heldMember{name: name, column: column, value: value})
 		default:
-			err := core.NewError(ECodeMemberNotWritable, fmt.Sprintf("member %q is not written by a merge into the existing row, nor held to it", name),
+			err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a merge into the existing row, nor held to it", name),
 				core.WithPath(pointer), core.WithField(name))
 			return rowMerge{}, err
 		}
@@ -476,8 +463,8 @@ func (r *resourceCore) upsert(ctx context.Context, composed composedCreate, s Sc
 // reads the existing rows of those that did under the scope, locked in key
 // order, and resolves them. A row that conflicted but whose existing row
 // the read does not find, deleted meanwhile or hidden by the scope, is
-// inserted once more; one that conflicts again and is still not found is
-// a *ConstraintError matching ErrConflict, as a plain create's conflict
+// inserted once more; one that conflicts again and is still not found is a
+// *core.ConstraintError matching ErrConflict, as a plain create's conflict
 // is.
 func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
 	pending := u.insertOrder()
@@ -621,8 +608,8 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 
 // conflict is the error of create row at, which conflicted on the target
 // but whose existing row the scope does not reach, or whose key the
-// KeyGenerator made (generatedKeys): the *ConstraintError a plain create's
-// conflict on the target, or on the key, is, matching ErrConflict.
+// KeyGenerator made (generatedKeys): the *core.ConstraintError a plain
+// create's conflict on the target, or on the key, is, matching ErrConflict.
 func (u *upsertRun) conflict(at int) error {
 	upsert := u.composed.upsert
 	target := upsert.target

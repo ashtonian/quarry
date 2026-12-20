@@ -347,8 +347,8 @@ func (d *columnDefault) scope(opts []DefaultOption) {
 // column, and a column with another default. A database default on a column
 // the resource writes is never consulted: quarry always sends that column,
 // so every provider stores the same row. The catalog check (Provider.Check,
-// or the resource's first request) refuses, with a *DeclarationError, a
-// column the database does not fill: one with no default of its own or of
+// or the resource's first request) refuses, with a *core.DeclarationError,
+// a column the database does not fill: one with no default of its own or of
 // its domain that is no identity, no generated column and not SQLite's
 // rowid, where an insert would store NULL or fail on NOT NULL.
 func DatabaseDefault(column string) ResourceOption {

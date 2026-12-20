@@ -3,7 +3,7 @@ package backend
 import (
 	"context"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Observing is what a provider reports its stages to: its observer, and
@@ -11,14 +11,14 @@ import (
 // nil *Observing, so an unobserved stage costs one nil check.
 type Observing struct {
 	Provider string
-	Observer core.Observer
+	Observer observe.Observer
 	// Reader marks the stages of the provider's reader handle
-	// (core.Stage.Reader).
+	// (observe.Stage.Reader).
 	Reader bool
 }
 
 // NewObserving is the provider's observing of o; nil when o is nil.
-func NewObserving(provider string, o core.Observer) *Observing {
+func NewObserving(provider string, o observe.Observer) *Observing {
 	if o == nil {
 		return nil
 	}
@@ -38,7 +38,7 @@ func (o *Observing) OnReader() *Observing {
 
 // Request is the first attempt of a request of operation name on table,
 // its stages reported as o says; o may be nil, for none.
-func (o *Observing) Request(table string, name core.Operation) Request {
+func (o *Observing) Request(table string, name observe.Operation) Request {
 	op := Request{Table: table, Name: name, Attempt: 1, observing: o}
 	return op
 }
@@ -50,7 +50,7 @@ type Request struct {
 	// Table is the resource's; empty for a transaction's own begin,
 	// commit or rollback.
 	Table string
-	Name  core.Operation
+	Name  observe.Operation
 	// Attempt is the attempt of the transaction the request runs in: 1,
 	// and 2 on for each retry of it by a provider that retries, which
 	// hands each attempt its own Request.
@@ -71,7 +71,7 @@ func (op Request) Observed() bool {
 // and returns the context it runs under and the span its end is reported
 // through. With no observer it returns ctx and the zero span, and
 // allocates nothing.
-func (op Request) Start(ctx context.Context, name core.StageName, relation string, args []any) (started context.Context, span StageSpan) {
+func (op Request) Start(ctx context.Context, name observe.StageName, relation string, args []any) (started context.Context, span StageSpan) {
 	started = ctx
 	if op.observing != nil {
 		started, span = op.start(ctx, name, relation, args)
@@ -79,11 +79,11 @@ func (op Request) Start(ctx context.Context, name core.StageName, relation strin
 	return started, span
 }
 
-func (op Request) start(ctx context.Context, name core.StageName, relation string, args []any) (context.Context, StageSpan) {
+func (op Request) start(ctx context.Context, name observe.StageName, relation string, args []any) (context.Context, StageSpan) {
 	o := op.observing.Observer
-	s := &observedStage{observer: o, stage: core.Stage{
+	s := &observedStage{observer: o, stage: observe.Stage{
 		Provider: op.observing.Provider, Table: op.Table, Operation: op.Name, Attempt: op.Attempt,
-		Reader: op.observing.Reader, StageDescription: core.DescribeStage(name, relation, args),
+		Reader: op.observing.Reader, StageDescription: observe.DescribeStage(name, relation, args),
 	}}
 	s.ctx = o.StageStart(ctx, s.stage)
 	span := StageSpan{s: s}
@@ -93,7 +93,7 @@ func (op Request) start(ctx context.Context, name core.StageName, relation strin
 // Run runs the stage name, one that binds nothing (a connection's
 // acquire, a statement that begins or settles a transaction or a
 // savepoint), and reports it as RunSpan does.
-func (op Request) Run(ctx context.Context, name core.StageName, run func(context.Context) error) error {
+func (op Request) Run(ctx context.Context, name observe.StageName, run func(context.Context) error) error {
 	if op.observing == nil {
 		err := run(ctx)
 		return err
@@ -108,9 +108,9 @@ func (op Request) Run(ctx context.Context, name core.StageName, run func(context
 // RunSpan runs the stage name, of relation (Start), whose statement binds
 // args, under the context its start returns, with its span for the rows it
 // reads or changes, and reports its end: run's error, or
-// core.ErrStagePanicked as a panic in run unwinds. Without an observer it
-// is a call of run with the zero span.
-func (op Request) RunSpan(ctx context.Context, name core.StageName, relation string, args []any, run func(context.Context, StageSpan) error) error {
+// observe.ErrStagePanicked as a panic in run unwinds. Without an observer
+// it is a call of run with the zero span.
+func (op Request) RunSpan(ctx context.Context, name observe.StageName, relation string, args []any, run func(context.Context, StageSpan) error) error {
 	if op.observing == nil {
 		err := run(ctx, StageSpan{})
 		return err
@@ -125,7 +125,7 @@ func (op Request) RunSpan(ctx context.Context, name core.StageName, relation str
 // the observer panics before end runs, undo runs in its place as the panic
 // unwinds, so a panicking observer leaves nothing held: the rollback for a
 // commit, end itself for a rollback.
-func (op Request) Settle(ctx context.Context, name core.StageName, end, undo func(context.Context) error) error {
+func (op Request) Settle(ctx context.Context, name observe.StageName, end, undo func(context.Context) error) error {
 	if op.observing == nil {
 		err := end(ctx)
 		return err
@@ -144,10 +144,10 @@ func (op Request) Settle(ctx context.Context, name core.StageName, end, undo fun
 	return err
 }
 
-func (op Request) observe(ctx context.Context, name core.StageName, relation string, args []any, run func(context.Context, StageSpan) error) error {
+func (op Request) observe(ctx context.Context, name observe.StageName, relation string, args []any, run func(context.Context, StageSpan) error) error {
 	ctx, span := op.start(ctx, name, relation, args)
 	// After run returns, its end is reported and this one is not.
-	defer span.End(core.ErrStagePanicked)
+	defer span.End(observe.ErrStagePanicked)
 	err := run(ctx, span)
 	span.End(err)
 	return err
@@ -163,11 +163,11 @@ type StageSpan struct {
 // observedStage is the state of a stage an observer was told started. One
 // request's goroutine reads and ends it.
 type observedStage struct {
-	observer core.Observer
+	observer observe.Observer
 	// ctx is the context StageStart returned, which StageEnd is given: the
 	// observer keeps the stage's span or start time in it.
 	ctx   context.Context
-	stage core.Stage
+	stage observe.Stage
 	// rows counts the rows the stage read or changed.
 	rows  int64
 	ended bool
@@ -210,7 +210,7 @@ func (s *observedStage) end(err error) {
 		return
 	}
 	s.ended = true
-	s.observer.StageEnd(s.ctx, s.stage, core.StageEnd{Rows: s.rows, Err: err})
+	s.observer.StageEnd(s.ctx, s.stage, observe.StageEnd{Rows: s.rows, Err: err})
 }
 
 // countedRows are a stage's rows, each read through Next counted.

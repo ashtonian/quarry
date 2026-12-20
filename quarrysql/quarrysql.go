@@ -114,8 +114,10 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Name is the provider's name in configuration (quarry.Provider.Name).
@@ -132,7 +134,7 @@ type options struct {
 	catalog        time.Duration
 	skip           bool
 	requireTenancy bool
-	observer       quarry.Observer
+	observer       observe.Observer
 	// reader is Reader's database, readerSet whether Reader was given.
 	reader    *sql.DB
 	readerSet bool
@@ -141,7 +143,7 @@ type options struct {
 // SettleTimeout bounds each statement that settles a write in a
 // transaction the resource is scoped to (quarry.Resource.In): RELEASE
 // SAVEPOINT and ROLLBACK TO SAVEPOINT. It must be positive; the default is
-// quarry.DefaultSettleTimeout. The COMMIT or ROLLBACK of a transaction the
+// core.DefaultSettleTimeout. The COMMIT or ROLLBACK of a transaction the
 // provider begins itself takes no deadline, since an interrupted COMMIT
 // could have taken effect; SQLite runs it in process, and its wait for a
 // lock is the busy timeout's.
@@ -155,7 +157,7 @@ func SettleTimeout(d time.Duration) Option {
 // (quarry.Provider.Check, and a resource's first request): its only bound,
 // since one read answers every caller waiting on it, whatever the context
 // of the one that started it. It must be positive; the default is
-// quarry.DefaultCatalogTimeout.
+// core.DefaultCatalogTimeout.
 func CatalogTimeout(d time.Duration) Option {
 	option := func(o *options) { o.catalog = d }
 	return option
@@ -192,13 +194,13 @@ func RequireTenancy() Option {
 	return option
 }
 
-// Observer reports every stage the provider runs to o: each statement of
-// a resource's requests, and each that begins or settles a transaction or
-// savepoint (quarry.Observer). The commit and rollback of a transaction the
-// application began and wrapped (Tx) are its own, and not reported.
-// Without it nothing is reported, at the cost of one check a stage. A
-// typed nil pointer is an observer, not none (quarry.Observer).
-func Observer(o quarry.Observer) Option {
+// Observer reports every stage the provider runs to o: each statement of a
+// resource's requests, and each that begins or settles a transaction or
+// savepoint (observe.Observer). The commit and rollback of a transaction
+// the application began and wrapped (Tx) are its own, and not reported.
+// Without it nothing is reported, at the cost of one check a stage. A typed
+// nil pointer is an observer, not none (observe.Observer).
+func Observer(o observe.Observer) Option {
 	observer := func(opts *options) { opts.observer = o }
 	return observer
 }
@@ -219,7 +221,7 @@ func Observer(o quarry.Observer) Option {
 // refuses a nil database, New's own, and one whose main database is not
 // New's file: another file, or an in-memory database, which no other pool
 // shares as a file. db is the application's, and stays open and owned by
-// it. The stages that run on it report quarry.Stage.Reader.
+// it. The stages that run on it report observe.Stage.Reader.
 func Reader(db *sql.DB) Option {
 	reader := func(o *options) { o.reader, o.readerSet = db, true }
 	return reader
@@ -252,7 +254,7 @@ func newBackend(ctx context.Context, db *sql.DB, need string, opts []Option) (sq
 		err := errors.New("quarrysql: nil database")
 		return sqlexec.Config{}, err
 	}
-	o := options{settle: quarry.DefaultSettleTimeout, catalog: quarry.DefaultCatalogTimeout}
+	o := options{settle: core.DefaultSettleTimeout, catalog: core.DefaultCatalogTimeout}
 	for _, opt := range opts {
 		opt(&o)
 	}

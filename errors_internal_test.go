@@ -417,11 +417,8 @@ func fieldRules(t *testing.T, items *Resource[fieldRuleItem]) map[core.Code]fiel
 	return rules
 }
 
-// The import paths an Error is named through.
-const (
-	rootPackagePath = "github.com/ashtonian/quarry"
-	corePackagePath = rootPackagePath + "/core"
-)
+// corePackagePath is the import path an Error is named through.
+const corePackagePath = "github.com/ashtonian/quarry/core"
 
 // Every request error is built by core.NewError, so none picks its own
 // shape: the module's Go files, tests and every build tag included, hold no
@@ -445,8 +442,7 @@ func TestSource_BuildsErrorsThroughNewError(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		root := filepath.Dir(path) == "." && file.Name.Name == "quarry"
-		for _, pos := range parseErrorLiterals(file, root) {
+		for _, pos := range parseErrorLiterals(file) {
 			literals = append(literals, fset.Position(pos).String())
 		}
 		return nil
@@ -477,16 +473,14 @@ func moduleDir(path string, entry fs.DirEntry) error {
 }
 
 // parseErrorLiterals are the positions of file's composite literals of
-// core.Error: through core's or the root package's name for it (the
-// root's Error is an alias), whatever the import is named, unqualified
-// in the root package or under a dot import, and as the elided element of a
-// slice, array or map literal.
-func parseErrorLiterals(file *ast.File, rootPackage bool) []token.Pos {
+// core.Error: whatever core's import is named, unqualified under a dot
+// import, and as the elided element of a slice, array or map literal.
+func parseErrorLiterals(file *ast.File) []token.Pos {
 	qualifiers := map[string]bool{}
-	unqualified := rootPackage
+	unqualified := false
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || (path != corePackagePath && path != rootPackagePath) {
+		if err != nil || path != corePackagePath {
 			continue
 		}
 		name := pathpkg.Base(path)
@@ -558,28 +552,25 @@ func parseErrorLiterals(file *ast.File, rootPackage bool) []token.Pos {
 func TestErrorLiterals_FindsEverySpelling(t *testing.T) {
 	tests := []struct {
 		name string
-		root bool
 		src  string
 		want int
 	}{
-		{"pointer", false, `import "github.com/ashtonian/quarry/core"; var _ = &core.Error{Code: "E2071"}`, 1},
-		{"value", false, `import "github.com/ashtonian/quarry/core"; var _ = core.Error{}`, 1},
-		{"renamed import", false, `import c "github.com/ashtonian/quarry/core"; var _ = &c.Error{}`, 1},
-		{"root alias", false, `import "github.com/ashtonian/quarry"; var _ = &quarry.Error{}`, 1},
-		{"unqualified in the root package", true, `var _ = &Error{}`, 1},
-		{"dot import", false, `import . "github.com/ashtonian/quarry/core"; var _ = Error{}`, 1},
-		{"elided slice elements", false, `import "github.com/ashtonian/quarry/core"; var _ = []*core.Error{{}, {Code: "E2071"}}`, 2},
-		{"elided map values", false, `import "github.com/ashtonian/quarry/core"; var _ = map[string]core.Error{"a": {}}`, 1},
-		{"constructor", false, `import "github.com/ashtonian/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
-		{"slice of errors", false, `import "github.com/ashtonian/quarry/core"; var pe *core.Error; var _ = []*core.Error{pe}`, 0},
-		{"another package's Error", false, `import "example.com/other"; var _ = &other.Error{}`, 0},
-		{"unqualified outside the root package", false, `var _ = &Error{}`, 0},
+		{"pointer", `import "github.com/ashtonian/quarry/core"; var _ = &core.Error{Code: "E2071"}`, 1},
+		{"value", `import "github.com/ashtonian/quarry/core"; var _ = core.Error{}`, 1},
+		{"renamed import", `import c "github.com/ashtonian/quarry/core"; var _ = &c.Error{}`, 1},
+		{"dot import", `import . "github.com/ashtonian/quarry/core"; var _ = Error{}`, 1},
+		{"elided slice elements", `import "github.com/ashtonian/quarry/core"; var _ = []*core.Error{{}, {Code: "E2071"}}`, 2},
+		{"elided map values", `import "github.com/ashtonian/quarry/core"; var _ = map[string]core.Error{"a": {}}`, 1},
+		{"constructor", `import "github.com/ashtonian/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
+		{"slice of errors", `import "github.com/ashtonian/quarry/core"; var pe *core.Error; var _ = []*core.Error{pe}`, 0},
+		{"another package's Error", `import "example.com/other"; var _ = &other.Error{}`, 0},
+		{"unqualified without a dot import", `var _ = &Error{}`, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x; "+tt.src, parser.SkipObjectResolution)
 			require.NoError(t, err)
-			assert.Len(t, parseErrorLiterals(file, tt.root), tt.want)
+			assert.Len(t, parseErrorLiterals(file), tt.want)
 		})
 	}
 }

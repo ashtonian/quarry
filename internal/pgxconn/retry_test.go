@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // clock is a retry policy's jitter and sleep under a test's control: the
@@ -53,7 +54,7 @@ func abortedAttempt() error {
 // firstAttempt is an update's request as the executor hands the policy its
 // first attempt.
 func firstAttempt() backend.Request {
-	attempt := (*backend.Observing)(nil).Request("accounts", core.OperationUpdate)
+	attempt := (*backend.Observing)(nil).Request("accounts", observe.OperationUpdate)
 	return attempt
 }
 

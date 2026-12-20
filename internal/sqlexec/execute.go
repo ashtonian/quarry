@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The sequence below is every SQL provider's: a request is compiled for
@@ -33,7 +34,7 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 	op := e.request(req.Resource.Table, req.Operation())
 	var first []Step
 	if !req.NoRows {
-		first = append(first, rowsStep(core.StagePage, plan.Page, sink.Page))
+		first = append(first, rowsStep(observe.StagePage, plan.Page, sink.Page))
 	}
 	var count Step
 	if plan.Count != nil {
@@ -122,7 +123,7 @@ func (e Executor) includeSteps(req backend.ListRequest, sink backend.ListSink) (
 // rows' pairs name.
 func expandStep(x sqlplan.Expansion, sink backend.ListSink) Step {
 	field := x.Query.Field
-	step := Step{Name: core.StageExpand, Relation: field, SQL: x.SQL, Args: x.Args, Read: func(rows backend.Rows) error {
+	step := Step{Name: observe.StageExpand, Relation: field, SQL: x.SQL, Args: x.Args, Read: func(rows backend.Rows) error {
 		pairs := x.Query.Pairs()
 		err := sink.Expanded(field, expandedRows{Rows: rows, pairs: pairs})
 		if err != nil {
@@ -149,7 +150,7 @@ func (r expandedRows) Scan(dest ...any) error {
 
 // includeStep reads q's related keys and hands them to the sink.
 func includeStep(q filter.IncludeQuery, sink backend.ListSink) Step {
-	step := Step{Name: core.StageInclude, Relation: q.Field, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
+	step := Step{Name: observe.StageInclude, Relation: q.Field, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
 		res, err := q.Scan(rows)
 		if err != nil {
 			return err
@@ -168,7 +169,7 @@ func (e Executor) Facets(ctx context.Context, req backend.ListRequest) ([]filter
 		return nil, err
 	}
 	var results []filter.FacetResult
-	op := e.request(req.Resource.Table, core.OperationFacets)
+	op := e.request(req.Resource.Table, observe.OperationFacets)
 	err = e.conn.Send(ctx, op, facetStep(*plan.Facets, func(read []filter.FacetResult) { results = read }))
 	if err != nil {
 		return nil, err
@@ -177,8 +178,8 @@ func (e Executor) Facets(ctx context.Context, req backend.ListRequest) ([]filter
 }
 
 func (e Executor) Query(ctx context.Context, req backend.QueryRequest, sink backend.QuerySink) error {
-	op := e.request(req.Resource.Table, core.OperationQuery)
-	err := e.conn.Send(ctx, op, rowsStep(core.StageQuery, sqlplan.Statement{SQL: req.SQL, Args: req.Args}, sink.Rows))
+	op := e.request(req.Resource.Table, observe.OperationQuery)
+	err := e.conn.Send(ctx, op, rowsStep(observe.StageQuery, sqlplan.Statement{SQL: req.SQL, Args: req.Args}, sink.Rows))
 	return err
 }
 
@@ -244,7 +245,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 		if err != nil {
 			return err
 		}
-		steps = append(steps, rowsStep(core.StageConflict, conflict, func(rows backend.Rows) error {
+		steps = append(steps, rowsStep(observe.StageConflict, conflict, func(rows backend.Rows) error {
 			if rows.Next() {
 				var index int64
 				scanErr := rows.Scan(&index)
@@ -269,7 +270,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 		read = sink.Changed
 	}
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
-	ownerStep := rowsStep(core.StageOwner, owner, bound.counted(read))
+	ownerStep := rowsStep(observe.StageOwner, owner, bound.counted(read))
 	ownerStep.Violation = violation
 	steps = append(steps, ownerStep)
 	err = tx.Send(ctx, op, steps...)
@@ -298,9 +299,9 @@ func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
 	var first Step
 	if plan.Current != nil {
-		first = rowsStep(core.StageCurrent, *plan.Current, bound.counted(sink.Targets))
+		first = rowsStep(observe.StageCurrent, *plan.Current, bound.counted(sink.Targets))
 	} else {
-		first = rowsStep(core.StageLock, *plan.Lock, bound.counted(sink.Locked))
+		first = rowsStep(observe.StageLock, *plan.Lock, bound.counted(sink.Locked))
 	}
 	err := tx.Send(ctx, op, first)
 	if err != nil {
@@ -445,7 +446,7 @@ func (e Executor) relate(ctx context.Context, tx Conn, op backend.Request, req b
 	}
 	var after []Step
 	if touch != nil {
-		touchStep := rowsStep(core.StageTouch, *touch, sink.Touched)
+		touchStep := rowsStep(observe.StageTouch, *touch, sink.Touched)
 		touchStep.Violation = violation
 		after = append(after, touchStep)
 	}
@@ -470,7 +471,7 @@ func (e Executor) relationSteps(req backend.UpdateRequest, plan *sqlplan.Update,
 	}
 	steps := make([]Step, 0, len(relations))
 	for _, stmt := range relations {
-		steps = append(steps, Step{Name: core.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: counted, Violation: violation})
+		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: counted, Violation: violation})
 	}
 	return steps, nil
 }
@@ -488,10 +489,10 @@ func (e Executor) rereadSteps(req backend.UpdateRequest, plan *sqlplan.Update, c
 	}
 	var steps []Step
 	if rereadChanged != nil {
-		steps = append(steps, rowsStep(core.StageReread, *rereadChanged, sink.Changed))
+		steps = append(steps, rowsStep(observe.StageReread, *rereadChanged, sink.Changed))
 	}
 	if rereadUnchanged != nil {
-		steps = append(steps, rowsStep(core.StageReread, *rereadUnchanged, sink.Unchanged))
+		steps = append(steps, rowsStep(observe.StageReread, *rereadUnchanged, sink.Unchanged))
 	}
 	return steps, nil
 }
@@ -507,7 +508,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 	if err != nil || len(plan.Chunks) == 0 {
 		return err
 	}
-	op := e.request(req.Resource.Table, core.OperationUpdateBatch)
+	op := e.request(req.Resource.Table, observe.OperationUpdateBatch)
 	// A chunk's rows are in key order, not the batch's, so no violation
 	// names its row.
 	violation := e.violation(req.Resource, req.KeyConstraint, -1)
@@ -518,7 +519,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		steps := make([]Step, len(plan.Chunks))
 		for i, chunk := range plan.Chunks {
 			keys := chunk.Keys
-			steps[i] = rowsStep(core.StageCurrent, chunk.Current, func(rows backend.Rows) error {
+			steps[i] = rowsStep(observe.StageCurrent, chunk.Current, func(rows backend.Rows) error {
 				targetsErr := sink.Targets(keys, rows)
 				return targetsErr
 			})
@@ -538,7 +539,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		steps = make([]Step, 0, len(plan.Chunks))
 		for i, chunk := range plan.Chunks {
 			if chunk.Owner != nil {
-				ownerStep := rowsStep(core.StageOwner, *chunk.Owner, func(rows backend.Rows) error {
+				ownerStep := rowsStep(observe.StageOwner, *chunk.Owner, func(rows backend.Rows) error {
 					changedErr := sink.Changed(i, rows)
 					return changedErr
 				})
@@ -581,7 +582,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 	if err != nil {
 		return err
 	}
-	op := e.request(req.Resource.Table, core.OperationCreate)
+	op := e.request(req.Resource.Table, observe.OperationCreate)
 	steps := make([]Step, len(plan.Chunks))
 	for i, chunk := range plan.Chunks {
 		first := chunk.First
@@ -589,7 +590,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 		if chunk.Rows == 1 {
 			index = first
 		}
-		steps[i] = rowsStep(core.StageInsert, chunk.Statement, func(rows backend.Rows) error {
+		steps[i] = rowsStep(observe.StageInsert, chunk.Statement, func(rows backend.Rows) error {
 			insertedErr := sink.Inserted(first, rows)
 			return insertedErr
 		})
@@ -646,10 +647,10 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 	violation := e.violation(req.Resource, req.KeyConstraint, -1)
 	steps := make([]Step, 0, len(relations)+1)
 	for _, stmt := range relations {
-		steps = append(steps, Step{Name: core.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: sink.RelationRows, Violation: violation})
+		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: sink.RelationRows, Violation: violation})
 	}
 	if reread != nil {
-		steps = append(steps, rowsStep(core.StageReread, *reread, sink.Reread))
+		steps = append(steps, rowsStep(observe.StageReread, *reread, sink.Reread))
 	}
 	return steps, nil
 }
@@ -664,11 +665,11 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 // returns, a request's included, means nothing any of them wrote is kept,
 // unless errors.Is(err, quarry.ErrCommitUnknown). The begin and the
 // settling of the transaction or savepoint are stages of a transaction
-// request of table (core.OperationTransaction). A provider that runs its
+// request of table (observe.OperationTransaction). A provider that runs its
 // own transactions again (CockroachDB) runs compose again from the start,
 // exec reporting the attempt (backend.Request.Attempt).
 func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx context.Context, exec Executor) error) error {
-	op := e.request(table, core.OperationTransaction)
+	op := e.request(table, observe.OperationTransaction)
 	err := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		exec := e.in(join(tx), op.Attempt)
 		composeErr := compose(ctx, exec)
@@ -692,7 +693,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 	if err != nil {
 		return err
 	}
-	op := e.request(req.Resource.Table, core.OperationDelete)
+	op := e.request(req.Resource.Table, observe.OperationDelete)
 	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -700,7 +701,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 		var locked []core.Key
 		if plan.Lock != nil {
 			bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
-			lockErr := tx.Send(ctx, op, rowsStep(core.StageLock, *plan.Lock, bound.counted(sink.Locked)))
+			lockErr := tx.Send(ctx, op, rowsStep(observe.StageLock, *plan.Lock, bound.counted(sink.Locked)))
 			if lockErr != nil {
 				return lockErr
 			}
@@ -723,13 +724,13 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 			if pairsErr != nil {
 				return pairsErr
 			}
-			steps = append(steps, Step{Name: core.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: sink.RelationRows})
+			steps = append(steps, Step{Name: observe.StageRelations, SQL: removal.SQL, Args: removal.Args, Changed: sink.RelationRows})
 		}
 		owner, attemptErr := plan.Owner.For(locked)
 		if attemptErr != nil {
 			return attemptErr
 		}
-		deleteStep := rowsStep(core.StageDelete, owner, sink.Deleted)
+		deleteStep := rowsStep(observe.StageDelete, owner, sink.Deleted)
 		deleteStep.Violation = e.violation(req.Resource, req.KeyConstraint, -1)
 		steps = append(steps, deleteStep)
 		attemptErr = tx.Send(ctx, op, steps...)
@@ -744,14 +745,14 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 
 // rowsStep runs stmt, a statement over the resource's Columns, and hands
 // its rows to read, a sink's.
-func rowsStep(name core.StageName, stmt sqlplan.Statement, read func(backend.Rows) error) Step {
+func rowsStep(name observe.StageName, stmt sqlplan.Statement, read func(backend.Rows) error) Step {
 	step := Step{Name: name, SQL: stmt.SQL, Args: stmt.Args, Read: read}
 	return step
 }
 
 // countStep runs the count and hands its total to keep.
 func countStep(stmt sqlplan.Statement, keep func(int64)) Step {
-	step := Step{Name: core.StageCount, SQL: stmt.SQL, Args: stmt.Args, Read: func(rows backend.Rows) error {
+	step := Step{Name: observe.StageCount, SQL: stmt.SQL, Args: stmt.Args, Read: func(rows backend.Rows) error {
 		var total int64
 		err := ReadOne(rows, &total)
 		if err != nil {
@@ -766,7 +767,7 @@ func countStep(stmt sqlplan.Statement, keep func(int64)) Step {
 // estimateStep runs the estimate and hands the planner's rows to keep
 // (filter.ScanEstimate).
 func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
-	step := Step{Name: core.StageEstimate, SQL: stmt.SQL, Args: stmt.Args, Read: func(rows backend.Rows) error {
+	step := Step{Name: observe.StageEstimate, SQL: stmt.SQL, Args: stmt.Args, Read: func(rows backend.Rows) error {
 		estimate, err := filter.ScanEstimate(rows)
 		if err != nil {
 			return err
@@ -779,7 +780,7 @@ func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
 
 // facetStep runs q and hands its counts to keep (filter.ScanFacetUnion).
 func facetStep(q filter.FacetQuery, keep func([]filter.FacetResult)) Step {
-	step := Step{Name: core.StageFacets, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
+	step := Step{Name: observe.StageFacets, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
 		results, err := filter.ScanFacetUnion(rows)
 		if err != nil {
 			return err

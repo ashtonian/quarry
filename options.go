@@ -107,12 +107,12 @@ type columnType struct {
 // reaches the rows holding the key. Columns two rows share page one of the
 // rows out of every list and let an update by key change both, so
 // Provider.Check, or the resource's first request, refuses a key the schema
-// does not hold unique, with a *DeclarationError naming the unique indexes
-// it found: the key must hold every column of the table's primary key, or
-// of a unique constraint over every row whose columns are all NOT NULL
-// (UnverifiedKey for a resource that only reads). A key may include the
-// tenant column, as (tenant_id, sku) does. New refuses no column, a column
-// listed twice, and a column that is not one of T's, is computed
+// does not hold unique, with a *core.DeclarationError naming the unique
+// indexes it found: the key must hold every column of the table's primary
+// key, or of a unique constraint over every row whose columns are all NOT
+// NULL (UnverifiedKey for a resource that only reads). A key may include
+// the tenant column, as (tenant_id, sku) does. New refuses no column, a
+// column listed twice, and a column that is not one of T's, is computed
 // (ReadExpr), is not read (ReadColumns) or is the soft-delete column.
 //
 // A key of several columns is a Key of a value per column (ByKey, ByKeys,

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // A resource declares its columns' types in its struct tags and its unique
@@ -32,44 +33,43 @@ import (
 // Check checks what the resources built on the provider declare of their
 // columns against the database's catalog, as database/sql's Ping checks a
 // connection: call it in main once every resource is bound, and before
-// serving, so a declaration the schema contradicts fails
-// startup rather than a request. It reads the catalog for every resource
-// no read has answered yet — one built since the last Check — in one
-// statement, bounded by the
-// provider's catalog timeout, and returns nil when every resource built
-// on the provider agrees with it. It refuses, with an
-// *EnumMismatchError, a column of a resource's table or of a relation's
-// whose values the database declares an enum, directly or through a
-// domain, and the resource declares no enum (storage:"enum"); one the
-// resource declares an enum the database's column is not; and one whose
-// labels differ from the database's in members or order. It refuses, with
-// a *DeclarationError, a key (PrimaryKey) that does not hold every column
-// of its table's primary key, or of a unique index over every row whose
-// columns are all NOT NULL, unless the resource declares UnverifiedKey, and
-// a unique constraint the resource declares (Unique)
+// serving, so a declaration the schema contradicts fails startup rather
+// than a request. It reads the catalog for every resource no read has
+// answered yet — one built since the last Check — in one statement, bounded
+// by the provider's catalog timeout, and returns nil when every resource
+// built on the provider agrees with it. It refuses, with an
+// *core.EnumMismatchError, a column of a resource's table or of a
+// relation's whose values the database declares an enum, directly or
+// through a domain, and the resource declares no enum (storage:"enum"); one
+// the resource declares an enum the database's column is not; and one whose
+// labels differ from the database's in members or order. It refuses, with a
+// *core.DeclarationError, a key (PrimaryKey) that does not hold every
+// column of its table's primary key, or of a unique index over every row
+// whose columns are all NOT NULL, unless the resource declares
+// UnverifiedKey, and a unique constraint the resource declares (Unique)
 // that no unique index of its table holds under its name and over its
 // columns; a provider opened with SkipCatalogCheck (quarrysql, quarrypgx,
 // quarrycrdb) reads no constraint and judges none. It refuses, with a
-// *DeclarationError too, a column a create leaves to the database (a
+// *core.DeclarationError too, a column a create leaves to the database (a
 // DatabaseDefault column, a key column under DatabaseKeys but the tenant's)
 // that the database does not fill, by a default of its own or of its
 // domain, as an identity or a generated column, or as SQLite's rowid; this
 // is a fact of the columns, so PostgreSQL and CockroachDB judge it under
-// SkipCatalogCheck too. A refusal is cached:
-// the resource is refused for its life, by every Check and every request
-// of it, and the catalog is not read again for it.
+// SkipCatalogCheck too. A refusal is cached: the resource is refused for
+// its life, by every Check and every request of it, and the catalog is not
+// read again for it.
 //
-// What is not a verdict is not cached, and the next Check or request
-// reads again: a table the catalog lacks (ErrTableNotFound), a column a
-// table lacks that the resource's statements name (ErrColumnNotFound),
-// which would fail each statement naming it, and a read
-// that fails, a timeout, a lost connection or a catalog the database's
-// role may not read, which is a *StatementError of the catalog stage
-// (StageCatalog), reported to the provider's observer as a stage of
-// operation check (OperationCheck) as every other statement is; and a read
-// that panics, as an observer's panic in it does, which reaches every
-// caller waiting on it as a *CatalogPanicError, or the next caller to
-// claim it when none is.
+// What is not a verdict is not cached, and the next Check or request reads
+// again: a table the catalog lacks (ErrTableNotFound), a column a table
+// lacks that the resource's statements name (ErrColumnNotFound), which
+// would fail each statement naming it, and a read that fails, a timeout, a
+// lost connection or a catalog the database's role may not read, which is a
+// *core.StatementError of the catalog stage (observe.StageCatalog),
+// reported to the provider's observer as a stage of operation check
+// (observe.OperationCheck) as every other statement is; and a read that
+// panics, as an observer's panic in it does, which reaches every caller
+// waiting on it as a *core.CatalogPanicError, or the next caller to claim
+// it when none is.
 //
 // A resource Check has not answered checks itself on its first request,
 // before anything else runs, so an application that never calls Check is
@@ -428,7 +428,7 @@ type catalogFlight struct {
 	// receives its panic as its error (answer, answerTables), so the panic
 	// is returned to a caller rather than lost or raised where none can
 	// recover it.
-	panicked *CatalogPanicError
+	panicked *core.CatalogPanicError
 	left     bool
 	held     bool
 }
@@ -524,10 +524,10 @@ func (c *catalog) claimOwn(rc *resourceCheck) *catalogFlight {
 // wait waits for the reads claim is answered by, the one it started
 // included, until ctx ends, whose error it returns. A panic in the read
 // claim started is raised again here, in its caller's goroutine, as a
-// statement's is in its request's, as the read's *CatalogPanicError; a
+// statement's is in its request's, as the read's *core.CatalogPanicError; a
 // caller whose ctx ends first leaves it to the next caller that claims the
 // read (catalogFlight.held). A read another caller started that panicked
-// is its *CatalogPanicError here (answer).
+// is its *core.CatalogPanicError here (answer).
 func (c *catalog) wait(ctx context.Context, claim catalogClaim) error {
 	flights := claim.waiting
 	if claim.started != nil {
@@ -635,12 +635,12 @@ func (f *catalogFlight) name() {
 	f.tables = slices.Compact(f.tables)
 }
 
-// read reads the catalog of the tables f names through reader, in one
-// round trip under ctx, and answers each check f covers from it (settle).
-// A panic in the read, an observer's, settles f as it unwinds with a
-// *CatalogPanicError holding the panic's value and this goroutine's stack,
-// so every caller waiting on f returns it at once, and the caller that
-// started f panics with it while it waits (wait). Once that caller has
+// read reads the catalog of the tables f names through reader, in one round
+// trip under ctx, and answers each check f covers from it (settle). A panic
+// in the read, an observer's, settles f as it unwinds with a
+// *core.CatalogPanicError holding the panic's value and this goroutine's
+// stack, so every caller waiting on f returns it at once, and the caller
+// that started f panics with it while it waits (wait). Once that caller has
 // left, the read ends as its error, held for the next caller that claims
 // it: a panic in a goroutine no request runs would end the process.
 func (c *catalog) read(ctx context.Context, f *catalogFlight, reader backend.CatalogReader) {
@@ -653,11 +653,11 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight, reader backend.Cat
 		if value == nil {
 			// runtime.Goexit, which no recover stops: nothing to raise, but
 			// no caller may wait on f for an answer it will never get.
-			ended := fmt.Errorf("quarry: %s: reading the catalog: %w", c.provider, ErrStagePanicked)
+			ended := fmt.Errorf("quarry: %s: reading the catalog: %w", c.provider, observe.ErrStagePanicked)
 			c.settle(f, backend.CatalogRead{}, ended, nil)
 			return
 		}
-		panicked := &CatalogPanicError{Provider: c.provider, Value: value, Stack: debug.Stack()}
+		panicked := &core.CatalogPanicError{Provider: c.provider, Value: value, Stack: debug.Stack()}
 		c.settle(f, backend.CatalogRead{}, panicked, panicked)
 	}()
 	read, err := reader.ReadCatalog(ctx, f.table, f.tables)
@@ -679,7 +679,7 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight, reader backend.Cat
 // read's panic, nil for none, and err then; a panic the caller that
 // started f left is held (catalogFlight.held), f still the read of its
 // checks and tables.
-func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, panicked *CatalogPanicError) {
+func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, panicked *core.CatalogPanicError) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

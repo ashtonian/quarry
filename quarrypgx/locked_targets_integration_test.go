@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
@@ -30,7 +31,7 @@ import (
 // pauseAt holds the first stage named stage, at its start or, when atEnd,
 // at its end, until resume.
 type pauseAt struct {
-	stage   quarry.StageName
+	stage   observe.StageName
 	atEnd   bool
 	armed   atomic.Bool
 	reached chan struct{}
@@ -40,7 +41,7 @@ type pauseAt struct {
 
 // newPauseAt is a pause at stage that resumes once the test ends, whatever
 // failed first, so no write is left held.
-func newPauseAt(t *testing.T, stage quarry.StageName, atEnd bool) *pauseAt {
+func newPauseAt(t *testing.T, stage observe.StageName, atEnd bool) *pauseAt {
 	p := &pauseAt{stage: stage, atEnd: atEnd, reached: make(chan struct{}), release: make(chan struct{})}
 	p.armed.Store(true)
 	t.Cleanup(p.resume)
@@ -51,7 +52,7 @@ func (p *pauseAt) resume() {
 	p.resumed.Do(func() { close(p.release) })
 }
 
-func (p *pauseAt) hold(s quarry.Stage, atEnd bool) {
+func (p *pauseAt) hold(s observe.Stage, atEnd bool) {
 	if s.Name != p.stage || atEnd != p.atEnd {
 		return
 	}
@@ -62,12 +63,12 @@ func (p *pauseAt) hold(s quarry.Stage, atEnd bool) {
 	<-p.release
 }
 
-func (p *pauseAt) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (p *pauseAt) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	p.hold(s, false)
 	return ctx
 }
 
-func (p *pauseAt) StageEnd(_ context.Context, s quarry.Stage, _ quarry.StageEnd) {
+func (p *pauseAt) StageEnd(_ context.Context, s observe.Stage, _ observe.StageEnd) {
 	p.hold(s, true)
 }
 
@@ -135,7 +136,7 @@ type updated struct {
 // restored once Lock ran is not the update's.
 func TestLockedTargets_AnUpdateWritesTheRowsItsLockLocked(t *testing.T) {
 	ctx := testContext(t)
-	pause := newPauseAt(t, quarry.StageOwner, false)
+	pause := newPauseAt(t, observe.StageOwner, false)
 	lt := newLockedTargets(t, pause)
 	price, err := lt.paused.ParseMergePatch([]byte(`{"price":1}`))
 	require.NoError(t, err)
@@ -161,7 +162,7 @@ func TestLockedTargets_AnUpdateWritesTheRowsItsLockLocked(t *testing.T) {
 // the replace's, which writes nothing.
 func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T) {
 	ctx := testContext(t)
-	pause := newPauseAt(t, quarry.StageCurrent, true)
+	pause := newPauseAt(t, observe.StageCurrent, true)
 	lt := newLockedTargets(t, pause)
 	body := fmt.Sprintf(`{"id":%q,"name":"replaced","category":"toys","price":3,"sizes":["m"]}`, lt.d)
 	req, err := lt.paused.ParseReplace([]byte(body))
@@ -192,7 +193,7 @@ func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T)
 // delete's.
 func TestLockedTargets_AHardDeleteRemovesTheRowsItsLockLocked(t *testing.T) {
 	ctx := testContext(t)
-	pause := newPauseAt(t, quarry.StageRelations, false)
+	pause := newPauseAt(t, observe.StageRelations, false)
 	lt := newLockedTargets(t, pause)
 	type deleted struct {
 		res quarry.DeleteResult[product]

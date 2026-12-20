@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The cases of Resource.Create: a row composed from its request, its
@@ -337,7 +338,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		keyConflict := func(t *testing.T, err error) {
 			t.Helper()
 			require.ErrorIs(t, err, quarry.ErrConflict, "a generated key a stored row holds")
-			ce, ok := errors.AsType[*quarry.ConstraintError](err)
+			ce, ok := errors.AsType[*core.ConstraintError](err)
 			require.True(t, ok, "%v", err)
 			assert.True(t, ce.Key, "the key's conflict")
 		}
@@ -354,7 +355,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		_, err = f.items.Create(ctx, batch(t, f.items, `[{"id":"twice","name":"a"},{"name":"b"},{"id":"twice","name":"c"}]`), t1)
 		pe, ok := errors.AsType[*core.Error](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, quarry.ECodeDuplicateBatchRows.String(), pe.Code, pe.Message)
+		assert.Equal(t, core.CodeDuplicateBatchRows.String(), pe.Code, pe.Message)
 		assert.Equal(t, []string{"auto-1", "auto-2", "i0", "named"}, f.ids(t), "nothing is kept")
 		repeating := bindCreatedItems[createdItem](t, f.p, []quarry.Option{quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixedKey{"i0"})})
 		_, err = repeating.Create(t.Context(), batch(t, repeating, `[{"name":"held"}]`), t1)
@@ -405,7 +406,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		merge := quarry.OnConflict(bySKU, quarry.MergeExisting())
 		mixed := batch(t, items, `[{"warehouse_id":"east","sku":"b","qty":2},{"qty":3}]`)
 		_, err := items.Create(ctx, mixed, scope, merge)
-		requireParseCode(t, err, quarry.ECodeConflictTargetFilled)
+		requireParseCode(t, err, core.CodeConflictTargetFilled)
 		stored, err := items.Get(ctx, nil, quarry.Key{"east", "a"}, scope)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), stored.Item.Qty, "the generated SKU must not select another warehouse's row")
@@ -733,11 +734,11 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 			code   core.Code
 			is     error
 		}{
-			{"more rows than MaxRows", "", parsedThree, t1, nil, quarry.ECodeTooManyCreateRows, quarry.ErrTooManyRows},
+			{"more rows than MaxRows", "", parsedThree, t1, nil, core.CodeTooManyCreateRows, quarry.ErrTooManyRows},
 			{"more rows than the call's MaxRows", `[{"id":"a","name":"one"},{"id":"b","name":"two"}]`, nil,
-				t1, []quarry.CreateOption{quarry.WithLimits(quarry.Limits{MaxRows: 1})}, quarry.ECodeTooManyCreateRows, quarry.ErrTooManyRows},
-			{"two rows of one key", `[{"id":"a","name":"one"},{"id":"a","name":"two"}]`, nil, t1, nil, quarry.ECodeDuplicateBatchRows, nil},
-			{"two rows of one SKU", `[{"id":"a","name":"one","sku":"s"},{"id":"b","name":"two","sku":"s"}]`, nil, t1, nil, quarry.ECodeDuplicateBatchRows, nil},
+				t1, []quarry.CreateOption{quarry.WithLimits(quarry.Limits{MaxRows: 1})}, core.CodeTooManyCreateRows, quarry.ErrTooManyRows},
+			{"two rows of one key", `[{"id":"a","name":"one"},{"id":"a","name":"two"}]`, nil, t1, nil, core.CodeDuplicateBatchRows, nil},
+			{"two rows of one SKU", `[{"id":"a","name":"one","sku":"s"},{"id":"b","name":"two","sku":"s"}]`, nil, t1, nil, core.CodeDuplicateBatchRows, nil},
 			{"governance", `[{"id":"a","name":"one"}]`, nil, quarry.Scope{Tenant: "t1", Governance: &filter.PolicyConstraints{}}, nil, "", quarry.ErrWriteScope},
 			{"no tenant", `[{"id":"a","name":"one"}]`, nil, quarry.Scope{}, nil, "", quarry.ErrTenantRequired},
 		} {
@@ -813,7 +814,7 @@ func createWritesThePairs(t *testing.T, engine Engine) {
 		assert.Equal(t, int64(3), res.RelationRows)
 		assert.Equal(t, []string{"a:blue@t1", "a:red@t1", "c:red@t1"}, f.pairs(t, b))
 		created := writeStageNames(recorder.take(t))
-		assert.Equal(t, []quarry.StageName{quarry.StageInsert, quarry.StageRelations}, created, "one insert of the rows and one statement of their pairs")
+		assert.Equal(t, []observe.StageName{observe.StageInsert, observe.StageRelations}, created, "one insert of the rows and one statement of their pairs")
 
 		get, err := f.items.ParseGet(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
@@ -833,23 +834,23 @@ func createWritesThePairs(t *testing.T, engine Engine) {
 		stages := writeStageNames(recorder.take(t))
 		inserts := 0
 		for _, name := range stages {
-			if name == quarry.StageInsert {
+			if name == observe.StageInsert {
 				inserts++
 			}
 		}
 		if b.engine == SQLite {
 			assert.Greater(t, inserts, 1, "SQLite binds every value, so the budget splits the rows")
 		}
-		assert.Equal(t, quarry.StageRelations, stages[len(stages)-1])
+		assert.Equal(t, observe.StageRelations, stages[len(stages)-1])
 		assert.Len(t, stages, inserts+1, "one statement of every chunk's pairs")
 	})
 }
 
 // writeStageNames are the names of the create's statements of stages, in
 // order: its inserts, relations and reread, leaving out the transaction's.
-func writeStageNames(stages []observedStage) []quarry.StageName {
-	statements := []quarry.StageName{quarry.StageInsert, quarry.StageRelations, quarry.StageReread}
-	var names []quarry.StageName
+func writeStageNames(stages []observedStage) []observe.StageName {
+	statements := []observe.StageName{observe.StageInsert, observe.StageRelations, observe.StageReread}
+	var names []observe.StageName
 	for _, s := range stages {
 		if s.Operation == quarry.OperationCreate && slices.Contains(statements, s.Name) {
 			names = append(names, s.Name)
@@ -891,7 +892,7 @@ func createHoldsThePolicy(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		require.Len(t, res.Created, 1)
 		assert.Equal(t, "open", res.Created[0].State, "the default the policy admits")
-		assert.Equal(t, []quarry.StageName{quarry.StageInsert, quarry.StageReread}, writeStageNames(recorder.take(t)), "one statement reads the rows back")
+		assert.Equal(t, []observe.StageName{observe.StageInsert, observe.StageReread}, writeStageNames(recorder.take(t)), "one statement reads the rows back")
 
 		tagged := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
 			{Field: "id", Member: &filter.Lookup{Table: "cr_item_tags", Project: "item_id", Where: filter.WhereEq("tag_id", "red")}},
@@ -979,13 +980,13 @@ func createRereadsComputedColumns(t *testing.T, engine Engine) {
 		require.Len(t, res.Created, 2)
 		assert.Equal(t, []int64{10, 30}, res.Created[0].GroupIDs, "the pairs the relation statement wrote")
 		assert.Empty(t, res.Created[1].GroupIDs)
-		assert.Equal(t, []quarry.StageName{quarry.StageInsert, quarry.StageRelations, quarry.StageReread}, writeStageNames(recorder.take(t)))
+		assert.Equal(t, []observe.StageName{observe.StageInsert, observe.StageRelations, observe.StageReread}, writeStageNames(recorder.take(t)))
 
 		plain, err := accounts.Create(t.Context(), batch(t, accounts, `[{"id":9,"name":"i"}]`), t1)
 		require.NoError(t, err)
 		require.Len(t, plain.Created, 1)
 		assert.Empty(t, plain.Created[0].GroupIDs)
-		assert.Equal(t, []quarry.StageName{quarry.StageInsert}, writeStageNames(recorder.take(t)))
+		assert.Equal(t, []observe.StageName{observe.StageInsert}, writeStageNames(recorder.take(t)))
 	})
 }
 

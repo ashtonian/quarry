@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryprovider"
 	"github.com/ashtonian/quarry/quarrysql"
@@ -53,8 +54,8 @@ func TestOpen_DefaultsRunInMemory(t *testing.T) {
 // are the defaults the code names, so configuration and the code agree.
 func TestConfig_DefaultsMatchTheProvider(t *testing.T) {
 	defaults := providertest.Defaults[quarrysql.Config](t)
-	assert.Equal(t, quarry.DefaultSettleTimeout, defaults.SettleTimeout)
-	assert.Equal(t, quarry.DefaultCatalogTimeout, defaults.CatalogTimeout)
+	assert.Equal(t, core.DefaultSettleTimeout, defaults.SettleTimeout)
+	assert.Equal(t, core.DefaultCatalogTimeout, defaults.CatalogTimeout)
 	assert.False(t, defaults.SkipCatalogCheck)
 	assert.False(t, defaults.NoForeignKeys)
 	assert.Zero(t, defaults.ReaderMaxOpenConns, "no reader by default")

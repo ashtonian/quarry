@@ -150,7 +150,7 @@ func TestSchemaRegistry_StatesWhatACreateWritingNothingRefuses(t *testing.T) {
 	require.NoError(t, err)
 	for _, member := range resp.Create.Refused {
 		_, err := res.ParseCreate([]byte(`{"` + member + `":1}`))
-		fixture.RequireFieldCode(t, err, quarry.ECodeMemberNotWritable, member)
+		fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, member)
 	}
 }
 
@@ -320,7 +320,7 @@ func TestRegisterResourceViews_ServesTheRequestsView(t *testing.T) {
 	require.Error(t, err)
 
 	_, err = reg.SchemaForContext(t.Context(), "nope")
-	require.ErrorIs(t, err, quarry.ECodeSchemaNotFound)
+	require.ErrorIs(t, err, core.CodeSchemaNotFound)
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, map[string]any{"resource": "nope"}, pe.Details)
@@ -558,7 +558,7 @@ func TestEncodedSchema_IsTheDocumentEncodedOnce(t *testing.T) {
 	}())
 
 	_, err = reg.EncodedSchemaForContext(t.Context(), "nope")
-	require.ErrorIs(t, err, quarry.ECodeSchemaNotFound)
+	require.ErrorIs(t, err, core.CodeSchemaNotFound)
 }
 
 // A view of a resource a model bound carries the model's relations, a

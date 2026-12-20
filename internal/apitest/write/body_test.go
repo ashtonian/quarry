@@ -61,7 +61,7 @@ func TestParsePatchRequest_TheMediaTypeNamesTheGrammar(t *testing.T) {
 		read := false
 		body := readerFunc(func(p []byte) (int, error) { read = true; return 0, io.EOF })
 		_, err := docs.ParsePatchRequest(contentType, body)
-		require.ErrorIs(t, err, quarry.ECodeUnsupportedMediaType, contentType)
+		require.ErrorIs(t, err, core.CodeUnsupportedMediaType, contentType)
 		pe, ok := errors.AsType[*core.Error](err)
 		require.True(t, ok)
 		assert.Equal(t, []string{quarry.MediaTypeMergePatch, quarry.MediaTypeJSONPatch, "application/json"}, pe.Details[core.DetailAccept], contentType)
@@ -99,15 +99,15 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 	}
 }
 
-// A body that cannot be read to its end is a *BodyReadError: neither the
-// request's fault nor the server's.
+// A body that cannot be read to its end is a *core.BodyReadError: neither
+// the request's fault nor the server's.
 func TestParsePatchRequest_AReadThatFails(t *testing.T) {
 	for _, cause := range []error{io.ErrUnexpectedEOF, errors.New("connection reset")} {
 		_, err := limitedDocs(t).ParsePatchRequest(quarry.MediaTypeMergePatch, io.MultiReader(strings.NewReader(`{"name":`), iotest.ErrReader(cause)))
 		require.ErrorIs(t, err, cause)
-		readErr, ok := errors.AsType[*quarry.BodyReadError](err)
+		readErr, ok := errors.AsType[*core.BodyReadError](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, quarry.BodyReadError{Table: "limited", Request: "patch", Err: cause}, *readErr)
+		assert.Equal(t, core.BodyReadError{Table: "limited", Request: "patch", Err: cause}, *readErr)
 		assert.Equal(t, "quarry: limited: reading patch body: "+cause.Error(), err.Error())
 		_, isParse := errors.AsType[*core.Error](err)
 		assert.False(t, isParse)
@@ -331,9 +331,9 @@ func TestParseListBody_ReadErrorsAreNotRequestErrors(t *testing.T) {
 			require.ErrorContains(t, err, "widgets: reading list body")
 			_, isParse := errors.AsType[*core.Error](err)
 			assert.False(t, isParse, "the request is not at fault")
-			readErr, ok := errors.AsType[*quarry.BodyReadError](err)
+			readErr, ok := errors.AsType[*core.BodyReadError](err)
 			require.True(t, ok)
-			assert.Equal(t, quarry.BodyReadError{Table: "widgets", Request: "list", Err: cause}, *readErr)
+			assert.Equal(t, core.BodyReadError{Table: "widgets", Request: "list", Err: cause}, *readErr)
 		})
 	}
 }
@@ -364,8 +364,8 @@ func TestParseListPost_Refusals(t *testing.T) {
 	}{
 		{"a list parameter in the query", url.Values{"sort": {"-id"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{core.DetailParameter: "sort"}},
 		{"a field filter in the query", url.Values{"name": {"a"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{core.DetailParameter: "name"}},
-		{"a body of another type", nil, "text/plain", quarry.ECodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
-		{"a body without a type", nil, "", quarry.ECodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
+		{"a body of another type", nil, "text/plain", core.CodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
+		{"a body without a type", nil, "", core.CodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

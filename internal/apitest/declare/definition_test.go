@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // A definition needs no provider: its schema document is the one a
@@ -280,7 +281,7 @@ func TestDefine_RefusesWriteDeclarations(t *testing.T) {
 		{"a live and a plain constraint of one set of columns", define(quarry.Unique("a", "tenant_id", "kind"), quarry.LiveUnique("b", "kind", "tenant_id")), `Unique constraints "a" and "b" name the same columns`},
 		{"a negative limit", define(quarry.WriteLimits(quarry.Limits{MaxRows: -1})), `WriteLimits: MaxRows -1, MaxParameters 0 and MaxPairs 0 must not be negative`},
 		{"a negative pair limit", define(quarry.WriteLimits(quarry.Limits{MaxPairs: -1})), `WriteLimits: MaxRows 0, MaxParameters 0 and MaxPairs -1 must not be negative`},
-		{"an operation not served", define(quarry.Operations(quarry.OperationQuery)), `Operations: the resource serves no "query" operation`},
+		{"an operation not served", define(quarry.Operations(observe.OperationQuery)), `Operations: the resource serves no "query" operation`},
 		{"a restore of a resource without a deleted column", func() error {
 			_, err := quarry.Define[written]("rows", quarry.Operations(quarry.OperationRestore))
 			return err

@@ -263,7 +263,7 @@ func searchLanguage(t *testing.T, engine Engine) {
 		items, err := searchedItems(t, b, languageRows(), quarry.SearchLanguage("english"))
 		if !b.supports(LanguageSearch) {
 			require.ErrorIs(t, err, quarry.ErrUnsupported)
-			unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+			unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "language search", unsupported.Capability)
 			return

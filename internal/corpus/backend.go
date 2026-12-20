@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -110,7 +111,7 @@ type Variant struct {
 	QueryExecMode string
 	// Observer is told of every stage the provider runs (quarrysql.Observer,
 	// quarrypgx.Observer, quarrycrdb.Observer); nil for none.
-	Observer quarry.Observer
+	Observer observe.Observer
 	// MaxConns caps the PostgreSQL provider's pool at that many
 	// connections; 0 for the pool's default. SQLite's in-memory database
 	// is one connection whatever it says.
@@ -203,7 +204,7 @@ func runInExecModes(t *testing.T, engine Engine, fn func(t *testing.T, b sqlBack
 // compiling for b's dialect, and a handle for the test's own statements.
 func (b sqlBackend) open(t testing.TB) (*quarry.Provider, *sql.DB) {
 	t.Helper()
-	settling, bSettling := b.openSettling(t, quarry.DefaultSettleTimeout)
+	settling, bSettling := b.openSettling(t, core.DefaultSettleTimeout)
 	return settling, bSettling
 }
 
@@ -348,7 +349,7 @@ func sessionParams(engine Kind, params map[string]string) sqlBackendOption {
 }
 
 // observing reports every stage of the provider b opens to o.
-func observing(o quarry.Observer) sqlBackendOption {
+func observing(o observe.Observer) sqlBackendOption {
 	backendOption := func(b *sqlBackend) { b.variant.Observer = o }
 	return backendOption
 }

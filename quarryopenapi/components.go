@@ -104,7 +104,7 @@ type relationExtension struct {
 
 // addShared adds the components every document holds.
 func (b *builder) addShared() error {
-	codes := quarry.Codes()
+	codes := core.Codes()
 	enum := make([]any, len(codes))
 	var listed strings.Builder
 	for i, code := range codes {

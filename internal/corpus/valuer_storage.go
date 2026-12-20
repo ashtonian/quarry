@@ -264,7 +264,7 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 	require.NoError(t, err)
 	refused := func(t *testing.T, err error, code core.Code, c filteredColumn) {
 		t.Helper()
-		var failed *quarry.StatementError
+		var failed *core.StatementError
 		require.NotErrorAs(t, err, &failed)
 		refusal, ok := errors.AsType[*core.Error](err)
 		require.True(t, ok, "%v", err)

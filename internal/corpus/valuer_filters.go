@@ -246,7 +246,7 @@ func listed(t *testing.T, r *quarry.Resource[filteredRow], query url.Values) (*f
 // let the database read inside it. No statement reached the database.
 func refusedReading(t *testing.T, err error, read filteredRead, typeName string) {
 	t.Helper()
-	var failed *quarry.StatementError
+	var failed *core.StatementError
 	require.NotErrorAs(t, err, &failed)
 	refusal, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)

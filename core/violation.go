@@ -42,7 +42,7 @@ func (k ConstraintKind) String() string {
 // constraint, as a provider classifies it: every provider classifies a
 // unique constraint the resource declares (quarry.Unique) by its name
 // and its columns, and the key by its columns, alike. Err is the
-// driver's error. It is the cause of the *quarry.StatementError naming
+// driver's error. It is the cause of the *StatementError naming
 // the stage whose statement violated it, which names the table.
 type ConstraintError struct {
 	// Table is the table of the resource whose write it was.

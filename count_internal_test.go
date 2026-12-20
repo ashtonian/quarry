@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/observe"
 )
 
 type existsRow struct {
@@ -30,7 +31,7 @@ func TestExists_SelectsTheKeysColumnsAlone(t *testing.T) {
 	require.NoError(t, err)
 	list, target, err := rows.core.composeExists(Key{"eu", "a"}, Scope{Tenant: "t1"})
 	require.NoError(t, err)
-	assert.Equal(t, OperationExists, list.Operation())
+	assert.Equal(t, observe.OperationExists, list.Operation())
 	assert.Equal(t, []string{"region", "id"}, list.Columns)
 	assert.Equal(t, []Key{{"eu", "a"}}, target.keys)
 	assert.False(t, list.Lock)

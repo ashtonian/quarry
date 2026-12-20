@@ -320,7 +320,7 @@ func (r *SchemaRegistry) SchemaFor(resource string) *client.Schema {
 // SchemaForContext is the schema document a request with ctx sees: for a
 // resource registered with RegisterResourceViews, the document of the view
 // its view function returns for ctx; for any other, SchemaFor's. A name not
-// registered is a parse error matching ECodeSchemaNotFound, and a view
+// registered is a parse error matching core.CodeSchemaNotFound, and a view
 // function's error is returned wrapped.
 func (r *SchemaRegistry) SchemaForContext(ctx context.Context, resource string) (*client.Schema, error) {
 	e, err := r.entryForContext(ctx, resource)
@@ -371,12 +371,11 @@ func (s EncodedSchema) MarshalJSON() ([]byte, error) {
 // handler that writes it without building or encoding it per request
 // (exchange.SchemaRoutes): the JSON json.Marshal gives for the document
 // SchemaForContext returns. A resource's document, and a view's, is built
-// and encoded on its first request only; a view function that builds a
-// view per request
-// (Resource.WithPaths) builds its document per request, so hold one view
-// per set of declarations it returns. Its errors are SchemaForContext's,
-// and an error matching ECodeSchemaEncodingFailed for a document that does
-// not encode.
+// and encoded on its first request only; a view function that builds a view
+// per request (Resource.WithPaths) builds its document per request, so hold
+// one view per set of declarations it returns. Its errors are
+// SchemaForContext's, and an error matching core.CodeSchemaEncodingFailed
+// for a document that does not encode.
 func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource string) (EncodedSchema, error) {
 	e, err := r.entryForContext(ctx, resource)
 	if err != nil {
@@ -384,7 +383,7 @@ func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource s
 	}
 	d := e.encoded()
 	if d.err != nil {
-		err = fmt.Errorf("quarry: %s: encoding the schema document: %w: %w", resource, ECodeSchemaEncodingFailed, d.err)
+		err = fmt.Errorf("quarry: %s: encoding the schema document: %w: %w", resource, core.CodeSchemaEncodingFailed, d.err)
 		return EncodedSchema{}, err
 	}
 	enc := EncodedSchema{revision: d.revision, etag: d.etag, json: d.json}
@@ -396,7 +395,7 @@ func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource s
 func (r *SchemaRegistry) entryForContext(ctx context.Context, resource string) (registryEntry, error) {
 	e, ok := r.entry(resource)
 	if !ok {
-		err := core.NewError(ECodeSchemaNotFound, "no schema registered for resource "+resource, core.WithDetail("resource", resource))
+		err := core.NewError(core.CodeSchemaNotFound, "no schema registered for resource "+resource, core.WithDetail("resource", resource))
 		return registryEntry{}, err
 	}
 	if e.view == nil {

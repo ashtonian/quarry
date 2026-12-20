@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryprovider"
 )
@@ -27,12 +27,12 @@ func configOn(t *testing.T, dsn string) Config {
 // agree.
 func TestConfig_DefaultsMatchTheProvider(t *testing.T) {
 	cfg := providertest.Defaults[Config](t)
-	assert.Equal(t, quarry.DefaultSettleTimeout, cfg.SettleTimeout)
-	assert.Equal(t, quarry.DefaultCatalogTimeout, cfg.CatalogTimeout)
+	assert.Equal(t, core.DefaultSettleTimeout, cfg.SettleTimeout)
+	assert.Equal(t, core.DefaultCatalogTimeout, cfg.CatalogTimeout)
 	assert.False(t, cfg.SkipCatalogCheck)
 	assert.Equal(t, DefaultMaxAttempts, cfg.MaxAttempts)
-	assert.Equal(t, quarry.DefaultRetryBackoff, cfg.RetryBackoff)
-	assert.Equal(t, quarry.DefaultRetryBackoffMax, cfg.RetryBackoffMax)
+	assert.Equal(t, core.DefaultRetryBackoff, cfg.RetryBackoff)
+	assert.Equal(t, core.DefaultRetryBackoffMax, cfg.RetryBackoffMax)
 	assert.Zero(t, cfg.FollowerReadStaleness, "follower_read_timestamp()")
 }
 
@@ -123,7 +123,7 @@ func TestNew_RefusesBeforeAnyStatement(t *testing.T) {
 	require.EqualError(t, err, "quarrycrdb: settle timeout 0s: must be positive")
 	_, err = New(t.Context(), pool, CatalogTimeout(0))
 	require.EqualError(t, err, "quarrycrdb: catalog timeout 0s: must be positive")
-	_, err = New(t.Context(), pool, Retries(quarry.RetryPolicy{MaxAttempts: 0, Backoff: time.Millisecond, MaxBackoff: time.Second}))
+	_, err = New(t.Context(), pool, Retries(core.RetryPolicy{MaxAttempts: 0, Backoff: time.Millisecond, MaxBackoff: time.Second}))
 	require.EqualError(t, err, "quarrycrdb: retry max attempts 0: must be at least 1")
 	_, err = New(t.Context(), pool, Reader(nil))
 	require.EqualError(t, err, "quarrycrdb: reader: nil pool")

@@ -911,7 +911,7 @@ func judgeSeesReplacesAndRestores(t *testing.T, engine Engine) {
 // judgeThroughRoutes: the routes run each update, replace and restore under
 // the options an application gives for its request
 // (exchange.WithUpdateOptions), a patch parsed with the findings its parse
-// options keep: the judge's own quarry.Error is the answer's problem, and
+// options keep: the judge's own core.Error is the answer's problem, and
 // any other error the application's, with nothing written.
 func judgeThroughRoutes(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {

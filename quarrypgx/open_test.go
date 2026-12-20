@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -20,13 +20,13 @@ import (
 // the application asks for more.
 func TestConfig_DefaultsMatchTheProvider(t *testing.T) {
 	defaults := providertest.Defaults[quarrypgx.Config](t)
-	assert.Equal(t, quarry.DefaultSettleTimeout, defaults.SettleTimeout)
-	assert.Equal(t, quarry.DefaultCatalogTimeout, defaults.CatalogTimeout)
+	assert.Equal(t, core.DefaultSettleTimeout, defaults.SettleTimeout)
+	assert.Equal(t, core.DefaultCatalogTimeout, defaults.CatalogTimeout)
 	assert.False(t, defaults.SkipCatalogCheck)
 	assert.Equal(t, quarrypgx.DefaultMaxAttempts, defaults.MaxAttempts)
 	assert.Equal(t, 1, defaults.MaxAttempts, "never run again by default")
-	assert.Equal(t, quarry.DefaultRetryBackoff, defaults.RetryBackoff)
-	assert.Equal(t, quarry.DefaultRetryBackoffMax, defaults.RetryBackoffMax)
+	assert.Equal(t, core.DefaultRetryBackoff, defaults.RetryBackoff)
+	assert.Equal(t, core.DefaultRetryBackoffMax, defaults.RetryBackoffMax)
 	assert.Empty(t, defaults.Reader.DSN, "no reader by default")
 	assert.Equal(t, defaults.PoolSettings, defaults.Reader.PoolSettings, "a reader's limits default to the writer's")
 }

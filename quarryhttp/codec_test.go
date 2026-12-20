@@ -20,6 +20,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/quarryhttp"
@@ -364,7 +365,7 @@ func (b *brokenBody) Read(p []byte) (int, error) {
 }
 
 // A codec's body that could not be read to its end reaches the route,
-// which reports it as it reports a JSON body's: a *quarry.BodyReadError
+// which reports it as it reports a JSON body's: a *core.BodyReadError
 // naming the resource, left to the application with the reader's error.
 func TestRead_PassesACodecBodysReadFailureToTheRoute(t *testing.T) {
 	type gadget struct {
@@ -391,7 +392,7 @@ func TestRead_PassesACodecBodysReadFailureToTheRoute(t *testing.T) {
 	handled := rec.handled()
 	require.Len(t, handled, 2)
 	for _, err := range handled {
-		readErr, ok := errors.AsType[*quarry.BodyReadError](err)
+		readErr, ok := errors.AsType[*core.BodyReadError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "gadgets", readErr.Table)
 		assert.Equal(t, "list", readErr.Request)

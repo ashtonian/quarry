@@ -124,7 +124,7 @@ func WithPatchOptions(fn PatchOptionsFunc) Option {
 
 // WithUpdateOptions has each update, replace and restore run with the
 // options fn gives for its request. An error a quarry.Judge among them
-// returns is answered as the verb's own errors are: a quarry.Error as its
+// returns is answered as the verb's own errors are: a core.Error as its
 // problem, and any other returned to the application (Route.Serve).
 func WithUpdateOptions(fn UpdateOptionsFunc) Option {
 	withUpdateOptions := func(o *options) { o.update = fn }
@@ -1059,7 +1059,7 @@ func (r *routes[T]) failures(targets batchKeys, rows []T) ([]client.Failure, err
 			continue
 		}
 		reported[id] = true
-		failure := client.Failure{ID: id, Code: quarry.ECodeNotFound.String(), Error: "the scope reaches no row with key " + id}
+		failure := client.Failure{ID: id, Code: core.CodeNotFound.String(), Error: "the scope reaches no row with key " + id}
 		failed = append(failed, failure)
 	}
 	return failed, nil

@@ -15,28 +15,6 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// The codes a create body and a create batch are refused with.
-const (
-	// ECodeRequiredMember is a create body without a member it must name: a
-	// field whose required tag names create, a key column under ClientKeys,
-	// or under ClientOrGeneratedKeys a key column that a body naming
-	// another leaves out; and a replace body without one it must name
-	// (replaceRequires).
-	ECodeRequiredMember = core.CodeRequiredMember
-	// ECodeMemberNotWritable is a create body naming a member the client
-	// does not write on a create: a `quarry:"server"` or read-only field,
-	// the tenant, soft-delete or a lifecycle column, a computed column, the
-	// key under GeneratedKeys or DatabaseKeys, or a field whose operations
-	// allow no replace.
-	ECodeMemberNotWritable = core.CodeMemberNotWritable
-	// ECodeTooManyCreateRows is a create batch of more rows than its
-	// MaxRows (Limits).
-	ECodeTooManyCreateRows = core.CodeTooManyCreateRows
-	// ECodeDuplicateBatchRows is a create batch two of whose rows share a
-	// key or the values of a declared unique constraint.
-	ECodeDuplicateBatchRows = core.CodeDuplicateBatchRows
-)
-
 // CreateRequest is one row a create writes, validated against its
 // resource: the members its body names, each written whole and held to what
 // a replace of its field takes (type, enum, bounds, document schema,
@@ -159,7 +137,7 @@ func (r *resourceCore) checkWholeKey(members map[string]any) error {
 	if !named || missing == "" {
 		return nil
 	}
-	err := core.NewError(ECodeRequiredMember, fmt.Sprintf("a create body naming part of the key must name member %q", missing),
+	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a create body naming part of the key must name member %q", missing),
 		core.WithPath(core.FormatPointer(missing)), core.WithField(missing))
 	return err
 }
@@ -221,7 +199,7 @@ func (r *resourceCore) checkCreateMembers(members map[string]any, schema *patch.
 		if !inSchema && !responds {
 			continue
 		}
-		err := core.NewError(ECodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
+		err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
 			core.WithPath(pointer), core.WithField(name))
 		return err
 	}
@@ -282,7 +260,7 @@ func (r *resourceCore) checkRequired(members map[string]any) error {
 		return nil
 	}
 	slices.Sort(missing)
-	err := core.NewError(ECodeRequiredMember, fmt.Sprintf("a create body must name member %q", missing[0]),
+	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a create body must name member %q", missing[0]),
 		core.WithPath(core.FormatPointer(missing[0])), core.WithField(missing[0]))
 	return err
 }
@@ -318,7 +296,7 @@ func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Cre
 	for dec.PeekKind() != ']' {
 		i := len(reqs)
 		if i == limits.MaxRows {
-			err = core.NewError(ECodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
+			err = core.NewError(core.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
 				core.WithIndex(i), core.WithCause(ErrTooManyRows))
 			return nil, err
 		}
@@ -362,7 +340,7 @@ func batchRowError(err error, i int) error {
 // (ParseCreate), and a JSON array a batch (ParseCreateBatch). The body is
 // read no further than its limit (core.ParserConfig's PatchBodyLimit), and
 // a longer one is E2063; another media type is E2123. A read that fails is
-// a *BodyReadError.
+// a *core.BodyReadError.
 func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
 	r := a.core
 	_, err := requestMedia(contentType, "create", httpjson.MediaType)

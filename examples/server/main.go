@@ -47,8 +47,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -432,7 +432,7 @@ type store struct {
 // resources against the database's catalog, so a declaration the schema
 // contradicts stops the server before it serves, and then seeds the
 // rows. The check comes before the rows, so a table it refuses gets none.
-func openDB(ctx context.Context, cfg dbSettings, now func() time.Time, observer quarry.Observer) (*store, error) {
+func openDB(ctx context.Context, cfg dbSettings, now func() time.Time, observer observe.Observer) (*store, error) {
 	db, err := quarryprovider.Open(ctx, cfg.Provider,
 		quarrysql.Choice(cfg.SQLite, quarrysql.Observer(observer)),
 		quarrypgx.Choice(cfg.Postgres, quarrypgx.Observer(observer)),

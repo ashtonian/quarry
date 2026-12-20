@@ -19,6 +19,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
@@ -531,7 +532,7 @@ func TestValidateOpenAPI_RefusesAnInvalidDocument(t *testing.T) {
 func TestBuild_RefusalsAnswerExchangeStatuses(t *testing.T) {
 	doc := newDocAPI(t).build(t)
 	known := make(map[string]bool)
-	for _, code := range quarry.Codes() {
+	for _, code := range core.Codes() {
 		known[code.String()] = true
 	}
 	require.NotEmpty(t, doc.Components.Responses)
@@ -545,7 +546,7 @@ func TestBuild_RefusalsAnswerExchangeStatuses(t *testing.T) {
 		for _, code := range codes {
 			text := code.(string)
 			assert.True(t, known[text], "%s answers %s, no code of quarry's", name, text)
-			assert.Equal(t, status, exchange.Status(quarry.Code(text)), "%s answers %s", name, text)
+			assert.Equal(t, status, exchange.Status(core.Code(text)), "%s answers %s", name, text)
 		}
 	}
 }

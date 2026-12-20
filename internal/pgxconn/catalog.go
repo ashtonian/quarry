@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // PostgreSQLColumns and CockroachDBColumns read the columns of the tables
@@ -260,14 +261,14 @@ func deleteAction(code string) string {
 	return code
 }
 
-// ReadCatalog reads the columns of tables from the database's catalog,
-// and their unique indexes and foreign keys unless the provider skips the
+// ReadCatalog reads the columns of tables from the database's catalog, and
+// their unique indexes and foreign keys unless the provider skips the
 // constraint check (Config.SkipConstraints): a statement of each, sent
-// together in one batch as any other statements are, its acquire
-// included, the stages core.StageCatalog and core.StageConstraints of op,
-// within ctx's deadline, the catalog timeout (sqlexec.Catalog). Every
-// table the read finds has constraints, none where it has no unique index
-// or foreign key.
+// together in one batch as any other statements are, its acquire included,
+// the stages observe.StageCatalog and observe.StageConstraints of op,
+// within ctx's deadline, the catalog timeout (sqlexec.Catalog). Every table
+// the read finds has constraints, none where it has no unique index or
+// foreign key.
 func (d DB) ReadCatalog(ctx context.Context, op backend.Request, tables []string) (backend.CatalogRead, error) {
 	read := backend.CatalogRead{Columns: core.Catalog{}}
 	args := []any{tables, quotedTables(tables)}
@@ -275,14 +276,14 @@ func (d DB) ReadCatalog(ctx context.Context, op backend.Request, tables []string
 		err := scanCatalog(rows, read.Columns)
 		return err
 	}
-	steps := []sqlexec.Step{{Name: core.StageCatalog, SQL: d.cfg.Columns, Args: args, Read: readColumns}}
+	steps := []sqlexec.Step{{Name: observe.StageCatalog, SQL: d.cfg.Columns, Args: args, Read: readColumns}}
 	if !d.cfg.SkipConstraints {
 		read.Constraints = map[string]backend.TableConstraints{}
 		readConstraints := func(rows backend.Rows) error {
 			err := scanConstraints(rows, read.Constraints)
 			return err
 		}
-		steps = append(steps, sqlexec.Step{Name: core.StageConstraints, SQL: d.cfg.Constraints, Args: args, Read: readConstraints})
+		steps = append(steps, sqlexec.Step{Name: observe.StageConstraints, SQL: d.cfg.Constraints, Args: args, Read: readConstraints})
 	}
 	err := d.Send(ctx, op, steps...)
 	if err != nil {

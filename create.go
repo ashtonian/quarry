@@ -61,7 +61,7 @@ type CreateResult[T any] struct {
 // which also matches ErrTooManyRows; two rows with one key, or with the
 // values of one declared Unique (NULLs distinct), are E2097, its details
 // naming both rows. A key or a unique value the table already holds is a
-// *ConstraintError matching ErrConflict.
+// *core.ConstraintError matching ErrConflict.
 //
 // Under a policy (s.Policy), the rows are read back once their pairs are
 // written, in the create's transaction, under the floor and the policy a
@@ -280,7 +280,7 @@ func (r *resourceCore) composeCreate(ctx context.Context, rows []*CreateRequest,
 		return composedCreate{}, err
 	}
 	if len(rows) > limits.MaxRows {
-		err = core.NewError(ECodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
+		err = core.NewError(core.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
 			core.WithIndex(limits.MaxRows), core.WithCause(ErrTooManyRows))
 		return composedCreate{}, err
 	}
@@ -797,7 +797,7 @@ func duplicateRows(earlier, later int, constraint string) error {
 		shared = fmt.Sprintf("the values of unique constraint %s", constraint)
 		opts = append(opts, core.WithDetail(core.DetailConstraint, constraint))
 	}
-	err := core.NewError(ECodeDuplicateBatchRows, fmt.Sprintf("rows %d and %d of the batch share %s", earlier, later, shared), opts...)
+	err := core.NewError(core.CodeDuplicateBatchRows, fmt.Sprintf("rows %d and %d of the batch share %s", earlier, later, shared), opts...)
 	return err
 }
 

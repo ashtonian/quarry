@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 func refusal(code string) *pgconn.PgError {
@@ -29,7 +31,7 @@ func refusal(code string) *pgconn.PgError {
 // read after one at any statement, its COMMIT included, and after a COMMIT
 // whose outcome is unknown, which a write never runs again.
 func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
-	serialization := backend.StatementFailed("accounts", core.StagePage, "", classify(refusal("40001")))
+	serialization := backend.StatementFailed("accounts", observe.StagePage, "", classify(refusal("40001")))
 	for _, tc := range []struct {
 		name     string
 		err      error
@@ -37,13 +39,13 @@ func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
 		snapshot bool
 	}{
 		{"a serialization failure at a statement", serialization, true, true},
-		{"a deadlock at a statement", backend.StatementFailed("accounts", core.StageOwner, "", classify(refusal("40P01"))), true, true},
-		{"a serialization failure at COMMIT", backend.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001"), nil)), true, true},
-		{"an ambiguous COMMIT", backend.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40003"), nil)), false, true},
-		{"the connection lost during COMMIT", backend.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil)), false, true},
+		{"a deadlock at a statement", backend.StatementFailed("accounts", observe.StageOwner, "", classify(refusal("40P01"))), true, true},
+		{"a serialization failure at COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil)), true, true},
+		{"an ambiguous COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40003"), nil)), false, true},
+		{"the connection lost during COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil)), false, true},
 		{"a COMMIT whose outcome is unknown after a serialization failure", fmt.Errorf("%w: %w", backend.ErrCommitUnknown, serialization), false, true},
-		{"a refusal at a statement", backend.StatementFailed("accounts", core.StagePage, "", classify(refusal("23505"))), false, false},
-		{"the connection lost at a statement", backend.StatementFailed("accounts", core.StagePage, "", classify(io.ErrUnexpectedEOF)), false, false},
+		{"a refusal at a statement", backend.StatementFailed("accounts", observe.StagePage, "", classify(refusal("23505"))), false, false},
+		{"the connection lost at a statement", backend.StatementFailed("accounts", observe.StagePage, "", classify(io.ErrUnexpectedEOF)), false, false},
 		{"an ended context", context.Canceled, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,7 +59,7 @@ func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
 // wraps a serialization failure of the judge's own, and though undoing the
 // transaction failed beside it.
 func TestWriteAgain_NotAfterARefusal(t *testing.T) {
-	serialization := backend.StatementFailed("accounts", core.StageOwner, "", classify(refusal("40001")))
+	serialization := backend.StatementFailed("accounts", observe.StageOwner, "", classify(refusal("40001")))
 	refused := &backend.Refusal{Err: fmt.Errorf("reading the quota: %w", serialization)}
 	assert.False(t, writeAgain(refused))
 	assert.False(t, writeAgain(backend.Undone(refused, io.ErrUnexpectedEOF)))
@@ -66,9 +68,9 @@ func TestWriteAgain_NotAfterARefusal(t *testing.T) {
 // The retry hears that an attempt may run again only from a failed one, as
 // the transaction's rule says; without a retry each attempt runs once.
 func TestDB_AttemptsReportWhetherEachMayRunAgain(t *testing.T) {
-	serialization := backend.StatementFailed("accounts", core.StageCommit, "", commitOutcome(refusal("40001"), nil))
-	unknown := backend.StatementFailed("accounts", core.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil))
-	op := (*backend.Observing)(nil).Request("accounts", core.OperationList)
+	serialization := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil))
+	unknown := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil))
+	op := (*backend.Observing)(nil).Request("accounts", observe.OperationList)
 	for _, tc := range []struct {
 		name  string
 		again func(error) bool
@@ -139,12 +141,12 @@ func (r *replayed) Close() error {
 // ends records each stage's end.
 type ends struct {
 	mu   sync.Mutex
-	ends map[core.StageName]error
+	ends map[observe.StageName]error
 }
 
-func (e *ends) StageStart(ctx context.Context, _ core.Stage) context.Context { return ctx }
+func (e *ends) StageStart(ctx context.Context, _ observe.Stage) context.Context { return ctx }
 
-func (e *ends) StageEnd(_ context.Context, s core.Stage, end core.StageEnd) {
+func (e *ends) StageEnd(_ context.Context, s observe.Stage, end observe.StageEnd) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.ends[s.Name] = end.Err
@@ -156,31 +158,31 @@ func (e *ends) StageEnd(_ context.Context, s core.Stage, end core.StageEnd) {
 // the commit stage's end both say so; a failure at an earlier step leaves
 // the COMMIT unsent.
 func TestSend_MarksABatchsCommitByItsOutcome(t *testing.T) {
-	steps := []sqlexec.Step{{Name: core.StageBegin, SQL: beginSnapshot}, {Name: core.StageCommit, SQL: "COMMIT"}}
+	steps := []sqlexec.Step{{Name: observe.StageBegin, SQL: beginSnapshot}, {Name: observe.StageCommit, SQL: "COMMIT"}}
 	cockroach := []string{"57014"}
 	for _, tc := range []struct {
 		name          string
 		errs          []error
 		commitUnknown []string
-		failed        core.StageName
+		failed        observe.StageName
 		unknown       bool
 		serialization bool
 	}{
-		{"the connection lost in flight", []error{nil, io.ErrUnexpectedEOF}, nil, core.StageCommit, true, false},
-		{"an ambiguous result", []error{nil, refusal("40003")}, nil, core.StageCommit, true, false},
-		{"a SQLSTATE the database leaves unknown", []error{nil, refusal("57014")}, cockroach, core.StageCommit, true, false},
-		{"a SQLSTATE the database refuses with", []error{nil, refusal("57014")}, nil, core.StageCommit, false, false},
-		{"refused to keep transactions serializable", []error{nil, refusal("40001")}, cockroach, core.StageCommit, false, true},
-		{"refused otherwise", []error{nil, refusal("23505")}, nil, core.StageCommit, false, false},
-		{"never sent", []error{nil, unsent{}}, nil, core.StageCommit, false, false},
-		{"the connection lost before it", []error{io.ErrUnexpectedEOF}, nil, core.StageBegin, false, false},
+		{"the connection lost in flight", []error{nil, io.ErrUnexpectedEOF}, nil, observe.StageCommit, true, false},
+		{"an ambiguous result", []error{nil, refusal("40003")}, nil, observe.StageCommit, true, false},
+		{"a SQLSTATE the database leaves unknown", []error{nil, refusal("57014")}, cockroach, observe.StageCommit, true, false},
+		{"a SQLSTATE the database refuses with", []error{nil, refusal("57014")}, nil, observe.StageCommit, false, false},
+		{"refused to keep transactions serializable", []error{nil, refusal("40001")}, cockroach, observe.StageCommit, false, true},
+		{"refused otherwise", []error{nil, refusal("23505")}, nil, observe.StageCommit, false, false},
+		{"never sent", []error{nil, unsent{}}, nil, observe.StageCommit, false, false},
+		{"the connection lost before it", []error{io.ErrUnexpectedEOF}, nil, observe.StageBegin, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			observed := &ends{ends: map[core.StageName]error{}}
-			op := backend.NewObserving("cockroachdb", observed).Request("accounts", core.OperationList)
+			observed := &ends{ends: map[observe.StageName]error{}}
+			op := backend.NewObserving("cockroachdb", observed).Request("accounts", observe.OperationList)
 			err := send(t.Context(), op, &replayed{errs: tc.errs}, steps, tc.commitUnknown)
 			require.ErrorIs(t, err, tc.errs[len(tc.errs)-1])
-			failed, named := errors.AsType[*backend.StatementError](err)
+			failed, named := errors.AsType[*core.StatementError](err)
 			require.True(t, named, "%v", err)
 			assert.Equal(t, string(tc.failed), failed.Statement)
 			assert.Equal(t, tc.unknown, errors.Is(err, backend.ErrCommitUnknown))
@@ -188,8 +190,8 @@ func TestSend_MarksABatchsCommitByItsOutcome(t *testing.T) {
 			end := observed.ends[tc.failed]
 			assert.Equal(t, tc.unknown, errors.Is(end, backend.ErrCommitUnknown), "the stage ends as the request does: %v", end)
 			assert.Equal(t, tc.serialization, errors.Is(end, backend.ErrSerialization))
-			if tc.failed == core.StageBegin {
-				require.ErrorIs(t, observed.ends[core.StageCommit], core.ErrStageNotRun)
+			if tc.failed == observe.StageBegin {
+				require.ErrorIs(t, observed.ends[observe.StageCommit], observe.ErrStageNotRun)
 			}
 		})
 	}

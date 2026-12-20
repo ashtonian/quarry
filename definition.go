@@ -708,13 +708,13 @@ func (d *declaration) bind(p *Provider, given bindConfig, filterSchema *filter.R
 	r.computedSQL = r.filterSchema.ComputedSQL()
 	err = filter.CheckKeys(r.filterSchema, r.dialect)
 	if err != nil {
-		unsupported := &UnsupportedError{Provider: p.name, Capability: "the key the schema declares"}
+		unsupported := &core.UnsupportedError{Provider: p.name, Capability: "the key the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.table, unsupported, err)
 		return nil, err
 	}
 	err = filter.CheckFacets(r.filterSchema, r.dialect)
 	if err != nil {
-		unsupported := &UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
+		unsupported := &core.UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.table, unsupported, err)
 		return nil, err
 	}

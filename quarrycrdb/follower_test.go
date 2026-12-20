@@ -111,7 +111,7 @@ func followerAccounts(t *testing.T) (scoped *quarry.Resource[ledgerAccount], sen
 	sent = &[]string{}
 	transport := recording{sent: sent}
 	p, err := quarry.NewProvider(sqlexec.Config{
-		Name: Name, Dialect: filter.CockroachDialect{}, DB: transport, Settle: quarry.DefaultSettleTimeout, CatalogTimeout: quarry.DefaultCatalogTimeout, Catalog: accountsCatalog{},
+		Name: Name, Dialect: filter.CockroachDialect{}, DB: transport, Settle: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout, Catalog: accountsCatalog{},
 	})
 	require.NoError(t, err)
 	r, err := quarry.New[ledgerAccount](p, "accounts", quarry.DeletedColumn("deleted_at"))
@@ -178,7 +178,7 @@ func TestFollowerRead_RefusesEveryWriteBeforeSendingAnything(t *testing.T) {
 
 			err := tt.write(scoped)
 			require.ErrorIs(t, err, quarry.ErrUnsupported)
-			unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+			unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, Name, unsupported.Provider)
 			assert.Equal(t, followerReadCapability, unsupported.Capability)

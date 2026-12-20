@@ -8,7 +8,7 @@
 // marked with the quarry sentinel its SQLSTATE means (classify,
 // commitOutcome), a constraint violation as the resource's
 // (violation). Every statement, the wait for a pool's connection
-// included (core.StageAcquire), is a stage of the request it serves,
+// included (observe.StageAcquire), is a stage of the request it serves,
 // reported to the provider's observer (backend.Request). The two databases
 // speak one wire protocol and answer these statements alike, so the
 // providers differ only in their dialect, their settings, whether they run
@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +34,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // SQLSTATE codes the transport reads.
@@ -48,7 +50,7 @@ const (
 // Config is how a provider runs its database (NewDB).
 type Config struct {
 	// Provider is the provider's name (quarry.Provider.Name), which a
-	// capability the database refuses names (quarry.UnsupportedError).
+	// capability the database refuses names (core.UnsupportedError).
 	Provider string
 	// Savepoint names the savepoint a write takes in a transaction Begin
 	// began.
@@ -117,7 +119,7 @@ func NewDB(pool *pgxpool.Pool, cfg Config) DB {
 func (d DB) acquire(ctx context.Context, op backend.Request) (*pgxpool.Conn, error) {
 	if !op.Observed() {
 		conn, err := d.pool.Acquire(ctx)
-		err = backend.StatementFailed(op.Table, core.StageAcquire, "", err)
+		err = backend.StatementFailed(op.Table, observe.StageAcquire, "", err)
 		return conn, err
 	}
 	var conn *pgxpool.Conn
@@ -127,13 +129,13 @@ func (d DB) acquire(ctx context.Context, op backend.Request) (*pgxpool.Conn, err
 			conn.Release()
 		}
 	}()
-	err := op.Run(ctx, core.StageAcquire, func(ctx context.Context) error {
+	err := op.Run(ctx, observe.StageAcquire, func(ctx context.Context) error {
 		var err error
 		conn, err = d.pool.Acquire(ctx)
 		return err
 	})
 	if err != nil {
-		err = backend.StatementFailed(op.Table, core.StageAcquire, "", err)
+		err = backend.StatementFailed(op.Table, observe.StageAcquire, "", err)
 		return nil, err
 	}
 	handed = true
@@ -234,26 +236,26 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 		if tx != nil && !settled {
 			// The panic goes on to the caller, so the rollback's error has
 			// nowhere to go.
-			_ = op.Settle(ctx, core.StageRollback, rollback, rollback)
+			_ = op.Settle(ctx, observe.StageRollback, rollback, rollback)
 		}
 	}()
-	err = op.Run(ctx, core.StageBegin, func(ctx context.Context) error {
+	err = op.Run(ctx, observe.StageBegin, func(ctx context.Context) error {
 		var beginErr error
 		tx, beginErr = conn.Begin(ctx)
 		beginErr = classify(beginErr)
 		return beginErr
 	})
 	if err != nil {
-		err = backend.StatementFailed(op.Table, core.StageBegin, "", err)
+		err = backend.StatementFailed(op.Table, observe.StageBegin, "", err)
 		return err
 	}
 	err = apply(transaction{tx: tx, savepoint: d.cfg.Savepoint, commitUnknown: d.cfg.CommitUnknown}, op)
 	if err != nil {
 		// A transaction pgx already closed (its connection lost) kept
 		// nothing to roll back.
-		undone := op.Settle(ctx, core.StageRollback, rollback, rollback)
+		undone := op.Settle(ctx, observe.StageRollback, rollback, rollback)
 		if !errors.Is(undone, pgx.ErrTxClosed) {
-			err = backend.Undone(err, backend.StatementFailed(op.Table, core.StageRollback, "", undone))
+			err = backend.Undone(err, backend.StatementFailed(op.Table, observe.StageRollback, "", undone))
 		}
 		return err
 	}
@@ -262,7 +264,7 @@ func (d DB) transact(ctx context.Context, op backend.Request, settle time.Durati
 		commitOutcomeErr := commitOutcome(sqlexec.Settle(ctx, settle, tx.Commit), d.cfg.CommitUnknown)
 		return commitOutcomeErr
 	}
-	err = backend.StatementFailed(op.Table, core.StageCommit, "", op.Settle(ctx, core.StageCommit, commit, rollback))
+	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commit, rollback))
 	return err
 }
 
@@ -306,15 +308,15 @@ func (d DB) snapshot(ctx context.Context, op backend.Request, settle time.Durati
 	defer conn.Release()
 	pgConn := conn.Conn().PgConn()
 	if statementPooled(pgConn) {
-		unsupported := &backend.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
+		unsupported := &core.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
 		err = fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 		return err
 	}
 	defer func() {
 		err = errors.Join(err, endSnapshot(ctx, op, settle, conn.Conn()))
 	}()
-	begin := []sqlexec.Step{{Name: core.StageBegin, SQL: beginSnapshot}}
-	commit := []sqlexec.Step{{Name: core.StageCommit, SQL: "COMMIT"}}
+	begin := []sqlexec.Step{{Name: observe.StageBegin, SQL: beginSnapshot}}
+	commit := []sqlexec.Step{{Name: observe.StageCommit, SQL: "COMMIT"}}
 	err = sqlexec.ReadBetween(ctx, connection{conn: conn, commitUnknown: d.cfg.CommitUnknown}, op, begin, commit, read)
 	return err
 }
@@ -346,7 +348,7 @@ func endSnapshot(ctx context.Context, op backend.Request, settle time.Duration, 
 		})
 		return err
 	}
-	err := backend.StatementFailed(op.Table, core.StageRollback, "", op.Settle(ctx, core.StageRollback, rollback, rollback))
+	err := backend.StatementFailed(op.Table, observe.StageRollback, "", op.Settle(ctx, observe.StageRollback, rollback, rollback))
 	return err
 }
 
@@ -407,14 +409,14 @@ func (d DB) beginTx(ctx context.Context, op backend.Request, opts pgx.TxOptions)
 		}
 	}()
 	var tx pgx.Tx
-	err = op.Run(ctx, core.StageBegin, func(ctx context.Context) error {
+	err = op.Run(ctx, observe.StageBegin, func(ctx context.Context) error {
 		var beginErr error
 		tx, beginErr = conn.BeginTx(ctx, opts)
 		beginErr = classify(beginErr)
 		return beginErr
 	})
 	if err != nil {
-		err = backend.StatementFailed("", core.StageBegin, "", err)
+		err = backend.StatementFailed("", observe.StageBegin, "", err)
 		return transaction{}, err
 	}
 	handed = true
@@ -481,7 +483,7 @@ func (t transaction) Transact(ctx context.Context, op backend.Request, settle ti
 // It runs read once, whatever the database's retry: the transaction is the
 // caller's.
 func (t transaction) Snapshot(ctx context.Context, op backend.Request, _ time.Duration, read func(sqlexec.Sender, backend.Request) ([]sqlexec.Step, error)) error {
-	check := []sqlexec.Step{{Name: core.StageSnapshot, SQL: "SELECT current_setting('transaction_isolation')", Read: holdsOneSnapshot}}
+	check := []sqlexec.Step{{Name: observe.StageSnapshot, SQL: "SELECT current_setting('transaction_isolation')", Read: holdsOneSnapshot}}
 	err := sqlexec.ReadBetween(ctx, t, op, check, nil, read)
 	return err
 }
@@ -622,10 +624,10 @@ type batcher interface {
 // constraint violation reported as the step's (mark).
 // Each step is a stage of op that starts as the batch is sent and ends as
 // its result is read; a batch of one step is sent under its stage's
-// context, as a statement sent alone is (core.Observer), and a batch of
+// context, as a statement sent alone is (observe.Observer), and a batch of
 // several under ctx. A failure ends the
 // failed step's stage with its cause and every other stage not yet ended
-// with quarry.ErrStageNotRun, its result never read (failedAt). A panic
+// with observe.ErrStageNotRun, its result never read (failedAt). A panic
 // leaves the rest of the batch unread and the connection busy; the rest is
 // read off it as the panic unwinds (unwind), so it is free for the settle
 // that follows.
@@ -659,12 +661,12 @@ func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.S
 	}
 	// A step's read names its own failure, marked; a failure the batch
 	// reports on Close is marked here.
-	_, named := errors.AsType[*backend.StatementError](err)
+	_, named := errors.AsType[*core.StatementError](err)
 	failed := failedAt(steps, r.done, err)
 	if !named {
 		err = mark(steps, failed, err, commitUnknown)
 	}
-	r.endSpans(failed, err, core.ErrStageNotRun)
+	r.endSpans(failed, err, observe.ErrStageNotRun)
 	if named || failed >= len(steps) {
 		return err
 	}
@@ -752,10 +754,10 @@ func (r *batchRead) span(i int) backend.StageSpan {
 // unwind closes results as a panic unwinds, so the rest of the batch is
 // read off the connection without a read running (unwinding), and ends
 // every stage not yet ended: the step the panic ran in with
-// quarry.ErrStagePanicked and the later ones with quarry.ErrStageNotRun, or,
-// for a panic before any result was read (in the observer as the stages
+// observe.ErrStagePanicked and the later ones with observe.ErrStageNotRun,
+// or, for a panic before any result was read (in the observer as the stages
 // started, or in a parameter's driver.Valuer as the batch was sent), every
-// stage with quarry.ErrStagePanicked. results is nil when SendBatch itself
+// stage with observe.ErrStagePanicked. results is nil when SendBatch itself
 // panicked, which leaves the connection busy, so the pool discards it.
 func (r *batchRead) unwind(results pgx.BatchResults) {
 	r.unwinding = true
@@ -763,10 +765,10 @@ func (r *batchRead) unwind(results pgx.BatchResults) {
 		_ = results.Close()
 	}
 	if r.running < 0 {
-		r.endSpans(0, core.ErrStagePanicked, core.ErrStagePanicked)
+		r.endSpans(0, observe.ErrStagePanicked, observe.ErrStagePanicked)
 		return
 	}
-	r.endSpans(r.running, core.ErrStagePanicked, core.ErrStageNotRun)
+	r.endSpans(r.running, observe.ErrStagePanicked, observe.ErrStageNotRun)
 }
 
 // endSpans ends step failed's stage with err and every other stage with
@@ -806,7 +808,7 @@ func startSpans(ctx context.Context, op backend.Request, steps []sqlexec.Step, s
 // (sqlexec.Step.Violation).
 func mark(steps []sqlexec.Step, failed int, err error, commitUnknown []string) error {
 	_, unsent := errors.AsType[pgx.ErrPreprocessingBatch](err)
-	if failed < len(steps) && steps[failed].Name == core.StageCommit && !unsent {
+	if failed < len(steps) && steps[failed].Name == observe.StageCommit && !unsent {
 		err = commitOutcome(err, commitUnknown)
 		return err
 	}

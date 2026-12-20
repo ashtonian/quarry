@@ -57,13 +57,13 @@ func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 		code  core.Code
 		field string
 	}{
-		{"a required member left out", `{"id":"i1"}`, quarry.ECodeRequiredMember, "title"},
-		{"the client's key left out", `{"title":"one"}`, quarry.ECodeRequiredMember, "id"},
-		{"a server field", `{"id":"i1","title":"one","secret":"s"}`, quarry.ECodeMemberNotWritable, "secret"},
-		{"a read-only field", `{"id":"i1","title":"one","serial":3}`, quarry.ECodeMemberNotWritable, "serial"},
-		{"the tenant", `{"id":"i1","title":"one","tenant_id":"t2"}`, quarry.ECodeMemberNotWritable, "tenant_id"},
-		{"a lifecycle column", `{"id":"i1","title":"one","created_at":"2026-01-01T00:00:00Z"}`, quarry.ECodeMemberNotWritable, "created_at"},
-		{"the soft-delete column", `{"id":"i1","title":"one","deleted_at":null}`, quarry.ECodeMemberNotWritable, "deleted_at"},
+		{"a required member left out", `{"id":"i1"}`, core.CodeRequiredMember, "title"},
+		{"the client's key left out", `{"title":"one"}`, core.CodeRequiredMember, "id"},
+		{"a server field", `{"id":"i1","title":"one","secret":"s"}`, core.CodeMemberNotWritable, "secret"},
+		{"a read-only field", `{"id":"i1","title":"one","serial":3}`, core.CodeMemberNotWritable, "serial"},
+		{"the tenant", `{"id":"i1","title":"one","tenant_id":"t2"}`, core.CodeMemberNotWritable, "tenant_id"},
+		{"a lifecycle column", `{"id":"i1","title":"one","created_at":"2026-01-01T00:00:00Z"}`, core.CodeMemberNotWritable, "created_at"},
+		{"the soft-delete column", `{"id":"i1","title":"one","deleted_at":null}`, core.CodeMemberNotWritable, "deleted_at"},
 		{"a member no field has", `{"id":"i1","title":"one","colour":"red"}`, patch.ECodePatchFieldNotFound, ""},
 		{"a value its field does not take", `{"id":"i1","title":5}`, patch.ECodePatchValueInvalid, "title"},
 		{"not an object", `["i1"]`, patch.ECodeInvalidJSON, ""},
@@ -92,7 +92,7 @@ func TestParseCreate_TheKeySourceDecidesTheKeyMember(t *testing.T) {
 			_, err := r.ParseCreate([]byte(`{"title":"one"}`))
 			require.NoError(t, err)
 			_, err = r.ParseCreate([]byte(`{"id":"i1","title":"one"}`))
-			fixture.RequireFieldCode(t, err, quarry.ECodeMemberNotWritable, "id")
+			fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, "id")
 		})
 	}
 	t.Run("client or generated", func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	dup, err := r.ParseCreateBatch([]byte(`[{"id":"x","title":"one"},{"title":"two"},{"id":"x","title":"three"}]`))
 	require.NoError(t, err)
 	_, err = r.BuildCreate(ctx, dup, t1)
-	pe := codedError(t, err, quarry.ECodeDuplicateBatchRows, "")
+	pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 	assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 
 	clashing := issues(t, quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
@@ -192,13 +192,13 @@ func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	unnamed, err := stock.ParseCreate([]byte(`{"qty":1}`))
 	require.NoError(t, err)
 	_, err = stock.BuildCreate(ctx, []*quarry.CreateRequest{unnamed}, t1, quarry.OnConflict("stock_sku", quarry.SkipExisting()))
-	fixture.RequireFieldCode(t, err, quarry.ECodeConflictTargetUnscoped, "")
+	fixture.RequireFieldCode(t, err, core.CodeConflictTargetUnscoped, "")
 	_, err = stock.ParseCreate([]byte(`{"warehouse_id":"w1","sku":"a","qty":1}`))
 	require.NoError(t, err)
 	_, err = stock.ParseCreate([]byte(`{"warehouse_id":"w1","qty":1}`))
-	fixture.RequireFieldCode(t, err, quarry.ECodeRequiredMember, "sku")
+	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "sku")
 	_, err = stock.ServerCreateMap(map[string]any{"sku": "a", "qty": 1})
-	fixture.RequireFieldCode(t, err, quarry.ECodeRequiredMember, "warehouse_id")
+	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "warehouse_id")
 }
 
 // A client's create names only keys an item path carries: URL parsing
@@ -242,12 +242,12 @@ func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 	assert.Empty(t, none)
 
 	_, err = r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b"}]`))
-	pe := codedError(t, err, quarry.ECodeRequiredMember, "title")
+	pe := codedError(t, err, core.CodeRequiredMember, "title")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index)
 
 	_, err = r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"c","title":"three"}]`))
-	pe = codedError(t, err, quarry.ECodeTooManyCreateRows, "")
+	pe = codedError(t, err, core.CodeTooManyCreateRows, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 2, *pe.Index, "the first row past the bound")
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
@@ -277,7 +277,7 @@ func TestParseCreateRequest_ReadsARowOrABatch(t *testing.T) {
 	assert.Len(t, rows, 2)
 
 	_, err = r.ParseCreateRequest("text/plain", strings.NewReader(`{"id":"a","title":"one"}`))
-	pe := codedError(t, err, quarry.ECodeUnsupportedMediaType, "")
+	pe := codedError(t, err, core.CodeUnsupportedMediaType, "")
 	assert.Equal(t, []string{"application/json"}, pe.Details[core.DetailAccept])
 }
 
@@ -294,9 +294,9 @@ func TestServerCreate_WritesTheServersFields(t *testing.T) {
 	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "title": "one", "secret": "s"})
 	require.NoError(t, err)
 	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "title": "one", "serial": 3})
-	fixture.RequireFieldCode(t, err, quarry.ECodeMemberNotWritable, "serial")
+	fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, "serial")
 	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "secret": "s"})
-	fixture.RequireFieldCode(t, err, quarry.ECodeRequiredMember, "title")
+	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "title")
 }
 
 // A create of no rows makes nothing and reaches no database: its result
@@ -359,14 +359,14 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 
 	four := slices.Concat(two, two)
 	_, err = r.BuildCreate(ctx, four, t1)
-	pe := codedError(t, err, quarry.ECodeTooManyCreateRows, "")
+	pe := codedError(t, err, core.CodeTooManyCreateRows, "")
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 3, *pe.Index)
 
 	t.Run("one key", func(t *testing.T) {
 		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"a","title":"three"}]`), t1)
-		pe := codedError(t, err, quarry.ECodeDuplicateBatchRows, "")
+		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 		assert.NotContains(t, pe.Details, core.DetailConstraint)
 		require.NotNil(t, pe.Index)
@@ -374,7 +374,7 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 	})
 	t.Run("one unique constraint's values", func(t *testing.T) {
 		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"one"}]`), t1)
-		pe := codedError(t, err, quarry.ECodeDuplicateBatchRows, "")
+		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 1}, pe.Details[core.DetailRows])
 		assert.Equal(t, "tickets_title", pe.Details[core.DetailConstraint])
 	})
@@ -382,7 +382,7 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one","note":null},{"id":"b","title":"two"}]`), t1)
 		require.NoError(t, err)
 		_, err = r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one","note":"n"},{"id":"b","title":"two","note":"n"}]`), t1)
-		pe := codedError(t, err, quarry.ECodeDuplicateBatchRows, "")
+		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, "tickets_note", pe.Details[core.DetailConstraint])
 	})
 	t.Run("a generator's one key", func(t *testing.T) {

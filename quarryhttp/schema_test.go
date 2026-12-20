@@ -139,7 +139,7 @@ func TestSchemaRoutes_ReportWriteErrors(t *testing.T) {
 			assert.Equal(t, http.StatusOK, w.status)
 			require.Len(t, rec.reported(), 1)
 			require.ErrorIs(t, rec.reported()[0], io.ErrClosedPipe)
-			assert.NotErrorIs(t, rec.reported()[0], quarry.ECodeSchemaEncodingFailed)
+			assert.NotErrorIs(t, rec.reported()[0], core.CodeSchemaEncodingFailed)
 		})
 	}
 }
@@ -176,7 +176,7 @@ func tenantServer(t *testing.T, rec *recorder, viewErr error) (*httptest.Server,
 		case "failing":
 			return nil, viewErr
 		case "missing":
-			missing := core.NewError(quarry.ECodeSchemaNotFound, "no tenant missing")
+			missing := core.NewError(core.CodeSchemaNotFound, "no tenant missing")
 			return nil, missing
 		case "other":
 			return others, nil
@@ -353,7 +353,7 @@ func TestSchemaRoutes_AnswerAViewThatFails(t *testing.T) {
 				errs := rec.reported()
 				require.Len(t, errs, reported, tenant)
 				last := errs[reported-1]
-				require.ErrorIs(t, last, quarry.ECodeSchemaViewFailed, tenant)
+				require.ErrorIs(t, last, core.CodeSchemaViewFailed, tenant)
 				if want != nil {
 					require.ErrorIs(t, last, want)
 				} else {

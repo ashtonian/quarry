@@ -12,11 +12,14 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
@@ -27,7 +30,7 @@ type stageKey struct{}
 // startedStage is what a stageLog's StageStart puts in a stage's context.
 type startedStage struct {
 	index int
-	name  quarry.StageName
+	name  observe.StageName
 }
 
 // stageLog is an observer that keeps each stage and how it ended, and marks
@@ -38,11 +41,11 @@ type stageLog struct {
 }
 
 type loggedStage struct {
-	quarry.Stage
-	ends []quarry.StageEnd
+	observe.Stage
+	ends []observe.StageEnd
 }
 
-func (l *stageLog) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (l *stageLog) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.stages = append(l.stages, loggedStage{Stage: s})
@@ -50,7 +53,7 @@ func (l *stageLog) StageStart(ctx context.Context, s quarry.Stage) context.Conte
 	return stageStart
 }
 
-func (l *stageLog) StageEnd(ctx context.Context, _ quarry.Stage, end quarry.StageEnd) {
+func (l *stageLog) StageEnd(ctx context.Context, _ observe.Stage, end observe.StageEnd) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	started, ok := ctx.Value(stageKey{}).(startedStage)
@@ -62,12 +65,12 @@ func (l *stageLog) StageEnd(ctx context.Context, _ quarry.Stage, end quarry.Stag
 
 // take is every stage since the last take by name, each of which must have
 // ended once, and how it ended.
-func (l *stageLog) take(t *testing.T) ([]string, []quarry.StageEnd) {
+func (l *stageLog) take(t *testing.T) ([]string, []observe.StageEnd) {
 	t.Helper()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	names := make([]string, len(l.stages))
-	ends := make([]quarry.StageEnd, len(l.stages))
+	ends := make([]observe.StageEnd, len(l.stages))
 	for i, s := range l.stages {
 		names[i] = s.Statement()
 		if assert.Len(t, s.ends, 1, "stage %q ends once", s.Name) {
@@ -252,9 +255,9 @@ func TestObserver_CancelledMidBatch(t *testing.T) {
 	require.NoError(t, ends[0].Err)
 	require.Error(t, ends[1].Err)
 	require.ErrorIs(t, err, ends[1].Err, "the list's error wraps the page stage's end")
-	_, named := errors.AsType[*quarry.StatementError](ends[1].Err)
+	_, named := errors.AsType[*core.StatementError](ends[1].Err)
 	assert.False(t, named, "the stage ends with the cause: %v", ends[1].Err)
-	require.ErrorIs(t, ends[2].Err, quarry.ErrStageNotRun)
+	require.ErrorIs(t, ends[2].Err, observe.ErrStageNotRun)
 	o.ended(t, ctx, c)
 	release()
 
@@ -281,13 +284,13 @@ func TestObserver_BatchRefusedAtTheStatementThatDidNotPrepare(t *testing.T) {
 	_, err = listProducts(t, ctx, o.products, `include_total=exact&facets=category`, c.scopeA)
 	var refused pgx.ErrPreprocessingBatch
 	require.ErrorAs(t, err, &refused)
-	failed, ok := errors.AsType[*quarry.StatementError](err)
+	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "facets", failed.Statement)
 	names, ends := log.take(t)
 	require.Equal(t, []string{"acquire", "page", "count", "facets"}, names)
-	require.ErrorIs(t, ends[1].Err, quarry.ErrStageNotRun)
-	require.ErrorIs(t, ends[2].Err, quarry.ErrStageNotRun)
+	require.ErrorIs(t, ends[1].Err, observe.ErrStageNotRun)
+	require.ErrorIs(t, ends[2].Err, observe.ErrStageNotRun)
 	require.Error(t, ends[3].Err)
 	require.ErrorIs(t, err, ends[3].Err, "the list's error wraps the facets stage's end")
 }
@@ -338,7 +341,7 @@ func TestObserver_PanicAsTheBatchIsSent(t *testing.T) {
 	require.Equal(t, []string{"acquire", "begin", "owner", "rollback"}, names)
 	require.NoError(t, ends[0].Err)
 	require.NoError(t, ends[1].Err)
-	require.ErrorIs(t, ends[2].Err, quarry.ErrStagePanicked)
+	require.ErrorIs(t, ends[2].Err, observe.ErrStagePanicked)
 	require.NoError(t, ends[3].Err)
 	assert.Equal(t, "a", c.name(t, ctx, "a"))
 
@@ -371,7 +374,7 @@ func TestObserver_ConnectionClosedMidTransaction(t *testing.T) {
 
 	err = tx.Commit(ctx)
 	require.Error(t, err)
-	failed, ok := errors.AsType[*quarry.StatementError](err)
+	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "commit", failed.Statement)
 	names, ends := log.take(t)

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -43,7 +44,7 @@ func TestCheck_LiveUnique(t *testing.T) {
 			quarry.MustNew[item](p, "items", quarry.DeletedColumn("deleted_at"), quarry.LiveUnique("items_sku", "sku"))
 			err = p.Check(t.Context())
 			if tc.wantMismatch {
-				var mismatch *quarry.DeclarationError
+				var mismatch *core.DeclarationError
 				require.ErrorAs(t, err, &mismatch)
 				require.Contains(t, mismatch.Declared, "items_sku")
 				return

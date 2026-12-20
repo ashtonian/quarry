@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // catalogSQL reads, through SQLite's pragma functions, the columns and
@@ -99,8 +100,8 @@ type catalog struct {
 }
 
 // ReadCatalog reads tables' columns and unique indexes, the stage
-// core.StageCatalog of op, then their foreign keys, the stage
-// core.StageConstraints, sent together within ctx's deadline, the
+// observe.StageCatalog of op, then their foreign keys, the stage
+// observe.StageConstraints, sent together within ctx's deadline, the
 // catalog timeout (sqlexec.Catalog). An index SQLite names
 // itself, a UNIQUE or PRIMARY KEY clause's, has no name, nor has a
 // foreign key: SQLite keeps none of the clause's.
@@ -125,8 +126,8 @@ func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []s
 		return scanErr
 	}
 	err = c.on.Send(ctx, op,
-		sqlexec.Step{Name: core.StageCatalog, SQL: catalogSQL, Args: []any{named}, Read: scanTables},
-		sqlexec.Step{Name: core.StageConstraints, SQL: foreignSQL, Args: []any{named}, Read: scanForeign})
+		sqlexec.Step{Name: observe.StageCatalog, SQL: catalogSQL, Args: []any{named}, Read: scanTables},
+		sqlexec.Step{Name: observe.StageConstraints, SQL: foreignSQL, Args: []any{named}, Read: scanForeign})
 	if err != nil {
 		return backend.CatalogRead{}, err
 	}
@@ -138,7 +139,7 @@ func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []s
 }
 
 // readPredicates reads the predicates of partials, the partial unique
-// indexes scanCatalog found, the stage core.StageConstraints of op: a
+// indexes scanCatalog found, the stage observe.StageConstraints of op: a
 // statement for each schema holding one, sent together, and none when
 // there are none. It keeps in read each that is over the rows a column
 // holds NULL in (backend.LiveColumn).
@@ -172,7 +173,7 @@ func (c catalog) readPredicates(ctx context.Context, op backend.Request, partial
 			return rowsErr
 		}
 		query := fmt.Sprintf(predicateSQL, dialect.SQLite{}.QuoteIdent(schema))
-		steps = append(steps, sqlexec.Step{Name: core.StageConstraints, SQL: query, Args: []any{string(names)}, Read: readStatements})
+		steps = append(steps, sqlexec.Step{Name: observe.StageConstraints, SQL: query, Args: []any{string(names)}, Read: readStatements})
 	}
 	err := c.on.Send(ctx, op, steps...)
 	if err != nil {

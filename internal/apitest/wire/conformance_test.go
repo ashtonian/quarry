@@ -1247,7 +1247,7 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 				assert.NoError(t, err, "%s", body)
 				return
 			}
-			pe, ok := errors.AsType[*quarry.Error](err)
+			pe, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%s: want an Error, got %v", body, err)
 			assert.Equal(t, tt.code, pe.Code, "%s", body)
 		})

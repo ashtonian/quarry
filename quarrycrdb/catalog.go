@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 )
@@ -28,7 +27,7 @@ type Querier interface {
 // (quarry.ErrCatalogUnchecked). A table the search path finds none of is
 // absent from the catalog, and the renders over it that need a column's
 // type stay refused. Read it again once a migration changes a column's
-// type. ctx bounds the read, and quarry.DefaultCatalogTimeout does when ctx
+// type. ctx bounds the read, and core.DefaultCatalogTimeout does when ctx
 // has no deadline.
 func ReadCatalog(ctx context.Context, q Querier, tables ...string) (core.Catalog, error) {
 	if len(tables) == 0 {
@@ -37,7 +36,7 @@ func ReadCatalog(ctx context.Context, q Querier, tables ...string) (core.Catalog
 	_, bounded := ctx.Deadline()
 	if !bounded {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, quarry.DefaultCatalogTimeout)
+		ctx, cancel = context.WithTimeout(ctx, core.DefaultCatalogTimeout)
 		defer cancel()
 	}
 	catalog, err := pgxconn.QueryCatalog(ctx, q, pgxconn.CockroachDBColumns, tables)

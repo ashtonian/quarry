@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 )
@@ -169,7 +170,7 @@ func catalogHoldsTheKey(t *testing.T, engine Engine) {
 					database += "; it holds " + held
 				}
 				database += "; declare a key it holds unique, or UnverifiedKey for a resource that only reads"
-				refusal := &quarry.DeclarationError{Resource: table, Table: table, Declared: `PrimaryKey("id") (the default)`, Database: database}
+				refusal := &core.DeclarationError{Resource: table, Table: table, Declared: `PrimaryKey("id") (the default)`, Database: database}
 				require.EqualError(t, err, refusal.Error())
 
 				require.NoError(t, checked(b, quarry.UnverifiedKey()))

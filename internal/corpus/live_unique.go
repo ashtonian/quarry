@@ -244,7 +244,7 @@ func catalogLiveUniques(t *testing.T, engine Engine) {
 			`quarry: cl_other: declares LiveUnique("cl_other_sku", "sku"), which table cl_other does not hold: no unique index of its holds it; it holds ` + key("cl_other"),
 		}, sortedLike(strings.Split(err.Error(), "\n"), "cl_full", "cl_partial", "cl_retired", "cl_other"),
 			"cl_live and cl_enclosed are held: the predicate bare, quoted or enclosed")
-		declaration, ok := errors.AsType[*quarry.DeclarationError](err)
+		declaration, ok := errors.AsType[*core.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Contains(t, declaration.Declared, "LiveUnique(")
 	})

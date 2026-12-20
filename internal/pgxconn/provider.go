@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // ProviderConfig is the configuration quarrypgx's and quarrycrdb's Config
@@ -77,7 +78,7 @@ type Settings struct {
 	// Retry runs a transaction of the provider's own again (Retrying).
 	Retry core.RetryPolicy
 	// Observer is told of every stage; nil for none.
-	Observer core.Observer
+	Observer observe.Observer
 	// Reader is the reader handle's pool, and ReaderSet whether one was
 	// given, so a nil one given is refused (ReaderPool).
 	Reader    *pgxpool.Pool

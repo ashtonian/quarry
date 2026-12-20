@@ -121,11 +121,11 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a"}`))
 	require.NoError(t, err)
 	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a","entries":["e"]}`))
-	refusedAs(t, err, ECodeMemberNotWritable, "entries")
+	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
 	_, err = r.ServerCreate(ledger{ID: "l1", Name: "a", Entries: []string{"e"}})
 	require.NoError(t, err)
 	_, err = r.ServerCreateMap(map[string]any{"id": "l1", "name": "a", "entries": []any{"e"}})
-	refusedAs(t, err, ECodeMemberNotWritable, "entries")
+	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
 
 	for _, body := range []string{`{"name":"a"}`, `{"id":"l1","name":"a","entries":["e"]}`} {
 		req, err := r.ParseReplace([]byte(body))
@@ -170,11 +170,11 @@ func TestBodies_NameTheFirstMissingMemberByName(t *testing.T) {
 	_, err = r.ParseCreate([]byte(`{"id":"e1"}`))
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, ECodeRequiredMember.String(), pe.Code)
+	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
 	assert.Equal(t, "a/b", pe.Details[core.DetailField])
 	_, err = r.ParseReplace([]byte(`{}`))
 	pe, ok = errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, ECodeRequiredMember.String(), pe.Code)
+	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
 	assert.Equal(t, "a/b", pe.Details[core.DetailField])
 }

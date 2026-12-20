@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
@@ -381,7 +383,7 @@ func softBalance(t *testing.T, r *quarry.Resource[softAccount]) *patch.ParsedPat
 func requireFollowerRefusal(t *testing.T, err error) {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
-	unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, quarrycrdb.Name, unsupported.Provider)
 	assert.Equal(t, "writes in a follower read", unsupported.Capability)

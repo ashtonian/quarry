@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/patch"
@@ -19,7 +20,7 @@ import (
 	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
-// The example's own error codes. Quarry's catalog (quarry.Codes) holds the
+// The example's own error codes. Quarry's catalog (core.Codes) holds the
 // codes its routes answer; whether a request is authenticated, or the
 // server failed, is the application's to say.
 const (
@@ -404,7 +405,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func isBodyReadError(err error) bool {
-	_, ok := errors.AsType[*quarry.BodyReadError](err)
+	_, ok := errors.AsType[*core.BodyReadError](err)
 	return ok
 }
 
@@ -414,7 +415,7 @@ func isBodyReadError(err error) bool {
 // dropped.
 func (s *server) responseFailed(r *http.Request, err error) {
 	level := slog.LevelWarn
-	if errors.Is(err, quarry.ECodeSchemaEncodingFailed) || errors.Is(err, quarryhttp.ErrUnencodableDetails) {
+	if errors.Is(err, core.CodeSchemaEncodingFailed) || errors.Is(err, quarryhttp.ErrUnencodableDetails) {
 		level = slog.LevelError
 	}
 	s.log.Log(r.Context(), level, "writing response", slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err))

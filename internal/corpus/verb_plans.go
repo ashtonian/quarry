@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The cases of the builders of a get, an existence check and a replace
@@ -119,7 +120,7 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 			found, err := r.Exists(ctx, e1, t1)
 			require.NoError(t, err)
 			assert.True(t, found)
-			describesWhatRan(t, plan.Describe(), quarry.OperationExists, recorder.take(t))
+			describesWhatRan(t, plan.Describe(), observe.OperationExists, recorder.take(t))
 			statements.ran(t, b, plan.Rows.SQL)
 		})
 

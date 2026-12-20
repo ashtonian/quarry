@@ -16,9 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The catalog check (quarry.Provider.Check): PostgreSQL's and CockroachDB's
@@ -56,12 +58,12 @@ func catalogLevelTable(t *testing.T, db *sql.DB, table string) {
 }
 
 // checkReads are the tables each of stages' reads of the catalog names
-// (quarry.Stage.Table): a resource's for a check of one, "" for a check of
+// (observe.Stage.Table): a resource's for a check of one, "" for a check of
 // several.
 func checkReads(stages []observedStage) []string {
 	var tables []string
 	for _, s := range stages {
-		if s.Operation == quarry.OperationCheck && s.Name == quarry.StageCatalog {
+		if s.Operation == observe.OperationCheck && s.Name == observe.StageCatalog {
 			tables = append(tables, s.Table)
 		}
 	}
@@ -110,9 +112,9 @@ func catalogRefusals(t *testing.T, engine Engine) {
 
 		t.Run("at its first request", func(t *testing.T) {
 			err := firstPage(t.Context(), t, undeclared)
-			mismatch, ok := errors.AsType[*quarry.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*core.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, quarry.EnumMismatchError{
+			assert.Equal(t, core.EnumMismatchError{
 				Resource: "cc_undeclared", Table: "cc_undeclared", Column: "level",
 				Type: "cc_level", Enum: true, Labels: levelLabels(),
 			}, *mismatch)
@@ -144,7 +146,7 @@ func catalogRefusals(t *testing.T, engine Engine) {
 			assert.Equal(t, []string{""}, checkReads(recorder.take(t)), "one read for every resource Check had not read")
 
 			err = firstPage(t.Context(), t, reordered)
-			mismatch, ok := errors.AsType[*quarry.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*core.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, []string{"low", "high", "medium", "it's urgent"}, mismatch.Declared)
 			require.NoError(t, firstPage(t.Context(), t, domain), "a domain over the enum its resource declares")
@@ -162,8 +164,8 @@ type checkSignal struct {
 	acquiring chan struct{}
 }
 
-func (s *checkSignal) StageStart(ctx context.Context, stage quarry.Stage) context.Context {
-	if stage.Operation == quarry.OperationCheck && stage.Name == quarry.StageAcquire {
+func (s *checkSignal) StageStart(ctx context.Context, stage observe.Stage) context.Context {
+	if stage.Operation == observe.OperationCheck && stage.Name == observe.StageAcquire {
 		s.once.Do(func() { close(s.acquiring) })
 	}
 	stageCtx := s.stageRecorder.StageStart(ctx, stage)
@@ -230,14 +232,14 @@ func catalogRetry(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 
 		err = firstPage(t.Context(), t, res)
-		failed, ok := errors.AsType[*quarry.StatementError](err)
+		failed, ok := errors.AsType[*core.StatementError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "cc_levels", failed.Table)
 		assert.Equal(t, "acquire", failed.Statement)
 		require.ErrorIs(t, err, context.DeadlineExceeded, "the catalog timeout ends the read")
 		stages := recorder.take(t)
 		require.Len(t, stages, 1)
-		assert.Equal(t, quarry.OperationCheck, stages[0].Operation)
+		assert.Equal(t, observe.OperationCheck, stages[0].Operation)
 		require.ErrorIs(t, err, stages[0].Err, "the stage ends with the request's failure")
 
 		require.NoError(t, held.Close())
@@ -567,9 +569,9 @@ func catalogDatabaseFills(t *testing.T, engine Engine) {
 
 		t.Run("at its first request", func(t *testing.T) {
 			_, err := bare.Create(ctx, batch(t, bare, `[{"id":"a","name":"one"}]`), all)
-			declaration, ok := errors.AsType[*quarry.DeclarationError](err)
+			declaration, ok := errors.AsType[*core.DeclarationError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, quarry.DeclarationError{
+			assert.Equal(t, core.DeclarationError{
 				Resource: "cf_bare", Table: "cf_bare", Declared: `DatabaseDefault("state")`,
 				Database: "column state has no default, identity or generation expression",
 			}, *declaration)

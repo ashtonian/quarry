@@ -4,7 +4,7 @@
 // its entity; this test holds validatePatch to the same validity and error
 // code for every case the client can judge. Regenerate the corpus with:
 //
-//   go test -tags=unit -run TestEmitPatchConformance -update .   (in quarry/)
+//   go test -tags=unit -run TestEmitPatchConformance ./internal/apitest/wire -update   (in quarry/)
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

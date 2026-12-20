@@ -5,11 +5,12 @@
 // those documents and must reach the server's verdict and E-code on every
 // case it can judge (tsApplicable). Regenerate the corpus with:
 //
-//   go test -tags=unit -run TestEmitFilterConformance -update .   (in quarry/)
+//   go test -tags=unit -run TestEmitFilterConformance ./internal/apitest/wire -update   (in quarry/)
 //
 // The TS client has no parser, so it does not reconstruct the canonical AST or
-// SQL (those are Go-side checks in quarry's conformance_test.go). What the client
-// owns — and what this test guards — is the validate-before-send contract.
+// SQL (those are Go-side checks in quarry's
+// internal/apitest/wire/conformance_test.go). What the client owns — and what
+// this test guards — is the validate-before-send contract.
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

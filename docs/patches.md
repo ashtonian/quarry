@@ -88,7 +88,7 @@ Integral decimal/exponent values remain exact through the supported integer rang
 
 Default operations per type. `remove` follows nullability: it is dropped for non-nullable fields (and rejected in `patch_ops` on them) and added for nullable scalars such as `*bool` or `*uuid.UUID`. `GeneratorOptions.DefaultPatchOps` replaces a type's defaults as given:
 
-<!-- BEGIN rendered patch-operations: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered patch-operations: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Type | Default operations |
 |---|---|

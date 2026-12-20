@@ -6,7 +6,7 @@
 // validateCreateMany and validateReplace to the same validity, error code
 // and batch row for every case. Regenerate the corpora with:
 //
-//   go test -tags=unit -run TestEmitWriteConformance -update .   (in quarry/)
+//   go test -tags=unit -run TestEmitWriteConformance ./internal/apitest/wire -update   (in quarry/)
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

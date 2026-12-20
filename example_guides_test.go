@@ -18,7 +18,16 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
+)
+
+// onSQLite and onPostgres compile for SQLite and PostgreSQL without a
+// database (providertest.Compile), for an example of what a resource parses
+// and builds rather than of what its statements read.
+var (
+	onSQLite   = providertest.Compile(filter.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
+	onPostgres = providertest.Compile(filter.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
 )
 
 // The guides' remaining SQL: each example's output is quoted by a block in

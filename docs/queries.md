@@ -32,7 +32,7 @@ Values normalize before any SQL is built: integers exactly (range-checked agains
 
 `filter_ops` (and `core.GeneratorOptions.DefaultFilterOps`) may name only the operators the field takes, `filter.FieldOperators(field)`: its type's (`OperatorsFor(type, relation)`), a [database enum](schema-configuration.md#database-enums)'s equality, sets and NULL tests alone, and the NULL tests alone for a document of a [type that writes itself](#types-that-write-themselves) in a column not declared JSON. Anything else fails schema generation:
 
-<!-- BEGIN rendered operators: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered operators: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Type | Operators | Default when `filter_ops` is omitted | As the key |
 |---|---|---|---|

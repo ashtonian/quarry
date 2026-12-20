@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // stageRecorder is an Observer that keeps each stage reported to it, in
@@ -337,7 +338,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		assert.Equal(t, "tags", include.Relation, "the include's relation is its own field")
 		assert.Equal(t, int64(1), include.Rows, "e1's one pair")
 		assert.Equal(t, int64(1), stageNamed(t, stages, "count").Rows)
-		plan, err := r.BuildList(req, execScope())
+		plan, err := quarryplan.List(r, req, execScope())
 		require.NoError(t, err)
 		described := plan.Describe()
 		assert.Equal(t, quarry.OperationList, described.Operation)
@@ -405,7 +406,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		of(t, r, stages, "exec_items", observe.OperationExists)
 		succeeded(t, stages)
 		assert.Equal(t, int64(1), stageNamed(t, stages, "page").Rows, "the key's row alone")
-		plan, err := r.BuildCount(req, execScope(), quarry.UpTo(1))
+		plan, err := quarryplan.Count(r, req, execScope(), quarry.UpTo(1))
 		require.NoError(t, err)
 		described := plan.Describe()
 		assert.Equal(t, observe.OperationCount, described.Operation)

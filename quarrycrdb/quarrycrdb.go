@@ -180,19 +180,19 @@ func Observer(o observe.Observer) Option {
 
 // Reader runs the reads outside a transaction on pool, the pool of another
 // cluster serving this one's data for reads, such as a physical cluster
-// replication standby, or of a gateway the application reads through:
-// lists, facets and gets, and the read-only transaction of a one-snapshot
-// read (quarry.OneSnapshot), run again under the provider's Retries as on
-// the writer. Every write, every read in a transaction
-// (quarry.Resource.In), and every read that asks for the writer
-// (quarry.Primary) runs on New's pool, as do the catalog check and the
-// application's own statements (quarry.Resource.QueryStatement). A standby applies
-// the primary's commits after they return, so a read there may miss the
-// caller's own last write: read that one with quarry.Primary. A follower
-// read of the writer's cluster needs no reader (FollowerRead). New checks
-// pool's server as it checks its own, and refuses a nil pool and New's own.
-// pool is the application's, and stays open and owned by it. The stages
-// that run on it report observe.Stage.Reader.
+// replication standby, or of a gateway the application reads through: lists,
+// facets and gets, and the read-only transaction of a one-snapshot read
+// (quarry.OneSnapshot), run again under the provider's Retries as on the
+// writer. Every write, every read in a transaction (quarry.Resource.In), and
+// every read that asks for the writer (quarry.Primary) runs on New's pool,
+// as do the catalog check and the application's own statements
+// (quarryplan.QueryStatement). A standby applies the primary's commits after
+// they return, so a read there may miss the caller's own last write: read
+// that one with quarry.Primary. A follower read of the writer's cluster
+// needs no reader (FollowerRead). New checks pool's server as it checks its
+// own, and refuses a nil pool and New's own. pool is the application's, and
+// stays open and owned by it. The stages that run on it report
+// observe.Stage.Reader.
 func Reader(pool *pgxpool.Pool) Option {
 	reader := func(cfg *config) { cfg.Reader, cfg.ReaderSet = pool, true }
 	return reader

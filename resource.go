@@ -11,14 +11,15 @@ import (
 )
 
 // Resource is one table's request grammar and identity on the provider it
-// runs on: its key, tenant and soft-delete columns, its page bounds, and
-// the filter, sort, search and patch schemas T's struct tags declare. It
-// parses list requests (ParseList) and patches (ParsePatch), and runs them
-// under a server-decided Scope on its provider's database: a page (List),
-// facet counts (Facets) and updates (Update, UpdateBatch). Its builds
-// (BuildList, BuildUpdate) compile the same statements for a caller who
-// wants the SQL. Build one per type at startup, on the application's
-// provider (Definition.Bind, or New); it is safe for concurrent use.
+// runs on: its key, tenant and soft-delete columns, its page bounds, and the
+// filter, sort, search and patch schemas T's struct tags declare. It parses
+// list requests (ParseList) and patches (ParsePatch), and runs them under a
+// server-decided Scope on its provider's database: a page (List), facet
+// counts (Facets) and updates (Update, UpdateBatch). Its builds
+// (quarryplan.List, quarryplan.Update) compile the same statements for a
+// caller who wants the SQL. Build one per type at startup, on the
+// application's provider (Definition.Bind, or New); it is safe for
+// concurrent use.
 type Resource[T any] struct {
 	resourceAPI
 	// applier applies either patch schema's patches to a T.
@@ -239,20 +240,20 @@ func (a *resourceAPI) Provider() *Provider {
 }
 
 // In is r scoped to tx: its reads (Get, GetPartial, GetMany, List,
-// ListPartial, Facets, Count, Exists, QueryStatement) and writes (Create,
-// Update, UpdateBatch, Replace, Delete, Restore) run in tx, so several
-// operations, on several resources, commit or roll back together, with the
-// application's own SQL in the same transaction (quarrysql.Tx,
+// ListPartial, Facets, Count, Exists, quarryplan.QueryStatement) and writes
+// (Create, Update, UpdateBatch, Replace, Delete, Restore) run in tx, so
+// several operations, on several resources, commit or roll back together,
+// with the application's own SQL in the same transaction (quarrysql.Tx,
 // quarrypgx.Tx; docs/sqlc.md). A write in tx runs under a savepoint: one
 // that fails leaves tx as it was and usable, but for an ErrSerialization on
-// CockroachDB once tx has read or written, when the database has aborted
-// tx whole and refused the rollback to the savepoint, which the error
-// joins: roll tx back (quarrycrdb). The scoped resource is a view
-// (as WithPaths is), a value for the transaction's life: it parses and
-// builds as r does, declares no relation and is no relation's target. A
-// transaction another provider began (Provider.Begin), or a wrapped one of
-// another kind of provider, is ErrProviderMismatch; a wrapped transaction
-// of the right kind must be on r's database, which its driver cannot tell.
+// CockroachDB once tx has read or written, when the database has aborted tx
+// whole and refused the rollback to the savepoint, which the error joins:
+// roll tx back (quarrycrdb). The scoped resource is a view (as WithPaths
+// is), a value for the transaction's life: it parses and builds as r does,
+// declares no relation and is no relation's target. A transaction another
+// provider began (Provider.Begin), or a wrapped one of another kind of
+// provider, is ErrProviderMismatch; a wrapped transaction of the right kind
+// must be on r's database, which its driver cannot tell.
 func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
 	scoped, err := engine.Of(r).Core.In((*engine.Tx)(tx))
 	if err != nil {

@@ -67,26 +67,19 @@ type CreateChunk struct {
 	Statement
 }
 
-// HasRelations reports whether the plan writes pairs of a many-to-many
-// relation once its rows are inserted (Relations).
+// HasRelations reports whether the plan writes pairs of its inserted rows.
 func (p *CreatePlan) HasRelations() bool {
 	hasPairs := p.req.HasPairs()
 	return hasPairs
 }
 
-// Admits reports whether the plan's scope holds a policy, which every row
-// must pass: Reread then reads the rows back under it, and a row it does
-// not return must refuse the create (E2085) and roll it back.
+// Admits reports whether the plan's scope holds a policy every row must pass.
 func (p *CreatePlan) Admits() bool {
 	admits := p.req.Admit != nil
 	return admits
 }
 
-// Relations are the statements that write the pairs of the plan's rows,
-// run after Inserts in their transaction: owners are the inserted rows'
-// keys, in the create's order, as Inserts returned them, which a
-// database-filled key (DatabaseKeys) is known by only then. One statement
-// per relation whose rows name a target.
+// Relations are the statements that write the pairs of the rows of owners.
 func (p *CreatePlan) Relations(owners []Key) ([]Statement, error) {
 	stmts, err := sqlplan.InsertRelations(p.dialect, p.req, owners)
 	if err != nil {
@@ -99,12 +92,7 @@ func (p *CreatePlan) Relations(owners []Key) ([]Statement, error) {
 	return out, nil
 }
 
-// Reread is the statement that reads the rows with keys owners again once
-// Relations has run. When the plan Admits, it selects the rows the scope's
-// floor and policy pass, and a row it does not return is one the policy
-// refuses. Otherwise it reads them for a resource whose computed columns
-// (ReadExpr) may read the pairs, and is nil when the plan writes no pairs
-// or the resource computes no column.
+// Reread is the statement that reads the rows of owners again after Relations.
 func (p *CreatePlan) Reread(owners []Key) (*Statement, error) {
 	stmt, err := sqlplan.RereadInserted(p.dialect, p.req, owners)
 	if err != nil || stmt == nil {
@@ -122,7 +110,7 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 		return nil, err
 	}
 	if composed.upsert != nil {
-		err = fmt.Errorf("quarry: %s: BuildCreate: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, ErrUnsupported)
+		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, ErrUnsupported)
 		return nil, err
 	}
 	compiled, err := sqlplan.CompileInsert(r.dialect, composed.req)

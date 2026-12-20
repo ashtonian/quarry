@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func mergePatchMapKeys(t *testing.T, engine Engine) {
@@ -78,7 +79,7 @@ type filteredAttrs struct {
 }
 
 // runMemberUpdates updates gadgets' documents member by member through
-// BuildUpdate and the dialect's executor: the rows equal what
+// quarryplan.Update and the dialect's executor: the rows equal what
 // ApplyValidatedPatch makes of them, and a patch a target row's document
 // does not take fails as ApplyValidatedPatch fails it, writing no row.
 func runMemberUpdates(t *testing.T, b sqlBackend) {
@@ -270,7 +271,7 @@ func typedMergePatchPreservesSiblings(t *testing.T, engine Engine) {
 
 // runTypedMergePatch serves the merge patches the TypeScript SDK's typed
 // calls send (sdk/ts/src/patch/types.test.ts) as a quarry server does:
-// ParsePatchRequest reads the body, BuildUpdate and the dialect's
+// ParsePatchRequest reads the body, quarryplan.Update and the dialect's
 // executor write it. A partial document changes the members it names and
 // keeps its siblings, in the row the update returns, in the stored row and
 // in ApplyValidatedPatch alike. null removes a member the document may
@@ -387,7 +388,7 @@ func testUpdateBatchDatabase(t *testing.T, b sqlBackend) {
 	}
 	opts := []quarry.UpdateOption{quarry.SkipUnchanged(), quarry.Stamp("updated_at", stamp), quarry.Increment("version"), quarry.WithLimits(quarry.Limits{MaxParameters: 40})}
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildUpdateBatch(requests, quarry.Scope{Tenant: "t1"}, opts...)
+	plan, err := quarryplan.UpdateBatch(r, requests, quarry.Scope{Tenant: "t1"}, opts...)
 	require.NoError(t, err)
 	require.Greater(t, len(plan.Chunks), 1)
 	require.Less(t, len(plan.Chunks), len(requests))
@@ -540,11 +541,11 @@ func tagPairs(t *testing.T, b sqlBackend, db *sql.DB) []string {
 }
 
 // ownerRows are the rows an update of target with p reports: those its
-// plan's owner statement returns, run alone (BuildUpdate).
+// plan's owner statement returns, run alone (quarryplan.Update).
 func ownerRows(t *testing.T, b sqlBackend, db *sql.DB, r *quarry.Resource[quarrytest.Gadget], p *patch.ParsedPatch, target quarry.Target, scope quarry.Scope, opts ...quarry.UpdateOption) []quarrytest.Gadget {
 	t.Helper()
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildUpdate(p, target, scope, opts...)
+	plan, err := quarryplan.Update(r, p, target, scope, opts...)
 	require.NoError(t, err)
 	require.True(t, plan.Writes)
 	rows := planOwnerRows(t, db, r, plan)
@@ -706,7 +707,7 @@ func buildUpdateRelationsChangeOnlyTheRowsTheOwnerMatched(t *testing.T, engine E
 		p, err := r.ParseMergePatch([]byte(`{"tags":["blue","green"]}`))
 		require.NoError(t, err)
 		quarrytest.Checked(t, provider)
-		plan, err := r.BuildUpdate(p, quarry.ByIDs("g1", "h1", "g3"), quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.Update(r, p, quarry.ByIDs("g1", "h1", "g3"), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		assert.True(t, plan.Writes)
 		assert.True(t, plan.HasRelations())
@@ -735,7 +736,7 @@ func buildUpdateColumnsAndRelationsTogether(t *testing.T, engine Engine) {
 		p, err := r.ParseMergePatch([]byte(`{"name":"both","tags":["blue"]}`))
 		require.NoError(t, err)
 		quarrytest.Checked(t, provider)
-		plan, err := r.BuildUpdate(p, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.Update(r, p, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		assert.True(t, strings.HasPrefix(unlockedOwner(t, plan).SQL, `UPDATE "gadgets" SET `))
 		assert.True(t, plan.HasRelations())
@@ -755,7 +756,7 @@ func buildUpdateAnEmptyPatchIsAScopedRead(t *testing.T, engine Engine) {
 		p, err := r.ParseMergePatch([]byte(`{}`))
 		require.NoError(t, err)
 		quarrytest.Checked(t, provider)
-		plan, err := r.BuildUpdate(p, quarry.ByIDs("g1", "h1"), quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.Update(r, p, quarry.ByIDs("g1", "h1"), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		assert.False(t, plan.Writes)
 		assert.False(t, plan.HasRelations())
@@ -777,7 +778,7 @@ func buildUpdateRelationChangeLocksItsOwners(t *testing.T, engine Engine) {
 	p, err := r.ParseMergePatch([]byte(`{"tags":["blue"]}`))
 	require.NoError(t, err)
 	quarrytest.Checked(t, provider)
-	plan, err := r.BuildUpdate(p, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.Update(r, p, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 
 	// The owner statement runs in a transaction held open, so a second
@@ -788,7 +789,7 @@ func buildUpdateRelationChangeLocksItsOwners(t *testing.T, engine Engine) {
 	scoped, err := r.In(tx)
 	require.NoError(t, err)
 	owner := unlockedOwner(t, plan)
-	owners, err := scoped.QueryStatement(ctx, owner)
+	owners, err := quarryplan.QueryStatement(ctx, scoped, owner)
 	require.NoError(t, err)
 	require.Len(t, owners, 1)
 
@@ -874,7 +875,7 @@ func applied(t *testing.T, b sqlBackend, r *quarry.Resource[quarrytest.Note], bo
 // or deletion.
 func storedNote(t *testing.T, b sqlBackend, db *sql.DB, r *quarry.Resource[quarrytest.Note], id string) quarrytest.Note {
 	t.Helper()
-	got := quarrytest.ResourceRows(t, r, quarry.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(r.Columns()) + ` FROM notes WHERE id = ` + b.dialect.Placeholder(1), Args: []any{id}})
+	got := quarrytest.ResourceRows(t, r, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r)) + ` FROM notes WHERE id = ` + b.dialect.Placeholder(1), Args: []any{id}})
 	require.Len(t, got, 1)
 	note := got[0]
 	return note
@@ -1098,7 +1099,7 @@ func updateBatchCanonicalKeys(t *testing.T, engine Engine) {
 		_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{uuid.MustParse("018c018c-0123-7123-8123-0123456789ac")}, Patch: p}}, quarry.Scope{})
 		require.ErrorIs(t, err, quarry.ErrUpdateBatchTargets)
 		twice := []quarry.RowUpdate{{Key: quarry.Key{id}, Patch: p}, {Key: quarry.Key{strings.ToUpper(id.String())}, Patch: p}}
-		_, err = r.BuildUpdateBatch(twice, quarry.Scope{})
+		_, err = quarryplan.UpdateBatch(r, twice, quarry.Scope{})
 		require.Error(t, err)
 	})
 }

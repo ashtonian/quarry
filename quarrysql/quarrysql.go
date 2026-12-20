@@ -9,7 +9,7 @@
 // of the same file when it was opened with one (Reader); Tx wraps a
 // transaction of
 // the application's own for a resource to run in (quarry.Resource.In). Rows
-// scan through the resource's row contract (quarry.RowScanner), which
+// scan through the resource's row contract (quarryplan.RowScanner), which
 // decodes the JSON text SQLite stores documents and arrays in and parses
 // its timestamp text. New refuses a database whose SQLite is older than
 // MinSQLiteVersion, the oldest release the plans run on.
@@ -210,19 +210,19 @@ func Observer(o observe.Observer) Option {
 // connections to New's database file: lists, facets and gets, and the
 // deferred read transaction of a one-snapshot read (quarry.OneSnapshot).
 // Every write, every read in a transaction (quarry.Resource.In), and every
-// read that asks for the writer (quarry.Primary) runs on New's database,
-// as do the catalog check and the application's own statements
-// (quarry.Resource.QueryStatement). In WAL mode (journal_mode=WAL) a read never
+// read that asks for the writer (quarry.Primary) runs on New's database, as
+// do the catalog check and the application's own statements
+// (quarryplan.QueryStatement). In WAL mode (journal_mode=WAL) a read never
 // waits for the writer, nor the writer for a read, so several readers read
 // beside the one writer connection (max_open_conns 1) while it writes, and
-// see every write it committed; in the default rollback journal a read
-// holds off the writer's commit until it ends. Open db with the quarry
-// functions (Register) and _pragma=query_only(1), so that no statement
-// writes on it. New reads sqlite_version() on db as on its own, and
-// refuses a nil database, New's own, and one whose main database is not
-// New's file: another file, or an in-memory database, which no other pool
-// shares as a file. db is the application's, and stays open and owned by
-// it. The stages that run on it report observe.Stage.Reader.
+// see every write it committed; in the default rollback journal a read holds
+// off the writer's commit until it ends. Open db with the quarry functions
+// (Register) and _pragma=query_only(1), so that no statement writes on it.
+// New reads sqlite_version() on db as on its own, and refuses a nil
+// database, New's own, and one whose main database is not New's file:
+// another file, or an in-memory database, which no other pool shares as a
+// file. db is the application's, and stays open and owned by it. The stages
+// that run on it report observe.Stage.Reader.
 func Reader(db *sql.DB) Option {
 	reader := func(o *options) { o.reader, o.readerSet = db, true }
 	return reader

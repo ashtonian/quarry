@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // relWidget has a tenant-scoped M2M relation. Owner ids are tenant-local:
@@ -130,7 +131,7 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 	seedRelDB(t, b, db)
 
 	quarrytest.Checked(t, provider)
-	lq, err := p.ListQuery()
+	lq, err := quarryplan.ListQuery(p)
 	require.NoError(t, err)
 	// list lists tenant A's widgets doc admits, with their count and
 	// facets, through the list query's statements.
@@ -672,7 +673,7 @@ func relationCases() []relationCase {
 	return cases
 }
 
-// runRelationCases lists each case through BuildList's statement.
+// runRelationCases lists each case through quarryplan.List's statement.
 func runRelationCases(t *testing.T, b sqlBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
 	for _, tc := range relationCases() {
@@ -691,13 +692,13 @@ func runRelationCases(t *testing.T, b sqlBackend, r quarrytest.RelResources, db 
 }
 
 // relationList is the ids of the rows r lists for q under s: the rows of
-// BuildList's page statement.
+// quarryplan.List's page statement.
 func relationList[T any](t *testing.T, r *quarry.Resource[T], db *sql.DB, q url.Values, s quarry.Scope) []string {
 	t.Helper()
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildList(req, s)
+	plan, err := quarryplan.List(r, req, s)
 	require.NoError(t, err)
 	iDs := rowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
 	return iDs
@@ -719,9 +720,9 @@ func runRelationIncludes(t *testing.T, b sqlBackend, r quarrytest.RelResources, 
 	require.Error(t, err, "a belongs-to is not includable")
 
 	quarrytest.Checked(t, r.Devices.Provider())
-	plan, err := r.Devices.BuildList(req, quarrytest.RelationScopeT1())
+	plan, err := quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
-	queries, err := r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+	queries, err := quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 	require.NoError(t, err)
 	require.Len(t, queries, 3)
 	got := map[string]map[string][]string{}
@@ -738,9 +739,9 @@ func runRelationIncludes(t *testing.T, b sqlBackend, r quarrytest.RelResources, 
 	}
 	assert.Equal(t, want, got)
 
-	plan, err = r.Devices.BuildList(req, quarry.Scope{Tenant: "t1"})
+	plan, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
-	_, err = r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}})
+	_, err = quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}})
 	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
 }
 
@@ -755,7 +756,7 @@ func runRelationFacets(t *testing.T, b sqlBackend, r quarrytest.RelResources, db
 		"shared_types": {"pt": 1, "t1x": 1},
 	}
 	quarrytest.Checked(t, r.Devices.Provider())
-	plan, err := r.Devices.BuildList(req, quarrytest.RelationScopeT1())
+	plan, err := quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
 	require.NotNil(t, plan.Facets)
 	got := map[string]map[string]int64{}
@@ -804,15 +805,15 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r quarrytest.RelResour
 		return scope
 	}
 	list := func(t *testing.T, owner interface {
+		quarryplan.Resource
 		Provider() *quarry.Provider
 		ParseList(url.Values, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-		BuildList(*quarry.ListRequest, quarry.Scope) (*quarry.ListPlan, error)
-	}, q url.Values, s quarry.Scope) *quarry.ListPlan {
+	}, q url.Values, s quarry.Scope) *quarryplan.ListPlan {
 		t.Helper()
 		req, err := owner.ParseList(q)
 		require.NoError(t, err)
 		quarrytest.Checked(t, owner.Provider())
-		plan, err := owner.BuildList(req, s)
+		plan, err := quarryplan.List(owner, req, s)
 		require.NoError(t, err)
 		return plan
 	}
@@ -827,7 +828,7 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r quarrytest.RelResour
 	})
 	t.Run("include", func(t *testing.T) {
 		plan := list(t, r.Devices, url.Values{filter.ParamInclude: {"shared_types"}}, unknown("device_types"))
-		queries, err := r.Devices.IncludeQueries(plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+		queries, err := quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		assert.Empty(t, dbtest.QueryRows[[]any](t, db, queries[0].SQL, queries[0].Args...), queries[0].SQL)
@@ -857,7 +858,7 @@ func runRelationUnknownPolicy(t *testing.T, b sqlBackend, r quarrytest.RelResour
 			"assets": {Constraints: []*filter.PolicyConstraint{{RawSQL: "assets.name = $1", RawArgs: []any{"root"}}}},
 		}}
 		quarrytest.Checked(t, assets.Provider())
-		_, err = assets.BuildList(req, raw)
+		_, err = quarryplan.List(assets, req, raw)
 		assert.ErrorContains(t, err, "raw SQL cannot be applied to the aliased relation table")
 	})
 }

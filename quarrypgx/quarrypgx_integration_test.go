@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type product struct {
@@ -816,7 +817,7 @@ func TestUpdate_SkipUnchanged(t *testing.T) {
 			guarded := func(t *testing.T, ctx context.Context, c *catalog, r *quarry.Resource[versioned], body string, target quarry.Target) quarry.UpdateResult[versioned] {
 				t.Helper()
 				p := mergePatch(t, r, body)
-				plan, err := r.BuildUpdate(p, target, c.scopeA, guardedOpts...)
+				plan, err := quarryplan.Update(r, p, target, c.scopeA, guardedOpts...)
 				require.NoError(t, err)
 				require.NotNil(t, plan.Current)
 				guarded := updateIn(t, ctx, c.pool, inTx, r, p, target, c.scopeA, guardedOpts...)

@@ -135,7 +135,7 @@ type (
 	ListOption = engine.ListOption
 	// GetOption configures a get: Get, GetPartial and GetMany.
 	GetOption = engine.GetOption
-	// CountOption configures a count: Count and BuildCount.
+	// CountOption configures a count: Count and quarryplan.Count.
 	CountOption = engine.CountOption
 	// ExistsOption configures an existence check: Exists.
 	ExistsOption = engine.ExistsOption
@@ -225,21 +225,20 @@ func (a *resourceAPI) CheckIncludeKeys(relations ...string) error {
 	return err
 }
 
-// List composes req under scope s, as BuildList does, and reads the page on
-// the provider's database: its rows, its total when the request asks for
-// it, its facet counts, and the related keys of its rows for each relation
-// it includes. An estimated total is the planner's estimate, flagged
-// PageInfo.TotalCountEstimated, on PostgreSQL at or above the resource's
-// EstimateThreshold (ExactBelow), and a count otherwise. On a SQL
-// provider the page, count and facet statements are
-// sent together, and the includes, which need the page's keys, after them.
-// Each statement runs in its own snapshot unless the list asks for one
-// (OneSnapshot) or the resource runs in a transaction that holds one (In,
-// on PostgreSQL at REPEATABLE READ or stricter): ask for one when the total,
-// facets and includes must describe exactly the page's rows under
-// concurrent writes. Outside a transaction it reads on the provider's
-// reader when it was opened with one, unless the list asks for the writer
-// (Primary).
+// List composes req under scope s, as quarryplan.List does, and reads the
+// page on the provider's database: its rows, its total when the request asks
+// for it, its facet counts, and the related keys of its rows for each
+// relation it includes. An estimated total is the planner's estimate,
+// flagged PageInfo.TotalCountEstimated, on PostgreSQL at or above the
+// resource's EstimateThreshold (ExactBelow), and a count otherwise. On a SQL
+// provider the page, count and facet statements are sent together, and the
+// includes, which need the page's keys, after them. Each statement runs in
+// its own snapshot unless the list asks for one (OneSnapshot) or the
+// resource runs in a transaction that holds one (In, on PostgreSQL at
+// REPEATABLE READ or stricter): ask for one when the total, facets and
+// includes must describe exactly the page's rows under concurrent writes.
+// Outside a transaction it reads on the provider's reader when it was opened
+// with one, unless the list asks for the writer (Primary).
 func (r *Resource[T]) List(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (*filter.Page[T], error) {
 	read, _, err := engine.Of(r).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, false)
 	if err != nil {
@@ -268,13 +267,13 @@ func (r *Resource[T]) ListPartial(ctx context.Context, req *ListRequest, s Scope
 }
 
 // Facets composes a facets request (ParseFacets) under scope s, as
-// BuildFacets does, and counts the rows it matches by each facet it names;
-// nil when it names none. It takes a list's options and reads where a list
-// would: outside a transaction on the provider's reader when it was opened
-// with one, unless it asks for the writer (Primary), so a count that must
-// see the caller's own last write sees it. Its counts are one statement,
-// which reads one snapshot whatever OneSnapshot asks, and carry no total
-// for ExactBelow to count.
+// quarryplan.Facets does, and counts the rows it matches by each facet it
+// names; nil when it names none. It takes a list's options and reads where a
+// list would: outside a transaction on the provider's reader when it was
+// opened with one, unless it asks for the writer (Primary), so a count that
+// must see the caller's own last write sees it. Its counts are one
+// statement, which reads one snapshot whatever OneSnapshot asks, and carry
+// no total for ExactBelow to count.
 func (a *resourceAPI) Facets(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (map[string][]filter.FacetBucket, error) {
 	facets, err := engine.Of(a).Facets(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
 	return facets, err
@@ -308,15 +307,15 @@ func UpTo(n int64) CountOption {
 
 // Count is the number of rows a list of req under s matches: req's filter
 // and search, s's tenant or governance, live rows unless s.IncludeDeleted,
-// and s.Policy, as List's total counts them. It ignores req's cursor,
-// sort, page size, facets, field mask, includes and expansions, and reads
-// no row: it runs the statement the list's total is (ListPlan.Count). A
-// request for an estimated total (ListRequest.Total) is estimated as
-// List's is (RowCount.Estimated, ExactBelow), and any other is counted
-// exactly, at most the resource's TotalsUpTo rows; UpTo bounds it in
-// TotalsUpTo's place. A nil req counts every row the scope reaches.
-// Outside a transaction it reads on the provider's reader when it was
-// opened with one, unless the count asks for the writer (Primary).
+// and s.Policy, as List's total counts them. It ignores req's cursor, sort,
+// page size, facets, field mask, includes and expansions, and reads no row:
+// it runs the statement the list's total is (quarryplan.ListPlan.Count). A
+// request for an estimated total (ListRequest.Total) is estimated as List's
+// is (RowCount.Estimated, ExactBelow), and any other is counted exactly, at
+// most the resource's TotalsUpTo rows; UpTo bounds it in TotalsUpTo's place.
+// A nil req counts every row the scope reaches. Outside a transaction it
+// reads on the provider's reader when it was opened with one, unless the
+// count asks for the writer (Primary).
 func (a *resourceAPI) Count(ctx context.Context, req *ListRequest, s Scope, opts ...CountOption) (RowCount, error) {
 	rowCount, err := engine.Of(a).Count(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
 	converted := RowCount(rowCount)

@@ -18,9 +18,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The workload is the corpus's benchmark half: the catalog of
@@ -48,7 +48,7 @@ type wlCase struct {
 	// statements are the statements quarry sends for the request, by role
 	// (page, count, facets, include, lock, owner), whose plans the budgets
 	// judge.
-	statements func(t testing.TB, c wlCatalog) map[string]quarry.Statement
+	statements func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement
 	// budgets are each statement's budget, by engine and role. CockroachDB
 	// takes PostgreSQL's unless it names its own, and a role without one
 	// takes the zero budget.

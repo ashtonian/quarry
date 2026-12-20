@@ -4,6 +4,7 @@ package build_test
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,7 @@ import (
 	_ "github.com/ashtonian/quarry/internal/sqlexec"
 	_ "github.com/ashtonian/quarry/internal/sqlplan"
 	_ "github.com/ashtonian/quarry/patch"
+	_ "github.com/ashtonian/quarry/quarryplan"
 
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -63,7 +65,9 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 // requests, compiles the SQL builders' statements through internal/sqlplan
 // and runs every request on the SQL executor (internal/sqlexec); the
 // executor compiles through internal/sqlplan. The root package is the typed
-// surface over the engine, and none of the four reaches it.
+// surface over the engine, and none of the four reaches it. quarryplan,
+// the SQL builders, is a typed surface beside the root: it imports the root
+// and the engine, and reaches the engine's parts through the engine.
 func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	const (
 		root     = modulePath
@@ -71,9 +75,10 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		backend  = root + "/internal/backend"
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
+		plans    = root + "/quarryplan"
 		contract = "filter, patch, core, observe and the standard library"
 	)
-	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec)
+	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
@@ -93,31 +98,71 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	assert.Contains(t, listed[root].Imports, engine, "the root package is the typed surface over internal/engine")
 	assert.Subset(t, listed[engine].Imports, []string{backend, sqlplan, sqlexec}, "the engine composes through internal/backend, compiles through internal/sqlplan and runs on internal/sqlexec")
 	assert.Contains(t, listed[sqlexec].Imports, sqlplan, "the SQL executor compiles through internal/sqlplan")
+	assert.Subset(t, listed[plans].Imports, []string{root, engine}, "quarryplan is a typed surface over internal/engine, beside the root")
+	for _, part := range []string{backend, sqlplan, sqlexec} {
+		assert.NotContains(t, listed[plans].Imports, part, "quarryplan imports %s; it reaches the engine's parts through the engine", part)
+	}
 }
 
-// A root type that is an alias to, or a defined type over, a type of
-// internal/engine hides nothing a caller reads. apidiff does not report a
-// field or method that reaches the root through an alias, and a conversion
-// ignores struct tags, so neither the release check nor the compiler sees
-// one. An alias is to a type with no exported field or method, of its own
-// or of its pointer. A defined struct type over the engine's struct of its
-// name either has unexported fields and no exported one, its methods
-// forwarded in the root, or exported fields alone, each named and tagged as
-// the engine's in the engine's order. The plan types stay aliases until
-// they move to quarryplan.
+// A type the root or quarryplan declares over a type of internal/engine
+// hides nothing a caller reads. apidiff does not report a field or method
+// that reaches a package through an alias, and a conversion ignores struct
+// tags, so neither the release check nor the compiler sees one. An alias is
+// to a type with no exported field or method, of its own or of its pointer.
+// A struct type declared over the engine's struct of its name (twins) is
+// one of three:
+//   - opaque: the engine's struct itself, with no exported field, its
+//     methods forwarded;
+//   - mirrored: exported fields alone, each named, tagged and typed as the
+//     engine's, in the engine's order, a type of the package standing for
+//     its engine twin;
+//   - wrapped: the engine's exported fields, held to the same rule, and one
+//     unexported field, inner, a pointer to the engine's struct, which
+//     holds the state the exported fields do not (quarryplan's plans).
 func TestSurface_DeclaresWhatACallerReads(t *testing.T) {
-	const engine = modulePath + "/internal/engine"
-	planTypes := []string{"Statement", "ListPlan", "ReadPlan", "GetPlan", "CreatePlan", "CreateChunk", "UpdatePlan", "UpdateBatchPlan", "UpdateBatchChunk", "DeletePlan", "PlanDescription", "ScanOption"}
 	fset := token.NewFileSet()
 	imports := exportImporter(fset, modulePackages(t))
+	inner, err := imports.Import(modulePath + "/internal/engine")
+	require.NoError(t, err)
 	root, err := imports.Import(modulePath)
 	require.NoError(t, err)
-	inner, err := imports.Import(engine)
+	plans, err := imports.Import(modulePath + "/quarryplan")
 	require.NoError(t, err)
 
-	var aliases, opaque, mirrored, violations []string
-	for _, name := range root.Scope().Names() {
-		declared, ok := root.Scope().Lookup(name).(*types.TypeName)
+	rootSurface := declaredSurface(root, inner, nil)
+	planSurface := declaredSurface(plans, inner, map[string]string{"Description": "PlanDescription"})
+	// One of each, so a change in what export data records cannot leave the
+	// test checking nothing.
+	assert.Contains(t, rootSurface.aliases, "Target", "the root's aliases to the engine")
+	assert.Contains(t, rootSurface.opaque, "ListRequest", "the root's defined types over the engine's opaque structs")
+	assert.Contains(t, rootSurface.mirrored, "Scope", "the root's structs that mirror the engine's")
+	assert.Contains(t, planSurface.aliases, "ScanOption", "quarryplan's aliases to the engine")
+	assert.Contains(t, planSurface.mirrored, "CreateChunk", "quarryplan's structs that mirror the engine's")
+	assert.Contains(t, planSurface.wrapped, "ListPlan", "quarryplan's plans over the engine's")
+	assert.Empty(t, rootSurface.violations, "declare in the root what a caller reads of an engine type")
+	assert.Empty(t, planSurface.violations, "declare in quarryplan what a caller reads of an engine type")
+}
+
+// surface is what a package declares over the engine's types, by case, and
+// what breaks the cases' rules.
+type surface struct {
+	aliases, opaque, mirrored, wrapped, violations []string
+}
+
+// declaredSurface sorts pkg's exported types declared over inner's, the
+// engine. twins names the engine's type where its name differs from pkg's.
+func declaredSurface(pkg, inner *types.Package, twins map[string]string) surface {
+	var found surface
+	twinOf := func(declared *types.TypeName) *types.TypeName {
+		name := cmp.Or(twins[declared.Name()], declared.Name())
+		twin, ok := inner.Scope().Lookup(name).(*types.TypeName)
+		if !ok || twin.IsAlias() {
+			return nil
+		}
+		return twin
+	}
+	for _, name := range pkg.Scope().Names() {
+		declared, ok := pkg.Scope().Lookup(name).(*types.TypeName)
 		if !ok || !declared.Exported() {
 			continue
 		}
@@ -126,61 +171,134 @@ func TestSurface_DeclaresWhatACallerReads(t *testing.T) {
 			if !ok {
 				continue
 			}
-			origin := target.Obj().Pkg().Path()
-			if origin != engine || slices.Contains(planTypes, name) {
+			targetPkg := target.Obj().Pkg()
+			if targetPkg != inner {
 				continue
 			}
-			aliases = append(aliases, name)
-			violations = append(violations, readableMembers(name, target)...)
+			found.aliases = append(found.aliases, name)
+			found.violations = append(found.violations, readableMembers(name, target)...)
 			continue
 		}
-		twin, ok := inner.Scope().Lookup(name).(*types.TypeName)
-		if !ok || twin.IsAlias() {
+		named := declared.Type().(*types.Named)
+		typeParams := named.TypeParams().Len()
+		if typeParams > 0 {
 			continue
 		}
-		own, ok := declared.Type().Underlying().(*types.Struct)
+		own, ok := named.Underlying().(*types.Struct)
 		if !ok {
 			continue
 		}
-		typeParams := declared.Type().(*types.Named).TypeParams()
-		generic := typeParams.Len() > 0
-		if generic {
+		twin := twinOf(declared)
+		if twin == nil {
 			continue
 		}
 		theirs, ok := twin.Type().Underlying().(*types.Struct)
 		if !ok {
 			continue
 		}
-		converts := types.ConvertibleTo(declared.Type(), twin.Type())
-		if !converts {
-			violations = append(violations, fmt.Sprintf("%s does not convert to the engine's %s", name, name))
+		if types.Identical(own, theirs) && hasUnexportedField(own) {
+			found.opaque = append(found.opaque, name)
+			found.violations = append(found.violations, exportedFields(name, own)...)
 			continue
 		}
-		if hasUnexportedField(own) {
-			opaque = append(opaque, name)
-			violations = append(violations, exportedFields(name, own)...)
-			continue
-		}
-		mirrored = append(mirrored, name)
-		for i := range own.NumFields() {
-			field, tag := own.Field(i).Name(), own.Tag(i)
-			twinField, twinTag := theirs.Field(i).Name(), theirs.Tag(i)
-			if field != twinField || tag != twinTag {
-				violations = append(violations, fmt.Sprintf("%s's field %d is %s `%s`; the engine's is %s `%s`", name, i, field, tag, twinField, twinTag))
+		var hidden []*types.Var
+		for field := range own.Fields() {
+			if !field.Exported() {
+				hidden = append(hidden, field)
 			}
 		}
+		if len(hidden) == 0 {
+			found.mirrored = append(found.mirrored, name)
+			found.violations = append(found.violations, fieldMismatches(name, own, theirs, false, twinOf)...)
+			continue
+		}
+		found.wrapped = append(found.wrapped, name)
+		innerField := types.NewPointer(twin.Type())
+		wraps := len(hidden) == 1 && hidden[0].Name() == "inner" && types.Identical(hidden[0].Type(), innerField)
+		if !wraps {
+			found.violations = append(found.violations, fmt.Sprintf("%s's unexported fields are not one inner %s", name, types.TypeString(innerField, nil)))
+		}
+		found.violations = append(found.violations, fieldMismatches(name, own, theirs, true, twinOf)...)
 	}
-	// One of each, so a change in what export data records cannot leave the
-	// test checking nothing.
-	assert.Contains(t, aliases, "Target", "the aliases to the engine")
-	assert.Contains(t, opaque, "ListRequest", "the defined types over the engine's opaque structs")
-	assert.Contains(t, mirrored, "Scope", "the structs that mirror the engine's")
-	assert.Empty(t, violations, "declare in the root what a caller reads of an engine type")
+	return found
 }
 
-// readableMembers names what a caller reads of target through the root's
-// alias name: an exported field, an exported method of target or its
-// pointer, or an exported method of an interface.
+// fieldMismatches compares own's exported fields with the fields of
+// theirs, the engine twin, in order, by name, tag and type: every field of
+// theirs, or only its exported ones when exported is set.
+func fieldMismatches(name string, own, theirs *types.Struct, exported bool, twinOf func(*types.TypeName) *types.TypeName) []string {
+	type field struct {
+		name, tag string
+		typ       types.Type
+	}
+	fields := func(s *types.Struct, exportedOnly bool) []field {
+		var listed []field
+		for i := range s.NumFields() {
+			v := s.Field(i)
+			if exportedOnly && !v.Exported() {
+				continue
+			}
+			listed = append(listed, field{name: v.Name(), tag: s.Tag(i), typ: v.Type()})
+		}
+		return listed
+	}
+	ours := fields(own, true)
+	twins := fields(theirs, exported)
+	var found []string
+	if len(ours) != len(twins) {
+		found = append(found, fmt.Sprintf("%s has %d fields a caller reads; the engine's has %d", name, len(ours), len(twins)))
+		return found
+	}
+	for i := range ours {
+		o, e := ours[i], twins[i]
+		if o.name != e.name || o.tag != e.tag {
+			found = append(found, fmt.Sprintf("%s's field %d is %s `%s`; the engine's is %s `%s`", name, i, o.name, o.tag, e.name, e.tag))
+			continue
+		}
+		if !correspondingTypes(o.typ, e.typ, twinOf) {
+			found = append(found, fmt.Sprintf("%s's field %s is a %s; the engine's is a %s", name, o.name, types.TypeString(o.typ, nil), types.TypeString(e.typ, nil)))
+		}
+	}
+	return found
+}
+
+// correspondingTypes reports whether own, a field type of a declaring
+// package, is theirs, the engine's, or is built the same way from types
+// whose engine twins theirs is built from.
+func correspondingTypes(own, theirs types.Type, twinOf func(*types.TypeName) *types.TypeName) bool {
+	if types.Identical(own, theirs) {
+		return true
+	}
+	switch o := own.(type) {
+	case *types.Pointer:
+		t, ok := theirs.(*types.Pointer)
+		if !ok {
+			return false
+		}
+		corresponds := correspondingTypes(o.Elem(), t.Elem(), twinOf)
+		return corresponds
+	case *types.Slice:
+		t, ok := theirs.(*types.Slice)
+		if !ok {
+			return false
+		}
+		corresponds := correspondingTypes(o.Elem(), t.Elem(), twinOf)
+		return corresponds
+	case *types.Named:
+		t, ok := theirs.(*types.Named)
+		if !ok {
+			return false
+		}
+		twin := twinOf(o.Obj())
+		corresponds := twin != nil && twin == t.Obj()
+		return corresponds
+	}
+	return false
+}
+
+// readableMembers names what a caller reads of target through the alias
+// name: an exported field, an exported method of target or its pointer, or
+// an exported method of an interface.
 func readableMembers(name string, target *types.Named) []string {
 	var found []string
 	switch underlying := target.Underlying().(type) {
@@ -203,8 +321,7 @@ func readableMembers(name string, target *types.Named) []string {
 	return found
 }
 
-// exportedFields names the exported fields of s, a struct the root declares
-// as name.
+// exportedFields names the exported fields of s, a struct declared as name.
 func exportedFields(name string, s *types.Struct) []string {
 	var found []string
 	for field := range s.Fields() {

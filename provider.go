@@ -155,13 +155,13 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 // provider opened with quarrysql.SkipCatalogCheck checks nothing, and
 // Check returns nil.
 //
-// tables are tables no resource names whose columns statements compare,
-// a policy's membership lookup tables (filter.PolicyConstraints.LookupTables):
-// Check reads their catalog too, so a SQL builder (BuildList, BuildUpdate,
-// …) types a lookup over them as a request does, and returns
-// ErrTableNotFound for one the catalog lacks. A request reads the catalog
-// of its scope's lookup tables itself, once each, so only an application
-// that builds statements itself need name them.
+// tables are tables no resource names whose columns statements compare, a
+// policy's membership lookup tables (filter.PolicyConstraints.LookupTables):
+// Check reads their catalog too, so a SQL builder (quarryplan.List,
+// quarryplan.Update, …) types a lookup over them as a request does, and
+// returns ErrTableNotFound for one the catalog lacks. A request reads the
+// catalog of its scope's lookup tables itself, once each, so only an
+// application that builds statements itself need name them.
 func (p *Provider) Check(ctx context.Context, tables ...string) error {
 	err := (*engine.Provider)(p).Check(ctx, tables...)
 	return err

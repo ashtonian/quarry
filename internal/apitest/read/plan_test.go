@@ -3,11 +3,10 @@
 package read_test
 
 import (
-	"reflect"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,42 +14,85 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
-// builderOf is the name of the builder of the verb op: Build, then each of
-// op's words capitalized, BuildUpdateBatch for "update batch".
-func builderOf(op quarry.Operation) string {
-	var b strings.Builder
-	b.WriteString("Build")
-	for word := range strings.FieldsSeq(string(op)) {
-		runes := []rune(word)
-		runes[0] = unicode.ToUpper(runes[0])
-		b.WriteString(string(runes))
-	}
-	name := b.String()
-	return name
-}
-
-// Every verb a SQL provider runs has a builder that compiles the statements
-// it runs: each operation the resource serves (Operations, restore among
-// them for a resource with a deleted column), and the verbs it runs
-// without serving them to a client. The builder returns a plan and an
-// error, so removing one fails its verb's subtest.
+// Every verb a SQL provider runs has a quarryplan function that compiles
+// the statements it runs: each operation the resource serves (Operations,
+// restore among them for a resource with a deleted column), and the verbs
+// it runs without serving them to a client. A verb added without one fails
+// its subtest. The widgets declare no field a patch writes, so the issues
+// compile the updates.
 func TestBuilders_EveryVerbHasOne(t *testing.T) {
 	r := fixture.Widgets(t)
+	issues, err := quarry.MustDefine[fixture.Issue]("issues", fixture.IssueOptions()...).Bind(fixture.OnSQLite)
+	require.NoError(t, err)
+	t1 := quarry.Scope{Tenant: "t1"}
 	served := r.Operations()
 	require.Contains(t, served, quarry.OperationRestore, "a resource with a deleted column serves restore")
 	verbs := slices.Concat(served, []quarry.Operation{observe.OperationCount, observe.OperationExists, observe.OperationUpdateBatch})
-	resource := reflect.TypeOf(r)
+
+	facets, err := r.ParseFacets(url.Values{"facets": {"name"}})
+	require.NoError(t, err)
+	created, err := r.ServerCreate(fixture.Widget{ID: "w9", Name: "new"})
+	require.NoError(t, err)
+	replaced, err := r.ParseReplace([]byte(`{"name":"whole"}`))
+	require.NoError(t, err)
+	retitled, err := issues.ParseMergePatch([]byte(`{"title":"retitled"}`))
+	require.NoError(t, err)
+	builders := map[quarry.Operation]func() (any, error){
+		quarry.OperationList: func() (any, error) {
+			plan, err := quarryplan.List(r, nil, t1)
+			return plan, err
+		},
+		quarry.OperationFacets: func() (any, error) {
+			query, err := quarryplan.Facets(r, facets, t1)
+			return query, err
+		},
+		quarry.OperationGet: func() (any, error) {
+			plan, err := quarryplan.Get(r, nil, []quarry.Key{{"w1"}}, t1)
+			return plan, err
+		},
+		quarry.OperationCreate: func() (any, error) {
+			plan, err := quarryplan.Create(t.Context(), r, []*quarry.CreateRequest{created}, t1)
+			return plan, err
+		},
+		quarry.OperationReplace: func() (any, error) {
+			plan, err := quarryplan.Replace(t.Context(), r, replaced, quarry.Key{"w1"}, t1)
+			return plan, err
+		},
+		quarry.OperationUpdate: func() (any, error) {
+			plan, err := quarryplan.Update(issues, retitled, quarry.ByID("i1"), t1)
+			return plan, err
+		},
+		quarry.OperationDelete: func() (any, error) {
+			plan, err := quarryplan.Delete(r, quarry.ByID("w1"), t1)
+			return plan, err
+		},
+		quarry.OperationRestore: func() (any, error) {
+			plan, err := quarryplan.Restore(r, quarry.ByID("w1"), t1)
+			return plan, err
+		},
+		observe.OperationCount: func() (any, error) {
+			plan, err := quarryplan.Count(r, nil, t1)
+			return plan, err
+		},
+		observe.OperationExists: func() (any, error) {
+			plan, err := quarryplan.Exists(r, quarry.Key{"w1"}, t1)
+			return plan, err
+		},
+		observe.OperationUpdateBatch: func() (any, error) {
+			plan, err := quarryplan.UpdateBatch(issues, []quarry.RowUpdate{{Key: quarry.Key{"i1"}, Patch: retitled}}, t1)
+			return plan, err
+		},
+	}
 	for _, op := range verbs {
-		name := builderOf(op)
-		t.Run(name, func(t *testing.T) {
-			method, ok := resource.MethodByName(name)
-			require.True(t, ok, "%s has no builder %s", op, name)
-			built := method.Type
-			require.Equal(t, 2, built.NumOut(), "%s returns what it compiled and an error", name)
-			assert.Equal(t, reflect.Pointer, built.Out(0).Kind(), name)
-			assert.True(t, built.Out(1).Implements(reflect.TypeFor[error]()), name)
+		t.Run(string(op), func(t *testing.T) {
+			build, ok := builders[op]
+			require.True(t, ok, "%s has no quarryplan function", op)
+			compiled, err := build()
+			require.NoError(t, err)
+			assert.NotNil(t, compiled)
 		})
 	}
 }
@@ -59,12 +101,12 @@ func TestBuilders_EveryVerbHasOne(t *testing.T) {
 // named, under the floor a list in the scope reads, and its includes once
 // the rows' keys are known; a get of no keys reads nothing, and the plan
 // describes no value.
-func TestBuildGet_ReadsItsKeysRows(t *testing.T) {
+func TestPlanGet_ReadsItsKeysRows(t *testing.T) {
 	r := fixture.Widgets(t)
 	t1 := quarry.Scope{Tenant: "t1"}
 	req, err := r.ParseGetInput(quarry.GetInput{Include: []string{"tags"}})
 	require.NoError(t, err)
-	plan, err := r.BuildGet(req, []quarry.Key{{"w2"}, {"w1"}, {"w2"}}, t1)
+	plan, err := quarryplan.Get(r, req, []quarry.Key{{"w2"}, {"w1"}, {"w2"}}, t1)
 	require.NoError(t, err)
 	assert.Equal(t, []quarry.Key{{"w2"}, {"w1"}}, plan.Keys)
 	require.NotNil(t, plan.Rows)
@@ -72,7 +114,7 @@ func TestBuildGet_ReadsItsKeysRows(t *testing.T) {
 	assert.Contains(t, plan.Rows.SQL, `"widgets"."tenant_id" = `)
 	assert.Contains(t, plan.Rows.SQL, `"widgets"."deleted_at" IS NULL`)
 	assert.Equal(t, []string{"tags"}, plan.Include)
-	includes, err := r.IncludeQueries(plan, plan.Keys)
+	includes, err := quarryplan.IncludeQueries(r, plan, plan.Keys)
 	require.NoError(t, err)
 	require.Len(t, includes, 1)
 	assert.Equal(t, "tags", includes[0].Field)
@@ -82,28 +124,28 @@ func TestBuildGet_ReadsItsKeysRows(t *testing.T) {
 	assert.Equal(t, []observe.StageName{observe.StagePage, observe.StageInclude}, []observe.StageName{described.Stages[0].Name, described.Stages[1].Name})
 	assert.NotContains(t, strings.Join(described.Stages[0].Params, ","), "w1", "a parameter is described by its type")
 
-	none, err := r.BuildGet(nil, nil, t1)
+	none, err := quarryplan.Get(r, nil, nil, t1)
 	require.NoError(t, err)
 	assert.Nil(t, none.Rows, "no keys read nothing")
 	assert.Empty(t, none.Describe().Stages)
 
-	_, err = r.BuildGet(nil, []quarry.Key{{"a"}, {"b"}, {"c"}, {"d"}}, t1)
+	_, err = quarryplan.Get(r, nil, []quarry.Key{{"a"}, {"b"}, {"c"}, {"d"}}, t1)
 	require.ErrorIs(t, err, quarry.ErrTooManyRows, "more keys than the maximum page size")
-	_, err = r.BuildGet(nil, []quarry.Key{{"w1", "w2"}}, t1)
+	_, err = quarryplan.Get(r, nil, []quarry.Key{{"w1", "w2"}}, t1)
 	require.ErrorIs(t, err, quarry.ErrKeyInvalid)
-	_, err = r.BuildGet(nil, []quarry.Key{{"w1"}}, quarry.Scope{})
+	_, err = quarryplan.Get(r, nil, []quarry.Key{{"w1"}}, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrTenantRequired)
 
-	locked, err := fixture.WidgetsOn(t, fixture.OnPostgres).BuildGet(nil, []quarry.Key{{"w1"}}, t1, quarry.ForUpdate())
+	locked, err := quarryplan.Get(fixture.WidgetsOn(t, fixture.OnPostgres), nil, []quarry.Key{{"w1"}}, t1, quarry.ForUpdate())
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(locked.Rows.SQL, " FOR UPDATE"), "a locking get's rows are locked: %s", locked.Rows.SQL)
 }
 
 // An existence check's plan selects the key's columns alone, under the
 // floor a get's does, and includes nothing.
-func TestBuildExists_SelectsTheKeyAlone(t *testing.T) {
+func TestPlanExists_SelectsTheKeyAlone(t *testing.T) {
 	r := fixture.Widgets(t)
-	plan, err := r.BuildExists(quarry.Key{"w1"}, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.Exists(r, quarry.Key{"w1"}, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	require.NotNil(t, plan.Rows)
 	assert.True(t, strings.HasPrefix(plan.Rows.SQL, `SELECT "widgets"."id" FROM "widgets" WHERE `), plan.Rows.SQL)
@@ -121,16 +163,16 @@ func TestIncludeQueries_RefusesAnotherResourcesGetPlan(t *testing.T) {
 	r := fixture.Widgets(t)
 	other, err := quarry.New[fixture.Widget](fixture.OnSQLite, "other_widgets", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	plan, err := other.BuildGet(nil, []quarry.Key{{"w1"}}, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.Get(other, nil, []quarry.Key{{"w1"}}, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
-	_, err = r.IncludeQueries(plan, []quarry.Key{{"w1"}})
+	_, err = quarryplan.IncludeQueries(r, plan, []quarry.Key{{"w1"}})
 	require.ErrorContains(t, err, `get plan built for "other_widgets"`)
-	var none *quarry.GetPlan
-	_, err = r.IncludeQueries(none, []quarry.Key{{"w1"}})
+	var none *quarryplan.GetPlan
+	_, err = quarryplan.IncludeQueries(r, none, []quarry.Key{{"w1"}})
 	require.ErrorContains(t, err, "nil get plan")
-	var list *quarry.ListPlan
-	_, err = r.IncludeQueries(list, []quarry.Key{{"w1"}})
+	var list *quarryplan.ListPlan
+	_, err = quarryplan.IncludeQueries(r, list, []quarry.Key{{"w1"}})
 	require.ErrorContains(t, err, "nil list plan")
-	_, err = r.IncludeQueries(nil, []quarry.Key{{"w1"}})
+	_, err = quarryplan.IncludeQueries(r, nil, []quarry.Key{{"w1"}})
 	require.ErrorContains(t, err, "nil plan")
 }

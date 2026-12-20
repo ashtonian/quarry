@@ -19,13 +19,14 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The cases of the builders of a get, an existence check and a replace
-// (BuildGet, BuildExists, BuildReplace): each plan is the statements its
-// verb runs, as the observer reports them and, on SQLite, whose driver
-// reports each statement it sends, as the database ran them; and a
-// replace's plan, run by an executor of the caller's own, writes what
+// (quarryplan.Get, quarryplan.Exists, quarryplan.Replace): each plan is the
+// statements its verb runs, as the observer reports them and, on SQLite,
+// whose driver reports each statement it sends, as the database ran them;
+// and a replace's plan, run by an executor of the caller's own, writes what
 // Replace writes and fails as Replace fails (replaceBy).
 
 // sentStatements records the statements the SQLite driver reports to the
@@ -67,8 +68,8 @@ func rowKeys[T any](r *quarry.Resource[T], rows []T) ([]quarry.Key, error) {
 	return keys, nil
 }
 
-// buildGetDescribesWhatRuns: BuildGet compiles the statements Get and
-// GetMany run, and BuildExists the one Exists runs: each plan describes
+// buildGetDescribesWhatRuns: quarryplan.Get compiles the statements Get and
+// GetMany run, and quarryplan.Exists the one Exists runs: each plan describes
 // the stages its verb reports, on SQLite its statements are the ones the
 // database ran, and its includes are what IncludeQueries compiles for the
 // rows' keys. ForUpdate's rows are read under the dialect's row lock.
@@ -85,13 +86,13 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 
 		t.Run("a get of one key and its includes", func(t *testing.T) {
-			plan, err := r.BuildGet(req, []quarry.Key{e1}, t1)
+			plan, err := quarryplan.Get(r, req, []quarry.Key{e1}, t1)
 			require.NoError(t, err)
 			row, err := r.Get(ctx, req, e1, t1)
 			require.NoError(t, err)
 			assert.Equal(t, map[string][]string{"tags": {"red"}}, row.Relations)
 			describesWhatRan(t, plan.Describe(), quarry.OperationGet, recorder.take(t))
-			includes, err := r.IncludeQueries(plan, []quarry.Key{e1})
+			includes, err := quarryplan.IncludeQueries(r, plan, []quarry.Key{e1})
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
 			statements.ran(t, b, plan.Rows.SQL, includes[0].SQL)
@@ -99,7 +100,7 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 
 		t.Run("a get of many keys, a missing one and one named twice among them", func(t *testing.T) {
 			keys := []quarry.Key{{"e2"}, {"nope"}, e1, {"e2"}}
-			plan, err := r.BuildGet(req, keys, t1)
+			plan, err := quarryplan.Get(r, req, keys, t1)
 			require.NoError(t, err)
 			assert.Equal(t, []quarry.Key{{"e2"}, {"nope"}, e1}, plan.Keys)
 			res, err := r.GetMany(ctx, req, keys, t1)
@@ -108,14 +109,14 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 			describesWhatRan(t, plan.Describe(), quarry.OperationGet, recorder.take(t))
 			found, err := rowKeys(r, res.Found)
 			require.NoError(t, err)
-			includes, err := r.IncludeQueries(plan, found)
+			includes, err := quarryplan.IncludeQueries(r, plan, found)
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
 			statements.ran(t, b, plan.Rows.SQL, includes[0].SQL)
 		})
 
 		t.Run("an existence check", func(t *testing.T) {
-			plan, err := r.BuildExists(e1, t1)
+			plan, err := quarryplan.Exists(r, e1, t1)
 			require.NoError(t, err)
 			found, err := r.Exists(ctx, e1, t1)
 			require.NoError(t, err)
@@ -125,7 +126,7 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 		})
 
 		t.Run("a get that locks its row", func(t *testing.T) {
-			plan, err := r.BuildGet(nil, []quarry.Key{e1}, t1, quarry.ForUpdate())
+			plan, err := quarryplan.Get(r, nil, []quarry.Key{e1}, t1, quarry.ForUpdate())
 			require.NoError(t, err)
 			if b.postgresFamily() {
 				assert.True(t, strings.HasSuffix(plan.Rows.SQL, " FOR UPDATE"), plan.Rows.SQL)
@@ -143,7 +144,7 @@ func buildGetDescribesWhatRuns(t *testing.T, engine Engine) {
 	}, observing(recorder), hooked())
 }
 
-// buildReplaceDescribesWhatRuns: BuildReplace compiles the statements
+// buildReplaceDescribesWhatRuns: quarryplan.Replace compiles the statements
 // Replace runs, under OperationReplace: a body of the members it writes,
 // one naming a member it holds to the stored row, which the plan judges
 // (Judges) and reads first (Current), and one SkipUnchanged leaves as
@@ -175,7 +176,7 @@ func buildReplaceDescribesWhatRuns(t *testing.T, engine Engine) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				req := parsed(t, tc.body)
-				plan, err := r.BuildReplace(ctx, req, e1, t1, tc.opts...)
+				plan, err := quarryplan.Replace(ctx, r, req, e1, t1, tc.opts...)
 				require.NoError(t, err)
 				assert.Equal(t, tc.judges, plan.Judges())
 				if tc.judges {
@@ -197,7 +198,7 @@ func buildReplaceDescribesWhatRuns(t *testing.T, engine Engine) {
 				require.NoError(t, err)
 				require.False(t, plan.HasConflict(), "a replace has no precondition")
 				var want []string
-				for _, stmt := range []*quarry.Statement{plan.Current, plan.Lock, owner} {
+				for _, stmt := range []*quarryplan.Statement{plan.Current, plan.Lock, owner} {
 					if stmt != nil {
 						want = append(want, stmt.SQL)
 					}
@@ -211,10 +212,10 @@ func buildReplaceDescribesWhatRuns(t *testing.T, engine Engine) {
 	}, observing(recorder), hooked())
 }
 
-// replaceBy is how a case of the replace corpus replaces a row: by
-// Replace, or by the plan BuildReplace compiles, run by an executor of the
-// caller's own (runReplacePlan). Each case runs both ways and holds them
-// to the same rows stored and the same errors.
+// replaceBy is how a case of the replace corpus replaces a row: by Replace,
+// or by the plan quarryplan.Replace compiles, run by an executor of the
+// caller's own (runReplacePlan). Each case runs both ways and holds them to
+// the same rows stored and the same errors.
 type replaceBy int
 
 const (
@@ -244,13 +245,13 @@ func replacing[T any](by replaceBy, db *sql.DB, r *quarry.Resource[T]) replacer[
 }
 
 // Replace replaces the row of key under s, as Replace does or as the plan
-// BuildReplace compiles runs.
+// quarryplan.Replace compiles runs.
 func (rp replacer[T]) Replace(ctx context.Context, req *quarry.ReplaceRequest, key quarry.Key, s quarry.Scope, opts ...quarry.UpdateOption) (quarry.UpdateResult[T], error) {
 	if rp.by == byReplace {
 		res, err := rp.r.Replace(ctx, req, key, s, opts...)
 		return res, err
 	}
-	plan, err := rp.r.BuildReplace(ctx, req, key, s, opts...)
+	plan, err := quarryplan.Replace(ctx, rp.r, req, key, s, opts...)
 	if err != nil {
 		return quarry.UpdateResult[T]{}, err
 	}
@@ -264,17 +265,17 @@ func (rp replacer[T]) Replace(ctx context.Context, req *quarry.ReplaceRequest, k
 var errReplaceConflicts = errors.New("a replace plan with a conflict statement")
 
 // runReplacePlan runs plan, a replace's, as an application that takes the
-// statements and runs them itself: on db, in one transaction of its own,
-// in the order BuildReplace gives, scanning rows with r's RowScanner and
-// the keys Lock returns with its KeyScanner. Owner reaches the row the
-// first statement, Current or Lock, locked, and runs not at all when it
-// locked none. It returns what Replace returns: the row Changed when Owner
-// writes it, Unchanged when Owner writes no column or SkipUnchanged leaves
-// it, ErrNotFound when no statement returns it, and Judge's refusal before
-// anything is written. A replace writes one row, so the relation
-// statements are all that row's, and when they move a membership of a row
-// Owner left, the row is changed and Touch writes it.
-func runReplacePlan[T any](ctx context.Context, db *sql.DB, r *quarry.Resource[T], plan *quarry.ReplacePlan[T]) (quarry.UpdateResult[T], error) {
+// statements and runs them itself: on db, in one transaction of its own, in
+// the order quarryplan.Replace gives, scanning rows with a
+// quarryplan.RowScanner of r and the keys Lock returns with its KeyScanner.
+// Owner reaches the row the first statement, Current or Lock, locked, and
+// runs not at all when it locked none. It returns what Replace returns: the
+// row Changed when Owner writes it, Unchanged when Owner writes no column or
+// SkipUnchanged leaves it, ErrNotFound when no statement returns it, and
+// Judge's refusal before anything is written. A replace writes one row, so
+// the relation statements are all that row's, and when they move a
+// membership of a row Owner left, the row is changed and Touch writes it.
+func runReplacePlan[T any](ctx context.Context, db *sql.DB, r *quarry.Resource[T], plan *quarryplan.ReplacePlan[T]) (quarry.UpdateResult[T], error) {
 	if plan.HasConflict() {
 		return quarry.UpdateResult[T]{}, errReplaceConflicts
 	}
@@ -296,7 +297,7 @@ func runReplacePlan[T any](ctx context.Context, db *sql.DB, r *quarry.Resource[T
 }
 
 // replaceIn runs plan's statements in tx (runReplacePlan).
-func replaceIn[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarry.ReplacePlan[T]) (quarry.UpdateResult[T], error) {
+func replaceIn[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarryplan.ReplacePlan[T]) (quarry.UpdateResult[T], error) {
 	current, locked, err := lockTargets(ctx, tx, r, plan.UpdatePlan)
 	if err != nil {
 		return quarry.UpdateResult[T]{}, err
@@ -347,7 +348,7 @@ func replaceIn[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], pl
 // relateReplaced runs plan's relation statements for res's row, then the
 // touch of a row Owner left whose memberships they moved, then the reread
 // (runReplacePlan).
-func relateReplaced[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarry.ReplacePlan[T], res *quarry.UpdateResult[T]) error {
+func relateReplaced[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarryplan.ReplacePlan[T], res *quarry.UpdateResult[T]) error {
 	owners, err := rowKeys(r, slices.Concat(res.Changed, res.Unchanged))
 	if err != nil {
 		return err

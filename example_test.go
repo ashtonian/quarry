@@ -3,15 +3,14 @@
 package quarry_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
-	"strings"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // Example: one struct drives filter, sort, keyset pagination and patch
@@ -28,7 +27,7 @@ func Example() {
 	}
 
 	// A list request: filter, sort and page size compile to SQL fragments.
-	lq, err := tp.ListQuery()
+	lq, err := quarryplan.ListQuery(tp)
 	if err != nil {
 		panic(err)
 	}
@@ -189,7 +188,7 @@ func ExampleNew_facetedListPage() {
 	fmt.Println("parsed:", ast.Root != nil)
 
 	// List query with count + facets.
-	lq, _ := tp.ListQuery()
+	lq, _ := quarryplan.ListQuery(tp)
 	result, _ := lq.Build(
 		filter.ListFilterAST(ast),
 		filter.ListSort("-created_at"),
@@ -262,116 +261,11 @@ func ExampleNew_conventions() {
 	// patch name col: device_name
 }
 
-// This example is intentionally checking composability — the user builds
-// a custom WHERE by combining ListResult parts with their own SQL.
-func ExampleResource_ListQuery_customComposition() {
-	type Item struct {
-		ID     string `json:"id,omitempty" db:"id"`
-		Status string `json:"status" quarry:"filter" filter_ops:"eq"`
-	}
-
-	tp := quarry.MustNew[Item](onPostgres, "items")
-	lq, _ := tp.ListQuery()
-	result, _ := lq.Build(filter.ListFilter(`{"status":"active"}`))
-
-	// Compose with custom SQL using the returned parts.
-	customSQL := fmt.Sprintf(
-		"SELECT * FROM items WHERE %s AND custom_flag = true %s LIMIT %d",
-		result.Where, result.OrderBy, result.FetchLimit,
-	)
-	fmt.Println("has custom:", strings.Contains(customSQL, "custom_flag"))
-	fmt.Println("has filter:", strings.Contains(customSQL, `"items"."status"`))
-	// Output:
-	// has custom: true
-	// has filter: true
-}
-
 type Device struct {
 	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
 	TenantID string `json:"tenant_id" db:"tenant_id"`
 	Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
 	Status   string `json:"status"    db:"status"    quarry:"filter,patch" enum:"active,offline"`
-}
-
-// A list request — flat and JSON filters, sort, page size — compiled for
-// PostgreSQL under the server's tenant: the key is the final keyset column,
-// and the page reads one row more than it returns to know there is a next.
-func ExampleResource_BuildList() {
-	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"), quarry.PageSize(25, 100))
-
-	q, _ := url.ParseQuery(`status=active&filter={"name":{"$ne":"spare"}}&sort=name&page_size=10`)
-	req, err := devices.ParseList(q)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	plan, err := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	fmt.Println(plan.Page.SQL)
-	fmt.Println(plan.Page.Args)
-	// Output:
-	// SELECT "devices"."id", "devices"."tenant_id", "devices"."name", "devices"."status" FROM "devices" WHERE (("devices"."name" <> $1 AND "devices"."status" = $2) AND "devices"."tenant_id" = $3) ORDER BY "devices"."name" COLLATE pg_c_utf8 ASC, "devices"."id" COLLATE pg_c_utf8 ASC LIMIT 11
-	// [spare active t1]
-}
-
-// A plan describes the stages a provider runs for it, in their order, each
-// with the Go types of the values it binds and never the values or the
-// SQL: a log line's or a trace attribute's view of a request.
-func ExampleListPlan_Describe() {
-	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
-
-	q, _ := url.ParseQuery(`status=active&include_total=estimated&page_size=10`)
-	req, err := devices.ParseList(q)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	plan, err := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	described, err := json.Marshal(plan.Describe())
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	fmt.Println(string(described))
-	// Output:
-	// {"operation":"list","table":"devices","stages":[{"name":"page","params":["string","string"]},{"name":"estimate","params":["string","string"]},{"name":"count","params":["string","string"]}]}
-}
-
-// A merge patch applied to one device, compiled for PostgreSQL under the
-// server's tenant: the SET placeholders come first, then the tenant floor and
-// the target, and the statement returns the row as the update left it.
-func ExampleResource_BuildUpdate() {
-	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
-
-	parsed, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	plan, err := devices.BuildUpdate(parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"})
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	// One key's update has no first statement to lock rows for it: Owner
-	// takes no locked keys.
-	owner, err := plan.Owner(nil)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	fmt.Println(owner.SQL)
-	fmt.Println(owner.Args)
-	// Output:
-	// UPDATE "devices" SET "status" = $1 WHERE ("devices"."tenant_id" = $2 AND "devices"."id" = $3) RETURNING "devices"."id", "devices"."tenant_id", "devices"."name", "devices"."status"
-	// [offline t1 d1]
 }
 
 // SkipUnchanged writes only a device the patch changes: the WHERE also
@@ -388,7 +282,7 @@ func ExampleSkipUnchanged() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := devices.BuildUpdate(parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"}, quarry.SkipUnchanged())
+	plan, err := quarryplan.Update(devices, parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"}, quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -449,7 +343,7 @@ func ExampleModel() {
 			fmt.Println(parseErr)
 			return
 		}
-		plan, buildErr := devices.BuildList(req, quarry.Scope{Tenant: "t1"})
+		plan, buildErr := quarryplan.List(devices, req, quarry.Scope{Tenant: "t1"})
 		if buildErr != nil {
 			fmt.Println(buildErr)
 			return
@@ -480,13 +374,17 @@ type StockItem struct {
 func ExamplePrimaryKey() {
 	stock := quarry.MustNew[StockItem](onPostgres, "stock", quarry.PrimaryKey("warehouse_id", "sku"))
 
-	q, _ := url.ParseQuery(`filter={"qty":{"$gt":0}}&sort=-qty&page_size=2`)
+	q, err := url.ParseQuery(`filter={"qty":{"$gt":0}}&sort=-qty&page_size=2`)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
 	req, err := stock.ParseList(q)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	list, err := stock.BuildList(req, quarry.Scope{})
+	list, err := quarryplan.List(stock, req, quarry.Scope{})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -508,7 +406,7 @@ func ExamplePrimaryKey() {
 		{quarry.ByKey(quarry.Key{"w1", "a"}), nil},
 		{quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "a"}), []quarry.Key{{"w1", "a"}, {"w2", "a"}}},
 	} {
-		update, err := stock.BuildUpdate(parsed, tc.target, quarry.Scope{})
+		update, err := quarryplan.Update(stock, parsed, tc.target, quarry.Scope{})
 		if err != nil {
 			fmt.Println(err)
 			return

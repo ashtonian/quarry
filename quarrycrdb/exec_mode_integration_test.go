@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // person is a row of the columns whose parameters CockroachDB cannot type
@@ -106,7 +107,7 @@ func listIDs(t *testing.T, r *quarry.Resource[person], query url.Values) []strin
 }
 
 // countRows runs stmt on pool and counts the rows it returns.
-func countRows(t *testing.T, pool *pgxpool.Pool, stmt quarry.Statement) int {
+func countRows(t *testing.T, pool *pgxpool.Pool, stmt quarryplan.Statement) int {
 	t.Helper()
 	rows, err := pool.Query(crdbtest.Context(t), stmt.SQL, stmt.Args...)
 	require.NoError(t, err)
@@ -149,19 +150,19 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 	tags.Key = quarry.Key{"a"}
 	// Each builder's statements, which select or write the rows wanted.
 	builders := map[string]struct {
-		build func() ([]quarry.Statement, error)
+		build func() ([]quarryplan.Statement, error)
 		want  int
 	}{
-		"BuildList": {func() ([]quarry.Statement, error) {
-			plan, err := r.BuildList(req, quarry.Scope{})
+		"quarryplan.List": {func() ([]quarryplan.Statement, error) {
+			plan, err := quarryplan.List(r, req, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
-			statements := []quarry.Statement{plan.Page}
+			statements := []quarryplan.Statement{plan.Page}
 			return statements, nil
 		}, 2},
-		"BuildUpdate": {func() ([]quarry.Statement, error) {
-			plan, err := r.BuildUpdate(tags.Patch, quarry.ByID("a"), quarry.Scope{})
+		"quarryplan.Update": {func() ([]quarryplan.Statement, error) {
+			plan, err := quarryplan.Update(r, tags.Patch, quarry.ByID("a"), quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -172,21 +173,21 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 				return nil, err
 			}
 			require.NotNil(t, owner)
-			statements := []quarry.Statement{*owner}
+			statements := []quarryplan.Statement{*owner}
 			return statements, nil
 		}, 1},
-		"BuildUpdateBatch": {func() ([]quarry.Statement, error) {
-			plan, err := r.BuildUpdateBatch([]quarry.RowUpdate{*tags}, quarry.Scope{})
+		"quarryplan.UpdateBatch": {func() ([]quarryplan.Statement, error) {
+			plan, err := quarryplan.UpdateBatch(r, []quarry.RowUpdate{*tags}, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
 			require.Len(t, plan.Chunks, 1)
 			require.NotNil(t, plan.Chunks[0].Owner)
-			statements := []quarry.Statement{*plan.Chunks[0].Owner}
+			statements := []quarryplan.Statement{*plan.Chunks[0].Owner}
 			return statements, nil
 		}, 1},
-		"ListQuery": {func() ([]quarry.Statement, error) {
-			_, err := r.ListQuery()
+		"ListQuery": {func() ([]quarryplan.Statement, error) {
+			_, err := quarryplan.ListQuery(r)
 			return nil, err
 		}, 0},
 	}
@@ -204,7 +205,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 			assert.Equal(t, b.want, countRows(t, pool, stmt), "%s: %s", name, stmt.SQL)
 		}
 	}
-	list, err := builders["BuildList"].build()
+	list, err := builders["quarryplan.List"].build()
 	require.NoError(t, err)
 	assert.Contains(t, list[0].SQL, "::CITEXT[]", "the $in is typed")
 
@@ -214,11 +215,11 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 	related := quarry.Of(bound, peopleDef)
 	relatedReq, err := related.ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
 	require.NoError(t, err)
-	_, err = related.BuildList(relatedReq, quarry.Scope{})
+	_, err = quarryplan.List(related, relatedReq, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
 	require.ErrorContains(t, err, "quarry: people: table handles: not yet read by a catalog check")
 	require.NoError(t, p.Check(crdbtest.Context(t)))
-	_, err = related.BuildList(relatedReq, quarry.Scope{})
+	_, err = quarryplan.List(related, relatedReq, quarry.Scope{})
 	require.NoError(t, err)
 }
 
@@ -257,7 +258,7 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 	}
 	selected := func(t *testing.T, res *filter.SQLResult) int {
 		t.Helper()
-		stmt := quarry.Statement{SQL: "SELECT id FROM people WHERE " + res.Where, Args: res.Args}
+		stmt := quarryplan.Statement{SQL: "SELECT id FROM people WHERE " + res.Where, Args: res.Args}
 		rows := countRows(t, pool, stmt)
 		return rows
 	}
@@ -427,11 +428,11 @@ func TestEveryExecMode_CitextAndDomainColumns(t *testing.T) {
 				require.NoError(t, err)
 				req, err := b.ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
 				require.NoError(t, err)
-				list, err := b.BuildList(req, quarry.Scope{})
+				list, err := quarryplan.List(b, req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Equal(t, 2, countRows(t, pool, list.Page), "a citext $in")
 				update := mergePatch(t, b, `{"code":"x1"}`)
-				plan, err := b.BuildUpdate(update.Patch, quarry.ByID("a"), quarry.Scope{})
+				plan, err := quarryplan.Update(b, update.Patch, quarry.ByID("a"), quarry.Scope{})
 				require.NoError(t, err)
 				owner, err := plan.Owner(nil)
 				require.NoError(t, err)
@@ -532,12 +533,12 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 		builderReq, err := builder.ParseList(url.Values{filter.ParamSort: {"id"}})
 		require.NoError(t, err)
 		scope := granted("grants", filter.WhereIn("handle", "BOB", "Carol"))
-		_, err = builder.BuildList(builderReq, scope)
+		_, err = quarryplan.List(builder, builderReq, scope)
 		require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
 		require.ErrorContains(t, err, "table grants: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
 		assert.Equal(t, []string{"grants"}, scope.Policy.LookupTables())
 		require.NoError(t, built.Check(crdbtest.Context(t), scope.Policy.LookupTables()...))
-		plan, err := builder.BuildList(builderReq, scope)
+		plan, err := quarryplan.List(builder, builderReq, scope)
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.SQL, "::CITEXT[]", "the set is typed by the table's catalog")
 		assert.Equal(t, 2, countRows(t, pool, plan.Page))

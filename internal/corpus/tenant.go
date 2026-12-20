@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // Requests whose tenant columns are reached through relations at depth
@@ -90,7 +91,7 @@ func runTenantKeyGraph(t *testing.T, b sqlBackend) {
 
 		assert.Equal(t, []int{1}, tenantIDs(t, db, devices, `{"commands":{"$some":{"status":"sent"}}}`, "1"))
 		quarrytest.Checked(t, devices.Provider())
-		_, err := devices.BuildList(nil, quarry.Scope{Tenant: "3000000000"})
+		_, err := quarryplan.List(devices, nil, quarry.Scope{Tenant: "3000000000"})
 		assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "commands.tenant_id cannot hold it")
 	})
 
@@ -121,13 +122,13 @@ type fixtureTable struct {
 }
 
 // tenantIDs is the ids of the rows r lists for filterJSON in tenant: the
-// rows of BuildList's page statement, whose first column is the id.
+// rows of quarryplan.List's page statement, whose first column is the id.
 func tenantIDs[T any](t *testing.T, db *sql.DB, r *quarry.Resource[T], filterJSON, tenant string) []int {
 	t.Helper()
 	req, err := r.ParseListInput(quarry.ListInput{Filter: filterJSON})
 	require.NoError(t, err)
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildList(req, quarry.Scope{Tenant: tenant})
+	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: tenant})
 	require.NoError(t, err)
 	iDs := quarrytest.ItemIDs(dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...), func(row []any) int {
 		n := int(asInt64(t, row[0]))

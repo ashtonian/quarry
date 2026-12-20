@@ -147,7 +147,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		fn := func(t *testing.T) error {
 			req, err := items.ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err)
-			_, err = items.BuildList(req, quarry.Scope{})
+			_, err = engine.Of(items).BuildList((*engine.ListRequest)(req), engine.Scope{})
 			return err
 		}
 		return fn
@@ -206,7 +206,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 	}
 	update := func(body string) func(*testing.T) error {
 		fn := func(t *testing.T) error {
-			_, err := items.BuildUpdate(parsed(t, body), quarry.ByID(int64(1)), quarry.Scope{})
+			_, err := engine.Of(items).BuildUpdate(parsed(t, body), quarry.ByID(int64(1)), engine.Scope{})
 			return err
 		}
 		return fn
@@ -255,8 +255,8 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		core.CodeOpNotSQLCompilable: {requests: []fieldRequest{
 			{"compiled move", update(`[{"op":"move","from":"/note","path":"/name"}]`), "name"},
 			{"batch member", func(t *testing.T) error {
-				rows := []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed(t, `[{"op":"remove","path":"/attrs/old"}]`)}}
-				_, err := items.BuildUpdateBatch(rows, quarry.Scope{})
+				rows := []engine.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed(t, `[{"op":"remove","path":"/attrs/old"}]`)}}
+				_, err := engine.Of(items).BuildUpdateBatch(rows, engine.Scope{})
 				return err
 			}, "attrs"},
 		}},
@@ -307,7 +307,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 			{"applied test", apply(`[{"op":"test","path":"/name","value":"b"}]`), "name"},
 			{"applied member", apply(`[{"op":"remove","path":"/attrs/missing"}]`), "attrs"},
 			{"stored member", func(t *testing.T) error {
-				plan, err := items.BuildUpdate(parsed(t, `[{"op":"replace","path":"/attrs/color","value":"red"}]`), quarry.ByID(int64(1)), quarry.Scope{})
+				plan, err := engine.Of(items).BuildUpdate(parsed(t, `[{"op":"replace","path":"/attrs/color","value":"red"}]`), quarry.ByID(int64(1)), engine.Scope{})
 				require.NoError(t, err)
 				err = engine.CompiledUpdate(plan).ConflictError(0)
 				return err

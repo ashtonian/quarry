@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The catalog check (quarry.Provider.Check): PostgreSQL's and CockroachDB's
@@ -445,7 +446,7 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 			t.Helper()
 			req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"level":{"$in":["high","medium"]}}`}})
 			require.NoError(t, err)
-			plan, err := r.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(r, req, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -462,7 +463,7 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 			t.Helper()
 			rows, err := first.ParseCreateBatch([]byte(`[{"n":4}]`))
 			require.NoError(t, err)
-			_, err = first.BuildCreate(t.Context(), rows, quarry.Scope{})
+			_, err = quarryplan.Create(t.Context(), first, rows, quarry.Scope{})
 			return err
 		}
 		refuses := b.engine == Cockroach

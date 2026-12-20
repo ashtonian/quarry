@@ -17,8 +17,9 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
-	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
+	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type decodedJSON struct {
@@ -114,8 +115,8 @@ func TestHeldDocument_ScanBytesCopiesTheDriversMemory(t *testing.T) {
 // scanned and the driver's buffer is overwritten, however the driver hands
 // the text over. A row whose document fails fails the result.
 func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
-	r := quarry.MustNew[scannedDocRow](compiling(t, filter.SQLiteDialect{}), "scanned_docs")
-	require.Equal(t, []string{"id", "raw", "tags", "at"}, r.ColumnNames())
+	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filter.SQLiteDialect{}), "scanned_docs")
+	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r))
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	text := core.FormatTimestamp(at)
 	// Longest first: a later row's shorter text would show through an
@@ -126,13 +127,13 @@ func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 		{"c", nil, nil, text},
 		{"d", `{"n":3}`, `[]`, text},
 	}
-	for _, mode := range []handOver{asString, asReusedBytes, asScanBytes} {
+	for _, mode := range []quarrytest.HandOver{quarrytest.AsString, quarrytest.AsReusedBytes, quarrytest.AsScanBytes} {
 		t.Run(mode.String(), func(t *testing.T) {
-			driver := newFakeDriver(mode)
+			driver := quarrytest.NewFakeDriver(mode)
 			scanned, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: driver, rows: result}, nil, 0)
 			require.NoError(t, err)
-			driver.clobber()
-			items := engine.TypedRows[scannedDocRow](scanned)
+			driver.Clobber()
+			items := engine.TypedRows[quarrytest.DocRow](scanned)
 			require.Len(t, items, 4)
 			assert.JSONEq(t, `{"n":1,"note":"the longest document of the result"}`, string(items[0].Raw))
 			assert.Equal(t, []string{"x", "y", "w"}, items[0].Tags)
@@ -149,15 +150,9 @@ func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 	}
 
 	failing := [][]any{{"a", `{"n":1}`, `["x"]`, text}, {"b", `{"n":`, `[]`, text}}
-	scanned, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: newFakeDriver(asString), rows: failing}, nil, 0)
+	scanned, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: failing}, nil, 0)
 	require.ErrorContains(t, err, "column raw")
-	assert.Nil(t, engine.TypedRows[scannedDocRow](scanned))
-}
-
-type rawDocRow struct {
-	ID  string          `json:"id"  db:"id"`
-	Raw json.RawMessage `json:"raw" db:"raw"`
-	At  time.Time       `json:"at"  db:"at"`
+	assert.Nil(t, engine.TypedRows[quarrytest.DocRow](scanned))
 }
 
 // A row scan allocates only what decoding the row's document allocates,
@@ -169,16 +164,16 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates")
 	}
-	r := quarry.MustNew[rawDocRow](compiling(t, filter.SQLiteDialect{}), "raw_docs")
-	decode := rawDocDecodeAllocs(t)
+	r := quarry.MustNew[quarrytest.RawDocRow](compiling(t, filter.SQLiteDialect{}), "raw_docs")
+	decode := quarrytest.RawDocDecodeAllocs(t)
 	var scanErr error
 	allocs := func(n int) float64 {
 		result := make([][]any, n)
 		for i := range result {
-			result[i] = rawDocText()
+			result[i] = quarrytest.RawDocText()
 		}
 		allocs := testing.AllocsPerRun(20, func() {
-			_, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: newFakeDriver(asString), rows: result}, nil, n)
+			_, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: result}, nil, n)
 			if err != nil {
 				scanErr = err
 			}
@@ -189,54 +184,6 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	require.NoError(t, scanErr)
 	perRow := (many - few) / 90
 	assert.LessOrEqual(t, perRow, decode, "allocations a row: %.0f for 10 rows, %.0f for 100, %.0f a decode", few, many, decode)
-}
-
-// A row scanned on its own through a RowScanner allocates only what
-// decoding its document allocates: its destinations, its holders and the
-// row it is scanned into come from the scanner's pool.
-func TestRowScanner_AllocatesOnlyTheRowsValues(t *testing.T) {
-	if raceEnabled {
-		t.Skip("the race detector's instrumentation allocates, and sync.Pool drops entries at random")
-	}
-	r := quarry.MustNew[rawDocRow](compiling(t, filter.SQLiteDialect{}), "raw_docs")
-	scanner, err := r.RowScanner()
-	require.NoError(t, err)
-	decode := rawDocDecodeAllocs(t)
-	driver := newFakeDriver(asString)
-	row := rawDocText()
-	scanRow := func(dest ...any) error {
-		scanErr := driver.scan(row, dest)
-		return scanErr
-	}
-	var scanErr error
-	perRow := testing.AllocsPerRun(100, func() {
-		_, scanErr = scanner.Scan(scanRow)
-	})
-	require.NoError(t, scanErr)
-	assert.LessOrEqual(t, perRow, decode, "allocations a row: %.0f, %.0f a decode", perRow, decode)
-}
-
-// rawDocText is a rawDocRow's columns as SQLite's text.
-func rawDocText() []any {
-	at := core.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))
-	row := []any{"id", `{"n":1}`, at}
-	return row
-}
-
-// rawDocDecodeAllocs is the allocations decoding rawDocText's document
-// into a zero field takes (exactjson).
-func rawDocDecodeAllocs(t *testing.T) float64 {
-	t.Helper()
-	doc := []byte(rawDocText()[1].(string))
-	decoder := exactjson.For(reflect.TypeFor[json.RawMessage]())
-	var decoded json.RawMessage
-	var decodeErr error
-	decode := testing.AllocsPerRun(20, func() {
-		decoded = nil
-		decodeErr = decoder.UnmarshalPresent(doc, &decoded)
-	})
-	require.NoError(t, decodeErr)
-	return decode
 }
 
 // A timestamp column answers in UTC, whatever location the driver's
@@ -365,3 +312,25 @@ func (*scannedWords) Scan(any) error {
 	err := errors.New("the driver scans the elements")
 	return err
 }
+
+// docRows are a result a fake driver scans, of rows of text.
+type docRows struct {
+	driver *quarrytest.FakeDriver
+	rows   [][]any
+	next   int
+}
+
+func (r *docRows) Next() bool {
+	r.next++
+	ok := r.next <= len(r.rows)
+	return ok
+}
+
+func (r *docRows) Scan(dest ...any) error {
+	err := r.driver.Scan(r.rows[r.next-1], dest)
+	return err
+}
+
+func (*docRows) Err() error { return nil }
+
+func (*docRows) Documents([]string) []string { return nil }

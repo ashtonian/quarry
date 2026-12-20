@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // gadgetScopes are the scopes the gadget fixture (loadGadgets) is read
@@ -102,13 +103,13 @@ func countUpToStopsAtItsBound(t *testing.T, engine Engine) {
 			require.ErrorContains(t, err, "a count's bound is at least 1")
 		}
 		quarrytest.Checked(t, r.Provider())
-		bounded, err := r.BuildCount(estimated, scope, quarry.UpTo(2))
+		bounded, err := quarryplan.Count(r, estimated, scope, quarry.UpTo(2))
 		require.NoError(t, err)
 		require.NotNil(t, bounded.Count)
 		assert.Contains(t, bounded.Count.SQL, "LIMIT 2", "the bound is the statement's")
 		assert.Nil(t, bounded.Estimate, "a bounded count estimates nothing")
 		assert.Empty(t, bounded.Page.SQL, "a count reads no page")
-		whole, err := r.BuildCount(nil, scope)
+		whole, err := quarryplan.Count(r, nil, scope)
 		require.NoError(t, err)
 		require.NotNil(t, whole.Count)
 		assert.NotContains(t, whole.Count.SQL, "LIMIT")

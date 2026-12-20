@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // numberedDoc is a row of number_docs, whose documents hold their numbers
@@ -173,9 +174,9 @@ func documentNumbersKeepTheirDigits(t *testing.T, engine Engine) {
 
 		assert.Equal(t, []numberedDoc{want}, readRows(t, b, r, "number_docs"), "a statement of the application's own")
 
-		scanner, err := r.RowScanner(quarry.ScanJSON("attrs", "list", "loose", "nested", "typed"))
+		scanner, err := quarryplan.NewRowScanner(r, quarryplan.ScanJSON("attrs", "list", "loose", "nested", "typed"))
 		require.NoError(t, err)
-		scanned, err := scanner.Scan(db.QueryRowContext(ctx, `SELECT `+quarrytest.JoinColumns(r.Columns())+` FROM "number_docs"`).Scan)
+		scanned, err := scanner.Scan(db.QueryRowContext(ctx, `SELECT `+quarrytest.JoinColumns(quarryplan.Columns(r))+` FROM "number_docs"`).Scan)
 		require.NoError(t, err)
 		assert.Equal(t, want, scanned, "a RowScanner")
 	})

@@ -179,12 +179,12 @@ var ErrBindOptionUndeclared = engine.ErrBindOptionUndeclared
 // approximated: stemmed search (SearchLanguage) on SQLite, a key or facet
 // the dialect cannot compare, a write in a CockroachDB follower read
 // (quarrycrdb.FollowerRead), the PostgreSQL provider's one-snapshot list
-// (OneSnapshot) on a connection through PgBouncer in statement pooling
-// mode, which holds no transaction, a restore or Revive on a resource
-// without a deleted column, a Revive on a LiveUnique conflict target, and
-// a BuildCreate under OnConflict. *core.UnsupportedError names the provider
-// and the operation where a provider refuses it; errors.Is matches this
-// under it (core.ErrUnsupported).
+// (OneSnapshot) on a connection through PgBouncer in statement pooling mode,
+// which holds no transaction, a restore or Revive on a resource without a
+// deleted column, a Revive on a LiveUnique conflict target, and a
+// quarryplan.Create under OnConflict. *core.UnsupportedError names the
+// provider and the operation where a provider refuses it; errors.Is matches
+// this under it (core.ErrUnsupported).
 var ErrUnsupported = core.ErrUnsupported
 
 // ErrTableNotFound is a table a resource's statements name that the
@@ -201,21 +201,21 @@ var ErrTableNotFound = engine.ErrTableNotFound
 // migration adds once the provider is open is found by the next check.
 var ErrColumnNotFound = engine.ErrColumnNotFound
 
-// ErrCatalogUnchecked is a SQL builder (BuildList, BuildFacets,
-// IncludeQueries, ListQuery, BuildUpdate, BuildUpdateBatch) called on a
-// CockroachDB resource whose tables no read of the catalog has found, or
-// under a scope whose policy looks up a table no read has found: the
-// builder refuses rather than build statements whose parameters CockroachDB
-// would type itself, which it refuses in some pgx execution mode for a
-// CITEXT or a domain-typed column, or compare a CITEXT key with a STRING
-// one, which it compares in no mode. Call Provider.Check once every
-// resource is bound, naming the lookup tables no resource
-// names (filter.PolicyConstraints.LookupTables), then build. A request
-// reads both itself before it compiles, so it never returns this;
-// PostgreSQL and SQLite type every parameter themselves and never return
-// it either. SQL an application
-// compiles for filter.CockroachDialect itself returns it too, from each
-// render that needs a column's type over a table the dialect's catalog
-// lacks: read one with quarrycrdb.ReadCatalog and type the dialect with it
-// (filter.Dialect.WithCatalog) (core.ErrCatalogUnchecked).
+// ErrCatalogUnchecked is a SQL builder (quarryplan.List, quarryplan.Facets,
+// quarryplan.IncludeQueries, quarryplan.ListQuery, quarryplan.Update,
+// quarryplan.UpdateBatch) called on a CockroachDB resource whose tables no
+// read of the catalog has found, or under a scope whose policy looks up a
+// table no read has found: the builder refuses rather than build statements
+// whose parameters CockroachDB would type itself, which it refuses in some
+// pgx execution mode for a CITEXT or a domain-typed column, or compare a
+// CITEXT key with a STRING one, which it compares in no mode. Call
+// Provider.Check once every resource is bound, naming the lookup tables no
+// resource names (filter.PolicyConstraints.LookupTables), then build. A
+// request reads both itself before it compiles, so it never returns this;
+// PostgreSQL and SQLite type every parameter themselves and never return it
+// either. SQL an application compiles for filter.CockroachDialect itself
+// returns it too, from each render that needs a column's type over a table
+// the dialect's catalog lacks: read one with quarrycrdb.ReadCatalog and type
+// the dialect with it (filter.Dialect.WithCatalog)
+// (core.ErrCatalogUnchecked).
 var ErrCatalogUnchecked = core.ErrCatalogUnchecked

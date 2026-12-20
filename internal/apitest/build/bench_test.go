@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
@@ -53,7 +54,7 @@ func BenchmarkResourcePage(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -61,12 +62,12 @@ func BenchmarkResourcePage(b *testing.B) {
 	for i := range rows {
 		rows[i] = benchWidget{ID: "w" + string(rune('a'+i)), TenantID: "t1", Name: "widget", Rank: int64(100 - i)}
 	}
-	page, err := r.Page(rows, plan)
+	page, err := quarryplan.Page(r, rows, plan)
 	if err != nil || len(page.Items) != 25 || page.PageInfo.EndCursor == "" {
 		b.Fatalf("page: %+v, %v", page, err)
 	}
 	for b.Loop() {
-		_, err = r.Page(rows, plan)
+		_, err = quarryplan.Page(r, rows, plan)
 		if err != nil {
 			b.Fatal(err)
 		}

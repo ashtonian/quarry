@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrypgx"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A write whose first statement locks its targets reaches those rows alone
@@ -167,7 +168,7 @@ func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T)
 	body := fmt.Sprintf(`{"id":%q,"name":"replaced","category":"toys","price":3,"sizes":["m"]}`, lt.d)
 	req, err := lt.paused.ParseReplace([]byte(body))
 	require.NoError(t, err)
-	plan, err := lt.paused.BuildReplace(ctx, req, quarry.Key{lt.d}, lt.c.scopeA)
+	plan, err := quarryplan.Replace(ctx, lt.paused, req, quarry.Key{lt.d}, lt.c.scopeA)
 	require.NoError(t, err)
 	require.True(t, plan.Judges(), "the body holds its id to the stored row")
 	first := make(chan error, 1)

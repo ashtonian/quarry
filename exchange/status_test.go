@@ -7,13 +7,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 )
 
 // Every code the catalog defines has a status, and the table holds no
 // other: a code added to core without one would answer 422 unnoticed.
 func TestStatus_CoversTheCatalog(t *testing.T) {
-	codes := quarry.Codes()
+	codes := core.Codes()
 	for _, code := range codes {
 		_, ok := statuses[code.String()]
 		assert.True(t, ok, "%s has no status", code)

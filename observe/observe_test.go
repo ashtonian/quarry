@@ -1,6 +1,6 @@
 //go:build unit
 
-package core
+package observe
 
 import (
 	"testing"

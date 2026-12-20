@@ -129,7 +129,7 @@ func (k routeKind) codes(requires bool) []core.Code {
 	// cannot apply.
 	codes := []core.Code{exchange.ECodePreferenceRefused}
 	if k == kindSchemas {
-		codes = append(codes, quarry.ECodeSchemaEncodingFailed, quarry.ECodeSchemaViewFailed)
+		codes = append(codes, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed)
 		sorted := sortedCodes(codes)
 		return sorted
 	}
@@ -137,50 +137,50 @@ func (k routeKind) codes(requires bool) []core.Code {
 	// parameter it does not read.
 	codes = append(codes, filter.ECodeInvalidListParam, exchange.ECodePreconditionFailed)
 	if k == kindSchema {
-		codes = append(codes, quarry.ECodeSchemaNotFound, quarry.ECodeSchemaEncodingFailed, quarry.ECodeSchemaViewFailed)
+		codes = append(codes, core.CodeSchemaNotFound, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed)
 		sorted := sortedCodes(codes)
 		return sorted
 	}
 	// A resource's route reaches its rows through the request's scope,
 	// and a tenant on a resource that holds none is the server's failure.
-	codes = append(codes, quarry.ECodeTenantUnbound)
+	codes = append(codes, core.CodeTenantUnbound)
 	// The database refuses a write that a unique value, a reference or a
 	// check constraint refuses.
-	written := []core.Code{quarry.ECodeConflict, quarry.ECodeReferenceViolated, quarry.ECodeCheckViolated}
+	written := []core.Code{core.CodeConflict, core.CodeReferenceViolated, core.CodeCheckViolated}
 	switch k {
 	case kindList, kindQuery, kindHTTPQuery:
 		codes = append(codes, filter.Codes()...)
 	case kindGet:
-		codes = append(codes, quarry.ECodeNotFound, filter.ECodeUnknownField, filter.ECodeInvalidRelation)
+		codes = append(codes, core.CodeNotFound, filter.ECodeUnknownField, filter.ECodeInvalidRelation)
 	case kindCreate:
 		// A create's document nests no deeper than a merge patch may.
 		codes = append(codes, documentCodes()...)
 		codes = append(codes, written...)
-		codes = append(codes, patch.ECodePathTooDeep, quarry.ECodeRequiredMember, quarry.ECodeMemberNotWritable, quarry.ECodeTooManyCreateRows,
-			quarry.ECodeDuplicateBatchRows, quarry.ECodeConflictTargetUnscoped, quarry.ECodeConflictTargetFilled)
+		codes = append(codes, patch.ECodePathTooDeep, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeTooManyCreateRows,
+			core.CodeDuplicateBatchRows, core.CodeConflictTargetUnscoped, core.CodeConflictTargetFilled)
 	case kindReplace:
 		// A null member that would clear a stored value its operations
 		// allow no remove of is E2064.
 		codes = append(codes, documentCodes()...)
 		codes = append(codes, written...)
-		codes = append(codes, patch.ECodeOpNotAllowed, quarry.ECodeNotFound, quarry.ECodeRequiredMember, quarry.ECodeMemberNotWritable, quarry.ECodeStoredValueDiffers)
+		codes = append(codes, patch.ECodeOpNotAllowed, core.CodeNotFound, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeStoredValueDiffers)
 	case kindUpdateOne:
 		codes = append(codes, patch.Codes()...)
 		codes = append(codes, written...)
-		codes = append(codes, quarry.ECodeNotFound)
+		codes = append(codes, core.CodeNotFound)
 	case kindUpdateMany:
 		codes = append(codes, patch.Codes()...)
 		codes = append(codes, written...)
-		codes = append(codes, quarry.ECodeTooManyRows)
+		codes = append(codes, core.CodeTooManyRows)
 	case kindDeleteOne:
-		codes = append(codes, quarry.ECodeNotFound, quarry.ECodeReferenceViolated)
+		codes = append(codes, core.CodeNotFound, core.CodeReferenceViolated)
 	case kindDeleteMany:
-		codes = append(codes, quarry.ECodeTooManyRows, quarry.ECodeReferenceViolated)
+		codes = append(codes, core.CodeTooManyRows, core.CodeReferenceViolated)
 	case kindRestore:
-		codes = append(codes, quarry.ECodeNotFound, quarry.ECodeConflict, quarry.ECodeCheckViolated)
+		codes = append(codes, core.CodeNotFound, core.CodeConflict, core.CodeCheckViolated)
 	}
 	if k.readsBody() {
-		codes = append(codes, quarry.ECodeUnsupportedMediaType)
+		codes = append(codes, core.CodeUnsupportedMediaType)
 	}
 	if requires {
 		codes = append(codes, exchange.ECodePreconditionRequired)

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Step is one statement a provider sends, a stage of the request Send
@@ -19,7 +19,7 @@ import (
 // reported as step's Violation reports it where the provider finds a
 // constraint violation in it (Violated).
 type Step struct {
-	Name core.StageName
+	Name observe.StageName
 	// Relation is the relation an include or an expansion reads; empty for
 	// any other step.
 	Relation string

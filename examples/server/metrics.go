@@ -14,7 +14,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -105,12 +105,12 @@ type stageTimer struct {
 
 type stageStartKey struct{}
 
-func (o stageTimer) StageStart(ctx context.Context, _ quarry.Stage) context.Context {
+func (o stageTimer) StageStart(ctx context.Context, _ observe.Stage) context.Context {
 	started := context.WithValue(ctx, stageStartKey{}, o.now())
 	return started
 }
 
-func (o stageTimer) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
+func (o stageTimer) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
 	start, ok := ctx.Value(stageStartKey{}).(time.Time)
 	if !ok {
 		return
@@ -131,9 +131,9 @@ func stageOutcome(err error) string {
 	switch {
 	case err == nil:
 		return "ok"
-	case errors.Is(err, quarry.ErrStageNotRun):
+	case errors.Is(err, observe.ErrStageNotRun):
 		return "not_run"
-	case errors.Is(err, quarry.ErrStagePanicked):
+	case errors.Is(err, observe.ErrStagePanicked):
 		return "panicked"
 	}
 	return "error"

@@ -436,7 +436,7 @@ func TestModelBind_RefusesARelationFacetTheDialectCannotKey(t *testing.T) {
 	cockroach := providertest.Compile(filter.CockroachDialect{})
 	_, err = model.Bind(cockroach)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
-	unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "the facets the schema declares", unsupported.Capability)
 	require.ErrorContains(t, err, "quarry: devices: the cockroachdb provider does not support the facets the schema declares: facet readings: float32 values")

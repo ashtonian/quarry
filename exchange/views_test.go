@@ -44,7 +44,7 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 		case "env":
 			return env, nil
 		case "unknown":
-			refused := core.NewError(quarry.ECodeSchemaNotFound, "no such tenant")
+			refused := core.NewError(core.CodeSchemaNotFound, "no such tenant")
 			return nil, refused
 		case "failing":
 			return nil, errUnknownTenant
@@ -81,7 +81,7 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 	res, err = serve("unknown")
 	require.NoError(t, err)
 	assert.Equal(t, 404, res.Status)
-	assert.Equal(t, quarry.ECodeSchemaNotFound.String(), string(code(res)))
+	assert.Equal(t, core.CodeSchemaNotFound.String(), string(code(res)))
 
 	_, err = serve("failing")
 	require.ErrorIs(t, err, errUnknownTenant)

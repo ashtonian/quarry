@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // requireTooManyPairs requires err to be the E2098 of a write whose
@@ -22,7 +23,7 @@ func requireTooManyPairs(t *testing.T, err error, count, limit int) {
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, quarry.ECodeTooManyRows.String(), pe.Code, pe.Message)
+	assert.Equal(t, core.CodeTooManyRows.String(), pe.Code, pe.Message)
 	assert.Equal(t, map[string]any{core.DetailField: "tags", core.DetailCount: count, core.DetailLimit: limit}, pe.Details)
 	assert.Contains(t, pe.Message, "at relation tags")
 }
@@ -94,12 +95,12 @@ func membershipPairsBounded(t *testing.T, engine Engine) {
 			// The bound admits two rows of three keys; the read of the targets
 			// returns a third, and the update stops there.
 			requireTooManyPairs(t, err, 9, 6)
-			var names []quarry.StageName
+			var names []observe.StageName
 			for _, s := range recorder.take(t) {
 				names = append(names, s.Name)
 			}
-			assert.NotContains(t, names, quarry.StageRelations, "no pair is written")
-			assert.NotContains(t, names, quarry.StageTouch, "no row is written")
+			assert.NotContains(t, names, observe.StageRelations, "no pair is written")
+			assert.NotContains(t, names, observe.StageTouch, "no row is written")
 			assert.Equal(t, pairsHeld, f.pairs(t, b), "nothing is written")
 		})
 

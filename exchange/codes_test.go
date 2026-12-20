@@ -178,11 +178,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		return policy
 	}
 	violated := func(ce *core.ConstraintError) error {
-		err := &quarry.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
+		err := &core.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
 		return err
 	}
 
-	cases := map[quarry.Code]func() Response{
+	cases := map[core.Code]func() Response{
 		filter.ECodeQueryTooExpensive: func() Response {
 			_, err := items.ParseFilterWithCost(`{"$or":[{"name":"a"},{"name":"b"}]}`, 1)
 			res := answer(err)
@@ -260,7 +260,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":5}]`))
 			return res
 		},
-		quarry.ECodeSchemaNotFound: func() Response {
+		core.CodeSchemaNotFound: func() Response {
 			res := served(t, schemas, "GET", "schemas/{resource}", Request{Params: []string{"gadgets"}})
 			return res
 		},
@@ -345,33 +345,33 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(jsonPatch(`[{"op":"add","path":"/tags","value":[` + repeated(patch.DefaultMaxRelationValues+1, "%d", ",") + `]}]`))
 			return res
 		},
-		quarry.ECodeRequiredMember: func() Response {
+		core.CodeRequiredMember: func() Response {
 			res := served(t, routes, "POST", "", Request{Media: "application/json", Body: strings.NewReader(`{"name":"a"}`)})
 			return res
 		},
-		quarry.ECodeMemberNotWritable: func() Response {
+		core.CodeMemberNotWritable: func() Response {
 			_, err := items.ParseCreate([]byte(`{"id":1,"owner":"00000000-0000-0000-0000-000000000001"}`))
 			res := answer(err)
 			return res
 		},
-		quarry.ECodeTooManyCreateRows: func() Response {
+		core.CodeTooManyCreateRows: func() Response {
 			_, err := items.ParseCreateBatch([]byte(`[` + repeated(quarry.DefaultMaxRows+1, `{"id":%d}`, ",") + `]`))
 			res := answer(err)
 			return res
 		},
-		quarry.ECodeDuplicateBatchRows: func() Response {
+		core.CodeDuplicateBatchRows: func() Response {
 			rows, err := items.ParseCreateBatch([]byte(`[{"id":1},{"id":1}]`))
 			require.NoError(t, err)
 			_, err = items.BuildCreate(t.Context(), rows, quarry.Scope{})
 			res := answer(err)
 			return res
 		},
-		quarry.ECodeConflictTargetUnscoped: func() Response {
+		core.CodeConflictTargetUnscoped: func() Response {
 			// The key of a tenant-scoped resource keyed by id alone spans tenants.
 			res := createOnConflict(t, `{"id":"a","code":"c"}`, quarry.TenantColumn("tenant_id"))
 			return res
 		},
-		quarry.ECodeConflictTargetFilled: func() Response {
+		core.CodeConflictTargetFilled: func() Response {
 			// The database fills the key, so no row's value of it is known.
 			res := createOnConflict(t, `{"code":"c"}`, quarry.DatabaseKeys())
 			return res
@@ -379,29 +379,29 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		// The codes below are raised once a store has read or written, which
 		// no store here runs; the corpus raises each on every provider
 		// (TestCorpus/SDKWire records them). Each is the error quarry returns.
-		quarry.ECodeStoredValueDiffers: func() Response {
-			judged := core.NewError(quarry.ECodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
+		core.CodeStoredValueDiffers: func() Response {
+			judged := core.NewError(core.CodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
 				core.WithPath("/owner"), core.WithField("owner"))
 			res := answer(fmt.Errorf("quarry: items: %w", judged))
 			return res
 		},
-		quarry.ECodeConflict: func() Response {
+		core.CodeConflict: func() Response {
 			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintUnique, Key: true, Index: -1}))
 			return res
 		},
-		quarry.ECodeTooManyRows: func() Response {
+		core.CodeTooManyRows: func() Response {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrTooManyRows))
 			return res
 		},
-		quarry.ECodeReferenceViolated: func() Response {
+		core.CodeReferenceViolated: func() Response {
 			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintReference, Constraint: "items_owner_fkey", Index: -1}))
 			return res
 		},
-		quarry.ECodeCheckViolated: func() Response {
+		core.CodeCheckViolated: func() Response {
 			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintCheck, Constraint: "items_rank_check", Index: -1}))
 			return res
 		},
-		quarry.ECodeNotFound: func() Response {
+		core.CodeNotFound: func() Response {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrNotFound))
 			return res
 		},
@@ -419,16 +419,16 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := served(t, routes, "GET", "", Request{Header: header})
 			return res
 		},
-		quarry.ECodeUnsupportedMediaType: func() Response {
+		core.CodeUnsupportedMediaType: func() Response {
 			res := served(t, routes, "POST", "", Request{Media: "text/plain", Body: strings.NewReader(`{"id":1}`)})
 			return res
 		},
-		quarry.ECodeSchemaEncodingFailed: func() Response {
-			res, err := schemaFailed(ResponseHeader{}, fmt.Errorf("encoding items: %w", quarry.ECodeSchemaEncodingFailed))
+		core.CodeSchemaEncodingFailed: func() Response {
+			res, err := schemaFailed(ResponseHeader{}, fmt.Errorf("encoding items: %w", core.CodeSchemaEncodingFailed))
 			require.Error(t, err, "the failure comes back for the binding to report")
 			return res
 		},
-		quarry.ECodeTenantUnbound: func() Response {
+		core.CodeTenantUnbound: func() Response {
 			// items declares no tenancy, and the scope names a tenant.
 			tenanted, err := Routes(items, func(context.Context, Request) (quarry.Scope, error) {
 				scope := quarry.Scope{Tenant: "a"}
@@ -439,7 +439,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			require.ErrorIs(t, failure, quarry.ErrTenantUnbound, "the failure comes back for the binding to report")
 			return res
 		},
-		quarry.ECodeSchemaViewFailed: func() Response {
+		core.CodeSchemaViewFailed: func() Response {
 			reg := quarry.NewSchemaRegistry()
 			require.NoError(t, quarry.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[codeItem], error) {
 				err := errors.New("loading the tenant's fields")
@@ -453,7 +453,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		},
 	}
 
-	for _, code := range quarry.Codes() {
+	for _, code := range core.Codes() {
 		t.Run(code.String(), func(t *testing.T) {
 			provoke, ok := cases[code]
 			require.True(t, ok, "no request raises %s", code)
@@ -465,23 +465,23 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			assert.Equal(t, res.Status, body.Status, "the body names its status")
 		})
 	}
-	assert.Len(t, cases, len(quarry.Codes()), "a case for a code the catalog does not define")
+	assert.Len(t, cases, len(core.Codes()), "a case for a code the catalog does not define")
 }
 
 // The catalog is the grammars' codes and those of the verbs, schema
 // discovery and the protocol, and none lists a code outside it.
 func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
-	catalog := quarry.Codes()
+	catalog := core.Codes()
 	assert.True(t, slices.IsSorted(catalog))
-	discovery := []quarry.Code{quarry.ECodeSchemaNotFound, quarry.ECodeSchemaEncodingFailed, quarry.ECodeSchemaViewFailed}
-	create := []quarry.Code{
-		quarry.ECodeRequiredMember, quarry.ECodeMemberNotWritable, quarry.ECodeTooManyCreateRows, quarry.ECodeDuplicateBatchRows,
-		quarry.ECodeConflictTargetUnscoped, quarry.ECodeConflictTargetFilled,
+	discovery := []core.Code{core.CodeSchemaNotFound, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed}
+	create := []core.Code{
+		core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeTooManyCreateRows, core.CodeDuplicateBatchRows,
+		core.CodeConflictTargetUnscoped, core.CodeConflictTargetFilled,
 	}
-	replace := []quarry.Code{quarry.ECodeStoredValueDiffers}
-	bodies := []quarry.Code{quarry.ECodeUnsupportedMediaType}
-	store := []quarry.Code{quarry.ECodeConflict, quarry.ECodeTooManyRows, quarry.ECodeReferenceViolated, quarry.ECodeCheckViolated, quarry.ECodeNotFound, quarry.ECodeTenantUnbound}
-	protocol := []quarry.Code{ECodePreconditionFailed, ECodePreconditionRequired, ECodePreferenceRefused}
+	replace := []core.Code{core.CodeStoredValueDiffers}
+	bodies := []core.Code{core.CodeUnsupportedMediaType}
+	store := []core.Code{core.CodeConflict, core.CodeTooManyRows, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotFound, core.CodeTenantUnbound}
+	protocol := []core.Code{ECodePreconditionFailed, ECodePreconditionRequired, ECodePreferenceRefused}
 	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol)
 	for _, code := range listed {
 		assert.Contains(t, catalog, code, "listed and not in the catalog")

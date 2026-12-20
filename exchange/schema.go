@@ -132,9 +132,9 @@ func schemaFailed(header ResponseHeader, err error) (Response, error) {
 		problem := problemWith(header, pe)
 		return problem, nil
 	}
-	code := quarry.ECodeSchemaViewFailed
-	if errors.Is(err, quarry.ECodeSchemaEncodingFailed) {
-		code = quarry.ECodeSchemaEncodingFailed
+	code := core.CodeSchemaViewFailed
+	if errors.Is(err, core.CodeSchemaEncodingFailed) {
+		code = core.CodeSchemaEncodingFailed
 	}
 	failed := core.NewError(code, code.ErrorMessage())
 	problem := problemWith(header, failed)

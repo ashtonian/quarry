@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // The cases of a create with quarry.OnConflict: the rows that conflict on
@@ -142,7 +143,7 @@ func requireRowCode(t *testing.T, err error, code core.Code, index int) {
 func requireHiddenConflict(t *testing.T, err error, constraint string, columns []string, index int) {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrConflict)
-	ce, ok := errors.AsType[*quarry.ConstraintError](err)
+	ce, ok := errors.AsType[*core.ConstraintError](err)
 	require.True(t, ok, "%v", err)
 	got := conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Index: ce.Index}
 	want := conflict{Table: "up_devices", Kind: core.ConstraintUnique, Key: constraint == "", Constraint: constraint, Columns: columns, Index: index}
@@ -353,15 +354,15 @@ func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 				_, err := f.devices.Create(t.Context(), batch(t, f.devices, `[{"id":"a","name":"a"}]`), t1, quarry.OnConflict("nope", quarry.SkipExisting()))
 				return err
 			}},
-			{name: "a unique constraint without the tenant", code: quarry.ECodeConflictTargetUnscoped, run: func() error {
+			{name: "a unique constraint without the tenant", code: core.CodeConflictTargetUnscoped, run: func() error {
 				_, err := items.items.Create(t.Context(), batch(t, items.items, `[{"id":"a","name":"a","sku":"s"}]`), t1, quarry.OnConflict(createdSKU, quarry.MergeExisting()))
 				return err
 			}},
-			{name: "a key without the tenant", code: quarry.ECodeConflictTargetUnscoped, run: func() error {
+			{name: "a key without the tenant", code: core.CodeConflictTargetUnscoped, run: func() error {
 				_, err := items.items.Create(t.Context(), batch(t, items.items, `[{"id":"a","name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 				return err
 			}},
-			{name: "a generated key", code: quarry.ECodeConflictTargetFilled, run: func() error {
+			{name: "a generated key", code: core.CodeConflictTargetFilled, run: func() error {
 				_, err := generated.Create(t.Context(), batch(t, generated, `[{"name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 				return err
 			}},
@@ -402,9 +403,9 @@ func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 // write: all but those that acquire a connection or begin, end or mark a
 // transaction, which a write in another's transaction does not run.
 func statementStages(stages []observedStage) []observedStage {
-	control := []quarry.StageName{
-		quarry.StageAcquire, quarry.StageBegin, quarry.StageSnapshot, quarry.StageCommit, quarry.StageRollback,
-		quarry.StageSavepoint, quarry.StageReleaseSavepoint, quarry.StageRollbackToSavepoint,
+	control := []observe.StageName{
+		observe.StageAcquire, observe.StageBegin, observe.StageSnapshot, observe.StageCommit, observe.StageRollback,
+		observe.StageSavepoint, observe.StageReleaseSavepoint, observe.StageRollbackToSavepoint,
 	}
 	statements := slices.DeleteFunc(slices.Clone(stages), func(s observedStage) bool {
 		controls := slices.Contains(control, s.Name)
@@ -568,7 +569,7 @@ func createOnConflictTakesAsManyStatements(t *testing.T, engine Engine) {
 		upserts := stageCounts(recorder.take(t))
 		want := maps.Clone(batchStages)
 		want["create/insert"] = plainInserts
-		want["get/"+string(quarry.StagePage)]++
+		want["get/"+string(observe.StagePage)]++
 		assert.Equal(t, want, upserts, "the plain create's inserts, one locked read, the update batch's statements")
 	})
 }
@@ -660,6 +661,6 @@ func createOnConflictWritesThePairs(t *testing.T, engine Engine) {
 
 		keyConflict := quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting())
 		_, err = serials.Create(ctx, body("5:e:"), t1, keyConflict)
-		requireParseCode(t, err, quarry.ECodeConflictTargetFilled)
+		requireParseCode(t, err, core.CodeConflictTargetFilled)
 	})
 }

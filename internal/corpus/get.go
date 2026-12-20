@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // A get reaches a row exactly when a list in the same scope would: its
@@ -224,7 +224,7 @@ func getReportsTheGetOperation(t *testing.T, engine Engine) {
 			assert.Equal(t, "devices", s.Table, s.Statement())
 			names = append(names, s.Statement())
 		}
-		assert.Subset(t, names, []string{string(core.StagePage), "include tags", "expand commands"})
+		assert.Subset(t, names, []string{string(observe.StagePage), "include tags", "expand commands"})
 	}, observing(recorder))
 }
 

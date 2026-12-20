@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // TestDescribe holds each plan's description to its stages, in the order
@@ -66,7 +67,7 @@ func TestDescribe(t *testing.T) {
 				assert.Equal(t, quarry.OperationList, d.Operation)
 				assert.Equal(t, "accounts", d.Table)
 				stages(t, d, []stage{{"page", plan.Page.Args}, {"count", plan.Count.Args}, {"facets", plan.Facets.Args}, {"include groups", nil}})
-				assert.Equal(t, quarry.StageDescription{Name: quarry.StageInclude, Relation: "groups"}, d.Stages[3], "an include's relation is its own field")
+				assert.Equal(t, observe.StageDescription{Name: observe.StageInclude, Relation: "groups"}, d.Stages[3], "an include's relation is its own field")
 				assert.Contains(t, d.Stages[0].Params, "string", "the tenant and the name bind as strings")
 				redacted(t, d)
 			})
@@ -178,7 +179,7 @@ func TestDescribe(t *testing.T) {
 				plan, err := accounts.BuildUpdateBatch(rows, scope)
 				require.NoError(t, err)
 				d := plan.Describe()
-				assert.Equal(t, quarry.OperationUpdateBatch, d.Operation)
+				assert.Equal(t, observe.OperationUpdateBatch, d.Operation)
 				assert.Equal(t, "accounts", d.Table)
 				require.Len(t, plan.Chunks, 1)
 				require.NotNil(t, plan.Chunks[0].Owner)

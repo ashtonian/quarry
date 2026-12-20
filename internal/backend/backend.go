@@ -11,8 +11,8 @@
 // BatchSink, InsertSink, DeleteSink, QuerySink), so it never imports the
 // root package. Each request runs as a Request whose stages the executor and
 // the transport report to the observer the provider was opened with
-// (Observing). The package imports filter, patch and core alone, and is
-// internal so that only quarry's own packages open a provider.
+// (Observing). The package imports filter, patch, core and observe alone,
+// and is internal so that only quarry's own packages open a provider.
 package backend
 
 import (
@@ -24,6 +24,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -297,7 +298,7 @@ type ListRequest struct {
 	// Op is the operation the list's stages report under: the verb that
 	// composed it, quarry.Resource.Get's OperationGet for a get; empty for
 	// a list (Operation).
-	Op core.Operation
+	Op observe.Operation
 }
 
 // IncludeLimit is the per-owner cap of the included relation field:
@@ -312,9 +313,9 @@ func (r ListRequest) IncludeLimit(field string) int {
 
 // Operation is the operation the list's stages report under: Op, or
 // OperationList for a list.
-func (r ListRequest) Operation() core.Operation {
+func (r ListRequest) Operation() observe.Operation {
 	if r.Op == "" {
-		return core.OperationList
+		return observe.OperationList
 	}
 	return r.Op
 }
@@ -385,10 +386,10 @@ type UpdateRequest struct {
 	// (Resource.ConstraintError). Empty where no read found one, as under
 	// a provider's SkipCatalogCheck.
 	KeyConstraint string
-	// Operation is the operation the update's stages are reported under:
-	// a replace's (core.OperationReplace), or core.OperationUpdate when it
-	// is empty.
-	Operation core.Operation
+	// Operation is the operation the update's stages are reported under: a
+	// replace's (observe.OperationReplace), or observe.OperationUpdate when
+	// it is empty.
+	Operation observe.Operation
 	// Judged asks the executor to hand the sink the target rows as they
 	// stand, under the update's lock and before anything is written, and
 	// to stop when the sink refuses them (UpdateSink.Judge). A batch's are
@@ -398,9 +399,9 @@ type UpdateRequest struct {
 
 // Op is the operation the update's stages are reported under
 // (UpdateRequest.Operation).
-func (r UpdateRequest) Op() core.Operation {
+func (r UpdateRequest) Op() observe.Operation {
 	if r.Operation == "" {
-		return core.OperationUpdate
+		return observe.OperationUpdate
 	}
 	return r.Operation
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -77,11 +78,11 @@ type StageCounter struct {
 	ended atomic.Int64
 }
 
-func (c *StageCounter) StageStart(ctx context.Context, _ quarry.Stage) context.Context {
+func (c *StageCounter) StageStart(ctx context.Context, _ observe.Stage) context.Context {
 	return ctx
 }
 
-func (c *StageCounter) StageEnd(context.Context, quarry.Stage, quarry.StageEnd) {
+func (c *StageCounter) StageEnd(context.Context, observe.Stage, observe.StageEnd) {
 	c.ended.Add(1)
 }
 

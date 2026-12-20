@@ -10,9 +10,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // database is the provider's *sql.DB.
@@ -74,7 +74,7 @@ func (d database) begin(ctx context.Context, op backend.Request, start func(cont
 			_ = conn.Close()
 		}
 	}()
-	err := op.Run(ctx, core.StageBegin, func(ctx context.Context) error {
+	err := op.Run(ctx, observe.StageBegin, func(ctx context.Context) error {
 		var err error
 		conn, err = d.db.Conn(ctx)
 		if err != nil {
@@ -88,7 +88,7 @@ func (d database) begin(ctx context.Context, op backend.Request, start func(cont
 		return err
 	})
 	if err != nil {
-		err = backend.StatementFailed(op.Table, core.StageBegin, "", err)
+		err = backend.StatementFailed(op.Table, observe.StageBegin, "", err)
 		return nil, err
 	}
 	handed = true
@@ -272,16 +272,16 @@ func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, body
 		if !settled {
 			// The panic goes on to the caller; the rollback's error has
 			// nowhere to go.
-			_ = op.Settle(ctx, core.StageRollback, undo, undo)
+			_ = op.Settle(ctx, observe.StageRollback, undo, undo)
 		}
 	}()
 	err := body()
 	if err != nil {
-		undone := backend.StatementFailed(op.Table, core.StageRollback, "", op.Settle(ctx, core.StageRollback, undo, undo))
+		undone := backend.StatementFailed(op.Table, observe.StageRollback, "", op.Settle(ctx, observe.StageRollback, undo, undo))
 		err = backend.Undone(err, undone)
 		return err
 	}
-	err = backend.StatementFailed(op.Table, core.StageCommit, "", op.Settle(ctx, core.StageCommit, settle(commit), undo))
+	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, settle(commit), undo))
 	return err
 }
 

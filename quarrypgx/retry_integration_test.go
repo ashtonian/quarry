@@ -11,11 +11,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 )
@@ -81,13 +84,13 @@ func injectAborts(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table s
 }
 
 // attemptsSeen records the attempt each stage the provider reports belongs
-// to (quarry.Stage.Attempt).
+// to (observe.Stage.Attempt).
 type attemptsSeen struct {
 	mu       sync.Mutex
 	attempts []int
 }
 
-func (a *attemptsSeen) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (a *attemptsSeen) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !slices.Contains(a.attempts, s.Attempt) {
@@ -96,7 +99,7 @@ func (a *attemptsSeen) StageStart(ctx context.Context, s quarry.Stage) context.C
 	return ctx
 }
 
-func (*attemptsSeen) StageEnd(context.Context, quarry.Stage, quarry.StageEnd) {}
+func (*attemptsSeen) StageEnd(context.Context, observe.Stage, observe.StageEnd) {}
 
 func (a *attemptsSeen) seen() []int {
 	a.mu.Lock()
@@ -109,7 +112,7 @@ func (a *attemptsSeen) seen() []int {
 // that waits a millisecond at most, its stages recorded by seen.
 func retrying(t *testing.T, c *catalog, attempts int, seen *attemptsSeen) (*quarry.Provider, *quarry.Resource[product]) {
 	t.Helper()
-	policy := quarry.RetryPolicy{MaxAttempts: attempts, Backoff: time.Millisecond, MaxBackoff: time.Millisecond}
+	policy := core.RetryPolicy{MaxAttempts: attempts, Backoff: time.Millisecond, MaxBackoff: time.Millisecond}
 	p := provider(t, testContext(t), c.pool, quarrypgx.Retries(policy), quarrypgx.Observer(seen))
 	products := newProducts(p)
 	return p, products

@@ -20,9 +20,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // stageRecorder is an Observer that keeps each stage reported to it, in
@@ -37,20 +39,20 @@ type stageRecorder struct {
 // recordedStage is a stage as it started, and each end reported for it
 // with the context its start returned.
 type recordedStage struct {
-	quarry.Stage
+	observe.Stage
 	ends []recordedEnd
 }
 
 type recordedEnd struct {
-	stage quarry.Stage
-	end   quarry.StageEnd
+	stage observe.Stage
+	end   observe.StageEnd
 }
 
 // recordedKey holds, in the context a stage's start returned, the stage's
 // index in the recorder.
 type recordedKey struct{}
 
-func (r *stageRecorder) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (r *stageRecorder) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.stages = append(r.stages, recordedStage{Stage: s})
@@ -58,7 +60,7 @@ func (r *stageRecorder) StageStart(ctx context.Context, s quarry.Stage) context.
 	return stageStart
 }
 
-func (r *stageRecorder) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
+func (r *stageRecorder) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i, ok := ctx.Value(recordedKey{}).(int)
@@ -116,7 +118,7 @@ func (p *panickingObserver) fires(i int, ending bool) bool {
 	return true
 }
 
-func (p *panickingObserver) StageStart(ctx context.Context, s quarry.Stage) context.Context {
+func (p *panickingObserver) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	p.mu.Lock()
 	i := p.started
 	if p.armed {
@@ -130,7 +132,7 @@ func (p *panickingObserver) StageStart(ctx context.Context, s quarry.Stage) cont
 	return stageStart
 }
 
-func (p *panickingObserver) StageEnd(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
+func (p *panickingObserver) StageEnd(ctx context.Context, s observe.Stage, end observe.StageEnd) {
 	p.stageRecorder.StageEnd(ctx, s, end)
 	i, ok := ctx.Value(recordedKey{}).(int)
 	if ok && p.fires(i, true) {
@@ -165,8 +167,8 @@ func (r *retryInjector) arm(t *testing.T, db *sql.DB, failing int) {
 	r.db, r.failing = db, failing
 }
 
-func (r *retryInjector) StageStart(ctx context.Context, s quarry.Stage) context.Context {
-	if r.db != nil && r.failing > 0 && s.Name == quarry.StageAcquire && s.Attempt == r.failing+1 {
+func (r *retryInjector) StageStart(ctx context.Context, s observe.Stage) context.Context {
+	if r.db != nil && r.failing > 0 && s.Name == observe.StageAcquire && s.Attempt == r.failing+1 {
 		for _, stmt := range append([]string{"SET " + r.setting + " = false"}, r.between...) {
 			_, err := r.db.ExecContext(ctx, stmt)
 			r.err = errors.Join(r.err, err)
@@ -200,8 +202,8 @@ func numbered(attempts ...[]string) []string {
 
 // observedStage is a stage that started and ended once.
 type observedStage struct {
-	quarry.Stage
-	quarry.StageEnd
+	observe.Stage
+	observe.StageEnd
 }
 
 // take is every stage recorded since the last take, each of which must
@@ -225,7 +227,7 @@ func (r *stageRecorder) take(t *testing.T) []observedStage {
 }
 
 // stageNames are the names stages' failures would carry, in order
-// (quarry.StageDescription.Statement).
+// (observe.StageDescription.Statement).
 func stageNames(stages []observedStage) []string {
 	names := make([]string, len(stages))
 	for i, s := range stages {
@@ -331,7 +333,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		succeeded(t, stages)
 		assert.Equal(t, int64(len(page.Items)), stageNamed(t, stages, "page").Rows)
 		include := stageNamed(t, stages, "include tags")
-		assert.Equal(t, quarry.StageInclude, include.Name)
+		assert.Equal(t, observe.StageInclude, include.Name)
 		assert.Equal(t, "tags", include.Relation, "the include's relation is its own field")
 		assert.Equal(t, int64(1), include.Rows, "e1's one pair")
 		assert.Equal(t, int64(1), stageNamed(t, stages, "count").Rows)
@@ -343,14 +345,14 @@ func runObserver(t *testing.T, b sqlBackend) {
 		// A plan describes its statements; the wait for a connection to
 		// send them on is the provider's.
 		statements := slices.DeleteFunc(slices.Clone(stages), func(s observedStage) bool {
-			del := s.Name == quarry.StageAcquire
+			del := s.Name == observe.StageAcquire
 			return del
 		})
 		require.Len(t, described.Stages, len(statements))
 		for i, s := range described.Stages {
 			assert.Equal(t, statements[i].Name, s.Name)
 			assert.Equal(t, statements[i].Relation, s.Relation)
-			if s.Name != quarry.StageInclude {
+			if s.Name != observe.StageInclude {
 				assert.Equal(t, statements[i].Params, s.Params, "stage %q binds what its plan describes", s.Name)
 			}
 		}
@@ -385,7 +387,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		assert.Equal(t, quarry.RowCount{N: 2}, count)
 		stages := rec.take(t)
 		assert.Equal(t, on([]string{"count"}, []string{"acquire", "count"}), stageNames(stages), "no page, include or facets")
-		of(t, r, stages, "exec_items", quarry.OperationCount)
+		of(t, r, stages, "exec_items", observe.OperationCount)
 		succeeded(t, stages)
 
 		bounded, err := r.Count(t.Context(), req, execScope(), quarry.UpTo(1))
@@ -393,22 +395,22 @@ func runObserver(t *testing.T, b sqlBackend) {
 		assert.Equal(t, quarry.RowCount{N: 1, AtLeast: true}, bounded)
 		stages = rec.take(t)
 		assert.Equal(t, on([]string{"count"}, []string{"acquire", "count"}), stageNames(stages))
-		of(t, r, stages, "exec_items", quarry.OperationCount)
+		of(t, r, stages, "exec_items", observe.OperationCount)
 
 		found, err := r.Exists(t.Context(), quarry.Key{"e1"}, execScope())
 		require.NoError(t, err)
 		assert.True(t, found)
 		stages = rec.take(t)
 		assert.Equal(t, on([]string{"page"}, []string{"acquire", "page"}), stageNames(stages), "no include, count or lock")
-		of(t, r, stages, "exec_items", quarry.OperationExists)
+		of(t, r, stages, "exec_items", observe.OperationExists)
 		succeeded(t, stages)
 		assert.Equal(t, int64(1), stageNamed(t, stages, "page").Rows, "the key's row alone")
 		plan, err := r.BuildCount(req, execScope(), quarry.UpTo(1))
 		require.NoError(t, err)
 		described := plan.Describe()
-		assert.Equal(t, quarry.OperationCount, described.Operation)
+		assert.Equal(t, observe.OperationCount, described.Operation)
 		require.Len(t, described.Stages, 1)
-		assert.Equal(t, quarry.StageCount, described.Stages[0].Name)
+		assert.Equal(t, observe.StageCount, described.Stages[0].Name)
 	})
 
 	t.Run("the list route counts a total of no rows", func(t *testing.T) {
@@ -426,7 +428,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		assert.JSONEq(t, `{"items":[],"page_info":{"has_next_page":false,"has_prev_page":false,"total_count":1}}`, string(body))
 		stages := rec.take(t)
 		assert.Equal(t, on([]string{"count"}, []string{"acquire", "count"}), stageNames(stages))
-		of(t, r, stages, "exec_items", quarry.OperationCount)
+		of(t, r, stages, "exec_items", observe.OperationCount)
 	})
 
 	t.Run("an update reports its statements and the transaction of its own they run in", func(t *testing.T) {
@@ -458,7 +460,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 			[]string{"begin", "current", "owner", "commit"},
 			[]string{"acquire", "begin", "current", "owner", "commit"},
 		), stageNames(stages))
-		of(t, r, stages, "exec_items", quarry.OperationUpdateBatch)
+		of(t, r, stages, "exec_items", observe.OperationUpdateBatch)
 		succeeded(t, stages)
 		assert.Equal(t, int64(2), stageNamed(t, stages, "current").Rows)
 		assert.Equal(t, int64(2), stageNamed(t, stages, "owner").Rows)
@@ -519,7 +521,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 				t.Helper()
 				var failed []string
 				for i, s := range stages {
-					if s.Err == nil || errors.Is(s.Err, quarry.ErrStageNotRun) {
+					if s.Err == nil || errors.Is(s.Err, observe.ErrStageNotRun) {
 						continue
 					}
 					require.ErrorIs(t, s.Err, quarry.ErrSerialization, "stage %s", attemptStages(stages)[i])
@@ -614,7 +616,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 				if b.postgresFamily() {
 					began = 2
 				}
-				of(t, r, slices.Concat(stages[:began], stages[len(stages)-1:]), "", quarry.OperationTransaction)
+				of(t, r, slices.Concat(stages[:began], stages[len(stages)-1:]), "", observe.OperationTransaction)
 				of(t, r, stages[began:len(stages)-1], "exec_items", quarry.OperationUpdate)
 				succeeded(t, stages)
 			})
@@ -641,9 +643,9 @@ func runObserver(t *testing.T, b sqlBackend) {
 		require.Len(t, failed, 1, "one stage failed: %v", stageNames(stages))
 		assert.Equal(t, failing.statement, failed[0].Statement())
 		require.ErrorIs(t, err, failed[0].Err, "the stage's failure is the update's")
-		_, named := errors.AsType[*quarry.StatementError](failed[0].Err)
+		_, named := errors.AsType[*core.StatementError](failed[0].Err)
 		assert.False(t, named, "a stage ends with the cause, which the update's error names: %v", failed[0].Err)
-		assert.Equal(t, quarry.StageRollbackToSavepoint, stages[len(stages)-1].Name)
+		assert.Equal(t, observe.StageRollbackToSavepoint, stages[len(stages)-1].Name)
 	})
 
 	t.Run("a failure in a batch ends the statements sent after it as not run", func(t *testing.T) {
@@ -662,10 +664,10 @@ func runObserver(t *testing.T, b sqlBackend) {
 		page := stageNamed(t, stages, "page")
 		require.Error(t, page.Err)
 		require.ErrorIs(t, err, page.Err)
-		_, named := errors.AsType[*quarry.StatementError](page.Err)
+		_, named := errors.AsType[*core.StatementError](page.Err)
 		assert.False(t, named, "a stage ends with the cause, which the request's error names: %v", page.Err)
 		if b.postgresFamily() {
-			assert.ErrorIs(t, stageNamed(t, stages, "count").Err, quarry.ErrStageNotRun)
+			assert.ErrorIs(t, stageNamed(t, stages, "count").Err, observe.ErrStageNotRun)
 		}
 	})
 
@@ -746,12 +748,12 @@ func runObserver(t *testing.T, b sqlBackend) {
 			for _, s := range stages {
 				switch {
 				case s.Statement() == tc.panicked:
-					require.ErrorIs(t, s.Err, quarry.ErrStagePanicked, "stage %q", s.Name)
+					require.ErrorIs(t, s.Err, observe.ErrStagePanicked, "stage %q", s.Name)
 					after = true
-				case s.Name == quarry.StageRollback:
+				case s.Name == observe.StageRollback:
 					require.NoError(t, s.Err, "the rollback that follows")
 				case after:
-					require.ErrorIs(t, s.Err, quarry.ErrStageNotRun, "stage %q of the batch after the panic", s.Name)
+					require.ErrorIs(t, s.Err, observe.ErrStageNotRun, "stage %q of the batch after the panic", s.Name)
 				default:
 					require.NoError(t, s.Err, "stage %q before the panic", s.Name)
 				}
@@ -871,7 +873,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 					require.NoError(t, tx.Commit(t.Context()), "the transaction stays usable")
 					after, err := r.Get(t.Context(), nil, quarry.Key{"e1"}, execScope())
 					require.NoError(t, err)
-					released := stage.Name == quarry.StageReleaseSavepoint && ending
+					released := stage.Name == observe.StageReleaseSavepoint && ending
 					if released {
 						assert.Equal(t, "renamed", after.Item.Name, "the savepoint was released: the write is the transaction's")
 						return

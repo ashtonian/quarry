@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
@@ -14,10 +15,11 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // followerReadCapability names what a follower read refuses
-// (quarry.UnsupportedError.Capability).
+// (core.UnsupportedError.Capability).
 const followerReadCapability = "writes in a follower read"
 
 // FollowerRead begins a read-only transaction on pool that reads the
@@ -33,7 +35,7 @@ const followerReadCapability = "writes in a follower read"
 // the closed timestamp goes to the leaseholder.
 // Rows written since are not seen. Every write in it, from any of a
 // resource's write verbs, is refused before anything is sent, with a
-// *quarry.UnsupportedError (quarry.ErrUnsupported); CockroachDB refuses any
+// *core.UnsupportedError (quarry.ErrUnsupported); CockroachDB refuses any
 // write and locking read in it (25006). The transaction is not bound to
 // ctx's cancellation: roll it back, or commit it, when the reads are done.
 func FollowerRead(ctx context.Context, pool *pgxpool.Pool, staleness time.Duration) (*quarry.Tx, error) {
@@ -58,7 +60,7 @@ func beginFollowerRead(ctx context.Context, pool *pgxpool.Pool, staleness time.D
 	}
 	// The read is the application's, begun without the provider: no
 	// observer is told of its begin, commit or rollback.
-	unobserved := (*backend.Observing)(nil).Request("", core.OperationTransaction)
+	unobserved := (*backend.Observing)(nil).Request("", observe.OperationTransaction)
 	db := pgxconn.NewDB(pool, transportConfig())
 	tx, err := db.BeginTx(ctx, unobserved, pgx.TxOptions{BeginQuery: begin})
 	if err != nil {
@@ -84,7 +86,7 @@ type readOnly struct {
 }
 
 func (readOnly) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(sqlexec.Conn, backend.Request) error) error {
-	unsupported := &quarry.UnsupportedError{Provider: Name, Capability: followerReadCapability}
+	unsupported := &core.UnsupportedError{Provider: Name, Capability: followerReadCapability}
 	err := fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 	return err
 }

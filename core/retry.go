@@ -6,6 +6,45 @@ import (
 	"time"
 )
 
+// The default waits of a RetryPolicy, which the PostgreSQL and CockroachDB
+// providers take when they are given none (quarrypgx.Retries,
+// quarrycrdb.Retries, and each Config's retry_backoff and
+// retry_backoff_max).
+const (
+	DefaultRetryBackoff    = 10 * time.Millisecond
+	DefaultRetryBackoffMax = time.Second
+)
+
+// DefaultSettleTimeout bounds each statement that settles an update's
+// transaction when a SQL provider is opened without a settle timeout.
+//
+// A SQL provider settles an update's transaction — its COMMIT or ROLLBACK,
+// or in a transaction the resource is scoped to (quarry.Resource.In) the
+// release of its savepoint or the rollback to it — once every statement has
+// run and every row has scanned. The request may be gone by then, and a
+// settle the request's cancellation cut short would leave the update half
+// reported, so each settling statement runs under the request's values
+// without its cancellation, bounded by a timeout of its own: a stalled
+// database holds the call for that long and no longer. The COMMIT and
+// ROLLBACK of a transaction the provider began for the application
+// (quarry.Provider.Begin, quarry.Provider.Transact) settle so too. On
+// SQLite the COMMIT and ROLLBACK of a transaction the provider began, for a
+// write or for the application, run past the cancellation without a
+// deadline: SQLite runs them in process, an interrupted COMMIT could have
+// taken effect, and the busy timeout bounds the wait for a lock. On
+// PostgreSQL and CockroachDB the ROLLBACK of a one-snapshot list
+// (quarry.OneSnapshot) that failed runs so too; its COMMIT rides its last
+// batch, under the request's context. Each provider package takes the
+// timeout as an option (quarrysql.SettleTimeout, quarrypgx.SettleTimeout,
+// quarrycrdb.SettleTimeout).
+const DefaultSettleTimeout = 10 * time.Second
+
+// DefaultCatalogTimeout bounds each read of the database's catalog
+// (quarry.Provider.Check) when the PostgreSQL or CockroachDB provider is
+// opened without a catalog timeout (quarrypgx.CatalogTimeout,
+// quarrycrdb.CatalogTimeout).
+const DefaultCatalogTimeout = 5 * time.Second
+
 // RetryPolicy bounds how a provider runs a transaction of its own again
 // after the database aborted it to keep transactions serializable or to
 // break a deadlock (quarry.ErrSerialization), and a one-snapshot list's

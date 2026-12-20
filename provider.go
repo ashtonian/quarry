@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Provider is the database an application's resources run on, opened by one
@@ -76,7 +76,8 @@ func (p *Provider) Name() string { return p.name }
 // does nothing. Commit and Rollback settle it as a write settles its own
 // transaction, past the cancellation of the context each is given, so a
 // deadline that ends as the handler settles neither discards what it
-// decided to keep nor leaves the outcome unknown (DefaultSettleTimeout).
+// decided to keep nor leaves the outcome unknown
+// (core.DefaultSettleTimeout).
 func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 	begun, err := p.begin(ctx, 1)
 	return begun, err
@@ -94,23 +95,23 @@ func (p *Provider) begin(ctx context.Context, attempt int) (*Tx, error) {
 }
 
 // Transact runs fn in a transaction of its own and commits it: a
-// read-modify-write reads with ForUpdate, decides and writes, each
-// resource scoped to tx (Resource.In), and none of it is kept unless all
-// of it is. An error fn returns rolls the transaction back and is
-// Transact's, with the rollback's failure joined when it fails too; so is
-// a failed commit. When the database aborts the transaction to keep
-// transactions serializable (ErrSerialization), at any statement or at the
-// commit, Transact runs fn again from its start, in a transaction of its
-// own, as far as the provider's RetryPolicy allows (quarrycrdb.Retries,
-// up to quarrycrdb.DefaultMaxAttempts runs by default; quarrypgx.Retries,
-// one run unless the application allows more): fn must do nothing outside
-// the transaction that another run would repeat. A commit whose outcome is
+// read-modify-write reads with ForUpdate, decides and writes, each resource
+// scoped to tx (Resource.In), and none of it is kept unless all of it is.
+// An error fn returns rolls the transaction back and is Transact's, with
+// the rollback's failure joined when it fails too; so is a failed commit.
+// When the database aborts the transaction to keep transactions
+// serializable (ErrSerialization), at any statement or at the commit,
+// Transact runs fn again from its start, in a transaction of its own, as
+// far as the provider's core.RetryPolicy allows (quarrycrdb.Retries, up to
+// quarrycrdb.DefaultMaxAttempts runs by default; quarrypgx.Retries, one run
+// unless the application allows more): fn must do nothing outside the
+// transaction that another run would repeat. A commit whose outcome is
 // unknown (ErrCommitUnknown) is never run again. Each run settles as
 // Begin's transaction does: once fn returns, the commit runs whatever ctx
-// does since. Each run's stages,
-// those of the requests fn makes in tx included, report its number
-// (Stage.Attempt). SQLite runs fn once: its writer holds every other
-// writer off. A panic in fn rolls the transaction back and panics on.
+// does since. Each run's stages, those of the requests fn makes in tx
+// included, report its number (observe.Stage.Attempt). SQLite runs fn once:
+// its writer holds every other writer off. A panic in fn rolls the
+// transaction back and panics on.
 func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	err := p.db.Attempts(ctx, func(attempt int) (bool, error) {
 		err := p.transactOnce(ctx, attempt, fn)
@@ -171,15 +172,15 @@ func NewTx(provider string, tx sqlexec.Tx) *Tx {
 	return wrapped
 }
 
-// Commit commits the transaction. A failure is a *StatementError of the
-// commit, which wraps ErrCommitUnknown when the outcome is unknown. The
+// Commit commits the transaction. A failure is a *core.StatementError of
+// the commit, which wraps ErrCommitUnknown when the outcome is unknown. The
 // COMMIT of a transaction the provider began runs past ctx's cancellation
 // (Provider.Begin); an application's transaction a provider package wrapped
 // commits under ctx.
 func (tx *Tx) Commit(ctx context.Context) error {
 	err := tx.tx.Commit(ctx)
 	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", StageCommit, "", err))
+		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", observe.StageCommit, "", err))
 		return err
 	}
 	return nil
@@ -193,37 +194,8 @@ func (tx *Tx) Commit(ctx context.Context) error {
 func (tx *Tx) Rollback(ctx context.Context) error {
 	err := tx.tx.Rollback(ctx)
 	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", StageRollback, "", err))
+		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", observe.StageRollback, "", err))
 		return err
 	}
 	return nil
 }
-
-// DefaultSettleTimeout bounds each statement that settles an update's
-// transaction when a SQL provider is opened without a settle timeout.
-//
-// A SQL provider settles an update's transaction — its COMMIT or ROLLBACK,
-// or in a transaction the resource is scoped to (In) the release of its
-// savepoint or the rollback to it — once every statement has run and every
-// row has scanned. The request may be gone by then, and a settle the
-// request's cancellation cut short would leave the update half reported, so
-// each settling statement runs under the request's values without its
-// cancellation, bounded by a timeout of its own: a stalled database holds
-// the call for that long and no longer. The COMMIT and ROLLBACK of a
-// transaction the provider began for the application (Provider.Begin,
-// Provider.Transact) settle so too. On SQLite the COMMIT and ROLLBACK of a
-// transaction the provider began, for a write or for the application, run
-// past the cancellation without a deadline: SQLite runs them in process, an
-// interrupted COMMIT could have taken effect, and the busy timeout bounds
-// the wait for a lock. On PostgreSQL and CockroachDB the
-// ROLLBACK of a one-snapshot list (OneSnapshot) that failed runs so too; its
-// COMMIT rides its last batch, under the request's context. Each provider
-// package takes the timeout as an option (quarrysql.SettleTimeout,
-// quarrypgx.SettleTimeout, quarrycrdb.SettleTimeout).
-const DefaultSettleTimeout = 10 * time.Second
-
-// DefaultCatalogTimeout bounds each read of the database's catalog
-// (Provider.Check) when the PostgreSQL or CockroachDB provider is opened
-// without a catalog timeout (quarrypgx.CatalogTimeout,
-// quarrycrdb.CatalogTimeout).
-const DefaultCatalogTimeout = 5 * time.Second

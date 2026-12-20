@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -69,7 +70,7 @@ func TestNew_SearchModes(t *testing.T) {
 	t.Run("language on SQLite", func(t *testing.T) {
 		_, err := quarry.New[bareNote](fixture.OnSQLite, "notes", quarry.SearchLanguage("english"))
 		require.ErrorIs(t, err, quarry.ErrUnsupported)
-		unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+		unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 		require.True(t, ok)
 		assert.Equal(t, "language search", unsupported.Capability)
 	})
@@ -102,7 +103,7 @@ func TestNew_RefusesFacetsTheDialectCannotKey(t *testing.T) {
 	_, err := quarry.New[reading](providertest.Compile(filter.CockroachDialect{}), "readings")
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
-	unsupported, ok := errors.AsType[*quarry.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*core.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "cockroachdb", unsupported.Provider)
 	assert.Equal(t, "the facets the schema declares", unsupported.Capability)

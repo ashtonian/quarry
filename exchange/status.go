@@ -1,6 +1,8 @@
 package exchange
 
-import "github.com/ashtonian/quarry"
+import (
+	"github.com/ashtonian/quarry/core"
+)
 
 // statuses is each code's HTTP status, by the code's text. core keeps
 // each code's message, the catalog; its status is the HTTP contract's.
@@ -73,7 +75,7 @@ const statusUnprocessable = 422
 // 500 for a schema the server could not build, and 422 for
 // every other code and for one quarry does not define. Problem answers
 // through it.
-func Status(code quarry.Code) int {
+func Status(code core.Code) int {
 	status, ok := statuses[code.String()]
 	if !ok {
 		return statusUnprocessable

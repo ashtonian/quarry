@@ -4,7 +4,6 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 )
@@ -41,7 +40,7 @@ func preconditionRequired() *core.Error {
 	return err
 }
 
-// Problem answers err when quarry codes it (quarry.Coded): every store
+// Problem answers err when quarry codes it (Coded): every store
 // refusal, a parse error, a refused precondition or preference, as the
 // code's status (Status) and the problem body (client.Error), with nil.
 // An E2123 sends the media types its details name (core.DetailAccept) as
@@ -67,7 +66,7 @@ func problemFor(h ResponseHeader, err error) (Response, error) {
 	if err == nil {
 		return Response{}, ErrNoError
 	}
-	pe, ok := quarry.Coded(err)
+	pe, ok := Coded(err)
 	if !ok {
 		return Response{}, err
 	}
@@ -90,7 +89,7 @@ func problemWith(h ResponseHeader, pe *core.Error) Response {
 		Details: pe.Details,
 	}
 	accepted, ok := pe.Details[core.DetailAccept].([]string)
-	if ok && pe.Code == string(quarry.ECodeUnsupportedMediaType) {
+	if ok && pe.Code == string(core.CodeUnsupportedMediaType) {
 		h.Accepted.Media = slices.Clone(accepted)
 	}
 	res := Response{Status: status, Header: h, Body: body}

@@ -449,7 +449,7 @@ func (b *builder) refusals(op *Operation, kind routeKind, route exchange.Route) 
 	for _, code := range kind.codes(route.RequiresPrecondition) {
 		status := exchange.Status(code)
 		refusal := Refusal{Status: status, Code: code.String(), Message: code.ErrorMessage()}
-		if code == quarry.ECodeUnsupportedMediaType {
+		if code == core.CodeUnsupportedMediaType {
 			refusal.Headers = acceptHeaders(route.Method)
 		}
 		byStatus[status] = append(byStatus[status], refusal)

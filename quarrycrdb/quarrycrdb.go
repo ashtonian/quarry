@@ -17,18 +17,18 @@
 // 40001, quarry.ErrSerialization), which READ COMMITTED makes rare by
 // retrying the statement itself. A write in a transaction of its own runs
 // again from its start on 40001 alone, under a bounded, jittered backoff
-// (quarry.RetryPolicy, Retries), until it commits, fails otherwise or runs out of attempts;
-// a COMMIT whose outcome is unknown (quarry.ErrCommitUnknown) is never run
-// again, as the write may have been applied. A list that reads one
-// snapshot in a transaction of its own (quarry.OneSnapshot) runs again under
-// the same policy on 40001 at any of its statements, its COMMIT included,
-// and on a COMMIT whose outcome is unknown: a SERIALIZABLE read holds only
-// once its COMMIT succeeds, and a read-only transaction has nothing to
-// apply twice, so each attempt's rows are discarded and the next reads
-// afresh. A transaction of the caller's is never run again: once it has
-// read or written, CockroachDB aborts it whole, which no savepoint
-// recovers, so the error reaches the caller to roll back and run its
-// transaction again.
+// (core.RetryPolicy, Retries), until it commits, fails otherwise or runs
+// out of attempts; a COMMIT whose outcome is unknown
+// (quarry.ErrCommitUnknown) is never run again, as the write may have been
+// applied. A list that reads one snapshot in a transaction of its own
+// (quarry.OneSnapshot) runs again under the same policy on 40001 at any of
+// its statements, its COMMIT included, and on a COMMIT whose outcome is
+// unknown: a SERIALIZABLE read holds only once its COMMIT succeeds, and a
+// read-only transaction has nothing to apply twice, so each attempt's rows
+// are discarded and the next reads afresh. A transaction of the caller's is
+// never run again: once it has read or written, CockroachDB aborts it
+// whole, which no savepoint recovers, so the error reaches the caller to
+// roll back and run its transaction again.
 package quarrycrdb
 
 import (
@@ -37,12 +37,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Name is the provider's name in configuration (quarry.Provider.Name).
@@ -73,7 +76,7 @@ func transportConfig() pgxconn.Config {
 // its own when it is given no retry policy (Retries): CockroachDB aborts a
 // SERIALIZABLE transaction that conflicts with another as a matter of
 // course, so the provider runs it again by default, waiting from
-// quarry.DefaultRetryBackoff to quarry.DefaultRetryBackoffMax between
+// core.DefaultRetryBackoff to core.DefaultRetryBackoffMax between
 // attempts.
 const DefaultMaxAttempts = 5
 
@@ -101,7 +104,7 @@ func ContainmentMaxValues(n int) Option {
 // provider began (quarry.Provider.Begin, quarry.Provider.Transact), and the
 // ROLLBACK of a one-snapshot list that failed. The COMMIT and ROLLBACK of
 // the application's transaction (Tx) run under the context it gives. It
-// must be positive; the default is quarry.DefaultSettleTimeout.
+// must be positive; the default is core.DefaultSettleTimeout.
 func SettleTimeout(d time.Duration) Option {
 	settleTimeout := func(cfg *config) { cfg.Settle = d }
 	return settleTimeout
@@ -112,7 +115,7 @@ func SettleTimeout(d time.Duration) Option {
 // has-many rules
 // (quarry.Provider.Check, and a resource's first request): its only bound, since one read answers every
 // caller waiting on it, whatever the context of the one that started it.
-// It must be positive; the default is quarry.DefaultCatalogTimeout.
+// It must be positive; the default is core.DefaultCatalogTimeout.
 func CatalogTimeout(d time.Duration) Option {
 	option := func(cfg *config) { cfg.CatalogTimeout = d }
 	return option
@@ -121,10 +124,10 @@ func CatalogTimeout(d time.Duration) Option {
 // Retries sets how a write, or a one-snapshot list, in a transaction of
 // its own, and a quarry.Provider.Transact function, runs again after a
 // serialization failure, and a list after a COMMIT whose outcome is unknown
-// too (quarry.RetryPolicy). The default is DefaultMaxAttempts attempts,
-// backing off from quarry.DefaultRetryBackoff to
-// quarry.DefaultRetryBackoffMax.
-func Retries(p quarry.RetryPolicy) Option {
+// too (core.RetryPolicy). The default is DefaultMaxAttempts attempts,
+// backing off from core.DefaultRetryBackoff to
+// core.DefaultRetryBackoffMax.
+func Retries(p core.RetryPolicy) Option {
 	retries := func(cfg *config) { cfg.Retry = p }
 	return retries
 }
@@ -135,7 +138,7 @@ func Retries(p quarry.RetryPolicy) Option {
 // migrations do not hold goes unnoticed until a write violates the index
 // the database does hold, nor any has-many's OnDelete against the
 // schema's foreign keys; and a violation of the key is not told from one
-// of another unique constraint: its *quarry.ConstraintError has Key unset
+// of another unique constraint: its *core.ConstraintError has Key unset
 // and the database's name of the key's constraint. A violation of a
 // declared constraint is still named by it. The check still reads the
 // columns, which type the parameters CockroachDB cannot type itself, and
@@ -160,16 +163,16 @@ func RequireTenancy() Option {
 
 // Observer reports every stage the provider runs to o: each statement of
 // a resource's requests, each that begins or settles a transaction or
-// savepoint, and each wait for a pool's connection (quarry.StageAcquire)
-// (quarry.Observer). The statements of one batch are sent together, so
+// savepoint, and each wait for a pool's connection (observe.StageAcquire)
+// (observe.Observer). The statements of one batch are sent together, so
 // their stages start together and each ends as its result is read. Each
 // attempt of a transaction the provider runs again (Retries) reports its
-// stages anew, its number as quarry.Stage.Attempt. The commit and rollback
+// stages anew, its number as observe.Stage.Attempt. The commit and rollback
 // of a transaction the application began and wrapped (Tx, FollowerRead)
 // are its own, and not reported. Without it nothing is reported, at the
 // cost of one check a stage. A typed nil pointer is an observer, not none
-// (quarry.Observer).
-func Observer(o quarry.Observer) Option {
+// (observe.Observer).
+func Observer(o observe.Observer) Option {
 	observer := func(cfg *config) { cfg.Observer = o }
 	return observer
 }
@@ -188,7 +191,7 @@ func Observer(o quarry.Observer) Option {
 // read of the writer's cluster needs no reader (FollowerRead). New checks
 // pool's server as it checks its own, and refuses a nil pool and New's own.
 // pool is the application's, and stays open and owned by it. The stages
-// that run on it report quarry.Stage.Reader.
+// that run on it report observe.Stage.Reader.
 func Reader(pool *pgxpool.Pool) Option {
 	reader := func(cfg *config) { cfg.Reader, cfg.ReaderSet = pool, true }
 	return reader
@@ -211,9 +214,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provi
 // (sqlexec.Config): over pool, as opts configure it.
 func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec.Config, error) {
 	cfg := config{Settings: pgxconn.Settings{
-		Settle:         quarry.DefaultSettleTimeout,
-		CatalogTimeout: quarry.DefaultCatalogTimeout,
-		Retry:          quarry.RetryPolicy{MaxAttempts: DefaultMaxAttempts, Backoff: quarry.DefaultRetryBackoff, MaxBackoff: quarry.DefaultRetryBackoffMax},
+		Settle:         core.DefaultSettleTimeout,
+		CatalogTimeout: core.DefaultCatalogTimeout,
+		Retry:          core.RetryPolicy{MaxAttempts: DefaultMaxAttempts, Backoff: core.DefaultRetryBackoff, MaxBackoff: core.DefaultRetryBackoffMax},
 	}}
 	for _, opt := range opts {
 		opt(&cfg)

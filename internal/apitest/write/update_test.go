@@ -93,7 +93,7 @@ func TestBuildUpdate_BoundsMembershipPairs(t *testing.T) {
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, quarry.ECodeTooManyRows.String(), pe.Code)
+	assert.Equal(t, core.CodeTooManyRows.String(), pe.Code)
 	assert.Equal(t, map[string]any{core.DetailField: "tags", core.DetailCount: 9, core.DetailLimit: 6}, pe.Details)
 	plan, err := r.BuildUpdate(p, quarry.ByIDs("g1", "g2"), t1, six)
 	require.NoError(t, err)

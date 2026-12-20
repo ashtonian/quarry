@@ -72,11 +72,11 @@ type JudgedRow[T any] struct {
 // must be quick, and must not use the resource's provider: a request of its
 // own waits for a connection or a lock this update holds. What it needs
 // from the database, read before the update. When the provider runs an
-// update again after a serialization failure (RetryPolicy), fn is called
-// again, with the rows as the new attempt read them, so it must do nothing
-// another call would repeat. A refused update is never run again, whatever
-// fn's error wraps. Inside Provider.Transact the error is the application's
-// own to return, under Transact's rule.
+// update again after a serialization failure (core.RetryPolicy), fn is
+// called again, with the rows as the new attempt read them, so it must do
+// nothing another call would repeat. A refused update is never run again,
+// whatever fn's error wraps. Inside Provider.Transact the error is the
+// application's own to return, under Transact's rule.
 //
 // An update that already reads its targets apart from writing them
 // (SkipUnchanged, a patch of document members, a filter's or several keys'

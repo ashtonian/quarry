@@ -122,9 +122,9 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 }
 
 func TestQuarryCodesCatalog(t *testing.T) {
-	codes := quarry.Codes()
+	codes := core.Codes()
 	require.NotEmpty(t, codes)
-	seen := make(map[quarry.Code]bool)
+	seen := make(map[core.Code]bool)
 	for _, code := range codes {
 		assert.False(t, seen[code], "duplicate code %s", code)
 		seen[code] = true
@@ -132,8 +132,8 @@ func TestQuarryCodesCatalog(t *testing.T) {
 		assert.Contains(t, []int{400, 404, 409, 412, 415, 422, 428, 500}, exchange.Status(code), code)
 		assert.True(t, code.IsErrorUserFacing(), code)
 	}
-	assert.Contains(t, seen, quarry.Code("E2061"))
-	assert.Contains(t, seen, quarry.Code("E2064"))
+	assert.Contains(t, seen, core.Code("E2061"))
+	assert.Contains(t, seen, core.Code("E2064"))
 }
 
 // A retired code is one a release raised and quarry raises no longer. Its
@@ -153,7 +153,7 @@ func TestCodeCatalog_NeverReusesARetiredCode(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, retired)
 	catalog := make(map[string]bool)
-	for _, code := range quarry.Codes() {
+	for _, code := range core.Codes() {
 		catalog[code.String()] = true
 	}
 	seen := make(map[string]bool)
@@ -173,7 +173,7 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 		Status  int    `json:"status"`
 		Message string `json:"message"`
 	}
-	codes := quarry.Codes()
+	codes := core.Codes()
 	slices.Sort(codes)
 	got := make([]entry, len(codes))
 	for i, code := range codes {
@@ -191,8 +191,8 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 func TestStatus_AnswersEachCode(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, exchange.Status("E9999"))
 	assert.Equal(t, http.StatusBadRequest, exchange.Status(filter.ECodeInvalidUUID))
-	assert.Equal(t, http.StatusNotFound, exchange.Status(quarry.ECodeSchemaNotFound))
-	assert.Equal(t, http.StatusConflict, exchange.Status(quarry.ECodeStoredValueDiffers))
+	assert.Equal(t, http.StatusNotFound, exchange.Status(core.CodeSchemaNotFound))
+	assert.Equal(t, http.StatusConflict, exchange.Status(core.CodeStoredValueDiffers))
 }
 
 // tagMarker is a tag value an error must not repeat: reflect writes an

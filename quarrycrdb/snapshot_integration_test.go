@@ -10,12 +10,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
 )
@@ -39,8 +42,8 @@ type writeBetween struct {
 	err   error
 }
 
-func (w *writeBetween) ended(ctx context.Context, s quarry.Stage, end quarry.StageEnd) {
-	if w.wrote || s.Name != quarry.StagePage || s.Attempt != 1 || end.Err != nil {
+func (w *writeBetween) ended(ctx context.Context, s observe.Stage, end observe.StageEnd) {
+	if w.wrote || s.Name != observe.StagePage || s.Attempt != 1 || end.Err != nil {
 		return
 	}
 	w.wrote = true
@@ -225,10 +228,10 @@ func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 			assert.Equal(t, append(tc.began, "1 snapshot", "1 page", "1 count"), steps)
 			ended := stages[len(tc.began):]
 			require.ErrorIs(t, ended[0].Err, quarry.ErrSnapshotIsolation)
-			_, named := errors.AsType[*quarry.StatementError](ended[0].Err)
+			_, named := errors.AsType[*core.StatementError](ended[0].Err)
 			assert.False(t, named, "a stage's end is its cause")
 			for _, s := range ended[1:] {
-				require.ErrorIs(t, s.Err, quarry.ErrStageNotRun, "stage %s", s.Statement())
+				require.ErrorIs(t, s.Err, observe.ErrStageNotRun, "stage %s", s.Statement())
 			}
 
 			page, err = scoped.List(ctx, req, quarry.Scope{})
@@ -306,12 +309,12 @@ func TestList_OneSnapshotRetriesSerializationFailures(t *testing.T) {
 			var notRun []string
 			included := map[string]int64{}
 			for i, s := range stages {
-				if s.Name == quarry.StageInclude {
+				if s.Name == observe.StageInclude {
 					included[steps[i]] = s.Rows
 				}
 				switch {
 				case s.Err == nil:
-				case errors.Is(s.Err, quarry.ErrStageNotRun):
+				case errors.Is(s.Err, observe.ErrStageNotRun):
 					notRun = append(notRun, steps[i])
 				default:
 					assert.Equal(t, tc.failed, steps[i])

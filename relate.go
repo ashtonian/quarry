@@ -263,7 +263,7 @@ const (
 // rule, the default included: Restrict, Cascade and SetNull need an
 // enforced foreign key from the relation's columns to the owner's whose ON
 // DELETE carries it out, and Orphan none. A foreign key that restricts the delete fails it
-// with a *ConstraintError of kind ConstraintReference.
+// with a *core.ConstraintError of kind core.ConstraintReference.
 func OnDelete(rule DeleteRule) RelationOption {
 	onDelete := func(r *Relation) {
 		r.set("what a delete of the owner does", "OnDelete("+deleteRuleName(rule)+")")
@@ -272,17 +272,17 @@ func OnDelete(rule DeleteRule) RelationOption {
 	return onDelete
 }
 
-// Unenforced declares a belongs-to whose schema holds no foreign key of
-// it, as OnDelete(Orphan) declares a has-many's: a row may name a target
-// row that does not exist, or one of another tenant, on every provider.
-// A belongs-to without it is enforced: the catalog check requires its
-// foreign key, which refuses a write whose row names no target row, or,
-// when both tables are tenant-scoped, a row of another tenant (a
-// *ConstraintError of kind ConstraintReference, E2099), and restricts a
-// delete of a target row others name. NewModel
-// refuses it on a has-many or a many-to-many, and a has-many over the
-// same columns whose OnDelete disagrees: Orphan with an enforced
-// belongs-to, or another rule with an Unenforced one.
+// Unenforced declares a belongs-to whose schema holds no foreign key of it,
+// as OnDelete(Orphan) declares a has-many's: a row may name a target row
+// that does not exist, or one of another tenant, on every provider. A
+// belongs-to without it is enforced: the catalog check requires its foreign
+// key, which refuses a write whose row names no target row, or, when both
+// tables are tenant-scoped, a row of another tenant (a
+// *core.ConstraintError of kind core.ConstraintReference, E2099), and
+// restricts a delete of a target row others name. NewModel refuses it on a
+// has-many or a many-to-many, and a has-many over the same columns whose
+// OnDelete disagrees: Orphan with an enforced belongs-to, or another rule
+// with an Unenforced one.
 func Unenforced() RelationOption {
 	unenforced := func(r *Relation) {
 		r.set("whether the schema enforces the relation", "Unenforced()")

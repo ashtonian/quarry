@@ -162,7 +162,7 @@ func uniqueDocumentsRefuseEqualValues(t *testing.T, engine Engine) {
 				before := b.tableRows(t, db, "un_documents", "id", tc.column)
 				err = tc.write(t, r, tc.body)
 				require.ErrorIs(t, err, quarry.ErrConflict)
-				violation, ok := errors.AsType[*quarry.ConstraintError](err)
+				violation, ok := errors.AsType[*core.ConstraintError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, core.ConstraintUnique, violation.Kind)
 				assert.ElementsMatch(t, before, b.tableRows(t, db, "un_documents", "id", tc.column), "nothing is written")

@@ -137,7 +137,7 @@ func (r *resourceCore) checkSearchSupport() error {
 	if filter.SearchesLanguage(r.dialect) {
 		return nil
 	}
-	unsupported := &UnsupportedError{Provider: r.provider.name, Capability: "language search"}
+	unsupported := &core.UnsupportedError{Provider: r.provider.name, Capability: "language search"}
 	err := fmt.Errorf("quarry: %s: %w", r.table, unsupported)
 	return err
 }

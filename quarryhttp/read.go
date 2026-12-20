@@ -35,7 +35,7 @@ var ErrNoPathValue = errors.New("no path value")
 // route to read in the media type it names or to refuse (E2123). A codec's
 // body that could not be read to its end reaches the route as a body whose
 // read fails with the same error, so the route reports it as it reports a
-// JSON body's (*quarry.BodyReadError).
+// JSON body's (*core.BodyReadError).
 func (b *Binding) Read(r *http.Request, route exchange.Route) (exchange.Request, error) {
 	params := make([]string, len(route.Params))
 	for i, name := range route.Params {

@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
@@ -38,9 +38,9 @@ func TestNew_RefusesBeforeAnyStatement(t *testing.T) {
 	}
 	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Collation(filter.PostgresCollation(9)))
 	require.EqualError(t, err, "quarrypgx: collation 9: no such collation")
-	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Retries(quarry.RetryPolicy{MaxAttempts: 0, Backoff: time.Millisecond, MaxBackoff: time.Second}))
+	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Retries(core.RetryPolicy{MaxAttempts: 0, Backoff: time.Millisecond, MaxBackoff: time.Second}))
 	require.EqualError(t, err, "quarrypgx: retry max attempts 0: must be at least 1")
-	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Retries(quarry.RetryPolicy{MaxAttempts: 3, Backoff: time.Second, MaxBackoff: time.Millisecond}))
+	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Retries(core.RetryPolicy{MaxAttempts: 3, Backoff: time.Second, MaxBackoff: time.Millisecond}))
 	require.EqualError(t, err, "quarrypgx: retry backoff max 1ms: must be at least the backoff (1s)")
 	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Reader(nil))
 	require.EqualError(t, err, "quarrypgx: reader: nil pool")

@@ -170,7 +170,7 @@ func (s *KeyScanner[T]) Scan(scan func(dest ...any) error) (Key, error) {
 
 // rowRules are the rules of a scan of rows over Columns (RowScanner), its
 // errors without the table, which the failure of the statement whose rows
-// it scans names (StatementError).
+// it scans names (core.StatementError).
 func (r *resourceCore) rowRules(opts ...ScanOption) (rowRules, error) {
 	rules, err := r.rowRulesOver(r.read, opts...)
 	return rules, err
@@ -439,7 +439,7 @@ func newRowScan(rules *rowRules) *rowScan {
 // row scans one row into v, a settable T holding T's zero value,
 // allocating a pointer T's value first. Its errors name the column but not
 // the table, which the failure of the statement whose rows it scans names
-// (StatementError).
+// (core.StatementError).
 func (s *rowScan) row(v reflect.Value, scan func(dest ...any) error) error {
 	for v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))

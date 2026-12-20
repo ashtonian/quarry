@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlexec/sqlexectest"
@@ -32,8 +33,8 @@ func compiling(t testing.TB, d filter.Dialect) *Provider {
 func newTestProvider(t testing.TB, cfg sqlexec.Config) *Provider {
 	t.Helper()
 	cfg.DB = sqlexectest.NoDatabase{Verdict: errNoDatabase}
-	cfg.Settle = DefaultSettleTimeout
-	cfg.CatalogTimeout = DefaultCatalogTimeout
+	cfg.Settle = core.DefaultSettleTimeout
+	cfg.CatalogTimeout = core.DefaultCatalogTimeout
 	provider, err := NewProvider(cfg)
 	require.NoError(t, err)
 	return provider
@@ -50,8 +51,8 @@ func TestNewProvider_RefusesMissingParts(t *testing.T) {
 	}{
 		{"a nil dialect", sqlexec.Config{Name: "sqlite", DB: sqlexectest.NoDatabase{}}, `provider "sqlite": nil dialect`},
 		{"a nil database", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}}, `provider "sqlite": nil database`},
-		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, CatalogTimeout: DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
-		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, Settle: DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
+		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, CatalogTimeout: core.DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
+		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, Settle: core.DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			provider, err := NewProvider(tt.cfg)

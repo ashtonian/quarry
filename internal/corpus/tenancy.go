@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 )
@@ -325,10 +327,10 @@ func tenancyUnboundIsTheServers(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		f := openTenancy(t, b)
 		_, err := tenancyVerbs()[0].run(t, f.undeclared, quarry.Scope{Tenant: "a"})
-		coded, ok := quarry.Coded(err)
+		coded, ok := exchange.Coded(err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, quarry.ECodeTenantUnbound.String(), coded.Code)
-		assert.Equal(t, quarry.ECodeTenantUnbound.ErrorMessage(), coded.Message, "the catalog message alone")
+		assert.Equal(t, core.CodeTenantUnbound.String(), coded.Code)
+		assert.Equal(t, core.CodeTenantUnbound.ErrorMessage(), coded.Message, "the catalog message alone")
 
 		two := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "name", Operator: filter.OpEq, Value: "two"}}}
 		for _, tc := range []struct {

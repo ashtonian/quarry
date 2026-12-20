@@ -304,8 +304,8 @@ func listRefusals(api parityAPI) []raised {
 		raised{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(queryCall(`{}`), "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: listCall("page_size=many")},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(queryCall(`{}`), "page_size=1")},
-		raised{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: listCall("")},
-		raised{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
+		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: listCall("")},
+		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
 		raised{code: filter.ECodeInputTooLarge, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":"`+strings.Repeat("x", def.MaxInputSize)+`"}`))},
 		raised{code: filter.ECodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
 		raised{code: filter.ECodeInvalidJSON, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":`))},
@@ -318,7 +318,7 @@ func listRefusals(api parityAPI) []raised {
 		raised{code: filter.ECodeInvalidCursor, on: api.items, call: queryCall(`{"sort":"name","cursor":"not-a-cursor"}`)},
 		raised{code: filter.ECodeInvalidRelation, on: api.items, call: listCall("include=name")},
 		raised{code: filter.ECodeInvalidRelation, on: api.items, call: queryCall(`{"include":["name"]}`)},
-		raised{code: quarry.ECodeUnsupportedMediaType, on: api.items, call: withBody(queryCall(""), "text/plain", `{}`)},
+		raised{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(queryCall(""), "text/plain", `{}`)},
 	)
 	for _, c := range out {
 		if c.call.method == "POST" && c.call.path == pathQuery {
@@ -339,9 +339,9 @@ func listRefusals(api parityAPI) []raised {
 // The verdicts a database gives a write, each matched to its code.
 func constraintVerdicts() map[core.Code]error {
 	verdicts := map[core.Code]error{
-		quarry.ECodeConflict:          &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintUnique, Key: true, Index: -1},
-		quarry.ECodeReferenceViolated: &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
-		quarry.ECodeCheckViolated:     &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
+		core.CodeConflict:          &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintUnique, Key: true, Index: -1},
+		core.CodeReferenceViolated: &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
+		core.CodeCheckViolated:     &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
 	}
 	return verdicts
 }
@@ -364,18 +364,18 @@ func documentRefusals(api parityAPI, c call, members string) []raised {
 	valid := sent(`"status":"active"`)
 	out := []raised{
 		{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
-		{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: valid},
+		{code: core.CodeTenantUnbound, on: api.tenanted, call: valid},
 		{code: patch.ECodeInputTooLarge, on: api.items, call: sent(`"note":"` + strings.Repeat("x", def.MaxInputSize) + `"`)},
 		{code: patch.ECodePatchFieldNotFound, on: api.items, call: sent(`"status":"active","colour":"x"`)},
 		{code: patch.ECodePatchValueInvalid, on: api.items, call: sent(`"status":"active","note":5`)},
 		{code: patch.ECodePatchPolicyForbidden, on: api.items, call: sent(`"status":"active","memo":"x"`)},
 		{code: patch.ECodePatchPolicyValue, on: api.items, call: sent(`"status":"offline"`)},
 		{code: patch.ECodeInvalidJSON, on: api.items, call: withBody(c, mediaJSON, `{`)},
-		{code: quarry.ECodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", "{"+members+`,"status":"active"}`)},
+		{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", "{"+members+`,"status":"active"}`)},
 		{code: patch.ECodeRelationValueInvalid, on: api.items, call: sent(`"status":"active","tags":[null]`)},
 		{code: patch.ECodeRelationPatchTooLarge, on: api.items, call: sent(`"status":"active","tags":` + tooManyTags())},
-		{code: quarry.ECodeRequiredMember, on: api.items, call: withBody(c, mediaJSON, `{"id":1,"status":"active"}`)},
-		{code: quarry.ECodeMemberNotWritable, on: api.items, call: sent(`"status":"active","score":1`)},
+		{code: core.CodeRequiredMember, on: api.items, call: withBody(c, mediaJSON, `{"id":1,"status":"active"}`)},
+		{code: core.CodeMemberNotWritable, on: api.items, call: sent(`"status":"active","score":1`)},
 	}
 	for code, verdict := range constraintVerdicts() {
 		out = append(out, raised{code: code, on: api.refused(verdict), call: valid})
@@ -398,7 +398,7 @@ func patchRefusals(api parityAPI, c call) []raised {
 	valid := merge(`{"name":"n"}`)
 	out := []raised{
 		{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
-		{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: valid},
+		{code: core.CodeTenantUnbound, on: api.tenanted, call: valid},
 		{code: patch.ECodeInputTooLarge, on: api.items, call: merge(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`)},
 		{code: patch.ECodeOpNotAllowed, on: api.items, call: jsonPatch(`[{"op":"remove","path":"/name"}]`)},
 		{code: patch.ECodePathTooDeep, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/` + repeat(def.MaxDepth+2, "a", "/") + `","value":1}]`)},
@@ -410,7 +410,7 @@ func patchRefusals(api parityAPI, c call) []raised {
 		{code: patch.ECodePatchPolicyForbidden, on: api.items, call: merge(`{"memo":"x"}`)},
 		{code: patch.ECodePatchPolicyValue, on: api.items, call: merge(`{"status":"offline"}`)},
 		{code: patch.ECodeInvalidJSON, on: api.items, call: merge(`{`)},
-		{code: quarry.ECodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", `{"name":"n"}`)},
+		{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", `{"name":"n"}`)},
 		{code: patch.ECodeRelationValueInvalid, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`)},
 		{code: patch.ECodeRelationPatchTooLarge, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":` + tooManyTags() + `}]`)},
 		{code: patch.ECodeTestOpSQL, on: api.items, call: jsonPatch(`[{"op":"test","path":"/name","value":"x"}]`)},
@@ -442,9 +442,9 @@ func writeRefusals(api parityAPI) []raised {
 	deleteMany := call{method: "DELETE", path: "", query: "id[]=1"}
 	restore := call{method: "POST", path: "{id}" + pathRestore, params: []string{"1"}}
 	verdicts := constraintVerdicts()
-	unique := verdicts[quarry.ECodeConflict]
-	reference := verdicts[quarry.ECodeReferenceViolated]
-	check := verdicts[quarry.ECodeCheckViolated]
+	unique := verdicts[core.CodeConflict]
+	reference := verdicts[core.CodeReferenceViolated]
+	check := verdicts[core.CodeCheckViolated]
 
 	// A create writes each member whole, so a document is bounded by its
 	// depth, as a replace's is.
@@ -457,26 +457,26 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: patch.ECodePathTooDeep, on: api.items, call: created(`{"id":1,"name":"a","labels":` + deep + `}`)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(created(validCreate), "x=1")},
 		raised{code: exchange.ECodePreconditionFailed, on: api.items, call: withHeader(created(validCreate), "If-None-Match", "*")},
-		raised{code: quarry.ECodeTooManyCreateRows, on: api.items, call: created(`[` + repeat(parityMaxRows+1, `{"id":%d,"name":"a%d"}`, ",") + `]`)},
-		raised{code: quarry.ECodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
-		raised{code: quarry.ECodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
-		raised{code: quarry.ECodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: core.CodeTooManyCreateRows, on: api.items, call: created(`[` + repeat(parityMaxRows+1, `{"id":%d,"name":"a%d"}`, ",") + `]`)},
+		raised{code: core.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
+		raised{code: core.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: core.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(replace, mediaJSON, validReplace), "x=1")},
-		raised{code: quarry.ECodeNotFound, on: api.items, call: withBody(itemCall("PUT", "abc"), mediaJSON, validReplace)},
+		raised{code: core.CodeNotFound, on: api.items, call: withBody(itemCall("PUT", "abc"), mediaJSON, validReplace)},
 		raised{code: exchange.ECodePreconditionRequired, on: api.tagged, call: withBody(replace, mediaJSON, validReplace)},
 		raised{code: exchange.ECodePreconditionFailed, kind: kindReplace, unserved: "a one-row write's If-Match is held to the row it read"},
-		raised{code: quarry.ECodeStoredValueDiffers, kind: kindReplace, unserved: "a member the replace does not write is held to the value read"},
+		raised{code: core.CodeStoredValueDiffers, kind: kindReplace, unserved: "a member the replace does not write is held to the value read"},
 		raised{code: patch.ECodeOpNotAllowed, kind: kindReplace, unserved: "a null member clears the value read only where its operations allow remove"},
 	)
 
 	out = append(out, patchRefusals(api, updateOne)...)
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateOne, mediaMergePatch, `{"name":"n"}`), "x=1")},
-		raised{code: quarry.ECodeNotFound, on: api.items, call: withBody(itemCall("PATCH", "abc"), mediaMergePatch, `{"name":"n"}`)},
+		raised{code: core.CodeNotFound, on: api.items, call: withBody(itemCall("PATCH", "abc"), mediaMergePatch, `{"name":"n"}`)},
 		raised{code: exchange.ECodePreconditionRequired, on: api.tagged, call: withBody(updateOne, mediaMergePatch, `{"name":"n"}`)},
 		raised{code: exchange.ECodePreconditionFailed, kind: kindUpdateOne, unserved: "a one-row write's If-Match is held to the row it read"},
 	)
@@ -485,31 +485,31 @@ func writeRefusals(api parityAPI) []raised {
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
 		raised{code: exchange.ECodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
-		raised{code: quarry.ECodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
+		raised{code: core.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
 	)
 
 	out = append(out,
 		raised{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(deleteOne, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteOne, "x=1")},
-		raised{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: deleteOne},
-		raised{code: quarry.ECodeNotFound, on: api.items, call: itemCall("DELETE", "abc")},
-		raised{code: quarry.ECodeReferenceViolated, on: api.refused(reference), call: deleteOne},
+		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: deleteOne},
+		raised{code: core.CodeNotFound, on: api.items, call: itemCall("DELETE", "abc")},
+		raised{code: core.CodeReferenceViolated, on: api.refused(reference), call: deleteOne},
 		raised{code: exchange.ECodePreconditionRequired, on: api.tagged, call: deleteOne},
 		raised{code: exchange.ECodePreconditionFailed, kind: kindDeleteOne, unserved: "a one-row write's If-Match is held to the row it read"},
 
 		raised{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(deleteMany, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteMany, "")},
 		raised{code: exchange.ECodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
-		raised{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: deleteMany},
-		raised{code: quarry.ECodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
-		raised{code: quarry.ECodeReferenceViolated, on: api.refused(reference), call: deleteMany},
+		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
+		raised{code: core.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
+		raised{code: core.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
 
 		raised{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(restore, "x=1")},
-		raised{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: restore},
-		raised{code: quarry.ECodeNotFound, on: api.items, call: call{method: "POST", path: "{id}" + pathRestore, params: []string{"abc"}}},
-		raised{code: quarry.ECodeConflict, on: api.refused(unique), call: restore},
-		raised{code: quarry.ECodeCheckViolated, on: api.refused(check), call: restore},
+		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: restore},
+		raised{code: core.CodeNotFound, on: api.items, call: call{method: "POST", path: "{id}" + pathRestore, params: []string{"abc"}}},
+		raised{code: core.CodeConflict, on: api.refused(unique), call: restore},
+		raised{code: core.CodeCheckViolated, on: api.refused(check), call: restore},
 		raised{code: exchange.ECodePreconditionFailed, kind: kindRestore, unserved: "a restore's If-Match holds only when the row it reads exists"},
 	)
 	return out
@@ -524,8 +524,8 @@ func readRefusals(api parityAPI) []raised {
 	out := []raised{
 		{code: exchange.ECodePreferenceRefused, on: api.items, call: withHeader(get, "Prefer", strictPrefer)},
 		{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(get, "page_size=1")},
-		{code: quarry.ECodeTenantUnbound, on: api.tenanted, call: get},
-		{code: quarry.ECodeNotFound, on: api.items, call: itemCall("GET", "abc")},
+		{code: core.CodeTenantUnbound, on: api.tenanted, call: get},
+		{code: core.CodeNotFound, on: api.items, call: itemCall("GET", "abc")},
 		{code: filter.ECodeUnknownField, on: api.items, call: withQuery(get, "fields=colour")},
 		{code: filter.ECodeInvalidRelation, on: api.items, call: withQuery(get, "include=name")},
 		{code: exchange.ECodePreconditionFailed, kind: kindGet, unserved: "a get's If-Match is held to the row it read"},
@@ -533,13 +533,13 @@ func readRefusals(api parityAPI) []raised {
 		{code: exchange.ECodePreferenceRefused, on: api.schemas, call: withHeader(schema, "Prefer", strictPrefer)},
 		{code: filter.ECodeInvalidListParam, on: api.schemas, call: withHeader(schema, "If-Match", "unquoted")},
 		{code: exchange.ECodePreconditionFailed, on: api.schemas, call: withHeader(schema, "If-Match", `"stale"`)},
-		{code: quarry.ECodeSchemaNotFound, on: api.schemas, call: call{method: "GET", path: pathSchema, params: []string{"gadgets"}}},
-		{code: quarry.ECodeSchemaViewFailed, on: api.viewed, call: schema},
-		{code: quarry.ECodeSchemaEncodingFailed, kind: kindSchema, unserved: unencodable},
+		{code: core.CodeSchemaNotFound, on: api.schemas, call: call{method: "GET", path: pathSchema, params: []string{"gadgets"}}},
+		{code: core.CodeSchemaViewFailed, on: api.viewed, call: schema},
+		{code: core.CodeSchemaEncodingFailed, kind: kindSchema, unserved: unencodable},
 
 		{code: exchange.ECodePreferenceRefused, on: api.schemas, call: withHeader(schemas, "Prefer", strictPrefer)},
-		{code: quarry.ECodeSchemaViewFailed, on: api.viewed, call: schemas},
-		{code: quarry.ECodeSchemaEncodingFailed, kind: kindSchemas, unserved: unencodable},
+		{code: core.CodeSchemaViewFailed, on: api.viewed, call: schemas},
+		{code: core.CodeSchemaEncodingFailed, kind: kindSchemas, unserved: unencodable},
 	}
 	return out
 }

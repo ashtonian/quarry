@@ -1,4 +1,4 @@
-package core
+package observe
 
 import (
 	"context"
@@ -14,7 +14,12 @@ import (
 // transaction. Logs, metrics and traces hang off it without quarry
 // depending on any of them. A provider is given one when it is opened
 // (quarrysql.Observer, quarrypgx.Observer, quarrycrdb.Observer), and calls
-// it for every resource on it and every transaction it begins.
+// it for every resource on it, in a transaction (quarry.Resource.In) or
+// not, so no resource can be left unobserved, and for every transaction it
+// begins (quarry.Provider.Begin). A transaction the application began and
+// wrapped (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx), or a follower read
+// (quarrycrdb.FollowerRead), settles without the provider, so its commit
+// and rollback are not reported.
 //
 // The provider calls StageStart before the stage runs and StageEnd once
 // with the context StageStart returned, from the goroutine that runs the
@@ -33,7 +38,7 @@ import (
 // release has run, and a connection or a transaction's lock goes back as
 // the panic unwinds, so the next request proceeds. A panic in the catalog
 // check's read panics the request that started the read and fails every
-// other request waiting on it with quarry.CatalogPanicError, which holds
+// other request waiting on it with core.CatalogPanicError, which holds
 // the panic's value and stack; once the request that started it has
 // stopped waiting, the next request to claim the read returns it. A nil
 // Observer is none; a typed nil pointer is an Observer whose methods are
@@ -165,7 +170,7 @@ type Stage struct {
 	Operation Operation `json:"operation"`
 	// Attempt is the attempt of the transaction the stage runs in: 1, and
 	// 2 on for each retry of it by a provider that retries transactions
-	// (quarry.RetryPolicy).
+	// (core.RetryPolicy).
 	Attempt int `json:"attempt"`
 	// Reader reports that the stage ran on the provider's reader handle
 	// (quarrysql.Reader, quarrypgx.Reader, quarrycrdb.Reader), not its
@@ -222,7 +227,7 @@ func paramType(arg any) string {
 }
 
 // Statement is the stage's name as a failure of it names it
-// (quarry.StatementError.Statement): its Name, then its Relation if it has
+// (core.StatementError.Statement): its Name, then its Relation if it has
 // one ("include tags").
 func (d StageDescription) Statement() string {
 	statement := StatementName(d.Name, d.Relation)
@@ -244,7 +249,7 @@ func StatementName(name StageName, relation string) string {
 // changed, and its failure, nil when it succeeded. A stage that failed
 // may report the rows it read before it did.
 //
-// Err is the cause, never the *quarry.StatementError a request's failure
+// Err is the cause, never the *core.StatementError a request's failure
 // names the stage with: the driver's or the store's error, a row's scan
 // failure, a COMMIT whose outcome is unknown wrapped with
 // quarry.ErrCommitUnknown, ErrStageNotRun or ErrStagePanicked. A request

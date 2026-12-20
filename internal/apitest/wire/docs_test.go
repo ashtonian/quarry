@@ -25,7 +25,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
@@ -448,7 +447,7 @@ func parameterType(fn reflect.Type) string {
 // prose, starting from the code's default message.
 func errorCodeRows(_ *testing.T, kept doctable.Kept) [][]string {
 	var rows [][]string
-	for _, c := range quarry.Codes() {
+	for _, c := range core.Codes() {
 		meaning := kept.Cell(c.String(), 2)
 		if meaning == "" {
 			r, size := utf8.DecodeRuneInString(c.ErrorMessage())

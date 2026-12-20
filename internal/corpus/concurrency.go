@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -336,7 +337,7 @@ func transactRunsAgainAfterALostRace(t *testing.T, engine Engine) {
 		var begins []int
 		second := -1
 		for i, s := range stages {
-			if s.Operation != quarry.OperationTransaction || s.Name != quarry.StageBegin {
+			if s.Operation != observe.OperationTransaction || s.Name != observe.StageBegin {
 				continue
 			}
 			begins = append(begins, s.Attempt)

@@ -18,10 +18,10 @@ func (c Code) Error() string {
 	return msg
 }
 
-// The codes quarry answers (quarry.Codes), named as quarry's core package names
-// them. This module's tests hold the list equal to the server's catalog
-// (quarry's testdata/error_codes.json). An application may answer codes of
-// its own beside these.
+// The codes quarry answers (core.Codes), named as quarry's core package
+// names them. This module's tests hold the list equal to the server's
+// catalog (quarry's testdata/error_codes.json). An application may answer
+// codes of its own beside these.
 const (
 	CodeQueryTooExpensive      Code = "E2061"
 	CodeInvalidArray           Code = "E2062"

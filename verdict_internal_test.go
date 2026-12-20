@@ -133,26 +133,26 @@ func TestJudge_EnumColumns(t *testing.T) {
 		name     string
 		enum     *core.Enum
 		database core.CatalogColumn
-		want     *EnumMismatchError
+		want     *core.EnumMismatchError
 	}{
 		{name: "a column of no type", enum: declared, database: core.CatalogColumn{}},
 		{name: "text, declared no enum", database: textColumn()},
 		{name: "the enum's labels in its order", enum: declared, database: enumColumn("open", "closed")},
 		{
 			name: "an enum the resource does not declare", database: enumColumn("open", "closed"),
-			want: &EnumMismatchError{Resource: "items", Table: "items", Column: "status", Type: "status", Enum: true, Labels: []string{"open", "closed"}},
+			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Type: "status", Enum: true, Labels: []string{"open", "closed"}},
 		},
 		{
 			name: "an enum the database's column is not", enum: declared, database: textColumn(),
-			want: &EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "text"},
+			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "text"},
 		},
 		{
 			name: "its labels in another order", enum: declared, database: enumColumn("closed", "open"),
-			want: &EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"closed", "open"}},
+			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"closed", "open"}},
 		},
 		{
 			name: "a domain over an enum of other labels", enum: declared, database: domain,
-			want: &EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"open", "closed", "archived"}},
+			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"open", "closed", "archived"}},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestJudge_EnumColumns(t *testing.T) {
 				assert.NoError(t, refusal)
 				return
 			}
-			mismatch, ok := errors.AsType[*EnumMismatchError](refusal)
+			mismatch, ok := errors.AsType[*core.EnumMismatchError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, tt.want, mismatch)
 		})
@@ -254,9 +254,9 @@ func TestJudge_Key(t *testing.T) {
 				assert.NoError(t, refusal)
 				return
 			}
-			declaration, ok := errors.AsType[*DeclarationError](refusal)
+			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
-			want := &DeclarationError{Resource: "items", Table: "items", Declared: "the key as declared", Database: tt.want + advice}
+			want := &core.DeclarationError{Resource: "items", Table: "items", Declared: "the key as declared", Database: tt.want + advice}
 			assert.Equal(t, want, declaration)
 		})
 	}
@@ -390,7 +390,7 @@ func TestJudge_DeclaredUniques(t *testing.T) {
 			}
 			require.Error(t, refusal)
 			assert.Equal(t, tt.want, strings.Split(refusal.Error(), "\n"))
-			declaration, ok := errors.AsType[*DeclarationError](refusal)
+			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "items", declaration.Table)
 		})
@@ -510,7 +510,7 @@ func TestJudge_DeleteRules(t *testing.T) {
 				return
 			}
 			require.EqualError(t, refusal, tt.want)
-			declaration, ok := errors.AsType[*DeclarationError](refusal)
+			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "kids", declaration.Table)
 		})
@@ -651,7 +651,7 @@ func TestJudge_References(t *testing.T) {
 				return
 			}
 			require.EqualError(t, refusal, tt.want)
-			declaration, ok := errors.AsType[*DeclarationError](refusal)
+			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "kids", declaration.Table)
 		})

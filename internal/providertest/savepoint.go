@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/observe"
 )
 
 // Exec runs one statement a transaction sends outside a write's own steps:
@@ -56,27 +56,27 @@ func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexe
 		refused string
 		// observer panics at the start, or else the end, of the stage
 		// stage; none when stage is "".
-		stage   core.StageName
+		stage   observe.StageName
 		atStart bool
 		// sent are the statements the transaction sends, the write's
 		// marked.
 		sent []string
 		// failed is the stage the write's error names, "" for none; a
 		// write whose observer or apply panics returns no error.
-		failed core.StageName
+		failed observe.StageName
 	}{
 		{name: "the write succeeds", sent: []string{take, write, release}},
 		{name: "the write fails", apply: errApplyFailed, sent: []string{take, write, rollback, release}},
 		{name: "the write panics", panics: true, sent: []string{take, write, rollback, release}},
 		{name: "the caller's context ends during the write", cancels: true, sent: []string{take, write, release}},
-		{name: "the database refuses the savepoint", refused: take, sent: []string{take}, failed: core.StageSavepoint},
-		{name: "the database refuses the release", refused: release, sent: []string{take, write, release, rollback, release}, failed: core.StageReleaseSavepoint},
-		{name: "the observer panics as the savepoint starts", stage: core.StageSavepoint, atStart: true, sent: nil},
-		{name: "the observer panics as the savepoint ends", stage: core.StageSavepoint, sent: []string{take, rollback, release}},
-		{name: "the observer panics as the release starts", stage: core.StageReleaseSavepoint, atStart: true, sent: []string{take, write, rollback, release}},
-		{name: "the observer panics as the release ends", stage: core.StageReleaseSavepoint, sent: []string{take, write, release}},
-		{name: "the observer panics as the rollback to the savepoint starts", apply: errApplyFailed, stage: core.StageRollbackToSavepoint, atStart: true, sent: []string{take, write, rollback, release}},
-		{name: "the observer panics as the rollback to the savepoint ends", apply: errApplyFailed, stage: core.StageRollbackToSavepoint, sent: []string{take, write, rollback, release}},
+		{name: "the database refuses the savepoint", refused: take, sent: []string{take}, failed: observe.StageSavepoint},
+		{name: "the database refuses the release", refused: release, sent: []string{take, write, release, rollback, release}, failed: observe.StageReleaseSavepoint},
+		{name: "the observer panics as the savepoint starts", stage: observe.StageSavepoint, atStart: true, sent: nil},
+		{name: "the observer panics as the savepoint ends", stage: observe.StageSavepoint, sent: []string{take, rollback, release}},
+		{name: "the observer panics as the release starts", stage: observe.StageReleaseSavepoint, atStart: true, sent: []string{take, write, rollback, release}},
+		{name: "the observer panics as the release ends", stage: observe.StageReleaseSavepoint, sent: []string{take, write, release}},
+		{name: "the observer panics as the rollback to the savepoint starts", apply: errApplyFailed, stage: observe.StageRollbackToSavepoint, atStart: true, sent: []string{take, write, rollback, release}},
+		{name: "the observer panics as the rollback to the savepoint ends", apply: errApplyFailed, stage: observe.StageRollbackToSavepoint, sent: []string{take, write, rollback, release}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,11 +95,11 @@ func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexe
 				err := ctx.Err()
 				return err
 			}
-			var observer core.Observer
+			var observer observe.Observer
 			if tt.stage != "" {
 				observer = panicking{stage: tt.stage, atStart: tt.atStart}
 			}
-			op := backend.NewObserving("provider", observer).Request("items", core.OperationUpdate)
+			op := backend.NewObserving("provider", observer).Request("items", observe.OperationUpdate)
 			apply := func(sqlexec.Conn, backend.Request) error {
 				sent = append(sent, write)
 				if tt.cancels {
@@ -133,12 +133,12 @@ func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexe
 				}
 				return
 			}
-			statement, ok := errors.AsType[*quarry.StatementError](err)
+			statement, ok := errors.AsType[*core.StatementError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "items", statement.Table)
 			assert.Equal(t, string(tt.failed), statement.Statement)
 			require.ErrorIs(t, err, errStatementFailed)
-			undone := strings.Contains(err.Error(), string(core.StageRollbackToSavepoint))
+			undone := strings.Contains(err.Error(), string(observe.StageRollbackToSavepoint))
 			assert.False(t, undone, "the undo of a refused release succeeds: %v", err)
 		})
 	}
@@ -154,18 +154,18 @@ var (
 // panicking is an observer that panics at the start, or else the end, of
 // stage.
 type panicking struct {
-	stage   core.StageName
+	stage   observe.StageName
 	atStart bool
 }
 
-func (p panicking) StageStart(ctx context.Context, s core.Stage) context.Context {
+func (p panicking) StageStart(ctx context.Context, s observe.Stage) context.Context {
 	if p.atStart && s.Name == p.stage {
 		panic(errObserverPanicked)
 	}
 	return ctx
 }
 
-func (p panicking) StageEnd(_ context.Context, s core.Stage, _ core.StageEnd) {
+func (p panicking) StageEnd(_ context.Context, s observe.Stage, _ observe.StageEnd) {
 	if !p.atStart && s.Name == p.stage {
 		panic(errObserverPanicked)
 	}

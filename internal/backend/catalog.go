@@ -26,14 +26,13 @@ import (
 // PostgreSQL. A request in that transaction reads there, for itself alone,
 // under its own ctx.
 type CatalogReader interface {
-	// ReadCatalog reads the columns of tables, by the names the
-	// resources' statements quote, and their constraints unless the
-	// provider skips them, in one round trip: the stage
-	// core.StageCatalog of a request of operation core.OperationCheck on
-	// table's resource ("" for a check of several), and
-	// core.StageConstraints after it, bounded by the
-	// provider's catalog timeout. On the database that is its only bound,
-	// since one read answers every caller waiting on it and ctx, the
+	// ReadCatalog reads the columns of tables, by the names the resources'
+	// statements quote, and their constraints unless the provider skips
+	// them, in one round trip: the stage observe.StageCatalog of a request
+	// of operation observe.OperationCheck on table's resource ("" for a
+	// check of several), and observe.StageConstraints after it, bounded by
+	// the provider's catalog timeout. On the database that is its only
+	// bound, since one read answers every caller waiting on it and ctx, the
 	// starting caller's, carries its values but not its cancellation
 	// (context.WithoutCancel). A table the database lacks is absent from
 	// the read; a failure is the stage's (StatementFailed).

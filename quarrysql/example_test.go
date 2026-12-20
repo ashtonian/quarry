@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarryprovider"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -36,8 +37,8 @@ func Example_quickStart() {
 		DSN:            ":memory:",
 		MaxOpenConns:   1,
 		BusyTimeout:    5 * time.Second,
-		SettleTimeout:  quarry.DefaultSettleTimeout,
-		CatalogTimeout: quarry.DefaultCatalogTimeout,
+		SettleTimeout:  core.DefaultSettleTimeout,
+		CatalogTimeout: core.DefaultCatalogTimeout,
 	})
 	if err != nil {
 		fmt.Println(err)
@@ -109,8 +110,8 @@ func Example_updateMembership() {
 		DSN:            ":memory:",
 		MaxOpenConns:   1,
 		BusyTimeout:    5 * time.Second,
-		SettleTimeout:  quarry.DefaultSettleTimeout,
-		CatalogTimeout: quarry.DefaultCatalogTimeout,
+		SettleTimeout:  core.DefaultSettleTimeout,
+		CatalogTimeout: core.DefaultCatalogTimeout,
 	})
 	if err != nil {
 		fmt.Println(err)
@@ -177,8 +178,8 @@ func Example_configuredProvider() {
 			DSN:            ":memory:",
 			MaxOpenConns:   1,
 			BusyTimeout:    5 * time.Second,
-			SettleTimeout:  quarry.DefaultSettleTimeout,
-			CatalogTimeout: quarry.DefaultCatalogTimeout,
+			SettleTimeout:  core.DefaultSettleTimeout,
+			CatalogTimeout: core.DefaultCatalogTimeout,
 		},
 	}
 	db, err := quarryprovider.Open(ctx, settings.Provider, quarrysql.Choice(settings.SQLite))

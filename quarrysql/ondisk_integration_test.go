@@ -21,6 +21,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/quarrysql"
@@ -58,7 +59,7 @@ func databaseFile(t *testing.T) string {
 // closed it.
 func openFile(t *testing.T, dsn string, busy time.Duration) *quarrysql.Database {
 	t.Helper()
-	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: dsn, MaxOpenConns: 1, BusyTimeout: busy, SettleTimeout: quarry.DefaultSettleTimeout, CatalogTimeout: quarry.DefaultCatalogTimeout})
+	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: dsn, MaxOpenConns: 1, BusyTimeout: busy, SettleTimeout: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db

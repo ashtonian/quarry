@@ -85,7 +85,7 @@ func TestProblem_WritesWhatAnErrorMarshals(t *testing.T) {
 // or a check's constraint, nor the store's error under it.
 func TestProblem_AnswersAStoresRefusal(t *testing.T) {
 	violated := func(ce *core.ConstraintError) error {
-		err := &quarry.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
+		err := &core.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
 		return err
 	}
 	for _, tt := range []struct {

@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 )
 
@@ -99,12 +101,12 @@ func (f referenceFixture) links(t *testing.T, b sqlBackend, table, foreignKey st
 // *ConstraintError of kind ConstraintReference, coded E2099.
 func assertReferenceRefused(t *testing.T, err error) {
 	t.Helper()
-	violation, ok := errors.AsType[*quarry.ConstraintError](err)
+	violation, ok := errors.AsType[*core.ConstraintError](err)
 	require.True(t, ok, "a reference's refusal is a constraint violation: %v", err)
-	assert.Equal(t, quarry.ConstraintReference, violation.Kind)
-	coded, ok := quarry.Coded(err)
+	assert.Equal(t, core.ConstraintReference, violation.Kind)
+	coded, ok := exchange.Coded(err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, quarry.ECodeReferenceViolated.String(), coded.Code)
+	assert.Equal(t, core.CodeReferenceViolated.String(), coded.Code)
 }
 
 // referencesHoldTheRowsTheyName: a create, a batch create, a replace, an
@@ -185,9 +187,9 @@ func referencesRestrictTheRowsTheyName(t *testing.T, engine Engine) {
 		a := quarry.Scope{Tenant: "a"}
 
 		_, err := f.suppliers.Delete(ctx, quarry.ByKey(quarry.Key{"s1"}), a, quarry.Hard())
-		violation, ok := errors.AsType[*quarry.ConstraintError](err)
+		violation, ok := errors.AsType[*core.ConstraintError](err)
 		require.True(t, ok, "a restricted delete is a constraint violation: %v", err)
-		assert.Equal(t, quarry.ConstraintReference, violation.Kind)
+		assert.Equal(t, core.ConstraintReference, violation.Kind)
 		assert.Equal(t, []string{"p1:s1"}, f.links(t, b, "rf_products", "supplier_id"))
 		_, err = f.suppliers.Delete(ctx, quarry.ByKey(quarry.Key{"s1"}), a)
 		require.NoError(t, err, "a soft delete leaves the row its products name")
@@ -294,7 +296,7 @@ func catalogHoldsTheReferences(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					return
 				}
-				refusal, ok := errors.AsType[*quarry.DeclarationError](err)
+				refusal, ok := errors.AsType[*core.DeclarationError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, "rf_products", refusal.Table)
 				named := "rf_products_supplier "
@@ -353,14 +355,14 @@ func referencesByAUniqueHoldingTheTenant(t *testing.T, engine Engine) {
 		_, err := itemsOf.Create(ctx, batch(t, itemsOf, `[{"id":"i3","bin_code":"y"}]`), a)
 		require.NoError(t, err, "a's bin y")
 		_, err = itemsOf.Create(ctx, batch(t, itemsOf, `[{"id":"i4","bin_code":"y"}]`), other)
-		violation, ok := errors.AsType[*quarry.ConstraintError](err)
+		violation, ok := errors.AsType[*core.ConstraintError](err)
 		require.True(t, ok, "only tenant a holds y: %v", err)
-		assert.Equal(t, quarry.ConstraintReference, violation.Kind)
+		assert.Equal(t, core.ConstraintReference, violation.Kind)
 
 		_, err = binsOf.Delete(ctx, quarry.ByID("b1"), a, quarry.Hard())
-		violation, ok = errors.AsType[*quarry.ConstraintError](err)
+		violation, ok = errors.AsType[*core.ConstraintError](err)
 		require.True(t, ok, "a's i1 names b1: %v", err)
-		assert.Equal(t, quarry.ConstraintReference, violation.Kind)
+		assert.Equal(t, core.ConstraintReference, violation.Kind)
 		_, err = itemsOf.Delete(ctx, quarry.ByID("i1"), a, quarry.Hard())
 		require.NoError(t, err)
 		_, err = binsOf.Delete(ctx, quarry.ByID("b1"), a, quarry.Hard())

@@ -319,7 +319,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	}
 	statementOf := func(t *testing.T, err error) string {
 		t.Helper()
-		failed, ok := errors.AsType[*quarry.StatementError](err)
+		failed, ok := errors.AsType[*core.StatementError](err)
 		require.True(t, ok, "a *quarry.StatementError: %v", err)
 		return failed.Statement
 	}
@@ -879,7 +879,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		} {
 			err := run.run(t.Context())
 			require.ErrorIs(t, err, quarry.ErrForeign, run.kind)
-			_, ran := errors.AsType[*quarry.StatementError](err)
+			_, ran := errors.AsType[*core.StatementError](err)
 			assert.False(t, ran, run.kind)
 		}
 		assert.Equal(t, "one", stored(t, r, db, "e1").Name)

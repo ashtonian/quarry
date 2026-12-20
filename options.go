@@ -1,11 +1,11 @@
 package quarry
 
 import (
-	"fmt"
-	"slices"
+	"context"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -17,88 +17,7 @@ import (
 // (ReadColumns, QueryOnlyColumns, ColumnType, ReadExpr, AcceptParams,
 // ParserOptions, CustomizeSchemas, Unique, LiveUnique and the defaults)
 // accumulate.
-type ResourceOption func(*resourceConfig)
-
-// singleValues are the values a declaration's options have set that each
-// take one option, so a second is refused rather than replacing the first.
-type singleValues struct {
-	// setBy is the option that set each value, as its call is written.
-	setBy map[string]string
-	// repeated refuses the first value set twice; nil for none.
-	repeated error
-}
-
-// set records that option, as its call is written, sets value.
-func (s *singleValues) set(value, option string) {
-	first, again := s.setBy[value]
-	if !again {
-		if s.setBy == nil {
-			s.setBy = map[string]string{}
-		}
-		s.setBy[value] = option
-		return
-	}
-	if s.repeated == nil {
-		s.repeated = fmt.Errorf("%s and %s both set %s, which is declared once", first, option, value)
-	}
-}
-
-// The values more than one option sets, and the one the catalog check reads
-// back.
-const (
-	valueKey        = "the key"
-	valueKeySource  = "the key source"
-	valueSearchMode = "the search mode"
-)
-
-type resourceConfig struct {
-	singleValues
-
-	pk []string
-	// keyUnverified is UnverifiedKey: the key is not held to the table's
-	// unique constraints, and the resource only reads.
-	keyUnverified   bool
-	tenant, deleted string
-	// global is Global: the rows belong to no tenant.
-	global            bool
-	pageSize, maxPage int
-	maxExpandRows     int
-	estimateThreshold int64
-	parserOpts        []core.Option
-	accepted          []string
-	read              []string
-	queryOnly         []string
-	sqlTypes          []columnType
-	readExprs         []columnExpr
-	customize         []func(Schemas) error
-	// estimatedTotalsOnly is EstimatedTotalsOnly, and totalsUpTo
-	// TotalsUpTo's bound, nil for none.
-	estimatedTotalsOnly bool
-	totalsUpTo          *int64
-	// search is the search mode SearchSubstring or SearchLanguage chose;
-	// nil keeps the generated schema's.
-	search *searchMode
-	// createdAt, updatedAt and version are the lifecycle columns.
-	createdAt, updatedAt, version string
-	keys                          keySource
-	defaults                      []columnDefault
-	uniques                       []uniqueConstraint
-	limits                        Limits
-	// operations are the verbs Operations named, and operationsNamed
-	// whether it was given: a resource without it serves every verb.
-	operations      []Operation
-	operationsNamed bool
-}
-
-// searchMode is a search's Language: empty for substring search.
-type searchMode struct {
-	language string
-}
-
-type columnType struct {
-	column string
-	t      core.SQLType
-}
+type ResourceOption = engine.ResourceOption
 
 // PrimaryKey names the key's columns, in key order; the default is
 // core.DefaultPrimaryKey ("id") alone. The columns must be unique together
@@ -128,11 +47,8 @@ type columnType struct {
 // interval none the backends share (core.ErrIntervalKey): New
 // refuses either as a key column.
 func PrimaryKey(columns ...string) ResourceOption {
-	primaryKey := func(c *resourceConfig) {
-		c.set(valueKey, "PrimaryKey("+quotedList(columns)+")")
-		c.pk = slices.Clone(columns)
-	}
-	return primaryKey
+	option := engine.PrimaryKey(columns...)
+	return option
 }
 
 // UnverifiedKey declares that the schema does not hold the resource's key
@@ -146,11 +62,8 @@ func PrimaryKey(columns ...string) ResourceOption {
 // get of a key several rows have is ErrKeyRepeated. No relation to it is
 // Expandable, since an expansion names each related row by its key.
 func UnverifiedKey() ResourceOption {
-	unverifiedKey := func(c *resourceConfig) {
-		c.set("the key's verification", "UnverifiedKey()")
-		c.keyUnverified = true
-	}
-	return unverifiedKey
+	option := engine.UnverifiedKey()
+	return option
 }
 
 // TenantColumn names the column that holds a row's tenant. Every list is then
@@ -160,11 +73,8 @@ func UnverifiedKey() ResourceOption {
 // normalized to it, and to every tenant column the resource's relations
 // reach (Model).
 func TenantColumn(column string) ResourceOption {
-	tenantColumn := func(c *resourceConfig) {
-		c.set("the tenant column", fmt.Sprintf("TenantColumn(%q)", column))
-		c.tenant = column
-	}
-	return tenantColumn
+	option := engine.TenantColumn(column)
+	return option
 }
 
 // Global declares that the resource's rows belong to no tenant, such as a
@@ -174,11 +84,8 @@ func TenantColumn(column string) ResourceOption {
 // tenant (ErrTenantUnbound), so a TenantColumn left out never drops the
 // scope's tenant silently. Define refuses Global with TenantColumn.
 func Global() ResourceOption {
-	global := func(c *resourceConfig) {
-		c.set("the global tenancy", "Global()")
-		c.global = true
-	}
-	return global
+	option := engine.Global()
+	return option
 }
 
 // DeletedColumn names the soft-delete timestamp: a row is live while it is
@@ -192,26 +99,20 @@ func Global() ResourceOption {
 // them; Delete soft-deletes rows unless Hard, and Restore brings them
 // back.
 func DeletedColumn(column string) ResourceOption {
-	deletedColumn := func(c *resourceConfig) {
-		c.set("the deleted column", fmt.Sprintf("DeletedColumn(%q)", column))
-		c.deleted = column
-	}
-	return deletedColumn
+	option := engine.DeletedColumn(column)
+	return option
 }
 
 // PageSize sets the page size a list request gets when it names none, and the
 // largest it may name; default 50 and 1000.
 func PageSize(def, max int) ResourceOption {
-	pageSize := func(c *resourceConfig) {
-		c.set("the page sizes", fmt.Sprintf("PageSize(%d, %d)", def, max))
-		c.pageSize, c.maxPage = def, max
-	}
-	return pageSize
+	option := engine.PageSize(def, max)
+	return option
 }
 
 // DefaultEstimateThreshold is the estimate below which an estimated
 // total is counted exactly (EstimateThreshold).
-const DefaultEstimateThreshold = 10_000
+const DefaultEstimateThreshold = engine.DefaultEstimateThreshold
 
 // EstimateThreshold sets the estimate below which a list asking for an
 // estimated total (include_total=estimated) is counted exactly: a small
@@ -222,11 +123,8 @@ const DefaultEstimateThreshold = 10_000
 // every other provider counts an estimated total exactly. ExactBelow
 // overrides it for one list.
 func EstimateThreshold(n int64) ResourceOption {
-	estimateThreshold := func(c *resourceConfig) {
-		c.set("the estimate threshold", fmt.Sprintf("EstimateThreshold(%d)", n))
-		c.estimateThreshold = n
-	}
-	return estimateThreshold
+	option := engine.EstimateThreshold(n)
+	return option
 }
 
 // EstimatedTotalsOnly refuses a list request's include_total=exact with
@@ -238,11 +136,8 @@ func EstimateThreshold(n int64) ResourceOption {
 // request a parser of the resource reads, Query's included; a count the
 // server asks for itself (Count of a nil request) is exact.
 func EstimatedTotalsOnly() ResourceOption {
-	estimatedTotalsOnly := func(c *resourceConfig) {
-		c.set("the totals a request may ask for", "EstimatedTotalsOnly()")
-		c.estimatedTotalsOnly = true
-	}
-	return estimatedTotalsOnly
+	option := engine.EstimatedTotalsOnly()
+	return option
 }
 
 // TotalsUpTo bounds the count of every total a list request asks for at n
@@ -256,16 +151,13 @@ func EstimatedTotalsOnly() ResourceOption {
 // Count's of a parsed request included; Count of a nil request counts every
 // row, and Count's UpTo replaces it for one count.
 func TotalsUpTo(n int64) ResourceOption {
-	totalsUpTo := func(c *resourceConfig) {
-		c.set("the bound of a total's count", fmt.Sprintf("TotalsUpTo(%d)", n))
-		c.totalsUpTo = &n
-	}
-	return totalsUpTo
+	option := engine.TotalsUpTo(n)
+	return option
 }
 
 // DefaultMaxExpandRows is the most related rows one page of a list
 // expands (MaxExpandRows).
-const DefaultMaxExpandRows = 500
+const DefaultMaxExpandRows = engine.DefaultMaxExpandRows
 
 // MaxExpandRows caps the related rows one page of the resource's lists
 // expands (Expandable) at n, which is positive; the default is
@@ -276,11 +168,8 @@ const DefaultMaxExpandRows = 500
 // to carry one row an owner (page_size above n over the relations
 // expanded) is E2067.
 func MaxExpandRows(n int) ResourceOption {
-	maxExpandRows := func(c *resourceConfig) {
-		c.set("the most rows a page expands", fmt.Sprintf("MaxExpandRows(%d)", n))
-		c.maxExpandRows = n
-	}
-	return maxExpandRows
+	option := engine.MaxExpandRows(n)
+	return option
 }
 
 // ReadColumns limits the columns the resource reads — Columns, a list's
@@ -296,8 +185,8 @@ func MaxExpandRows(n int) ResourceOption {
 // its target's read set as well as its owner's. Define, NewModel and
 // WithPaths refuse a declaration that needs another column.
 func ReadColumns(columns ...string) ResourceOption {
-	resourceOption := func(c *resourceConfig) { c.read = append(c.read, columns...) }
-	return resourceOption
+	option := engine.ReadColumns(columns...)
+	return option
 }
 
 // QueryOnlyColumns names columns ReadColumns leaves out that requests may
@@ -309,8 +198,8 @@ func ReadColumns(columns ...string) ResourceOption {
 // includes or facets correlates on it. Each must be a column of T the
 // resource does not read.
 func QueryOnlyColumns(columns ...string) ResourceOption {
-	onlyColumns := func(c *resourceConfig) { c.queryOnly = append(c.queryOnly, columns...) }
-	return onlyColumns
+	option := engine.QueryOnlyColumns(columns...)
+	return option
 }
 
 // ColumnType declares a column's storage role, including JSON documents and
@@ -318,15 +207,15 @@ func QueryOnlyColumns(columns ...string) ResourceOption {
 // New validates the field representation and refuses duplicate or
 // unknown declarations. Values still require their declared storage codec.
 func ColumnType(column string, t core.SQLType) ResourceOption {
-	resourceOption := func(c *resourceConfig) { c.sqlTypes = append(c.sqlTypes, columnType{column, t}) }
-	return resourceOption
+	option := engine.ColumnType(column, t)
+	return option
 }
 
 // ParserOptions sets the parser's limits, clock, codec and schema generation
 // (core.With*).
 func ParserOptions(opts ...core.Option) ResourceOption {
-	parserOptions := func(c *resourceConfig) { c.parserOpts = append(c.parserOpts, opts...) }
-	return parserOptions
+	option := engine.ParserOptions(opts...)
+	return option
 }
 
 // AcceptParams names query parameters the endpoint reads itself. ParseList
@@ -336,8 +225,8 @@ func ParserOptions(opts ...core.Option) ResourceOption {
 // field (filter.CheckAcceptedParam) is refused by Define, and by NewModel
 // and WithPaths for the fields they add: ParseList would skip that filter.
 func AcceptParams(names ...string) ResourceOption {
-	acceptParams := func(c *resourceConfig) { c.accepted = append(c.accepted, names...) }
-	return acceptParams
+	option := engine.AcceptParams(names...)
+	return option
 }
 
 // SearchSubstring searches by substring, the default: a row matches when
@@ -348,11 +237,8 @@ func AcceptParams(names ...string) ResourceOption {
 // trigram index (`USING gin (<column> gin_trgm_ops)`) serves it. New
 // refuses it on a resource with no search fields.
 func SearchSubstring() ResourceOption {
-	searchSubstring := func(c *resourceConfig) {
-		c.set(valueSearchMode, "SearchSubstring()")
-		c.search = &searchMode{}
-	}
-	return searchSubstring
+	option := engine.SearchSubstring()
+	return option
 }
 
 // SearchLanguage searches by stemmed full text under the text search
@@ -362,11 +248,8 @@ func SearchSubstring() ResourceOption {
 // (ErrUnsupported), on a resource with no search fields, and for a
 // lang that is no (schema-qualified) identifier.
 func SearchLanguage(lang string) ResourceOption {
-	searchLanguage := func(c *resourceConfig) {
-		c.set(valueSearchMode, fmt.Sprintf("SearchLanguage(%q)", lang))
-		c.search = &searchMode{language: lang}
-	}
-	return searchLanguage
+	option := engine.SearchLanguage(lang)
+	return option
 }
 
 // Schemas are the schemas Define generates from T's struct tags, as
@@ -400,6 +283,335 @@ type Schemas struct {
 // changes nothing once New returns, and the accessors hand out
 // copies too.
 func CustomizeSchemas(fn func(Schemas) error) ResourceOption {
-	customizeSchemas := func(c *resourceConfig) { c.customize = append(c.customize, fn) }
-	return customizeSchemas
+	customize := func(schemas engine.Schemas) error {
+		err := fn(Schemas(schemas))
+		return err
+	}
+	option := engine.CustomizeSchemas(customize)
+	return option
 }
+
+// CreatedAt names the column that holds when a row was created: a create
+// sets it to the resource clock's time (WithClock, given to Bind), and no
+// write changes it after. Its field is a timestamp, or a pointer to or
+// nullable wrapper of one.
+//
+// A lifecycle column (CreatedAt, UpdatedAt) is quarry's to write:
+// Define refuses one that is not a column of T, that is the key, tenant,
+// soft-delete or a computed column, that two lifecycle options name, or
+// whose field a client or the server writes (`quarry:"patch"`, `"create"`
+// or `"server"`), and a patch path a customized schema adds over one
+// (CustomizeSchemas).
+func CreatedAt(column string) ResourceOption {
+	option := engine.CreatedAt(column)
+	return option
+}
+
+// UpdatedAt names the column that holds when a row last changed: a create
+// sets it, and so does every update that writes a row's columns, to the
+// resource clock's time, read once for every row and stamp of the write. An
+// update SkipUnchanged leaves a row unchanged keeps its stamp, and one that
+// writes no column stamps nothing. A per-call Stamp or StampSQL naming the
+// column stamps it instead, for that call: StampSQL("updated_at", "now()")
+// stamps the database's clock. Its field is a timestamp, or a pointer to or
+// nullable wrapper of one; Define holds it to CreatedAt's rules.
+func UpdatedAt(column string) ResourceOption {
+	option := engine.UpdatedAt(column)
+	return option
+}
+
+// VersionColumn names the column that counts a row's writes: a create sets
+// it to 1, and every write that changes the row, its memberships of
+// Writable relations included, moves it one up. An update that writes a
+// row's columns moves it as it stamps UpdatedAt (SkipUnchanged leaves an
+// unchanged row's), and a membership change that inserts or deletes a pair
+// of the row moves it once for the write; a write that does both moves it
+// once. A read-modify-write compares it to know the row is as it read it.
+// Its field is an integer, never NULL; Define holds it to CreatedAt's
+// rules, and an Increment or Stamp naming it is refused.
+func VersionColumn(column string) ResourceOption {
+	option := engine.VersionColumn(column)
+	return option
+}
+
+// Tenancy is whose rows a resource holds, as the schema document names it
+// (client.Schema.Tenancy), and so what a scope's tenant does to them.
+type Tenancy string
+
+const (
+	// TenancyTenant: each row is one tenant's, and a request reaches its
+	// scope's tenant's rows alone (TenantColumn).
+	TenancyTenant = Tenancy(engine.TenancyTenant)
+	// TenancyGlobal: the rows belong to no tenant, and a request reaches
+	// every row; its scope's tenant binds where relations reach tenant
+	// columns (Global).
+	TenancyGlobal = Tenancy(engine.TenancyGlobal)
+	// TenancyNone: the resource declares neither, and refuses a scope that
+	// names a tenant (ErrTenantUnbound).
+	TenancyNone = Tenancy(engine.TenancyNone)
+)
+
+// KeySource is where a created row's key comes from, as the schema
+// document names it (client.Schema.KeySource).
+type KeySource string
+
+const (
+	// KeySourceClient: the create body names the key (ClientKeys).
+	KeySourceClient = KeySource(engine.KeySourceClient)
+	// KeySourceGenerated: quarry asks the resource's KeyGenerator for one
+	// (GeneratedKeys).
+	KeySourceGenerated = KeySource(engine.KeySourceGenerated)
+	// KeySourceClientOrGenerated: the create body names the key, or quarry
+	// asks the resource's KeyGenerator for the key of a body that names
+	// none (ClientOrGeneratedKeys).
+	KeySourceClientOrGenerated = KeySource(engine.KeySourceClientOrGenerated)
+	// KeySourceDatabase: the key columns' database defaults fill it
+	// (DatabaseKeys).
+	KeySourceDatabase = KeySource(engine.KeySourceDatabase)
+)
+
+// KeyGenerator makes the keys of created rows (GeneratedKeys, and
+// ClientOrGeneratedKeys for a body that names none), given to Bind
+// (WithKeyGenerator). The application implements it, with the clock
+// and entropy it injects, so a test's keys are deterministic: UUIDv7 from
+// an injected clock, for example. quarry ships none.
+type KeyGenerator interface {
+	// NewKey returns a new row's key: a value for each key column but the
+	// tenant column, which the scope fills, in key order.
+	NewKey(ctx context.Context) (Key, error)
+}
+
+// ClientKeys makes a create body carry the row's key, the default: every
+// key column but the tenant column, which the scope fills, is a required
+// member of the body.
+func ClientKeys() ResourceOption {
+	option := engine.ClientKeys()
+	return option
+}
+
+// GeneratedKeys makes the server make each created row's key, and a create
+// body naming a key column refused. The KeyGenerator that makes them is a
+// dependency, not a fact of the declaration, so Bind takes it
+// (WithKeyGenerator) and refuses the definition without one
+// (ErrBindOptionMissing).
+func GeneratedKeys() ResourceOption {
+	option := engine.GeneratedKeys()
+	return option
+}
+
+// ClientOrGeneratedKeys lets a create body name the row's key, as under
+// ClientKeys, or leave it to the server, as under GeneratedKeys: every key
+// column but the tenant column, which the scope fills, is an optional
+// member of the body, which names all of them or none (E2090 naming the
+// first it leaves out), and Bind takes the KeyGenerator that makes the key
+// of each row whose body names none (WithKeyGenerator), refusing the
+// definition without one (ErrBindOptionMissing). A named key a stored row
+// holds conflicts as under ClientKeys (ErrConflict), so a client that names
+// its key may retry a create (OnConflict on a target that holds the key:
+// KeyConflict, or, on a tenant-scoped resource whose key does not hold the
+// tenant column, a Unique over the tenant column and the key), and a batch
+// may mix rows that name their key with rows that do not.
+func ClientOrGeneratedKeys() ResourceOption {
+	option := engine.ClientOrGeneratedKeys()
+	return option
+}
+
+// DatabaseKeys makes the key columns' database defaults (an identity
+// column, gen_random_uuid()) fill each created row's key, read back with
+// the row, and a create body naming a key column refused. The catalog check
+// (Provider.Check) refuses a key column but the tenant's that the database
+// does not fill, as DatabaseDefault's.
+func DatabaseKeys() ResourceOption {
+	option := engine.DatabaseKeys()
+	return option
+}
+
+// Default fills column with value when a create leaves its member out, on
+// every provider alike, and a replace resets an absent optional member to
+// it. DefaultOn scopes it to one of the two. value is held to what a server
+// patch of the column takes, its type, enum, bounds and document schema
+// included (ServerMergePatchMap), and the schema document gives it as the
+// member's default in the create and the replace section it applies on.
+// The column is a field a client or the server writes (`quarry:"patch"`,
+// `"create"` or `"server"`), not required on a write the default applies
+// on (its required tag), and has one default (Default, GeneratedDefault or
+// DatabaseDefault); Define refuses any other.
+func Default(column string, value any, opts ...DefaultOption) ResourceOption {
+	option := engine.Default(column, value, opts...)
+	return option
+}
+
+// GeneratedDefault is Default with a value the server computes for each
+// row a create fills or a replace resets, such as one derived from the
+// request's context. The function that computes it is Bind's
+// (WithDefaultFunc), which refuses the definition without one
+// (ErrBindOptionMissing). Its value is checked when the write runs, and the
+// schema document gives the member no default. Define holds the column to
+// Default's rules, DefaultOn's included.
+func GeneratedDefault(column string, opts ...DefaultOption) ResourceOption {
+	option := engine.GeneratedDefault(column, opts...)
+	return option
+}
+
+// DefaultOption shapes a column's Default or GeneratedDefault.
+type DefaultOption = engine.DefaultOption
+
+// DefaultOn scopes a column's default to the writes ops lists, as a typed
+// document member's default_on tag scopes its default: core.WriteCreate
+// fills the column where a create leaves its member out (a create body, a
+// batch create, ServerCreateMap, an upsert's insert), and
+// core.WriteReplace resets it to the default where a replace body leaves
+// its member out. Without DefaultOn the default applies on both. A patch
+// writes no row whole, so it leaves no column out for a default to fill:
+// Define refuses core.WritePatch, as it refuses a list of no write and a
+// second DefaultOn on one default.
+func DefaultOn(ops ...core.WriteOperations) DefaultOption {
+	option := engine.DefaultOn(ops...)
+	return option
+}
+
+// DatabaseDefault leaves column, which the resource never writes, to the
+// database's default on create, and reads the value back with the row.
+// Define refuses a column a client or the server writes, the key (see
+// DatabaseKeys), the tenant, soft-delete or a lifecycle column, a computed
+// column, and a column with another default. A database default on a column
+// the resource writes is never consulted: quarry always sends that column,
+// so every provider stores the same row. The catalog check (Provider.Check,
+// or the resource's first request) refuses, with a *core.DeclarationError,
+// a column the database does not fill: one with no default of its own or of
+// its domain that is no identity, no generated column and not SQLite's
+// rowid, where an insert would store NULL or fail on NOT NULL.
+func DatabaseDefault(column string) ResourceOption {
+	option := engine.DatabaseDefault(column)
+	return option
+}
+
+// Unique declares a unique constraint the table holds under name over
+// columns, which the application's migrations create: quarry creates no
+// constraint. Define refuses a name that is no SQL identifier or that two
+// declarations share, no column, a column named twice, and a column that is
+// not one of T's or is computed (ReadExpr).
+func Unique(name string, columns ...string) ResourceOption {
+	option := engine.Unique(name, columns...)
+	return option
+}
+
+// LiveUnique declares a unique constraint, as Unique does, that holds among
+// the live rows alone: a soft-deleted row's values of columns are free for
+// another row to take, and restoring a row whose values a live row has
+// taken since is a conflict. The table holds it as a unique index partial
+// on the deleted column being NULL:
+//
+//	CREATE UNIQUE INDEX widgets_name ON widgets (tenant_id, name) WHERE deleted_at IS NULL;
+//
+// Define refuses it on a resource without a deleted column (DeletedColumn),
+// whose every row is live, and refuses what it refuses of Unique. A foreign
+// key cannot reference a partial index, so no relation references it.
+func LiveUnique(name string, columns ...string) ResourceOption {
+	option := engine.LiveUnique(name, columns...)
+	return option
+}
+
+// DefaultMaxRows is the most rows a multi-row write reaches when neither
+// the resource (WriteLimits) nor the call (WithLimits) bounds it.
+const DefaultMaxRows = engine.DefaultMaxRows
+
+// DefaultMaxPairs is the most junction rows one write's membership changes
+// name when neither the resource (WriteLimits) nor the call (WithLimits)
+// bounds them: ten owners at patch.DefaultMaxRelationValues keys each, or
+// every row of a DefaultMaxRows batch at 20.
+const DefaultMaxPairs = engine.DefaultMaxPairs
+
+// Limits bound a multi-row write: a create batch, an update by a filter or
+// by keys, and an update batch. Zero takes the default; a negative limit
+// is refused.
+type Limits struct {
+	// MaxRows is the most rows the write reaches: a batch of more, a key
+	// target naming more, or a filter matching more is refused with
+	// ErrTooManyRows, and nothing is written. Zero is DefaultMaxRows.
+	MaxRows int
+	// MaxParameters is the most parameters one statement of a batch binds,
+	// which chunks it. Zero is the dialect's parameter budget.
+	MaxParameters int
+	// MaxPairs is the most junction rows the write's relation membership
+	// changes name: the rows it writes times the keys its relation
+	// operations name, summed over the operations and the relations (a
+	// create row's members, an update's patch for each target row). A
+	// create or a key target past it is E2098, matching ErrTooManyRows,
+	// naming the relation whose changes pass it (details.field), before
+	// any statement runs; a filter target holds at most MaxPairs
+	// over its patch's keys rows, and one that matches more is refused as
+	// one past MaxRows is, before anything is written. A replace's removal
+	// of the members it leaves out is not counted: the pairs stored bound
+	// it, not the request. Zero is DefaultMaxPairs.
+	MaxPairs int
+}
+
+// WriteLimits sets the resource's Limits for every multi-row write; a
+// call's WithLimits overrides them limit by limit, and a limit neither sets
+// takes its default. Define refuses a negative limit.
+func WriteLimits(l Limits) ResourceOption {
+	option := engine.WriteLimits(engine.Limits(l))
+	return option
+}
+
+// Operations names the verbs the resource serves a client: the schema
+// document's operations (client.Schema.Operations), which clients and
+// admin interfaces offer. A resource without the option serves every verb
+// it can, in the order list, facets, get, create, replace, update, delete,
+// restore. Operations() names none: a
+// resource registered for its schema document alone, such as a relation's
+// target that no route serves, offers no verb. Define refuses an
+// operation the resource does not serve, a write of one declared
+// UnverifiedKey among them, and one named twice. Code of the
+// application's own is not held to it: the server calls every verb, but
+// for a write under UnverifiedKey.
+func Operations(ops ...Operation) ResourceOption {
+	option := engine.Operations(ops...)
+	return option
+}
+
+// ColumnExpr is a computed column's SQL expression for the dialect of the
+// provider the resource is built on: trusted application SQL, never request
+// text, naming the resource's own columns qualified by its table.
+// New calls it once, with its provider's dialect, so one
+// declaration serves whichever provider an application's configuration
+// opens; it returns an error, such as filter.ErrUnsupportedDialect, for a
+// dialect it cannot serve, and New fails.
+type ColumnExpr func(filter.Dialect) (string, error)
+
+// SQL is a ColumnExpr that every dialect reads alike.
+func SQL(sql string) ColumnExpr {
+	columnExpr := engine.SQL(sql)
+	converted := ColumnExpr(columnExpr)
+	return converted
+}
+
+// ReadExpr reads column through expr instead of the table's column: a value
+// the table holds in no column, such as a count of related rows, a
+// many-to-many's keys as an array, or a nullable column read through
+// coalesce. Every statement selects the expression as `(sql) AS column`, so
+// a list's page and an update's RETURNING scan it into the column's field,
+// and a field tagged filter, sort, facet or search compiles those against
+// the same expression, as does a server policy naming the column
+// (filter.ResourceSchema.PolicyField), hidden or not filterable.
+// New resolves the expression once, for its provider's dialect; a
+// dialect the expression refuses fails New, naming the table, the
+// column and the dialect.
+//
+// A computed column must be read, and cannot be the key, the tenant or the
+// deleted column, be patched, stamped or incremented, hold document paths
+// or element members, or correlate a relation. A relation to the resource
+// filters by it through the same expression. The resource's schemas
+// (FilterSchema, SortSchema, SearchSchema) and its schema document name the
+// column; the filter schema carries the resolved expressions
+// (filter.ResourceSchema.Computed), ListQuery's statements included.
+func ReadExpr(column string, expr ColumnExpr) ResourceOption {
+	option := engine.ReadExpr(column, engine.ColumnExpr(expr))
+	return option
+}
+
+// DefaultExpandLimit is the most related rows an expansion of a relation
+// carries per owner (ExpandLimit overrides it): fewer than an include's
+// DefaultMaxIncludePerRelation keys, as a row weighs more than its key.
+const DefaultExpandLimit = engine.DefaultExpandLimit

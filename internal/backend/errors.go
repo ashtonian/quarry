@@ -25,7 +25,7 @@ var ErrSerialization = errors.New("transaction aborted to keep transactions seri
 // Refusal is an application's judgment of a write's rows (quarry.Judge)
 // carried out of the write's transaction: Err as the application returned
 // it, whatever it wraps, so no transport reads a failure of its own in it
-// and runs the write again. The root package returns Err alone.
+// and runs the write again. The engine returns Err alone.
 type Refusal struct {
 	Err error
 }
@@ -61,7 +61,7 @@ var ErrSnapshotIsolation = errors.New("the transaction takes a snapshot per stat
 // an include or an expansion (empty for any other), one of table's resource
 // ("" for a transaction's own): a *core.StatementError whose Statement is
 // the name the stage's observer sees (observe.StatementName), or nil when
-// err is nil. Every transport and the root package report a statement's
+// err is nil. Every transport and the engine report a statement's
 // failure so.
 func StatementFailed(table string, name observe.StageName, relation string, err error) error {
 	if err == nil {

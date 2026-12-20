@@ -43,6 +43,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -206,8 +207,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provi
 	if err != nil {
 		return nil, err
 	}
-	provider, err := quarry.NewProvider(p)
-	return provider, err
+	provider, err := engine.NewProvider(p)
+	converted := (*quarry.Provider)(provider)
+	return converted, err
 }
 
 // newBackend is the configuration New opens the provider from
@@ -256,6 +258,7 @@ func onlyCockroachDB(name, product string) error {
 // statement, the savepoint recovers tx, which stays usable. Commit or roll
 // back tx itself, or through the returned Tx.
 func Tx(tx pgx.Tx) *quarry.Tx {
-	wrapped := quarry.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
-	return wrapped
+	wrapped := engine.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
+	converted := (*quarry.Tx)(wrapped)
+	return converted
 }

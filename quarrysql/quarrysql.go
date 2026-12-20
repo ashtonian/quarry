@@ -116,6 +116,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
 )
@@ -243,8 +244,9 @@ func newProvider(ctx context.Context, db *sql.DB, need string, opts []Option) (*
 	if err != nil {
 		return nil, err
 	}
-	provider, err := quarry.NewProvider(p)
-	return provider, err
+	provider, err := engine.NewProvider(p)
+	converted := (*quarry.Provider)(provider)
+	return converted, err
 }
 
 // newBackend is the configuration New opens the provider from
@@ -361,6 +363,7 @@ func mainFile(ctx context.Context, db *sql.DB, reader bool) (string, error) {
 // names: an update that reads before it writes holds its targets only if
 // that mode is IMMEDIATE (_txlock=immediate), as it is on Open's database.
 func Tx(tx *sql.Tx) *quarry.Tx {
-	wrapped := quarry.NewTx(Name, transaction{openTx: openTx{q: tx}, tx: tx})
-	return wrapped
+	wrapped := engine.NewTx(Name, transaction{openTx: openTx{q: tx}, tx: tx})
+	converted := (*quarry.Tx)(wrapped)
+	return converted
 }

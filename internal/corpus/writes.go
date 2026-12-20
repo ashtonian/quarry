@@ -21,7 +21,7 @@ import (
 )
 
 // The write seam's cases: inserts and deletes run through a provider's
-// executor (seam) against the descriptor the root package built for a
+// executor (seam) against the descriptor the engine built for a
 // resource, as the verbs that send them will, and the conflicts every
 // write reports alike.
 

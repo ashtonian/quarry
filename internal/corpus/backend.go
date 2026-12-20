@@ -57,7 +57,7 @@ func kinds() []Kind {
 // and no driver; the provider's TestCorpus supplies the functions, Open and
 // CallerTx among them. A provider is opened as its parts
 // (sqlexec.Config), which the corpus builds the provider its resources run
-// on from (quarry.NewProvider), as the provider package's own constructor
+// on from (engine.NewProvider), as the provider package's own constructor
 // does, so a case can run a request through the executor itself (seam).
 type Engine struct {
 	Kind Kind

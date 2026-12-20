@@ -11,13 +11,14 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 )
 
 // seam is a provider a case opened (sqlBackend.openSeam), with the database
 // under it: a case of a request no resource sends yet runs it through exec,
 // the database's writer, or in a transaction database begins, against the
-// descriptor the root package built for a resource bound to p
+// descriptor the engine built for a resource bound to p
 // (descriptor), as a resource would.
 type seam struct {
 	p        *quarry.Provider
@@ -33,22 +34,22 @@ type seam struct {
 }
 
 // newSeam is the provider cfg describes, which hands every descriptor the
-// root package builds to the seam (sqlexec.Config.OnBind), the database
+// engine builds to the seam (sqlexec.Config.OnBind), the database
 // its requests run on, opened from cfg as the provider opens its own, and
 // the handle db on it.
 func newSeam(t testing.TB, cfg sqlexec.Config, db *sql.DB) *seam {
 	t.Helper()
 	declared := &declarations{resources: map[string]*backend.Resource{}}
 	cfg.OnBind = declared.keep
-	provider, err := quarry.NewProvider(cfg)
+	provider, err := engine.NewProvider(cfg)
 	require.NoError(t, err)
 	under := sqlexec.Open(cfg)
-	s := &seam{p: provider, db: db, database: under, exec: under.Writer(), declared: declared, catalog: under.Catalog(), keys: map[string]string{}}
+	s := &seam{p: (*quarry.Provider)(provider), db: db, database: under, exec: under.Writer(), declared: declared, catalog: under.Catalog(), keys: map[string]string{}}
 	return s
 }
 
 // keyConstraint is the name of table's key constraint, which a write
-// request a case builds carries as the root package's requests carry it
+// request a case builds carries as the engine's requests carry it
 // (backend.UpdateRequest.KeyConstraint): read through the provider's
 // catalog reader on the first call for table, and "" for a provider that
 // reads no catalog.
@@ -81,7 +82,7 @@ func (s *seam) descriptor(t testing.TB, table string) *backend.Resource {
 	return desc
 }
 
-// declarations are the descriptors the root package declared, by table:
+// declarations are the descriptors the engine declared, by table:
 // the latest of each.
 type declarations struct {
 	mu        sync.Mutex

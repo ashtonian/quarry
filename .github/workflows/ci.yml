@@ -170,7 +170,7 @@ jobs:
               "testdata/retired_error_codes.json": ["./internal/apitest/wire"],
               "testdata/request_paths.json": ["./client/quarryclient"],
               "testdata/schema_document.json": ["./client", "./client/quarryclient", "./internal/apitest/wire", "./quarryopenapi"],
-              "testdata/expand_conformance.json": ["./client"],
+              "testdata/expand_conformance.json": ["./client", "./internal/engine"],
               "testdata/no_rows_conformance.json": ["./client", "./internal/apitest/wire"],
               "testdata/client_requests.json": ["./client", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],
               "testdata/wire_envelopes.json": ["./internal/apitest/wire"],

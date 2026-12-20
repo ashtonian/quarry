@@ -8,8 +8,8 @@
 // quarrycrdb's on CockroachDB (Run), so each provider and dialect is held
 // to the same cases. Each case names the capabilities it executes, which
 // docs/capabilities.md renders against each engine (TestCapabilityMatrix).
-// The fixtures the root package's and filter's own tests also use live in
-// internal/quarrytest.
+// The fixtures quarry's package tests (internal/apitest, exchange, filter
+// and the providers') also use live in internal/quarrytest.
 package corpus
 
 import (

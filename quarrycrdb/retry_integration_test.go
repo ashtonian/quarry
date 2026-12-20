@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -204,8 +205,9 @@ func declaredAccounts(t *testing.T, pool *pgxpool.Pool, opts ...quarrycrdb.Optio
 	require.NoError(t, err)
 	var declared *backend.Resource
 	cfg.OnBind = func(res *backend.Resource) { declared = res }
-	p, err := quarry.NewProvider(cfg)
+	provider, err := engine.NewProvider(cfg)
 	require.NoError(t, err)
+	p := (*quarry.Provider)(provider)
 	r := quarry.MustNew[account](p, "accounts")
 	checked(t, r)
 	require.NotNil(t, declared, "the root package hands OnBind each resource it binds")

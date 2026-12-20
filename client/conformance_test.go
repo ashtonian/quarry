@@ -9,11 +9,12 @@ package client
 // fails these tests until it is classified.
 //
 // What the client builds is recorded in quarry's
-// testdata/client_requests.json, and quarry's conformance_test.go
-// holds the server to it: a filter built for a case means what the case's
-// input means, with its verdict, code, AST and SQL. This module imports no
-// quarry package, so the server reads the requests there. Regenerate after
-// an intentional change to what the client sends:
+// testdata/client_requests.json, and quarry's
+// internal/apitest/wire/conformance_test.go holds the server to it: a filter
+// built for a case means what the case's input means, with its verdict, code,
+// AST and SQL. This module imports no quarry package, so the server reads the
+// requests there. Regenerate after an intentional change to what the client
+// sends:
 //
 //	go test -tags=unit -run TestClientRequests -update ./
 
@@ -518,8 +519,8 @@ func buildClientRequests(t *testing.T) clientRequests {
 	return r
 }
 
-// The requests quarry's conformance_test.go reads are the ones this
-// client builds.
+// The requests quarry's internal/apitest/wire/conformance_test.go reads
+// are the ones this client builds.
 func TestClientRequests(t *testing.T) {
 	out, err := json.MarshalIndent(buildClientRequests(t), "", "  ")
 	must(t, err)

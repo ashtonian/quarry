@@ -475,7 +475,7 @@ A declared constraint is a create's conflict target (`quarry.OnConflict`, [resol
 
 The limits follow one rule, which filters and patches read alike through `(*ParserConfig).Effective`: zero selects the default for `MaxDepth`, `MaxCost`, `MaxConditions`, `MaxArraySize`, `MaxDocumentDepth` and `MaxPatternLength`, so a hand-built `&core.ParserConfig{MaxDepth: 10}` keeps the other defaults and no value forbids nesting altogether (the smallest depth is 1); zero or less is unlimited for `MaxInputSize` and `MaxPatchCopyBytes`; zero derives `MaxListBodySize`. A negative `MaxDepth`, `MaxCost`, `MaxConditions`, `MaxArraySize`, `MaxDocumentDepth`, `MaxPatternLength` or `MaxListBodySize`, a `MaxDocumentDepth` above 1,000, the deepest document SQLite's JSON functions read, and a `MaxPatternLength` above 12,500, the longest pattern SQLite matches, are refused by `(*ParserConfig).Validate`, which `New` calls, naming the option: `quarry: devices: parser options: WithMaxDepth(-1): a limit is never negative`. A parser built directly (`filter.NewFilterParser`, `patch.NewParser`) with a negative limit refuses every request it bounds.
 
-<!-- BEGIN rendered parser-options: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered parser-options: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Option | Type | Default | Description |
 |---|---|---|---|

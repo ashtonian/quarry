@@ -131,8 +131,8 @@ test-quarry-unit:
 
 ## test-quarry-race: under the race detector, the quarry tests that run its code
 ## on several goroutines (files tagged concurrency). Quarry starts no goroutines
-## of its own, so only these can race; the rest would cost a race build of
-## quarry's large test package for no coverage.
+## of its own, so only these can race; the rest would cost race builds of
+## quarry's test packages for no coverage.
 test-quarry-race:
 	$(call scoped,go test $(RACE) $(UNIT_TEST_COUNT),$(QUARRY_MODULES),concurrency)
 
@@ -331,7 +331,7 @@ quarry-catalog-check:
 ## its capability matrix (TestCapabilityMatrix), which needs no database.
 docs-check:
 	GOWORK=off go run $(DOCCHECK) -root . -allow .doccheck.json
-	go test -tags=unit -count=1 -run '^TestDocTables$$' . && go test -tags=integration -count=1 -run '^TestCapabilityMatrix$$' ./internal/corpus/
+	go test -tags=unit -count=1 -run '^TestDocTables$$' ./internal/apitest/wire && go test -tags=integration -count=1 -run '^TestCapabilityMatrix$$' ./internal/corpus/
 
 ## lint: actionlint over the workflows (lint-workflows), gofmt over every
 ## tracked Go file, then go vet, go fix -diff, staticcheck and golangci-lint

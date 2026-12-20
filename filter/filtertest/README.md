@@ -37,7 +37,7 @@ The fixture has no tests of its own beyond `arrays_test.go`; it is exercised by 
 
 ```bash
 go test -tags=unit ./filter/...                  # Evaluate against every family but memberships
-go test -tags=unit .                              # the SQL each family compiles to
+go test -tags=unit ./internal/apitest/wire       # the SQL each family compiles to
 go test -tags=integration ./...                   # PostgreSQL and SQLite: see ../../docs/operations.md
 ```
 

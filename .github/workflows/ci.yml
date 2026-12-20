@@ -159,25 +159,32 @@ jobs:
             tools/**
           go-owners: |
             {
-              "testdata/filter_conformance.json": ["./filter", "./client", "./quarrygen", "./quarryopenapi"],
-              "testdata/patch_conformance.json": ["./client", "./quarrygen", "./quarryopenapi"],
-              "testdata/create_conformance.json": ["./client", "./quarryopenapi"],
-              "testdata/replace_conformance.json": ["./client", "./quarryopenapi"],
-              "testdata/sdk_wire.json": ["./client", "./client/quarryclient", "./quarrypgx", "./quarrysql"],
+              "testdata/filter_conformance.json": ["./filter", "./client", "./internal/apitest/wire", "./quarrygen", "./quarryopenapi"],
+              "testdata/patch_conformance.json": ["./client", "./internal/apitest/wire", "./quarrygen", "./quarryopenapi"],
+              "testdata/create_conformance.json": ["./client", "./internal/apitest/wire", "./quarryopenapi"],
+              "testdata/replace_conformance.json": ["./client", "./internal/apitest/wire", "./quarryopenapi"],
+              "testdata/sdk_wire.json": ["./client", "./client/quarryclient", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],
               "testdata/sdk_wire_openapi.json": ["./quarryopenapi"],
-              "testdata/error_codes.json": ["./client"],
+              "testdata/error_codes.json": ["./client", "./internal/apitest/wire"],
               "testdata/error_bodies.json": ["./client"],
+              "testdata/retired_error_codes.json": ["./internal/apitest/wire"],
               "testdata/request_paths.json": ["./client/quarryclient"],
-              "testdata/schema_document.json": ["./client", "./client/quarryclient", "./quarryopenapi"],
+              "testdata/schema_document.json": ["./client", "./client/quarryclient", "./internal/apitest/wire", "./quarryopenapi"],
               "testdata/expand_conformance.json": ["./client"],
-              "testdata/no_rows_conformance.json": ["./client"],
-              "testdata/client_requests.json": ["./client", "./quarrypgx", "./quarrysql"],
+              "testdata/no_rows_conformance.json": ["./client", "./internal/apitest/wire"],
+              "testdata/client_requests.json": ["./client", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],
+              "testdata/wire_envelopes.json": ["./internal/apitest/wire"],
               "core/code.go": ["./client"],
               "go.mod": ["./quarrygen"],
-              "docs/*.md": ["."],
+              "README.md": ["./internal/apitest/wire"],
+              "doc.go": ["./internal/apitest/wire"],
+              "*.go": ["./internal/apitest/declare"],
+              "*_test.go": ["./internal/apitest/wire"],
+              "docs/*.md": ["./internal/apitest/wire"],
               "docs/capabilities.md": ["./internal/corpus"],
-              "quarrypgx/*_test.go": ["."],
-              "quarrysql/*_test.go": ["."]
+              "internal/stencilprobe/**": ["./internal/apitest/build"],
+              "quarrypgx/*_test.go": ["./internal/apitest/wire"],
+              "quarrysql/*_test.go": ["./internal/apitest/wire"]
             }
       # Release checks follow the module trees a change touches, by the map in
       # tools/ci_release_checks.py. On a merge push it also measures the merge

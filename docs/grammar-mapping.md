@@ -12,7 +12,7 @@ A quarry operator is a JSON key in the `filter` document (`{"price":{"$gte":10}}
 
 A row is every operator the grammar reads: those a field may declare (`filter.Operators`, by type `filter.OperatorsFor`) and the relation predicates and logical operators. `TestDocTables` renders the first two columns from the code, so an operator added to the grammar adds a row whose other cells must be written before the test passes.
 
-<!-- BEGIN rendered mapping-operators: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered mapping-operators: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Operator | Flat parameter | PostgREST | django-filter | ent | sqlc |
 |---|---|---|---|---|---|
@@ -77,7 +77,7 @@ The same spelling can select different rows. These are the differences a port ha
 
 A list endpoint reads the `filter.Param*` parameters ([request parameters](http-errors.md#request-parameters)). Each is given once: a repeat is E2067 naming it, where `q.Get` would read the first and drop the rest. `facets`, `fields`, `include`, `expand` and `fields[relation]` take their names comma-separated in one value. The search parameter is `search`, or the name `core.WithSearchParam` gives the resource, `search` staying an alias; both in one request is E2067 ([search parameter](http-errors.md#search-parameter)). The same request may be a JSON body on `QUERY` or `POST` when a URL would be too long ([the same request as a POST body](http-errors.md#the-same-request-as-a-post-body)). `TestDocTables` renders a row per `filter.Param*` constant.
 
-<!-- BEGIN rendered mapping-list-parameters: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered mapping-list-parameters: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Parameter | PostgREST | django-filter and DRF | ent | sqlc |
 |---|---|---|---|---|
@@ -147,7 +147,7 @@ quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and
 
 A quarry patch is RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or `application/json` as the SDK sends it) or RFC 6902 JSON Patch (`application/json-patch+json`) with the `array_append` extension, validated against the resource's patch paths and compiled to one `UPDATE … RETURNING` scoped to the tenant, live rows and policy ([patches](patches.md), [resource updates](patches.md#resource-updates)). `TestDocTables` renders a row per operation `patch.Ops` recognizes.
 
-<!-- BEGIN rendered mapping-patch-operations: edit the code, then go test -tags=unit -run TestDocTables -update -->
+<!-- BEGIN rendered mapping-patch-operations: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
 | Operation | quarry | PostgREST | DRF | ent | sqlc |
 |---|---|---|---|---|---|

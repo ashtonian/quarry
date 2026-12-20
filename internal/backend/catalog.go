@@ -11,7 +11,7 @@ import (
 
 // CatalogReader reads the catalog of a provider's database, which declares
 // the type of each column of the tables the application created and the
-// constraints its migrations created: the root package checks what each
+// constraints its migrations created: the engine checks what each
 // resource declares of its columns and its unique constraints against it
 // (quarry.Provider.Check). Every provider has one
 // (internal/sqlexec.Database.Catalog) but a SQLite provider opened with

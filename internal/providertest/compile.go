@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlexec/sqlexectest"
 )
@@ -41,11 +42,12 @@ func Refusing(d filter.Dialect, verdict error) *quarry.Provider {
 		panic("providertest: nil dialect")
 	}
 	cfg := sqlexec.Config{Name: d.Name(), Dialect: d, DB: sqlexectest.NoDatabase{Verdict: verdict}, Settle: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout}
-	provider, err := quarry.NewProvider(cfg)
+	provider, err := engine.NewProvider(cfg)
 	if err != nil {
 		panic(err)
 	}
-	return provider
+	converted := (*quarry.Provider)(provider)
+	return converted
 }
 
 // Tx is a transaction of a Compile provider for d, wrapped as the provider
@@ -53,6 +55,7 @@ func Refusing(d filter.Dialect, verdict error) *quarry.Provider {
 // request in it compiles and fails with ErrNoDatabase where a statement
 // would be sent, as on the provider's database.
 func Tx(d filter.Dialect) *quarry.Tx {
-	tx := quarry.NewTx(d.Name(), sqlexectest.NoDatabase{Verdict: ErrNoDatabase})
-	return tx
+	tx := engine.NewTx(d.Name(), sqlexectest.NoDatabase{Verdict: ErrNoDatabase})
+	converted := (*quarry.Tx)(tx)
+	return converted
 }

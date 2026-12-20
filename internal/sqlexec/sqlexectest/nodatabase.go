@@ -2,7 +2,7 @@
 
 // Package sqlexectest is a transport for tests of the statements a
 // resource compiles without a database: NoDatabase, which sends nothing.
-// The root package's own tests build their providers on it, as
+// The engine's own tests build their providers on it, as
 // internal/providertest does for every other package's.
 package sqlexectest
 

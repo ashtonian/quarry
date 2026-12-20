@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -73,8 +74,9 @@ func beginFollowerRead(ctx context.Context, pool *pgxpool.Pool, staleness time.D
 // followerRead is tx, a follower read's transaction, as the transaction a
 // resource runs in (quarry.Resource.In), its writes refused (readOnly).
 func followerRead(tx sqlexec.Tx) *quarry.Tx {
-	follower := quarry.NewTx(Name, readOnly{Tx: tx})
-	return follower
+	follower := engine.NewTx(Name, readOnly{Tx: tx})
+	converted := (*quarry.Tx)(follower)
+	return converted
 }
 
 // readOnly is a follower read's transaction: its reads run, and its writes

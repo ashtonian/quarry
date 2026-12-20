@@ -1,19 +1,19 @@
 // Package sqlplan compiles quarry's composed requests (internal/backend) to
 // SQL for a dialect: a list's page, fragment, count, facet and include
 // statements; an update's Current, Conflict, Lock and Owner, then its
-// relation statements and rereads once its owners' keys are known; an
-// update batch's chunks; an insert's chunks; and a delete's Lock and
-// Owner. Each statement is compiled here and nowhere else:
-// the SQL executor (internal/sqlexec) runs what it compiles, and the root
-// package's SQL builders (quarry.Resource.BuildList, BuildFacets,
-// IncludeQueries, BuildUpdate, BuildUpdateBatch) return it. It reads a
-// resource through its descriptor (backend.Resource) and its SQL text
-// (backend.SQLResource), and imports neither the root package nor the
-// executor. Every entry point compiles for the dialect the request's
-// catalog types (backend.ListRequest.Catalog, filter.Dialect.WithCatalog),
-// and refuses a request whose resource's tables that dialect cannot type
-// (Typed), so whoever compiles a request binds its parameters as its
-// database takes them in every execution mode.
+// relation statements and rereads once its owners' keys are known; an update
+// batch's chunks; an insert's chunks; and a delete's Lock and Owner. Each
+// statement is compiled here and nowhere else: the SQL executor
+// (internal/sqlexec) runs what it compiles, and the root package's SQL
+// builders (quarry.Resource.BuildList, BuildFacets, IncludeQueries,
+// BuildUpdate, BuildUpdateBatch) return it. It reads a resource through its
+// descriptor (backend.Resource) and its SQL text (backend.SQLResource), and
+// imports none of the engine, the root package and the executor. Every entry
+// point compiles for the dialect the request's catalog types
+// (backend.ListRequest.Catalog, filter.Dialect.WithCatalog), and refuses a
+// request whose resource's tables that dialect cannot type (Typed), so
+// whoever compiles a request binds its parameters as its database takes them
+// in every execution mode.
 package sqlplan
 
 import (
@@ -49,7 +49,7 @@ func Typed(untyped filter.Dialect, catalog core.Catalog, res *backend.Resource) 
 }
 
 // keyOrder is the ORDER BY list that reads res's key columns in their
-// types' one order (filter.KeyOrder), as the root package compares keys.
+// types' one order (filter.KeyOrder), as the engine compares keys.
 func keyOrder(d filter.Dialect, res *backend.Resource) string {
 	order := make([]string, len(res.Key))
 	for i, column := range res.Key {

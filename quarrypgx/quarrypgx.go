@@ -37,6 +37,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -203,8 +204,9 @@ func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provi
 	if err != nil {
 		return nil, err
 	}
-	provider, err := quarry.NewProvider(p)
-	return provider, err
+	provider, err := engine.NewProvider(p)
+	converted := (*quarry.Provider)(provider)
+	return converted, err
 }
 
 // newBackend is the configuration New opens the provider from
@@ -274,6 +276,7 @@ func checkCollation(ctx context.Context, name string, pool *pgxpool.Pool, c filt
 // unanswered as quarry.ErrCommitUnknown, as the provider's own transactions
 // do; tx's own Commit returns pgx's error alone. Roll back through either.
 func Tx(tx pgx.Tx) *quarry.Tx {
-	wrapped := quarry.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
-	return wrapped
+	wrapped := engine.NewTx(Name, pgxconn.NewTx(tx, transportConfig()))
+	converted := (*quarry.Tx)(wrapped)
+	return converted
 }

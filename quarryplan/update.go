@@ -136,13 +136,15 @@ func (p *UpdatePlan) Owner(locked []quarry.Key) (*Statement, error) {
 }
 
 // Conflict, set when the patch writes members of a JSON document (an add,
-// replace or remove below a field), selects the index of the first
-// operation RFC 6902 cannot apply to a row of locked, Current's rows: a
-// member a replace or a remove names that is missing, or an object an add
-// sets a member of that is not there (patch.Precondition). It returns at
-// most one row; a row is the update's failure, that operation's E2077,
-// whatever Owner, whose WHERE holds the same precondition, did, so the
-// caller rolls back. Nil without such a member or without locked rows.
+// replace or remove below a field) or merges an object whose whole write is
+// refused where the document holds none, selects the position of the first
+// precondition (patch.Precondition) a row of locked, Current's rows, fails:
+// a member a replace or a remove names that is missing, an object an add
+// sets a member of that is not there, or an object a merge needs that is
+// not there. It returns at most one row; a row is the update's failure,
+// ConflictError of the position it returns, whatever Owner, whose WHERE
+// holds the same preconditions, did, so the caller rolls back. Nil without
+// such an operation or without locked rows.
 func (p *UpdatePlan) Conflict(locked []quarry.Key) (*Statement, error) {
 	conflict, err := p.enginePlan().Conflict(locked)
 	if err != nil {
@@ -150,6 +152,14 @@ func (p *UpdatePlan) Conflict(locked []quarry.Key) (*Statement, error) {
 	}
 	converted := (*Statement)(conflict)
 	return converted, nil
+}
+
+// ConflictError is the update's failure where Conflict returned unmet: the
+// E2077 of the operation whose precondition the row fails, with its Index,
+// as quarry.Resource.Update reports it.
+func (p *UpdatePlan) ConflictError(unmet int64) error {
+	err := p.enginePlan().ConflictError(unmet)
+	return err
 }
 
 // HasConflict reports whether the plan judges a patch of document members

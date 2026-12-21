@@ -218,6 +218,7 @@ func sqlCases() []sqlCase {
 		{name: "MemberRules_HoldNestedListsAndMaps", covers: []Capability{Creates, CreateBatches, Upserts, Replaces, MergePatch, DocumentMembers, Findings}, run: memberRulesHoldNestedListsAndMaps},
 		{name: "MemberRules_KeepPatchRequiredMembers", covers: []Capability{DocumentMembers, MergePatch, Findings}, run: memberRulesKeepPatchRequiredMembers},
 		{name: "MemberRules_MergeIntoNullFollowsPatch", covers: []Capability{MergePatch, SkipUnchanged}, run: memberRulesMergeIntoNullFollowsPatch},
+		{name: "MemberRules_MergeIntoAbsentObjectFollowsPatch", covers: []Capability{MergePatch, SkipUnchanged}, run: memberRulesMergeIntoAbsentObjectFollowsPatch},
 		{name: "MemberRules_HoldConstraintsOnEveryPath", covers: []Capability{Creates, CreateBatches, Upserts, Replaces, MergePatch, DocumentMembers, Findings}, run: memberRulesHoldConstraintsOnEveryPath},
 		{name: "MemberRules_NeedADateValue", covers: []Capability{Creates, CreateBatches, Upserts, Replaces, MergePatch, DocumentMembers, Findings}, run: memberRulesNeedADateValue},
 		{name: "MemberRules_MergeLeavesWhatItDoesNotName", covers: []Capability{MergePatch, Findings}, run: memberRulesMergeLeavesWhatItDoesNotName},

@@ -701,7 +701,8 @@ func buildPatchSQLMembers(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					var unmet int
 					require.NoError(t, db.QueryRowContext(ctx, "SELECT "+firstUnmet+" FROM docs WHERE id = 1", args...).Scan(&unmet))
-					assert.Equal(t, tc.unmet, unmet, "the first operation the stored row fails")
+					require.Less(t, unmet, len(res.Preconditions))
+					assert.Equal(t, tc.unmet, res.Preconditions[unmet].Op, "the first operation the stored row fails")
 					return
 				}
 				assert.Equal(t, int64(1), written)

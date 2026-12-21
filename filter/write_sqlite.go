@@ -3,6 +3,8 @@ package filter
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"time"
 
@@ -80,14 +82,86 @@ func sqliteCanonical(expr string, kind canonical.Kind) string {
 }
 
 // MergePatch is json_patch, SQLite's RFC 7396, with the patch bound as its
-// JSON text and a NULL document merged as {}.
-func (SQLiteDialect) MergePatch(doc string, patch map[string]any, bind func(any) string) (string, error) {
-	text, err := json.Marshal(patch)
+// JSON text and a NULL document merged as {}. json_patch cannot choose per
+// row, so each object of the patch that wholes names is set after it
+// (sqliteMerge.level).
+func (SQLiteDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+	m := sqliteMerge{root: doc, wholes: wholes, bind: bind}
+	merge, err := m.level(doc, patch, nil)
+	return merge, err
+}
+
+// sqliteMerge compiles one merge patch into the document root
+// (SQLiteDialect.MergePatch): wholes are the objects of the patch the
+// document may not hold, by pointer.
+type sqliteMerge struct {
+	root   string
+	wholes map[string]json.RawMessage
+	bind   func(any) string
+}
+
+// absentMerge is an object of a merge patch that the document may not
+// hold (sqliteMerge.wholes): its pointer's tokens below the level split
+// from it, its patch, and its whole document.
+type absentMerge struct {
+	below []string
+	patch map[string]any
+	whole json.RawMessage
+}
+
+// level is patch, the merge's object at at below the root, merged into
+// target, the root's member there: json_patch of the patch without the
+// objects the root may not hold, then json_set of each of those, read
+// from the root, to its own merge where the root holds an object there,
+// and to its whole document where it holds none.
+func (m sqliteMerge) level(target string, patch map[string]any, at []string) (string, error) {
+	plain, absent := m.split(patch, at, nil)
+	text, err := json.Marshal(plain)
 	if err != nil {
 		return "", err
 	}
-	s := "json_patch(COALESCE(" + doc + ", '{}'), " + bind(string(text)) + ")"
-	return s, nil
+	expr := "json_patch(COALESCE(" + target + ", '{}'), " + m.bind(string(text)) + ")"
+	for _, object := range absent {
+		member := append(slices.Clip(at), object.below...)
+		path := sqliteMemberPath(member, m.bind)
+		isObject := "COALESCE(json_type(" + m.root + ", " + path + ") = 'object', FALSE)"
+		stored := "json_extract(" + m.root + ", " + path + ")"
+		merged, err := m.level(stored, object.patch, member)
+		if err != nil {
+			return "", err
+		}
+		whole := m.bind(string(object.whole))
+		relative := sqliteMemberPath(object.below, m.bind)
+		expr = "json_set(" + expr + ", " + relative + ", json(CASE WHEN " + isObject + " THEN " + merged + " ELSE " + whole + " END))"
+	}
+	return expr, nil
+}
+
+// split is patch, the merge's object at at+below, without the objects
+// wholes names, at any depth, each object on the way kept, though emptied,
+// so that the merge leaves one to set them in; and those objects, by
+// their pointers below at. patch is not changed.
+func (m sqliteMerge) split(patch map[string]any, at, below []string) (map[string]any, []absentMerge) {
+	plain := make(map[string]any, len(patch))
+	var absent []absentMerge
+	for _, k := range slices.Sorted(maps.Keys(patch)) {
+		nested, object := patch[k].(map[string]any)
+		if !object {
+			plain[k] = patch[k]
+			continue
+		}
+		within := append(slices.Clip(below), k)
+		member := slices.Concat(at, within)
+		whole, held := m.wholes[core.FormatPointer(member...)]
+		if held {
+			absent = append(absent, absentMerge{below: within, patch: nested, whole: whole})
+			continue
+		}
+		kept, deeper := m.split(nested, at, within)
+		plain[k] = kept
+		absent = append(absent, deeper...)
+	}
+	return plain, absent
 }
 
 // ArrayAppend inserts at '$[#]' of the JSON text array, a NULL one as []. The

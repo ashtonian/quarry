@@ -735,7 +735,9 @@ func TestTypedDocumentMergeNestedAndNullable(t *testing.T) {
 		valid      bool
 	}{
 		{"nested partial", `{"doc":{"dims":{"w":9}}}`, true},
-		{"nullable partial", `{"doc":{"optional":{"w":9}}}`, false},
+		// Where the stored document holds no object, the merge writes it
+		// whole, so a member it leaves out takes its zero value.
+		{"nullable partial", `{"doc":{"optional":{"w":9}}}`, true},
 		{"nullable complete", `{"doc":{"optional":{"w":9,"h":0}}}`, true},
 		{"omitted deletion", `{"doc":{"optional":null,"label":null}}`, true},
 		{"omitted zero", `{"doc":{"label":""}}`, false},

@@ -202,6 +202,12 @@ type columnChange struct {
 	merge         map[string]any
 	mergeDocument func() (any, error)
 	whole         *columnChange
+	// wholes are the merge's objects below the field that the stored
+	// document may not hold, each written whole where it holds none, by
+	// its pointer below the field: the JSON text of each one's whole write
+	// (PatchOperation.absent), but for one that write refuses, which a
+	// precondition holds the row to.
+	wholes map[string]json.RawMessage
 	// appends are changeAppend's operations, each appending its element
 	// (PatchOperation.appended).
 	appends []*PatchOperation
@@ -377,6 +383,11 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			v, err := documentOf(obj)
 			return v, err
 		})
+		wholes, err := absentWholes(ops[0])
+		if err != nil {
+			return nil, err
+		}
+		merged.wholes = wholes
 		if ops[0].mergedWhole != nil {
 			whole, err := f.setChange(col, ops, ops[0], ops[0].mergedWhole)
 			if err != nil {
@@ -388,6 +399,15 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			// Where the column holds no document the merge would write its
 			// object whole, which is refused: the row must hold one.
 			need := Precondition{Op: f.index[ops[0]], Path: ops[0].Path, Column: col, refusal: ops[0].wholeRefusal}
+			f.preconditions = append(f.preconditions, need)
+		}
+		for _, absent := range ops[0].absent {
+			refusal := absent.refusal(ops[0].Op, ops[0].Path)
+			if refusal == nil {
+				continue
+			}
+			// So below it: the row must hold the object the merge merges into.
+			need := Precondition{Op: f.index[ops[0]], Path: ops[0].Path, Column: col, Member: absent.member, refusal: refusal}
 			f.preconditions = append(f.preconditions, need)
 		}
 		return merged, nil
@@ -447,6 +467,31 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 	}
 	column, err := f.setChange(col, ops, base, value)
 	return column, err
+}
+
+// absentWholes are the JSON texts of the objects below op's field, a
+// merge's, that it writes whole where the stored document holds none
+// (PatchOperation.absent), each by its pointer below the field, nil where
+// it writes none. One whose whole write is refused is left out: the update
+// holds the row to an object there (Precondition), into which it merges.
+func absentWholes(op *PatchOperation) (map[string]json.RawMessage, error) {
+	var wholes map[string]json.RawMessage
+	for _, absent := range op.absent {
+		if len(absent.failures) > 0 {
+			continue
+		}
+		pointer := core.FormatPointer(absent.member...)
+		text, err := json.Marshal(absent.whole)
+		if err != nil {
+			err = fmt.Errorf("patch: %s: encoding the object at %s written whole: %w", op.Path, pointer, err)
+			return nil, err
+		}
+		if wholes == nil {
+			wholes = make(map[string]json.RawMessage, len(op.absent))
+		}
+		wholes[pointer] = text
+	}
+	return wholes, nil
 }
 
 // appendToWrittenText refuses op, the first append to a list the column

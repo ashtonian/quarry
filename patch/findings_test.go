@@ -217,12 +217,11 @@ func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 	}{
 		{"members the type always writes, removed", `{"profile":{"name":null,"email":null}}`, []string{"/profile/email", "/profile/name"}, map[string]any{"name": nil, "email": nil}},
 		{"a member that writes its own JSON, removed", `{"profile":{"own":null}}`, []string{"/profile/own"}, map[string]any{"own": nil}},
-		{"part of an object that may be absent", `{"profile":{"address":{"city":"Oslo"}}}`, []string{"/profile/address/zip"}, map[string]any{"address": map[string]any{"city": "Oslo"}}},
-		{"a removal in an object that may be absent", `{"profile":{"address":{"zip":null}}}`, []string{"/profile/address/zip", "/profile/address/city"}, map[string]any{"address": map[string]any{"zip": nil}}},
-		{"parts of a map's entries", `{"sites":{"b/c":{"city":"Oslo"},"a":{"zip":"1"},"d":null}}`, []string{"/sites/a/city", "/sites/b~1c/zip"},
-			map[string]any{"a": map[string]any{"zip": "1"}, "b/c": map[string]any{"city": "Oslo"}, "d": nil}},
-		{"an entry under the key the document holds", `{"profile":{"seats":{"01":{"city":"Oslo"}}}}`, []string{"/profile/seats/1/zip"},
-			map[string]any{"seats": map[string]any{"1": map[string]any{"city": "Oslo"}}}},
+		{"a removal in an object that may be absent", `{"profile":{"address":{"zip":null}}}`, []string{"/profile/address/zip"}, map[string]any{"address": map[string]any{"zip": nil}}},
+		{"removals in a map's entries", `{"sites":{"b/c":{"city":null},"a":{"zip":null},"d":null}}`, []string{"/sites/a/zip", "/sites/b~1c/city"},
+			map[string]any{"a": map[string]any{"zip": nil}, "b/c": map[string]any{"city": nil}, "d": nil}},
+		{"an entry under the key the document holds", `{"profile":{"seats":{"01":{"zip":null}}}}`, []string{"/profile/seats/1/zip"},
+			map[string]any{"seats": map[string]any{"1": map[string]any{"zip": nil}}}},
 		{"empty members the type leaves out", `{"profile":{"limit":0,"quota":"0","labels":{}}}`, []string{"/profile/labels", "/profile/limit", "/profile/quota"},
 			map[string]any{"limit": json.Number("0"), "quota": "0", "labels": map[string]any{}}},
 	}
@@ -313,7 +312,7 @@ func TestWithFindings_BoundsAnOperationsFindings(t *testing.T) {
 
 	var entries []string
 	for i := range 12 {
-		entries = append(entries, fmt.Sprintf(`"s%02d":{"city":"Oslo"}`, i))
+		entries = append(entries, fmt.Sprintf(`"s%02d":{"zip":null}`, i))
 	}
 	parsed, err = patch.ParseMergePatch([]byte(`{"sites":{`+strings.Join(entries, ",")+`}}`), documentSchema(t), nil, patch.WithFindings())
 	require.NoError(t, err)

@@ -488,6 +488,13 @@ type PatchOperation struct {
 	// a column (Precondition.Err).
 	mergedWhole  any
 	wholeRefusal *core.Error
+	// absent are, for a merge into a typed document, the objects below the
+	// field it merges into that the stored document may not hold, outermost
+	// first: where the document holds no object at one, the merge writes it
+	// whole (absentObject), or fails the update where that whole write is
+	// refused (Precondition.Err), as it writes the field where the column
+	// holds no document.
+	absent []absentObject
 	// emptiable are the maps and lists of the field's typed document, each
 	// by its members' names below the field, that the operation may leave
 	// empty and the document's type leaves out when they are empty: the

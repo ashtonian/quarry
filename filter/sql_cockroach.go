@@ -982,8 +982,8 @@ func (d CockroachDialect) AssignedDocument(table, column, doc string, t core.Typ
 }
 
 // MergePatch is PostgresDialect.MergePatch: CockroachDB reads the same SQL.
-func (d CockroachDialect) MergePatch(doc string, patch map[string]any, bind func(any) string) (string, error) {
-	mergePatch, err := pgMergePatch(d, doc, patch, bind)
+func (d CockroachDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+	mergePatch, err := pgMergePatch(d, doc, patch, wholes, bind)
 	return mergePatch, err
 }
 

@@ -8,7 +8,6 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // RowReads is how a store reads back the rows an update writes
@@ -292,7 +291,10 @@ func (ch *columnChange) applyDocument(doc any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		merged := jsonmerge.Apply(doc, merge)
+		merged, err := mergeInto(ch.ops[0], doc, merge)
+		if err != nil {
+			return nil, err
+		}
 		dropEmptied(merged, ch.drops)
 		return merged, nil
 	case changeAppend:
@@ -352,8 +354,17 @@ func writeMember(doc any, op PatchOp, member []string, value any) {
 
 // fails reports whether doc, a column's document as a Go value encodes it,
 // shows that the stored document does not hold what p needs. A member doc
-// lacks shows it unless the encoding omits members (omitsMembers).
+// lacks shows it unless the encoding omits members (omitsMembers), but for
+// a merge's object, which the merge writes whole where doc holds none.
 func (p Precondition) fails(doc any, omits bool) bool {
+	if p.refusal != nil {
+		// A merge's: where the value holds no object there, the merge
+		// writes it whole over the value, whatever its encoding leaves out.
+		held, _ := documentMember(doc, p.Member)
+		_, object := held.(map[string]any)
+		absent := !object
+		return absent
+	}
 	need := p.Member
 	if !p.Exists {
 		need = p.holder()

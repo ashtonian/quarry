@@ -17,44 +17,48 @@ import (
 // the document as stored: for RFC 6902 to apply a JSON Patch operation on
 // a member, the member itself, for a replace or a remove, or the object it
 // is added to, for an add; and for a merge patch whose object a whole
-// write of the field refuses (a member it leaves without a value a patch
-// needs, or a member constraint it breaks), a document to merge into,
-// where it would otherwise write that object whole. BuildPatchSQL settles
-// what the patch's earlier operations decide and leaves the rest to the
-// stored row.
+// write refuses (a member it leaves without a value a patch needs, or a
+// member constraint it breaks), an object to merge into, where it would
+// otherwise write that object whole: the document itself, or an object
+// below it that the document may not hold, such as a pointer's target or
+// a map's entry. BuildPatchSQL settles what the patch's earlier operations
+// decide and leaves the rest to the stored row.
 type Precondition struct {
 	// Op is the operation's index in the patch, and Path its path.
 	Op   int
 	Path string
 	// Column holds the document, and Member is the pointer's tokens below
-	// the field the column stores: none for a merge's, whose object the
-	// document itself must be.
+	// the field the column stores. A merge's names the object it merges
+	// into, none for the document itself; its Err is the refusal of that
+	// object written whole.
 	Column string
 	Member []string
 	// Exists is set when the member must exist; otherwise the object it is
-	// added to must.
+	// added to, or a merge's object, must.
 	Exists bool
-	// refusal is a merge's error where the column holds no document: why
-	// a whole write of its object is refused.
+	// refusal is a merge's error where the document holds no object at
+	// Member: why a whole write of its object there is refused.
 	refusal *core.Error
 }
 
 // holder is the pointer's tokens of the object p needs where the member
-// itself need not exist: the member's parent, or the document itself for
-// a merge's.
+// itself need not exist: the member's parent, or for a merge's, the object
+// it merges into, Member itself.
 func (p Precondition) holder() []string {
-	if len(p.Member) == 0 {
-		return nil
+	if p.refusal != nil || len(p.Member) == 0 {
+		return p.Member
 	}
 	holder := p.Member[:len(p.Member)-1]
 	return holder
 }
 
 // RenderPreconditions renders pre for d. all is true of a row exactly when
-// every precondition holds of its stored documents; firstUnmet is the Op of
-// the first that does not, or NULL when all hold. Both use the same
-// placeholders, which bind binds and returns. A precondition that a member
-// exists naming no member is an error: BuildPatchSQL makes none.
+// every precondition holds of its stored documents; firstUnmet is the
+// position in pre of the first that does not, or NULL when all hold: one
+// operation can have more than one, a merge's each naming an object it
+// merges into, and the precondition's Err is the one to report. Both use
+// the same placeholders, which bind binds and returns. A precondition that
+// a member exists naming no member is an error: BuildPatchSQL makes none.
 func RenderPreconditions(dialect filter.Dialect, pre []Precondition, bind func(any) string) (all, firstUnmet string, err error) {
 	if len(pre) == 0 {
 		return "", "", nil
@@ -77,7 +81,7 @@ func RenderPreconditions(dialect filter.Dialect, pre []Precondition, bind func(a
 			return "", "", err
 		}
 		conds[i] = cond
-		fmt.Fprintf(&unmet, " WHEN NOT %s THEN %d", cond, p.Op)
+		fmt.Fprintf(&unmet, " WHEN NOT %s THEN %d", cond, i)
 	}
 	unmet.WriteString(" END")
 	all = "(" + strings.Join(conds, " AND ") + ")"

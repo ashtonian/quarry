@@ -80,19 +80,21 @@ func membersOf(name, key string, members []*memberError) []*memberError {
 	return around
 }
 
-// normalizeMergeValue is normalizeTypedMerge of v where ps declares a
-// document's type and v merges into it, else normalizeOpValue's value. An
+// normalizeMergeValue is the merge of v normalized (typedMerge.object)
+// where ps declares a document's type and v merges into it, with the
+// objects below the field it merges into that the stored document may not
+// hold, outermost first (absentObject); else normalizeOpValue's value. An
 // object for a column that holds the text its type writes is refused
 // (mergeIntoWrittenText).
-func normalizeMergeValue(ps *PathSchema, op PatchOp, v any) (any, []*memberError, error) {
+func normalizeMergeValue(ps *PathSchema, op PatchOp, v any) (any, []absentObject, []*memberError, error) {
 	obj, object := v.(map[string]any)
 	if !object || ps.GoType == nil || ps.Relation != nil {
 		mergeValue, members, err := normalizeOpValue(ps, op, v, 1, operationPatch)
-		return mergeValue, members, err
+		return mergeValue, nil, members, err
 	}
 	err := mergeIntoWrittenText(ps)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	t := ps.GoType
 	if mergeWritesWhole(ps) {
@@ -101,8 +103,14 @@ func normalizeMergeValue(ps *PathSchema, op PatchOp, v any) (any, []*memberError
 		// of a nullable type.
 		t = derefType(t)
 	}
-	mergeValue, members, err := normalizeTypedMerge(t, obj, true, ps.SQLType.IsJSON())
-	return mergeValue, members, err
+	merge := &typedMerge{declared: ps.SQLType.IsJSON()}
+	mergeValue, members, err := merge.object(t, obj, true, nil)
+	// Token order puts an object before the objects below it.
+	slices.SortFunc(merge.absent, func(a, b absentObject) int {
+		order := slices.Compare(a.member, b.member)
+		return order
+	})
+	return mergeValue, merge.absent, members, err
 }
 
 // writesItself reports whether ps is a document column that holds the text
@@ -238,11 +246,57 @@ func mergedWhole(ps *PathSchema, merge any) (any, []stepFailure, error) {
 	return whole, failures, nil
 }
 
-// normalizeTypedMerge preserves the set of supplied members. Full replacement
-// normalization would fill omitted struct fields with zeros and overwrite siblings.
-// present means the existing canonical document necessarily contains this object.
-// Nullable objects and map entries can be absent, so their patch must also be a
-// complete canonical value when applied to an empty object.
+// typedMerge normalizes a merge patch's object into a typed document
+// (object), declared JSON or not, and gathers the objects below the field
+// it merges into that the stored document may not hold (absent).
+type typedMerge struct {
+	declared bool
+	absent   []absentObject
+}
+
+// absentObject is a struct a merge patch's object merges into below its
+// field that the stored document may not hold: a pointer's target, a map's
+// entry, or a member its type leaves out when empty. Where the document
+// holds no object there, the merge writes the object whole, as a whole
+// write with a patch's rules writes it, as it writes the field itself where
+// the column holds no document (mergedWhole). A merge into one the document
+// holds merges into it.
+type absentObject struct {
+	// member is the object's pointer's tokens below the field, a map's
+	// keys as the document holds them.
+	member []string
+	// whole is the merge's object there merged into nothing and written
+	// whole as its type writes it, with a patch's defaults, as a decoded
+	// JSON document.
+	whole any
+	// failures are why that whole write is refused, each below the field:
+	// a member it leaves without a value a patch needs, then a member
+	// constraint it breaks.
+	failures []stepFailure
+}
+
+// refusal is the error of the merge op of path where the document holds no
+// object at a.member, which its whole write a.failures refuse: the parse
+// cannot tell whether the row will, so the update that meets one fails
+// (Precondition.Err). nil where nothing refuses it.
+func (a absentObject) refusal(op PatchOp, path string) *core.Error {
+	if len(a.failures) == 0 {
+		return nil
+	}
+	failure := a.failures[0]
+	failure.cause = fmt.Errorf("the document holds no object at %s, so the merge writes it whole: %w", core.FormatPointer(a.member...), failure.cause)
+	refusal := operationFailure(failure, op, path, position{})
+	return refusal
+}
+
+// object is obj, a merge patch's object into a document of type t at at,
+// its pointer's tokens below the field, normalized: it preserves the set
+// of supplied members, where a whole write's normalization would fill the
+// members it leaves out and overwrite the stored ones. present means the
+// stored document necessarily holds the object. One that may be absent
+// below the field is gathered (mayBeAbsent); the field itself, which a
+// merge reaches only where it writes its own column (mergeWritesWhole),
+// must supply every member its type writes (unsuppliedMembers).
 //
 // A member the merge writes whole, a value neither an object nor null, is
 // resolved for a patch first (resolveMergeMembers). A merge that could
@@ -251,14 +305,14 @@ func mergedWhole(ps *PathSchema, merge any) (any, []stepFailure, error) {
 // order: those of the members it writes whole, then an object's supplied
 // members by name, then the ones it lacks. An error is of a merge that
 // cannot be carried out, and comes with the members found before it.
-func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared bool) (any, []*memberError, error) {
+func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at []string) (any, []*memberError, error) {
 	for t.Kind() == reflect.Pointer {
 		present = false
 		t = t.Elem()
 	}
 	if untypedDocument(t) {
-		typedMerge, err := documentValue(obj)
-		return typedMerge, nil, err
+		document, err := documentValue(obj)
+		return document, nil, err
 	}
 	if core.CustomJSON(t) {
 		err := customObjectMerge(t)
@@ -269,6 +323,9 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 	if err != nil {
 		return nil, nil, err
 	}
+	// A whole write of the object resolves what the client sent, not the
+	// members resolveMergeMembers writes whole already.
+	sent := obj
 	obj, members, err := resolveMergeMembers(rules, obj)
 	if err != nil {
 		return nil, members, err
@@ -282,7 +339,7 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 		// written under the name encoding/json writes for that key, so the
 		// stored document holds one spelling per key and "01" merges into
 		// "1". A string key without text methods is its own name.
-		canonicalize := declared || t.Key().Kind() != reflect.String
+		canonicalize := m.declared || t.Key().Kind() != reflect.String
 		sources := make(map[string]string, len(obj))
 		for _, name := range slices.Sorted(maps.Keys(obj)) {
 			value := obj[name]
@@ -302,7 +359,7 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 				out[canonical] = nil // map members can actually disappear
 				continue
 			}
-			n, nested, err := normalizeMergeMember(t.Elem(), value, false, declared)
+			n, nested, err := m.member(t.Elem(), value, false, append(slices.Clip(at), canonical))
 			members = append(members, membersOf(name, canonical, nested)...)
 			if err != nil {
 				err = fmt.Errorf("member %q: %w", name, err)
@@ -374,16 +431,16 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 			_, object := value.(map[string]any)
 			if object {
 				var below []*memberError
-				n, below, err = normalizeMergeMember(field.Type(), value, present && !fieldOmits(field), declared)
+				n, below, err = m.member(field.Type(), value, present && !fieldOmits(field), append(slices.Clip(at), name))
 				members = append(members, membersOf(name, name, below)...)
 			} else {
-				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, declared)
+				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
 				_, array := core.AnySlice(value)
-				if err == nil && array && !declared {
+				if err == nil && array && !m.declared {
 					_, err = normalizeTyped(field.Type(), value)
 				}
 			}
-			if err == nil && declared {
+			if err == nil && m.declared {
 				err = rejectCustomObjectMerge(field.Type(), value, n)
 			}
 			if err != nil {
@@ -392,8 +449,16 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 			}
 			out[name] = n
 		}
-		if !present {
+		if present {
+			return out, members, nil
+		}
+		if len(at) == 0 {
 			members = append(members, unsuppliedMembers(t, fields, decoded.Elem(), out)...)
+			return out, members, nil
+		}
+		err = m.mayBeAbsent(t, sent, out, at)
+		if err != nil {
+			return nil, members, err
 		}
 		return out, members, nil
 	default:
@@ -402,11 +467,79 @@ func normalizeTypedMerge(t reflect.Type, obj map[string]any, present, declared b
 	}
 }
 
-// unsuppliedMembers are the failures of a merge into struct t, which may be
-// absent, of each member of fields the type writes of decoded, the merge's
-// object decoded, that the merge, normalized as out, does not supply: merged
-// into no object, it would leave them out. A member the type leaves out, as
-// it is empty or behind an embedded struct's nil pointer, needs none.
+// mayBeAbsent gathers the absentObject at at, of struct type t, that sent,
+// a merge patch's object there as the client sent it, merges into: one
+// whose whole write is refused, or differs from out, the merge's object
+// normalized, merged into nothing. Where they are the same document, the
+// merge writes the object whole wherever the document holds none.
+func (m *typedMerge) mayBeAbsent(t reflect.Type, sent, out map[string]any, at []string) error {
+	absent, err := wholeObject(t, sent, m.declared, at)
+	if err != nil {
+		return err
+	}
+	if len(absent.failures) == 0 {
+		normalized, err := documentValue(out)
+		if err != nil {
+			return err
+		}
+		merged := jsonmerge.Apply(nil, normalized)
+		if reflect.DeepEqual(merged, absent.whole) {
+			return nil
+		}
+	}
+	m.absent = append(m.absent, absent)
+	return nil
+}
+
+// wholeObject is the absentObject at at, of struct type t, that merge, a
+// merge patch's object there as sent, merges into: merge merged into
+// nothing and written whole as t writes it, declared JSON or not, with a
+// patch's defaults, and why that whole write is refused, as mergedWhole is
+// of the field itself.
+func wholeObject(t reflect.Type, merge map[string]any, declared bool, at []string) (absentObject, error) {
+	patch, err := documentOf(merge)
+	if err != nil {
+		return absentObject{}, err
+	}
+	document := jsonmerge.Apply(nil, patch)
+	resolved, members, err := resolveDocumentAt(t, operationPatch, document, at)
+	if err != nil {
+		return absentObject{}, err
+	}
+	member := slices.Clone(at)
+	var failures []stepFailure
+	for _, refused := range members {
+		failures = append(failures, invalidValue(refused)...)
+	}
+	written, err := normalizeMergeReplacement(t, resolved, declared)
+	if err != nil && len(failures) > 0 {
+		// A member left without a value may leave a document its type
+		// cannot encode: the refusal is the member's.
+		absent := absentObject{member: member, whole: resolved, failures: failures}
+		return absent, nil
+	}
+	if err != nil {
+		return absentObject{}, err
+	}
+	whole, err := documentValue(written)
+	if err != nil {
+		return absentObject{}, err
+	}
+	rules, err := rulesOf(t)
+	if err != nil {
+		return absentObject{}, err
+	}
+	rules.violations(whole, at, &failures)
+	absent := absentObject{member: member, whole: whole, failures: failures}
+	return absent, nil
+}
+
+// unsuppliedMembers are the failures of a merge into struct t, the field
+// itself of a type that writes its own column, which may be absent, of each
+// member of fields the type writes of decoded, the merge's object decoded,
+// that the merge, normalized as out, does not supply: merged into no
+// object, it would leave them out. A member the type leaves out, as it is
+// empty or behind an embedded struct's nil pointer, needs none.
 func unsuppliedMembers(t reflect.Type, fields map[string]*core.Field, decoded reflect.Value, out map[string]any) []*memberError {
 	var members []*memberError
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
@@ -487,12 +620,20 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any) (map[string]a
 // members refused come back as memberErrors, by their pointers below the
 // field. v is not changed: a document this resolves is a copy.
 func resolveDocument(t reflect.Type, operation writeOperation, v any) (any, []*memberError, error) {
+	resolved, members, err := resolveDocumentAt(t, operation, v, nil)
+	return resolved, members, err
+}
+
+// resolveDocumentAt is resolveDocument of v where it sits at at, its
+// pointer's tokens below its field: the members it refuses are named, and
+// pointed to, below the field.
+func resolveDocumentAt(t reflect.Type, operation writeOperation, v any, at []string) (any, []*memberError, error) {
 	rules, err := rulesOf(t)
 	if err != nil {
 		return nil, nil, err
 	}
 	r := newDocumentResolver(operation)
-	resolved, _, err := r.value(rules, v, 0, nil)
+	resolved, _, err := r.value(rules, v, len(at), at)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1422,14 +1563,16 @@ func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error
 	return member, present, nil
 }
 
-func normalizeMergeMember(t reflect.Type, value any, present, declared bool) (any, []*memberError, error) {
+// member is value, a merge patch's member of type t at at, normalized: an
+// object merged into it (object), any other value written whole.
+func (m *typedMerge) member(t reflect.Type, value any, present bool, at []string) (any, []*memberError, error) {
 	obj, ok := value.(map[string]any)
 	if ok {
-		mergeMember, members, err := normalizeTypedMerge(t, obj, present, declared)
+		mergeMember, members, err := m.object(t, obj, present, at)
 		return mergeMember, members, err
 	}
-	normalized, err := normalizeMergeReplacement(t, value, declared)
-	if err == nil && declared {
+	normalized, err := normalizeMergeReplacement(t, value, m.declared)
+	if err == nil && m.declared {
 		err = rejectCustomObjectMerge(t, value, normalized)
 	}
 	return normalized, nil, err

@@ -129,7 +129,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 	}
 	_, merges := value.(map[string]any)
 	sent := value
-	value, failures := checker.check(pathSchema, op, value, 1, true, operationPatch)
+	value, absent, failures := checker.check(pathSchema, op, value, 1, true, operationPatch)
 	// A member has no index its client wrote: its path names it.
 	var named position
 	if cfg.refuses(pathSchema, op, failures) {
@@ -137,7 +137,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 		return nil, nil, err
 	}
 	findings := findingsOf(failures, index, op, path, named)
-	mergeMember := &PatchOperation{Op: op, Path: path, Value: value, Schema: pathSchema, Merge: merges}
+	mergeMember := &PatchOperation{Op: op, Path: path, Value: value, Schema: pathSchema, Merge: merges, absent: absent}
 	merged, object := value.(map[string]any)
 	if merges && object && pathSchema.GoType != nil {
 		mergeMember.emptiable = mergeEmptiable(pathSchema.GoType, merged, nil)

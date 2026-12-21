@@ -296,7 +296,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 	}
 	checker, memberErr := p.checkerOf(raw.Path, depth)
 	supplied := value
-	value, failures := checker.check(pathSchema, op, value, depth, false, operation)
+	value, _, failures := checker.check(pathSchema, op, value, depth, false, operation)
 	if p.parse.refuses(pathSchema, op, failures) {
 		err = operationFailures(failures, op, raw.Path, at)
 		return nil, nil, err
@@ -393,7 +393,7 @@ func invalidMember(path string, at position, err error) *core.Error {
 // it is empty (typedMember.emptiable).
 func (p *Parser) removedSource(raw RawPatchOp, from *PathSchema, fromDepth int, at position, operation writeOperation) ([]Finding, [][]string, error) {
 	checker, memberErr := p.checkerOf(raw.From, fromDepth)
-	_, failures := checker.check(from, PatchOpRemove, nil, fromDepth, false, operation)
+	_, _, failures := checker.check(from, PatchOpRemove, nil, fromDepth, false, operation)
 	failures = movedAway(failures, raw.Path)
 	if p.parse.refuses(from, PatchOpRemove, failures) {
 		err := operationFailures(failures, PatchOpMove, raw.From, at)

@@ -10,7 +10,6 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/canonical"
-	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a
@@ -254,7 +253,10 @@ func (ch *columnChange) apply(r *storedRow) (any, error) {
 		}
 		// The merge rebuilds every object on the way to a member it may
 		// empty, so dropping one changes neither the row nor the patch.
-		merged := jsonmerge.Apply(doc, patch)
+		merged, err := mergeInto(ch.ops[0], doc, patch)
+		if err != nil {
+			return nil, err
+		}
 		dropEmptied(merged, ch.drops)
 		text, err := documentText(merged)
 		return text, err

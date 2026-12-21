@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.35.0](https://github.com/ashtonian/quarry/compare/quarrypgx/v0.34.0...quarrypgx/v0.35.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* the plan types (ListPlan, GetPlan, CreatePlan, CreateChunk, UpdatePlan, UpdateBatchPlan, UpdateBatchChunk, DeletePlan, ReplacePlan, ReadPlan, Statement, PlanDescription, now quarryplan.Description), the scanners (RowScanner, KeyScanner, ScanOption, ScanJSON) and Resource's Build methods, Page, PagePointers, QueryStatement, RowScanner, KeyScanner, IncludeQueries, ListQuery, Columns, ColumnNames and ColumnSQLType leave the root for quarryplan. res.BuildList(req, s) is quarryplan.List(res, req, s), and likewise for each verb; res.RowScanner(opts...) is quarryplan.NewRowScanner(res, opts...).
+* quarry.NewProvider and quarry.NewTx leave the API. They took internal/sqlexec types, so only quarry's provider packages could call them; those now call the engine's and convert the result.
+* identifiers leave the root package and core, keeping their values and behaviour:
+    - quarry.Observer, Stage, StageDescription, StageEnd, StageName, the 26
+      Stage… constants (StagePage … StageConstraints), ErrStageNotRun,
+      ErrStagePanicked, OperationQuery, OperationUpdateBatch,
+      OperationCount, OperationExists, OperationTransaction and
+      OperationCheck are now observe's, under the same names.
+      quarry.Operation and OperationList, OperationFacets, OperationGet,
+      OperationCreate, OperationReplace, OperationUpdate, OperationDelete
+      and OperationRestore stay, declared from observe's.
+    - core.Observer, Stage, StageDescription, StageEnd, StageName,
+      DescribeStage, StatementName, Operation, every Operation… and Stage…
+      constant, ErrStageNotRun and ErrStagePanicked are now observe's, under
+      the same names.
+    - quarry.BodyReadError, CatalogPanicError, DeclarationError,
+      EnumMismatchError, StatementError and UnsupportedError are now core's,
+      under the same names. quarry.ErrUnsupported stays, declared from the
+      new core.ErrUnsupported.
+    - quarry.Code, Error, Codes, ConstraintError, ConstraintKind,
+      ConstraintUnique, ConstraintReference, ConstraintCheck and RetryPolicy
+      are removed; use core's, which they aliased.
+    - The 17 quarry.ECode… constants are removed; use core's Code…
+      constants, which they aliased (quarry.ECodeConflict is
+      core.CodeConflict).
+    - quarry.DefaultRetryBackoff, DefaultRetryBackoffMax,
+      DefaultSettleTimeout and DefaultCatalogTimeout are now core's.
+    - quarry.Coded is now exchange.Coded.
+
+### Code Refactoring
+
+* move everything that needs no row type to internal/engine ([#27](https://github.com/ashtonian/quarry/issues/27)) ([15c5475](https://github.com/ashtonian/quarry/commit/15c5475cbb6f16d1adee9d0e0a5f3dc94469273f))
+* move the observer names, error types, codes and provider defaults out of the root package ([#23](https://github.com/ashtonian/quarry/issues/23)) ([e403b41](https://github.com/ashtonian/quarry/commit/e403b41166f66ddff727d97f14c8cd35e52e99d3))
+* move the plan types, scanners and Build methods to quarryplan ([#28](https://github.com/ashtonian/quarry/issues/28)) ([c9dacf6](https://github.com/ashtonian/quarry/commit/c9dacf633ff7cb96e0c7f5461e571c5e60e9d0bd))
+
 ## [0.34.0](https://github.com/ashtonian/quarry/compare/fc5b694d03ad1c417bc61d043ec69ebe5e3d519c...quarrypgx/v0.34.0) (2026-12-19)
 
 

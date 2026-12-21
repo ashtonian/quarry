@@ -166,7 +166,8 @@ func Example_updateMembership() {
 }
 
 // The program the quarry package documentation opens with: the provider the
-// configuration names, a resource on it, a list and an update.
+// configuration names, a resource declared and bound on it, a list, a get, a
+// create and an update.
 func Example_configuredProvider() {
 	ctx := context.Background()
 	settings := struct {
@@ -202,7 +203,12 @@ func Example_configuredProvider() {
 		return
 	}
 
-	devices, err := quarry.New[Device](db.Provider(), "devices", quarry.TenantColumn("tenant_id"))
+	def, err := quarry.Define[Device]("devices", quarry.TenantColumn("tenant_id"))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	devices, err := def.Bind(db.Provider())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -213,10 +219,11 @@ func Example_configuredProvider() {
 		return
 	}
 
-	// What a request carries: the caller's tenant, its query, and a write's
-	// row and body.
+	// What a request carries: the caller's tenant, its query, a row's key,
+	// and a create's and an update's body.
 	tenant, id, body := "t1", "d1", []byte(`{"status":"offline"}`)
 	query := url.Values{"status": {"active"}}
+	newDevice := []byte(`{"id":"d4","name":"hub","status":"active"}`)
 	scope := quarry.Scope{Tenant: tenant}
 	req, err := devices.ParseList(query)
 	if err != nil {
@@ -230,6 +237,26 @@ func Example_configuredProvider() {
 	}
 	for _, d := range page.Items {
 		fmt.Println(d.ID, d.Name, d.Status)
+	}
+	row, err := devices.Get(ctx, nil, quarry.Key{id}, scope)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println(row.Item.ID, row.Item.Name, row.Item.Status)
+	create, err := devices.ParseCreate(newDevice)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	created, err := devices.Create(ctx, []*quarry.CreateRequest{create}, scope)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	// The scope filled the tenant column, which the body does not carry.
+	for _, d := range created.Created {
+		fmt.Println(d.ID, d.Name, d.Status, d.TenantID)
 	}
 	change, err := devices.ParseMergePatch(body)
 	if err != nil {
@@ -246,5 +273,7 @@ func Example_configuredProvider() {
 	}
 	// Output:
 	// d1 switch active
+	// d1 switch active
+	// d4 hub active t1
 	// d1 switch offline
 }

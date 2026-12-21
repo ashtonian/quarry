@@ -238,6 +238,8 @@ node ~/.cache/go-ci-actions/release-please/check-commits.mjs --base origin/main
 
 `bootstrap-sha` is the last commit whose changes 0.33.0 holds. release-please reads no further back than it while a module has no GitHub release, so the first release's notes hold what came after 0.33.0 and not the whole history. Once every module has a release, their own release commits are the boundaries and the setting does nothing.
 
+`make-latest` marks quarry's own release, the root module's `vX.Y.Z`, as the repository's latest GitHub release. A release publishes the seven modules' releases in the same second, and GitHub would otherwise mark whichever came last.
+
 To see the release pull request the current main would produce, after `make release-tools`:
 
 ```bash

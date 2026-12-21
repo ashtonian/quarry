@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.35.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.34.0...client/quarryclient/v0.35.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* SchemaRegistry, EncodedSchema, NewSchemaRegistry, RegisterResource, RegisterResources, RegisterResourceViews and ErrRegistered leave the root for exchange, and RegisterResourceViews takes an exchange.ViewFunc[T]; exchange.SchemaRoutes and quarryopenapi.Build take an *exchange.SchemaRegistry. Resource.AppendState, ColumnValue, IsViewOf, ListBodyLimit, WriteBodyLimit, WritableRelations and CheckIncludeKeys, and StateOption and OmitServerFields, are removed: rowtag.Digest names a row's state, exchange.Routes states each route's body limit (Route.BodyLimit), and IncludeKeys refuses a relation it cannot read.
+
+### Code Refactoring
+
+* move the schema registry to exchange and drop exchange-only methods ([#30](https://github.com/ashtonian/quarry/issues/30)) ([1013cb3](https://github.com/ashtonian/quarry/commit/1013cb3bcabf93196cc700ea59670efbe842c692))
+
 ## [0.34.0](https://github.com/ashtonian/quarry/compare/fc5b694d03ad1c417bc61d043ec69ebe5e3d519c...client/quarryclient/v0.34.0) (2026-12-19)
 
 

@@ -188,7 +188,7 @@ jobs:
               "doc.go": ["./internal/apitest/wire"],
               "*.go": ["./internal/apitest/declare"],
               "*_test.go": ["./internal/apitest/wire"],
-              "docs/*.md": ["./internal/apitest/wire"],
+              "docs/**/*.md": ["./internal/apitest/wire"],
               "docs/capabilities.md": ["./internal/corpus"],
               "internal/stencilprobe/**": ["./internal/apitest/build"],
               "quarrypgx/*_test.go": ["./internal/apitest/wire"],

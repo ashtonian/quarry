@@ -126,7 +126,14 @@ func (p *CreatePlan) Reread(owners []quarry.Key) (*Statement, error) {
 // dialect's, typed as List's is by the catalog the provider's checks have
 // read.
 func Create(ctx context.Context, res Resource, rows []*quarry.CreateRequest, s quarry.Scope, opts ...quarry.CreateOption) (*CreatePlan, error) {
-	inner, err := engine.Of(res).BuildCreate(ctx, rows, engine.Scope(s), opts...)
+	var reqs []*engine.CreateRequest
+	if rows != nil {
+		reqs = make([]*engine.CreateRequest, len(rows))
+	}
+	for i, row := range rows {
+		reqs[i] = (*engine.CreateRequest)(row)
+	}
+	inner, err := engine.Of(res).BuildCreate(ctx, reqs, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}

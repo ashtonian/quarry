@@ -604,7 +604,7 @@ func (e RegistryEntry) createBody() *client.BodySchema {
 // fields a replace writes, each required as replaceResets requires it;
 // the members a response carries that it does not write, held from a
 // column and refused from none; and the schema's own no response carries
-// that it does not write, refused (clientReplace). Nil when it neither
+// that it does not write, refused (replaceOf). Nil when it neither
 // writes nor holds a member: a resource that writes no member still holds
 // those a response carries, which a replace compares.
 func (e RegistryEntry) replaceBody() *client.ReplaceSchema {

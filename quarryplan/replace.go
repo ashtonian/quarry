@@ -52,10 +52,11 @@ func (p *ReplacePlan[T]) Judge(targets []T) error {
 // checks have read.
 func Replace[T any](ctx context.Context, res *quarry.Resource[T], req *quarry.ReplaceRequest, key quarry.Key, s quarry.Scope, opts ...quarry.UpdateOption) (*ReplacePlan[T], error) {
 	c := engine.Of(res).Core
-	update, err := c.BuildReplace(ctx, req, key, engine.Scope(s), opts)
+	inner := (*engine.ReplaceRequest)(req)
+	update, err := c.BuildReplace(ctx, inner, key, engine.Scope(s), opts)
 	if err != nil {
 		return nil, err
 	}
-	plan := &ReplacePlan[T]{UpdatePlan: updatePlan(update), core: c, held: engine.HeldMembers(req)}
+	plan := &ReplacePlan[T]{UpdatePlan: updatePlan(update), core: c, held: engine.HeldMembers(inner)}
 	return plan, nil
 }

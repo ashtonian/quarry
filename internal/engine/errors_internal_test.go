@@ -186,7 +186,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		judged := func(t *testing.T) error {
 			req, err := items.ParseReplace([]byte(body))
 			require.NoError(t, err)
-			err = engine.Of(items).Core.JudgeHeld(engine.HeldMembers(req), engine.RowsOf([]fieldRuleItem{stored}))
+			err = engine.Of(items).Core.JudgeHeld(engine.HeldMembers((*engine.ReplaceRequest)(req)), engine.RowsOf([]fieldRuleItem{stored}))
 			return err
 		}
 		return judged

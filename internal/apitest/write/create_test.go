@@ -300,6 +300,85 @@ func TestServerCreate_WritesTheServersFields(t *testing.T) {
 	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "title")
 }
 
+// memberProfile is a typed document whose members a create defaults and
+// requires.
+type memberProfile struct {
+	Name   string `json:"name" required:"create"`
+	Status string `json:"status" default:"draft" default_on:"create"`
+}
+
+// memberRow holds a typed document, a quoted integer, a timestamp and a
+// field only the server writes.
+type memberRow struct {
+	ID      string        `json:"id"           db:"id"      quarry:"filter"`
+	Count   int64         `json:"count,string" db:"count"   quarry:"patch"`
+	Due     *time.Time    `json:"due"          db:"due"     quarry:"patch"`
+	Profile memberProfile `json:"profile"      db:"profile" quarry:"patch"`
+	Secret  string        `json:"secret"       db:"secret"  quarry:"server"`
+}
+
+// A request's Members are what its write writes, as the row's JSON holds
+// them: a typed document resolved for the write, and a scalar normalized
+// from any spelling the parse reads, a quoted number a JSON string, so they
+// decode into the row's type where the body does not. A server's create
+// gives its Go values in the same form. A replace's Members carry a member
+// it holds to the stored row as the body gave it, and leave out a member
+// it resets.
+func TestMembers_AreWhatTheWriteWritesAsTheRowsJSONHoldsIt(t *testing.T) {
+	r, err := quarry.New[memberRow](fixture.OnPostgres, "member_rows", quarry.ClientKeys(), quarry.ColumnType("profile", core.SQLJSONB))
+	require.NoError(t, err)
+	due := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+
+	body := []byte(`{"id":"a","count":"1e3","due":"2026-03-01T10:00:00+02:00","profile":{"name":"n"}}`)
+	var row memberRow
+	require.Error(t, json.Unmarshal(body, &row), "encoding/json reads no quoted 1e3, which the create takes")
+	req, err := r.ParseCreate(body)
+	require.NoError(t, err)
+	members, err := req.Members()
+	require.NoError(t, err)
+	var written map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(members, &written))
+	assert.JSONEq(t, `"1000"`, string(written["count"]))
+	assert.JSONEq(t, `{"name":"n","status":"draft"}`, string(written["profile"]))
+	assert.NotContains(t, written, "secret", "a member the body leaves out")
+	row = memberRow{}
+	require.NoError(t, json.Unmarshal(members, &row))
+	assert.Equal(t, int64(1000), row.Count)
+	require.NotNil(t, row.Due)
+	assert.True(t, due.Equal(*row.Due), "%v", row.Due)
+
+	reqs, err := r.ParseCreateBatch([]byte(`[{"id":"b","count":"2","profile":{"name":"m","status":"set"}}]`))
+	require.NoError(t, err)
+	members, err = reqs[0].Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"b","count":"2","profile":{"name":"m","status":"set"}}`, string(members))
+
+	made, err := r.ServerCreateMap(map[string]any{"id": "c", "count": int64(7), "profile": memberProfile{Name: "n"}, "secret": "s"})
+	require.NoError(t, err)
+	members, err = made.Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"c","count":"7","profile":{"name":"n","status":""},"secret":"s"}`, string(members),
+		"a Go value takes no default")
+
+	replace, err := r.ParseReplace([]byte(`{"id":"a","count":"5.0","profile":{"name":"n"}}`))
+	require.NoError(t, err)
+	members, err = replace.Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"a","count":"5","profile":{"name":"n","status":""}}`, string(members),
+		"the key as given, and no due, which the replace resets")
+	replaced, err := r.ServerReplace(memberRow{Count: 5, Profile: memberProfile{Name: "n"}, Secret: "s"})
+	require.NoError(t, err)
+	members, err = replaced.Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"count":"5","due":null,"profile":{"name":"n","status":""},"secret":"s"}`, string(members))
+	mapped, err := r.ServerReplaceMap(map[string]any{"id": "a", "count": "5.0", "profile": map[string]any{"name": "n"}, "secret": "s"})
+	require.NoError(t, err)
+	members, err = mapped.Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"a","count":"5","profile":{"name":"n","status":""},"secret":"s"}`, string(members),
+		"the members it names, as ParseReplace's request gives a body's, and a server member")
+}
+
 // A create of no rows makes nothing and reaches no database: its result
 // holds no rows as an empty slice, as a create's result always holds its
 // rows, never nil.

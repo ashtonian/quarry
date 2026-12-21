@@ -375,16 +375,57 @@ func (w ruleWriter[V]) members(t *testing.T, v string) map[string]any {
 	return members
 }
 
+// ruleInput is a create body's members as a server's own type holds
+// them: the members the body names, and no others.
+type ruleInput[V any] struct {
+	ID string `json:"id"`
+	V  V      `json:"v"`
+}
+
+// serverCreate is the create a server makes of req, a parsed body it
+// validates as its own type: req's Members decoded into a ruleInput, then
+// ServerCreateMap of the members the type holds.
+func (w ruleWriter[V]) serverCreate(t *testing.T, req *quarry.CreateRequest) *quarry.CreateRequest {
+	t.Helper()
+	members, err := req.Members()
+	require.NoError(t, err)
+	var in ruleInput[V]
+	require.NoError(t, json.Unmarshal(members, &in))
+	made, err := w.r.ServerCreateMap(map[string]any{"id": in.ID, "v": in.V})
+	require.NoError(t, err, "the members of a request ParseCreate made")
+	return made
+}
+
 // rulePath is a write that sets v whole in row a: into an empty table, or,
 // when seeded, over the seeded row. keeps marks a write that leaves the
-// row's note as stored, and goValue one that writes v decoded into V, which
-// holds no null V does not.
+// row's note as stored, resets one that leaves the note out of a replace,
+// which resets it to NULL, and goValue one that writes v decoded into V,
+// which holds no null V does not.
 type rulePath[V any] struct {
 	name    string
 	seeded  bool
 	keeps   bool
+	resets  bool
 	goValue bool
 	write   func(t *testing.T, w ruleWriter[V], v string) error
+}
+
+// checkNote holds the note of row a to what path leaves of it: the stored
+// note, or the NULL a replace that leaves it out resets it to.
+func (path rulePath[V]) checkNote(t *testing.T, w ruleWriter[V]) {
+	t.Helper()
+	if path.keeps {
+		assert.Equal(t, ruleNote, w.note(t), "it leaves the member it does not name")
+	}
+	if path.resets {
+		assert.Empty(t, w.note(t), "it resets the member it does not name, as a replace does")
+	}
+}
+
+// ruleReplaceInput is a replace body's members as a server's own type
+// holds them: the members the body names, and no others.
+type ruleReplaceInput[V any] struct {
+	V V `json:"v"`
 }
 
 // replaceRow replaces row a, the seeded row, with a body naming v: the
@@ -399,7 +440,11 @@ func replaceRow[V any](t *testing.T, w ruleWriter[V], v string) error {
 }
 
 // replacePaths are the other writes of v whole over the seeded row:
-// ServerReplace and a JSON Patch replace of the column.
+// ServerReplace, ServerReplaceMap of the body's members as the server's
+// code builds them, the key among them, ServerReplaceMap of the replace
+// body's Members decoded into a type of the server's, as a server that
+// validates the body as its own type writes it, and a JSON Patch replace of
+// the column.
 func replacePaths[V any]() []rulePath[V] {
 	paths := []rulePath[V]{
 		{name: "ServerReplace", seeded: true, goValue: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
@@ -408,6 +453,28 @@ func replacePaths[V any]() []rulePath[V] {
 				return err
 			}
 			_, err = w.r.Replace(t.Context(), req, quarry.Key{"a"}, quarry.Scope{})
+			return err
+		}},
+		{name: "ServerReplaceMap", seeded: true, resets: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
+			req, err := w.r.ServerReplaceMap(w.members(t, v))
+			if err != nil {
+				return err
+			}
+			_, err = w.r.Replace(t.Context(), req, quarry.Key{"a"}, quarry.Scope{})
+			return err
+		}},
+		{name: "ServerReplaceMap of Members", seeded: true, resets: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
+			req, err := w.r.ParseReplace([]byte(`{"v":` + v + `}`))
+			if err != nil {
+				return err
+			}
+			members, err := req.Members()
+			require.NoError(t, err)
+			var in ruleReplaceInput[V]
+			require.NoError(t, json.Unmarshal(members, &in))
+			made, err := w.r.ServerReplaceMap(map[string]any{"v": in.V})
+			require.NoError(t, err, "the members of a request ParseReplace made")
+			_, err = w.r.Replace(t.Context(), made, quarry.Key{"a"}, quarry.Scope{})
 			return err
 		}},
 		{name: "JSON Patch replace", seeded: true, keeps: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
@@ -424,7 +491,8 @@ func replacePaths[V any]() []rulePath[V] {
 
 // createPaths are the creates of row a naming v into an empty table: from
 // a body, a batch, the Go client's body (json.Marshal of the row), the
-// server's members and Go value, and an upsert's insert.
+// server's members, the server's members of a body's and a batch's Members
+// (serverCreate), the server's Go value, and an upsert's insert.
 func createPaths[V any]() []rulePath[V] {
 	create := func(t *testing.T, w ruleWriter[V], reqs []*quarry.CreateRequest, opts ...quarry.CreateOption) error {
 		_, err := w.r.Create(t.Context(), reqs, quarry.Scope{}, opts...)
@@ -466,6 +534,25 @@ func createPaths[V any]() []rulePath[V] {
 			err = create(t, w, []*quarry.CreateRequest{req})
 			return err
 		}},
+		{name: "ServerCreateMap of Members", write: func(t *testing.T, w ruleWriter[V], v string) error {
+			req, err := w.r.ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
+			if err != nil {
+				return err
+			}
+			err = create(t, w, []*quarry.CreateRequest{w.serverCreate(t, req)})
+			return err
+		}},
+		{name: "ServerCreateMap of batch Members", write: func(t *testing.T, w ruleWriter[V], v string) error {
+			reqs, err := w.r.ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
+			if err != nil {
+				return err
+			}
+			for i, req := range reqs {
+				reqs[i] = w.serverCreate(t, req)
+			}
+			err = create(t, w, reqs)
+			return err
+		}},
 		{name: "ServerCreate", goValue: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
 			req, err := w.r.ServerCreate(w.decoded(t, v))
 			if err != nil {
@@ -492,7 +579,7 @@ func wholePaths[V any]() []rulePath[V] {
 // everyPath is every write that sets v whole: the replace (replaceRow),
 // wholePaths and upsertPaths.
 func everyPath[V any]() []rulePath[V] {
-	replace := rulePath[V]{name: "replace", seeded: true, write: replaceRow[V]}
+	replace := rulePath[V]{name: "replace", seeded: true, resets: true, write: replaceRow[V]}
 	paths := append([]rulePath[V]{replace}, wholePaths[V]()...)
 	paths = append(paths, upsertPaths[V]()...)
 	return paths
@@ -552,9 +639,7 @@ func checkWholeWrites[V any](t *testing.T, b sqlBackend, table ruleTable, bodies
 						err := path.write(t, w, body.v)
 						require.NoError(t, err)
 						assert.Equal(t, replaced, w.held(t), "it stores what a replace does")
-						if path.keeps {
-							assert.Equal(t, ruleNote, w.note(t), "it leaves the member it does not name")
-						}
+						path.checkNote(t, w)
 					})
 				}
 			})

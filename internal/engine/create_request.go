@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -33,6 +34,50 @@ type CreateRequest struct {
 	// serverMade marks a request the server made (ServerCreateMap), whose
 	// merge writes what a server's patch writes.
 	serverMade bool
+}
+
+// Members is the members req writes, by their JSON names, as one JSON
+// object.
+func (req *CreateRequest) Members() (json.RawMessage, error) {
+	members, err := writtenMembers("create", req.members, req.body, req.server)
+	return members, err
+}
+
+// writtenMembers is members, a write's by their JSON names as its body or
+// the server gave them, as one JSON object, each column member as parsed,
+// the patches that validated them, write it, in the form the row's JSON
+// holds it (core.ToWire): a typed document decoded into its Go type,
+// resolved for the write and encoded again, and a scalar normalized, a
+// quoted one a JSON string. A relation's members keep the keys given.
+func writtenMembers(write string, members map[string]any, parsed ...*patch.ParsedPatch) (json.RawMessage, error) {
+	written := make(map[string]any, len(members))
+	maps.Copy(written, members)
+	for _, p := range parsed {
+		if p == nil {
+			continue
+		}
+		for _, op := range p.Operations {
+			if op.Schema.Relation != nil {
+				continue
+			}
+			name, err := core.ParsePointer(op.Path)
+			if err != nil || len(name) != 1 {
+				continue
+			}
+			value, err := core.ToWire(op.Schema.Wire, op.Value)
+			if err != nil {
+				err = fmt.Errorf("quarry: %s member %s: %w", write, name[0], err)
+				return nil, err
+			}
+			written[name[0]] = value
+		}
+	}
+	data, err := json.Marshal(written)
+	if err != nil {
+		err = fmt.Errorf("quarry: encoding %s members: %w", write, err)
+		return nil, err
+	}
+	return data, nil
 }
 
 // ParseCreate validates body, one JSON object, as a create of one row.

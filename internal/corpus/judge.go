@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The cases of quarry.Judge: an application's function holds the rows an
@@ -208,7 +209,7 @@ func judgeRefusalWritesNothing(t *testing.T, engine Engine) {
 		}
 
 		t.Run("a batch's later chunk is one", func(t *testing.T) {
-			plan, err := r.BuildUpdateBatch(batch(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
+			plan, err := quarryplan.UpdateBatch(r, batch(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
 			require.NoError(t, err)
 			assert.Greater(t, len(plan.Chunks), 1)
 		})
@@ -603,12 +604,12 @@ func judgeDecidesFindings(t *testing.T, engine Engine) {
 				_, err := r.UpdateBatch(ctx, batch, t1)
 				return err
 			},
-			"BuildUpdate": func() error {
-				_, err := r.BuildUpdate(broken, quarry.ByID("j1"), t1)
+			"quarryplan.Update": func() error {
+				_, err := quarryplan.Update(r, broken, quarry.ByID("j1"), t1)
 				return err
 			},
-			"BuildUpdateBatch": func() error {
-				_, err := r.BuildUpdateBatch(batch, t1)
+			"quarryplan.UpdateBatch": func() error {
+				_, err := quarryplan.UpdateBatch(r, batch, t1)
 				return err
 			},
 			"ApplyValidatedPatch": func() error {
@@ -619,22 +620,22 @@ func judgeDecidesFindings(t *testing.T, engine Engine) {
 			require.ErrorIs(t, write(), quarry.ErrUnjudged, name)
 		}
 		for name, build := range map[string]func() error{
-			"BuildUpdate": func() error {
-				_, err := r.BuildUpdate(broken, quarry.ByID("j1"), t1, accept)
+			"quarryplan.Update": func() error {
+				_, err := quarryplan.Update(r, broken, quarry.ByID("j1"), t1, accept)
 				return err
 			},
-			"BuildUpdateBatch": func() error {
-				_, err := r.BuildUpdateBatch(batch, t1, accept)
+			"quarryplan.UpdateBatch": func() error {
+				_, err := quarryplan.UpdateBatch(r, batch, t1, accept)
 				return err
 			},
-			"BuildRestore": func() error {
-				_, err := r.BuildRestore(quarry.ByID("j6"), t1, accept)
+			"quarryplan.Restore": func() error {
+				_, err := quarryplan.Restore(r, quarry.ByID("j6"), t1, accept)
 				return err
 			},
-			"BuildReplace": func() error {
+			"quarryplan.Replace": func() error {
 				req, err := r.ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
 				require.NoError(t, err)
-				_, err = r.BuildReplace(ctx, req, quarry.Key{"j1"}, t1, accept)
+				_, err = quarryplan.Replace(ctx, r, req, quarry.Key{"j1"}, t1, accept)
 				return err
 			},
 		} {
@@ -827,9 +828,9 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine Engine) {
 					assert.Equal(t, tt.row, accepted.calls[0][seen].Stored, name)
 					assert.Equal(t, patched, accepted.calls[0][seen].Patched, name)
 				}
-				_, err = r.BuildUpdate(parsed, quarry.ByID(tt.row.ID), quarry.Scope{})
+				_, err = quarryplan.Update(r, parsed, quarry.ByID(tt.row.ID), quarry.Scope{})
 				require.ErrorIs(t, err, quarry.ErrUnjudged)
-				_, err = r.BuildUpdateBatch(batch, quarry.Scope{})
+				_, err = quarryplan.UpdateBatch(r, batch, quarry.Scope{})
 				require.ErrorIs(t, err, quarry.ErrUnjudged)
 				_, err = r.ApplyValidatedPatch(parsed, tt.row)
 				require.ErrorIs(t, err, quarry.ErrUnjudged)

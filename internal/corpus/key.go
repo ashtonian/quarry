@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type ckStock struct {
@@ -357,7 +358,7 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 			assert.Equal(t, want, evaluated, "filter.Evaluate")
 
 			quarrytest.Checked(t, r.Provider())
-			plan, err := r.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(r, req, quarry.Scope{})
 			require.NoError(t, err)
 			page := quarrytest.ResourceRows(t, r, plan.Page)
 			selected := quarrytest.ItemIDs(page, func(k uuidKeyed) uuid.UUID { return k.ID })
@@ -730,7 +731,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.prices, `{"name":"n"}`)}
 			return update
 		}
-		prices, err := g.prices.BuildUpdateBatch([]quarry.RowUpdate{
+		prices, err := quarryplan.UpdateBatch(g.prices, []quarry.RowUpdate{
 			rename(quarry.Key{"12345678901234567891"}), rename(quarry.Key{"2"}), rename(quarry.Key{"12345678901234567890"}), rename(quarry.Key{"1.50"}),
 		}, quarry.Scope{})
 
@@ -745,7 +746,7 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.readings, `{"value":0}`)}
 			return update
 		}
-		readings, err := g.readings.BuildUpdateBatch([]quarry.RowUpdate{
+		readings, err := quarryplan.UpdateBatch(g.readings, []quarry.RowUpdate{
 			revalue(quarry.Key{"d2", ktT0}), revalue(quarry.Key{"d1", t1Elsewhere}), revalue(quarry.Key{"d1", ktT0}),
 		}, quarry.Scope{})
 
@@ -780,11 +781,11 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 	t.Run("an update plan's owner reaches the keys its first statement locked", func(t *testing.T) {
 		db, g := setup(t)
 		quarrytest.Checked(t, g.readings.Provider())
-		readings, err := g.readings.BuildUpdate(ktPatch(t, g.readings, `{"value":9}`), quarry.ByKeys(quarry.Key{"d1", t1Elsewhere}, quarry.Key{"d2", ktT0}), quarry.Scope{})
+		readings, err := quarryplan.Update(g.readings, ktPatch(t, g.readings, `{"value":9}`), quarry.ByKeys(quarry.Key{"d1", t1Elsewhere}, quarry.Key{"d2", ktT0}), quarry.Scope{})
 		require.NoError(t, err)
 		written := planOwnerRows(t, db, g.readings, readings)
 		assert.ElementsMatch(t, []string{"d1/" + ktText(ktT1), "d2/" + ktText(ktT0)}, quarrytest.ItemIDs(written, ktReadingKey))
-		prices, err := g.prices.BuildUpdate(ktPatch(t, g.prices, `{"name":"x"}`), quarry.ByKeys(quarry.Key{"1.500"}, quarry.Key{"12345678901234567891"}), quarry.Scope{})
+		prices, err := quarryplan.Update(g.prices, ktPatch(t, g.prices, `{"name":"x"}`), quarry.ByKeys(quarry.Key{"1.500"}, quarry.Key{"12345678901234567891"}), quarry.Scope{})
 		require.NoError(t, err)
 		renamed := planOwnerRows(t, db, g.prices, prices)
 		assert.ElementsMatch(t, []string{"1.5", "12345678901234567891"}, quarrytest.ItemIDs(renamed, ktPriceKey))
@@ -945,7 +946,7 @@ func ktChunkKeys(t *testing.T, keys []quarry.Key) []string {
 
 // ktCurrentKeys runs a chunk's Current statement and returns the keys of
 // the rows it reads, in its order, the key being the first width columns.
-func ktCurrentKeys(t *testing.T, db *sql.DB, current quarry.Statement, width int) []string {
+func ktCurrentKeys(t *testing.T, db *sql.DB, current quarryplan.Statement, width int) []string {
 	t.Helper()
 	var out []string
 	for _, row := range dbtest.QueryRows[[]any](t, db, current.SQL, current.Args...) {

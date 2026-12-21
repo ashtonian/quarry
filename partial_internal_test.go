@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 )
 
 type partialRow struct {
@@ -21,7 +22,7 @@ type partialRow struct {
 }
 
 // Every member of the page but its items is the page it was built from
-// (withItems, which every typed page and partial page is built by): a
+// (engine.WithItems, which every typed page and partial page is built by): a
 // member Page gains fails here until the fixture sets it.
 func TestWithItems_KeepsEveryPageMember(t *testing.T) {
 	total := int64(2)
@@ -33,7 +34,7 @@ func TestWithItems_KeepsEveryPageMember(t *testing.T) {
 		Expanded:  map[string]map[string]any{"tags": {"red": &Partial[partialRow]{Item: partialRow{ID: "red"}}}},
 		Facets:    map[string][]filter.FacetBucket{"name": {{Key: "x", Count: 1}}},
 	}
-	partial := withItems(page, partialItems(page.Items, nil))
+	partial := engine.WithItems(page, partialItems(page.Items, nil))
 	src, dst := reflect.ValueOf(page).Elem(), reflect.ValueOf(partial).Elem()
 	for i := range src.NumField() {
 		name := src.Type().Field(i).Name
@@ -51,7 +52,7 @@ func TestWithItems_KeepsEveryPageMember(t *testing.T) {
 // alone, as the encoder wrote them; one without a mask carries and encodes
 // every field.
 func TestPartial_CarriesTheMasksFields(t *testing.T) {
-	mask := newFieldMask([]string{"name", "id"}, []string{"name", "id"})
+	mask := engine.NewFieldMask([]string{"name", "id"}, []string{"name", "id"})
 	masked := Partial[partialRow]{Item: partialRow{ID: "a", Count: 3}, mask: mask}
 	assert.True(t, masked.Has("id"))
 	assert.False(t, masked.Has("count"))
@@ -73,7 +74,7 @@ func TestPartial_CarriesTheMasksFields(t *testing.T) {
 // or by its MarshalJSON.
 func TestPartial_EncodesAsTheRowDoes(t *testing.T) {
 	row := partialRow{ID: "<a&b>", Name: "x\u2028", Count: 1}
-	mask := newFieldMask([]string{"id"}, []string{"id"})
+	mask := engine.NewFieldMask([]string{"id"}, []string{"id"})
 	for _, tc := range []struct {
 		name string
 		item Partial[partialRow]

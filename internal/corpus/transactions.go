@@ -18,7 +18,7 @@ import (
 // application's own wrapped by the provider package (Engine.CallerTx), and
 // is then on its provider; it refuses one another provider of its kind
 // began. A transaction of another kind of provider is refused without a
-// database, in the root package's tests.
+// database, in internal/apitest/read's tests.
 func inTransactionsOfItsProvider(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		t.Run("begun by the provider", func(t *testing.T) {

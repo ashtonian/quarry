@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // modelInOrder declares rels in a model in order, or reversed: the
@@ -66,7 +67,7 @@ func listArgs[T any](t *testing.T, r *quarry.Resource[T], filterJSON, tenant str
 	t.Helper()
 	req, err := r.ParseListInput(quarry.ListInput{Filter: filterJSON})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, quarry.Scope{Tenant: tenant})
+	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: tenant})
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +339,7 @@ func TestTenantKey_PairTablesBindTheResourceKey(t *testing.T) {
 	})
 }
 
-func TestBuildUpdateBatch_RefusesAnInvalidTenantBeforeItsRows(t *testing.T) {
+func TestPlanUpdateBatch_RefusesAnInvalidTenantBeforeItsRows(t *testing.T) {
 	devices := boundTenanted[quarrytest.GraphDevice[int32]](t, "devices")
 	duplicate := func() []quarry.RowUpdate {
 		p, err := devices.ParseMergePatch([]byte(`{"name":"renamed"}`))
@@ -355,7 +356,7 @@ func TestBuildUpdateBatch_RefusesAnInvalidTenantBeforeItsRows(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := devices.BuildUpdateBatch(tt.rows, quarry.Scope{Tenant: "t-44"})
+			_, err := quarryplan.UpdateBatch(devices, tt.rows, quarry.Scope{Tenant: "t-44"})
 			assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 		})
 	}
@@ -464,24 +465,24 @@ type stringTenantDevice struct {
 // key type.
 type tenantKeyCase struct {
 	name  string
-	build func(t *testing.T, tenant string) (list, count, update quarry.Statement, err error)
+	build func(t *testing.T, tenant string) (list, count, update quarryplan.Statement, err error)
 }
 
-func tenantKeyStatements[T any](t *testing.T, tenant string) (quarry.Statement, quarry.Statement, quarry.Statement, error) {
+func tenantKeyStatements[T any](t *testing.T, tenant string) (quarryplan.Statement, quarryplan.Statement, quarryplan.Statement, error) {
 	t.Helper()
 	r, err := quarry.New[T](fixture.OnPostgres, "devices", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
 	req, err := r.ParseListInput(quarry.ListInput{IncludeTotal: filter.TotalExact})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, quarry.Scope{Tenant: tenant})
+	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: tenant})
 	if err != nil {
-		return quarry.Statement{}, quarry.Statement{}, quarry.Statement{}, err
+		return quarryplan.Statement{}, quarryplan.Statement{}, quarryplan.Statement{}, err
 	}
 	p, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
 	require.NoError(t, err)
-	update, err := r.BuildUpdate(p, quarry.ByID(1), quarry.Scope{Tenant: tenant})
+	update, err := quarryplan.Update(r, p, quarry.ByID(1), quarry.Scope{Tenant: tenant})
 	if err != nil {
-		return quarry.Statement{}, quarry.Statement{}, quarry.Statement{}, err
+		return quarryplan.Statement{}, quarryplan.Statement{}, quarryplan.Statement{}, err
 	}
 	owner := fixture.OwnerOf(t, update)
 	return plan.Page, *plan.Count, owner, nil
@@ -512,7 +513,7 @@ func TestTenantColumn_BindsTheKeyType(t *testing.T) {
 			w := want[tc.name]
 			list, count, update, err := tc.build(t, w.tenant)
 			require.NoError(t, err)
-			for _, st := range []quarry.Statement{list, count, update} {
+			for _, st := range []quarryplan.Statement{list, count, update} {
 				assert.Contains(t, st.Args, w.bound, st.SQL)
 				if w.bound != w.tenant {
 					assert.NotContains(t, st.Args, w.tenant, "the text is normalized, never bound as given")
@@ -594,11 +595,11 @@ func TestNewModel_TenantKeysAgree(t *testing.T) {
 		devices := quarry.Of(bound, devicesDef)
 		req, err := devices.ParseListInput(quarry.ListInput{Filter: `{"commands":{"$some":{"status":"pending"}}}`})
 		require.NoError(t, err)
-		plan, err := devices.BuildList(req, quarry.Scope{Tenant: "44"})
+		plan, err := quarryplan.List(devices, req, quarry.Scope{Tenant: "44"})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.Args, "44")
 
-		_, err = devices.BuildList(req, quarry.Scope{Tenant: "t-44"})
+		_, err = quarryplan.List(devices, req, quarry.Scope{Tenant: "t-44"})
 		assert.ErrorIs(t, err, quarry.ErrTenantInvalid)
 	})
 
@@ -611,13 +612,13 @@ func TestNewModel_TenantKeysAgree(t *testing.T) {
 
 		req, err := devices.ParseListInput(quarry.ListInput{Include: []string{"commands"}})
 		require.NoError(t, err)
-		plan, err := devices.BuildList(req, quarry.Scope{Tenant: "44"})
+		plan, err := quarryplan.List(devices, req, quarry.Scope{Tenant: "44"})
 		require.NoError(t, err)
-		includes, err := devices.IncludeQueries(plan, []quarry.Key{{1}})
+		includes, err := quarryplan.IncludeQueries(devices, plan, []quarry.Key{{1}})
 		require.NoError(t, err)
 		require.Len(t, includes, 1)
 		assert.Contains(t, includes[0].Args, "44")
-		_, err = devices.BuildList(req, quarry.Scope{Tenant: "3000000000"})
+		_, err = quarryplan.List(devices, req, quarry.Scope{Tenant: "3000000000"})
 		assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "the junction's tenant is read as the int32 column's")
 	})
 }
@@ -670,31 +671,31 @@ func TestBuilders_RefuseAnUnboundTenant(t *testing.T) {
 		build func(s quarry.Scope) error
 	}{
 		{"list", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildList(list, s)
+			_, buildErr := quarryplan.List(devices, list, s)
 			return buildErr
 		}},
 		{"facets", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildFacets(list, s)
+			_, buildErr := quarryplan.Facets(devices, list, s)
 			return buildErr
 		}},
 		{"create", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildCreate(t.Context(), []*quarry.CreateRequest{row}, s)
+			_, buildErr := quarryplan.Create(t.Context(), devices, []*quarry.CreateRequest{row}, s)
 			return buildErr
 		}},
 		{"update", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildUpdate(p, target, s)
+			_, buildErr := quarryplan.Update(devices, p, target, s)
 			return buildErr
 		}},
 		{"update batch", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{1}, Patch: p}}, s)
+			_, buildErr := quarryplan.UpdateBatch(devices, []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: p}}, s)
 			return buildErr
 		}},
 		{"delete", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildDelete(target, s)
+			_, buildErr := quarryplan.Delete(devices, target, s)
 			return buildErr
 		}},
 		{"restore", func(s quarry.Scope) error {
-			_, buildErr := devices.BuildRestore(target, s)
+			_, buildErr := quarryplan.Restore(devices, target, s)
 			return buildErr
 		}},
 	}

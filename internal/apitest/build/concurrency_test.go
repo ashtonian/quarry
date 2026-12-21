@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // Registrations under new names run beside snapshots of a registered one,
@@ -99,7 +100,7 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 		require.NoError(t, err)
 		sets[i] = computedSet{accounts: accounts, tenants: tenants, req: req, ownerReq: ownerReq}
 	}
-	plans := make([]*quarry.ListPlan, 64)
+	plans := make([]*quarryplan.ListPlan, 64)
 	errs := make([]error, len(plans))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -108,9 +109,9 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 			<-start
 			set := sets[i%2]
 			if i%4 < 2 {
-				plans[i], errs[i] = set.accounts.BuildList(set.req, quarry.Scope{Tenant: "t1"})
+				plans[i], errs[i] = quarryplan.List(set.accounts, set.req, quarry.Scope{Tenant: "t1"})
 			} else {
-				plans[i], errs[i] = set.tenants.BuildList(set.ownerReq, quarry.Scope{Tenant: "t1"})
+				plans[i], errs[i] = quarryplan.List(set.tenants, set.ownerReq, quarry.Scope{Tenant: "t1"})
 			}
 		})
 	}

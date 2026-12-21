@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type isEntity struct {
@@ -85,27 +86,33 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 		err  error
 		want error
 	}{
-		{"a list without a tenant", run(func() error { _, err := devices.BuildList(nil, quarry.Scope{}); return err }), quarry.ErrTenantRequired},
-		{"an update without a tenant", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID("a"), quarry.Scope{}); return err }), quarry.ErrTenantRequired},
-		{"a tenant the column cannot hold", run(func() error { _, err := devices.BuildList(nil, quarry.Scope{Tenant: "abc"}); return err }), quarry.ErrTenantInvalid},
-		{"no target", run(func() error { _, err := devices.BuildUpdate(rename, quarry.Target{}, tenant); return err }), quarry.ErrNoTarget},
-		{"a key of another type", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID(7), tenant); return err }), quarry.ErrKeyInvalid},
-		{"one of several keys of another type", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByIDs("a", 7), tenant); return err }), quarry.ErrKeyInvalid},
-		{"a key holding U+0000", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByID("a\x00b"), tenant); return err }), quarry.ErrKeyInvalid},
-		{"a key of invalid UTF-8", run(func() error { _, err := devices.BuildUpdate(rename, quarry.ByIDs("a", "\xff"), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a list without a tenant", run(func() error { _, err := quarryplan.List(devices, nil, quarry.Scope{}); return err }), quarry.ErrTenantRequired},
+		{"an update without a tenant", run(func() error {
+			_, err := quarryplan.Update(devices, rename, quarry.ByID("a"), quarry.Scope{})
+			return err
+		}), quarry.ErrTenantRequired},
+		{"a tenant the column cannot hold", run(func() error { _, err := quarryplan.List(devices, nil, quarry.Scope{Tenant: "abc"}); return err }), quarry.ErrTenantInvalid},
+		{"no target", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.Target{}, tenant); return err }), quarry.ErrNoTarget},
+		{"a key of another type", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByID(7), tenant); return err }), quarry.ErrKeyInvalid},
+		{"one of several keys of another type", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByIDs("a", 7), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a key holding U+0000", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByID("a\x00b"), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a key of invalid UTF-8", run(func() error {
+			_, err := quarryplan.Update(devices, rename, quarry.ByIDs("a", "\xff"), tenant)
+			return err
+		}), quarry.ErrKeyInvalid},
 		{"a batch key holding U+0000", run(func() error {
-			_, err := devices.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"a\x00"}, Patch: rename}}, tenant)
+			_, err := quarryplan.UpdateBatch(devices, []quarry.RowUpdate{{Key: quarry.Key{"a\x00"}, Patch: rename}}, tenant)
 			return err
 		}), quarry.ErrKeyInvalid},
 		{"a batch key of another type", run(func() error {
-			_, err := devices.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{7}, Patch: rename}}, tenant)
+			_, err := quarryplan.UpdateBatch(devices, []quarry.RowUpdate{{Key: quarry.Key{7}, Patch: rename}}, tenant)
 			return err
 		}), quarry.ErrKeyInvalid},
 		{"a widening scope", run(func() error {
-			_, err := devices.BuildUpdate(rename, quarry.ByID("a"), quarry.Scope{Tenant: "1", IncludeDeleted: true})
+			_, err := quarryplan.Update(devices, rename, quarry.ByID("a"), quarry.Scope{Tenant: "1", IncludeDeleted: true})
 			return err
 		}), quarry.ErrWriteScope},
-		{"another resource's patch", run(func() error { _, err := devices.BuildUpdate(foreign, quarry.ByID("a"), tenant); return err }), quarry.ErrForeign},
+		{"another resource's patch", run(func() error { _, err := quarryplan.Update(devices, foreign, quarry.ByID("a"), tenant); return err }), quarry.ErrForeign},
 		{"a taken name", quarry.RegisterResource(reg, other), quarry.ErrRegistered},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -246,7 +253,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 		{
 			name: "stored document type",
 			err: func(t *testing.T) error {
-				scanner, err := docs(t).RowScanner()
+				scanner, err := quarryplan.NewRowScanner(docs(t))
 				require.NoError(t, err)
 				_, err = scanner.Scan(fixture.ScanStrings(`{"Kind":"x"}`))
 				return err

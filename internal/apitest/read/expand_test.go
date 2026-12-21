@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A list's expansions name expandable relations, each mask names its
@@ -76,12 +77,12 @@ func TestParseList_Expand(t *testing.T) {
 		assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
 	})
 
-	t.Run("BuildList compiles no expansion", func(t *testing.T) {
+	t.Run("quarryplan.List compiles no expansion", func(t *testing.T) {
 		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands"}, filter.ParamFacets: {"commands"}})
 		require.NoError(t, err)
-		_, err = r.Devices.BuildList(req, quarrytest.RelationScopeT1())
-		require.EqualError(t, err, "quarry: devices: BuildList: the list request expands commands, whose rows List and ListPartial read")
-		facets, err := r.Devices.BuildFacets(req, quarrytest.RelationScopeT1())
+		_, err = quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
+		require.EqualError(t, err, "quarry: devices: quarryplan.List: the list request expands commands, whose rows List and ListPartial read")
+		facets, err := quarryplan.Facets(r.Devices, req, quarrytest.RelationScopeT1())
 		require.NoError(t, err, "a facet reads no expansion")
 		assert.NotNil(t, facets)
 	})

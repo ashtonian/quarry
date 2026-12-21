@@ -1,18 +1,19 @@
-// Package backend is the contract between quarry's root package and the SQL
-// executor its providers share (internal/sqlexec). The root package composes
-// every request (filter.ComposedList for a list; an update's filter, keys,
-// patch and options) over the resource's descriptor (Resource), whose SQL
-// text it renders for the provider's dialect, scans every row into the
-// resource's type and builds every page and result. The executor
-// (internal/sqlexec.Executor) compiles each request to SQL through
+// Package backend is the contract between quarry's engine (internal/engine)
+// and the SQL executor its providers share (internal/sqlexec). The engine
+// composes every request (filter.ComposedList for a list; an update's
+// filter, keys, patch and options) over the resource's descriptor
+// (Resource), whose SQL text it renders for the provider's dialect, scans
+// every row into the resource's type and builds every page and result. The
+// executor (internal/sqlexec.Executor) compiles each request to SQL through
 // internal/sqlplan, sends its statements over the transport of the
 // provider's module (quarrysql, quarrypgx, quarrycrdb) and hands every
-// result's rows to a sink the root package implements (ListSink, UpdateSink,
-// BatchSink, InsertSink, DeleteSink, QuerySink), so it never imports the
-// root package. Each request runs as a Request whose stages the executor and
-// the transport report to the observer the provider was opened with
-// (Observing). The package imports filter, patch, core and observe alone,
-// and is internal so that only quarry's own packages open a provider.
+// result's rows to a sink the engine implements (ListSink, UpdateSink,
+// BatchSink, InsertSink, DeleteSink, QuerySink), so it imports neither the
+// engine nor the root package. Each request runs as a Request whose stages
+// the executor and the transport report to the observer the provider was
+// opened with (Observing). The package imports filter, patch, core and
+// observe alone, and is internal so that only quarry's own packages open a
+// provider.
 package backend
 
 import (
@@ -41,7 +42,7 @@ type Rows interface {
 }
 
 // Resource is a resource's descriptor: what an executor knows of the table
-// every request it runs reads. The root package builds it once, when the
+// every request it runs reads. The engine builds it once, when the
 // resource is built (quarry.New, and quarry.Resource.WithPaths for a
 // view), and nothing writes it after.
 type Resource struct {
@@ -94,7 +95,7 @@ type Resource struct {
 	// the database to fill each (core.CatalogColumn.HasDefault).
 	Filled []FilledColumn
 	// SQL is the SQL text the resource's statements are compiled around,
-	// which the root package renders for the provider's dialect.
+	// which the engine renders for the provider's dialect.
 	SQL SQLResource
 }
 
@@ -282,7 +283,7 @@ type ListRequest struct {
 	// for a transaction's life takes no lock of its own.
 	Lock bool
 	// Columns are the columns the page's rows hold, a subsequence of
-	// Resource.Columns, for a list read under a field mask
+	// quarryplan.Columns, for a list read under a field mask
 	// (quarry.Resource.ListPartial): the mask's columns and the ones the
 	// page needs, its key and keyset columns. Nil holds every column.
 	Columns []string
@@ -342,7 +343,7 @@ type Expansion struct {
 }
 
 // QueryRequest is a statement of the application's own over the resource's
-// table, selecting its Columns (quarry.Resource.QueryStatement).
+// table, selecting its Columns (quarryplan.QueryStatement).
 type QueryRequest struct {
 	Resource *Resource
 	SQL      string
@@ -959,7 +960,7 @@ func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) erro
 	}
 	preconditions := update.Preconditions()
 	if len(preconditions) != 0 {
-		refused := core.NewError(patch.ECodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row with BuildUpdate", key),
+		refused := core.NewError(patch.ECodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
 			core.WithPath(preconditions[0].Path))
 		return refused
 	}

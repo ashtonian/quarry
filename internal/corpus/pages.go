@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // pagedWidget is the row the list cases page, facet and include through.
@@ -76,16 +77,16 @@ func newWidgets(p *quarry.Provider, opts ...quarry.Option) (*quarry.Resource[pag
 
 // widgetList builds query under s and reads the plan's page by hand on r's
 // database, for a case that reads the plan's other statements itself.
-func widgetList(t *testing.T, b sqlBackend, r *quarry.Resource[pagedWidget], query string, s quarry.Scope) (*filter.Page[pagedWidget], *quarry.ListPlan) {
+func widgetList(t *testing.T, b sqlBackend, r *quarry.Resource[pagedWidget], query string, s quarry.Scope) (*filter.Page[pagedWidget], *quarryplan.ListPlan) {
 	t.Helper()
 	q, err := url.ParseQuery(query)
 	require.NoError(t, err)
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildList(req, s)
+	plan, err := quarryplan.List(r, req, s)
 	require.NoError(t, err)
-	page, err := r.Page(quarrytest.ResourceRows(t, r, plan.Page), plan)
+	page, err := quarryplan.Page(r, quarrytest.ResourceRows(t, r, plan.Page), plan)
 	require.NoError(t, err)
 	return page, plan
 }
@@ -101,7 +102,7 @@ func widgetLists(t *testing.T, engine Engine) {
 func runWidgetLists(t *testing.T, b sqlBackend) {
 	t.Run("rows are held to the scope", func(t *testing.T) {
 		r, _ := widgetStore(t, b)
-		_, err := r.BuildList(nil, quarry.Scope{})
+		_, err := quarryplan.List(r, nil, quarry.Scope{})
 		require.ErrorIs(t, err, quarry.ErrTenantRequired, "a tenant-scoped list needs its tenant")
 
 		for name, tc := range map[string]struct {
@@ -185,7 +186,7 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 			keys[i], err = r.Key(w)
 			require.NoError(t, err)
 		}
-		queries, err := r.IncludeQueries(plan, keys)
+		queries, err := quarryplan.IncludeQueries(r, plan, keys)
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		rows, err := db.QueryContext(t.Context(), queries[0].SQL, queries[0].Args...)
@@ -200,7 +201,7 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		}
 		assert.Equal(t, map[string][]string{"w1": {"blue", "red"}, "w2": {"red"}}, grouped, "w1's t2 pair is not t1's")
 
-		none, err := r.IncludeQueries(plan, nil)
+		none, err := quarryplan.IncludeQueries(r, plan, nil)
 		require.NoError(t, err)
 		assert.Empty(t, none)
 	})
@@ -210,13 +211,13 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		req, err := r.ParseList(url.Values{"page_size": {"2"}})
 		require.NoError(t, err)
 		quarrytest.Checked(t, r.Provider())
-		plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		var ptrs []*pagedWidget
 		for _, w := range quarrytest.ResourceRows(t, r, plan.Page) {
 			ptrs = append(ptrs, &w)
 		}
-		page, err := r.PagePointers(ptrs, plan)
+		page, err := quarryplan.PagePointers(r, ptrs, plan)
 		require.NoError(t, err)
 		require.Len(t, page.Items, 2)
 		assert.True(t, page.PageInfo.HasNextPage)
@@ -228,21 +229,21 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		req, err := r.ParseList(url.Values{"name": {"no such widget"}})
 		require.NoError(t, err)
 		quarrytest.Checked(t, r.Provider())
-		plan, err := r.BuildList(req, quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		scanned := quarrytest.ResourceRows(t, r, plan.Page)
 		require.Empty(t, scanned)
 
 		rows := func(items []pagedWidget) func() (any, error) {
 			rows := func() (any, error) {
-				rows, pageErr := r.Page(items, plan)
+				rows, pageErr := quarryplan.Page(r, items, plan)
 				return rows, pageErr
 			}
 			return rows
 		}
 		pointers := func(items []*pagedWidget) func() (any, error) {
 			pointers := func() (any, error) {
-				pointers, pagePointersErr := r.PagePointers(items, plan)
+				pointers, pagePointersErr := quarryplan.PagePointers(r, items, plan)
 				return pointers, pagePointersErr
 			}
 			return pointers
@@ -297,7 +298,7 @@ func runRequestViewPaths(t *testing.T, b sqlBackend) {
 	b.load(t, db, sqlTable{name: "custom_items", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[json.RawMessage]("custom")}},
 		[][]any{{"a", `{"tier":"gold"}`}, {"b", `{"tier":"silver"}`}, {"c", `{"tier":"bronze"}`}, {"d", `{}`}, {"e", nil}})
 	quarrytest.Checked(t, view.Provider())
-	plan, err := view.BuildList(req, quarry.Scope{})
+	plan, err := quarryplan.List(view, req, quarry.Scope{})
 	require.NoError(t, err)
 	require.NotNil(t, plan.Facets, "the view's path facets in a statement")
 

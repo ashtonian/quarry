@@ -22,10 +22,11 @@ import (
 // *Resource[T], Query[T] and the other generic types they return, and
 // every generic function those methods reach, is compiled again for each
 // row type, so their number sets what each row type costs to compile.
-// Work that does not need T belongs to resourceCore, which is compiled
-// once. The bound is the count, the same on darwin/arm64, linux/amd64 and
-// linux/arm64, so a change that adds to it raises it here, deliberately.
-const maxStencilsPerRowType = 427
+// Work that does not need T belongs to the engine (internal/engine), which
+// is compiled once. The bound is the count, the same on darwin/arm64,
+// linux/amd64 and linux/arm64, so a change that adds to it raises it here,
+// deliberately.
+const maxStencilsPerRowType = 341
 
 // One more row type costs the functions stenciled for it alone: the
 // difference between the archives of the probe packages that bind one and

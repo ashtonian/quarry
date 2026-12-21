@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -110,10 +111,11 @@ func followerAccounts(t *testing.T) (scoped *quarry.Resource[ledgerAccount], sen
 	t.Helper()
 	sent = &[]string{}
 	transport := recording{sent: sent}
-	p, err := quarry.NewProvider(sqlexec.Config{
+	provider, err := engine.NewProvider(sqlexec.Config{
 		Name: Name, Dialect: filter.CockroachDialect{}, DB: transport, Settle: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout, Catalog: accountsCatalog{},
 	})
 	require.NoError(t, err)
+	p := (*quarry.Provider)(provider)
 	r, err := quarry.New[ledgerAccount](p, "accounts", quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
 	require.NoError(t, p.Check(t.Context()))

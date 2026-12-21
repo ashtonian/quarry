@@ -136,19 +136,19 @@ A create with `OnConflict` runs in one transaction, or under a savepoint of `Res
 2. **Read.** One read of the existing rows holding the skipped rows' values, under the floor an update in the same scope selects its targets by: the tenant, live rows (every row under `Revive`) and the policy. It locks them (`FOR UPDATE`), in key order. A skipped row whose existing row it does not find, one deleted since or that the scope does not reach (soft-deleted, or hidden by the policy), is inserted once more; a row that conflicts again is the `*core.ConstraintError` matching `ErrConflict` (409 E2093) a plain create's conflict would be, so the create tells nothing of a row its scope does not reach.
 3. **Merge.** Under `MergeExisting`: the restore of the revived rows, then one update batch of every row's members, with `SkipUnchanged`. A merge that changes a relation's pairs or carries a precondition runs as an update of its own row, since an update batch writes neither, and reports the row in `Updated` when it wrote the row: a column, or a membership ([membership writes](patches.md#membership-writes)).
 
-Concurrent creates of the same values each resolve rather than fail: one creates the row, the others merge into it or skip it, on every provider and at PostgreSQL's and CockroachDB's `READ COMMITTED`. A resource's `BuildCreate` refuses `OnConflict` (`ErrUnsupported`): which rows the merge writes depends on what the insert returned. Its stages are a plain create's `insert`, the read under `quarry.OperationGet` (`page`) and the update batch's ([observing stages](operations.md#observing-stages)).
+Concurrent creates of the same values each resolve rather than fail: one creates the row, the others merge into it or skip it, on every provider and at PostgreSQL's and CockroachDB's `READ COMMITTED`. A resource's `quarryplan.Create` refuses `OnConflict` (`ErrUnsupported`): which rows the merge writes depends on what the insert returned. Its stages are a plain create's `insert`, the read under `quarry.OperationGet` (`page`) and the update batch's ([observing stages](operations.md#observing-stages)).
 
 Over HTTP the create route takes the target and the resolution as `?on_conflict=<name|$key>&resolution=merge|skip` ([exchange routes](../exchange/README.md#routes)): `merge` needs the resource to serve updates (`quarry.Operations`), and `Revive` and `MergeMembers` are the Go API's alone. The answer is `{"created": [...], "updated": [...], "existing": [...], "indexes": {"created": [...], "updated": [...], "existing": [...]}}`, 201 when every row was created and 200 otherwise, and for one row its `ETag`, with its `Location` only when the row was created.
 
 ### Building a create's statements
 
-`BuildCreate(ctx, rows, scope, opts...)` composes the create as `Create` does and returns its `*quarry.CreatePlan` for an application that runs the statements itself, in one transaction:
+`quarryplan.Create(ctx, res, rows, scope, opts...)` composes the create as `Create` does and returns its `*quarryplan.CreatePlan` for an application that runs the statements itself, in one transaction:
 
 1. `Inserts`, in order: each chunk's `INSERT … RETURNING` returns the resource's `Columns` of rows `First` to `First+Rows-1`.
 2. `Relations(owners)`, where `owners` are the inserted rows' keys in the create's order, as the inserts returned them: a database-filled key is known only then. `HasRelations` reports whether there are any.
 3. `Reread(owners)`, nil when there is nothing to read again. When `Admits` reports a policy, it selects the rows the floor and the policy pass, and the application must refuse the create (E2085) and roll back when it returns fewer rows than `owners`.
 
-`Describe` lists the stages in that order. On CockroachDB `BuildCreate` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`, [the catalog check](operations.md#the-catalog-check)).
+`Describe` lists the stages in that order. On CockroachDB `quarryplan.Create` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`, [the catalog check](operations.md#the-catalog-check)).
 
 ### Observing a create
 
@@ -202,13 +202,13 @@ A conditional replace runs in the application's own `Provider.Transact`, after a
 
 ### Building a replace's statements
 
-`BuildReplace(ctx, req, key, scope, opts...)` composes the replace as `Replace` does, `ctx` passed to the `DefaultFunc`s of the members it resets, and returns the `*quarry.ReplacePlan[T]` it runs, for an application that runs the statements itself. A `ReplacePlan` is the `UpdatePlan` of the patch the replace composed ([building an update](patches.md#resource-updates)), with the comparison of the members its body names that it does not write:
+`quarryplan.Replace(ctx, res, req, key, scope, opts...)` composes the replace as `Replace` does, `ctx` passed to the `DefaultFunc`s of the members it resets, and returns the `*quarryplan.ReplacePlan[T]` it runs, for an application that runs the statements itself. A `quarryplan.ReplacePlan` is the `quarryplan.UpdatePlan` of the patch the replace composed ([building an update](patches.md#resource-updates)), with the comparison of the members its body names that it does not write:
 
 1. `Current`, when the plan has it, reads the row as it stands and locks it. A plan that holds members (`Judges`) always has it, unless `Owner` writes no column (`Assigns`), when `Owner`'s locking `SELECT` reads the row instead.
 2. `Judge(rows)` compares the held members with `Current`'s rows, before `Owner` runs, or, for a plan without `Current`, with `Owner`'s rows before the relation statements. It returns E2092, or E2064 for a null that would clear a value no patch may clear, and the application rolls back: nothing is written. A plan that holds nothing passes every row.
 3. `Owner(locked)`, `locked` the key of the row `Current` returned (nil without `Current`), then `Relations`, `Touch` and `Reread` for the key of the row `Owner` returned, as an update's plan runs them ([locked targets](patches.md#locked-targets)). With `Current` and no row from it, `Owner(nil)` is nil: nothing is written.
 
-No row from `Current` or `Owner` is `ErrNotFound`: a replace never creates a row. `Describe` lists the stages under `OperationReplace`. On CockroachDB `BuildReplace` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Replace`'s, before anything is compiled.
+No row from `Current` or `Owner` is `ErrNotFound`: a replace never creates a row. `Describe` lists the stages under `OperationReplace`. On CockroachDB `quarryplan.Replace` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Replace`'s, before anything is compiled.
 
 ## Deletes
 
@@ -268,12 +268,12 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 
 ### Building a delete's statements
 
-`BuildDelete(target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarry.DeletePlan` for an application that runs the statements itself, in one transaction:
+`quarryplan.Delete(res, target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarryplan.DeletePlan` for an application that runs the statements itself, in one transaction:
 
-- A soft delete is `Soft`, the `*UpdatePlan` it runs.
+- A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
 - A hard delete is `Lock`, when set, which returns the key columns of the rows it locked, in key order; then `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. Both reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
 
-`Describe` lists the stages under `OperationDelete`. On CockroachDB `BuildDelete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
+`Describe` lists the stages under `OperationDelete`. On CockroachDB `quarryplan.Delete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
 
 ### Observing a delete
 
@@ -294,7 +294,7 @@ res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID}
 - A resource without a deleted column refuses it (`quarry.ErrUnsupported`) and serves no restore route: its `Operations` list `restore` only with a `DeletedColumn`.
 - It runs in one transaction, or under a savepoint of the one the resource runs in, as an update under `SkipUnchanged`: `current` reads the target's rows under their lock, and `owner` writes those it restores. Its stages run under `quarry.OperationRestore`, and it needs no executor operation of its own.
 
-`BuildRestore(target, scope, opts...)` composes the restore as `Restore` does and returns the `*quarry.UpdatePlan` it runs, for an application that runs the statements itself ([building an update](patches.md#resource-updates)): `Current`, then `Owner`, in one transaction. `Describe` lists its stages under `OperationRestore`. On CockroachDB it refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Restore`'s.
+`quarryplan.Restore(res, target, scope, opts...)` composes the restore as `Restore` does and returns the `*quarryplan.UpdatePlan` it runs, for an application that runs the statements itself ([building an update](patches.md#resource-updates)): `Current`, then `Owner`, in one transaction. `Describe` lists its stages under `OperationRestore`. On CockroachDB it refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Restore`'s.
 
 ## References
 

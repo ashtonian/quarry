@@ -1,0 +1,212 @@
+package engine
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/canonical"
+)
+
+// Operations are the verbs the resource serves a client.
+func (a *Resource) Operations() []Operation {
+	r := a.Core
+	ops := slices.Clone(r.writes.operations)
+	return ops
+}
+
+// ListBodyLimit is the most bytes ParseListBody reads of a list body.
+func (a *Resource) ListBodyLimit() int {
+	r := a.Core
+	limit := r.Cfg.ListBodyLimit()
+	return limit
+}
+
+// WriteBodyLimit is the most bytes a create, replace or patch body is read to.
+func (a *Resource) WriteBodyLimit() int {
+	r := a.Core
+	limit := r.Cfg.PatchBodyLimit()
+	return limit
+}
+
+// WritableRelations are the many-to-many relations a patch changes.
+func (a *Resource) WritableRelations() []string {
+	r := a.Core
+	var names []string
+	for key, path := range r.PatchSchema.Paths() {
+		rel := path.Relation
+		if rel == nil || rel.Kind != core.ManyToMany {
+			continue
+		}
+		names = append(names, strings.TrimPrefix(key, "/"))
+	}
+	slices.Sort(names)
+	return names
+}
+
+// KeyTexts are key's column texts, one per key column in key order.
+func (a *Resource) KeyTexts(key Key) ([]string, error) {
+	r := a.Core
+	kc := r.keyColumns()
+	normalized, err := kc.normalize(key)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: key texts: %w", r.Table, err)
+		return nil, err
+	}
+	texts := make([]string, len(normalized))
+	for i, v := range normalized {
+		texts[i], err = core.CanonicalText(kc.types[i], v)
+		if err != nil {
+			err = fmt.Errorf("quarry: %s: key column %s: %w: %w", r.Table, kc.names[i], ErrKeyInvalid, err)
+			return nil, err
+		}
+	}
+	return texts, nil
+}
+
+// StateOption configures AppendState.
+type StateOption func(*StateConfig)
+
+type StateConfig struct {
+	omitServer bool
+}
+
+// OmitServerFields leaves the server fields' columns out of AppendState.
+func OmitServerFields() StateOption {
+	omit := func(c *StateConfig) { c.omitServer = true }
+	return omit
+}
+
+// AppendState is quarry.Resource.AppendState of rv, a T.
+func (r *Core) AppendState(dst []byte, rv reflect.Value, cfg StateConfig) ([]byte, error) {
+	for _, column := range r.stateColumns(cfg.omitServer) {
+		v, err := r.ColumnValue(rv, column)
+		if err != nil {
+			return nil, err
+		}
+		data, err := json.Marshal(v)
+		if err != nil {
+			err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, column, err)
+			return nil, err
+		}
+		text, err := storedText(r.columnTypeInfo(column), data)
+		if err != nil {
+			err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, column, err)
+			return nil, err
+		}
+		dst = appendPart(dst, column)
+		dst = appendPart(dst, text)
+	}
+	return dst, nil
+}
+
+// stateColumns are the columns AppendState writes: those the resource
+// reads whose field encodes as a JSON member, in column order, without the
+// columns of quarry:"server" fields when omitServer is set.
+func (r *Declaration) stateColumns(omitServer bool) []string {
+	visible := make(map[string]bool, len(r.maskable))
+	for _, f := range r.maskable {
+		if f.member != "" && f.column != "" {
+			visible[f.column] = true
+		}
+	}
+	columns := make([]string, 0, len(r.read))
+	for _, column := range r.read {
+		if !visible[column] {
+			continue
+		}
+		tags := r.columnFields[column].Tags()
+		if omitServer && tags.Quarry.Server {
+			continue
+		}
+		columns = append(columns, column)
+	}
+	return columns
+}
+
+// appendPart appends s to dst after its length.
+func appendPart(dst []byte, s string) []byte {
+	dst = binary.AppendUvarint(dst, uint64(len(s)))
+	dst = append(dst, s...)
+	return dst
+}
+
+// storedText is the text data, a value's JSON, has as a column of type t
+// holds it: the canonical text of its column's kind (canonical.KindOf), so
+// a timestamp at the same instant or a UUID in either case has one text;
+// an integer or float column's number by its value, whatever its
+// spelling; and otherwise, or for data its kind cannot read, the JSON
+// document's canonical text (canonical.Document: whatever the spacing and
+// member order, a number by its value). Each form carries its
+// own prefix, so no text of one form is another's. Data that is no JSON is
+// an error.
+func storedText(t core.TypeInfo, data []byte) (string, error) {
+	doc, err := canonical.Text(canonical.Document, data)
+	if err != nil {
+		return "", err
+	}
+	docText := "d:" + doc
+	kind, typed := canonical.KindOf(t)
+	if !typed {
+		number, ok := numberValueText(t.Type, data)
+		if ok {
+			numberText := "n:" + number
+			return numberText, nil
+		}
+		return docText, nil
+	}
+	if kind == canonical.Document {
+		return docText, nil
+	}
+	var value any = data
+	if !kind.IsArray() {
+		scalar, ok := jsonScalar(data)
+		if !ok {
+			return docText, nil
+		}
+		value = scalar
+	}
+	text, err := canonical.Text(kind, value)
+	if err != nil {
+		return docText, nil
+	}
+	valueText := "v:" + text
+	return valueText, nil
+}
+
+// numberValueText is the value of data, a JSON number or a string that
+// spells one (`json:",string"`), of an integer or float column of type t:
+// an integer's exact value (5, 5.0 and 50e-1 alike), a float's as a
+// float64 holds it, -0 as 0. False for any other type or data.
+func numberValueText(t core.FieldType, data []byte) (string, bool) {
+	if t != core.FieldTypeInt && t != core.FieldTypeFloat {
+		return "", false
+	}
+	text, ok := numberText(data)
+	if !ok {
+		return "", false
+	}
+	if t == core.FieldTypeFloat {
+		f, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return "", false
+		}
+		if f == 0 {
+			f = 0
+		}
+		floatText := strconv.FormatFloat(f, 'g', -1, 64)
+		return floatText, true
+	}
+	rat, ok := new(big.Rat).SetString(text)
+	if !ok {
+		return "", false
+	}
+	ratText := rat.RatString()
+	return ratText, true
+}

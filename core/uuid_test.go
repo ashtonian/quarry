@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type md5Sum [16]byte
@@ -185,20 +186,20 @@ func TestUUIDTypes_AreRecognizedByBehaviour(t *testing.T) {
 	require.NoError(t, err)
 	req, err := events.ParseList(url.Values{"id": {"01ARZ3NDEKTSV4RRFFQ69G5FAV"}})
 	require.NoError(t, err)
-	plan, err := events.BuildList(req, quarry.Scope{})
+	plan, err := quarryplan.List(events, req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.Args, "01ARZ3NDEKTSV4RRFFQ69G5FAV")
 
 	req, err = events.ParseList(url.Values{filter.ParamPageSize: {"1"}})
 	require.NoError(t, err)
-	plan, err = events.BuildList(req, quarry.Scope{})
+	plan, err = quarryplan.List(events, req, quarry.Scope{})
 	require.NoError(t, err)
-	page, err := events.Page([]ulidEvent{{ID: first}, {ID: second}}, plan)
+	page, err := quarryplan.Page(events, []ulidEvent{{ID: first}, {ID: second}}, plan)
 	require.NoError(t, err)
 	require.True(t, page.PageInfo.HasNextPage)
 	next, err := events.ParseList(url.Values{filter.ParamCursor: {string(page.PageInfo.EndCursor)}})
 	require.NoError(t, err)
-	plan, err = events.BuildList(next, quarry.Scope{})
+	plan, err = quarryplan.List(events, next, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.Args, "01ARZ3NDEKTSV4RRFFQ69G5FAV", "the seek is past the first row's text")
 }

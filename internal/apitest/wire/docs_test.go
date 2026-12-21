@@ -35,16 +35,17 @@ import (
 // exampleMarker precedes a fenced block that shows what an example prints:
 //
 //	<!-- output of Example_jsonDocuments -->
+//	<!-- output of quarryplan.ExampleList -->
 //	<!-- output of quarrysql.Example_quickStart -->
 //
-// An example of the root package is named alone, and one of a provider module's
-// package by its directory first: an example that runs on a database is the
-// provider's. The block is that example's Output under one elision rule:
+// An example of the root package is named alone, and one of quarryplan or
+// of a provider module's package by its directory first: an example that
+// runs on a database is the provider's. The block is that example's Output under one elision rule:
 // "…" stands for any run of characters, line breaks included, and nothing
 // else is elided. The example's own Output comment is checked by go test,
 // so a change to what the compiler prints fails the example, then the
 // guide.
-var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(quarrysql|quarrypgx)\.)?(Example\w*) -->$`)
+var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(quarryplan|quarrysql|quarrypgx)\.)?(Example\w*) -->$`)
 
 // compilerOutput is a line only compiler output holds: SQL, bound
 // arguments' dialect labels, or a refused request's code.
@@ -112,6 +113,9 @@ func TestGuideProblems(t *testing.T) {
 		switch pkg {
 		case "":
 			return outputs, true
+		case "quarryplan":
+			plans := map[string]string{"ExampleList": "SELECT 1"}
+			return plans, true
 		case "quarrysql":
 			provider := map[string]string{"Example_quickStart": "d1 switch"}
 			return provider, true
@@ -136,10 +140,11 @@ func TestGuideProblems(t *testing.T) {
 		{"a changed character", pinned("{\"a\":1}\npostgres WHERE (a = $2) …"), 1},
 		{"metacharacters are literal", pinned("{.\"a\":1}\npostgres WHERE (a = $1) …"), 1},
 		{"an example the package lacks", "<!-- output of Example_y -->\n```text\nx\n```\n", 1},
+		{"quarryplan's example", "<!-- output of quarryplan.ExampleList -->\n```text\nSELECT 1\n```\n", 0},
 		{"a provider's example", "<!-- output of quarrysql.Example_quickStart -->\n```text\nd1 switch\n```\n", 0},
 		{"a provider's example it lacks", "<!-- output of quarrysql.Example_y -->\n```text\nd1 switch\n```\n", 1},
 		{"a provider module not beside this one", "<!-- output of quarrypgx.Example_y -->\n```text\nx\n```\n", 0},
-		{"a package that is no provider's", "<!-- output of core.Example_x -->\n```text\nWHERE x\n```\n", 1},
+		{"a package the guides do not quote", "<!-- output of core.Example_x -->\n```text\nWHERE x\n```\n", 1},
 		{"compiler output with no marker", "```text\npostgres WHERE (a = $1)\n```\n", 1},
 		{"a marker a line away from its block", "<!-- output of Example_x -->\n\n```sql\nSELECT 1\n```\n", 1},
 		{"a refused request with no marker", "```text\n[E2071] field 'x' is not filterable\n```\n", 1},

@@ -1,0 +1,430 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/patch"
+)
+
+// deleteOption is an option only a delete takes.
+type deleteOption func(*deleteConfig)
+
+func (o deleteOption) applyDelete(c *deleteConfig) { o(c) }
+
+// Hard deletes the target's rows on a resource with a deleted column.
+func Hard() DeleteOption {
+	hard := deleteOption(func(c *deleteConfig) { c.hard = true })
+	return hard
+}
+
+// RequireAll refuses a delete of keys one of which names no row.
+func RequireAll() DeleteOption {
+	requireAll := deleteOption(func(c *deleteConfig) { c.requireAll = true })
+	return requireAll
+}
+
+// newDeleteConfig is opts applied in order.
+func newDeleteConfig(opts []DeleteOption) deleteConfig {
+	var cfg deleteConfig
+	for _, opt := range opts {
+		opt.applyDelete(&cfg)
+	}
+	return cfg
+}
+
+// DeletePlan is a delete compiled for its resource's provider.
+type DeletePlan struct {
+	// Soft is the update a soft delete runs: the deleted column and
+	// UpdatedAt stamped, the version counted. Nil for a hard delete.
+	Soft *UpdatePlan
+	// Lock, set for a hard delete of a filter target, or of several rows
+	// or of rows with pairs on a dialect with row locks, locks the target's
+	// rows, in key order on such a dialect, and returns their key columns
+	// in key order, at most MaxRows+1 rows of a filter target's: a caller
+	// that runs the plan refuses the delete when it reads more, before
+	// anything is deleted. Pairs and Owner are rendered for the keys it
+	// returned and reach no other row, as an update's statements reach
+	// the rows its first statement locked (UpdatePlan).
+	Lock *Statement
+	// MaxRows is the most rows a ByFilter target may hold (Limits), zero
+	// for a target of keys.
+	MaxRows int
+
+	compiled  *sqlplan.Delete
+	table     string
+	ownerKeys func([]Key) ([]core.Key, error)
+}
+
+// Pairs remove the pairs of the rows of locked, before Owner.
+func (p *DeletePlan) Pairs(locked []Key) ([]Statement, error) {
+	if p.compiled == nil {
+		return nil, nil
+	}
+	var out []Statement
+	for _, pairs := range p.compiled.Pairs {
+		stmt, err := boundStatement(pairs, locked, p.ownerKeys)
+		if err != nil || stmt == nil {
+			return nil, err
+		}
+		out = append(out, *stmt)
+	}
+	return out, nil
+}
+
+// Owner deletes the target's rows of locked.
+func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
+	if p.compiled == nil {
+		return nil, nil
+	}
+	stmt, err := boundStatement(p.compiled.Owner, locked, p.ownerKeys)
+	return stmt, err
+}
+
+// BuildDelete compiles a delete of target under scope s as Delete runs it.
+func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*DeletePlan, error) {
+	r := a.Core
+	cfg := newDeleteConfig(opts)
+	composed, err := r.composeDelete(target, s, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if composed.soft != nil {
+		var compiled *sqlplan.Update
+		compiled, err = sqlplan.CompileUpdate(r.dialect, *composed.soft)
+		if err != nil {
+			return nil, err
+		}
+		soft := r.updatePlan(compiled, *composed.soft)
+		plan := &DeletePlan{Soft: soft, MaxRows: compiled.MaxRows, table: r.Table}
+		return plan, nil
+	}
+	compiled, err := sqlplan.CompileDelete(r.dialect, *composed.hard)
+	if err != nil {
+		return nil, err
+	}
+	plan := &DeletePlan{Lock: (*Statement)(compiled.Lock), MaxRows: compiled.MaxRows, compiled: compiled, table: r.Table, ownerKeys: r.ownerKeys}
+	return plan, nil
+}
+
+// rowsDelete is a DeleteResult as the core builds it, its rows untyped.
+type rowsDelete struct {
+	Deleted      RowSlice
+	Missing      []Key
+	RelationRows int64
+}
+
+// Delete is quarry.Resource.Delete's result, its rows untyped.
+func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []DeleteOption) (rowsDelete, error) {
+	err := r.ready(ctx, s)
+	if err != nil {
+		return rowsDelete{}, err
+	}
+	cfg := newDeleteConfig(opts)
+	composed, err := r.composeDelete(target, s, cfg)
+	if err != nil {
+		return rowsDelete{}, err
+	}
+	var judge func(RowSlice) error
+	if cfg.requireAll && len(composed.keys.ids) > 0 {
+		judge = func(rows RowSlice) error {
+			judged := r.requireAll(composed.keys, rows)
+			return judged
+		}
+	}
+	// A soft delete judges the targets as they stand, before it writes; a
+	// hard delete judges the rows it deleted, before it commits.
+	var res rowsDelete
+	if composed.soft != nil {
+		sink := &updateSink{r: r, keys: len(composed.keys.ids)}
+		if judge != nil {
+			composed.soft.Judged = true
+			sink.judge = judge
+		}
+		err = r.exec.Update(ctx, *composed.soft, sink)
+		if err != nil {
+			return rowsDelete{}, err
+		}
+		res.Deleted = sink.result().Changed
+	} else {
+		sink := &deleteSink{r: r, judge: judge}
+		err = r.exec.Delete(ctx, *composed.hard, sink)
+		if err != nil {
+			return rowsDelete{}, err
+		}
+		res.Deleted, res.RelationRows = sink.rows, sink.relations
+	}
+	res.Missing, err = r.missingKeys(target.keys, composed.keys, res.Deleted)
+	if err != nil {
+		return rowsDelete{}, err
+	}
+	return res, nil
+}
+
+// BuildRestore compiles a restore of target under scope s as Restore runs it.
+func (a *Resource) BuildRestore(target Target, s Scope, opts ...UpdateOption) (*UpdatePlan, error) {
+	r := a.Core
+	cfg := newUpdateConfig(opts)
+	err := cfg.unjudged(r.Table, "quarryplan.Restore")
+	if err != nil {
+		return nil, err
+	}
+	req, _, err := r.composeRestore(target, s, cfg)
+	if err != nil {
+		return nil, err
+	}
+	compiled, err := sqlplan.CompileUpdate(r.dialect, req)
+	if err != nil {
+		return nil, err
+	}
+	plan := r.updatePlan(compiled, req)
+	return plan, nil
+}
+
+// Restore is quarry.Resource.Restore's result, its rows untyped.
+func (r *Core) Restore(ctx context.Context, target Target, s Scope, opts []UpdateOption) (RowsUpdate, error) {
+	err := r.ready(ctx, s)
+	if err != nil {
+		return RowsUpdate{}, err
+	}
+	cfg := newUpdateConfig(opts)
+	req, keys, err := r.composeRestore(target, s, cfg)
+	if err != nil {
+		return RowsUpdate{}, err
+	}
+	sink := &updateSink{r: r, keys: len(keys.ids), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	err = r.exec.Update(ctx, req, sink)
+	if err != nil {
+		err = refusedBy(err)
+		return RowsUpdate{}, err
+	}
+	restored := sink.result()
+	return restored, nil
+}
+
+// composedDelete is a delete as its provider's executor runs it: soft, an
+// update, or hard; and the target's keys, each once.
+type composedDelete struct {
+	soft *backend.UpdateRequest
+	hard *backend.DeleteRequest
+	keys keyTarget
+}
+
+// composeDelete composes a delete of target under scope s (BuildDelete).
+func (r *Core) composeDelete(target Target, s Scope, cfg deleteConfig) (composedDelete, error) {
+	limits, err := r.writeTarget(target, cfg.limits)
+	if err != nil {
+		return composedDelete{}, err
+	}
+	keys, err := r.keyTarget(target.keys, "target key")
+	if err != nil {
+		return composedDelete{}, err
+	}
+	targetFilter, maxRows := target.bound(limits)
+	if r.deleted != "" && !cfg.hard {
+		var soft backend.UpdateRequest
+		soft, err = r.composeSoftDelete(keys.Keys, targetFilter, maxRows, s, cfg.writeConfig)
+		if err != nil {
+			return composedDelete{}, err
+		}
+		composed := composedDelete{soft: &soft, keys: keys}
+		return composed, nil
+	}
+	if len(cfg.stamps) > 0 {
+		err = fmt.Errorf("quarry: %s: a hard delete writes no column, so it stamps none", r.Table)
+		return composedDelete{}, err
+	}
+	now := r.Cfg.Now()
+	scope, err := r.bindWriteScope(s, now)
+	if err != nil {
+		return composedDelete{}, err
+	}
+	scope.includeDeleted = s.IncludeDeleted
+	where, err := r.updateFilter(keys.Keys, targetFilter, scope)
+	if err != nil {
+		return composedDelete{}, err
+	}
+	hard := backend.DeleteRequest{
+		Resource: r.Desc, Where: where, Keys: keys.Keys, Relations: scope.relations(), MaxRows: maxRows,
+		Catalog: r.provider.typing(), KeyConstraint: r.provider.keyConstraint(r.Table), Pairs: r.deletePairs(),
+	}
+	composed := composedDelete{hard: &hard, keys: keys}
+	return composed, nil
+}
+
+// composeSoftDelete is the update that soft-deletes the live rows of keys,
+// or of targetFilter bounded at maxRows, under scope s with the call's
+// stamps: the deleted column and the declared UpdatedAt at one instant,
+// the version counted.
+func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, maxRows int, s Scope, call writeConfig) (backend.UpdateRequest, error) {
+	now := r.Cfg.Now()
+	scope, err := r.bindUpdateScope(s, now)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	options, err := r.updateOptions(UpdateConfig{writeConfig: call}, scope.now)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	options.Sets = []backend.Set{{Column: r.deleted, At: scope.now}}
+	none, err := r.noPatch()
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	req, err := r.composeUpdateOf(none, keys, targetFilter, maxRows, scope, options)
+	if err != nil {
+		return backend.UpdateRequest{}, err
+	}
+	req.Operation = OperationDelete
+	return req, nil
+}
+
+// composeRestore is the update that restores target under scope s
+// (Restore, BuildRestore), and the target's keys, each once.
+func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend.UpdateRequest, keyTarget, error) {
+	if r.deleted == "" {
+		err := fmt.Errorf("quarry: %s: restore: the resource declares no deleted column (DeletedColumn): %w", r.Table, ErrUnsupported)
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	cfg.skipUnchanged = true
+	limits, err := r.writeTarget(target, cfg.limits)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	keys, err := r.keyTarget(target.keys, "target key")
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	now := r.Cfg.Now()
+	scope, err := r.bindWriteScope(s, now)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	scope.includeDeleted = true
+	options, err := r.updateOptions(cfg, scope.now)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	options.Sets = []backend.Set{{Column: r.deleted, Null: true}}
+	none, err := r.noPatch()
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	targetFilter, maxRows := target.bound(limits)
+	req, err := r.composeUpdateOf(none, keys.Keys, targetFilter, maxRows, scope, options)
+	if err != nil {
+		return backend.UpdateRequest{}, keyTarget{}, err
+	}
+	req.Operation = OperationRestore
+	req.Judged = len(cfg.Judges) > 0
+	return req, keys, nil
+}
+
+// noPatch is the patch of no operation a soft delete and a restore run
+// under the options that write them (backend.UpdateOptions.Sets).
+func (r *Core) noPatch() (*patch.ParsedPatch, error) {
+	none, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseOps(nil)
+	return none, err
+}
+
+// deletePairs are the many-to-many relations whose pairs a hard delete of
+// r's rows removes: those its patches write (Writable), in field order.
+func (r *Core) deletePairs() []*core.RelationSchema {
+	var pairs []*core.RelationSchema
+	for _, ps := range r.ServerPatchSchema.Paths() {
+		if ps.Relation != nil && ps.Relation.Kind == core.ManyToMany {
+			pairs = append(pairs, ps.Relation)
+		}
+	}
+	return pairs
+}
+
+// requireAll refuses a delete of keys whose rows, found under its lock,
+// lack one of them: ErrNotFound, naming the caller's index of the first.
+func (r *Core) requireAll(keys keyTarget, rows RowSlice) error {
+	found, err := r.rowIDs(rows)
+	if err != nil {
+		return err
+	}
+	for i, id := range keys.ids {
+		if !found[id] {
+			err = fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[i], ErrNotFound)
+			return err
+		}
+	}
+	return nil
+}
+
+// missingKeys are the keys of given, a target's as the caller named them,
+// whose rows deleted lacks, each once (keys).
+func (r *Core) missingKeys(given []Key, keys keyTarget, deleted RowSlice) ([]Key, error) {
+	if len(keys.ids) == 0 {
+		return nil, nil
+	}
+	found, err := r.rowIDs(deleted)
+	if err != nil {
+		return nil, err
+	}
+	var missing []Key
+	for i, id := range keys.ids {
+		if !found[id] {
+			missing = append(missing, given[keys.named[i]])
+		}
+	}
+	return missing, nil
+}
+
+// rowIDs are the key identities of rows (rowKey).
+func (r *Core) rowIDs(rows RowSlice) (map[string]bool, error) {
+	ids := make(map[string]bool, rows.len())
+	for i := range rows.len() {
+		id, err := r.rowKey(rows.at(i))
+		if err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, nil
+}
+
+// deleteSink keeps a hard delete's rows (backend.DeleteSink).
+type deleteSink struct {
+	r *Core
+	// locked are the keys of the rows Lock locked, which the delete's
+	// pair removals and DELETE reach and no other.
+	locked    []core.Key
+	rows      RowSlice
+	relations int64
+	// judge refuses the deleted rows (Judge); nil judges nothing.
+	judge func(rows RowSlice) error
+}
+
+func (s *deleteSink) Locked(rows backend.Rows) error {
+	locked, err := s.r.lockedKeys(rows)
+	s.locked = locked
+	return err
+}
+
+func (s *deleteSink) LockedKeys() ([]core.Key, error) { return s.locked, nil }
+
+func (s *deleteSink) Deleted(rows backend.Rows) error {
+	items, err := s.r.scanRows(rows)
+	s.rows = items
+	return err
+}
+
+func (s *deleteSink) Judge() error {
+	if s.judge == nil {
+		return nil
+	}
+	err := s.judge(s.rows)
+	return err
+}
+
+func (s *deleteSink) RelationRows(n int64) { s.relations += n }
+
+func (s *deleteSink) Reset() { s.locked, s.rows, s.relations = nil, RowSlice{}, 0 }

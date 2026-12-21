@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func civilDateSQL(t *testing.T, engine Engine) {
@@ -392,7 +393,7 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 			query, err := resource.ParseList(url.Values{"filter": {filterJSON}, "sort": {sort}})
 			require.NoError(t, err)
 			quarrytest.Checked(t, resource.Provider())
-			plan, err := resource.BuildList(query, quarry.Scope{})
+			plan, err := quarryplan.List(resource, query, quarry.Scope{})
 			require.NoError(t, err)
 			resourceRows := quarrytest.ResourceRows(t, resource, plan.Page)
 			return resourceRows
@@ -468,7 +469,7 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 			"network":"10.1.0.0/16","device":"0800.2b01.0205","allowed_ips":["2001:0db8:0:0:0:0:0:2"],"spans":["P1W","PT3600S"]}`))
 		require.NoError(t, err)
 		quarrytest.Checked(t, resource.Provider())
-		update, err := resource.BuildUpdate(patch, quarry.ByID("b"), quarry.Scope{})
+		update, err := quarryplan.Update(resource, patch, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
 		updated := planOwnerRows(t, db, resource, update)
 		require.Len(t, updated, 1)

@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A column with a linguistic collation still walks in code-point order —
@@ -266,7 +267,7 @@ func lastPageLen(n int) int {
 func walkTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
 	t.Helper()
 	quarrytest.Checked(t, p.Provider())
-	lq, err := p.ListQuery()
+	lq, err := quarryplan.ListQuery(p)
 	require.NoError(t, err)
 	var pages []string
 	var lastStart string
@@ -324,7 +325,7 @@ func trackSuffix(id uuid.UUID) string {
 // queryTrack reads res's page of track_items on p's provider.
 func queryTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], res *filter.ListResult) []trackItem {
 	t.Helper()
-	st := quarry.Statement{SQL: "SELECT " + quarrytest.JoinColumns(p.Columns()) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
+	st := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(p)) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
 	track := quarrytest.ResourceRows(t, p, st)
 	return track
 }

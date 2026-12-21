@@ -111,7 +111,7 @@ type Spec struct {
 }
 
 // Assemble is the configuration a pgx provider is opened from
-// (sqlexec.Config, quarry.NewProvider): pool as spec runs it, under
+// (sqlexec.Config, engine.NewProvider): pool as spec runs it, under
 // settings. It refuses, before it sends a statement, a nil pool, a timeout
 // that is not positive, an option spec refuses, a retry policy out of
 // range and a reader handle that is nil or pool itself; then a server of

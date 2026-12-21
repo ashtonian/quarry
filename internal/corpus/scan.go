@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 type hiddenColumns struct {
@@ -181,7 +182,7 @@ func readRows[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], table st
 // readAll is readRows with the read's error.
 func readAll[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], table string) ([]T, error) {
 	t.Helper()
-	query, err := r.QueryStatement(t.Context(), quarry.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(r.Columns()) + ` FROM ` + b.dialect.QuoteIdent(table) + ` ORDER BY "id"`})
+	query, err := quarryplan.QueryStatement(t.Context(), r, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r)) + ` FROM ` + b.dialect.QuoteIdent(table) + ` ORDER BY "id"`})
 	return query, err
 }
 

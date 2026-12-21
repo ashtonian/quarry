@@ -89,7 +89,7 @@ FROM named
 JOIN pragma_foreign_key_list(named.tbl, named.schema) AS fk
 ORDER BY named.name, fk.id, fk.seq`
 
-// catalog reads SQLite's catalog for the root package's check
+// catalog reads SQLite's catalog for the engine's check
 // (sqlexec.Catalog) on on, the database or a transaction a request runs in
 // (sqlexec.Config.TxCatalog): which tables are present, their columns'
 // names, their unique indexes and their foreign keys. SQLite declares no

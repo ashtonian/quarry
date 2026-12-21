@@ -88,7 +88,7 @@ Across checkouts the key matches because CI's setup step (go-ci-actions, `test-i
 
 `ci.yml` runs on pull requests, on dispatch, and for every push to `main`, where the `release-please` workflow calls it once the push's releases are tagged ([CI on main](#ci-on-main)). `release-notes.yml` checks a pull request's commit messages ([Commits](#commits)), `release-pr.yml` keeps the release pull request current, and `nightly.yml` runs everything once a day. `artifacts.yml`, on dispatch alone, stores and reads back an artifact from a runner, which checks the artifact storage by itself.
 
-GitHub Actions runs workflows here only for the repository owner: every workflow's jobs check the actor, and the repository's Actions policy refuses a run anyone else starts. Such a run ends in `startup_failure` with `Actor is not allowed to trigger Actions workflows`. A pull request a bot opens, such as Dependabot's or the release PR, therefore gets no checks. Run CI on its branch with `gh workflow run ci.yml -R ashtonian/quarry --ref <branch>`, and the pull request shows the results. A workflow that adds an event adds it to the policy first, or its runs end in `startup_failure` with `Event '<event>' is not allowed to trigger Actions workflows`.
+GitHub Actions runs workflows here only for the repository owner: the repository's Actions policy refuses a run anyone else starts, and every workflow's jobs check the actor, themselves or through a job they need. Such a run ends in `startup_failure` with `Actor is not allowed to trigger Actions workflows`. A pull request a bot opens, such as Dependabot's or the release PR, therefore runs nothing by itself. The owner runs a Dependabot pull request's checks by pushing to it ([Dependency updates](#dependency-updates)), and the release PR's with a dispatched run, which `make release-merge` reads ([Merging a release](#merging-a-release)). A dispatched run's checks never count toward a pull request's required check: GitHub counts only the checks of runs certain events start, such as `pull_request` and `push`, and `workflow_dispatch` is not one of them. A workflow that adds an event adds it to the policy first, or its runs end in `startup_failure` with `Event '<event>' is not allowed to trigger Actions workflows`.
 
 CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`](https://github.com/ashtonian/go-ci-actions), configured in `ci.yml`. A pull request is measured from the base its merge commit merges into, and a push from the newest `release-please` run on `main` whose every job passed, so a failed, cancelled or superseded run leaves no change unvalidated. The scope selects:
 
@@ -163,14 +163,22 @@ Dependabot does not update the database images, which the Makefile and `ci.yml` 
 docker buildx imagetools inspect postgis/postgis:18-3.6 --format '{{.Manifest.Digest}}'
 ```
 
-A Dependabot pull request gets no checks of its own, and nothing runs its branch automatically. That is deliberate: CI runs on self-hosted runners with the repository's secrets, and a dependency update is code from outside the repository. For each one:
+A Dependabot pull request runs nothing by itself: the Actions policy refuses every run Dependabot starts. That is deliberate: CI runs on self-hosted runners with the repository's secrets, and a dependency update is code from outside the repository. The owner's push to its branch is what runs CI, since `ci.yml` and `release-notes.yml` admit a pull request Dependabot opened once the owner is the actor. A dispatched run on the branch is no substitute: its checks can pass on the head commit while the pull request stays blocked. For each one:
 
 1. Review the diff: the requirement and lockfile or `go.sum` changes, and the linked release notes. A new dependency, or a module path that changed, needs more care than a version bump.
-2. If the branch is behind `main`, comment `@dependabot rebase` on the pull request and wait for Dependabot's push.
-3. Run CI on the branch: `gh workflow run ci.yml -R ashtonian/quarry --ref <head branch>` (the branch is `dependabot/…`). A dispatched run runs every job at full scope and reports on the head commit, so the pull request shows the checks.
-4. Merge with a signed merge commit. The push reuses the dispatched run's passing jobs, since the branch already contained `main` (step 2). Dependabot's `chore(deps): …` releases nothing.
+2. Merge `main` into the branch with a signed merge commit and push it. The push runs CI and the commit check on the pull request, as on any of the owner's.
 
-A new push to the branch needs a new run. An update to go-ci-actions moves every pin of one of its actions together; the release targets then fetch the release tools at the new pin.
+   ```bash
+   gh pr checkout <number> -R ashtonian/quarry
+   git fetch origin main
+   git merge -S --no-edit origin/main
+   git push
+   ```
+
+   When the branch already contains `main`, the merge makes no commit and there is nothing to push: wait for `main` to move, or push an empty signed commit, `git commit --allow-empty -S -m "chore: run CI on the dependency update"`.
+3. Once `Preserve complete validation coverage` passes, merge with a signed merge commit: `gh pr merge <number> --merge --subject "<title> (#<number>)" --body ""`. The push reuses the pull request run's passing jobs unless `main` has moved since that run ([Continuous integration](#continuous-integration)). Dependabot's `chore(deps): …` releases nothing.
+
+Dependabot stops rebasing a pull request once someone else has pushed to it, so keeping the branch current is the owner's from then on. A push of Dependabot's, such as the one `@dependabot recreate` makes, runs nothing: repeat step 2. An update to go-ci-actions moves every pin of one of its actions together; the release targets then fetch the release tools at the new pin.
 
 ### Lint
 

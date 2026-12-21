@@ -7,6 +7,7 @@
   "bump-minor-pre-major": true,
   "separate-pull-requests": false,
   "always-update": true,
+  "make-latest": false,
   "plugins": [
     "first-parent",
     {
@@ -30,6 +31,7 @@
     ".": {
       "component": "quarry",
       "include-component-in-tag": false,
+      "make-latest": true,
       "exclude-paths": [
         ".github",
         "tools",

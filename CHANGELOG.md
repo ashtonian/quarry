@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/ashtonian/quarry/compare/v0.35.0...v0.36.0) (2026-12-21)
+
+
+### Features
+
+* let a server read a write's members as the write resolves them ([#39](https://github.com/ashtonian/quarry/issues/39)) ([0f8fb12](https://github.com/ashtonian/quarry/commit/0f8fb126cf9247a86d601441c315aa176b95116f)), refs [#24](https://github.com/ashtonian/quarry/issues/24)
+
 ## [0.35.0](https://github.com/ashtonian/quarry/compare/v0.34.0...v0.35.0) (2026-12-21)
 
 

@@ -1,0 +1,116 @@
+# quarry/quarryplan
+
+## Overview
+
+A resource's requests compiled into the statements its provider would run, without running them, and the scanners for rows of statements an application runs itself. A resource's own methods (`List`, `Get`, `Create`, `Update`, …) compile and run a request in one call; this package is for an application that runs the statements on a connection or in a transaction of its own, beside statements of its own, reads its own projection of the resource's table (`ListPlan.Fragment`, `Columns`, `RowScanner`), or logs and traces a plan's stages (`Describe`).
+
+```go
+plan, err := quarryplan.List(items, req, scope)
+if err != nil {
+	return err
+}
+rows, err := tx.Query(ctx, plan.Page.SQL, plan.Page.Args...)
+if err != nil {
+	return err
+}
+defer rows.Close()
+scanner, err := quarryplan.NewRowScanner(items)
+if err != nil {
+	return err
+}
+var fetched []Item
+for rows.Next() {
+	item, scanErr := scanner.Scan(rows.Scan)
+	if scanErr != nil {
+		return scanErr
+	}
+	fetched = append(fetched, item)
+}
+err = rows.Err()
+if err != nil {
+	return err
+}
+page, err := quarryplan.Page(items, fetched, plan)
+```
+
+A plan composes a request as the resource's method composes it: the tenant floor (or governance), soft-delete masking and policy ANDed with the request's filter, the keyset, search, relations and the write's preconditions. Its SQL is the provider's dialect's, its parameters typed by the catalog the provider's checks have read (`quarry.Provider.Check`). Run a write plan's statements in one transaction, in the order its type documents.
+
+Each function takes the resource first, after `ctx` where there is one: `quarryplan.List(items, req, s)` compiles what `items.List(ctx, req, s)` runs. A function that reads or returns rows of `T` (`Replace`, `Page`, `PagePointers`, `QueryStatement`, `NewRowScanner`, `NewKeyScanner`) takes a `*quarry.Resource[T]`; every other takes a `Resource`, a `*quarry.Resource[T]` of any row type, so an application that holds resources of several row types behind an interface of its own embeds `quarryplan.Resource` in it.
+
+The [queries guide](../docs/queries.md) covers the read plans ([lists](../docs/queries.md#lists-and-keyset-pagination), [gets](../docs/queries.md#building-a-gets-statements)), the [writes guide](../docs/writes.md) and the [patches guide](../docs/patches.md) the write plans and the order their statements run in, the [capabilities](../docs/capabilities.md) which provider compiles each, and the [observing stages guide](../docs/operations.md#observing-stages) `Describe`'s output.
+
+## Configuration
+
+A plan takes its dialect, catalog and limits from the resource and its provider; each function takes the resource's own options (`quarry.CountOption`, `quarry.GetOption`, `quarry.CreateOption`, `quarry.UpdateOption`, `quarry.DeleteOption`), which the root README's configuration table describes. A scanner takes one option of this package's:
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `ScanJSON(columns...)` | `ScanOption` | the resource's declared JSON columns | Columns a `RowScanner` decodes as stored JSON documents where the resource declares none, for a driver that learns them from the result, as the PostgreSQL provider names the columns PostgreSQL reports as json or jsonb. An `sql.Scanner` column whose type holds a member encoding/json cannot decode (promoted through an unexported embedded pointer) is refused |
+
+## External Dependencies
+
+None beyond the quarry module's own packages.
+
+## API
+
+- `Resource`: a `*quarry.Resource[T]` of any row type.
+- Reads:
+  - `List` and `Count` compile a `*ListPlan`: `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
+  - `Get` and `Exists` compile a `*GetPlan`: `Rows`, `Keys` and `Include`.
+  - `IncludeQueries` returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
+  - `Facets` compiles a facets request into its `*filter.FacetQuery`; `ListQuery` returns a `*filter.ListQuery` builder over the resource's schemas.
+- Writes:
+  - `Create` compiles a `*CreatePlan`: `Inserts` (`CreateChunk`), then `Relations` and `Reread` once the inserted keys are known; `HasRelations` and `Admits` say whether those run.
+  - `Update` and `Restore` compile an `*UpdatePlan`: `Current` or `Lock`, then `Conflict`, `Owner`, `Relations`, `Touch` and `Reread`, each rendered for the keys the statement before returned; `Writes`, `Assigns`, `MaxRows`, `HasConflict` and `HasRelations` describe it.
+  - `Replace` compiles a `*ReplacePlan[T]`: an `*UpdatePlan` and `Judge`, the check of the members the body named that it does not write against the rows `Current` or `Owner` returned.
+  - `UpdateBatch` compiles an `*UpdateBatchPlan`: `Chunks`, each `UpdateBatchChunk`'s `Keys`, `Current` and `Owner`.
+  - `Delete` compiles a `*DeletePlan`: a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`.
+- `Describe` on each plan returns its `Description`: the operation, the table and the stages in the order the provider runs them, with the Go types of their parameters and never a value or the SQL. Its JSON is `{"operation", "table", "stages"}`.
+- Rows:
+  - `Columns`, `ColumnNames` and `ColumnSQLType`: the projection every statement over the resource reads, and the SQL type of each column.
+  - `NewRowScanner` builds a `*RowScanner[T]`, which scans a row of `Columns` into `T` through the resource's row contract; `ScanJSON` (a `ScanOption`) names the columns the driver reports as JSON. `NewKeyScanner` builds a `*KeyScanner[T]` for the key columns a write plan's `Lock` returns.
+  - `QueryStatement` runs an application's own `Statement` over `Columns` and returns its rows as `T`.
+- A plan's exported fields are what the functions and methods that take it back read: a plan whose `Limit`, `Keyset` or `Include` a caller changes pages and includes by the changed values, and a plan a caller builds itself starts from nothing the resource compiled.
+
+## Build and test
+
+From the quarry module directory:
+
+```sh
+go test -tags unit ./quarryplan/ ./internal/apitest/...
+go test -race -tags concurrency ./quarryplan/
+```
+
+The package's own tests hold what it adds over the engine: an edit to a plan's exported fields reaches what the engine reads back (`Describe`, `Page`, `IncludeQueries`), a plan made by hand is refused as another resource's, `Page` allocates nothing beyond the engine's page of the plan it wraps, a `RowScanner` allocates only a row's decoded values, and, under the race detector, concurrent scans through one `RowScanner` share no state. The allocation tests build only without the race detector, whose instrumentation allocates. The package's plans are compiled, with no database, against each dialect by `internal/apitest` (read, write, wire and build), and run end to end on SQLite, PostgreSQL and CockroachDB by `internal/corpus`, which each provider's integration tests run (`quarrysql`, `quarrypgx`, `quarrycrdb`), and by `quarrypgx`'s and `quarrycrdb`'s own integration tests. `internal/apitest/build`'s `TestSurface_DeclaresWhatACallerReads` holds each plan type's exported fields to the engine's, by name, order, tag and type.
+
+## Operations
+
+- *Health*: nothing to probe; the package holds no state of its own beyond a `RowScanner`'s pool of scan slots.
+- *Metrics and logs*: none of its own. Log or trace a plan with `Describe`, whose operation and stage names are bounded sets.
+- *Failure modes*:
+  - `quarry.ErrCatalogUnchecked` from a build on CockroachDB: no `quarry.Provider.Check` has read the resource's tables yet. Call it once every resource is bound, before building.
+  - `quarry.ErrForeign`: the request, patch or filter was parsed by another resource, or by a `WithPaths` view of this one.
+  - A write plan's statements run out of order, or outside one transaction, write rows the plan did not judge: run them as the plan's type documents, in one transaction, and refuse when `Current` or `Lock` returns more than `MaxRows` rows.
+
+## Security
+
+A plan's `Args` are the request's values, bound as parameters, never formatted into its SQL. `Description` holds no bound value and no SQL, so it is safe to log; `Statement` and its `Args` are not, where the values are sensitive.
+
+## Code Map
+
+| File | Responsibility |
+|------|----------------|
+| [`doc.go`](doc.go) | The package comment |
+| [`resource.go`](resource.go) | `Resource`, `Columns`, `ColumnNames`, `ColumnSQLType` and `ListQuery` |
+| [`statement.go`](statement.go) | `Statement` and `Description`, and the conversion of the engine's statements |
+| [`list.go`](list.go) | `ListPlan`, `List`, `Count`, `Facets`, `Page`, `PagePointers`, `ReadPlan` and `IncludeQueries` |
+| [`get.go`](get.go) | `GetPlan`, `Get` and `Exists` |
+| [`create.go`](create.go) | `CreatePlan`, `CreateChunk` and `Create` |
+| [`update.go`](update.go) | `UpdatePlan`, `Update`, `Restore`, `UpdateBatchPlan`, `UpdateBatchChunk` and `UpdateBatch` |
+| [`replace.go`](replace.go) | `ReplacePlan` and `Replace` |
+| [`delete.go`](delete.go) | `DeletePlan` and `Delete` |
+| [`scan.go`](scan.go) | `RowScanner`, `NewRowScanner`, `ScanOption`, `ScanJSON`, `KeyScanner`, `NewKeyScanner` and `QueryStatement` |
+| [`plan_test.go`](plan_test.go) | Edits to a plan's exported fields reach the engine; a plan made by hand |
+| [`list_internal_test.go`](list_internal_test.go) | `Page` allocates only what the engine's page does |
+| [`scan_test.go`](scan_test.go), [`concurrency_test.go`](concurrency_test.go) | A `RowScanner`'s allocations, and its concurrent scans under the race detector |
+| [`example_test.go`](example_test.go) | The package's examples, of which the guides quote `ExampleList` and `ExampleListPlan_Describe` |

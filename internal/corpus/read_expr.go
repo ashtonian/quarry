@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func readExpr(t *testing.T, engine Engine) {
@@ -168,7 +169,7 @@ func runReadExpr(t *testing.T, b sqlBackend) {
 	t.Run("an update returns the computed columns", func(t *testing.T) {
 		p, err := computedAccounts.ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
-		plan, err := computedAccounts.BuildUpdate(p, quarry.ByID(3), quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.Update(computedAccounts, p, quarry.ByID(3), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		owner := unlockedOwner(t, plan)
 		rows := dbtest.QueryRows[[]any](t, db, owner.SQL, owner.Args...)
@@ -218,9 +219,9 @@ func keysOf[T any](t *testing.T, db *sql.DB, r *quarry.Resource[T], filterJSON s
 	req, err := r.ParseList(url.Values{filter.ParamFilter: {filterJSON}})
 	require.NoError(t, err)
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildList(req, scope)
+	plan, err := quarryplan.List(r, req, scope)
 	require.NoError(t, err)
-	key := slices.Index(r.ColumnNames(), r.PrimaryKeyColumns()[0])
+	key := slices.Index(quarryplan.ColumnNames(r), r.PrimaryKeyColumns()[0])
 	var out []string
 	for _, row := range dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...) {
 		out = append(out, fmt.Sprint(row[key]))
@@ -243,9 +244,9 @@ func readExprRelationIncludesCompileTheTargetsPolicy(t *testing.T, engine Engine
 		req, err := tenants.ParseList(url.Values{filter.ParamInclude: {"shared_accounts"}})
 		require.NoError(t, err)
 		quarrytest.Checked(t, provider)
-		plan, err := tenants.BuildList(req, scope)
+		plan, err := quarryplan.List(tenants, req, scope)
 		require.NoError(t, err)
-		_, err = tenants.IncludeQueries(plan, []quarry.Key{{"t1"}})
+		_, err = quarryplan.IncludeQueries(tenants, plan, []quarry.Key{{"t1"}})
 		require.ErrorContains(t, err, "field member_count is not a column of accounts and cannot be filtered through a relation")
 
 		// A membership change holds its pairs to the targets the same policy
@@ -279,7 +280,7 @@ func readExprUpdateRereadsAfterRelationChanges(t *testing.T, engine Engine) {
 				statements = append(statements, query)
 			}
 		}
-		reread := "SELECT " + strings.Join(accounts.Columns(), ", ") + ` FROM "accounts" WHERE `
+		reread := "SELECT " + strings.Join(quarryplan.Columns(accounts), ", ") + ` FROM "accounts" WHERE `
 		update := func(t *testing.T, body string) quarry.UpdateResult[quarrytest.ComputedAccount] {
 			t.Helper()
 			statements = nil

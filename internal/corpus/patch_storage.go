@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The cases holding a composed patch applied to a row's stored values
@@ -588,7 +589,7 @@ func storedPatchFixtureOn(t *testing.T, b sqlBackend, provider *quarry.Provider,
 		f := rt.Field(i)
 		name := f.Tag.Get("db")
 		kind := core.TypeOf(f.Type)
-		declared, ok := r.ColumnSQLType(name)
+		declared, ok := quarryplan.ColumnSQLType(r, name)
 		if ok {
 			kind.SQLType = declared
 		}

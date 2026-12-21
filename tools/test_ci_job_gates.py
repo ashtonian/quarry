@@ -21,7 +21,10 @@ ACTIONS = {str(path.relative_to(ROOT)): path.read_text() for path in sorted((ROO
 CI = WORKFLOWS["ci.yml"]
 RELEASE = WORKFLOWS["release-please.yml"]
 RELEASE_PR = WORKFLOWS["release-pr.yml"]
+RELEASE_NOTES = WORKFLOWS["release-notes.yml"]
 OWNER = "4212452"
+# dependabot[bot]'s account.
+DEPENDABOT = "49699333"
 REPOSITORY = "ashtonian/quarry"
 
 # The gates that run after a failed or skipped upstream job, by design.
@@ -53,6 +56,11 @@ def context(event, results, outputs=None, actor=OWNER, payload=None):
         "inputs": {},
         "vars": {},
     }
+
+
+def opened_by(author, repository=REPOSITORY):
+    """A pull_request event's payload: who opened it, and the repository its branch is in."""
+    return {"pull_request": {"user": {"id": int(author)}, "head": {"repo": {"full_name": repository}}}}
 
 
 def simulate(workflow, event, outcomes=None, cancelled=False, **kwargs):
@@ -106,6 +114,49 @@ class StatusFunctions(unittest.TestCase):
                     with self.subTest(file=file, job=name, upstream=other, result=result):
                         for event in ("push", "pull_request", "workflow_dispatch"):
                             self.assertFalse(runs(text, name, event, {other: result}))
+
+
+class Admission(unittest.TestCase):
+    """Who a pull request's run takes a self-hosted runner for. The Actions
+    policy starts no run for any actor but the owner; past it, ci.yml's scope
+    job is the gate every other job needs, and release-notes.yml repeats it."""
+    # Every job, selected: a job the gate refuses must be skipped through the
+    # scope it needs, not for want of a selection.
+    EVERY = {"scope": {"jobs": json.dumps(jobs(CI))}}
+    # Only the nightly runs these.
+    NIGHTLY = {"quarry-benchmarks", "vulncheck"}
+    ADMITTED = {
+        "the owner's push to their own pull request": (OWNER, opened_by(OWNER)),
+        "the owner's push to a Dependabot pull request": (OWNER, opened_by(DEPENDABOT)),
+    }
+    REFUSED = {
+        "Dependabot's push to its own pull request": (DEPENDABOT, opened_by(DEPENDABOT)),
+        "the owner's push to another author's pull request": (OWNER, opened_by("1")),
+        "the owner's push to their pull request from a fork": (OWNER, opened_by(OWNER, "someone/quarry")),
+        "the owner's push to a Dependabot pull request from a fork": (OWNER, opened_by(DEPENDABOT, "someone/quarry")),
+        "another actor's push to their own pull request": ("1", opened_by("1")),
+    }
+
+    def ran(self, actor, payload):
+        run = simulate(CI, "pull_request", outputs=self.EVERY, actor=actor, payload=payload)
+        return {job for job, result in run.items() if result != "skipped"}
+
+    def test_an_admitted_pull_request_runs_every_job(self):
+        for case, (actor, payload) in self.ADMITTED.items():
+            with self.subTest(case):
+                self.assertEqual(self.ran(actor, payload), set(jobs(CI)) - self.NIGHTLY)
+                self.assertTrue(runs(RELEASE_NOTES, "commits", "pull_request", {}, actor=actor, payload=payload))
+
+    def test_any_other_pull_request_runs_only_the_refusal(self):
+        # accepted then takes a runner of GitHub's and fails the required check
+        # (AcceptanceGate).
+        for case, (actor, payload) in self.REFUSED.items():
+            with self.subTest(case):
+                self.assertEqual(self.ran(actor, payload), {"accepted"})
+                self.assertFalse(runs(RELEASE_NOTES, "commits", "pull_request", {}, actor=actor, payload=payload))
+
+    def test_both_workflows_admit_the_same_runs(self):
+        self.assertEqual(gate(RELEASE_NOTES, "commits"), gate(CI, "scope"))
 
 
 class ReleaseGates(unittest.TestCase):
@@ -218,7 +269,7 @@ class CancelledJob(unittest.TestCase):
         # ci.yml's jobs share its workflow-level group, which replaces or
         # cancels a run whole; any of them can still end cancelled alone.
         every = {"scope": {"jobs": json.dumps(jobs(CI))}}
-        owners = {"pull_request": {"user": {"id": int(OWNER)}, "head": {"repo": {"full_name": REPOSITORY}}}}
+        owners = opened_by(OWNER)
         # Only the nightly workflow requests profiles and vulnerability scans.
         for event, idle in (("pull_request", {"quarry-benchmarks", "vulncheck"}), ("workflow_dispatch", {"quarry-benchmarks", "vulncheck"})):
             ran = simulate(CI, event, outputs=every, payload=owners)

@@ -2,13 +2,18 @@ package quarry
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
+	"reflect"
 	"slices"
 
+	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
+	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
 // Query is an immutable list expression bound to one resource.
@@ -83,7 +88,7 @@ func (q Query[T]) First(ctx context.Context, scope Scope, opts ...ListOption) (T
 	if err != nil {
 		return zero, false, err
 	}
-	req.pageSize = 1
+	engine.SetPageSize((*engine.ListRequest)(req), 1)
 	page, err := q.resource.List(ctx, req, scope, opts...)
 	if err != nil || len(page.Items) == 0 {
 		return zero, false, err
@@ -103,31 +108,12 @@ func (q Query[T]) populationRequest(ctx context.Context, scope Scope, total clie
 		q.takeZero = true
 	}
 	req, err := q.Request()
-	if err != nil || req.noRows {
+	if err != nil || req.NoRows() {
 		return req, err
 	}
-	population, err := q.resource.core.population(ctx, req, scope)
-	return population, err
-}
-
-// population is req, checked as its list would be under scope, as the
-// request of its totals alone (populationRequest).
-func (r *resourceCore) population(ctx context.Context, req *ListRequest, scope Scope) (*ListRequest, error) {
-	err := r.ready(ctx, scope)
-	if err != nil {
-		return nil, err
-	}
-	_, err = r.composeList(req, scope)
-	if err != nil {
-		return nil, err
-	}
-	input := ListInput{NoRows: true, IncludeTotal: req.total, Facets: req.facets}
-	population, err := r.parseListInputAt(input, req.now)
-	if err != nil {
-		return nil, err
-	}
-	population.filter = req.filter
-	return population, nil
+	population, err := engine.Of(q.resource).Core.Population(ctx, (*engine.ListRequest)(req), engine.Scope(scope))
+	converted := (*ListRequest)(population)
+	return converted, err
 }
 
 // Count returns the size of the scoped matching population, counted as a
@@ -176,9 +162,9 @@ func (q Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) iter
 			if !page.PageInfo.HasNextPage {
 				return
 			}
-			req.cursor = string(page.PageInfo.EndCursor)
 			// The filter stays fixed. Time-dependent scope policies apply at each read.
-			req.now = q.resource.core.cfg.Now()
+			now := engine.Of(q.resource).Core.Cfg.Now()
+			engine.ContinueList((*engine.ListRequest)(req), string(page.PageInfo.EndCursor), now)
 		}
 	}
 	return walk
@@ -189,14 +175,131 @@ func (q Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) iter
 func Matching[T any](q Query[T]) Target {
 	req, err := q.Request()
 	if err != nil {
-		target := Target{err: err}
+		target := engine.FailedTarget(err)
 		return target
 	}
 	if q.params.PageSize != 0 || q.takeZero || q.params.Cursor != "" {
 		err = errors.New("quarry: a matching write target cannot specify a page size or cursor")
-		target := Target{err: err}
+		target := engine.FailedTarget(err)
 		return target
 	}
 	target := ByFilter(req.Filter())
 	return target
+}
+
+// Projection reads a query's page into U under the field mask derived from U.
+type Projection[T, U any] struct {
+	query Query[T]
+	err   error
+}
+
+// Into selects the response members of U. The resource resolves their JSON names
+// to its own field vocabulary before its list parser validates the mask.
+func (q Query[T]) Into[U any]() Projection[T, U] {
+	project := Projection[T, U]{query: q}
+	if q.resource == nil {
+		project.err = fmt.Errorf("quarry: projection needs a resource")
+		return project
+	}
+	names, err := engine.Of(q.resource).Core.ProjectedFields(reflect.TypeFor[U]())
+	if err != nil {
+		project.err = err
+		return project
+	}
+	project.query.params.Fields = append(project.query.params.Fields, names...)
+	return project
+}
+
+// Page selects the projected columns and preserves every page envelope member.
+func (p Projection[T, U]) Page(ctx context.Context, scope Scope, opts ...ListOption) (*filter.Page[U], error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	req, err := p.query.Request()
+	if err != nil {
+		return nil, err
+	}
+	page, err := p.query.resource.ListPartial(ctx, req, scope, opts...)
+	if err != nil {
+		return nil, err
+	}
+	projected := make([]U, len(page.Items))
+	out := engine.WithItems(page, projected)
+	decoder := exactjson.For(reflect.TypeFor[U]())
+	for i := range page.Items {
+		data, encodeErr := json.Marshal(&page.Items[i])
+		if encodeErr != nil {
+			return nil, encodeErr
+		}
+		err = decoder.Unmarshal(data, &out.Items[i])
+		if err != nil {
+			typ := reflect.TypeFor[U]()
+			name := gowalker.TypeText(typ)
+			err = fmt.Errorf("quarry: projecting item %d into %s: %w", i, name, err)
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Include adds relations whose target keys the page carries.
+func (q Query[T]) Include(fields ...interface{ IncludeField() client.IncludeField[T] }) Query[T] {
+	names := slices.Clone(q.params.Include)
+	for _, f := range fields {
+		name := string(f.IncludeField())
+		names = append(names, name)
+	}
+	q.params.Include = names
+	return q
+}
+
+// Expand adds relations whose target rows the page carries.
+func (q Query[T]) Expand(fields ...interface{ ExpandField() client.ExpandField[T] }) Query[T] {
+	names := slices.Clone(q.params.Expand)
+	for _, f := range fields {
+		name := string(f.ExpandField())
+		names = append(names, name)
+	}
+	q.params.Expand = names
+	return q
+}
+
+// Bucket is the count of rows grouped under a typed facet key.
+type Bucket[V any] struct {
+	Key   V
+	Count int64
+}
+
+// Facet counts the scoped matching population by field. Range buckets use
+// their declared string labels. Terms buckets use the field's key type.
+func (q Query[T]) Facet[V any](ctx context.Context, scope Scope, field interface {
+	FacetField() client.FacetField[T, V]
+}, opts ...ListOption) ([]Bucket[V], error) {
+	name := string(field.FacetField())
+	req, err := q.populationRequest(ctx, scope, "", []string{name})
+	if err != nil {
+		return nil, err
+	}
+	page, err := q.resource.List(ctx, req, scope, opts...)
+	if err != nil {
+		return nil, err
+	}
+	result := page.Facets[name]
+	buckets := make([]Bucket[V], 0, len(result))
+	for _, raw := range result {
+		var key V
+		value := reflect.ValueOf(&key).Elem()
+		kind := value.Kind()
+		if kind == reflect.String {
+			value.SetString(raw.Key)
+		} else {
+			err = json.Unmarshal([]byte(raw.Key), &key)
+			if err != nil {
+				err = fmt.Errorf("quarry: decoding facet %s key %q: %w", name, raw.Key, err)
+				return nil, err
+			}
+		}
+		buckets = append(buckets, Bucket[V]{Key: key, Count: raw.Count})
+	}
+	return buckets, nil
 }

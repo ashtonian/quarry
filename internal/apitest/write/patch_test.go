@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func TestResource_ParsePatch(t *testing.T) {
@@ -314,7 +315,7 @@ func TestHandBuiltPatchIsRefused(t *testing.T) {
 	byHand := &patch.ParsedPatch{Operations: []*patch.PatchOperation{{Op: patch.PatchOpReplace, Path: "/name", Value: "x"}}}
 	_, err = p.ApplyValidatedPatch(byHand, sensor{})
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = p.BuildUpdate(byHand, quarry.ByID("1"), quarry.Scope{})
+	_, err = quarryplan.Update(p, byHand, quarry.ByID("1"), quarry.Scope{})
 	assert.ErrorIs(t, err, quarry.ErrForeign)
 }
 
@@ -795,7 +796,7 @@ func TestPatch_RemoveCarriesNoValue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, parsed.Operations[0].Value)
 
-	plan, err := docs.BuildUpdate(parsed, quarry.ByID("1"), quarry.Scope{})
+	plan, err := quarryplan.Update(docs, parsed, quarry.ByID("1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "status" = NULL`)
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func TestParseList_ReadsEveryListParameter(t *testing.T) {
@@ -204,7 +205,7 @@ func TestEveryEntryPoint_RefusesAMisspeltFilter(t *testing.T) {
 	}
 }
 
-func TestBuildList_UsesTheDeclaredKeyOnRequestViews(t *testing.T) {
+func TestPlanList_UsesTheDeclaredKeyOnRequestViews(t *testing.T) {
 	type entry struct {
 		Code string         `json:"code" db:"code"`
 		Data map[string]any `json:"data" db:"data" quarry:"filter"`
@@ -213,7 +214,7 @@ func TestBuildList_UsesTheDeclaredKeyOnRequestViews(t *testing.T) {
 	view, err := r.WithPaths(filter.PathDecl{Path: "data.rank", Type: core.FieldTypeInt, Sort: true})
 	require.NoError(t, err)
 	for _, resource := range []*quarry.Resource[entry]{r, view} {
-		plan, buildErr := resource.BuildList(nil, quarry.Scope{})
+		plan, buildErr := quarryplan.List(resource, nil, quarry.Scope{})
 		require.NoError(t, buildErr)
 		require.Len(t, plan.Keyset.Keys, 1)
 		assert.Equal(t, "code", plan.Keyset.Keys[0].Name)
@@ -221,7 +222,7 @@ func TestBuildList_UsesTheDeclaredKeyOnRequestViews(t *testing.T) {
 	}
 	req, err := view.ParseList(url.Values{filter.ParamSort: {"data.rank"}})
 	require.NoError(t, err)
-	plan, err := view.BuildList(req, quarry.Scope{})
+	plan, err := quarryplan.List(view, req, quarry.Scope{})
 	require.NoError(t, err)
 	require.Len(t, plan.Keyset.Keys, 2)
 	assert.Equal(t, "data.rank", plan.Keyset.Keys[0].Name)
@@ -301,9 +302,9 @@ func TestResource_ParseFilterMap_EquivalentToParseFilter(t *testing.T) {
 	}
 }
 
-func TestResource_ListQuery(t *testing.T) {
+func TestPlanListQuery(t *testing.T) {
 	tp := quarry.MustNew[fixture.TestDevice](fixture.OnPostgres, "test_devices")
-	lq, err := tp.ListQuery()
+	lq, err := quarryplan.ListQuery(tp)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,7 +824,7 @@ func TestParseList_AListParameterIsGivenOnce(t *testing.T) {
 
 	req, err := res.ParseList(url.Values{"name": {"a", "b"}})
 	require.NoError(t, err)
-	plan, err := res.BuildList(req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(res, req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `"widgets"."name" IN (SELECT +value AS v FROM json_each(?1))`, "a repeated field filter is a set")
 }
@@ -910,7 +911,7 @@ func TestSearchParam_DiscoveryParsingAndSQLAgree(t *testing.T) {
 				require.NoError(t, err)
 				req, err := built.ParseList(url.Values{doc.Search.Param: {"pump"}, filter.ParamSort: {"name"}})
 				require.NoError(t, err)
-				plan, err := built.BuildList(req, quarry.Scope{})
+				plan, err := quarryplan.List(built, req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, plan.Page.Args, on.arg, "%s searches the advertised parameter's value", on.provider.Name())
 			}
@@ -1145,7 +1146,7 @@ func TestParseFacets_RefusesWhatShapesAPage(t *testing.T) {
 
 // The counts alone are the counts a list page asking for them carries:
 // the same statement under the same filter, search and scope.
-func TestBuildFacets_TheStatementAListPageCarries(t *testing.T) {
+func TestPlanFacets_TheStatementAListPageCarries(t *testing.T) {
 	res := fixture.Widgets(t)
 	scope := quarry.Scope{Tenant: "t1", IncludeDeleted: true}
 	q := url.Values{
@@ -1154,21 +1155,21 @@ func TestBuildFacets_TheStatementAListPageCarries(t *testing.T) {
 	}
 	req, err := res.ParseFacets(q)
 	require.NoError(t, err)
-	got, err := res.BuildFacets(req, scope)
+	got, err := quarryplan.Facets(res, req, scope)
 	require.NoError(t, err)
 
 	q.Set(filter.ParamSort, "-rank")
 	q.Set(filter.ParamPageSize, "2")
 	page, err := res.ParseList(q)
 	require.NoError(t, err)
-	plan, err := res.BuildList(page, scope)
+	plan, err := quarryplan.List(res, page, scope)
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	assert.Equal(t, plan.Facets, got)
 
 	none, err := res.ParseFacets(url.Values{"name": {"a"}})
 	require.NoError(t, err)
-	got, err = res.BuildFacets(none, scope)
+	got, err = quarryplan.Facets(res, none, scope)
 	require.NoError(t, err)
 	assert.Nil(t, got, "no facets, no statement")
 }
@@ -1396,16 +1397,16 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 	}
 }
 
-func TestBuildList_GovernedRelationsFollowTheRow(t *testing.T) {
+func TestPlanList_GovernedRelationsFollowTheRow(t *testing.T) {
 	r := quarrytest.GovernedDocuments(t, fixture.OnPostgres)
-	build := func(t *testing.T, scope quarry.Scope) (*quarry.ListPlan, error) {
+	build := func(t *testing.T, scope quarry.Scope) (*quarryplan.ListPlan, error) {
 		t.Helper()
 		req, err := r.ParseListInput(quarry.ListInput{
 			Filter: `{"notes":{"$some":{"reactions":{"$some":{"kind":"up"}}}},"labels":"lb","topics":"z"}`,
 			Facets: []string{"notes", "labels"}, Include: []string{"notes", "labels"},
 		})
 		require.NoError(t, err)
-		listPlan, err := r.BuildList(req, scope)
+		listPlan, err := quarryplan.List(r, req, scope)
 		return listPlan, err
 	}
 
@@ -1431,7 +1432,7 @@ func TestBuildList_GovernedRelationsFollowTheRow(t *testing.T) {
 		}
 		assert.Equal(t, 1, bound, "A is bound once, by the governance tree: relations bind no tenant")
 
-		queries, err := r.IncludeQueries(plan, []quarry.Key{{"a1"}, {"b1"}})
+		queries, err := quarryplan.IncludeQueries(r, plan, []quarry.Key{{"a1"}, {"b1"}})
 		require.NoError(t, err)
 		require.Len(t, queries, 2)
 		for _, q := range queries {
@@ -1481,10 +1482,10 @@ func TestBuildList_GovernedRelationsFollowTheRow(t *testing.T) {
 		boards := quarry.Of(bound, boardsDef)
 		req, err := boards.ParseListInput(quarry.ListInput{Filter: `{"labels":"la"}`})
 		require.NoError(t, err)
-		plan, err := boards.BuildList(req, quarry.Scope{Governance: quarrytest.GovEq("id", int64(1)), Tenant: "A"})
+		plan, err := quarryplan.List(boards, req, quarry.Scope{Governance: quarrytest.GovEq("id", int64(1)), Tenant: "A"})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.Args, "A")
-		_, err = boards.BuildList(req, quarry.Scope{Governance: quarrytest.GovEq("id", int64(1))})
+		_, err = quarryplan.List(boards, req, quarry.Scope{Governance: quarrytest.GovEq("id", int64(1))})
 		assert.ErrorContains(t, err, "tenant-scoped", "its relations still need a tenant")
 	})
 }
@@ -1505,7 +1506,7 @@ func TestPolicy_NamesColumnsRequestsCannotFilter(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			plan, err := docs.BuildList(nil, quarrytest.PolicyOn(tt.constraint))
+			plan, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(tt.constraint))
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.SQL, tt.wantSQL)
 			assert.Equal(t, []any{tt.wantArg}, plan.Page.Args[:1])
@@ -1536,20 +1537,20 @@ func TestPolicy_ServerFieldsStayOutOfRequests(t *testing.T) {
 func TestPolicy_ServerFieldsKeepTheirTypes(t *testing.T) {
 	docs := quarrytest.ServerFieldDocuments(t, fixture.OnPostgres)
 
-	_, err := docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpLike, Value: "7%"}))
+	_, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpLike, Value: "7%"}))
 	require.ErrorIs(t, err, filter.ErrPolicyInvalid, "an operator the type has not")
 
-	_, err = docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpEq, Value: "seven"}))
+	_, err = quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpEq, Value: "seven"}))
 	require.ErrorIs(t, err, filter.ErrPolicyInvalid, "a value the type refuses")
 
-	_, err = docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "region", Operator: filter.OpEq, Value: "apac"}))
+	_, err = quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "region", Operator: filter.OpEq, Value: "apac"}))
 	require.ErrorIs(t, err, filter.ErrPolicyInvalid, "a value outside the field's enum")
 
-	plan, err := docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpEq, Value: "seven", UnknownIfInvalid: true}))
+	plan, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner_id", Operator: filter.OpEq, Value: "seven", UnknownIfInvalid: true}))
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, "WHERE NULL", "an invalid value under UnknownIfInvalid admits no row")
 
-	_, err = docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner", Operator: filter.OpEq, Value: 7}))
+	_, err = quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "owner", Operator: filter.OpEq, Value: 7}))
 	assert.ErrorIs(t, err, filter.ErrPolicyInvalid, "a name no column has still fails closed")
 }
 
@@ -1627,7 +1628,7 @@ func policySQL[T any](t *testing.T, c *filter.PolicyConstraint) (string, error) 
 	t.Helper()
 	r, err := quarry.New[T](fixture.OnPostgres, "documents")
 	require.NoError(t, err)
-	plan, err := r.BuildList(nil, quarrytest.PolicyOn(c))
+	plan, err := quarryplan.List(r, nil, quarrytest.PolicyOn(c))
 	if err != nil {
 		return "", err
 	}
@@ -1672,7 +1673,7 @@ func TestPolicy_AmbiguousNamesAreRefused(t *testing.T) {
 		require.NoError(t, err)
 		req, err := r.ParseList(url.Values{"title": {"x"}})
 		require.NoError(t, err)
-		plan, err := r.BuildList(req, quarry.Scope{})
+		plan, err := quarryplan.List(r, req, quarry.Scope{})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.SQL, `"documents"."label" = $1`)
 	})
@@ -1702,12 +1703,12 @@ func TestPolicy_UntypedFieldsKeepTheirErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: tt.field, Operator: filter.OpNull}))
+			_, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: tt.field, Operator: filter.OpNull}))
 			assert.ErrorContains(t, err, tt.wantErr)
 		})
 	}
 
-	plan, err := docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "id", Operator: filter.OpEq, Value: 1}))
+	plan, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: "id", Operator: filter.OpEq, Value: 1}))
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `"documents"."id" = $1`, "the resource's other fields still resolve")
 }
@@ -1728,7 +1729,7 @@ func TestRelated_RefusesPolicyNames(t *testing.T) {
 			require.ErrorContains(t, err, "server policies")
 
 			docs := quarrytest.ServerFieldDocuments(t, fixture.OnPostgres)
-			plan, err := docs.BuildList(nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: name, Operator: filter.OpNotNull}))
+			plan, err := quarryplan.List(docs, nil, quarrytest.PolicyOn(&filter.PolicyConstraint{Field: name, Operator: filter.OpNotNull}))
 			require.NoError(t, err)
 			assert.NotContains(t, plan.Page.SQL, "EXISTS", "a policy on the name still constrains the column")
 		})

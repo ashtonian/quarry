@@ -5,8 +5,8 @@
 // round trips execute.go describes, and hands their rows to the request's
 // sink. A provider package supplies only how statements are sent (Conn),
 // how their rows are read (backend.Rows) and how a transaction is held
-// (DB, Tx), in the Config it hands the root package (quarry.NewProvider),
-// which opens the Database the root package runs every request on. Every
+// (DB, Tx), in the Config it hands the engine (internal/engine.NewProvider),
+// which opens the Database the engine runs every request on. Every
 // statement it sends is a stage of the request's backend.Request, which
 // the provider reports to its observer.
 package sqlexec
@@ -23,7 +23,7 @@ import (
 )
 
 // Config is a SQL provider's parts, which its package hands the root
-// package (quarry.NewProvider).
+// package (engine.NewProvider).
 type Config struct {
 	// Name is the provider's name (quarry.Provider.Name), the one its
 	// stages are reported under.
@@ -46,7 +46,7 @@ type Config struct {
 	CatalogTimeout time.Duration
 	// Observer is told of every stage; nil for none.
 	Observer observe.Observer
-	// Catalog reads the database's catalog for the root package's check
+	// Catalog reads the database's catalog for the engine's check
 	// (Database.Catalog); nil for a provider that reads none
 	// (quarrysql.SkipCatalogCheck).
 	Catalog Catalog
@@ -60,13 +60,13 @@ type Config struct {
 	// RequireTenancy refuses every resource built on the provider that
 	// declares neither a tenant column nor rows of no tenant
 	// (quarry.ErrTenancyUndeclared), as each provider package's
-	// RequireTenancy option asks. The root package holds resources to it
+	// RequireTenancy option asks. The engine holds resources to it
 	// as they bind.
 	RequireTenancy bool
 	// OnBind, when set, is handed the descriptor of each resource bound to
 	// the provider (quarry.New, quarry.Definition.Bind, quarry.Model.Bind)
 	// as the binding completes: a test that runs a request no resource
-	// sends yet runs it against the descriptor the root package built, as
+	// sends yet runs it against the descriptor the engine built, as
 	// a resource would. Only tests set it.
 	OnBind func(res *backend.Resource)
 }
@@ -94,7 +94,7 @@ type Catalog interface {
 	ReadCatalog(ctx context.Context, op backend.Request, tables []string) (backend.CatalogRead, error)
 }
 
-// Database is a SQL provider's database as the root package runs it: the
+// Database is a SQL provider's database as the engine runs it: the
 // executor requests outside a transaction run on (Writer), the one reads
 // outside a transaction run on (Reader), the transactions it begins
 // (Begin, Attempts) and joins (Join), its catalog reader (Catalog), and the
@@ -151,7 +151,7 @@ func (d *Database) Bound(res *backend.Resource) {
 	}
 }
 
-// Catalog reads the database's catalog for the root package's check, each
+// Catalog reads the database's catalog for the engine's check, each
 // read a request of operation check reported to the provider's observer;
 // nil for a provider that reads none.
 func (d *Database) Catalog() backend.CatalogReader { return d.catalog }
@@ -214,7 +214,7 @@ func (d *Database) Join(t Transaction) Executor {
 	return joined
 }
 
-// catalogReader reads a database's catalog for the root package
+// catalogReader reads a database's catalog for the engine
 // (backend.CatalogReader): each read a request of operation check,
 // reported to the provider's observer as its other requests are, and
 // bounded by the catalog timeout.

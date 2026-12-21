@@ -1,9 +1,9 @@
 // Package doctable keeps a guide's tables in step with the code that
 // determines them: a test renders each table's rows from the code and fails
 // when the guide's copy differs, or rewrites the copy when asked to
-// (-update). The root package's TestDocTables renders the operator, option
-// and error tables this way, and the database corpus's TestCapabilityMatrix
-// the capability matrix.
+// (-update). internal/apitest/wire's TestDocTables renders the operator,
+// option and error tables this way, and the database corpus's
+// TestCapabilityMatrix the capability matrix.
 package doctable
 
 import (

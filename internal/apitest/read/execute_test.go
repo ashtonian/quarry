@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A resource scoped to a wrapped transaction of its kind of provider is on
@@ -72,7 +73,7 @@ type unsignedRow struct {
 // is the server's fault: a plain error matching its sentinel, which
 // exchange.Problem declines, so the application logs it and answers its
 // own 500 instead of telling the client its request was invalid.
-func TestBuildList_ServerFaultsAreNoCodedError(t *testing.T) {
+func TestPlanList_ServerFaultsAreNoCodedError(t *testing.T) {
 	labels := quarry.MustDefine[faultLabel]("labels", quarry.TenantColumn("tenant_id"))
 	devicesDef := quarry.MustDefine[faultDevice]("devices", quarry.TenantColumn("tenant_id"))
 	boardsDef := quarry.MustDefine[faultBoard]("boards")
@@ -86,13 +87,13 @@ func TestBuildList_ServerFaultsAreNoCodedError(t *testing.T) {
 	boards := quarry.Of(bound, boardsDef)
 
 	build := func(t *testing.T, r interface {
+		quarryplan.Resource
 		ParseListInput(quarry.ListInput, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-		BuildList(*quarry.ListRequest, quarry.Scope) (*quarry.ListPlan, error)
 	}, f string, scope quarry.Scope) error {
 		t.Helper()
 		req, err := r.ParseListInput(quarry.ListInput{Filter: f})
 		require.NoError(t, err, "the request is valid")
-		_, err = r.BuildList(req, scope)
+		_, err = quarryplan.List(r, req, scope)
 		return err
 	}
 	policy := func(c *filter.PolicyConstraint) *filter.PolicyConstraints {
@@ -145,7 +146,7 @@ func TestBuildList_ServerFaultsAreNoCodedError(t *testing.T) {
 // A request value above the 64-bit signed integers every provider stores is
 // the request's E2073, as a typed field's Go kind refuses one: an unsigned
 // field parses it, and no row holds it.
-func TestBuildList_AnUnsignedOperandNoProviderStores(t *testing.T) {
+func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 	for _, on := range []*quarry.Provider{fixture.OnSQLite, fixture.OnPostgres} {
 		rows := quarry.MustNew[unsignedRow](on, "rows")
 		for _, f := range []string{
@@ -155,7 +156,7 @@ func TestBuildList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 		} {
 			req, err := rows.ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err, f)
-			_, err = rows.BuildList(req, quarry.Scope{})
+			_, err = quarryplan.List(rows, req, quarry.Scope{})
 			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
 			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*core.Error](err)

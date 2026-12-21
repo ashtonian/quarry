@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // keyTextRow has a column of each scalar type a key's text is read as.
@@ -115,9 +116,9 @@ func TestResource_ParseKeyTargetsAsByKey(t *testing.T) {
 	parsed, err := r.ParseKey("w1", "42")
 	require.NoError(t, err)
 
-	fromText, err := r.BuildUpdate(p, quarry.ByKey(parsed), quarry.Scope{})
+	fromText, err := quarryplan.Update(r, p, quarry.ByKey(parsed), quarry.Scope{})
 	require.NoError(t, err)
-	fromValues, err := r.BuildUpdate(p, quarry.ByKey(quarry.Key{"w1", 42}), quarry.Scope{})
+	fromValues, err := quarryplan.Update(r, p, quarry.ByKey(quarry.Key{"w1", 42}), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Equal(t, fixture.OwnerOf(t, fromValues), fixture.OwnerOf(t, fromText))
 }
@@ -272,12 +273,12 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
 
-	plan, err := r.BuildUpdate(p, quarry.ByKey(quarry.Key{"w1", "a"}), scope)
+	plan, err := quarryplan.Update(r, p, quarry.ByKey(quarry.Key{"w1", "a"}), scope)
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `WHERE (("stock_rows"."tenant_id" = $2 AND "stock_rows"."deleted_at" IS NULL) AND ("stock_rows"."warehouse_id" = $3 AND "stock_rows"."sku" = $4))`)
 	assert.Equal(t, []any{"7", "t1", "w1", "a"}, fixture.OwnerOf(t, plan).Args)
 
-	plan, err = r.BuildUpdate(p, quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"}), scope)
+	plan, err = quarryplan.Update(r, p, quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"}), scope)
 	require.NoError(t, err)
 	require.NotNil(t, plan.Lock, "several rows are locked in key order first")
 	owner := fixture.OwnerOf(t, plan, quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"})
@@ -296,12 +297,12 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 		{"mistyped column", quarry.ByKey(quarry.Key{"w1", 5}), "key column sku: expected string"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.BuildUpdate(p, tc.target, scope)
+			_, err := quarryplan.Update(r, p, tc.target, scope)
 			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
-	_, err = r.BuildUpdate(p, quarry.ByKeys(), scope)
+	_, err = quarryplan.Update(r, p, quarry.ByKeys(), scope)
 	assert.ErrorIs(t, err, quarry.ErrNoTarget)
 }
 
@@ -316,12 +317,12 @@ func TestCompositeKey_BatchLocksRowsInKeyOrder(t *testing.T) {
 	one, err := r.ParseMergePatch([]byte(`{"qty":1}`))
 	require.NoError(t, err)
 	rows := []quarry.RowUpdate{{Key: quarry.Key{"w2", "a"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}
-	batch, err := r.BuildUpdateBatch(rows, scope)
+	batch, err := quarryplan.UpdateBatch(r, rows, scope)
 	require.NoError(t, err)
 	require.Len(t, batch.Chunks, 1)
 	assert.Equal(t, []quarry.Key{{"w1", "b"}, {"w2", "a"}}, batch.Chunks[0].Keys, "rows lock in key order")
 	assert.Contains(t, batch.Chunks[0].Current.SQL, `ORDER BY "stock_rows"."warehouse_id" COLLATE BINARY, "stock_rows"."sku" COLLATE BINARY`)
 
-	_, err = r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{"w1", "b"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}, scope)
+	_, err = quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{"w1", "b"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}, scope)
 	assert.ErrorContains(t, err, "update batch row 1 key: duplicate key")
 }

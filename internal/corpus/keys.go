@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // keyedItem is a row of the tables catalogHoldsTheKey declares a key of.
@@ -253,15 +254,15 @@ func unverifiedKeyOnlyReads(t *testing.T, engine Engine) {
 				return err
 			},
 			"built create": func() error {
-				_, err := items.BuildCreate(t.Context(), []*quarry.CreateRequest{created}, quarry.Scope{})
+				_, err := quarryplan.Create(t.Context(), items, []*quarry.CreateRequest{created}, quarry.Scope{})
 				return err
 			},
 			"built update": func() error {
-				_, err := items.BuildUpdate(patched, byA, quarry.Scope{})
+				_, err := quarryplan.Update(items, patched, byA, quarry.Scope{})
 				return err
 			},
 			"built delete": func() error {
-				_, err := items.BuildDelete(byA, quarry.Scope{})
+				_, err := quarryplan.Delete(items, byA, quarry.Scope{})
 				return err
 			},
 		} {

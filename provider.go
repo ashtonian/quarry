@@ -2,13 +2,8 @@ package quarry
 
 import (
 	"context"
-	"errors"
-	"fmt"
 
-	"github.com/ashtonian/quarry/filter"
-	"github.com/ashtonian/quarry/internal/backend"
-	"github.com/ashtonian/quarry/internal/sqlexec"
-	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/internal/engine"
 )
 
 // Provider is the database an application's resources run on, opened by one
@@ -22,52 +17,14 @@ import (
 // and never layers one on another. An operation a provider does not
 // support, such as stemmed search on SQLite, is refused before anything
 // runs (ErrUnsupported). A Provider is safe for concurrent use.
-type Provider struct {
-	name    string
-	dialect filter.Dialect
-	// db runs every request: on its writer, its reader handle
-	// (sqlexec.Database.Reader) or a transaction it joins.
-	db *sqlexec.Database
-	// requireTenancy refuses a resource that declares no tenancy at Bind
-	// (sqlexec.Config.RequireTenancy).
-	requireTenancy bool
-	// catalog checks the resources against the database's catalog
-	// (Check); nil for a database quarry reads no catalog of.
-	catalog *catalog
-}
-
-// NewProvider is for quarry's provider packages, which open a provider for
-// an application (quarrysql.New, quarrypgx.New, quarrycrdb.New) from the
-// parts cfg names, internal to quarry. A provider without a dialect or a
-// database is refused, as is one whose timeouts are not positive
-// (sqlexec.Config.Validate): every statement compiles for the one and runs
-// on the other.
-func NewProvider(cfg sqlexec.Config) (*Provider, error) {
-	if cfg.Dialect == nil {
-		err := fmt.Errorf("quarry: provider %q: nil dialect", cfg.Name)
-		return nil, err
-	}
-	if cfg.DB == nil {
-		err := fmt.Errorf("quarry: provider %q: nil database", cfg.Name)
-		return nil, err
-	}
-	err := cfg.Validate()
-	if err != nil {
-		err = fmt.Errorf("quarry: provider %q: %w", cfg.Name, err)
-		return nil, err
-	}
-	db := sqlexec.Open(cfg)
-	provider := &Provider{name: cfg.Name, dialect: cfg.Dialect, db: db, requireTenancy: cfg.RequireTenancy}
-	reader := db.Catalog()
-	if reader != nil {
-		provider.catalog = newCatalog(cfg.Name, reader)
-	}
-	return provider, nil
-}
+type Provider engine.Provider
 
 // Name is the provider's name in configuration: sqlite, postgres or
 // cockroachdb.
-func (p *Provider) Name() string { return p.name }
+func (p *Provider) Name() string {
+	name := (*engine.Provider)(p).Name()
+	return name
+}
 
 // Begin begins a transaction on the provider's database for a handler that
 // runs several operations as one, each on a resource scoped to it
@@ -79,19 +36,9 @@ func (p *Provider) Name() string { return p.name }
 // decided to keep nor leaves the outcome unknown
 // (core.DefaultSettleTimeout).
 func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
-	begun, err := p.begin(ctx, 1)
-	return begun, err
-}
-
-// begin begins the attempt-th run of a transaction (sqlexec.Database.Begin).
-func (p *Provider) begin(ctx context.Context, attempt int) (*Tx, error) {
-	tx, err := p.db.Begin(ctx, attempt)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", p.name, err)
-		return nil, err
-	}
-	begun := &Tx{provider: p.name, began: p, tx: tx}
-	return begun, nil
+	tx, err := (*engine.Provider)(p).Begin(ctx)
+	converted := (*Tx)(tx)
+	return converted, err
 }
 
 // Transact runs fn in a transaction of its own and commits it: a
@@ -113,39 +60,11 @@ func (p *Provider) begin(ctx context.Context, attempt int) (*Tx, error) {
 // its writer holds every other writer off. A panic in fn rolls the
 // transaction back and panics on.
 func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
-	err := p.db.Attempts(ctx, func(attempt int) (bool, error) {
-		err := p.transactOnce(ctx, attempt, fn)
-		again := errors.Is(err, ErrSerialization) && !errors.Is(err, ErrCommitUnknown)
-		return again, err
-	})
-	return err
-}
-
-// transactOnce is the attempt-th run of Transact: Begin, fn, then Commit,
-// or Rollback when fn fails or panics.
-func (p *Provider) transactOnce(ctx context.Context, attempt int, fn func(ctx context.Context, tx *Tx) error) error {
-	tx, err := p.begin(ctx, attempt)
-	if err != nil {
+	run := func(txCtx context.Context, tx *engine.Tx) error {
+		err := fn(txCtx, (*Tx)(tx))
 		return err
 	}
-	settled := false
-	defer func() {
-		if !settled {
-			// fn panicked: the transaction must not stay open while the
-			// panic unwinds, and the panic is the error that matters.
-			_ = tx.Rollback(ctx)
-		}
-	}()
-	err = fn(ctx, tx)
-	settled = true
-	if err != nil {
-		rollbackErr := tx.Rollback(ctx)
-		if rollbackErr != nil {
-			err = errors.Join(err, rollbackErr)
-		}
-		return err
-	}
-	err = tx.Commit(ctx)
+	err := (*engine.Provider)(p).Transact(ctx, run)
 	return err
 }
 
@@ -156,21 +75,7 @@ func (p *Provider) transactOnce(ctx context.Context, attempt int, fn func(ctx co
 // savepoint, so a failed write leaves the transaction as it was and
 // usable. A Tx is used by one goroutine at a time, as the transaction
 // under it is.
-type Tx struct {
-	provider string
-	// began is the provider that began the transaction; nil for one a
-	// provider package wrapped, whose database the driver cannot name.
-	began *Provider
-	tx    sqlexec.Transaction
-}
-
-// NewTx is for quarry's provider packages, which wrap an application's
-// transaction (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx): tx, the
-// transport's, on a database of the provider named provider.
-func NewTx(provider string, tx sqlexec.Tx) *Tx {
-	wrapped := &Tx{provider: provider, tx: sqlexec.NewTransaction(tx)}
-	return wrapped
-}
+type Tx engine.Tx
 
 // Commit commits the transaction. A failure is a *core.StatementError of
 // the commit, which wraps ErrCommitUnknown when the outcome is unknown. The
@@ -178,12 +83,8 @@ func NewTx(provider string, tx sqlexec.Tx) *Tx {
 // (Provider.Begin); an application's transaction a provider package wrapped
 // commits under ctx.
 func (tx *Tx) Commit(ctx context.Context) error {
-	err := tx.tx.Commit(ctx)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", observe.StageCommit, "", err))
-		return err
-	}
-	return nil
+	err := (*engine.Tx)(tx).Commit(ctx)
+	return err
 }
 
 // Rollback rolls the transaction back. A transaction already committed or
@@ -192,10 +93,76 @@ func (tx *Tx) Commit(ctx context.Context) error {
 // COMMIT does: past ctx's cancellation for a transaction the provider
 // began, under ctx for an application's.
 func (tx *Tx) Rollback(ctx context.Context) error {
-	err := tx.tx.Rollback(ctx)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", tx.provider, backend.StatementFailed("", observe.StageRollback, "", err))
-		return err
-	}
-	return nil
+	err := (*engine.Tx)(tx).Rollback(ctx)
+	return err
+}
+
+// Check checks what the resources built on the provider declare of their
+// columns against the database's catalog, as database/sql's Ping checks a
+// connection: call it in main once every resource is bound, and before
+// serving, so a declaration the schema contradicts fails startup rather
+// than a request. It reads the catalog for every resource no read has
+// answered yet — one built since the last Check — in one statement, bounded
+// by the provider's catalog timeout, and returns nil when every resource
+// built on the provider agrees with it. It refuses, with an
+// *core.EnumMismatchError, a column of a resource's table or of a
+// relation's whose values the database declares an enum, directly or
+// through a domain, and the resource declares no enum (storage:"enum"); one
+// the resource declares an enum the database's column is not; and one whose
+// labels differ from the database's in members or order. It refuses, with a
+// *core.DeclarationError, a key (PrimaryKey) that does not hold every
+// column of its table's primary key, or of a unique index over every row
+// whose columns are all NOT NULL, unless the resource declares
+// UnverifiedKey, and a unique constraint the resource declares (Unique)
+// that no unique index of its table holds under its name and over its
+// columns; a provider opened with SkipCatalogCheck (quarrysql, quarrypgx,
+// quarrycrdb) reads no constraint and judges none. It refuses, with a
+// *core.DeclarationError too, a column a create leaves to the database (a
+// DatabaseDefault column, a key column under DatabaseKeys but the tenant's)
+// that the database does not fill, by a default of its own or of its
+// domain, as an identity or a generated column, or as SQLite's rowid; this
+// is a fact of the columns, so PostgreSQL and CockroachDB judge it under
+// SkipCatalogCheck too. A refusal is cached: the resource is refused for
+// its life, by every Check and every request of it, and the catalog is not
+// read again for it.
+//
+// What is not a verdict is not cached, and the next Check or request reads
+// again: a table the catalog lacks (ErrTableNotFound), a column a table
+// lacks that the resource's statements name (ErrColumnNotFound), which
+// would fail each statement naming it, and a read that fails, a timeout, a
+// lost connection or a catalog the database's role may not read, which is a
+// *core.StatementError of the catalog stage (observe.StageCatalog),
+// reported to the provider's observer as a stage of operation check
+// (observe.OperationCheck) as every other statement is; and a read that
+// panics, as an observer's panic in it does, which reaches every caller
+// waiting on it as a *core.CatalogPanicError, or the next caller to claim
+// it when none is.
+//
+// A resource Check has not answered checks itself on its first request,
+// before anything else runs, so an application that never calls Check is
+// held to the same verdict: one read, shared by every request that
+// arrives while it runs, each of which returns its failure. The read is
+// bounded by the catalog timeout alone, not by the ctx of the caller that
+// started it, so it answers every caller waiting on it: each waits as long
+// as its own ctx allows and returns that ctx's error once it ends, while
+// the read goes on for the others. The read keeps the starting ctx's
+// values, so the observer sees its ids and trace. The verdict is
+// the catalog's when it was read, so a schema change the resources must
+// see takes a restart, as a change of provider does. SQLite declares no
+// column type a resource could contradict, so its check finds the tables
+// and their columns, comparing names as SQLite does, ignoring ASCII case,
+// and judges the unique constraints and foreign keys alone. A SQLite
+// provider opened with quarrysql.SkipCatalogCheck checks nothing, and
+// Check returns nil.
+//
+// tables are tables no resource names whose columns statements compare, a
+// policy's membership lookup tables (filter.PolicyConstraints.LookupTables):
+// Check reads their catalog too, so a SQL builder (quarryplan.List,
+// quarryplan.Update, …) types a lookup over them as a request does, and
+// returns ErrTableNotFound for one the catalog lacks. A request reads the
+// catalog of its scope's lookup tables itself, once each, so only an
+// application that builds statements itself need name them.
+func (p *Provider) Check(ctx context.Context, tables ...string) error {
+	err := (*engine.Provider)(p).Check(ctx, tables...)
+	return err
 }

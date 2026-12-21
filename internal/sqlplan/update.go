@@ -12,7 +12,7 @@ import (
 )
 
 // Update is a composed update compiled for a dialect: the statements that
-// read, judge, lock and write its targets (quarry.UpdatePlan describes
+// read, judge, lock and write its targets (quarryplan.UpdatePlan describes
 // each), and what decides the statements that follow once its owners' keys
 // are known (Relations, Reread).
 //

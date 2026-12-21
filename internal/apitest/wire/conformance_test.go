@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // Go⇔TS filter-grammar conformance corpus.
@@ -630,7 +631,7 @@ type sortCase struct {
 }
 
 // listCase is a list request's query string and the server's verdict on
-// it: ParseList and BuildList, as a list handler runs them.
+// it: ParseList and quarryplan.List, as a list handler runs them.
 type listCase struct {
 	Name string `json:"name"`
 	// Resource is the resource listed; empty is confEntities.
@@ -723,7 +724,7 @@ func judgeList[T any](t *testing.T, name string, res *quarry.Resource[T], q url.
 	t.Helper()
 	req, err := res.ParseList(q)
 	if err == nil {
-		_, err = res.BuildList(req, quarry.Scope{})
+		_, err = quarryplan.List(res, req, quarry.Scope{})
 	}
 	if err == nil {
 		valid := listVerdict{Valid: true}
@@ -1192,7 +1193,7 @@ func TestClient_JSONPatchOperationsParse(t *testing.T) {
 }
 
 // opEntity declares every RFC 6902 operation on its members, so each
-// constructor's document reaches BuildUpdate.
+// constructor's document reaches quarryplan.Update.
 type opEntity struct {
 	ID   string  `json:"id"   db:"id"`
 	Name string  `json:"name" db:"name" quarry:"patch" patch_ops:"replace,add,move,copy,test"`
@@ -1200,7 +1201,7 @@ type opEntity struct {
 }
 
 // Every Operation constructor writes a document the server parses, and
-// BuildUpdate compiles it or answers the code its docs give.
+// quarryplan.Update compiles it or answers the code its docs give.
 func TestClient_EveryOperationConstructorParses(t *testing.T) {
 	docs, err := quarry.New[schemaDocEntity](fixture.OnPostgres, "doc_entities", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
@@ -1209,7 +1210,7 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 	tests := map[string]struct {
 		docs bool // on schemaDocEntity, whose array and relation take it; else opEntity
 		want patch.PatchOp
-		code string // BuildUpdate's refusal; empty when it compiles
+		code string // quarryplan.Update's refusal; empty when it compiles
 	}{
 		"replace":          {false, patch.PatchOpReplace, ""},
 		"remove":           {false, patch.PatchOpRemove, ""},
@@ -1239,9 +1240,9 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 			assert.Equal(t, tt.want, parsed.Operations[0].Op)
 
 			if tt.docs {
-				_, err = docs.BuildUpdate(parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})
+				_, err = quarryplan.Update(docs, parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})
 			} else {
-				_, err = ops.BuildUpdate(parsed, quarry.ByID("e1"), quarry.Scope{})
+				_, err = quarryplan.Update(ops, parsed, quarry.ByID("e1"), quarry.Scope{})
 			}
 			if tt.code == "" {
 				assert.NoError(t, err, "%s", body)

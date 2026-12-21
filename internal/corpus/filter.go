@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // Exact decimals on each backend: SQLite holds amounts as decimal text and
@@ -126,7 +127,7 @@ func runElementCases(t *testing.T, b sqlBackend, orders *quarry.Resource[quarryt
 			req, err := orders.ParseList(q)
 			require.NoError(t, err)
 			quarrytest.Checked(t, orders.Provider())
-			plan, err := orders.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(orders, req, quarry.Scope{})
 			require.NoError(t, err)
 			got := rowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
 			slices.Sort(got)

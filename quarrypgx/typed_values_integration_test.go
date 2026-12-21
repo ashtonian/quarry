@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // tvRow is a row of tv_rows: a field of each type a value binds as its
@@ -41,7 +42,7 @@ type tvRow struct {
 }
 
 // tvCount reads tv_rows' count, a text column, as the integer it holds. Its
-// lists run as BuildList plans the test scans itself: pgx scans no text
+// lists run as quarryplan.List plans the test scans itself: pgx scans no text
 // into an int64.
 type tvCount struct {
 	ID    int64 `json:"id"    db:"id"    quarry:"filter,sort"`
@@ -171,7 +172,7 @@ func TestTypedValues_EveryExecMode(t *testing.T) {
 				assert.Equal(t, []int64{int64(n)}, ids, f)
 			}
 			for _, f := range []string{fmt.Sprintf(`{"count":%d}`, tvCountOf(n)), fmt.Sprintf(`{"count":{"$in":[%d,7]}}`, tvCountOf(n))} {
-				plan, err := counts.BuildList(listRequest(t, counts, "filter="+url.QueryEscape(f)), quarry.Scope{})
+				plan, err := quarryplan.List(counts, listRequest(t, counts, "filter="+url.QueryEscape(f)), quarry.Scope{})
 				require.NoError(t, err, f)
 				found, err := pool.Query(ctx, plan.Page.SQL, plan.Page.Args...)
 				require.NoError(t, err, f)

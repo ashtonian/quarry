@@ -214,35 +214,43 @@ func trimLines(s string) string {
 	return joined
 }
 
-// The statements the package documentation opens with are those of the
-// example it names, which go test runs, so they compile and work as
-// written.
+// The code the package documentation opens with, from declaring a resource
+// to serving its requests, is the row type and the statements of the example
+// it names, which go test runs, so they compile and work as written.
 func TestPackageDoc_ShowsItsExamplesStatements(t *testing.T) {
 	example, err := os.ReadFile("../../../quarrysql/example_test.go")
 	if errors.Is(err, fs.ErrNotExist) {
 		t.Skip("quarrysql is a module of its own, in the repository beside this one; a module archive does not carry it")
 	}
 	require.NoError(t, err)
-	_, body, found := strings.Cut(string(example), "func Example_configuredProvider() {")
+	_, fields, found := strings.Cut(string(example), "\ntype Device struct {\n")
+	require.True(t, found)
+	fields, _, found = strings.Cut(fields, "\n}\n")
+	require.True(t, found)
+	rowType := "type Device struct {\n" + fields + "\n}\n"
+	_, body, found := strings.Cut(string(example), "\nfunc Example_configuredProvider() {\n")
+	require.True(t, found)
+	body, _, found = strings.Cut(body, "\n}\n")
 	require.True(t, found)
 	written := map[string]bool{}
-	for line := range strings.Lines(body) {
+	for line := range strings.Lines(rowType + body) {
 		statement := strings.TrimSpace(line)
 		written[statement] = true
 	}
 
 	text, err := os.ReadFile("../../../doc.go")
 	require.NoError(t, err)
-	_, section, found := strings.Cut(string(text), "// # Provider and Resource")
+	_, sections, found := strings.Cut(string(text), "// # Declare a resource")
 	require.True(t, found)
-	section, _, found = strings.Cut(section, "// # ")
+	sections, _, found = strings.Cut(sections, "// # Where the rest is")
 	require.True(t, found)
 	shown := 0
-	for line := range strings.Lines(section) {
-		statement, code := strings.CutPrefix(strings.TrimSpace(line), "//\t")
-		if !code {
+	for line := range strings.Lines(sections) {
+		code, isCode := strings.CutPrefix(strings.TrimSpace(line), "//\t")
+		if !isCode {
 			continue
 		}
+		statement := strings.TrimSpace(code)
 		shown++
 		assert.True(t, written[statement], "doc.go shows %q, which quarrysql's Example_configuredProvider does not run", statement)
 	}

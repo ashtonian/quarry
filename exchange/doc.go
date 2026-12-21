@@ -13,4 +13,26 @@
 // (Tagger, Conditional; RFC 9110 §13), preferences (Prefer, RFC 7240), the
 // choice of an answer's media type (Negotiate; RFC 9110 §12.5.1) and the
 // query string's decoding (ParseQuery). It imports no net/http.
+//
+// # Schema discovery
+//
+// A SchemaRegistry holds each registered resource's schema document, which
+// SchemaRoutes serve for a client to build its filter sidebars, search and
+// edit forms from. A name is registered once (ErrRegistered):
+//
+//	reg := exchange.NewSchemaRegistry()
+//	err := exchange.RegisterResource(reg, products)
+//	// …
+//	routes, err := exchange.SchemaRoutes(reg)
+//	// …
+//	binding, err := quarryhttp.New(quarryhttp.WithReporter(func(r *http.Request, err error) {
+//		logger.ErrorContext(r.Context(), "serving schema", slog.Any("error", err))
+//	}))
+//	// …
+//	err = binding.Mount(mux, "/api", routes) // GET /api/schemas/{resource}, GET /api/schemas
+//
+// A schema document that cannot be encoded is answered 500 E2120 and
+// handed to the binding's reporter; without one, the 500 is its only
+// trace. RegisterResourceViews registers a resource whose document a
+// request's view (WithViews) changes, such as a tenant's custom fields.
 package exchange

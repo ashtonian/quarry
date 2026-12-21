@@ -1,68 +1,84 @@
-// Package quarry provides the Resource that unifies filter and patch
-// parsing for a single resource type.
+// Package quarry serves a resource API from a Go struct's tags: it parses a
+// list's filters, sorts, pages, search and facets, and a write's create,
+// replace and patch bodies, and runs them on SQLite (quarrysql), PostgreSQL
+// (quarrypgx) or CockroachDB (quarrycrdb), one API on each, under a scope
+// the server decides.
 //
-// For filter-only or patch-only usage, import the sub-packages directly:
+// # Declare a resource
 //
-//	import "github.com/ashtonian/quarry/filter"
-//	import "github.com/ashtonian/quarry/patch"
+// A row type's tags say what a client may filter, sort and write, and the
+// column each field is stored in:
 //
-// Shared types (FieldType, Error, ParserConfig, SchemaGenerator) live in:
+//	type Device struct {
+//		ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
+//		TenantID string `json:"tenant_id" db:"tenant_id"`
+//		Name     string `json:"name"      db:"name"      quarry:"filter,sort,patch"`
+//		Status   string `json:"status"    db:"status"    quarry:"filter,patch" enum:"active,offline"`
+//	}
 //
-//	import "github.com/ashtonian/quarry/core"
-//
-// # Provider and Resource
-//
-// A Provider is the database every resource built on it runs on: SQLite
-// (quarrysql), PostgreSQL (quarrypgx) or CockroachDB (quarrycrdb), one API
-// on each, which quarryprovider opens from the application's configuration
-// at startup.
-// A Resource combines filter, patch, sort, and search parsing for a table
-// on its provider, and runs what it parses there:
+// Define declares the resource for the type and its table, checked with no
+// database; its options (ResourceOption) declare the key, the tenant
+// column, page sizes, timestamps, defaults and unique constraints.
+// Definition.Bind builds the resource on a provider, the database the
+// application's configuration names, and New does both in one call. Build
+// each resource once at startup, then check what every resource declares
+// against the database's catalog, so a schema behind the code fails
+// startup rather than a request:
 //
 //	db, err := quarryprovider.Open(ctx, settings.Provider, quarrysql.Choice(settings.SQLite))
-//	devices, err := quarry.New[Device](db.Provider(), "devices", quarry.TenantColumn("tenant_id"))
+//	def, err := quarry.Define[Device]("devices", quarry.TenantColumn("tenant_id"))
+//	devices, err := def.Bind(db.Provider())
 //	err = db.Provider().Check(ctx)
+//
+// A Model relates definitions, declared in packages that need not import
+// each other, and Model.Bind builds its members together (Of).
+//
+// # Serve requests
+//
+// Every request runs under a Scope: the tenant, the authorization policy
+// and whether deleted rows count, which the server decides and the client
+// never sends. A list parses its query string and reads a page; a get reads
+// one row by key; a write parses its body and changes only the rows the
+// scope reaches:
+//
 //	scope := quarry.Scope{Tenant: tenant}
 //	req, err := devices.ParseList(query)
 //	page, err := devices.List(ctx, req, scope)
+//	row, err := devices.Get(ctx, nil, quarry.Key{id}, scope)
+//	create, err := devices.ParseCreate(newDevice)
+//	created, err := devices.Create(ctx, []*quarry.CreateRequest{create}, scope)
 //	change, err := devices.ParseMergePatch(body)
 //	updated, err := devices.Update(ctx, change, quarry.ByID(id), scope)
 //
-// quarrysql's Example_configuredProvider is the whole program. Open takes a
-// Choice for each provider the binary links, and opens the one the
-// configuration names. ParsePatch reads a JSON Patch for the same update,
-// and ApplyPatch applies one to a row in memory.
+// quarrysql's Example_configuredProvider is the whole program. Replace
+// writes a row whole, Delete and Restore remove and bring back rows, and a
+// typed Query builds a list in Go whose fields the compiler checks. In runs
+// a resource in a transaction, the provider's (Provider.Begin) or the
+// application's own (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx).
 //
-// In runs a resource in a transaction the provider began (Provider.Begin)
-// or the application's own (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx), so
-// quarry's writes commit with the application's.
+// A request the client got wrong is a *core.Error with its code and path;
+// what a caller branches on otherwise is a sentinel of this package
+// (ErrNotFound, ErrConflict, ErrTenantRequired and the rest), matched with
+// errors.Is. An operation the provider does not support, such as stemmed
+// search on SQLite, is refused before anything runs (ErrUnsupported).
 //
-// A resource composes each request it runs (the scope's floor and policy,
-// the keyset and cursor, an update's target and options) and hands it to
-// its provider's executor, which runs it and hands the rows back for the
-// resource to scan into its type, compiled to the provider's dialect. An
-// operation the provider does not support, such as stemmed search on
-// SQLite, is refused before anything runs (ErrUnsupported).
+// # Where the rest is
 //
-// # Schema discovery
-//
-// exchange.SchemaRegistry holds each registered resource's schema
-// document, which exchange.SchemaRoutes serve for frontend auto-generation
-// of filter sidebars, search UIs, and edit forms. A name is registered
-// once:
-//
-//	reg := exchange.NewSchemaRegistry()
-//	err := exchange.RegisterResource(reg, products)
-//	// …
-//	routes, err := exchange.SchemaRoutes(reg)
-//	// …
-//	binding, err := quarryhttp.New(quarryhttp.WithReporter(func(r *http.Request, err error) {
-//		logger.ErrorContext(r.Context(), "serving schema", slog.Any("error", err))
-//	}))
-//	// …
-//	err = binding.Mount(mux, "/api", routes) // GET /api/schemas/{resource}, GET /api/schemas
-//
-// A schema document that cannot be encoded is answered 500 E2120 and
-// handed to the binding's reporter; without one, the 500 is its only
-// trace.
+//   - exchange serves a resource's routes as quarry's HTTP contract, and its
+//     SchemaRegistry the schema documents a client discovers its fields from;
+//     quarryhttp binds them to net/http, and quarryopenapi describes them as
+//     an OpenAPI document.
+//   - quarryplan compiles a request into the statements its provider would
+//     run, without running them, for an application that runs the SQL
+//     itself or composes it with its own.
+//   - observe is what a provider reports to an observer of each statement
+//     it runs, for logs, traces and metrics.
+//   - core holds the error catalog (core.Error, core.Code) and the error
+//     types of failures that are no request's fault (core.StatementError,
+//     core.ConstraintError, core.DeclarationError, core.UnsupportedError and
+//     the rest).
+//   - filter and patch parse and compile filters and patches alone, for an
+//     application with no resource.
+//   - quarryprovider opens the provider the configuration names, among those
+//     the binary links.
 package quarry

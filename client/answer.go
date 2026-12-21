@@ -86,8 +86,7 @@ func (a *CreateAnswer[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // orEmpty is s, or an empty slice for nil, which JSON writes as [].
 func orEmpty[E any](s []E) []E {
 	if s == nil {
-		empty := []E{}
-		return empty
+		return []E{}
 	}
 	return s
 }

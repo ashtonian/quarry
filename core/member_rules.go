@@ -203,11 +203,9 @@ func readRowRules(sf reflect.StructField, caps Capabilities) (MemberRules, error
 // take cannot require it.
 func unwrittenBy(caps Capabilities) string {
 	if caps.Create {
-		reason := `does not write a create field: tag it quarry:"patch" to write it on every write`
-		return reason
+		return `does not write a create field: tag it quarry:"patch" to write it on every write`
 	}
-	reason := `does not write the field: a client writes a field tagged quarry:"patch" on every write, and one tagged quarry:"create" on create`
-	return reason
+	return `does not write the field: a client writes a field tagged quarry:"patch" on every write, and one tagged quarry:"create" on create`
 }
 
 // defaultDocument is text, the default tag of a member of type t, as JSON:

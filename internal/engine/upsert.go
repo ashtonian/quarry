@@ -31,8 +31,7 @@ type ConflictResolution struct {
 
 // SkipExisting leaves the existing row of a row that conflicts as it stands.
 func SkipExisting() ConflictResolution {
-	skip := ConflictResolution{}
-	return skip
+	return ConflictResolution{}
 }
 
 // MergeExisting writes a conflicting row's members into the existing row.

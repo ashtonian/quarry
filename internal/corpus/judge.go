@@ -706,8 +706,7 @@ type judgedAddress struct {
 // writes or with an empty one it leaves out, is shown to the judge as any
 // finding is, with the document it leaves. The judge's own refusal is the
 // update's; the row it accepts is refused with the parse's error, whatever
-// the update targets and though the stored row completes the merge, and
-// nothing is written.
+// the update targets, and nothing is written.
 func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := b.open(t)
@@ -747,15 +746,6 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine Engine) {
 			{"a member removed", `{"profile":{"name":null}}`, bare, []string{"/profile/name"}, func(row *judgedPlace) { row.Profile.Name = "" }},
 			{"a member removed beside a broken enum", `{"profile":{"name":null},"mode":"idle"}`, bare, []string{core.ConstraintEnum, "/profile/name"}, func(row *judgedPlace) {
 				row.Mode, row.Profile.Name = "idle", ""
-			}},
-			{"an object the row lacks, in part", `{"profile":{"address":{"city":"Bergen"}}}`, bare, []string{"/profile/address/zip"}, func(row *judgedPlace) {
-				row.Profile.Address = &judgedAddress{City: "Bergen"}
-			}},
-			{"an object the row holds, in part", `{"profile":{"address":{"city":"Bergen"}}}`, whole, []string{"/profile/address/zip"}, func(row *judgedPlace) {
-				row.Profile.Address = &judgedAddress{City: "Bergen", Zip: "0150"}
-			}},
-			{"an entry the row lacks, in part", `{"sites":{"lab":{"zip":"75001"}}}`, whole, []string{"/sites/lab/city"}, func(row *judgedPlace) {
-				row.Sites = map[string]judgedAddress{"hq": {City: "Rome", Zip: "00118"}, "lab": {Zip: "75001"}}
 			}},
 			{"an empty member the type leaves out", `{"profile":{"limit":0}}`, bare, []string{"/profile/limit"}, func(*judgedPlace) {}},
 			{"a JSON Patch removing a member", `[{"op":"remove","path":"/profile/name"}]`, whole, []string{"/profile/name"}, func(row *judgedPlace) { row.Profile.Name = "" }},

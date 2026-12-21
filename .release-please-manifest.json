@@ -1,9 +1,9 @@
 {
-  ".": "0.35.0",
-  "quarrypgx": "0.35.0",
-  "quarrycrdb": "0.35.0",
-  "internal/pgxconn": "0.35.0",
-  "quarrysql": "0.35.0",
-  "client": "0.35.0",
-  "client/quarryclient": "0.35.0"
+  ".": "0.36.0",
+  "quarrypgx": "0.36.0",
+  "quarrycrdb": "0.36.0",
+  "internal/pgxconn": "0.36.0",
+  "quarrysql": "0.36.0",
+  "client": "0.36.0",
+  "client/quarryclient": "0.36.0"
 }

@@ -285,7 +285,7 @@ func (r *resource) relations(expandable bool) []string {
 }
 
 // open reports that a view of r may declare fields r's document does not
-// (quarry.RegisterResourceViews): the names a request may give are then
+// (exchange.RegisterResourceViews): the names a request may give are then
 // not all known.
 func (b *builder) open(r *resource) bool {
 	open := b.reg.HasViews(r.table)

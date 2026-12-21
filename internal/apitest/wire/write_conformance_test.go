@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 )
 
@@ -144,8 +145,8 @@ func confWrites(t *testing.T) (*quarry.Resource[confWrite], *client.Schema) {
 	t.Helper()
 	res := quarry.MustNew[confWrite](fixture.OnSQLite, "conf_writes", quarry.ClientKeys(), quarry.Default("status", "open"),
 		quarry.WriteLimits(quarry.Limits{MaxRows: confWriteMaxRows}))
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	schema := reg.SchemaFor("conf_writes")
 	return res, schema
 }

@@ -90,8 +90,8 @@ func repeated(n int, item, sep string) string {
 // items.
 func codeRoutes(t *testing.T, items *quarry.Resource[codeItem]) ([]Route, []Route) {
 	t.Helper()
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, items))
+	reg := NewSchemaRegistry()
+	require.NoError(t, RegisterResource(reg, items))
 	schemas, err := SchemaRoutes(reg)
 	require.NoError(t, err)
 	tagger := TagFunc[codeItem](func(codeItem) (string, error) { return "t", nil })
@@ -441,8 +441,8 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			return res
 		},
 		core.CodeSchemaViewFailed: func() Response {
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[codeItem], error) {
+			reg := NewSchemaRegistry()
+			require.NoError(t, RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[codeItem], error) {
 				err := errors.New("loading the tenant's fields")
 				return nil, err
 			}))

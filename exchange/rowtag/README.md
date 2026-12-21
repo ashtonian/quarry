@@ -18,7 +18,7 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 ## Choosing one
 
 - **`Version`** names a row by its version column (`quarry.VersionColumn`) in decimal. Every write that changes the row, its memberships of `Writable` relations included, moves it, so it reads nothing beside the row's columns: a write's answer is tagged from the row it returned, with no read. A key deleted and created again starts again at 1, so a tag of the row the key held before matches the new row's. Where keys are reused, tag with `Digest`.
-- **`Digest`** names a row by SHA-256, cut to 128 bits and written in unpadded base64url, of every column a get answers (server fields included unless `ExcludeServerFields`, each as the column holds it, `quarry.Resource.AppendState`) and of the sorted related keys of each `Writable` many-to-many the scope may relate. It needs no version column and tells a recreated row from its predecessor, at the cost of reading each `Writable` relation's keys beside the row (`quarry.IncludeKeys`) for every tag it gives. Two reads of one state name it alike on every provider. The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
+- **`Digest`** names a row by SHA-256, cut to 128 bits and written in unpadded base64url, of every column a get answers (server fields included unless `ExcludeServerFields`, each as the column holds it, so values it holds equal digest alike) and of the sorted related keys of each `Writable` many-to-many the scope may relate. It needs no version column and tells a recreated row from its predecessor, at the cost of reading each `Writable` relation's keys beside the row (`quarry.IncludeKeys`) for every tag it gives. Two reads of one state name it alike on every provider. The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
 
 ## Configuration
 
@@ -32,7 +32,7 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 ## API Reference
 
 - `Version[T](res *quarry.Resource[T]) (*VersionTagger[T], error)` — the version tagger. A resource without a version column is refused.
-- `Digest[T](res *quarry.Resource[T], opts ...DigestOption) (*DigestTagger[T], error)` — the digest tagger. A `Writable` relation `quarry.IncludeKeys` cannot read (`Resource.CheckIncludeKeys`: one that does not correlate on the owner's key) is refused; one clients may not include (`Includable`) is read all the same.
+- `Digest[T](res *quarry.Resource[T], opts ...DigestOption) (*DigestTagger[T], error)` — the digest tagger. A `Writable` relation `quarry.IncludeKeys` cannot read (one that does not correlate on the owner's key) is refused; one clients may not include (`Includable`) is read all the same.
 - `(*VersionTagger[T]).Reads`, `(*DigestTagger[T]).Reads` — the get options a row is read with for `Tag`: none for `Version`, `quarry.IncludeKeys` of each `Writable` relation for `Digest`.
 - `(*VersionTagger[T]).Tag`, `(*DigestTagger[T]).Tag` — a row's tag: text an entity-tag holds, which exchange quotes. `Digest`'s is `exchange.ErrNoTag` for a row a relation's keys were cut from at the cap.
 - `DigestOption`, `WithMaxKeys`, `ExcludeServerFields`, `DefaultMaxKeys` — [configuration](#configuration).

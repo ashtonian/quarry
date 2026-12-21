@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -156,7 +157,7 @@ type confCorpusResources struct {
 	bare      *quarry.Resource[confBareEntity]
 	archived  *quarry.Resource[confArchivedEntity]
 	estimated *quarry.Resource[confBareEntity]
-	registry  *quarry.SchemaRegistry
+	registry  *exchange.SchemaRegistry
 }
 
 // confResources builds the corpus's resources. The corpus leaves the cost
@@ -184,11 +185,11 @@ func confResources(t *testing.T) confCorpusResources {
 	require.NoError(t, err)
 	estimated, err := quarry.New[confBareEntity](fixture.OnSQLite, confEstimated, quarry.EstimatedTotalsOnly())
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResources(reg, bound))
-	require.NoError(t, quarry.RegisterResource(reg, bare))
-	require.NoError(t, quarry.RegisterResource(reg, archived))
-	require.NoError(t, quarry.RegisterResource(reg, estimated))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResources(reg, bound))
+	require.NoError(t, exchange.RegisterResource(reg, bare))
+	require.NoError(t, exchange.RegisterResource(reg, archived))
+	require.NoError(t, exchange.RegisterResource(reg, estimated))
 	resources := confCorpusResources{entities: entities, bare: bare, archived: archived, estimated: estimated, registry: reg}
 	return resources
 }
@@ -1010,8 +1011,8 @@ func buildPatchCorpus(t *testing.T) []byte {
 		quarry.Through("conf_patch_tags", "patch_id", "tag_id"), quarry.Writable())))
 	bound := quarrytest.BindModel(t, model, fixture.OnSQLite)
 	res := quarry.Of(bound, patches)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	out := patchCorpus{Schema: reg.SchemaFor("conf_patches")}
 	for _, c := range patchInputs() {
 		body, err := json.Marshal(c.Input)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -403,8 +404,8 @@ func TestEnum_ValuesRoundTrip(t *testing.T) {
 		assert.Equal(t, filter.ECodeInvalidEnumValue.String(), pe.Code, bad)
 	}
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, accounts))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, accounts))
 	doc := reg.SchemaFor("enum_accounts")
 	require.NotNil(t, doc)
 	assert.Equal(t, []string{"net 30, eom", " padded", "due"}, doc.Filter.Fields["terms"].EnumValues)
@@ -730,8 +731,8 @@ func TestNew_AcceptsWhatARowCanBeServedBy(t *testing.T) {
 
 	r, err := quarry.New[nullable](fixture.OnPostgres, "rows", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, r))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, r))
 	doc := reg.SchemaFor("rows")
 	require.NotNil(t, doc.Patch)
 	assert.NotContains(t, doc.Patch.Paths, "/slug", "a server field is never a request patch path")
@@ -977,8 +978,8 @@ func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 // changes nothing the resource parses or the registry describes.
 func TestSchemaAccessors_HandOutCopies(t *testing.T) {
 	_, narrow := ownershipResources(t)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, narrow))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, narrow))
 	secret := func() *filter.FieldSchema {
 		field := &filter.FieldSchema{ExternalName: "secret", Table: "users", Column: "secret", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq}}
 		return field

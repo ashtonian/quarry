@@ -68,6 +68,9 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 // surface over the engine, and none of the four reaches it. quarryplan,
 // the SQL builders, is a typed surface beside the root: it imports the root
 // and the engine, and reaches the engine's parts through the engine.
+// exchange and its rowtag taggers do the same; quarrytest, which exchange's
+// own tests use, binds through the engine's registry and so never imports
+// exchange.
 func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	const (
 		root     = modulePath
@@ -76,9 +79,12 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		sqlplan  = root + "/internal/sqlplan"
 		sqlexec  = root + "/internal/sqlexec"
 		plans    = root + "/quarryplan"
+		exchange = root + "/exchange"
+		rowtag   = root + "/exchange/rowtag"
+		helpers  = root + "/internal/quarrytest"
 		contract = "filter, patch, core, observe and the standard library"
 	)
-	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans)
+	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans, exchange, rowtag, helpers)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
@@ -98,13 +104,17 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	assert.Contains(t, listed[root].Imports, engine, "the root package is the typed surface over internal/engine")
 	assert.Subset(t, listed[engine].Imports, []string{backend, sqlplan, sqlexec}, "the engine composes through internal/backend, compiles through internal/sqlplan and runs on internal/sqlexec")
 	assert.Contains(t, listed[sqlexec].Imports, sqlplan, "the SQL executor compiles through internal/sqlplan")
-	assert.Subset(t, listed[plans].Imports, []string{root, engine}, "quarryplan is a typed surface over internal/engine, beside the root")
-	for _, part := range []string{backend, sqlplan, sqlexec} {
-		assert.NotContains(t, listed[plans].Imports, part, "quarryplan imports %s; it reaches the engine's parts through the engine", part)
+	for _, surface := range []string{plans, exchange, rowtag} {
+		assert.Subset(t, listed[surface].Imports, []string{root, engine}, "%s is a typed surface over internal/engine, beside the root", surface)
+		for _, part := range []string{backend, sqlplan, sqlexec} {
+			assert.NotContains(t, listed[surface].Imports, part, "%s imports %s; it reaches the engine's parts through the engine", surface, part)
+		}
 	}
+	assert.NotContains(t, listed[helpers].Deps, exchange, "quarrytest reaches exchange, whose own tests import quarrytest")
 }
 
-// A type the root or quarryplan declares over a type of internal/engine
+// A type the root, quarryplan or exchange declares over a type of
+// internal/engine
 // hides nothing a caller reads. apidiff does not report a field or method
 // that reaches a package through an alias, and a conversion ignores struct
 // tags, so neither the release check nor the compiler sees one. An alias is
@@ -128,9 +138,12 @@ func TestSurface_DeclaresWhatACallerReads(t *testing.T) {
 	require.NoError(t, err)
 	plans, err := imports.Import(modulePath + "/quarryplan")
 	require.NoError(t, err)
+	exchange, err := imports.Import(modulePath + "/exchange")
+	require.NoError(t, err)
 
 	rootSurface := declaredSurface(root, inner, nil)
 	planSurface := declaredSurface(plans, inner, map[string]string{"Description": "PlanDescription"})
+	exchangeSurface := declaredSurface(exchange, inner, nil)
 	// One of each, so a change in what export data records cannot leave the
 	// test checking nothing.
 	assert.Contains(t, rootSurface.aliases, "Target", "the root's aliases to the engine")
@@ -139,8 +152,10 @@ func TestSurface_DeclaresWhatACallerReads(t *testing.T) {
 	assert.Contains(t, planSurface.aliases, "ScanOption", "quarryplan's aliases to the engine")
 	assert.Contains(t, planSurface.mirrored, "CreateChunk", "quarryplan's structs that mirror the engine's")
 	assert.Contains(t, planSurface.wrapped, "ListPlan", "quarryplan's plans over the engine's")
+	assert.Contains(t, exchangeSurface.opaque, "SchemaRegistry", "exchange's defined types over the engine's opaque structs")
 	assert.Empty(t, rootSurface.violations, "declare in the root what a caller reads of an engine type")
 	assert.Empty(t, planSurface.violations, "declare in quarryplan what a caller reads of an engine type")
+	assert.Empty(t, exchangeSurface.violations, "declare in exchange what a caller reads of an engine type")
 }
 
 // surface is what a package declares over the engine's types, by case, and

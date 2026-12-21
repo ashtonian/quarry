@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/internal/engine"
 )
 
 // VersionTagger tags a row with its version column's value.
@@ -50,7 +51,8 @@ func (v *VersionTagger[T]) Reads() []quarry.GetOption { return nil }
 
 // Tag is row's version in decimal.
 func (v *VersionTagger[T]) Tag(row quarry.Row[T]) (string, error) {
-	value, err := v.res.ColumnValue(row.Item, v.column)
+	item := reflect.ValueOf(row.Item)
+	value, err := engine.Of(v.res).Core.ColumnValue(item, v.column)
 	if err != nil {
 		return "", err
 	}
@@ -129,21 +131,22 @@ type DigestTagger[T any] struct {
 	res       *quarry.Resource[T]
 	relations []string
 	reads     []quarry.GetOption
-	state     []quarry.StateOption
+	state     engine.StateConfig
 }
 
 // Digest is the tagger naming a row's state by a digest of it: SHA-256,
 // cut to 128 bits and written in unpadded base64url, of every column a get
-// answers, server fields included unless ExcludeServerFields, each as the
-// column holds it (quarry.Resource.AppendState), and of the related keys
-// of each Writable many-to-many relation the scope may relate, sorted. It
-// reads those keys beside the row (quarry.IncludeKeys), at most
-// WithMaxKeys a relation; a row relating more has no tag
-// (exchange.ErrNoTag). Two reads of one state name it alike on every
-// provider. The encoding the digest covers may change in any release,
-// which changes every tag once. It reads a Writable relation clients may
-// not include as well; one IncludeKeys cannot read
-// (quarry.Resource.CheckIncludeKeys) is refused.
+// answers, server fields included unless ExcludeServerFields, and of the
+// related keys of each Writable many-to-many relation the scope may relate,
+// sorted. Each column counts as the column holds it, so values it holds
+// equal digest alike: a timestamp's instant, a number's value, a document
+// whatever its member order and spacing. It reads the related keys beside
+// the row (quarry.IncludeKeys), at most WithMaxKeys a relation; a row
+// relating more has no tag (exchange.ErrNoTag). Two reads of one state
+// name it alike on every provider. The encoding the digest covers may
+// change in any release, which changes every tag once. It reads a Writable
+// relation clients may not include as well; one IncludeKeys cannot read,
+// which it correlates on another column than the key, is refused.
 func Digest[T any](res *quarry.Resource[T], opts ...DigestOption) (*DigestTagger[T], error) {
 	if res == nil {
 		err := errors.New("rowtag: Digest needs a resource")
@@ -157,16 +160,15 @@ func Digest[T any](res *quarry.Resource[T], opts ...DigestOption) (*DigestTagger
 		err := fmt.Errorf("rowtag: %s: WithMaxKeys(%d) is below 1", res.Table(), cfg.maxKeys)
 		return nil, err
 	}
-	relations := res.WritableRelations()
-	err := res.CheckIncludeKeys(relations...)
+	inner := engine.Of(res)
+	relations := inner.WritableRelations()
+	err := inner.CheckIncludeKeys(relations...)
 	if err != nil {
 		err = fmt.Errorf("rowtag: Digest: %w", err)
 		return nil, err
 	}
-	tagger := &DigestTagger[T]{res: res, relations: relations}
-	if cfg.excludeServer {
-		tagger.state = []quarry.StateOption{quarry.OmitServerFields()}
-	}
+	state := engine.StateConfig{OmitServer: cfg.excludeServer}
+	tagger := &DigestTagger[T]{res: res, relations: relations, state: state}
 	if len(relations) > 0 {
 		tagger.reads = []quarry.GetOption{quarry.IncludeKeys(cfg.maxKeys, relations...)}
 	}
@@ -181,7 +183,8 @@ const digestBytes = 16
 
 // Tag is the digest of row's state.
 func (d *DigestTagger[T]) Tag(row quarry.Row[T]) (string, error) {
-	state, err := d.res.AppendState(nil, row.Item, d.state...)
+	item := reflect.ValueOf(row.Item)
+	state, err := engine.Of(d.res).Core.AppendState(nil, item, d.state)
 	if err != nil {
 		return "", err
 	}

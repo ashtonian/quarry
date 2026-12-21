@@ -26,7 +26,7 @@ import (
 // is compiled once. The bound is the count, the same on darwin/arm64,
 // linux/amd64 and linux/arm64, so a change that adds to it raises it here,
 // deliberately.
-const maxStencilsPerRowType = 341
+const maxStencilsPerRowType = 327
 
 // One more row type costs the functions stenciled for it alone: the
 // difference between the archives of the probe packages that bind one and

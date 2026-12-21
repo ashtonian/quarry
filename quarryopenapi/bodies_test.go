@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
@@ -65,7 +66,7 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 			require.NoError(t, json.Unmarshal(data, &corpus))
 			require.NotEmpty(t, corpus.Cases)
 
-			b := newBuilder(Info{Title: "corpus", Version: "1"}, quarry.NewSchemaRegistry())
+			b := newBuilder(Info{Title: "corpus", Version: "1"}, exchange.NewSchemaRegistry())
 			r := &resource{table: corpus.Schema.Resource, name: "Conformance", doc: corpus.Schema}
 			body, err := tt.body(b, r)
 			require.NoError(t, err)
@@ -134,8 +135,8 @@ type ruledRow struct {
 // constraints and its default, at any depth, through a list's items.
 func TestBodySchemas_StateTheMemberRulesOfTheirWrite(t *testing.T) {
 	res := quarry.MustNew[ruledRow](providertest.Compile(filter.SQLiteDialect{}), "ruled_rows", quarry.ClientKeys())
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	doc := reg.SchemaFor("ruled_rows")
 	require.NotNil(t, doc)
 	for _, row := range []struct {
@@ -205,8 +206,8 @@ type countedRow struct {
 // document alone where it is not.
 func TestBodySchemas_CountAListOfStructs(t *testing.T) {
 	res := quarry.MustNew[countedRow](providertest.Compile(filter.SQLiteDialect{}), "counted_rows", quarry.ClientKeys())
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	doc := reg.SchemaFor("counted_rows")
 	require.NotNil(t, doc)
 	const one, two, three = `[{"sku":"s"}]`, `[{"sku":"s"},{"sku":"t"}]`, `[{"sku":"s"},{"sku":"t"},{"sku":"u"}]`

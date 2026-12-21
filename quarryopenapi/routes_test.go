@@ -138,12 +138,12 @@ func newParityAPI(t *testing.T) parityAPI {
 	})
 	handBuilt := itemsOn(t, compiled, links)
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, items))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, items))
 	schemas, err := exchange.SchemaRoutes(reg)
 	require.NoError(t, err)
-	failing := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(failing, items, func(context.Context) (*quarry.Resource[parityItem], error) {
+	failing := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(failing, items, func(context.Context) (*quarry.Resource[parityItem], error) {
 		viewErr := errors.New("loading the tenant's fields")
 		return nil, viewErr
 	}))

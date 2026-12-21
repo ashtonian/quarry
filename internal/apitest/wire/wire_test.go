@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -184,8 +185,8 @@ func TestWireStringApply(t *testing.T) {
 }
 
 func TestWireStringSchemaDocument(t *testing.T) {
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quotedItems(t)))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quotedItems(t)))
 	doc := reg.SchemaFor("quoted_items")
 	require.NotNil(t, doc)
 	for name, want := range map[string]string{"id": "string", "big": "string", "ratio": "string", "on": "string", "opt": "string", "count": ""} {
@@ -459,8 +460,8 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	// The schema document says each key is quoted.
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, posts))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, posts))
 	paths := reg.SchemaFor("posts").Patch.Paths
 	assert.Equal(t, "string", paths["/tags"].Wire)
 	assert.Empty(t, paths["/labels"].Wire)

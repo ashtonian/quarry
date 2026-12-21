@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -223,8 +224,8 @@ func checkTaggedJSON[T any](t *testing.T, b sqlBackend, provider *quarry.Provide
 		}
 	})
 	t.Run("the schema document offers its members", func(t *testing.T) {
-		registry := quarry.NewSchemaRegistry()
-		require.NoError(t, quarry.RegisterResource(registry, r))
+		registry := exchange.NewSchemaRegistry()
+		require.NoError(t, exchange.RegisterResource(registry, r))
 		doc := registry.SchemaFor(table)
 		require.NotNil(t, doc.Sort, "its sort keys are members of its documents")
 		for _, member := range []string{"point.x", "place.x"} {

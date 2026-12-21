@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 )
 
@@ -348,9 +349,9 @@ func valuersFiltersOnMembersOnlyAsJSON(t *testing.T, engine Engine) {
 			}
 		})
 		t.Run("the schema document offers what the column takes", func(t *testing.T) {
-			registry := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(registry, undeclared))
-			require.NoError(t, quarry.RegisterResource(registry, declared))
+			registry := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(registry, undeclared))
+			require.NoError(t, exchange.RegisterResource(registry, declared))
 			opaque, open := registry.SchemaFor("fv_text"), registry.SchemaFor("fv_held")
 			for _, d := range filteredDocuments() {
 				assert.ElementsMatch(t, []string{"null", "not_null", "exists"}, opaque.Filter.Fields[d.column].Operators, d.column)

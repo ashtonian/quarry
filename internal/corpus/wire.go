@@ -358,7 +358,7 @@ func wireDB(t *testing.T, b sqlBackend) *quarry.Provider {
 // whose X-Wire-View is "env" sees wire_items through a view declaring the
 // path labels.env, in its lists, its facets and its schema document alike.
 type wireAPI struct {
-	reg          *quarry.SchemaRegistry
+	reg          *exchange.SchemaRegistry
 	items        *quarry.Resource[wireItem]
 	stock        *quarry.Resource[wireStock]
 	notes        *quarry.Resource[wireNote]
@@ -397,11 +397,11 @@ func newWireAPI(tb testing.TB, p *quarry.Provider) wireAPI {
 		}
 		return items, nil
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(tb, quarry.RegisterResourceViews(reg, items, view))
-	require.NoError(tb, quarry.RegisterResource(reg, parts))
-	require.NoError(tb, quarry.RegisterResource(reg, stock))
-	require.NoError(tb, quarry.RegisterResource(reg, notes))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(tb, exchange.RegisterResourceViews(reg, items, view))
+	require.NoError(tb, exchange.RegisterResource(reg, parts))
+	require.NoError(tb, exchange.RegisterResource(reg, stock))
+	require.NoError(tb, exchange.RegisterResource(reg, notes))
 
 	scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) {
 		return quarry.Scope{}, nil

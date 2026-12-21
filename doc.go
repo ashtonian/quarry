@@ -1,5 +1,5 @@
-// Package quarry provides the Resource and SchemaRegistry that
-// unify filter and patch parsing for a single resource type.
+// Package quarry provides the Resource that unifies filter and patch
+// parsing for a single resource type.
 //
 // For filter-only or patch-only usage, import the sub-packages directly:
 //
@@ -44,14 +44,15 @@
 // operation the provider does not support, such as stemmed search on
 // SQLite, is refused before anything runs (ErrUnsupported).
 //
-// # SchemaRegistry
+// # Schema discovery
 //
-// SchemaRegistry holds each registered resource's schema document, which
-// exchange.SchemaRoutes serve for frontend auto-generation of filter
-// sidebars, search UIs, and edit forms. A name is registered once:
+// exchange.SchemaRegistry holds each registered resource's schema
+// document, which exchange.SchemaRoutes serve for frontend auto-generation
+// of filter sidebars, search UIs, and edit forms. A name is registered
+// once:
 //
-//	reg := quarry.NewSchemaRegistry()
-//	err := quarry.RegisterResource(reg, products)
+//	reg := exchange.NewSchemaRegistry()
+//	err := exchange.RegisterResource(reg, products)
 //	// …
 //	routes, err := exchange.SchemaRoutes(reg)
 //	// …

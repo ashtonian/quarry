@@ -31,7 +31,7 @@ type widget struct {
 
 // schemaServer serves reg's schema routes below /api through a binding
 // with rec's reporter and error handler.
-func schemaServer(t *testing.T, rec *recorder, reg *quarry.SchemaRegistry, middleware func(http.Handler) http.Handler) *httptest.Server {
+func schemaServer(t *testing.T, rec *recorder, reg *exchange.SchemaRegistry, middleware func(http.Handler) http.Handler) *httptest.Server {
 	t.Helper()
 	routes, err := exchange.SchemaRoutes(reg)
 	require.NoError(t, err)
@@ -46,13 +46,13 @@ func schemaServer(t *testing.T, rec *recorder, reg *quarry.SchemaRegistry, middl
 	return srv
 }
 
-func widgetRegistry(t *testing.T) *quarry.SchemaRegistry {
+func widgetRegistry(t *testing.T) *exchange.SchemaRegistry {
 	t.Helper()
-	reg := quarry.NewSchemaRegistry()
+	reg := exchange.NewSchemaRegistry()
 	for _, table := range []string{"widgets", "gadgets"} {
 		res, err := quarry.New[widget](onSQLite, table)
 		require.NoError(t, err)
-		require.NoError(t, quarry.RegisterResource(reg, res))
+		require.NoError(t, exchange.RegisterResource(reg, res))
 	}
 	return reg
 }
@@ -184,8 +184,8 @@ func tenantServer(t *testing.T, rec *recorder, viewErr error) (*httptest.Server,
 		viewed, withPathsErr := gizmos.WithPaths(decls[tenant])
 		return viewed, withPathsErr
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(reg, gizmos, view))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(reg, gizmos, view))
 	middleware := func(next http.Handler) http.Handler {
 		handler := func(w http.ResponseWriter, r *http.Request) {
 			own := r.Header.Get("X-Cache-Control")
@@ -220,8 +220,8 @@ func TestSchemaRoutes_ServeTheRequestsView(t *testing.T) {
 	base := schemaOf(t, unviewed.body)
 	assert.NotContains(t, base.Filter.Fields, "custom.tier")
 	assert.Equal(t, `"`+base.Revision+`"`, unviewed.header.Get("ETag"))
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, gizmos))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, gizmos))
 	assert.Equal(t, reg.SchemaFor("gizmos"), &base, "the base resource's document, as SchemaFor serves it")
 
 	revisions := map[string]string{}

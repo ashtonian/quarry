@@ -816,7 +816,9 @@ func (r *Declaration) KeyOf(row reflect.Value) (Key, error) {
 	return key, nil
 }
 
-// ColumnValue resolves row pointers before reading the field's struct route.
+// ColumnValue is the value of column in rv, a T: its field's value as a
+// write binds it, row pointers resolved before the field's struct route is
+// read. A column the resource does not hold is an error.
 func (r *Declaration) ColumnValue(rv reflect.Value, column string) (any, error) {
 	f, ok := r.columnFields[column]
 	if !ok {
@@ -1050,6 +1052,21 @@ func resourceColumns(gen *core.SchemaGenerator, walk *core.StructFields) ([]stri
 		order = append(order, col)
 	}
 	return order, byColumn, nil
+}
+
+// IsViewOf reports whether a is base or a view of it (quarry.Resource's
+// WithPaths and In): the one declaration base was built with, seen as one
+// request sees it. It is false when either is nil.
+func (a *Resource) IsViewOf(base *Resource) bool {
+	if a == nil || base == nil {
+		return false
+	}
+	// A view shares its base's patch schemas, so the pointer tells base's
+	// views from another resource over its table.
+	c := a.Core
+	baseCore := base.Core
+	same := c.Table == baseCore.Table && c.PatchSchema == baseCore.PatchSchema
+	return same
 }
 
 // WithPaths is the view of r quarry.Resource.WithPaths returns.

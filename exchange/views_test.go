@@ -30,7 +30,8 @@ var errUnknownTenant = errors.New("unknown tenant")
 // function picks for its context: a path only the view declares filters
 // its list, reaching the database, and is E2071 in another view. The
 // function's parse error is answered as its problem; its other errors, and
-// a resource that is no view of the routes', are the application's.
+// a resource that is no view of the routes' or none at all, are the
+// application's.
 func TestWithViews_ServesTheRequestsView(t *testing.T) {
 	items, err := quarry.New[viewItem](onSQLite, "items")
 	require.NoError(t, err)
@@ -50,6 +51,8 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 			return nil, errUnknownTenant
 		case "other":
 			return others, nil
+		case "none":
+			return nil, nil
 		}
 		return items, nil
 	}
@@ -87,6 +90,9 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 	require.ErrorIs(t, err, errUnknownTenant)
 
 	_, err = serve("other")
+	assert.ErrorContains(t, err, "neither items nor a view of it")
+
+	_, err = serve("none")
 	assert.ErrorContains(t, err, "neither items nor a view of it")
 }
 

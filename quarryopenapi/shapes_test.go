@@ -9,10 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/ashtonian/quarry"
 )
 
 // keptList's IsZero says no value of it is zero, so omitzero leaves none out.
@@ -87,7 +86,7 @@ func TestShapes_MayBeNullWhereEncodingJSONWritesNull(t *testing.T) {
 // document validates, and one whose member below a list's element is of
 // another type does not.
 func TestShapes_DescribeTheSchemaDocumentOnceByType(t *testing.T) {
-	b := newBuilder(Info{Title: "schema document", Version: "1"}, quarry.NewSchemaRegistry())
+	b := newBuilder(Info{Title: "schema document", Version: "1"}, exchange.NewSchemaRegistry())
 	require.NoError(t, b.addShared())
 	components := b.doc.Components.Schemas
 	for _, name := range []string{"SchemaDocument.ValueSchema", "SchemaDocument.BodyFieldSchema", "SchemaDocument.PatchPathSchema", "SchemaDocument.FilterFieldSchema"} {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
@@ -34,8 +35,8 @@ func TestDefinition_BindsResourcesOfTheirOwn(t *testing.T) {
 
 	alone, err := def.Bind(fixture.OnPostgres)
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, alone))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, alone))
 	assert.Equal(t, declared, reg.SchemaFor("tickets"), "the definition's document is a bound resource's")
 
 	parts, err := quarry.Define[fixture.SchemaDocPart]("ticket_parts", quarry.TenantColumn("tenant_id"))

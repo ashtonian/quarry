@@ -212,7 +212,11 @@ func (r *Core) applyGetConfig(list *backend.ListRequest, cfg getConfig) error {
 	return err
 }
 
-// CheckIncludeKeys reports whether IncludeKeys reads each of relations' keys.
+// CheckIncludeKeys reports whether quarry.IncludeKeys reads the related
+// keys of each of relations: a has-many or many-to-many of the resource
+// whose rows it correlates on its key, the key an include groups related
+// keys by. A belongs-to has no include: its related key is the row's own
+// foreign key.
 func (a *Resource) CheckIncludeKeys(relations ...string) error {
 	err := a.Core.checkIncludeKeys(relations)
 	return err

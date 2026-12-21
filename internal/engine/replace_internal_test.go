@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -140,8 +141,8 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	_, err = r.ParsePatch([]byte(`[{"op":"array_append","path":"/entries","value":"e"}]`))
 	require.NoError(t, err)
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, r))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, r))
 	doc := reg.SchemaFor("ledgers")
 	require.NotNil(t, doc.Create)
 	require.NotNil(t, doc.Replace)

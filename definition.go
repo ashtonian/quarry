@@ -184,7 +184,7 @@ func (d *Definition[T]) definition() *engine.Definition {
 }
 
 // Schema is the schema document of the resource d declares, as
-// RegisterResource serves it for a resource bound from d alone, its
+// exchange.RegisterResource serves it for a resource bound from d alone, its
 // revision included: it has no relation fields, which a Model declares
 // (Model.Schema). Changing it changes nothing d declares.
 func (d *Definition[T]) Schema() *client.Schema {

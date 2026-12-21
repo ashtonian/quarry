@@ -42,7 +42,7 @@ type filterSchemas struct {
 	// name is the component name of a resource's filter object.
 	name func(resource string) (string, error)
 	// open names the resources a request may see through a view that
-	// declares fields their documents do not (quarry.RegisterResourceViews):
+	// declares fields their documents do not (exchange.RegisterResourceViews):
 	// their filter objects admit other members.
 	open map[string]bool
 	// operatorKeys are the keys the parser reads as operators

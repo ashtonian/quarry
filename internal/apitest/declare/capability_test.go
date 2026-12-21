@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -57,8 +58,8 @@ func TestNew_SearchModes(t *testing.T) {
 			search := notes.SearchSchema()
 			assert.Equal(t, tt.mode, search.Mode())
 			assert.Equal(t, tt.language, search.Language)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, notes))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, notes))
 			doc := reg.SchemaFor("notes")
 			require.NotNil(t, doc)
 			require.NotNil(t, doc.Search)

@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -29,8 +30,8 @@ import (
 )
 
 func TestRegisterResource(t *testing.T) {
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[fixture.TestDevice](fixture.OnSQLite, "test_devices")))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[fixture.TestDevice](fixture.OnSQLite, "test_devices")))
 
 	fs, ok := reg.FilterSchema("test_devices")
 	require.True(t, ok)
@@ -48,9 +49,9 @@ func TestRegisterResource(t *testing.T) {
 // ResourceNames lists the names sorted, whatever order they registered in,
 // so a schema index is stable.
 func TestResourceNames_AreSorted(t *testing.T) {
-	reg := quarry.NewSchemaRegistry()
+	reg := exchange.NewSchemaRegistry()
 	for _, table := range []string{"zebras", "alphas", "mangos", "deltas"} {
-		require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, table)))
+		require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, table)))
 	}
 	assert.Equal(t, []string{"alphas", "deltas", "mangos", "zebras"}, reg.ResourceNames())
 }
@@ -61,8 +62,8 @@ func TestSchemaRegistry_SchemaFor(t *testing.T) {
 		Name     string `json:"name"     quarry:"filter,patch,search" filter_ops:"eq" patch_ops:"replace" label:"Name"`
 		Category string `json:"category" quarry:"filter,facet" filter_ops:"eq" facet:"terms" enum:"a,b"`
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[Product](fixture.OnSQLite, "products")))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[Product](fixture.OnSQLite, "products")))
 
 	resp := reg.SchemaFor("products")
 	require.NotNil(t, resp)
@@ -74,7 +75,7 @@ func TestSchemaRegistry_SchemaFor(t *testing.T) {
 }
 
 func TestSchemaRegistry_NotFound(t *testing.T) {
-	reg := quarry.NewSchemaRegistry()
+	reg := exchange.NewSchemaRegistry()
 	schemaFor := reg.SchemaFor("nope")
 	if schemaFor != nil {
 		t.Error("expected nil for unregistered resource")
@@ -90,8 +91,8 @@ func TestSchemaRegistry_WritableFromTags(t *testing.T) {
 		Kind  string `json:"kind"  db:"kind"  quarry:"filter,create"`
 		Token string `json:"token" db:"token" quarry:"filter,server"`
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[Entity](fixture.OnSQLite, "entities", quarry.DatabaseKeys())))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[Entity](fixture.OnSQLite, "entities", quarry.DatabaseKeys())))
 	resp := reg.SchemaFor("entities")
 	require.NotNil(t, resp)
 	fields := resp.Filter.Fields
@@ -117,8 +118,8 @@ func TestSchemaRegistry_StatesWhatAReplaceWritingNothingHolds(t *testing.T) {
 		Name string `json:"name" db:"name" quarry:"filter,sort"`
 	}
 	res := quarry.MustNew[Owner](fixture.OnSQLite, "owners", quarry.PrimaryKey("id", "name"))
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	resp := reg.SchemaFor("owners")
 	require.NotNil(t, resp.Replace)
 	assert.Empty(t, resp.Replace.Fields)
@@ -140,8 +141,8 @@ func TestSchemaRegistry_StatesWhatACreateWritingNothingRefuses(t *testing.T) {
 		Note string `json:"note" db:"note"`
 	}
 	res := quarry.MustNew[Stamp](fixture.OnSQLite, "stamps", quarry.DatabaseKeys(), quarry.DatabaseDefault("note"))
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	resp := reg.SchemaFor("stamps")
 	require.NotNil(t, resp.Create)
 	assert.Empty(t, resp.Create.Fields)
@@ -155,8 +156,8 @@ func TestSchemaRegistry_StatesWhatACreateWritingNothingRefuses(t *testing.T) {
 }
 
 func TestSchemaRegistrySnapshotOwnership(t *testing.T) {
-	r := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, "items")))
+	r := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, "items")))
 	response := r.SchemaFor("items")
 	response.Filter.Fields["name"].Operators[0] = "ne"
 	response.Filter.Fields["name"].EnumValues[0] = "changed"
@@ -174,10 +175,10 @@ func TestSchemaRegistry_RefusesATakenName(t *testing.T) {
 		ID   string `json:"id"   db:"id"`
 		Name string `json:"name" db:"name" quarry:"filter,patch"`
 	}
-	r := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, "items")))
-	err := quarry.RegisterResource(r, quarry.MustNew[plain](fixture.OnSQLite, "items"))
-	require.ErrorIs(t, err, quarry.ErrRegistered)
+	r := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, "items")))
+	err := exchange.RegisterResource(r, quarry.MustNew[plain](fixture.OnSQLite, "items"))
+	require.ErrorIs(t, err, exchange.ErrRegistered)
 	require.EqualError(t, err, "quarry: items: already registered")
 
 	got := r.SchemaFor("items")
@@ -199,9 +200,9 @@ func TestRegisterResource_TwoResourcesOverOneTable(t *testing.T) {
 		Name   string `json:"name"   db:"name"   quarry:"filter"`
 		Secret string `json:"secret" db:"secret" quarry:"filter"`
 	}
-	r := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(r, quarry.MustNew[narrow](fixture.OnSQLite, "users")))
-	require.ErrorIs(t, quarry.RegisterResource(r, quarry.MustNew[wide](fixture.OnSQLite, "users")), quarry.ErrRegistered)
+	r := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(r, quarry.MustNew[narrow](fixture.OnSQLite, "users")))
+	require.ErrorIs(t, exchange.RegisterResource(r, quarry.MustNew[wide](fixture.OnSQLite, "users")), exchange.ErrRegistered)
 	assert.NotContains(t, r.SchemaFor("users").Filter.Fields, "secret")
 }
 
@@ -214,17 +215,17 @@ func TestRegisterResources_RegistersAllOrNone(t *testing.T) {
 	model := quarry.MustModel(quarry.Related(items, "tags", quarry.HasMany(tags, "item_id")))
 	bound := quarrytest.BindModel(t, model, fixture.OnSQLite)
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResources(reg, bound))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResources(reg, bound))
 	assert.Equal(t, []string{"viewed_items", "viewed_tags"}, reg.ResourceNames())
 	assert.Contains(t, reg.SchemaFor("viewed_items").Filter.Fields, "tags", "the model's relation")
 
-	taken := quarry.NewSchemaRegistry()
+	taken := exchange.NewSchemaRegistry()
 	alone, err := tags.Bind(fixture.OnSQLite)
 	require.NoError(t, err)
-	require.NoError(t, quarry.RegisterResource(taken, alone))
-	err = quarry.RegisterResources(taken, bound)
-	require.ErrorIs(t, err, quarry.ErrRegistered)
+	require.NoError(t, exchange.RegisterResource(taken, alone))
+	err = exchange.RegisterResources(taken, bound)
+	require.ErrorIs(t, err, exchange.ErrRegistered)
 	require.EqualError(t, err, "quarry: viewed_tags: already registered")
 	assert.Equal(t, []string{"viewed_tags"}, taken.ResourceNames(), "the registry is unchanged")
 
@@ -235,21 +236,21 @@ func TestRegisterResources_RegistersAllOrNone(t *testing.T) {
 	)
 	twiceBound, err := twice.Bind(fixture.OnSQLite)
 	require.NoError(t, err)
-	empty := quarry.NewSchemaRegistry()
-	err = quarry.RegisterResources(empty, twiceBound)
-	require.ErrorIs(t, err, quarry.ErrRegistered, "two members over one table")
+	empty := exchange.NewSchemaRegistry()
+	err = exchange.RegisterResources(empty, twiceBound)
+	require.ErrorIs(t, err, exchange.ErrRegistered, "two members over one table")
 	assert.Empty(t, empty.ResourceNames(), "the registry is unchanged")
 
-	err = quarry.RegisterResources(empty, nil)
+	err = exchange.RegisterResources(empty, nil)
 	assert.EqualError(t, err, "quarry: registering nil resources")
 }
 
 // The registry serves a resource's search schema as a copy, like its other
 // three; a view is not registered.
 func TestSchemaRegistry_SearchSchemaAndViews(t *testing.T) {
-	r := quarry.NewSchemaRegistry()
+	r := exchange.NewSchemaRegistry()
 	items := quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnSQLite, "items")
-	require.NoError(t, quarry.RegisterResource(r, items))
+	require.NoError(t, exchange.RegisterResource(r, items))
 	search, ok := r.SearchSchema("items")
 	require.True(t, ok)
 	require.Len(t, search.Fields, 1)
@@ -261,7 +262,7 @@ func TestSchemaRegistry_SearchSchemaAndViews(t *testing.T) {
 
 	view, err := items.WithPaths()
 	require.NoError(t, err)
-	assert.ErrorContains(t, quarry.RegisterResource(quarry.NewSchemaRegistry(), view), "quarry: items: a view (WithPaths, In) is a value for one request and is not registered")
+	assert.ErrorContains(t, exchange.RegisterResource(exchange.NewSchemaRegistry(), view), "quarry: items: a view (WithPaths, In) is a value for one request and is not registered")
 }
 
 // viewedItem has a JSON document a request's view declares paths into.
@@ -284,8 +285,8 @@ type viewTenant struct{}
 func TestRegisterResourceViews_ServesTheRequestsView(t *testing.T) {
 	items := quarry.MustNew[viewedItem](fixture.OnSQLite, "viewed_items")
 	tier := filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString, Sort: true, Facet: &filter.FacetSchema{Type: filter.FacetTerms}}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
 		v := ctx.Value(viewTenant{})
 		if v == nil {
 			return items, nil
@@ -325,7 +326,7 @@ func TestRegisterResourceViews_ServesTheRequestsView(t *testing.T) {
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, map[string]any{"resource": "nope"}, pe.Details)
 
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[viewedItem](fixture.OnSQLite, "plain_items")))
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[viewedItem](fixture.OnSQLite, "plain_items")))
 	assert.True(t, reg.HasViews("viewed_items"))
 	assert.False(t, reg.HasViews("plain_items"))
 	assert.False(t, reg.HasViews("nope"))
@@ -335,11 +336,11 @@ func TestRegisterResourceViews_Refusals(t *testing.T) {
 	items := quarry.MustNew[viewedItem](fixture.OnSQLite, "viewed_items")
 	view, err := items.WithPaths()
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.ErrorContains(t, quarry.RegisterResourceViews(reg, items, nil), "quarry: viewed_items: registering views without the function that picks a request's view")
-	require.ErrorContains(t, quarry.RegisterResourceViews(reg, view, func(context.Context) (*quarry.Resource[viewedItem], error) { return view, nil }),
+	reg := exchange.NewSchemaRegistry()
+	require.ErrorContains(t, exchange.RegisterResourceViews(reg, items, nil), "quarry: viewed_items: registering views without the function that picks a request's view")
+	require.ErrorContains(t, exchange.RegisterResourceViews(reg, view, func(context.Context) (*quarry.Resource[viewedItem], error) { return view, nil }),
 		"quarry: viewed_items: a view (WithPaths, In) is a value for one request and is not registered")
-	require.ErrorContains(t, quarry.RegisterResourceViews[viewedItem](reg, nil, nil), "quarry: registering a nil resource")
+	require.ErrorContains(t, exchange.RegisterResourceViews[viewedItem](reg, nil, nil), "quarry: registering a nil resource")
 	assert.Empty(t, reg.ResourceNames(), "a refused registration registers nothing")
 
 	other := quarry.MustNew[viewedItem](fixture.OnSQLite, "viewed_items")
@@ -347,8 +348,8 @@ func TestRegisterResourceViews_Refusals(t *testing.T) {
 	cause := errors.New("loading the tenant's fields")
 	var pick *quarry.Resource[viewedItem]
 	var pickErr error
-	require.NoError(t, quarry.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[viewedItem], error) { return pick, pickErr }))
-	require.ErrorIs(t, quarry.RegisterResource(reg, items), quarry.ErrRegistered)
+	require.NoError(t, exchange.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[viewedItem], error) { return pick, pickErr }))
+	require.ErrorIs(t, exchange.RegisterResource(reg, items), exchange.ErrRegistered)
 
 	for name, tt := range map[string]struct {
 		pick *quarry.Resource[viewedItem]
@@ -453,8 +454,8 @@ func TestSchemaDocument_EachMemberChangesTheRevision(t *testing.T) {
 			items := quarry.MustNew[revisedItem](fixture.OnSQLite, "revised_items")
 			view, err := items.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString})
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[revisedItem], error) { return view, nil }))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[revisedItem], error) { return view, nil }))
 			doc, err := reg.SchemaForContext(t.Context(), "revised_items")
 			require.NoError(t, err)
 			return doc
@@ -474,15 +475,15 @@ func TestSchemaDocument_EachMemberChangesTheRevision(t *testing.T) {
 // registeredDocument is res's schema document from a registry of its own.
 func registeredDocument[T any](t *testing.T, res *quarry.Resource[T]) *client.Schema {
 	t.Helper()
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, res))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
 	doc := reg.SchemaFor(res.Table())
 	require.NotNil(t, doc)
 	return doc
 }
 
 // encodedJSON is doc's JSON, as WriteTo writes it.
-func encodedJSON(t *testing.T, doc quarry.EncodedSchema) []byte {
+func encodedJSON(t *testing.T, doc exchange.EncodedSchema) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	n, err := doc.WriteTo(&buf)
@@ -499,15 +500,15 @@ func TestEncodedSchema_IsTheDocumentEncodedOnce(t *testing.T) {
 	items := quarry.MustNew[viewedItem](fixture.OnSQLite, "viewed_items")
 	view, err := items.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString, Sort: true})
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
 		v := ctx.Value(viewTenant{})
 		if v == nil {
 			return items, nil
 		}
 		return view, nil
 	}))
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[fixture.TestDevice](fixture.OnSQLite, "test_devices")))
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[fixture.TestDevice](fixture.OnSQLite, "test_devices")))
 	tenant := context.WithValue(t.Context(), viewTenant{}, "t1")
 
 	for name, tt := range map[string]struct {
@@ -571,8 +572,8 @@ func TestEncodedSchema_AViewCarriesTheModelsRelations(t *testing.T) {
 	items := quarry.Of(bound, itemsDef)
 	view, err := items.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString})
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[viewedItem], error) {
 		v := ctx.Value(viewTenant{})
 		if v == nil {
 			return items, nil
@@ -580,7 +581,7 @@ func TestEncodedSchema_AViewCarriesTheModelsRelations(t *testing.T) {
 		return view, nil
 	}))
 	tenant := context.WithValue(t.Context(), viewTenant{}, "t1")
-	encode := func(ctx context.Context) (quarry.EncodedSchema, *client.Schema) {
+	encode := func(ctx context.Context) (exchange.EncodedSchema, *client.Schema) {
 		enc, err := reg.EncodedSchemaForContext(ctx, "viewed_items")
 		require.NoError(t, err)
 		doc, err := reg.SchemaForContext(ctx, "viewed_items")
@@ -680,8 +681,8 @@ func schemaDocument(t *testing.T) *client.Schema {
 	)
 	require.NoError(t, err)
 	bound := quarrytest.BindModel(t, model, fixture.OnSQLite)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResources(reg, bound))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResources(reg, bound))
 	doc := reg.SchemaFor("doc_entities")
 	require.NotNil(t, doc)
 	return doc
@@ -819,8 +820,8 @@ func TestSchemaDocument_ListsWhatTheParserAccepts(t *testing.T) {
 	owners := quarry.Of(bound, ownersDef)
 	parts := quarry.Of(bound, partsDef)
 	things := quarry.Of(bound, thingsDef)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResources(reg, bound))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResources(reg, bound))
 
 	parsers := map[string]func(string) error{
 		"doc_things": func(doc string) error { _, err := things.ParseFilter(doc); return err },
@@ -894,8 +895,8 @@ func TestSchemaDocument_MarksALiveUnique(t *testing.T) {
 	}
 	badges := quarry.MustNew[badge](fixture.OnSQLite, "schema_badges", quarry.DeletedColumn("deleted_at"),
 		quarry.LiveUnique("schema_badges_code", "code"), quarry.Unique("schema_badges_serial", "serial"))
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, badges))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, badges))
 	doc := reg.SchemaFor("schema_badges")
 	require.NotNil(t, doc)
 	assert.Equal(t, []client.UniqueSchema{

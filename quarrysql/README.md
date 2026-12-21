@@ -401,7 +401,7 @@ A document or an array stored by an earlier release or another writer can hold [
 2. Under a unique index, find the rows that hold one document and decide which to keep, since the rewrite of the second fails with `UNIQUE constraint failed`: `SELECT parse_canonical(doc, 'document'), count(*) FROM t WHERE doc IS NOT NULL GROUP BY 1 HAVING count(*) > 1`. An index of several columns groups by those too.
 3. Rewrite the rest: `UPDATE t SET doc = parse_canonical(doc, 'document') WHERE doc IS NOT parse_canonical(doc, 'document')`. It writes only the rows it changes, so running it again writes none. It holds the write lock throughout; on a large table, add a key range to its WHERE and run it range by range.
 
-It moves no version or update stamp, since the documents' values stay. A row's state token (`Resource.AppendState`) is of the value, so it stays too.
+It moves no version or update stamp, since the documents' values stay. A row's state token (`rowtag.Digest`) is of the value, so it stays too.
 
 ### Upgrading across a change in results
 

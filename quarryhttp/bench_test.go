@@ -105,8 +105,8 @@ func BenchmarkSchemaRoutes(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	reg := quarry.NewSchemaRegistry()
-	err = quarry.RegisterResourceViews(reg, devices, func(ctx context.Context) (*quarry.Resource[benchCatalogDevice], error) {
+	reg := exchange.NewSchemaRegistry()
+	err = exchange.RegisterResourceViews(reg, devices, func(ctx context.Context) (*quarry.Resource[benchCatalogDevice], error) {
 		v := ctx.Value(benchTenant{})
 		if v == nil {
 			return devices, nil
@@ -116,7 +116,7 @@ func BenchmarkSchemaRoutes(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	err = quarry.RegisterResource(reg, sites)
+	err = exchange.RegisterResource(reg, sites)
 	if err != nil {
 		b.Fatal(err)
 	}

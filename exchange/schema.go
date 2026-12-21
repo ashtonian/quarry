@@ -9,7 +9,6 @@ import (
 	"io"
 	"slices"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 )
 
@@ -25,7 +24,7 @@ type JSONText interface {
 }
 
 // perRequestCaching is the Cache-Control of an answer that depends on the
-// request (quarry.SchemaRegistry.HasViews). private keeps it out of shared
+// request (SchemaRegistry.HasViews). private keeps it out of shared
 // caches, which cannot know what picks the view, and no-cache has a private
 // cache revalidate it on every use, by its ETag where it has one, so a
 // client whose user or tenant changed is not served the last one's answer.
@@ -35,21 +34,21 @@ const perRequestCaching = "private, no-cache"
 // are mounted:
 //
 //   - GET schemas/{resource}: the document of the resource named, as the
-//     request sees it (quarry.SchemaRegistry.SchemaForContext), its
+//     request sees it (SchemaRegistry.SchemaForContext), its
 //     revision its ETag, and 304 for an If-None-Match that names it.
 //   - GET schemas: {"schemas": [...]}, every resource's document.
 //
 // They sit apart from a resource's collection, as "schemas/…", so no
 // schema path is an item path. Each answers the document the registry
-// encoded once (quarry.SchemaRegistry.EncodedSchemaForContext). An answer
-// for a resource registered with views (quarry.SchemaRegistry.HasViews)
+// encoded once (SchemaRegistry.EncodedSchemaForContext). An answer
+// for a resource registered with views (SchemaRegistry.HasViews)
 // carries Cache-Control: private, no-cache, which a binding sends unless
 // the application set its own. A resource reg has not registered is 404
 // E2078; a view function's parse error is its problem; a document that
 // does not encode is 500 E2120 and a view function's other error 500
 // E2121, each with the catalog message alone, the error coming back beside
 // the answer for the binding to report.
-func SchemaRoutes(reg *quarry.SchemaRegistry) ([]Route, error) {
+func SchemaRoutes(reg *SchemaRegistry) ([]Route, error) {
 	if reg == nil {
 		err := errors.New("exchange: schema routes need a registry")
 		return nil, err
@@ -63,7 +62,7 @@ func SchemaRoutes(reg *quarry.SchemaRegistry) ([]Route, error) {
 }
 
 type schemaRoutes struct {
-	reg *quarry.SchemaRegistry
+	reg *SchemaRegistry
 }
 
 // serve is a schema route's Serve: the request's preferences held to
@@ -106,7 +105,7 @@ func (s schemaRoutes) documents(ctx context.Context, req Request, header Respons
 	if slices.ContainsFunc(names, s.reg.HasViews) {
 		header.CacheControl = perRequestCaching
 	}
-	docs := make([]quarry.EncodedSchema, len(names))
+	docs := make([]EncodedSchema, len(names))
 	for i, name := range names {
 		doc, err := s.reg.EncodedSchemaForContext(ctx, name)
 		if err != nil {
@@ -146,7 +145,7 @@ func schemaFailed(header ResponseHeader, err error) (Response, error) {
 // documents, separated by commas, between prefix and suffix.
 type documents struct {
 	prefix string
-	docs   []quarry.EncodedSchema
+	docs   []EncodedSchema
 	suffix string
 }
 
@@ -202,7 +201,7 @@ func (p *pieceWriter) writeString(s string) {
 	p.err = err
 }
 
-func (p *pieceWriter) writeDocument(doc quarry.EncodedSchema) {
+func (p *pieceWriter) writeDocument(doc EncodedSchema) {
 	if p.err != nil {
 		return
 	}

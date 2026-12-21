@@ -1,4 +1,4 @@
-package quarry
+package exchange
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
@@ -17,7 +18,8 @@ var ErrRegistered = engine.ErrRegistered
 
 // SchemaRegistry is the schema document's source: the schemas of each
 // registered resource, served by SchemaFor, SchemaForContext and the
-// accessors. A name is registered once. It is safe for concurrent use.
+// accessors, and by SchemaRoutes. A name is registered once. It is safe for
+// concurrent use.
 type SchemaRegistry engine.SchemaRegistry
 
 // NewSchemaRegistry creates an empty registry.
@@ -32,8 +34,9 @@ func NewSchemaRegistry() *SchemaRegistry {
 // search schemas, the resource's own, not copies. A table another resource
 // over it registered is ErrRegistered, and the registry is unchanged:
 // register the one resource whose grammar discovery describes. A view
-// (WithPaths, In), a value for one request, is not registered.
-func RegisterResource[T any](r *SchemaRegistry, res *Resource[T]) error {
+// (quarry.Resource.WithPaths, In), a value for one request, is not
+// registered.
+func RegisterResource[T any](r *SchemaRegistry, res *quarry.Resource[T]) error {
 	err := registrable(res)
 	if err != nil {
 		return err
@@ -43,37 +46,39 @@ func RegisterResource[T any](r *SchemaRegistry, res *Resource[T]) error {
 	return err
 }
 
-// RegisterResources registers every resource of rs, the resources a Model
-// bound, as RegisterResource registers one, in the model's member order.
-// It registers all or none: a table already registered, or two members
-// over one table, is ErrRegistered, and the registry is unchanged.
-func RegisterResources(r *SchemaRegistry, rs *Resources) error {
+// RegisterResources registers every resource of rs, the resources a
+// quarry.Model bound, as RegisterResource registers one, in the model's
+// member order. It registers all or none: a table already registered, or
+// two members over one table, is ErrRegistered, and the registry is
+// unchanged.
+func RegisterResources(r *SchemaRegistry, rs *quarry.Resources) error {
 	err := engine.RegisterResources((*engine.SchemaRegistry)(r), rs)
 	return err
 }
 
 // RegisterResourceViews registers res as RegisterResource does, with view,
 // the function that picks the view of res a request sees: res itself, or
-// one of its views (WithPaths) declaring the paths the request may name,
-// such as its tenant's custom fields. SchemaForContext, and so the schema
-// routes, serve the document of the resource view returns for the
-// request's context; SchemaFor serves res's. Parse the request's lists and
-// patches with the resource the same function returns, so that discovery
-// and parsing agree on what a request may name.
+// one of its views (quarry.Resource.WithPaths) declaring the paths the
+// request may name, such as its tenant's custom fields. SchemaForContext,
+// and so the schema routes, serve the document of the resource view returns
+// for the request's context; SchemaFor serves res's. Parse the request's
+// lists and patches with the resource the same function returns, so that
+// discovery and parsing agree on what a request may name.
 //
 // view runs on every discovery request, concurrently, so it must be safe
 // for concurrent use. A resource caches its document, so a view built per
 // request builds its document per request; return a view held per set of
 // declarations to serve its cached one. view's error fails the request: a
-// parse error is answered as its problem (exchange.SchemaRoutes), so an
-// unknown tenant can be E2078, and any other 500/E2121. A resource it returns that
+// parse error is answered as its problem (SchemaRoutes), so an unknown
+// tenant can be E2078, and any other 500/E2121. A resource it returns that
 // is neither res nor a view of it fails the request too.
-func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func(context.Context) (*Resource[T], error)) error {
+func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], view ViewFunc[T]) error {
 	err := registrable(res)
 	if err != nil {
 		return err
 	}
-	c := engine.Of(res).Core
+	base := engine.Of(res)
+	c := base.Core
 	if view == nil {
 		err = fmt.Errorf("quarry: %s: registering views without the function that picks a request's view", c.Table)
 		return err
@@ -84,7 +89,9 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func
 		if viewErr != nil {
 			return engine.RegistryEntry{}, viewErr
 		}
-		if !v.IsViewOf(res) {
+		// A view function may return nil, which is no view of res.
+		isView := v != nil && engine.Of(v).IsViewOf(base)
+		if !isView {
 			viewErr = fmt.Errorf("the view function returned a resource that is neither %s nor a view of it", c.Table)
 			return engine.RegistryEntry{}, viewErr
 		}
@@ -96,7 +103,7 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *Resource[T], view func
 }
 
 // registrable refuses a resource the registry cannot register.
-func registrable[T any](res *Resource[T]) error {
+func registrable[T any](res *quarry.Resource[T]) error {
 	if res == nil {
 		err := errors.New("quarry: registering a nil resource")
 		return err
@@ -211,11 +218,11 @@ func (s EncodedSchema) MarshalJSON() ([]byte, error) {
 
 // EncodedSchemaForContext is SchemaForContext's document encoded, for a
 // handler that writes it without building or encoding it per request
-// (exchange.SchemaRoutes): the JSON json.Marshal gives for the document
+// (SchemaRoutes): the JSON json.Marshal gives for the document
 // SchemaForContext returns. A resource's document, and a view's, is built
 // and encoded on its first request only; a view function that builds a view
-// per request (Resource.WithPaths) builds its document per request, so hold
-// one view per set of declarations it returns. Its errors are
+// per request (quarry.Resource.WithPaths) builds its document per request,
+// so hold one view per set of declarations it returns. Its errors are
 // SchemaForContext's, and an error matching core.CodeSchemaEncodingFailed
 // for a document that does not encode.
 func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource string) (EncodedSchema, error) {

@@ -2,7 +2,6 @@ package quarry
 
 import (
 	"fmt"
-	"reflect"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
@@ -142,20 +141,6 @@ func (r *Resource[T]) WithPaths(decls ...filter.PathDecl) (*Resource[T], error) 
 	return resource, nil
 }
 
-// IsViewOf reports whether r is base or a view of it (WithPaths, In): the
-// one declaration base was built with, seen as one request sees it.
-func (r *Resource[T]) IsViewOf(base *Resource[T]) bool {
-	if r == nil || base == nil {
-		return false
-	}
-	// A view shares its base's patch schemas, so the pointer tells base's
-	// views from another resource over its table.
-	c := engine.Of(r).Core
-	baseCore := engine.Of(base).Core
-	same := c.Table == baseCore.Table && c.PatchSchema == baseCore.PatchSchema
-	return same
-}
-
 // generateSchemas generates the filter, sort, search, patch and create
 // schemas T's struct tags declare, the create schema holding the fields of
 // createKeys too.
@@ -268,65 +253,4 @@ func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
 func (a *resourceAPI) Operations() []Operation {
 	operations := engine.Of(a).Operations()
 	return operations
-}
-
-// ListBodyLimit is the most bytes ParseListBody reads of a list body
-// (core.ParserConfig.ListBodyLimit); a longer one is E2063.
-func (a *resourceAPI) ListBodyLimit() int {
-	listBodyLimit := engine.Of(a).ListBodyLimit()
-	return listBodyLimit
-}
-
-// WriteBodyLimit is the most bytes a create, replace or patch body is read
-// to (core.ParserConfig.PatchBodyLimit); a longer one is E2063. A binding
-// that reads a body whole before quarry does, to transcode it from another
-// encoding, bounds its read by these.
-func (a *resourceAPI) WriteBodyLimit() int {
-	writeBodyLimit := engine.Of(a).WriteBodyLimit()
-	return writeBodyLimit
-}
-
-// WritableRelations are the names of the many-to-many relations a patch
-// changes the memberships of (Writable), sorted.
-func (a *resourceAPI) WritableRelations() []string {
-	writableRelations := engine.Of(a).WritableRelations()
-	return writableRelations
-}
-
-// ColumnValue is item's value of column: its field's value as a write
-// binds it. A column the resource does not hold is an error.
-func (r *Resource[T]) ColumnValue(item T, column string) (any, error) {
-	v, err := engine.Of(r).Core.ColumnValue(reflect.ValueOf(item), column)
-	return v, err
-}
-
-// StateOption configures AppendState.
-type StateOption = engine.StateOption
-
-// OmitServerFields leaves the columns of fields tagged quarry:"server" out
-// of AppendState, for a tag that a change confined to them must not move
-// (rowtag.ExcludeServerFields).
-func OmitServerFields() StateOption {
-	option := engine.OmitServerFields()
-	return option
-}
-
-// AppendState appends item's state to dst: each column a get answers (the
-// columns the resource reads whose field encodes as a JSON member), in
-// column order, as its name and its stored text, the text two values have
-// in common exactly when the column holds them equal (a timestamp's
-// instant, a number's value, a document whatever its member order and
-// spacing; Replace compares values so). Two rows a database holds alike
-// append the same bytes on every provider, so a digest of them names the
-// row's state (quarry/exchange/rowtag). Each part is length-prefixed, so
-// no two states append the same bytes. OmitServerFields leaves out the
-// columns of fields tagged quarry:"server". The encoding may change in any
-// release.
-func (r *Resource[T]) AppendState(dst []byte, item T, opts ...StateOption) ([]byte, error) {
-	var cfg engine.StateConfig
-	for _, opt := range opts {
-		opt(&cfg)
-	}
-	state, err := engine.Of(r).Core.AppendState(dst, reflect.ValueOf(item), cfg)
-	return state, err
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -23,15 +24,15 @@ import (
 // Registrations under new names run beside snapshots of a registered one,
 // and what a snapshot's reader changes stays in the snapshot.
 func TestSchemaRegistryConcurrentSnapshots(t *testing.T) {
-	r := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnPostgres, "items")))
+	r := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(r, quarry.MustNew[fixture.RegistrySnapshotEntity](fixture.OnPostgres, "items")))
 	var workers sync.WaitGroup
 	for w := range 8 {
 		workers.Go(func() {
 			for i := range 50 {
 				res, err := quarry.New[fixture.RegistrySnapshotEntity](fixture.OnPostgres, fmt.Sprintf("items_%d_%d", w, i))
 				if err == nil {
-					err = quarry.RegisterResource(r, res)
+					err = exchange.RegisterResource(r, res)
 				}
 				if err != nil {
 					t.Error(err)

@@ -85,7 +85,7 @@ jobs:
     # Dependabot's own pushes start no run, so the owner pushes to its pull
     # request once they have reviewed it (CONTRIBUTING.md, Dependabot).
     if: github.actor_id == '4212452' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.user.id == 4212452 || github.event.pull_request.user.id == 49699333)))
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 10
     permissions:
       contents: read
@@ -467,7 +467,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -485,7 +485,7 @@ jobs:
     if: contains(needs.scope.outputs.jobs, '"quarry-sdk"')
     permissions:
       contents: read
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -555,7 +555,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -650,7 +650,7 @@ jobs:
     if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-merge/'))) }}
     # The scope is skipped in a run its gate does not admit, which is refused
     # on a runner of GitHub's.
-    runs-on: ${{ needs.scope.result == 'skipped' && 'ubuntu-latest' || 'arc-quarry' }}
+    runs-on: ${{ needs.scope.result == 'skipped' && 'ubuntu-latest' || 'arc-quarry-light' }}
     timeout-minutes: 5
     permissions:
       contents: read

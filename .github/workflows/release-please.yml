@@ -54,7 +54,7 @@ jobs:
       pull-requests: write
     outputs:
       release-shas: ${{ steps.release.outputs.release-shas }}
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -80,7 +80,7 @@ jobs:
     if: ${{ !cancelled() && github.actor_id == '4212452' && github.event_name == 'push' }}
     permissions:
       contents: read
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 10
     steps:
       # The whole history: the push's commits, their first parents, and any
@@ -110,7 +110,7 @@ jobs:
     outputs:
       tag: ${{ steps.select.outputs.tag }}
       refusals: ${{ steps.select.outputs.refusals }}
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 10
     steps:
       # The whole history and every tag, those release-please just created
@@ -278,7 +278,7 @@ jobs:
     if: ${{ always() && github.actor_id == '4212452' && github.event_name == 'push' && needs.sdk-release.result == 'success' && needs.sdk-release.outputs.refusals != '' }}
     permissions:
       contents: read
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 5
     steps:
       - env:
@@ -302,7 +302,7 @@ jobs:
     if: ${{ always() && github.actor_id == '4212452' && github.event_name == 'push' }}
     permissions:
       contents: read
-    runs-on: arc-quarry
+    runs-on: arc-quarry-light
     timeout-minutes: 5
     steps:
       # The configuration alone; git ls-remote reads the tags. npm provenance

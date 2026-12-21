@@ -104,7 +104,9 @@ func DeletedColumn(column string) ResourceOption {
 }
 
 // PageSize sets the page size a list request gets when it names none, and the
-// largest it may name; default 50 and 1000.
+// largest it may name; default 50 and 1000. A list allocates its result up
+// front for at most the default page and one row more, so a large page
+// size over few rows costs no more than a default page.
 func PageSize(def, max int) ResourceOption {
 	option := engine.PageSize(def, max)
 	return option

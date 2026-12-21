@@ -309,7 +309,7 @@ func (r *Core) checkMergeMembers(resolution ConflictResolution) error {
 
 // composeMerge composes what a merge writes of row (rowMerge): each member
 // it names, unless MergeMembers leaves it out, as a replace sorts a body's
-// members (clientReplace). A member the patch schema writes whole is
+// members (replaceOf). A member the patch schema writes whole is
 // written whole, as a replace writes it (patch.Parser.ParseMembers),
 // validated by the patch schema, or by the server patch schema for a
 // request the server made, and held to the request's own parse options; a

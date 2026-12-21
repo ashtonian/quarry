@@ -457,6 +457,105 @@ func replaceByTheServer(t *testing.T, engine Engine, by replaceBy) {
 	})
 }
 
+// replaceByTheServersMembers: the server's replace of a body's members
+// (ServerReplaceMap) writes the row ParseReplace of the body writes: a
+// member it names takes its value, one it leaves out its default (Default,
+// GeneratedDefault) or NULL, and the relation its keys exactly, none for a
+// nil slice or when left out. So a server that decodes Members of
+// ParseReplace's request into a type of its own, holding the members the
+// body names, and replaces with the members it holds writes that row. A
+// member only the server writes takes the value it names and keeps its
+// stored one when left out. A member it does not write is held to the
+// stored row (E2092), and what ParseReplace refuses it refuses, with the
+// same code and path.
+func replaceByTheServersMembers(t *testing.T, engine Engine, by replaceBy) {
+	runOn(t, engine, func(t *testing.T, b sqlBackend) {
+		f := openReplaces(t, b)
+		items := replacing(by, f.db, f.items)
+		ctx := t.Context()
+		t1 := quarry.Scope{Tenant: "t1"}
+		later := createClock.Add(time.Hour)
+		replaced := func(t *testing.T, req *quarry.ReplaceRequest) replacedItem {
+			t.Helper()
+			res, err := items.Replace(ctx, req, quarry.Key{"i0"}, t1, quarry.Stamp("updated_at", later))
+			require.NoError(t, err)
+			require.Len(t, res.Changed, 1)
+			row := res.Changed[0]
+			return row
+		}
+		serverReplace := func(t *testing.T, values map[string]any) replacedItem {
+			t.Helper()
+			req, err := f.items.ServerReplaceMap(values)
+			require.NoError(t, err)
+			row := replaced(t, req)
+			return row
+		}
+
+		body := `{"name":"renamed","tags":["blue"]}`
+		byParse := replaced(t, f.parseReplace(t, body))
+		pairsByParse := f.pairs(t, b)
+		assert.Equal(t, "open", byParse.State, "Default")
+		assert.Equal(t, int64(createRank), byParse.Rank, "GeneratedDefault")
+		assert.Nil(t, byParse.SKU, "a nullable member left out is NULL")
+		replaced(t, f.parseReplace(t, `{"name":"other","sku":"s","state":"closed","rank":9,"tags":["red"]}`))
+		members, err := f.parseReplace(t, body).Members()
+		require.NoError(t, err)
+		var in struct {
+			Name string   `json:"name"`
+			Tags []string `json:"tags"`
+		}
+		require.NoError(t, json.Unmarshal(members, &in))
+		got := serverReplace(t, map[string]any{"name": in.Name, "tags": in.Tags})
+		assert.Equal(t, byParse, got, "the row ParseReplace of the body writes")
+		assert.Equal(t, pairsByParse, f.pairs(t, b))
+
+		row := serverReplace(t, map[string]any{"name": "n", "kind": "k1", "secret": "s1"})
+		assert.Equal(t, new("k1"), row.Kind, "a create-only member it names")
+		assert.Equal(t, new("s1"), row.Secret, "a server member it names")
+		assert.Empty(t, f.pairs(t, b), "a relation left out holds no keys")
+		row = serverReplace(t, map[string]any{"name": "n", "tags": []string{"red", "blue"}})
+		assert.Equal(t, new("k1"), row.Kind, "a create-only member left out stays")
+		assert.Equal(t, new("s1"), row.Secret, "a server member left out stays")
+		assert.Equal(t, []string{"i0:blue@t1", "i0:red@t1"}, f.pairs(t, b))
+		serverReplace(t, map[string]any{"name": "n", "id": "i0", "tags": []string(nil)})
+		assert.Empty(t, f.pairs(t, b), "a nil slice holds no keys")
+
+		stored := f.get(t, "i0")
+		held, err := f.items.ServerReplaceMap(map[string]any{"name": "x", "id": "o0"})
+		require.NoError(t, err)
+		_, err = items.Replace(ctx, held, quarry.Key{"i0"}, t1)
+		require.Error(t, err)
+		pe, ok := errors.AsType[*core.Error](err)
+		require.True(t, ok, "%v", err)
+		assert.Equal(t, core.CodeStoredValueDiffers.String(), pe.Code, pe.Message)
+		assert.Equal(t, "/id", pe.Path)
+		assert.Equal(t, stored, f.get(t, "i0"), "nothing is written")
+
+		for _, tc := range []struct {
+			name, body string
+		}{
+			{"a member no field has", `{"name":"x","nope":1}`},
+			{"a required member left out", `{"sku":"s"}`},
+			{"an invalid value", `{"name":"x","state":"lost"}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, parseErr := f.items.ParseReplace([]byte(tc.body))
+				require.Error(t, parseErr)
+				var values map[string]any
+				require.NoError(t, json.Unmarshal([]byte(tc.body), &values))
+				_, serverErr := f.items.ServerReplaceMap(values)
+				require.Error(t, serverErr)
+				parsed, ok := errors.AsType[*core.Error](parseErr)
+				require.True(t, ok, "%v", parseErr)
+				server, ok := errors.AsType[*core.Error](serverErr)
+				require.True(t, ok, "%v", serverErr)
+				assert.Equal(t, parsed.Code, server.Code, server.Message)
+				assert.Equal(t, parsed.Path, server.Path)
+			})
+		}
+	})
+}
+
 // replaceNeverCreates: a key the scope reaches no row of — none, another
 // tenant's, a deleted one — is ErrNotFound, and nothing is written, even
 // for a body that names members the replace holds to the stored row. A

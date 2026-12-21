@@ -143,6 +143,7 @@ func sqlCases() []sqlCase {
 
 		{name: "BuildReplace_DescribesWhatRuns", covers: []Capability{SQLBuilders, Replaces, ReplaceHolds, SkipUnchanged}, run: buildReplaceDescribesWhatRuns},
 		{name: "Replace_ByTheServer", covers: []Capability{Replaces}, run: replacedBy(byReplace, replaceByTheServer)},
+		{name: "Replace_ByTheServersMembers", covers: []Capability{Replaces, ReplaceHolds}, run: replacedBy(byReplace, replaceByTheServersMembers)},
 		{name: "Replace_HoldsWhatItDoesNotWrite", covers: []Capability{ReplaceHolds}, run: replacedBy(byReplace, replaceHoldsWhatItDoesNotWrite)},
 		{name: "Replace_HoldsANullItCannotClear", covers: []Capability{ReplaceHolds}, run: replacedBy(byReplace, replaceHoldsANullItCannotClear)},
 		{name: "Replace_InTheCallersTransaction", covers: []Capability{Replaces, ProviderTx}, run: replaceInTheCallersTransaction},
@@ -152,6 +153,7 @@ func sqlCases() []sqlCase {
 		{name: "Replace_ResetsWhatTheBodyLeavesOut", covers: []Capability{Replaces, Lifecycle, Stamps}, run: replacedBy(byReplace, replaceResetsWhatTheBodyLeavesOut)},
 		{name: "Replace_SkipsWhatItLeaves", covers: []Capability{Replaces, SkipUnchanged}, run: replacedBy(byReplace, replaceSkipsWhatItLeaves)},
 		{name: "ReplacePlan_ByTheServer", covers: []Capability{SQLBuilders, Replaces}, run: replacedBy(byPlan, replaceByTheServer)},
+		{name: "ReplacePlan_ByTheServersMembers", covers: []Capability{SQLBuilders, Replaces, ReplaceHolds}, run: replacedBy(byPlan, replaceByTheServersMembers)},
 		{name: "ReplacePlan_HoldsWhatItDoesNotWrite", covers: []Capability{SQLBuilders, ReplaceHolds}, run: replacedBy(byPlan, replaceHoldsWhatItDoesNotWrite)},
 		{name: "ReplacePlan_HoldsANullItCannotClear", covers: []Capability{SQLBuilders, ReplaceHolds}, run: replacedBy(byPlan, replaceHoldsANullItCannotClear)},
 		{name: "ReplacePlan_KeepsWhatNoResponseCarries", covers: []Capability{SQLBuilders, Replaces}, run: replacedBy(byPlan, replaceKeepsWhatNoResponseCarries)},

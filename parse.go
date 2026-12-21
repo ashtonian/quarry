@@ -1,6 +1,7 @@
 package quarry
 
 import (
+	"encoding/json"
 	"io"
 	"net/url"
 
@@ -370,7 +371,41 @@ func (a *resourceAPI) Accepts(name string) bool {
 // a resource's parsers make one (ParseCreate, ParseCreateBatch,
 // ParseCreateRequest, ServerCreate, ServerCreateMap), and only that
 // resource's creates write it (ErrForeign).
-type CreateRequest = engine.CreateRequest
+type CreateRequest engine.CreateRequest
+
+// Members is the members the create writes, by their JSON names, as one
+// JSON object, each as the row's JSON holds it: a typed document decoded
+// into its Go type, its members' create defaults filled, and encoded
+// again; any other column's value as the create stores it, normalized
+// from whatever spelling ParseCreate reads, a quoted number (json:",string")
+// a JSON string; and a relation's keys as given. A member the request
+// leaves out is left out here too, and takes its default at the create.
+//
+// A server that decodes a create body into a type of its own, to validate
+// it and run its hooks before ServerCreateMap, decodes Members of
+// ParseCreate's request instead of the body: ParseCreate has refused what
+// the create refuses, a member required on create included, and the
+// members the type then holds write the row ParseCreate's request writes.
+// Decoding the body itself leaves a document member the client left out at
+// its zero value, which a type without omitempty or omitzero writes, so no
+// default fills it and no required member is refused.
+func (req *CreateRequest) Members() (json.RawMessage, error) {
+	members, err := (*engine.CreateRequest)(req).Members()
+	return members, err
+}
+
+// createRequests converts reqs element by element: a slice of one pointer
+// type does not convert to a slice of another.
+func createRequests(reqs []*engine.CreateRequest) []*CreateRequest {
+	if reqs == nil {
+		return nil
+	}
+	converted := make([]*CreateRequest, len(reqs))
+	for i, req := range reqs {
+		converted[i] = (*CreateRequest)(req)
+	}
+	return converted
+}
 
 // ParseCreate validates body, one JSON object, as a create of one row: its
 // members by their JSON names, each written whole and held to what a
@@ -391,7 +426,8 @@ type CreateRequest = engine.CreateRequest
 // (Default, GeneratedDefault), or NULL.
 func (a *resourceAPI) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest, error) {
 	createRequest, err := engine.Of(a).ParseCreate(body, opts...)
-	return createRequest, err
+	converted := (*CreateRequest)(createRequest)
+	return converted, err
 }
 
 // ParseCreateBatch validates body, a JSON array of objects, as a create of
@@ -401,7 +437,8 @@ func (a *resourceAPI) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequ
 // the bound is read.
 func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*CreateRequest, error) {
 	createBatch, err := engine.Of(a).ParseCreateBatch(body, opts...)
-	return createBatch, err
+	converted := createRequests(createBatch)
+	return converted, err
 }
 
 // ParseCreateRequest reads a create from an HTTP request body of
@@ -412,7 +449,8 @@ func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Cre
 // a *core.BodyReadError.
 func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
 	createRequest, err := engine.Of(a).ParseCreateRequest(contentType, body, opts...)
-	return createRequest, err
+	converted := createRequests(createRequest)
+	return converted, err
 }
 
 // ServerCreateMap is a create the server makes of values, a body's members
@@ -424,7 +462,8 @@ func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opt
 // of the key take the KeyGenerator's, and a member no write sets E2091.
 func (a *resourceAPI) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
 	createRequest, err := engine.Of(a).ServerCreateMap(values)
-	return createRequest, err
+	converted := (*CreateRequest)(createRequest)
+	return converted, err
 }
 
 // GetInput is a get request in transport-neutral form: the parameters
@@ -510,8 +549,31 @@ func (a *resourceAPI) ParseGet(q url.Values) (*GetRequest, error) {
 // takes, the members it resets, and the members the body names that a
 // replace does not write, which must hold the stored values. Only a
 // resource's parsers make one (ParseReplace, ParseReplaceRequest,
-// ServerReplace), and only that resource's replaces write it (ErrForeign).
-type ReplaceRequest = engine.ReplaceRequest
+// ServerReplace, ServerReplaceMap), and only that resource's replaces
+// write it (ErrForeign).
+type ReplaceRequest engine.ReplaceRequest
+
+// Members is the members the request names, by their JSON names, as one
+// JSON object: each member the replace writes as the row's JSON holds it,
+// as CreateRequest.Members gives a create's, a typed document with its
+// members' replace defaults filled and a relation's null as no keys; and
+// each member the replace holds to the stored row as the body gave it. A
+// member the body leaves out is left out here too, and the replace resets
+// it.
+//
+// A server that decodes a replace body into a type of its own, to
+// validate it and run its hooks, decodes Members of ParseReplace's request
+// instead of the body, then replaces with ServerReplaceMap of the members
+// Members names, as the type holds them: ParseReplace has refused what the
+// replace refuses, a member required on replace included, and
+// ServerReplaceMap resets each member the body left out as ParseReplace's
+// request resets it, so the row written is the one ParseReplace's request
+// writes. ServerReplace would write a member the body left out at its
+// zero value.
+func (req *ReplaceRequest) Members() (json.RawMessage, error) {
+	members, err := (*engine.ReplaceRequest)(req).Members()
+	return members, err
+}
 
 // ParseReplace validates body, one JSON object, as the replacement of one
 // row: what a get answers for it, every member by its JSON name.
@@ -548,7 +610,8 @@ type ReplaceRequest = engine.ReplaceRequest
 // not part of what the client read, so leaving it out keeps it as stored.
 func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(a).ParseReplace(body, opts...)
-	return replaceRequest, err
+	converted := (*ReplaceRequest)(replaceRequest)
+	return converted, err
 }
 
 // ParseReplaceRequest validates a replace body by its media type: JSON, as
@@ -557,7 +620,27 @@ func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRe
 // type is E2123. A read that fails is a *core.BodyReadError.
 func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(a).ParseReplaceRequest(contentType, body, opts...)
-	return replaceRequest, err
+	converted := (*ReplaceRequest)(replaceRequest)
+	return converted, err
+}
+
+// ServerReplaceMap is a replace the server makes of values, a replace
+// body's members by their JSON names: those a replace body writes, and
+// those only the server writes (`quarry:"create"`, `"server"`), each
+// written whole as ParseReplace writes it. Of the members a replace body
+// writes, it resets, holds and refuses what ParseReplace does: one values
+// leave out takes its default on replace, or NULL, and a relation's
+// memberships are emptied; one required on replace left out, or one the
+// replace could not reset, is E2090. A member values name that the
+// replace does not write, the key, the tenant or a lifecycle column, is
+// held to the stored row (E2092 at Replace); one the resource stores no
+// column of, or whose operations allow no replace, is E2091; one no field
+// has is E2076. A member only the server writes that values leave out
+// keeps its stored value, as a client's replace keeps it.
+func (a *resourceAPI) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
+	replaceRequest, err := engine.Of(a).ServerReplaceMap(values)
+	converted := (*ReplaceRequest)(replaceRequest)
+	return converted, err
 }
 
 // KeyTexts are key's column texts, one per key column in key order: each

@@ -113,7 +113,8 @@ type mrPath[V any] struct {
 func mrPaths[V any]() []mrPath[V] {
 	operations := map[string]string{
 		"create": "create", "batch create": "create", "ServerCreateMap": "create", "upsert insert": "create",
-		"replace": "replace", "body upsert": "upsert",
+		"ServerCreateMap of Members": "create", "ServerCreateMap of batch Members": "create",
+		"replace": "replace", "ServerReplaceMap": "replace", "ServerReplaceMap of Members": "replace", "body upsert": "upsert",
 		"JSON Patch replace": "patch",
 		"ServerCreate":       "", "ServerReplace": "", "ServerCreate upsert": "",
 	}
@@ -206,9 +207,7 @@ func checkMemberRules[V any](t *testing.T, b sqlBackend, table ruleTable, bodies
 						}
 						require.NoError(t, err)
 						assert.JSONEq(t, want, w.held(t).read)
-						if path.keeps {
-							assert.Equal(t, ruleNote, w.note(t), "it leaves the member it does not name")
-						}
+						path.checkNote(t, w)
 					})
 				}
 			})

@@ -59,7 +59,7 @@ Declare physical storage with `quarry.ColumnType(column, core.SQLJSON)` / `core.
 
 #### Types that write themselves
 
-A struct, map or list type that is a `driver.Valuer`, or whose pointer is, writes its own column value, JSON or not, and a read hands what the column holds to its `Scan`. Every write that sets such a column whole stores what `Value` writes of the whole value: a create, a batch, `ServerCreate`, `ServerCreateMap`, both halves of an upsert, a replace, `ServerReplace`, and a JSON Patch `add` or `replace` of the column. A body's object or array is decoded into the type first, so a member it leaves out takes its zero value: a create of `{"point":{"x":5}}`, for a struct writing `x:y`, stores `5:0`. Inside a document such a type is what encoding/json writes of it, and merges and takes operations below it as any member does. Two kinds of column hold the value's JSON or a list's elements instead, and neither its `Value` nor its `Scan` is called for them:
+A struct, map or list type that is a `driver.Valuer`, or whose pointer is, writes its own column value, JSON or not, and a read hands what the column holds to its `Scan`. Every write that sets such a column whole stores what `Value` writes of the whole value: a create, a batch, `ServerCreate`, `ServerCreateMap`, both halves of an upsert, a replace, `ServerReplace`, `ServerReplaceMap`, and a JSON Patch `add` or `replace` of the column. A body's object or array is decoded into the type first, so a member it leaves out takes its zero value: a create of `{"point":{"x":5}}`, for a struct writing `x:y`, stores `5:0`. Inside a document such a type is what encoding/json writes of it, and merges and takes operations below it as any member does. Two kinds of column hold the value's JSON or a list's elements instead, and neither its `Value` nor its `Scan` is called for them:
 
 - **A column declared JSON** holds the value as JSON, a typed document like any other. Declare it with `quarry.ColumnType(column, core.SQLJSONB)` (or `core.SQLJSON`), or with the field's storage tag, written out: `storage:"jsonb"`, `storage:"json"`, or `storage:"text"` for a column of text, which holds the JSON's text ([json and text columns](#documents-in-json-and-text-columns)). The tag declares the column `core.SQLJSONB` or, for `json` and `text`, `core.SQLJSON` (`quarryplan.ColumnSQLType`). A tag that declares a scalar (`storage:"scalar:string"`) declares no JSON: the column holds the scalar `Value` writes.
 - **A native array** holds the elements as an array, on PostgreSQL and CockroachDB. The column is one when it is declared so (`core.SQLTextArray`), when its elements' type makes it one (a list of `core.Interval`), or when the [catalog check](operations.md#the-catalog-check) reads that it is. So `lib/pq`'s `StringArray` needs no declaration over a `text[]` column, in any pgx execution mode. SQL built before the check, or for a dialect given no catalog, takes an undeclared column for one that holds the type's own text: call `Provider.Check` first, or declare the column. On SQLite, which has no arrays, a column declared one holds the elements as JSON text.
@@ -108,12 +108,36 @@ type Profile struct {
 The operations are the writes that set a document, or an object within one, whole:
 
 - `create`: a create body, a batch, `ServerCreateMap` and an upsert's insert;
-- `replace`: a replace body, `ServerReplace` and an upsert's update. An upsert's body is a create's too, so it is held to the create's rules first;
+- `replace`: a replace body, `ServerReplace`, `ServerReplaceMap` and an upsert's update. An upsert's body is a create's too, so it is held to the create's rules first;
 - `patch`: a JSON Patch `add` or `replace` of the column, of an object below it or of an element; a merge patch where the column holds no document, which writes the merged object whole; and a merge patch into an object below the column that the stored document does not hold, at any depth (a pointer's target, a map's entry, or a struct member its type leaves out when empty), which writes that object whole the same way ([typed document behavior](patches.md#typed-document-behavior)).
 
 A member a whole write leaves out, or sends as a `null` its type holds none of, takes its default for the write's operation; else, where the operation requires it, the write is refused with E2077 naming the member (`Finding.Member` under `WithPatchFindings`); else it takes its zero value. A struct held by value that the write leaves out is written as an object that names no member, so its own members' defaults fill it and its required members are refused, unless its zero value is one its tags leave out (`omitzero`). So are a map's value and a list's element sent as `null`. A `null` a member holds, a pointer's, is its value. A patch never fills, nor requires, the members of a stored object it merges into: the merge writes the members it names and keeps the rest. Only the stored row tells whether a merge writes an object whole, so a merge whose whole write would be refused is refused by the update, `ApplyValidatedPatch` or `ComposedPatch.Apply`, for a row that does not hold the object, and not when it parses; an update batch, which reads no row's document first, refuses such a merge (E2070). On a patch, a member it requires can neither be removed nor set to `null`, a `null` it holds included: a JSON Patch `remove`, a `replace` or `add` of `null`, a `move` from it, and a merge's `null` are E2077.
 
 `ServerCreate` and `ServerReplace` take a Go value, which carries every member, so no default applies to it and a required member's zero value is stored.
+
+A server that decodes a body into a type of its own, to validate it and run its hooks before `ServerCreateMap` or `ServerReplaceMap`, loses which members the client left out: encoding/json leaves each at its zero value, and the type writes it unless it is tagged `omitempty` or `omitzero`, which would also turn an explicit zero into the default. So it parses the body first and decodes the request's `Members` instead ([creates](writes.md#reading-a-create-body), [replaces](writes.md#reading-a-replace-body)):
+
+```go
+req, err := widgets.ParseCreate(body) // refuses what the create refuses, a missing required member included
+if err != nil {
+	return err
+}
+members, err := req.Members()
+if err != nil {
+	return err
+}
+var in WidgetInput
+err = json.Unmarshal(members, &in)
+if err != nil {
+	return err
+}
+// validate in and run its hooks, then write what it holds
+made, err := widgets.ServerCreateMap(map[string]any{"id": in.ID, "profile": in.Profile})
+```
+
+`Members` holds each document as the write stores it, its defaults filled at every depth: for `{"id":"b","profile":{"name":"n","owner":"o"}}`, a create of the `Profile` above, it is `{"id":"b","profile":{"limit":10,"mode":"auto","name":"n","owner":"o","status":"draft"}}`, where decoding the body would leave `status`, `limit` and `mode` empty. The Go value the type then holds writes the row the parsed request writes.
+
+A replace goes the same way through `ParseReplace` and `ServerReplaceMap` of the members `Members` names: a member the body left out is absent from `Members`, and `ServerReplaceMap` resets it as the parsed request does, to its default on replace or NULL. `ServerReplace` takes the row type whole, so it would write such a member at its zero value.
 
 `default` is the member's value as its document holds it: a member whose kind is string, behind any pointers (`core.Date` and other named strings included), takes the tag's text as written, and any other member reads it as JSON (`default:"10"`, `default:"true"`, `default:"{\"k\":\"v\"}"`). A member whose type writes no zero value, such as `core.Date`, which encodes no empty date, needs a value: a whole write that leaves it out with no default is refused as a required one is (`member "due" needs a value`), not with the encoder's error. Give it a default, or make it a pointer.
 
@@ -291,7 +315,7 @@ type Ticket struct {
 ```
 
 - `create`: a create body, a batch's row, `ServerCreateMap` and an upsert's body must name the member, or are refused with E2090 naming it. A `null` names it, and writes NULL to a nullable field.
-- `replace`: a replace body must name it (E2090). A replace body must also name a member it could not reset, required or not: one a response carries that holds no NULL, or allows no `remove`, and declares no default on replace.
+- `replace`: a replace body and `ServerReplaceMap` must name it (E2090). A replace body must also name a member it could not reset, required or not: one a response carries that holds no NULL, or allows no `remove`, and declares no default on replace.
 - `patch`: a patch never needs to name it, but may neither remove it nor set it to `null`, by any spelling: a JSON Patch `remove`, a `replace` or an `add` of `null`, a `move` from it, a merge's `null`, and `ServerMergePatchMap`'s nil. Each is E2064, the field's operations offering no such clear on a patch. A create and a replace may still leave it out or write it `null`.
 
 `ServerCreate` and `ServerReplace` take a Go value, which carries every member, so a required member's zero value is written. A field names only the writes whose bodies carry it: every one for a `patch` field and `create` for a `create` field; a write that does not write the field, a `server` or a read-only one, fails schema generation naming it. So does a write the field's operations cannot write whole, a field required on `create` or `replace` whose `patch_ops` allow no `replace`. The schema document's `create` and `replace` sections mark each member they require `required`, and its `patch` section marks a path required on patch `required`, leaving `remove` out of a column's `allowed_ops`, so a client that offers only the operations a path takes offers no clear of it; a relation's `remove` names memberships to end, and stays.

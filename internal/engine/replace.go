@@ -27,15 +27,37 @@ type ReplaceRequest struct {
 	// writes replace the members the request names that the replace
 	// writes, in member order.
 	writes []patch.RawPatchOp
-	// resets are the members a client's replace left out that Replace
-	// resets (absentMembers), in member order; a server's replace resets
-	// none.
+	// parsed is writes validated by the patch schema of the parse that
+	// made the request, each typed document resolved for a replace
+	// (Members).
+	parsed *patch.ParsedPatch
+	// resets are the members a replace body left out, a client's or
+	// ServerReplaceMap's, that Replace resets (absentMembers), in member
+	// order; ServerReplace resets none.
 	resets []resetMember
 	// held are the members the body names that the replace does not write:
 	// each must hold the stored value (E2092).
 	held []HeldMember
 	// schema is the patch schema of the resource whose parser made it.
 	schema *patch.PatchSchema
+}
+
+// Members is the members req names, by their JSON names, as one JSON
+// object: the members it writes, then those it holds to the stored row.
+func (req *ReplaceRequest) Members() (json.RawMessage, error) {
+	members := make(map[string]any, len(req.writes)+len(req.held))
+	for _, op := range req.writes {
+		name, err := core.ParsePointer(op.Path)
+		if err != nil || len(name) != 1 {
+			continue
+		}
+		members[name[0]] = op.Value
+	}
+	for _, m := range req.held {
+		members[m.name] = m.value
+	}
+	written, err := writtenMembers("replace", members, req.parsed)
+	return written, err
 }
 
 // HeldMembers are the members req's body names that the replace does not
@@ -72,7 +94,7 @@ func (a *Resource) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceReque
 	if err != nil {
 		return nil, err
 	}
-	req, err := r.clientReplace(members, opts)
+	req, err := r.replaceOf(members, r.PatchSchema, opts)
 	return req, err
 }
 
@@ -91,20 +113,26 @@ func (a *Resource) ParseReplaceRequest(contentType string, body io.Reader, opts 
 	return req, err
 }
 
-// clientReplace validates members, a client's replace body decoded, as
-// ParseReplace does.
-func (r *Core) clientReplace(members map[string]any, opts []PatchOption) (*ReplaceRequest, error) {
+// replaceOf validates members, a replace body's by their JSON names, as
+// ParseReplace does, writing each member schema writes whole: the patch
+// schema for a client's body, the server patch schema for the server's
+// (ServerReplaceMap), which also writes the members only the server
+// writes. The members it resets are a client's replace's whichever schema
+// writes (replaceResets), so a member only the server writes that members
+// leave out keeps its stored value.
+func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema, opts []PatchOption) (*ReplaceRequest, error) {
 	req := &ReplaceRequest{schema: r.PatchSchema}
 	carried := r.responseColumns()
 	for _, name := range slices.Sorted(maps.Keys(members)) {
 		pointer := core.FormatPointer(name)
-		ps, inSchema := r.PatchSchema.Path(pointer)
+		ps, inSchema := schema.Path(pointer)
 		writable := inSchema && writesWhole(ps)
 		column, responds := carried[name]
 		value := members[name]
 		switch {
-		case writable && ps.Relation != nil && value == nil:
-			// A get answers a relation field it does not fill as null.
+		case writable && ps.Relation != nil && isNilSlice(value):
+			// A get answers a relation field it does not fill as null, and
+			// the server's nil slice holds no keys.
 			value = []any{}
 		case writable && responds && column != "" && ps.RefusesClear(value):
 			req.held = append(req.held, HeldMember{name: name, column: column, clears: true})
@@ -126,7 +154,7 @@ func (r *Core) clientReplace(members map[string]any, opts []PatchOption) (*Repla
 		// validation refuses it as a patch refuses it (E2076).
 		req.writes = append(req.writes, patch.RawPatchOp{Op: replaceOp, Path: pointer, Value: value, HasValue: true})
 	}
-	parsed, err := patch.NewParser(r.PatchSchema, r.Cfg).ParseMembers(req.writes)
+	parsed, err := patch.NewParser(schema, r.Cfg).ParseMembers(req.writes)
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +162,7 @@ func (r *Core) clientReplace(members map[string]any, opts []PatchOption) (*Repla
 	if err != nil {
 		return nil, err
 	}
+	req.parsed = parsed
 	req.resets, err = r.replaceResets(members, carried)
 	if err != nil {
 		return nil, err
@@ -223,11 +252,21 @@ func (r *Core) ServerReplace(rv reflect.Value) (*ReplaceRequest, error) {
 		}
 		req.writes = append(req.writes, patch.RawPatchOp{Op: replaceOp, Path: key, Value: value, HasValue: true})
 	}
-	_, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseMembers(req.writes)
+	parsed, err := patch.NewParser(r.ServerPatchSchema, r.Cfg).ParseMembers(req.writes)
 	if err != nil {
 		return nil, err
 	}
+	req.parsed = parsed
 	return req, nil
+}
+
+// ServerReplaceMap is a replace the server makes of values, a replace
+// body's members by their JSON names, the members only the server writes
+// among them (replaceOf).
+func (a *Resource) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
+	r := a.Core
+	req, err := r.replaceOf(values, r.ServerPatchSchema, nil)
+	return req, err
 }
 
 // isNilSlice reports whether v is nil or a nil slice: a relation field
@@ -334,7 +373,7 @@ func (r *Core) composeReplace(ctx context.Context, req *ReplaceRequest) (*patch.
 }
 
 // absentMembers are the operations that reset resets, the members a
-// client's replace left out: a relation's memberships emptied, a column's
+// replace body left out: a relation's memberships emptied, a column's
 // value its default (Default, GeneratedDefault's DefaultFunc called with
 // ctx) or NULL. A DefaultFunc that fails, or a default its field does not
 // take, is the server's error, never the request's.

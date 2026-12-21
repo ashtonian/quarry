@@ -112,7 +112,7 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	}
 	writtenPaths := func(t *testing.T, req *quarry.ReplaceRequest) []string {
 		t.Helper()
-		composed, err := engine.ComposeReplace(ctx, engine.Of(r).Core, req)
+		composed, err := engine.ComposeReplace(ctx, engine.Of(r).Core, (*engine.ReplaceRequest)(req))
 		require.NoError(t, err)
 		var paths []string
 		for _, op := range composed.Operations {

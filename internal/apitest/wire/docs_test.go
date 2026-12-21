@@ -302,6 +302,29 @@ func TestDocTables(t *testing.T) {
 		{File: "../../../docs/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent", "sqlc"}, Rows: mappingListParameterRows},
 		{File: "../../../docs/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent", "sqlc"}, Rows: mappingPatchOperationRows},
 	}
+	references := optionTables()
+	for _, reference := range references {
+		table := doctable.Table{
+			File:   "../../../docs/reference/options.md",
+			Name:   reference.name,
+			Header: []string{"Option", "Type", "Default", "Summary", "Guide"},
+			Rows:   optionRows(reference.types),
+		}
+		tables = append(tables, table)
+	}
+	t.Run("options-covered", func(t *testing.T) {
+		var tabled []string
+		for _, reference := range references {
+			tabled = append(tabled, reference.types...)
+		}
+		all := doctable.DeclaredFuncs(t, rootDir, func(fn doctable.Func) bool {
+			option := strings.HasSuffix(fn.Returns, "Option")
+			return option
+		})
+		for _, fn := range all {
+			assert.Contains(t, tabled, fn.Returns, "%s returns %s, which no table of docs/reference/options.md holds: add the type to optionTables", fn.Name, fn.Returns)
+		}
+	})
 	for _, table := range tables {
 		t.Run(table.Name, func(t *testing.T) {
 			table.Update = docTablesUpdate
@@ -364,6 +387,61 @@ type docRelationOwner struct {
 	ID    string   `json:"id"    db:"id"`
 	Tags  []string `json:"tags"  db:"-" quarry:"filter,patch" relation:"owner_tags,owner_id,tag_id"`
 	Level string   `json:"level" db:"level" quarry:"filter" storage:"enum" enum:"low,high"`
+}
+
+// rootDir is quarry's root package, whose options docs/reference/options.md
+// tables.
+const rootDir = "../../.."
+
+// rootDoc is the root package's documentation, which each option's row
+// links to for its whole doc comment.
+const rootDoc = "https://pkg.go.dev/github.com/ashtonian/quarry"
+
+// optionTable is a table of docs/reference/options.md and the option types
+// it holds, in order.
+type optionTable struct {
+	name  string
+	types []string
+}
+
+// optionTables are docs/reference/options.md's tables. Every option type of
+// the root package is in one.
+func optionTables() []optionTable {
+	tables := []optionTable{
+		{"options-resource", []string{"ResourceOption", "DefaultOption"}},
+		{"options-relation", []string{"RelationOption"}},
+		{"options-bind", []string{"BindOption", "ModelBindOption"}},
+		{"options-parse", []string{"ListParseOption", "PatchOption"}},
+		{"options-read", []string{"ReadOption", "GetOption", "CountOption", "TotalOption"}},
+		{"options-write", []string{"WriteOption", "CreateOption", "UpdateOption", "DeleteOption", "MergeOption"}},
+	}
+	return tables
+}
+
+// optionRows renders a row per option of the root package that returns one
+// of types, by type in that order and then as the source declares them:
+// the call, linked to its doc comment, its type and the comment's first
+// sentence. The default and the guide are prose.
+func optionRows(types []string) func(*testing.T, doctable.Kept) [][]string {
+	render := func(t *testing.T, kept doctable.Kept) [][]string {
+		funcs := doctable.DeclaredFuncs(t, rootDir, func(fn doctable.Func) bool {
+			ok := slices.Contains(types, fn.Returns)
+			return ok
+		})
+		var rows [][]string
+		for _, typ := range types {
+			for _, fn := range funcs {
+				if fn.Returns != typ {
+					continue
+				}
+				option := fmt.Sprintf("[`%s`](%s#%s)", fn.Call("quarry"), rootDoc, fn.Name)
+				summary := strings.ReplaceAll(fn.Synopsis, "|", `\|`)
+				rows = append(rows, []string{option, "`" + typ + "`", kept.Cell(option, 2), summary, kept.Cell(option, 4)})
+			}
+		}
+		return rows
+	}
+	return render
 }
 
 // parserOption is a row of the parser options table: the option, and the

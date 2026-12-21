@@ -104,8 +104,10 @@ class ReleaseTools(unittest.TestCase):
 
 
 class OnePushPipeline(unittest.TestCase):
-    def test_ci_runs_on_pull_requests_and_main_only_through_the_pipeline(self):
-        self.assertEqual(triggers(CI), ["pull_request", "workflow_dispatch", "workflow_call"])
+    def test_ci_runs_on_pull_requests_staged_release_merges_and_main_only_through_the_pipeline(self):
+        self.assertEqual(triggers(CI), ["pull_request", "workflow_dispatch", "push", "workflow_call"])
+        # make release-merge stages the merge commit on release-merge/<number>.
+        self.assertIn("  push:\n    branches: ['release-merge/**']\n", CI)
         self.assertEqual(triggers(RELEASE), ["push", "workflow_dispatch"])
         self.assertIn("  push:\n    branches: [main]\n", RELEASE)
 
@@ -181,7 +183,8 @@ class OnePushPipeline(unittest.TestCase):
     def test_a_publishing_pushs_ci_is_never_replaced_by_a_newer_one(self):
         group = re.search(r"^  group: (.+)$", CI, re.M)[1]
         self.assertEqual(group, "ci-${{ github.event_name }}-${{ (github.event_name == 'workflow_dispatch' || inputs.publishes) && github.run_id || github.ref }}")
-        self.assertEqual(re.search(r"^  cancel-in-progress: (.+)$", CI, re.M)[1], "${{ github.event_name == 'pull_request' }}")
+        # A newer merge staged on a release-merge branch supersedes the older.
+        self.assertEqual(re.search(r"^  cancel-in-progress: (.+)$", CI, re.M)[1], "${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release-merge/') }}")
         publishes = CI.split("\n      publishes:\n", 1)[1].split("\n    secrets:\n", 1)[0]
         self.assertIn("type: boolean", publishes)
         self.assertIn("default: false", publishes)

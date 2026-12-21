@@ -41,7 +41,8 @@ func (r *Resource[T]) ServerCreate(row T) (*CreateRequest, error) {
 func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 	rv := reflect.ValueOf(&row).Elem()
 	req, err := engine.Of(r).Core.ServerReplace(rv)
-	return req, err
+	converted := (*ReplaceRequest)(req)
+	return converted, err
 }
 
 // Replace writes req over the row of key under scope s, as Update writes a
@@ -59,7 +60,7 @@ func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 // replace never creates a row. A conditional replace runs in the caller's
 // own transaction after a get with ForUpdate (Provider.Transact).
 func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
-	replaced, err := engine.Of(r).Core.Replace(ctx, req, key, engine.Scope(s), opts)
+	replaced, err := engine.Of(r).Core.Replace(ctx, (*engine.ReplaceRequest)(req), key, engine.Scope(s), opts)
 	if err != nil {
 		return UpdateResult[T]{}, err
 	}
@@ -179,12 +180,25 @@ type CreateResult[T any] struct {
 // may not relate skipped as a membership add skips it, and a resource with
 // computed columns (ReadExpr) reads its rows again.
 func (r *Resource[T]) Create(ctx context.Context, rows []*CreateRequest, s Scope, opts ...CreateOption) (CreateResult[T], error) {
-	created, err := engine.Of(r).Core.Create(ctx, rows, engine.Scope(s), opts)
+	created, err := engine.Of(r).Core.Create(ctx, engineCreateRequests(rows), engine.Scope(s), opts)
 	if err != nil {
 		return CreateResult[T]{}, err
 	}
 	res := typedCreate[T](created)
 	return res, nil
+}
+
+// engineCreateRequests converts rows element by element: a slice of one
+// pointer type does not convert to a slice of another.
+func engineCreateRequests(rows []*CreateRequest) []*engine.CreateRequest {
+	if rows == nil {
+		return nil
+	}
+	converted := make([]*engine.CreateRequest, len(rows))
+	for i, row := range rows {
+		converted[i] = (*engine.CreateRequest)(row)
+	}
+	return converted
 }
 
 // typedCreate is c as the CreateResult of T its typed entry point

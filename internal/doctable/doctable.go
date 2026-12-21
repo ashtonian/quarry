@@ -9,8 +9,10 @@ package doctable
 import (
 	"fmt"
 	"go/ast"
+	"go/doc"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -124,6 +126,82 @@ func DeclaredConstants(t *testing.T, dir string, keep func(name string, typ ast.
 	}
 	require.NotEmpty(t, values, "no constant of %s matches", dir)
 	return values
+}
+
+// Func is an exported top-level function of one result, as a guide's
+// table names it.
+type Func struct {
+	Name string
+	// Params are the parameters' names; a variadic one ends in "...".
+	Params []string
+	// Returns is the result's type as the source writes it.
+	Returns string
+	// Synopsis is the first sentence of the doc comment, as pkg.go.dev
+	// shows it.
+	Synopsis string
+}
+
+// Call is the function as a guide names it, qualified by pkg:
+// pkg.Name(a, b...).
+func (f Func) Call(pkg string) string {
+	call := pkg + "." + f.Name + "(" + strings.Join(f.Params, ", ") + ")"
+	return call
+}
+
+// DeclaredFuncs are the exported top-level functions of one result the
+// package in dir declares, in file and declaration order, that keep
+// selects, read from the package's source: what a package lists nowhere
+// else, such as the options a type collects.
+func DeclaredFuncs(t *testing.T, dir string, keep func(Func) bool) []Func {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	require.NoError(t, err)
+	fset := token.NewFileSet()
+	var synopsis doc.Package
+	var funcs []Func
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, parser.ParseComments|parser.SkipObjectResolution)
+		require.NoError(t, err)
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !fn.Name.IsExported() || fn.Type.Results == nil {
+				continue
+			}
+			results := fn.Type.Results.List
+			if len(results) != 1 || len(results[0].Names) > 1 {
+				continue
+			}
+			f := Func{
+				Name:     fn.Name.Name,
+				Params:   paramNames(fn.Type.Params),
+				Returns:  types.ExprString(results[0].Type),
+				Synopsis: synopsis.Synopsis(fn.Doc.Text()),
+			}
+			if keep(f) {
+				funcs = append(funcs, f)
+			}
+		}
+	}
+	require.NotEmpty(t, funcs, "no function of %s matches", dir)
+	return funcs
+}
+
+func paramNames(params *ast.FieldList) []string {
+	var names []string
+	for _, field := range params.List {
+		_, variadic := field.Type.(*ast.Ellipsis)
+		for _, ident := range field.Names {
+			name := ident.Name
+			if variadic {
+				name += "..."
+			}
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func render(header []string, rows [][]string) string {

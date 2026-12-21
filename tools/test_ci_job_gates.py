@@ -346,7 +346,7 @@ class AcceptanceGate(unittest.TestCase):
         runner = re.search(r"^    runs-on: (.+)$", job(CI, "accepted"), re.M)[1]
         for result in RESULTS:
             with self.subTest(scope=result):
-                want = "ubuntu-latest" if result == "skipped" else "arc-quarry"
+                want = "ubuntu-latest" if result == "skipped" else "arc-quarry-light"
                 self.assertEqual(evaluate(runner, context("pull_request", {"scope": result})), want)
 
     def test_it_refuses_a_run_any_job_of_which_failed_was_cancelled_or_never_started(self):

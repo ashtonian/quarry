@@ -15,6 +15,6 @@ jobs:
     if: github.actor_id == '4212452'
     uses: ashtonian/go-ci-actions/.github/workflows/artifact-consumer.yml@9b4b6120296dd2c496040addb0c61668672eda4e # v1.18.0
     with:
-      runner: arc-quarry
+      runner: arc-quarry-light
     secrets:
       CI_ARTIFACT_ENDPOINT: ${{ secrets.CI_ARTIFACT_ENDPOINT }}

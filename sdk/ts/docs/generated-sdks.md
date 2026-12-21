@@ -107,7 +107,7 @@ const authenticated: typeof fetch = async (input, init) => {
 const client = createClient({ baseURL: "https://api.example.com/api", fetch: authenticated });
 ```
 
-A server whose grammar differs per user or tenant (Go `quarry.RegisterResourceViews`) serves the schema document of the view the credentials pick, and the client caches the documents its requests see ([the schema cache](../README.md#the-schema-cache)). When the wrapper starts authenticating as another user or tenant, call `client.invalidateSchemas()` so the next validation reads that view's documents, or give each its own client.
+A server whose grammar differs per user or tenant (Go `exchange.RegisterResourceViews`) serves the schema document of the view the credentials pick, and the client caches the documents its requests see ([the schema cache](../README.md#the-schema-cache)). When the wrapper starts authenticating as another user or tenant, call `client.invalidateSchemas()` so the next validation reads that view's documents, or give each its own client.
 
 A retry wrapper is a `fetch` too. It decides which requests are safe to repeat: a GET is, a list over POST is, a write under `ifMatch` never lands twice (a repeat after it landed is 412 E2094), and a create is not unless the client gives its key (a repeat after it landed is 409 E2093) or its route takes an idempotency key, sent in the call's `headers`. It passes `init.signal` on to each attempt, so a retry stops when the call's signal or the client's `timeout` fires; that deadline covers the call, every attempt together.
 

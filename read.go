@@ -179,8 +179,9 @@ func ForUpdate() GetOption {
 // as an ETag a tagger names from its memberships (quarry/exchange/rowtag),
 // and reads past the request's include caps, so limit bounds what one row
 // costs. It reads a relation clients may not include (Includable) as well.
-// A limit below 1, or a relation CheckIncludeKeys refuses, is an error
-// before anything is read.
+// A limit below 1, or a relation it cannot read (none, a belongs-to, or
+// one it does not group by the owner's key), is an error before anything
+// is read.
 func IncludeKeys(limit int, relations ...string) GetOption {
 	option := engine.IncludeKeys(limit, relations...)
 	return option
@@ -213,16 +214,6 @@ func OneSnapshot() ReadOption {
 func Primary() ReadOption {
 	option := engine.Primary()
 	return option
-}
-
-// CheckIncludeKeys reports whether IncludeKeys reads the related keys of
-// each of relations: a has-many or many-to-many of the resource whose
-// rows it correlates on its key, the key an include groups related keys
-// by. A belongs-to has no include: its related key is the row's own
-// foreign key.
-func (a *resourceAPI) CheckIncludeKeys(relations ...string) error {
-	err := engine.Of(a).CheckIncludeKeys(relations...)
-	return err
 }
 
 // List composes req under scope s, as quarryplan.List does, and reads the

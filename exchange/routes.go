@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonmask"
 )
 
@@ -143,13 +144,13 @@ func WithListOptions(opts ...quarry.ListParseOption) Option {
 
 // ViewFunc picks the view of a resource a request sees: the resource
 // itself, or one of its views (quarry.Resource.WithPaths), such as its
-// tenant's declared fields. It is the function quarry.RegisterResourceViews
+// tenant's declared fields. It is the function RegisterResourceViews
 // takes.
 type ViewFunc[T any] func(ctx context.Context) (*quarry.Resource[T], error)
 
 // WithViews has each request parsed and run with the view of the resource
 // view picks for its context, after its scope: pass the function the
-// resource was registered with (quarry.RegisterResourceViews), so a
+// resource was registered with (RegisterResourceViews), so a
 // request names what its schema document advertises. view runs on every
 // request, concurrently. A parse error from it is answered as its problem;
 // any other error, and a resource that is neither the routes' nor a view
@@ -289,8 +290,9 @@ func itemPath(table string, columns []string) (string, error) {
 func (r *routes[T]) table(item string) []Route {
 	var table []Route
 	batch := len(r.keyColumns) == 1
-	listBody := r.res.ListBodyLimit()
-	writeBody := r.res.WriteBodyLimit()
+	inner := engine.Of(r.res)
+	listBody := inner.ListBodyLimit()
+	writeBody := inner.WriteBodyLimit()
 	add := func(op quarry.Operation, method, path string, params []string, body int, write bool, serve handler[T]) {
 		if !r.serves[op] {
 			return
@@ -383,7 +385,9 @@ func (r *routes[T]) inView(ctx context.Context) (*routes[T], error) {
 		err = fmt.Errorf("exchange: %s: picking the request's view: %w", r.res.Table(), err)
 		return nil, err
 	}
-	if !view.IsViewOf(r.res) {
+	// A view function may return nil, which is no view of r's resource.
+	isView := view != nil && engine.Of(view).IsViewOf(engine.Of(r.res))
+	if !isView {
 		err = fmt.Errorf("exchange: %s: the view function returned a resource that is neither %s nor a view of it", r.res.Table(), r.res.Table())
 		return nil, err
 	}

@@ -25,7 +25,7 @@ func (e *SchemaVersionError) Error() string {
 }
 
 // Schema is a resource's schema document, what quarry's registry builds
-// (quarry.SchemaRegistry) and its schema route serves:
+// (exchange.SchemaRegistry) and its schema route serves:
 // the names a request may filter, sort, search and patch, and the values
 // each takes. Types and operators are the server's names for them
 // ("decimal", "has_key", "array_append").
@@ -34,8 +34,8 @@ type Schema struct {
 	Resource string `json:"resource"`
 	// Revision identifies the document's content, a hash the server
 	// computes: Resource and Revision are the document's identity, the key
-	// a client caches it by. A request's view of the resource (quarry's
-	// RegisterResourceViews) has the revision of the paths it declares. The
+	// a client caches it by. A request's view of the resource
+	// (exchange.RegisterResourceViews) has the revision of the paths it declares. The
 	// schema route sends it as the document's ETag, so a GET with
 	// If-None-Match: "<revision>" is answered 304 while it holds.
 	Revision string `json:"revision"`

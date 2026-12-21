@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -327,8 +328,8 @@ func TestSearchParamDefault(t *testing.T) {
 		ID   string `json:"id"`
 		Name string `json:"name" quarry:"filter,search" filter_ops:"eq"`
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quarry.MustNew[Widget](fixture.OnSQLite, "widgets")))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quarry.MustNew[Widget](fixture.OnSQLite, "widgets")))
 	resp := reg.SchemaFor("widgets")
 	if resp == nil || resp.Search == nil {
 		t.Fatal("expected search schema")
@@ -656,8 +657,8 @@ func TestSchemaDocument_StatesTheTotalsAListAnswers(t *testing.T) {
 			opts := append([]quarry.Option{quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at")}, tt.opts...)
 			r, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", opts...)
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, r))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, r))
 			list := reg.SchemaFor("widgets").List
 			require.NotNil(t, list)
 			assert.Equal(t, tt.totals, list.Totals)
@@ -892,8 +893,8 @@ func TestSearchParam_DiscoveryParsingAndSQLAgree(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			res, err := searchedPumps(t, fixture.OnSQLite, tt.configured)
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, res))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, res))
 			doc := reg.SchemaFor("pumps")
 			require.NotNil(t, doc)
 			require.NotNil(t, doc.Search)

@@ -147,7 +147,7 @@ A struct that embeds an answer takes its methods, so encoding/json reads and wri
 
 Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `version` is not `SchemaVersion` with a `*SchemaVersionError`: the server raises the version when a member is removed, renamed or redefined, so a client that reads another version would misread it.
 
-`Schema.Revision` is a hash of the document's content, so a cache keys a document by `Resource` and `Revision`: two documents with both equal are one document. A server whose grammar differs per request (quarry's `RegisterResourceViews`, a tenant's declared fields) serves each request its view's document, with its own revision. `GET schemas/{resource}` sends the revision as the `ETag`; a request with `If-None-Match: "<revision>"` is answered 304 with no body while the document is unchanged, which a cache sends to revalidate the document it holds.
+`Schema.Revision` is a hash of the document's content, so a cache keys a document by `Resource` and `Revision`: two documents with both equal are one document. A server whose grammar differs per request (quarry/exchange's `RegisterResourceViews`, a tenant's declared fields) serves each request its view's document, with its own revision. `GET schemas/{resource}` sends the revision as the `ETag`; a request with `If-None-Match: "<revision>"` is answered 304 with no body while the document is unchanged, which a cache sends to revalidate the document it holds.
 
 ## Errors
 

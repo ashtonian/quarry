@@ -4,7 +4,10 @@
 // Package one binds one row type and package two binds two.
 package stencilprobe
 
-import "github.com/ashtonian/quarry"
+import (
+	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/exchange"
+)
 
 // Use binds T's resource on p and holds every generic entry point an
 // application reaches for T. Each value is held as an interface, so the
@@ -19,8 +22,8 @@ func Use[T any](p *quarry.Provider, table string) []any {
 		res.Query(),
 		quarry.Of[T],
 		quarry.Matching[T],
-		quarry.RegisterResource[T],
-		quarry.RegisterResourceViews[T],
+		exchange.RegisterResource[T],
+		exchange.RegisterResourceViews[T],
 	}
 	return held
 }

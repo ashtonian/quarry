@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 )
@@ -31,8 +32,8 @@ func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
 	require.NoError(t, err)
 	view, err := items.WithPaths()
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[cachedItem], error) {
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResourceViews(reg, items, func(ctx context.Context) (*quarry.Resource[cachedItem], error) {
 		v := ctx.Value(cachedView{})
 		if v == nil {
 			return items, nil
@@ -41,7 +42,7 @@ func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
 	}))
 	viewed := context.WithValue(t.Context(), cachedView{}, true)
 	const requests = 16
-	docs := make([]quarry.EncodedSchema, 2*requests)
+	docs := make([]exchange.EncodedSchema, 2*requests)
 	errs := make([]error, 2*requests)
 	start := make(chan struct{})
 	var wg sync.WaitGroup

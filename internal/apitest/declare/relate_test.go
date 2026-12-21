@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -547,8 +548,8 @@ func TestRelated_DescribeReachesDiscovery(t *testing.T) {
 	devices := quarry.MustDefine[quarrytest.RelDevice]("devices", quarry.TenantColumn("tenant_id"))
 	model := quarry.MustModel(quarry.Related(devices, "commands", quarry.HasMany(commands, "device_id", quarry.Describe("Commands", "Commands sent to the device"))))
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, quarry.Of(bound, devices)))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, quarry.Of(bound, devices)))
 
 	f := reg.SchemaFor("devices").Filter.Fields["commands"]
 	require.NotNil(t, f)
@@ -737,8 +738,8 @@ func TestRelated_CompositeTargetField(t *testing.T) {
 		require.Error(t, err, doc)
 	}
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, tags))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, tags))
 	field := reg.SchemaFor("cr_tags").Filter.Fields["stock"]
 	assert.Equal(t, "array", field.DataType)
 	assert.Subset(t, field.Operators, []string{"null", "not_null", "some", "none"})
@@ -765,8 +766,8 @@ func TestRelated_CompositeMembership(t *testing.T) {
 		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 	}
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, tags))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, tags))
 	path := reg.SchemaFor("cr_tags").Patch.Paths["/stock"]
 	require.NotNil(t, path)
 	assert.True(t, path.Relation)
@@ -809,8 +810,8 @@ func TestRelationTag_CompositeTarget(t *testing.T) {
 		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 	}
 
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, tags))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, tags))
 	schema := reg.SchemaFor("cr_tags")
 	field := schema.Filter.Fields["stock"]
 	assert.Equal(t, "array", field.DataType)
@@ -870,8 +871,8 @@ func TestRelated_CorrelatesThroughTheOwnersMappedField(t *testing.T) {
 // A server reads the related keys of a has-many or many-to-many on the
 // owner's key whether or not clients may include it; a relation on another
 // owner column, a belongs-to and a name that is no relation are refused
-// before anything is read.
-func TestCheckIncludeKeys_ReadsWhatAnIncludeGroups(t *testing.T) {
+// before anything is read: building the get's plan refuses them.
+func TestIncludeKeys_ReadsWhatAnIncludeGroups(t *testing.T) {
 	stockDef, movesDef, _ := crDefinitions(t)
 	model := quarry.MustModel(
 		quarry.Related(stockDef, "moves", quarry.HasMany(movesDef, []string{"warehouse_id", "sku"})),
@@ -882,8 +883,14 @@ func TestCheckIncludeKeys_ReadsWhatAnIncludeGroups(t *testing.T) {
 	stock := quarry.Of(bound, stockDef)
 	moves := quarry.Of(bound, movesDef)
 
-	require.NoError(t, stock.CheckIncludeKeys("moves"), "a relation clients may not include")
-	require.ErrorContains(t, stock.CheckIncludeKeys("by_sku"), `"by_sku" correlates on sku, and an include groups related keys by the owner's key (warehouse_id, sku)`)
-	require.ErrorContains(t, moves.CheckIncludeKeys("stock"), `"stock" is a belongs-to`)
-	assert.ErrorContains(t, stock.CheckIncludeKeys("moves", "nope"), `"nope" is no relation of the resource`)
+	stockKey := []quarry.Key{{int64(1), "a"}}
+	include := func(res quarryplan.Resource, keys []quarry.Key, relations ...string) error {
+		_, err := quarryplan.Get(res, nil, keys, quarry.Scope{}, quarry.IncludeKeys(10, relations...))
+		return err
+	}
+
+	require.NoError(t, include(stock, stockKey, "moves"), "a relation clients may not include")
+	require.ErrorContains(t, include(stock, stockKey, "by_sku"), `"by_sku" correlates on sku, and an include groups related keys by the owner's key (warehouse_id, sku)`)
+	require.ErrorContains(t, include(moves, []quarry.Key{{int64(1)}}, "stock"), `"stock" is a belongs-to`)
+	assert.ErrorContains(t, include(stock, stockKey, "moves", "nope"), `"nope" is no relation of the resource`)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/engine"
 )
 
 // BindModel binds m on p, as every fixture with relations does, and holds
@@ -18,8 +19,10 @@ func BindModel(tb testing.TB, m *quarry.Model, p *quarry.Provider, opts ...quarr
 	tb.Helper()
 	bound, err := m.Bind(p, opts...)
 	require.NoError(tb, err)
-	reg := quarry.NewSchemaRegistry()
-	err = quarry.RegisterResources(reg, bound)
+	// The engine's registry: exchange's tests bind models here, so this
+	// package cannot import exchange.
+	reg := engine.NewSchemaRegistry()
+	err = engine.RegisterResources(reg, bound)
 	require.NoError(tb, err)
 	for _, def := range m.Definitions() {
 		served := reg.SchemaFor(def.Table())

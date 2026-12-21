@@ -493,7 +493,7 @@ The limits follow one rule, which filters and patches read alike through `(*Pars
 
 <!-- END rendered parser-options -->
 
-`GeneratorOption`s configure a `SchemaGenerator` (`NewSchemaGenerator`, `quarry.NewSchemaRegistry`, or `WithGeneratorOptions`):
+`GeneratorOption`s configure a `SchemaGenerator` (`NewSchemaGenerator` or `WithGeneratorOptions`):
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
@@ -599,7 +599,7 @@ Whole values and merges are written as the column's type only once the catalog c
 
 ## Schema discovery
 
-`quarry.NewSchemaRegistry` holds the schemas discovery serves, one entry per name. Register each `Resource` with `quarry.RegisterResource(registry, resource)`: its filter schema (relations included), patch, sort and search schemas, under its table; `quarry.RegisterResources` registers every resource a model bound. A name is registered once: a second registration under it, such as a second resource over the same table, is `quarry.ErrRegistered` and leaves the first in place, and a `WithPaths` view is not registered. `SchemaFor(name)` returns an independent snapshot of discovery metadata; `FilterSchema`, `PatchSchema`, `SortSchema` and `SearchSchema` return copies of one name's schemas; `ResourceNames` lists registrations. The registry does not execute queries or install your resource handlers.
+`exchange.NewSchemaRegistry` holds the schemas discovery serves, one entry per name. Register each `Resource` with `exchange.RegisterResource(registry, resource)`: its filter schema (relations included), patch, sort and search schemas, under its table; `exchange.RegisterResources` registers every resource a model bound. A name is registered once: a second registration under it, such as a second resource over the same table, is `exchange.ErrRegistered` and leaves the first in place, and a `WithPaths` view is not registered. `SchemaFor(name)` returns an independent snapshot of discovery metadata; `FilterSchema`, `PatchSchema`, `SortSchema` and `SearchSchema` return copies of one name's schemas; `ResourceNames` lists registrations. The registry does not execute queries or install your resource handlers.
 
 Each `create`, `replace` and `patch` section describes a typed document's members by what a whole write of its own write does with them (`client.ValueSchema.Members`): every member that holds a rule on the write, or holds members that do, at any depth, through a list's `element` and a map's `values`. Each lists its value's type and constraints (`enum_values`, the bounds), and what the write does with it left out, or sent as a `null` its type holds none of: `required` where the write refuses it, by its `required` tag, by a type that writes no zero value (`core.Date`), by a struct held by value whose own members would be required, or by a zero value its constraints refuse (`min:"1"` on an `int`); and `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object its own members' rules fill. In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element. A member that holds no rule is not listed. A type that holds itself is described to its first recurrence.
 
@@ -616,7 +616,7 @@ Every document carries a `revision`: the first 128 bits of the SHA-256 of its JS
 
 The registry builds, hashes and encodes each document once, on its first request: nothing changes a resource's schemas once it is bound. `EncodedSchemaForContext(ctx, name)` returns that encoding, a read-only `EncodedSchema` with its `Revision`, its `ETag` (the revision quoted) and its JSON (`Len`, `WriteTo`); it is what the schema routes write, so a discovery request costs the view function and one write. `SchemaFor` and `SchemaForContext` build a document of the caller's own on each call and take its revision from the cache. The cache holds one document per resource or view the application holds, so its size is bounded by them, never by requests.
 
-A resource whose grammar differs per request, such as a tenant's declared custom fields ([per-request paths](queries.md#json-paths)), is registered with `quarry.RegisterResourceViews(registry, resource, view)`, where `view func(context.Context) (*Resource[T], error)` returns the view a request sees: the resource itself, or one of its `WithPaths` views. `SchemaForContext(ctx, name)` is the document a request with `ctx` sees, the one the schema routes serve; `SchemaFor(name)` stays the resource's own. Serve the resource's routes with the same function (`exchange.WithViews`), so each request is parsed and run with the view its schema document describes, and discovery and parsing name the same fields:
+A resource whose grammar differs per request, such as a tenant's declared custom fields ([per-request paths](queries.md#json-paths)), is registered with `exchange.RegisterResourceViews(registry, resource, view)`, where `view`, an `exchange.ViewFunc[T]`, returns the view a request sees: the resource itself, or one of its `WithPaths` views. `SchemaForContext(ctx, name)` is the document a request with `ctx` sees, the one the schema routes serve; `SchemaFor(name)` stays the resource's own. Serve the resource's routes with the same function (`exchange.WithViews`), so each request is parsed and run with the view its schema document describes, and discovery and parsing name the same fields:
 
 ```go
 func tenantView(ctx context.Context) (*quarry.Resource[Item], error) {
@@ -627,7 +627,7 @@ func tenantView(ctx context.Context) (*quarry.Resource[Item], error) {
 	return items.WithPaths(paths...)
 }
 
-err := quarry.RegisterResourceViews(registry, items, tenantView)
+err := exchange.RegisterResourceViews(registry, items, tenantView)
 // …
 schemas, err := exchange.SchemaRoutes(registry)
 // …
@@ -638,7 +638,7 @@ err = binding.Mount(mux, "/api", schemas)     // GET /api/schemas/items: the ten
 err = binding.Mount(mux, "/api/items", routes) // each request parsed and run with the tenant's view
 ```
 
-The function runs on every discovery request and every request of the resource's routes, concurrently, so it must be safe for concurrent use. A view's document is cached with the view value: a function that builds a view on every request, as above, builds, hashes and encodes its document on every request, as it parses. One that holds a view per set of declarations, built again only when the declarations change, serves its cached document. A view of the same paths has the same revision for every tenant that declares them. Its error fails the request: a `*core.Error` is answered as it is (an unknown tenant as 404/E2078, say); any other is 500/E2121 from a schema route ([HTTP and errors](http-errors.md#schema-routes)) and left to the application by the resource's routes, as a scope function's error is. A resource the function returns that is neither the registered one nor a view of it (`Resource.IsViewOf`) is an error too. `HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [HTTP and errors](http-errors.md#schema-routes)). See [HTTP and errors](http-errors.md) for routing and [TypeScript integration](integrations.md#typescript-client) for consuming the schema.
+The function runs on every discovery request and every request of the resource's routes, concurrently, so it must be safe for concurrent use. A view's document is cached with the view value: a function that builds a view on every request, as above, builds, hashes and encodes its document on every request, as it parses. One that holds a view per set of declarations, built again only when the declarations change, serves its cached document. A view of the same paths has the same revision for every tenant that declares them. Its error fails the request: a `*core.Error` is answered as it is (an unknown tenant as 404/E2078, say); any other is 500/E2121 from a schema route ([HTTP and errors](http-errors.md#schema-routes)) and left to the application by the resource's routes, as a scope function's error is. A resource the function returns that is neither the registered one nor a view of it is an error too. `HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [HTTP and errors](http-errors.md#schema-routes)). See [HTTP and errors](http-errors.md) for routing and [TypeScript integration](integrations.md#typescript-client) for consuming the schema.
 
 ## Request-specific options
 

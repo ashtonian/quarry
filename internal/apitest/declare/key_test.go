@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -257,8 +258,8 @@ func TestCompositeKey_ReadsAndDeclaresTheKey(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, quarry.Key{"w1", "a"}, key)
 	}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, r))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, r))
 	assert.Equal(t, []string{"warehouse_id", "sku"}, reg.SchemaFor("stock_rows").Key)
 	for _, name := range []string{"warehouse_id", "sku"} {
 		assert.Contains(t, reg.SchemaFor("stock_rows").Filter.Fields, name, "every key column is a request field")

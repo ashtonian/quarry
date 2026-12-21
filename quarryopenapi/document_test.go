@@ -55,7 +55,7 @@ type docItem struct {
 // requiring If-Match; a resource keyed by two columns; and the schema
 // routes.
 type docAPI struct {
-	reg          *quarry.SchemaRegistry
+	reg          *exchange.SchemaRegistry
 	items        *quarry.Resource[docItem]
 	owners       *quarry.Resource[docOwner]
 	itemRoutes   []exchange.Route
@@ -74,9 +74,9 @@ func newDocAPI(t *testing.T) docAPI {
 	require.NoError(t, err)
 	items := quarry.Of(bound, itemsDef)
 	owners := quarry.Of(bound, ownersDef)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, items))
-	require.NoError(t, quarry.RegisterResource(reg, owners))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, items))
+	require.NoError(t, exchange.RegisterResource(reg, owners))
 	scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) {
 		return quarry.Scope{}, nil
 	}
@@ -257,8 +257,8 @@ func TestBuild_OffersFacetsOnlyWhereTheResourceServesThem(t *testing.T) {
 			def := quarry.MustDefine[facetedRow]("faceted_rows", tc.opts...)
 			res, err := def.Bind(providertest.Compile(filter.SQLiteDialect{}))
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, res))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, res))
 			routes, err := exchange.Routes(res, func(context.Context, exchange.Request) (quarry.Scope, error) {
 				return quarry.Scope{}, nil
 			})
@@ -322,8 +322,8 @@ func TestBuild_OffersIncludeDeletedWhereTheDocumentKeepsDeletedRows(t *testing.T
 			def := quarry.MustDefine[archivedRow]("archived_rows", tc.opts...)
 			res, err := def.Bind(providertest.Compile(filter.SQLiteDialect{}))
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, res))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, res))
 			routes, err := exchange.Routes(res, func(context.Context, exchange.Request) (quarry.Scope, error) {
 				return quarry.Scope{}, nil
 			})
@@ -374,8 +374,8 @@ func TestBuild_AMemberThatLeavesItsNilOutTakesNullInBodiesAlone(t *testing.T) {
 	require.NoError(t, err)
 	routes, err := exchange.Routes(rows, func(context.Context, exchange.Request) (quarry.Scope, error) { return quarry.Scope{}, nil })
 	require.NoError(t, err)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, rows))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, rows))
 	doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "rows", Version: "1"}, reg, quarryopenapi.Resource("/rows", rows, routes))
 	require.NoError(t, err)
 	requireValidOpenAPI(t, doc)
@@ -427,8 +427,8 @@ func TestBuild_PageSizeDefaultsToTheRoutes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			routes, err := exchange.Routes(items, scopeOf, tt.opts...)
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, items))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, items))
 			doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "owners", Version: "1"}, reg, quarryopenapi.Resource("/owners", items, routes))
 			require.NoError(t, err)
 			for _, param := range doc.Paths["/owners"].Get.Parameters {
@@ -465,8 +465,8 @@ func TestBuild_IncludeTotalOffersTheResourcesTotals(t *testing.T) {
 			p := providertest.Compile(filter.SQLiteDialect{})
 			owners, err := quarry.New[docOwner](p, "doc_owners", append([]quarry.Option{quarry.PrimaryKey("id", "name")}, tt.opts...)...)
 			require.NoError(t, err)
-			reg := quarry.NewSchemaRegistry()
-			require.NoError(t, quarry.RegisterResource(reg, owners))
+			reg := exchange.NewSchemaRegistry()
+			require.NoError(t, exchange.RegisterResource(reg, owners))
 			routes, err := exchange.Routes(owners, scopeOf)
 			require.NoError(t, err)
 			doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "owners", Version: "1"}, reg, quarryopenapi.Resource("/api/owners", owners, routes))
@@ -611,14 +611,14 @@ func TestBuild_RefusesWhatItCannotDescribe(t *testing.T) {
 	tests := []struct {
 		name  string
 		info  quarryopenapi.Info
-		reg   *quarry.SchemaRegistry
+		reg   *exchange.SchemaRegistry
 		parts []quarryopenapi.Part
 		want  string
 	}{
 		{name: "untitled", info: quarryopenapi.Info{Version: "1"}, reg: api.reg, want: "title"},
 		{name: "no registry", info: info, want: "registry"},
 		{
-			name: "unregistered", info: info, reg: quarry.NewSchemaRegistry(),
+			name: "unregistered", info: info, reg: exchange.NewSchemaRegistry(),
 			parts: []quarryopenapi.Part{quarryopenapi.Resource("/items", api.items, api.itemRoutes)}, want: "no schema document of doc_items",
 		},
 		{

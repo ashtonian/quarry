@@ -21,21 +21,26 @@ func (a *Resource) Operations() []Operation {
 	return ops
 }
 
-// ListBodyLimit is the most bytes ParseListBody reads of a list body.
+// ListBodyLimit is the most bytes quarry.Resource.ParseListBody reads of
+// a list body (core.ParserConfig.ListBodyLimit); a longer one is E2063.
 func (a *Resource) ListBodyLimit() int {
 	r := a.Core
 	limit := r.Cfg.ListBodyLimit()
 	return limit
 }
 
-// WriteBodyLimit is the most bytes a create, replace or patch body is read to.
+// WriteBodyLimit is the most bytes a create, replace or patch body is read
+// to (core.ParserConfig.PatchBodyLimit); a longer one is E2063. A binding
+// that reads a body whole before quarry does, to transcode it from another
+// encoding, bounds its read by these.
 func (a *Resource) WriteBodyLimit() int {
 	r := a.Core
 	limit := r.Cfg.PatchBodyLimit()
 	return limit
 }
 
-// WritableRelations are the many-to-many relations a patch changes.
+// WritableRelations are the names of the many-to-many relations a patch
+// changes the memberships of (quarry.Writable), sorted.
 func (a *Resource) WritableRelations() []string {
 	r := a.Core
 	var names []string
@@ -70,22 +75,26 @@ func (a *Resource) KeyTexts(key Key) ([]string, error) {
 	return texts, nil
 }
 
-// StateOption configures AppendState.
-type StateOption func(*StateConfig)
-
+// StateConfig configures AppendState.
 type StateConfig struct {
-	omitServer bool
+	// OmitServer leaves the columns of fields tagged quarry:"server" out,
+	// for a tag that a change confined to them must not move
+	// (rowtag.ExcludeServerFields).
+	OmitServer bool
 }
 
-// OmitServerFields leaves the server fields' columns out of AppendState.
-func OmitServerFields() StateOption {
-	omit := func(c *StateConfig) { c.omitServer = true }
-	return omit
-}
-
-// AppendState is quarry.Resource.AppendState of rv, a T.
+// AppendState appends the state of rv, a T, to dst: each column a get
+// answers (the columns the resource reads whose field encodes as a JSON
+// member), in column order, as its name and its stored text, the text two
+// values have in common exactly when the column holds them equal (a
+// timestamp's instant, a number's value, a document whatever its member
+// order and spacing; Replace compares values so). Two rows a database
+// holds alike append the same bytes on every provider, so a digest of them
+// names the row's state (rowtag.Digest). Each part is length-prefixed, so
+// no two states append the same bytes. The encoding may change in any
+// release.
 func (r *Core) AppendState(dst []byte, rv reflect.Value, cfg StateConfig) ([]byte, error) {
-	for _, column := range r.stateColumns(cfg.omitServer) {
+	for _, column := range r.stateColumns(cfg.OmitServer) {
 		v, err := r.ColumnValue(rv, column)
 		if err != nil {
 			return nil, err

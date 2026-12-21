@@ -111,7 +111,7 @@ func (m *Model) Bind(p *Provider, opts ...ModelBindOption) (*Resources, error) {
 }
 
 // Resources are the resources a Model bound, one per member (Of), which
-// RegisterResources registers together.
+// exchange.RegisterResources registers together.
 type Resources = engine.Resources
 
 // Of is def's resource among rs, the resources a model bound. It panics

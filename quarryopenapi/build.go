@@ -112,7 +112,7 @@ var ErrBuild = errors.New("quarryopenapi: building the document")
 // and of every relation's target, which a relation's filter refers to.
 // The document is the application's to extend with its own paths,
 // servers and security before serving it (Handler).
-func Build(info Info, reg *quarry.SchemaRegistry, parts ...Part) (*Document, error) {
+func Build(info Info, reg *exchange.SchemaRegistry, parts ...Part) (*Document, error) {
 	if info.Title == "" || info.Version == "" {
 		err := fmt.Errorf("%w: Info needs a title and a version", ErrBuild)
 		return nil, err
@@ -147,7 +147,7 @@ func Build(info Info, reg *quarry.SchemaRegistry, parts ...Part) (*Document, err
 // builder holds a document as Build writes it.
 type builder struct {
 	doc *Document
-	reg *quarry.SchemaRegistry
+	reg *exchange.SchemaRegistry
 	// resources are the documents' resources by table: the parts' and the
 	// relations' targets.
 	resources map[string]*resource
@@ -189,7 +189,7 @@ func (r *resource) keepsDeletedRows() bool {
 	return kept
 }
 
-func newBuilder(info Info, reg *quarry.SchemaRegistry) *builder {
+func newBuilder(info Info, reg *exchange.SchemaRegistry) *builder {
 	doc := &Document{
 		OpenAPI: Version, Info: info, Paths: make(map[string]*PathItem),
 		Components: Components{Schemas: make(map[string]*Schema)},

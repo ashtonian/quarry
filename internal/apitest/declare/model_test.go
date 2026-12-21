@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/modeltest/device"
@@ -168,8 +169,8 @@ func TestModel_ResourcesAreCompleteAtBind(t *testing.T) {
 	withNotes := quarry.MustModel(quarry.Related(tickets, "notes", quarry.HasMany(fixture.ModelParts("model_notes"), "ticket_id")))
 
 	first := quarry.Of(quarrytest.BindModel(t, withParts, fixture.OnPostgres), tickets)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, first))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, first))
 	served := reg.SchemaFor("model_tickets")
 
 	again := quarry.Of(quarrytest.BindModel(t, withParts, fixture.OnPostgres), tickets)

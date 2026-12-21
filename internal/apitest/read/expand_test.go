@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -119,8 +120,8 @@ func TestRelated_Expandable(t *testing.T) {
 	devices := quarry.MustDefine[quarrytest.RelDevice]("devices", quarry.TenantColumn("tenant_id"))
 	model := quarry.MustModel(quarry.Related(devices, "commands", quarry.HasMany(commands, "device_id", quarry.Expandable())))
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResources(reg, bound))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResources(reg, bound))
 	f := reg.SchemaFor("devices").Filter.Fields["commands"]
 	require.NotNil(t, f)
 	assert.True(t, f.Expandable, "the schema document lists the expansion")

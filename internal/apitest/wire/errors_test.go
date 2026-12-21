@@ -71,8 +71,8 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 	foreign, err := other.ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
 	tenant := quarry.Scope{Tenant: "1"}
-	reg := quarry.NewSchemaRegistry()
-	require.NoError(t, quarry.RegisterResource(reg, devices))
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, devices))
 	// A batch's targets are judged against the rows its Current reads, so
 	// ErrUpdateBatchTargets comes from a database: the corpus holds it to
 	// this shape (UpdateBatch_MissingTargetNamesItsResourceOnce).
@@ -113,7 +113,7 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 			return err
 		}), quarry.ErrWriteScope},
 		{"another resource's patch", run(func() error { _, err := quarryplan.Update(devices, foreign, quarry.ByID("a"), tenant); return err }), quarry.ErrForeign},
-		{"a taken name", quarry.RegisterResource(reg, other), quarry.ErrRegistered},
+		{"a taken name", exchange.RegisterResource(reg, other), exchange.ErrRegistered},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			require.ErrorIs(t, tt.err, tt.want)

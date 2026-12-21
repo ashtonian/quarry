@@ -100,10 +100,10 @@ func newServer(db database, cat catalog, tokens *tokens, log *slog.Logger, reque
 	}
 	// Suppliers are served for schema discovery alone: a client reads the
 	// document of the relation's target to build its filters.
-	reg := quarry.NewSchemaRegistry()
-	err := quarry.RegisterResource(reg, cat.products)
+	reg := exchange.NewSchemaRegistry()
+	err := exchange.RegisterResource(reg, cat.products)
 	if err == nil {
-		err = quarry.RegisterResource(reg, cat.suppliers)
+		err = exchange.RegisterResource(reg, cat.suppliers)
 	}
 	if err != nil {
 		err = fmt.Errorf("schema registry: %w", err)
@@ -229,7 +229,7 @@ func (s *server) unauthenticated(w http.ResponseWriter, r *http.Request, err err
 // openAPIDocument is the OpenAPI document of the routes newServer mounts:
 // the products' and schema discovery's, each answering the example's own
 // refusals beside quarry's, and needing a bearer token.
-func openAPIDocument(reg *quarry.SchemaRegistry, cat catalog, products, schemas []exchange.Route) (*quarryopenapi.Document, error) {
+func openAPIDocument(reg *exchange.SchemaRegistry, cat catalog, products, schemas []exchange.Route) (*quarryopenapi.Document, error) {
 	info := quarryopenapi.Info{
 		Title:       "quarry server example",
 		Description: "A tenant's products, served by quarry/exchange through quarryhttp. Every request but this document's and the readiness probe's carries a bearer token naming its tenant.",

@@ -60,7 +60,7 @@ func TestDocumentTypes_AsMapValuesScanValidateAndMergePatch(t *testing.T) {
 		assert.NoError(t, validator.Validate(raw), "%s", typ)
 	}
 
-	parsed, err := resource.ParseMergePatch([]byte(`{"locked":{"k":{"a":2}},"foreign":{"k":{"a":3}},"ties":{"k":{"y":4}}}`))
+	parsed, err := resource.Table().ParseMergePatch([]byte(`{"locked":{"k":{"a":2}},"foreign":{"k":{"a":3}},"ties":{"k":{"y":4}}}`))
 	require.NoError(t, err)
 	out, err := resource.ApplyValidatedPatch(parsed, documentHolder{
 		Locked:  map[string]*lockedDoc{"k": {A: 1}},
@@ -74,6 +74,6 @@ func TestDocumentTypes_AsMapValuesScanValidateAndMergePatch(t *testing.T) {
 
 	// encoding/json drops both fields that claim "X", so a merge cannot
 	// name it.
-	_, err = resource.ParseMergePatch([]byte(`{"ties":{"k":{"X":1}}}`))
+	_, err = resource.Table().ParseMergePatch([]byte(`{"ties":{"k":{"X":1}}}`))
 	assert.ErrorContains(t, err, `unknown field "X"`)
 }

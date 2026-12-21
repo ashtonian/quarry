@@ -61,7 +61,7 @@ func relationCitextTargetOverATextJunction(t *testing.T, engine Engine) {
 		list := func(t *testing.T, values url.Values) *filter.Page[citextOwner] {
 			t.Helper()
 			values.Set(filter.ParamSort, "id")
-			req, err := owners.ParseList(values)
+			req, err := owners.Table().ParseList(values)
 			require.NoError(t, err)
 			page := listPage(t, owners, req, quarry.Scope{})
 			return page
@@ -99,7 +99,7 @@ func relationCitextTargetOverATextJunction(t *testing.T, engine Engine) {
 			got = encodedExpansion(t, list(t, url.Values{filter.ParamExpand: {"labels"}}))
 			assert.Equal(t, named, got.Relations["labels"], "the expansion")
 			assertExpanded(t, map[string]string{"labels": `{"abc":{"id":"abc"},"ghi":{"id":"ghi"}}`}, got)
-			field := owners.FilterSchema().Fields["labels"]
+			field := owners.Table().FilterSchema().Fields["labels"]
 			require.NotNil(t, field)
 			include := b.includeOf(t, db, field, []core.Key{{"o1"}, {"o2"}, {"o3"}})
 			assert.Equal(t, filter.IncludeRows{IDs: named}, include, "the include statement")
@@ -113,7 +113,7 @@ func relationCitextTargetOverATextJunction(t *testing.T, engine Engine) {
 		t.Run("membership changes", func(t *testing.T) {
 			apply := func(t *testing.T, id, body string) {
 				t.Helper()
-				parsed, err := owners.ParsePatch([]byte(body))
+				parsed, err := owners.Table().ParsePatch([]byte(body))
 				require.NoError(t, err, body)
 				_, err = owners.Update(t.Context(), parsed, quarry.ByID(id), quarry.Scope{})
 				require.NoError(t, err, body)

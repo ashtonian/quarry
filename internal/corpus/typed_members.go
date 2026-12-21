@@ -46,9 +46,9 @@ func (w ruleWriter[V]) patchRow(t *testing.T, body string) error {
 // parse is body parsed as a JSON Patch, or as a merge patch where it is an
 // object.
 func (w ruleWriter[V]) parse(body string, opts ...quarry.PatchOption) (*patch.ParsedPatch, error) {
-	parse := w.r.ParsePatch
+	parse := w.r.Table().ParsePatch
 	if strings.HasPrefix(body, "{") {
-		parse = w.r.ParseMergePatch
+		parse = w.r.Table().ParseMergePatch
 	}
 	parsed, err := parse([]byte(body), opts...)
 	return parsed, err
@@ -150,7 +150,7 @@ func checkMemberRefusals[V any](t *testing.T, b sqlBackend, table ruleTable, ref
 				refused, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
 				assert.Equal(t, patch.ECodePatchValueInvalid.String(), refused.Code, refused.Message)
-				parsed, err := r.ParsePatch([]byte(refusal.operations), quarry.WithPatchFindings())
+				parsed, err := r.Table().ParsePatch([]byte(refusal.operations), quarry.WithPatchFindings())
 				require.NoError(t, err)
 				findings := parsed.Findings()
 				require.Len(t, findings, 1)
@@ -464,7 +464,7 @@ func typedMembersFoldNamesInAValue(t *testing.T, engine Engine) {
 			refused, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "a request's error: %v", err)
 			assert.Equal(t, patch.ECodePatchValueInvalid.String(), refused.Code)
-			_, err = r.ParsePatch([]byte(operations), quarry.WithPatchFindings())
+			_, err = r.Table().ParsePatch([]byte(operations), quarry.WithPatchFindings())
 			require.EqualError(t, err, refused.Error(), "no judge can take it")
 			assert.Equal(t, before, w.held(t), "nothing is written")
 		})

@@ -64,7 +64,7 @@ func Example_quickStart() {
 	scope := quarry.Scope{Tenant: "t1"}
 
 	q, _ := url.ParseQuery(`status=active&filter={"name":{"$ne":"spare"}}&sort=name&page_size=10`)
-	req, err := devices.ParseList(q)
+	req, err := devices.Table().ParseList(q)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -78,7 +78,7 @@ func Example_quickStart() {
 		fmt.Println(d.ID, d.Name)
 	}
 
-	patch, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
+	patch, err := devices.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -142,7 +142,7 @@ func Example_updateMembership() {
 	}
 	devices := quarry.Of(bound, deviceDef)
 
-	parsed, err := devices.ParsePatch([]byte(`[{"op":"add","path":"/tags","value":["red","blue","green"]}]`))
+	parsed, err := devices.Table().ParsePatch([]byte(`[{"op":"add","path":"/tags","value":["red","blue","green"]}]`))
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -225,7 +225,7 @@ func Example_configuredProvider() {
 	query := url.Values{"status": {"active"}}
 	newDevice := []byte(`{"id":"d4","name":"hub","status":"active"}`)
 	scope := quarry.Scope{Tenant: tenant}
-	req, err := devices.ParseList(query)
+	req, err := devices.Table().ParseList(query)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -244,7 +244,7 @@ func Example_configuredProvider() {
 		return
 	}
 	fmt.Println(row.Item.ID, row.Item.Name, row.Item.Status)
-	create, err := devices.ParseCreate(newDevice)
+	create, err := devices.Table().ParseCreate(newDevice)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -258,7 +258,7 @@ func Example_configuredProvider() {
 	for _, d := range created.Created {
 		fmt.Println(d.ID, d.Name, d.Status, d.TenantID)
 	}
-	change, err := devices.ParseMergePatch(body)
+	change, err := devices.Table().ParseMergePatch(body)
 	if err != nil {
 		fmt.Println(err)
 		return

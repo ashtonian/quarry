@@ -50,11 +50,11 @@ func BenchmarkNew(b *testing.B) {
 // every list request does.
 func BenchmarkResourcePage(b *testing.B) {
 	r := benchWidgetResource(b)
-	req, err := r.ParseList(url.Values{"sort": {"-rank,name"}, "page_size": {"25"}})
+	req, err := r.Table().ParseList(url.Values{"sort": {"-rank,name"}, "page_size": {"25"}})
 	if err != nil {
 		b.Fatal(err)
 	}
-	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(r.Table(), req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -78,12 +78,12 @@ func BenchmarkResourcePage(b *testing.B) {
 func BenchmarkResourceKey(b *testing.B) {
 	r := benchWidgetResource(b)
 	row := benchWidget{ID: "w1", Name: "widget"}
-	k, err := r.Key(row)
+	k, err := r.Table().Key(row)
 	if err != nil || len(k) != 1 || k[0] != "w1" {
 		b.Fatalf("key: %v, %v", k, err)
 	}
 	for b.Loop() {
-		_, err = r.Key(row)
+		_, err = r.Table().Key(row)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -101,13 +101,13 @@ func BenchmarkParseList(b *testing.B) {
 		"page_size":     {"25"},
 		"include_total": {"exact"},
 	}
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	unexpected := err != nil || req.Filter() == nil
 	if unexpected {
 		b.Fatalf("quarry: %+v, %v", req, err)
 	}
 	for b.Loop() {
-		_, err = r.ParseList(q)
+		_, err = r.Table().ParseList(q)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -118,12 +118,12 @@ func BenchmarkParseList(b *testing.B) {
 func BenchmarkParseMergePatch(b *testing.B) {
 	r := benchWidgetResource(b)
 	body := []byte(`{"name":"pump","status":"inactive","rank":7}`)
-	p, err := r.ParseMergePatch(body)
+	p, err := r.Table().ParseMergePatch(body)
 	if err != nil || len(p.Operations) != 3 {
 		b.Fatalf("quarry: %+v, %v", p, err)
 	}
 	for b.Loop() {
-		_, err = r.ParseMergePatch(body)
+		_, err = r.Table().ParseMergePatch(body)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -134,12 +134,12 @@ func BenchmarkParseMergePatch(b *testing.B) {
 func BenchmarkParseJSONPatch(b *testing.B) {
 	r := benchWidgetResource(b)
 	body := []byte(`[{"op":"replace","path":"/name","value":"pump"},{"op":"replace","path":"/rank","value":7}]`)
-	p, err := r.ParsePatch(body)
+	p, err := r.Table().ParsePatch(body)
 	if err != nil || len(p.Operations) != 2 {
 		b.Fatalf("quarry: %+v, %v", p, err)
 	}
 	for b.Loop() {
-		_, err = r.ParsePatch(body)
+		_, err = r.Table().ParsePatch(body)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -151,7 +151,7 @@ func BenchmarkApplyPatch_DirectPath(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	parsed, err := tp.ParseMergePatch([]byte(`{"name":"Updated","status":"offline"}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"name":"Updated","status":"offline"}`))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func BenchmarkApplyPatch_JSONPath(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	parsed, err := tp.ParsePatch([]byte(`[{"op":"move","from":"/name","path":"/alt"}]`))
+	parsed, err := tp.Table().ParsePatch([]byte(`[{"op":"move","from":"/name","path":"/alt"}]`))
 	if err != nil {
 		b.Fatal(err)
 	}

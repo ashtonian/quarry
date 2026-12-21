@@ -79,7 +79,7 @@ func listPartialReadsTheMaskAndWhatThePageNeeds(t *testing.T, engine Engine) {
 				}
 				var walked []string
 				for {
-					req, err := items.ParseList(q)
+					req, err := items.Table().ParseList(q)
 					require.NoError(t, err)
 					plain, err := items.List(t.Context(), req, quarry.Scope{})
 					require.NoError(t, err)

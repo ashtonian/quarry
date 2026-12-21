@@ -266,8 +266,8 @@ func lastPageLen(n int) int {
 // presentation order (plus, going forwards, the last page's start cursor).
 func walkTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
 	t.Helper()
-	quarrytest.Checked(t, p.Provider())
-	lq, err := quarryplan.ListQuery(p)
+	quarrytest.Checked(t, p.Table().Provider())
+	lq, err := quarryplan.ListQuery(p.Table())
 	require.NoError(t, err)
 	var pages []string
 	var lastStart string
@@ -325,7 +325,7 @@ func trackSuffix(id uuid.UUID) string {
 // queryTrack reads res's page of track_items on p's provider.
 func queryTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], res *filter.ListResult) []trackItem {
 	t.Helper()
-	st := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(p)) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
+	st := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(p.Table())) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
 	track := quarrytest.ResourceRows(t, p, st)
 	return track
 }
@@ -396,7 +396,7 @@ func (w walker[T]) walk(t *testing.T, sortParam, cursor string, backward bool) (
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
-		req, err := w.resource.ParseList(q)
+		req, err := w.resource.Table().ParseList(q)
 		require.NoError(t, err)
 		page := listPage(t, w.resource, req, quarry.Scope{})
 		var ids strings.Builder

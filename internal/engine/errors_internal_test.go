@@ -124,58 +124,58 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 	}
 	filterDoc := func(f string) func(*testing.T) error {
 		filterDoc := func(*testing.T) error {
-			_, err := items.ParseFilterWithCost(f, 1<<20)
+			_, err := items.Table().ParseFilterWithCost(f, 1<<20)
 			return err
 		}
 		return filterDoc
 	}
 	list := func(in quarry.ListInput) func(*testing.T) error {
 		fn := func(*testing.T) error {
-			_, err := items.ParseListInput(in)
+			_, err := items.Table().ParseListInput(in)
 			return err
 		}
 		return fn
 	}
 	query := func(q url.Values) func(*testing.T) error {
 		query := func(*testing.T) error {
-			_, err := items.ParseList(q)
+			_, err := items.Table().ParseList(q)
 			return err
 		}
 		return query
 	}
 	build := func(f string) func(*testing.T) error {
 		fn := func(t *testing.T) error {
-			req, err := items.ParseListInput(quarry.ListInput{Filter: f})
+			req, err := items.Table().ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err)
-			_, err = engine.Of(items).BuildList((*engine.ListRequest)(req), engine.Scope{})
+			_, err = engine.Of(items.Table()).BuildList((*engine.ListRequest)(req), engine.Scope{})
 			return err
 		}
 		return fn
 	}
 	jsonPatch := func(body string, opts ...quarry.PatchOption) func(*testing.T) error {
 		jsonPatch := func(*testing.T) error {
-			_, err := items.ParsePatch([]byte(body), opts...)
+			_, err := items.Table().ParsePatch([]byte(body), opts...)
 			return err
 		}
 		return jsonPatch
 	}
 	merge := func(body string) func(*testing.T) error {
 		merge := func(*testing.T) error {
-			_, err := items.ParseMergePatch([]byte(body))
+			_, err := items.Table().ParseMergePatch([]byte(body))
 			return err
 		}
 		return merge
 	}
 	create := func(body string) func(*testing.T) error {
 		create := func(*testing.T) error {
-			_, err := items.ParseCreate([]byte(body))
+			_, err := items.Table().ParseCreate([]byte(body))
 			return err
 		}
 		return create
 	}
 	replace := func(body string) func(*testing.T) error {
 		replace := func(*testing.T) error {
-			_, err := items.ParseReplace([]byte(body))
+			_, err := items.Table().ParseReplace([]byte(body))
 			return err
 		}
 		return replace
@@ -184,29 +184,29 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 	// to it as Replace does under the row's lock.
 	judged := func(body string, stored fieldRuleItem) func(*testing.T) error {
 		judged := func(t *testing.T) error {
-			req, err := items.ParseReplace([]byte(body))
+			req, err := items.Table().ParseReplace([]byte(body))
 			require.NoError(t, err)
-			err = engine.Of(items).Core.JudgeHeld(engine.HeldMembers(req), engine.RowsOf([]fieldRuleItem{stored}))
+			err = engine.Of(items.Table()).Core.JudgeHeld(engine.HeldMembers(req), engine.RowsOf([]fieldRuleItem{stored}))
 			return err
 		}
 		return judged
 	}
 	createBatch := func(body string) func(*testing.T) error {
 		createBatch := func(*testing.T) error {
-			_, err := items.ParseCreateBatch([]byte(body))
+			_, err := items.Table().ParseCreateBatch([]byte(body))
 			return err
 		}
 		return createBatch
 	}
 	parsed := func(t *testing.T, body string) *patch.ParsedPatch {
 		t.Helper()
-		p, err := items.ParsePatch([]byte(body))
+		p, err := items.Table().ParsePatch([]byte(body))
 		require.NoError(t, err)
 		return p
 	}
 	update := func(body string) func(*testing.T) error {
 		fn := func(t *testing.T) error {
-			_, err := engine.Of(items).BuildUpdate(parsed(t, body), quarry.ByID(int64(1)), engine.Scope{})
+			_, err := engine.Of(items.Table()).BuildUpdate(parsed(t, body), quarry.ByID(int64(1)), engine.Scope{})
 			return err
 		}
 		return fn
@@ -256,7 +256,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 			{"compiled move", update(`[{"op":"move","from":"/note","path":"/name"}]`), "name"},
 			{"batch member", func(t *testing.T) error {
 				rows := []engine.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed(t, `[{"op":"remove","path":"/attrs/old"}]`)}}
-				_, err := engine.Of(items).BuildUpdateBatch(rows, engine.Scope{})
+				_, err := engine.Of(items.Table()).BuildUpdateBatch(rows, engine.Scope{})
 				return err
 			}, "attrs"},
 		}},
@@ -307,7 +307,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 			{"applied test", apply(`[{"op":"test","path":"/name","value":"b"}]`), "name"},
 			{"applied member", apply(`[{"op":"remove","path":"/attrs/missing"}]`), "attrs"},
 			{"stored member", func(t *testing.T) error {
-				plan, err := engine.Of(items).BuildUpdate(parsed(t, `[{"op":"replace","path":"/attrs/color","value":"red"}]`), quarry.ByID(int64(1)), engine.Scope{})
+				plan, err := engine.Of(items.Table()).BuildUpdate(parsed(t, `[{"op":"replace","path":"/attrs/color","value":"red"}]`), quarry.ByID(int64(1)), engine.Scope{})
 				require.NoError(t, err)
 				err = engine.CompiledUpdate(plan).ConflictError(0)
 				return err

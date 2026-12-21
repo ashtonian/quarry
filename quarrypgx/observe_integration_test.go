@@ -360,7 +360,7 @@ func TestObserver_ConnectionClosedMidTransaction(t *testing.T) {
 	log := &stageLog{}
 	o := c.logged(t, 1, log)
 
-	tx, err := o.products.Provider().Begin(ctx)
+	tx, err := o.products.Table().Provider().Begin(ctx)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, tx.Rollback(ctx), "a failed commit settled the transaction") }()
 	scoped, err := o.products.In(tx)

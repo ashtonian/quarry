@@ -119,7 +119,7 @@ func (f replaceFixture) pairs(t *testing.T, b sqlBackend) []string {
 // parseReplace is body parsed as a replace of cr_items.
 func (f replaceFixture) parseReplace(t *testing.T, body string) *quarry.ReplaceRequest {
 	t.Helper()
-	req, err := f.items.ParseReplace([]byte(body))
+	req, err := f.items.Table().ParseReplace([]byte(body))
 	require.NoError(t, err)
 	return req
 }
@@ -190,16 +190,16 @@ func replaceKeepsWhatNoResponseCarries(t *testing.T, engine Engine, by replaceBy
 		items := replacing(by, f.db, f.items)
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
-		tag, err := f.items.ParseMergePatch([]byte(`{"tags":["red"]}`))
+		tag, err := f.items.Table().ParseMergePatch([]byte(`{"tags":["red"]}`))
 		require.NoError(t, err)
 		_, err = f.items.Update(ctx, tag, quarry.ByID("i0"), t1)
 		require.NoError(t, err)
-		req, err := f.items.ParseReplace([]byte(`{"name":"renamed"}`))
+		req, err := f.items.Table().ParseReplace([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		_, err = items.Replace(ctx, req, quarry.Key{"i0"}, t1)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"i0:red@t1"}, f.pairs(t, b))
-		req, err = f.items.ParseReplace([]byte(`{"name":"renamed","tags":["blue"]}`))
+		req, err = f.items.Table().ParseReplace([]byte(`{"name":"renamed","tags":["blue"]}`))
 		require.NoError(t, err)
 		_, err = items.Replace(ctx, req, quarry.Key{"i0"}, t1)
 		require.NoError(t, err)
@@ -270,7 +270,7 @@ func replaceHoldsWhatItDoesNotWrite(t *testing.T, engine Engine, by replaceBy) {
 			{"an invalid value", `{"name":"x","state":"lost"}`, ""},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				_, err := f.items.ParseReplace([]byte(tc.body))
+				_, err := f.items.Table().ParseReplace([]byte(tc.body))
 				require.Error(t, err)
 				if tc.code != "" {
 					assert.Equal(t, tc.code.String(), codeOf(t, err))
@@ -304,7 +304,7 @@ func replaceLeavesWhatOnlyItsPatchesWrite(t *testing.T, engine Engine, by replac
 		}
 		parsed := func(t *testing.T, body string) *quarry.ReplaceRequest {
 			t.Helper()
-			req, err := items.ParseReplace([]byte(body))
+			req, err := items.Table().ParseReplace([]byte(body))
 			require.NoError(t, err)
 			return req
 		}
@@ -322,7 +322,7 @@ func replaceLeavesWhatOnlyItsPatchesWrite(t *testing.T, engine Engine, by replac
 		assert.Equal(t, "server", row.Name)
 		assert.Equal(t, new("held"), row.SKU, "the server's replace keeps it")
 
-		cleared, err := items.ParseMergePatch([]byte(`{"sku":null}`))
+		cleared, err := items.Table().ParseMergePatch([]byte(`{"sku":null}`))
 		require.NoError(t, err)
 		patched, err := items.Update(ctx, cleared, quarry.ByID("i0"), t1)
 		require.NoError(t, err)
@@ -349,7 +349,7 @@ func replaceHoldsANullItCannotClear(t *testing.T, engine Engine, by replaceBy) {
 		t1, t2 := quarry.Scope{Tenant: "t1"}, quarry.Scope{Tenant: "t2"}
 		parsed := func(t *testing.T, body string) *quarry.ReplaceRequest {
 			t.Helper()
-			req, err := items.ParseReplace([]byte(body))
+			req, err := items.Table().ParseReplace([]byte(body))
 			require.NoError(t, err)
 			return req
 		}
@@ -368,7 +368,7 @@ func replaceHoldsANullItCannotClear(t *testing.T, engine Engine, by replaceBy) {
 			assert.Equal(t, "/sku", pe.Path)
 		}
 
-		_, err = items.ParseReplace([]byte(`{"name":"left","rank":1}`))
+		_, err = items.Table().ParseReplace([]byte(`{"name":"left","rank":1}`))
 		require.Error(t, err)
 		pe, ok := errors.AsType[*core.Error](err)
 		require.True(t, ok, "%v", err)
@@ -408,13 +408,13 @@ func replaceHoldsANullItCannotClear(t *testing.T, engine Engine, by replaceBy) {
 		require.Len(t, res.Changed, 1)
 		assert.Equal(t, new("new"), res.Changed[0].SKU, "a value is written")
 
-		_, err = items.ParseMergePatch([]byte(`{"sku":null}`))
+		_, err = items.Table().ParseMergePatch([]byte(`{"sku":null}`))
 		refusedClear(t, err)
-		_, err = items.ParsePatch([]byte(`[{"op":"replace","path":"/sku","value":null}]`))
+		_, err = items.Table().ParsePatch([]byte(`[{"op":"replace","path":"/sku","value":null}]`))
 		refusedClear(t, err)
 		assert.Contains(t, err.Error(), "no remove", "the refusal says why")
 
-		created, err := items.ParseCreate([]byte(`{"id":"n0","name":"new","sku":null}`))
+		created, err := items.Table().ParseCreate([]byte(`{"id":"n0","name":"new","sku":null}`))
 		require.NoError(t, err, "a create's null clears nothing stored")
 		createdRes, err := items.Create(ctx, []*quarry.CreateRequest{created}, t1)
 		require.NoError(t, err)
@@ -481,7 +481,7 @@ func replaceNeverCreates(t *testing.T, engine Engine, by replaceBy) {
 		assert.Len(t, b.tableRows(t, f.db, "cr_items", "id"), 3, "no row is created")
 
 		other := openCreates(t, b)
-		foreign, err := other.items.ParseReplace([]byte(`{"name":"x"}`))
+		foreign, err := other.items.Table().ParseReplace([]byte(`{"name":"x"}`))
 		require.NoError(t, err)
 		_, err = items.Replace(t.Context(), foreign, quarry.Key{"i0"}, t1)
 		require.ErrorIs(t, err, quarry.ErrForeign)

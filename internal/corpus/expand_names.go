@@ -104,13 +104,13 @@ func expandTablesNamedAsAliases(t *testing.T, engine Engine) {
 				} {
 					t.Run(sc.name, func(t *testing.T) {
 						want := map[string]map[string][]string{"children": sc.keys, "targets": sc.keys}
-						included, err := owners.ParseList(url.Values{filter.ParamInclude: {"children,targets"}})
+						included, err := owners.Table().ParseList(url.Values{filter.ParamInclude: {"children,targets"}})
 						require.NoError(t, err)
 						got := encodedExpansion(t, listPage(t, owners, included, sc.scope))
 						assert.Equal(t, want, got.Relations, "included")
 						assert.Empty(t, got.Truncated)
 
-						expanded, err := owners.ParseList(url.Values{filter.ParamExpand: {"children,targets"}})
+						expanded, err := owners.Table().ParseList(url.Values{filter.ParamExpand: {"children,targets"}})
 						require.NoError(t, err)
 						got = encodedExpansion(t, listPage(t, owners, expanded, sc.scope))
 						assert.Equal(t, want, got.Relations, "expanded")
@@ -172,12 +172,12 @@ func expandPolicyTablesNamedAsAliases(t *testing.T, engine Engine) {
 				}}
 				want := map[string]map[string][]string{"targets": {"p": {"k"}}}
 
-				included, err := owners.ParseList(url.Values{filter.ParamInclude: {"targets"}})
+				included, err := owners.Table().ParseList(url.Values{filter.ParamInclude: {"targets"}})
 				require.NoError(t, err)
 				got := encodedExpansion(t, listPage(t, owners, included, scope))
 				assert.Equal(t, want, got.Relations, "included")
 
-				expanded, err := owners.ParseList(url.Values{filter.ParamExpand: {"targets"}})
+				expanded, err := owners.Table().ParseList(url.Values{filter.ParamExpand: {"targets"}})
 				require.NoError(t, err)
 				got = encodedExpansion(t, listPage(t, owners, expanded, scope))
 				assert.Equal(t, want, got.Relations, "expanded")

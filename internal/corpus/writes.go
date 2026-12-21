@@ -369,7 +369,7 @@ func stagesNamed(stages []observedStage, op quarry.Operation, name observe.Stage
 // the resource's, selects; keys, when given, are the keys it names.
 func deleteRequest(t *testing.T, s *seam, catalog core.Catalog, r *quarry.Resource[writeItem], f map[string]any, keys ...string) backend.DeleteRequest {
 	t.Helper()
-	parsed, err := r.ParseFilterMap(f)
+	parsed, err := r.Table().ParseFilterMap(f)
 	require.NoError(t, err)
 	req := backend.DeleteRequest{Resource: s.descriptor(t, "write_items"), Where: parsed.AST(), Catalog: catalog, KeyConstraint: s.keyConstraint(t, "write_items")}
 	for _, k := range keys {
@@ -447,9 +447,9 @@ func updateUniqueConflicts(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		s, r, _ := openWrites(t, b)
 		ctx := t.Context()
-		toA, err := r.ParseMergePatch([]byte(`{"sku":"a"}`))
+		toA, err := r.Table().ParseMergePatch([]byte(`{"sku":"a"}`))
 		require.NoError(t, err)
-		toC, err := r.ParseMergePatch([]byte(`{"sku":"c"}`))
+		toC, err := r.Table().ParseMergePatch([]byte(`{"sku":"c"}`))
 		require.NoError(t, err)
 		want := conflict{Table: "write_items", Kind: core.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: -1}
 		skus := func(t *testing.T) []string {
@@ -505,9 +505,9 @@ func updateShiftsAUniqueColumn(t *testing.T, b sqlBackend, s *seam) {
 	}, unique: []sqlUnique{{name: writeRank, columns: []string{"rank"}}}}
 	b.load(t, s.db, table, [][]any{{"r1", int64(1), "one"}, {"r2", int64(2), "two"}})
 	require.NoError(t, s.p.Check(ctx))
-	renamed, err := ranks.ParseMergePatch([]byte(`{"name":"moved"}`))
+	renamed, err := ranks.Table().ParseMergePatch([]byte(`{"name":"moved"}`))
 	require.NoError(t, err)
-	all, err := ranks.ParseFilter(`{"name":{"$in":["one","two"]}}`)
+	all, err := ranks.Table().ParseFilter(`{"name":{"$in":["one","two"]}}`)
 	require.NoError(t, err)
 
 	_, err = ranks.Update(ctx, renamed, quarry.ByFilter(all), quarry.Scope{}, quarry.Increment("rank"))
@@ -695,7 +695,7 @@ func insertStoresEveryKind(t *testing.T, engine Engine) {
 // listAll is a list of r's first page.
 func listAll[T any](t *testing.T, r *quarry.Resource[T]) *quarry.ListRequest {
 	t.Helper()
-	req, err := r.ParseListInput(quarry.ListInput{})
+	req, err := r.Table().ParseListInput(quarry.ListInput{})
 	require.NoError(t, err)
 	return req
 }

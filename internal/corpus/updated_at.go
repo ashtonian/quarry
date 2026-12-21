@@ -62,7 +62,7 @@ func stampedResource(t *testing.T, p *quarry.Provider, clock func() time.Time) *
 // stampedRename is r's patch renaming a row to name.
 func stampedRename(t *testing.T, r *quarry.Resource[stampedRow], name string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(`{"name":"` + name + `"}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"name":"` + name + `"}`))
 	require.NoError(t, err)
 	return p
 }
@@ -99,7 +99,7 @@ func updatedAtStepsPastTheStoredStamp(t *testing.T, engine Engine) {
 			return row
 		}
 
-		created, err := r.ParseCreate([]byte(`{"id":"s3","name":"three"}`))
+		created, err := r.Table().ParseCreate([]byte(`{"id":"s3","name":"three"}`))
 		require.NoError(t, err)
 		res, err := r.Create(ctx, []*quarry.CreateRequest{created}, t1)
 		require.NoError(t, err)
@@ -129,7 +129,7 @@ func updatedAtStepsPastTheStoredStamp(t *testing.T, engine Engine) {
 			assertStamped(t, want[row.ID], row, "a batch, each row from its own stamp")
 		}
 
-		body, err := r.ParseReplace([]byte(`{"name":"two replaced"}`))
+		body, err := r.Table().ParseReplace([]byte(`{"name":"two replaced"}`))
 		require.NoError(t, err)
 		replaced, err := r.Replace(ctx, body, quarry.Key{"s2"}, t1)
 		require.NoError(t, err)

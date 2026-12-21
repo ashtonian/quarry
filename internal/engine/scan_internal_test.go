@@ -116,7 +116,7 @@ func TestHeldDocument_ScanBytesCopiesTheDriversMemory(t *testing.T) {
 // the text over. A row whose document fails fails the result.
 func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filter.SQLiteDialect{}), "scanned_docs")
-	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r))
+	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r.Table()))
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	text := core.FormatTimestamp(at)
 	// Longest first: a later row's shorter text would show through an
@@ -130,7 +130,7 @@ func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 	for _, mode := range []quarrytest.HandOver{quarrytest.AsString, quarrytest.AsReusedBytes, quarrytest.AsScanBytes} {
 		t.Run(mode.String(), func(t *testing.T) {
 			driver := quarrytest.NewFakeDriver(mode)
-			scanned, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: driver, rows: result}, nil, 0)
+			scanned, err := engine.ScanRowsOver(engine.Of(r.Table()).Core, &docRows{driver: driver, rows: result}, nil, 0)
 			require.NoError(t, err)
 			driver.Clobber()
 			items := engine.TypedRows[quarrytest.DocRow](scanned)
@@ -150,7 +150,7 @@ func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 	}
 
 	failing := [][]any{{"a", `{"n":1}`, `["x"]`, text}, {"b", `{"n":`, `[]`, text}}
-	scanned, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: failing}, nil, 0)
+	scanned, err := engine.ScanRowsOver(engine.Of(r.Table()).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: failing}, nil, 0)
 	require.ErrorContains(t, err, "column raw")
 	assert.Nil(t, engine.TypedRows[quarrytest.DocRow](scanned))
 }
@@ -173,7 +173,7 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 			result[i] = quarrytest.RawDocText()
 		}
 		allocs := testing.AllocsPerRun(20, func() {
-			_, err := engine.ScanRowsOver(engine.Of(r).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: result}, nil, n)
+			_, err := engine.ScanRowsOver(engine.Of(r.Table()).Core, &docRows{driver: quarrytest.NewFakeDriver(quarrytest.AsString), rows: result}, nil, n)
 			if err != nil {
 				scanErr = err
 			}
@@ -302,7 +302,7 @@ func TestTextDocuments_AreWhatNoDriverReadsFromText(t *testing.T) {
 	r, err := quarry.New[documentsRow](compiling(t, filter.PostgresDialect{}), "documents",
 		quarry.ColumnType("declared", core.SQLJSON), quarry.ReadColumns("id", "map", "list", "struct", "pointer", "any", "raw", "scanner", "bytes", "text", "array", "declared"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"map", "list", "struct", "pointer"}, engine.TextDocuments(engine.Of(r).Core))
+	assert.Equal(t, []string{"map", "list", "struct", "pointer"}, engine.TextDocuments(engine.Of(r.Table()).Core))
 }
 
 // scannedWords is a list that scans itself.

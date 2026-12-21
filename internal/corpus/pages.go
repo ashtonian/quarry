@@ -81,10 +81,10 @@ func widgetList(t *testing.T, b sqlBackend, r *quarry.Resource[pagedWidget], que
 	t.Helper()
 	q, err := url.ParseQuery(query)
 	require.NoError(t, err)
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
-	quarrytest.Checked(t, r.Provider())
-	plan, err := quarryplan.List(r, req, s)
+	quarrytest.Checked(t, r.Table().Provider())
+	plan, err := quarryplan.List(r.Table(), req, s)
 	require.NoError(t, err)
 	page, err := quarryplan.Page(r, quarrytest.ResourceRows(t, r, plan.Page), plan)
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func widgetLists(t *testing.T, engine Engine) {
 func runWidgetLists(t *testing.T, b sqlBackend) {
 	t.Run("rows are held to the scope", func(t *testing.T) {
 		r, _ := widgetStore(t, b)
-		_, err := quarryplan.List(r, nil, quarry.Scope{})
+		_, err := quarryplan.List(r.Table(), nil, quarry.Scope{})
 		require.ErrorIs(t, err, quarry.ErrTenantRequired, "a tenant-scoped list needs its tenant")
 
 		for name, tc := range map[string]struct {
@@ -183,10 +183,10 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		keys := make([]quarry.Key, len(page.Items))
 		for i, w := range page.Items {
 			var err error
-			keys[i], err = r.Key(w)
+			keys[i], err = r.Table().Key(w)
 			require.NoError(t, err)
 		}
-		queries, err := quarryplan.IncludeQueries(r, plan, keys)
+		queries, err := quarryplan.IncludeQueries(r.Table(), plan, keys)
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		rows, err := db.QueryContext(t.Context(), queries[0].SQL, queries[0].Args...)
@@ -201,17 +201,17 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		}
 		assert.Equal(t, map[string][]string{"w1": {"blue", "red"}, "w2": {"red"}}, grouped, "w1's t2 pair is not t1's")
 
-		none, err := quarryplan.IncludeQueries(r, plan, nil)
+		none, err := quarryplan.IncludeQueries(r.Table(), plan, nil)
 		require.NoError(t, err)
 		assert.Empty(t, none)
 	})
 
 	t.Run("a page of pointers", func(t *testing.T) {
 		r, _ := widgetStore(t, b)
-		req, err := r.ParseList(url.Values{"page_size": {"2"}})
+		req, err := r.Table().ParseList(url.Values{"page_size": {"2"}})
 		require.NoError(t, err)
-		quarrytest.Checked(t, r.Provider())
-		plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
+		quarrytest.Checked(t, r.Table().Provider())
+		plan, err := quarryplan.List(r.Table(), req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		var ptrs []*pagedWidget
 		for _, w := range quarrytest.ResourceRows(t, r, plan.Page) {
@@ -226,10 +226,10 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 
 	t.Run("a page of no rows encodes its items as an array", func(t *testing.T) {
 		r, _ := widgetStore(t, b)
-		req, err := r.ParseList(url.Values{"name": {"no such widget"}})
+		req, err := r.Table().ParseList(url.Values{"name": {"no such widget"}})
 		require.NoError(t, err)
-		quarrytest.Checked(t, r.Provider())
-		plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
+		quarrytest.Checked(t, r.Table().Provider())
+		plan, err := quarryplan.List(r.Table(), req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		scanned := quarrytest.ResourceRows(t, r, plan.Page)
 		require.Empty(t, scanned)
@@ -288,17 +288,17 @@ func runRequestViewPaths(t *testing.T, b sqlBackend) {
 	require.NoError(t, err)
 
 	q := url.Values{"filter": {`{"custom.tier":{"$ne":"bronze"}}`}, "sort": {"-custom.tier"}, "facets": {"custom.tier"}}
-	_, err = r.ParseList(q)
+	_, err = r.Table().ParseList(q)
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe, "the shared resource does not know the path: %v", err)
 	assert.Equal(t, "E2071", pe.Code)
 
-	req, err := view.ParseList(q)
+	req, err := view.Table().ParseList(q)
 	require.NoError(t, err)
 	b.load(t, db, sqlTable{name: "custom_items", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[json.RawMessage]("custom")}},
 		[][]any{{"a", `{"tier":"gold"}`}, {"b", `{"tier":"silver"}`}, {"c", `{"tier":"bronze"}`}, {"d", `{}`}, {"e", nil}})
-	quarrytest.Checked(t, view.Provider())
-	plan, err := quarryplan.List(view, req, quarry.Scope{})
+	quarrytest.Checked(t, view.Table().Provider())
+	plan, err := quarryplan.List(view.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	require.NotNil(t, plan.Facets, "the view's path facets in a statement")
 

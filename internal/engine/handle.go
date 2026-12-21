@@ -11,9 +11,9 @@ func Wrap[E any](e *E) Handle[E] {
 	return h
 }
 
-// engineValue has a pointer receiver so that a generic root type embedding
-// a Handle promotes it to its pointer alone: each method promoted to a
-// generic type is compiled once per type argument.
+// engineValue has a pointer receiver so that a root type embedding a
+// Handle promotes it to its pointer alone, and a copy of the root value
+// opens nothing.
 func (h *Handle[E]) engineValue() *E {
 	return h.e
 }

@@ -12,9 +12,9 @@
 // without its values or its SQL.
 //
 // Each function takes the resource first, after ctx where there is one:
-// List(items, req, s) compiles what items.List(ctx, req, s) runs. A
-// function that reads or returns rows of T (Replace, Page, PagePointers,
-// QueryStatement, NewRowScanner, NewKeyScanner) takes a
-// *quarry.Resource[T]; every other takes a Resource, a
-// *quarry.Resource[T] of any row type.
+// List(items.Table(), req, s) compiles what items.List(ctx, req, s) runs.
+// A function that reads or returns rows of T (Replace, Page, PagePointers,
+// QueryStatement, NewRowScanner, NewKeyScanner) takes the
+// *quarry.Resource[T]; every other takes its *quarry.Table, which names no
+// row type, so tables of several row types can be held together.
 package quarryplan

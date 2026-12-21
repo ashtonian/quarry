@@ -39,7 +39,7 @@ func createStoresUndeclaredDocuments(t *testing.T, engine Engine) {
 		merge := quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting())
 		fromBody := func(t *testing.T, value string) *quarry.CreateRequest {
 			t.Helper()
-			req, parseErr := r.ParseCreate([]byte(`{"id":"r","any":` + value + `,"raw":` + value + `}`))
+			req, parseErr := r.Table().ParseCreate([]byte(`{"id":"r","any":` + value + `,"raw":` + value + `}`))
 			require.NoError(t, parseErr)
 			return req
 		}

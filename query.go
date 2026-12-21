@@ -67,7 +67,7 @@ func (q Query[T]) Request() (*ListRequest, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := q.resource.ParseList(values)
+	req, err := q.resource.table.ParseList(values)
 	return req, err
 }
 
@@ -111,7 +111,7 @@ func (q Query[T]) populationRequest(ctx context.Context, scope Scope, total clie
 	if err != nil || req.NoRows() {
 		return req, err
 	}
-	population, err := engine.Of(q.resource).Core.Population(ctx, (*engine.ListRequest)(req), engine.Scope(scope))
+	population, err := engine.Of(q.resource.table).Core.Population(ctx, (*engine.ListRequest)(req), engine.Scope(scope))
 	converted := (*ListRequest)(population)
 	return converted, err
 }
@@ -119,7 +119,7 @@ func (q Query[T]) populationRequest(ctx context.Context, scope Scope, total clie
 // Count returns the size of the scoped matching population, counted as a
 // request's exact total is: at most the resource's TotalsUpTo rows, a
 // count that stops there reporting AtLeast, and E2067 on a resource that
-// answers estimated totals alone (EstimatedTotalsOnly). Resource.Count
+// answers estimated totals alone (EstimatedTotalsOnly). Table.Count
 // counts a nil request's rows unbounded.
 func (q Query[T]) Count(ctx context.Context, scope Scope, opts ...ListOption) (RowCount, error) {
 	req, err := q.populationRequest(ctx, scope, client.TotalExact, nil)
@@ -131,7 +131,7 @@ func (q Query[T]) Count(ctx context.Context, scope Scope, opts ...ListOption) (R
 		return RowCount{}, err
 	}
 	if page.PageInfo.TotalCount == nil {
-		err = fmt.Errorf("quarry: %s: exact count missing from page", q.resource.Table())
+		err = fmt.Errorf("quarry: %s: exact count missing from page", q.resource.table.Name())
 		return RowCount{}, err
 	}
 	total := RowCount{N: *page.PageInfo.TotalCount, AtLeast: page.PageInfo.TotalCountAtLeast}
@@ -163,7 +163,7 @@ func (q Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) iter
 				return
 			}
 			// The filter stays fixed. Time-dependent scope policies apply at each read.
-			now := engine.Of(q.resource).Core.Cfg.Now()
+			now := engine.Of(q.resource.table).Core.Cfg.Now()
 			engine.ContinueList((*engine.ListRequest)(req), string(page.PageInfo.EndCursor), now)
 		}
 	}
@@ -201,7 +201,7 @@ func (q Query[T]) Into[U any]() Projection[T, U] {
 		project.err = fmt.Errorf("quarry: projection needs a resource")
 		return project
 	}
-	names, err := engine.Of(q.resource).Core.ProjectedFields(reflect.TypeFor[U]())
+	names, err := engine.Of(q.resource.table).Core.ProjectedFields(reflect.TypeFor[U]())
 	if err != nil {
 		project.err = err
 		return project

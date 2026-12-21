@@ -30,7 +30,7 @@ func TestQueryConformance(t *testing.T) {
 			if !cond.IsZero() {
 				values.Set("filter", string(raw))
 			}
-			want, wireErr := res.ParseList(values)
+			want, wireErr := res.Table().ParseList(values)
 			q := res.Query().Where(cond)
 			got, err := q.Request()
 			if wireErr != nil {
@@ -65,7 +65,7 @@ func TestQueryParserLimits(t *testing.T) {
 			params := client.ListParams[confEntity]{Filter: tt.cond}
 			values, err := params.Values()
 			require.NoError(t, err)
-			_, wireErr := r.ParseList(values)
+			_, wireErr := r.Table().ParseList(values)
 			require.ErrorAs(t, wireErr, &parsed)
 			require.Equal(t, tt.code.String(), parsed.Code)
 		})

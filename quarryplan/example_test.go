@@ -35,12 +35,12 @@ func ExampleList() {
 		fmt.Println(err)
 		return
 	}
-	req, err := devices.ParseList(q)
+	req, err := devices.Table().ParseList(q)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.List(devices, req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(devices.Table(), req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -63,12 +63,12 @@ func ExampleListPlan_Describe() {
 		fmt.Println(err)
 		return
 	}
-	req, err := devices.ParseList(q)
+	req, err := devices.Table().ParseList(q)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.List(devices, req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(devices.Table(), req, quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -89,12 +89,12 @@ func ExampleListPlan_Describe() {
 func ExampleUpdate() {
 	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 
-	parsed, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
+	parsed, err := devices.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.Update(devices, parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.Update(devices.Table(), parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -122,7 +122,7 @@ func ExampleListQuery_customComposition() {
 	}
 
 	items := quarry.MustNew[Item](onPostgres, "items")
-	lq, err := quarryplan.ListQuery(items)
+	lq, err := quarryplan.ListQuery(items.Table())
 	if err != nil {
 		fmt.Println(err)
 		return

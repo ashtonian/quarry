@@ -175,7 +175,7 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 
 				list := func(values url.Values) expandedPage {
 					t.Helper()
-					req, err := owners.ParseList(values)
+					req, err := owners.Table().ParseList(values)
 					require.NoError(t, err)
 					expansion := encodedExpansion(t, listPage(t, owners, req, quarry.Scope{}))
 					return expansion
@@ -189,12 +189,12 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 				assert.Equal(t, map[string][]string{"tags": truncated}, got.Truncated)
 				assertExpanded(t, map[string]string{"tags": rows}, got)
 
-				field := owners.FilterSchema().Fields["tags"]
+				field := owners.Table().FilterSchema().Fields["tags"]
 				require.NotNil(t, field)
 				include := b.includeOf(t, db, field, []core.Key{{"o1"}, {"o2"}, {"o3"}}, filter.WithMaxIncludePerRelation(2))
 				assert.Equal(t, filter.IncludeRows{IDs: capped, Truncated: truncated}, include, "the include's cap is the expansion's")
 
-				req, err := owners.ParseList(url.Values{filter.ParamFacets: {"tags"}})
+				req, err := owners.Table().ParseList(url.Values{filter.ParamFacets: {"tags"}})
 				require.NoError(t, err)
 				counts := map[string]int64{}
 				for _, bucket := range listPage(t, owners, req, quarry.Scope{}).Facets["tags"] {
@@ -202,7 +202,7 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 				}
 				assert.Equal(t, buckets, counts, "the facet buckets the pairs by the junction's spelling")
 
-				noteReq, err := notes.ParseList(url.Values{filter.ParamExpand: {"tag"}, filter.ParamSort: {"id"}})
+				noteReq, err := notes.Table().ParseList(url.Values{filter.ParamExpand: {"tag"}, filter.ParamSort: {"id"}})
 				require.NoError(t, err)
 				gotNotes := encodedExpansion(t, listPage(t, notes, noteReq, quarry.Scope{}))
 				assert.Equal(t, noted, gotNotes.Relations["tag"], "a belongs-to names its row by the row's own key")
@@ -245,9 +245,9 @@ func relationWritesTargetKeySpelling(t *testing.T, engine Engine) {
 					var parsed *patch.ParsedPatch
 					var err error
 					if merge {
-						parsed, err = owners.ParseMergePatch([]byte(body))
+						parsed, err = owners.Table().ParseMergePatch([]byte(body))
 					} else {
-						parsed, err = owners.ParsePatch([]byte(body))
+						parsed, err = owners.Table().ParsePatch([]byte(body))
 					}
 					require.NoError(t, err, body)
 					_, err = owners.Update(t.Context(), parsed, quarry.ByID(id), quarry.Scope{})
@@ -275,7 +275,7 @@ func relationWritesTargetKeySpelling(t *testing.T, engine Engine) {
 				apply("o3", `[{"op":"add","path":"/tags","value":["XYZ"]}]`, false)
 				assert.Empty(t, pairs("o3"), "a key no row has pairs nothing")
 
-				req, err := owners.ParseList(url.Values{filter.ParamInclude: {"tags"}, filter.ParamFacets: {"tags"}, filter.ParamSort: {"id"}})
+				req, err := owners.Table().ParseList(url.Values{filter.ParamInclude: {"tags"}, filter.ParamFacets: {"tags"}, filter.ParamSort: {"id"}})
 				require.NoError(t, err)
 				page := listPage(t, owners, req, quarry.Scope{})
 				got := encodedExpansion(t, page)

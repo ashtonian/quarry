@@ -73,12 +73,12 @@ func facetTablesNamedAsAliases(t *testing.T, engine Engine) {
 					},
 				} {
 					t.Run(sc.name, func(t *testing.T) {
-						req, err := owners.ParseList(url.Values{filter.ParamFacets: {"children,targets"}})
+						req, err := owners.Table().ParseList(url.Values{filter.ParamFacets: {"children,targets"}})
 						require.NoError(t, err)
 						got := pageCounts(listPage(t, owners, req, sc.scope).Facets)
 						assert.Equal(t, map[string]map[string]int64{"children": sc.counts, "targets": sc.counts}, got)
 
-						req, err = owners.ParseList(filtered)
+						req, err = owners.Table().ParseList(filtered)
 						require.NoError(t, err)
 						got = pageCounts(listPage(t, owners, req, sc.scope).Facets)
 						assert.Equal(t, map[string]map[string]int64{"children": sc.counts}, got, "filtered on targets")

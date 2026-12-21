@@ -16,7 +16,7 @@ defer db.Close()                    // after the HTTP server has drained
 devices, err := quarry.New[Device](db.Provider(), "devices", quarry.TenantColumn("tenant_id"), quarry.PageSize(25, 100))
 err = db.Provider().Check(ctx) // every resource built, before serving: refuses a declaration the schema contradicts
 
-page, err := devices.List(ctx, req, quarry.Scope{Tenant: tenant})  // req from Resource.ParseList, or the list route's
+page, err := devices.List(ctx, req, quarry.Scope{Tenant: tenant})  // req from Table.ParseList, or the list route's
 res, err := devices.Update(ctx, patch, quarry.ByID(id), quarry.Scope{Tenant: tenant}) // retried on 40001 within the bound
 ```
 

@@ -390,7 +390,7 @@ type rulePath[V any] struct {
 // replaceRow replaces row a, the seeded row, with a body naming v: the
 // write every other path is held to.
 func replaceRow[V any](t *testing.T, w ruleWriter[V], v string) error {
-	req, err := w.r.ParseReplace([]byte(`{"v":` + v + `}`))
+	req, err := w.r.Table().ParseReplace([]byte(`{"v":` + v + `}`))
 	if err != nil {
 		return err
 	}
@@ -411,7 +411,7 @@ func replacePaths[V any]() []rulePath[V] {
 			return err
 		}},
 		{name: "JSON Patch replace", seeded: true, keeps: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
-			parsed, err := w.r.ParsePatch([]byte(`[{"op":"replace","path":"/v","value":` + v + `}]`))
+			parsed, err := w.r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/v","value":` + v + `}]`))
 			if err != nil {
 				return err
 			}
@@ -431,7 +431,7 @@ func createPaths[V any]() []rulePath[V] {
 		return err
 	}
 	parsed := func(t *testing.T, w ruleWriter[V], body []byte, opts ...quarry.CreateOption) error {
-		req, err := w.r.ParseCreate(body)
+		req, err := w.r.Table().ParseCreate(body)
 		if err != nil {
 			return err
 		}
@@ -444,7 +444,7 @@ func createPaths[V any]() []rulePath[V] {
 			return err
 		}},
 		{name: "batch create", write: func(t *testing.T, w ruleWriter[V], v string) error {
-			reqs, err := w.r.ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
+			reqs, err := w.r.Table().ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
 			if err != nil {
 				return err
 			}
@@ -459,7 +459,7 @@ func createPaths[V any]() []rulePath[V] {
 			return err
 		}},
 		{name: "ServerCreateMap", write: func(t *testing.T, w ruleWriter[V], v string) error {
-			req, err := w.r.ServerCreateMap(w.members(t, v))
+			req, err := w.r.Table().ServerCreateMap(w.members(t, v))
 			if err != nil {
 				return err
 			}
@@ -507,7 +507,7 @@ func upsertPaths[V any]() []rulePath[V] {
 	}
 	paths := []rulePath[V]{
 		{name: "body upsert", seeded: true, keeps: true, write: func(t *testing.T, w ruleWriter[V], v string) error {
-			req, err := w.r.ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
+			req, err := w.r.Table().ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
 			if err != nil {
 				return err
 			}
@@ -745,7 +745,7 @@ func typedWritesDefaultWhatTheTypeWrites(t *testing.T, engine Engine) {
 		whole := `{"name":"d","home":null,"nested":{"city":"","zip":""},"labels":null,"tags":null,"any":null}`
 
 		w.reset(t, false)
-		req, err := r.ParseCreate([]byte(`{"id":"a"}`))
+		req, err := r.Table().ParseCreate([]byte(`{"id":"a"}`))
 		require.NoError(t, err)
 		_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 		require.NoError(t, err)
@@ -753,7 +753,7 @@ func typedWritesDefaultWhatTheTypeWrites(t *testing.T, engine Engine) {
 		assert.JSONEq(t, whole, created.read, "a create")
 
 		w.reset(t, true)
-		replace, err := r.ParseReplace([]byte(`{}`))
+		replace, err := r.Table().ParseReplace([]byte(`{}`))
 		require.NoError(t, err)
 		_, err = r.Replace(t.Context(), replace, quarry.Key{"a"}, quarry.Scope{})
 		require.NoError(t, err)
@@ -842,10 +842,10 @@ func checkNoValue[V any](t *testing.T, b sqlBackend, table ruleTable, nulls []ru
 // written. A merge patch and a JSON Patch add of null are refused alike.
 func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		type parser = func(*quarry.Resource[ruleRow[ruleProfile]], []byte, ...quarry.PatchOption) (*patch.ParsedPatch, error)
+		type parser = func(*quarry.Table, []byte, ...quarry.PatchOption) (*patch.ParsedPatch, error)
 		update := func(parse parser, body string) func(t *testing.T, w ruleWriter[ruleProfile], v string) error {
 			write := func(t *testing.T, w ruleWriter[ruleProfile], v string) error {
-				parsed, err := parse(w.r, []byte(fmt.Sprintf(body, v)))
+				parsed, err := parse(w.r.Table(), []byte(fmt.Sprintf(body, v)))
 				if err != nil {
 					return err
 				}
@@ -855,8 +855,8 @@ func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine Engine) {
 			return write
 		}
 		paths := append(everyPath[ruleProfile](),
-			rulePath[ruleProfile]{name: "merge patch", seeded: true, write: update((*quarry.Resource[ruleRow[ruleProfile]]).ParseMergePatch, `{"v":%s}`)},
-			rulePath[ruleProfile]{name: "JSON Patch add", seeded: true, write: update((*quarry.Resource[ruleRow[ruleProfile]]).ParsePatch, `[{"op":"add","path":"/v","value":%s}]`)},
+			rulePath[ruleProfile]{name: "merge patch", seeded: true, write: update((*quarry.Table).ParseMergePatch, `{"v":%s}`)},
+			rulePath[ruleProfile]{name: "JSON Patch add", seeded: true, write: update((*quarry.Table).ParsePatch, `[{"op":"add","path":"/v","value":%s}]`)},
 		)
 		table := ruleTable{name: "tw_null_document", column: column[map[string]any]("v"),
 			seed: `{"name":"s","home":null,"nested":{"city":"x","zip":"y"},"labels":null,"tags":null,"any":null}`}
@@ -927,7 +927,7 @@ func checkMergeIntoNull[V any](t *testing.T, b sqlBackend, table ruleTable, body
 		replaceErr := replaceRow(t, w, body)
 		require.NoError(t, replaceErr, "the replace")
 		whole := w.held(t)
-		parsed, err := r.ParseMergePatch([]byte(`{"v":` + body + `}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"v":` + body + `}`))
 		require.NoError(t, err)
 		for _, update := range []struct {
 			name string

@@ -33,8 +33,8 @@ func TestReadExpr_Columns(t *testing.T) {
 				"(" + quarrytest.MemberCountExpr + `) AS "member_count"`,
 				"(" + tt.GroupIDs + `) AS "group_ids"`,
 				"(" + tt.Contact + `) AS "contact"`,
-			}, quarryplan.Columns(accounts))
-			assert.Equal(t, []string{"id", "tenant_id", "name", "email", "member_count", "group_ids", "contact"}, quarryplan.ColumnNames(accounts))
+			}, quarryplan.Columns(accounts.Table()))
+			assert.Equal(t, []string{"id", "tenant_id", "name", "email", "member_count", "group_ids", "contact"}, quarryplan.ColumnNames(accounts.Table()))
 		})
 	}
 
@@ -44,7 +44,7 @@ func TestReadExpr_Columns(t *testing.T) {
 	}
 	windows, err := quarry.New[window](fixture.OnPostgres, "windows", quarry.ReadExpr("idle", quarry.SQL("windows.ends - windows.starts")))
 	require.NoError(t, err)
-	cols := quarryplan.Columns(windows)
+	cols := quarryplan.Columns(windows.Table())
 	assert.Contains(t, cols[1], "(windows.ends - windows.starts)", "a declared read cast applies to the expression")
 	assert.Contains(t, cols[1], ` AS "idle"`)
 }
@@ -55,7 +55,7 @@ func TestReadExpr_SchemasCompileAgainstEachDialectsExpression(t *testing.T) {
 	for _, tt := range fixture.ComputedDialects() {
 		t.Run(tt.Dialect.Name(), func(t *testing.T) {
 			_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
-			req, err := accounts.ParseList(url.Values{
+			req, err := accounts.Table().ParseList(url.Values{
 				filter.ParamFilter:       {`{"member_count":{"$gte":1},"email":{"$ne":""}}`},
 				filter.ParamSort:         {"-member_count,email"},
 				filter.ParamFacets:       {"member_count"},
@@ -63,7 +63,7 @@ func TestReadExpr_SchemasCompileAgainstEachDialectsExpression(t *testing.T) {
 				filter.ParamIncludeTotal: {"exact"},
 			})
 			require.NoError(t, err)
-			plan, err := quarryplan.List(accounts, req, quarry.Scope{Tenant: "t1"})
+			plan, err := quarryplan.List(accounts.Table(), req, quarry.Scope{Tenant: "t1"})
 			require.NoError(t, err)
 			memberCount, email := "("+quarrytest.MemberCountExpr+")", "("+tt.Email+")"
 			assert.Contains(t, plan.Page.SQL, memberCount+" >= ")
@@ -81,14 +81,14 @@ func TestReadExpr_SchemasCompileAgainstEachDialectsExpression(t *testing.T) {
 				}
 			}
 
-			p, err := accounts.ParseFilter(`{"email":"a@example.com"}`)
+			p, err := accounts.Table().ParseFilter(`{"email":"a@example.com"}`)
 			require.NoError(t, err)
-			update, err := quarryplan.Update(accounts, computedPatch(t, accounts, `{"name":"x"}`), quarry.ByFilter(p), quarry.Scope{Tenant: "t1"})
+			update, err := quarryplan.Update(accounts.Table(), computedPatch(t, accounts, `{"name":"x"}`), quarry.ByFilter(p), quarry.Scope{Tenant: "t1"})
 			require.NoError(t, err)
 			assert.Contains(t, fixture.OwnerOf(t, update, quarry.Key{int64(1)}).SQL, "WHERE ("+email+" = ")
 
-			assert.Equal(t, `"accounts"."member_count"`, filter.FieldExpr(filter.PostgresDialect{}, accounts.FilterSchema().Fields["member_count"]), "the schema names the column")
-			assert.Empty(t, accounts.SortSchema().Fields["email"].Expr, "the schema names the column")
+			assert.Equal(t, `"accounts"."member_count"`, filter.FieldExpr(filter.PostgresDialect{}, accounts.Table().FilterSchema().Fields["member_count"]), "the schema names the column")
+			assert.Empty(t, accounts.Table().SortSchema().Fields["email"].Expr, "the schema names the column")
 		})
 	}
 }
@@ -99,7 +99,7 @@ func TestReadExpr_ListQueryCompilesTheDialectsExpression(t *testing.T) {
 	for _, tt := range fixture.ComputedDialects() {
 		t.Run(tt.Dialect.Name(), func(t *testing.T) {
 			_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
-			lq, err := quarryplan.ListQuery(accounts)
+			lq, err := quarryplan.ListQuery(accounts.Table())
 			require.NoError(t, err)
 			res, err := lq.Build(filter.ListFilter(`{"member_count":{"$gte":1}}`), filter.ListSort("-member_count"))
 			require.NoError(t, err)
@@ -121,7 +121,7 @@ func TestReadExpr_UnderAColumnMapper(t *testing.T) {
 	}
 	tallies, err := quarry.New[tally](fixture.OnSQLite, "tallies", fixture.MappedColumns(), quarry.ReadExpr("label", quarry.SQL("upper(tallies.name)")))
 	require.NoError(t, err)
-	req, err := tallies.ParseList(url.Values{
+	req, err := tallies.Table().ParseList(url.Values{
 		filter.ParamFilter:       {`{"label":{"$ne":""}}`},
 		filter.ParamSort:         {"label"},
 		filter.ParamFacets:       {"label"},
@@ -129,7 +129,7 @@ func TestReadExpr_UnderAColumnMapper(t *testing.T) {
 		filter.ParamIncludeTotal: {"exact"},
 	})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(tallies, req, quarry.Scope{})
+	plan, err := quarryplan.List(tallies.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	label := "(upper(tallies.name))"
 	assert.Contains(t, plan.Page.SQL, label+" <> ")
@@ -147,9 +147,9 @@ func TestReadExpr_DialectSettingsApplyPerProvider(t *testing.T) {
 	email := "(" + quarrytest.PgEmailExpr + ")"
 	for _, d := range []filter.PostgresDialect{{}, {Collation: filter.CollationC}} {
 		_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(d))
-		req, err := accounts.ParseList(url.Values{filter.ParamSort: {"email"}})
+		req, err := accounts.Table().ParseList(url.Values{filter.ParamSort: {"email"}})
 		require.NoError(t, err)
-		plan, err := quarryplan.List(accounts, req, quarry.Scope{Tenant: "t1"})
+		plan, err := quarryplan.List(accounts.Table(), req, quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.SQL, "ORDER BY "+d.CodePointOrder(email)+" ASC")
 	}
@@ -182,7 +182,7 @@ func TestReadExpr_RefusedDialect(t *testing.T) {
 	model := quarry.MustModel(defs.Relations()...)
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
 	accounts := quarry.Of(bound, defs.Accounts)
-	req, err := accounts.ParseList(url.Values{
+	req, err := accounts.Table().ParseList(url.Values{
 		filter.ParamFilter:       {`{"member_count":{"$gte":1}}`},
 		filter.ParamFacets:       {"member_count"},
 		filter.ParamInclude:      {"groups"},
@@ -191,23 +191,23 @@ func TestReadExpr_RefusedDialect(t *testing.T) {
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
 	rename, groups := computedPatch(t, accounts, `{"name":"x"}`), computedPatch(t, accounts, `{"groups":[30]}`)
-	assert.Contains(t, strings.Join(quarryplan.Columns(accounts), ", "), "("+quarrytest.PgGroupIDsExpr+`) AS "group_ids"`)
+	assert.Contains(t, strings.Join(quarryplan.Columns(accounts.Table()), ", "), "("+quarrytest.PgGroupIDsExpr+`) AS "group_ids"`)
 	entryPoints := []struct {
 		name  string
 		build func() error
 	}{
-		{"quarryplan.List", func() error { _, err := quarryplan.List(accounts, req, scope); return err }},
-		{"quarryplan.List of a first page", func() error { _, err := quarryplan.List(accounts, nil, scope); return err }},
+		{"quarryplan.List", func() error { _, err := quarryplan.List(accounts.Table(), req, scope); return err }},
+		{"quarryplan.List of a first page", func() error { _, err := quarryplan.List(accounts.Table(), nil, scope); return err }},
 		{"quarryplan.Update", func() error {
-			_, err := quarryplan.Update(accounts, rename, quarry.ByID(1), scope)
+			_, err := quarryplan.Update(accounts.Table(), rename, quarry.ByID(1), scope)
 			return err
 		}},
 		{"quarryplan.Update of relations", func() error {
-			_, err := quarryplan.Update(accounts, groups, quarry.ByID(1), scope, quarry.SkipUnchanged())
+			_, err := quarryplan.Update(accounts.Table(), groups, quarry.ByID(1), scope, quarry.SkipUnchanged())
 			return err
 		}},
 		{"quarryplan.UpdateBatch", func() error {
-			_, err := quarryplan.UpdateBatch(accounts, []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: rename}}, scope)
+			_, err := quarryplan.UpdateBatch(accounts.Table(), []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: rename}}, scope)
 			return err
 		}},
 	}
@@ -231,9 +231,9 @@ func TestReadExpr_RefusedDialect(t *testing.T) {
 		}}},
 	} {
 		t.Run("owner's "+tt.name, func(t *testing.T) {
-			req, err := tenants.ParseList(tt.query)
+			req, err := tenants.Table().ParseList(tt.query)
 			require.NoError(t, err)
-			_, err = quarryplan.List(tenants, req, tt.scope)
+			_, err = quarryplan.List(tenants.Table(), req, tt.scope)
 			assert.NoError(t, err)
 		})
 	}
@@ -243,9 +243,9 @@ func TestReadExpr_RefusedDialect(t *testing.T) {
 		writable := quarry.MustModel(quarry.Related(groupsDef, "accounts", quarry.ManyToMany(defs.Accounts, quarry.Through("account_groups", "group_id", "account_id"), quarry.Writable())))
 		writableBound := quarrytest.BindModel(t, writable, fixture.OnPostgres)
 		groups := quarry.Of(writableBound, groupsDef)
-		p, err := groups.ParseMergePatch([]byte(`{"accounts":[1]}`))
+		p, err := groups.Table().ParseMergePatch([]byte(`{"accounts":[1]}`))
 		require.NoError(t, err)
-		_, err = quarryplan.Update(groups, p, quarry.ByID(20), scope)
+		_, err = quarryplan.Update(groups.Table(), p, quarry.ByID(20), scope)
 		assert.NoError(t, err)
 	})
 }
@@ -353,7 +353,7 @@ func TestReadExpr_RelationFiltersCompileTheTargetsExpressions(t *testing.T) {
 					}
 				}
 			}
-			assert.Equal(t, `"accounts"."email"`, filter.FieldExpr(filter.PostgresDialect{}, tenants.FilterSchema().Fields["accounts"].Related.Fields["email"]), "the relation's schema names the column")
+			assert.Equal(t, `"accounts"."email"`, filter.FieldExpr(filter.PostgresDialect{}, tenants.Table().FilterSchema().Fields["accounts"].Related.Fields["email"]), "the relation's schema names the column")
 		})
 	}
 }
@@ -370,9 +370,9 @@ func TestReadExpr_RelationCycles(t *testing.T) {
 		assert.Contains(t, sql, `"access_groups_rel2__"."id" = `)
 		assert.Contains(t, sql, "("+tt.Email+") = ")
 
-		req, err := groups.ParseList(url.Values{filter.ParamFilter: {`{"accounts":{"$some":{"groups":{"$some":{"size":2}}}}}`}})
+		req, err := groups.Table().ParseList(url.Values{filter.ParamFilter: {`{"accounts":{"$some":{"groups":{"$some":{"size":2}}}}}`}})
 		require.NoError(t, err)
-		_, err = quarryplan.List(groups, req, scope)
+		_, err = quarryplan.List(groups.Table(), req, scope)
 		assert.ErrorContains(t, err, "field size is not a column of access_groups and cannot be filtered through a relation")
 	}
 }
@@ -380,9 +380,9 @@ func TestReadExpr_RelationCycles(t *testing.T) {
 // pageSQL is the page statement r builds for filterJSON.
 func pageSQL[T any](t *testing.T, r *quarry.Resource[T], filterJSON string, scope quarry.Scope) string {
 	t.Helper()
-	req, err := r.ParseList(url.Values{filter.ParamFilter: {filterJSON}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {filterJSON}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(r, req, scope)
+	plan, err := quarryplan.List(r.Table(), req, scope)
 	require.NoError(t, err)
 	return plan.Page.SQL
 }
@@ -405,9 +405,9 @@ func TestReadExpr_UpdatesNeitherStampNorIncrementComputedColumns(t *testing.T) {
 			for _, d := range fixture.ComputedDialects() {
 				_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(d.Dialect))
 				rename := computedPatch(t, accounts, `{"name":"x"}`)
-				_, err := quarryplan.Update(accounts, rename, quarry.ByID(1), scope, tt.opt)
+				_, err := quarryplan.Update(accounts.Table(), rename, quarry.ByID(1), scope, tt.opt)
 				require.ErrorContains(t, err, tt.want, "quarryplan.Update %s", d.Dialect.Name())
-				_, err = quarryplan.UpdateBatch(accounts, []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: rename}}, scope, tt.opt)
+				_, err = quarryplan.UpdateBatch(accounts.Table(), []quarry.RowUpdate{{Key: quarry.Key{1}, Patch: rename}}, scope, tt.opt)
 				assert.ErrorContains(t, err, tt.want, "quarryplan.UpdateBatch %s", d.Dialect.Name())
 			}
 		})
@@ -423,17 +423,17 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 	for _, tt := range fixture.ComputedDialects() {
 		t.Run(tt.Dialect.Name(), func(t *testing.T) {
 			_, accounts, tenants, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
-			_, err := accounts.ParseList(url.Values{filter.ParamFilter: {`{"contact":"b"}`}})
+			_, err := accounts.Table().ParseList(url.Values{filter.ParamFilter: {`{"contact":"b"}`}})
 			var pe *core.Error
 			require.ErrorAs(t, err, &pe, "requests cannot filter by it")
 			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
 
 			expr := "(" + tt.Contact + ") = "
-			plan, err := quarryplan.List(accounts, nil, quarry.Scope{Tenant: "t1", Policy: contact})
+			plan, err := quarryplan.List(accounts.Table(), nil, quarry.Scope{Tenant: "t1", Policy: contact})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.SQL, expr)
 
-			update, err := quarryplan.Update(accounts, computedPatch(t, accounts, `{"name":"x"}`), quarry.ByID(2), quarry.Scope{Tenant: "t1", Policy: contact})
+			update, err := quarryplan.Update(accounts.Table(), computedPatch(t, accounts, `{"name":"x"}`), quarry.ByID(2), quarry.Scope{Tenant: "t1", Policy: contact})
 			require.NoError(t, err)
 			assert.Contains(t, fixture.OwnerOf(t, update).SQL, expr)
 
@@ -448,7 +448,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 				}
 			}
 
-			field, ok, err := accounts.FilterSchema().PolicyField("contact")
+			field, ok, err := accounts.Table().FilterSchema().PolicyField("contact")
 			require.NoError(t, err)
 			require.True(t, ok)
 			assert.Equal(t, `"accounts"."contact"`, filter.FieldExpr(filter.PostgresDialect{}, field), "the schema names the column")
@@ -458,7 +458,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 
 func computedPatch(t *testing.T, accounts *quarry.Resource[quarrytest.ComputedAccount], body string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := accounts.ParseMergePatch([]byte(body))
+	p, err := accounts.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	return p
 }

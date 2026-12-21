@@ -73,7 +73,7 @@ func (p *DeletePlan) Describe() Description {
 // Pairs remove the pairs of the rows Owner deletes, a statement per
 // many-to-many relation declared quarry.Writable, each counted into
 // quarry.DeleteResult.RelationRows; they run before Owner. locked are the
-// keys (quarry.Resource.Key) of the rows Lock returned, when the plan has
+// keys (quarry.Table.Key) of the rows Lock returned, when the plan has
 // it; nil when it returned none, as the delete then removes nothing. A
 // plan without Lock takes no keys and refuses them.
 func (p *DeletePlan) Pairs(locked []quarry.Key) ([]Statement, error) {
@@ -105,8 +105,8 @@ func (p *DeletePlan) Owner(locked []quarry.Key) (*Statement, error) {
 // rows and their pairs, under the floor a list in s reads (the tenant,
 // live rows unless s.IncludeDeleted, s.Policy). Its refusals are
 // quarry.Resource.Delete's.
-func Delete(res Resource, target quarry.Target, s quarry.Scope, opts ...quarry.DeleteOption) (*DeletePlan, error) {
-	inner, err := engine.Of(res).BuildDelete(target, engine.Scope(s), opts...)
+func Delete(table *quarry.Table, target quarry.Target, s quarry.Scope, opts ...quarry.DeleteOption) (*DeletePlan, error) {
+	inner, err := engine.Of(table).BuildDelete(target, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}

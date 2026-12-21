@@ -74,7 +74,7 @@ func checkReads(stages []observedStage) []string {
 // firstPage lists r's first page, for its error alone.
 func firstPage[T any](ctx context.Context, t *testing.T, r *quarry.Resource[T]) error {
 	t.Helper()
-	req, err := r.ParseListInput(quarry.ListInput{})
+	req, err := r.Table().ParseListInput(quarry.ListInput{})
 	require.NoError(t, err)
 	_, err = r.List(ctx, req, quarry.Scope{})
 	return err
@@ -391,7 +391,7 @@ func catalogSQLiteColumnNames(t *testing.T, engine Engine) {
 		res := quarry.MustNew[cased](p, "cc_cased", quarry.PrimaryKey("n"), quarry.Unique("cc_cased_version", "version", "n"))
 
 		require.NoError(t, p.Check(ctx))
-		req, err := res.ParseListInput(quarry.ListInput{})
+		req, err := res.Table().ParseListInput(quarry.ListInput{})
 		require.NoError(t, err)
 		page, err := res.List(ctx, req, quarry.Scope{})
 		require.NoError(t, err)
@@ -444,9 +444,9 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 		first := quarry.MustNew[leveled](p, "cc_first", quarry.PrimaryKey("n"))
 		listedBy := func(t *testing.T, r *quarry.Resource[leveled]) ([]int64, error) {
 			t.Helper()
-			req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"level":{"$in":["high","medium"]}}`}})
+			req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"level":{"$in":["high","medium"]}}`}})
 			require.NoError(t, err)
-			plan, err := quarryplan.List(r, req, quarry.Scope{})
+			plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -461,9 +461,9 @@ func catalogBuildersBeforeCheck(t *testing.T, engine Engine) {
 		}
 		created := func(t *testing.T) error {
 			t.Helper()
-			rows, err := first.ParseCreateBatch([]byte(`[{"n":4}]`))
+			rows, err := first.Table().ParseCreateBatch([]byte(`[{"n":4}]`))
 			require.NoError(t, err)
-			_, err = quarryplan.Create(t.Context(), first, rows, quarry.Scope{})
+			_, err = quarryplan.Create(t.Context(), first.Table(), rows, quarry.Scope{})
 			return err
 		}
 		refuses := b.engine == Cockroach

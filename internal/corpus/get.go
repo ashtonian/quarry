@@ -81,7 +81,7 @@ func getReachesWhatAListReaches(t *testing.T, engine Engine) {
 			defer func() { assert.NoError(t, tx.Rollback(t.Context())) }()
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
-			rename, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+			rename, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 			require.NoError(t, err)
 			_, err = scoped.Update(t.Context(), rename, quarry.ByID("g1"), t1)
 			require.NoError(t, err)
@@ -102,7 +102,7 @@ func getCarriesIncludesAndExpansions(t *testing.T, engine Engine) {
 		p, _ := loadRelations(t, b)
 		r := quarrytest.RelationResources(t, p)
 		scope := quarrytest.RelationScopeT1()
-		req, err := r.Devices.ParseGet(url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"status"}})
+		req, err := r.Devices.Table().ParseGet(url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"status"}})
 		require.NoError(t, err)
 
 		row, err := r.Devices.Get(t.Context(), req, quarry.Key{"d1"}, scope)
@@ -145,7 +145,7 @@ func getCarriesIncludesAndExpansions(t *testing.T, engine Engine) {
 		})
 
 		t.Run("under a field mask", func(t *testing.T) {
-			masked, err := r.Devices.ParseGet(url.Values{filter.ParamFields: {"name"}, filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id"}})
+			masked, err := r.Devices.Table().ParseGet(url.Values{filter.ParamFields: {"name"}, filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id"}})
 			require.NoError(t, err)
 			partial, err := r.Devices.GetPartial(t.Context(), masked, quarry.Key{"d1"}, scope)
 			require.NoError(t, err)
@@ -176,7 +176,7 @@ func getCarriesIncludesAndExpansions(t *testing.T, engine Engine) {
 func getBoundsItsReads(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		owners := expandCapsResources(t, b, 4)
-		req, err := owners.ParseGet(url.Values{filter.ParamExpand: {"items"}})
+		req, err := owners.Table().ParseGet(url.Values{filter.ParamExpand: {"items"}})
 		require.NoError(t, err)
 		row, err := owners.Get(t.Context(), req, quarry.Key{"o1"}, quarry.Scope{})
 		require.NoError(t, err)
@@ -213,7 +213,7 @@ func getReportsTheGetOperation(t *testing.T, engine Engine) {
 		scope := quarrytest.RelationScopeT1()
 		require.NoError(t, p.Check(t.Context()))
 		recorder.take(t)
-		req, err := r.Devices.ParseGet(url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"commands"}})
+		req, err := r.Devices.Table().ParseGet(url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"commands"}})
 		require.NoError(t, err)
 		_, err = r.Devices.Get(t.Context(), req, quarry.Key{"d1"}, scope)
 		require.NoError(t, err)

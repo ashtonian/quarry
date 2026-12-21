@@ -60,7 +60,7 @@ func TestWireStringFilters(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parsed, err := r.ParseFilter(tt.filter)
+			parsed, err := r.Table().ParseFilter(tt.filter)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, parsed.AST().Root.Value)
 		})
@@ -78,46 +78,46 @@ func TestWireStringFilters(t *testing.T) {
 		"text for an unquoted field": `{"count":"7"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := r.ParseFilter(f)
+			_, err := r.Table().ParseFilter(f)
 			assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%s: %v", f, err)
 		})
 	}
-	_, err := r.ParseFilter(`{"id":9}`)
+	_, err := r.Table().ParseFilter(`{"id":9}`)
 	require.ErrorContains(t, err, `json:",string"`)
 
 	// Null tests and sorts take no field value.
-	_, err = r.ParseFilter(`{"opt":{"$null":true}}`)
+	_, err = r.Table().ParseFilter(`{"opt":{"$null":true}}`)
 	require.NoError(t, err)
-	_, err = r.ParseSort("-id")
+	_, err = r.Table().ParseSort("-id")
 	assert.NoError(t, err)
 }
 
 // A query parameter's text is the wire form already.
 func TestWireStringQueryParams(t *testing.T) {
 	r := quotedItems(t)
-	parsed, err := r.ParseRequestFilter(url.Values{"id": {"9223372036854775807"}})
+	parsed, err := r.Table().ParseRequestFilter(url.Values{"id": {"9223372036854775807"}})
 	require.NoError(t, err)
 	assert.Equal(t, int64(math.MaxInt64), parsed.AST().Root.Value)
 
-	parsed, err = r.ParseRequestFilter(url.Values{"id_in": {"1,9007199254740993"}})
+	parsed, err = r.Table().ParseRequestFilter(url.Values{"id_in": {"1,9007199254740993"}})
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(1), int64(9007199254740993)}, parsed.AST().Root.Value)
 
-	parsed, err = r.ParseRequestFilter(url.Values{"on": {"false"}})
+	parsed, err = r.Table().ParseRequestFilter(url.Values{"on": {"false"}})
 	require.NoError(t, err)
 	assert.Equal(t, false, parsed.AST().Root.Value)
 
 	// A bool reads its parameter as any bool parameter does.
-	parsed, err = r.ParseRequestFilter(url.Values{"on": {"1"}})
+	parsed, err = r.Table().ParseRequestFilter(url.Values{"on": {"1"}})
 	require.NoError(t, err)
 	assert.Equal(t, true, parsed.AST().Root.Value)
-	_, err = r.ParseRequestFilter(url.Values{"on": {"yes"}})
+	_, err = r.Table().ParseRequestFilter(url.Values{"on": {"yes"}})
 	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%v", err)
 }
 
 func TestWireStringPatches(t *testing.T) {
 	r := quotedItems(t)
-	parsed, err := r.ParseMergePatch([]byte(`{"id":"9007199254740993","big":"18446744073709551615","on":"false","ratio":"2.5","opt":null}`))
+	parsed, err := r.Table().ParseMergePatch([]byte(`{"id":"9007199254740993","big":"18446744073709551615","on":"false","ratio":"2.5","opt":null}`))
 	require.NoError(t, err)
 	values := map[string]any{}
 	for _, op := range parsed.Operations {
@@ -134,16 +134,16 @@ func TestWireStringPatches(t *testing.T) {
 		"over an unquoted bound":      `{"count":101}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := r.ParseMergePatch([]byte(body))
+			_, err := r.Table().ParseMergePatch([]byte(body))
 			assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%s: %v", body, err)
 		})
 	}
 
-	parsed, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"-9223372036854775808"},{"op":"add","path":"/opt","value":"4"}]`))
+	parsed, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"-9223372036854775808"},{"op":"add","path":"/opt","value":"4"}]`))
 	require.NoError(t, err)
 	assert.Equal(t, int64(math.MinInt64), parsed.Operations[0].Value)
 	assert.Equal(t, int64(4), parsed.Operations[1].Value)
-	_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/id","value":5}]`))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/id","value":5}]`))
 	assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%v", err)
 }
 
@@ -165,14 +165,14 @@ func TestWireStringApply(t *testing.T) {
 
 	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/id","value":"4"}]`), target)
 	require.ErrorIs(t, err, patch.ECodePatchValueInvalid, "a failed test: %v", err)
-	_, err = r.ParsePatch([]byte(`[{"op":"copy","from":"/id","path":"/count"}]`))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"copy","from":"/id","path":"/count"}]`))
 	require.ErrorIs(t, err, patch.ECodePatchValueInvalid, "a quoted value into a number, refused at parse: %v", err)
 
 	// A test compares canonical text: "5.0" is the 5 the field holds.
 	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/id","value":"5.0"}]`), target)
 	require.NoError(t, err)
 
-	merge, err := r.ParseMergePatch([]byte(`{"id":"-9223372036854775808","opt":"6"}`))
+	merge, err := r.Table().ParseMergePatch([]byte(`{"id":"-9223372036854775808","opt":"6"}`))
 	require.NoError(t, err)
 	got, err = r.ApplyValidatedPatch(merge, target)
 	require.NoError(t, err)
@@ -205,22 +205,22 @@ func TestWireStringSchemaDocument(t *testing.T) {
 // patches take the number.
 func TestWireStringGoValues(t *testing.T) {
 	r := quotedItems(t)
-	parsed, err := r.ParseFilterMap(map[string]any{"id": int64(9007199254740993), "on": true})
+	parsed, err := r.Table().ParseFilterMap(map[string]any{"id": int64(9007199254740993), "on": true})
 	require.NoError(t, err)
 	assert.NotNil(t, parsed.AST().Root)
 
-	merge, err := r.MergePatchMap(map[string]any{"id": int64(9007199254740993), "big": uint64(math.MaxUint64)})
+	merge, err := r.Table().MergePatchMap(map[string]any{"id": int64(9007199254740993), "big": uint64(math.MaxUint64)})
 	require.NoError(t, err)
 	assert.Len(t, merge.Operations, 2)
-	_, err = r.ServerMergePatchMap(map[string]any{"id": int64(7)})
+	_, err = r.Table().ServerMergePatchMap(map[string]any{"id": int64(7)})
 	require.NoError(t, err)
-	ops, err := r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/id", Value: int64(math.MinInt64)}})
+	ops, err := r.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/id", Value: int64(math.MinInt64)}})
 	require.NoError(t, err)
 	assert.Equal(t, int64(math.MinInt64), ops.Operations[0].Value)
 
 	// A JSON number decoded into the map, as a request body holds one, is
 	// still the bare form.
-	_, err = r.ParseFilterMap(map[string]any{"id": json.Number("5")})
+	_, err = r.Table().ParseFilterMap(map[string]any{"id": json.Number("5")})
 	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%v", err)
 }
 
@@ -232,9 +232,9 @@ func TestWireStringTestValidates(t *testing.T) {
 	}
 	r, err := quarry.New[bounded](fixture.OnSQLite, "bounded")
 	require.NoError(t, err)
-	_, err = r.ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740993"}]`))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740993"}]`))
 	require.NoError(t, err)
-	_, err = r.ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740994"}]`))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740994"}]`))
 	assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%v", err)
 }
 
@@ -261,17 +261,17 @@ func TestWireStringKeysAndRelations(t *testing.T) {
 	authors := quarry.Of(bound, authorsDef)
 	books := quarry.Of(bound, booksDef)
 
-	_, err = books.ParseFilter(`{"author":"9007199254740993"}`)
+	_, err = books.Table().ParseFilter(`{"author":"9007199254740993"}`)
 	require.NoError(t, err)
-	_, err = books.ParseFilter(`{"author":{"$in":["1","2"]}}`)
+	_, err = books.Table().ParseFilter(`{"author":{"$in":["1","2"]}}`)
 	require.NoError(t, err)
-	_, err = books.ParseFilter(`{"author":9007199254740993}`)
+	_, err = books.Table().ParseFilter(`{"author":9007199254740993}`)
 	require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "a bare key: %v", err)
-	_, err = books.ParseFilter(`{"author_id":{"$in":["1","2"]}}`)
+	_, err = books.Table().ParseFilter(`{"author_id":{"$in":["1","2"]}}`)
 	require.NoError(t, err)
-	_, err = authors.ParseFilter(`{"id":"9007199254740993"}`)
+	_, err = authors.Table().ParseFilter(`{"id":"9007199254740993"}`)
 	require.NoError(t, err, "the key, untagged for filtering")
-	_, err = authors.ParseFilter(`{"id":9007199254740993}`)
+	_, err = authors.Table().ParseFilter(`{"id":9007199254740993}`)
 	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "the bare key: %v", err)
 }
 
@@ -324,7 +324,7 @@ func TestFilter_JSONNumbersStayInThePortableDomain(t *testing.T) {
 		`{"doc":{"n":0.10000000000000001}}`,
 		`{"nums":{"$contains":[18446744073709551615]}}`,
 	} {
-		_, err := p.ParseFilter(bad)
+		_, err := p.Table().ParseFilter(bad)
 		fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
 	}
 	for _, ok := range []string{
@@ -335,7 +335,7 @@ func TestFilter_JSONNumbersStayInThePortableDomain(t *testing.T) {
 		`{"doc":{"n":2e3}}`,
 		`{"nums":{"$contains":[9223372036854775807]}}`,
 	} {
-		_, err := p.ParseFilter(ok)
+		_, err := p.Table().ParseFilter(ok)
 		assert.NoError(t, err, ok)
 	}
 }
@@ -367,12 +367,12 @@ func TestFilter_NotNullIsAWireOperator(t *testing.T) {
 		`{"name":{"$null":false}}`:     filter.OpNotNull,
 		`{"name":{"$exists":false}}`:   filter.OpNull,
 	} {
-		f, parseErr := p.ParseFilter(filterJSON)
+		f, parseErr := p.Table().ParseFilter(filterJSON)
 		require.NoError(t, parseErr, filterJSON)
 		assert.Equal(t, want, f.AST().Root.Op, filterJSON)
 	}
 
-	_, err = p.ParseFilter(`{"other":{"$not_null":true}}`)
+	_, err = p.Table().ParseFilter(`{"other":{"$not_null":true}}`)
 	fixture.RequireCode(t, err, filter.ECodeInvalidOperator.String())
 }
 
@@ -384,7 +384,7 @@ func TestQueryParams_NotNullSuffix(t *testing.T) {
 	}
 	p, err := quarry.New[row](fixture.OnSQLite, "rows")
 	require.NoError(t, err)
-	qp := fixture.QueryParams(t, p.FilterSchema())
+	qp := fixture.QueryParams(t, p.Table().FilterSchema())
 
 	ast, err := qp.Parse(url.Values{"name_not_null": {"true"}})
 	require.NoError(t, err)
@@ -431,32 +431,32 @@ func wirePosts(t *testing.T, p *quarry.Provider) *quarry.Resource[wirePost] {
 func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	posts := wirePosts(t, fixture.OnPostgres)
 
-	parsed, err := posts.ParseMergePatch([]byte(`{"tags":["5","9007199254740993"]}`))
+	parsed, err := posts.Table().ParseMergePatch([]byte(`{"tags":["5","9007199254740993"]}`))
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations[0].Value)
-	_, err = posts.ParseMergePatch([]byte(`{"tags":[5]}`))
+	_, err = posts.Table().ParseMergePatch([]byte(`{"tags":[5]}`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 	for _, body := range []string{
 		`[{"op":"add","path":"/tags","value":["5"]}]`,
 		`[{"op":"remove","path":"/tags","value":["5"]}]`,
 		`[{"op":"replace","path":"/tags","value":["5","6"]}]`,
 	} {
-		_, err := posts.ParsePatch([]byte(body))
+		_, err := posts.Table().ParsePatch([]byte(body))
 		require.NoError(t, err, body)
 	}
-	_, err = posts.ParsePatch([]byte(`[{"op":"add","path":"/tags","value":[5]}]`))
+	_, err = posts.Table().ParsePatch([]byte(`[{"op":"add","path":"/tags","value":[5]}]`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	// A Go value code passes is the key, as for a scalar path.
-	parsed, err = posts.MergePatchMap(map[string]any{"tags": []int64{7}})
+	parsed, err = posts.Table().MergePatchMap(map[string]any{"tags": []int64{7}})
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(7)}, parsed.Operations[0].Value)
 
 	// A target key without the option is unchanged.
-	parsed, err = posts.ParseMergePatch([]byte(`{"labels":[5]}`))
+	parsed, err = posts.Table().ParseMergePatch([]byte(`{"labels":[5]}`))
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(5)}, parsed.Operations[0].Value)
-	_, err = posts.ParseMergePatch([]byte(`{"labels":["5"]}`))
+	_, err = posts.Table().ParseMergePatch([]byte(`{"labels":["5"]}`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	// The schema document says each key is quoted.
@@ -473,11 +473,11 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 func TestClientQuotedRelationOperationsParse(t *testing.T) {
 	posts := wirePosts(t, fixture.OnSQLite)
 	sent := readClientRequests(t).QuotedRelation
-	parsed, err := posts.ParsePatch(sent.JSONPatch)
+	parsed, err := posts.Table().ParsePatch(sent.JSONPatch)
 	require.NoError(t, err, "%s", sent.JSONPatch)
 	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations[0].Value)
 
-	parsed, err = posts.ParseMergePatch(sent.MergePatch)
+	parsed, err = posts.Table().ParseMergePatch(sent.MergePatch)
 	require.NoError(t, err, "%s", sent.MergePatch)
 	assert.Equal(t, []any{int64(5)}, parsed.Operations[0].Value)
 }

@@ -59,7 +59,7 @@ const (
 	EstimatedTotals Capability = "Estimated totals (`include_total=estimated`)"
 	// Counts is a list's total alone, which equals the list's, and a
 	// count bounded at n rows.
-	Counts         Capability = "Counts alone, bounded or not (`Resource.Count`, `quarry.UpTo`)"
+	Counts         Capability = "Counts alone, bounded or not (`Table.Count`, `quarry.UpTo`)"
 	Search         Capability = "Substring search (`search`)"
 	LanguageSearch Capability = "Stemmed full-text search (`SearchLanguage`)"
 	Facets         Capability = "Terms and range facets"
@@ -77,11 +77,11 @@ const (
 	GetMasks     Capability = "Field masks of a get (`Resource.GetPartial`)"
 	// Existence is whether a get would find a key's row, read without
 	// the row.
-	Existence Capability = "Existence by key, as a get finds the row (`Resource.Exists`)"
+	Existence Capability = "Existence by key, as a get finds the row (`Table.Exists`)"
 	// Creates is a created row's composition: its request's members, its
 	// defaults, its tenant and its stamps.
 	Creates       Capability = "Rows from a create body or the server's, with their defaults (`Resource.Create`)"
-	CreateBatches Capability = "Batches of rows, refused whole before any statement (`Resource.ParseCreateBatch`)"
+	CreateBatches Capability = "Batches of rows, refused whole before any statement (`Table.ParseCreateBatch`)"
 	GeneratedKeys Capability = "Keys a generator gives (`quarry.GeneratedKeys`)"
 	// NamedOrGeneratedKeys is a created row's key named by its request or
 	// given by the generator, one batch mixing both.
@@ -385,7 +385,7 @@ func (b sqlBackend) supports(c Capability) bool {
 func queryStatementScansItsRows(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		widgets, _ := widgetStore(t, b)
-		statement := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(widgets)) + " FROM widgets WHERE id = 'w1'"}
+		statement := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(widgets.Table())) + " FROM widgets WHERE id = 'w1'"}
 		rows, err := quarryplan.QueryStatement(t.Context(), widgets, statement)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"w1"}, quarrytest.ItemIDs(rows, widgetID))
@@ -399,48 +399,48 @@ func queryStatementScansItsRows(t *testing.T, engine Engine) {
 func sqlBuildersCompileEveryVerb(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		widgets, _ := widgetStore(t, b)
-		quarrytest.Checked(t, widgets.Provider())
+		quarrytest.Checked(t, widgets.Table().Provider())
 		scope := quarry.Scope{Tenant: "t1"}
-		req, err := widgets.ParseList(url.Values{filter.ParamInclude: {"tags"}})
+		req, err := widgets.Table().ParseList(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
-		plan, err := quarryplan.List(widgets, req, scope)
+		plan, err := quarryplan.List(widgets.Table(), req, scope)
 		require.NoError(t, err, "quarryplan.List")
 		items := quarrytest.ResourceRows(t, widgets, plan.Page)
 		pointers := make([]*pagedWidget, len(items))
 		for i := range items {
 			pointers[i] = &items[i]
 		}
-		facets, err := widgets.ParseFacets(url.Values{filter.ParamFacets: {"name"}})
+		facets, err := widgets.Table().ParseFacets(url.Values{filter.ParamFacets: {"name"}})
 		require.NoError(t, err)
-		_, err = quarryplan.Facets(widgets, facets, scope)
+		_, err = quarryplan.Facets(widgets.Table(), facets, scope)
 		require.NoError(t, err, "quarryplan.Facets")
-		_, err = quarryplan.IncludeQueries(widgets, plan, []quarry.Key{{"w1"}})
+		_, err = quarryplan.IncludeQueries(widgets.Table(), plan, []quarry.Key{{"w1"}})
 		require.NoError(t, err, "IncludeQueries")
 		_, err = quarryplan.Page(widgets, items, plan)
 		require.NoError(t, err, "Page")
 		_, err = quarryplan.PagePointers(widgets, pointers, plan)
 		require.NoError(t, err, "PagePointers")
-		_, err = quarryplan.ListQuery(widgets)
+		_, err = quarryplan.ListQuery(widgets.Table())
 		require.NoError(t, err, "ListQuery")
 
 		provider, _ := loadGadgets(t, b)
 		gadgets := quarrytest.Gadgets(t, provider)
 		quarrytest.Checked(t, provider)
-		rename, err := gadgets.ParseMergePatch([]byte(`{"name":"x"}`))
+		rename, err := gadgets.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 		require.NoError(t, err)
-		_, err = quarryplan.Create(t.Context(), gadgets, batch(t, gadgets, `[{"id":"g9","name":"x"}]`), scope)
+		_, err = quarryplan.Create(t.Context(), gadgets.Table(), batch(t, gadgets, `[{"id":"g9","name":"x"}]`), scope)
 		require.NoError(t, err, "quarryplan.Create")
-		_, err = quarryplan.Update(gadgets, rename, quarry.ByID("g1"), scope)
+		_, err = quarryplan.Update(gadgets.Table(), rename, quarry.ByID("g1"), scope)
 		require.NoError(t, err, "quarryplan.Update")
-		_, err = quarryplan.UpdateBatch(gadgets, []quarry.RowUpdate{{Key: quarry.Key{"g1"}, Patch: rename}}, scope)
+		_, err = quarryplan.UpdateBatch(gadgets.Table(), []quarry.RowUpdate{{Key: quarry.Key{"g1"}, Patch: rename}}, scope)
 		require.NoError(t, err, "quarryplan.UpdateBatch")
-		_, err = quarryplan.Get(gadgets, nil, []quarry.Key{{"g1"}}, scope)
+		_, err = quarryplan.Get(gadgets.Table(), nil, []quarry.Key{{"g1"}}, scope)
 		require.NoError(t, err, "quarryplan.Get")
-		_, err = quarryplan.Exists(gadgets, quarry.Key{"g1"}, scope)
+		_, err = quarryplan.Exists(gadgets.Table(), quarry.Key{"g1"}, scope)
 		require.NoError(t, err, "quarryplan.Exists")
-		_, err = quarryplan.Count(gadgets, nil, scope)
+		_, err = quarryplan.Count(gadgets.Table(), nil, scope)
 		require.NoError(t, err, "quarryplan.Count")
-		renamed, err := gadgets.ParseReplace([]byte(`{"name":"x","rank":1}`))
+		renamed, err := gadgets.Table().ParseReplace([]byte(`{"name":"x","rank":1}`))
 		require.NoError(t, err)
 		_, err = quarryplan.Replace(t.Context(), gadgets, renamed, quarry.Key{"g1"}, scope)
 		require.NoError(t, err, "quarryplan.Replace")

@@ -20,7 +20,7 @@ import (
 // waiting for one to come free.
 func TestUpdate_WaitsForItsConnectionUnderTheCallersContext(t *testing.T) {
 	items, db := taggedItems(t) // one connection
-	require.NoError(t, items.Provider().Check(t.Context()), "checked, so the update's own begin is what waits")
+	require.NoError(t, items.Table().Provider().Check(t.Context()), "checked, so the update's own begin is what waits")
 	held, err := db.Conn(t.Context())
 	require.NoError(t, err)
 	p := rename(t, items, "x")
@@ -57,7 +57,7 @@ func TestBegin_WaitsForItsConnectionUnderTheCallersContext(t *testing.T) {
 	cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := items.Provider().Begin(ctx)
+		_, err := items.Table().Provider().Begin(ctx)
 		done <- err
 	}()
 	select {
@@ -73,7 +73,7 @@ func TestBegin_WaitsForItsConnectionUnderTheCallersContext(t *testing.T) {
 	require.NoError(t, held.Close())
 
 	ctx, cancel = context.WithCancel(t.Context())
-	tx, err := items.Provider().Begin(ctx)
+	tx, err := items.Table().Provider().Begin(ctx)
 	require.NoError(t, err)
 	cancel()
 	scoped, err := items.In(tx)
@@ -105,7 +105,7 @@ func TestUpdate_AStatementThatEndsTheTransactionLeavesTheConnectionUsable(t *tes
 	})
 
 	t.Run("in a transaction the provider began", func(t *testing.T) {
-		tx, err := items.Provider().Begin(t.Context())
+		tx, err := items.Table().Provider().Begin(t.Context())
 		require.NoError(t, err)
 		scoped, err := items.In(tx)
 		require.NoError(t, err)

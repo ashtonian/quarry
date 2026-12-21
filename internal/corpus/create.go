@@ -177,7 +177,7 @@ func openCreatesOn(t *testing.T, b sqlBackend, items sqlTable, opts ...quarry.Op
 // batch is body, a create batch, parsed by r.
 func batch[T any](t *testing.T, r *quarry.Resource[T], body string) []*quarry.CreateRequest {
 	t.Helper()
-	rows, err := r.ParseCreateBatch([]byte(body))
+	rows, err := r.Table().ParseCreateBatch([]byte(body))
 	require.NoError(t, err)
 	return rows
 }
@@ -255,7 +255,7 @@ func createComposesTheRow(t *testing.T, engine Engine) {
 		require.Len(t, stampedRes.Created, 1)
 		stamped(t, stampedRes.Created[0], createClock, later)
 
-		server, err := f.items.ServerCreateMap(map[string]any{"id": "d", "name": "four", "secret": "s"})
+		server, err := f.items.Table().ServerCreateMap(map[string]any{"id": "d", "name": "four", "secret": "s"})
 		require.NoError(t, err)
 		whole, err := f.items.ServerCreate(createdItem{ID: "e", Name: "five", State: "closed", Rank: 3, Secret: new("x")})
 		require.NoError(t, err)
@@ -576,7 +576,7 @@ func createDefaultsReadTheWriteTime(t *testing.T, engine Engine) {
 
 		var replaced quarry.UpdateResult[writeTimed]
 		reset := write(t, 1, func() error {
-			req, err := r.ParseReplace([]byte(`{"name":"renamed"}`))
+			req, err := r.Table().ParseReplace([]byte(`{"name":"renamed"}`))
 			if err != nil {
 				return err
 			}
@@ -688,7 +688,7 @@ func createReadsBackTheDatabasesDefaults(t *testing.T, engine Engine) {
 		merged := quarrytest.ItemIDs(res.Updated, createdDraftState)
 		assert.Equal(t, []string{"a:uno:published"}, merged, "a merge leaves the column as the database holds it")
 
-		rename, err := drafts.ParseMergePatch([]byte(`{"name":"dos"}`))
+		rename, err := drafts.Table().ParseMergePatch([]byte(`{"name":"dos"}`))
 		require.NoError(t, err)
 		updated, err := applyUpdate(t, drafts, false, rename, quarry.ByID("b"), all)
 		require.NoError(t, err)
@@ -711,13 +711,13 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 		f := openCreates(t, b.with(observing(recorder)), quarry.WriteLimits(quarry.Limits{MaxRows: 2}))
 		recorder.take(t)
 		t1 := quarry.Scope{Tenant: "t1"}
-		_, err := f.items.ParseCreateBatch([]byte(`[{"id":"a","name":"one"},{"id":"b","name":"two"},{"id":"c","name":"three"}]`))
+		_, err := f.items.Table().ParseCreateBatch([]byte(`[{"id":"a","name":"one"},{"id":"b","name":"two"},{"id":"c","name":"three"}]`))
 		require.ErrorIs(t, err, quarry.ErrTooManyRows, "a body of more rows than MaxRows is refused as it is read")
 		// Three rows parsed apart, as a server may gather them.
 		parsedThree := func(t *testing.T) []*quarry.CreateRequest {
 			t.Helper()
 			rows := batch(t, f.items, `[{"id":"a","name":"one"},{"id":"b","name":"two"}]`)
-			one, err := f.items.ParseCreate([]byte(`{"id":"c","name":"three"}`))
+			one, err := f.items.Table().ParseCreate([]byte(`{"id":"c","name":"three"}`))
 			require.NoError(t, err)
 			rows = append(rows, one)
 			return rows
@@ -816,7 +816,7 @@ func createWritesThePairs(t *testing.T, engine Engine) {
 		created := writeStageNames(recorder.take(t))
 		assert.Equal(t, []observe.StageName{observe.StageInsert, observe.StageRelations}, created, "one insert of the rows and one statement of their pairs")
 
-		get, err := f.items.ParseGet(url.Values{filter.ParamInclude: {"tags"}})
+		get, err := f.items.Table().ParseGet(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 		row, err := f.items.Get(t.Context(), get, quarry.Key{"a"}, t1)
 		require.NoError(t, err)
@@ -1038,7 +1038,7 @@ func createStoresValuesAsAnUpdateDoes(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		assertSameDoc(t, want, got.Item, "a get of the created row")
 
-		parsed, err := docs.ParseMergePatch([]byte(`{` + members + `}`))
+		parsed, err := docs.Table().ParseMergePatch([]byte(`{` + members + `}`))
 		require.NoError(t, err)
 		_, err = docs.Update(ctx, parsed, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
@@ -1081,7 +1081,7 @@ func createPreservesJSONNull(t *testing.T, engine Engine) {
 			{"id": "string", "raw": json.RawMessage(`"null"`)},
 			{"id": "array", "raw": json.RawMessage(`[null]`)},
 		} {
-			request, makeErr := withDefault.ServerCreateMap(values)
+			request, makeErr := withDefault.Table().ServerCreateMap(values)
 			require.NoError(t, makeErr)
 			requests = append(requests, request)
 		}

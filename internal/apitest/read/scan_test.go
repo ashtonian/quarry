@@ -73,7 +73,7 @@ func TestRowScanner_DecodesWhatTheDialectStoresAsText(t *testing.T) {
 			require.NoError(t, err)
 			var decoded []string
 			_, err = scanner.Scan(func(dest ...any) error {
-				for i, name := range quarryplan.ColumnNames(r) {
+				for i, name := range quarryplan.ColumnNames(r.Table()) {
 					typeOf := reflect.TypeOf(dest[i])
 					pointerTo := reflect.PointerTo(fields[name])
 					if typeOf != pointerTo {
@@ -103,7 +103,7 @@ func TestRowScanner_AnswersTimestampsInUTC(t *testing.T) {
 			r := quarry.MustNew[storedRow](tc.p, "stored")
 			scanner, err := quarryplan.NewRowScanner(r)
 			require.NoError(t, err)
-			columns := quarryplan.ColumnNames(r)
+			columns := quarryplan.ColumnNames(r.Table())
 			for _, until := range []*time.Time{&elsewhere, nil} {
 				row, err := scanner.Scan(func(dest ...any) error {
 					for i, name := range columns {
@@ -444,14 +444,14 @@ func TestCivilDateRequestContract(t *testing.T) {
 	for _, provider := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 		tasks := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
 		for _, day := range []string{"2026-10-26", "2028-02-29"} {
-			query, err := tasks.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + day + `"}}`}, "sort": {"due_on,id"}})
+			query, err := tasks.Table().ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + day + `"}}`}, "sort": {"due_on,id"}})
 			require.NoError(t, err)
-			_, err = quarryplan.List(tasks, query, quarry.Scope{})
+			_, err = quarryplan.List(tasks.Table(), query, quarry.Scope{})
 			require.NoError(t, err, provider.Name())
 		}
 	}
 	for _, day := range []string{"2026-10-26", "2028-02-29"} {
-		patch, err := resource.ParseMergePatch([]byte(`{"due_on":"` + day + `"}`))
+		patch, err := resource.Table().ParseMergePatch([]byte(`{"due_on":"` + day + `"}`))
 		require.NoError(t, err)
 		target, err := resource.ApplyValidatedPatch(patch, quarrytest.CivilTask{ID: "one"})
 		require.NoError(t, err)
@@ -462,9 +462,9 @@ func TestCivilDateRequestContract(t *testing.T) {
 		assert.JSONEq(t, `{"id":"one","due_on":"`+day+`"}`, string(wire))
 	}
 	for _, invalid := range []string{"2026-02-29", "2026-10-26T00:00:00Z", "now-7d"} {
-		_, err := resource.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + invalid + `"}}`}})
+		_, err := resource.Table().ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + invalid + `"}}`}})
 		require.Error(t, err)
-		_, err = resource.ParseMergePatch([]byte(`{"due_on":"` + invalid + `"}`))
+		_, err = resource.Table().ParseMergePatch([]byte(`{"due_on":"` + invalid + `"}`))
 		require.Error(t, err)
 	}
 }
@@ -492,13 +492,13 @@ func TestDecimalRequestContract(t *testing.T) {
 		{fixture.OnSQLite, `parse_decimal_key("ledger_lines"."amount") > parse_decimal_key(?`, `parse_decimal_key("ledger_lines"."fee") <= parse_decimal_key(?`, `parse_decimal_key("ledger_lines"."amount") DESC`},
 	} {
 		resource := quarry.MustNew[quarrytest.LedgerLine](tt.provider, "ledger_lines")
-		query, err := resource.ParseList(url.Values{
+		query, err := resource.Table().ParseList(url.Values{
 			"filter":  {`{"amount":{"$gt":"9.50"}}`},
 			"fee_lte": {"1.0"},
 			"sort":    {"-amount,id"},
 		})
 		require.NoError(t, err)
-		plan, err := quarryplan.List(resource, query, quarry.Scope{})
+		plan, err := quarryplan.List(resource.Table(), query, quarry.Scope{})
 		require.NoError(t, err)
 		name := tt.provider.Name()
 		assert.Contains(t, plan.Page.SQL, tt.amount, name)
@@ -513,7 +513,7 @@ func TestDecimalRequestContract(t *testing.T) {
 		{"filter": {`{"amount":"ten"}`}},
 		{"amount_gt": {"1e5000"}},
 	} {
-		_, err := resource.ParseList(bad)
+		_, err := resource.Table().ParseList(bad)
 		var pe *core.Error
 		require.ErrorAs(t, err, &pe, "%v: %v", bad, err)
 		assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, bad)
@@ -534,7 +534,7 @@ func TestDecimalMergePatch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.body, func(t *testing.T) {
-			p, err := resource.ParseMergePatch([]byte(tt.body))
+			p, err := resource.Table().ParseMergePatch([]byte(tt.body))
 			require.NoError(t, err)
 			target, err := resource.ApplyValidatedPatch(p, quarrytest.LedgerLine{ID: "one", Fee: new(decimal.RequireFromString("3"))})
 			require.NoError(t, err)
@@ -546,14 +546,14 @@ func TestDecimalMergePatch(t *testing.T) {
 				assert.Equal(t, *tt.wantFee, target.Fee.String())
 			}
 
-			update, err := quarryplan.Update(resource, p, quarry.ByID("one"), quarry.Scope{})
+			update, err := quarryplan.Update(resource.Table(), p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, fixture.OwnerOf(t, update).Args, tt.wantAmount, "SET binds the canonical text")
 		})
 	}
 
 	for _, body := range []string{`{"amount":"ten"}`, `{"amount":true}`, `{"amount":null}`, `{"fee":"1e5000"}`} {
-		_, err := resource.ParseMergePatch([]byte(body))
+		_, err := resource.Table().ParseMergePatch([]byte(body))
 		var pe *core.Error
 		require.ErrorAs(t, err, &pe, "%s: %v", body, err)
 		assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code, body)
@@ -567,13 +567,13 @@ func TestDecimalWireRoundTrip(t *testing.T) {
 	wire, err := json.Marshal(map[string]any{"amount": decimal.RequireFromString("10.25")})
 	require.NoError(t, err)
 	require.JSONEq(t, `{"amount":"10.25"}`, string(wire))
-	p, err := resource.ParseMergePatch(wire)
+	p, err := resource.Table().ParseMergePatch(wire)
 	require.NoError(t, err)
 	target, err := resource.ApplyValidatedPatch(p, quarrytest.LedgerLine{})
 	require.NoError(t, err)
 	assert.True(t, decimal.RequireFromString("10.25").Equal(target.Amount))
 
-	_, err = resource.ParseList(url.Values{"filter": {string(wire)}})
+	_, err = resource.Table().ParseList(url.Values{"filter": {string(wire)}})
 	require.NoError(t, err)
 }
 
@@ -594,9 +594,9 @@ func TestSQLTextValueFilters(t *testing.T) {
 		t.Run(tt.filter, func(t *testing.T) {
 			for _, provider := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 				events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
-				query, err := events.ParseList(url.Values{"filter": {tt.filter}})
+				query, err := events.Table().ParseList(url.Values{"filter": {tt.filter}})
 				require.NoError(t, err)
-				plan, err := quarryplan.List(events, query, quarry.Scope{})
+				plan, err := quarryplan.List(events.Table(), query, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, boundText(plan.Page.Args), tt.canonical, "%s binds the canonical text", provider.Name())
 			}
@@ -617,7 +617,7 @@ func TestSQLTextValueFilters(t *testing.T) {
 		{"inet pattern", `{"actor_ip":{"$like":"10.%"}}`, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := resource.ParseList(url.Values{"filter": {tt.filter}})
+			_, err := resource.Table().ParseList(url.Values{"filter": {tt.filter}})
 			require.Error(t, err)
 			if tt.code != "" {
 				var parseErr *core.Error
@@ -628,7 +628,7 @@ func TestSQLTextValueFilters(t *testing.T) {
 	}
 
 	types := map[string]string{}
-	for _, f := range resource.FilterSchema().Fields {
+	for _, f := range resource.Table().FilterSchema().Fields {
 		types[f.ExternalName] = string(f.DataType)
 	}
 	assert.Equal(t, map[string]string{
@@ -642,14 +642,14 @@ func TestSQLTextValueFilters(t *testing.T) {
 // P1M against P30D, which SQLite's text comparison does not.
 func TestSQLTextValueIntervalEquality(t *testing.T) {
 	resource := quarry.MustNew[quarrytest.NetworkEvent](fixture.OnPostgres, "network_events")
-	query, err := resource.ParseList(url.Values{"filter": {`{"retention":"P30D"}`}})
+	query, err := resource.Table().ParseList(url.Values{"filter": {`{"retention":"P30D"}`}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(resource, query, quarry.Scope{})
+	plan, err := quarryplan.List(resource.Table(), query, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `isfinite("network_events"."retention")`)
-	assert.Contains(t, strings.Join(quarryplan.Columns(resource), ","), `isfinite("network_events"."retention")`,
+	assert.Contains(t, strings.Join(quarryplan.Columns(resource.Table()), ","), `isfinite("network_events"."retention")`,
 		"an Interval column reads as ISO 8601 text under any IntervalStyle")
-	declared, ok := quarryplan.ColumnSQLType(resource, "retention")
+	declared, ok := quarryplan.ColumnSQLType(resource.Table(), "retention")
 	require.True(t, ok)
 	assert.Equal(t, core.SQLInterval, declared)
 }
@@ -658,7 +658,7 @@ func TestSQLTextValuePatch(t *testing.T) {
 	const body = `{"at":"10:30:00.500","retention":"PT90M","actor_ip":"192.168.0.5/32",
 		"network":"10.0.0.0/8","device":"08-00-2B-01-02-03","allowed_ips":["10.0.0.1","2001:0db8::1"],"spans":["P14M"]}`
 	resource := quarry.MustNew[quarrytest.NetworkEvent](fixture.OnSQLite, "network_events")
-	patch, err := resource.ParseMergePatch([]byte(body))
+	patch, err := resource.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	target, err := resource.ApplyValidatedPatch(patch, quarrytest.NetworkEvent{ID: "one"})
 	require.NoError(t, err)
@@ -668,9 +668,9 @@ func TestSQLTextValuePatch(t *testing.T) {
 		"network":"10.0.0.0/8","device":"08:00:2b:01:02:03","allowed_ips":["10.0.0.1","2001:db8::1"],"spans":["P1Y2M"]}`, string(wire))
 	for _, provider := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 		events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
-		patch, err := events.ParseMergePatch([]byte(body))
+		patch, err := events.Table().ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := quarryplan.Update(events, patch, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(events.Table(), patch, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		args := boundText(fixture.OwnerOf(t, plan).Args)
 		for _, canonical := range []string{"10:30:00.5", "PT1H30M", "192.168.0.5", "10.0.0.0/8", "08:00:2b:01:02:03", "P1Y2M"} {
@@ -680,7 +680,7 @@ func TestSQLTextValuePatch(t *testing.T) {
 
 	for _, body := range []string{`{"at":"10:30"}`, `{"retention":"P1.5D"}`, `{"actor_ip":"not-an-ip"}`,
 		`{"network":"10.0.0.0"}`, `{"device":"08:00:2b"}`, `{"allowed_ips":["10.0.0.256"]}`} {
-		_, err := resource.ParseMergePatch([]byte(body))
+		_, err := resource.Table().ParseMergePatch([]byte(body))
 		assert.Error(t, err, body)
 	}
 }

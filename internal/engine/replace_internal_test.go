@@ -112,7 +112,7 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	}
 	writtenPaths := func(t *testing.T, req *quarry.ReplaceRequest) []string {
 		t.Helper()
-		composed, err := engine.ComposeReplace(ctx, engine.Of(r).Core, req)
+		composed, err := engine.ComposeReplace(ctx, engine.Of(r.Table()).Core, req)
 		require.NoError(t, err)
 		var paths []string
 		for _, op := range composed.Operations {
@@ -121,24 +121,24 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 		return paths
 	}
 
-	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a"}`))
+	_, err = r.Table().ParseCreate([]byte(`{"id":"l1","name":"a"}`))
 	require.NoError(t, err)
-	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a","entries":["e"]}`))
+	_, err = r.Table().ParseCreate([]byte(`{"id":"l1","name":"a","entries":["e"]}`))
 	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
 	_, err = r.ServerCreate(ledger{ID: "l1", Name: "a", Entries: []string{"e"}})
 	require.NoError(t, err)
-	_, err = r.ServerCreateMap(map[string]any{"id": "l1", "name": "a", "entries": []any{"e"}})
+	_, err = r.Table().ServerCreateMap(map[string]any{"id": "l1", "name": "a", "entries": []any{"e"}})
 	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
 
 	for _, body := range []string{`{"name":"a"}`, `{"id":"l1","name":"a","entries":["e"]}`} {
-		req, err := r.ParseReplace([]byte(body))
+		req, err := r.Table().ParseReplace([]byte(body))
 		require.NoError(t, err, body)
 		assert.Equal(t, []string{"/name"}, writtenPaths(t, req), body)
 	}
 	server, err := r.ServerReplace(ledger{Name: "b", Entries: []string{"e"}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/name"}, writtenPaths(t, server))
-	_, err = r.ParsePatch([]byte(`[{"op":"array_append","path":"/entries","value":"e"}]`))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/entries","value":"e"}]`))
 	require.NoError(t, err)
 
 	reg := exchange.NewSchemaRegistry()
@@ -170,12 +170,12 @@ func TestBodies_NameTheFirstMissingMemberByName(t *testing.T) {
 	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}})
 	r, err := quarry.New[escapedNames](p, "escaped", quarry.ClientKeys())
 	require.NoError(t, err)
-	_, err = r.ParseCreate([]byte(`{"id":"e1"}`))
+	_, err = r.Table().ParseCreate([]byte(`{"id":"e1"}`))
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
 	assert.Equal(t, "a/b", pe.Details[core.DetailField])
-	_, err = r.ParseReplace([]byte(`{}`))
+	_, err = r.Table().ParseReplace([]byte(`{}`))
 	pe, ok = errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)

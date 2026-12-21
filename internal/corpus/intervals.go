@@ -159,12 +159,12 @@ func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *quarry.Re
 		}
 		return ids
 	}
-	query := b.filterIDs(t, db, resource.FilterSchema())
+	query := b.filterIDs(t, db, resource.Table().FilterSchema())
 	selected := func(t *testing.T, field string, operand any) []string {
 		t.Helper()
 		body, err := json.Marshal(map[string]any{field: operand})
 		require.NoError(t, err)
-		f, err := resource.ParseRequestFilter(url.Values{filter.ParamFilter: {string(body)}})
+		f, err := resource.Table().ParseRequestFilter(url.Values{filter.ParamFilter: {string(body)}})
 		require.NoError(t, err, "%s", body)
 		ids, err := query(t, f)
 		require.NoError(t, err, "%s", body)
@@ -219,7 +219,7 @@ func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *quarry.Re
 		return
 	}
 	t.Run("the reference is PostgreSQL's =", func(t *testing.T) {
-		table := resource.FilterSchema().Name
+		table := resource.Table().FilterSchema().Name
 		native := dbtest.QueryRows[string](t, db, "SELECT a.id || ' ' || b.id FROM "+table+" AS a JOIN "+table+" AS b ON a.retention = b.retention")
 		slices.Sort(native)
 		byValue := map[string][]string{}
@@ -300,9 +300,9 @@ func intervalPlans(t *testing.T, engine Engine) {
 				if st.name == "contains" && b.engine == SQLite {
 					t.Skip("SQLite holds an array as JSON text, which no index reads")
 				}
-				f, err := resource.ParseRequestFilter(url.Values{filter.ParamFilter: {st.filter}})
+				f, err := resource.Table().ParseRequestFilter(url.Values{filter.ParamFilter: {st.filter}})
 				require.NoError(t, err)
-				res, err := filter.NewSQLBuilder(resource.FilterSchema(), b.dialect).Build(f.AST())
+				res, err := filter.NewSQLBuilder(resource.Table().FilterSchema(), b.dialect).Build(f.AST())
 				require.NoError(t, err)
 				query := "SELECT id FROM " + table.name + " WHERE " + res.Where
 				for _, mode := range modes {
@@ -344,7 +344,7 @@ func skipUnchangedIntervalsCompareStoredText(t *testing.T, engine Engine) {
 		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 		apply := func(body string) quarry.UpdateResult[quarrytest.NetworkEvent] {
 			t.Helper()
-			p, err := resource.ParseMergePatch([]byte(body))
+			p, err := resource.Table().ParseMergePatch([]byte(body))
 			require.NoError(t, err)
 			res, err := applyUpdate(t, resource, false, p, quarry.ByID("a"), quarry.Scope{}, quarry.SkipUnchanged())
 			require.NoError(t, err, body)

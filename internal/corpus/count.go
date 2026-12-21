@@ -46,7 +46,7 @@ func countIsTheListsTotal(t *testing.T, engine Engine) {
 		}
 		for name, scope := range gadgetScopes() {
 			t.Run(name, func(t *testing.T) {
-				all, err := r.Count(t.Context(), nil, scope)
+				all, err := r.Table().Count(t.Context(), nil, scope)
 				require.NoError(t, err)
 				assert.Equal(t, quarry.RowCount{N: want[name][""]}, all, "a nil request")
 				for filterJSON, n := range want[name] {
@@ -54,7 +54,7 @@ func countIsTheListsTotal(t *testing.T, engine Engine) {
 					if filterJSON != "" {
 						q.Set(filter.ParamFilter, filterJSON)
 					}
-					req, err := r.ParseList(q)
+					req, err := r.Table().ParseList(q)
 					require.NoError(t, err)
 					first := listPage(t, r, req, scope)
 					require.NotNil(t, first.PageInfo.TotalCount)
@@ -63,15 +63,15 @@ func countIsTheListsTotal(t *testing.T, engine Engine) {
 						continue
 					}
 					q.Set(filter.ParamCursor, string(first.PageInfo.EndCursor))
-					next, err := r.ParseList(q)
+					next, err := r.Table().ParseList(q)
 					require.NoError(t, err)
-					count, err := r.Count(t.Context(), next, scope)
+					count, err := r.Table().Count(t.Context(), next, scope)
 					require.NoError(t, err)
 					assert.Equal(t, quarry.RowCount{N: n}, count, "a cursor counts no fewer rows, filter %s", filterJSON)
 				}
 			})
 		}
-		_, err := r.Count(t.Context(), nil, quarry.Scope{})
+		_, err := r.Table().Count(t.Context(), nil, quarry.Scope{})
 		require.ErrorIs(t, err, quarry.ErrTenantRequired)
 	})
 }
@@ -85,31 +85,31 @@ func countUpToStopsAtItsBound(t *testing.T, engine Engine) {
 		p, _ := loadGadgets(t, b)
 		r := quarrytest.Gadgets(t, p)
 		scope := quarry.Scope{Tenant: "t1", IncludeDeleted: true}
-		estimated, err := r.ParseListInput(quarry.ListInput{IncludeTotal: filter.TotalEstimated})
+		estimated, err := r.Table().ParseListInput(quarry.ListInput{IncludeTotal: filter.TotalEstimated})
 		require.NoError(t, err)
 		for _, tc := range []struct {
 			upTo, want int64
 		}{{1, 1}, {2, 2}, {3, 3}, {5, 3}} {
 			want := quarry.RowCount{N: tc.want, AtLeast: tc.want == tc.upTo}
-			count, err := r.Count(t.Context(), nil, scope, quarry.UpTo(tc.upTo))
+			count, err := r.Table().Count(t.Context(), nil, scope, quarry.UpTo(tc.upTo))
 			require.NoError(t, err)
 			assert.Equal(t, want, count, "up to %d", tc.upTo)
-			counted, err := r.Count(t.Context(), estimated, scope, quarry.UpTo(tc.upTo))
+			counted, err := r.Table().Count(t.Context(), estimated, scope, quarry.UpTo(tc.upTo))
 			require.NoError(t, err)
 			assert.Equal(t, want, counted, "an estimated total up to %d is counted", tc.upTo)
 		}
 		for _, n := range []int64{0, -1} {
-			_, err = r.Count(t.Context(), nil, scope, quarry.UpTo(n))
+			_, err = r.Table().Count(t.Context(), nil, scope, quarry.UpTo(n))
 			require.ErrorContains(t, err, "a count's bound is at least 1")
 		}
-		quarrytest.Checked(t, r.Provider())
-		bounded, err := quarryplan.Count(r, estimated, scope, quarry.UpTo(2))
+		quarrytest.Checked(t, r.Table().Provider())
+		bounded, err := quarryplan.Count(r.Table(), estimated, scope, quarry.UpTo(2))
 		require.NoError(t, err)
 		require.NotNil(t, bounded.Count)
 		assert.Contains(t, bounded.Count.SQL, "LIMIT 2", "the bound is the statement's")
 		assert.Nil(t, bounded.Estimate, "a bounded count estimates nothing")
 		assert.Empty(t, bounded.Page.SQL, "a count reads no page")
-		whole, err := quarryplan.Count(r, nil, scope)
+		whole, err := quarryplan.Count(r.Table(), nil, scope)
 		require.NoError(t, err)
 		require.NotNil(t, whole.Count)
 		assert.NotContains(t, whole.Count.SQL, "LIMIT")
@@ -131,7 +131,7 @@ func existsAgreesWithGet(t *testing.T, engine Engine) {
 			if getErr != nil {
 				require.ErrorIs(t, getErr, quarry.ErrNotFound)
 			}
-			found, err := r.Exists(t.Context(), key, s)
+			found, err := r.Table().Exists(t.Context(), key, s)
 			require.NoError(t, err)
 			assert.Equal(t, getErr == nil, found, "key %v", key)
 			return found
@@ -155,11 +155,11 @@ func existsAgreesWithGet(t *testing.T, engine Engine) {
 		}
 
 		t.Run("refused as a get is", func(t *testing.T) {
-			_, err := r.Exists(t.Context(), quarry.Key{"g1", "g2"}, quarry.Scope{Tenant: "t1"})
+			_, err := r.Table().Exists(t.Context(), quarry.Key{"g1", "g2"}, quarry.Scope{Tenant: "t1"})
 			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 			_, err = r.Get(t.Context(), nil, quarry.Key{"g1", "g2"}, quarry.Scope{Tenant: "t1"})
 			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
-			_, err = r.Exists(t.Context(), quarry.Key{"g1"}, quarry.Scope{})
+			_, err = r.Table().Exists(t.Context(), quarry.Key{"g1"}, quarry.Scope{})
 			require.ErrorIs(t, err, quarry.ErrTenantRequired)
 		})
 

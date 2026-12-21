@@ -172,7 +172,7 @@ func TestTypedValues_EveryExecMode(t *testing.T) {
 				assert.Equal(t, []int64{int64(n)}, ids, f)
 			}
 			for _, f := range []string{fmt.Sprintf(`{"count":%d}`, tvCountOf(n)), fmt.Sprintf(`{"count":{"$in":[%d,7]}}`, tvCountOf(n))} {
-				plan, err := quarryplan.List(counts, listRequest(t, counts, "filter="+url.QueryEscape(f)), quarry.Scope{})
+				plan, err := quarryplan.List(counts.Table(), listRequest(t, counts, "filter="+url.QueryEscape(f)), quarry.Scope{})
 				require.NoError(t, err, f)
 				found, err := pool.Query(ctx, plan.Page.SQL, plan.Page.Args...)
 				require.NoError(t, err, f)

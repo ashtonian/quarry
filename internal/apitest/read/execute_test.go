@@ -26,11 +26,11 @@ import (
 // In_TransactionsOfItsProvider.
 func TestIn_RefusesATransactionOfAnotherKind(t *testing.T) {
 	r := quarrytest.ExecItems(fixture.OnSQLite)
-	assert.Same(t, fixture.OnSQLite, r.Provider())
+	assert.Same(t, fixture.OnSQLite, r.Table().Provider())
 
 	scoped, err := r.In(providertest.Tx(filter.SQLiteDialect{}))
 	require.NoError(t, err)
-	assert.Same(t, fixture.OnSQLite, scoped.Provider())
+	assert.Same(t, fixture.OnSQLite, scoped.Table().Provider())
 
 	_, err = r.In(providertest.Tx(filter.PostgresDialect{}))
 	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
@@ -86,10 +86,7 @@ func TestPlanList_ServerFaultsAreNoCodedError(t *testing.T) {
 	devices := quarry.Of(bound, devicesDef)
 	boards := quarry.Of(bound, boardsDef)
 
-	build := func(t *testing.T, r interface {
-		quarryplan.Resource
-		ParseListInput(quarry.ListInput, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-	}, f string, scope quarry.Scope) error {
+	build := func(t *testing.T, r *quarry.Table, f string, scope quarry.Scope) error {
 		t.Helper()
 		req, err := r.ParseListInput(quarry.ListInput{Filter: f})
 		require.NoError(t, err, "the request is valid")
@@ -106,27 +103,27 @@ func TestPlanList_ServerFaultsAreNoCodedError(t *testing.T) {
 		sentinel error
 	}{
 		{"a policy-scoped relation built without the target's policy", func(t *testing.T) error {
-			err := build(t, devices, `{"labels":{"$some":{"name":"x"}}}`, quarry.Scope{Tenant: "t1"})
+			err := build(t, devices.Table(), `{"labels":{"$some":{"name":"x"}}}`, quarry.Scope{Tenant: "t1"})
 			return err
 		}, filter.ErrRelatedPolicyRequired},
 		{"a tenant-scoped pair table on a resource built without a tenant", func(t *testing.T) error {
-			err := build(t, boards, `{"labels":"l1"}`, quarry.Scope{})
+			err := build(t, boards.Table(), `{"labels":"l1"}`, quarry.Scope{})
 			return err
 		}, filter.ErrRelationTenantRequired},
 		{"a policy naming a field the resource lacks", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "owner_org", Operator: filter.OpEq, Value: "o"})})
+			err := build(t, devices.Table(), `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "owner_org", Operator: filter.OpEq, Value: "o"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy $in with a scalar", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "name", Operator: filter.OpIn, Value: "a"})})
+			err := build(t, devices.Table(), `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "name", Operator: filter.OpIn, Value: "a"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy operator the field's type does not take", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "id", Operator: filter.OpLike, Value: "a%"})})
+			err := build(t, devices.Table(), `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "id", Operator: filter.OpLike, Value: "a%"})})
 			return err
 		}, filter.ErrPolicyInvalid},
 		{"a policy negating an empty group", func(t *testing.T) error {
-			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{And: []*filter.PolicyConstraints{{Not: true}}}})
+			err := build(t, devices.Table(), `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{And: []*filter.PolicyConstraints{{Not: true}}}})
 			return err
 		}, filter.ErrPolicyInvalid},
 	} {
@@ -154,9 +151,9 @@ func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 			`{"n":{"$gt":9223372036854775808}}`,
 			`{"n":{"$in":[1,18446744073709551615]}}`,
 		} {
-			req, err := rows.ParseListInput(quarry.ListInput{Filter: f})
+			req, err := rows.Table().ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err, f)
-			_, err = quarryplan.List(rows, req, quarry.Scope{})
+			_, err = quarryplan.List(rows.Table(), req, quarry.Scope{})
 			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
 			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*core.Error](err)

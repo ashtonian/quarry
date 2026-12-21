@@ -578,7 +578,7 @@ func TestMergePatchPreservesSiblings(t *testing.T) {
 		Config: map[string]any{"theme": "light", "lang": "en"},
 	}
 
-	parsed, err := tp.ParseMergePatch([]byte(`{"config": {"theme": "dark"}}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"config": {"theme": "dark"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ func TestMergePatchNestedNullDeletes(t *testing.T) {
 	}
 	target := cfgEntity{Config: map[string]any{"theme": "light", "lang": "en"}}
 
-	parsed, err := tp.ParseMergePatch([]byte(`{"config": {"lang": null}}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"config": {"lang": null}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestTopLevelNullStillRemoves(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := cfgEntity{Config: map[string]any{"theme": "light"}}
-	parsed, err := tp.ParseMergePatch([]byte(`{"config": null}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"config": null}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -659,7 +659,7 @@ func TestTypedDocumentReplacementCanonicalizes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := p.ParsePatch([]byte(`[{"op":"replace","path":"/dims","value":{"w":9}}]`))
+	parsed, err := p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/dims","value":{"w":9}}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,7 +678,7 @@ func TestTypedDocumentMergePreservesSiblings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := p.ParseMergePatch([]byte(`{"dims":{"w":9}}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"dims":{"w":9}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -705,12 +705,12 @@ func TestTypedDocumentRejectsUnknownMembersAndRequiredDeletion(t *testing.T) {
 		`{"dims":{"w":null}}`,
 		`{"dims":{"W":9}}`,
 	} {
-		_, err := p.ParseMergePatch([]byte(body))
+		_, err := p.Table().ParseMergePatch([]byte(body))
 		if err == nil {
 			t.Errorf("accepted lossy merge %s", body)
 		}
 	}
-	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/dims","value":{"unknown":9}}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/dims","value":{"unknown":9}}]`))
 	if err == nil {
 		t.Fatal("accepted unknown replacement member")
 	}
@@ -742,7 +742,7 @@ func TestTypedDocumentMergeNestedAndNullable(t *testing.T) {
 		{"unknown nested", `{"doc":{"dims":{"other":9}}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := p.ParseMergePatch([]byte(tc.body))
+			_, err := p.Table().ParseMergePatch([]byte(tc.body))
 			if (err == nil) != tc.valid {
 				t.Fatalf("valid=%v, error=%v", tc.valid, err)
 			}
@@ -809,7 +809,7 @@ func TestTypedDocumentTestKeepsSuppliedShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := p.ParsePatch([]byte(`[{"op":"test","path":"/dims","value":{"w":9}}]`))
+	parsed, err := p.Table().ParsePatch([]byte(`[{"op":"test","path":"/dims","value":{"w":9}}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -832,7 +832,7 @@ func TestTypedDocumentMergeHonorsJSONStringTag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := p.ParseMergePatch([]byte(`{"doc":{"n":"9"}}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"doc":{"n":"9"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -868,7 +868,7 @@ func TestTypedDocumentMergeDropsAMapItEmpties(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	emptied, err := p.ParseMergePatch([]byte(`{"doc":{"labels":{"a":null}}}`))
+	emptied, err := p.Table().ParseMergePatch([]byte(`{"doc":{"labels":{"a":null}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -879,7 +879,7 @@ func TestTypedDocumentMergeDropsAMapItEmpties(t *testing.T) {
 	if dropped.Doc.Labels != nil {
 		t.Fatalf("got %#v, want no labels", dropped)
 	}
-	parsed, err := p.ParseMergePatch([]byte(`{"doc":{"labels":{"a":null,"b":"new"}}}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"doc":{"labels":{"a":null,"b":"new"}}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -901,7 +901,7 @@ func TestTypedDocumentRawMessageMerge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := p.ParseMergePatch([]byte(`{"doc":{"w":9}}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"doc":{"w":9}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -925,7 +925,7 @@ func TestMergePatch_MapKeysDecodeAsEncodingJSON(t *testing.T) {
 	r := quarry.MustNew[quarrytest.KeyedMaps](fixture.OnSQLite, "keyed_maps")
 	for _, tc := range quarrytest.KeyedMapMerges() {
 		t.Run(tc.Name, func(t *testing.T) {
-			parsed, err := r.ParseMergePatch([]byte(tc.Body))
+			parsed, err := r.Table().ParseMergePatch([]byte(tc.Body))
 			require.NoError(t, err)
 			got, err := r.ApplyValidatedPatch(parsed, quarrytest.KeyedMapsRow())
 			require.NoError(t, err)
@@ -938,7 +938,7 @@ func TestMergePatch_MapKeysRefused(t *testing.T) {
 	r := quarry.MustNew[quarrytest.KeyedMaps](fixture.OnSQLite, "keyed_maps")
 	for _, tc := range keyedMapRefusals() {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.ParseMergePatch([]byte(tc.body))
+			_, err := r.Table().ParseMergePatch([]byte(tc.body))
 			pe, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v is no Error", err)
 			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)

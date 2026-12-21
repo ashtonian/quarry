@@ -50,7 +50,7 @@ func TestUpdate_ReadCommittedKeepsEveryWrite(t *testing.T) {
 	r := quarry.MustNew[isolatedAccount](p, "accounts")
 	stamp := quarry.StampSQL("isolation", "current_setting('transaction_isolation')")
 	patch := func(balance int) quarry.RowUpdate {
-		parsed, err := r.ParseMergePatch([]byte(`{"balance":` + strconv.Itoa(balance) + `}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"balance":` + strconv.Itoa(balance) + `}`))
 		require.NoError(t, err)
 		update := quarry.RowUpdate{Patch: parsed}
 		return update

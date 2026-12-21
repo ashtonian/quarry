@@ -30,15 +30,15 @@ type pagedWidget struct {
 // interface, or if ListPlan.enginePlan outgrew the inliner's budget.
 func TestPage_AllocatesOnlyTheEnginesPage(t *testing.T) {
 	r := quarry.MustNew[pagedWidget](providertest.Compile(filter.SQLiteDialect{}), "paged_widgets")
-	req, err := r.ParseList(url.Values{"sort": {"-rank"}, "page_size": {"5"}})
+	req, err := r.Table().ParseList(url.Values{"sort": {"-rank"}, "page_size": {"5"}})
 	require.NoError(t, err)
-	plan, err := List(r, req, quarry.Scope{})
+	plan, err := List(r.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	rows := make([]pagedWidget, 6)
 	for i := range rows {
 		rows[i] = pagedWidget{ID: fmt.Sprintf("w%d", i), Rank: int64(100 - i)}
 	}
-	engineCore := engine.Of(r).Core
+	engineCore := engine.Of(r.Table()).Core
 	var viaPage, viaEngine *filter.Page[pagedWidget]
 	var pageErr, engineErr error
 	throughPage := testing.AllocsPerRun(100, func() {

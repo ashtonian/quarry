@@ -280,7 +280,7 @@ func wlNextPageCase(name, query string, first func(q wlSQL) (string, []any), see
 	next := func(t testing.TB, c wlCatalog) url.Values {
 		t.Helper()
 		q := wlQuery(t, query)
-		req, err := c.products.ParseList(q)
+		req, err := c.products.Table().ParseList(q)
 		require.NoError(t, err)
 		first, err := c.products.List(t.Context(), req, wlReadScope())
 		require.NoError(t, err)
@@ -377,11 +377,11 @@ func wlFacetsCase() wlCase {
 		quarry: func(t testing.TB, c wlCatalog) wlRun {
 			q := wlQuery(t, query)
 			fn := func(ctx context.Context) (wlAnswer, error) {
-				req, err := c.products.ParseFacets(q)
+				req, err := c.products.Table().ParseFacets(q)
 				if err != nil {
 					return wlAnswer{}, err
 				}
-				facets, err := c.products.Facets(ctx, req, wlReadScope())
+				facets, err := c.products.Table().Facets(ctx, req, wlReadScope())
 				answer := wlAnswer{Facets: facets}
 				return answer, err
 			}
@@ -409,9 +409,9 @@ func wlFacetsCase() wlCase {
 		},
 		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			t.Helper()
-			req, err := c.products.ParseFacets(wlQuery(t, query))
+			req, err := c.products.Table().ParseFacets(wlQuery(t, query))
 			require.NoError(t, err)
-			fq, err := quarryplan.Facets(c.products, req, wlReadScope())
+			fq, err := quarryplan.Facets(c.products.Table(), req, wlReadScope())
 			require.NoError(t, err)
 			statements := map[string]quarryplan.Statement{"facets": {SQL: fq.SQL, Args: fq.Args}}
 			return statements
@@ -471,9 +471,9 @@ func wlIncludeCase() wlCase {
 			t.Helper()
 			q := wlQuery(t, query)
 			statements := wlListStatements(t, c, q)
-			req, err := c.products.ParseList(q)
+			req, err := c.products.Table().ParseList(q)
 			require.NoError(t, err)
-			plan, err := quarryplan.List(c.products, req, wlReadScope())
+			plan, err := quarryplan.List(c.products.Table(), req, wlReadScope())
 			require.NoError(t, err)
 			page, err := c.products.List(t.Context(), req, wlReadScope())
 			require.NoError(t, err)
@@ -481,7 +481,7 @@ func wlIncludeCase() wlCase {
 			for i, p := range page.Items {
 				keys[i] = quarry.Key{p.ID}
 			}
-			includes, err := quarryplan.IncludeQueries(c.products, plan, keys)
+			includes, err := quarryplan.IncludeQueries(c.products.Table(), plan, keys)
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
 			statements["include"] = quarryplan.Statement{SQL: includes[0].SQL, Args: includes[0].Args}
@@ -522,7 +522,7 @@ func wlUpdateCase(name string, ids []int64, body, other string, set func(q wlSQL
 			bodies := [][]byte{[]byte(body), []byte(other)}
 			n := 0
 			fn := func(ctx context.Context) (wlAnswer, error) {
-				p, err := c.products.ParseMergePatch(bodies[n%2])
+				p, err := c.products.Table().ParseMergePatch(bodies[n%2])
 				n++
 				if err != nil {
 					return wlAnswer{}, err
@@ -556,9 +556,9 @@ func wlUpdateCase(name string, ids []int64, body, other string, set func(q wlSQL
 		},
 		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			t.Helper()
-			p, err := c.products.ParseMergePatch([]byte(body))
+			p, err := c.products.Table().ParseMergePatch([]byte(body))
 			require.NoError(t, err)
-			plan, err := quarryplan.Update(c.products, p, target, wlWriteScope())
+			plan, err := quarryplan.Update(c.products.Table(), p, target, wlWriteScope())
 			require.NoError(t, err)
 			var locked []quarry.Key
 			if plan.Current != nil || plan.Lock != nil {
@@ -605,7 +605,7 @@ func wlQuery(t testing.TB, query string) url.Values {
 // wlList answers q as a list handler does: parsed, then listed for the
 // reader.
 func wlList(ctx context.Context, c wlCatalog, q url.Values) (wlAnswer, error) {
-	req, err := c.products.ParseList(q)
+	req, err := c.products.Table().ParseList(q)
 	if err != nil {
 		return wlAnswer{}, err
 	}
@@ -628,9 +628,9 @@ func wlList(ctx context.Context, c wlCatalog, q url.Values) (wlAnswer, error) {
 // reader: the page, and the count and facets when q asks.
 func wlListStatements(t testing.TB, c wlCatalog, q url.Values) map[string]quarryplan.Statement {
 	t.Helper()
-	req, err := c.products.ParseList(q)
+	req, err := c.products.Table().ParseList(q)
 	require.NoError(t, err)
-	plan, err := quarryplan.List(c.products, req, wlReadScope())
+	plan, err := quarryplan.List(c.products.Table(), req, wlReadScope())
 	require.NoError(t, err)
 	statements := map[string]quarryplan.Statement{"page": plan.Page}
 	if plan.Count != nil {

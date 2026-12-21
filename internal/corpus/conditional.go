@@ -236,7 +236,7 @@ func rowTagsExcludeServerFields(t *testing.T, engine Engine) {
 		assert.Equal(t, default1, res.Header.ETag)
 		assert.Equal(t, http.StatusNotModified, revalidate(optionRoutes, option0).Status, "the option answers 304 although the body's note changed")
 
-		renamed, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		renamed, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		_, err = r.Update(ctx, renamed, quarry.ByID("r1"), scope)
 		require.NoError(t, err)

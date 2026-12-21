@@ -54,7 +54,7 @@ func patternFilter(t *testing.T, op filter.FilterOperator, text string) url.Valu
 // patternRowIDs is the ids a list of q reads.
 func patternRowIDs(t *testing.T, r *quarry.Resource[patternRow], q url.Values) []string {
 	t.Helper()
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
 	page := listPage(t, r, req, quarry.Scope{})
 	ids := sortedIDs(page.Items, func(row patternRow) string { return row.ID })
@@ -96,11 +96,11 @@ func patternLengthAtTheBound(t *testing.T, engine Engine) {
 			{filter.OpContains, stars, []string{"stars"}},
 		} {
 			assert.Equal(t, tt.want, patternRowIDs(t, r, patternFilter(t, tt.op, tt.text)), "$%s of %d characters", tt.op, limit)
-			_, err := r.ParseList(patternFilter(t, tt.op, tt.text+"*"))
+			_, err := r.Table().ParseList(patternFilter(t, tt.op, tt.text+"*"))
 			requirePatternTooLong(t, err, core.DetailField, "name")
 		}
 		assert.Equal(t, []string{"folds"}, patternRowIDs(t, r, url.Values{filter.ParamSearch: {folds}}))
-		_, err := r.ParseList(url.Values{filter.ParamSearch: {folds + "Ⱥ"}})
+		_, err := r.Table().ParseList(url.Values{filter.ParamSearch: {folds + "Ⱥ"}})
 		requirePatternTooLong(t, err, core.DetailParameter, filter.ParamSearch)
 	})
 }

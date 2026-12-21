@@ -87,7 +87,7 @@ func noteOf(t *testing.T, q dbtest.Queryer, id string) string {
 // writeNote is a merge patch of an entry's note.
 func writeNote(t *testing.T, entries *quarry.Resource[entry], note string) *quarry.RowUpdate {
 	t.Helper()
-	patch, err := entries.ParseMergePatch([]byte(`{"note":"` + note + `"}`))
+	patch, err := entries.Table().ParseMergePatch([]byte(`{"note":"` + note + `"}`))
 	require.NoError(t, err)
 	update := &quarry.RowUpdate{Key: quarry.Key{"a"}, Patch: patch}
 	return update
@@ -102,7 +102,7 @@ func pageByAmount(t *testing.T, entries *quarry.Resource[entry], cursor string) 
 	if cursor != "" {
 		q.Set(filter.ParamCursor, cursor)
 	}
-	req, err := entries.ParseList(q)
+	req, err := entries.Table().ParseList(q)
 	require.NoError(t, err)
 	page, err := entries.List(t.Context(), req, quarry.Scope{})
 	require.NoError(t, err)
@@ -457,7 +457,7 @@ func TestOnDisk_OneSnapshot(t *testing.T) {
 					otherErr = errors.Join(otherErr, err)
 				}
 			})
-			req, err := shelf.ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamFacets: {"kind"}, filter.ParamInclude: {"tags"}})
+			req, err := shelf.Table().ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamFacets: {"kind"}, filter.ParamInclude: {"tags"}})
 			require.NoError(t, err)
 			page, err := shelf.List(ctx, req, quarry.Scope{}, tc.opts...)
 			require.NoError(t, err)

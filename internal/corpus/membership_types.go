@@ -48,7 +48,7 @@ func membershipColumnTypes(t *testing.T, engine Engine) {
 				b.load(t, db, left, [][]any{{"a", "ABC", 1}, {"b", "abc", 1}, {"c", "def", 1}, {"d", nil, 1}})
 				b.load(t, db, right, [][]any{{"abc", 1}})
 				rows := quarry.MustNew[membershipRow](p, left.name)
-				req, err := rows.ParseList(url.Values{filter.ParamSort: {"id"}})
+				req, err := rows.Table().ParseList(url.Values{filter.ParamSort: {"id"}})
 				require.NoError(t, err)
 				lookup := &filter.Lookup{Table: right.name, Project: "value"}
 				typed := filter.WhereMember("value", lookup)

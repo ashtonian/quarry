@@ -58,18 +58,18 @@ func relationWritesATenantHeldInTheOwnersKey(t *testing.T, engine Engine) {
 		sites := quarry.Of(quarrytest.BindModel(t, model, p), sitesDef)
 		t1 := quarry.Scope{Tenant: "t1"}
 
-		patched, err := sites.ParsePatch([]byte(`[{"op":"replace","path":"/tags","value":["blue","green"]},{"op":"add","path":"/labels","value":["new"]}]`))
+		patched, err := sites.Table().ParsePatch([]byte(`[{"op":"replace","path":"/tags","value":["blue","green"]},{"op":"add","path":"/labels","value":["new"]}]`))
 		require.NoError(t, err)
 		_, err = sites.Update(t.Context(), patched, quarry.ByKey(quarry.Key{"t1", "s"}), t1)
 		require.NoError(t, err)
-		created, err := sites.ParseCreate([]byte(`{"id":"n","name":"new","tags":["red","green"],"labels":["first"]}`))
+		created, err := sites.Table().ParseCreate([]byte(`{"id":"n","name":"new","tags":["red","green"],"labels":["first"]}`))
 		require.NoError(t, err)
 		_, err = sites.Create(t.Context(), []*quarry.CreateRequest{created}, t1)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"t1/n/red", "t1/s/blue", "t2/s/green"}, sharedPairs(t, db, "shared_site_tags", "tag_id"))
 		assert.Equal(t, []string{"t1/n/first", "t1/s/new", "t1/s/old", "t2/s/old"}, sharedPairs(t, db, "shared_site_labels", "label"))
 
-		included, err := sites.ParseGet(url.Values{filter.ParamInclude: {"tags,labels"}})
+		included, err := sites.Table().ParseGet(url.Values{filter.ParamInclude: {"tags,labels"}})
 		require.NoError(t, err)
 		row, err := sites.Get(t.Context(), included, quarry.Key{"t1", "s"}, t1)
 		require.NoError(t, err)
@@ -77,7 +77,7 @@ func relationWritesATenantHeldInTheOwnersKey(t *testing.T, engine Engine) {
 
 		// Rendered for owners of two tenants, the labels are the bound
 		// tenant's owner's alone.
-		op := patch.RelationPatchOp{Field: "labels", Schema: sites.FilterSchema().Fields["labels"].Relation, Verb: patch.RelationVerbAdd, Values: []any{"both"}}
+		op := patch.RelationPatchOp{Field: "labels", Schema: sites.Table().FilterSchema().Fields["labels"].Relation, Verb: patch.RelationVerbAdd, Values: []any{"both"}}
 		stmts, err := patch.RenderRelationOp(op, b.typed(t, db).dialect, []core.Key{{"t1", "s"}, {"t2", "s"}},
 			patch.RenderRelationOpOptions{TenantValue: "t1", Owner: patch.RelationOwner{Tenant: "tenant_id"}})
 		require.NoError(t, err)
@@ -193,7 +193,7 @@ func tkSiteIDs(t *testing.T, db *sql.DB) []string {
 
 func tkPage[T any](t *testing.T, r *quarry.Resource[T], q url.Values, scope quarry.Scope) *filter.Page[T] {
 	t.Helper()
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
 	page := listPage(t, r, req, scope)
 	return page
@@ -307,7 +307,7 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 		assert.Equal(t, map[string][]string{`["t1","s1"]`: {"2", "10"}}, read.Relations["devices"])
 		assert.Equal(t, []filter.FacetBucket{{Key: "2", Count: 1}, {Key: "10", Count: 1}}, read.Facets["devices"], "ties order as the key's type does")
 
-		req, err := g.sites.ParseGet(url.Values{filter.ParamInclude: {"devices"}})
+		req, err := g.sites.Table().ParseGet(url.Values{filter.ParamInclude: {"devices"}})
 		require.NoError(t, err)
 		site, err := g.sites.Get(t.Context(), req, quarry.Key{"t2", "s1"}, t2)
 		require.NoError(t, err)
@@ -354,7 +354,7 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 				assert.Equal(t, "Red 1", tags[`["t1","red"]`].Item.Label)
 			})
 		}
-		_, err := g.devices.ParseList(url.Values{filter.ParamFilter: {`{"any_tags":{"$in":["red"]}}`}})
+		_, err := g.devices.Table().ParseList(url.Values{filter.ParamFilter: {`{"any_tags":{"$in":["red"]}}`}})
 		requireParseCode(t, err, filter.ECodeInvalidOperator)
 	})
 
@@ -370,7 +370,7 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 			{url.Values{filter.ParamFilter: {`{"tags":{"$some":{"tenant_id":"t2"}}}`}}, filter.ECodeUnknownField},
 			{url.Values{filter.ParamSort: {"tenant_id"}}, core.CodeSortFieldNotAllowed},
 		} {
-			_, err := g.devices.ParseList(tt.query)
+			_, err := g.devices.Table().ParseList(tt.query)
 			requireParseCode(t, err, tt.code)
 		}
 		keys := tkWalk(t, g.devices, "id", both, deviceKey)
@@ -381,16 +381,16 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 	})
 
 	t.Run("writes", func(t *testing.T) {
-		patched, err := g.devices.ParseMergePatch([]byte(`{"tags":["blue","green"]}`))
+		patched, err := g.devices.Table().ParseMergePatch([]byte(`{"tags":["blue","green"]}`))
 		require.NoError(t, err)
 		_, err = g.devices.Update(t.Context(), patched, quarry.ByKey(quarry.Key{"t1", int64(2)}), t1)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"t1/10/red", "t1/2/blue", "t2/2/green", "t2/2/red"}, tkPairs(t, db), "green is t2's tag")
-		removed, err := g.devices.ParsePatch([]byte(`[{"op":"remove","path":"/tags","value":["red"]},{"op":"replace","path":"/site_id","value":"s2"}]`))
+		removed, err := g.devices.Table().ParsePatch([]byte(`[{"op":"remove","path":"/tags","value":["red"]},{"op":"replace","path":"/site_id","value":"s2"}]`))
 		require.NoError(t, err)
 		_, err = g.devices.Update(t.Context(), removed, quarry.ByKey(quarry.Key{"t1", int64(10)}), t1)
 		require.NoError(t, err)
-		created, err := g.devices.ParseCreate([]byte(`{"id":4,"name":"two-4","site_id":"s1","tags":["red","blue"]}`))
+		created, err := g.devices.Table().ParseCreate([]byte(`{"id":4,"name":"two-4","site_id":"s1","tags":["red","blue"]}`))
 		require.NoError(t, err)
 		_, err = g.devices.Create(t.Context(), []*quarry.CreateRequest{created}, t2)
 		require.NoError(t, err)

@@ -57,7 +57,7 @@ func TestListPartial_SelectsTheMasksColumns(t *testing.T) {
 			if tc.fields != "" {
 				q.Set(filter.ParamFields, tc.fields)
 			}
-			req, err := items.ParseList(q)
+			req, err := items.Table().ParseList(q)
 			require.NoError(t, err)
 			plain, err := items.List(t.Context(), req, quarry.Scope{})
 			require.NoError(t, err)

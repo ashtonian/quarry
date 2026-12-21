@@ -1004,7 +1004,7 @@ func quotedRelationKeys(t *testing.T, engine Engine) {
 		b.load(t, db, sqlTable{name: "post_tags", key: []string{"post_id", "tag_id"}, columns: []sqlColumn{pair("post_id"), pair("tag_id")}}, [][]any{{1, 6}})
 		b.create(t, db, sqlTable{name: "post_labels", key: []string{"post_id", "label_id"}, columns: []sqlColumn{pair("post_id"), pair("label_id")}})
 		posts := wirePosts(t, provider)
-		parsed, err := posts.ParseMergePatch(sent.QuotedRelation.MergePatch)
+		parsed, err := posts.Table().ParseMergePatch(sent.QuotedRelation.MergePatch)
 		require.NoError(t, err, "%s", sent.QuotedRelation.MergePatch)
 		res, err := posts.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{})
 		require.NoError(t, err)

@@ -27,7 +27,7 @@ import (
 
 func TestResource_ParsePatch(t *testing.T) {
 	tp := quarry.MustNew[fixture.TestDevice](fixture.OnPostgres, "test_devices")
-	result, err := tp.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"new"}]`))
+	result, err := tp.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"new"}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestResource_ParsePatch(t *testing.T) {
 
 func TestResource_ParsePatch_UnknownPath(t *testing.T) {
 	tp := quarry.MustNew[fixture.TestDevice](fixture.OnPostgres, "test_devices")
-	_, err := tp.ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"x"}]`))
+	_, err := tp.Table().ParsePatch([]byte(`[{"op":"replace","path":"/id","value":"x"}]`))
 	if err == nil {
 		t.Fatal("expected error for field not in patch schema")
 	}
@@ -91,7 +91,7 @@ func TestApplyPatch_MergePatchFastPath(t *testing.T) {
 	tp := quarry.MustNew[fixture.TestDevice](fixture.OnPostgres, "test_devices")
 	original := fixture.TestDevice{ID: "d1", Name: "Old", Status: "active"}
 
-	parsed, err := tp.ParseMergePatch([]byte(`{"name":"Merged"}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"name":"Merged"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
 	}
 	original := TestDeviceTimestamped{ID: "d1", Name: "Old"}
 
-	parsed, err := tp.ParseMergePatch([]byte(`{"revoked_at":"2026-07-09T12:34:56.789Z","seen_at":"2026-07-09T01:02:03Z"}`))
+	parsed, err := tp.Table().ParseMergePatch([]byte(`{"revoked_at":"2026-07-09T12:34:56.789Z","seen_at":"2026-07-09T01:02:03Z"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
 
 	// A non-timestamp string is rejected when the patch is parsed, before
 	// any backend sees it.
-	_, err = tp.ParseMergePatch([]byte(`{"revoked_at":"not-a-time"}`))
+	_, err = tp.Table().ParseMergePatch([]byte(`{"revoked_at":"not-a-time"}`))
 	var pe *core.Error
 	unexpected = !errors.As(err, &pe) || pe.Code != patch.ECodePatchValueInvalid.String()
 	if unexpected {
@@ -201,9 +201,9 @@ func TestMergePatchMap_IsTheBodysPatch(t *testing.T) {
 	require.NoError(t, err)
 	at := time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)
 
-	fromMap, err := p.MergePatchMap(map[string]any{"name": "s1", "rate": 5, "seen_at": at, "labels": map[string]any{"zone": "a", "old": nil}})
+	fromMap, err := p.Table().MergePatchMap(map[string]any{"name": "s1", "rate": 5, "seen_at": at, "labels": map[string]any{"zone": "a", "old": nil}})
 	require.NoError(t, err)
-	fromBody, err := p.ParseMergePatch([]byte(`{"name":"s1","rate":5,"seen_at":"2026-10-19T12:00:00Z","labels":{"zone":"a","old":null}}`))
+	fromBody, err := p.Table().ParseMergePatch([]byte(`{"name":"s1","rate":5,"seen_at":"2026-10-19T12:00:00Z","labels":{"zone":"a","old":null}}`))
 	require.NoError(t, err)
 	mapSet, mapArgs := setSQL(t, fromMap)
 	bodySet, bodyArgs := setSQL(t, fromBody)
@@ -216,11 +216,11 @@ func TestMergePatchMap_IsTheBodysPatch(t *testing.T) {
 		"out of the path range": {"rate": int64(1) << 40},
 		"a server field":        {"rotated": at},
 	} {
-		_, mergeErr := p.MergePatchMap(m)
+		_, mergeErr := p.Table().MergePatchMap(m)
 		var pe *core.Error
 		require.ErrorAs(t, mergeErr, &pe, name)
 	}
-	server, err := p.ServerMergePatchMap(map[string]any{"rotated": at, "name": "s2"})
+	server, err := p.Table().ServerMergePatchMap(map[string]any{"rotated": at, "name": "s2"})
 	require.NoError(t, err)
 	set, _ := setSQL(t, server)
 	assert.Contains(t, set, `"rotated" = $`)
@@ -258,9 +258,9 @@ func TestMergePatchMap_NilIsJSONNull(t *testing.T) {
 		"nil merge object": {map[string]any{"labels": map[string]any(nil)}, `{"labels":null}`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fromMap, mergeErr := p.ServerMergePatchMap(tc.m)
+			fromMap, mergeErr := p.Table().ServerMergePatchMap(tc.m)
 			require.NoError(t, mergeErr)
-			fromBody, mergeErr := p.ParseServerMergePatch([]byte(tc.body))
+			fromBody, mergeErr := p.Table().ParseServerMergePatch([]byte(tc.body))
 			require.NoError(t, mergeErr)
 			mapSet, mapArgs := setSQL(t, fromMap)
 			bodySet, bodyArgs := setSQL(t, fromBody)
@@ -270,13 +270,13 @@ func TestMergePatchMap_NilIsJSONNull(t *testing.T) {
 	}
 
 	nested := map[string]any{"a": (*string)(nil)}
-	_, err = p.MergePatchMap(map[string]any{"labels": nested})
+	_, err = p.Table().MergePatchMap(map[string]any{"labels": nested})
 	require.NoError(t, err)
 	assert.Equal(t, (*string)(nil), nested["a"], "the caller's map is not modified")
 
 	// A struct value replaces the document whole, its nil members included;
 	// the same value marshaled to JSON would merge member by member.
-	whole, err := p.MergePatchMap(map[string]any{"settings": gaugeSettings{Size: 2}})
+	whole, err := p.Table().MergePatchMap(map[string]any{"settings": gaugeSettings{Size: 2}})
 	require.NoError(t, err)
 	set, args := setSQL(t, whole)
 	assert.Equal(t, `"settings" = $1`, set)
@@ -290,20 +290,20 @@ func TestValidateOperations_IsTheBodysPatch(t *testing.T) {
 	p, err := quarry.New[sensor](fixture.OnSQLite, "sensors")
 	require.NoError(t, err)
 	ops := []patch.RawPatchOp{{Op: "replace", Path: "/rate", Value: 7}, {Op: "remove", Path: "/seen_at"}}
-	built, err := p.ValidateOperations(ops)
+	built, err := p.Table().ValidateOperations(ops)
 	require.NoError(t, err)
-	parsed, err := p.ParsePatch([]byte(`[{"op":"replace","path":"/rate","value":7},{"op":"remove","path":"/seen_at"}]`))
+	parsed, err := p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/rate","value":7},{"op":"remove","path":"/seen_at"}]`))
 	require.NoError(t, err)
 	builtSet, builtArgs := setSQL(t, built)
 	parsedSet, parsedArgs := setSQL(t, parsed)
 	assert.Equal(t, parsedSet, builtSet)
 	assert.Equal(t, parsedArgs, builtArgs)
 
-	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/created_at", Value: time.Now()}})
+	_, err = p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/created_at", Value: time.Now()}})
 	require.Error(t, err, "a path the schema does not admit")
-	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: time.Now()}})
+	_, err = p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: time.Now()}})
 	require.Error(t, err, "a server field is not a request's")
-	_, err = p.ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: time.Now()}})
+	_, err = p.Table().ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: time.Now()}})
 	assert.NoError(t, err)
 }
 
@@ -315,7 +315,7 @@ func TestHandBuiltPatchIsRefused(t *testing.T) {
 	byHand := &patch.ParsedPatch{Operations: []*patch.PatchOperation{{Op: patch.PatchOpReplace, Path: "/name", Value: "x"}}}
 	_, err = p.ApplyValidatedPatch(byHand, sensor{})
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.Update(p, byHand, quarry.ByID("1"), quarry.Scope{})
+	_, err = quarryplan.Update(p.Table(), byHand, quarry.ByID("1"), quarry.Scope{})
 	assert.ErrorIs(t, err, quarry.ErrForeign)
 }
 
@@ -367,7 +367,7 @@ func docResource(t *testing.T, metaOps []patch.PatchOp, opts ...core.Option) *qu
 
 func apply(t *testing.T, p *quarry.Resource[docEntity], body string, target docEntity) (docEntity, error) {
 	t.Helper()
-	parsed, err := p.ParsePatch([]byte(body))
+	parsed, err := p.Table().ParsePatch([]byte(body))
 	if err != nil {
 		return docEntity{}, err
 	}
@@ -384,7 +384,7 @@ func TestPatchSemantics_Apply(t *testing.T) {
 		got, err := apply(t, p, `[{"op":"replace","path":"/a~1b","value":"x"}]`, docEntity{})
 		require.NoError(t, err)
 		assert.Equal(t, "x", got.Slashed)
-		merged, err := p.ParseMergePatch([]byte(`{"a/b":"y"}`))
+		merged, err := p.Table().ParseMergePatch([]byte(`{"a/b":"y"}`))
 		require.NoError(t, err)
 		got, err = p.ApplyValidatedPatch(merged, docEntity{})
 		require.NoError(t, err)
@@ -470,7 +470,7 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := p.ParsePatch([]byte(tc.body))
+			_, err := p.Table().ParsePatch([]byte(tc.body))
 			fixture.RequireCode(t, err, tc.code)
 		})
 	}
@@ -484,13 +484,13 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 	})
 
 	t.Run("merge null on non-nullable rejected", func(t *testing.T) {
-		_, err := p.ParseMergePatch([]byte(`{"name": null}`))
+		_, err := p.Table().ParseMergePatch([]byte(`{"name": null}`))
 		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 	})
 
 	t.Run("pointer depth honours MaxDepth", func(t *testing.T) {
 		shallow := docParser(t, core.WithMaxDepth(1))
-		_, err := shallow.ParsePatch([]byte(`[{"op":"add","path":"/meta/a","value":1}]`))
+		_, err := shallow.Table().ParsePatch([]byte(`[{"op":"add","path":"/meta/a","value":1}]`))
 		fixture.RequireCode(t, err, patch.ECodePathTooDeep.String())
 	})
 }
@@ -513,20 +513,20 @@ func TestSchemaIsolation_DefaultOperatorSlices(t *testing.T) {
 	b, err := quarry.New[entity](fixture.OnSQLite, "entities")
 	require.NoError(t, err)
 
-	assert.Equal(t, patch.PatchOpTest, fixture.PathOf(a.PatchSchema(), "/attrs").AllowedOps[0])
-	assert.Equal(t, filter.OpGt, a.FilterSchema().Fields["name"].AllowedOperators[0])
-	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(b.PatchSchema(), "/attrs").AllowedOps[0])
-	assert.Equal(t, filter.OpEq, b.FilterSchema().Fields["name"].AllowedOperators[0])
+	assert.Equal(t, patch.PatchOpTest, fixture.PathOf(a.Table().PatchSchema(), "/attrs").AllowedOps[0])
+	assert.Equal(t, filter.OpGt, a.Table().FilterSchema().Fields["name"].AllowedOperators[0])
+	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(b.Table().PatchSchema(), "/attrs").AllowedOps[0])
+	assert.Equal(t, filter.OpEq, b.Table().FilterSchema().Fields["name"].AllowedOperators[0])
 
-	fixture.PathOf(b.PatchSchema(), "/attrs").AllowedOps[0] = patch.PatchOpTest
-	b.FilterSchema().Fields["name"].AllowedOperators[0] = filter.OpGt
-	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(b.PatchSchema(), "/attrs").AllowedOps[0], "the accessor hands out a copy")
-	assert.Equal(t, filter.OpEq, b.FilterSchema().Fields["name"].AllowedOperators[0], "the accessor hands out a copy")
+	fixture.PathOf(b.Table().PatchSchema(), "/attrs").AllowedOps[0] = patch.PatchOpTest
+	b.Table().FilterSchema().Fields["name"].AllowedOperators[0] = filter.OpGt
+	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(b.Table().PatchSchema(), "/attrs").AllowedOps[0], "the accessor hands out a copy")
+	assert.Equal(t, filter.OpEq, b.Table().FilterSchema().Fields["name"].AllowedOperators[0], "the accessor hands out a copy")
 
 	c, err := quarry.New[entity](fixture.OnSQLite, "entities")
 	require.NoError(t, err)
-	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(c.PatchSchema(), "/attrs").AllowedOps[0])
-	assert.Equal(t, filter.OpEq, c.FilterSchema().Fields["name"].AllowedOperators[0])
+	assert.Equal(t, patch.PatchOpReplace, fixture.PathOf(c.Table().PatchSchema(), "/attrs").AllowedOps[0])
+	assert.Equal(t, filter.OpEq, c.Table().FilterSchema().Fields["name"].AllowedOperators[0])
 }
 
 // Default remove follows nullability: dropped for non-nullable fields
@@ -543,7 +543,7 @@ func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 	}
 	p, err := quarry.New[defaults](fixture.OnSQLite, "defaults")
 	require.NoError(t, err)
-	paths := maps.Collect(p.PatchSchema().Paths())
+	paths := maps.Collect(p.Table().PatchSchema().Paths())
 	assert.NotContains(t, paths["/config"].AllowedOps, patch.PatchOpRemove)
 	assert.Contains(t, paths["/meta"].AllowedOps, patch.PatchOpRemove)
 	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace}, paths["/note"].AllowedOps)
@@ -551,7 +551,7 @@ func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpRemove}, paths["/hidden"].AllowedOps)
 
 	alias, hidden := "a", true
-	merged, err := p.ParseMergePatch([]byte(`{"alias":null,"hidden":null}`))
+	merged, err := p.Table().ParseMergePatch([]byte(`{"alias":null,"hidden":null}`))
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(merged, defaults{Alias: &alias, Hidden: &hidden})
 	require.NoError(t, err)
@@ -563,7 +563,7 @@ func TestGeneratePatchSchema_RemoveFollowsNullability(t *testing.T) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"replace"}}
 	})))
 	require.NoError(t, err)
-	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace}, fixture.PathOf(q.PatchSchema(), "/alias").AllowedOps)
+	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace}, fixture.PathOf(q.Table().PatchSchema(), "/alias").AllowedOps)
 
 	type tagged struct {
 		ID   string `json:"id,omitempty" db:"id"`
@@ -582,7 +582,7 @@ func TestGeneratorOptions_DefaultPatchOpsHonoured(t *testing.T) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"replace", "test"}}
 	})))
 	require.NoError(t, err)
-	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpTest}, fixture.PathOf(p.PatchSchema(), "/name").AllowedOps)
+	assert.Equal(t, []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpTest}, fixture.PathOf(p.Table().PatchSchema(), "/name").AllowedOps)
 
 	_, err = quarry.New[entity](fixture.OnSQLite, "entities", quarry.ParserOptions(core.WithGeneratorOptions(func(o *core.GeneratorOptions) {
 		o.DefaultPatchOps = map[core.FieldType][]string{core.FieldTypeString: {"bogus"}}
@@ -609,7 +609,7 @@ func shapeParser(t *testing.T) *quarry.Resource[shapeEntity] {
 
 func applyShape(t *testing.T, p *quarry.Resource[shapeEntity], body string, target shapeEntity) (shapeEntity, error) {
 	t.Helper()
-	parsed, err := p.ParsePatch([]byte(body))
+	parsed, err := p.Table().ParsePatch([]byte(body))
 	if err != nil {
 		return shapeEntity{}, err
 	}
@@ -625,10 +625,10 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 		`[{"op":"replace","path":"/pair","value":[1,2,3]}]`,
 		`[{"op":"replace","path":"/pair","value":[1]}]`,
 	} {
-		_, err := p.ParsePatch([]byte(body))
+		_, err := p.Table().ParsePatch([]byte(body))
 		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 	}
-	_, err := p.ParseMergePatch([]byte(`{"pair":[1,2,3]}`))
+	_, err := p.Table().ParseMergePatch([]byte(`{"pair":[1,2,3]}`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	got, err := applyShape(t, p, `[{"op":"replace","path":"/pair","value":[7,8]}]`, shapeEntity{})
@@ -636,8 +636,8 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 	assert.Equal(t, [2]int{7, 8}, got.Pair)
 
 	// It cannot grow, so append is neither advertised nor accepted.
-	assert.NotContains(t, fixture.PathOf(p.PatchSchema(), "/pair").AllowedOps, patch.PatchOpArrayAppend)
-	_, err = p.ParsePatch([]byte(`[{"op":"array_append","path":"/pair","value":3}]`))
+	assert.NotContains(t, fixture.PathOf(p.Table().PatchSchema(), "/pair").AllowedOps, patch.PatchOpArrayAppend)
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/pair","value":3}]`))
 	fixture.RequireCode(t, err, patch.ECodeOpNotAllowed.String())
 
 	type declared struct {
@@ -653,7 +653,7 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	p := shapeParser(t)
 	for _, op := range []string{"replace", "add", "test", "array_append"} {
-		_, err := p.ParsePatch([]byte(`[{"op":"` + op + `","path":"/note"}]`))
+		_, err := p.Table().ParsePatch([]byte(`[{"op":"` + op + `","path":"/note"}]`))
 		fixture.RequireCode(t, err, patch.ECodeInvalidPatchOp.String())
 	}
 
@@ -663,13 +663,13 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	assert.Nil(t, got.Note)
 
 	// Pre-decoded operations say so with HasValue.
-	parser := patch.NewParser(p.PatchSchema(), core.DefaultConfig())
+	parser := patch.NewParser(p.Table().PatchSchema(), core.DefaultConfig())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note"}})
 	fixture.RequireCode(t, err, patch.ECodeInvalidPatchOp.String())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note", HasValue: true}})
 	require.NoError(t, err)
 
-	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":7,"value":1}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"replace","path":7,"value":1}]`))
 	fixture.RequireCode(t, err, patch.ECodeInvalidJSON.String())
 }
 
@@ -677,9 +677,9 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 // token.
 func TestPatchShapes_WildcardTokens(t *testing.T) {
 	p := docParser(t) // allows /meta/*
-	_, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta//b","value":1}]`))
+	_, err := p.Table().ParsePatch([]byte(`[{"op":"add","path":"/meta//b","value":1}]`))
 	fixture.RequireCode(t, err, patch.ECodePatchFieldNotFound.String())
-	parsed, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta/","value":1}]`))
+	parsed, err := p.Table().ParsePatch([]byte(`[{"op":"add","path":"/meta/","value":1}]`))
 	require.NoError(t, err)
 	assert.True(t, slices.Contains(parsed.AffectedPaths, "/meta/"), parsed.AffectedPaths)
 }
@@ -716,9 +716,9 @@ func TestPatchShapes_TestComparesJSONValues(t *testing.T) {
 // must hold one type.
 func TestPatchShapes_TransferSourceRules(t *testing.T) {
 	p := shapeParser(t)
-	_, err := p.ParsePatch([]byte(`[{"op":"move","from":"/fixed","path":"/to"}]`))
+	_, err := p.Table().ParsePatch([]byte(`[{"op":"move","from":"/fixed","path":"/to"}]`))
 	fixture.RequireCode(t, err, patch.ECodeOpNotAllowed.String())
-	_, err = p.ParsePatch([]byte(`[{"op":"move","from":"/from","path":"/num"}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"move","from":"/from","path":"/num"}]`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 
 	v := "carried"
@@ -772,9 +772,9 @@ func TestPatchPolicy_JudgesWhatIsWritten(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var err error
 			if tc.merge {
-				_, err = docs.ParseMergePatch([]byte(tc.body), quarry.WithPatchConstraints(tc.policy))
+				_, err = docs.Table().ParseMergePatch([]byte(tc.body), quarry.WithPatchConstraints(tc.policy))
 			} else {
-				_, err = docs.ParsePatch([]byte(tc.body), quarry.WithPatchConstraints(tc.policy))
+				_, err = docs.Table().ParsePatch([]byte(tc.body), quarry.WithPatchConstraints(tc.policy))
 			}
 			fixture.RequireCode(t, err, tc.code)
 		})
@@ -792,11 +792,11 @@ func mustPolicy(t *testing.T, opts ...patch.PolicyOption) *patch.PatchPolicyCons
 func TestPatch_RemoveCarriesNoValue(t *testing.T) {
 	docs, err := quarry.New[policyDoc](fixture.OnSQLite, "docs")
 	require.NoError(t, err)
-	parsed, err := docs.ParsePatch([]byte(`[{"op":"remove","path":"/status","value":"active"}]`))
+	parsed, err := docs.Table().ParsePatch([]byte(`[{"op":"remove","path":"/status","value":"active"}]`))
 	require.NoError(t, err)
 	assert.Nil(t, parsed.Operations[0].Value)
 
-	plan, err := quarryplan.Update(docs, parsed, quarry.ByID("1"), quarry.Scope{})
+	plan, err := quarryplan.Update(docs.Table(), parsed, quarry.ByID("1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "status" = NULL`)
 }
@@ -820,7 +820,7 @@ func TestPatchTransferDestinationValidation(t *testing.T) {
 		} {
 			t.Run(verb+"/"+tc.name, func(t *testing.T) {
 				target := transferRow{Source: tc.source, Status: "offline"}
-				parsed, err := p.ParsePatch([]byte(fmt.Sprintf(`[{"op":%q,"from":"/source","path":"/status"}]`, verb)))
+				parsed, err := p.Table().ParsePatch([]byte(fmt.Sprintf(`[{"op":%q,"from":"/source","path":"/status"}]`, verb)))
 				require.NoError(t, err)
 				got, err := p.ApplyValidatedPatch(parsed, target)
 				if tc.wantError {
@@ -875,7 +875,7 @@ func TestPatchTransferUsesCurrentValueAndCustomValidator(t *testing.T) {
 		require.Equal(t, "invalid", *target.Source)
 	}
 	// A policy-constrained destination remains rejected before document execution.
-	_, err = p.ParsePatch([]byte(`[{"op":"copy","from":"/source","path":"/status"}]`), quarry.WithPatchConstraints(mustPolicy(t, patch.ConstrainValues("/status", patch.ValueConstraint{AllowedValues: []any{"active"}}))))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"copy","from":"/source","path":"/status"}]`), quarry.WithPatchConstraints(mustPolicy(t, patch.ConstrainValues("/status", patch.ValueConstraint{AllowedValues: []any{"active"}}))))
 	require.Error(t, err)
 }
 
@@ -969,9 +969,9 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 		"pointer to interface":   &boxed,
 	} {
 		t.Run(name, func(t *testing.T) {
-			built, parseErr := p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: value}})
+			built, parseErr := p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: value}})
 			require.NoError(t, parseErr)
-			wire, parseErr := p.ParsePatch([]byte(`[{"op":"replace","path":"/at","value":null}]`))
+			wire, parseErr := p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/at","value":null}]`))
 			require.NoError(t, parseErr)
 			assert.Nil(t, built.Operations[0].Value)
 			assert.Equal(t, wire.AffectedPaths, built.AffectedPaths)
@@ -990,14 +990,14 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 		})
 	}
 
-	nonnull, err := p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: &at}})
+	nonnull, err := p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: &at}})
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(nonnull, nullablePatchRow{})
 	require.NoError(t, err)
 	require.NotNil(t, got.At)
 	assert.Equal(t, at, *got.At)
 
-	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/required", Value: absent}})
+	_, err = p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/required", Value: absent}})
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
@@ -1005,7 +1005,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 
 	server, err := quarry.New[sensor](fixture.OnSQLite, "sensors")
 	require.NoError(t, err)
-	cleared, err := server.ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: absent}})
+	cleared, err := server.Table().ValidateServerOperations([]patch.RawPatchOp{{Op: "replace", Path: "/rotated", Value: absent}})
 	require.NoError(t, err)
 	assert.Nil(t, cleared.Operations[0].Value)
 }
@@ -1020,13 +1020,13 @@ func TestValidateOperations_TypedNilArrayElement(t *testing.T) {
 			if op == "replace" {
 				value = []*time.Time{absent}
 			}
-			built, parseErr := p.ValidateOperations([]patch.RawPatchOp{{Op: op, Path: "/times", Value: value}})
+			built, parseErr := p.Table().ValidateOperations([]patch.RawPatchOp{{Op: op, Path: "/times", Value: value}})
 			require.NoError(t, parseErr)
 			got, applyErr := p.ApplyValidatedPatch(built, nullablePatchRow{})
 			require.NoError(t, applyErr)
 			assert.Equal(t, []*time.Time{nil}, got.Times)
 
-			_, parseErr = p.ValidateOperations([]patch.RawPatchOp{{Op: op, Path: "/values", Value: value}})
+			_, parseErr = p.Table().ValidateOperations([]patch.RawPatchOp{{Op: op, Path: "/values", Value: value}})
 			require.Error(t, parseErr, "non-nullable array elements reject typed nil")
 		})
 	}
@@ -1037,7 +1037,7 @@ func TestValidateOperations_CyclicPointerIsNotNull(t *testing.T) {
 	require.NoError(t, err)
 	var cycle any
 	cycle = &cycle
-	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: cycle}})
+	_, err = p.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: cycle}})
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
@@ -1084,15 +1084,15 @@ func TestResource_ServerMergePatch(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, body := range []string{`{"fingerprint":"abc"}`, `{"has_secret":true}`} {
-		_, parseErr := p.ParseMergePatch([]byte(body))
+		_, parseErr := p.Table().ParseMergePatch([]byte(body))
 		require.Error(t, parseErr, "a request cannot set a server field: %s", body)
 	}
-	_, err = p.ParseServerMergePatch([]byte(`{"created_at":"2026-01-01T00:00:00Z"}`))
+	_, err = p.Table().ParseServerMergePatch([]byte(`{"created_at":"2026-01-01T00:00:00Z"}`))
 	require.Error(t, err, "the server patch admits server fields, not every column")
-	_, err = p.ParseFilter(`{"has_secret":true}`)
+	_, err = p.Table().ParseFilter(`{"has_secret":true}`)
 	require.Error(t, err, "a hidden server field is not filterable")
 
-	parsed, err := p.ParseServerMergePatch([]byte(`{"name":"rotated","fingerprint":"abc","has_secret":true}`))
+	parsed, err := p.Table().ParseServerMergePatch([]byte(`{"name":"rotated","fingerprint":"abc","has_secret":true}`))
 	require.NoError(t, err)
 
 	got, err := p.ApplyValidatedPatch(parsed, credentialRow{ID: "1", Name: "old"})
@@ -1118,7 +1118,7 @@ func TestResource_ServerMergePatchReachesInsideAHiddenField(t *testing.T) {
 	}
 	p, err := quarry.New[row](fixture.OnSQLite, "rows")
 	require.NoError(t, err)
-	parsed, err := p.ParseServerMergePatch([]byte(`{"audit":{"by":"issuer"}}`))
+	parsed, err := p.Table().ParseServerMergePatch([]byte(`{"audit":{"by":"issuer"}}`))
 	require.NoError(t, err)
 
 	got, err := p.ApplyValidatedPatch(parsed, row{ID: "1", Name: "kept", Audit: map[string]any{"reason": "expired"}})
@@ -1164,11 +1164,11 @@ func TestPatch_RejectsOutOfDomainNumbers(t *testing.T) {
 	}
 	for name, body := range bodies {
 		t.Run("merge/"+name, func(t *testing.T) {
-			_, err := p.ParseMergePatch([]byte(body))
+			_, err := p.Table().ParseMergePatch([]byte(body))
 			fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 		})
 	}
-	_, err := p.ParsePatch([]byte(`[{"op":"replace","path":"/small","value":128}]`))
+	_, err := p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/small","value":128}]`))
 	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
 }
 
@@ -1176,7 +1176,7 @@ func TestPatch_AppliesExactIntegers(t *testing.T) {
 	p := numericParser(t)
 
 	t.Run("direct path", func(t *testing.T) {
-		parsed, err := p.ParseMergePatch([]byte(`{"big": 9007199254740993, "pu64": 18446744073709551615, "small": -128, "pi": 7}`))
+		parsed, err := p.Table().ParseMergePatch([]byte(`{"big": 9007199254740993, "pu64": 18446744073709551615, "small": -128, "pi": 7}`))
 		require.NoError(t, err)
 		got, err := p.ApplyValidatedPatch(parsed, numericEntity{})
 		require.NoError(t, err)
@@ -1190,7 +1190,7 @@ func TestPatch_AppliesExactIntegers(t *testing.T) {
 
 	t.Run("document path", func(t *testing.T) {
 		// A test op forces the encode → apply → decode document path.
-		parsed, err := p.ParsePatch([]byte(`[{"op":"test","path":"/big","value":1},{"op":"replace","path":"/big","value":9007199254740993}]`))
+		parsed, err := p.Table().ParsePatch([]byte(`[{"op":"test","path":"/big","value":1},{"op":"replace","path":"/big","value":9007199254740993}]`))
 		require.NoError(t, err)
 		got, err := p.ApplyValidatedPatch(parsed, numericEntity{Big: 1})
 		require.NoError(t, err)
@@ -1198,7 +1198,7 @@ func TestPatch_AppliesExactIntegers(t *testing.T) {
 	})
 
 	t.Run("document path leaves untouched fields exact", func(t *testing.T) {
-		parsed, err := p.ParsePatch([]byte(`[{"op":"test","path":"/big","value":9007199254740993},{"op":"replace","path":"/small","value":1}]`))
+		parsed, err := p.Table().ParsePatch([]byte(`[{"op":"test","path":"/big","value":9007199254740993},{"op":"replace","path":"/small","value":1}]`))
 		require.NoError(t, err)
 		got, err := p.ApplyValidatedPatch(parsed, numericEntity{Big: 9007199254740993, PU64: new(uint64(math.MaxUint64))})
 		require.NoError(t, err)
@@ -1208,7 +1208,7 @@ func TestPatch_AppliesExactIntegers(t *testing.T) {
 	})
 
 	t.Run("nested JSON keeps exact leaves", func(t *testing.T) {
-		parsed, err := p.ParseMergePatch([]byte(`{"meta": {"n": 9007199254740993}}`))
+		parsed, err := p.Table().ParseMergePatch([]byte(`{"meta": {"n": 9007199254740993}}`))
 		require.NoError(t, err)
 		got, err := p.ApplyValidatedPatch(parsed, numericEntity{})
 		require.NoError(t, err)
@@ -1228,7 +1228,7 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 		"string for integer":   `{"big": "5"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := p.ParseFilter(q)
+			_, err := p.Table().ParseFilter(q)
 			if name == "float lost precision" {
 				// An exact literal written in exponent form is still exact.
 				require.NoError(t, err)
@@ -1237,7 +1237,7 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 			fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
 		})
 	}
-	_, err := fixture.QueryParams(t, p.FilterSchema()).Parse(map[string][]string{"small": {"128"}})
+	_, err := fixture.QueryParams(t, p.Table().FilterSchema()).Parse(map[string][]string{"small": {"128"}})
 	fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
 }
 
@@ -1245,7 +1245,7 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 func TestApplyValidatedPatch_PointerTargetUntouchedOnFailure(t *testing.T) {
 	p, err := quarry.New[*numericEntity](fixture.OnSQLite, "numeric_entities")
 	require.NoError(t, err)
-	parsed, err := p.ParseMergePatch([]byte(`{"big": 5, "meta": {"a": 1}}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"big": 5, "meta": {"a": 1}}`))
 	require.NoError(t, err)
 	// Force the second operation to fail at apply by retyping its value.
 	for _, op := range parsed.Operations {
@@ -1259,7 +1259,7 @@ func TestApplyValidatedPatch_PointerTargetUntouchedOnFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, int64(1), original.Big, "caller's struct must be unchanged after a failed patch")
 
-	ok, err := p.ParseMergePatch([]byte(`{"big": 5}`))
+	ok, err := p.Table().ParseMergePatch([]byte(`{"big": 5}`))
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(ok, original)
 	require.NoError(t, err)
@@ -1302,9 +1302,9 @@ func TestDocumentPatchOmittedFieldMatchesDirect(t *testing.T) {
 func TestPatchRejectsNullDocument(t *testing.T) {
 	p, err := quarry.New[productionPatchRow](fixture.OnSQLite, "production_patch_rows")
 	require.NoError(t, err)
-	_, err = p.ParsePatch([]byte(`null`))
+	_, err = p.Table().ParsePatch([]byte(`null`))
 	require.Error(t, err)
-	_, err = p.ParseMergePatch([]byte(`null`))
+	_, err = p.Table().ParseMergePatch([]byte(`null`))
 	require.Error(t, err)
 }
 
@@ -1322,9 +1322,9 @@ func TestMergeNullRunsDestinationValidators(t *testing.T) {
 		return err
 	}))
 	require.NoError(t, err)
-	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/optional","value":null}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/optional","value":null}]`))
 	require.ErrorIs(t, err, rejected)
-	_, err = p.ParseMergePatch([]byte(`{"optional":null}`))
+	_, err = p.Table().ParseMergePatch([]byte(`{"optional":null}`))
 	require.ErrorIs(t, err, rejected)
 }
 
@@ -1336,7 +1336,7 @@ func TestPatchNullableArrayElements(t *testing.T) {
 	}
 	p, err := quarry.New[row](fixture.OnSQLite, "rows")
 	require.NoError(t, err)
-	_, err = p.ParsePatch([]byte(`[{"op":"array_append","path":"/numbers","value":null}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/numbers","value":null}]`))
 	require.Error(t, err)
 	for _, body := range []string{`[{"op":"replace","path":"/optional","value":[null,1]}]`, `[{"op":"array_append","path":"/optional","value":null},{"op":"array_append","path":"/optional","value":1}]`} {
 		got, err := p.ApplyPatch([]byte(body), row{})
@@ -1354,7 +1354,7 @@ func TestDocumentPatchNilTarget(t *testing.T) {
 	require.Error(t, err)
 	maps, err := quarry.New[*emptyKeyRow](fixture.OnSQLite, "empty_key_rows")
 	require.NoError(t, err)
-	parsed, err := maps.ParseMergePatch([]byte(`{"meta":{"x":1}}`))
+	parsed, err := maps.Table().ParseMergePatch([]byte(`{"meta":{"x":1}}`))
 	require.NoError(t, err)
 	_, err = maps.ApplyValidatedPatch(parsed, nil)
 	require.Error(t, err)
@@ -1398,7 +1398,7 @@ func TestDocumentPatchNamesFieldsAsItsSchemaDoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, row{ID: "r", Name: "new", Alias: "new", Count: 3, Labels: map[string]string{"a": "1"}}, got)
 
-	parsed, err := p.ParseMergePatch([]byte(`{"labels":{"b":"2"},"count":"4"}`))
+	parsed, err := p.Table().ParseMergePatch([]byte(`{"labels":{"b":"2"},"count":"4"}`))
 	require.NoError(t, err)
 	got, err = p.ApplyValidatedPatch(parsed, target)
 	require.NoError(t, err)
@@ -1427,9 +1427,9 @@ func TestPatchApplyPreservesTarget(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			parsePatch := p.ParsePatch
+			parsePatch := p.Table().ParsePatch
 			if tt.merge {
-				parsePatch = p.ParseMergePatch
+				parsePatch = p.Table().ParseMergePatch
 			}
 			parsed, err := parsePatch([]byte(tt.body))
 			require.NoError(t, err)

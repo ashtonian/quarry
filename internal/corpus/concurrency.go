@@ -36,7 +36,7 @@ func gadgetsOf(t *testing.T, b sqlBackend, opts ...quarry.ResourceOption) (*quar
 // gadgetPatch is body, a merge patch of gadgets.
 func gadgetPatch(t *testing.T, r *quarry.Resource[quarrytest.Gadget], body string) *patch.ParsedPatch {
 	t.Helper()
-	parsed, err := r.ParseMergePatch([]byte(body))
+	parsed, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	return parsed
 }
@@ -67,7 +67,7 @@ func versionMovesWithEachWrite(t *testing.T, engine Engine) {
 			return v
 		}
 
-		row, err := r.ParseCreate([]byte(`{"id":"g9","name":"nine","rank":1}`))
+		row, err := r.Table().ParseCreate([]byte(`{"id":"g9","name":"nine","rank":1}`))
 		require.NoError(t, err)
 		created, err := r.Create(ctx, []*quarry.CreateRequest{row}, t1)
 		require.NoError(t, err)
@@ -111,7 +111,7 @@ func versionMovesWithEachWrite(t *testing.T, engine Engine) {
 		assert.Equal(t, int64(5), version(t, "g1"))
 		assert.Equal(t, int64(3), version(t, "g2"))
 
-		put, err := r.ParseReplace([]byte(`{"name":"replaced","rank":1,"tags":["red"]}`))
+		put, err := r.Table().ParseReplace([]byte(`{"name":"replaced","rank":1,"tags":["red"]}`))
 		require.NoError(t, err)
 		replaced, err := r.Replace(ctx, put, quarry.Key{"g1"}, t1)
 		require.NoError(t, err)

@@ -145,31 +145,31 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		return res
 	}
 	filterErr := func(f string) error {
-		_, err := items.ParseFilterWithCost(f, 1<<20)
+		_, err := items.Table().ParseFilterWithCost(f, 1<<20)
 		return err
 	}
 	list := func(in quarry.ListInput) error {
-		_, err := items.ParseListInput(in)
+		_, err := items.Table().ParseListInput(in)
 		return err
 	}
 	build := func(f string) error {
-		req, err := items.ParseListInput(quarry.ListInput{Filter: f})
+		req, err := items.Table().ParseListInput(quarry.ListInput{Filter: f})
 		if err != nil {
 			return err
 		}
-		_, err = quarryplan.List(items, req, quarry.Scope{})
+		_, err = quarryplan.List(items.Table(), req, quarry.Scope{})
 		return err
 	}
 	jsonPatch := func(body string, opts ...quarry.PatchOption) error {
-		_, err := items.ParsePatch([]byte(body), opts...)
+		_, err := items.Table().ParsePatch([]byte(body), opts...)
 		return err
 	}
 	update := func(body string) error {
-		parsed, err := items.ParsePatch([]byte(body))
+		parsed, err := items.Table().ParsePatch([]byte(body))
 		if err != nil {
 			return err
 		}
-		_, err = quarryplan.Update(items, parsed, quarry.ByID(int64(1)), quarry.Scope{})
+		_, err = quarryplan.Update(items.Table(), parsed, quarry.ByID(int64(1)), quarry.Scope{})
 		return err
 	}
 	policy := func(opt patch.PolicyOption) quarry.PatchOption {
@@ -185,7 +185,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 
 	cases := map[core.Code]func() Response{
 		filter.ECodeQueryTooExpensive: func() Response {
-			_, err := items.ParseFilterWithCost(`{"$or":[{"name":"a"},{"name":"b"}]}`, 1)
+			_, err := items.Table().ParseFilterWithCost(`{"$or":[{"name":"a"},{"name":"b"}]}`, 1)
 			res := answer(err)
 			return res
 		},
@@ -202,9 +202,9 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			return res
 		},
 		filter.ECodeCursorTooLarge: func() Response {
-			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", PageSize: 1})
+			req, err := items.Table().ParseListInput(quarry.ListInput{Sort: "name", PageSize: 1})
 			require.NoError(t, err)
-			plan, err := quarryplan.List(items, req, quarry.Scope{})
+			plan, err := quarryplan.List(items.Table(), req, quarry.Scope{})
 			require.NoError(t, err)
 			long := strings.Repeat("n", 8192)
 			_, err = quarryplan.Page(items, []codeItem{{ID: 1, Name: long}, {ID: 2, Name: long + "z"}}, plan)
@@ -275,9 +275,9 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		},
 		filter.ECodeInvalidCursor: func() Response {
 			// The cursor is opaque until the list is built under its keyset.
-			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", Cursor: "not-a-cursor"})
+			req, err := items.Table().ParseListInput(quarry.ListInput{Sort: "name", Cursor: "not-a-cursor"})
 			require.NoError(t, err)
-			_, err = quarryplan.List(items, req, quarry.Scope{})
+			_, err = quarryplan.List(items.Table(), req, quarry.Scope{})
 			res := answer(err)
 			return res
 		},
@@ -351,19 +351,19 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			return res
 		},
 		core.CodeMemberNotWritable: func() Response {
-			_, err := items.ParseCreate([]byte(`{"id":1,"owner":"00000000-0000-0000-0000-000000000001"}`))
+			_, err := items.Table().ParseCreate([]byte(`{"id":1,"owner":"00000000-0000-0000-0000-000000000001"}`))
 			res := answer(err)
 			return res
 		},
 		core.CodeTooManyCreateRows: func() Response {
-			_, err := items.ParseCreateBatch([]byte(`[` + repeated(quarry.DefaultMaxRows+1, `{"id":%d}`, ",") + `]`))
+			_, err := items.Table().ParseCreateBatch([]byte(`[` + repeated(quarry.DefaultMaxRows+1, `{"id":%d}`, ",") + `]`))
 			res := answer(err)
 			return res
 		},
 		core.CodeDuplicateBatchRows: func() Response {
-			rows, err := items.ParseCreateBatch([]byte(`[{"id":1},{"id":1}]`))
+			rows, err := items.Table().ParseCreateBatch([]byte(`[{"id":1},{"id":1}]`))
 			require.NoError(t, err)
-			_, err = quarryplan.Create(t.Context(), items, rows, quarry.Scope{})
+			_, err = quarryplan.Create(t.Context(), items.Table(), rows, quarry.Scope{})
 			res := answer(err)
 			return res
 		},

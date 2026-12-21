@@ -7,7 +7,7 @@ import (
 
 // GetPlan is a get compiled for its resource's provider (Get, Exists): the
 // statement quarry.Resource.Get, quarry.Resource.GetMany or
-// quarry.Resource.Exists runs, and the relations to read once its rows'
+// quarry.Table.Exists runs, and the relations to read once its rows'
 // keys are known.
 type GetPlan struct {
 	// Rows selects the rows of Keys the scope reaches, each key's at most
@@ -91,8 +91,8 @@ func (p *GetPlan) engineRead() engine.ReadPlan {
 // hold quarry.ErrKeyInvalid, a request another resource parsed
 // quarry.ErrForeign. The SQL is the provider's dialect's, typed as List's
 // is by the catalog the provider's checks have read.
-func Get(res Resource, req *quarry.GetRequest, keys []quarry.Key, s quarry.Scope, opts ...quarry.GetOption) (*GetPlan, error) {
-	inner, err := engine.Of(res).BuildGet((*engine.GetRequest)(req), keys, engine.Scope(s), opts...)
+func Get(table *quarry.Table, req *quarry.GetRequest, keys []quarry.Key, s quarry.Scope, opts ...quarry.GetOption) (*GetPlan, error) {
+	inner, err := engine.Of(table).BuildGet((*engine.GetRequest)(req), keys, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -100,14 +100,14 @@ func Get(res Resource, req *quarry.GetRequest, keys []quarry.Key, s quarry.Scope
 	return plan, nil
 }
 
-// Exists compiles quarry.Resource.Exists of key under s into the statement
-// it runs, composed as quarry.Resource.Exists composes it: a get plan
+// Exists compiles quarry.Table.Exists of key under s into the statement
+// it runs, composed as quarry.Table.Exists composes it: a get plan
 // whose Rows selects the key's columns alone, at most one row, which the
 // check counts and never decodes, and which includes nothing, described
 // under observe.OperationExists. It takes no lock. Its errors are Get's
 // for one key.
-func Exists(res Resource, key quarry.Key, s quarry.Scope, opts ...quarry.ExistsOption) (*GetPlan, error) {
-	inner, err := engine.Of(res).BuildExists(key, engine.Scope(s), opts...)
+func Exists(table *quarry.Table, key quarry.Key, s quarry.Scope, opts ...quarry.ExistsOption) (*GetPlan, error) {
+	inner, err := engine.Of(table).BuildExists(key, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}

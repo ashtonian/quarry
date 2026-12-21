@@ -49,7 +49,7 @@ func codedError(t *testing.T, err error, code core.Code, field string) *core.Err
 // body must name and leaves out E2090.
 func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 	r := issues(t)
-	_, err := r.ParseCreate([]byte(`{"id":"i1","title":"one","kind":"bug","state":"open","note":null}`))
+	_, err := r.Table().ParseCreate([]byte(`{"id":"i1","title":"one","kind":"bug","state":"open","note":null}`))
 	require.NoError(t, err)
 
 	for _, tc := range []struct {
@@ -71,7 +71,7 @@ func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 		{"null", `null`, patch.ECodeInvalidJSON, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.ParseCreate([]byte(tc.body))
+			_, err := r.Table().ParseCreate([]byte(tc.body))
 			fixture.RequireFieldCode(t, err, tc.code, tc.field)
 		})
 	}
@@ -90,19 +90,19 @@ func TestParseCreate_TheKeySourceDecidesTheKeyMember(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := issues(t, tc.keys...)
-			_, err := r.ParseCreate([]byte(`{"title":"one"}`))
+			_, err := r.Table().ParseCreate([]byte(`{"title":"one"}`))
 			require.NoError(t, err)
-			_, err = r.ParseCreate([]byte(`{"id":"i1","title":"one"}`))
+			_, err = r.Table().ParseCreate([]byte(`{"id":"i1","title":"one"}`))
 			fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, "id")
 		})
 	}
 	t.Run("client or generated", func(t *testing.T) {
 		r := issues(t, quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
-		_, err := r.ParseCreate([]byte(`{"title":"one"}`))
+		_, err := r.Table().ParseCreate([]byte(`{"title":"one"}`))
 		require.NoError(t, err, "the KeyGenerator's key")
-		_, err = r.ParseCreate([]byte(`{"id":"i1","title":"one"}`))
+		_, err = r.Table().ParseCreate([]byte(`{"id":"i1","title":"one"}`))
 		require.NoError(t, err, "the body's key")
-		_, err = r.ParseCreate([]byte(`{"id":"..","title":"one"}`))
+		_, err = r.Table().ParseCreate([]byte(`{"id":"..","title":"one"}`))
 		fixture.RequireFieldCode(t, err, patch.ECodePatchValueInvalid, "id")
 	})
 }
@@ -139,7 +139,7 @@ func TestPlanCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	// PostgreSQL insert binds its rows as one JSON array.
 	build := func(t *testing.T, r *quarry.Resource[fixture.Issue], rows []*quarry.CreateRequest) []string {
 		t.Helper()
-		plan, err := quarryplan.Create(ctx, r, rows, t1)
+		plan, err := quarryplan.Create(ctx, r.Table(), rows, t1)
 		require.NoError(t, err)
 		require.Len(t, plan.Inserts, 1)
 		args := plan.Inserts[0].Args
@@ -157,21 +157,21 @@ func TestPlanCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 		return ids
 	}
 
-	rows, err := r.ParseCreateBatch([]byte(`[{"title":"one"},{"id":"named","title":"two"},{"title":"three"}]`))
+	rows, err := r.Table().ParseCreateBatch([]byte(`[{"title":"one"},{"id":"named","title":"two"},{"title":"three"}]`))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"auto-1", "named", "auto-2"}, build(t, r, rows), "the rows' keys in order")
 	assert.Equal(t, 2, keys.n, "a key for each row that names none")
 
-	dup, err := r.ParseCreateBatch([]byte(`[{"id":"x","title":"one"},{"title":"two"},{"id":"x","title":"three"}]`))
+	dup, err := r.Table().ParseCreateBatch([]byte(`[{"id":"x","title":"one"},{"title":"two"},{"id":"x","title":"three"}]`))
 	require.NoError(t, err)
-	_, err = quarryplan.Create(ctx, r, dup, t1)
+	_, err = quarryplan.Create(ctx, r.Table(), dup, t1)
 	pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 	assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 
 	clashing := issues(t, quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
-	clash, err := clashing.ParseCreateBatch([]byte(`[{"id":"t-1","title":"one"},{"title":"two"}]`))
+	clash, err := clashing.Table().ParseCreateBatch([]byte(`[{"id":"t-1","title":"one"},{"title":"two"}]`))
 	require.NoError(t, err)
-	_, err = quarryplan.Create(ctx, clashing, clash, t1)
+	_, err = quarryplan.Create(ctx, clashing.Table(), clash, t1)
 	require.ErrorContains(t, err, "KeyGenerator gave create row 1 the key create row 0 names")
 	_, isParse := errors.AsType[*core.Error](err)
 	assert.False(t, isParse, "the server's error, not the request's")
@@ -190,15 +190,15 @@ func TestPlanCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 		quarry.TenantColumn("tenant_id"), quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(pairKeys{}),
 		quarry.Unique("stock_sku", "sku"))
 	require.NoError(t, err)
-	unnamed, err := stock.ParseCreate([]byte(`{"qty":1}`))
+	unnamed, err := stock.Table().ParseCreate([]byte(`{"qty":1}`))
 	require.NoError(t, err)
-	_, err = quarryplan.Create(ctx, stock, []*quarry.CreateRequest{unnamed}, t1, quarry.OnConflict("stock_sku", quarry.SkipExisting()))
+	_, err = quarryplan.Create(ctx, stock.Table(), []*quarry.CreateRequest{unnamed}, t1, quarry.OnConflict("stock_sku", quarry.SkipExisting()))
 	fixture.RequireFieldCode(t, err, core.CodeConflictTargetUnscoped, "")
-	_, err = stock.ParseCreate([]byte(`{"warehouse_id":"w1","sku":"a","qty":1}`))
+	_, err = stock.Table().ParseCreate([]byte(`{"warehouse_id":"w1","sku":"a","qty":1}`))
 	require.NoError(t, err)
-	_, err = stock.ParseCreate([]byte(`{"warehouse_id":"w1","qty":1}`))
+	_, err = stock.Table().ParseCreate([]byte(`{"warehouse_id":"w1","qty":1}`))
 	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "sku")
-	_, err = stock.ServerCreateMap(map[string]any{"sku": "a", "qty": 1})
+	_, err = stock.Table().ServerCreateMap(map[string]any{"sku": "a", "qty": 1})
 	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "warehouse_id")
 }
 
@@ -213,20 +213,20 @@ func TestParseCreate_RefusesAKeyNoItemPathCarries(t *testing.T) {
 		return b
 	}
 	for _, id := range []string{"", ".", ".."} {
-		_, err := r.ParseCreate(body(id))
+		_, err := r.Table().ParseCreate(body(id))
 		pe := codedError(t, err, patch.ECodePatchValueInvalid, "id")
 		assert.Equal(t, "/id", pe.Path, "%q", id)
 		assert.Nil(t, pe.Index, "%q", id)
 	}
 	for _, id := range []string{"...", " ", "a/b", ".a"} {
-		_, err := r.ParseCreate(body(id))
+		_, err := r.Table().ParseCreate(body(id))
 		require.NoError(t, err, "%q", id)
 	}
-	_, err := r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"..","title":"two"}]`))
+	_, err := r.Table().ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"..","title":"two"}]`))
 	pe := codedError(t, err, patch.ECodePatchValueInvalid, "id")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index, "the batch row")
-	_, err = r.ServerCreateMap(map[string]any{"id": "", "title": "server"})
+	_, err = r.Table().ServerCreateMap(map[string]any{"id": "", "title": "server"})
 	require.NoError(t, err, "the server's own create")
 }
 
@@ -235,19 +235,19 @@ func TestParseCreate_RefusesAKeyNoItemPathCarries(t *testing.T) {
 // also matches ErrTooManyRows.
 func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 	r := issues(t, quarry.WriteLimits(quarry.Limits{MaxRows: 2}))
-	rows, err := r.ParseCreateBatch([]byte(` [{"id":"a","title":"one"}, {"id":"b","title":"two"}] `))
+	rows, err := r.Table().ParseCreateBatch([]byte(` [{"id":"a","title":"one"}, {"id":"b","title":"two"}] `))
 	require.NoError(t, err)
 	assert.Len(t, rows, 2)
-	none, err := r.ParseCreateBatch([]byte(`[]`))
+	none, err := r.Table().ParseCreateBatch([]byte(`[]`))
 	require.NoError(t, err)
 	assert.Empty(t, none)
 
-	_, err = r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b"}]`))
+	_, err = r.Table().ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b"}]`))
 	pe := codedError(t, err, core.CodeRequiredMember, "title")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index)
 
-	_, err = r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"c","title":"three"}]`))
+	_, err = r.Table().ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"c","title":"three"}]`))
 	pe = codedError(t, err, core.CodeTooManyCreateRows, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 2, *pe.Index, "the first row past the bound")
@@ -260,7 +260,7 @@ func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 		"unterminated":       `[{"id":"a","title":"one"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := r.ParseCreateBatch([]byte(body))
+			_, err := r.Table().ParseCreateBatch([]byte(body))
 			fixture.RequireFieldCode(t, err, patch.ECodeInvalidJSON, "")
 		})
 	}
@@ -270,14 +270,14 @@ func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 // first token says, and only JSON.
 func TestParseCreateRequest_ReadsARowOrABatch(t *testing.T) {
 	r := issues(t)
-	rows, err := r.ParseCreateRequest("application/json; charset=utf-8", strings.NewReader(`{"id":"a","title":"one"}`))
+	rows, err := r.Table().ParseCreateRequest("application/json; charset=utf-8", strings.NewReader(`{"id":"a","title":"one"}`))
 	require.NoError(t, err)
 	assert.Len(t, rows, 1)
-	rows, err = r.ParseCreateRequest("application/json", strings.NewReader("\n [{\"id\":\"a\",\"title\":\"one\"},{\"id\":\"b\",\"title\":\"two\"}]"))
+	rows, err = r.Table().ParseCreateRequest("application/json", strings.NewReader("\n [{\"id\":\"a\",\"title\":\"one\"},{\"id\":\"b\",\"title\":\"two\"}]"))
 	require.NoError(t, err)
 	assert.Len(t, rows, 2)
 
-	_, err = r.ParseCreateRequest("text/plain", strings.NewReader(`{"id":"a","title":"one"}`))
+	_, err = r.Table().ParseCreateRequest("text/plain", strings.NewReader(`{"id":"a","title":"one"}`))
 	pe := codedError(t, err, core.CodeUnsupportedMediaType, "")
 	assert.Equal(t, []string{"application/json"}, pe.Details[core.DetailAccept])
 }
@@ -292,11 +292,11 @@ func TestServerCreate_WritesTheServersFields(t *testing.T) {
 	_, err = r.ServerCreate(fixture.Issue{ID: "i1", Title: "one", State: "lost"})
 	fixture.RequireFieldCode(t, err, patch.ECodePatchValueInvalid, "state")
 
-	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "title": "one", "secret": "s"})
+	_, err = r.Table().ServerCreateMap(map[string]any{"id": "i1", "title": "one", "secret": "s"})
 	require.NoError(t, err)
-	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "title": "one", "serial": 3})
+	_, err = r.Table().ServerCreateMap(map[string]any{"id": "i1", "title": "one", "serial": 3})
 	fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, "serial")
-	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "secret": "s"})
+	_, err = r.Table().ServerCreateMap(map[string]any{"id": "i1", "secret": "s"})
 	fixture.RequireFieldCode(t, err, core.CodeRequiredMember, "title")
 }
 
@@ -332,18 +332,18 @@ func TestPlanCreate_RefusesBeforeAnyStatement(t *testing.T) {
 	r := issues(t, quarry.Unique("tickets_title", "title"), quarry.Unique("tickets_note", "note"), quarry.WriteLimits(quarry.Limits{MaxRows: 3}))
 	parse := func(t *testing.T, r *quarry.Resource[fixture.Issue], body string) []*quarry.CreateRequest {
 		t.Helper()
-		rows, err := r.ParseCreateBatch([]byte(body))
+		rows, err := r.Table().ParseCreateBatch([]byte(body))
 		require.NoError(t, err)
 		return rows
 	}
 	two := parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"}]`)
-	_, err := quarryplan.Create(ctx, r, two, t1)
+	_, err := quarryplan.Create(ctx, r.Table(), two, t1)
 	require.NoError(t, err)
 
 	foreign := parse(t, issues(t), `[{"id":"a","title":"one"}]`)
-	_, err = quarryplan.Create(ctx, r, foreign, t1)
+	_, err = quarryplan.Create(ctx, r.Table(), foreign, t1)
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.Create(ctx, r, []*quarry.CreateRequest{nil}, t1)
+	_, err = quarryplan.Create(ctx, r.Table(), []*quarry.CreateRequest{nil}, t1)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 
 	for name, s := range map[string]quarry.Scope{
@@ -351,22 +351,22 @@ func TestPlanCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		"deleted rows": {Tenant: "t1", IncludeDeleted: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := quarryplan.Create(ctx, r, two, s)
+			_, err := quarryplan.Create(ctx, r.Table(), two, s)
 			require.ErrorIs(t, err, quarry.ErrWriteScope)
 		})
 	}
-	_, err = quarryplan.Create(ctx, r, two, quarry.Scope{})
+	_, err = quarryplan.Create(ctx, r.Table(), two, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrTenantRequired)
 
 	four := slices.Concat(two, two)
-	_, err = quarryplan.Create(ctx, r, four, t1)
+	_, err = quarryplan.Create(ctx, r.Table(), four, t1)
 	pe := codedError(t, err, core.CodeTooManyCreateRows, "")
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 3, *pe.Index)
 
 	t.Run("one key", func(t *testing.T) {
-		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"a","title":"three"}]`), t1)
+		_, err := quarryplan.Create(ctx, r.Table(), parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"a","title":"three"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 		assert.NotContains(t, pe.Details, core.DetailConstraint)
@@ -374,21 +374,21 @@ func TestPlanCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		assert.Equal(t, 2, *pe.Index)
 	})
 	t.Run("one unique constraint's values", func(t *testing.T) {
-		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"one"}]`), t1)
+		_, err := quarryplan.Create(ctx, r.Table(), parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"one"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 1}, pe.Details[core.DetailRows])
 		assert.Equal(t, "tickets_title", pe.Details[core.DetailConstraint])
 	})
 	t.Run("NULLs are distinct", func(t *testing.T) {
-		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one","note":null},{"id":"b","title":"two"}]`), t1)
+		_, err := quarryplan.Create(ctx, r.Table(), parse(t, r, `[{"id":"a","title":"one","note":null},{"id":"b","title":"two"}]`), t1)
 		require.NoError(t, err)
-		_, err = quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one","note":"n"},{"id":"b","title":"two","note":"n"}]`), t1)
+		_, err = quarryplan.Create(ctx, r.Table(), parse(t, r, `[{"id":"a","title":"one","note":"n"},{"id":"b","title":"two","note":"n"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, "tickets_note", pe.Details[core.DetailConstraint])
 	})
 	t.Run("a generator's one key", func(t *testing.T) {
 		generated := issues(t, quarry.GeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
-		_, err := quarryplan.Create(ctx, generated, parse(t, generated, `[{"title":"one"},{"title":"two"}]`), t1)
+		_, err := quarryplan.Create(ctx, generated.Table(), parse(t, generated, `[{"title":"one"},{"title":"two"}]`), t1)
 		require.ErrorContains(t, err, "KeyGenerator gave create rows 0 and 1 one key")
 		_, isParse := errors.AsType[*core.Error](err)
 		assert.False(t, isParse, "the server's error, not the request's")
@@ -458,9 +458,9 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 		quarry.WithKeyGenerator(times), quarry.WithDefaultFunc("note", times.note), quarry.WithClock(clock.now))
 	t1 := quarry.Scope{Tenant: "t1"}
 
-	rows, err := r.ParseCreateBatch([]byte(`[{"title":"one"},{"title":"two"},{"title":"three"}]`))
+	rows, err := r.Table().ParseCreateBatch([]byte(`[{"title":"one"},{"title":"two"},{"title":"three"}]`))
 	require.NoError(t, err)
-	created, err := quarryplan.Create(t.Context(), r, rows, t1)
+	created, err := quarryplan.Create(t.Context(), r.Table(), rows, t1)
 	require.NoError(t, err)
 	require.NotEmpty(t, clock.readings)
 	at := clock.readings[len(clock.readings)-1]
@@ -472,7 +472,7 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 	assert.Contains(t, fmt.Sprint(created.Inserts[0].Args), core.FormatTimestamp(at), "the rows' stamps are the instant")
 
 	times.seen = nil
-	replace, err := r.ParseReplace([]byte(`{"title":"t","state":"open"}`))
+	replace, err := r.Table().ParseReplace([]byte(`{"title":"t","state":"open"}`))
 	require.NoError(t, err)
 	replaced, err := quarryplan.Replace(t.Context(), r, replace, quarry.Key{"k-1"}, t1)
 	require.NoError(t, err)
@@ -506,39 +506,39 @@ func TestPatchOptions_HoldCreatesAndPatchesToTheRequestsValidators(t *testing.T)
 	created := []byte(`{"id":"i1","title":"one","state":"closed"}`)
 	closed := []byte(`{"state":"closed"}`)
 
-	_, err := r.ParseCreate(created, closer("maintainer"))
+	_, err := r.Table().ParseCreate(created, closer("maintainer"))
 	require.NoError(t, err)
-	_, err = r.ParseCreate(created, closer("reporter"))
+	_, err = r.Table().ParseCreate(created, closer("reporter"))
 	pe := codedError(t, err, patch.ECodePatchValueInvalid, "")
 	require.ErrorIs(t, err, errClosing)
 	assert.Equal(t, "/state", pe.Path)
 	assert.Nil(t, pe.Index, "a body's members are no operations a client counts")
 	// The refused member is the row's second operation (id, state, title)
 	// and the row the batch's first.
-	_, err = r.ParseCreateBatch([]byte(`[{"id":"i1","title":"one","state":"closed"},{"id":"i2","title":"two"}]`), closer("reporter"))
+	_, err = r.Table().ParseCreateBatch([]byte(`[{"id":"i1","title":"one","state":"closed"},{"id":"i2","title":"two"}]`), closer("reporter"))
 	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 0, *pe.Index, "the batch row the validator refused")
 
-	_, err = r.ParseMergePatch(closed, closer("maintainer"))
+	_, err = r.Table().ParseMergePatch(closed, closer("maintainer"))
 	require.NoError(t, err)
-	_, err = r.ParseMergePatch([]byte(`{"note":"n","state":"closed"}`), closer("reporter"))
+	_, err = r.Table().ParseMergePatch([]byte(`{"note":"n","state":"closed"}`), closer("reporter"))
 	require.ErrorIs(t, err, errClosing)
 	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
 	assert.Nil(t, pe.Index, "a merge patch names a member by its path alone")
 	assert.NotContains(t, pe.Message, "index")
-	_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/title","value":"t"},{"op":"replace","path":"/state","value":"closed"}]`), closer("reporter"))
+	_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/title","value":"t"},{"op":"replace","path":"/state","value":"closed"}]`), closer("reporter"))
 	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index, "the JSON Patch operation the validator refused")
 
 	forbidState := quarry.WithPatchConstraints(mustPolicy(t, patch.ForbidPaths("/state")))
-	_, err = r.ParseMergePatch(closed, forbidState, closer("maintainer"))
+	_, err = r.Table().ParseMergePatch(closed, forbidState, closer("maintainer"))
 	pe = codedError(t, err, patch.ECodePatchPolicyForbidden, "")
 	assert.Nil(t, pe.Index, "the policy names a merge patch's member by its path alone")
-	_, err = r.ParseMergePatch([]byte(`{"title":"renamed"}`), forbidState, closer("reporter"))
+	_, err = r.Table().ParseMergePatch([]byte(`{"title":"renamed"}`), forbidState, closer("reporter"))
 	require.NoError(t, err, "a path the policy admits and no validator refuses")
 
-	_, err = r.ParseMergePatch(closed, quarry.WithPatchValidators(nil))
+	_, err = r.Table().ParseMergePatch(closed, quarry.WithPatchValidators(nil))
 	require.ErrorContains(t, err, "request validator 0 is nil")
 }

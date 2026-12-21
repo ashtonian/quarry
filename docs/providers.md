@@ -87,7 +87,7 @@ db, err := quarrypgx.Open(ctx, cfg) // cfg.Reader.DSN names the replica; reader.
 page, err := devices.List(ctx, req, scope)                           // on the replica
 _, err = devices.Update(ctx, patch, quarry.ByKey(key), scope)        // on the primary
 row, err := devices.Get(ctx, nil, key, scope, quarry.Primary())      // on the primary: sees the update
-counts, err := devices.Facets(ctx, facets, scope, quarry.Primary())  // on the primary: counts the update
+counts, err := devices.Table().Facets(ctx, facets, scope, quarry.Primary())  // on the primary: counts the update
 ```
 
 - **SQLite** opens a second pool on the same file, `query_only` and `DEFERRED` (`reader_max_open_conns`, or `quarrysql.Reader` on a pool the application opens). It reads what the writer committed, so it never lags; in WAL mode its reads and the writer's transactions never wait for each other ([reader pool](../quarrysql/README.md#sqlite-configuration)).

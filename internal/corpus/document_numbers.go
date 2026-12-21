@@ -111,7 +111,7 @@ func numberedDocs(t *testing.T, b sqlBackend) (*quarry.Resource[numberedDoc], *q
 // answers.
 func createNumbered(t *testing.T, r *quarry.Resource[numberedDoc], body string) numberedDoc {
 	t.Helper()
-	req, err := r.ParseCreate([]byte(body))
+	req, err := r.Table().ParseCreate([]byte(body))
 	require.NoError(t, err)
 	created, err := r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 	require.NoError(t, err)
@@ -176,7 +176,7 @@ func documentNumbersKeepTheirDigits(t *testing.T, engine Engine) {
 
 		scanner, err := quarryplan.NewRowScanner(r, quarryplan.ScanJSON("attrs", "list", "loose", "nested", "typed"))
 		require.NoError(t, err)
-		scanned, err := scanner.Scan(db.QueryRowContext(ctx, `SELECT `+quarrytest.JoinColumns(quarryplan.Columns(r))+` FROM "number_docs"`).Scan)
+		scanned, err := scanner.Scan(db.QueryRowContext(ctx, `SELECT `+quarrytest.JoinColumns(quarryplan.Columns(r.Table()))+` FROM "number_docs"`).Scan)
 		require.NoError(t, err)
 		assert.Equal(t, want, scanned, "a RowScanner")
 	})
@@ -212,9 +212,9 @@ func documentNumbersKeepTheirDigitsThroughAPatch(t *testing.T, engine Engine) {
 				want := numberedRow()
 				tt.apply(&want)
 
-				parse := r.ParseMergePatch
+				parse := r.Table().ParseMergePatch
 				if tt.body[0] == '[' {
-					parse = r.ParsePatch
+					parse = r.Table().ParsePatch
 				}
 				parsed, err := parse([]byte(tt.body))
 				require.NoError(t, err)
@@ -267,7 +267,7 @@ func documentNumbersResumeAWalk(t *testing.T, engine Engine) {
 		query := url.Values{filter.ParamSort: {"attrs.n"}, filter.ParamPageSize: {"1"}}
 		var walked []string
 		for range len(ids) + 1 {
-			req, err := r.ParseList(query)
+			req, err := r.Table().ParseList(query)
 			require.NoError(t, err)
 			page := listPage(t, r, req, quarry.Scope{})
 			for _, item := range page.Items {

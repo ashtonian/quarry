@@ -75,7 +75,7 @@ func TestObserver_EachStatementRunsUnderItsStagesContext(t *testing.T) {
 		return stages
 	}
 
-	p, err := items.ParseMergePatch([]byte(`{"name":"renamed","tags":["red"]}`))
+	p, err := items.Table().ParseMergePatch([]byte(`{"name":"renamed","tags":["red"]}`))
 	require.NoError(t, err)
 	_, err = items.Update(ctx, p, quarry.ByID("a"), quarry.Scope{})
 	require.NoError(t, err)
@@ -83,7 +83,7 @@ func TestObserver_EachStatementRunsUnderItsStagesContext(t *testing.T) {
 	assert.Equal(t, []observe.StageName{observe.StageCatalog, observe.StageConstraints, observe.StageBegin, observe.StageOwner, observe.StageRelations, observe.StageRelations, observe.StageCommit}, update, "the first request checks its resource first")
 	assert.Equal(t, []int{0, 1, 2, 3, 4, 5, 6}, taken(), "each stage's statements, in the order the stages ran")
 
-	req, err := items.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
+	req, err := items.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 	require.NoError(t, err)
 	_, err = items.List(ctx, req, quarry.Scope{}, quarry.OneSnapshot())
 	require.NoError(t, err)

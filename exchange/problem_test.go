@@ -52,19 +52,19 @@ func TestProblem_AnswersAPatchErrorsPathAndIndex(t *testing.T) {
 	devices, err := quarry.New[device](onSQLite, "devices")
 	require.NoError(t, err)
 
-	_, err = devices.ParseMergePatch([]byte(`{"name":"n","category":"nope"}`))
+	_, err = devices.Table().ParseMergePatch([]byte(`{"name":"n","category":"nope"}`))
 	var body client.Error
 	require.NoError(t, json.Unmarshal([]byte(problemJSON(t, err)), &body))
 	assert.Equal(t, "/category", body.Path)
 
-	_, err = devices.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"n"},{"op":"replace","path":"/category","value":"nope"}]`))
+	_, err = devices.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"n"},{"op":"replace","path":"/category","value":"nope"}]`))
 	body = client.Error{}
 	require.NoError(t, json.Unmarshal([]byte(problemJSON(t, err)), &body))
 	assert.Equal(t, "/category", body.Path)
 	require.NotNil(t, body.Index)
 	assert.Equal(t, 1, *body.Index)
 
-	_, err = devices.ParsePatch([]byte(`[{"op":"replace","path":"/category","value":"nope"}]`))
+	_, err = devices.Table().ParsePatch([]byte(`[{"op":"replace","path":"/category","value":"nope"}]`))
 	assert.Contains(t, problemJSON(t, err), `"index":0`, "the first operation is named too")
 }
 

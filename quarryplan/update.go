@@ -122,7 +122,7 @@ func (p *UpdatePlan) Describe() Description {
 // (quarry.ReadExpr) over a relation's pairs reads them as they were;
 // quarry.Resource.Update reads the rows again once the pairs have changed.
 //
-// locked are the keys (quarry.Resource.Key) of the rows the plan's first
+// locked are the keys (quarry.Table.Key) of the rows the plan's first
 // statement returned, Current's or Lock's, and Owner reaches those rows
 // alone; nil when none returned a row, as the update then writes nothing.
 // A plan with neither takes no keys and refuses them.
@@ -169,7 +169,7 @@ func (p *UpdatePlan) HasRelations() bool {
 
 // Relations are the statements that change the patch's relation
 // memberships of owners, run after Owner in its transaction. owners are
-// the keys (quarry.Resource.Key) of the rows Owner returned and, when the
+// the keys (quarry.Table.Key) of the rows Owner returned and, when the
 // plan has Current, of the rows Current returned that Owner did not,
 // changed then unchanged: never the requested keys, which may name a row
 // the scope does not admit. Each statement's affected rows are the
@@ -244,8 +244,8 @@ func (p *UpdatePlan) Reread(owners []quarry.Key) (*Statement, error) {
 // checks have read, and refused as List is with quarry.ErrCatalogUnchecked
 // on CockroachDB before quarry.Provider.Check has read the resource's
 // tables.
-func Update(res Resource, p patch.Input, target quarry.Target, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdatePlan, error) {
-	inner, err := engine.Of(res).BuildUpdate(p, target, engine.Scope(s), opts...)
+func Update(table *quarry.Table, p patch.Input, target quarry.Target, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdatePlan, error) {
+	inner, err := engine.Of(table).BuildUpdate(p, target, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +259,8 @@ func Update(res Resource, p patch.Input, target quarry.Target, s quarry.Scope, o
 // counts the version, guarded by its change predicate, so a live row is
 // read (UpdatePlan.Current) and left unchanged. Its refusals are
 // quarry.Resource.Restore's.
-func Restore(res Resource, target quarry.Target, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdatePlan, error) {
-	inner, err := engine.Of(res).BuildRestore(target, engine.Scope(s), opts...)
+func Restore(table *quarry.Table, target quarry.Target, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdatePlan, error) {
+	inner, err := engine.Of(table).BuildRestore(target, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (p *UpdateBatchPlan) Describe() Description {
 // before a plan is returned. Each statement binds at most the batch's
 // MaxParameters, the dialect's budget when zero.
 // quarry.Resource.UpdateBatch runs the plan.
-func UpdateBatch(res Resource, rows []quarry.RowUpdate, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdateBatchPlan, error) {
+func UpdateBatch(table *quarry.Table, rows []quarry.RowUpdate, s quarry.Scope, opts ...quarry.UpdateOption) (*UpdateBatchPlan, error) {
 	var updates []engine.RowUpdate
 	if rows != nil {
 		updates = make([]engine.RowUpdate, len(rows))
@@ -351,7 +351,7 @@ func UpdateBatch(res Resource, rows []quarry.RowUpdate, s quarry.Scope, opts ...
 	for i, row := range rows {
 		updates[i] = engine.RowUpdate(row)
 	}
-	inner, err := engine.Of(res).BuildUpdateBatch(updates, engine.Scope(s), opts...)
+	inner, err := engine.Of(table).BuildUpdateBatch(updates, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}

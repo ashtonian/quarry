@@ -30,7 +30,7 @@ func TestParseGet_ReadsTheMaskIncludesAndExpansions(t *testing.T) {
 		filter.ParamFields: {"name, id"}, filter.ParamInclude: {"tags"}, filter.ParamExpand: {"commands,type"},
 		filter.ExpandFieldsParam("commands"): {"status"},
 	}
-	req, err := r.Devices.ParseGet(q)
+	req, err := r.Devices.Table().ParseGet(q)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"name", "id"}, req.Fields())
 	assert.Equal(t, []string{"name", "id"}, req.FieldMembers())
@@ -39,7 +39,7 @@ func TestParseGet_ReadsTheMaskIncludesAndExpansions(t *testing.T) {
 	assert.Equal(t, []string{"status"}, req.ExpandFields("commands"))
 	assert.Nil(t, req.ExpandFields("type"))
 
-	in, err := r.Devices.ParseGetInput(quarry.GetInput{
+	in, err := r.Devices.Table().ParseGetInput(quarry.GetInput{
 		Fields: []string{"name", "id"}, Include: []string{"tags"}, Expand: []string{"commands", "type"},
 		ExpandFields: map[string][]string{"commands": {"status"}},
 	})
@@ -50,7 +50,7 @@ func TestParseGet_ReadsTheMaskIncludesAndExpansions(t *testing.T) {
 
 	accepting, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", quarry.TenantColumn("tenant_id"), quarry.AcceptParams("_", "view"))
 	require.NoError(t, err)
-	_, err = accepting.ParseGet(url.Values{"_": {"123"}, "view": {"grid", "list"}})
+	_, err = accepting.Table().ParseGet(url.Values{"_": {"123"}, "view": {"grid", "list"}})
 	require.NoError(t, err, "accepted parameters are the endpoint's")
 }
 
@@ -65,13 +65,13 @@ func TestParseGet_RefusesWhatShapesAPage(t *testing.T) {
 		filter.ParamIncludeDeleted, filter.ParamSearch, filter.ParamFacets, "name",
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := r.Devices.ParseGet(url.Values{name: {"x"}})
+			_, err := r.Devices.Table().ParseGet(url.Values{name: {"x"}})
 			assertListParamNamed(t, err, name)
 		})
 	}
-	_, err := r.Devices.ParseGet(url.Values{filter.ParamFields: {"name", "id"}})
+	_, err := r.Devices.Table().ParseGet(url.Values{filter.ParamFields: {"name", "id"}})
 	assertListParamNamed(t, err, filter.ParamFields)
-	_, err = r.Devices.ParseGet(url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id", "status"}})
+	_, err = r.Devices.Table().ParseGet(url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id", "status"}})
 	assertListParamNamed(t, err, filter.ExpandFieldsParam("commands"))
 
 	for _, tc := range []struct {
@@ -85,7 +85,7 @@ func TestParseGet_RefusesWhatShapesAPage(t *testing.T) {
 		{"a mask of a relation not expanded", url.Values{filter.ExpandFieldsParam("commands"): {"id"}}, filter.ECodeInvalidListParam.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.Devices.ParseGet(tc.query)
+			_, err := r.Devices.Table().ParseGet(tc.query)
 			pe, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.code, pe.Code, pe.Message)
@@ -99,7 +99,7 @@ func TestGet_RefusesBeforeItReads(t *testing.T) {
 	r := quarrytest.RelationResources(t, fixture.OnPostgres)
 	other := quarrytest.RelationResources(t, fixture.OnPostgres)
 	scope := quarrytest.RelationScopeT1()
-	foreign, err := other.Devices.ParseGet(url.Values{})
+	foreign, err := other.Devices.Table().ParseGet(url.Values{})
 	require.NoError(t, err)
 	_, err = r.Devices.Get(t.Context(), foreign, quarry.Key{"d1"}, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)

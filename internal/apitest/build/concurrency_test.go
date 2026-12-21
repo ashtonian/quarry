@@ -56,24 +56,24 @@ func TestParseFilterWithCostIsolatesResourceBudget(t *testing.T) {
 	resource, err := quarry.New[fixture.FilterBudgetDocument](fixture.OnPostgres, "budget_documents")
 	require.NoError(t, err)
 	const query = `{"enabled":true,"labels":{"$contains":{"role":"worker"}}}`
-	_, err = resource.ParseFilter(query)
+	_, err = resource.Table().ParseFilter(query)
 	require.Error(t, err)
-	_, err = resource.ParseFilterWithCost(query, 60)
+	_, err = resource.Table().ParseFilterWithCost(query, 60)
 	require.NoError(t, err)
-	_, err = resource.ParseFilter(query)
+	_, err = resource.Table().ParseFilter(query)
 	require.Error(t, err, "a per-call allowance cannot change public request policy")
 
 	t.Run("public", func(t *testing.T) {
 		t.Parallel()
 		for range 16 {
-			_, err := resource.ParseFilter(query)
+			_, err := resource.Table().ParseFilter(query)
 			require.Error(t, err)
 		}
 	})
 	t.Run("internal", func(t *testing.T) {
 		t.Parallel()
 		for range 16 {
-			_, err := resource.ParseFilterWithCost(query, 60)
+			_, err := resource.Table().ParseFilterWithCost(query, 60)
 			require.NoError(t, err)
 		}
 	})
@@ -91,13 +91,13 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 	sets := make([]computedSet, len(fixture.ComputedDialects()))
 	for i, tt := range fixture.ComputedDialects() {
 		_, accounts, tenants, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
-		req, err := accounts.ParseList(url.Values{
+		req, err := accounts.Table().ParseList(url.Values{
 			filter.ParamFilter: {`{"email":{"$ne":""}}`},
 			filter.ParamSort:   {"-member_count"},
 			filter.ParamFacets: {"member_count"},
 		})
 		require.NoError(t, err)
-		ownerReq, err := tenants.ParseList(url.Values{filter.ParamFilter: {`{"accounts":{"$some":{"email":{"$ne":""},"groups":{"$some":{"size":2}}}}}`}})
+		ownerReq, err := tenants.Table().ParseList(url.Values{filter.ParamFilter: {`{"accounts":{"$some":{"email":{"$ne":""},"groups":{"$some":{"size":2}}}}}`}})
 		require.NoError(t, err)
 		sets[i] = computedSet{accounts: accounts, tenants: tenants, req: req, ownerReq: ownerReq}
 	}
@@ -110,9 +110,9 @@ func TestReadExpr_ConcurrentBuilds(t *testing.T) {
 			<-start
 			set := sets[i%2]
 			if i%4 < 2 {
-				plans[i], errs[i] = quarryplan.List(set.accounts, set.req, quarry.Scope{Tenant: "t1"})
+				plans[i], errs[i] = quarryplan.List(set.accounts.Table(), set.req, quarry.Scope{Tenant: "t1"})
 			} else {
-				plans[i], errs[i] = quarryplan.List(set.tenants, set.ownerReq, quarry.Scope{Tenant: "t1"})
+				plans[i], errs[i] = quarryplan.List(set.tenants.Table(), set.ownerReq, quarry.Scope{Tenant: "t1"})
 			}
 		})
 	}
@@ -150,7 +150,7 @@ func TestModel_BindsConcurrently(t *testing.T) {
 				errs[i] = err
 				return
 			}
-			_, errs[i] = quarry.Of(bound, tickets).ParseList(url.Values{filter.ParamInclude: {"parts"}})
+			_, errs[i] = quarry.Of(bound, tickets).Table().ParseList(url.Values{filter.ParamInclude: {"parts"}})
 		})
 	}
 	wg.Wait()

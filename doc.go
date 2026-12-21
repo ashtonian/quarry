@@ -42,12 +42,12 @@
 // scope reaches:
 //
 //	scope := quarry.Scope{Tenant: tenant}
-//	req, err := devices.ParseList(query)
+//	req, err := devices.Table().ParseList(query)
 //	page, err := devices.List(ctx, req, scope)
 //	row, err := devices.Get(ctx, nil, quarry.Key{id}, scope)
-//	create, err := devices.ParseCreate(newDevice)
+//	create, err := devices.Table().ParseCreate(newDevice)
 //	created, err := devices.Create(ctx, []*quarry.CreateRequest{create}, scope)
-//	change, err := devices.ParseMergePatch(body)
+//	change, err := devices.Table().ParseMergePatch(body)
 //	updated, err := devices.Update(ctx, change, quarry.ByID(id), scope)
 //
 // quarrysql's Example_configuredProvider is the whole program. Replace

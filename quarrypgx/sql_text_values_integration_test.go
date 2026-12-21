@@ -58,7 +58,7 @@ func TestSQLTextValuesNativeRows(t *testing.T) {
 			cursor := ""
 			var rows []networkRow
 			for range 4 {
-				request, err := resource.ParseList(url.Values{"sort": {"at,id"}, "page_size": {"1"}, "cursor": {cursor}})
+				request, err := resource.Table().ParseList(url.Values{"sort": {"at,id"}, "page_size": {"1"}, "cursor": {cursor}})
 				require.NoError(t, err)
 				page, err := resource.List(ctx, request, quarry.Scope{})
 				require.NoError(t, err)
@@ -72,7 +72,7 @@ func TestSQLTextValuesNativeRows(t *testing.T) {
 			require.NoError(t, err)
 			assert.JSONEq(t, want, string(wire))
 
-			request, err := resource.ParseList(url.Values{"filter": {`{"retention":"P30D","actor_ip":{"$in":["2001:0DB8::1"]}}`}})
+			request, err := resource.Table().ParseList(url.Values{"filter": {`{"retention":"P30D","actor_ip":{"$in":["2001:0DB8::1"]}}`}})
 			require.NoError(t, err)
 			page, err := resource.List(ctx, request, quarry.Scope{})
 			require.NoError(t, err)
@@ -82,7 +82,7 @@ func TestSQLTextValuesNativeRows(t *testing.T) {
 	}
 
 	resource := quarry.MustNew[networkRow](provider(t, ctx, setup), "network_rows")
-	patch, err := resource.ParseMergePatch([]byte(`{"at":"23:59:59.999999000","retention":"PT90M","device":"08:00:2B:01:02:05",
+	patch, err := resource.Table().ParseMergePatch([]byte(`{"at":"23:59:59.999999000","retention":"PT90M","device":"08:00:2B:01:02:05",
 		"allowed_ips":["::ffff:10.0.0.9"],"spans":["P1W"]}`))
 	require.NoError(t, err)
 	got, err := resource.Update(ctx, patch, quarry.ByID("b"), quarry.Scope{})

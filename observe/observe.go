@@ -72,11 +72,11 @@ const (
 	// GetPartial, GetMany): a list's stages, reported under it.
 	OperationGet Operation = "get"
 	// OperationCount counts a list's population alone
-	// (quarry.Resource.Count): a list for no rows's count, or its estimate
+	// (quarry.Table.Count): a list for no rows's count, or its estimate
 	// and the count that may follow it.
 	OperationCount Operation = "count"
 	// OperationExists reads whether a key's row exists
-	// (quarry.Resource.Exists): a get's page, of the key's columns alone.
+	// (quarry.Table.Exists): a get's page, of the key's columns alone.
 	OperationExists Operation = "exists"
 	// OperationCreate inserts rows (quarry.Resource.Create): their
 	// inserts, then their pairs and the reread.

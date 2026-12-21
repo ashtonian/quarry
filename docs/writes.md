@@ -7,7 +7,7 @@ A resource's writes are declared once ([definitions and writes](schema-configura
 A create serves `POST {collection}` in two calls: a parser validates the body into `*quarry.CreateRequest`s, and `Create` composes and inserts them under the server's scope. The create route `exchange.Routes` builds is these two calls, answered 201 with `{"created": [...]}` and, for one row, its `Location` and `ETag` (an empty array creates nothing and sends no statement: 200 with `{"created": []}`); a handler of the application's own makes them so:
 
 ```go
-rows, err := devices.ParseCreateRequest(r.Header.Get("Content-Type"), r.Body)
+rows, err := devices.Table().ParseCreateRequest(r.Header.Get("Content-Type"), r.Body)
 if err != nil {
 	s.answer(w, r, err) // exchange.Problem: E2063, E2076, E2086, E2090, E2091, E2096, or a member's own code
 	return
@@ -52,7 +52,7 @@ The body parsers take `PatchOption`s, as `ParseMergePatch` does: a policy (`With
 ```go
 notes, err := quarry.MustDefine[Note]("notes", quarry.ClientOrGeneratedKeys()).
 	Bind(provider, quarry.WithKeyGenerator(keys))
-rows, err := notes.ParseCreateBatch([]byte(`[{"id":"n-imported","text":"kept"},{"text":"new"}]`))
+rows, err := notes.Table().ParseCreateBatch([]byte(`[{"id":"n-imported","text":"kept"},{"text":"new"}]`))
 res, err := notes.Create(ctx, rows, scope, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 // res.Created: n-imported under its own key, the new row under keys.NewKey's;
 // sent again, n-imported is in res.Existing as the first create wrote it.
@@ -159,7 +159,7 @@ A create's stages run under `quarry.OperationCreate`: `insert` for each chunk, `
 A replace serves `PUT` on an item: its body is the row whole, what a get answers for it, and the row becomes that body. A parser validates it into a `*quarry.ReplaceRequest`, and `Replace` writes it over the row of a key under the server's scope.
 
 ```go
-put, err := devices.ParseReplaceRequest(r.Header.Get("Content-Type"), r.Body)
+put, err := devices.Table().ParseReplaceRequest(r.Header.Get("Content-Type"), r.Body)
 if err != nil {
 	s.answer(w, r, err) // exchange.Problem: E2063, E2076, E2086, E2090, E2091, or a member's own code
 	return
@@ -268,7 +268,7 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 
 ### Building a delete's statements
 
-`quarryplan.Delete(res, target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarryplan.DeletePlan` for an application that runs the statements itself, in one transaction:
+`quarryplan.Delete(res.Table(), target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarryplan.DeletePlan` for an application that runs the statements itself, in one transaction:
 
 - A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
 - A hard delete is `Lock`, when set, which returns the key columns of the rows it locked, in key order; then `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. Both reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
@@ -294,7 +294,7 @@ res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID}
 - A resource without a deleted column refuses it (`quarry.ErrUnsupported`) and serves no restore route: its `Operations` list `restore` only with a `DeletedColumn`.
 - It runs in one transaction, or under a savepoint of the one the resource runs in, as an update under `SkipUnchanged`: `current` reads the target's rows under their lock, and `owner` writes those it restores. Its stages run under `quarry.OperationRestore`, and it needs no executor operation of its own.
 
-`quarryplan.Restore(res, target, scope, opts...)` composes the restore as `Restore` does and returns the `*quarryplan.UpdatePlan` it runs, for an application that runs the statements itself ([building an update](patches.md#resource-updates)): `Current`, then `Owner`, in one transaction. `Describe` lists its stages under `OperationRestore`. On CockroachDB it refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Restore`'s.
+`quarryplan.Restore(res.Table(), target, scope, opts...)` composes the restore as `Restore` does and returns the `*quarryplan.UpdatePlan` it runs, for an application that runs the statements itself ([building an update](patches.md#resource-updates)): `Current`, then `Owner`, in one transaction. `Describe` lists its stages under `OperationRestore`. On CockroachDB it refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Restore`'s.
 
 ## References
 
@@ -347,7 +347,7 @@ err := p.Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
 	if err != nil {
 		return err
 	}
-	patch, err := devices.ParseMergePatch(renamed(row.Item))
+	patch, err := devices.Table().ParseMergePatch(renamed(row.Item))
 	if err != nil {
 		return err
 	}

@@ -84,7 +84,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 	creates := make([]*quarry.CreateRequest, rows)
 	for i := range creates {
 		body := fmt.Sprintf(`{"id":%d,"attrs":{"color":"blue","count":%d,"dims":{"w":10,"h":2.5,"d":4},"label":"item %d","maker":"acme works","notes":"a line of text about the item","price":19.95,"stock":true,"tags":["a","b","c"],"tier":3}}`, i+1, i, i)
-		creates[i], err = r.ParseCreate([]byte(body))
+		creates[i], err = r.Table().ParseCreate([]byte(body))
 		require.NoError(b, err)
 	}
 	create := func(b *testing.B) {
@@ -94,10 +94,10 @@ func BenchmarkWriteDocuments(b *testing.B) {
 	}
 	merges := make([]*patch.ParsedPatch, 2)
 	for i := range merges {
-		merges[i], err = r.ParseMergePatch(fmt.Appendf(nil, `{"attrs":{"count":%d,"tier":%d}}`, -1-i, 4+i))
+		merges[i], err = r.Table().ParseMergePatch(fmt.Appendf(nil, `{"attrs":{"count":%d,"tier":%d}}`, -1-i, 4+i))
 		require.NoError(b, err)
 	}
-	all, err := r.ParseFilter(`{"id":{"$gte":0}}`)
+	all, err := r.Table().ParseFilter(`{"id":{"$gte":0}}`)
 	require.NoError(b, err)
 	create(b)
 

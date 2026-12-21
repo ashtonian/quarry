@@ -66,7 +66,7 @@ type GetResult[T any] struct {
 // transaction it reads on the provider's reader when it was opened with
 // one, unless the get asks for the writer (Primary).
 func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope, opts ...GetOption) (Row[T], error) {
-	c := engine.Of(r).Core
+	c := engine.Of(r.table).Core
 	read, err := c.Get(ctx, (*engine.GetRequest)(req), []Key{key}, engine.Scope(s), opts, false)
 	if err != nil {
 		return Row[T]{}, err
@@ -82,7 +82,7 @@ func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope
 // (Partial). Without a mask it reads every column, and the item carries
 // every field.
 func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, s Scope, opts ...GetOption) (Row[Partial[T]], error) {
-	c := engine.Of(r).Core
+	c := engine.Of(r.table).Core
 	read, err := c.Get(ctx, (*engine.GetRequest)(req), []Key{key}, engine.Scope(s), opts, true)
 	if err != nil {
 		return Row[Partial[T]]{}, err
@@ -101,7 +101,7 @@ func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, 
 // missing once; a key several rows have fails the get with ErrKeyRepeated.
 // No keys read nothing.
 func (r *Resource[T]) GetMany(ctx context.Context, req *GetRequest, keys []Key, s Scope, opts ...GetOption) (GetResult[T], error) {
-	read, err := engine.Of(r).Core.Get(ctx, (*engine.GetRequest)(req), keys, engine.Scope(s), opts, false)
+	read, err := engine.Of(r.table).Core.Get(ctx, (*engine.GetRequest)(req), keys, engine.Scope(s), opts, false)
 	if err != nil {
 		return GetResult[T]{}, err
 	}
@@ -231,7 +231,7 @@ func Primary() ReadOption {
 // Outside a transaction it reads on the provider's reader when it was opened
 // with one, unless the list asks for the writer (Primary).
 func (r *Resource[T]) List(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (*filter.Page[T], error) {
-	read, _, err := engine.Of(r).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, false)
+	read, _, err := engine.Of(r.table).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, false)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func (r *Resource[T]) List(ctx context.Context, req *ListRequest, s Scope, opts 
 // Without a mask it reads every
 // column, and each item carries every field.
 func (r *Resource[T]) ListPartial(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (*filter.Page[Partial[T]], error) {
-	read, mask, err := engine.Of(r).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, true)
+	read, mask, err := engine.Of(r.table).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, true)
 	if err != nil {
 		return nil, err
 	}
@@ -265,8 +265,8 @@ func (r *Resource[T]) ListPartial(ctx context.Context, req *ListRequest, s Scope
 // must see the caller's own last write sees it. Its counts are one
 // statement, which reads one snapshot whatever OneSnapshot asks, and carry
 // no total for ExactBelow to count.
-func (a *resourceAPI) Facets(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (map[string][]filter.FacetBucket, error) {
-	facets, err := engine.Of(a).Facets(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
+func (t *Table) Facets(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (map[string][]filter.FacetBucket, error) {
+	facets, err := engine.Of(t).Facets(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
 	return facets, err
 }
 
@@ -307,8 +307,8 @@ func UpTo(n int64) CountOption {
 // A nil req counts every row the scope reaches. Outside a transaction it
 // reads on the provider's reader when it was opened with one, unless the
 // count asks for the writer (Primary).
-func (a *resourceAPI) Count(ctx context.Context, req *ListRequest, s Scope, opts ...CountOption) (RowCount, error) {
-	rowCount, err := engine.Of(a).Count(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
+func (t *Table) Count(ctx context.Context, req *ListRequest, s Scope, opts ...CountOption) (RowCount, error) {
+	rowCount, err := engine.Of(t).Count(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts...)
 	converted := RowCount(rowCount)
 	return converted, err
 }
@@ -321,8 +321,8 @@ func (a *resourceAPI) Count(ctx context.Context, req *ListRequest, s Scope, opts
 // hold the row until its transaction commits reads it with Get and
 // ForUpdate. Outside a transaction it reads on the provider's reader when
 // it was opened with one, unless the check asks for the writer (Primary).
-func (a *resourceAPI) Exists(ctx context.Context, key Key, s Scope, opts ...ExistsOption) (bool, error) {
-	exists, err := engine.Of(a).Exists(ctx, key, engine.Scope(s), opts...)
+func (t *Table) Exists(ctx context.Context, key Key, s Scope, opts ...ExistsOption) (bool, error) {
+	exists, err := engine.Of(t).Exists(ctx, key, engine.Scope(s), opts...)
 	return exists, err
 }
 

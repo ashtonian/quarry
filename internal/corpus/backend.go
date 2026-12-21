@@ -892,7 +892,7 @@ func listPage[T any](t testing.TB, r *quarry.Resource[T], req *quarry.ListReques
 	if page.PageInfo.TotalCount == nil {
 		return page
 	}
-	count, err := r.Count(t.Context(), req, s)
+	count, err := r.Table().Count(t.Context(), req, s)
 	require.NoError(t, err)
 	total := quarry.RowCount{N: *page.PageInfo.TotalCount, Estimated: page.PageInfo.TotalCountEstimated, AtLeast: page.PageInfo.TotalCountAtLeast}
 	assert.Equal(t, total, count, "Count of the list's request is its total")
@@ -908,7 +908,7 @@ func applyUpdate[T any](t testing.TB, r *quarry.Resource[T], inTx bool, p *patch
 		updateResult, err := r.Update(t.Context(), p, target, s, opts...)
 		return updateResult, err
 	}
-	tx, err := r.Provider().Begin(t.Context())
+	tx, err := r.Table().Provider().Begin(t.Context())
 	require.NoError(t, err)
 	defer func() { require.NoError(t, tx.Rollback(t.Context())) }()
 	scoped, err := r.In(tx)

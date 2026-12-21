@@ -197,7 +197,7 @@ func confResources(t *testing.T) confCorpusResources {
 // confSchema is the filter schema the corpus's cases are parsed against.
 func confSchema(t *testing.T) *filter.ResourceSchema {
 	t.Helper()
-	schema := confResources(t).entities.FilterSchema()
+	schema := confResources(t).entities.Table().FilterSchema()
 	return schema
 }
 
@@ -723,9 +723,9 @@ func listInputs() []listCase {
 // server fault.
 func judgeList[T any](t *testing.T, name string, res *quarry.Resource[T], q url.Values) listVerdict {
 	t.Helper()
-	req, err := res.ParseList(q)
+	req, err := res.Table().ParseList(q)
 	if err == nil {
-		_, err = quarryplan.List(res, req, quarry.Scope{})
+		_, err = quarryplan.List(res.Table(), req, quarry.Scope{})
 	}
 	if err == nil {
 		valid := listVerdict{Valid: true}
@@ -745,7 +745,7 @@ func judgeList[T any](t *testing.T, name string, res *quarry.Resource[T], q url.
 func buildFilterCorpus(t *testing.T) []byte {
 	t.Helper()
 	res := confResources(t)
-	schema := res.entities.FilterSchema()
+	schema := res.entities.Table().FilterSchema()
 	corpus := filterCorpus{Schemas: map[string]*client.Schema{}}
 	for _, name := range res.registry.ResourceNames() {
 		corpus.Schemas[name] = res.registry.SchemaFor(name)
@@ -1017,7 +1017,7 @@ func buildPatchCorpus(t *testing.T) []byte {
 	for _, c := range patchInputs() {
 		body, err := json.Marshal(c.Input)
 		require.NoError(t, err)
-		_, err = res.ParseMergePatch(body)
+		_, err = res.Table().ParseMergePatch(body)
 		c.Valid = err == nil
 		pe, ok := errors.AsType[*core.Error](err)
 		if ok {
@@ -1067,8 +1067,8 @@ func TestFilterConformance_ThroughBothListTransports(t *testing.T) {
 			body, err := json.Marshal(map[string]json.RawMessage{"filter": doc})
 			require.NoError(t, err)
 
-			fromQuery, queryErr := res.ParseList(url.Values{"filter": {string(doc)}})
-			fromBody, bodyErr := res.ParseListBody(bytes.NewReader(body))
+			fromQuery, queryErr := res.Table().ParseList(url.Values{"filter": {string(doc)}})
+			fromBody, bodyErr := res.Table().ParseListBody(bytes.NewReader(body))
 
 			assert.Equal(t, parseErrorCode(queryErr), parseErrorCode(bodyErr), "both transports refuse alike")
 			assert.Equal(t, fromQuery, fromBody, "both transports parse to one request")
@@ -1178,7 +1178,7 @@ func TestClient_JSONPatchOperationsParse(t *testing.T) {
 	res, err := quarry.New[schemaDocEntity](fixture.OnPostgres, "doc_entities", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
 	body := readClientRequests(t).JSONPatch
-	parsed, err := res.ParsePatch(body)
+	parsed, err := res.Table().ParsePatch(body)
 	require.NoError(t, err, "%s", body)
 
 	type opAt struct{ op, path string }
@@ -1232,18 +1232,18 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 			body := built[name]
 			var parsed *patch.ParsedPatch
 			if tt.docs {
-				parsed, err = docs.ParsePatch(body)
+				parsed, err = docs.Table().ParsePatch(body)
 			} else {
-				parsed, err = ops.ParsePatch(body)
+				parsed, err = ops.Table().ParsePatch(body)
 			}
 			require.NoError(t, err, "%s", body)
 			require.Len(t, parsed.Operations, 1)
 			assert.Equal(t, tt.want, parsed.Operations[0].Op)
 
 			if tt.docs {
-				_, err = quarryplan.Update(docs, parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})
+				_, err = quarryplan.Update(docs.Table(), parsed, quarry.ByID("e1"), quarry.Scope{Tenant: "t1"})
 			} else {
-				_, err = quarryplan.Update(ops, parsed, quarry.ByID("e1"), quarry.Scope{})
+				_, err = quarryplan.Update(ops.Table(), parsed, quarry.ByID("e1"), quarry.Scope{})
 			}
 			if tt.code == "" {
 				assert.NoError(t, err, "%s", body)
@@ -1267,9 +1267,9 @@ func TestClient_ListParamsAreTheServersParameters(t *testing.T) {
 	}
 	assert.Len(t, list.Query, 10, "every member encodes to its own parameter")
 
-	got, err := res.ParseList(list.Query)
+	got, err := res.Table().ParseList(list.Query)
 	require.NoError(t, err)
-	want, err := res.ParseListInput(quarry.ListInput{
+	want, err := res.Table().ParseListInput(quarry.ListInput{
 		Filter: `{"$and":[{"name":{"$eq":"beta"}},{"rank":{"$gte":1}}]}`, Sort: "-rank,name", Cursor: "abc",
 		PageSize: 3, IncludeTotal: filter.TotalExact, IncludeDeleted: true, Search: "b",
 		Facets: []string{"name"}, Include: []string{"tags"}, Fields: []string{"id", "name"},
@@ -1277,7 +1277,7 @@ func TestClient_ListParamsAreTheServersParameters(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
-	fromBody, err := res.ParseListBody(bytes.NewReader(list.Body))
+	fromBody, err := res.Table().ParseListBody(bytes.NewReader(list.Body))
 	require.NoError(t, err)
 	assert.Equal(t, want, fromBody, "the body is the same request as the query string")
 	var members map[string]json.RawMessage
@@ -1298,7 +1298,7 @@ func TestClient_GeoFiltersParse(t *testing.T) {
 	built := readClientRequests(t).GeoFilters
 	require.NotEmpty(t, built)
 	for name, body := range built {
-		_, err = res.ParseFilter(string(body))
+		_, err = res.Table().ParseFilter(string(body))
 		assert.NoError(t, err, "%s: %s", name, body)
 	}
 }

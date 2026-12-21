@@ -147,7 +147,7 @@ func TestFollowerRead_RefusesEveryWriteBeforeSendingAnything(t *testing.T) {
 			return err
 		}},
 		{"replace", func(r *quarry.Resource[ledgerAccount]) error {
-			req, err := r.ParseReplace([]byte(`{"id":"a","balance":5}`))
+			req, err := r.Table().ParseReplace([]byte(`{"id":"a","balance":5}`))
 			require.NoError(t, err)
 			_, err = r.Replace(ctx, req, quarry.Key{"a"}, quarry.Scope{})
 			return err
@@ -204,7 +204,7 @@ func TestFollowerRead_Reads(t *testing.T) {
 // created is a create of one account.
 func created(t *testing.T, r *quarry.Resource[ledgerAccount]) []*quarry.CreateRequest {
 	t.Helper()
-	req, err := r.ParseCreate([]byte(`{"id":"a","balance":5}`))
+	req, err := r.Table().ParseCreate([]byte(`{"id":"a","balance":5}`))
 	require.NoError(t, err)
 	rows := []*quarry.CreateRequest{req}
 	return rows
@@ -213,7 +213,7 @@ func created(t *testing.T, r *quarry.Resource[ledgerAccount]) []*quarry.CreateRe
 // balance is a patch of an account's balance.
 func balance(t *testing.T, r *quarry.Resource[ledgerAccount]) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(`{"balance":5}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"balance":5}`))
 	require.NoError(t, err)
 	return p
 }

@@ -188,11 +188,11 @@ func buildWriteCorpus(t *testing.T, inputs []writeInput, parse func(res *quarry.
 
 func TestEmitWriteConformance(t *testing.T) {
 	creates := func(res *quarry.Resource[confWrite], body []byte) error {
-		_, err := res.ParseCreateRequest("application/json", bytes.NewReader(body))
+		_, err := res.Table().ParseCreateRequest("application/json", bytes.NewReader(body))
 		return err
 	}
 	replaces := func(res *quarry.Resource[confWrite], body []byte) error {
-		_, err := res.ParseReplace(body)
+		_, err := res.Table().ParseReplace(body)
 		return err
 	}
 	for _, tt := range []struct {
@@ -248,11 +248,11 @@ func TestWriteSchema_StatesTheParsersRules(t *testing.T) {
 	}
 
 	for _, member := range schema.Create.Refused {
-		_, err := res.ParseCreate(bodyOf("id", "name", member))
+		_, err := res.Table().ParseCreate(bodyOf("id", "name", member))
 		require.Equal(t, "E2091", codeOf(err), "a create naming %s", member)
 	}
 	for member := range schema.Create.Fields {
-		_, err := res.ParseCreate(bodyOf("id", "name", member))
+		_, err := res.Table().ParseCreate(bodyOf("id", "name", member))
 		require.NoError(t, err, "a create naming %s", member)
 	}
 
@@ -261,11 +261,11 @@ func TestWriteSchema_StatesTheParsersRules(t *testing.T) {
 		written = append(written, member)
 	}
 	for _, member := range schema.Replace.Held {
-		_, err := res.ParseReplace(bodyOf(append(slices.Clone(written), member)...))
+		_, err := res.Table().ParseReplace(bodyOf(append(slices.Clone(written), member)...))
 		require.NoError(t, err, "a replace carrying %s as read", member)
 	}
 	for _, member := range schema.Replace.Refused {
-		_, err := res.ParseReplace(bodyOf(append(slices.Clone(written), member)...))
+		_, err := res.Table().ParseReplace(bodyOf(append(slices.Clone(written), member)...))
 		require.Equal(t, "E2091", codeOf(err), "a replace naming %s", member)
 	}
 	for member, field := range schema.Replace.Fields {
@@ -275,7 +275,7 @@ func TestWriteSchema_StatesTheParsersRules(t *testing.T) {
 				others = append(others, m)
 			}
 		}
-		_, err := res.ParseReplace(bodyOf(others...))
+		_, err := res.Table().ParseReplace(bodyOf(others...))
 		if field.Required {
 			require.Equal(t, "E2090", codeOf(err), "a replace leaving out %s", member)
 			continue

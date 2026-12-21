@@ -49,10 +49,10 @@ func TestDefinition_BindsResourcesOfTheirOwn(t *testing.T) {
 	otherBound := quarrytest.BindModel(t, other, fixture.OnPostgres)
 	withParts := quarry.Of(relatedBound, def)
 	withoutParts := quarry.Of(otherBound, def)
-	assert.Contains(t, withParts.FilterSchema().Fields, "parts")
+	assert.Contains(t, withParts.Table().FilterSchema().Fields, "parts")
 	assert.Contains(t, related.Schema(def).Filter.Fields, "parts", "the model's document")
-	assert.NotContains(t, alone.FilterSchema().Fields, "parts", "a resource bound from the definition alone")
-	assert.NotContains(t, withoutParts.FilterSchema().Fields, "parts", "the resource another model binds")
+	assert.NotContains(t, alone.Table().FilterSchema().Fields, "parts", "a resource bound from the definition alone")
+	assert.NotContains(t, withoutParts.Table().FilterSchema().Fields, "parts", "the resource another model binds")
 	assert.NotContains(t, other.Schema(def).Filter.Fields, "parts", "another model's document")
 	assert.NotContains(t, def.Schema().Filter.Fields, "parts", "the definition")
 
@@ -60,8 +60,8 @@ func TestDefinition_BindsResourcesOfTheirOwn(t *testing.T) {
 	assert.ErrorContains(t, err, "quarry: tickets: no provider")
 }
 
-// roleColumns are the accessors a Definition and a Resource share for the
-// column of each scoping and lifecycle role.
+// roleColumns are the accessors a Definition and a resource's Table share
+// for the column of each scoping and lifecycle role.
 type roleColumns interface {
 	TenantColumnName() string
 	DeletedColumnName() string
@@ -92,13 +92,13 @@ func TestDefinition_ReportsTheColumnOfEachRole(t *testing.T) {
 		{"VersionColumn", roleColumns.VersionColumnName, "version"},
 	} {
 		t.Run(tt.role, func(t *testing.T) {
-			for name, r := range map[string]roleColumns{"definition": declared, "resource": bound} {
+			for name, r := range map[string]roleColumns{"definition": declared, "resource": bound.Table()} {
 				assert.Equal(t, tt.want, tt.column(r), "%s declaring it", name)
 			}
-			for name, r := range map[string]roleColumns{"definition": bare, "resource": bareBound} {
+			for name, r := range map[string]roleColumns{"definition": bare, "resource": bareBound.Table()} {
 				assert.Empty(t, tt.column(r), "%s declaring none", name)
 			}
-			var r roleColumns = bound
+			var r roleColumns = bound.Table()
 			allocs := testing.AllocsPerRun(100, func() {
 				_ = tt.column(r)
 			})
@@ -377,22 +377,22 @@ func TestUpdateOptions_StampBesideTheLifecycleColumns(t *testing.T) {
 	clock := func() time.Time { return at }
 	r, err := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions()...).Bind(fixture.OnPostgres, quarry.WithClock(clock))
 	require.NoError(t, err)
-	p, err := r.ParseMergePatch([]byte(`{"title":"t"}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"title":"t"}`))
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
 
-	plan, err := quarryplan.Update(r, p, quarry.ByID("a"), scope)
+	plan, err := quarryplan.Update(r.Table(), p, quarry.ByID("a"), scope)
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "title" = $1, "updated_at" = GREATEST($2, "updated_at" + INTERVAL '1 microseconds') `)
 	assert.Equal(t, core.FormatTimestamp(at), fixture.OwnerOf(t, plan).Args[1], "the resource clock")
 
 	later := at.Add(time.Hour)
-	plan, err = quarryplan.Update(r, p, quarry.ByID("a"), scope, quarry.Stamp("updated_at", later.Add(time.Hour)), quarry.Stamp("updated_at", later))
+	plan, err = quarryplan.Update(r.Table(), p, quarry.ByID("a"), scope, quarry.Stamp("updated_at", later.Add(time.Hour)), quarry.Stamp("updated_at", later))
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "title" = $1, "updated_at" = $2 `)
 	assert.Equal(t, core.FormatTimestamp(later), fixture.OwnerOf(t, plan).Args[1], "the call's last stamp of the column")
 
-	plan, err = quarryplan.Update(r, p, quarry.ByID("a"), scope, quarry.Increment("version"))
+	plan, err = quarryplan.Update(r.Table(), p, quarry.ByID("a"), scope, quarry.Increment("version"))
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "title" = $1, "updated_at" = GREATEST($2, "updated_at" + INTERVAL '1 microseconds'), "version" = "version" + 1 `, "a version column is data, moved by the call")
 
@@ -406,7 +406,7 @@ func TestUpdateOptions_StampBesideTheLifecycleColumns(t *testing.T) {
 		{"the updated stamp as a counter", quarry.Increment("updated_at"), `increment: writes the UpdatedAt column "updated_at", which quarry writes`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := quarryplan.Update(r, p, quarry.ByID("a"), scope, tc.opt)
+			_, err := quarryplan.Update(r.Table(), p, quarry.ByID("a"), scope, tc.opt)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
@@ -419,7 +419,7 @@ func TestPlanRestore_ClearsTheDeletedColumn(t *testing.T) {
 	r, err := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions()...).Bind(fixture.OnPostgres)
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
-	plan, err := quarryplan.Restore(r, quarry.ByID("a"), scope)
+	plan, err := quarryplan.Restore(r.Table(), quarry.ByID("a"), scope)
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan, quarry.Key{"a"}).SQL, `"deleted_at" = NULL`)
 	assert.Contains(t, fixture.OwnerOf(t, plan, quarry.Key{"a"}).SQL, `"updated_at" = GREATEST($`)
@@ -429,7 +429,7 @@ func TestPlanRestore_ClearsTheDeletedColumn(t *testing.T) {
 
 	bare, err := quarry.New[fixture.Issue](fixture.OnPostgres, "bare_tickets", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	_, err = quarryplan.Restore(bare, quarry.ByID("a"), scope)
+	_, err = quarryplan.Restore(bare.Table(), quarry.ByID("a"), scope)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 }
 
@@ -438,23 +438,23 @@ func TestPlanRestore_ClearsTheDeletedColumn(t *testing.T) {
 func TestPlanUpdate_BoundsItsTargets(t *testing.T) {
 	r, err := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.WriteLimits(quarry.Limits{MaxRows: 2}))...).Bind(fixture.OnPostgres)
 	require.NoError(t, err)
-	p, err := r.ParseMergePatch([]byte(`{"title":"t"}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"title":"t"}`))
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
-	_, err = quarryplan.Update(r, p, quarry.ByIDs("a", "b", "c"), scope)
+	_, err = quarryplan.Update(r.Table(), p, quarry.ByIDs("a", "b", "c"), scope)
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
-	plan, err := quarryplan.Update(r, p, quarry.ByIDs("a", "b"), scope)
+	plan, err := quarryplan.Update(r.Table(), p, quarry.ByIDs("a", "b"), scope)
 	require.NoError(t, err)
 	assert.Zero(t, plan.MaxRows, "a target of keys is bounded by its keys")
 
-	f, err := r.ParseFilterMap(map[string]any{"title": "x"})
+	f, err := r.Table().ParseFilterMap(map[string]any{"title": "x"})
 	require.NoError(t, err)
-	plan, err = quarryplan.Update(r, p, quarry.ByFilter(f), scope)
+	plan, err = quarryplan.Update(r.Table(), p, quarry.ByFilter(f), scope)
 	require.NoError(t, err)
 	assert.Equal(t, 2, plan.MaxRows)
 	require.NotNil(t, plan.Lock)
 	assert.Contains(t, plan.Lock.SQL, " LIMIT 3 FOR UPDATE")
-	plan, err = quarryplan.Update(r, p, quarry.ByFilter(f), scope, quarry.WithLimits(quarry.Limits{MaxRows: 5}))
+	plan, err = quarryplan.Update(r.Table(), p, quarry.ByFilter(f), scope, quarry.WithLimits(quarry.Limits{MaxRows: 5}))
 	require.NoError(t, err)
 	assert.Equal(t, 5, plan.MaxRows)
 }

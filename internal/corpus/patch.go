@@ -1036,7 +1036,7 @@ func patchOperations(t *testing.T, engine Engine) {
 					column[string]("id"), column[string]("name"), column[*string]("note"), column[[]string]("tags"),
 				}}, [][]any{{seed.ID, seed.Name, seed.Note, seed.Tags}})
 				r := quarry.MustNew[patchedRow](p, "patched_rows")
-				parsed, err := r.ParsePatch([]byte(tc.body))
+				parsed, err := r.Table().ParsePatch([]byte(tc.body))
 				require.NoError(t, err)
 				_, err = r.Update(t.Context(), parsed, quarry.ByID("o1"), quarry.Scope{})
 				capability := patchOp(op)

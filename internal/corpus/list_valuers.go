@@ -377,7 +377,7 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 			write func(t *testing.T, row listedRow)
 		}{
 			{"a create", func(t *testing.T, row listedRow) {
-				req, err := r.ParseCreate(body(t, row))
+				req, err := r.Table().ParseCreate(body(t, row))
 				require.NoError(t, err)
 				create(t, req)
 			}},
@@ -393,19 +393,19 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 			}},
 			{"a merge patch", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
-				p, err := r.ParseMergePatch(merge(t, row))
+				p, err := r.Table().ParseMergePatch(merge(t, row))
 				require.NoError(t, err)
 				update(t, p, row.ID)
 			}},
 			{"a JSON Patch", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
-				p, err := r.ParsePatch(document(t, row))
+				p, err := r.Table().ParsePatch(document(t, row))
 				require.NoError(t, err)
 				update(t, p, row.ID)
 			}},
 			{"a typed patch", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
-				p, err := r.ServerMergePatchMap(map[string]any{
+				p, err := r.Table().ServerMergePatchMap(map[string]any{
 					"words": row.Words, "marks": row.Marks, "pair": row.Pair, "scores": row.Scores, "spots": row.Spots,
 					"lines": row.Lines, "cells": row.Cells, "packed": row.Packed, "maybe": row.Maybe, "codes": row.Codes,
 				})
@@ -415,9 +415,9 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 			{"a batch update", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
 				seed(t, row.ID+" beside")
-				p, err := r.ParsePatch(document(t, row))
+				p, err := r.Table().ParsePatch(document(t, row))
 				require.NoError(t, err)
-				beside, err := r.ParseMergePatch([]byte(`{"pair":["only","this"]}`))
+				beside, err := r.Table().ParseMergePatch([]byte(`{"pair":["only","this"]}`))
 				require.NoError(t, err)
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{
 					{Key: quarry.Key{row.ID}, Patch: p}, {Key: quarry.Key{row.ID + " beside"}, Patch: beside},
@@ -426,7 +426,7 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 			}},
 			{"an upsert", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
-				req, err := r.ParseCreate(body(t, row))
+				req, err := r.Table().ParseCreate(body(t, row))
 				require.NoError(t, err)
 				res, err := r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 				require.NoError(t, err)
@@ -434,7 +434,7 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 			}},
 			{"a replace", func(t *testing.T, row listedRow) {
 				seed(t, row.ID)
-				req, err := r.ParseReplace(body(t, row))
+				req, err := r.Table().ParseReplace(body(t, row))
 				require.NoError(t, err)
 				_, err = r.Replace(t.Context(), req, quarry.Key{row.ID}, quarry.Scope{})
 				require.NoError(t, err)
@@ -467,7 +467,7 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 		}
 		t.Run("null clears to the empty list the type writes", func(t *testing.T) {
 			seed(t, "cleared")
-			p, err := r.ParseMergePatch([]byte(`{"words":null,"marks":null,"scores":null,"maybe":null}`))
+			p, err := r.Table().ParseMergePatch([]byte(`{"words":null,"marks":null,"scores":null,"maybe":null}`))
 			require.NoError(t, err)
 			update(t, p, "cleared")
 			got := listTextsOf(t, b, db, "cleared")
@@ -480,7 +480,7 @@ func listValuersStoreTheirOwnText(t *testing.T, engine Engine) {
 		})
 		t.Run("an append to a list the patch replaces", func(t *testing.T) {
 			seed(t, "appended")
-			p, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/words","value":["a"]},{"op":"array_append","path":"/words","value":"b"},` +
+			p, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/words","value":["a"]},{"op":"array_append","path":"/words","value":"b"},` +
 				`{"op":"remove","path":"/marks"},{"op":"array_append","path":"/marks","value":"m"}]`))
 			require.NoError(t, err)
 			update(t, p, "appended")
@@ -612,7 +612,7 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 		t.Helper()
 		_, err := db.ExecContext(t.Context(), "DELETE FROM fm_stored_lists")
 		require.NoError(t, err)
-		req, err := r.ParseCreate([]byte(`{"id":"a","items":` + list + `,"doc":` + list + `}`))
+		req, err := r.Table().ParseCreate([]byte(`{"id":"a","items":` + list + `,"doc":` + list + `}`))
 		require.NoError(t, err)
 		_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 		require.NoError(t, err)
@@ -627,12 +627,12 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 	}
 	create(t, `["x","b c"]`)
 	holds(t, "a create", "x", "b c")
-	p, err := r.ParseMergePatch([]byte(`{"items":["x","z"],"doc":["x","z"]}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"items":["x","z"],"doc":["x","z"]}`))
 	assert.Equal(t, 1, update(t, p, err))
 	holds(t, "a merge patch", "x", "z")
-	p, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/items","value":["x","z"]},{"op":"replace","path":"/doc","value":["x","z"]}]`))
+	p, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/items","value":["x","z"]},{"op":"replace","path":"/doc","value":["x","z"]}]`))
 	assert.Zero(t, update(t, p, err), "the row holds it")
-	p, err = r.ParsePatch([]byte(`[{"op":"array_append","path":"/items","value":"w"},{"op":"add","path":"/items/-","value":"y"},{"op":"replace","path":"/doc","value":["x","z","w","y"]}]`))
+	p, err = r.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/items","value":"w"},{"op":"add","path":"/items/-","value":"y"},{"op":"replace","path":"/doc","value":["x","z","w","y"]}]`))
 	assert.Equal(t, 1, update(t, p, err))
 	holds(t, "an append", "x", "z", "w", "y")
 	for _, tc := range []struct {
@@ -646,24 +646,24 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 		{`{"items":{"$every":{"$in":["x"]}}}`, 0},
 		{`{"doc":{"$contains":["x"]}}`, 1},
 	} {
-		req, err := r.ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamFacets: {"items"}})
+		req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamFacets: {"items"}})
 		require.NoError(t, err)
 		page, err := r.List(t.Context(), req, quarry.Scope{})
 		require.NoError(t, err, tc.filter)
 		assert.Len(t, page.Items, tc.rows, tc.filter)
 		assert.Len(t, page.Facets["items"], 4*tc.rows, tc.filter)
 	}
-	p, err = r.ParseMergePatch([]byte(`{"maybe":["m"]}`))
+	p, err = r.Table().ParseMergePatch([]byte(`{"maybe":["m"]}`))
 	assert.Equal(t, 1, update(t, p, err), "a nullable list holds NULL")
 	got, err := r.Get(t.Context(), nil, quarry.Key{"a"}, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Equal(t, &L{"m"}, got.Item.Maybe)
-	p, err = r.ParseMergePatch([]byte(`{"maybe":null}`))
+	p, err = r.Table().ParseMergePatch([]byte(`{"maybe":null}`))
 	assert.Equal(t, 1, update(t, p, err))
 	got, err = r.Get(t.Context(), nil, quarry.Key{"a"}, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Nil(t, got.Item.Maybe)
-	p, err = r.ParseMergePatch([]byte(`{"items":null,"doc":null}`))
+	p, err = r.Table().ParseMergePatch([]byte(`{"items":null,"doc":null}`))
 	assert.Equal(t, 1, update(t, p, err))
 	holds(t, "a clear")
 	create(t, `[]`)
@@ -678,7 +678,7 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 		`{"id":"c","items":[],"maybe":null,"doc":[]}`,
 		`{"id":"d","items":["3"],"maybe":["2","3"],"doc":[]}`,
 	} {
-		req, err := r.ParseCreate([]byte(body))
+		req, err := r.Table().ParseCreate([]byte(body))
 		require.NoError(t, err)
 		rows = append(rows, req)
 	}
@@ -686,7 +686,7 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 	require.NoError(t, err)
 	listed := func(t *testing.T) string {
 		t.Helper()
-		req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"id":{"$in":["b","c","d"]}}`}})
+		req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"id":{"$in":["b","c","d"]}}`}})
 		require.NoError(t, err)
 		page, err := r.List(t.Context(), req, quarry.Scope{})
 		require.NoError(t, err)
@@ -703,14 +703,14 @@ func listElementsStay[L ~[]string](t *testing.T, b sqlBackend, opts ...quarry.Op
 		return text
 	}
 	assert.Equal(t, "b 1,2 1; c  null; d 3 2,3", listed(t), "a batch of creates")
-	p, err = r.ParseMergePatch([]byte(`{"items":["4"],"maybe":null}`))
+	p, err = r.Table().ParseMergePatch([]byte(`{"items":["4"],"maybe":null}`))
 	require.NoError(t, err)
-	beside, err := r.ParseMergePatch([]byte(`{"items":["5","6"],"maybe":["7"]}`))
+	beside, err := r.Table().ParseMergePatch([]byte(`{"items":["5","6"],"maybe":["7"]}`))
 	require.NoError(t, err)
 	_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: p}, {Key: quarry.Key{"c"}, Patch: beside}}, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Equal(t, "b 4 null; c 5,6 7; d 3 2,3", listed(t), "a batch of updates")
-	req, err := r.ParseCreate([]byte(`{"id":"d","items":["8","9"],"maybe":["8"],"doc":[]}`))
+	req, err := r.Table().ParseCreate([]byte(`{"id":"d","items":["8","9"],"maybe":["8"],"doc":[]}`))
 	require.NoError(t, err)
 	_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 	require.NoError(t, err)
@@ -744,7 +744,7 @@ func listOfIntervalsStays(t *testing.T, b sqlBackend) {
 	b.create(t, db, sqlTable{name: "fm_waits", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[[]core.Interval]("waits")}})
 	r, err := quarry.New[waitedRow](provider, "fm_waits", quarry.ClientKeys())
 	require.NoError(t, err)
-	req, err := r.ParseCreate([]byte(`{"id":"a","waits":["P1D"]}`))
+	req, err := r.Table().ParseCreate([]byte(`{"id":"a","waits":["P1D"]}`))
 	require.NoError(t, err)
 	created, err := r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 	require.NoError(t, err)
@@ -757,7 +757,7 @@ func listOfIntervalsStays(t *testing.T, b sqlBackend) {
 		{`[{"op":"replace","path":"/waits","value":["P3D"]}]`, rowWaits{{Days: 3}}},
 		{`[{"op":"remove","path":"/waits"}]`, rowWaits{}},
 	} {
-		p, err := r.ParsePatch([]byte(tc.body))
+		p, err := r.Table().ParsePatch([]byte(tc.body))
 		require.NoError(t, err)
 		_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 		require.NoError(t, err, tc.body)
@@ -843,7 +843,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 			{`[{"op":"add","path":"/pairs/z","value":"1"}]`, false},
 		} {
 			t.Run(tc.body, func(t *testing.T) {
-				p, err := r.ParsePatch([]byte(tc.body))
+				p, err := r.Table().ParsePatch([]byte(tc.body))
 				if tc.parses {
 					require.NoError(t, err)
 					_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
@@ -874,7 +874,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 			{url.Values{filter.ParamFacets: {"lines"}}, filter.ECodeUnknownField, true},
 		} {
 			t.Run(tc.query.Encode(), func(t *testing.T) {
-				req, err := r.ParseList(tc.query)
+				req, err := r.Table().ParseList(tc.query)
 				if tc.parses {
 					require.NoError(t, err)
 					_, err = r.List(t.Context(), req, quarry.Scope{})
@@ -989,7 +989,7 @@ func valuersWriteArrayLiterals(t *testing.T, engine Engine) {
 			`{"id":"a","prices":["1.75","22.25"],"codes":"abc xyz"}`,
 			`{"id":"b","prices":[],"codes":""}`,
 		} {
-			req, err := r.ParseCreate([]byte(body))
+			req, err := r.Table().ParseCreate([]byte(body))
 			require.NoError(t, err)
 			rows = append(rows, req)
 		}
@@ -997,7 +997,7 @@ func valuersWriteArrayLiterals(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		holds(t, "a create", "a", "{1.75,22.25}", "{abc,xyz}")
 		holds(t, "a create of no elements", "b", "{}", "{}")
-		p, err := r.ParseMergePatch([]byte(`{"prices":["3.25"]}`))
+		p, err := r.Table().ParseMergePatch([]byte(`{"prices":["3.25"]}`))
 		require.NoError(t, err)
 		_, err = r.Update(t.Context(), p, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
@@ -1005,7 +1005,7 @@ func valuersWriteArrayLiterals(t *testing.T, engine Engine) {
 		_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: p}}, quarry.Scope{})
 		require.NoError(t, err)
 		holds(t, "a batch", "a", "{3.25}", "{abc,xyz}")
-		req, err := r.ParseCreate([]byte(`{"id":"b","prices":["1.75","4.75"],"codes":"def"}`))
+		req, err := r.Table().ParseCreate([]byte(`{"id":"b","prices":["1.75","4.75"],"codes":"def"}`))
 		require.NoError(t, err)
 		_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 		require.NoError(t, err)

@@ -757,7 +757,7 @@ type DeleteRequest struct {
 // and none is locked out of the key order the first statement locked in.
 type LockSink interface {
 	// Locked scans the rows a write's Lock returned: the key columns
-	// (Resource.Key), in key order, of each row it locked.
+	// (Table.Key), in key order, of each row it locked.
 	Locked(Rows) error
 	// LockedKeys are the keys of the rows the write's first statement
 	// locked, normalized to the key columns' types: the rows Locked

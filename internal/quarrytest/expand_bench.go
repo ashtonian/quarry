@@ -116,7 +116,7 @@ func BenchExpandLists(b *testing.B, p *quarry.Provider) {
 	request := func(q url.Values) *quarry.ListRequest {
 		q.Set(filter.ParamSort, "id")
 		q.Set(filter.ParamPageSize, strconv.Itoa(benchExpandPage))
-		req, err := owners.ParseList(q)
+		req, err := owners.Table().ParseList(q)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -152,7 +152,7 @@ func BenchExpandLists(b *testing.B, p *quarry.Provider) {
 		if err != nil {
 			return 0, err
 		}
-		req, err := children.ParseListInput(quarry.ListInput{Filter: string(doc), PageSize: len(ids) * benchChildren})
+		req, err := children.Table().ParseListInput(quarry.ListInput{Filter: string(doc), PageSize: len(ids) * benchChildren})
 		if err != nil {
 			return 0, err
 		}

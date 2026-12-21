@@ -59,7 +59,7 @@ func queryWalk[T any](lq *filter.ListQuery, query func(t *testing.T, res *filter
 func resourceWalk[T any](res *quarry.Resource[T], id func(T) int64) listWalk[T] {
 	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
 		t.Helper()
-		req, err := res.ParseListInput(quarry.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
+		req, err := res.Table().ParseListInput(quarry.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
 		require.NoError(t, err)
 		page := listPage(t, res, req, quarry.Scope{})
 		return page

@@ -5,7 +5,7 @@
 A resource's requests compiled into the statements its provider would run, without running them, and the scanners for rows of statements an application runs itself. A resource's own methods (`List`, `Get`, `Create`, `Update`, …) compile and run a request in one call; this package is for an application that runs the statements on a connection or in a transaction of its own, beside statements of its own, reads its own projection of the resource's table (`ListPlan.Fragment`, `Columns`, `RowScanner`), or logs and traces a plan's stages (`Describe`).
 
 ```go
-plan, err := quarryplan.List(items, req, scope)
+plan, err := quarryplan.List(items.Table(), req, scope)
 if err != nil {
 	return err
 }
@@ -35,7 +35,7 @@ page, err := quarryplan.Page(items, fetched, plan)
 
 A plan composes a request as the resource's method composes it: the tenant floor (or governance), soft-delete masking and policy ANDed with the request's filter, the keyset, search, relations and the write's preconditions. Its SQL is the provider's dialect's, its parameters typed by the catalog the provider's checks have read (`quarry.Provider.Check`). Run a write plan's statements in one transaction, in the order its type documents.
 
-Each function takes the resource first, after `ctx` where there is one: `quarryplan.List(items, req, s)` compiles what `items.List(ctx, req, s)` runs. A function that reads or returns rows of `T` (`Replace`, `Page`, `PagePointers`, `QueryStatement`, `NewRowScanner`, `NewKeyScanner`) takes a `*quarry.Resource[T]`; every other takes a `Resource`, a `*quarry.Resource[T]` of any row type, so an application that holds resources of several row types behind an interface of its own embeds `quarryplan.Resource` in it.
+Each function takes the resource first, after `ctx` where there is one: `quarryplan.List(items.Table(), req, s)` compiles what `items.List(ctx, req, s)` runs. A function that reads or returns rows of `T` (`Replace`, `Page`, `PagePointers`, `QueryStatement`, `NewRowScanner`, `NewKeyScanner`) takes the `*quarry.Resource[T]`; every other takes its `*quarry.Table` (`Resource.Table`), which names no row type, so an application holds the tables of several row types together.
 
 The [queries guide](../docs/queries.md) covers the read plans ([lists](../docs/queries.md#lists-and-keyset-pagination), [gets](../docs/queries.md#building-a-gets-statements)), the [writes guide](../docs/writes.md) and the [patches guide](../docs/patches.md) the write plans and the order their statements run in, the [capabilities](../docs/capabilities.md) which provider compiles each, and the [observing stages guide](../docs/operations.md#observing-stages) `Describe`'s output.
 
@@ -53,7 +53,7 @@ None beyond the quarry module's own packages.
 
 ## API
 
-- `Resource`: a `*quarry.Resource[T]` of any row type.
+- A function that needs no row type takes the resource's `*quarry.Table` (`Resource.Table`), so tables of several row types can be held together.
 - Reads:
   - `List` and `Count` compile a `*ListPlan`: `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
   - `Get` and `Exists` compile a `*GetPlan`: `Rows`, `Keys` and `Include`.
@@ -101,7 +101,7 @@ A plan's `Args` are the request's values, bound as parameters, never formatted i
 | File | Responsibility |
 |------|----------------|
 | [`doc.go`](doc.go) | The package comment |
-| [`resource.go`](resource.go) | `Resource`, `Columns`, `ColumnNames`, `ColumnSQLType` and `ListQuery` |
+| [`resource.go`](resource.go) | `Columns`, `ColumnNames`, `ColumnSQLType` and `ListQuery` |
 | [`statement.go`](statement.go) | `Statement` and `Description`, and the conversion of the engine's statements |
 | [`list.go`](list.go) | `ListPlan`, `List`, `Count`, `Facets`, `Page`, `PagePointers`, `ReadPlan` and `IncludeQueries` |
 | [`get.go`](get.go) | `GetPlan`, `Get` and `Exists` |

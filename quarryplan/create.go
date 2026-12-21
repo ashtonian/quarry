@@ -125,8 +125,8 @@ func (p *CreatePlan) Reread(owners []quarry.Key) (*Statement, error) {
 // under a policy (Admits) must return every row. The SQL is the provider's
 // dialect's, typed as List's is by the catalog the provider's checks have
 // read.
-func Create(ctx context.Context, res Resource, rows []*quarry.CreateRequest, s quarry.Scope, opts ...quarry.CreateOption) (*CreatePlan, error) {
-	inner, err := engine.Of(res).BuildCreate(ctx, rows, engine.Scope(s), opts...)
+func Create(ctx context.Context, table *quarry.Table, rows []*quarry.CreateRequest, s quarry.Scope, opts ...quarry.CreateOption) (*CreatePlan, error) {
+	inner, err := engine.Of(table).BuildCreate(ctx, rows, engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}

@@ -132,17 +132,17 @@ func TestNew_RefusesMisspeltTagKeys(t *testing.T) {
 
 func TestResource_DeclaresItsIdentity(t *testing.T) {
 	r := fixture.Widgets(t)
-	assert.Equal(t, "widgets", r.Table())
-	assert.Equal(t, []string{"id"}, r.PrimaryKeyColumns())
-	assert.Equal(t, "tenant_id", r.TenantColumnName())
-	assert.Equal(t, "deleted_at", r.DeletedColumnName())
-	assert.Equal(t, []string{`"widgets"."id"`, `"widgets"."tenant_id"`, `"widgets"."name"`, `"widgets"."rank"`, `"widgets"."deleted_at"`}, quarryplan.Columns(r))
+	assert.Equal(t, "widgets", r.Table().Name())
+	assert.Equal(t, []string{"id"}, r.Table().PrimaryKeyColumns())
+	assert.Equal(t, "tenant_id", r.Table().TenantColumnName())
+	assert.Equal(t, "deleted_at", r.Table().DeletedColumnName())
+	assert.Equal(t, []string{`"widgets"."id"`, `"widgets"."tenant_id"`, `"widgets"."name"`, `"widgets"."rank"`, `"widgets"."deleted_at"`}, quarryplan.Columns(r.Table()))
 	for _, item := range []any{fixture.Widget{ID: "w9"}, &fixture.Widget{ID: "w9"}} {
-		key, err := r.Key(item)
+		key, err := r.Table().Key(item)
 		require.NoError(t, err)
 		assert.Equal(t, quarry.Key{"w9"}, key)
 	}
-	sys := r.FilterSchema().SystemFields
+	sys := r.Table().FilterSchema().SystemFields
 	assert.Equal(t, core.FieldTypeTimestamp, sys["deleted_at"].DataType, "system fields are typed from T")
 	assert.Equal(t, `"widgets"."tenant_id"`, filter.FieldExpr(filter.PostgresDialect{}, sys["tenant_id"]))
 }
@@ -153,14 +153,14 @@ func TestResource_RefusesAnotherResourcesPlan(t *testing.T) {
 	r := fixture.Widgets(t)
 	other, err := quarry.New[fixture.Widget](fixture.OnSQLite, "other_widgets", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	plan, err := quarryplan.List(other, nil, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(other.Table(), nil, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 
 	_, err = quarryplan.Page(r, nil, plan)
 	require.ErrorContains(t, err, `list plan built for "other_widgets"`)
 	_, err = quarryplan.PagePointers(r, nil, plan)
 	require.Error(t, err)
-	_, err = quarryplan.IncludeQueries(r, plan, []quarry.Key{{"w1"}})
+	_, err = quarryplan.IncludeQueries(r.Table(), plan, []quarry.Key{{"w1"}})
 	require.Error(t, err)
 	_, err = quarryplan.Page(r, nil, nil)
 	require.ErrorContains(t, err, "nil list plan")
@@ -175,15 +175,15 @@ func TestResource_ParsingSchemas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	filterSchema := tp.FilterSchema()
+	filterSchema := tp.Table().FilterSchema()
 	if filterSchema == nil {
 		t.Error("expected filter schema")
 	}
-	patchSchema := tp.PatchSchema()
+	patchSchema := tp.Table().PatchSchema()
 	if patchSchema == nil {
 		t.Error("expected patch schema")
 	}
-	sortSchema := tp.SortSchema()
+	sortSchema := tp.Table().SortSchema()
 	if sortSchema == nil {
 		t.Error("expected sort schema")
 	}
@@ -203,17 +203,17 @@ func TestResource_Conventions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	filterSchema := tp.FilterSchema()
+	filterSchema := tp.Table().FilterSchema()
 	if filterSchema.Name != "item" {
-		t.Errorf("expected table 'item', got %q", tp.FilterSchema().Name)
+		t.Errorf("expected table 'item', got %q", tp.Table().FilterSchema().Name)
 	}
-	id := tp.FilterSchema().Fields["id"]
+	id := tp.Table().FilterSchema().Fields["id"]
 	if id.Table != "item" || id.Column != "item_id" || id.Expr != "" {
 		t.Errorf("expected item.item_id, got %q.%q (expr %q)", id.Table, id.Column, id.Expr)
 	}
-	pathSchema := fixture.PathOf(tp.PatchSchema(), "/name")
+	pathSchema := fixture.PathOf(tp.Table().PatchSchema(), "/name")
 	if pathSchema.SQLColumn != "item_name" {
-		t.Errorf("expected item_name, got %q", fixture.PathOf(tp.PatchSchema(), "/name").SQLColumn)
+		t.Errorf("expected item_name, got %q", fixture.PathOf(tp.Table().PatchSchema(), "/name").SQLColumn)
 	}
 }
 
@@ -283,41 +283,41 @@ func viewOf[T any](t *testing.T, row func(id, name string, rank int64, hash stri
 	t.Helper()
 	r, err := quarry.New[T](fixture.OnPostgres, "devices", quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
-	columns := quarryplan.Columns(r)
+	columns := quarryplan.Columns(r.Table())
 	v := resourceView{Columns: columns, Filter: map[string]string{}, Sort: map[string]string{}, Patch: map[string]string{}, Server: map[string]string{}}
-	for name, f := range r.FilterSchema().Fields {
+	for name, f := range r.Table().FilterSchema().Fields {
 		v.Filter[name] = filter.FieldExpr(filter.PostgresDialect{}, f) + " " + string(f.DataType)
 	}
-	for name, f := range r.SortSchema().Fields {
+	for name, f := range r.Table().SortSchema().Fields {
 		v.Sort[name] = f.Table + " " + f.Column + " " + f.Expr
 	}
-	for _, f := range r.SearchSchema().Fields {
+	for _, f := range r.Table().SearchSchema().Fields {
 		v.Search = append(v.Search, f.Name+" "+f.Table+" "+f.Column+" "+f.Expr)
 	}
-	for path, p := range r.PatchSchema().Paths() {
+	for path, p := range r.Table().PatchSchema().Paths() {
 		v.Patch[path] = p.SQLColumn
 	}
-	for path, p := range r.ServerPatchSchema().Paths() {
+	for path, p := range r.Table().ServerPatchSchema().Paths() {
 		v.Server[path] = p.SQLColumn
 	}
 
-	req, err := r.ParseList(url.Values{"name": {"pump"}, "sort": {"-rank,name"}, "page_size": {"2"}})
+	req, err := r.Table().ParseList(url.Values{"name": {"pump"}, "sort": {"-rank,name"}, "page_size": {"2"}})
 	require.NoError(t, err, "a promoted field is filterable and sortable")
-	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(r.Table(), req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	v.FilterSQL, v.FilterArgs = plan.Page.SQL, plan.Page.Args
 	rows := []T{row("a", "pump", 3, "x"), row("b", "pump", 2, "y"), row("c", "pump", 1, "z")}
 	page, err := quarryplan.Page(r, rows, plan)
 	require.NoError(t, err)
 	v.EndCursor = string(page.PageInfo.EndCursor)
-	v.Key, err = r.Key(rows[0])
+	v.Key, err = r.Table().Key(rows[0])
 	require.NoError(t, err)
 
-	patch, err := r.ParseMergePatch([]byte(`{"name":"valve","rank":9}`))
+	patch, err := r.Table().ParseMergePatch([]byte(`{"name":"valve","rank":9}`))
 	require.NoError(t, err)
 	patched, err := r.ApplyValidatedPatch(patch, rows[0])
 	require.NoError(t, err)
-	server, err := r.ParseServerMergePatch([]byte(`{"hash":"rotated"}`))
+	server, err := r.Table().ParseServerMergePatch([]byte(`{"hash":"rotated"}`))
 	require.NoError(t, err)
 	patched, err = r.ApplyValidatedPatch(server, patched)
 	require.NoError(t, err)
@@ -364,7 +364,7 @@ func TestEmbeddedWireType_IsTheFlatResource(t *testing.T) {
 func TestEmbeddedWireType_PatchAllocatesANilEmbed(t *testing.T) {
 	r, err := quarry.New[devicePointer](fixture.OnPostgres, "devices")
 	require.NoError(t, err)
-	patch, err := r.ParseMergePatch([]byte(`{"name":"valve"}`))
+	patch, err := r.Table().ParseMergePatch([]byte(`{"name":"valve"}`))
 	require.NoError(t, err)
 	original := devicePointer{Hash: "h"}
 	got, err := r.ApplyValidatedPatch(patch, original)
@@ -372,7 +372,7 @@ func TestEmbeddedWireType_PatchAllocatesANilEmbed(t *testing.T) {
 	require.NotNil(t, got.DeviceWire)
 	assert.Equal(t, "valve", got.Name)
 	assert.Nil(t, original.DeviceWire)
-	_, err = r.Key(original)
+	_, err = r.Table().Key(original)
 	require.ErrorContains(t, err, "nil pointer", "a key under a nil embed is not there")
 	assert.Equal(t, reflect.TypeFor[devicePointer](), reflect.TypeOf(got))
 }
@@ -394,11 +394,11 @@ type enumAccount struct {
 func TestEnum_ValuesRoundTrip(t *testing.T) {
 	accounts := quarry.MustNew[enumAccount](fixture.OnSQLite, "enum_accounts")
 	for _, ok := range []string{`{"terms":"net 30, eom"}`, `{"terms":" padded"}`, `{"terms":"due"}`, `{"settings.mode":"a"}`, `{"settings.kinds":{"$contains":["y"]}}`} {
-		_, err := accounts.ParseFilter(ok)
+		_, err := accounts.Table().ParseFilter(ok)
 		require.NoError(t, err, ok)
 	}
 	for _, bad := range []string{`{"terms":"net 30"}`, `{"terms":"padded"}`, `{"settings.mode":"zzz"}`, `{"settings.kinds":{"$contains":["z"]}}`} {
-		_, err := accounts.ParseFilter(bad)
+		_, err := accounts.Table().ParseFilter(bad)
 		pe, ok := errors.AsType[*core.Error](err)
 		require.True(t, ok, "%s: %v", bad, err)
 		assert.Equal(t, filter.ECodeInvalidEnumValue.String(), pe.Code, bad)
@@ -539,13 +539,13 @@ func TestFieldMetadata_CallerChangesReachNoOtherReader(t *testing.T) {
 
 	r := quarry.MustNew[ownedRow](fixture.OnPostgres, "owned", quarry.ColumnType("doc", core.SQLJSONB))
 	t.Run("a later resource", func(t *testing.T) {
-		_, err := r.ParseFilter(`{"name":"a"}`)
+		_, err := r.Table().ParseFilter(`{"name":"a"}`)
 		require.NoError(t, err)
-		_, err = r.ParseFilter(`{"name":"z"}`)
+		_, err = r.Table().ParseFilter(`{"name":"z"}`)
 		require.Error(t, err, "the enum still refuses z")
-		assert.Equal(t, []string{"a", "b"}, r.FilterSchema().Fields["name"].EnumValues)
+		assert.Equal(t, []string{"a", "b"}, r.Table().FilterSchema().Fields["name"].EnumValues)
 
-		_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/code","value":"abc"}]`))
+		_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/code","value":"abc"}]`))
 		require.Error(t, err, "maxlen 2 still refuses three characters")
 		got, err := r.ApplyPatch([]byte(`[{"op":"replace","path":"/name","value":"b"},{"op":"replace","path":"/code","value":"xy"}]`), ownedRow{ID: "1", Name: "a"})
 		require.NoError(t, err)
@@ -736,7 +736,7 @@ func TestNew_AcceptsWhatARowCanBeServedBy(t *testing.T) {
 	doc := reg.SchemaFor("rows")
 	require.NotNil(t, doc.Patch)
 	assert.NotContains(t, doc.Patch.Paths, "/slug", "a server field is never a request patch path")
-	_, err = r.ParseServerMergePatch([]byte(`{"slug":"rotated"}`))
+	_, err = r.Table().ParseServerMergePatch([]byte(`{"slug":"rotated"}`))
 	assert.NoError(t, err, "the server writes a server field")
 }
 
@@ -750,9 +750,9 @@ func TestDeletedColumn_AWrapperRowIsLiveWhileNull(t *testing.T) {
 	}
 	r, err := quarry.New[note](fixture.OnPostgres, "notes", quarry.DeletedColumn("deleted_at"))
 	require.NoError(t, err)
-	schema := r.FilterSchema()
+	schema := r.Table().FilterSchema()
 	assert.Equal(t, core.FieldTypeTimestamp, schema.SystemFields["deleted_at"].DataType)
-	floor, err := filter.ApplyPolicyConstraints(schema, nil, filter.ComposeConstraints(filter.RepositoryScope{DeleteColumn: r.DeletedColumnName()}, nil, nil))
+	floor, err := filter.ApplyPolicyConstraints(schema, nil, filter.ComposeConstraints(filter.RepositoryScope{DeleteColumn: r.Table().DeletedColumnName()}, nil, nil))
 	require.NoError(t, err)
 	for _, tt := range []struct {
 		name      string
@@ -800,13 +800,13 @@ func TestUpdateBuilders_RefuseIdentityWritesAlike(t *testing.T) {
 		{"a stamp on the tenant column", `{"name":"n"}`, false, []quarry.UpdateOption{quarry.StampSQL("tenant_id", "'t2'")}, "cannot change identity column tenant_id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			parsed, err := r.ParseMergePatch([]byte(tc.body))
+			parsed, err := r.Table().ParseMergePatch([]byte(tc.body))
 			if tc.server {
-				parsed, err = r.ParseServerMergePatch([]byte(tc.body))
+				parsed, err = r.Table().ParseServerMergePatch([]byte(tc.body))
 			}
 			require.NoError(t, err)
-			_, single := quarryplan.Update(r, parsed, quarry.ByID(int64(1)), scope, tc.opts...)
-			_, batch := quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed}}, scope, tc.opts...)
+			_, single := quarryplan.Update(r.Table(), parsed, quarry.ByID(int64(1)), scope, tc.opts...)
+			_, batch := quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed}}, scope, tc.opts...)
 			if tc.refuse == "" {
 				assert.NoError(t, single)
 				assert.NoError(t, batch)
@@ -856,24 +856,24 @@ func TestPlanList_RefusesARequestItDidNotParse(t *testing.T) {
 	wide, narrow := ownershipResources(t)
 	scope := quarry.Scope{Tenant: "t1"}
 
-	_, err := narrow.ParseList(secretQuery())
+	_, err := narrow.Table().ParseList(secretQuery())
 	require.ErrorContains(t, err, "E2071", "the narrow resource has no secret field")
 
-	wideReq, err := wide.ParseList(secretQuery())
+	wideReq, err := wide.Table().ParseList(secretQuery())
 	require.NoError(t, err)
-	_, err = quarryplan.List(narrow, wideReq, scope)
+	_, err = quarryplan.List(narrow.Table(), wideReq, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 	require.ErrorContains(t, err, "quarry: users: list request")
 
-	_, err = quarryplan.List(narrow, &quarry.ListRequest{}, scope)
+	_, err = quarryplan.List(narrow.Table(), &quarry.ListRequest{}, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign, "a hand-built request")
 
-	own, err := narrow.ParseList(url.Values{filter.ParamFilter: {`{"name":"a"}`}})
+	own, err := narrow.Table().ParseList(url.Values{filter.ParamFilter: {`{"name":"a"}`}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(narrow, own, scope)
+	plan, err := quarryplan.List(narrow.Table(), own, scope)
 	require.NoError(t, err)
 	assert.NotContains(t, plan.Page.SQL, "secret")
-	_, err = quarryplan.List(narrow, nil, scope)
+	_, err = quarryplan.List(narrow.Table(), nil, scope)
 	require.NoError(t, err, "a nil request is a first page")
 }
 
@@ -886,24 +886,24 @@ func TestWithPaths_ViewAndBaseKeepTheirOwnRequests(t *testing.T) {
 	scope := quarry.Scope{Tenant: "t1"}
 	q := url.Values{filter.ParamFilter: {`{"name":"a"}`}}
 
-	baseReq, err := base.ParseList(q)
+	baseReq, err := base.Table().ParseList(q)
 	require.NoError(t, err)
-	viewReq, err := view.ParseList(q)
+	viewReq, err := view.Table().ParseList(q)
 	require.NoError(t, err)
-	_, err = quarryplan.List(view, viewReq, scope)
+	_, err = quarryplan.List(view.Table(), viewReq, scope)
 	require.NoError(t, err)
-	_, err = quarryplan.List(view, baseReq, scope)
+	_, err = quarryplan.List(view.Table(), baseReq, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.List(base, viewReq, scope)
+	_, err = quarryplan.List(base.Table(), viewReq, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 
-	baseFilter, err := base.ParseFilterMap(map[string]any{"name": "a"})
+	baseFilter, err := base.Table().ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
-	p, err := base.ParseMergePatch([]byte(`{"name":"b"}`))
+	p, err := base.Table().ParseMergePatch([]byte(`{"name":"b"}`))
 	require.NoError(t, err)
-	_, err = quarryplan.Update(view, p, quarry.ByFilter(baseFilter), scope)
+	_, err = quarryplan.Update(view.Table(), p, quarry.ByFilter(baseFilter), scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.Update(view, p, quarry.ByID("u1"), scope)
+	_, err = quarryplan.Update(view.Table(), p, quarry.ByID("u1"), scope)
 	require.NoError(t, err, "the view shares its base's patch schema")
 }
 
@@ -913,13 +913,13 @@ func TestPlanUpdate_RefusesAFilterOrPatchItDidNotParse(t *testing.T) {
 	wide, narrow := ownershipResources(t)
 	scope := quarry.Scope{Tenant: "t1"}
 
-	ownPatch, err := narrow.ParseMergePatch([]byte(`{"name":"b"}`))
+	ownPatch, err := narrow.Table().ParseMergePatch([]byte(`{"name":"b"}`))
 	require.NoError(t, err)
-	widePatch, err := wide.ParseMergePatch([]byte(`{"secret":"s"}`))
+	widePatch, err := wide.Table().ParseMergePatch([]byte(`{"secret":"s"}`))
 	require.NoError(t, err)
-	wideFilter, err := wide.ParseFilterMap(map[string]any{"secret": "x"})
+	wideFilter, err := wide.Table().ParseFilterMap(map[string]any{"secret": "x"})
 	require.NoError(t, err)
-	ast, err := filter.NewFilterParser(narrow.FilterSchema(), nil).ParseMap(map[string]any{"name": "a"})
+	ast, err := filter.NewFilterParser(narrow.Table().FilterSchema(), nil).ParseMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
 
 	for name, tc := range map[string]struct {
@@ -932,22 +932,22 @@ func TestPlanUpdate_RefusesAFilterOrPatchItDidNotParse(t *testing.T) {
 		"a nil patch":               {nil, quarry.ByID("u1")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := quarryplan.Update(narrow, tc.patch, tc.target, scope)
+			_, err := quarryplan.Update(narrow.Table(), tc.patch, tc.target, scope)
 			require.ErrorIs(t, err, quarry.ErrForeign)
 		})
 	}
 
 	_, err = narrow.ApplyValidatedPatch(widePatch, narrowUser{})
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = quarryplan.UpdateBatch(narrow, []quarry.RowUpdate{{Key: quarry.Key{"u1"}, Patch: ownPatch}, {Key: quarry.Key{"u2"}, Patch: widePatch}}, scope)
+	_, err = quarryplan.UpdateBatch(narrow.Table(), []quarry.RowUpdate{{Key: quarry.Key{"u1"}, Patch: ownPatch}, {Key: quarry.Key{"u2"}, Patch: widePatch}}, scope)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 	require.ErrorContains(t, err, "update batch row 1 patch")
 
-	serverPatch, err := narrow.ServerMergePatchMap(map[string]any{"name": "c"})
+	serverPatch, err := narrow.Table().ServerMergePatchMap(map[string]any{"name": "c"})
 	require.NoError(t, err)
-	ownFilter, err := narrow.ParseFilterMap(map[string]any{"name": "a"})
+	ownFilter, err := narrow.Table().ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
-	_, err = quarryplan.Update(narrow, serverPatch, quarry.ByFilter(ownFilter), scope)
+	_, err = quarryplan.Update(narrow.Table(), serverPatch, quarry.ByFilter(ownFilter), scope)
 	require.NoError(t, err, "the server patch schema is the resource's too")
 }
 
@@ -955,22 +955,22 @@ func TestPlanUpdate_RefusesAFilterOrPatchItDidNotParse(t *testing.T) {
 // else.
 func TestListRequest_WithFilterKeepsTheRequestSealed(t *testing.T) {
 	wide, narrow := ownershipResources(t)
-	req, err := narrow.ParseList(url.Values{filter.ParamPageSize: {"7"}})
+	req, err := narrow.Table().ParseList(url.Values{filter.ParamPageSize: {"7"}})
 	require.NoError(t, err)
 
-	wideFilter, err := wide.ParseFilterMap(map[string]any{"name": "a"})
+	wideFilter, err := wide.Table().ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
 	_, err = req.WithFilter(wideFilter)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 
-	own, err := narrow.ParseFilterMap(map[string]any{"name": "a"})
+	own, err := narrow.Table().ParseFilterMap(map[string]any{"name": "a"})
 	require.NoError(t, err)
 	filtered, err := req.WithFilter(own)
 	require.NoError(t, err)
 	assert.Same(t, own, filtered.Filter())
 	assert.Equal(t, 7, filtered.PageSize())
 	assert.Nil(t, req.Filter(), "the original request is unchanged")
-	_, err = quarryplan.List(narrow, filtered, quarry.Scope{Tenant: "t1"})
+	_, err = quarryplan.List(narrow.Table(), filtered, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 }
 
@@ -985,21 +985,21 @@ func TestSchemaAccessors_HandOutCopies(t *testing.T) {
 		return field
 	}
 
-	narrow.FilterSchema().Fields["secret"] = secret()
+	narrow.Table().FilterSchema().Fields["secret"] = secret()
 	registered, ok := reg.FilterSchema("users")
 	require.True(t, ok)
 	registered.Fields["secret"] = secret()
-	narrow.SortSchema().Fields["secret"] = &filter.SortFieldSchema{Table: "users", Column: "secret", DataType: core.FieldTypeString}
-	require.NoError(t, narrow.PatchSchema().AddPath("/secret", &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "secret"}))
-	fixture.PathOf(narrow.ServerPatchSchema(), "/name").AllowedOps = nil
+	narrow.Table().SortSchema().Fields["secret"] = &filter.SortFieldSchema{Table: "users", Column: "secret", DataType: core.FieldTypeString}
+	require.NoError(t, narrow.Table().PatchSchema().AddPath("/secret", &patch.PathSchema{AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeString, SQLColumn: "secret"}))
+	fixture.PathOf(narrow.Table().ServerPatchSchema(), "/name").AllowedOps = nil
 
-	_, err := narrow.ParseList(secretQuery())
+	_, err := narrow.Table().ParseList(secretQuery())
 	require.ErrorContains(t, err, "E2071")
-	_, err = narrow.ParseList(url.Values{filter.ParamSort: {"secret"}})
+	_, err = narrow.Table().ParseList(url.Values{filter.ParamSort: {"secret"}})
 	require.Error(t, err)
-	_, err = narrow.ParseMergePatch([]byte(`{"secret":"s"}`))
+	_, err = narrow.Table().ParseMergePatch([]byte(`{"secret":"s"}`))
 	require.Error(t, err)
-	_, err = narrow.ServerMergePatchMap(map[string]any{"name": "c"})
+	_, err = narrow.Table().ServerMergePatchMap(map[string]any{"name": "c"})
 	require.NoError(t, err)
 	assert.NotContains(t, reg.SchemaFor("users").Filter.Fields, "secret")
 }
@@ -1022,7 +1022,7 @@ func TestCustomizeSchemas_IsHeldToTheReadSet(t *testing.T) {
 		return nil
 	}))
 	kept.Filter.Fields["secret"] = &filter.FieldSchema{ExternalName: "secret", Table: "users", Column: "secret", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpEq}}
-	_, err = narrow.ParseList(secretQuery())
+	_, err = narrow.Table().ParseList(secretQuery())
 	require.ErrorContains(t, err, "E2071")
 }
 
@@ -1038,9 +1038,9 @@ func TestResource_WithPathsSortsAMappedDocument(t *testing.T) {
 	require.NoError(t, err)
 	view, err := r.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true})
 	require.NoError(t, err)
-	req, err := view.ParseList(url.Values{filter.ParamSort: {"custom.tier"}})
+	req, err := view.Table().ParseList(url.Values{filter.ParamSort: {"custom.tier"}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(view, req, quarry.Scope{})
+	plan, err := quarryplan.List(view.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	require.NotEmpty(t, plan.Keyset.Keys)
 	assert.Equal(t, "custom.tier", plan.Keyset.Keys[0].Name)
@@ -1062,9 +1062,9 @@ func TestResource_WithPathsViewKeepsTheModelsRelations(t *testing.T) {
 	view, err := items.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true})
 	require.NoError(t, err)
 
-	_, err = view.ParseFilter(`{"tags":{"$some":{"id":"t1"}}}`)
+	_, err = view.Table().ParseFilter(`{"tags":{"$some":{"id":"t1"}}}`)
 	require.NoError(t, err)
-	_, err = view.ParseMergePatch([]byte(`{"tags":["t1"]}`))
+	_, err = view.Table().ParseMergePatch([]byte(`{"tags":["t1"]}`))
 	require.NoError(t, err)
 }
 
@@ -1080,9 +1080,9 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 	t.Run("pointer model", func(t *testing.T) {
 		checkResourceRowPages(t, []*pointerResourceRow{&first, &second})
 	})
-	for _, resource := range []interface{ Key(any) (quarry.Key, error) }{
-		quarry.MustNew[pointerResourceRow](fixture.OnSQLite, "rows"),
-		quarry.MustNew[*pointerResourceRow](fixture.OnSQLite, "rows"),
+	for _, resource := range []*quarry.Table{
+		quarry.MustNew[pointerResourceRow](fixture.OnSQLite, "rows").Table(),
+		quarry.MustNew[*pointerResourceRow](fixture.OnSQLite, "rows").Table(),
 	} {
 		for _, item := range []any{first, &first, new(&first)} {
 			key, err := resource.Key(item)
@@ -1096,7 +1096,7 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 		}
 	}
 	r := quarry.MustNew[*pointerResourceRow](fixture.OnSQLite, "rows", quarry.PageSize(1, 10))
-	plan, err := quarryplan.List(r, nil, quarry.Scope{})
+	plan, err := quarryplan.List(r.Table(), nil, quarry.Scope{})
 	require.NoError(t, err)
 	_, err = quarryplan.Page(r, []*pointerResourceRow{nil, &second}, plan)
 	require.ErrorContains(t, err, "nil row")
@@ -1105,7 +1105,7 @@ func TestResource_PointerRowsKeepTheirKeys(t *testing.T) {
 func checkResourceRowPages[T any](t *testing.T, items []T) {
 	t.Helper()
 	r := quarry.MustNew[T](fixture.OnSQLite, "rows", quarry.PageSize(1, 10))
-	plan, err := quarryplan.List(r, nil, quarry.Scope{})
+	plan, err := quarryplan.List(r.Table(), nil, quarry.Scope{})
 	require.NoError(t, err)
 	page, err := quarryplan.Page(r, items, plan)
 	require.NoError(t, err)
@@ -1130,7 +1130,7 @@ func checkResourceRowPages[T any](t *testing.T, items []T) {
 // the rows given only where NewPage's would.
 func TestPlanPage_SharesTheRowsAsNewPageDoes(t *testing.T) {
 	r := quarry.MustNew[pointerResourceRow](fixture.OnSQLite, "rows", quarry.PageSize(1, 10))
-	first, err := quarryplan.List(r, nil, quarry.Scope{})
+	first, err := quarryplan.List(r.Table(), nil, quarry.Scope{})
 	require.NoError(t, err)
 	rows := []pointerResourceRow{{ID: "r1"}, {ID: "r2"}}
 	forward, err := quarryplan.Page(r, rows, first)
@@ -1138,16 +1138,16 @@ func TestPlanPage_SharesTheRowsAsNewPageDoes(t *testing.T) {
 	require.Len(t, forward.Items, 1)
 	assert.Same(t, &rows[0], &forward.Items[0], "a page read forward is a prefix of the rows")
 
-	afterReq, err := r.ParseListInput(quarry.ListInput{Cursor: string(forward.PageInfo.EndCursor), PageSize: 1})
+	afterReq, err := r.Table().ParseListInput(quarry.ListInput{Cursor: string(forward.PageInfo.EndCursor), PageSize: 1})
 	require.NoError(t, err)
-	after, err := quarryplan.List(r, afterReq, quarry.Scope{})
+	after, err := quarryplan.List(r.Table(), afterReq, quarry.Scope{})
 	require.NoError(t, err)
 	second, err := quarryplan.Page(r, []pointerResourceRow{{ID: "r2"}, {ID: "r3"}}, after)
 	require.NoError(t, err)
 	require.True(t, second.PageInfo.HasPrevPage)
-	beforeReq, err := r.ParseListInput(quarry.ListInput{Cursor: string(second.PageInfo.StartCursor), PageSize: 1})
+	beforeReq, err := r.Table().ParseListInput(quarry.ListInput{Cursor: string(second.PageInfo.StartCursor), PageSize: 1})
 	require.NoError(t, err)
-	before, err := quarryplan.List(r, beforeReq, quarry.Scope{})
+	before, err := quarryplan.List(r.Table(), beforeReq, quarry.Scope{})
 	require.NoError(t, err)
 	require.True(t, before.Keyset.Reverse)
 	one := []pointerResourceRow{{ID: "r1"}}
@@ -1176,7 +1176,7 @@ type keyedDevice struct {
 func TestKeyFilter_CostsAsIndexed(t *testing.T) {
 	r := quarry.MustNew[keyedDevice](fixture.OnSQLite, "keyed_devices")
 	a, b, c := googleuuid.NewString(), googleuuid.NewString(), googleuuid.NewString()
-	_, err := r.ParseListInput(quarry.ListInput{Filter: `{"$or":[{"id":"` + a + `"},{"id":"` + b + `"},{"id":"` + c + `"}]}`})
+	_, err := r.Table().ParseListInput(quarry.ListInput{Filter: `{"$or":[{"id":"` + a + `"},{"id":"` + b + `"},{"id":"` + c + `"}]}`})
 	require.NoError(t, err)
 }
 
@@ -1198,18 +1198,18 @@ func TestUUIDKeyedResources_ListAlike(t *testing.T) {
 
 	std, err := quarry.New[stdlibKeyed](fixture.OnPostgres, "rows")
 	require.NoError(t, err)
-	stdReq, err := std.ParseList(q)
+	stdReq, err := std.Table().ParseList(q)
 	require.NoError(t, err)
-	stdPlan, err := quarryplan.List(std, stdReq, quarry.Scope{})
+	stdPlan, err := quarryplan.List(std.Table(), stdReq, quarry.Scope{})
 	require.NoError(t, err)
 	stdPage, err := quarryplan.Page(std, []stdlibKeyed{{uuid.MustParse(id), "a"}, {uuid.MustParse(id), "b"}}, stdPlan)
 	require.NoError(t, err)
 
 	g, err := quarry.New[googleKeyed](fixture.OnPostgres, "rows")
 	require.NoError(t, err)
-	gReq, err := g.ParseList(q)
+	gReq, err := g.Table().ParseList(q)
 	require.NoError(t, err)
-	gPlan, err := quarryplan.List(g, gReq, quarry.Scope{})
+	gPlan, err := quarryplan.List(g.Table(), gReq, quarry.Scope{})
 	require.NoError(t, err)
 	gPage, err := quarryplan.Page(g, []googleKeyed{{googleuuid.MustParse(id), "a"}, {googleuuid.MustParse(id), "b"}}, gPlan)
 	require.NoError(t, err)

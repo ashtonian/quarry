@@ -313,7 +313,7 @@ func accountsProvider(t *testing.T, pool *pgxpool.Pool, opts ...quarrycrdb.Optio
 // checked checks the resources on r's provider against the catalog.
 func checked(t *testing.T, r *quarry.Resource[account]) {
 	t.Helper()
-	err := r.Provider().Check(crdbtest.Context(t))
+	err := r.Table().Provider().Check(crdbtest.Context(t))
 	require.NoError(t, err)
 }
 
@@ -417,7 +417,7 @@ func (tr *trail) checked(t *testing.T) {
 
 func balancePatch(t *testing.T, r *quarry.Resource[account], balance int64) quarry.RowUpdate {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(`{"balance":` + strconv.FormatInt(balance, 10) + `}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"balance":` + strconv.FormatInt(balance, 10) + `}`))
 	require.NoError(t, err)
 	update := quarry.RowUpdate{Patch: p}
 	return update
@@ -488,7 +488,7 @@ func TestInsertAndDelete_RetrySerializationFailuresToSuccess(t *testing.T) {
 			assert.ElementsMatch(t, []string{"c", "d"}, inserted.keys)
 			assert.Equal(t, []string{"a", "b", "c", "d"}, l.ids(t))
 
-			target, err := r.ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{"c", "d"}}})
+			target, err := r.Table().ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{"c", "d"}}})
 			require.NoError(t, err)
 			remove := backend.DeleteRequest{Resource: res, Where: target.AST(), Keys: []core.Key{{"c"}, {"d"}}, Catalog: catalog}
 			deleted := &keptKeys{}
@@ -512,7 +512,7 @@ func TestUpdate_RetriesRelationMembershipPatches(t *testing.T) {
 			l := newLedger(t)
 			pool, injected := l.injecting(t, inj.setting)
 			r := labelledAccounts(t, pool, retries(3))
-			p, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/balance","value":7},{"op":"replace","path":"/labels","value":["blue"]}]`))
+			p, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/balance","value":7},{"op":"replace","path":"/labels","value":["blue"]}]`))
 			require.NoError(t, err)
 			injected.arm(2)
 
@@ -540,7 +540,7 @@ func TestCreate_RetriesSerializationFailuresToSuccess(t *testing.T) {
 			require.NoError(t, err)
 			r := bindLabelledAccounts(t, p, []quarry.ResourceOption{quarry.DatabaseDefault("version")}, quarry.Writable())
 			checked(t, r)
-			rows, err := r.ParseCreateBatch([]byte(`[{"id":"c","balance":30,"labels":["blue","red"]},{"id":"d","balance":40}]`))
+			rows, err := r.Table().ParseCreateBatch([]byte(`[{"id":"c","balance":30,"labels":["blue","red"]},{"id":"d","balance":40}]`))
 			require.NoError(t, err)
 			injected.arm(2)
 

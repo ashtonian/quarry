@@ -301,6 +301,7 @@ func TestDocTables(t *testing.T) {
 		{File: "../../../docs/grammar-mapping.md", Name: "mapping-operators", Header: []string{"Operator", "Flat parameter", "PostgREST", "django-filter", "ent", "sqlc"}, Rows: mappingOperatorRows},
 		{File: "../../../docs/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent", "sqlc"}, Rows: mappingListParameterRows},
 		{File: "../../../docs/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent", "sqlc"}, Rows: mappingPatchOperationRows},
+		{File: "../../../docs/grammar-mapping.md", Name: "mapping-gaps", Header: []string{"Request", "quarry's answer"}, Rows: mappingGapRows},
 	}
 	for _, table := range tables {
 		t.Run(table.Name, func(t *testing.T) {

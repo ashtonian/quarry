@@ -198,13 +198,16 @@ class OnePushPipeline(unittest.TestCase):
 
     def test_a_push_is_measured_from_the_pipelines_last_green_run(self):
         # The scope's base and acceptance's green base are release-please.yml
-        # runs whose every job passed; the jobs and the receipts are ci.yml's.
+        # runs whose ci job passed, so a publication that fails after it
+        # leaves the commit a base; the jobs and the receipts are ci.yml's.
         self.assertEqual(scope_input("workflow"), "release-please.yml")
         self.assertEqual(scope_input("jobs-workflow"), "ci.yml")
+        self.assertEqual(scope_input("history-jobs"), "ci")
         verify = step(job(CI, "scope"), "ashtonian/go-ci-actions/acceptance@")
         self.assertIn("          mode: verify\n", verify)
         self.assertIn("          workflow: ci.yml\n", verify)
         self.assertIn("          history-workflow: release-please.yml\n", verify)
+        self.assertIn("          history-jobs: ci\n", verify)
 
     def test_release_please_checks_the_release_commits_go_work_sum_after_tagging(self):
         # After the tags, so a wrong go.work.sum never holds them back, and

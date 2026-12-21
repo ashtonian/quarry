@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The cases of Resource.Delete and Resource.Restore: rows soft-deleted and
@@ -319,12 +320,12 @@ func deleteStagesUnderItsOperation(t *testing.T, engine Engine) {
 	}, observing(recorder))
 }
 
-// buildDeleteAndRestoreDescribeWhatRuns: BuildDelete and BuildRestore
-// compile the statements Delete and Restore run, so each plan describes
-// the stages the verb reports: a soft delete's as the update it runs,
-// under OperationDelete; a hard delete's as its lock, where the dialect
-// takes row locks, its pairs' removal and its DELETE; a restore's as its
-// guarded update, under OperationRestore.
+// buildDeleteAndRestoreDescribeWhatRuns: quarryplan.Delete and
+// quarryplan.Restore compile the statements Delete and Restore run, so each
+// plan describes the stages the verb reports: a soft delete's as the update
+// it runs, under OperationDelete; a hard delete's as its lock, where the
+// dialect takes row locks, its pairs' removal and its DELETE; a restore's as
+// its guarded update, under OperationRestore.
 func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine Engine) {
 	recorder := &stageRecorder{}
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
@@ -334,21 +335,21 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine Engine) {
 		i0 := quarry.ByKey(quarry.Key{"i0"})
 		recorder.take(t)
 
-		soft, err := f.items.BuildDelete(i0, t1)
+		soft, err := quarryplan.Delete(f.items, i0, t1)
 		require.NoError(t, err)
 		require.NotNil(t, soft.Soft)
 		_, err = f.items.Delete(ctx, i0, t1)
 		require.NoError(t, err)
 		describesWhatRan(t, soft.Describe(), quarry.OperationDelete, recorder.take(t))
 
-		restore, err := f.items.BuildRestore(i0, t1)
+		restore, err := quarryplan.Restore(f.items, i0, t1)
 		require.NoError(t, err)
 		require.NotNil(t, restore.Current, "a restore reads its targets, so a live row is left unchanged")
 		_, err = f.items.Restore(ctx, i0, t1)
 		require.NoError(t, err)
 		describesWhatRan(t, restore.Describe(), quarry.OperationRestore, recorder.take(t))
 
-		hard, err := f.items.BuildDelete(i0, t1, quarry.Hard())
+		hard, err := quarryplan.Delete(f.items, i0, t1, quarry.Hard())
 		require.NoError(t, err)
 		assert.Nil(t, hard.Soft)
 		var locked []quarry.Key
@@ -384,7 +385,7 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine Engine) {
 // write's statement bound to the rows its first statement (current, lock)
 // locked is described without parameters too. The description carries none
 // of the request's values, the tenant's or the key's.
-func describesWhatRan(t *testing.T, described quarry.PlanDescription, op quarry.Operation, stages []observedStage) {
+func describesWhatRan(t *testing.T, described quarryplan.Description, op quarry.Operation, stages []observedStage) {
 	t.Helper()
 	assert.Equal(t, op, described.Operation)
 	providers := []observe.StageName{

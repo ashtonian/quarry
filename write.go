@@ -67,11 +67,11 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 	return res, nil
 }
 
-// Update composes p for target under scope s, as BuildUpdate does, applies
-// it, and reports the target rows as the update left them: split into the
-// rows whose columns it wrote and the rows it left, with how many junction
-// rows its membership changes touched. Neither split holding a row means
-// the target is not found.
+// Update composes p for target under scope s, as quarryplan.Update does,
+// applies it, and reports the target rows as the update left them: split
+// into the rows whose columns it wrote and the rows it left, with how many
+// junction rows its membership changes touched. Neither split holding a row
+// means the target is not found.
 //
 // The update runs in one transaction, or under a savepoint of the one the
 // resource is scoped to (In), settled only once every row has scanned: an
@@ -99,14 +99,15 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 }
 
 // UpdateBatch composes rows under scope s within the call's limits
-// (WithLimits, over the resource's WriteLimits), as BuildUpdateBatch does,
-// and applies them in one transaction, held as Update holds its own. On a SQL provider every chunk's Current goes first,
-// locking its targets in key order, and each chunk's rows must be exactly
-// its keys (ErrUpdateBatchTargets otherwise, and nothing is written); then, with
+// (WithLimits, over the resource's WriteLimits), as quarryplan.UpdateBatch
+// does, and applies them in one transaction, held as Update holds its own.
+// On a SQL provider every chunk's Current goes first, locking its targets in
+// key order, and each chunk's rows must be exactly its keys
+// (ErrUpdateBatchTargets otherwise, and nothing is written); then, with
 // Judge, the application's function over every chunk's rows; every Owner
-// then goes. The result holds as Changed the rows the owners wrote,
-// chunk by chunk, and as Unchanged the locked rows a SkipUnchanged owner
-// left as they were.
+// then goes. The result holds as Changed the rows the owners wrote, chunk by
+// chunk, and as Unchanged the locked rows a SkipUnchanged owner left as they
+// were.
 func (r *Resource[T]) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
 	updated, err := engine.Of(r).Core.UpdateBatch(ctx, engineRowUpdates(rows), engine.Scope(s), opts)
 	if err != nil {
@@ -133,8 +134,8 @@ type CreateResult[T any] struct {
 	RelationRows int64
 }
 
-// Create composes rows under scope s, as BuildCreate does, and inserts them
-// in one transaction, or under a savepoint of the one the resource is
+// Create composes rows under scope s, as quarryplan.Create does, and inserts
+// them in one transaction, or under a savepoint of the one the resource is
 // scoped to (In): an error means nothing it wrote is kept, unless
 // errors.Is(err, ErrCommitUnknown).
 //
@@ -402,9 +403,9 @@ type JudgedRow[T any] struct {
 //
 // It applies to Update, UpdateBatch, Replace and Restore. An UpdateBatch's
 // chunks are all read and judged before the first is written, so a refused
-// row of the last leaves nothing to undo. The builds (BuildUpdate,
-// BuildUpdateBatch, BuildReplace, BuildRestore) refuse it, since the caller
-// runs their statements and nothing would call fn.
+// row of the last leaves nothing to undo. The builds (quarryplan.Update,
+// quarryplan.UpdateBatch, quarryplan.Replace, quarryplan.Restore) refuse it,
+// since the caller runs their statements and nothing would call fn.
 //
 // With Judge an update takes a patch parsed with findings
 // (WithPatchFindings), which fn then decides: nothing else refuses them,
@@ -428,7 +429,7 @@ type JudgedRow[T any] struct {
 // An update that already reads its targets apart from writing them
 // (SkipUnchanged, a patch of document members, a filter's or several keys'
 // target, a batch) sends no statement more for it; a one-key update sends
-// one, the locking read (UpdatePlan.Current).
+// one, the locking read (quarryplan.UpdatePlan.Current).
 func Judge[T any](fn func(ctx context.Context, rows []JudgedRow[T]) error) UpdateOption {
 	j := engine.Judge{Row: reflect.TypeFor[T]()}
 	if fn != nil {
@@ -536,10 +537,10 @@ type (
 	// CreateOption configures a create.
 	CreateOption = engine.CreateOption
 	// UpdateOption configures an update: Update, UpdateBatch and their
-	// builds (BuildUpdate, BuildUpdateBatch).
+	// builds (quarryplan.Update, quarryplan.UpdateBatch).
 	UpdateOption = engine.UpdateOption
 	// DeleteOption configures a delete: Delete and its build
-	// (BuildDelete).
+	// (quarryplan.Delete).
 	DeleteOption = engine.DeleteOption
 	// WriteOption configures every write: a create, an update and a
 	// delete.
@@ -586,12 +587,12 @@ func Increment(column string) UpdateOption {
 
 // SkipUnchanged updates only the target rows the patch's columns change: the
 // UPDATE's WHERE also requires one of them to read back other than it does,
-// so a row the patch leaves as it is keeps its stamps and its counters,
-// and RETURNING reports only the rows that changed. A row whose relation
-// memberships the patch moves is changed all the same (UpdatePlan.Touch).
-// UpdatePlan.Current, run first, reads every target row, changed or not. A
-// patch that assigns no column is unaffected: its Owner returns every
-// target row already.
+// so a row the patch leaves as it is keeps its stamps and its counters, and
+// RETURNING reports only the rows that changed. A row whose relation
+// memberships the patch moves is changed all the same
+// (quarryplan.UpdatePlan.Touch). quarryplan.UpdatePlan.Current, run first,
+// reads every target row, changed or not. A patch that assigns no column is
+// unaffected: its Owner returns every target row already.
 func SkipUnchanged() UpdateOption {
 	option := engine.SkipUnchanged()
 	return option

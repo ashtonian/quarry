@@ -283,7 +283,7 @@ type ListRequest struct {
 	// for a transaction's life takes no lock of its own.
 	Lock bool
 	// Columns are the columns the page's rows hold, a subsequence of
-	// Resource.Columns, for a list read under a field mask
+	// quarryplan.Columns, for a list read under a field mask
 	// (quarry.Resource.ListPartial): the mask's columns and the ones the
 	// page needs, its key and keyset columns. Nil holds every column.
 	Columns []string
@@ -343,7 +343,7 @@ type Expansion struct {
 }
 
 // QueryRequest is a statement of the application's own over the resource's
-// table, selecting its Columns (quarry.Resource.QueryStatement).
+// table, selecting its Columns (quarryplan.QueryStatement).
 type QueryRequest struct {
 	Resource *Resource
 	SQL      string
@@ -960,7 +960,7 @@ func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) erro
 	}
 	preconditions := update.Preconditions()
 	if len(preconditions) != 0 {
-		refused := core.NewError(patch.ECodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row with BuildUpdate", key),
+		refused := core.NewError(patch.ECodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
 			core.WithPath(preconditions[0].Path))
 		return refused
 	}

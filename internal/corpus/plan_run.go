@@ -11,18 +11,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
-// An application that runs a write's plan itself (BuildUpdate, BuildReplace,
-// BuildDelete) runs its first statement, Current or Lock, then the rest
-// for the keys of the rows that statement locked (UpdatePlan.Owner). These
-// run plans so, on the database a SQL provider runs on, through the row
-// contract (RowScanner, KeyScanner).
+// An application that runs a write's plan itself (quarryplan.Update,
+// quarryplan.Replace, quarryplan.Delete) runs its first statement, Current
+// or Lock, then the rest for the keys of the rows that statement locked
+// (UpdatePlan.Owner). These run plans so, on the database a SQL provider
+// runs on, through the row contract (RowScanner, KeyScanner).
 
 // lockTargets runs plan's first statement in tx: Current's rows, scanned
 // through r's RowScanner, and the keys of the rows the statement locked,
 // Current's or Lock's (KeyScanner). A plan with neither locks nothing.
-func lockTargets[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarry.UpdatePlan) ([]T, []quarry.Key, error) {
+func lockTargets[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], plan *quarryplan.UpdatePlan) ([]T, []quarry.Key, error) {
 	if plan.Current != nil {
 		current, err := queryRows(ctx, tx, r, *plan.Current)
 		if err != nil {
@@ -40,8 +41,8 @@ func lockTargets[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], 
 
 // queryRows runs stmt in tx and scans its rows, of the resource's
 // Columns, through r's RowScanner.
-func queryRows[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], stmt quarry.Statement) ([]T, error) {
-	scanner, err := r.RowScanner()
+func queryRows[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], stmt quarryplan.Statement) ([]T, error) {
+	scanner, err := quarryplan.NewRowScanner(r)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +69,8 @@ func queryRows[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], st
 
 // queryKeys runs stmt, a plan's Lock, in tx and scans its rows, the key
 // columns alone, through r's KeyScanner.
-func queryKeys[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], stmt quarry.Statement) ([]quarry.Key, error) {
-	scanner, err := r.KeyScanner()
+func queryKeys[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], stmt quarryplan.Statement) ([]quarry.Key, error) {
+	scanner, err := quarryplan.NewKeyScanner(r)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +98,7 @@ func queryKeys[T any](ctx context.Context, tx *sql.Tx, r *quarry.Resource[T], st
 // planOwnerRows runs plan, an update's, on db in one transaction it
 // commits: the first statement, then Owner for the rows it locked. It
 // returns Owner's rows, none when the first statement locked none.
-func planOwnerRows[T any](t testing.TB, db *sql.DB, r *quarry.Resource[T], plan *quarry.UpdatePlan) []T {
+func planOwnerRows[T any](t testing.TB, db *sql.DB, r *quarry.Resource[T], plan *quarryplan.UpdatePlan) []T {
 	t.Helper()
 	ctx := t.Context()
 	tx, err := db.BeginTx(ctx, nil)
@@ -126,8 +127,8 @@ func rollbackOn(err error, tx *sql.Tx) error {
 }
 
 // unlockedOwner is Owner of plan, a plan with no first statement (one
-// key's unguarded update): the statement as BuildUpdate compiled it.
-func unlockedOwner(t testing.TB, plan *quarry.UpdatePlan) quarry.Statement {
+// key's unguarded update): the statement as quarryplan.Update compiled it.
+func unlockedOwner(t testing.TB, plan *quarryplan.UpdatePlan) quarryplan.Statement {
 	t.Helper()
 	require.Nil(t, plan.Current, "a plan with no first statement")
 	require.Nil(t, plan.Lock, "a plan with no first statement")

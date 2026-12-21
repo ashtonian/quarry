@@ -60,11 +60,7 @@ type DeletePlan struct {
 	ownerKeys func([]Key) ([]core.Key, error)
 }
 
-// Pairs remove the pairs of the rows Owner deletes, a statement per
-// Writable many-to-many relation, each counted into RelationRows; they run
-// before Owner. locked are the keys (Key) of the rows Lock returned, when
-// the plan has it; nil when it returned none, as the delete then removes
-// nothing. A plan without Lock takes no keys and refuses them.
+// Pairs remove the pairs of the rows of locked, before Owner.
 func (p *DeletePlan) Pairs(locked []Key) ([]Statement, error) {
 	if p.compiled == nil {
 		return nil, nil
@@ -80,10 +76,7 @@ func (p *DeletePlan) Pairs(locked []Key) ([]Statement, error) {
 	return out, nil
 }
 
-// Owner deletes the target's rows, RETURNING the resource's Columns as
-// they stood; a hard delete that removes pairs deletes only the rows that
-// hold none once Pairs ran. locked are as Pairs takes them: nil when Lock
-// returned no row. Nil for a soft delete, whose statements are Soft's.
+// Owner deletes the target's rows of locked.
 func (p *DeletePlan) Owner(locked []Key) (*Statement, error) {
 	if p.compiled == nil {
 		return nil, nil
@@ -176,7 +169,7 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 func (a *Resource) BuildRestore(target Target, s Scope, opts ...UpdateOption) (*UpdatePlan, error) {
 	r := a.Core
 	cfg := newUpdateConfig(opts)
-	err := cfg.unjudged(r.Table, "BuildRestore")
+	err := cfg.unjudged(r.Table, "quarryplan.Restore")
 	if err != nil {
 		return nil, err
 	}

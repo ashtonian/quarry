@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // execScope is the executor contract's scope: tenant t1.
@@ -304,8 +305,8 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	// or deletion.
 	stored := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], db *sql.DB, id string) quarrytest.ExecItem {
 		t.Helper()
-		got := quarrytest.ResourceRows(t, r, quarry.Statement{
-			SQL:  `SELECT ` + quarrytest.JoinColumns(r.Columns()) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
+		got := quarrytest.ResourceRows(t, r, quarryplan.Statement{
+			SQL:  `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r)) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
 			Args: []any{id},
 		})
 		require.Len(t, got, 1)
@@ -428,7 +429,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 				return err
 			}},
 			{"a query", "query", func(ctx context.Context) error {
-				_, err := missing.QueryStatement(ctx, quarry.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(missing.Columns()) + ` FROM "exec_missing"`})
+				_, err := quarryplan.QueryStatement(ctx, missing, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(missing)) + ` FROM "exec_missing"`})
 				return err
 			}},
 			{"an update's owner", "owner", func(ctx context.Context) error {

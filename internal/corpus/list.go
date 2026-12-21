@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // governedTables are the fixture's tables, each with its rows.
@@ -167,7 +168,7 @@ func listRelated[T any](t *testing.T, b sqlBackend, r *quarry.Resource[T], filte
 	req, err := r.ParseList(q)
 	require.NoError(t, err)
 	quarrytest.Checked(t, r.Provider())
-	plan, err := r.BuildList(req, scope)
+	plan, err := quarryplan.List(r, req, scope)
 	require.NoError(t, err)
 	require.NotNil(t, plan.Count)
 	require.NotNil(t, plan.Facets)

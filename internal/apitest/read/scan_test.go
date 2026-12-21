@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 var errStopScan = errors.New("stop")
@@ -68,11 +69,11 @@ func TestRowScanner_DecodesWhatTheDialectStoresAsText(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := quarry.MustNew[storedRow](tc.p, "stored")
-			scanner, err := r.RowScanner()
+			scanner, err := quarryplan.NewRowScanner(r)
 			require.NoError(t, err)
 			var decoded []string
 			_, err = scanner.Scan(func(dest ...any) error {
-				for i, name := range r.ColumnNames() {
+				for i, name := range quarryplan.ColumnNames(r) {
 					typeOf := reflect.TypeOf(dest[i])
 					pointerTo := reflect.PointerTo(fields[name])
 					if typeOf != pointerTo {
@@ -100,9 +101,9 @@ func TestRowScanner_AnswersTimestampsInUTC(t *testing.T) {
 	}{{"sqlite", fixture.OnSQLite}, {"postgres", fixture.OnPostgres}} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := quarry.MustNew[storedRow](tc.p, "stored")
-			scanner, err := r.RowScanner()
+			scanner, err := quarryplan.NewRowScanner(r)
 			require.NoError(t, err)
-			columns := r.ColumnNames()
+			columns := quarryplan.ColumnNames(r)
 			for _, until := range []*time.Time{&elsewhere, nil} {
 				row, err := scanner.Scan(func(dest ...any) error {
 					for i, name := range columns {
@@ -309,9 +310,9 @@ func TestRowScanner_RefusesScanJSONOnADocumentItCannotDecode(t *testing.T) {
 	for _, p := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 		r, err := quarry.New[scannedHiddenDocRow](p, "rows")
 		require.NoError(t, err, "the driver hands the column to its sql.Scanner")
-		_, err = r.RowScanner()
+		_, err = quarryplan.NewRowScanner(r)
 		require.NoError(t, err)
-		_, err = r.RowScanner(quarry.ScanJSON("doc"))
+		_, err = quarryplan.NewRowScanner(r, quarryplan.ScanJSON("doc"))
 		require.ErrorContains(t, err, `ScanJSON names "doc": read_test.scannedHiddenDoc: field X:`)
 		require.ErrorContains(t, err, "unexported embedded *read_test.hiddenMembers")
 	}
@@ -319,7 +320,7 @@ func TestRowScanner_RefusesScanJSONOnADocumentItCannotDecode(t *testing.T) {
 
 func TestRowScanner_RefusesScanJSONOfAColumnItDoesNotRead(t *testing.T) {
 	r := quarry.MustNew[scannedHiddenDocRow](fixture.OnSQLite, "rows")
-	_, err := r.RowScanner(quarry.ScanJSON("nope"))
+	_, err := quarryplan.NewRowScanner(r, quarryplan.ScanJSON("nope"))
 	assert.ErrorContains(t, err, `ScanJSON names "nope", which the resource does not read`)
 }
 
@@ -445,7 +446,7 @@ func TestCivilDateRequestContract(t *testing.T) {
 		for _, day := range []string{"2026-10-26", "2028-02-29"} {
 			query, err := tasks.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"` + day + `"}}`}, "sort": {"due_on,id"}})
 			require.NoError(t, err)
-			_, err = tasks.BuildList(query, quarry.Scope{})
+			_, err = quarryplan.List(tasks, query, quarry.Scope{})
 			require.NoError(t, err, provider.Name())
 		}
 	}
@@ -497,7 +498,7 @@ func TestDecimalRequestContract(t *testing.T) {
 			"sort":    {"-amount,id"},
 		})
 		require.NoError(t, err)
-		plan, err := resource.BuildList(query, quarry.Scope{})
+		plan, err := quarryplan.List(resource, query, quarry.Scope{})
 		require.NoError(t, err)
 		name := tt.provider.Name()
 		assert.Contains(t, plan.Page.SQL, tt.amount, name)
@@ -545,7 +546,7 @@ func TestDecimalMergePatch(t *testing.T) {
 				assert.Equal(t, *tt.wantFee, target.Fee.String())
 			}
 
-			update, err := resource.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+			update, err := quarryplan.Update(resource, p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, fixture.OwnerOf(t, update).Args, tt.wantAmount, "SET binds the canonical text")
 		})
@@ -595,7 +596,7 @@ func TestSQLTextValueFilters(t *testing.T) {
 				events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 				query, err := events.ParseList(url.Values{"filter": {tt.filter}})
 				require.NoError(t, err)
-				plan, err := events.BuildList(query, quarry.Scope{})
+				plan, err := quarryplan.List(events, query, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, boundText(plan.Page.Args), tt.canonical, "%s binds the canonical text", provider.Name())
 			}
@@ -643,12 +644,12 @@ func TestSQLTextValueIntervalEquality(t *testing.T) {
 	resource := quarry.MustNew[quarrytest.NetworkEvent](fixture.OnPostgres, "network_events")
 	query, err := resource.ParseList(url.Values{"filter": {`{"retention":"P30D"}`}})
 	require.NoError(t, err)
-	plan, err := resource.BuildList(query, quarry.Scope{})
+	plan, err := quarryplan.List(resource, query, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `isfinite("network_events"."retention")`)
-	assert.Contains(t, strings.Join(resource.Columns(), ","), `isfinite("network_events"."retention")`,
+	assert.Contains(t, strings.Join(quarryplan.Columns(resource), ","), `isfinite("network_events"."retention")`,
 		"an Interval column reads as ISO 8601 text under any IntervalStyle")
-	declared, ok := resource.ColumnSQLType("retention")
+	declared, ok := quarryplan.ColumnSQLType(resource, "retention")
 	require.True(t, ok)
 	assert.Equal(t, core.SQLInterval, declared)
 }
@@ -669,7 +670,7 @@ func TestSQLTextValuePatch(t *testing.T) {
 		events := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 		patch, err := events.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := events.BuildUpdate(patch, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(events, patch, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		args := boundText(fixture.OwnerOf(t, plan).Args)
 		for _, canonical := range []string{"10:30:00.5", "PT1H30M", "192.168.0.5", "10.0.0.0/8", "08:00:2b:01:02:03", "P1Y2M"} {

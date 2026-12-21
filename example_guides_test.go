@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // onSQLite and onPostgres compile for SQLite and PostgreSQL without a
@@ -64,7 +65,7 @@ func guideProviders() []guideProvider {
 // arguments.
 func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts ...filter.ListOption) {
 	for _, g := range guideProviders() {
-		lq, err := resource(g.provider).ListQuery()
+		lq, err := quarryplan.ListQuery(resource(g.provider))
 		if err != nil {
 			fmt.Println("error:", err)
 			return
@@ -149,7 +150,7 @@ func noteResource(p *quarry.Provider) *quarry.Resource[Note] {
 // A governed list reads the rows a governance tree admits, of any tenant:
 // here tenant A's documents and B's b1. A related row is compared with the
 // tenant of the listed row it hangs from, not bound to one tenant.
-func ExampleResource_BuildList_governed() {
+func ExampleScope_governed() {
 	documentDefinition := quarry.MustDefine[Document]("documents", quarry.TenantColumn("tenant_id"))
 	model := quarry.MustModel(quarry.Related(documentDefinition, "notes", quarry.HasMany(noteDefinition(), "document_id", quarry.Indexed())))
 	bound, err := model.Bind(onPostgres)
@@ -169,7 +170,7 @@ func ExampleResource_BuildList_governed() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := documents.BuildList(req, quarry.Scope{Governance: governance})
+	plan, err := quarryplan.List(documents, req, quarry.Scope{Governance: governance})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -191,8 +192,7 @@ func ExampleSkipUnchanged_stamped() {
 		fmt.Println(err)
 		return
 	}
-	plan, err := notes.BuildUpdate(parsed, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"},
-		quarry.StampSQL("updated_at", "NOW()"), quarry.Increment("version"), quarry.SkipUnchanged())
+	plan, err := quarryplan.Update(notes, parsed, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"), quarry.Increment("version"), quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -259,7 +259,7 @@ func ExampleReadExpr() {
 		return "array(SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 	})
 	accounts := quarry.MustNew[Account](onPostgres, "accounts", quarry.TenantColumn("tenant_id"), groups)
-	fmt.Println(strings.Join(accounts.Columns(), ", "))
+	fmt.Println(strings.Join(quarryplan.Columns(accounts), ", "))
 	_, err := quarry.New[Account](onSQLite, "accounts", quarry.TenantColumn("tenant_id"), groups)
 	fmt.Println(err)
 	// Output:
@@ -360,7 +360,7 @@ func Example_flatQueryParameters() {
 // Example_keysetPages: a sort plus a unique tie-breaker gives a total
 // order; the next page seeks past the last row's key instead of offsetting.
 func Example_keysetPages() {
-	lq, err := products(onPostgres).ListQuery()
+	lq, err := quarryplan.ListQuery(products(onPostgres))
 	if err != nil {
 		panic(err)
 	}
@@ -398,7 +398,7 @@ func Example_keysetPages() {
 // facet counts and a search predicate, all over the same filter. The search
 // matches by substring: each field ILIKE the escaped query on PostgreSQL.
 func Example_countFacetsSearch() {
-	lq, err := products(onPostgres).ListQuery()
+	lq, err := quarryplan.ListQuery(products(onPostgres))
 	if err != nil {
 		panic(err)
 	}
@@ -532,7 +532,7 @@ func TestParseRequestFilter(t *testing.T) {
 		"debug":     {"true"},   // the endpoint's own parameter
 	}, filter.QueryParamAccept("debug"))
 	require.NoError(t, err)
-	lq, err := tp.ListQuery()
+	lq, err := quarryplan.ListQuery(tp)
 	require.NoError(t, err)
 	res, err := lq.Build(filter.ListFilterAST(parsed.AST()))
 	require.NoError(t, err)

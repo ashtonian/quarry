@@ -306,7 +306,7 @@ type Dialect interface {
 	// than the driver's own value. A scan decodes two such texts: a
 	// timestamp's canonical text (core.FormatTimestamp) and a document's or
 	// an array's JSON, as SQLite stores them and MarshalValue writes them.
-	// quarry.RowScanner refuses a dialect reporting true for any other type
+	// quarryplan.RowScanner refuses a dialect reporting true for any other type
 	// a field the driver cannot scan itself holds.
 	StoresAsText(t core.FieldType) bool
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // onSQLite is the provider the tests' resources compile for: the routes
@@ -156,7 +157,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = items.BuildList(req, quarry.Scope{})
+		_, err = quarryplan.List(items, req, quarry.Scope{})
 		return err
 	}
 	jsonPatch := func(body string, opts ...quarry.PatchOption) error {
@@ -168,7 +169,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = items.BuildUpdate(parsed, quarry.ByID(int64(1)), quarry.Scope{})
+		_, err = quarryplan.Update(items, parsed, quarry.ByID(int64(1)), quarry.Scope{})
 		return err
 	}
 	policy := func(opt patch.PolicyOption) quarry.PatchOption {
@@ -203,10 +204,10 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		filter.ECodeCursorTooLarge: func() Response {
 			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", PageSize: 1})
 			require.NoError(t, err)
-			plan, err := items.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(items, req, quarry.Scope{})
 			require.NoError(t, err)
 			long := strings.Repeat("n", 8192)
-			_, err = items.Page([]codeItem{{ID: 1, Name: long}, {ID: 2, Name: long + "z"}}, plan)
+			_, err = quarryplan.Page(items, []codeItem{{ID: 1, Name: long}, {ID: 2, Name: long + "z"}}, plan)
 			res := answer(err)
 			return res
 		},
@@ -276,7 +277,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			// The cursor is opaque until the list is built under its keyset.
 			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", Cursor: "not-a-cursor"})
 			require.NoError(t, err)
-			_, err = items.BuildList(req, quarry.Scope{})
+			_, err = quarryplan.List(items, req, quarry.Scope{})
 			res := answer(err)
 			return res
 		},
@@ -362,7 +363,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		core.CodeDuplicateBatchRows: func() Response {
 			rows, err := items.ParseCreateBatch([]byte(`[{"id":1},{"id":1}]`))
 			require.NoError(t, err)
-			_, err = items.BuildCreate(t.Context(), rows, quarry.Scope{})
+			_, err = quarryplan.Create(t.Context(), items, rows, quarry.Scope{})
 			res := answer(err)
 			return res
 		},

@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // OnSQLite and OnPostgres compile for SQLite and PostgreSQL without a
@@ -68,7 +69,7 @@ func PathOf(s *patch.PatchSchema, key string) *patch.PathSchema {
 // OwnerOf is plan's Owner for the rows of locked, the keys its first
 // statement, Current or Lock, returned (UpdatePlan.Owner); a plan without
 // one takes none.
-func OwnerOf(t testing.TB, plan *quarry.UpdatePlan, locked ...quarry.Key) quarry.Statement {
+func OwnerOf(t testing.TB, plan *quarryplan.UpdatePlan, locked ...quarry.Key) quarryplan.Statement {
 	t.Helper()
 	owner, err := plan.Owner(locked)
 	require.NoError(t, err)

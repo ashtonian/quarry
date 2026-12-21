@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // issues is the issue resource on PostgreSQL's compiler, declared with
@@ -129,7 +130,7 @@ func (pairKeys) NewKey(context.Context) (quarry.Key, error) {
 // request's E2097, a generated key equal to a named one the server's
 // error. The server's own create takes the key its row holds, or the
 // generator's for a row whose key is its zero value.
-func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
+func TestPlanCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	ctx := t.Context()
 	t1 := quarry.Scope{Tenant: "t1"}
 	keys := &countedKeys{}
@@ -138,7 +139,7 @@ func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	// PostgreSQL insert binds its rows as one JSON array.
 	build := func(t *testing.T, r *quarry.Resource[fixture.Issue], rows []*quarry.CreateRequest) []string {
 		t.Helper()
-		plan, err := r.BuildCreate(ctx, rows, t1)
+		plan, err := quarryplan.Create(ctx, r, rows, t1)
 		require.NoError(t, err)
 		require.Len(t, plan.Inserts, 1)
 		args := plan.Inserts[0].Args
@@ -163,14 +164,14 @@ func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 
 	dup, err := r.ParseCreateBatch([]byte(`[{"id":"x","title":"one"},{"title":"two"},{"id":"x","title":"three"}]`))
 	require.NoError(t, err)
-	_, err = r.BuildCreate(ctx, dup, t1)
+	_, err = quarryplan.Create(ctx, r, dup, t1)
 	pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 	assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 
 	clashing := issues(t, quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
 	clash, err := clashing.ParseCreateBatch([]byte(`[{"id":"t-1","title":"one"},{"title":"two"}]`))
 	require.NoError(t, err)
-	_, err = clashing.BuildCreate(ctx, clash, t1)
+	_, err = quarryplan.Create(ctx, clashing, clash, t1)
 	require.ErrorContains(t, err, "KeyGenerator gave create row 1 the key create row 0 names")
 	_, isParse := errors.AsType[*core.Error](err)
 	assert.False(t, isParse, "the server's error, not the request's")
@@ -191,7 +192,7 @@ func TestBuildCreate_TakesTheKeyANamedRowGivesOrTheGenerators(t *testing.T) {
 	require.NoError(t, err)
 	unnamed, err := stock.ParseCreate([]byte(`{"qty":1}`))
 	require.NoError(t, err)
-	_, err = stock.BuildCreate(ctx, []*quarry.CreateRequest{unnamed}, t1, quarry.OnConflict("stock_sku", quarry.SkipExisting()))
+	_, err = quarryplan.Create(ctx, stock, []*quarry.CreateRequest{unnamed}, t1, quarry.OnConflict("stock_sku", quarry.SkipExisting()))
 	fixture.RequireFieldCode(t, err, core.CodeConflictTargetUnscoped, "")
 	_, err = stock.ParseCreate([]byte(`{"warehouse_id":"w1","sku":"a","qty":1}`))
 	require.NoError(t, err)
@@ -325,7 +326,7 @@ func TestCreate_OfNoRowsHoldsAnEmptyResult(t *testing.T) {
 // tenant, more rows than MaxRows, and two rows of one key or one declared
 // unique constraint's values. A KeyGenerator that gives two rows one key is
 // the server's error.
-func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
+func TestPlanCreate_RefusesBeforeAnyStatement(t *testing.T) {
 	ctx := t.Context()
 	t1 := quarry.Scope{Tenant: "t1"}
 	r := issues(t, quarry.Unique("tickets_title", "title"), quarry.Unique("tickets_note", "note"), quarry.WriteLimits(quarry.Limits{MaxRows: 3}))
@@ -336,13 +337,13 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		return rows
 	}
 	two := parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"}]`)
-	_, err := r.BuildCreate(ctx, two, t1)
+	_, err := quarryplan.Create(ctx, r, two, t1)
 	require.NoError(t, err)
 
 	foreign := parse(t, issues(t), `[{"id":"a","title":"one"}]`)
-	_, err = r.BuildCreate(ctx, foreign, t1)
+	_, err = quarryplan.Create(ctx, r, foreign, t1)
 	require.ErrorIs(t, err, quarry.ErrForeign)
-	_, err = r.BuildCreate(ctx, []*quarry.CreateRequest{nil}, t1)
+	_, err = quarryplan.Create(ctx, r, []*quarry.CreateRequest{nil}, t1)
 	require.ErrorIs(t, err, quarry.ErrForeign)
 
 	for name, s := range map[string]quarry.Scope{
@@ -350,22 +351,22 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		"deleted rows": {Tenant: "t1", IncludeDeleted: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := r.BuildCreate(ctx, two, s)
+			_, err := quarryplan.Create(ctx, r, two, s)
 			require.ErrorIs(t, err, quarry.ErrWriteScope)
 		})
 	}
-	_, err = r.BuildCreate(ctx, two, quarry.Scope{})
+	_, err = quarryplan.Create(ctx, r, two, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrTenantRequired)
 
 	four := slices.Concat(two, two)
-	_, err = r.BuildCreate(ctx, four, t1)
+	_, err = quarryplan.Create(ctx, r, four, t1)
 	pe := codedError(t, err, core.CodeTooManyCreateRows, "")
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 3, *pe.Index)
 
 	t.Run("one key", func(t *testing.T) {
-		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"a","title":"three"}]`), t1)
+		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"two"},{"id":"a","title":"three"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 2}, pe.Details[core.DetailRows])
 		assert.NotContains(t, pe.Details, core.DetailConstraint)
@@ -373,21 +374,21 @@ func TestBuildCreate_RefusesBeforeAnyStatement(t *testing.T) {
 		assert.Equal(t, 2, *pe.Index)
 	})
 	t.Run("one unique constraint's values", func(t *testing.T) {
-		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"one"}]`), t1)
+		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one"},{"id":"b","title":"one"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, []int{0, 1}, pe.Details[core.DetailRows])
 		assert.Equal(t, "tickets_title", pe.Details[core.DetailConstraint])
 	})
 	t.Run("NULLs are distinct", func(t *testing.T) {
-		_, err := r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one","note":null},{"id":"b","title":"two"}]`), t1)
+		_, err := quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one","note":null},{"id":"b","title":"two"}]`), t1)
 		require.NoError(t, err)
-		_, err = r.BuildCreate(ctx, parse(t, r, `[{"id":"a","title":"one","note":"n"},{"id":"b","title":"two","note":"n"}]`), t1)
+		_, err = quarryplan.Create(ctx, r, parse(t, r, `[{"id":"a","title":"one","note":"n"},{"id":"b","title":"two","note":"n"}]`), t1)
 		pe := codedError(t, err, core.CodeDuplicateBatchRows, "")
 		assert.Equal(t, "tickets_note", pe.Details[core.DetailConstraint])
 	})
 	t.Run("a generator's one key", func(t *testing.T) {
 		generated := issues(t, quarry.GeneratedKeys(), quarry.WithKeyGenerator(fixture.IssueKeys{}))
-		_, err := generated.BuildCreate(ctx, parse(t, generated, `[{"title":"one"},{"title":"two"}]`), t1)
+		_, err := quarryplan.Create(ctx, generated, parse(t, generated, `[{"title":"one"},{"title":"two"}]`), t1)
 		require.ErrorContains(t, err, "KeyGenerator gave create rows 0 and 1 one key")
 		_, isParse := errors.AsType[*core.Error](err)
 		assert.False(t, isParse, "the server's error, not the request's")
@@ -459,7 +460,7 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 
 	rows, err := r.ParseCreateBatch([]byte(`[{"title":"one"},{"title":"two"},{"title":"three"}]`))
 	require.NoError(t, err)
-	created, err := r.BuildCreate(t.Context(), rows, t1)
+	created, err := quarryplan.Create(t.Context(), r, rows, t1)
 	require.NoError(t, err)
 	require.NotEmpty(t, clock.readings)
 	at := clock.readings[len(clock.readings)-1]
@@ -473,7 +474,7 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 	times.seen = nil
 	replace, err := r.ParseReplace([]byte(`{"title":"t","state":"open"}`))
 	require.NoError(t, err)
-	replaced, err := r.BuildReplace(t.Context(), replace, quarry.Key{"k-1"}, t1)
+	replaced, err := quarryplan.Replace(t.Context(), r, replace, quarry.Key{"k-1"}, t1)
 	require.NoError(t, err)
 	at = clock.readings[len(clock.readings)-1]
 	require.Len(t, times.seen, 1, "the reset member's default")

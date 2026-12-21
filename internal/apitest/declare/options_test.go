@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // nestedFilter nests a condition in levels $and groups.
@@ -368,15 +369,15 @@ func TestReadColumns_LimitWhatTheResourceReads(t *testing.T) {
 	r, err := quarry.New[account](fixture.OnSQLite, "accounts", quarry.TenantColumn("tenant_id"),
 		quarry.ReadColumns("updated_at", "email", "id", "tenant_id"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{`"accounts"."id"`, `"accounts"."tenant_id"`, `"accounts"."email"`, `"accounts"."updated_at"`}, r.Columns(), "in T's field order")
+	assert.Equal(t, []string{`"accounts"."id"`, `"accounts"."tenant_id"`, `"accounts"."email"`, `"accounts"."updated_at"`}, quarryplan.Columns(r), "in T's field order")
 
-	plan, err := r.BuildList(nil, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(r, nil, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at" FROM "accounts" `), plan.Page.SQL)
 
 	p, err := r.ParseMergePatch([]byte(`{"email":"a@example.com"}`))
 	require.NoError(t, err)
-	upd, err := r.BuildUpdate(p, quarry.ByID("a1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
+	upd, err := quarryplan.Update(r, p, quarry.ByID("a1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(fixture.OwnerOf(t, upd).SQL, ` RETURNING "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at"`), fixture.OwnerOf(t, upd).SQL)
 	assert.NotContains(t, fixture.OwnerOf(t, upd).SQL+plan.Page.SQL, "secret_hash")
@@ -525,7 +526,7 @@ func TestQueryOnlyColumns_FilterAndSearchUnreadColumns(t *testing.T) {
 	require.NoError(t, err)
 	req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"status":{"$eq":"open"}}`}, filter.ParamSearch: {"pump"}})
 	require.NoError(t, err)
-	plan, err := r.BuildList(req, quarry.Scope{})
+	plan, err := quarryplan.List(r, req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "tickets"."id", "tickets"."title" FROM "tickets" `), plan.Page.SQL)
 	assert.Contains(t, plan.Fragment, `"tickets"."status"`)
@@ -593,7 +594,7 @@ func TestColumnType_Projection(t *testing.T) {
 		`CASE WHEN "sessions"."spans" IS NULL THEN NULL ELSE ARRAY(SELECT ` + pg.ReadColumn("a", core.SQLInterval) +
 			` FROM unnest("sessions"."spans") WITH ORDINALITY AS u(a, n) ORDER BY n) END AS "spans"`,
 		`"sessions"."count"`,
-	}, onPG.Columns())
+	}, quarryplan.Columns(onPG))
 	assert.NotContains(t, pg.ReadColumn(`"sessions"."every"`, core.SQLInterval), "::text AS",
 		"a text cast would follow the session's IntervalStyle")
 	onLite, err := sessionResource(t, fixture.OnSQLite)
@@ -601,11 +602,11 @@ func TestColumnType_Projection(t *testing.T) {
 	assert.Equal(t, []string{
 		`"sessions"."id"`, `"sessions"."addr"`, `"sessions"."net"`, `"sessions"."every"`,
 		`"sessions"."allowed"`, `"sessions"."nets"`, `"sessions"."spans"`, `"sessions"."count"`,
-	}, onLite.Columns())
+	}, quarryplan.Columns(onLite))
 
 	only, err := sessionResource(t, fixture.OnPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{`"sessions"."id"`, `abbrev("sessions"."addr") AS "addr"`}, only.Columns())
+	assert.Equal(t, []string{`"sessions"."id"`, `abbrev("sessions"."addr") AS "addr"`}, quarryplan.Columns(only))
 }
 
 // Every dialect's projection reads each column under the name ColumnNames
@@ -618,9 +619,9 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 	}{{fixture.OnPostgres, filter.PostgresDialect{}}, {fixture.OnSQLite, filter.SQLiteDialect{}}} {
 		r, err := sessionResource(t, on.p)
 		require.NoError(t, err)
-		assert.Equal(t, names, r.ColumnNames())
+		assert.Equal(t, names, quarryplan.ColumnNames(r))
 		d := on.d
-		columns := r.Columns()
+		columns := quarryplan.Columns(r)
 		require.Len(t, columns, len(names))
 		for i, column := range columns {
 			quoted := d.QuoteIdent(names[i])
@@ -630,12 +631,12 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 
 	only, err := sessionResource(t, fixture.OnPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"id", "addr"}, only.ColumnNames())
+	assert.Equal(t, []string{"id", "addr"}, quarryplan.ColumnNames(only))
 
 	r, err := sessionResource(t, fixture.OnPostgres)
 	require.NoError(t, err)
-	r.ColumnNames()[0] = "changed"
-	assert.Equal(t, "id", r.ColumnNames()[0], "the names are a copy")
+	quarryplan.ColumnNames(r)[0] = "changed"
+	assert.Equal(t, "id", quarryplan.ColumnNames(r)[0], "the names are a copy")
 }
 
 // A list's page and an update's RETURNING read the same projection.
@@ -644,13 +645,13 @@ func TestColumnType_PlansReadTheProjection(t *testing.T) {
 	require.NoError(t, err)
 	req, err := r.ParseList(url.Values{})
 	require.NoError(t, err)
-	list, err := r.BuildList(req, quarry.Scope{})
+	list, err := quarryplan.List(r, req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, list.Page.SQL, `SELECT "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 
 	p, err := r.ParseMergePatch([]byte(`{"addr":"10.0.0.1"}`))
 	require.NoError(t, err)
-	upd, err := r.BuildUpdate(p, quarry.ByID("s1"), quarry.Scope{})
+	upd, err := quarryplan.Update(r, p, quarry.ByID("s1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, upd).SQL, ` RETURNING "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 }
@@ -726,11 +727,11 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 	}
 	r, lite := documents(fixture.OnPostgres), documents(fixture.OnSQLite)
 	// update builds body's merge patch for ByID("one") with each resource.
-	update := func(t *testing.T, r *quarry.Resource[columnStorageRow], body string) *quarry.UpdatePlan {
+	update := func(t *testing.T, r *quarry.Resource[columnStorageRow], body string) *quarryplan.UpdatePlan {
 		t.Helper()
 		p, err := r.ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		return plan
 	}
@@ -744,7 +745,7 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 		t.Run(tt.field, func(t *testing.T) {
 			req, err := r.ParseList(url.Values{"filter": {`{"` + tt.field + `":{"$eq":` + tt.input + `}}`}})
 			require.NoError(t, err)
-			plan, err := r.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(r, req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.Args, tt.encoded)
 			assert.Contains(t, plan.Page.SQL, "::jsonb")
@@ -760,7 +761,7 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 
 	p, err := r.ParseServerMergePatch([]byte(`{"private_document":"hidden"}`))
 	require.NoError(t, err)
-	pg, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+	pg, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, pg).Args, `"hidden"`)
 }
@@ -782,7 +783,7 @@ func TestColumnStorage_ResourceProfilesAreIndependent(t *testing.T) {
 	} {
 		p, err := tt.r.ParseMergePatch([]byte(`{"name":"hello"}`))
 		require.NoError(t, err)
-		plan, err := tt.r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(tt.r, p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Contains(t, fixture.OwnerOf(t, plan).Args, tt.encoded)
 	}
@@ -815,7 +816,7 @@ func TestColumnStorage_DeclaredJSONControlsDriverValues(t *testing.T) {
 			require.NoError(t, err)
 			p, err := r.ParseMergePatch([]byte(`{"amount":"200"}`))
 			require.NoError(t, err)
-			plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+			plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			switch {
 			case declared:
@@ -841,7 +842,7 @@ func TestColumnStorage_AppliedJSONMatchesSQLDecode(t *testing.T) {
 	require.NoError(t, err)
 	p, err := r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/data", HasValue: true, Value: map[string]any{"count": 0}}})
 	require.NoError(t, err)
-	plan, err := r.BuildUpdate(p, quarry.ByID("one"), quarry.Scope{})
+	plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	var expected columnStorageTransform
 	raw, ok := fixture.OwnerOf(t, plan).Args[0].(string)
@@ -922,14 +923,14 @@ func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 			} {
 				req, err := r.ParseList(url.Values{"filter": {op.input}})
 				require.NoError(t, err)
-				plan, err := r.BuildList(req, quarry.Scope{})
+				plan, err := quarryplan.List(r, req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, plan.Page.SQL, tt.expr+op.sql+"$1::jsonb")
 			}
 
 			req, err := r.ParseList(url.Values{"filter": {`{"data.key":{"$eq":"value"}}`}, "sort": {"data.key"}})
 			require.NoError(t, err)
-			plan, err := r.BuildList(req, quarry.Scope{})
+			plan, err := quarryplan.List(r, req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.SQL, "jsonb_typeof("+tt.expr+" -> 'key')")
 			assert.Contains(t, plan.Page.SQL, "ORDER BY ")

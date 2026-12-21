@@ -790,7 +790,7 @@ func (a *Resource) BuildList(req *ListRequest, s Scope) (*ListPlan, error) {
 	r := a.Core
 	expansions := req.expansions()
 	if len(expansions) > 0 {
-		err := fmt.Errorf("quarry: %s: BuildList: the list request expands %s, whose rows List and ListPartial read", r.Table, strings.Join(req.Expand(), ", "))
+		err := fmt.Errorf("quarry: %s: quarryplan.List: the list request expands %s, whose rows List and ListPartial read", r.Table, strings.Join(req.Expand(), ", "))
 		return nil, err
 	}
 	listPlan, err := r.buildList(req, s)

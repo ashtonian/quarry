@@ -162,7 +162,7 @@ func (a *Resource) BuildGet(req *GetRequest, keys []Key, s Scope, opts ...GetOpt
 		expanded = req.Expand()
 	}
 	if len(expanded) > 0 {
-		err := fmt.Errorf("quarry: %s: BuildGet: the get request expands %s, whose rows Get and GetMany read", r.Table, strings.Join(expanded, ", "))
+		err := fmt.Errorf("quarry: %s: quarryplan.Get: the get request expands %s, whose rows Get and GetMany read", r.Table, strings.Join(expanded, ", "))
 		return nil, err
 	}
 	get, target, err := r.composeGet(req, keys, s)

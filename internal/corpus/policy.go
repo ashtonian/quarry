@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 func policyServerFields(t *testing.T, engine Engine) {
@@ -248,7 +249,7 @@ func runRawPolicy(t *testing.T, b sqlBackend) {
 				// too, run alone on a fresh database.
 				r, db = loadRawPolicy(t, b)
 				quarrytest.Checked(t, r.Provider())
-				plan, err := r.BuildUpdateBatch([]quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope())
+				plan, err := quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope())
 				require.NoError(t, err)
 				require.Len(t, plan.Chunks, 1)
 				owner := plan.Chunks[0].Owner

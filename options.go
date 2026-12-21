@@ -172,17 +172,17 @@ func MaxExpandRows(n int) ResourceOption {
 	return option
 }
 
-// ReadColumns limits the columns the resource reads — Columns, a list's
-// page, an update's RETURNING — to these columns of T; the default is every
-// column. Sensitive columns (hashes, secrets, tokens) then stay in the
+// ReadColumns limits the columns the resource reads — quarryplan.Columns, a
+// list's page, an update's RETURNING — to these columns of T; the default is
+// every column. Sensitive columns (hashes, secrets, tokens) then stay in the
 // database and their fields read as zero. No response carries a value of a
 // column the resource does not read, so the key, every sort key's column
 // (cursors carry the keys' values) and every facet's column (buckets are
 // keyed by its values) must be read, and so must the columns a relation's
 // includes and facets pair. A filter, search or relation over an unread
 // column returns no values, but its matches disclose them by inference, so
-// it must be read too unless QueryOnlyColumns names it. A relation is held to
-// its target's read set as well as its owner's. Define, NewModel and
+// it must be read too unless QueryOnlyColumns names it. A relation is held
+// to its target's read set as well as its owner's. Define, NewModel and
 // WithPaths refuse a declaration that needs another column.
 func ReadColumns(columns ...string) ResourceOption {
 	option := engine.ReadColumns(columns...)
@@ -600,12 +600,13 @@ func SQL(sql string) ColumnExpr {
 // column and the dialect.
 //
 // A computed column must be read, and cannot be the key, the tenant or the
-// deleted column, be patched, stamped or incremented, hold document paths
-// or element members, or correlate a relation. A relation to the resource
+// deleted column, be patched, stamped or incremented, hold document paths or
+// element members, or correlate a relation. A relation to the resource
 // filters by it through the same expression. The resource's schemas
 // (FilterSchema, SortSchema, SearchSchema) and its schema document name the
 // column; the filter schema carries the resolved expressions
-// (filter.ResourceSchema.Computed), ListQuery's statements included.
+// (filter.ResourceSchema.Computed), quarryplan.ListQuery's statements
+// included.
 func ReadExpr(column string, expr ColumnExpr) ResourceOption {
 	option := engine.ReadExpr(column, engine.ColumnExpr(expr))
 	return option

@@ -33,12 +33,7 @@ type PlanDescription struct {
 	Stages []observe.StageDescription `json:"stages"`
 }
 
-// Describe describes the list's or the count's stages: page, unless the
-// list asks for no rows (NoRows), as a count never does, then estimate, count and facets when asked for, then an
-// include for each relation the list includes. An estimated total's count
-// runs only for an estimate below the threshold, and is described
-// whether it runs or not. An include is compiled once the page's keys are
-// known, so it is described without parameters.
+// Describe describes the list's or the count's stages in the order they run.
 func (p *ListPlan) Describe() PlanDescription {
 	var stages []observe.StageDescription
 	if !p.NoRows {
@@ -60,10 +55,7 @@ func (p *ListPlan) Describe() PlanDescription {
 	return d
 }
 
-// Describe describes the get's or the existence check's stages: page, the
-// statement Rows is, unless the get has no keys, then an include for each
-// relation the get includes, described without parameters as a list's
-// are.
+// Describe describes the get's or the existence check's stages.
 func (p *GetPlan) Describe() PlanDescription {
 	var stages []observe.StageDescription
 	if p.Rows != nil {
@@ -88,15 +80,7 @@ func describeBound(name observe.StageName, b sqlplan.Bound) observe.StageDescrip
 	return described
 }
 
-// Describe describes the update's stages in the order Update runs them:
-// current or lock, whichever the plan has, conflict when it has it, then
-// owner; then, for a patch that changes relations, relations, touch when
-// the update stamps or counts the rows it writes (UpdatedAt,
-// VersionColumn, a call's Stamp or Increment), and reread for a resource
-// with computed columns. Conflict and owner are compiled once the first
-// statement's rows are known when the plan has one, and the last three
-// once Owner's are, so each of those is described without parameters,
-// once however many statements it runs.
+// Describe describes the update's stages in the order they run.
 func (p *UpdatePlan) Describe() PlanDescription {
 	var stages []observe.StageDescription
 	if p.Current != nil {
@@ -126,11 +110,7 @@ func (p *UpdatePlan) Describe() PlanDescription {
 	return d
 }
 
-// Describe describes the delete's stages in the order Delete runs them: a
-// soft delete's, its update's under OperationDelete; a hard delete's, the
-// lock, each relation's pairs, then the delete, the last two described
-// without parameters when the plan has a lock, since they are compiled
-// once its rows are known.
+// Describe describes the delete's stages in the order they run.
 func (p *DeletePlan) Describe() PlanDescription {
 	if p.Soft != nil {
 		d := p.Soft.Describe()
@@ -148,10 +128,7 @@ func (p *DeletePlan) Describe() PlanDescription {
 	return d
 }
 
-// Describe describes the create's stages in the order Create runs them:
-// every chunk's insert, then, when its rows name targets, the relations,
-// then the reread, under a policy (Admits) or for a resource with computed
-// columns whose rows the create wrote pairs of.
+// Describe describes the create's stages in the order they run.
 func (p *CreatePlan) Describe() PlanDescription {
 	stages := make([]observe.StageDescription, 0, len(p.Inserts)+2)
 	for _, chunk := range p.Inserts {
@@ -169,8 +146,7 @@ func (p *CreatePlan) Describe() PlanDescription {
 	return d
 }
 
-// Describe describes the batch's stages in the order UpdateBatch runs
-// them: every chunk's current, then every chunk's owner.
+// Describe describes the batch's stages in the order they run.
 func (p *UpdateBatchPlan) Describe() PlanDescription {
 	stages := make([]observe.StageDescription, 0, 2*len(p.Chunks))
 	for _, chunk := range p.Chunks {

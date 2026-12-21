@@ -277,10 +277,10 @@ func (r *Core) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scop
 	return replaced, nil
 }
 
-// BuildReplace is the update quarry.Resource.BuildReplace's plan runs.
+// BuildReplace is the update quarryplan.Replace's plan runs.
 func (r *Core) BuildReplace(ctx context.Context, req *ReplaceRequest, key Key, s Scope, opts []UpdateOption) (*UpdatePlan, error) {
 	cfg := newUpdateConfig(opts)
-	err := cfg.unjudged(r.Table, "BuildReplace")
+	err := cfg.unjudged(r.Table, "quarryplan.Replace")
 	if err != nil {
 		return nil, err
 	}

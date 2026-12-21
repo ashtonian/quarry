@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A request cancelled inside the caller's transaction still undoes the
@@ -96,7 +97,7 @@ func TestUpdateBatch_EmptyRunsNothing(t *testing.T) {
 // named, for a log attribute or a metric label.
 func TestQueryStatement_NamesTheFailedStatement(t *testing.T) {
 	items, _ := taggedItems(t)
-	_, err := items.QueryStatement(t.Context(), quarry.Statement{SQL: "SELECT id, name FROM missing"})
+	_, err := quarryplan.QueryStatement(t.Context(), items, quarryplan.Statement{SQL: "SELECT id, name FROM missing"})
 	failed, ok := errors.AsType[*core.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "query", failed.Statement)

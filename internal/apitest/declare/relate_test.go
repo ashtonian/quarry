@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // One `$some` is one correlated EXISTS over the target's live rows in the
@@ -39,17 +40,17 @@ func TestDeclaredRelations_SQL(t *testing.T) {
 
 func relationPlan(t *testing.T, r interface {
 	ParseList(url.Values, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-}, f string, s quarry.Scope) *quarry.ListPlan {
+}, f string, s quarry.Scope) *quarryplan.ListPlan {
 	t.Helper()
 	req, err := r.ParseList(url.Values{filter.ParamFilter: {f}})
 	require.NoError(t, err)
 	switch res := r.(type) {
 	case *quarry.Resource[quarrytest.RelDevice]:
-		plan, err := res.BuildList(req, s)
+		plan, err := quarryplan.List(res, req, s)
 		require.NoError(t, err)
 		return plan
 	case *quarry.Resource[quarrytest.RelAsset]:
-		plan, err := res.BuildList(req, s)
+		plan, err := quarryplan.List(res, req, s)
 		require.NoError(t, err)
 		return plan
 	}
@@ -88,7 +89,7 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 
 	req, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}})
 	require.NoError(t, err)
-	_, err = r.Devices.BuildList(req, quarry.Scope{Tenant: "t1"})
+	_, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
 	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
 }
 
@@ -528,13 +529,13 @@ func TestDeclaredRelations_EveryEntryReachesOnlyVisibleRows(t *testing.T) {
 	r := quarrytest.RelationResources(t, fixture.OnPostgres)
 	s := quarrytest.RelationScopeT1()
 	s.Policy = &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "commands", Operator: filter.OpEq, Value: "c4"}}}
-	plan, err := r.Devices.BuildList(nil, s)
+	plan, err := quarryplan.List(r.Devices, nil, s)
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `"commands"."deleted_at" IS NULL`, "the policy's key comparison is a relation predicate")
 
 	req, err := r.Devices.ParseList(url.Values{"commands": {"c1"}})
 	require.NoError(t, err)
-	plan, err = r.Devices.BuildList(req, s)
+	plan, err = quarryplan.List(r.Devices, req, s)
 	require.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(plan.Page.SQL, `"commands"."deleted_at" IS NULL`), plan.Page.SQL)
 }

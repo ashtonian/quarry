@@ -28,9 +28,9 @@ func (a *resourceAPI) ParseKey(texts ...string) (Key, error) {
 // ListRequest is a list request validated against its resource: what the
 // caller asked for. Nothing in it is trusted — the server's decisions travel
 // in a Scope. Only a resource's parsers make one (ParseList, ParseListInput,
-// ParseListBody, ParseListRequest or ParseListPost), only that resource's BuildList compiles it
-// (ErrForeign), and its fields are read through methods: a server that
-// wants another request parses another ListInput.
+// ParseListBody, ParseListRequest or ParseListPost), only quarryplan.List of
+// that resource compiles it (ErrForeign), and its fields are read through
+// methods: a server that wants another request parses another ListInput.
 type ListRequest engine.ListRequest
 
 // Filter is the JSON filter parameter ANDed with the flat field
@@ -256,7 +256,7 @@ func (a *resourceAPI) ParseList(q url.Values, opts ...ListParseOption) (*ListReq
 // filter and the flat field filters, search and include_deleted, read and
 // refused as ParseList reads and refuses them. A list parameter that shapes
 // a page (cursor, sort, page_size, include_total, include, expand, fields,
-// fields[relation]) is E2067, never accepted and ignored. BuildFacets
+// fields[relation]) is E2067, never accepted and ignored. quarryplan.Facets
 // compiles the request.
 func (a *resourceAPI) ParseFacets(q url.Values) (*ListRequest, error) {
 	listRequest, err := engine.Of(a).ParseFacets(q)

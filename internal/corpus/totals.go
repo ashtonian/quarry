@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // A resource's TotalsUpTo bounds the count behind every total a request
@@ -140,7 +141,7 @@ func totalsBoundedByTheResource(t *testing.T, engine Engine) {
 			for _, total := range []filter.Total{filter.TotalExact, filter.TotalEstimated} {
 				req, err := r.ParseList(url.Values{filter.ParamIncludeTotal: {string(total)}})
 				require.NoError(t, err)
-				plan, err := r.BuildList(req, scope)
+				plan, err := quarryplan.List(r, req, scope)
 				require.NoError(t, err)
 				require.NotNil(t, plan.Count)
 				assert.Contains(t, plan.Count.SQL, "LIMIT 2", "a %s total's count", total)
@@ -148,7 +149,7 @@ func totalsBoundedByTheResource(t *testing.T, engine Engine) {
 					assert.NotContains(t, plan.Estimate.SQL, "LIMIT", "the estimate plans the whole population")
 				}
 			}
-			whole, err := r.BuildCount(nil, scope)
+			whole, err := quarryplan.Count(r, nil, scope)
 			require.NoError(t, err)
 			require.NotNil(t, whole.Count)
 			assert.NotContains(t, whole.Count.SQL, "LIMIT", "a count of no request reads every row")

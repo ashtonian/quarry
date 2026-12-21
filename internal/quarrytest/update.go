@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // KeyedMaps holds maps whose keys encoding/json writes as member names by a
@@ -197,7 +198,7 @@ func SkipOptions() []quarry.UpdateOption {
 
 // SkipUpdate builds body, a merge patch, for target in tenant t1 with opts,
 // SkipOptions when there are none.
-func SkipUpdate(t *testing.T, r *quarry.Resource[Note], body string, target quarry.Target, opts ...quarry.UpdateOption) *quarry.UpdatePlan {
+func SkipUpdate(t *testing.T, r *quarry.Resource[Note], body string, target quarry.Target, opts ...quarry.UpdateOption) *quarryplan.UpdatePlan {
 	t.Helper()
 	if len(opts) == 0 {
 		opts = SkipOptions()
@@ -205,7 +206,7 @@ func SkipUpdate(t *testing.T, r *quarry.Resource[Note], body string, target quar
 	p, err := r.ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	Checked(t, r.Provider())
-	plan, err := r.BuildUpdate(p, target, quarry.Scope{Tenant: "t1"}, opts...)
+	plan, err := quarryplan.Update(r, p, target, quarry.Scope{Tenant: "t1"}, opts...)
 	require.NoError(t, err)
 	return plan
 }

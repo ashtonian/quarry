@@ -9,13 +9,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // ResourceRows runs st, a statement over r's Columns, on r's provider and
-// scans its rows through r's row contract (Resource.QueryStatement).
-func ResourceRows[T any](t testing.TB, r *quarry.Resource[T], st quarry.Statement) []T {
+// scans its rows through r's row contract (quarryplan.QueryStatement).
+func ResourceRows[T any](t testing.TB, r *quarry.Resource[T], st quarryplan.Statement) []T {
 	t.Helper()
-	rows, err := r.QueryStatement(t.Context(), st)
+	rows, err := quarryplan.QueryStatement(t.Context(), r, st)
 	require.NoError(t, err, st.SQL)
 	return rows
 }

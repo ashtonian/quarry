@@ -4,16 +4,16 @@
 // relation statements and rereads once its owners' keys are known; an update
 // batch's chunks; an insert's chunks; and a delete's Lock and Owner. Each
 // statement is compiled here and nowhere else: the SQL executor
-// (internal/sqlexec) runs what it compiles, and the root package's SQL
-// builders (quarry.Resource.BuildList, BuildFacets, IncludeQueries,
-// BuildUpdate, BuildUpdateBatch) return it. It reads a resource through its
-// descriptor (backend.Resource) and its SQL text (backend.SQLResource), and
-// imports none of the engine, the root package and the executor. Every entry
-// point compiles for the dialect the request's catalog types
-// (backend.ListRequest.Catalog, filter.Dialect.WithCatalog), and refuses a
-// request whose resource's tables that dialect cannot type (Typed), so
-// whoever compiles a request binds its parameters as its database takes them
-// in every execution mode.
+// (internal/sqlexec) runs what it compiles, and quarryplan's SQL builders
+// (quarryplan.List, quarryplan.Facets, quarryplan.IncludeQueries,
+// quarryplan.Update, quarryplan.UpdateBatch) return it. It reads a resource
+// through its descriptor (backend.Resource) and its SQL text
+// (backend.SQLResource), and imports none of the engine, the root package
+// and the executor. Every entry point compiles for the dialect the request's
+// catalog types (backend.ListRequest.Catalog, filter.Dialect.WithCatalog),
+// and refuses a request whose resource's tables that dialect cannot type
+// (Typed), so whoever compiles a request binds its parameters as its
+// database takes them in every execution mode.
 package sqlplan
 
 import (

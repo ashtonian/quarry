@@ -20,6 +20,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // The tenants the workload reads and writes: lists and facets read one,
@@ -237,7 +238,7 @@ func wlListCase(name, query string, where func(q wlSQL) (string, []any), budgets
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			statements := wlListStatements(t, c, wlQuery(t, query))
 			return statements
 		},
@@ -309,7 +310,7 @@ func wlNextPageCase(name, query string, first func(q wlSQL) (string, []any), see
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			statements := wlListStatements(t, c, next(t, c))
 			return statements
 		},
@@ -344,7 +345,7 @@ func wlTotalCase() wlCase {
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			statements := wlListStatements(t, c, wlQuery(t, query))
 			return statements
 		},
@@ -406,13 +407,13 @@ func wlFacetsCase() wlCase {
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			t.Helper()
 			req, err := c.products.ParseFacets(wlQuery(t, query))
 			require.NoError(t, err)
-			fq, err := c.products.BuildFacets(req, wlReadScope())
+			fq, err := quarryplan.Facets(c.products, req, wlReadScope())
 			require.NoError(t, err)
-			statements := map[string]quarry.Statement{"facets": {SQL: fq.SQL, Args: fq.Args}}
+			statements := map[string]quarryplan.Statement{"facets": {SQL: fq.SQL, Args: fq.Args}}
 			return statements
 		},
 		budgets: map[Kind]map[string]wlBudget{
@@ -466,13 +467,13 @@ func wlIncludeCase() wlCase {
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			t.Helper()
 			q := wlQuery(t, query)
 			statements := wlListStatements(t, c, q)
 			req, err := c.products.ParseList(q)
 			require.NoError(t, err)
-			plan, err := c.products.BuildList(req, wlReadScope())
+			plan, err := quarryplan.List(c.products, req, wlReadScope())
 			require.NoError(t, err)
 			page, err := c.products.List(t.Context(), req, wlReadScope())
 			require.NoError(t, err)
@@ -480,10 +481,10 @@ func wlIncludeCase() wlCase {
 			for i, p := range page.Items {
 				keys[i] = quarry.Key{p.ID}
 			}
-			includes, err := c.products.IncludeQueries(plan, keys)
+			includes, err := quarryplan.IncludeQueries(c.products, plan, keys)
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
-			statements["include"] = quarry.Statement{SQL: includes[0].SQL, Args: includes[0].Args}
+			statements["include"] = quarryplan.Statement{SQL: includes[0].SQL, Args: includes[0].Args}
 			return statements
 		},
 		budgets: map[Kind]map[string]wlBudget{
@@ -553,11 +554,11 @@ func wlUpdateCase(name string, ids []int64, body, other string, set func(q wlSQL
 			}
 			return hand
 		},
-		statements: func(t testing.TB, c wlCatalog) map[string]quarry.Statement {
+		statements: func(t testing.TB, c wlCatalog) map[string]quarryplan.Statement {
 			t.Helper()
 			p, err := c.products.ParseMergePatch([]byte(body))
 			require.NoError(t, err)
-			plan, err := c.products.BuildUpdate(p, target, wlWriteScope())
+			plan, err := quarryplan.Update(c.products, p, target, wlWriteScope())
 			require.NoError(t, err)
 			var locked []quarry.Key
 			if plan.Current != nil || plan.Lock != nil {
@@ -568,7 +569,7 @@ func wlUpdateCase(name string, ids []int64, body, other string, set func(q wlSQL
 			owner, err := plan.Owner(locked)
 			require.NoError(t, err)
 			require.NotNil(t, owner)
-			statements := map[string]quarry.Statement{"owner": *owner}
+			statements := map[string]quarryplan.Statement{"owner": *owner}
 			if plan.Lock != nil {
 				statements["lock"] = *plan.Lock
 			}
@@ -623,20 +624,20 @@ func wlList(ctx context.Context, c wlCatalog, q url.Values) (wlAnswer, error) {
 	return answer, nil
 }
 
-// wlListStatements are the statements BuildList compiles q to for the
+// wlListStatements are the statements quarryplan.List compiles q to for the
 // reader: the page, and the count and facets when q asks.
-func wlListStatements(t testing.TB, c wlCatalog, q url.Values) map[string]quarry.Statement {
+func wlListStatements(t testing.TB, c wlCatalog, q url.Values) map[string]quarryplan.Statement {
 	t.Helper()
 	req, err := c.products.ParseList(q)
 	require.NoError(t, err)
-	plan, err := c.products.BuildList(req, wlReadScope())
+	plan, err := quarryplan.List(c.products, req, wlReadScope())
 	require.NoError(t, err)
-	statements := map[string]quarry.Statement{"page": plan.Page}
+	statements := map[string]quarryplan.Statement{"page": plan.Page}
 	if plan.Count != nil {
 		statements["count"] = *plan.Count
 	}
 	if plan.Facets != nil {
-		statements["facets"] = quarry.Statement{SQL: plan.Facets.SQL, Args: plan.Facets.Args}
+		statements["facets"] = quarryplan.Statement{SQL: plan.Facets.SQL, Args: plan.Facets.Args}
 	}
 	return statements
 }

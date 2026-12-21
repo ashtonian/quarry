@@ -153,9 +153,10 @@ func WithPatchValidators(validators ...patch.PatchValidator) PatchOption {
 	return option
 }
 
-// Merge supplies an application merge-patch struct to Update or BuildUpdate,
-// which parses it and refuses the constraints it breaks: parse it first
-// (MergePatchMap with WithPatchFindings) to leave them to Judge.
+// Merge supplies an application merge-patch struct to Update or
+// quarryplan.Update, which parses it and refuses the constraints it breaks:
+// parse it first (MergePatchMap with WithPatchFindings) to leave them to
+// Judge.
 func Merge(value any) patch.Input {
 	input := engine.Merge(value)
 	return input

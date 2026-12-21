@@ -146,33 +146,13 @@ type UpdatePlan struct {
 	ownerKeys func([]Key) ([]core.Key, error)
 }
 
-// Owner is the statement that returns the target rows' Columns as the
-// update leaves them: an UPDATE … RETURNING when the patch writes a
-// column; a SELECT that locks the rows (filter.Dialect.RowLock) when it
-// changes relations alone; a plain SELECT — a scoped read — when it
-// changes nothing. It matches only rows the scope admits. Under
-// SkipUnchanged the UPDATE returns only the rows it changed. It runs before
-// the relation statements, so a computed column (ReadExpr) over a
-// relation's pairs reads them as they were; Update reads the rows again
-// once the pairs have changed.
-//
-// locked are the keys (Key) of the rows the plan's first statement
-// returned, Current's or Lock's, and Owner reaches those rows alone; nil
-// when none returned a row, as the update then writes nothing. A plan with
-// neither takes no keys and refuses them.
+// Owner is the statement that writes, or reads, the target rows of locked.
 func (p *UpdatePlan) Owner(locked []Key) (*Statement, error) {
 	stmt, err := boundStatement(p.compiled.Owner, locked, p.ownerKeys)
 	return stmt, err
 }
 
-// Conflict, set when the patch writes members of a JSON document (an add,
-// replace or remove below a field), selects the index of the first
-// operation RFC 6902 cannot apply to a row of locked, Current's rows: a
-// member a replace or a remove names that is missing, or an object an add
-// sets a member of that is not there (patch.Precondition). It returns at
-// most one row; a row is the update's failure, that operation's E2077,
-// whatever Owner, whose WHERE holds the same precondition, did, so the
-// caller rolls back. Nil without such a member or without locked rows.
+// Conflict selects the first operation that cannot apply to a row of locked.
 func (p *UpdatePlan) Conflict(locked []Key) (*Statement, error) {
 	if p.compiled.Conflict == nil {
 		return nil, nil
@@ -181,8 +161,7 @@ func (p *UpdatePlan) Conflict(locked []Key) (*Statement, error) {
 	return stmt, err
 }
 
-// HasConflict reports whether the plan judges a patch of document members
-// (Conflict).
+// HasConflict reports whether the plan judges a patch of document members.
 func (p *UpdatePlan) HasConflict() bool {
 	hasConflict := p.compiled.Conflict != nil
 	return hasConflict
@@ -207,24 +186,13 @@ func boundStatement(b sqlplan.Bound, locked []Key, normalize func([]Key) ([]core
 	return stmt, nil
 }
 
-// HasRelations reports whether the patch changes relation memberships,
-// which Update changes after Owner, in the same transaction (Relations).
+// HasRelations reports whether the patch changes relation memberships.
 func (p *UpdatePlan) HasRelations() bool {
 	hasRelations := p.compiled != nil && p.compiled.HasRelations()
 	return hasRelations
 }
 
-// Relations are the statements that change the patch's relation
-// memberships of owners, run after Owner in its transaction. owners are
-// the keys (Key) of the rows Owner returned and, when the plan has
-// Current, of the rows Current returned that Owner did not, changed then
-// unchanged: never the requested keys, which may name a row the scope
-// does not admit. Each statement's affected rows are the junction rows it
-// deleted or inserted (UpdateResult.RelationRows). None when the patch
-// changes no relation (HasRelations) or there are no owners. Render each
-// unchanged row's statements apart from the others', so their affected
-// rows say whether its memberships moved: a row whose did was written
-// after all (UpdateResult.Changed), and Touch writes it.
+// Relations are the statements that change the memberships of owners.
 func (p *UpdatePlan) Relations(owners []Key) ([]Statement, error) {
 	if !p.HasRelations() || len(owners) == 0 {
 		return nil, nil
@@ -244,15 +212,7 @@ func (p *UpdatePlan) Relations(owners []Key) ([]Statement, error) {
 	return stmts, nil
 }
 
-// Touch is the statement that writes owners, RETURNING Columns, run once
-// Relations has: owners are the keys of the unchanged rows whose
-// memberships Relations moved, which the update changed after all
-// (UpdateResult.Changed). A membership is part of the row a read answers,
-// so its change writes the row as a write of its columns does: the
-// UpdatedAt stamp past the row's own (update stamps), the version one up,
-// and the call's stamps and increments. Nil when the update stamps and
-// counts nothing, or there are no owners: the rows are changed all the
-// same, as Owner or Current returned them.
+// Touch is the statement that writes owners whose memberships Relations moved.
 func (p *UpdatePlan) Touch(owners []Key) (*Statement, error) {
 	if !p.touches || len(owners) == 0 {
 		return nil, nil
@@ -269,14 +229,7 @@ func (p *UpdatePlan) Touch(owners []Key) (*Statement, error) {
 	return stmt, nil
 }
 
-// Reread is the statement that reads the rows of owners again once
-// Relations and Touch have run, as Columns, its rows replacing the ones
-// Owner, Current and Touch returned, in no particular order: a computed
-// column (ReadExpr) may read the pairs Relations changed, which Owner read
-// before. Read the changed rows and the unchanged apart, to keep them
-// apart. The rows are held to the update's tenant alone: Owner has
-// decided which rows the update writes. Nil when the patch changes no
-// relation, the resource computes no column, or there are no owners.
+// Reread is the statement that reads the rows of owners after Touch.
 func (p *UpdatePlan) Reread(owners []Key) (*Statement, error) {
 	if !p.HasRelations() || len(owners) == 0 {
 		return nil, nil
@@ -297,7 +250,7 @@ func (p *UpdatePlan) Reread(owners []Key) (*Statement, error) {
 func (a *Resource) BuildUpdate(p patch.Input, target Target, s Scope, opts ...UpdateOption) (*UpdatePlan, error) {
 	r := a.Core
 	cfg := newUpdateConfig(opts)
-	err := cfg.unjudged(r.Table, "BuildUpdate")
+	err := cfg.unjudged(r.Table, "quarryplan.Update")
 	if err != nil {
 		return nil, err
 	}
@@ -678,7 +631,7 @@ func (kc keyColumns) checkTargets(want, keys []Key) error {
 func (a *Resource) BuildUpdateBatch(rows []RowUpdate, scope Scope, opts ...UpdateOption) (*UpdateBatchPlan, error) {
 	r := a.Core
 	cfg := newUpdateConfig(opts)
-	err := cfg.unjudged(r.Table, "BuildUpdateBatch")
+	err := cfg.unjudged(r.Table, "quarryplan.UpdateBatch")
 	if err != nil {
 		return nil, err
 	}

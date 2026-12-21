@@ -353,7 +353,7 @@ func (a *Resource) Facets(ctx context.Context, req *ListRequest, s Scope, opts .
 	return facets, nil
 }
 
-// QueryStatement is quarry.Resource.QueryStatement's rows, untyped.
+// QueryStatement is quarryplan.QueryStatement's rows, untyped.
 func (r *Core) QueryStatement(ctx context.Context, st Statement) (RowSlice, error) {
 	err := r.checked(ctx)
 	if err != nil {
@@ -531,9 +531,12 @@ func (r *Core) keys(items RowSlice) ([]Key, error) {
 	return keys, nil
 }
 
-// ownsPlan refuses a list plan r did not build (ownsRead).
+// ownsPlan refuses a list plan r did not build (ownsRead). It reads plan
+// through its own type rather than ReadPlan, so a plan its caller holds on
+// the stack (quarryplan's copy for Page) stays there.
 func (r *Core) ownsPlan(plan *ListPlan) error {
-	_, err := r.ownsRead(plan)
+	read := plan.read()
+	_, err := r.ownsBuilt(read)
 	return err
 }
 
@@ -546,6 +549,13 @@ func (r *Core) ownsRead(plan ReadPlan) (backend.ListRequest, error) {
 		return backend.ListRequest{}, err
 	}
 	read := plan.read()
+	request, err := r.ownsBuilt(read)
+	return request, err
+}
+
+// ownsBuilt refuses a read that is not of a plan r built: an unbuilt
+// plan's, or one built for another table.
+func (r *Core) ownsBuilt(read plannedRead) (backend.ListRequest, error) {
 	if !read.built {
 		err := fmt.Errorf("quarry: %s: nil %s plan", r.Table, read.kind)
 		return backend.ListRequest{}, err

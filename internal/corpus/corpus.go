@@ -529,8 +529,11 @@ func sqlCases() []sqlCase {
 	return cases
 }
 
-// Run runs every case of the corpus on engine, each a subtest named for
-// the case.
+// Run runs every case of the corpus on engine, each a parallel subtest named
+// for the case, as many at once as go test's -parallel allows. Each case
+// opens its own database (Engine.Open), and most of its time is the server
+// running its schema's statements, so the cases share the server rather
+// than taking turns on it.
 func Run(t *testing.T, engine Engine) {
 	t.Helper()
 	switch {
@@ -545,6 +548,7 @@ func Run(t *testing.T, engine Engine) {
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			c.run(t, engine)
 		})
 	}

@@ -342,7 +342,7 @@ From the repository root, `eval "$(make -s quarry-cockroach-up)"` starts a singl
 | `open_integration_test.go` | A pool `Open` opens from a `cockroach://` URL running a resource, its pool settings applied; the reader's pool beside it, with its own limits, read-only, pinged and closed with it; follower reads' snapshot and staleness, and every write verb refused with no statement sent |
 | `open_test.go` | `Config`'s defaults against the provider's, CockroachDB's URL schemes, the reader's own limits, every refusal of `Open` and `New`, the reader's and the retry policy's included, `Choice`, the refusal of an unknown product. The policy's run is the pgx transport's, tested there ([`internal/pgxconn`](../internal/pgxconn/README.md)) |
 | `internal/crossserver` | `New` and `Open` refusing a PostgreSQL server as the writer or the reader (`make test-quarry-cross-server`), apart from the other integration tests so that it builds without the corpus |
-| `internal/crdbtest` | The test server's fresh schemas (`QUARRY_COCKROACH_DSN`, `QUARRY_REQUIRE_COCKROACH`, `QUARRY_TEST_TIMEOUT`), and the provider on one |
+| `internal/crdbtest` | The test server's fresh schemas, and fresh databases for the corpus's parallel cases (`QUARRY_COCKROACH_DSN`, `QUARRY_REQUIRE_COCKROACH`, `QUARRY_TEST_TIMEOUT`), and the provider on one |
 
 ## References
 

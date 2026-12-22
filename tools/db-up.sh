@@ -158,10 +158,12 @@ postgres_ready() {
 cockroachdb_ready() {
 	docker exec "$1" cockroach sql --insecure --host=127.0.0.1:26257 \
 		-e "CREATE DATABASE IF NOT EXISTS $user" >/dev/null 2>&1 || return 1
-	# Dropped schemas retain descriptors until GC; repeated suites must not
-	# accumulate four hours of them and exhaust the node's descriptor cap.
+	# Dropped schemas and tables retain descriptors until GC; repeated suites
+	# must not accumulate four hours of them and exhaust the node's descriptor
+	# cap. The tests create databases beside this one, so the retention is the
+	# default range's, which every database without a zone of its own takes.
 	docker exec "$1" cockroach sql --insecure --host=127.0.0.1:26257 \
-		-e "ALTER DATABASE $user CONFIGURE ZONE USING gc.ttlseconds = $gc_ttl_seconds" >/dev/null 2>&1
+		-e "ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = $gc_ttl_seconds" >/dev/null 2>&1
 }
 
 # A query through PgBouncer passes once it reaches the server and logs in.

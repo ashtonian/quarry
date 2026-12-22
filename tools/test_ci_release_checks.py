@@ -242,6 +242,29 @@ class Plan(unittest.TestCase):
                 with self.subTest(full=full, listing=listing):
                     self.assertIsNone(ci.changed_paths({"SCOPE_FULL": full, "SCOPE_FILES": listing}))
 
+    def test_main_measures_what_a_pull_request_run_checked_before_main_moved(self):
+        filters = f"{MODULE_PATH}/filter"
+        with tempfile.TemporaryDirectory() as directory:
+            files, differs, since, output = (Path(directory, name) for name in ("files", "differs", "since", "output"))
+            files.write_text("filter/sql.go\n")
+            # Another merge landed first, in quarryclient's tree.
+            differs.write_text("client/quarryclient/client.go\n")
+            since.write_text("filter/sql.go\nclient/quarryclient/client.go\n")
+            env = {"SCOPE_JOBS": '["test","modules"]', "SCOPE_FULL": "false", "SCOPE_FILES": str(files),
+                   "GITHUB_OUTPUT": str(output), "SCOPE_SELECTIONS": json.dumps({"test": [filters], "modules": "all"}),
+                   "SCOPE_TESTED_SELECTIONS": json.dumps({"modules": "all"}), "SCOPE_TESTED_FILES": str(differs),
+                   "SCOPE_TESTED_PARENT_SELECTIONS": json.dumps({"test": [filters], "modules": "all"}),
+                   "SCOPE_TESTED_PARENT_FILES": str(since)}
+            with patch.dict(os.environ, env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+                ci.main()
+            values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+            self.assertEqual(json.loads(values["tested-selections"]),
+                             {"modules": ["quarryclient-release-check", "docs-check"]})
+            self.assertEqual(json.loads(values["tested-parent-selections"]),
+                             {"test": [filters], "modules": ["quarry-release-check", "quarryclient-release-check",
+                                                             "docs-check"]})
+            self.assertEqual(values["parent-selections"], "")
+
     def test_without_a_parent_measurement_main_writes_no_parent_selections(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory, "output")
@@ -251,6 +274,8 @@ class Plan(unittest.TestCase):
                 ci.main()
             values = dict(line.split("=", 1) for line in output.read_text().splitlines())
             self.assertEqual(values["parent-selections"], "")
+            self.assertEqual(values["tested-selections"], "")
+            self.assertEqual(values["tested-parent-selections"], "")
             self.assertEqual(json.loads(values["selections"]), {"modules": list(ci.CHECKS)})
 
 
@@ -278,7 +303,14 @@ class Scope(unittest.TestCase):
                      "parent-selections: ${{ steps.checks.outputs.parent-selections }}",
                      "SCOPE_SELECTIONS: ${{ steps.scope.outputs.selections }}",
                      "SCOPE_PARENT_SELECTIONS: ${{ steps.scope.outputs.parent-selections }}",
-                     "SCOPE_PARENT_FILES: ${{ steps.scope.outputs.parent-files }}"):
+                     "SCOPE_PARENT_FILES: ${{ steps.scope.outputs.parent-files }}",
+                     "tested: ${{ steps.scope.outputs.tested }}",
+                     "tested-selections: ${{ steps.checks.outputs.tested-selections }}",
+                     "tested-parent-selections: ${{ steps.checks.outputs.tested-parent-selections }}",
+                     "SCOPE_TESTED_SELECTIONS: ${{ steps.scope.outputs.tested-selections }}",
+                     "SCOPE_TESTED_FILES: ${{ steps.scope.outputs.tested-files }}",
+                     "SCOPE_TESTED_PARENT_SELECTIONS: ${{ steps.scope.outputs.tested-parent-selections }}",
+                     "SCOPE_TESTED_PARENT_FILES: ${{ steps.scope.outputs.tested-parent-files }}"):
             with self.subTest(line=line):
                 self.assertIn(line, scope)
 

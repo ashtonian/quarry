@@ -55,6 +55,8 @@ const defaultTimeout = 30 * time.Second
 type Server struct {
 	dsnEnv     string
 	requireEnv string
+	// dropDatabase drops the database it names with what it holds.
+	dropDatabase func(name string) string
 	// ready parses the server's DSN, reaches the server and runs its setup
 	// once per process; every later call answers with the first call's
 	// result. The config is shared: callers copy it.
@@ -69,7 +71,10 @@ type Server struct {
 // 1: then it fails, so a CI job whose coverage is that server's run cannot
 // pass with no statement executed.
 func NewServer(dsnEnv, requireEnv string, setup func(context.Context, *pgx.Conn) error) *Server {
-	s := &Server{dsnEnv: dsnEnv, requireEnv: requireEnv}
+	s := &Server{dsnEnv: dsnEnv, requireEnv: requireEnv, dropDatabase: dropPostgresDatabase}
+	if dsnEnv == CockroachDSNEnv {
+		s.dropDatabase = dropCockroachDatabase
+	}
 	s.ready = sync.OnceValues(func() (*pgxpool.Config, error) {
 		limit, err := timeout()
 		if err != nil {
@@ -98,6 +103,21 @@ func NewServer(dsnEnv, requireEnv string, setup func(context.Context, *pgx.Conn)
 		return config, nil
 	})
 	return s
+}
+
+// dropPostgresDatabase drops a PostgreSQL database, ending the connections
+// still on it, such as those a PgBouncer holds to the server.
+func dropPostgresDatabase(name string) string {
+	stmt := "DROP DATABASE " + name + " WITH (FORCE)"
+	return stmt
+}
+
+// dropCockroachDatabase drops a CockroachDB database and what it holds.
+// CockroachDB has no WITH (FORCE) and needs none: a session on a dropped
+// database stays open.
+func dropCockroachDatabase(name string) string {
+	stmt := "DROP DATABASE " + name
+	return stmt
 }
 
 // timeout is TimeoutEnv's duration, or its default when it is unset.
@@ -261,12 +281,14 @@ func (s *Server) PoolConfig(t testing.TB) *pgxpool.Config {
 	return config
 }
 
-// Database creates a database for the test on a PostgreSQL server, dropped
-// at cleanup with the connections still on it, and returns the server's
-// config on that database. It is a database rather than the schema
-// PoolConfig gives, for connections that cannot carry the search_path
-// startup parameter: PgBouncer forwards it only where it tracks it
-// (PostgreSQL 18 and later) and refuses it elsewhere.
+// Database creates a database for the test, dropped at cleanup with what it
+// holds, and returns the server's config on that database. It is a database
+// rather than the schema PoolConfig gives where a schema is not isolation
+// enough: for connections that cannot carry the search_path startup
+// parameter (PgBouncer forwards it only where it tracks it, PostgreSQL 18
+// and later, and refuses it elsewhere), and for tests that run beside others
+// on CockroachDB, whose schema changes version the database's descriptor
+// that the other tests' transactions read, which aborts them.
 func (s *Server) Database(t testing.TB) *pgxpool.Config {
 	t.Helper()
 	s.RequireSet(t)
@@ -286,9 +308,7 @@ func (s *Server) Database(t testing.TB) *pgxpool.Config {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		defer cancel()
-		// FORCE ends the connections still on it, such as those a PgBouncer
-		// holds to the server.
-		err := exec(ctx, base.ConnConfig, "DROP DATABASE "+name+" WITH (FORCE)")
+		err := exec(ctx, base.ConnConfig, s.dropDatabase(name))
 		if err != nil {
 			t.Logf("pgxtest: drop database %s: %v", name, err)
 		}

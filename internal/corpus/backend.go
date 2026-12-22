@@ -64,7 +64,8 @@ type Engine struct {
 	// Open opens a fresh database for one case, as v asks: the parts of
 	// the provider resources run on there, and a handle on the same
 	// database for the case's own statements. A variant the engine cannot
-	// honor fails t.
+	// honor fails t. Cases run in parallel (Run), so no case's statements
+	// may reach another's database or abort its transactions.
 	Open func(t testing.TB, v Variant) (sqlexec.Config, *sql.DB)
 	// CallerTx runs fn in a transaction of the application's own begun on
 	// conn, as the provider takes one (quarrysql.Tx, quarrypgx.Tx), whose

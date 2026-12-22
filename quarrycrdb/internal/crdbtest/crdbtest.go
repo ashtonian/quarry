@@ -1,9 +1,10 @@
 //go:build integration
 
-// Package crdbtest opens fresh schemas of the CockroachDB test server for
-// quarrycrdb's tests (QUARRY_COCKROACH_DSN), as pgx configs and pools, and the
-// provider on a pool. Each test gets a schema of its own on a shared server,
-// dropped at cleanup (internal/pgxconn/pgxtest).
+// Package crdbtest opens fresh schemas and databases of the CockroachDB test
+// server for quarrycrdb's tests (QUARRY_COCKROACH_DSN), as pgx configs and
+// pools, and the provider on a pool. Each test gets a schema of its own on a
+// shared server, or a database for a test that runs in parallel, dropped at
+// cleanup (internal/pgxconn/pgxtest).
 package crdbtest
 
 import (
@@ -42,6 +43,16 @@ func Context(t testing.TB) context.Context {
 func PoolConfig(t testing.TB) *pgxpool.Config {
 	t.Helper()
 	poolConfig := server.PoolConfig(t)
+	return poolConfig
+}
+
+// Database is the pool config of a fresh database on the server, dropped at
+// cleanup, for a test that runs beside others: a schema change in a database
+// versions its descriptor, which aborts the transactions of the tests on the
+// database's other schemas. Each pool on it takes a Copy of it.
+func Database(t testing.TB) *pgxpool.Config {
+	t.Helper()
+	poolConfig := server.Database(t)
 	return poolConfig
 }
 

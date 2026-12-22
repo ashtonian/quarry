@@ -106,13 +106,13 @@ class DBUp(unittest.TestCase):
                                           " --cache=.25 --max-sql-memory=.25"), calls[0])
         self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e CREATE DATABASE IF NOT EXISTS quarry",
                       calls)
-        self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e ALTER DATABASE quarry CONFIGURE ZONE USING gc.ttlseconds = 600",
+        self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = 600",
                       calls)
 
     def test_configures_cockroach_descriptor_retention(self):
         result, calls = self.run_script(engine="cockroachdb", extra=("--gc-ttl-seconds", "300"))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e ALTER DATABASE quarry CONFIGURE ZONE USING gc.ttlseconds = 300",
+        self.assertIn("exec c0ffee cockroach sql --insecure --host=127.0.0.1:26257 -e ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = 300",
                       calls)
         for seconds in ("0", "00", "-1", "ten", "", "2147483648", "999999999999999999999999"):
             with self.subTest(seconds=seconds):

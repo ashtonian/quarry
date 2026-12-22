@@ -111,14 +111,15 @@ func readOnlyPool(t testing.TB, config *pgxpool.Config) *pgxpool.Pool {
 	return pool
 }
 
-// openCorpusDB opens a fresh schema of the CockroachDB test server, on a
-// pool of up to v's connections, each starting with v's session parameters,
+// openCorpusDB opens a fresh database of the CockroachDB test server, as the
+// corpus's parallel cases need (crdbtest.Database), on a pool of up to v's
+// connections, each starting with v's session parameters,
 // and the parts of the provider on it (sqlexec.Config) with v's settings. CockroachDB's
 // spatial functions are built in, so a PostGIS case runs on the same
 // server.
 func openCorpusDB(t testing.TB, v corpus.Variant) (sqlexec.Config, *sql.DB) {
 	t.Helper()
-	config := crdbtest.PoolConfig(t)
+	config := crdbtest.Database(t)
 	if v.QueryExecMode != "" {
 		modeConfig, err := pgx.ParseConfig("default_query_exec_mode=" + v.QueryExecMode)
 		require.NoError(t, err)

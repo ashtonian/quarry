@@ -145,8 +145,9 @@ func (k routeKind) codes(requires bool) []core.Code {
 	// and a tenant on a resource that holds none is the server's failure.
 	codes = append(codes, core.CodeTenantUnbound)
 	// The database refuses a write that a unique value, a reference or a
-	// check constraint refuses.
-	written := []core.Code{core.CodeConflict, core.CodeReferenceViolated, core.CodeCheckViolated}
+	// check constraint refuses, and one that leaves a member without a
+	// value where its column takes no NULL.
+	written := []core.Code{core.CodeConflict, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotNullViolated}
 	switch k {
 	case kindList, kindQuery, kindHTTPQuery:
 		codes = append(codes, filter.Codes()...)

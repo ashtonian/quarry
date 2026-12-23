@@ -61,6 +61,7 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2121": 500, // schema view failed
 	"E2122": 500, // tenant scope unbound
 	"E2123": 415, // unsupported media type
+	"E2124": 422, // a member that takes no null has no value
 }
 
 // statusUnprocessable is the status of a code the table does not hold.

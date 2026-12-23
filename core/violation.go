@@ -23,6 +23,10 @@ const (
 	ConstraintReference
 	// ConstraintCheck is a check constraint the row does not satisfy.
 	ConstraintCheck
+	// ConstraintNotNull is a column that takes no NULL and was given no
+	// value: one a create's body left out with no default to fill it, or
+	// one a body or a patch set to null.
+	ConstraintNotNull
 )
 
 func (k ConstraintKind) String() string {
@@ -33,6 +37,8 @@ func (k ConstraintKind) String() string {
 		return "foreign key"
 	case ConstraintCheck:
 		return "check"
+	case ConstraintNotNull:
+		return "not null"
 	}
 	unknown := "constraint kind " + strconv.Itoa(int(k))
 	return unknown
@@ -41,8 +47,9 @@ func (k ConstraintKind) String() string {
 // ConstraintError is a write the database refused for violating a
 // constraint, as a provider classifies it: every provider classifies a
 // unique constraint the resource declares (quarry.Unique) by its name
-// and its columns, and the key by its columns, alike. Err is the
-// driver's error. It is the cause of the *StatementError naming
+// and its columns, the key by its columns, and a column that takes no
+// NULL by the member a body gives its value by (Member), alike. Err is
+// the driver's error. It is the cause of the *StatementError naming
 // the stage whose statement violated it, which names the table.
 type ConstraintError struct {
 	// Table is the table of the resource whose write it was.
@@ -62,8 +69,19 @@ type ConstraintError struct {
 	Constraint string
 	// Columns are the constraint's columns: a declared unique
 	// constraint's or the key's, in their declared order; otherwise those
-	// the database reports, nil where it reports none.
+	// the database reports, nil where it reports none. A ConstraintNotNull
+	// violation's is the column that takes no NULL.
 	Columns []string
+	// Member is the JSON name of the row's member whose column a
+	// ConstraintNotNull violation names, when the write's body gives the
+	// member its value: a member a create's body may carry, for an insert,
+	// and one the patch or the replace body wrote, for an update. The
+	// write is then the client's to correct. It is empty for a column the
+	// server fills (a key it generates, the tenant, a lifecycle or server
+	// field), whose NULL is the server's failure, for a column the update
+	// did not write, for one the database reports as another table's, and
+	// for every other kind.
+	Member string
 	// Index is the row of the write's batch that violated it, from zero;
 	// -1 where the provider cannot tell, as a SQL provider cannot within a
 	// statement of several rows.
@@ -80,6 +98,8 @@ func (e *ConstraintError) Error() string {
 		b.WriteString("the unique constraint " + e.described() + " holds the value already")
 	case e.Kind == ConstraintReference:
 		b.WriteString("the foreign key " + e.described() + " refuses the write")
+	case e.Kind == ConstraintNotNull:
+		b.WriteString(e.withoutValue())
 	default:
 		b.WriteString("the " + e.Kind.String() + " constraint " + e.described() + " refuses the row")
 	}
@@ -104,6 +124,19 @@ func (e *ConstraintError) described() string {
 		return name
 	}
 	described := name + " (" + strings.Join(e.Columns, ", ") + ")"
+	return described
+}
+
+// withoutValue describes a ConstraintNotNull violation: the column as far
+// as the database reports it, and the member a body gives its value by.
+func (e *ConstraintError) withoutValue() string {
+	described := "a column that takes no NULL has no value"
+	if len(e.Columns) > 0 {
+		described = "the column " + strings.Join(e.Columns, ", ") + " takes no NULL and has no value"
+	}
+	if e.Member != "" {
+		described += " (member " + strconv.Quote(e.Member) + ")"
+	}
 	return described
 }
 

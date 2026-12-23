@@ -82,6 +82,16 @@ A batch is refused whole, before anything is written:
 
 A key or a unique value the table already holds is a `*core.ConstraintError` matching `quarry.ErrConflict`, under the `*core.StatementError` of the `insert` stage; its `Index` is the batch row where the provider can tell ([unique constraints](schema-configuration.md#unique-constraints)).
 
+### A member without a value
+
+A create omits the column of a member its body leaves out, so the database's default fills it. Where the column takes no NULL and the schema declares no default, the database refuses the row; so it does a body or a patch that sets such a member to `null`, and a replace that resets one. Every provider reports the refusal alike:
+
+- The write fails with a `*core.ConstraintError` of kind `core.ConstraintNotNull`, under the `*core.StatementError` of the `insert` or `owner` stage. `Columns` holds the column the database reports, `Index` the batch row where the provider can tell, and nothing of the write is kept.
+- `Member` is the JSON name of the member a body of the write gives that column's value by: a member a create's body may carry, or one the patch or the replace body wrote. `exchange.Coded` answers it E2124 (`core.CodeNotNullViolated`), 422, naming the member in `details.field` and `path`.
+- `Member` is empty for a column no body of the write fills: a `server` field, the tenant, a lifecycle column, a generated key, or a column an update did not write. That is the server's to fill, so it is not coded, and the error stays the application's to report. So does a column of another table the statement writes, such as a trigger's, on PostgreSQL and SQLite, which name the table; CockroachDB names the column alone ([providers](providers.md#capabilities)).
+
+To refuse the body before any statement runs, declare the member `required:"create"` ([required fields](schema-configuration.md#required-fields), E2090), or declare the value it takes when a body leaves it out ([defaults](schema-configuration.md#defaults)).
+
 ### Statements and transaction
 
 A create runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed create leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`: the `COMMIT`'s outcome is unknown and the create may have been applied, so read before retrying ([which commits](#transactions-run-again)).

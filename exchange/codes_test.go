@@ -402,6 +402,10 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintCheck, Constraint: "items_rank_check", Index: -1}))
 			return res
 		},
+		core.CodeNotNullViolated: func() Response {
+			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1}))
+			return res
+		},
 		core.CodeNotFound: func() Response {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrNotFound))
 			return res
@@ -481,7 +485,10 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	}
 	replace := []core.Code{core.CodeStoredValueDiffers}
 	bodies := []core.Code{core.CodeUnsupportedMediaType}
-	store := []core.Code{core.CodeConflict, core.CodeTooManyRows, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotFound, core.CodeTenantUnbound}
+	store := []core.Code{
+		core.CodeConflict, core.CodeTooManyRows, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotNullViolated,
+		core.CodeNotFound, core.CodeTenantUnbound,
+	}
 	protocol := []core.Code{ECodePreconditionFailed, ECodePreconditionRequired, ECodePreferenceRefused}
 	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol)
 	for _, code := range listed {

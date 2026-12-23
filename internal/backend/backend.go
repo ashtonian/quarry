@@ -94,6 +94,9 @@ type Resource struct {
 	// quarry.DatabaseDefault's), in field order: the catalog check requires
 	// the database to fill each (core.CatalogColumn.HasDefault).
 	Filled []FilledColumn
+	// Members are the members a client's body may carry, by column, which
+	// a NOT NULL violation names its member by (ConstraintError).
+	Members WriteMembers
 	// SQL is the SQL text the resource's statements are compiled around,
 	// which the engine renders for the provider's dialect.
 	SQL SQLResource
@@ -145,13 +148,55 @@ type Unique struct {
 
 // Violation is a statement's violation of a constraint as its driver
 // reports it: the constraint's name where the database reports one, its
-// columns where it reports them instead (SQLite's unique constraints), and
-// the driver's error.
+// columns where it reports them instead (SQLite's unique constraints, and
+// the column of a NOT NULL violation), and the driver's error.
 type Violation struct {
 	Kind       core.ConstraintKind
 	Constraint string
 	Columns    []string
-	Err        error
+	// Table is the table a NOT NULL violation's column is a column of,
+	// where the database names it; "" where it names none, and for every
+	// other kind.
+	Table string
+	Err   error
+}
+
+// WriteMembers are the JSON names of the row's members a client's body
+// may carry, by column: a create's body, and a patch's or a replace
+// body's. A NOT NULL violation of a column among a write's names its
+// member (Resource.ConstraintError), which the client left without a
+// value; any other column is the server's to fill.
+type WriteMembers struct {
+	Create map[string]string
+	Update map[string]string
+}
+
+// Patched are the members of Update the patches write, by column: those a
+// path the patches' operations write (patch.ParsedPatch.AffectedPaths)
+// starts with. An update leaves every other column as it found it, so a
+// NULL the database refuses there is no value the update gave.
+func (m WriteMembers) Patched(patches ...*patch.ParsedPatch) map[string]string {
+	written := map[string]struct{}{}
+	for _, p := range patches {
+		if p == nil {
+			continue
+		}
+		for _, path := range p.AffectedPaths {
+			tokens, err := core.ParsePointer(path)
+			if err != nil || len(tokens) == 0 {
+				continue
+			}
+			written[tokens[0]] = struct{}{}
+		}
+	}
+	patched := map[string]string{}
+	for column, member := range m.Update {
+		_, wrote := written[member]
+		if wrote {
+			patched[column] = member
+		}
+	}
+	return patched
 }
 
 // ConstraintError is v, a violation by a write of r's table, as the error
@@ -159,11 +204,23 @@ type Violation struct {
 // constraint (Unique) or the key it violates, each found by the database's
 // name for it or, where the database reports columns and no name, by its
 // columns: primary is the database's name of the key's constraint, "" when
-// it is not known (UpdateRequest.KeyConstraint). A
-// violation of anything else names what the database reports. index is
+// it is not known (UpdateRequest.KeyConstraint). A NOT NULL violation
+// names the member among members, those a body of the write may carry
+// (WriteMembers; nil for a write no body gives values to), whose column
+// it is, unless the database names another table than r's, as
+// PostgreSQL and SQLite do for a row a trigger writes; CockroachDB names
+// no table, so there the column's name alone decides. A violation of
+// anything else names what the database reports. index is
 // the row of the write's batch that violated it, -1 when it is not known.
-func (r *Resource) ConstraintError(v Violation, primary string, index int) *core.ConstraintError {
+func (r *Resource) ConstraintError(v Violation, primary string, index int, members map[string]string) *core.ConstraintError {
 	err := &core.ConstraintError{Table: r.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: index, Err: v.Err}
+	if v.Kind == core.ConstraintNotNull {
+		ours := v.Table == "" || v.Table == r.Table
+		if ours && len(v.Columns) == 1 {
+			err.Member = members[v.Columns[0]]
+		}
+		return err
+	}
 	if v.Kind != core.ConstraintUnique {
 		return err
 	}

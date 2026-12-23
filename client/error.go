@@ -77,6 +77,7 @@ const (
 	CodeSchemaViewFailed       Code = "E2121"
 	CodeTenantUnbound          Code = "E2122"
 	CodeUnsupportedMediaType   Code = "E2123"
+	CodeNotNullViolated        Code = "E2124"
 )
 
 // Error is a refused request: the HTTP status and the error body a quarry

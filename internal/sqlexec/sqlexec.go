@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/observe"
@@ -279,10 +280,17 @@ func (e Executor) TxCatalog() backend.CatalogReader { return e.txCatalog }
 // violation is how a statement of a write of res reports a constraint it
 // violates (Step.Violation): as res's *core.ConstraintError, key naming
 // its key's constraint (backend.UpdateRequest.KeyConstraint), of the batch
-// row index, -1 when the statement wrote several.
-func (e Executor) violation(res *backend.Resource, key string, index int) func(backend.Violation) error {
+// row index, -1 when the statement wrote several. members are the members
+// the write's body gives values to, by column (backend.WriteMembers), read
+// for a NOT NULL violation alone; nil for a statement that writes no value
+// a body gives.
+func (e Executor) violation(res *backend.Resource, members func() map[string]string, key string, index int) func(backend.Violation) error {
 	violation := func(v backend.Violation) error {
-		err := res.ConstraintError(v, key, index)
+		var named map[string]string
+		if members != nil && v.Kind == core.ConstraintNotNull {
+			named = members()
+		}
+		err := res.ConstraintError(v, key, index, named)
 		return err
 	}
 	return violation

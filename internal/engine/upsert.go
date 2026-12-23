@@ -588,7 +588,7 @@ func (u *upsertRun) conflict(at int) error {
 	if upsert.generatedKeys[at] {
 		v = backend.Violation{Kind: core.ConstraintUnique, Columns: slices.Clone(u.r.PK)}
 	}
-	err := u.r.Desc.ConstraintError(v, "", at)
+	err := u.r.Desc.ConstraintError(v, "", at, nil)
 	return err
 }
 

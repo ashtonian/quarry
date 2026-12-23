@@ -198,6 +198,7 @@ func sqlCases() []sqlCase {
 		{name: "Insert_ReturnsTheRows", run: insertReturnsTheRows},
 		{name: "Insert_StoresEveryKind", run: insertStoresEveryKind},
 		{name: "Update_UniqueConflicts", covers: []Capability{UniqueConstraints}, run: updateUniqueConflicts},
+		{name: "NotNull_NamesTheMember", run: notNullNamesTheMember},
 		{name: "UniqueDocuments_RefuseEqualValues", covers: []Capability{MergePatch, DocumentMembers}, run: uniqueDocumentsRefuseEqualValues},
 		{name: "UniqueIntervals_CompareAsStored", covers: []Capability{UniqueConstraints}, run: uniqueIntervalsCompareAsStored},
 		{name: "Documents_StoreOneText", only: []Kind{SQLite}, run: documentsStoreOneText},

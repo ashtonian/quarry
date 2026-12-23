@@ -342,6 +342,7 @@ func constraintVerdicts() map[core.Code]error {
 		core.CodeConflict:          &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintUnique, Key: true, Index: -1},
 		core.CodeReferenceViolated: &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
 		core.CodeCheckViolated:     &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
+		core.CodeNotNullViolated:   &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1},
 	}
 	return verdicts
 }

@@ -45,6 +45,7 @@ const (
 	uniqueViolation            = "23505"
 	foreignKeyViolation        = "23503"
 	checkViolation             = "23514"
+	notNullViolation           = "23502"
 )
 
 // Config is how a provider runs its database (NewDB).
@@ -592,7 +593,9 @@ func classify(err error) error {
 // violation is the constraint violation err, a statement's failure,
 // reports: its kind, by SQLSTATE, and the constraint the database names,
 // which PostgreSQL and CockroachDB both report (the error's constraint
-// name field), and no columns. A NOT NULL violation (23502) is none.
+// name field), and no columns. A NOT NULL violation (23502) names no
+// constraint: it reports its column and that column's table instead
+// (notNull).
 func violation(err error) (backend.Violation, bool) {
 	pgErr, ok := errors.AsType[*pgconn.PgError](err)
 	if !ok {
@@ -606,11 +609,48 @@ func violation(err error) (backend.Violation, bool) {
 		kind = core.ConstraintReference
 	case checkViolation:
 		kind = core.ConstraintCheck
+	case notNullViolation:
+		v := notNull(pgErr, err)
+		return v, true
 	default:
 		return backend.Violation{}, false
 	}
 	v := backend.Violation{Kind: kind, Constraint: pgErr.ConstraintName, Err: err}
 	return v, true
+}
+
+// notNullMessage starts the message PostgreSQL and CockroachDB write for
+// a NOT NULL violation: the column's name follows in double quotes.
+const notNullMessage = `null value in column "`
+
+// notNull is the NOT NULL violation pgErr, which err carries, reports:
+// the column and its table from the error's own fields, which PostgreSQL
+// fills. CockroachDB fills neither: it names the column in its message
+// alone (messageColumn), and no table.
+func notNull(pgErr *pgconn.PgError, err error) backend.Violation {
+	v := backend.Violation{Kind: core.ConstraintNotNull, Table: pgErr.TableName, Err: err}
+	column := pgErr.ColumnName
+	if column == "" {
+		column = messageColumn(pgErr.Message)
+	}
+	if column != "" {
+		v.Columns = []string{column}
+	}
+	return v
+}
+
+// messageColumn is the column message, a NOT NULL violation's, names in
+// double quotes after notNullMessage; "" when it names none so.
+func messageColumn(message string) string {
+	_, quoted, found := strings.Cut(message, notNullMessage)
+	if !found {
+		return ""
+	}
+	column, _, closed := strings.Cut(quoted, `"`)
+	if !closed {
+		return ""
+	}
+	return column
 }
 
 // batcher sends statement batches: *pgxpool.Conn and pgx.Tx.

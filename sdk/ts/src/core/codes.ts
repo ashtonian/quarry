@@ -116,6 +116,8 @@ export const Code = {
   TenantUnbound: "E2122",
   /** 415: unsupported media type. */
   UnsupportedMediaType: "E2123",
+  /** 422: a member that takes no null has no value. */
+  NotNullViolated: "E2124",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

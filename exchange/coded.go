@@ -2,6 +2,7 @@ package exchange
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
@@ -11,7 +12,8 @@ import (
 // whether it has one: a *core.Error anywhere in its chain as it is;
 // quarry.ErrNotFound and quarry.ErrNoSuchKey as E2101; a
 // *core.ConstraintError as E2093 for the key or a unique constraint, E2099
-// for a reference and E2100 for a check; quarry.ErrTooManyRows as E2098;
+// for a reference, E2100 for a check and E2124 for a member whose column
+// takes no NULL; quarry.ErrTooManyRows as E2098;
 // quarry.ErrTenantUnbound as E2122, the server's failure, with the catalog
 // message alone. Every transport answers the same code for the same refusal
 // through it. Any other error, an application's own among them, is not
@@ -22,8 +24,11 @@ import (
 // column holds. E2093 names the constraint (details.constraint) or the key
 // (details.key) and, in a batch, the row (Index); a reference or check
 // constraint is left unnamed, since the database names it and the name
-// may describe the schema. The coded error wraps err, so errors.Is and
-// errors.As still find the store's error under it.
+// may describe the schema. E2124 names the member the write's body gives
+// a value to (Field, Path) and, in a batch, the row; a column that takes
+// no NULL and that no body of the write fills (ConstraintError.Member
+// empty) is the server's to fill, and is not coded. The coded error wraps
+// err, so errors.Is and errors.As still find the store's error under it.
 func Coded(err error) (*core.Error, bool) {
 	pe, ok := errors.AsType[*core.Error](err)
 	if ok {
@@ -74,6 +79,13 @@ func constraintCoded(ce *core.ConstraintError, err error) (*core.Error, bool) {
 		return coded, true
 	case ce.Kind == core.ConstraintCheck:
 		coded := core.NewError(core.CodeCheckViolated, "a check constraint refuses the row", opts...)
+		return coded, true
+	case ce.Kind == core.ConstraintNotNull && ce.Member != "":
+		opts = append(opts, core.WithPath(core.FormatPointer(ce.Member)), core.WithField(ce.Member))
+		if ce.Index >= 0 {
+			opts = append(opts, core.WithIndex(ce.Index))
+		}
+		coded := core.NewError(core.CodeNotNullViolated, fmt.Sprintf("member %q takes no null, and the write gives it no value", ce.Member), opts...)
 		return coded, true
 	}
 	return nil, false

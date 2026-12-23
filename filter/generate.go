@@ -203,7 +203,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 					fs.AllowedOperators = []FilterOperator{OpNull, OpNotNull}
 				}
 				for _, op := range fs.AllowedOperators {
-					if !isNullTest(op) {
+					if !op.IsNullTest() {
 						err = fmt.Errorf("field %s: relation target key %s has %d columns, which $%s cannot name; it takes $null", field.GoName(), strings.Join(rel.TargetColumns, "+"), len(rel.TargetColumns), op)
 						return nil, err
 					}
@@ -239,13 +239,13 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		}
 		// After storage, which can make a document field a scalar.
 		if fs.Facetable {
-			err = checkFacet(fs, fs.facetConfig())
+			err = CheckFacet(fs, fs.FacetConfig())
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", field.GoName(), err)
 				return nil, err
 			}
 		}
-		if isScalarArray(fs) {
+		if fs.IsScalarArray() {
 			fs.Element = newElement(fs)
 		}
 		fields[fieldName] = fs

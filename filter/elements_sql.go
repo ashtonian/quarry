@@ -27,7 +27,7 @@ func (b *SQLBuilder) buildElements(s *buildState, node *FilterNode) (string, err
 	if len(node.Children) > 0 {
 		child = node.Children[0]
 	}
-	if isScalarArray(f) {
+	if f.IsScalarArray() {
 		sql, ok, err := b.dialect.containsElement(f, child, s.binder(b.dialect))
 		if err != nil || ok {
 			elements := negate + sql
@@ -36,7 +36,7 @@ func (b *SQLBuilder) buildElements(s *buildState, node *FilterNode) (string, err
 	}
 	alias := elementAlias(b.depth + 1)
 	var conds []string
-	if isScalarArray(f) {
+	if f.IsScalarArray() {
 		elem := b.dialect.scalarElement(f, alias)
 		conds = append(conds, FieldExpr(b.dialect, elem)+" IS NOT NULL")
 		if child != nil {

@@ -224,6 +224,14 @@ func OperatorsFor(dt core.FieldType, relation bool) []FilterOperator {
 	return ops
 }
 
+// TypeTakes reports whether a field of data type dt may declare op: whether
+// OperatorsFor(dt, false) lists it. It reads the list in place, where
+// OperatorsFor returns a copy.
+func TypeTakes(dt core.FieldType, op FilterOperator) bool {
+	takes := slices.Contains(typeOperators[dt], op)
+	return takes
+}
+
 // enumOperators returns the operators a database enum's field takes
 // (FieldSchema.Enum): equality, sets and NULL tests. PostgreSQL compares
 // an enum's labels by position, which a text comparison elsewhere does not
@@ -311,7 +319,7 @@ func CheckOperators(fs *FieldSchema) error {
 // another kind are left out of the array, and `$some` / `$none` with no
 // condition ask whether the array has an element.
 func elementOperators(elem core.FieldType) []FilterOperator {
-	operators := slices.DeleteFunc(slices.Clone(typeOperators[elem]), isNullTest)
+	operators := slices.DeleteFunc(slices.Clone(typeOperators[elem]), FilterOperator.IsNullTest)
 	return operators
 }
 
@@ -329,17 +337,18 @@ func newElement(array *FieldSchema) *FieldSchema {
 	return element
 }
 
-// isScalarArray reports an array of scalars, an array column or an array
-// path: its elements take `$some` / `$none` conditions (elementOf).
-func isScalarArray(f *FieldSchema) bool {
+// IsScalarArray reports whether f is an array of scalars, an array column
+// or an array path, and no relation: its elements take `$some` / `$none`
+// conditions, each on the array's element field (ElementOf).
+func (f *FieldSchema) IsScalarArray() bool {
 	ok := f.DataType == core.FieldTypeArray && f.Relation == nil && f.Elem != ""
 	return ok
 }
 
-// elementOf is a scalar array's element field: its Element, or the element
+// ElementOf is a scalar array's element field: its Element, or the element
 // its Elem implies for a schema built without one. A hand-built Element is
 // marked on a copy, leaving the shared schema unchanged.
-func elementOf(array *FieldSchema) *FieldSchema {
+func ElementOf(array *FieldSchema) *FieldSchema {
 	e := array.Element
 	if e == nil {
 		element := newElement(array)

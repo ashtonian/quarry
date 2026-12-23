@@ -55,7 +55,7 @@ func valueType(t reflect.Type) reflect.Type {
 // column than whether it is NULL.
 func (f *FieldSchema) refuses(op FilterOperator) bool {
 	written := filterbase.OfField(f).Written
-	if !written.Settled() || isNullTest(op) {
+	if !written.Settled() || op.IsNullTest() {
 		return false
 	}
 	elements := written.Elements && (op == OpSome || op == OpNone || op == OpEvery)

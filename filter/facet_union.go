@@ -121,14 +121,14 @@ func BuildFacetQuery(
 // facetField is req's field of schema and its facet configuration, as
 // BuildFacetQuery facets it: refused, with ECodeUnknownField, when schema
 // has no such facetable field, and when its configuration counts nothing
-// every backend counts alike (checkFacet) or its relation is invalid.
+// every backend counts alike (CheckFacet) or its relation is invalid.
 func facetField(schema *ResourceSchema, req FacetRequest) (*FieldSchema, *FacetSchema, error) {
 	f, err := schema.FacetField(req.Field)
 	if err != nil {
 		return nil, nil, err
 	}
-	cfg := f.facetConfig()
-	err = checkFacet(f, cfg)
+	cfg := f.FacetConfig()
+	err = CheckFacet(f, cfg)
 	if err != nil {
 		err = fmt.Errorf("facet %q: %w", req.Field, err)
 		return nil, nil, err

@@ -1157,7 +1157,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *FilterNode) (string, er
 	}
 	node = b.computed(node)
 	written := filterbase.OfField(node.Field).Written
-	if written != nil && !isNullTest(node.Op) {
+	if written != nil && !node.Op.IsNullTest() {
 		// Not by its operator: `$every` is `$none` here (every).
 		what := fmt.Sprintf("field '%s' takes no condition on its elements", node.Field.ExternalName)
 		err := elementsHeld(b.dialect, node.Field, ECodeInvalidOperator, what)
@@ -1166,7 +1166,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *FilterNode) (string, er
 		}
 	}
 	if node.Field.Relation == nil && (node.Op == OpSome || node.Op == OpNone) {
-		if node.Field.Elements == nil && !isScalarArray(node.Field) {
+		if node.Field.Elements == nil && !node.Field.IsScalarArray() {
 			err := noElements(node)
 			return "", err
 		}
@@ -1177,7 +1177,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *FilterNode) (string, er
 		if node.Field.Related != nil && node.Op != OpSome && node.Op != OpNone {
 			// A key comparison built without the parser — a policy, a
 			// programmatic AST — still reaches only the visible related rows.
-			n, err := relatedShorthand(node)
+			n, err := RelatedShorthand(node)
 			if err != nil {
 				return "", err
 			}

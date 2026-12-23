@@ -306,8 +306,8 @@ func (f *FieldSchema) storedColumn() (ColumnRef, bool) {
 // the negation or alias of another, so a field that declares any of them
 // allows all three.
 func (f *FieldSchema) allowsOperator(op FilterOperator) bool {
-	if isNullTest(op) {
-		allowsOperator := slices.ContainsFunc(f.AllowedOperators, isNullTest)
+	if op.IsNullTest() {
+		allowsOperator := slices.ContainsFunc(f.AllowedOperators, FilterOperator.IsNullTest)
 		return allowsOperator
 	}
 	allowsOperator := slices.Contains(f.AllowedOperators, op)
@@ -321,7 +321,7 @@ func (f *FieldSchema) allowsOperator(op FilterOperator) bool {
 // than re-deriving it.
 func (f *FieldSchema) EffectiveOperators() []FilterOperator {
 	ops := slices.Clone(f.AllowedOperators)
-	if !slices.ContainsFunc(ops, isNullTest) {
+	if !slices.ContainsFunc(ops, FilterOperator.IsNullTest) {
 		return ops
 	}
 	for _, op := range nullTests {
@@ -335,7 +335,10 @@ func (f *FieldSchema) EffectiveOperators() []FilterOperator {
 // nullTests are the NULL tests, in the order the vocabulary is documented.
 var nullTests = []FilterOperator{OpNull, OpNotNull, OpExists} //nolint:gochecknoglobals // read-only
 
-func isNullTest(op FilterOperator) bool {
+// IsNullTest reports whether op is one of the NULL tests: OpNull, OpNotNull
+// or OpExists. The three are one capability, each the negation or the alias
+// of another, so a field that declares any of them allows all three.
+func (op FilterOperator) IsNullTest() bool {
 	contains := slices.Contains(nullTests, op)
 	return contains
 }

@@ -164,14 +164,16 @@ func (l *Lookup) validate() error {
 	return nil
 }
 
-// validateProjecting is validate, with l projecting n columns: one for a
-// membership, a key's for a key member.
-func (l *Lookup) validateProjecting(n int) error {
+// ValidateProjecting refuses a lookup that cannot be built: a table or a
+// column that is no identifier, a Project beside a ProjectKey, a condition
+// or a filter a lookup cannot hold, or a projection (Projected) of other
+// than n columns, one for a membership and a key's for a key member.
+func (l *Lookup) ValidateProjecting(n int) error {
 	err := l.validate()
 	if err != nil {
 		return err
 	}
-	projected := l.projected()
+	projected := l.Projected()
 	if len(projected) == n {
 		return nil
 	}
@@ -224,8 +226,8 @@ func addNodeLookupTables(n *FilterNode, tables *[]string) {
 	}
 }
 
-// projected are the columns l projects: Project alone, or ProjectKey.
-func (l *Lookup) projected() []string {
+// Projected are the columns l projects: Project alone, or ProjectKey.
+func (l *Lookup) Projected() []string {
 	if l.ProjectKey != nil {
 		return l.ProjectKey
 	}
@@ -324,7 +326,7 @@ func (c *LookupCond) validateKey() error {
 		err = filterbase.InvalidLookup(fmt.Sprintf("lookup key (%s) is a member of no lookup", strings.Join(c.Columns, ", ")))
 		return err
 	}
-	err = c.Lookup.validateProjecting(len(c.Columns))
+	err = c.Lookup.ValidateProjecting(len(c.Columns))
 	return err
 }
 
@@ -401,7 +403,7 @@ func (c *LookupCond) validate() error {
 			invalidLookupErr := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q is a member of no lookup", c.Column))
 			return invalidLookupErr
 		}
-		validateProjectingErr := c.Lookup.validateProjecting(1)
+		validateProjectingErr := c.Lookup.ValidateProjecting(1)
 		return validateProjectingErr
 	default:
 		invalidLookupErr := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q has unknown operator %q", c.Column, c.Op))
@@ -423,7 +425,7 @@ func hasRelation(n *FilterNode) bool {
 
 // memberNode is the AST node of a membership constraint on field.
 func memberNode(field *FieldSchema, l *Lookup) (*FilterNode, error) {
-	err := l.validateProjecting(1)
+	err := l.ValidateProjecting(1)
 	if err != nil {
 		return nil, err
 	}

@@ -165,7 +165,7 @@ func TestSetRendering(t *testing.T) {
 		{"crdb path string set by member", CockroachDialect{}, &FilterNode{Field: colorField, Op: OpIn, Value: []any{"red", "blue"}},
 			`"items"."attrs" -> 'color' = ANY($1::JSONB[])`, []any{`{"\"red\"","\"blue\""}`}},
 		{"crdb element set by containment", CockroachDialect{}, &FilterNode{Field: tagsPath, Op: OpSome,
-			Children: []*FilterNode{{Field: elementOf(tagsPath), Op: OpIn, Value: []any{"a", "b"}}}},
+			Children: []*FilterNode{{Field: ElementOf(tagsPath), Op: OpIn, Value: []any{"a", "b"}}}},
 			`("items"."attrs" IS NOT NULL AND ("items"."attrs" @> ($1::JSONB[])[1] OR "items"."attrs" @> ($1::JSONB[])[2]))`,
 			[]any{`{"{\"tags\":[\"a\"]}","{\"tags\":[\"b\"]}"}`}},
 		{"sqlite column", SQLiteDialect{}, &FilterNode{Field: statusField, Op: OpIn, Value: []any{"a", "b"}},

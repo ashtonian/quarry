@@ -72,7 +72,7 @@ func keyNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConstraint) (*
 			err = fmt.Errorf("%w: field %q is not a field of %s", ErrPolicyInvalid, name, schema.Name)
 			return nil, err
 		}
-		err = keySetField(field, c.Operator, schema.computes(field.RowColumn()))
+		err = keySetField(field, c.Operator, schema.Computes(field.RowColumn()))
 		if err != nil {
 			err = policyFault(name, err)
 			return nil, err

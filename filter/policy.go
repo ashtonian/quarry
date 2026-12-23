@@ -175,7 +175,7 @@ func (pc *PolicyConstraints) addLookupTables(tables *[]string) {
 // long. Relative-time tokens resolve against one reading of the wall clock.
 // A policy that does not compile is an error wrapping ErrPolicyInvalid.
 func ApplyPolicyConstraints(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints) (*FilterAST, error) {
-	policyConstraints, err := applyPolicyConstraints(schema, userAST, pc, time.Now().UTC())
+	policyConstraints, err := ApplyPolicyConstraintsAnchored(schema, userAST, pc, time.Now().UTC())
 	return policyConstraints, err
 }
 
@@ -188,13 +188,17 @@ func ApplyPolicyConstraintsAt(schema *ResourceSchema, userAST *FilterAST, pc *Po
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	applyPolicyConstraintsAt, err := applyPolicyConstraints(schema, userAST, pc, now)
+	applyPolicyConstraintsAt, err := ApplyPolicyConstraintsAnchored(schema, userAST, pc, now)
 	return applyPolicyConstraintsAt, err
 }
 
-// applyPolicyConstraints is ApplyPolicyConstraints with every relative-time
-// token resolved against now.
-func applyPolicyConstraints(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
+// ApplyPolicyConstraintsAnchored is ApplyPolicyConstraintsAt for an instant
+// the caller has read already: every relative-time token resolves against
+// now as it is given, a zero one too, and no clock is read. A backend that
+// parsed its request against one reading of a clock (FilterParser.At)
+// passes the same reading, so the policy and the filter resolve against
+// one instant whatever the clock returned.
+func ApplyPolicyConstraintsAnchored(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
 	if pc == nil || pc.IsEmpty() {
 		return userAST, nil
 	}
@@ -401,7 +405,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 	}
 	switch value.(type) {
 	case *GeoDistance, *GeoBoundingBox, *GeoPolygon:
-		err := validateGeoValue(field, value)
+		err := ValidateGeoValue(field, value)
 		return op, value, err
 	}
 	v, err := norm.normalizeValue(field, op, value)

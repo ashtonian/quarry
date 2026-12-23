@@ -429,9 +429,9 @@ func (o *KeyValueOrder) Compare(a, b SortValue) (int, error) {
 	return c, nil
 }
 
-// numberPath reports an int or float path key, whose values are its
+// NumberPath reports an int or float path key, whose values are its
 // members' canonical decimal text (KeyValueOrder.Value).
-func (k CursorKey) numberPath() bool {
+func (k CursorKey) NumberPath() bool {
 	numberPath := k.Path != nil && (k.DataType == core.FieldTypeInt || k.DataType == core.FieldTypeFloat)
 	return numberPath
 }
@@ -683,7 +683,7 @@ func bindSeek(d Dialect, keys []CursorKey, token *PageToken, bind func(any) stri
 			continue
 		}
 		t := core.TypeInfo{Type: k.DataType, NumberKind: k.NumberKind}
-		if k.numberPath() {
+		if k.NumberPath() {
 			t = core.TypeInfo{Type: core.FieldTypeDecimal}
 		}
 		param, err := d.param(t, v)
@@ -699,7 +699,7 @@ func bindSeek(d Dialect, keys []CursorKey, token *PageToken, bind func(any) stri
 			ph = d.networkOrder(ph, k.DataType)
 		case enumKey(k):
 			ph = d.enumOrder(ph, k.Enum)
-		case k.numberPath():
+		case k.NumberPath():
 			ph = d.pathNumberBound(ph)
 		}
 		b.bounds[i] = ph
@@ -908,7 +908,7 @@ func cursorKeyValue(k CursorKey, raw any) (any, error) {
 			return nil, err
 		}
 		return nil, nil
-	case k.numberPath():
+	case k.NumberPath():
 		// An earlier release's token carries an int64 or float64: it resumes.
 		var scalar any
 		scalar, err = corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, v)

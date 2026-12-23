@@ -28,8 +28,8 @@ func (s *ResourceSchema) ComputedSQL() map[string]string {
 // statement is built for: parenthesized SQL by column.
 type columnExprs map[string]string
 
-// computes reports whether column is one of the schema's computed columns.
-func (s *ResourceSchema) computes(column string) bool {
+// Computes reports whether column is one of the schema's computed columns.
+func (s *ResourceSchema) Computes(column string) bool {
 	computes := s != nil && slices.ContainsFunc(s.Computed, func(c ComputedColumn) bool {
 		ok := c.Column == column
 		return ok

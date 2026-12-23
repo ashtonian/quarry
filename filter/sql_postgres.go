@@ -657,7 +657,7 @@ func (d PostgresDialect) geoCondition(field *FieldSchema, op FilterOperator, val
 }
 
 func pgGeoCondition(d postgresFamily, field *FieldSchema, op FilterOperator, value any, bind func(any) string) (string, error) {
-	err := validateGeoValue(field, value)
+	err := ValidateGeoValue(field, value)
 	if err != nil {
 		return "", err
 	}
@@ -1027,7 +1027,7 @@ func (PostgresDialect) scalarElement(f *FieldSchema, alias string) *FieldSchema 
 }
 
 func pgScalarElement(f *FieldSchema, alias string) *FieldSchema {
-	e := bound(elementOf(f))
+	e := bound(ElementOf(f))
 	if f.Path == nil {
 		// Each element is a value of the array column, which types it.
 		stored, _ := f.storedColumn()

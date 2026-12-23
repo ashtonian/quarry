@@ -23,14 +23,14 @@ func (b *SQLBuilder) buildMember(s *buildState, node *FilterNode) (string, error
 	}
 	node = b.computed(node)
 	l := node.Member
-	err := l.validateProjecting(1)
+	err := l.ValidateProjecting(1)
 	if err != nil {
 		return "", err
 	}
 	t := core.TypeInfo{Type: node.Field.DataType, NumberKind: node.Field.NumberKind, Enum: node.Field.Enum}
 	ref, _ := node.Field.storedColumn()
 	left := core.KeyColumn{Table: ref.Table, Column: ref.Column, Expr: FieldExpr(b.dialect, node.Field)}
-	column := l.projected()[0]
+	column := l.Projected()[0]
 	right := core.KeyColumn{Table: l.Table, Column: column, Expr: quoteTable(b.dialect, l.Table) + "." + b.dialect.QuoteIdent(column)}
 	operand, projected, err := equatedOperands(b.dialect, left, right, t)
 	if err != nil {
@@ -64,7 +64,7 @@ func lookupRenderFailed(subject string, err error) error {
 // i-th projected column is read through project.
 func (b *SQLBuilder) lookupSQL(s *buildState, l *Lookup, project func(i int, column string) string) (string, error) {
 	table := quoteTable(b.dialect, l.Table)
-	projected := l.projected()
+	projected := l.Projected()
 	selected := make([]string, len(projected))
 	for i, c := range projected {
 		selected[i] = project(i, table+"."+b.dialect.QuoteIdent(c))
@@ -82,10 +82,11 @@ func (b *SQLBuilder) lookupSQL(s *buildState, l *Lookup, project func(i int, col
 		}
 		where = append(where, cond)
 	}
-	if l.Filter != nil && l.Filter.ast != nil && l.Filter.ast.Root != nil {
+	filterAST := l.Filter.AST()
+	if filterAST != nil && filterAST.Root != nil {
 		fb := &SQLBuilder{schema: &ResourceSchema{Name: l.Table}, dialect: b.dialect, scope: b.scope, related: b.related}
 		cond, err := s.selecting(func() (string, error) {
-			node, err := fb.buildNode(s, l.Filter.ast.Root)
+			node, err := fb.buildNode(s, filterAST.Root)
 			return node, err
 		})
 		if err != nil {
@@ -188,7 +189,7 @@ func (b *SQLBuilder) lookupMemberSQL(s *buildState, c *LookupCond, table string,
 	if c.Op == LookupOpMember {
 		columns = []string{c.Column}
 	}
-	projected := c.Lookup.projected()
+	projected := c.Lookup.Projected()
 	operands := make([]string, len(columns))
 	selected := make([]string, len(columns))
 	for i, column := range columns {

@@ -28,3 +28,23 @@ type PageInfo struct {
 	// estimate.
 	TotalCountAtLeast bool `json:"total_count_at_least,omitempty"`
 }
+
+// Total is how a list counts the population it matches: not at all
+// (TotalNone), every row (TotalExact), or by the database planner's
+// estimate where the dialect has one (TotalEstimated, Dialect.EstimateRows),
+// which a provider replaces with the exact count below its threshold.
+type Total string
+
+// The totals a list asks for; the include_total parameter names the last
+// two.
+const (
+	TotalNone      Total = ""
+	TotalExact     Total = "exact"
+	TotalEstimated Total = "estimated"
+)
+
+// Known reports whether t is one of the totals: none, exact or estimated.
+func (t Total) Known() bool {
+	known := t == TotalNone || t == TotalExact || t == TotalEstimated
+	return known
+}

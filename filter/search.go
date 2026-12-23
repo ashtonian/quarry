@@ -225,16 +225,17 @@ func CheckSearchQuery(schema *SearchSchema, query string, config *core.ParserCon
 	if err == nil {
 		return nil
 	}
-	err = searchTermError(schema, err)
+	err = schema.TermError(err)
 	return err
 }
 
-// searchTermError is the E2073 of a search term refused for cause, naming
-// schema's parameter.
-func searchTermError(schema *SearchSchema, cause error) error {
+// TermError is the refusal of a search term for cause: E2073
+// (ECodeValueTypeMismatch), naming the parameter the term arrives in, s's
+// Param or ParamSearch.
+func (s *SearchSchema) TermError(cause error) error {
 	param := ParamSearch
-	if schema != nil {
-		param = cmp.Or(schema.Param, ParamSearch)
+	if s != nil {
+		param = cmp.Or(s.Param, ParamSearch)
 	}
 	err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
 		quarryerr.WithParameter(param), quarryerr.WithCause(cause))
@@ -249,7 +250,7 @@ func buildSearchCondition(schema *SearchSchema, dialect Dialect, query string, s
 	}
 	err := corevalue.CheckText(query)
 	if err != nil {
-		err = searchTermError(schema, err)
+		err = schema.TermError(err)
 		return nil, err
 	}
 

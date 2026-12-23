@@ -26,7 +26,7 @@ import (
 // infinity has none. A field whose values have no key every backend reads
 // alike is refused, as BuildFacetQuery refuses it.
 func FacetKeys(v any, f *FieldSchema) ([]string, error) {
-	err := checkFacetKeys(f)
+	err := CheckFacetKeys(f)
 	if err != nil {
 		err = facetKeyError(f, err)
 		return nil, err
@@ -36,7 +36,7 @@ func FacetKeys(v any, f *FieldSchema) ([]string, error) {
 }
 
 // facetKeys is FacetKeys of a field whose facet keys are checked
-// (checkFacetKeys).
+// (CheckFacetKeys).
 func facetKeys(v any, f *FieldSchema) ([]string, error) {
 	if f.Path != nil {
 		keys, err := pathFacetKeys(v, f)
@@ -142,7 +142,7 @@ func memberFacetKey(s jsondoc.Scalar, t core.FieldType) (string, bool, error) {
 // (corevalue.Scalar.CanonicalText): a facet counts every row, and a text held
 // in its canonical form is its own key, neither normalized nor copied.
 // NULL and a float's or a decimal's NaN or infinity (corevalue.NonFinite) have
-// none. The type is one a facet keys (checkFacetKeys), checked once for
+// none. The type is one a facet keys (CheckFacetKeys), checked once for
 // every row it keys.
 func valueFacetKey(info core.TypeInfo, v any) (string, bool, error) {
 	s, present, err := corevalue.StoredScalarOf(info, v)

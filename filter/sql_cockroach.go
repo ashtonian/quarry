@@ -479,7 +479,7 @@ func crdbNaN(t core.FieldType) string {
 // expression, cast and text, rounded only on the wire, so it would key
 // 0.1f as 0.10000000149011612.
 func (CockroachDialect) checkTermsFacet(f *FieldSchema) error {
-	valueType := facetValueType(f)
+	valueType := FacetValueType(f)
 	if valueType == core.FieldTypeFloat && f.NumberKind == reflect.Float32 {
 		err := fmt.Errorf("float32 values have no key cockroachdb renders as the other providers do: %w", ErrUnsupportedDialect)
 		return err
@@ -647,7 +647,7 @@ func (d CockroachDialect) TwoValuedCondition(field *FieldSchema, op FilterOperat
 // infinity is near, in and on nothing. Native geometry and geography
 // storage would need CockroachDB's predicates: E2115.
 func (d CockroachDialect) geoCondition(field *FieldSchema, op FilterOperator, value any, bind func(any) string) (string, error) {
-	err := validateGeoValue(field, value)
+	err := ValidateGeoValue(field, value)
 	if err != nil {
 		return "", err
 	}

@@ -24,7 +24,7 @@ func (p *FilterParser) parseRelated(field *FieldSchema, op FilterOperator, value
 	var node *FilterNode
 	var err error
 	switch {
-	case isScalarArray(field):
+	case field.IsScalarArray():
 		node, err = p.parseScalarElements(field, op, value, depth)
 	case field.Elements != nil && field.Relation == nil:
 		node, err = p.parseElements(field, op, value, depth)
@@ -112,7 +112,7 @@ func (p *FilterParser) nestRelation(field *FieldSchema) error {
 }
 
 // relatedShorthand is the request's key comparison on a relation as the
-// predicate it abbreviates (the package's relatedShorthand), held to
+// predicate it abbreviates (RelatedShorthand), held to
 // MaxRelationDepth as `$some` is: the predicate nests a level, however
 // short its spelling.
 func (p *FilterParser) relatedShorthand(n *FilterNode) (*FilterNode, error) {
@@ -122,11 +122,11 @@ func (p *FilterParser) relatedShorthand(n *FilterNode) (*FilterNode, error) {
 			return nil, err
 		}
 	}
-	shorthand, err := relatedShorthand(n)
+	shorthand, err := RelatedShorthand(n)
 	return shorthand, err
 }
 
-// relatedShorthand turns a key comparison on a relation with a target
+// RelatedShorthand turns a key comparison on a relation with a target
 // resource into the relation predicate it abbreviates: `x` / `$in` are
 // `$some` with the target key equal to / among the values, `$ne` / `$nin`
 // the matching `$none`, `$null: true` no visible related row and
@@ -135,7 +135,7 @@ func (p *FilterParser) relatedShorthand(n *FilterNode) (*FilterNode, error) {
 // (core.RelationSchema.NamedKey): within the scope's tenant, the target's
 // key without its tenant column. One of several columns takes only the NULL
 // tests: a comparison names one value.
-func relatedShorthand(n *FilterNode) (*FilterNode, error) {
+func RelatedShorthand(n *FilterNode) (*FilterNode, error) {
 	f := n.Field
 	if f == nil || f.Relation == nil || f.Related == nil {
 		return n, nil
@@ -228,7 +228,7 @@ func (p *FilterParser) parseScalarElements(field *FieldSchema, op FilterOperator
 			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
-	child, err := p.parseElementCondition(elementOf(field), obj, depth+1)
+	child, err := p.parseElementCondition(ElementOf(field), obj, depth+1)
 	if err != nil {
 		return nil, err
 	}

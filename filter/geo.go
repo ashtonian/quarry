@@ -137,11 +137,13 @@ func validateGeoPolygon(p *GeoPolygon) error {
 	return nil
 }
 
-// validateGeoValue re-checks field's geo operand at build time:
-// programmatic ASTs bypass the parser, and a swapped corner or out-of-range
-// point would otherwise compile to a predicate that silently means something
-// else.
-func validateGeoValue(field *FieldSchema, value any) error {
+// ValidateGeoValue checks value as the operand of a geo operator on field:
+// a *GeoDistance's point and distance, a *GeoBoundingBox's corners, a
+// *GeoPolygon's points, as the parser checks a request's. A tree built in
+// code never met the parser, and a swapped corner or an out-of-range point
+// would compile to a predicate that means something else, so whatever reads
+// a tree checks its values again.
+func ValidateGeoValue(field *FieldSchema, value any) error {
 	var code = ECodeInvalidGeoCoords
 	var err error
 	switch v := value.(type) {
@@ -396,8 +398,10 @@ func polygonWKT(p *GeoPolygon) string {
 	return wkt
 }
 
-// isGeoOp returns true if the operator is a geo-spatial operator.
-func isGeoOp(op FilterOperator) bool {
+// IsGeo reports whether op is a geo-spatial operator: OpNear, OpWithin or
+// OpIntersects. Only a geo field takes one, and its value is one
+// ValidateGeoValue accepts.
+func (op FilterOperator) IsGeo() bool {
 	ok := op == OpNear || op == OpWithin || op == OpIntersects
 	return ok
 }

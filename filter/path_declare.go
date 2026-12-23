@@ -584,7 +584,7 @@ func setPathFacet(f *FieldSchema, facet *FacetSchema) error {
 	if facet == nil {
 		return nil
 	}
-	err := checkFacet(f, facet)
+	err := CheckFacet(f, facet)
 	if err != nil {
 		return err
 	}

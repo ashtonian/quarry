@@ -113,7 +113,7 @@ func (p *FilterParser) normalizeOperand(field *FieldSchema, op FilterOperator, v
 			out[i] = v
 		}
 		return out, nil
-	case isGeoOp(op):
+	case op.IsGeo():
 		operand, err := parseGeoValue(field, op, value)
 		return operand, err
 	}

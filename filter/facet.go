@@ -84,7 +84,7 @@ func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []Face
 	}
 	keyType := core.TypeInfo{Type: core.FieldTypeString}
 	if field != nil {
-		keyType = core.TypeInfo{Type: facetValueType(field), NumberKind: field.NumberKind, Enum: field.Enum}
+		keyType = core.TypeInfo{Type: FacetValueType(field), NumberKind: field.NumberKind, Enum: field.Enum}
 	}
 	slices.SortFunc(out, func(a, b FacetBucket) int {
 		n := cmp.Or(cmp.Compare(b.Count, a.Count), compareFacetKeys(keyType, a.Key, b.Key))
@@ -96,10 +96,10 @@ func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []Face
 	return out
 }
 
-// facetValueType is the type of the values a terms facet on f counts: a
+// FacetValueType is the type of the values a terms facet on f counts: a
 // relation's target keys named by several columns (core.RelationSchema.
 // NamedKey) their text (corevalue.KeyText), an array's elements', or f's own.
-func facetValueType(f *FieldSchema) core.FieldType {
+func FacetValueType(f *FieldSchema) core.FieldType {
 	if f.Relation != nil {
 		key := f.Relation.NamedKey()
 		if len(key) > 1 {
@@ -330,11 +330,12 @@ var facetKeyTypes = map[core.FieldType]bool{ //nolint:gochecknoglobals // read-o
 	core.FieldTypeUUID: true, core.FieldTypeMACAddr: true,
 }
 
-// checkFacetKeys refuses a terms facet on f whose values have no key every
-// backend reads alike (facetKeyTypes). It is checked once, as a facet is
-// built or FacetKeys is asked, so no row looks its type up.
-func checkFacetKeys(f *FieldSchema) error {
-	t := facetValueType(f)
+// CheckFacetKeys refuses a terms facet on f whose values (FacetValueType)
+// have no key every backend reads alike: a string, a bool, a number, a
+// date, a timestamp, a time, a UUID and a MAC address have one, and no
+// other type does. It checks the schema, once, before any row is read.
+func CheckFacetKeys(f *FieldSchema) error {
+	t := FacetValueType(f)
 	if !facetKeyTypes[t] {
 		err := fmt.Errorf("%s values have no facet key every backend reads alike", t)
 		return err
@@ -352,7 +353,7 @@ func CheckFacets(schema *ResourceSchema, d Dialect) error {
 	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
 		f := schema.Fields[name]
 		if f.Facetable {
-			errs = append(errs, checkDialectFacet(d, name, f, f.facetConfig()))
+			errs = append(errs, checkDialectFacet(d, name, f, f.FacetConfig()))
 		}
 	}
 	err := errors.Join(errs...)
@@ -373,8 +374,9 @@ func checkDialectFacet(d Dialect, name string, f *FieldSchema, cfg *FacetSchema)
 	return nil
 }
 
-// facetConfig is f's facet configuration, terms where none is declared.
-func (f *FieldSchema) facetConfig() *FacetSchema {
+// FacetConfig is f's facet configuration: its FacetSchema, or a terms facet
+// where it declares none.
+func (f *FieldSchema) FacetConfig() *FacetSchema {
 	if f.FacetSchema != nil {
 		return f.FacetSchema
 	}
@@ -382,14 +384,14 @@ func (f *FieldSchema) facetConfig() *FacetSchema {
 	return config
 }
 
-// checkFacet refuses cfg on f where no backend counts it alike: a terms
-// facet's values need a key every backend reads the same (facetKeyTypes),
+// CheckFacet refuses cfg on f where no backend counts it alike: a terms
+// facet's values need a key every backend reads the same (CheckFacetKeys),
 // and a range facet's bounds are numbers, so it buckets a scalar number
-// field. Generation, path declaration and BuildFacetQuery all apply it.
-func checkFacet(f *FieldSchema, cfg *FacetSchema) error {
+// field. It holds for every facet, however its schema was built.
+func CheckFacet(f *FieldSchema, cfg *FacetSchema) error {
 	switch cfg.Type {
 	case FacetTerms:
-		err := checkFacetKeys(f)
+		err := CheckFacetKeys(f)
 		if err != nil {
 			return err
 		}

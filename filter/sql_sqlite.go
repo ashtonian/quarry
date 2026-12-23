@@ -448,7 +448,7 @@ func caseWhen(guard string, terms []string) string {
 // and is NULL when the point is. Native geometry storage needs PostGIS:
 // E2115.
 func (d SQLiteDialect) geoCondition(field *FieldSchema, op FilterOperator, value any, bind func(any) string) (string, error) {
-	err := validateGeoValue(field, value)
+	err := ValidateGeoValue(field, value)
 	if err != nil {
 		return "", err
 	}
@@ -638,7 +638,7 @@ func (SQLiteDialect) objectElement(alias string) string {
 // scalarElement reads every element as an element path (PathExpr): an
 // array column is JSON text too.
 func (SQLiteDialect) scalarElement(f *FieldSchema, alias string) *FieldSchema {
-	e := bound(elementOf(f))
+	e := bound(ElementOf(f))
 	e.Table, e.Column, e.Expr = "", "", ""
 	e.Path = elementPath(alias, f.Path == nil)
 	scalarElement := &e

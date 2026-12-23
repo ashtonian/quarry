@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
@@ -343,9 +342,9 @@ func (c *compiler) condition(i int, n *FilterNode, sc scope) error {
 	p := planNode{node: n, field: f, source: sourceOf(f, sc), shape: shapeOf(f)}
 	var err error
 	switch {
-	case isGeoOp(n.Op) && f.DataType == core.FieldTypeGeo:
+	case n.Op.IsGeo() && f.DataType == core.FieldTypeGeo:
 		err = geoLeaf(&p)
-	case n.Op == OpExists || !slices.Contains(typeOperators[f.DataType], n.Op):
+	case n.Op == OpExists || !TypeTakes(f.DataType, n.Op):
 		err = unsupportedOperator(f, n.Op)
 	case n.Op == OpNull || n.Op == OpNotNull:
 		p.presence(truthOf(n.Op == OpNotNull), truthOf(n.Op == OpNull))
@@ -560,7 +559,7 @@ func containsLeaf(p *planNode) error {
 // geometry or geography storage, which only PostGIS evaluates (E2115).
 func geoLeaf(p *planNode) error {
 	n, f := p.node, p.field
-	err := validateGeoValue(f, n.Value)
+	err := ValidateGeoValue(f, n.Value)
 	if err != nil {
 		return err
 	}
@@ -598,7 +597,7 @@ func (c *compiler) elements(i int, n *FilterNode, sc scope) error {
 			return err
 		}
 		inner = scope{inDoc: true}
-	case isScalarArray(f):
+	case f.IsScalarArray():
 		p.kind, p.shape = planElements, shapeArray
 		p.binds = sc.elements == nil
 		if p.binds {

@@ -36,7 +36,7 @@ func (r relatedPolicies) on(f *FieldSchema, nested *FilterNode) (*FilterNode, er
 		err := fmt.Errorf("relation %s on %s: %w", f.ExternalName, table, ErrRelatedPolicyRequired)
 		return nil, err
 	}
-	ast, err := applyPolicyConstraints(f.Related, &FilterAST{Root: nested}, pc, r.now)
+	ast, err := ApplyPolicyConstraintsAnchored(f.Related, &FilterAST{Root: nested}, pc, r.now)
 	if err != nil {
 		err = fmt.Errorf("relation %s: %w", f.ExternalName, err)
 		return nil, err

@@ -139,7 +139,7 @@ func listKey(fs *ResourceSchema, ss *SortSchema, name string) (CursorKey, error)
 		err := fmt.Errorf("key %q is interval: %w", name, core.ErrIntervalKey)
 		return CursorKey{}, err
 	}
-	if key.Column == "" || fs.computes(key.Column) {
+	if key.Column == "" || fs.Computes(key.Column) {
 		err := fmt.Errorf("key %q is computed; a keyset reads its key from a column", name)
 		return CursorKey{}, err
 	}
@@ -239,26 +239,6 @@ func ListPolicy(pc *PolicyConstraints) ListOption {
 func ListNow(now time.Time) ListOption {
 	listOption := func(c *listConfig) { c.now = now }
 	return listOption
-}
-
-// Total is how a list counts the population it matches: not at all
-// (TotalNone), every row (TotalExact), or by the database planner's
-// estimate where the dialect has one (TotalEstimated, Dialect.EstimateRows),
-// which a provider replaces with the exact count below its threshold.
-type Total string
-
-// The totals a list asks for; the include_total parameter names the last
-// two.
-const (
-	TotalNone      Total = ""
-	TotalExact     Total = "exact"
-	TotalEstimated Total = "estimated"
-)
-
-// Known reports whether t is one of the totals: none, exact or estimated.
-func (t Total) Known() bool {
-	known := t == TotalNone || t == TotalExact || t == TotalEstimated
-	return known
 }
 
 // ListWithTotal asks for the population's total: CountSQL, and for
@@ -511,7 +491,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		ast = parsed
 	}
 	if cfg.policy != nil && !cfg.policy.IsEmpty() {
-		merged, err := applyPolicyConstraints(lq.filterSchema, ast, cfg.policy, now)
+		merged, err := ApplyPolicyConstraintsAnchored(lq.filterSchema, ast, cfg.policy, now)
 		if err != nil {
 			return nil, err
 		}

@@ -206,7 +206,7 @@ func TestCompiledFilter_ReadsARowWithoutAllocating(t *testing.T) {
 	labels := &FieldSchema{ExternalName: "labels", DataType: core.FieldTypeArray, Elem: core.FieldTypeString, Path: &JSONPath{Column: "attrs", Segments: []string{"labels"}}}
 	attrs, err := DecodeDocumentString(`{"labels":["a","b","c"]}`)
 	require.NoError(t, err)
-	labelIn := &FilterNode{Field: labels, Op: OpSome, Children: []*FilterNode{{Field: elementOf(labels), Op: OpIn, Value: []any{"c", "d"}}}}
+	labelIn := &FilterNode{Field: labels, Op: OpSome, Children: []*FilterNode{{Field: ElementOf(labels), Op: OpIn, Value: []any{"c", "d"}}}}
 	row := map[string]any{"n": int64(6993), "u": "0f8fad5b-d9cb-469f-a165-70867728950e", "a": int64(2), "b": "y", "attrs": &attrs}
 	cols := ColumnRow(func(c ColumnRef) (any, bool) {
 		v, ok := row[c.Column]

@@ -307,7 +307,7 @@ func (p *FilterParser) parseOperatorObject(field *FieldSchema, obj map[string]an
 			continue
 		}
 
-		if isNullTest(op) {
+		if op.IsNullTest() {
 			// $null:true, $not_null:false and $exists:false select NULL;
 			// their opposites select non-NULL.
 			want, ok := val.(bool)

@@ -1099,15 +1099,11 @@ func createPreservesJSONNull(t *testing.T, engine Engine) {
 	})
 }
 
-// assertSameDoc holds got to want member by member: the raw document by
-// its JSON, and each timestamp by its instant, whatever zone a driver
-// reads an array's elements in.
+// assertSameDoc holds got to want member by member, the raw document by its
+// JSON.
 func assertSameDoc(t *testing.T, want, got createdDoc, msg string) {
 	t.Helper()
 	assert.JSONEq(t, string(want.Raw), string(got.Raw), "%s: raw", msg)
 	want.Raw, got.Raw = nil, nil
-	for i := range got.Seen {
-		got.Seen[i] = got.Seen[i].UTC()
-	}
 	assert.Equal(t, want, got, msg)
 }

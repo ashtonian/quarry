@@ -3,6 +3,7 @@
 package corpus
 
 import (
+	"database/sql"
 	"encoding/json"
 	"testing"
 	"time"
@@ -120,21 +121,59 @@ func rowScannerStorage(t *testing.T, engine Engine) {
 		r := quarry.MustNew[storedRow](p, "stored")
 		rows := readRows(t, b, r, "stored")
 		require.Len(t, rows, 2)
-		// A timestamp is the instant stored, in the location its driver
-		// reads it in: pgx reads timestamptz in the local zone.
-		for i := range rows {
-			rows[i].At = rows[i].At.UTC()
-			if rows[i].Until != nil {
-				utc := rows[i].Until.UTC()
-				rows[i].Until = &utc
-			}
-		}
 		assert.Equal(t, storedRow{
 			ID: "a", At: at, Until: &until, Counts: map[string]int{"x": 1}, Settings: &storedSettings{Theme: "dark"},
 			Tags: []string{"p", "q"}, Spans: []core.Interval{{Days: 1}}, Raw: json.RawMessage(`null`), Dynamic: []any{json.Number("1"), "two"},
 			Every: core.Interval{Microseconds: 3_600_000_000},
 		}, rows[0])
 		assert.Equal(t, storedRow{ID: "b", At: at, Every: core.Interval{Months: 1}}, rows[1], "NULL leaves a field zero")
+	})
+}
+
+// instantsRow holds a timestamp column in every type a field declares one:
+// itself, behind a pointer, in a nullable wrapper and in a list.
+type instantsRow struct {
+	ID          string              `json:"id"           db:"id"`
+	At          time.Time           `json:"at"           db:"at"`
+	Until       *time.Time          `json:"until"        db:"until"`
+	Seen        sql.NullTime        `json:"seen"         db:"seen"`
+	SeenPointer *sql.NullTime       `json:"seen_pointer" db:"seen_pointer"`
+	Held        sql.Null[time.Time] `json:"held"         db:"held"`
+	Times       []time.Time         `json:"times"        db:"times"`
+	Pointers    []*time.Time        `json:"pointers"     db:"pointers"`
+}
+
+// A row answers every timestamp it holds in UTC on every engine, whatever
+// location its driver reads one in: pgx reads a timestamptz, and each element
+// of an array of them, in the process's. Two time.Time values are equal here
+// only in the same location.
+func rowScannerAnswersTimestampsInUTC(t *testing.T, engine Engine) {
+	runOn(t, engine, func(t *testing.T, b sqlBackend) {
+		p, db := b.open(t)
+		table := sqlTable{name: "instants", key: []string{"id"}, columns: []sqlColumn{
+			column[string]("id"), column[time.Time]("at"), column[*time.Time]("until"),
+			// SQLite's driver reads a time.Time, which these scan, from a
+			// DATETIME column alone.
+			column[sql.NullTime]("seen").holding(SQLite, "DATETIME"),
+			column[*sql.NullTime]("seen_pointer").holding(SQLite, "DATETIME"),
+			column[sql.Null[time.Time]]("held").holding(SQLite, "DATETIME"),
+			column[[]time.Time]("times"), column[[]*time.Time]("pointers"),
+		}}
+		at := time.Date(2026, 1, 2, 3, 4, 5, 6000, time.UTC)
+		later := at.Add(time.Hour)
+		times := []time.Time{at, later}
+		b.load(t, db, table, [][]any{
+			{"a", at, later, at, later, at, times, []*time.Time{&at, nil}},
+			{"b", at, nil, nil, nil, nil, nil, nil},
+		})
+		r := quarry.MustNew[instantsRow](p, "instants")
+		rows := readRows(t, b, r, "instants")
+		require.Len(t, rows, 2)
+		assert.Equal(t, instantsRow{
+			ID: "a", At: at, Until: &later, Seen: sql.NullTime{Time: at, Valid: true}, SeenPointer: &sql.NullTime{Time: later, Valid: true},
+			Held: sql.Null[time.Time]{V: at, Valid: true}, Times: times, Pointers: []*time.Time{&at, nil},
+		}, rows[0])
+		assert.Equal(t, instantsRow{ID: "b", At: at}, rows[1], "NULL leaves a field zero")
 	})
 }
 

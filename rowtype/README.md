@@ -74,4 +74,4 @@ The types hold request text only after their parser accepted it, and a parser's 
 | [`macaddr.go`](macaddr.go) | `MACAddr`: SQL MACADDR, lowercase colon-separated octets |
 | [`example_test.go`](example_test.go) | The output-checked example: each type parsed, its canonical text, and a CIDR with host bits refused |
 | [`date_test.go`](date_test.go) | `Date`'s grammar, JSON and SQL forms |
-| [`sql_text_values_test.go`](sql_text_values_test.go) | The other five types: accepted spellings, canonical text, text order, JSON and SQL forms, and what each scans |
+| [`sql_text_values_test.go`](sql_text_values_test.go) | The other five types: accepted spellings, canonical text and its JSON and SQL forms; what `LocalTime`, `Interval` and `Inet` scan from a driver; `LocalTime`'s text order |

@@ -3,11 +3,11 @@
 //
 // It classifies a Go type as the column that stores it ([TypeOf],
 // [FieldType], [SQLType], [TypeInfo]), walks a struct's fields and tags once
-// per type ([StructFieldsOf], [Field], [Tags]), reads what a field declares
-// (its [Bounds] and [Enum], a relation as a [RelationSchema], a document
-// member's [MemberRules]) and names tables and columns through the
-// [SchemaGenerator]. [ParserConfig] holds the limits the filter and patch
-// parsers share, and [Catalog] what a database's catalog declares of a
+// per type and tag pair ([StructFieldsOf], [Field], [Tags]), reads what a
+// field declares (its [Bounds] and [Enum], a relation as a [RelationSchema],
+// a document member's [MemberRules]) and names tables and columns through
+// the [SchemaGenerator]. [ParserConfig] holds the limits the filter and
+// patch parsers share, and [Catalog] what a database's catalog declares of a
 // table's columns.
 //
 // Most users import quarry or its sub-packages (filter, patch) directly.
@@ -40,7 +40,8 @@
 //
 // # Related packages
 //
-// The model declares no error, row value type or rule for values:
+// Quarry's errors, the types a row field is declared with and the rules
+// for a column's values are packages of their own:
 //
 //   - quarry/quarryerr declares the errors a request fails with and their
 //     codes. Schema generation and [ParserConfig.Validate] return plain

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The errors quarry returns and the codes it names them by. A request quarry refuses fails with an `*Error` under one of the catalog's codes; an application matches the code with `errors.Is`, reads what the refusal is about from the `Error`, and refuses requests of its own the same way, so a transport answers both alike.
+The errors quarry returns and the codes it names them by. A request quarry refuses for what the request itself says fails with an `*Error` under one of the catalog's codes, and what the store answers (a key no row has, a constraint) takes its code from `exchange.Coded`; an application matches the code with `errors.Is`, reads what the refusal is about from the `Error`, and refuses requests of its own the same way, so a transport answers both alike.
 
 ```go
 req, err := devices.ParseList(query)
@@ -31,7 +31,7 @@ None.
 
 ## External Dependencies
 
-None: the standard library and the two quarry packages above.
+None of its own: it imports the standard library and the two quarry packages above. `quarry/observe` imports `github.com/ashtonian/pkg/gowalker`, so a program that links this package links that module too.
 
 ## API
 
@@ -63,7 +63,7 @@ The package's own test is its example. The catalog is held to `testdata/error_co
 
 ## Security
 
-An `Error`'s `Message` describes the request and is safe to show the caller when its code is in the catalog (`IsErrorUserFacing`). Its `Cause`, a `ConstraintError`'s `Err` and a `StatementError`'s `Err` are a driver's errors, which can quote a value or a constraint definition the database holds: log them server-side and do not send them to a client. `CatalogPanicError.Stack` is a stack trace; keep it in logs.
+An `Error`'s `Message` describes the request and is safe to show the caller when its code is in the catalog (`IsErrorUserFacing`). Its `Cause` is the error the refusal wraps, a decoder's, a normalizer's or a store's, and a `ConstraintError`'s `Err` and a `StatementError`'s `Err` are a driver's, which can quote a value or a constraint definition the database holds: log them server-side and do not send them to a client. `CatalogPanicError.Stack` is a stack trace; keep it in logs.
 
 ## Code Map
 
@@ -73,5 +73,5 @@ An `Error`'s `Message` describes the request and is safe to show the caller when
 | [`code.go`](code.go) | The error codes and their message table; no application catalog dependency |
 | [`errors.go`](errors.go) | `Error`, `NewError` and its `ErrorOption`s, the `Detail*` keys |
 | [`violation.go`](violation.go) | `ConstraintError`, `ConstraintKind` and its constants, `ErrConflict`: a write's constraint violation, as every provider reports it |
-| [`failures.go`](failures.go) | `ErrUnsupported`, `UnsupportedError`, `StatementError`, `CatalogPanicError`, `DeclarationError`, `EnumMismatchError`, `BodyReadError`: the failures a resource's requests and a provider's catalog check return that are no request error, declared here so the root package, its providers and the SQL executor (`internal/backend`) share one type for `errors.As` |
+| [`failures.go`](failures.go) | `ErrUnsupported`, `UnsupportedError`, `StatementError`, `CatalogPanicError`, `DeclarationError`, `EnumMismatchError`, `BodyReadError`: the failures a resource's requests and a provider's catalog check return that are no request error, declared here so the root package, its providers and the packages between them (`internal/engine`, `internal/backend`, `internal/pgxconn`) share one type for `errors.As` |
 | [`example_test.go`](example_test.go) | The output-checked example: an error built with a path and a detail, wrapped, and matched by its code |

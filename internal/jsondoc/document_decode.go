@@ -1,4 +1,4 @@
-package filter
+package jsondoc
 
 import (
 	"bytes"
@@ -82,10 +82,10 @@ type documentParser struct {
 	depth int
 	// nodes are the document's entries as they are laid out: the root's,
 	// then each container's run of members or elements as it closes.
-	nodes []node
+	nodes []Node
 	// pending are the members and elements of the containers being read,
 	// innermost last.
-	pending []node
+	pending []Node
 	arena   []byte
 }
 
@@ -99,7 +99,7 @@ func readDocumentText(text string) (Document, error) {
 	p, _ := documentParsers.Get().(*documentParser)
 	defer p.release()
 	p.text = text
-	p.nodes = append(p.nodes, node{}) // the root's, filled in once it is read
+	p.nodes = append(p.nodes, Node{}) // the root's, filled in once it is read
 	// What follows the value is not read, as encoding/json's Decoder reads
 	// one value.
 	root, err := p.value()
@@ -166,10 +166,10 @@ func quoteChar(c byte) string {
 }
 
 // value reads the value at p.pos.
-func (p *documentParser) value() (node, error) {
+func (p *documentParser) value() (Node, error) {
 	p.skipSpace()
 	if p.pos >= len(p.text) {
-		return node{}, errDocumentEnd
+		return Node{}, errDocumentEnd
 	}
 	c := p.text[p.pos]
 	switch {
@@ -177,11 +177,11 @@ func (p *documentParser) value() (node, error) {
 		container, err := p.container(nodeObject)
 		return container, err
 	case c == '[':
-		container, err := p.container(nodeArray)
+		container, err := p.container(NodeArray)
 		return container, err
 	case c == '"':
 		at, n, err := p.string()
-		s := node{kind: nodeString, at: at, n: n}
+		s := Node{Kind: nodeString, At: at, N: n}
 		return s, err
 	case c == 't':
 		literal, err := p.literal("true", nodeTrue)
@@ -197,7 +197,7 @@ func (p *documentParser) value() (node, error) {
 		return number, err
 	}
 	err := p.refuse(p.pos, "looking for beginning of value")
-	return node{}, err
+	return Node{}, err
 }
 
 func isDigit(c byte) bool {
@@ -208,13 +208,13 @@ func isDigit(c byte) bool {
 // container reads an object or an array. Its members or elements are read
 // onto pending, then laid out as one run of entries when it closes: an
 // object's sorted by key, a duplicated key keeping its last value.
-func (p *documentParser) container(kind nodeKind) (node, error) {
+func (p *documentParser) container(kind NodeKind) (Node, error) {
 	start := p.pos
 	p.pos++
 	p.depth++
 	if p.depth > maxDocumentDepth {
 		err := p.refuse(start, "exceeded max depth")
-		return node{}, err
+		return Node{}, err
 	}
 	mark := len(p.pending)
 	closing, after := byte(']'), "after array element"
@@ -228,12 +228,12 @@ func (p *documentParser) container(kind nodeKind) (node, error) {
 		for {
 			v, err := p.containedValue(kind)
 			if err != nil {
-				return node{}, err
+				return Node{}, err
 			}
 			p.pending = append(p.pending, v)
 			p.skipSpace()
 			if p.pos >= len(p.text) {
-				return node{}, errDocumentEnd
+				return Node{}, errDocumentEnd
 			}
 			c := p.text[p.pos]
 			p.pos++
@@ -242,7 +242,7 @@ func (p *documentParser) container(kind nodeKind) (node, error) {
 			}
 			if c != ',' {
 				err = p.refuse(p.pos-1, after)
-				return node{}, err
+				return Node{}, err
 			}
 		}
 	}
@@ -254,41 +254,41 @@ func (p *documentParser) container(kind nodeKind) (node, error) {
 	first := len(p.nodes)
 	p.nodes = append(p.nodes, run...)
 	p.pending = p.pending[:mark]
-	n := node{kind: kind, at: uint32(first), n: uint32(len(run)), value: uint64(start)<<32 | uint64(p.pos-start)}
+	n := Node{Kind: kind, At: uint32(first), N: uint32(len(run)), value: uint64(start)<<32 | uint64(p.pos-start)}
 	return n, nil
 }
 
 // containedValue reads an array's next element, or an object's next member
 // with its key.
-func (p *documentParser) containedValue(kind nodeKind) (node, error) {
-	if kind == nodeArray {
+func (p *documentParser) containedValue(kind NodeKind) (Node, error) {
+	if kind == NodeArray {
 		containedValue, err := p.value()
 		return containedValue, err
 	}
 	p.skipSpace()
 	if p.pos >= len(p.text) {
-		return node{}, errDocumentEnd
+		return Node{}, errDocumentEnd
 	}
 	if p.text[p.pos] != '"' {
 		err := p.refuse(p.pos, "looking for beginning of object key string")
-		return node{}, err
+		return Node{}, err
 	}
 	keyAt, keyLen, err := p.string()
 	if err != nil {
-		return node{}, err
+		return Node{}, err
 	}
 	p.skipSpace()
 	if p.pos >= len(p.text) {
-		return node{}, errDocumentEnd
+		return Node{}, errDocumentEnd
 	}
 	if p.text[p.pos] != ':' {
 		err = p.refuse(p.pos, "after object key")
-		return node{}, err
+		return Node{}, err
 	}
 	p.pos++
 	v, err := p.value()
 	if err != nil {
-		return node{}, err
+		return Node{}, err
 	}
 	p.setKey(&v, keyAt, keyLen)
 	return v, nil
@@ -296,7 +296,7 @@ func (p *documentParser) containedValue(kind nodeKind) (node, error) {
 
 // setKey gives member v the key at data[at:at+n], recording a key too long
 // for keyLen in the arena.
-func (p *documentParser) setKey(v *node, at, n uint32) {
+func (p *documentParser) setKey(v *Node, at, n uint32) {
 	if n <= math.MaxUint16 {
 		v.keyAt, v.keyLen = at, uint16(n)
 		return
@@ -330,7 +330,7 @@ func (p *documentParser) span(at, n uint32) string {
 	return span
 }
 
-func (p *documentParser) key(v *node) string {
+func (p *documentParser) key(v *Node) string {
 	if v.flags&keyLong == 0 {
 		key := p.span(v.keyAt, uint32(v.keyLen))
 		return key
@@ -343,8 +343,8 @@ func (p *documentParser) key(v *node) string {
 // members sorts an object's members by key, stably, and keeps the last of
 // a duplicated key's, as encoding/json and jsonb keep it. Members written
 // in key order, as encoding/json writes a map's, are left as they are.
-func (p *documentParser) members(run []node) []node {
-	byKey := func(a, b node) int {
+func (p *documentParser) members(run []Node) []Node {
+	byKey := func(a, b Node) int {
 		compare := strings.Compare(p.key(&a), p.key(&b))
 		return compare
 	}
@@ -363,19 +363,19 @@ func (p *documentParser) members(run []node) []node {
 }
 
 // literal reads true, false or null.
-func (p *documentParser) literal(word string, kind nodeKind) (node, error) {
+func (p *documentParser) literal(word string, kind NodeKind) (Node, error) {
 	for i := 1; i < len(word); i++ {
 		at := p.pos + i
 		if at >= len(p.text) {
-			return node{}, errDocumentEnd
+			return Node{}, errDocumentEnd
 		}
 		if p.text[at] != word[i] {
 			err := p.refuse(at, fmt.Sprintf("in literal %s (expecting %s)", word, quoteChar(word[i])))
-			return node{}, err
+			return Node{}, err
 		}
 	}
 	p.pos += len(word)
-	n := node{kind: kind}
+	n := Node{Kind: kind}
 	return n, nil
 }
 
@@ -550,14 +550,14 @@ func hexDigit(c byte) (rune, bool) {
 
 // number reads the JSON number at p.pos and reads its value: its canonical
 // decimal text and the number corevalue.CompareNumbers reads it as.
-func (p *documentParser) number() (node, error) {
+func (p *documentParser) number() (Node, error) {
 	start := p.pos
 	i := start
 	if p.text[i] == '-' {
 		i++
 	}
 	if i >= len(p.text) {
-		return node{}, errDocumentEnd
+		return Node{}, errDocumentEnd
 	}
 	c := p.text[i]
 	switch {
@@ -567,16 +567,16 @@ func (p *documentParser) number() (node, error) {
 		i = p.digits(i)
 	default:
 		err := p.refuse(i, "in numeric literal")
-		return node{}, err
+		return Node{}, err
 	}
 	if i < len(p.text) && p.text[i] == '.' {
 		i++
 		if i >= len(p.text) {
-			return node{}, errDocumentEnd
+			return Node{}, errDocumentEnd
 		}
 		if !isDigit(p.text[i]) {
 			err := p.refuse(i, "after decimal point in numeric literal")
-			return node{}, err
+			return Node{}, err
 		}
 		i = p.digits(i)
 	}
@@ -586,11 +586,11 @@ func (p *documentParser) number() (node, error) {
 			i++
 		}
 		if i >= len(p.text) {
-			return node{}, errDocumentEnd
+			return Node{}, errDocumentEnd
 		}
 		if !isDigit(p.text[i]) {
 			err := p.refuse(i, "in exponent of numeric literal")
-			return node{}, err
+			return Node{}, err
 		}
 		i = p.digits(i)
 	}
@@ -606,16 +606,16 @@ func (p *documentParser) digits(i int) int {
 	return i
 }
 
-// numberValue is the entry of the number literal text written at start:
-// its canonical decimal text, where it has one, as its span, found in the
-// text where the text holds it, and the number corevalue.CompareNumbers reads it
+// numberValue is the entry of the number literal text written at start: its
+// canonical decimal text, where it has one, as its span, found in the text
+// where the text holds it, and the number corevalue.CompareNumbers reads it
 // as: an integer exactly within int64 or uint64, any other as the float64
 // nearest it, none beyond float64's range.
-func (p *documentParser) numberValue(start int, text string) node {
-	n := node{kind: nodeNumber}
+func (p *documentParser) numberValue(start int, text string) Node {
+	n := Node{Kind: nodeNumber}
 	canonical, err := core.ParseDecimal(text)
 	if err != nil { // more digits than a decimal holds: no integer within 64 bits
-		n.at, n.n = uint32(start), uint32(len(text))
+		n.At, n.N = uint32(start), uint32(len(text))
 		f, err := strconv.ParseFloat(text, 64)
 		if err == nil {
 			n.flags, n.value = numberFloat, math.Float64bits(f)
@@ -623,7 +623,7 @@ func (p *documentParser) numberValue(start int, text string) node {
 		return n
 	}
 	n.flags = numberDecimal
-	n.at, n.n = p.decimalSpan(start, text, canonical)
+	n.At, n.N = p.decimalSpan(start, text, canonical)
 	if !strings.Contains(canonical, ".") {
 		i, err := strconv.ParseInt(canonical, 10, 64)
 		if err == nil {

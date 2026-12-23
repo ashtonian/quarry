@@ -64,7 +64,7 @@ func TestCompiledFilter_Truths(t *testing.T) {
 	}
 	tests := []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 		rows []row
 	}{
 		{"ints", node(ints, OpIn, []any{int64(1), int64(2), int64(300)}), []row{{int64(1), True}, {int64(300), True}, {int64(5), False}, {nil, Unknown}}},
@@ -99,7 +99,7 @@ func TestCompiledFilter_Truths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, r := range tt.rows {
-				got, err := evaluateEach(t, tt.node, map[string]any{"v": r.value})
+				got, err := evaluateEach(t, tt.Node, map[string]any{"v": r.value})
 				require.NoError(t, err, "%#v", r.value)
 				assert.Equal(t, r.want, got, "%#v", r.value)
 			}
@@ -120,7 +120,7 @@ func TestCompiledFilter_KeySets(t *testing.T) {
 	rows := [][2]any{{int64(1), "x"}, {int64(1), "y"}, {int64(2), "y"}, {nil, "x"}, {nil, "z"}, {int64(3), nil}, {int64(1), nil}}
 	for _, tt := range []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 		want []Truth
 	}{
 		{"keys", keySet(core.Key{int64(1), "x"}, core.Key{int64(2), "y"}), []Truth{True, False, True, Unknown, False, False, Unknown}},
@@ -129,7 +129,7 @@ func TestCompiledFilter_KeySets(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for i, r := range rows {
-				got, err := evaluateEach(t, tt.node, map[string]any{"a": r[0], "b": r[1]})
+				got, err := evaluateEach(t, tt.Node, map[string]any{"a": r[0], "b": r[1]})
 				require.NoError(t, err, "%v", r)
 				assert.Equal(t, tt.want[i], got, "%v", r)
 			}
@@ -150,7 +150,7 @@ func TestCompileFilter_RefusesAsTheSQLBuilders(t *testing.T) {
 	decides := &FilterNode{Field: count, Op: OpNotNull}
 	tests := []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 	}{
 		{"a nil node", &FilterNode{Op: OpAnd, Children: []*FilterNode{decides, nil}}},
 		{"an $or of no children", &FilterNode{Op: OpOr}},
@@ -167,18 +167,18 @@ func TestCompileFilter_RefusesAsTheSQLBuilders(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewSQLBuilder(schema, PostgresDialect{}).Build(&FilterAST{Root: tt.node})
+			_, err := NewSQLBuilder(schema, PostgresDialect{}).Build(&FilterAST{Root: tt.Node})
 			require.Error(t, err)
 			cause := errors.Unwrap(err)
 			require.Error(t, cause, "Build wraps its cause: %v", err)
-			_, err = NewSQLBuilder(schema, SQLiteDialect{}).Build(&FilterAST{Root: tt.node})
+			_, err = NewSQLBuilder(schema, SQLiteDialect{}).Build(&FilterAST{Root: tt.Node})
 			require.EqualError(t, err, "filter: building SQL: "+cause.Error(), "SQLite")
 
-			_, err = CompileFilter(tt.node)
+			_, err = CompileFilter(tt.Node)
 			require.EqualError(t, err, cause.Error())
 			for _, root := range []*FilterNode{
-				{Op: OpOr, Children: []*FilterNode{decides, tt.node}},
-				{Op: OpAnd, Children: []*FilterNode{{Field: count, Op: OpNull}, tt.node}},
+				{Op: OpOr, Children: []*FilterNode{decides, tt.Node}},
+				{Op: OpAnd, Children: []*FilterNode{{Field: count, Op: OpNull}, tt.Node}},
 			} {
 				_, err = Evaluate(root, valueRow(nil))
 				require.EqualError(t, err, cause.Error(), "under a sibling that decides the row")
@@ -214,7 +214,7 @@ func TestCompiledFilter_ReadsARowWithoutAllocating(t *testing.T) {
 	})
 	for _, tc := range []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 	}{
 		{"ints", &FilterNode{Field: ints, Op: OpIn, Value: members}},
 		{"UUIDs", &FilterNode{Field: uuids, Op: OpIn, Value: []any{"0f8fad5b-d9cb-469f-a165-70867728950e"}}},
@@ -222,7 +222,7 @@ func TestCompiledFilter_ReadsARowWithoutAllocating(t *testing.T) {
 		{"a path array's elements", labelIn},
 		{"a conjunction", &FilterNode{Op: OpAnd, Children: []*FilterNode{{Field: ints, Op: OpEq, Value: int64(6993)}, labelIn}}},
 	} {
-		compiled, err := CompileFilter(tc.node)
+		compiled, err := CompileFilter(tc.Node)
 		require.NoError(t, err, tc.name)
 		truth, err := compiled.Evaluate(cols)
 		require.NoError(t, err, tc.name)

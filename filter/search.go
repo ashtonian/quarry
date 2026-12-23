@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -281,7 +282,7 @@ func buildLanguageSearch(schema *SearchSchema, d Dialect, query string, startIdx
 // substring search (SearchModeSubstring): query escaped (EscapeLike), so
 // "50%" matches its own text, between % signs.
 func substringPattern(query string) string {
-	pattern := "%" + EscapeLike(query) + "%"
+	pattern := "%" + filterbase.EscapeLike(query) + "%"
 	return pattern
 }
 

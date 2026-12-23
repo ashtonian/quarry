@@ -71,7 +71,7 @@ func TestContainsBindsOneSet(t *testing.T) {
 	tests := []struct {
 		name string
 		d    Dialect
-		node func(n int) *FilterNode
+		Node func(n int) *FilterNode
 	}{
 		{"pg path", PostgresDialect{}, func(n int) *FilterNode {
 			node := notNode(contains(tagsPath, n))
@@ -96,8 +96,8 @@ func TestContainsBindsOneSet(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			small := buildWhere(t, tt.d, tt.node(2))
-			large := buildWhere(t, tt.d, tt.node(100_000))
+			small := buildWhere(t, tt.d, tt.Node(2))
+			large := buildWhere(t, tt.d, tt.Node(100_000))
 			assert.Equal(t, small.Where, large.Where)
 			assert.Equal(t, 1, large.ParamCount)
 			assert.Len(t, large.Args, 1)
@@ -130,7 +130,7 @@ func TestSetRendering(t *testing.T) {
 	tests := []struct {
 		name  string
 		d     Dialect
-		node  *FilterNode
+		Node  *FilterNode
 		where string
 		args  []any
 	}{
@@ -177,7 +177,7 @@ func TestSetRendering(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := buildWhere(t, tt.d, tt.node)
+			res := buildWhere(t, tt.d, tt.Node)
 			assert.Equal(t, tt.where, res.Where)
 			assert.Equal(t, tt.args, res.Args)
 		})
@@ -198,7 +198,7 @@ func TestContainmentOnlyWhereSelectionIsTwoValued(t *testing.T) {
 		Path: &JSONPath{Table: "items", Column: "attrs", Segments: []string{"price"}, Storage: StorageJSONB}}
 	tests := []struct {
 		name  string
-		node  *FilterNode
+		Node  *FilterNode
 		where string
 		args  []any
 	}{
@@ -216,7 +216,7 @@ func TestContainmentOnlyWhereSelectionIsTwoValued(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := buildWhere(t, PostgresDialect{}, tt.node)
+			res := buildWhere(t, PostgresDialect{}, tt.Node)
 			assert.Equal(t, tt.where, res.Where)
 			assert.Equal(t, tt.args, res.Args)
 		})

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -334,18 +335,18 @@ func (o *KeyValueOrder) Read(raw any) (SortValue, error) {
 }
 
 // member is the key's path's member of raw, the document its column holds
-// (readDocument), read as a path of the key's type reads it
-// (readPathScalar).
+// (jsondoc.ReadDocument), read as a path of the key's type reads it
+// (jsondoc.ReadPathScalar).
 func (o *KeyValueOrder) member(raw any) (SortValue, error) {
-	doc, err := readDocument(raw)
+	doc, err := jsondoc.ReadDocument(raw)
 	if err != nil || doc == nil {
 		return SortValue{}, err
 	}
-	i, found := doc.path(o.key.Path.Segments)
+	i, found := jsondoc.Path(doc, o.key.Path.Segments)
 	if !found {
 		return SortValue{}, nil
 	}
-	m, present, err := readPathScalar(doc.scalarAt(i), o.key.DataType)
+	m, present, err := jsondoc.ReadPathScalar(jsondoc.ScalarAt(doc, i), o.key.DataType)
 	if err != nil || !present {
 		return SortValue{}, err
 	}

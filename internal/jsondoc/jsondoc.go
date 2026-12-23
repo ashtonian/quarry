@@ -1,4 +1,4 @@
-package filter
+package jsondoc
 
 import (
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -73,14 +73,14 @@ func isJSONScalar(v any) bool {
 	return true
 }
 
-// jsonShape reports a document's depth (containers nested, scalars 0) and
+// Shape reports a document's depth (containers nested, scalars 0) and
 // its number of values, for the parser's size limits.
-func jsonShape(v any) (depth, nodes int) {
+func Shape(v any) (depth, nodes int) {
 	nodes = 1
 	switch x := v.(type) {
 	case map[string]any:
 		for _, e := range x {
-			d, n := jsonShape(e)
+			d, n := Shape(e)
 			depth, nodes = max(depth, d+1), nodes+n
 		}
 		if len(x) == 0 {
@@ -88,7 +88,7 @@ func jsonShape(v any) (depth, nodes int) {
 		}
 	case []any:
 		for _, e := range x {
-			d, n := jsonShape(e)
+			d, n := Shape(e)
 			depth, nodes = max(depth, d+1), nodes+n
 		}
 		if len(x) == 0 {

@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/geo"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -121,7 +122,7 @@ func (d SQLiteDialect) Condition(field *FieldSchema, op FilterOperator, value an
 			return "", err
 		}
 		// SQLite's LIKE ignores ASCII case; GLOB is the case-sensitive form.
-		glob, err := likeToGlob(s)
+		glob, err := filterbase.LikeToGlob(s)
 		if err != nil {
 			return "", err
 		}
@@ -132,7 +133,7 @@ func (d SQLiteDialect) Condition(field *FieldSchema, op FilterOperator, value an
 		if err != nil {
 			return "", err
 		}
-		err = checkLike(s)
+		err = filterbase.CheckLike(s)
 		if err != nil {
 			return "", err
 		}

@@ -7,6 +7,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
 // FacetKeys returns the terms buckets a value of f counts in, keyed as
@@ -85,17 +86,17 @@ func (a *scalarArray) distinctKeys(f *FieldSchema) ([]string, error) {
 
 // pathFacetKeys is FacetKeys of a JSON path field over doc.
 func pathFacetKeys(doc any, f *FieldSchema) ([]string, error) {
-	d, err := readDocument(doc)
+	d, err := jsondoc.ReadDocument(doc)
 	if err != nil {
 		err = fmt.Errorf("facet %s: %w", f.ExternalName, err)
 		return nil, err
 	}
-	i, ok := d.path(f.Path.Segments)
+	i, ok := jsondoc.Path(d, f.Path.Segments)
 	if !ok {
 		return nil, nil
 	}
 	if f.DataType != core.FieldTypeArray {
-		key, ok, err := memberFacetKey(d.scalarAt(i), f.DataType)
+		key, ok, err := memberFacetKey(jsondoc.ScalarAt(d, i), f.DataType)
 		if err != nil || !ok {
 			err = facetKeyError(f, err)
 			return nil, err
@@ -112,14 +113,14 @@ func pathFacetKeys(doc any, f *FieldSchema) ([]string, error) {
 // its canonical text (corevalue.CanonicalText), a number member exactly as
 // written, read without boxing it where the member's Scalar writes its key
 // (typedMember, corevalue.Scalar.CanonicalText).
-func memberFacetKey(s jsonScalar, t core.FieldType) (string, bool, error) {
-	m, present, err := readPathScalar(s, t)
+func memberFacetKey(s jsondoc.Scalar, t core.FieldType) (string, bool, error) {
+	m, present, err := jsondoc.ReadPathScalar(s, t)
 	if err != nil || !present {
 		return "", false, err
 	}
 	info := memberType(t)
 	if !typedMember(t) {
-		text, err := corevalue.CanonicalText(info, boxedMember(m, t))
+		text, err := corevalue.CanonicalText(info, jsondoc.BoxedMember(m, t))
 		if err != nil {
 			return "", false, err
 		}

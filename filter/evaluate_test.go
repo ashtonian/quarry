@@ -50,7 +50,7 @@ func TestEvaluateThreeValuedLogic(t *testing.T) {
 
 	tests := []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 		want Truth
 	}{
 		{"nil root selects", nil, True},
@@ -67,7 +67,7 @@ func TestEvaluateThreeValuedLogic(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Evaluate(tt.node, valueRow(int64(1)))
+			got, err := Evaluate(tt.Node, valueRow(int64(1)))
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
@@ -116,7 +116,7 @@ func TestEvaluateRefusals(t *testing.T) {
 	geography := &FieldSchema{ExternalName: "loc", Column: "loc", DataType: core.FieldTypeGeo, GeoConfig: &GeoFieldConfig{StorageType: GeoStorageGeography}}
 	tests := []struct {
 		name string
-		node *FilterNode
+		Node *FilterNode
 		row  Row
 		code quarryerr.Code // the Error code, when coded
 	}{
@@ -142,7 +142,7 @@ func TestEvaluateRefusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Evaluate(tt.node, tt.row)
+			_, err := Evaluate(tt.Node, tt.row)
 			require.Error(t, err)
 			if tt.code != "" {
 				pe, ok := errors.AsType[*quarryerr.Error](err)

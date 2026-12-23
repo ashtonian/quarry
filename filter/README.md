@@ -75,17 +75,15 @@ A SQLite table's own expressions (generated columns, CHECK constraints, indexes)
 | `stored_integers.go` | An integer operand or key above int64, which no provider stores, refused as E2073 |
 | `write_insert.go` | PostgreSQL and CockroachDB bind one JSON array per batch. Ordinary columns use the table's row type. When a batch includes columns declared JSON, by the resource (`ColumnType`) or by the catalog (`json` or `jsonb`), each row carries a separate object for those columns. The `->` operator preserves a JSON string, which CockroachDB's row type would read as the text of a document, and a JSON null, and returns SQL NULL for a missing member. A column only the catalog declares JSON leaves a JSON null out, so it is SQL NULL, as every other write stores it. SQLite binds one parameter per stored value. |
 | `write_postgres.go` / `write_sqlite.go` | The SQL a patch writes (the module's internal `sqlwrite.Dialect`, which `patch` and the providers' statement plans consume): a changed column's condition, an RFC 7396 merge, an array append, a document member's read, set, removal and preconditions, and the rows a pair table's insert reads without a target table |
-| `like.go` | LIKE patterns: escaping, GLOB translation, `MatchLike` |
-| `jsondoc.go` | `JSONContains`, `JSONHasKey` |
+| `like.go` | `EscapeLike` and `MatchLike`, which forward to the LIKE patterns of `internal/filterbase` |
 | `evaluate.go` | `Evaluate`, the reference evaluator: its rules, compiled and evaluated; `Row`, `RowFunc`, `ColumnRow`, `ColumnRef`, `ColumnValue`, `ElementRow` |
 | `compiled.go` | `CompileFilter`, `CompiledFilter` (`Evaluate`) |
 | `plan.go` | The plan a filter compiles to: each node's refusal, operand, set and key set decided once as it compiles, and its evaluation on a row, an element of a scalar array or an element of a JSON array document — the one definition of the evaluator's semantics |
 | `array.go` | Scalar arrays read as `corevalue.Scalar`s: the one element reader over an array column's `[]any` or a path's member array in a `Document` |
 | `evaluate_geo.go` | The geo operators' tests of a JSONB point, through `internal/geo` |
 | `path.go` / `path_sql.go` | `JSONPath`, `PathValue`; `FieldExpr` and each dialect's `PathExpr`, a path's SQL |
-| `document.go` | `Document`: its fixed-size, pointer-free entries, a member found by binary search over its object's sorted members, decoding to Go values on demand |
-| `document_decode.go` | `DecodeDocument`, `DecodeDocumentString`: the parser, which accepts and reads what encoding/json's Decoder does; a pooled parser of bounded retention |
-| `document_eval.go` | jsonb's `=`, `@>` and `?` on a document, decoded or on a `Document`'s entries; which member types compare by their `corevalue.Scalar` alone |
+| `document.go` | `Document`, an alias of `internal/jsondoc`'s, and `DecodeDocument`, `DecodeDocumentString`, `JSONContains` and `JSONHasKey`, which forward to that package |
+| `document_eval.go` | A document operator's truth on a document column's value, as `internal/jsondoc` decides jsonb's `=`, `@>` and `?`; which member types compare by their `corevalue.Scalar` alone |
 | `path_declare.go` | Path declaration: `paths` / `storage` tags, struct members, `PathDecl`, `WithPaths` |
 | `list.go` | `ListQuery`, `ListOption`s, `Total` (`ListWithTotal`, `ListCountUpTo`), `ComposedList` (`Compose`, `Compile`), `ListResult` |
 | `page.go` | Resource `Cursor` and `PageInfo` wire types |
@@ -140,7 +138,7 @@ SQL identifiers come only from the schema and are quoted by the dialect; a reque
 
 ## Dependencies
 
-- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/cursor`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `gowalker` (type text in errors), stdlib `uuid`
+- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/cursor`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `quarry/internal/jsondoc` (the document reader), `quarry/internal/filterbase` (LIKE patterns), `gowalker` (type text in errors), stdlib `uuid`
 - *Imported by*: `quarry`, `quarry/quarryhttp`, `quarry/quarrypgx`, `quarry/quarrycrdb`, `quarry/filter/filtertest`, the example server, and servers that compile lists themselves
 - *Package boundary*: standalone Quarry module
 

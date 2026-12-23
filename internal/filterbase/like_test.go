@@ -1,6 +1,6 @@
 //go:build unit
 
-package filter
+package filterbase
 
 import (
 	"testing"
@@ -59,10 +59,10 @@ func TestLikeToGlob(t *testing.T) {
 		`back\\%`: `back\*`,
 		"Ωmega_%": "Ωmega?*",
 	} {
-		got, err := likeToGlob(pattern)
+		got, err := LikeToGlob(pattern)
 		require.NoError(t, err)
 		assert.Equal(t, want, got, pattern)
 	}
-	_, err := likeToGlob(`abc\`)
+	_, err := LikeToGlob(`abc\`)
 	assert.ErrorIs(t, err, errLikeTrailingEscape)
 }

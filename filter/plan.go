@@ -10,7 +10,9 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -446,7 +448,7 @@ func scalarLeaf(p *planNode, sc scope) error {
 		return err
 	}
 	if n.Op != OpContains {
-		err = checkLike(pattern)
+		err = filterbase.CheckLike(pattern)
 		if err != nil {
 			return err
 		}
@@ -802,16 +804,16 @@ func (p *planNode) decide(s, operand corevalue.Scalar, set *corevalue.ScalarSet)
 		decide := truthOf(strings.Contains(s.Text(), operand.Text()))
 		return decide, nil
 	case matchLike:
-		decide := truthOf(MatchLike(s.Text(), operand.Text(), false))
+		decide := truthOf(filterbase.MatchLike(s.Text(), operand.Text(), false))
 		return decide, nil
 	}
-	decide := truthOf(MatchLike(s.Text(), operand.Text(), true))
+	decide := truthOf(filterbase.MatchLike(s.Text(), operand.Text(), true))
 	return decide, nil
 }
 
 // checkedInstant refuses s, a timestamp member read by its shape
-// (readPathScalar), where it names no instant, as PostgreSQL's cast that
-// compares it does: "2026-02-30T00:00:00Z" has the shape and no day. A
+// (jsondoc.ReadPathScalar), where it names no instant, as PostgreSQL's cast
+// that compares it does: "2026-02-30T00:00:00Z" has the shape and no day. A
 // facet and a sort key read the member alike (typedMember).
 func checkedInstant(f *FieldSchema, s corevalue.Scalar) error {
 	_, err := corevalue.ScalarOf(core.TypeInfo{Type: core.FieldTypeTimestamp}, s.Text())
@@ -898,11 +900,11 @@ func (fr *frame) scalar(p *planNode) (corevalue.Scalar, bool, error) {
 	if err != nil {
 		return corevalue.Scalar{}, false, err
 	}
-	i, found := doc.path(f.Path.Segments)
+	i, found := jsondoc.Path(doc, f.Path.Segments)
 	if !found {
 		return corevalue.Scalar{}, false, nil
 	}
-	m, present, err := readPathScalar(doc.scalarAt(i), f.DataType)
+	m, present, err := jsondoc.ReadPathScalar(jsondoc.ScalarAt(doc, i), f.DataType)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return corevalue.Scalar{}, false, err
@@ -967,7 +969,7 @@ func (fr *frame) pathDocument(f *FieldSchema) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := readDocument(raw)
+	doc, err := jsondoc.ReadDocument(raw)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return nil, err
@@ -976,11 +978,11 @@ func (fr *frame) pathDocument(f *FieldSchema) (*Document, error) {
 }
 
 // heldMember is v, a path's member a Row holds in its domain (PathValue's
-// value), as a path of type t reads it (readPathScalar); a value of
+// value), as a path of type t reads it (jsondoc.ReadPathScalar); a value of
 // another form, which a Row of another domain holds, is read in the
 // member's type (memberType), as a comparison of it boxed reads it.
 func heldMember(v any, t core.FieldType) (corevalue.Scalar, bool, error) {
-	m, present, err := readPathScalar(scalarOf(v), t)
+	m, present, err := jsondoc.ReadPathScalar(jsondoc.ScalarOf(v), t)
 	if err != nil || present {
 		return m, present, err
 	}
@@ -995,21 +997,21 @@ func heldMember(v any, t core.FieldType) (corevalue.Scalar, bool, error) {
 // element: absent where the element holds none at the path, or none of
 // its type, an element that is not an object among them.
 func (fr *frame) elementMember(f *FieldSchema) (corevalue.Scalar, bool, error) {
-	var s jsonScalar
+	var s jsondoc.Scalar
 	if fr.doc != nil {
-		i, found := fr.doc.pathFrom(fr.docAt, f.Path.Segments)
+		i, found := jsondoc.PathFrom(fr.doc, fr.docAt, f.Path.Segments)
 		if !found {
 			return corevalue.Scalar{}, false, nil
 		}
-		s = fr.doc.scalarAt(i)
+		s = jsondoc.ScalarAt(fr.doc, i)
 	} else {
 		v, found, err := decodedMember(f, fr.decoded)
 		if err != nil || !found {
 			return corevalue.Scalar{}, false, err
 		}
-		s = scalarOf(v)
+		s = jsondoc.ScalarOf(v)
 	}
-	m, present, err := readPathScalar(s, f.DataType)
+	m, present, err := jsondoc.ReadPathScalar(s, f.DataType)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return corevalue.Scalar{}, false, err
@@ -1029,7 +1031,7 @@ func decodedMember(f *FieldSchema, element any) (any, bool, error) {
 		err := fmt.Errorf("field %s: element %s is not decoded JSON", f.ExternalName, gowalker.TypeText(reflect.TypeOf(element)))
 		return nil, false, err
 	}
-	v, found := memberAt(obj, f.Path.Segments)
+	v, found := jsondoc.MemberAt(obj, f.Path.Segments)
 	return v, found, nil
 }
 
@@ -1055,7 +1057,7 @@ func (fr *frame) array(p *planNode) (a scalarArray, null bool, err error) {
 		if err != nil {
 			return scalarArray{}, false, err
 		}
-		i, found := doc.path(f.Path.Segments)
+		i, found := jsondoc.Path(doc, f.Path.Segments)
 		a = memberArray(f, doc, i, found)
 		return a, false, nil
 	}
@@ -1075,7 +1077,7 @@ func (fr *frame) array(p *planNode) (a scalarArray, null bool, err error) {
 // element, no elements where it holds none.
 func (fr *frame) elementArray(f *FieldSchema) (scalarArray, error) {
 	if fr.doc != nil {
-		i, found := fr.doc.pathFrom(fr.docAt, f.Path.Segments)
+		i, found := jsondoc.PathFrom(fr.doc, fr.docAt, f.Path.Segments)
 		elementArray := memberArray(f, fr.doc, i, found)
 		return elementArray, nil
 	}
@@ -1257,15 +1259,15 @@ func (pl plan) docElements(i int32, fr *frame) (Truth, error) {
 		return docElements, nil
 	}
 	sub := *fr
-	d, held := asDocument(v)
+	d, held := jsondoc.AsDocument(v)
 	if held {
-		top, ok := d.entry(d.top())
-		if !ok || top.kind != nodeArray {
+		top, ok := jsondoc.Entry(d, jsondoc.Top(d))
+		if !ok || top.Kind != jsondoc.NodeArray {
 			docElements := truthOf(found != p.negate)
 			return docElements, nil
 		}
 		sub.doc, sub.decoded = d, nil
-		for e := top.at; e < top.at+top.n && !found; e++ {
+		for e := top.At; e < top.At+top.N && !found; e++ {
 			if child == p.end {
 				found = true
 				break
@@ -1290,9 +1292,9 @@ func (pl plan) docElements(i int32, fr *frame) (Truth, error) {
 			break
 		}
 		sub.doc, sub.decoded = nil, item
-		d, held := asDocument(item)
+		d, held := jsondoc.AsDocument(item)
 		if held {
-			sub.doc, sub.docAt = d, d.top()
+			sub.doc, sub.docAt = d, jsondoc.Top(d)
 		}
 		t, err := pl.truth(child, &sub)
 		if err != nil {
@@ -1371,13 +1373,13 @@ func (fr *frame) geoTruth(p *planNode) (Truth, error) {
 	if err != nil || !present {
 		return Unknown, err
 	}
-	doc, err := readDocument(v)
+	doc, err := jsondoc.ReadDocument(v)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return False, err
 	}
 	g := &p.extra.geo
-	pt, ok := doc.point(g.lat, g.lon)
+	pt, ok := jsondoc.Point(doc, g.lat, g.lon)
 	if !ok {
 		return Unknown, nil
 	}

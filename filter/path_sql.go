@@ -46,11 +46,11 @@ const (
 
 // pgMember is the jsonb member of doc at segs, read one object member at a
 // time with ->, and pgMemberText its text, the last member read with ->>.
-// Both operators take a text key, which reads an object's member and is
-// NULL on an array or a scalar: no segment is read as an array subscript or
-// a NULL element, as a text[] path given to #> reads `0` or `null`, so
-// PostgreSQL reads the member the reference rule (memberAt) reads. Each key
-// is a string literal (QuoteLiteral), whatever its segment holds.
+// Both operators take a text key, which reads an object's member and is NULL
+// on an array or a scalar: no segment is read as an array subscript or a
+// NULL element, as a text[] path given to #> reads `0` or `null`, so
+// PostgreSQL reads the member the reference rule (jsondoc.MemberAt) reads.
+// Each key is a string literal (QuoteLiteral), whatever its segment holds.
 func pgMember(d dialect.Dialect, doc string, segs []string) string {
 	member := doc + pgKeys(d, segs, " -> ")
 	return member

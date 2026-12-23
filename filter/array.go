@@ -7,6 +7,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
 // A scalar array's elements are read unboxed, each as the corevalue.Scalar it
@@ -22,7 +23,7 @@ const (
 	// (corevalue.ScalarOf).
 	readColumn scalarReading = iota
 	// readMember is a scalar array path's element, read in its member type
-	// (readPathScalar).
+	// (jsondoc.ReadPathScalar).
 	readMember
 )
 
@@ -68,9 +69,9 @@ func columnArray(f *FieldSchema, v any) (scalarArray, error) {
 // none), as a scalarArray: no elements when it is no array.
 func memberArray(f *FieldSchema, doc *Document, i uint32, found bool) scalarArray {
 	a := scalarArray{field: f, reading: readMember}
-	n, ok := doc.entry(i)
-	if found && ok && n.kind == nodeArray {
-		a.doc, a.from, a.to = doc, n.at, n.at+n.n
+	n, ok := jsondoc.Entry(doc, i)
+	if found && ok && n.Kind == jsondoc.NodeArray {
+		a.doc, a.from, a.to = doc, n.At, n.At+n.N
 	}
 	return a
 }
@@ -107,12 +108,12 @@ func (a *scalarArray) len() int {
 func (a *scalarArray) scalar(i int) (s corevalue.Scalar, present bool, err error) {
 	if a.doc != nil {
 		e := a.from + uint32(i)
-		s, present, err = readPathScalar(a.doc.scalarAt(e), a.field.Elem)
+		s, present, err = jsondoc.ReadPathScalar(jsondoc.ScalarAt(a.doc, e), a.field.Elem)
 		return s, present, err
 	}
 	item := a.items[i]
 	if a.reading == readMember {
-		s, present, err = readPathScalar(scalarOf(item), a.field.Elem)
+		s, present, err = jsondoc.ReadPathScalar(jsondoc.ScalarOf(item), a.field.Elem)
 		return s, present, err
 	}
 	if item == nil {
@@ -128,11 +129,11 @@ func (a *scalarArray) scalar(i int) (s corevalue.Scalar, present bool, err error
 func (a *scalarArray) key(i int) (string, bool, error) {
 	if a.doc != nil {
 		e := a.from + uint32(i)
-		facetKey, key, err := memberFacetKey(a.doc.scalarAt(e), a.field.Elem)
+		facetKey, key, err := memberFacetKey(jsondoc.ScalarAt(a.doc, e), a.field.Elem)
 		return facetKey, key, err
 	}
 	if a.reading == readMember {
-		facetKey, key, err := memberFacetKey(scalarOf(a.items[i]), a.field.Elem)
+		facetKey, key, err := memberFacetKey(jsondoc.ScalarOf(a.items[i]), a.field.Elem)
 		return facetKey, key, err
 	}
 	facetKey, key, err := valueFacetKey(elementInfo(a.field), a.items[i])

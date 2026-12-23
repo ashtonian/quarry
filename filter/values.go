@@ -12,6 +12,8 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -146,7 +148,7 @@ func (p *FilterParser) normalizeText(field *FieldSchema, value any, kind textOpe
 		err = checkPatternLength(s, p.config)
 	}
 	if err == nil && kind == textPattern {
-		err = checkLike(s)
+		err = filterbase.CheckLike(s)
 	}
 	if err != nil {
 		err = valueMismatch(field, err)
@@ -191,7 +193,7 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 		err = valueMismatch(field, err)
 		return nil, err
 	}
-	depth, nodes := jsonShape(doc)
+	depth, nodes := jsondoc.Shape(doc)
 	if depth > p.config.MaxDepth {
 		err = fieldError(ECodeDepthExceeded, field.ExternalName, fmt.Sprintf("document depth %d exceeds maximum %d", depth, p.config.MaxDepth))
 		return nil, err

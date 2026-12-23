@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
 // Truth is the value of a filter on one row under SQL's three-valued logic.
@@ -202,10 +203,10 @@ func ColumnValue(f *FieldSchema, v any) (any, bool, error) {
 	}
 	switch {
 	case core.IsDocument(f.DataType):
-		if holdsDocument(v) {
+		if jsondoc.HoldsDocument(v) {
 			return v, true, nil
 		}
-		doc, err := decodedDocument(v)
+		doc, err := jsondoc.DecodedDocument(v)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 			return nil, false, err
@@ -300,7 +301,7 @@ func jsonArray(v any) ([]any, bool) {
 	default:
 		return nil, false
 	}
-	doc, err := decodedDocument(v)
+	doc, err := jsondoc.DecodedDocument(v)
 	if err != nil {
 		return nil, false
 	}
@@ -448,9 +449,9 @@ func (r ElementRow) Value(f *FieldSchema) (any, bool, error) {
 		return nil, false, err
 	}
 	elem := r.Element
-	d, held := asDocument(elem)
+	d, held := jsondoc.AsDocument(elem)
 	if held {
-		v, present, err := d.pathValue(f.Path.Segments, f.DataType, f.Elem)
+		v, present, err := jsondoc.PathValue(d, f.Path.Segments, f.DataType, f.Elem)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 			return nil, false, err
@@ -465,7 +466,7 @@ func (r ElementRow) Value(f *FieldSchema) (any, bool, error) {
 		err := fmt.Errorf("field %s: element %s is not decoded JSON", f.ExternalName, gowalker.TypeText(reflect.TypeOf(elem)))
 		return nil, false, err
 	}
-	v, present, err := decodedPathValue(obj, f.Path.Segments, f.DataType, f.Elem)
+	v, present, err := jsondoc.DecodedPathValue(obj, f.Path.Segments, f.DataType, f.Elem)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return nil, false, err

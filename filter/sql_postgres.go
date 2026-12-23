@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // PostgresDialect generates PostgreSQL-compatible SQL. JSON documents are
@@ -159,14 +160,14 @@ func pgCondition(d postgresFamily, field *FieldSchema, op FilterOperator, value 
 		if err != nil {
 			return "", err
 		}
-		condition := expr + " LIKE " + bind("%"+EscapeLike(s)+"%") + ` ESCAPE '\'`
+		condition := expr + " LIKE " + bind("%"+filterbase.EscapeLike(s)+"%") + ` ESCAPE '\'`
 		return condition, nil
 	case OpLike, OpILike:
 		s, err := textValue(op, value)
 		if err != nil {
 			return "", err
 		}
-		err = checkLike(s)
+		err = filterbase.CheckLike(s)
 		if err != nil {
 			return "", err
 		}

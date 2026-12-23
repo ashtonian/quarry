@@ -932,18 +932,54 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 // mergeField is value, op's merge object, merged into stored, its field's
 // document: where the field holds no object and op writes its merged
 // object whole (PatchOperation.mergedWhole), that object, or the refusal
-// of it, as the SQL update writes it.
+// of it, as the SQL update writes it; else the merge (mergeInto).
 func mergeField(op *PatchOperation, stored, value any) (any, error) {
 	_, object := stored.(map[string]any)
 	if op.mergedWhole == nil || object {
-		merged := jsonmerge.Apply(stored, value)
-		return merged, nil
+		merged, err := mergeInto(op, stored, value)
+		return merged, err
 	}
 	if op.wholeRefusal != nil {
 		return nil, op.wholeRefusal
 	}
 	whole, err := documentValue(op.mergedWhole)
 	return whole, err
+}
+
+// mergeInto is merge, op's merge object as a decoded document, merged into
+// doc, its field's stored document, as the SQL update merges it: each
+// object below the field that doc holds none of and op writes whole there
+// (PatchOperation.absent) is that whole object, or the refusal of it.
+// Within an object written whole, the objects below it are its own.
+func mergeInto(op *PatchOperation, doc, merge any) (any, error) {
+	merged := jsonmerge.Apply(doc, merge)
+	var written [][]string
+	for _, absent := range op.absent {
+		within := slices.ContainsFunc(written, func(whole []string) bool {
+			below := len(whole) <= len(absent.member) && slices.Equal(whole, absent.member[:len(whole)])
+			return below
+		})
+		if within {
+			continue
+		}
+		held, _ := documentMember(doc, absent.member)
+		_, object := held.(map[string]any)
+		if object {
+			continue
+		}
+		refusal := absent.refusal(op.Op, op.Path)
+		if refusal != nil {
+			return nil, refusal
+		}
+		// A copy: the merged document is the caller's to change.
+		whole, err := documentValue(absent.whole)
+		if err != nil {
+			return nil, err
+		}
+		writeMember(merged, PatchOpReplace, absent.member, whole)
+		written = append(written, absent.member)
+	}
+	return merged, nil
 }
 
 // validateTransferValue validates a copy's or move's source value, resolved

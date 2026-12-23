@@ -171,7 +171,8 @@ func applierFailingMemberOperationAgreesWithTheDatabase(t *testing.T, engine Eng
 		require.NoError(t, err)
 		var unmet int
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT "+firstUnmet+" FROM apply_rows WHERE id = 1", args...).Scan(&unmet))
-		assert.Equal(t, *pe.Index, unmet)
+		require.Less(t, unmet, len(res.Preconditions))
+		assert.Equal(t, *pe.Index, res.Preconditions[unmet].Op)
 	})
 }
 

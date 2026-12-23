@@ -33,8 +33,8 @@ func TestTypedMergeFailureIsDeterministic(t *testing.T) {
 	schema, err := patch.GeneratePatchSchema[orderRow](core.NewSchemaGenerator())
 	require.NoError(t, err)
 	for _, body := range []string{
-		`{"dims":{"w":null,"h":null}}`, // both members the type always emits
-		`{"box":{"inner":{}}}`,         // a possibly absent struct missing both
+		`{"dims":{"w":null,"h":null}}`,          // both members the type always emits
+		`{"box":{"inner":{"w":null,"h":null}}}`, // both, in a possibly absent struct
 	} {
 		messages := map[string]bool{}
 		for range 200 {

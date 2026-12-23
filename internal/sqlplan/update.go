@@ -44,7 +44,8 @@ type Update struct {
 	// first statement did not lock, so it returns no more.
 	MaxRows int
 
-	// preconditions are the operations Conflict judges (ConflictError).
+	// preconditions are what Conflict judges, by the position it returns
+	// (ConflictError).
 	preconditions []patch.Precondition
 	relations     []patch.RelationPatchOp
 	// pastPairs are the junction rows the relations name for a row past
@@ -60,16 +61,15 @@ type Update struct {
 }
 
 // ConflictError is the failure of an update whose Conflict statement
-// returned op: that operation's E2077, as patch.ApplyValidatedPatch reports
-// an operation that does not apply.
-func (u *Update) ConflictError(op int64) error {
-	for _, pre := range u.preconditions {
-		if int64(pre.Op) == op {
-			err := pre.Err()
-			return err
-		}
+// returned unmet, the position of the first precondition the row fails:
+// its operation's E2077, as patch.ApplyValidatedPatch reports an operation
+// that does not apply.
+func (u *Update) ConflictError(unmet int64) error {
+	if unmet < 0 || unmet >= int64(len(u.preconditions)) {
+		err := fmt.Errorf("quarry: %s: the conflict statement returned precondition %d of %d", u.table, unmet, len(u.preconditions))
+		return err
 	}
-	err := fmt.Errorf("quarry: %s: the conflict statement returned operation %d, which it does not judge", u.table, op)
+	err := u.preconditions[unmet].Err()
 	return err
 }
 
@@ -219,7 +219,7 @@ func CompileUpdate(untyped filter.Dialect, req backend.UpdateRequest) (*Update, 
 }
 
 // conflictStatement selects, from one target row the patch's preconditions
-// do not all hold for, the index of the first operation that fails there:
+// do not all hold for, the position of the first that fails there:
 // a row of those the update's first statement locked when first holds.
 func conflictStatement(d filter.Dialect, req backend.UpdateRequest, pre []patch.Precondition, first bool) (*Bound, error) {
 	where, args, err := compileWhere(d, req.Resource, req.Where, req.Relations, 0)

@@ -204,40 +204,51 @@ func pgAssignedDocument(catalog *core.Catalog, table, column, doc string, t core
 	return doc
 }
 
-// MergePatch compiles the merge level by level over jsonb (pgMerge):
+// MergePatch compiles the merge level by level over jsonb (pgMerge.level):
 // PostgreSQL has no RFC 7396 function. The document is read as jsonb
 // whatever its column's type (MemberDocument), since no cast makes a json
 // or text column a jsonb function's argument, and the jsonb result assigns
 // back to a jsonb, json or text column.
-func (d PostgresDialect) MergePatch(doc string, patch map[string]any, bind func(any) string) (string, error) {
-	mergePatch, err := pgMergePatch(d, doc, patch, bind)
+func (d PostgresDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+	mergePatch, err := pgMergePatch(d, doc, patch, wholes, bind)
 	return mergePatch, err
 }
 
-func pgMergePatch(d postgresFamily, doc string, patch map[string]any, bind func(any) string) (string, error) {
+func pgMergePatch(d postgresFamily, doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
 	doc, err := d.MemberDocument(doc)
 	if err != nil {
 		return "", err
 	}
-	levels := 0
-	mergePatch, err := pgMerge(doc, patch, bind, &levels)
+	m := &pgMerge{wholes: wholes, bind: bind}
+	mergePatch, err := m.level(doc, patch, nil)
 	return mergePatch, err
 }
 
-// pgMerge compiles the merge of patch into the document target: the target
-// when it is an object (else {}), minus the deleted keys, joined with one
-// bound jsonb object holding the scalar and array members and one
-// two-argument jsonb_build_object per nested object. A level with nested
-// objects names its target once in a scalar subquery, and each nested level
-// reads its own target from that name, so target is evaluated once, the SQL
-// and its arguments grow linearly with the patch, and no call nears
-// PostgreSQL's 100-argument limit however wide a level is.
-func pgMerge(target string, patch map[string]any, bind func(any) string, levels *int) (string, error) {
+// pgMerge compiles one merge patch (PostgresDialect.MergePatch): wholes
+// are the objects of the patch the document may not hold, by pointer, and
+// levels counts the levels that name their target, each alias its own.
+type pgMerge struct {
+	wholes map[string]json.RawMessage
+	bind   func(any) string
+	levels int
+}
+
+// level compiles the merge of patch, the patch's object at at, into the
+// document target: the target when it is an object (else {}), minus the
+// deleted keys, joined with one bound jsonb object holding the scalar and
+// array members and one two-argument jsonb_build_object per nested object,
+// which, where wholes names it, is the nested merge where the target holds
+// an object there and its whole document where it holds none. A level with
+// nested objects names its target once in a scalar subquery, and each
+// nested level reads its own target from that name, so target is evaluated
+// once, the SQL and its arguments grow linearly with the patch, and no
+// call nears PostgreSQL's 100-argument limit however wide a level is.
+func (m *pgMerge) level(target string, patch map[string]any, at []string) (string, error) {
 	self := "COALESCE(jsonb_path_query_first(" + target + `, 'strict $ ? (@.type() == "object")'), '{}'::jsonb)`
 	alias := ""
 	if hasNestedObject(patch) {
-		alias = fmt.Sprintf("_merge%d", *levels)
-		*levels++
+		alias = fmt.Sprintf("_merge%d", m.levels)
+		m.levels++
 		self, target = alias+".doc", self
 	}
 	var deleted []string
@@ -248,10 +259,16 @@ func pgMerge(target string, patch map[string]any, bind func(any) string, levels 
 		case nil:
 			deleted = append(deleted, k)
 		case map[string]any:
-			key := bind(k) + "::text"
-			sub, err := pgMerge("("+self+" -> "+key+")", v, bind, levels)
+			key := m.bind(k) + "::text"
+			member := "(" + self + " -> " + key + ")"
+			below := append(slices.Clip(at), k)
+			sub, err := m.level(member, v, below)
 			if err != nil {
 				return "", err
+			}
+			whole, absent := m.wholes[core.FormatPointer(below...)]
+			if absent {
+				sub = "(CASE WHEN COALESCE(jsonb_typeof(" + member + ") = 'object', FALSE) THEN " + sub + " ELSE " + m.bind(string(whole)) + "::jsonb END)"
 			}
 			nested = append(nested, "jsonb_build_object("+key+", "+sub+")")
 		default:
@@ -263,7 +280,7 @@ func pgMerge(target string, patch map[string]any, bind func(any) string, levels 
 	if len(deleted) > 0 {
 		removed := pgArray(deleted)
 		expr.WriteString(" - ")
-		expr.WriteString(bind(removed))
+		expr.WriteString(m.bind(removed))
 		expr.WriteString("::text[]")
 	}
 	if len(members) > 0 {
@@ -273,7 +290,7 @@ func pgMerge(target string, patch map[string]any, bind func(any) string, levels 
 			return "", err
 		}
 		expr.WriteString(" || ")
-		expr.WriteString(bind(string(doc)))
+		expr.WriteString(m.bind(string(doc)))
 		expr.WriteString("::jsonb")
 	}
 	for _, n := range nested {

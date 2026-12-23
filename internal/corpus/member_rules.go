@@ -5,6 +5,7 @@ package corpus
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -296,14 +297,10 @@ func memberRulesHoldNestedListsAndMaps(t *testing.T, engine Engine) {
 			return refused
 		}
 		table := ruleTable{name: "mr_order", column: document, seed: seed}
-		// A merge into a map's entry or a pointer's target, which may be
-		// absent, names each of its members: one with a default too, which
-		// would overwrite a stored one.
-		entryMerge := map[string]mrStored{"merge into NULL": {refused: map[string]string{"patch": `must supply member "qty"`}}}
 		checkMemberRules[mrOrder](t, b, table, []mrStored{
 			{body: `{"lines":[{"sku":"a"}],"by_key":{"k":{"sku":"b"}},"ship":{"sku":"c","qty":3}}`, stored: map[string]string{
 				"create": filled, "replace": filled, "patch": filled, "": goValues,
-			}, paths: entryMerge},
+			}},
 			{body: filled, stored: every},
 			{body: `{"lines":[{"qty":2}]}`, refused: refusedEverywhere(`member "sku" at /lines/0/sku is required on`),
 				stored: map[string]string{"": `{"lines":[{"sku":"","qty":2}],"by_key":null,"settings":{"theme":""},"ship":null}`}},
@@ -314,7 +311,7 @@ func memberRulesHoldNestedListsAndMaps(t *testing.T, engine Engine) {
 					"merge into NULL": {stored: map[string]string{"patch": `{"lines":null,"by_key":{},"settings":{"theme":"light"},"ship":null}`}},
 				}},
 			{body: `{"ship":{}}`, refused: refusedEverywhere(`member "sku" at /ship/sku is required on`),
-				stored: map[string]string{"": `{"lines":null,"by_key":null,"settings":{"theme":""},"ship":{"sku":"","qty":0}}`}, paths: entryMerge},
+				stored: map[string]string{"": `{"lines":null,"by_key":null,"settings":{"theme":""},"ship":{"sku":"","qty":0}}`}},
 		})
 
 		members := ruleTable{name: "mr_order_members", column: document, opts: []quarry.Option{memberPaths()}, seed: seed}
@@ -479,6 +476,162 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine Engine) {
 			require.NoError(t, err)
 			assert.Equal(t, &mrSigned{Title: "t", Mode: "m", Note: "x"}, applied.V)
 		})
+	})
+}
+
+// mrHolder holds mrSigned through a pointer, a level below a document.
+type mrHolder struct {
+	Signed *mrSigned `json:"signed"`
+}
+
+// mrAbsent holds mrSigned wherever a merge can find no object to merge
+// into: a pointer's target, a map's entry, and a pointer's target two
+// levels down.
+type mrAbsent struct {
+	Ship   *mrSigned           `json:"ship"`
+	ByKey  map[string]mrSigned `json:"by_key"`
+	Holder *mrHolder           `json:"holder"`
+}
+
+// mrAbsentMerge is a merge patch into row a holding stored: the document
+// it stores, or the refusal it is, and whether only the stored row decides
+// that, which an update batch does not.
+type mrAbsentMerge struct {
+	name, merge, stored string
+	want, refused       string
+	decidedByRow        bool
+}
+
+// memberRulesMergeIntoAbsentObjectFollowsPatch holds a merge patch into an
+// object below a typed document, a pointer's target, a map's entry or a
+// pointer's target two levels down, to the patch's rules where the stored
+// document holds no object there, so that the merge writes it whole: its
+// defaults fill the members it leaves out, and a member it requires and
+// the merge leaves out refuses the update with E2077 at the member's path,
+// writing nothing, judged or not, declared JSON or not. Every Go applier
+// does the same. Where the stored document holds the object, the same
+// merge merges, filling and requiring nothing. An update batch, which
+// decides no row's document, writes the merge that refuses nowhere and
+// refuses the other (E2070).
+func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine Engine) {
+	runOn(t, engine, func(t *testing.T, b sqlBackend) {
+		// lacking holds none of the objects, though it holds their parents
+		// and another map entry; bare holds none of their parents either.
+		lacking := `{"ship":null,"by_key":{"b":{"title":"b","mode":"m","note":""}},"holder":{"signed":null}}`
+		bare := `{"ship":null,"by_key":null,"holder":null}`
+		holding := `{"ship":{"title":"t"},"by_key":{"a":{"title":"t"}},"holder":{"signed":{"title":"t"}}}`
+		filled := `{"title":"x","mode":"auto","note":""}`
+		var cases []mrAbsentMerge
+		for _, object := range []struct{ name, pointer, merge string }{
+			{"a pointer's target", "/ship", `{"v":{"ship":%s}}`},
+			{"a map's entry", "/by_key/a", `{"v":{"by_key":{"a":%s}}}`},
+			{"a pointer's target two levels down", "/holder/signed", `{"v":{"holder":{"signed":%s}}}`},
+		} {
+			named := fmt.Sprintf(object.merge, `{"title":"x"}`)
+			leftOut := fmt.Sprintf(object.merge, `{"note":"x"}`)
+			required := `member "title" at ` + object.pointer + `/title is required on patch`
+			cases = append(cases,
+				mrAbsentMerge{name: object.name + " the document lacks, its required member named", merge: named, stored: lacking,
+					want: withMember(t, lacking, object.pointer, filled)},
+				mrAbsentMerge{name: object.name + " the document lacks, its required member left out", merge: leftOut, stored: lacking,
+					refused: required, decidedByRow: true},
+				mrAbsentMerge{name: object.name + " the document holds, its required member named", merge: named, stored: holding,
+					want: withMember(t, holding, object.pointer, `{"title":"x"}`)},
+				mrAbsentMerge{name: object.name + " the document holds, its required member left out", merge: leftOut, stored: holding,
+					want: withMember(t, holding, object.pointer, `{"title":"t","note":"x"}`), decidedByRow: true},
+			)
+		}
+		cases = append(cases,
+			mrAbsentMerge{name: "a map's entry, the document lacking the map", merge: `{"v":{"by_key":{"a":{"title":"x"}}}}`, stored: bare,
+				want: withMember(t, bare, "/by_key", `{"a":`+filled+`}`)},
+			mrAbsentMerge{name: "a pointer's target two levels down, the document lacking its parent", merge: `{"v":{"holder":{"signed":{"title":"x"}}}}`, stored: bare,
+				want: withMember(t, bare, "/holder", `{"signed":`+filled+`}`)},
+			mrAbsentMerge{name: "a pointer's target two levels down, the document lacking its parent, its required member left out", merge: `{"v":{"holder":{"signed":{"note":"x"}}}}`, stored: bare,
+				refused: `member "title" at /holder/signed/title is required on patch`, decidedByRow: true},
+		)
+		document := column[map[string]any]("v")
+		declared := []quarry.Option{quarry.ColumnType("v", core.SQLJSONB)}
+		checkAbsentMerges(t, b, ruleTable{name: "mr_absent", column: document}, cases)
+		checkAbsentMerges(t, b, ruleTable{name: "mr_absent_declared", column: document, opts: declared}, cases)
+	})
+}
+
+// checkAbsentMerges updates row a, holding each case's stored document,
+// with its merge, by a plain update, one skipping unchanged rows and a
+// judged one, and holds what each stores, or its refusal, to the case's;
+// ApplyValidatedPatch and ComposedPatch.Apply of the stored row agree. An
+// update batch refuses a merge only the stored row decides (E2070) and
+// writes the rest.
+func checkAbsentMerges(t *testing.T, b sqlBackend, table ruleTable, cases []mrAbsentMerge) {
+	t.Run(table.name, func(t *testing.T) {
+		r, db := ruleRows[mrAbsent](t, b, table)
+		w := ruleWriter[mrAbsent]{b: b, db: db, r: r, table: table}
+		judge := &judgments[ruleRow[mrAbsent]]{}
+		updates := []struct {
+			name string
+			opts []quarry.UpdateOption
+		}{
+			{"an update", nil},
+			{"an update skipping unchanged rows", []quarry.UpdateOption{quarry.SkipUnchanged()}},
+			{"a judged update", []quarry.UpdateOption{quarry.Judge(judge.judge)}},
+		}
+		for _, tt := range cases {
+			t.Run(tt.name, func(t *testing.T) {
+				parsed, err := w.parse(tt.merge)
+				require.NoError(t, err, "only the stored row tells whether the merge writes its object whole")
+				for _, update := range updates {
+					t.Run(update.name, func(t *testing.T) {
+						w.hold(t, ruleStored{id: "a", v: tt.stored})
+						before := w.held(t)
+						_, err := r.Update(t.Context(), parsed, quarry.ByID("a"), quarry.Scope{}, update.opts...)
+						if tt.refused != "" {
+							assertRefused(t, err, tt.refused)
+							assert.Equal(t, before, w.held(t), "nothing is written")
+							return
+						}
+						require.NoError(t, err)
+						assert.Equal(t, spelled(t, tt.want), spelled(t, w.held(t).text))
+					})
+				}
+				t.Run("ApplyValidatedPatch", func(t *testing.T) {
+					applied, err := r.ApplyValidatedPatch(parsed, w.decoded(t, tt.stored))
+					if tt.refused != "" {
+						assertRefused(t, err, tt.refused)
+						return
+					}
+					require.NoError(t, err)
+					assert.Equal(t, w.decoded(t, tt.want).V, applied.V)
+				})
+				t.Run("ComposedPatch.Apply", func(t *testing.T) {
+					composed, err := patch.ComposePatch(parsed)
+					require.NoError(t, err)
+					rowWrite, err := composed.Apply(func(string) (any, bool) { return tt.stored, true })
+					if tt.refused != "" {
+						assertRefused(t, err, tt.refused)
+						return
+					}
+					require.NoError(t, err)
+					require.Len(t, rowWrite.Values, 1)
+					text, ok := rowWrite.Values[0].(string)
+					require.True(t, ok, "%T is no document text", rowWrite.Values[0])
+					assert.Equal(t, spelled(t, tt.want), spelled(t, text))
+				})
+				t.Run("an update batch", func(t *testing.T) {
+					w.hold(t, ruleStored{id: "a", v: tt.stored})
+					before := w.held(t)
+					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
+					if tt.decidedByRow {
+						refusal, ok := errors.AsType[*core.Error](err)
+						require.True(t, ok, "a request's error: %v", err)
+						assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+						assert.Equal(t, before, w.held(t), "nothing is written")
+						return
+					}
+					require.NoError(t, err)
+					assert.Equal(t, spelled(t, tt.want), spelled(t, w.held(t).text))
+				})
+			})
+		}
 	})
 }
 
@@ -680,13 +833,13 @@ func (c mrCode) MarshalJSON() ([]byte, error) {
 
 // memberRulesMergeLeavesWhatItDoesNotName holds a merge patch into a stored
 // typed document to the members it names: it writes those, at any depth,
-// and leaves the rest as stored, though a member it leaves out has a zero
+// a pointer's target and a map's entry the document holds included, and
+// leaves the rest as stored, though a member it leaves out has a zero
 // value no document holds, declared JSON or not. Every Go applier leaves
-// what the update stores. A merge into a pointer's target or a map's entry,
-// which may be absent, names each member its type writes, those among
-// them, as a finding with the member under WithPatchFindings. A merge into
-// a NULL document writes its object whole, so a member it leaves out needs
-// a value there, and nothing is written.
+// what the update stores. A merge into a NULL document, or into a pointer's
+// target or a map's entry the document does not hold, writes its object
+// whole, so a member it leaves out needs a value there, and nothing is
+// written.
 func memberRulesMergeLeavesWhatItDoesNotName(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		document := column[map[string]any]("v")
@@ -699,6 +852,7 @@ func memberRulesMergeLeavesWhatItDoesNotName(t *testing.T, engine Engine) {
 				{"each kind at the top", `{"v":{"when":"2027-01-01","addr":"192.0.2.9","code":"z"}}`,
 					withMember(t, withMember(t, withMember(t, seed, "/when", `"2027-01-01"`), "/addr", `"192.0.2.9"`), "/code", `"z"`)},
 				{"a member of a struct held by value", `{"v":{"inner":{"note":"x"}}}`, withMember(t, seed, "/inner/note", `"x"`)},
+				{"a member of a map's entry the document holds", `{"v":{"by_key":{"a":{"note":"x"}}}}`, withMember(t, seed, "/by_key/a/note", `"x"`)},
 				{"a pointer's target, whole", `{"v":{"extra":` + inner + `}}`, withMember(t, seed, "/extra", inner)},
 				{"a map's entry, whole", `{"v":{"by_key":{"b":` + inner + `}}}`, withMember(t, seed, "/by_key/b", inner)},
 			}
@@ -708,25 +862,27 @@ func memberRulesMergeLeavesWhatItDoesNotName(t *testing.T, engine Engine) {
 		checkStoredMerges[mrStamped](t, b, ruleTable{name: "mr_stamped", column: document, seed: seed}, merges(seed))
 		checkStoredMerges[mrStamped](t, b, ruleTable{name: "mr_stamped_declared", column: document, opts: declared, seed: seed}, merges(seed))
 
-		t.Run("a part of what may be absent", func(t *testing.T) {
+		t.Run("a part of what the document does not hold", func(t *testing.T) {
 			table := ruleTable{name: "mr_stamped_absent", column: document, seed: seed}
 			r, db := ruleRows[mrStamped](t, b, table)
 			w := ruleWriter[mrStamped]{b: b, db: db, r: r, table: table}
+			seeded := w.decoded(t, seed)
 			for _, tt := range []struct{ name, merge, member string }{
-				{"a pointer's target", `{"v":{"extra":{"note":"x"}}}`, "/v/extra/addr"},
-				{"a map's entry", `{"v":{"by_key":{"a":{"note":"x"}}}}`, "/v/by_key/a/addr"},
+				{"a pointer's target", `{"v":{"extra":{"note":"x"}}}`, "/extra/addr"},
+				{"a map's entry", `{"v":{"by_key":{"b":{"note":"x"}}}}`, "/by_key/b/addr"},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
 					w.reset(t, true)
 					before := w.held(t)
 					err := w.patchRow(t, tt.merge)
-					assertRefused(t, err, `must supply member "addr"`)
+					reason := `member "addr" at ` + tt.member + ` needs a value`
+					assertRefused(t, err, reason)
+					assert.Equal(t, before, w.held(t), "nothing is written")
 					parsed, err := w.parse(tt.merge, quarry.WithPatchFindings())
 					require.NoError(t, err)
-					findings := parsed.Findings()
-					require.NotEmpty(t, findings)
-					assert.Equal(t, tt.member, findings[0].Member)
-					assert.Equal(t, before, w.held(t), "nothing is written")
+					assert.Empty(t, parsed.Findings(), "only the stored row tells whether the merge writes the object whole")
+					_, err = r.ApplyValidatedPatch(parsed, seeded)
+					assertRefused(t, err, reason)
 				})
 			}
 		})

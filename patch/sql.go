@@ -742,7 +742,7 @@ func (b *setBuilder) columnExpr(ch *columnChange) (columnWrite, error) {
 	switch ch.kind {
 	case changeMerge:
 		op := ch.ops[0]
-		expr, err := b.dialect.MergePatch(col, ch.merge, b.bind)
+		expr, err := b.dialect.MergePatch(col, ch.merge, ch.wholes, b.bind)
 		if err != nil {
 			err = dialectError(string(op.Op), op.Path, err)
 			return columnWrite{}, err

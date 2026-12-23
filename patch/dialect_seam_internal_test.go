@@ -75,12 +75,20 @@ func (providerDialect) AssignedDocument(table, column, doc string, t core.TypeIn
 	return assigned
 }
 
-func (providerDialect) MergePatch(doc string, p map[string]any, bind func(any) string) (string, error) {
+func (providerDialect) MergePatch(doc string, p map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
 	text, err := json.Marshal(p)
 	if err != nil {
 		return "", err
 	}
-	patch := "merge(" + doc + ", " + bind(string(text)) + ")"
+	if len(wholes) == 0 {
+		patch := "merge(" + doc + ", " + bind(string(text)) + ")"
+		return patch, nil
+	}
+	whole, err := json.Marshal(wholes)
+	if err != nil {
+		return "", err
+	}
+	patch := "merge(" + doc + ", " + bind(string(text)) + ", " + bind(string(whole)) + ")"
 	return patch, nil
 }
 

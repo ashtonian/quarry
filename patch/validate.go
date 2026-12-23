@@ -106,9 +106,10 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // validators pass, the members of a typed document it writes hold their
 // constraint tags (memberViolations), and an array set whole holds the
 // path's element counts. value is what the operation writes, at a path
-// depth tokens deep. It returns the normalized value and the failures: the
-// first of the first three checks, else every validator's, the members'
-// and the count's, in order. The members a merge, or a whole write of a
+// depth tokens deep. It returns the normalized value, for a merge's object
+// the objects below the field it merges into that the stored document may
+// not hold (absentObject), and the failures: the first of the first three
+// checks, else every validator's, the members' and the count's, in order. The members a merge, or a whole write of a
 // typed document or of a member of one (valueChecker.member), would leave
 // as their document's type never writes them or without a value they need
 // (memberError) come before those. The value beside failures that are all
@@ -123,41 +124,41 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // Clearing a field's stored value needs remove by every spelling: a
 // remove, a merge member's null, and a replace or an add of null at the
 // field itself. A patch clears no field it requires (clearsRequired).
-func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []stepFailure) {
+func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
 	notAllowed := []stepFailure{{code: ECodeOpNotAllowed}}
 	required := []stepFailure{{code: ECodeOpNotAllowed, cause: errRequiredOnPatch}}
 	if merge {
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
 			stepFailures := invalidValue(err)
-			return nil, stepFailures
+			return nil, nil, stepFailures
 		}
 		if !ps.AllowsOp(op) {
-			return nil, notAllowed
+			return nil, nil, notAllowed
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
-			return nil, required
+			return nil, nil, required
 		}
 	} else {
 		if !ps.AllowsOp(op) {
-			return nil, notAllowed
+			return nil, nil, notAllowed
 		}
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
 			stepFailures := invalidValue(err)
-			return nil, stepFailures
+			return nil, nil, stepFailures
 		}
 		clears := operation != operationCreate && clearsStored(ps, op, value, depth)
 		if clears && !ps.AllowsOp(PatchOpRemove) {
 			clearing := []stepFailure{{code: ECodeOpNotAllowed, cause: errClearNeedsRemove}}
-			return nil, clearing
+			return nil, nil, clearing
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
-			return nil, required
+			return nil, nil, required
 		}
 	}
-	checkValue, cCheckValue := c.checkValue(ps, op, value, depth, merge, operation)
-	return checkValue, cCheckValue
+	checked, absent, failures := c.checkValue(ps, op, value, depth, merge, operation)
+	return checked, absent, failures
 }
 
 // errClearNeedsRemove is why a replace or an add of null at a field is
@@ -190,8 +191,8 @@ func clearsRequired(ps *PathSchema, op PatchOp, value any, depth int) bool {
 // the array's element and ps's validators pass. An append clears nothing
 // and sets no element count, so this is check past the permission.
 func (c valueChecker) appendedElement(ps *PathSchema, value any) (any, []stepFailure) {
-	checkValue, cCheckValue := c.checkValue(ps, PatchOpArrayAppend, value, 1, false, operationPatch)
-	return checkValue, cCheckValue
+	checked, _, failures := c.checkValue(ps, PatchOpArrayAppend, value, 1, false, operationPatch)
+	return checked, failures
 }
 
 // invalidValue is the failure of a value err refuses: E2077.
@@ -201,15 +202,16 @@ func invalidValue(err error) []stepFailure {
 }
 
 // checkValue is check once the operation is allowed and its clear nullable.
-func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []stepFailure) {
+func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
 	var failures []stepFailure
+	var absent []absentObject
 	relation := ps.Relation != nil
 	if relation {
 		var refused *stepFailure
 		value, refused = relationValue(op, value)
 		if refused != nil {
 			stepFailures := []stepFailure{*refused}
-			return nil, stepFailures
+			return nil, nil, stepFailures
 		}
 	}
 	switch {
@@ -230,7 +232,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			err        error
 		)
 		if merge {
-			normalized, members, err = normalizeMergeValue(ps, op, value)
+			normalized, absent, members, err = normalizeMergeValue(ps, op, value)
 		} else {
 			value, members, err = c.writtenMember(op, value)
 			if err == nil {
@@ -247,20 +249,20 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 		}
 		if err != nil {
 			failures = append(failures, invalidValue(err)...)
-			return nil, failures
+			return nil, nil, failures
 		}
 		if relation {
 			var tooMany *stepFailure
 			normalized, tooMany = c.relationValues(normalized)
 			if tooMany != nil {
 				stepFailures := []stepFailure{*tooMany}
-				return nil, stepFailures
+				return nil, nil, stepFailures
 			}
 		} else {
 			tooDeep := c.documentDepth(ps, op, normalized, depth)
 			if tooDeep != nil {
 				failures = append(failures, *tooDeep)
-				return nil, failures
+				return nil, nil, failures
 			}
 		}
 		checked := normalized
@@ -270,7 +272,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			checked, err = normalizeValue(ps, PatchOpReplace, value, depth)
 			if err != nil {
 				stepFailures := invalidValue(err)
-				return nil, stepFailures
+				return nil, nil, stepFailures
 			}
 		}
 		value = normalized
@@ -283,7 +285,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 	if err != nil {
 		failures = append(failures, splitFailures(err)...)
 	}
-	return value, failures
+	return value, absent, failures
 }
 
 // writtenMember is value as an add or a replace of c.member writes it

@@ -152,13 +152,22 @@ func (p *UpdatePlan) Owner(locked []Key) (*Statement, error) {
 	return stmt, err
 }
 
-// Conflict selects the first operation that cannot apply to a row of locked.
+// Conflict selects the position of the first precondition a row of locked
+// fails (ConflictError).
 func (p *UpdatePlan) Conflict(locked []Key) (*Statement, error) {
 	if p.compiled.Conflict == nil {
 		return nil, nil
 	}
 	stmt, err := boundStatement(*p.compiled.Conflict, locked, p.ownerKeys)
 	return stmt, err
+}
+
+// ConflictError is the update's failure where Conflict returned unmet, the
+// position of the first precondition a row fails: that precondition's
+// E2077.
+func (p *UpdatePlan) ConflictError(unmet int64) error {
+	err := p.compiled.ConflictError(unmet)
+	return err
 }
 
 // HasConflict reports whether the plan judges a patch of document members.

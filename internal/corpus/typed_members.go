@@ -530,9 +530,6 @@ func typedMembersNameARemedyThatWorks(t *testing.T, engine Engine) {
 			{"a merge of an empty member the type leaves out", `{"v":{"limit":0}}`, `is omitted by corpus.ruleProfile when it is empty; use null to delete it`, []memberWrite{
 				{"a null", `{"v":{"limit":null}}`, withoutMember(t, seed, "limit")},
 			}},
-			{"a merge of part of an object that may be absent", `{"v":{"office":{"city":"c"}}}`, `which may be absent, must supply member "zip"`, []memberWrite{
-				{"the member", `{"v":{"office":{"city":"c","zip":""}}}`, withMember(t, seed, "/office", `{"city":"c","zip":""}`)},
-			}},
 			{"a merge into a type that codes itself", `{"v":{"custom":{"custom":"z"}}}`, "set it whole with JSON Patch add", []memberWrite{
 				{"a JSON Patch add", `[{"op":"add","path":"/v/custom","value":{"custom":"z"}}]`, withMember(t, seed, "/custom", `{"custom":"z"}`)},
 			}},

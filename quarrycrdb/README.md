@@ -79,7 +79,7 @@ sequenceDiagram
 - A context done before a retry's wait: `quarrycrdb: waiting to retry after attempt 2: context canceled: …`, the serialization failure under it, and a context cancelled during the wait the same; no further attempt runs.
 
 **Dependencies**
-- *Imports*: `quarry`, `quarry/core`, `quarry/quarryerr`, `quarry/filter`, `quarry/quarryprovider`, `quarry/internal/backend`, `quarry/internal/sqlexec`, `quarry/internal/dialect`, `quarry/internal/pgxconn`, `github.com/jackc/pgx/v5`
+- *Imports*: `quarry`, `quarry/core`, `quarry/quarryerr`, `quarry/filter`, `quarry/observe` (the stages it reports), `quarry/quarryprovider`, `quarry/internal/backend`, `quarry/internal/engine` (the provider and transaction handles it constructs), `quarry/internal/sqlexec`, `quarry/internal/dialect`, `quarry/internal/pgxconn`, `github.com/jackc/pgx/v5`
 - *Imported by*: applications serving quarry resources on CockroachDB, through `Open`, `Choice` or `New`
 - *Module boundary*: the CockroachDB provider, released with quarry at one version ([versions](#versions)); quarry's own module requires no driver
 

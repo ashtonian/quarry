@@ -78,7 +78,7 @@ sequenceDiagram
 - Context cancelled or past its deadline: pgx's context error; nothing is retried. Once every statement of a write has run and its rows have scanned, the write commits (or releases its savepoint) whatever the context does since, and reports success: a write's error never hides an applied one, so a retry never applies it twice. Each settling statement — `COMMIT`, `ROLLBACK`, `RELEASE SAVEPOINT`, `ROLLBACK TO SAVEPOINT` — runs under the context's values without its cancellation, bounded by the settle timeout, and so do the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`): once its `Commit` is called, or its `Transact` function returns, it commits whatever the context does since. The application's transaction (`Tx`) commits and rolls back under the context its call is given.
 
 **Dependencies**
-- *Imports*: `quarry`, `quarry/filter`, `quarry/quarryprovider`, `quarry/internal/backend`, `quarry/internal/sqlexec`, `quarry/internal/dialect`, `quarry/internal/pgxconn` (the pgx transport it shares with `quarrycrdb`), `github.com/jackc/pgx/v5`
+- *Imports*: `quarry`, `quarry/core`, `quarry/filter`, `quarry/observe` (the stages it reports), `quarry/quarryprovider`, `quarry/internal/backend`, `quarry/internal/engine` (the provider and transaction handles it constructs), `quarry/internal/sqlexec`, `quarry/internal/dialect`, `quarry/internal/pgxconn` (the pgx transport it shares with `quarrycrdb`), `github.com/jackc/pgx/v5`
 - *Imported by*: applications serving quarry resources on PostgreSQL, through `Open`, `Choice` or `New`
 - *Module boundary*: the PostgreSQL provider, released with quarry at one version ([versions](#versions)); quarry's own module requires no driver
 

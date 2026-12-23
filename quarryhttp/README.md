@@ -181,7 +181,7 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 
 ## Dependencies
 
-- *Imports*: `quarry/exchange`, `quarry/client`, `quarry/quarryerr`, `quarry/filter`, `quarry/internal/httpjson`, `gowalker`, standard library
+- *Imports*: `quarry/exchange`, `quarry/client`, `quarry/quarryerr`, `quarry/filter`, `quarry/internal/httpjson`, `quarry/internal/reqbody` (the bounded read of a request body), `gowalker`, standard library
 - *Imported by*: `quarry/examples/server`, the corpus (`internal/corpus`)
 - *Package boundary*: the quarry module
 

@@ -236,7 +236,7 @@ On every engine, the corpus (`internal/corpus/conditional.go`) holds `Conditiona
 
 ## Dependencies
 
-- *Imports*: `quarry`, `quarry/client`, `quarry/core`, `quarry/quarryerr`, `quarry/filter`, `quarry/internal/jsonmask`, standard library
+- *Imports*: `quarry`, `quarry/client`, `quarry/core`, `quarry/quarryerr`, `quarry/filter`, `quarry/patch` (patch schemas, operations and policy constraints), `quarry/internal/engine` (the schema registry, and the engine a resource holds), `quarry/internal/httpjson` (the JSON a response is written as), `quarry/internal/jsonmask`, standard library
 - *Imported by*: `quarry/quarryhttp`, `quarry/exchange/rowtag`, `quarry/exchange/exchangetest`, `quarry/examples/server`
 - *Package boundary*: the quarry module
 

@@ -84,7 +84,7 @@ A path is checked against the schema before anything compiles, and a request's p
 
 ## Dependencies
 
-- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them), `gowalker` (type text in errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
+- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `gowalker` (type text in errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
 - *Imported by*: `quarry`, the example server, and servers that apply patches themselves
 - *Package boundary*: standalone Quarry module
 

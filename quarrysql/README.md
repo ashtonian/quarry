@@ -65,7 +65,7 @@ What runs, in what order, and what the result holds is the SQL executor's, `quar
 - Each column lands in the field the resource compiled it from: the column tag `core.WithColumnTag` names (default `db`), else the column convention over the field's JSON name; embedded structs are promoted as encoding/json promotes them, and nil embedded pointers are allocated. A field of a column the resource does not read (`quarry.ReadColumns`) stays zero.
 - SQLite stores documents and arrays as JSON text: a document or array field (`core.TypeOf`) whose type is not an `sql.Scanner`, and any column declared JSON (`quarry.ColumnType`), is decoded into its field, its presence and member spelling checked: a row whose document fails either is not returned. The decode runs once `rows.Scan` has returned, so a type's own `UnmarshalJSON` runs outside it. SQL NULL leaves the field zero; a JSON `null` is refused for a field that cannot keep it (use `json.RawMessage`).
 - A timestamp is the canonical UTC text quarry writes (`core.FormatTimestamp`), parsed into `time.Time` or `*time.Time`; a driver that reads a `DATETIME` column as a `time.Time` hands that over, converted to UTC as on every provider ([timestamps](../docs/schema-configuration.md#timestamps)).
-- Every other column, and any `sql.Scanner` field (quarry's value types, decimals, UUIDs, `sql.Null*`), is scanned by the driver.
+- Every other column, and any `sql.Scanner` field (quarry's value types, decimals, UUIDs, `sql.Null*`), is scanned by the driver; the timestamp a `sql.NullTime` or `sql.Null[time.Time]` holds is then put in UTC.
 
 A row that fails to scan fails its statement, and the call returns no rows; in a write it rolls the write back.
 

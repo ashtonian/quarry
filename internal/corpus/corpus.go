@@ -447,6 +447,7 @@ func sqlCases() []sqlCase {
 		{name: "Relation_CitextTargetOverATextJunction", only: []Kind{Postgres, Cockroach}, run: relationCitextTargetOverATextJunction},
 		{name: "List_NamesAScanFailureOnce", run: listNamesAScanFailureOnce},
 		{name: "ListPartial_ReadsTheMaskAndWhatThePageNeeds", covers: []Capability{FieldMasks}, run: listPartialReadsTheMaskAndWhatThePageNeeds},
+		{name: "RowScanner_AnswersTimestampsInUTC", run: rowScannerAnswersTimestampsInUTC},
 		{name: "RowScanner_EmbeddedStructs", run: rowScannerEmbeddedStructs},
 		{name: "RowScanner_RefusesWhatTheRowCannotHold", run: rowScannerRefusesWhatTheRowCannotHold},
 		{name: "RowScanner_Storage", run: rowScannerStorage},

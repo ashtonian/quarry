@@ -186,17 +186,16 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	assert.LessOrEqual(t, perRow, decode, "allocations a row: %.0f for 10 rows, %.0f for 100, %.0f a decode", few, many, decode)
 }
 
-// A timestamp column answers in UTC, whatever location the driver's
-// time.Time or the stored text names, and NULL only into a pointer.
-func TestTimestampColumn_AnswersInUTC(t *testing.T) {
+// A timestamp column holds the instant the driver's time.Time or the stored
+// text names, in whatever location, and NULL only in a pointer.
+func TestTimestampColumn_HoldsTheInstant(t *testing.T) {
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	elsewhere := at.In(time.FixedZone("CST", -6*60*60))
 	var value time.Time
 	column := engine.NewTimestampColumn(reflect.ValueOf(&value).Elem())
 	for _, src := range []any{elsewhere, elsewhere.Format(time.RFC3339Nano), []byte(core.FormatTimestamp(at))} {
 		require.NoError(t, column.Scan(src))
-		assert.Equal(t, at, value, "%v", src)
-		assert.Same(t, time.UTC, value.Location(), "%v", src)
+		assert.True(t, at.Equal(value), "%v: scanned %v", src, value)
 	}
 	require.ErrorContains(t, column.Scan(nil), "NULL into time.Time")
 
@@ -204,7 +203,7 @@ func TestTimestampColumn_AnswersInUTC(t *testing.T) {
 	column = engine.NewTimestampColumn(reflect.ValueOf(&pointer).Elem())
 	require.NoError(t, column.Scan(elsewhere))
 	require.NotNil(t, pointer)
-	assert.Same(t, time.UTC, pointer.Location())
+	assert.True(t, at.Equal(*pointer), "scanned %v", pointer)
 	require.NoError(t, column.Scan(nil))
 	assert.Nil(t, pointer)
 }
@@ -226,9 +225,9 @@ func (s textStoring) StoresAsText(t core.FieldType) bool {
 
 // TestRowDecodeOf_DecodesOnlyTheTextItReads: a scan decodes the text a
 // provider stores a timestamp, a document or an array as, leaves every
-// other value to the driver where the provider stores it as its own, a
-// timestamp to be put in UTC after, and refuses a provider that stores one
-// of another type as text, which no decoder reads.
+// other value to the driver where the provider stores it as its own, and
+// refuses a provider that stores one of another type as text, which no
+// decoder reads.
 func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
 	all := textStoring{texts: map[core.FieldType]bool{core.FieldTypeTimestamp: true, core.FieldTypeObject: true, core.FieldTypeJSON: true, core.FieldTypeArray: true, core.FieldTypeInt: true, core.FieldTypeString: true}}
 	for _, tc := range []struct {
@@ -251,8 +250,8 @@ func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
 		{name: "a native array of a list that scans itself", t: reflect.TypeFor[scannedWords](), array: true, d: textStoring{}, want: engine.DecodeElements},
 		{name: "a native array stored as text of a list that scans itself", t: reflect.TypeFor[*scannedWords](), array: true, d: all, want: engine.DecodeJSON},
 		{name: "a native array of a plain list", t: reflect.TypeFor[[]string](), array: true, d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a timestamp stored as itself", t: reflect.TypeFor[time.Time](), d: textStoring{}, want: engine.DecodeDriverUTC},
-		{name: "a nullable timestamp stored as itself", t: reflect.TypeFor[*time.Time](), d: textStoring{}, want: engine.DecodeDriverUTC},
+		{name: "a timestamp stored as itself", t: reflect.TypeFor[time.Time](), d: textStoring{}, want: engine.DecodeDriver},
+		{name: "a nullable timestamp stored as itself", t: reflect.TypeFor[*time.Time](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a named slice of bytes", t: reflect.TypeFor[sql.RawBytes](), d: textStoring{}, want: engine.DecodeBytes},
 		{name: "raw JSON the driver fills", t: reflect.TypeFor[json.RawMessage](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a timestamp wrapper the driver fills", t: reflect.TypeFor[sql.NullTime](), d: textStoring{}, want: engine.DecodeDriver},

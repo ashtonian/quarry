@@ -21,7 +21,6 @@ import (
 const (
 	DecodeBytes     = decodeBytes
 	DecodeDriver    = decodeDriver
-	DecodeDriverUTC = decodeDriverUTC
 	DecodeElements  = decodeElements
 	DecodeJSON      = decodeJSON
 	DecodeTimestamp = decodeTimestamp

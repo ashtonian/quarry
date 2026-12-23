@@ -24,6 +24,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // Case is one field type's values, ascending in its order. NULL, which
@@ -189,7 +190,7 @@ func Cases() []Case {
 			Ordered: true, Sortable: true, Faceted: true, SQLite: "TEXT", Postgres: "date",
 			Values: []Value{
 				{"1999-12-31", []any{"1999-12-31"}},
-				{"2026-01-02", []any{"2026-01-02", core.Date("2026-01-02"), time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)}},
+				{"2026-01-02", []any{"2026-01-02", rowtype.Date("2026-01-02"), time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)}},
 				{"2026-01-10", []any{"2026-01-10", spelled("2026-01-10")}},
 				{"2026-02-01", []any{"2026-02-01", time.Date(2026, time.February, 1, 0, 0, 0, 0, plusOne)}},
 			},
@@ -199,9 +200,9 @@ func Cases() []Case {
 			Ordered: true, Sortable: true, Faceted: true, SQLite: "TEXT", Postgres: "time",
 			Values: []Value{
 				{"00:00:00", []any{"00:00:00"}},
-				{"03:04:05", []any{"03:04:05", core.LocalTime("03:04:05"), "03:04:05.000000", time.Date(0, time.January, 1, 3, 4, 5, 0, time.UTC)}},
+				{"03:04:05", []any{"03:04:05", rowtype.LocalTime("03:04:05"), "03:04:05.000000", time.Date(0, time.January, 1, 3, 4, 5, 0, time.UTC)}},
 				{"03:04:05.25", []any{"03:04:05.25", spelled("03:04:05.250")}},
-				{"03:04:05.5", []any{"03:04:05.5", core.LocalTime("03:04:05.5"), time.Date(0, time.January, 1, 3, 4, 5, 500000000, time.UTC)}},
+				{"03:04:05.5", []any{"03:04:05.5", rowtype.LocalTime("03:04:05.5"), time.Date(0, time.January, 1, 3, 4, 5, 500000000, time.UTC)}},
 				{"23:59:59.999999", []any{"23:59:59.999999"}},
 			},
 		},
@@ -312,7 +313,7 @@ func Cases() []Case {
 			// the address does.
 			Faceted: true, SQLite: "TEXT", Postgres: "macaddr", Cockroach: "text",
 			Values: []Value{
-				{"08:00:2b:01:02:03", []any{"08:00:2b:01:02:03", "08-00-2B-01-02-03", "0800.2b01.0203", core.MACAddr("08:00:2b:01:02:03")}},
+				{"08:00:2b:01:02:03", []any{"08:00:2b:01:02:03", "08-00-2B-01-02-03", "0800.2b01.0203", rowtype.MACAddr("08:00:2b:01:02:03")}},
 				{"ff:ff:ff:ff:ff:ff", []any{"ff:ff:ff:ff:ff:ff", spelled("FF-FF-FF-FF-FF-FF")}},
 			},
 		},

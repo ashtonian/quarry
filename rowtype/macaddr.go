@@ -1,4 +1,4 @@
-package core
+package rowtype
 
 import (
 	"database/sql/driver"
@@ -115,25 +115,4 @@ func (m *MACAddr) Scan(value any) error {
 	}
 	err := fmt.Errorf("scanning %s as a MAC address: unsupported source type", gowalker.TypeText(reflect.TypeOf(value)))
 	return err
-}
-
-// normalizeMACAddr is NormalizeScalar's FieldTypeMACAddr: the canonical
-// text of a MACAddr, a six-octet net.HardwareAddr or a string.
-func normalizeMACAddr(v any) (string, error) {
-	switch m := v.(type) {
-	case MACAddr:
-		parsed, err := ParseMACAddr(string(m))
-		macAddr := string(parsed)
-		return macAddr, err
-	case net.HardwareAddr:
-		parsed, err := ParseMACAddr(m.String())
-		macAddr := string(parsed)
-		return macAddr, err
-	case string:
-		parsed, err := ParseMACAddr(m)
-		macAddr := string(parsed)
-		return macAddr, err
-	}
-	err := fmt.Errorf("expected MAC address string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-	return "", err
 }

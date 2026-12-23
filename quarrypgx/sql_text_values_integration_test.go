@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/rowtype"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -18,14 +18,14 @@ import (
 )
 
 type networkRow struct {
-	ID         string          `json:"id" db:"id" quarry:"filter,sort"`
-	At         *core.LocalTime `json:"at" db:"at" quarry:"filter,patch,sort"`
-	Retention  *core.Interval  `json:"retention" db:"retention" quarry:"filter,patch"`
-	ActorIP    *core.Inet      `json:"actor_ip" db:"actor_ip" quarry:"filter,patch"`
-	Network    *core.CIDR      `json:"network" db:"network" quarry:"filter,patch"`
-	Device     *core.MACAddr   `json:"device" db:"device" quarry:"filter,patch"`
-	AllowedIPs []core.Inet     `json:"allowed_ips" db:"allowed_ips" quarry:"filter,patch"`
-	Spans      []core.Interval `json:"spans" db:"spans" quarry:"filter,patch"`
+	ID         string             `json:"id" db:"id" quarry:"filter,sort"`
+	At         *rowtype.LocalTime `json:"at" db:"at" quarry:"filter,patch,sort"`
+	Retention  *rowtype.Interval  `json:"retention" db:"retention" quarry:"filter,patch"`
+	ActorIP    *rowtype.Inet      `json:"actor_ip" db:"actor_ip" quarry:"filter,patch"`
+	Network    *rowtype.CIDR      `json:"network" db:"network" quarry:"filter,patch"`
+	Device     *rowtype.MACAddr   `json:"device" db:"device" quarry:"filter,patch"`
+	AllowedIPs []rowtype.Inet     `json:"allowed_ips" db:"allowed_ips" quarry:"filter,patch"`
+	Spans      []rowtype.Interval `json:"spans" db:"spans" quarry:"filter,patch"`
 }
 
 // pgx scans the value types through their sql.Scanner from its binary

@@ -67,7 +67,7 @@ func (g *SchemaGenerator) FieldType(field *Field) (TypeInfo, error) {
 		return TypeInfo{}, err
 	}
 	if storage == SQLDate && info.Type != FieldTypeDate {
-		err = fmt.Errorf("column %q declares a civil date; use core.Date, not %s", column, gowalker.TypeText(field.typ))
+		err = fmt.Errorf("column %q declares a civil date; use rowtype.Date, not %s", column, gowalker.TypeText(field.typ))
 		return TypeInfo{}, err
 	}
 	err = CheckValueStorage(column, info, storage)

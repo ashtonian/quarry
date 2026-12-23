@@ -1,6 +1,6 @@
 //go:build unit
 
-package core
+package build_test
 
 import (
 	"go/ast"
@@ -18,12 +18,26 @@ import (
 
 const gowalkerImport = "github.com/ashtonian/pkg/gowalker"
 
-// core's exported API names no gowalker type, so a gowalker change is no
-// break for core's callers; quarry's packages that walk gowalker shapes
-// share them through quarry/internal/shapes.
-func TestExportedAPINamesNoGowalkerType(t *testing.T) {
-	files, err := filepath.Glob("*.go")
+// The type model's exported API names no gowalker type, so a gowalker
+// change is no break for its callers; quarry's packages that walk gowalker
+// shapes share them through quarry/internal/shapes.
+func TestLayout_TypeModelAPINamesNoGowalkerType(t *testing.T) {
+	for _, dir := range []string{"core", "rowtype"} {
+		t.Run(dir, func(t *testing.T) {
+			named := declarationsNamingGowalker(t, filepath.Join(moduleRoot, dir))
+			assert.Empty(t, named, "exported declarations naming a gowalker type")
+		})
+	}
+}
+
+// declarationsNamingGowalker are the positions of the exported
+// declarations in dir's non-test files that name a gowalker type.
+func declarationsNamingGowalker(t *testing.T, dir string) []string {
+	t.Helper()
+	pattern := filepath.Join(dir, "*.go")
+	files, err := filepath.Glob(pattern)
 	require.NoError(t, err)
+	require.NotEmpty(t, files, "no Go file matches %s", pattern)
 	fset := token.NewFileSet()
 	var named []string
 	for _, path := range files {
@@ -44,7 +58,7 @@ func TestExportedAPINamesNoGowalkerType(t *testing.T) {
 			}
 		}
 	}
-	assert.Empty(t, named, "exported declarations naming a gowalker type")
+	return named
 }
 
 // gowalkerName is the name file imports gowalker as, empty when it does not.
@@ -118,7 +132,7 @@ func exportedSpec(spec ast.Spec) []ast.Node {
 			return nodes
 		}
 		for _, field := range strct.Fields.List {
-			if exportedField(field) {
+			if fieldIsExported(field) {
 				nodes = append(nodes, field.Type)
 			}
 		}
@@ -138,9 +152,9 @@ func exportedSpec(spec ast.Spec) []ast.Node {
 	return nodes
 }
 
-// exportedField reports a struct field a caller reaches: a named exported
+// fieldIsExported reports a struct field a caller reaches: a named exported
 // field, or an embedded exported type.
-func exportedField(field *ast.Field) bool {
+func fieldIsExported(field *ast.Field) bool {
 	if len(field.Names) == 0 {
 		typ := field.Type
 		star, isPointer := typ.(*ast.StarExpr)

@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding the members of a typed document to the rules their
@@ -92,9 +93,9 @@ type mrBoundedInner struct {
 
 // mrDated holds dates, whose zero value a document holds by no value.
 type mrDated struct {
-	Name string    `json:"name"`
-	When core.Date `json:"when"`
-	Due  core.Date `json:"due" default:"2027-01-01"`
+	Name string       `json:"name"`
+	When rowtype.Date `json:"when"`
+	Due  rowtype.Date `json:"due" default:"2027-01-01"`
 }
 
 // mrPath is a write that sets v whole and the operation whose member rules
@@ -769,7 +770,7 @@ func assertViolation(t *testing.T, err error, violation mrViolation) {
 }
 
 // memberRulesNeedADateValue refuses a whole write that leaves out a member
-// whose zero value a document holds by no value, a core.Date's, or sends
+// whose zero value a document holds by no value, a rowtype.Date's, or sends
 // it as null, as a member that needs a value, and as a finding with its
 // member under WithPatchFindings; its default, a date's text as written,
 // is its value where it has one.
@@ -803,8 +804,8 @@ func memberRulesNeedADateValue(t *testing.T, engine Engine) {
 // by value, a pointer's target and a map's entry.
 type mrStamped struct {
 	Name  string                    `json:"name"`
-	When  core.Date                 `json:"when"`
-	Addr  core.Inet                 `json:"addr"`
+	When  rowtype.Date              `json:"when"`
+	Addr  rowtype.Inet              `json:"addr"`
 	Code  mrCode                    `json:"code"`
 	Inner mrStampedInner            `json:"inner"`
 	Extra *mrStampedInner           `json:"extra"`
@@ -813,10 +814,10 @@ type mrStamped struct {
 
 // mrStampedInner holds them below mrStamped.
 type mrStampedInner struct {
-	Note string    `json:"note"`
-	When core.Date `json:"when"`
-	Addr core.Inet `json:"addr"`
-	Code mrCode    `json:"code"`
+	Note string       `json:"note"`
+	When rowtype.Date `json:"when"`
+	Addr rowtype.Inet `json:"addr"`
+	Code mrCode       `json:"code"`
 }
 
 // mrCode is a code whose own JSON refuses its zero value, as a type that

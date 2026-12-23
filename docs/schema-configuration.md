@@ -63,7 +63,7 @@ Declare physical storage with `quarry.ColumnType(column, core.SQLJSON)` / `core.
 A struct, map or list type that is a `driver.Valuer`, or whose pointer is, writes its own column value, JSON or not, and a read hands what the column holds to its `Scan`. Every write that sets such a column whole stores what `Value` writes of the whole value: a create, a batch, `ServerCreate`, `ServerCreateMap`, both halves of an upsert, a replace, `ServerReplace`, `ServerReplaceMap`, and a JSON Patch `add` or `replace` of the column. A body's object or array is decoded into the type first, so a member it leaves out takes its zero value: a create of `{"point":{"x":5}}`, for a struct writing `x:y`, stores `5:0`. Inside a document such a type is what encoding/json writes of it, and merges and takes operations below it as any member does. Two kinds of column hold the value's JSON or a list's elements instead, and neither its `Value` nor its `Scan` is called for them:
 
 - **A column declared JSON** holds the value as JSON, a typed document like any other. Declare it with `quarry.ColumnType(column, core.SQLJSONB)` (or `core.SQLJSON`), or with the field's storage tag, written out: `storage:"jsonb"`, `storage:"json"`, or `storage:"text"` for a column of text, which holds the JSON's text ([json and text columns](#documents-in-json-and-text-columns)). The tag declares the column `core.SQLJSONB` or, for `json` and `text`, `core.SQLJSON` (`quarryplan.ColumnSQLType`). A tag that declares a scalar (`storage:"scalar:string"`) declares no JSON: the column holds the scalar `Value` writes.
-- **A native array** holds the elements as an array, on PostgreSQL and CockroachDB. The column is one when it is declared so (`core.SQLTextArray`), when its elements' type makes it one (a list of `core.Interval`), or when the [catalog check](operations.md#the-catalog-check) reads that it is. So `lib/pq`'s `StringArray` needs no declaration over a `text[]` column, in any pgx execution mode. SQL built before the check, or for a dialect given no catalog, takes an undeclared column for one that holds the type's own text: call `Provider.Check` first, or declare the column. On SQLite, which has no arrays, a column declared one holds the elements as JSON text.
+- **A native array** holds the elements as an array, on PostgreSQL and CockroachDB. The column is one when it is declared so (`core.SQLTextArray`), when its elements' type makes it one (a list of `rowtype.Interval`), or when the [catalog check](operations.md#the-catalog-check) reads that it is. So `lib/pq`'s `StringArray` needs no declaration over a `text[]` column, in any pgx execution mode. SQL built before the check, or for a dialect given no catalog, takes an undeclared column for one that holds the type's own text: call `Provider.Check` first, or declare the column. On SQLite, which has no arrays, a column declared one holds the elements as JSON text.
 
 A list of decimals, structs or lists is a `json` document to quarry, not an `array`, so an array column of one, `numeric[]` say, keeps to the type's own `Value` and `Scan`: `Value` writes the array literal, and `Scan` is handed the array's text in pgx's `exec` and `simple_protocol` modes and its binary form in the others.
 
@@ -140,7 +140,7 @@ made, err := widgets.ServerCreateMap(map[string]any{"id": in.ID, "profile": in.P
 
 A replace goes the same way through `ParseReplace` and `ServerReplaceMap` of the members `Members` names: a member the body left out is absent from `Members`, and `ServerReplaceMap` resets it as the parsed request does, to its default on replace or NULL. `ServerReplace` takes the row type whole, so it would write such a member at its zero value.
 
-`default` is the member's value as its document holds it: a member whose kind is string, behind any pointers (`core.Date` and other named strings included), takes the tag's text as written, and any other member reads it as JSON (`default:"10"`, `default:"true"`, `default:"{\"k\":\"v\"}"`). A member whose type writes no zero value, such as `core.Date`, which encodes no empty date, needs a value: a whole write that leaves it out with no default is refused as a required one is (`member "due" needs a value`), not with the encoder's error. Give it a default, or make it a pointer.
+`default` is the member's value as its document holds it: a member whose kind is string, behind any pointers (`rowtype.Date` and other named strings included), takes the tag's text as written, and any other member reads it as JSON (`default:"10"`, `default:"true"`, `default:"{\"k\":\"v\"}"`). A member whose type writes no zero value, such as `rowtype.Date`, which encodes no empty date, needs a value: a whole write that leaves it out with no default is refused as a required one is (`member "due" needs a value`), not with the encoder's error. Give it a default, or make it a pointer.
 
 The constraint tags (`enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems`, `maxitems`) hold a member on every write that sets it, at any depth, in a list's elements and a map's values: a whole write, `ServerCreate`, `ServerReplace` and `ServerMergePatchMap` of a Go value included, a merge patch's members, and a JSON Patch value below the document, whose element of a list is held to the list's `enum` and bounds. A member a write leaves out, and one its type leaves out when empty, is not held; a `null` passes every constraint but a `minitems` above zero on a slice. A refusal is the E2077 a column's constraint gives, its path the member's (`/profile/mode`) and its cause a `*patch.ConstraintError`; under `WithPatchFindings` a patch keeps it as a finding of the constraint ([keeping broken constraints](patches.md#keeping-broken-constraints)). An element added to a list below a document is held to its elements' constraints, but the list's element counts are left to the store.
 
@@ -626,7 +626,7 @@ Whole values and merges are written as the column's type only once the catalog c
 
 `exchange.NewSchemaRegistry` holds the schemas discovery serves, one entry per name. Register each `Resource` with `exchange.RegisterResource(registry, resource)`: its filter schema (relations included), patch, sort and search schemas, under its table; `exchange.RegisterResources` registers every resource a model bound. A name is registered once: a second registration under it, such as a second resource over the same table, is `exchange.ErrRegistered` and leaves the first in place, and a `WithPaths` view is not registered. `SchemaFor(name)` returns an independent snapshot of discovery metadata; `FilterSchema`, `PatchSchema`, `SortSchema` and `SearchSchema` return copies of one name's schemas; `ResourceNames` lists registrations. The registry does not execute queries or install your resource handlers.
 
-Each `create`, `replace` and `patch` section describes a typed document's members by what a whole write of its own write does with them (`client.ValueSchema.Members`): every member that holds a rule on the write, or holds members that do, at any depth, through a list's `element` and a map's `values`. Each lists its value's type and constraints (`enum_values`, the bounds), and what the write does with it left out, or sent as a `null` its type holds none of: `required` where the write refuses it, by its `required` tag, by a type that writes no zero value (`core.Date`), by a struct held by value whose own members would be required, or by a zero value its constraints refuse (`min:"1"` on an `int`); and `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object its own members' rules fill. In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element. A member that holds no rule is not listed. A type that holds itself is described to its first recurrence.
+Each `create`, `replace` and `patch` section describes a typed document's members by what a whole write of its own write does with them (`client.ValueSchema.Members`): every member that holds a rule on the write, or holds members that do, at any depth, through a list's `element` and a map's `values`. Each lists its value's type and constraints (`enum_values`, the bounds), and what the write does with it left out, or sent as a `null` its type holds none of: `required` where the write refuses it, by its `required` tag, by a type that writes no zero value (`rowtype.Date`), by a struct held by value whose own members would be required, or by a zero value its constraints refuse (`min:"1"` on an `int`); and `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object its own members' rules fill. In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element. A member that holds no rule is not listed. A type that holds itself is described to its first recurrence.
 
 ```json
 "create": {"fields": {"profile": {"data_type": "object", "nullable": true, "members": {
@@ -683,19 +683,19 @@ Builder options (`filter.List*`, `filter.With*`, `patch.With*`) are in [queries]
 
 ## Civil dates
 
-Use `core.Date` (or `*core.Date` for a nullable column) for SQL DATE values. It is a calendar value with exactly `YYYY-MM-DD` text, JSON, filter and cursor representations. It supports equality and ordering without converting the date to an instant. TIMESTAMPTZ fields continue to use `time.Time` and RFC3339 timestamps ([timestamps](#timestamps)).
+Use `rowtype.Date` (or `*rowtype.Date` for a nullable column) for SQL DATE values. It is a calendar value with exactly `YYYY-MM-DD` text, JSON, filter and cursor representations. It supports equality and ordering without converting the date to an instant. TIMESTAMPTZ fields continue to use `time.Time` and RFC3339 timestamps ([timestamps](#timestamps)).
 
 ```go
 type Task struct {
     ID string `json:"id" db:"id" quarry:"filter,sort"`
-    DueOn *core.Date `json:"due_on" db:"due_on" quarry:"filter,patch,sort"`
+    DueOn *rowtype.Date `json:"due_on" db:"due_on" quarry:"filter,patch,sort"`
     DueAt *time.Time `json:"due_at" db:"due_at" quarry:"filter,patch,sort"`
 }
 ```
 
-`core.ParseDate("2028-02-29")` validates a value. Invalid calendar dates, timestamp strings, relative-time tokens and null for a non-nullable date are refused. A nullable patch can explicitly clear a date; omission leaves it untouched. `Date.Scan` and `Date.Value` provide native database/sql and pgx interoperability; native DATE values retain their calendar components in every session timezone. The zero Date is invalid. `Date.Time()` is an explicit conversion for an internal API that requires UTC-midnight `time.Time`; it does not change the public date representation.
+`rowtype.ParseDate("2028-02-29")` validates a value. Invalid calendar dates, timestamp strings, relative-time tokens and null for a non-nullable date are refused. A nullable patch can explicitly clear a date; omission leaves it untouched. `Date.Scan` and `Date.Value` provide native database/sql and pgx interoperability; native DATE values retain their calendar components in every session timezone. The zero Date is invalid. `Date.Time()` is an explicit conversion for an internal API that requires UTC-midnight `time.Time`; it does not change the public date representation.
 
-`core.Date` infers the SQL DATE read rule; an explicit `ColumnType("day", core.SQLDate)` requires the same scalar. SQLite reads and compares calendar components of both canonical dates and legacy midnight-timestamp storage without rewriting rows or applying offsets. Its date expressions may require expression indexes for large date-range workloads. Request values and JSON responses remain date-only.
+`rowtype.Date` infers the SQL DATE read rule; an explicit `ColumnType("day", core.SQLDate)` requires the same scalar. SQLite reads and compares calendar components of both canonical dates and legacy midnight-timestamp storage without rewriting rows or applying offsets. Its date expressions may require expression indexes for large date-range workloads. Request values and JSON responses remain date-only.
 
 ## Timestamps
 
@@ -729,23 +729,23 @@ These are not `bytes`: a byte array (`[32]byte`), which encoding/json writes as 
 
 ## Time, interval and network values
 
-Five value types give SQL types that Go would otherwise hold as a `string` one canonical text each, as `core.Date` does for DATE. Request values, patches, JSON, SQL parameters and cursors use the canonical text, so both backends hold the same text and a filter compares the same values on each. Use a pointer for a nullable column.
+Five value types give SQL types that Go would otherwise hold as a `string` one canonical text each, as `rowtype.Date` does for DATE. Request values, patches, JSON, SQL parameters and cursors use the canonical text, so both backends hold the same text and a filter compares the same values on each. Use a pointer for a nullable column.
 
 | SQL type | Go type | Canonical text | Input accepted | Default operators |
 |---|---|---|---|---|
-| `time` | `core.LocalTime` | `HH:MM:SS`, then `.` and 1–6 digits without trailing zeros (PostgreSQL's output); text order is time order | The same, with up to 9 fractional digits when those past the sixth are zeros. `24:00:00`, a leap second and an offset are refused | `$eq` `$ne` `$gt` `$gte` `$lt` `$lte`; sortable |
-| `interval` | `core.Interval` (`Months`, `Days`, `Microseconds`, as PostgreSQL holds it) | ISO 8601, as PostgreSQL's `iso_8601` IntervalStyle writes it: `P1Y2M3DT4H5M6.5S`, `P1DT-1H`, `PT0S` | ISO 8601 designators `P[nY][nM][nW][nD][T[nH][nM][nS]]`, each field signed, a fraction on seconds only | `$eq` `$ne` `$in` `$nin` |
-| `inet` | `core.Inet` (a `netip.Prefix`, host bits kept) | The address as `net/netip` writes it, with `/bits` only when shorter than the address | Any address or address/bits `netip` parses; a zone is refused | `$eq` `$ne` `$in` `$nin` |
-| `cidr` | `core.CIDR` | `address/bits` | address/bits with no host bits set | `$eq` `$ne` `$in` `$nin` |
-| `macaddr` | `core.MACAddr` | Six lowercase colon-separated octets | The six-octet forms `net.ParseMAC` reads | `$eq` `$ne` `$in` `$nin` |
+| `time` | `rowtype.LocalTime` | `HH:MM:SS`, then `.` and 1–6 digits without trailing zeros (PostgreSQL's output); text order is time order | The same, with up to 9 fractional digits when those past the sixth are zeros. `24:00:00`, a leap second and an offset are refused | `$eq` `$ne` `$gt` `$gte` `$lt` `$lte`; sortable |
+| `interval` | `rowtype.Interval` (`Months`, `Days`, `Microseconds`, as PostgreSQL holds it) | ISO 8601, as PostgreSQL's `iso_8601` IntervalStyle writes it: `P1Y2M3DT4H5M6.5S`, `P1DT-1H`, `PT0S` | ISO 8601 designators `P[nY][nM][nW][nD][T[nH][nM][nS]]`, each field signed, a fraction on seconds only | `$eq` `$ne` `$in` `$nin` |
+| `inet` | `rowtype.Inet` (a `netip.Prefix`, host bits kept) | The address as `net/netip` writes it, with `/bits` only when shorter than the address | Any address or address/bits `netip` parses; a zone is refused | `$eq` `$ne` `$in` `$nin` |
+| `cidr` | `rowtype.CIDR` | `address/bits` | address/bits with no host bits set | `$eq` `$ne` `$in` `$nin` |
+| `macaddr` | `rowtype.MACAddr` | Six lowercase colon-separated octets | The six-octet forms `net.ParseMAC` reads | `$eq` `$ne` `$in` `$nin` |
 
 ```go
 type Session struct {
     ID         string          `json:"id" db:"id" quarry:"filter,sort"`
-    StartsAt   *core.LocalTime `json:"starts_at" db:"starts_at" quarry:"filter,patch,sort"`
-    Idle       *core.Interval  `json:"idle" db:"idle" quarry:"filter,patch"`
-    ClientIP   *core.Inet      `json:"client_ip" db:"client_ip" quarry:"filter,patch"`
-    AllowedIPs []core.Inet     `json:"allowed_ips" db:"allowed_ips" quarry:"filter,patch"`
+    StartsAt   *rowtype.LocalTime `json:"starts_at" db:"starts_at" quarry:"filter,patch,sort"`
+    Idle       *rowtype.Interval  `json:"idle" db:"idle" quarry:"filter,patch"`
+    ClientIP   *rowtype.Inet      `json:"client_ip" db:"client_ip" quarry:"filter,patch"`
+    AllowedIPs []rowtype.Inet     `json:"allowed_ips" db:"allowed_ips" quarry:"filter,patch"`
 }
 ```
 

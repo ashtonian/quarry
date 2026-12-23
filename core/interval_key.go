@@ -4,8 +4,10 @@ import (
 	"encoding/binary"
 	"fmt"
 	"reflect"
+	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // intervalKeyLen is the length of an IntervalKey: the whole days, then the
@@ -14,7 +16,7 @@ const intervalKeyLen = 16
 
 // microsPerDay is a day of an interval's comparison value: 24 hours,
 // whatever the day it falls on.
-const microsPerDay = 24 * microsPerHour
+const microsPerDay = int64(24 * time.Hour / time.Microsecond)
 
 // IntervalKey is the comparison key of an interval written as its ISO 8601
 // text, in any spelling ParseInterval reads: 16 bytes that order bytewise as
@@ -40,7 +42,7 @@ const microsPerDay = 24 * microsPerHour
 // the same total in seconds, and quarry's corpus holds every provider to
 // it. No sort, range, facet or key orders intervals (ErrIntervalKey).
 func IntervalKey(text string) ([]byte, error) {
-	iv, err := ParseInterval(text)
+	iv, err := rowtype.ParseInterval(text)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +51,8 @@ func IntervalKey(text string) ([]byte, error) {
 }
 
 // appendIntervalKey appends iv's IntervalKey to dst.
-func appendIntervalKey(dst []byte, iv Interval) []byte {
-	days, micros := iv.comparisonDays()
+func appendIntervalKey(dst []byte, iv rowtype.Interval) []byte {
+	days, micros := comparisonDays(iv)
 	dst = binary.BigEndian.AppendUint64(dst, uint64(days)^(1<<63))
 	dst = binary.BigEndian.AppendUint64(dst, uint64(micros))
 	return dst
@@ -59,7 +61,7 @@ func appendIntervalKey(dst []byte, iv Interval) []byte {
 // comparisonDays is iv's comparison value (IntervalKey) as whole days and
 // the microseconds within the last day, 0 ≤ micros < 86400e6. The days are
 // at most 2³¹·31 + 2⁶³/86400e6 from zero, far inside int64.
-func (iv Interval) comparisonDays() (days, micros int64) {
+func comparisonDays(iv rowtype.Interval) (days, micros int64) {
 	whole := iv.Microseconds / microsPerDay
 	micros = iv.Microseconds % microsPerDay
 	if micros < 0 {
@@ -74,17 +76,17 @@ func (iv Interval) comparisonDays() (days, micros int64) {
 // compares it: its IntervalKey. An Interval of the fields PostgreSQL 17
 // reserves for an infinite interval is refused, as its text is.
 func intervalScalar(v any) (Scalar, error) {
-	var iv Interval
+	var iv rowtype.Interval
 	switch x := v.(type) {
-	case Interval:
-		err := x.check()
+	case rowtype.Interval:
+		err := x.Check()
 		if err != nil {
 			err = fmt.Errorf("interval %v: %w", x, err)
 			return Scalar{}, err
 		}
 		iv = x
 	case string:
-		parsed, err := ParseInterval(x)
+		parsed, err := rowtype.ParseInterval(x)
 		if err != nil {
 			return Scalar{}, err
 		}

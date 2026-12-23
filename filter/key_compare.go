@@ -504,7 +504,7 @@ func (SQLiteDialect) StoredKeyValue(_ core.TypeInfo, v any) (any, error) { retur
 // as PostgreSQL holds it: a timestamp to the microsecond
 // (core.MicrosecondTimestamp), so two timestamps PostgreSQL holds equal
 // have one value. A time of day is canonical at microseconds already
-// (core.ParseLocalTime).
+// (rowtype.ParseLocalTime).
 func (PostgresDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	storedKeyValue, err := pgStoredKeyValue(t, v)
 	return storedKeyValue, err

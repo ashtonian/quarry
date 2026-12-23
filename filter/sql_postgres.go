@@ -889,14 +889,14 @@ func (PostgresDialect) foldedLike(expr, pattern string, bind func(any) string) s
 
 // intervalText reads an interval as its canonical ISO 8601 text
 // (isoInterval). An infinite interval reads as "infinity" or "-infinity",
-// which core.Interval refuses.
+// which rowtype.Interval refuses.
 func (PostgresDialect) intervalText(column string) string {
 	intervalText := isoInterval(column, "WHEN NOT isfinite("+column+") THEN "+column+"::text ", "", "")
 	return intervalText
 }
 
 // isoInterval renders an interval as the text IntervalStyle iso_8601 writes,
-// which is core.Interval's canonical text, under whatever style the session
+// which is rowtype.Interval's canonical text, under whatever style the session
 // has: a cast to text would follow the session. Each field is extracted and
 // written with its own sign; trim_scale drops the seconds' trailing zeros.
 // nonFinite is the CASE branch, if any, that reads an infinite interval;

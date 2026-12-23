@@ -1,4 +1,4 @@
-package core
+package rowtype
 
 import (
 	"database/sql/driver"
@@ -120,7 +120,7 @@ func (t *LocalTime) Scan(value any) error {
 		err := t.UnmarshalText(v)
 		return err
 	case time.Time:
-		parsed, err := localTimeOf(v)
+		parsed, err := LocalTimeOf(v)
 		if err != nil {
 			return err
 		}
@@ -131,8 +131,9 @@ func (t *LocalTime) Scan(value any) error {
 	return err
 }
 
-// localTimeOf is t's wall clock, as written: its location is not applied.
-func localTimeOf(t time.Time) (LocalTime, error) {
+// LocalTimeOf is t's wall clock as a time of day: its location is not
+// applied. A time finer than a microsecond is an error, never rounded.
+func LocalTimeOf(t time.Time) (LocalTime, error) {
 	nanosecond := t.Nanosecond()
 	if nanosecond%1000 != 0 {
 		err := errors.New("a time of day has microsecond precision")
@@ -140,28 +141,6 @@ func localTimeOf(t time.Time) (LocalTime, error) {
 	}
 	timeOf, err := ParseLocalTime(t.Format("15:04:05.000000"))
 	return timeOf, err
-}
-
-// normalizeLocalTime is NormalizeScalar's FieldTypeTime: the canonical text
-// of a LocalTime, a string, or a time.Time's wall clock (localTimeOf), as
-// pgx binds a time.Time to a TIME column and Scan reads one.
-func normalizeLocalTime(v any) (string, error) {
-	switch t := v.(type) {
-	case LocalTime:
-		parsed, err := ParseLocalTime(string(t))
-		localTime := string(parsed)
-		return localTime, err
-	case string:
-		parsed, err := ParseLocalTime(t)
-		localTime := string(parsed)
-		return localTime, err
-	case time.Time:
-		parsed, err := localTimeOf(t)
-		localTime := string(parsed)
-		return localTime, err
-	}
-	err := fmt.Errorf("expected time of day string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-	return "", err
 }
 
 // digits reports whether s is non-empty ASCII decimal digits.

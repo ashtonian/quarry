@@ -3,6 +3,8 @@ package core
 import (
 	"bytes"
 	"net/netip"
+
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // maxNetworkKey is the length of an IPv6 value's NetworkKey: the family,
@@ -32,7 +34,7 @@ const (
 // holds every provider to. CockroachDB's is not, and quarry refuses a
 // network key there.
 func NetworkKey(text string) ([]byte, error) {
-	inet, err := ParseInet(text)
+	inet, err := rowtype.ParseInet(text)
 	if err != nil {
 		return nil, err
 	}
@@ -71,11 +73,11 @@ func appendAddr(dst []byte, a netip.Addr) []byte {
 // values, by their NetworkKeys. ok is false when either is no network
 // value.
 func compareNetworkTexts(a, b string) (c int, ok bool) {
-	x, err := ParseInet(a)
+	x, err := rowtype.ParseInet(a)
 	if err != nil {
 		return 0, false
 	}
-	y, err := ParseInet(b)
+	y, err := rowtype.ParseInet(b)
 	if err != nil {
 		return 0, false
 	}

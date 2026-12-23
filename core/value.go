@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
+	"net/netip"
 	"reflect"
 	"strconv"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // ErrInvalidText is the error request text is refused with when it holds
@@ -235,13 +238,13 @@ func canonicalText(dt FieldType, v any) (string, error) {
 	case FieldTypeDate:
 		vText, ok := v.(string)
 		if ok {
-			date, err := ParseDate(vText)
+			date, err := rowtype.ParseDate(vText)
 			s := string(date)
 			return s, err
 		}
 		t, ok := v.(time.Time)
 		if ok {
-			date, err := dateOf(t)
+			date, err := rowtype.DateOf(t)
 			s := string(date)
 			return s, err
 		}
@@ -693,4 +696,117 @@ func boolean(v any) (bool, bool) {
 		return b, true
 	}
 	return false, false
+}
+
+// normalizeInet is NormalizeScalar's FieldTypeInet: the canonical text of
+// an Inet, a netip.Addr or netip.Prefix, or a string.
+func normalizeInet(v any) (string, error) {
+	var inet rowtype.Inet
+	var err error
+	switch x := v.(type) {
+	case rowtype.Inet:
+		inet = x
+	case netip.Addr:
+		inet, err = rowtype.InetFromAddr(x)
+	case netip.Prefix:
+		inet, err = rowtype.InetFromPrefix(x)
+	case string:
+		inet, err = rowtype.ParseInet(x)
+	default:
+		err = fmt.Errorf("expected inet string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		return "", err
+	}
+	if err != nil {
+		return "", err
+	}
+	text, err := inet.MarshalText()
+	s := string(text)
+	return s, err
+}
+
+// normalizeCIDR is NormalizeScalar's FieldTypeCIDR: the canonical text of a
+// CIDR, a netip.Prefix or a string.
+func normalizeCIDR(v any) (string, error) {
+	var cidr rowtype.CIDR
+	var err error
+	switch x := v.(type) {
+	case rowtype.CIDR:
+		cidr = x
+	case netip.Prefix:
+		cidr, err = rowtype.CIDRFromPrefix(x)
+	case string:
+		cidr, err = rowtype.ParseCIDR(x)
+	default:
+		err = fmt.Errorf("expected cidr string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		return "", err
+	}
+	if err != nil {
+		return "", err
+	}
+	text, err := cidr.MarshalText()
+	s := string(text)
+	return s, err
+}
+
+// normalizeInterval is NormalizeScalar's FieldTypeInterval: the canonical
+// text of an Interval or of an ISO 8601 string.
+func normalizeInterval(v any) (string, error) {
+	switch iv := v.(type) {
+	case rowtype.Interval:
+		text, err := iv.MarshalText()
+		interval := string(text)
+		return interval, err
+	case string:
+		parsed, err := rowtype.ParseInterval(iv)
+		if err != nil {
+			return "", err
+		}
+		interval := parsed.String()
+		return interval, nil
+	}
+	err := fmt.Errorf("expected ISO 8601 duration string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	return "", err
+}
+
+// normalizeLocalTime is NormalizeScalar's FieldTypeTime: the canonical text
+// of a LocalTime, a string, or a time.Time's wall clock (rowtype.LocalTimeOf), as
+// pgx binds a time.Time to a TIME column and Scan reads one.
+func normalizeLocalTime(v any) (string, error) {
+	switch t := v.(type) {
+	case rowtype.LocalTime:
+		parsed, err := rowtype.ParseLocalTime(string(t))
+		localTime := string(parsed)
+		return localTime, err
+	case string:
+		parsed, err := rowtype.ParseLocalTime(t)
+		localTime := string(parsed)
+		return localTime, err
+	case time.Time:
+		parsed, err := rowtype.LocalTimeOf(t)
+		localTime := string(parsed)
+		return localTime, err
+	}
+	err := fmt.Errorf("expected time of day string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	return "", err
+}
+
+// normalizeMACAddr is NormalizeScalar's FieldTypeMACAddr: the canonical
+// text of a MACAddr, a six-octet net.HardwareAddr or a string.
+func normalizeMACAddr(v any) (string, error) {
+	switch m := v.(type) {
+	case rowtype.MACAddr:
+		parsed, err := rowtype.ParseMACAddr(string(m))
+		macAddr := string(parsed)
+		return macAddr, err
+	case net.HardwareAddr:
+		parsed, err := rowtype.ParseMACAddr(m.String())
+		macAddr := string(parsed)
+		return macAddr, err
+	case string:
+		parsed, err := rowtype.ParseMACAddr(m)
+		macAddr := string(parsed)
+		return macAddr, err
+	}
+	err := fmt.Errorf("expected MAC address string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	return "", err
 }

@@ -300,7 +300,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 				_, err := quarry.New[markedFilterRow](fixture.OnPostgres, "filters", quarry.ColumnType("meta", core.SQLDate))
 				return err
 			},
-			want: `column "meta" declares a civil date; use core.Date, not struct { X int }`,
+			want: `column "meta" declares a civil date; use rowtype.Date, not struct { X int }`,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 const (
@@ -32,10 +32,10 @@ const SampleStride = 997
 // hours -49 to 49 by 8, minutes 0, -59 and 30, and seconds 0, 0.000001 and
 // -59.5, in that nesting: fields of mixed signs, whose sums cross day and
 // month boundaries either way.
-func Grid() []core.Interval {
+func Grid() []rowtype.Interval {
 	minutes := []int64{0, -59, 30}
 	seconds := []int64{0, 1, -59_500_000} // in microseconds
-	var grid []core.Interval
+	var grid []rowtype.Interval
 	for months := int32(-13); months <= 13; months++ {
 		for days := int32(-61); days <= 61; days += 7 {
 			for hours := int64(-49); hours <= 49; hours += 8 {
@@ -52,15 +52,15 @@ func Grid() []core.Interval {
 
 // fields is the interval make_interval builds of its fields, the seconds in
 // microseconds.
-func fields(months, days int32, hours, minutes, micros int64) core.Interval {
-	iv := core.Interval{Months: months, Days: days, Microseconds: hours*microsPerHour + minutes*microsPerMinute + micros}
+func fields(months, days int32, hours, minutes, micros int64) rowtype.Interval {
+	iv := rowtype.Interval{Months: months, Days: days, Microseconds: hours*microsPerHour + minutes*microsPerMinute + micros}
 	return iv
 }
 
 // CmpValue is PostgreSQL's interval_cmp_value of iv, exactly: its
 // microseconds, a month counted as 30 days and a day as 24 hours.
 // PostgreSQL's interval =, < and its btree order compare it.
-func CmpValue(iv core.Interval) *big.Int {
+func CmpValue(iv rowtype.Interval) *big.Int {
 	total := big.NewInt(int64(iv.Months))
 	total.Mul(total, big.NewInt(30))
 	total.Add(total, big.NewInt(int64(iv.Days)))
@@ -75,8 +75,8 @@ var miscalls string
 // CockroachMiscalls are the pairs cockroach_miscalls.txt lists: two
 // spellings of one value by CmpValue that CockroachDB's own = calls
 // unequal. A pair CmpValue calls two values is an error.
-func CockroachMiscalls() ([][2]core.Interval, error) {
-	var pairs [][2]core.Interval
+func CockroachMiscalls() ([][2]rowtype.Interval, error) {
+	var pairs [][2]rowtype.Interval
 	number := 0
 	for line := range strings.Lines(miscalls) {
 		number++
@@ -96,50 +96,50 @@ func CockroachMiscalls() ([][2]core.Interval, error) {
 
 // parsePair reads a line of cockroach_miscalls.txt: two values' fields,
 // months|days|hours|minutes|seconds each.
-func parsePair(line string) ([2]core.Interval, error) {
+func parsePair(line string) ([2]rowtype.Interval, error) {
 	columns := strings.Split(line, "|")
 	if len(columns) != 10 {
 		err := fmt.Errorf("%d fields, not 10", len(columns))
-		return [2]core.Interval{}, err
+		return [2]rowtype.Interval{}, err
 	}
 	a, err := parseFields(columns[:5])
 	if err != nil {
-		return [2]core.Interval{}, err
+		return [2]rowtype.Interval{}, err
 	}
 	b, err := parseFields(columns[5:])
 	if err != nil {
-		return [2]core.Interval{}, err
+		return [2]rowtype.Interval{}, err
 	}
 	order := CmpValue(a).Cmp(CmpValue(b))
 	if order != 0 {
 		err = fmt.Errorf("%s and %s are two values", a, b)
-		return [2]core.Interval{}, err
+		return [2]rowtype.Interval{}, err
 	}
-	pair := [2]core.Interval{a, b}
+	pair := [2]rowtype.Interval{a, b}
 	return pair, nil
 }
 
 // parseFields reads one value's months, days, hours, minutes and seconds.
-func parseFields(columns []string) (core.Interval, error) {
+func parseFields(columns []string) (rowtype.Interval, error) {
 	months, err := strconv.ParseInt(columns[0], 10, 32)
 	if err != nil {
-		return core.Interval{}, err
+		return rowtype.Interval{}, err
 	}
 	days, err := strconv.ParseInt(columns[1], 10, 32)
 	if err != nil {
-		return core.Interval{}, err
+		return rowtype.Interval{}, err
 	}
 	hours, err := strconv.ParseInt(columns[2], 10, 64)
 	if err != nil {
-		return core.Interval{}, err
+		return rowtype.Interval{}, err
 	}
 	minutes, err := strconv.ParseInt(columns[3], 10, 64)
 	if err != nil {
-		return core.Interval{}, err
+		return rowtype.Interval{}, err
 	}
 	micros, err := parseSeconds(columns[4])
 	if err != nil {
-		return core.Interval{}, err
+		return rowtype.Interval{}, err
 	}
 	iv := fields(int32(months), int32(days), hours, minutes, micros)
 	return iv, nil
@@ -172,14 +172,14 @@ func parseSeconds(text string) (int64, error) {
 // Sample is the Grid values a test runs a statement per value for: every
 // value CockroachMiscalls names, then every SampleStride-th value of Grid,
 // each value once, in that order.
-func Sample() ([]core.Interval, error) {
+func Sample() ([]rowtype.Interval, error) {
 	pairs, err := CockroachMiscalls()
 	if err != nil {
 		return nil, err
 	}
-	seen := map[core.Interval]bool{}
-	var sample []core.Interval
-	add := func(iv core.Interval) {
+	seen := map[rowtype.Interval]bool{}
+	var sample []rowtype.Interval
+	add := func(iv rowtype.Interval) {
 		if seen[iv] {
 			return
 		}

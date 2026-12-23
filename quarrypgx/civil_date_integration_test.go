@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/rowtype"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -18,8 +18,8 @@ import (
 )
 
 type datedRow struct {
-	ID  string     `json:"id" db:"id" quarry:"filter,sort"`
-	Day *core.Date `json:"day" db:"day" quarry:"filter,patch,sort"`
+	ID  string        `json:"id" db:"id" quarry:"filter,sort"`
+	Day *rowtype.Date `json:"day" db:"day" quarry:"filter,patch,sort"`
 }
 
 func TestCivilDateNativeRowsAndCursor(t *testing.T) {

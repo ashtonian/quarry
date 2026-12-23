@@ -377,7 +377,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// Decode once to check the entire input, including unknown nested
 		// fields. Only the members the merge names are encoded again: one it
 		// leaves out keeps what the document stores, and its zero value may
-		// encode to nothing (core.Date's).
+		// encode to nothing (rowtype.Date's).
 		decoded, err := decodeTyped(t, obj)
 		if err != nil {
 			return nil, members, err

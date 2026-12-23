@@ -11,6 +11,7 @@ import (
 	"uuid"
 
 	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 var (
@@ -329,12 +330,12 @@ func scalarType(t reflect.Type) (FieldType, bool) {
 
 // valueTypes are this package's value types, each with one canonical text.
 var valueTypes = map[reflect.Type]FieldType{ //nolint:gochecknoglobals // read-only
-	reflect.TypeFor[Date]():      FieldTypeDate,
-	reflect.TypeFor[LocalTime](): FieldTypeTime,
-	reflect.TypeFor[Interval]():  FieldTypeInterval,
-	reflect.TypeFor[Inet]():      FieldTypeInet,
-	reflect.TypeFor[CIDR]():      FieldTypeCIDR,
-	reflect.TypeFor[MACAddr]():   FieldTypeMACAddr,
+	reflect.TypeFor[rowtype.Date]():      FieldTypeDate,
+	reflect.TypeFor[rowtype.LocalTime](): FieldTypeTime,
+	reflect.TypeFor[rowtype.Interval]():  FieldTypeInterval,
+	reflect.TypeFor[rowtype.Inet]():      FieldTypeInet,
+	reflect.TypeFor[rowtype.CIDR]():      FieldTypeCIDR,
+	reflect.TypeFor[rowtype.MACAddr]():   FieldTypeMACAddr,
 }
 
 // IsDocument reports whether values of ft are JSON documents (json, object).

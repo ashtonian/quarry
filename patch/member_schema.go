@@ -40,7 +40,7 @@ type DocumentMember struct {
 	Default json.RawMessage
 	// Required reports a member a whole write of the operation refuses to
 	// leave out: its required tag lists the operation, its type writes no
-	// zero value (core.Date's), a struct held by value would be filled
+	// zero value (rowtype.Date's), a struct held by value would be filled
 	// with a member that is required, or the zero value it would be
 	// written with breaks its constraints.
 	Required bool

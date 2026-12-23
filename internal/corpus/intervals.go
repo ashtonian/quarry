@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/intervalgrid"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // intervalIndexes are the indexes the providers' READMEs advise for an
@@ -130,7 +130,7 @@ func intervalGridID(i int) string {
 
 // intervalGridRows are the network_events rows of sample: row i's
 // retention value i, its spans values i and i+1.
-func intervalGridRows(sample []core.Interval) [][]any {
+func intervalGridRows(sample []rowtype.Interval) [][]any {
 	rows := make([][]any, len(sample))
 	for i, iv := range sample {
 		next := sample[(i+1)%len(sample)]
@@ -139,7 +139,7 @@ func intervalGridRows(sample []core.Interval) [][]any {
 	return rows
 }
 
-func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *quarry.Resource[quarrytest.NetworkEvent], sample []core.Interval) {
+func runIntervalGrid(t *testing.T, b sqlBackend, db *sql.DB, resource *quarry.Resource[quarrytest.NetworkEvent], sample []rowtype.Interval) {
 	t.Helper()
 	n := len(sample)
 	values := make([]string, n)
@@ -340,7 +340,7 @@ func skipUnchangedIntervalsCompareStoredText(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		provider, db := b.open(t)
 		table := networkEventTable()
-		b.load(t, db, table, [][]any{{"a", core.LocalTime("10:00:00"), core.Interval{Months: 1}, nil, nil, nil, []string(nil), []string{"P1M"}}})
+		b.load(t, db, table, [][]any{{"a", rowtype.LocalTime("10:00:00"), rowtype.Interval{Months: 1}, nil, nil, nil, []string(nil), []string{"P1M"}}})
 		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
 		apply := func(body string) quarry.UpdateResult[quarrytest.NetworkEvent] {
 			t.Helper()
@@ -360,7 +360,7 @@ func skipUnchangedIntervalsCompareStoredText(t *testing.T, engine Engine) {
 
 		res = apply(`{"spans":["P30D"]}`)
 		require.Len(t, res.Changed, 1, "an array element compares as a scalar does")
-		assert.Equal(t, []core.Interval{{Days: 30}}, res.Changed[0].Spans)
+		assert.Equal(t, []rowtype.Interval{{Days: 30}}, res.Changed[0].Spans)
 
 		res = apply(`{"retention":"P30D","spans":["P30D"]}`)
 		assert.Empty(t, res.Changed, "the row holds what the patch writes")

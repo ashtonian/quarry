@@ -64,7 +64,7 @@ type memberRule struct {
 	validators []Validator
 	items      core.Bounds
 	// unwritten marks a member whose zero value a document holds by no
-	// value (zeroUnwritten), as core.Date's: left out with no default it
+	// value (zeroUnwritten), as rowtype.Date's: left out with no default it
 	// needs one.
 	unwritten bool
 	// opens marks a struct member held by value whose zero value its type

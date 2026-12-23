@@ -1,4 +1,4 @@
-package core
+package rowtype
 
 import (
 	"database/sql/driver"
@@ -33,10 +33,10 @@ func (d Date) String() string {
 	return s
 }
 
-// dateOf is the civil date t holds as a driver scans a SQL DATE into a
+// DateOf is the civil date t holds as a driver scans a SQL DATE into a
 // time.Time: midnight, read in t's own location. A time of day is an
 // error, never truncated.
-func dateOf(t time.Time) (Date, error) {
+func DateOf(t time.Time) (Date, error) {
 	matched := t.Hour() != 0 || t.Minute() != 0 || t.Second() != 0 || t.Nanosecond() != 0
 	if matched {
 		err := fmt.Errorf("SQL date contains a time of day")
@@ -108,7 +108,7 @@ func (d Date) Value() (driver.Value, error) {
 func (d *Date) Scan(value any) error {
 	switch v := value.(type) {
 	case time.Time:
-		date, err := dateOf(v)
+		date, err := DateOf(v)
 		if err != nil {
 			return err
 		}

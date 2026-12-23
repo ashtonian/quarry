@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // day is a codec that writes a date as its text.
@@ -35,12 +36,12 @@ func TestMarshalValue_BindsADateAsItsColumnHoldsIt(t *testing.T) {
 	date := core.TypeInfo{Type: core.FieldTypeDate}
 	for _, d := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
 		t.Run(d.Name(), func(t *testing.T) {
-			for _, v := range []any{core.Date("2026-01-02"), midnight, sql.NullTime{Time: midnight, Valid: true}, day{2026, 1, 2}, new(core.Date("2026-01-02"))} {
+			for _, v := range []any{rowtype.Date("2026-01-02"), midnight, sql.NullTime{Time: midnight, Valid: true}, day{2026, 1, 2}, new(rowtype.Date("2026-01-02"))} {
 				got, err := d.MarshalValue(v, date)
 				require.NoError(t, err, "%#v", v)
 				assert.Equal(t, "2026-01-02", got, "%#v", v)
 			}
-			for _, v := range []any{nil, sql.NullTime{}, (*core.Date)(nil)} {
+			for _, v := range []any{nil, sql.NullTime{}, (*rowtype.Date)(nil)} {
 				got, err := d.MarshalValue(v, date)
 				require.NoError(t, err, "%#v", v)
 				assert.Nil(t, got, "%#v", v)

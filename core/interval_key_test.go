@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/intervalgrid"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The key's bytes are a persisted format: an index on parse_interval_key
@@ -55,8 +56,8 @@ func TestIntervalKey_RefusesTextNoIntervalValue(t *testing.T) {
 	for _, text := range []string{
 		"", "infinity", "-infinity", "1 mon", "P", "PT", "P1.5D", "-P1D",
 		// The fields PostgreSQL 17 reserves for an infinite interval.
-		core.Interval{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64}.String(),
-		core.Interval{Months: math.MinInt32, Days: math.MinInt32, Microseconds: math.MinInt64}.String(),
+		rowtype.Interval{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64}.String(),
+		rowtype.Interval{Months: math.MinInt32, Days: math.MinInt32, Microseconds: math.MinInt64}.String(),
 	} {
 		_, err := core.IntervalKey(text)
 		assert.Error(t, err, text)
@@ -75,7 +76,7 @@ func TestIntervalKey_RefusesTextNoIntervalValue(t *testing.T) {
 func TestIntervalKey_OrdersAsPostgreSQLComparesIntervals(t *testing.T) {
 	tests := []struct {
 		name   string
-		values []core.Interval
+		values []rowtype.Interval
 	}{
 		// The grid the CockroachDB and PostgreSQL probes compared, signs
 		// mixed field by field.
@@ -83,7 +84,7 @@ func TestIntervalKey_OrdersAsPostgreSQLComparesIntervals(t *testing.T) {
 		// A total whose microseconds floor below zero: a day less a
 		// microsecond is the last microsecond of day zero, and a negative
 		// day with positive time is the time less a day.
-		{"floored boundaries", []core.Interval{
+		{"floored boundaries", []rowtype.Interval{
 			{Days: 1, Microseconds: -1},
 			{Microseconds: microsPerDay - 1},
 			{Microseconds: -1},
@@ -106,7 +107,7 @@ func TestIntervalKey_OrdersAsPostgreSQLComparesIntervals(t *testing.T) {
 		// The fields' extremes, where the days exceed int32 and the
 		// microseconds fill int64: the key's days hold months·30 + days +
 		// ⌊µs/86400e6⌋ for every Interval.
-		{"the largest magnitudes", []core.Interval{
+		{"the largest magnitudes", []rowtype.Interval{
 			{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64 - 1},
 			{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MinInt64},
 			{Months: math.MinInt32, Days: math.MinInt32, Microseconds: math.MinInt64 + 1},
@@ -138,12 +139,12 @@ const microsPerDay = 86_400_000_000
 
 // keyedInterval is a value with its key and its reference comparison value.
 type keyedInterval struct {
-	value core.Interval
+	value rowtype.Interval
 	key   []byte
 	cmp   *big.Int
 }
 
-func requireKeysOrderAsReference(t *testing.T, values []core.Interval) {
+func requireKeysOrderAsReference(t *testing.T, values []rowtype.Interval) {
 	t.Helper()
 	keyed := make([]keyedInterval, len(values))
 	for i, iv := range values {

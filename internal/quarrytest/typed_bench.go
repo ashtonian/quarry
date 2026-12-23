@@ -11,7 +11,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // TypedRow is a row of typed_rows: one column of each scalar type a
@@ -23,7 +23,7 @@ type TypedRow struct {
 	F8   float64         `json:"f8"   db:"f8"   quarry:"patch"`
 	Num  decimal.Decimal `json:"num"  db:"num"  quarry:"patch"`
 	At   time.Time       `json:"at"   db:"at"   quarry:"patch"`
-	Day  core.Date       `json:"day"  db:"day"  quarry:"patch"`
+	Day  rowtype.Date    `json:"day"  db:"day"  quarry:"patch"`
 	U    uuid.UUID       `json:"u"    db:"u"    quarry:"patch"`
 	Flag bool            `json:"flag" db:"flag" quarry:"patch"`
 }

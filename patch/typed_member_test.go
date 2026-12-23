@@ -240,7 +240,7 @@ func TestParse_FoldsAMemberNamedOtherwise(t *testing.T) {
 	}
 }
 
-// strictLabel refuses a null as it decodes, as core.Date does.
+// strictLabel refuses a null as it decodes, as rowtype.Date does.
 type strictLabel string
 
 func (l *strictLabel) UnmarshalJSON(data []byte) error {

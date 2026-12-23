@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 var errStopScan = errors.New("stop")
@@ -38,16 +39,16 @@ type storedSettings struct {
 // storedRow holds every kind of value SQLite stores as text: timestamps
 // and, as JSON, documents and arrays.
 type storedRow struct {
-	ID       string          `json:"id"       db:"id"`
-	At       time.Time       `json:"at"       db:"at"`
-	Until    *time.Time      `json:"until"    db:"until"`
-	Counts   map[string]int  `json:"counts"   db:"counts"`
-	Settings *storedSettings `json:"settings" db:"settings"`
-	Tags     []string        `json:"tags"     db:"tags"`
-	Spans    []core.Interval `json:"spans"    db:"spans"`
-	Raw      json.RawMessage `json:"raw"      db:"raw"`
-	Dynamic  any             `json:"dynamic"  db:"dynamic"`
-	Every    core.Interval   `json:"every"    db:"every"`
+	ID       string             `json:"id"       db:"id"`
+	At       time.Time          `json:"at"       db:"at"`
+	Until    *time.Time         `json:"until"    db:"until"`
+	Counts   map[string]int     `json:"counts"   db:"counts"`
+	Settings *storedSettings    `json:"settings" db:"settings"`
+	Tags     []string           `json:"tags"     db:"tags"`
+	Spans    []rowtype.Interval `json:"spans"    db:"spans"`
+	Raw      json.RawMessage    `json:"raw"      db:"raw"`
+	Dynamic  any                `json:"dynamic"  db:"dynamic"`
+	Every    rowtype.Interval   `json:"every"    db:"every"`
 }
 
 // TestRowScanner_DecodesWhatTheDialectStoresAsText: a row scan decodes a
@@ -348,14 +349,14 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 	}{
 		"a time":                    {core.FieldTypeTimestamp, at, "2026-01-02T02:04:05.000000600Z"},
 		"a NULL-able time":          {core.FieldTypeTimestamp, sql.NullTime{Time: at, Valid: true}, "2026-01-02T02:04:05.000000600Z"},
-		"a date":                    {core.FieldTypeDate, core.Date("2026-01-02"), "2026-01-02"},
+		"a date":                    {core.FieldTypeDate, rowtype.Date("2026-01-02"), "2026-01-02"},
 		"a decimal":                 {core.FieldTypeDecimal, decimal.RequireFromString("1.50"), "1.5"},
 		"a pointer to a decimal":    {core.FieldTypeDecimal, new(decimal.RequireFromString("12345678901234567890.10")), "12345678901234567890.1"},
 		"a UUID with a Valuer":      {core.FieldTypeUUID, googleuuid.MustParse(ref), ref},
 		"a UUID":                    {core.FieldTypeUUID, uuid.MustParse(ref), ref},
 		"a UUID as text":            {core.FieldTypeString, googleuuid.MustParse(ref), ref},
-		"a time of day":             {core.FieldTypeTime, core.LocalTime("03:04:05.5"), "03:04:05.5"},
-		"a MAC address":             {core.FieldTypeMACAddr, core.MACAddr("08:00:2b:01:02:03"), "08:00:2b:01:02:03"},
+		"a time of day":             {core.FieldTypeTime, rowtype.LocalTime("03:04:05.5"), "03:04:05.5"},
+		"a MAC address":             {core.FieldTypeMACAddr, rowtype.MACAddr("08:00:2b:01:02:03"), "08:00:2b:01:02:03"},
 		"a Valuer's text":           {core.FieldTypeString, sql.NullString{String: "x", Valid: true}, "x"},
 		"a Valuer's integer":        {core.FieldTypeInt, sql.NullInt64{Int64: 5, Valid: true}, "5"},
 		"a pointer-receiver Valuer": {core.FieldTypeString, sealedCode{code: "a"}, "code-a"},
@@ -457,7 +458,7 @@ func TestCivilDateRequestContract(t *testing.T) {
 		target, err := resource.ApplyValidatedPatch(patch, quarrytest.CivilTask{ID: "one"})
 		require.NoError(t, err)
 		require.NotNil(t, target.DueOn)
-		assert.Equal(t, core.Date(day), *target.DueOn)
+		assert.Equal(t, rowtype.Date(day), *target.DueOn)
 		wire, err := json.Marshal(target)
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"one","due_on":"`+day+`"}`, string(wire))
@@ -472,11 +473,11 @@ func TestCivilDateRequestContract(t *testing.T) {
 
 func TestCivilDateNullableBindings(t *testing.T) {
 	for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
-		var value *core.Date
+		var value *rowtype.Date
 		normalized, err := dialect.MarshalValue(value, core.TypeInfo{Type: core.FieldTypeDate})
 		require.NoError(t, err)
 		assert.Nil(t, normalized)
-		value = new(core.Date("2028-02-29"))
+		value = new(rowtype.Date("2028-02-29"))
 		_, err = dialect.MarshalValue(value, core.TypeInfo{Type: core.FieldTypeDate})
 		require.NoError(t, err)
 	}
@@ -707,18 +708,18 @@ func TestSQLTextValueDeclarations(t *testing.T) {
 	}
 
 	_, err = quarry.New[struct {
-		ID string     `db:"id"`
-		IP *core.Inet `db:"ip" quarry:"sort"`
+		ID string        `db:"id"`
+		IP *rowtype.Inet `db:"ip" quarry:"sort"`
 	}](fixture.OnSQLite, "unsortable")
 	require.ErrorContains(t, err, "inet fields are not sortable")
 	_, err = quarry.New[struct {
-		ID  string        `db:"id"`
-		TTL core.Interval `db:"ttl" quarry:"filter,facet"`
+		ID  string           `db:"id"`
+		TTL rowtype.Interval `db:"ttl" quarry:"filter,facet"`
 	}](fixture.OnSQLite, "unfacetable")
 	require.ErrorContains(t, err, "interval values have no facet key")
 	_, err = quarry.New[struct {
-		ID  string      `db:"id"`
-		IPs []core.CIDR `db:"ips" quarry:"filter,facet"`
+		ID  string         `db:"id"`
+		IPs []rowtype.CIDR `db:"ips" quarry:"filter,facet"`
 	}](fixture.OnSQLite, "unfacetable")
 	assert.ErrorContains(t, err, "cidr values have no facet key")
 }

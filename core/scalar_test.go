@@ -18,6 +18,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/ordertest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // Each value has one Scalar: two Scalars are equal (==), and a ScalarSet
@@ -96,8 +97,8 @@ func TestScalarSetAgreesWithCompareScalars(t *testing.T) {
 		{"a UUID's spellings", core.TypeInfo{Type: core.FieldTypeUUID}, []any{"0198A3C2-7A1E-7C00-8000-000000000001", "0198a3c2-7a1e-7c00-8000-000000000001"}, "0198a3c2-7a1e-7c00-8000-000000000002"},
 		{"an inet's spellings", core.TypeInfo{Type: core.FieldTypeInet}, []any{"192.0.2.1", "192.0.2.1/32"}, "192.0.2.1/24"},
 		{"an IPv6 cidr's spellings", core.TypeInfo{Type: core.FieldTypeCIDR}, []any{"2001:DB8::/32", "2001:db8::/32", "2001:0db8:0000::/32"}, "2001:db8::/48"},
-		{"an interval's spellings", core.TypeInfo{Type: core.FieldTypeInterval}, []any{"P1D", "P0Y0M1DT0H0M0S", core.Interval{Days: 1}, "PT24H", "P2DT-24H"}, "P1DT0.000001S"},
-		{"an interval's value", core.TypeInfo{Type: core.FieldTypeInterval}, []any{"P1M", "P30D", "PT720H", core.Interval{Months: 1}}, "P1M1D"},
+		{"an interval's spellings", core.TypeInfo{Type: core.FieldTypeInterval}, []any{"P1D", "P0Y0M1DT0H0M0S", rowtype.Interval{Days: 1}, "PT24H", "P2DT-24H"}, "P1DT0.000001S"},
+		{"an interval's value", core.TypeInfo{Type: core.FieldTypeInterval}, []any{"P1M", "P30D", "PT720H", rowtype.Interval{Months: 1}}, "P1M1D"},
 		{"a MAC address's spellings", core.TypeInfo{Type: core.FieldTypeMACAddr}, []any{"08:00:2B:01:02:03", "08-00-2b-01-02-03", "0800.2b01.0203"}, "08:00:2b:01:02:04"},
 		{"text bytewise", core.TypeInfo{Type: core.FieldTypeString}, []any{"é"}, "é"},
 		{"text by case", core.TypeInfo{Type: core.FieldTypeString}, []any{"a"}, "A"},

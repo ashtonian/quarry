@@ -14,17 +14,18 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // inetKeyed and cidrKeyed are rows keyed by a network value.
 type (
 	inetKeyed struct {
-		Key core.Inet `json:"key" db:"key" quarry:"filter"`
-		N   int64     `json:"n"   db:"n"`
+		Key rowtype.Inet `json:"key" db:"key" quarry:"filter"`
+		N   int64        `json:"n"   db:"n"`
 	}
 	cidrKeyed struct {
-		Key core.CIDR `json:"key" db:"key" quarry:"filter"`
-		N   int64     `json:"n"   db:"n"`
+		Key rowtype.CIDR `json:"key" db:"key" quarry:"filter"`
+		N   int64        `json:"n"   db:"n"`
 	}
 )
 

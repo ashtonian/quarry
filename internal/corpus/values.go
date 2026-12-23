@@ -28,12 +28,13 @@ import (
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 func civilDateSQL(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, backend sqlBackend) {
 		provider, db := backend.open(t)
-		backend.load(t, db, sqlTable{name: "tasks", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[core.Date]("due_on").holding(SQLite, "DATE")}},
+		backend.load(t, db, sqlTable{name: "tasks", key: []string{"id"}, columns: []sqlColumn{column[string]("id"), column[rowtype.Date]("due_on").holding(SQLite, "DATE")}},
 			[][]any{{"leap", "2028-02-29"}, {"today", "2026-10-26"}, {"empty", nil}})
 		if backend.engine == SQLite {
 			// A row an earlier writer stored as a timestamp's text.
@@ -65,7 +66,7 @@ func civilDateSQL(t *testing.T, engine Engine) {
 				assert.Nil(t, row.DueOn)
 			} else {
 				require.NotNil(t, row.DueOn)
-				assert.Equal(t, core.Date("2028-02-29"), *row.DueOn)
+				assert.Equal(t, rowtype.Date("2028-02-29"), *row.DueOn)
 			}
 		}
 	})
@@ -354,8 +355,8 @@ func contractPage[T any](t *testing.T, r *quarry.Resource[T]) []T {
 
 func networkEventTable() sqlTable {
 	table := sqlTable{name: "network_events", key: []string{"id"}, columns: []sqlColumn{
-		column[string]("id"), column[core.LocalTime]("at"), column[core.Interval]("retention"), column[core.Inet]("actor_ip"),
-		column[core.CIDR]("network"), column[core.MACAddr]("device"), column[[]core.Inet]("allowed_ips"), column[[]core.Interval]("spans"),
+		column[string]("id"), column[rowtype.LocalTime]("at"), column[rowtype.Interval]("retention"), column[rowtype.Inet]("actor_ip"),
+		column[rowtype.CIDR]("network"), column[rowtype.MACAddr]("device"), column[[]rowtype.Inet]("allowed_ips"), column[[]rowtype.Interval]("spans"),
 	}}
 	return table
 }
@@ -371,23 +372,23 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 		table := networkEventTable()
 		b.create(t, db, table)
 		resource := quarry.MustNew[quarrytest.NetworkEvent](provider, "network_events")
-		insert := func(id string, at core.LocalTime, retention core.Interval, actorIP, network string, device any, spans []string, allowed ...string) {
+		insert := func(id string, at rowtype.LocalTime, retention rowtype.Interval, actorIP, network string, device any, spans []string, allowed ...string) {
 			t.Helper()
-			ip, err := core.ParseInet(actorIP)
+			ip, err := rowtype.ParseInet(actorIP)
 			require.NoError(t, err)
-			cidr, err := core.ParseCIDR(network)
+			cidr, err := rowtype.ParseCIDR(network)
 			require.NoError(t, err)
 			b.insert(t, db, table, []any{id, at, retention, ip, cidr, device, allowed, spans})
 		}
 		// LocalTime and MACAddr values converted from non-canonical text
 		// write their canonical text.
-		insert("a", "10:30:00.500", core.Interval{Months: 1}, "192.168.0.5/32", "10.0.0.0/8", core.MACAddr("08-00-2B-01-02-03"),
+		insert("a", "10:30:00.500", rowtype.Interval{Months: 1}, "192.168.0.5/32", "10.0.0.0/8", rowtype.MACAddr("08-00-2B-01-02-03"),
 			[]string{"P1M"}, "10.0.0.1", "2001:db8::1")
-		insert("b", "09:00:00", core.Interval{Days: 30}, "2001:db8::1", "2001:db8::/32", core.MACAddr("08:00:2b:01:02:04"),
+		insert("b", "09:00:00", rowtype.Interval{Days: 30}, "2001:db8::1", "2001:db8::/32", rowtype.MACAddr("08:00:2b:01:02:04"),
 			[]string{"P30D", "PT1H"}, "10.0.0.2")
-		insert("c", "23:59:59.999999", core.Interval{Days: 1, Microseconds: -3_600_000_000}, "192.168.0.5/24", "192.168.0.0/24", nil, nil)
+		insert("c", "23:59:59.999999", rowtype.Interval{Days: 1, Microseconds: -3_600_000_000}, "192.168.0.5/24", "192.168.0.0/24", nil, nil)
 		// 720:00:00, a third spelling of P1M's value.
-		insert("d", "12:00:00", core.Interval{Microseconds: 720 * 3_600_000_000}, "10.9.9.9", "10.9.0.0/16", nil, []string{"PT720H"})
+		insert("d", "12:00:00", rowtype.Interval{Microseconds: 720 * 3_600_000_000}, "10.9.9.9", "10.9.0.0/16", nil, []string{"PT720H"})
 
 		list := func(filterJSON, sort string) []quarrytest.NetworkEvent {
 			t.Helper()
@@ -485,9 +486,9 @@ func sqlTextValuesSQL(t *testing.T, engine Engine) {
 // heldText is a row of held_text, whose day a text column holds: a field's
 // column need not be of the field's type.
 type heldText struct {
-	ID  string    `json:"id"  db:"id"  quarry:"filter,sort"`
-	Day core.Date `json:"day" db:"day" quarry:"filter,patch" filter_ops:"eq,in,nin"`
-	At  time.Time `json:"at"  db:"at"  quarry:"filter" filter_ops:"eq,in,nin"`
+	ID  string       `json:"id"  db:"id"  quarry:"filter,sort"`
+	Day rowtype.Date `json:"day" db:"day" quarry:"filter,patch" filter_ops:"eq,in,nin"`
+	At  time.Time    `json:"at"  db:"at"  quarry:"filter" filter_ops:"eq,in,nin"`
 }
 
 // heldNum reads held_text's num, a text column, as the integer it holds:
@@ -577,15 +578,15 @@ func setsMatchAsEqualityMatches(t *testing.T, engine Engine) {
 // each have a TEXT column and an INTEGER one, whose float field has those
 // and a REAL one, and whose string field has a NOCASE column.
 type heldAffinity struct {
-	ID      string    `json:"id"      db:"id"      quarry:"filter"`
-	NText   int64     `json:"n_text"  db:"n_text"  quarry:"filter" filter_ops:"eq,in,nin"`
-	NInt    int64     `json:"n_int"   db:"n_int"   quarry:"filter" filter_ops:"eq,in,nin"`
-	FText   float64   `json:"f_text"  db:"f_text"  quarry:"filter" filter_ops:"eq,in,nin"`
-	FInt    float64   `json:"f_int"   db:"f_int"   quarry:"filter" filter_ops:"eq,in,nin"`
-	FReal   float64   `json:"f_real"  db:"f_real"  quarry:"filter" filter_ops:"eq,in,nin"`
-	DText   core.Date `json:"d_text"  db:"d_text"  quarry:"filter" filter_ops:"eq,in,nin"`
-	DInt    core.Date `json:"d_int"   db:"d_int"   quarry:"filter" filter_ops:"eq,in,nin"`
-	SNoCase string    `json:"s_nocase" db:"s_nocase" quarry:"filter" filter_ops:"eq,in,nin"`
+	ID      string       `json:"id"      db:"id"      quarry:"filter"`
+	NText   int64        `json:"n_text"  db:"n_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	NInt    int64        `json:"n_int"   db:"n_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	FText   float64      `json:"f_text"  db:"f_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	FInt    float64      `json:"f_int"   db:"f_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	FReal   float64      `json:"f_real"  db:"f_real"  quarry:"filter" filter_ops:"eq,in,nin"`
+	DText   rowtype.Date `json:"d_text"  db:"d_text"  quarry:"filter" filter_ops:"eq,in,nin"`
+	DInt    rowtype.Date `json:"d_int"   db:"d_int"   quarry:"filter" filter_ops:"eq,in,nin"`
+	SNoCase string       `json:"s_nocase" db:"s_nocase" quarry:"filter" filter_ops:"eq,in,nin"`
 }
 
 // On SQLite a set's member compares with a column as `$eq`'s parameter

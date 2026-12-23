@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 type namedString string
@@ -84,7 +85,7 @@ func TestTypeOf(t *testing.T) {
 		{"a slice that is a driver.Valuer", reflect.TypeFor[ownList](), core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeString, Valuer: true}},
 		{"a struct whose pointer is a driver.Valuer", reflect.TypeFor[pointerOwnText](), core.TypeInfo{Type: core.FieldTypeObject, Valuer: true}},
 		{"that pointer", reflect.TypeFor[*pointerOwnText](), core.TypeInfo{Type: core.FieldTypeObject, Valuer: true}},
-		{"a scalar that is a driver.Valuer", reflect.TypeFor[core.Date](), core.TypeInfo{Type: core.FieldTypeDate}},
+		{"a scalar that is a driver.Valuer", reflect.TypeFor[rowtype.Date](), core.TypeInfo{Type: core.FieldTypeDate}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -227,7 +228,7 @@ func TestTypeOf_NullableWrapper(t *testing.T) {
 		{"sql.NullTime", reflect.TypeFor[sql.NullTime](), core.TypeInfo{Type: core.FieldTypeTimestamp}, core.TypeInfo{Type: core.FieldTypeObject}},
 		{"*sql.NullTime", reflect.TypeFor[*sql.NullTime](), core.TypeInfo{Type: core.FieldTypeTimestamp}, core.TypeInfo{Type: core.FieldTypeObject}},
 		{"sql.Null[int16]", reflect.TypeFor[sql.Null[int16]](), core.TypeInfo{Type: core.FieldTypeInt, NumberKind: reflect.Int16}, core.TypeInfo{Type: core.FieldTypeObject}},
-		{"sql.Null[core.Date]", reflect.TypeFor[sql.Null[core.Date]](), core.TypeInfo{Type: core.FieldTypeDate}, core.TypeInfo{Type: core.FieldTypeObject}},
+		{"sql.Null[rowtype.Date]", reflect.TypeFor[sql.Null[rowtype.Date]](), core.TypeInfo{Type: core.FieldTypeDate}, core.TypeInfo{Type: core.FieldTypeObject}},
 		{"google uuid.NullUUID", reflect.TypeFor[uuid.NullUUID](), core.TypeInfo{Type: core.FieldTypeUUID}, core.TypeInfo{Type: core.FieldTypeObject}},
 		{"decimal.NullDecimal", reflect.TypeFor[decimal.NullDecimal](), core.TypeInfo{Type: core.FieldTypeDecimal}, core.TypeInfo{Type: core.FieldTypeObject}},
 		// More than a value and its flag: no one value.

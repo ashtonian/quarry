@@ -914,7 +914,7 @@ func (CockroachDialect) ChangedCondition(column, expr string, t core.TypeInfo) (
 	return changedCondition, err
 }
 
-// crdbMACText is text, a MAC address in a spelling core.ParseMACAddr reads
+// crdbMACText is text, a MAC address in a spelling rowtype.ParseMACAddr reads
 // (colons, hyphens or dots between its hex digits, in either case), as its
 // canonical text: the twelve digits lower-cased, in pairs joined by colons.
 func crdbMACText(text string) string {

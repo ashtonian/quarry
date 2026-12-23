@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding a composed patch applied to a row's stored values
@@ -59,12 +60,12 @@ type storedPatchRow struct {
 	Amount    decimal.Decimal     `json:"amount" db:"amount" quarry:"patch"`
 	Cost      decimal.Decimal     `json:"cost" db:"cost" quarry:"patch"`
 	At        time.Time           `json:"at" db:"at" quarry:"patch"`
-	Day       *core.Date          `json:"day" db:"day" quarry:"patch" patch_ops:"replace,remove"`
-	Clock     *core.LocalTime     `json:"clock" db:"clock" quarry:"patch" patch_ops:"replace,remove"`
-	Span      *core.Interval      `json:"span" db:"span" quarry:"patch" patch_ops:"replace,remove"`
-	Addr      *core.Inet          `json:"addr" db:"addr" quarry:"patch" patch_ops:"replace,remove"`
-	Subnet    *core.CIDR          `json:"subnet" db:"subnet" quarry:"patch" patch_ops:"replace,remove"`
-	Mac       *core.MACAddr       `json:"mac" db:"mac" quarry:"patch" patch_ops:"replace,remove"`
+	Day       *rowtype.Date       `json:"day" db:"day" quarry:"patch" patch_ops:"replace,remove"`
+	Clock     *rowtype.LocalTime  `json:"clock" db:"clock" quarry:"patch" patch_ops:"replace,remove"`
+	Span      *rowtype.Interval   `json:"span" db:"span" quarry:"patch" patch_ops:"replace,remove"`
+	Addr      *rowtype.Inet       `json:"addr" db:"addr" quarry:"patch" patch_ops:"replace,remove"`
+	Subnet    *rowtype.CIDR       `json:"subnet" db:"subnet" quarry:"patch" patch_ops:"replace,remove"`
+	Mac       *rowtype.MACAddr    `json:"mac" db:"mac" quarry:"patch" patch_ops:"replace,remove"`
 	Ref       uuid.UUID           `json:"ref" db:"ref" quarry:"patch"`
 	Score     sql.NullInt64       `json:"score" db:"score" quarry:"patch" patch_ops:"replace,remove"`
 	SeenAt    sql.NullTime        `json:"seen_at" db:"seen_at" quarry:"patch" patch_ops:"replace,remove"`
@@ -74,12 +75,12 @@ type storedPatchRow struct {
 	Flags     []bool              `json:"flags" db:"flags" quarry:"patch"`
 	Ratios    []float64           `json:"ratios" db:"ratios" quarry:"patch"`
 	Refs      []uuid.UUID         `json:"refs" db:"refs" quarry:"patch"`
-	Days      []core.Date         `json:"days" db:"days" quarry:"patch"`
-	Clocks    []core.LocalTime    `json:"clocks" db:"clocks" quarry:"patch"`
-	Spans     []core.Interval     `json:"spans" db:"spans" quarry:"patch"`
-	Addrs     []core.Inet         `json:"addrs" db:"addrs" quarry:"patch"`
-	Subnets   []core.CIDR         `json:"subnets" db:"subnets" quarry:"patch"`
-	Macs      []core.MACAddr      `json:"macs" db:"macs" quarry:"patch"`
+	Days      []rowtype.Date      `json:"days" db:"days" quarry:"patch"`
+	Clocks    []rowtype.LocalTime `json:"clocks" db:"clocks" quarry:"patch"`
+	Spans     []rowtype.Interval  `json:"spans" db:"spans" quarry:"patch"`
+	Addrs     []rowtype.Inet      `json:"addrs" db:"addrs" quarry:"patch"`
+	Subnets   []rowtype.CIDR      `json:"subnets" db:"subnets" quarry:"patch"`
+	Macs      []rowtype.MACAddr   `json:"macs" db:"macs" quarry:"patch"`
 	Prices    []decimal.Decimal   `json:"prices" db:"prices" quarry:"patch"`
 	Doc       any                 `json:"doc" db:"doc" quarry:"patch" patch_ops:"replace,add,remove,array_append"`
 	Raw       any                 `json:"raw" db:"raw" quarry:"patch"`
@@ -95,17 +96,17 @@ type storedPatchRow struct {
 // storedPatchSeed is the row every case starts from, before its own seed.
 func storedPatchSeed() storedPatchRow {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	day, clock := core.Date("2026-01-02"), core.LocalTime("10:30:00")
-	span := core.Interval{Days: 1}
-	addr, err := core.ParseInet("192.0.2.1")
+	day, clock := rowtype.Date("2026-01-02"), rowtype.LocalTime("10:30:00")
+	span := rowtype.Interval{Days: 1}
+	addr, err := rowtype.ParseInet("192.0.2.1")
 	if err != nil {
 		panic(err)
 	}
-	subnet, err := core.ParseCIDR("10.0.0.0/8")
+	subnet, err := rowtype.ParseCIDR("10.0.0.0/8")
 	if err != nil {
 		panic(err)
 	}
-	mac, err := core.ParseMACAddr("08:00:2b:01:02:03")
+	mac, err := rowtype.ParseMACAddr("08:00:2b:01:02:03")
 	if err != nil {
 		panic(err)
 	}
@@ -117,8 +118,8 @@ func storedPatchSeed() storedPatchRow {
 		Score: sql.NullInt64{Int64: 3, Valid: true}, SeenAt: sql.NullTime{Time: patchtest.RankedSeen(), Valid: true},
 		Tags: []string{"zero"}, Counts: []int64{1}, Times: []time.Time{at},
 		Flags: []bool{false}, Ratios: []float64{0.5}, Refs: []uuid.UUID{uuid.MustParse("0190a5b4-7c1e-7d8a-9b2c-3d4e5f6a7b8c")},
-		Days: []core.Date{day}, Clocks: []core.LocalTime{clock}, Spans: []core.Interval{span},
-		Addrs: []core.Inet{addr}, Subnets: []core.CIDR{subnet}, Macs: []core.MACAddr{mac},
+		Days: []rowtype.Date{day}, Clocks: []rowtype.LocalTime{clock}, Spans: []rowtype.Interval{span},
+		Addrs: []rowtype.Inet{addr}, Subnets: []rowtype.CIDR{subnet}, Macs: []rowtype.MACAddr{mac},
 		Prices: []decimal.Decimal{decimal.RequireFromString("1.5")},
 		Doc:    json.RawMessage(memberBase), Raw: json.RawMessage(memberBase), Body: json.RawMessage(memberBase),
 		Exact:   json.RawMessage(`{"a":1}`),

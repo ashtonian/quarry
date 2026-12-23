@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 type hiddenColumns struct {
@@ -79,16 +79,16 @@ type storedSettings struct {
 // floats and text: on SQLite as text (timestamps and intervals, and as JSON
 // documents and arrays), on PostgreSQL in its native type.
 type storedRow struct {
-	ID       string          `json:"id"       db:"id"`
-	At       time.Time       `json:"at"       db:"at"`
-	Until    *time.Time      `json:"until"    db:"until"`
-	Counts   map[string]int  `json:"counts"   db:"counts"`
-	Settings *storedSettings `json:"settings" db:"settings"`
-	Tags     []string        `json:"tags"     db:"tags"`
-	Spans    []core.Interval `json:"spans"    db:"spans"`
-	Raw      json.RawMessage `json:"raw"      db:"raw"`
-	Dynamic  any             `json:"dynamic"  db:"dynamic"`
-	Every    core.Interval   `json:"every"    db:"every"`
+	ID       string             `json:"id"       db:"id"`
+	At       time.Time          `json:"at"       db:"at"`
+	Until    *time.Time         `json:"until"    db:"until"`
+	Counts   map[string]int     `json:"counts"   db:"counts"`
+	Settings *storedSettings    `json:"settings" db:"settings"`
+	Tags     []string           `json:"tags"     db:"tags"`
+	Spans    []rowtype.Interval `json:"spans"    db:"spans"`
+	Raw      json.RawMessage    `json:"raw"      db:"raw"`
+	Dynamic  any                `json:"dynamic"  db:"dynamic"`
+	Every    rowtype.Interval   `json:"every"    db:"every"`
 }
 
 // storedTable is storedRow's table, every column but id and every
@@ -96,8 +96,8 @@ type storedRow struct {
 func storedTable() sqlTable {
 	table := sqlTable{name: "stored", key: []string{"id"}, columns: []sqlColumn{
 		column[string]("id"), column[time.Time]("at"), column[*time.Time]("until"), column[map[string]int]("counts"),
-		column[*storedSettings]("settings"), column[[]string]("tags"), column[[]core.Interval]("spans"),
-		column[json.RawMessage]("raw"), column[any]("dynamic"), column[core.Interval]("every"),
+		column[*storedSettings]("settings"), column[[]string]("tags"), column[[]rowtype.Interval]("spans"),
+		column[json.RawMessage]("raw"), column[any]("dynamic"), column[rowtype.Interval]("every"),
 	}}
 	return table
 }
@@ -115,18 +115,18 @@ func rowScannerStorage(t *testing.T, engine Engine) {
 		at := time.Date(2026, 1, 2, 3, 4, 5, nanos, time.UTC)
 		until := at.Add(time.Hour)
 		b.load(t, db, storedTable(), [][]any{
-			{"a", at, until, `{"x":1}`, `{"theme":"dark"}`, []string{"p", "q"}, []core.Interval{{Days: 1}}, json.RawMessage(`null`), `[1,"two"]`, core.Interval{Microseconds: 3_600_000_000}},
-			{"b", at, nil, nil, nil, nil, nil, nil, nil, core.Interval{Months: 1}},
+			{"a", at, until, `{"x":1}`, `{"theme":"dark"}`, []string{"p", "q"}, []rowtype.Interval{{Days: 1}}, json.RawMessage(`null`), `[1,"two"]`, rowtype.Interval{Microseconds: 3_600_000_000}},
+			{"b", at, nil, nil, nil, nil, nil, nil, nil, rowtype.Interval{Months: 1}},
 		})
 		r := quarry.MustNew[storedRow](p, "stored")
 		rows := readRows(t, b, r, "stored")
 		require.Len(t, rows, 2)
 		assert.Equal(t, storedRow{
 			ID: "a", At: at, Until: &until, Counts: map[string]int{"x": 1}, Settings: &storedSettings{Theme: "dark"},
-			Tags: []string{"p", "q"}, Spans: []core.Interval{{Days: 1}}, Raw: json.RawMessage(`null`), Dynamic: []any{json.Number("1"), "two"},
-			Every: core.Interval{Microseconds: 3_600_000_000},
+			Tags: []string{"p", "q"}, Spans: []rowtype.Interval{{Days: 1}}, Raw: json.RawMessage(`null`), Dynamic: []any{json.Number("1"), "two"},
+			Every: rowtype.Interval{Microseconds: 3_600_000_000},
 		}, rows[0])
-		assert.Equal(t, storedRow{ID: "b", At: at, Every: core.Interval{Months: 1}}, rows[1], "NULL leaves a field zero")
+		assert.Equal(t, storedRow{ID: "b", At: at, Every: rowtype.Interval{Months: 1}}, rows[1], "NULL leaves a field zero")
 	})
 }
 
@@ -183,7 +183,7 @@ func rowScannerAnswersTimestampsInUTC(t *testing.T, engine Engine) {
 func rowScannerRefusesWhatTheRowCannotHold(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-		hour := core.Interval{Microseconds: 3_600_000_000}
+		hour := rowtype.Interval{Microseconds: 3_600_000_000}
 		for name, row := range map[string][]any{
 			"NULL into a time.Time":          {"a", nil, nil, nil, nil, nil, nil, nil, nil, hour},
 			"a member spelt in another case": {"a", at, nil, nil, `{"Theme":"dark"}`, nil, nil, nil, nil, hour},

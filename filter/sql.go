@@ -439,7 +439,7 @@ func intervalColumn(expr string) intervalOperand {
 }
 
 // intervalParam is expr, which holds an interval's canonical ISO 8601 text
-// (core.Interval.String).
+// (rowtype.Interval.String).
 func intervalParam(expr string) intervalOperand {
 	o := intervalOperand{sql: expr, text: true}
 	return o

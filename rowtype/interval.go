@@ -1,4 +1,4 @@
-package core
+package rowtype
 
 import (
 	"database/sql/driver"
@@ -15,11 +15,11 @@ import (
 
 // Interval is a SQL INTERVAL, held as PostgreSQL holds one: months, days and
 // microseconds, three independent fields, so 1 mon, 30 days and 720:00:00
-// are three values a column stores and reads back as written. Filters and
-// CompareCanonical compare intervals as PostgreSQL does, by one total that
-// counts a month as 30 days and a day as 24 hours (IntervalKey), so those
-// three are equal. Interval's own == compares the fields, as stored. No
-// sort, range or key orders intervals.
+// are three values a column stores and reads back as written. Filters
+// compare intervals as PostgreSQL does, by one total that counts a month
+// as 30 days and a day as 24 hours, so those three are equal. Interval's
+// own == compares the fields, as stored. No sort, range or key orders
+// intervals.
 //
 // Its canonical text is the ISO 8601 duration PostgreSQL writes under
 // IntervalStyle iso_8601. Months are written as years and months, the
@@ -235,16 +235,16 @@ func intervalOf(months, days, micros fieldSum) (Interval, error) {
 		return Interval{}, err
 	}
 	iv := Interval{Months: int32(months.total), Days: int32(days.total), Microseconds: micros.total}
-	err := iv.check()
+	err := iv.Check()
 	if err != nil {
 		return Interval{}, err
 	}
 	return iv, nil
 }
 
-// check refuses the two field combinations PostgreSQL 17 reserves for
+// Check refuses the two field combinations PostgreSQL 17 reserves for
 // infinite intervals: written, either would be read back as infinity.
-func (iv Interval) check() error {
+func (iv Interval) Check() error {
 	if iv == (Interval{math.MaxInt32, math.MaxInt32, math.MaxInt64}) || iv == (Interval{math.MinInt32, math.MinInt32, math.MinInt64}) {
 		err := errors.New("the field values PostgreSQL reserves for an infinite interval")
 		return err
@@ -301,7 +301,7 @@ func writeDesignator(b *strings.Builder, n int64, unit byte) {
 }
 
 func (iv Interval) MarshalText() ([]byte, error) {
-	err := iv.check()
+	err := iv.Check()
 	if err != nil {
 		err = fmt.Errorf("interval %v: %w", iv, err)
 		return nil, err
@@ -478,24 +478,4 @@ func readClock(f string, micros *fieldSum) error {
 		}
 	}
 	return nil
-}
-
-// normalizeInterval is NormalizeScalar's FieldTypeInterval: the canonical
-// text of an Interval or of an ISO 8601 string.
-func normalizeInterval(v any) (string, error) {
-	switch iv := v.(type) {
-	case Interval:
-		text, err := iv.MarshalText()
-		interval := string(text)
-		return interval, err
-	case string:
-		parsed, err := ParseInterval(iv)
-		if err != nil {
-			return "", err
-		}
-		interval := parsed.String()
-		return interval, nil
-	}
-	err := fmt.Errorf("expected ISO 8601 duration string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-	return "", err
 }

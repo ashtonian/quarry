@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding a column of a list type that writes itself
@@ -726,10 +727,10 @@ type waitedRow struct {
 
 // rowWaits is a list that writes itself of a type whose arrays are native
 // undeclared (core.ImpliedSQLType).
-type rowWaits []core.Interval
+type rowWaits []rowtype.Interval
 
 func (w rowWaits) Value() (driver.Value, error) {
-	text := fmt.Sprint([]core.Interval(w))
+	text := fmt.Sprint([]rowtype.Interval(w))
 	return text, nil
 }
 
@@ -742,7 +743,7 @@ func (w *rowWaits) Scan(src any) error {
 // array of them.
 func listOfIntervalsStays(t *testing.T, b sqlBackend) {
 	provider, db := b.open(t)
-	b.create(t, db, sqlTable{name: "fm_waits", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[[]core.Interval]("waits")}})
+	b.create(t, db, sqlTable{name: "fm_waits", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[[]rowtype.Interval]("waits")}})
 	r, err := quarry.New[waitedRow](provider, "fm_waits", quarry.ClientKeys())
 	require.NoError(t, err)
 	req, err := r.ParseCreate([]byte(`{"id":"a","waits":["P1D"]}`))

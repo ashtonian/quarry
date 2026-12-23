@@ -40,6 +40,7 @@ import (
 	_ "github.com/ashtonian/quarry/patch"
 	_ "github.com/ashtonian/quarry/quarryerr"
 	_ "github.com/ashtonian/quarry/quarryplan"
+	_ "github.com/ashtonian/quarry/rowtype"
 
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -116,8 +117,9 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	assert.NotContains(t, listed[helpers].Deps, exchange, "quarrytest reaches exchange, whose own tests import quarrytest")
 }
 
-// The type model's packages import downward only. Its two leaves,
-// internal/coretext and internal/corebase, reach no package of quarry.
+// The type model's packages import downward only. rowtype, the types a row
+// field is declared with, and internal/coretext reach no package of quarry,
+// and internal/corebase reaches rowtype alone.
 // quarryerr, the errors a request fails with, reaches internal/coretext and
 // observe alone, so a program that only handles quarry's errors links no
 // type model, and core reaches no error.
@@ -129,12 +131,14 @@ func TestLayout_TypeModelPackagesImportDownward(t *testing.T) {
 		core      = root + "/core"
 		quarryerr = root + "/quarryerr"
 		observe   = root + "/observe"
+		rowtype   = root + "/rowtype"
 	)
-	listed := fixture.PackageImports(t, coretext, corebase, core, quarryerr)
+	listed := fixture.PackageImports(t, coretext, corebase, core, quarryerr, rowtype)
 
 	reachable := map[string][]string{
 		coretext:  nil,
-		corebase:  nil,
+		rowtype:   nil,
+		corebase:  {rowtype},
 		quarryerr: {coretext, observe},
 	}
 	for pkg, allowed := range reachable {

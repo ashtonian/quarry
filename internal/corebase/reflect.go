@@ -2,7 +2,11 @@ package corebase
 
 import (
 	"encoding"
+	"encoding/json"
 	"reflect"
+	"time"
+
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // Addressable returns a pointer to a copy of v, whose pointer methods it
@@ -42,3 +46,19 @@ func IsNumericKind(k reflect.Kind) bool {
 
 // TextMarshalerType is the type of encoding.TextMarshaler.
 var TextMarshalerType = reflect.TypeFor[encoding.TextMarshaler]() //nolint:gochecknoglobals // read-only
+
+// HeldAsIs reports a value every provider holds as it is: one of a builtin
+// scalar type, which has no methods, or of json.Number, time.Time or one
+// of rowtype's types, none of them a pointer. Every comparison and
+// normalization reads its values through this, and reflecting on the
+// scalar it is almost always handed costs more than the comparison
+// itself.
+func HeldAsIs(v any) bool {
+	switch v.(type) {
+	case string, bool, []byte,
+		int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, float32, float64,
+		json.Number, time.Time, rowtype.Date, rowtype.LocalTime, rowtype.Interval, rowtype.Inet, rowtype.CIDR, rowtype.MACAddr:
+		return true
+	}
+	return false
+}

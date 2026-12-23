@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 type decodedJSON struct {
@@ -244,7 +245,7 @@ func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
 		{name: "a document stored as text", t: reflect.TypeFor[map[string]int](), d: all, want: engine.DecodeJSON},
 		{name: "raw JSON stored as text", t: reflect.TypeFor[json.RawMessage](), d: all, want: engine.DecodeJSON},
 		{name: "an array stored as text", t: reflect.TypeFor[[]string](), d: all, want: engine.DecodeJSON},
-		{name: "a scanner the driver fills", t: reflect.TypeFor[core.Interval](), d: all, want: engine.DecodeDriver},
+		{name: "a scanner the driver fills", t: reflect.TypeFor[rowtype.Interval](), d: all, want: engine.DecodeDriver},
 		{name: "a list that scans itself", t: reflect.TypeFor[scannedWords](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a list that scans itself, stored as text", t: reflect.TypeFor[scannedWords](), d: all, want: engine.DecodeDriver},
 		{name: "a native array of a list that scans itself", t: reflect.TypeFor[scannedWords](), array: true, d: textStoring{}, want: engine.DecodeElements},
@@ -286,19 +287,19 @@ func (*textRead) ScanText(any) error { return nil }
 // documents no driver reads text into.
 func TestTextDocuments_AreWhatNoDriverReadsFromText(t *testing.T) {
 	type documentsRow struct {
-		ID       string          `json:"id"       db:"id"`
-		Map      map[string]int  `json:"map"      db:"map"`
-		List     []decodedJSON   `json:"list"     db:"list"`
-		Struct   decodedJSON     `json:"struct"   db:"struct"`
-		Pointer  *decodedJSON    `json:"pointer"  db:"pointer"`
-		Any      any             `json:"any"      db:"any"`
-		Raw      json.RawMessage `json:"raw"      db:"raw"`
-		Scanner  core.Interval   `json:"scanner"  db:"scanner"`
-		Bytes    bytesRead       `json:"bytes"    db:"bytes"`
-		Text     *textRead       `json:"text"     db:"text"`
-		Array    []string        `json:"array"    db:"array"`
-		Declared map[string]int  `json:"declared" db:"declared"`
-		Unread   map[string]int  `json:"unread"   db:"unread"`
+		ID       string           `json:"id"       db:"id"`
+		Map      map[string]int   `json:"map"      db:"map"`
+		List     []decodedJSON    `json:"list"     db:"list"`
+		Struct   decodedJSON      `json:"struct"   db:"struct"`
+		Pointer  *decodedJSON     `json:"pointer"  db:"pointer"`
+		Any      any              `json:"any"      db:"any"`
+		Raw      json.RawMessage  `json:"raw"      db:"raw"`
+		Scanner  rowtype.Interval `json:"scanner"  db:"scanner"`
+		Bytes    bytesRead        `json:"bytes"    db:"bytes"`
+		Text     *textRead        `json:"text"     db:"text"`
+		Array    []string         `json:"array"    db:"array"`
+		Declared map[string]int   `json:"declared" db:"declared"`
+		Unread   map[string]int   `json:"unread"   db:"unread"`
 	}
 	r, err := quarry.New[documentsRow](compiling(t, filter.PostgresDialect{}), "documents",
 		quarry.ColumnType("declared", core.SQLJSON), quarry.ReadColumns("id", "map", "list", "struct", "pointer", "any", "raw", "scanner", "bytes", "text", "array", "declared"))

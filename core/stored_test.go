@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ashtonian/quarry/rowtype"
 	googleuuid "github.com/google/uuid"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
@@ -78,7 +79,7 @@ func TestStoredValue(t *testing.T) {
 		"a decimal is kept":           {in: price, want: price},
 		"a Valuer UUID is kept":       {in: google, want: google},
 		"a UUID is kept":              {in: std, want: std},
-		"a date is kept":              {in: Date("2026-01-02"), want: Date("2026-01-02")},
+		"a date is kept":              {in: rowtype.Date("2026-01-02"), want: rowtype.Date("2026-01-02")},
 		"a network value is kept":     {in: inetOf(t, "10.0.0.1"), want: inetOf(t, "10.0.0.1")},
 		"a plain value is itself":     {in: int32(4), want: int32(4)},
 		"a pointer to a kept decimal": {in: &price, want: price},
@@ -97,9 +98,9 @@ func TestStoredValue(t *testing.T) {
 	require.ErrorContains(t, err, "more than 8 Valuers in a chain", "a Valuer returning itself cannot loop")
 }
 
-func inetOf(t *testing.T, s string) Inet {
+func inetOf(t *testing.T, s string) rowtype.Inet {
 	t.Helper()
-	v, err := ParseInet(s)
+	v, err := rowtype.ParseInet(s)
 	require.NoError(t, err)
 	return v
 }
@@ -196,8 +197,8 @@ func TestStorageValue(t *testing.T) {
 		{"a timestamp in an offset", TypeInfo{Type: FieldTypeTimestamp}, instant, canonical},
 		{"a timestamp's RFC 3339 text", TypeInfo{Type: FieldTypeTimestamp}, "2026-01-02T03:04:05.5+02:00", canonical},
 		{"a valid NullTime", TypeInfo{Type: FieldTypeTimestamp}, sql.NullTime{Time: instant, Valid: true}, canonical},
-		{"a date", TypeInfo{Type: FieldTypeDate}, Date("2026-01-02"), "2026-01-02"},
-		{"an interval", TypeInfo{Type: FieldTypeInterval}, Interval{Microseconds: 5_400_000_000}, "PT1H30M"},
+		{"a date", TypeInfo{Type: FieldTypeDate}, rowtype.Date("2026-01-02"), "2026-01-02"},
+		{"an interval", TypeInfo{Type: FieldTypeInterval}, rowtype.Interval{Microseconds: 5_400_000_000}, "PT1H30M"},
 		{"a map", TypeInfo{Type: FieldTypeJSON}, map[string]any{"b": 1, "a": "<"}, `{"a":"\u003c","b":1}`},
 		{"a nil map", TypeInfo{Type: FieldTypeJSON}, map[string]any(nil), `null`},
 		{"raw JSON, compacted", TypeInfo{Type: FieldTypeJSON}, json.RawMessage(`{"a": 1}`), `{"a":1}`},

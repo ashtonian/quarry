@@ -1,4 +1,4 @@
-package core
+package rowtype
 
 import (
 	"database/sql/driver"
@@ -287,54 +287,4 @@ func (c *CIDR) Scan(value any) error {
 	}
 	err := fmt.Errorf("scanning %s as a cidr: unsupported source type", gowalker.TypeText(reflect.TypeOf(value)))
 	return err
-}
-
-// normalizeInet is NormalizeScalar's FieldTypeInet: the canonical text of
-// an Inet, a netip.Addr or netip.Prefix, or a string.
-func normalizeInet(v any) (string, error) {
-	var inet Inet
-	var err error
-	switch x := v.(type) {
-	case Inet:
-		inet = x
-	case netip.Addr:
-		inet, err = InetFromAddr(x)
-	case netip.Prefix:
-		inet, err = InetFromPrefix(x)
-	case string:
-		inet, err = ParseInet(x)
-	default:
-		err = fmt.Errorf("expected inet string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-		return "", err
-	}
-	if err != nil {
-		return "", err
-	}
-	text, err := inet.MarshalText()
-	s := string(text)
-	return s, err
-}
-
-// normalizeCIDR is NormalizeScalar's FieldTypeCIDR: the canonical text of a
-// CIDR, a netip.Prefix or a string.
-func normalizeCIDR(v any) (string, error) {
-	var cidr CIDR
-	var err error
-	switch x := v.(type) {
-	case CIDR:
-		cidr = x
-	case netip.Prefix:
-		cidr, err = CIDRFromPrefix(x)
-	case string:
-		cidr, err = ParseCIDR(x)
-	default:
-		err = fmt.Errorf("expected cidr string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-		return "", err
-	}
-	if err != nil {
-		return "", err
-	}
-	text, err := cidr.MarshalText()
-	s := string(text)
-	return s, err
 }

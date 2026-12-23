@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 func TestRegisterResource(t *testing.T) {
@@ -916,7 +917,7 @@ type publishedDoc struct {
 	Named  string           `json:"named" required:"create"`
 	Status string           `json:"status" default:"draft" default_on:"replace"`
 	Count  int              `json:"count" min:"1"`
-	Due    core.Date        `json:"due"`
+	Due    rowtype.Date     `json:"due"`
 	Home   publishedAddress `json:"home"`
 	Note   string           `json:"note"`
 }

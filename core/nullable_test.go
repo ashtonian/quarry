@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // nilPanicScanner panics scanning NULL, as a Scan that asserts its source's
@@ -98,12 +99,12 @@ func TestIsNullableType(t *testing.T) {
 		{"google uuid.UUID", reflect.TypeFor[uuid.UUID](), false},
 		{"standard uuid.UUID", reflect.TypeFor[stduuid.UUID](), false},
 		{"decimal.Decimal", reflect.TypeFor[decimal.Decimal](), false},
-		{"core.Date", reflect.TypeFor[core.Date](), false},
-		{"core.LocalTime", reflect.TypeFor[core.LocalTime](), false},
-		{"core.Interval", reflect.TypeFor[core.Interval](), false},
-		{"core.Inet", reflect.TypeFor[core.Inet](), false},
-		{"core.CIDR", reflect.TypeFor[core.CIDR](), false},
-		{"core.MACAddr", reflect.TypeFor[core.MACAddr](), false},
+		{"rowtype.Date", reflect.TypeFor[rowtype.Date](), false},
+		{"rowtype.LocalTime", reflect.TypeFor[rowtype.LocalTime](), false},
+		{"rowtype.Interval", reflect.TypeFor[rowtype.Interval](), false},
+		{"rowtype.Inet", reflect.TypeFor[rowtype.Inet](), false},
+		{"rowtype.CIDR", reflect.TypeFor[rowtype.CIDR](), false},
+		{"rowtype.MACAddr", reflect.TypeFor[rowtype.MACAddr](), false},
 		{"a Scan that panics on NULL", reflect.TypeFor[nilPanicScanner](), false},
 		{"a Scanner without a Valuer", reflect.TypeFor[readOnlyScanner](), false},
 		{"a Valuer that refuses NULL", reflect.TypeFor[refusingValuer](), false},

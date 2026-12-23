@@ -147,7 +147,7 @@ func CompareDecimals(a, b any) (cmp int, ok bool) {
 	if err != nil {
 		return 0, false
 	}
-	cmp = compareDecimalText(x, y)
+	cmp = CompareDecimalText(x, y)
 	return cmp, true
 }
 
@@ -159,9 +159,9 @@ func ParseDecimal(s string) (string, error) {
 	return decimal, err
 }
 
-// compareDecimalText orders two canonical decimal texts: by sign, then by
-// magnitude, inverted for negatives.
-func compareDecimalText(x, y string) int {
+// CompareDecimalText is CompareDecimals of two canonical texts (DecimalText),
+// with neither parsed or boxed. The order of any other text is unspecified.
+func CompareDecimalText(x, y string) int {
 	xneg, yneg := strings.HasPrefix(x, "-"), strings.HasPrefix(y, "-")
 	switch {
 	case xneg && !yneg:

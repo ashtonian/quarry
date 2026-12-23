@@ -19,7 +19,7 @@ func TestQuarryTagKeys_AreRead(t *testing.T) {
 	values := map[string]string{
 		"quarry": "filter", "indexed": "true",
 		ConstraintEnum: "a", ConstraintMinLen: "1", ConstraintMaxLen: "1", ConstraintMin: "1", ConstraintMax: "1",
-		ConstraintMinItems: "1", ConstraintMaxItems: "1",
+		ConstraintMinItems: "1", ConstraintMaxItems: "1", ConstraintNumeric: "1",
 		TagRequired: "create", TagDefaultOn: "create",
 	}
 	k := fieldsKey{name: "json", column: "db"}

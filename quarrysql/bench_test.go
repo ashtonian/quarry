@@ -48,6 +48,23 @@ func BenchmarkListExpand(b *testing.B) {
 	quarrytest.BenchExpandLists(b, benchProvider(b))
 }
 
+// BenchmarkCompareDecimals compares two decimals as the collation of a decimal
+// column does, once for every step of a sort or an index build.
+func BenchmarkCompareDecimals(b *testing.B) {
+	for _, bc := range []struct{ name, left, right string }{
+		{"apart in length", "99.5", "12345678.9013"},
+		{"apart in the last digit", "12345678.9012", "12345678.9013"},
+		{"past a double", "9007199254740992.9", "9007199254740993.01"},
+	} {
+		b.Run(bc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				quarrysql.CompareDecimals(bc.left, bc.right)
+			}
+		})
+	}
+}
+
 // BenchmarkStages lists and updates owners from an in-memory database on a
 // provider without an observer and on one observed by a counter
 // (quarrytest.BenchStages): what reporting the stages costs.

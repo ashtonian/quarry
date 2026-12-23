@@ -13,11 +13,12 @@ const (
 	ConstraintMax      = "max"
 	ConstraintMinItems = "minitems"
 	ConstraintMaxItems = "maxitems"
+	ConstraintNumeric  = "numeric"
 )
 
 // constraintTagKeys are the constraint tags readConstraints reads.
 func constraintTagKeys() []string {
-	keys := []string{ConstraintEnum, ConstraintMinLen, ConstraintMaxLen, ConstraintMin, ConstraintMax, ConstraintMinItems, ConstraintMaxItems}
+	keys := []string{ConstraintEnum, ConstraintMinLen, ConstraintMaxLen, ConstraintMin, ConstraintMax, ConstraintMinItems, ConstraintMaxItems, ConstraintNumeric}
 	return keys
 }
 

@@ -38,6 +38,9 @@ func TestBounds_ReadFromTags(t *testing.T) {
 		{name: "decimals as canonical text", tag: `min:"0.010" max:"1.5e2"`, want: core.Bounds{Min: "0.01", Max: "150"}},
 		{name: "equal bounds", tag: `min:"2" max:"2.0"`, want: core.Bounds{Min: "2", Max: "2"}},
 		{name: "element counts", tag: `minitems:"1" maxitems:"8"`, want: core.Bounds{MinItems: new(1), MaxItems: new(8)}},
+		{name: "a precision and scale", tag: `numeric:"12,2"`, want: core.Bounds{Numeric: &core.Numeric{Precision: 12, Scale: 2}}},
+		{name: "a precision alone", tag: `numeric:"12"`, want: core.Bounds{Numeric: &core.Numeric{Precision: 12}}},
+		{name: "a negative scale", tag: `numeric:"3,-2"`, want: core.Bounds{Numeric: &core.Numeric{Precision: 3, Scale: -2}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,6 +66,10 @@ func TestBounds_RefuseMalformedTags(t *testing.T) {
 		"negative min above max":  {`min:"-1" max:"-2"`, `min -1 exceeds max -2`},
 		"negative element count":  {`minitems:"-1"`, `minitems "-1" is not a non-negative integer`},
 		"minitems above maxitems": {`minitems:"3" maxitems:"2"`, `minitems 3 exceeds maxitems 2`},
+		"no precision":            {`numeric:",2"`, `numeric ",2" is not a precision from 1 to 1000`},
+		"a precision of zero":     {`numeric:"0,0"`, `numeric "0,0" is not a precision from 1 to 1000`},
+		"a third number":          {`numeric:"12,2,1"`, `numeric "12,2,1" is not a precision from 1 to 1000`},
+		"a scale past the most":   {`numeric:"12,1001"`, `and a scale from -1000 to 1000`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

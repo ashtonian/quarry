@@ -43,6 +43,20 @@ export function compareDecimals(a: unknown, b: unknown): -1 | 0 | 1 | undefined 
 }
 
 /**
+ * Whether a numeric(precision, scale) column holds a decimal as it is, a
+ * whole number of 10^-scale of at most precision digits, as the server
+ * checks it. A value that is no decimal (isDecimal) is not its to judge.
+ */
+export function fitsNumeric(value: unknown, precision: number, scale: number): boolean {
+  if (!isDecimal(value)) return true;
+  const { coefficient, exp } = decimalParts(value);
+  const digits = String(coefficient < 0n ? -coefficient : coefficient);
+  if (digits === "0") return true;
+  const trailing = digits.length - digits.replace(/0+$/, "").length;
+  return exp + trailing >= -scale && digits.length + exp + scale <= precision;
+}
+
+/**
  * The exact integer a decimal string holds ("9007199254740993", "1.0",
  * "1e3"), or undefined when it is no decimal (isDecimal) or not integral
  * ("1.5") — what Go core.NormalizeInt accepts as an integer's text.

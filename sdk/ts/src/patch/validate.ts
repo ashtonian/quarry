@@ -1,6 +1,6 @@
 import { Code } from "../core/codes.js";
 import { isCivilDate } from "../core/date.js";
-import { compareDecimals, decimalInteger, isDecimal } from "../core/decimal.js";
+import { compareDecimals, decimalInteger, fitsNumeric, isDecimal } from "../core/decimal.js";
 import { escapePointerToken } from "../core/json.js";
 import { fromWire } from "../core/wire.js";
 import { SchemaValidationError, SchemaValidationErrors } from "../core/errors.js";
@@ -249,6 +249,11 @@ function checkValueTags(field: string, value: unknown, type: FieldType, path: Va
   if (path.maximum !== undefined && compareBound(value, path.maximum, type, path.number_kind) > 0) {
     failures.push(new SchemaValidationError(field, Code.PatchValueInvalid, `Field "${field}" must be at most ${path.maximum}`,
       { constraint: "max", limit: path.maximum }));
+  }
+  if (path.precision !== undefined && path.scale !== undefined && type === "decimal" && !fitsNumeric(value, path.precision, path.scale)) {
+    const limit = `${String(path.precision)},${String(path.scale)}`;
+    failures.push(new SchemaValidationError(field, Code.PatchValueInvalid, `Field "${field}" must fit numeric(${limit})`,
+      { constraint: "numeric", limit }));
   }
   return failures;
 }

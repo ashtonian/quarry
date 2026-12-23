@@ -332,7 +332,7 @@ func CompareScalars(a, b Scalar) (c int, ok bool) {
 	case scalarDecimal:
 		ar, br := int64(a.bits), int64(b.bits)
 		if ar == 0 && br == 0 {
-			c = compareDecimalText(a.text, b.text)
+			c = CompareDecimalText(a.text, b.text)
 			return c, true
 		}
 		c = cmp.Compare(ar, br)

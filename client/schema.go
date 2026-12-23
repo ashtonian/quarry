@@ -455,6 +455,11 @@ type ValueSchema struct {
 	// path, inclusively, as exact decimal text.
 	Minimum string `json:"minimum,omitempty"`
 	Maximum string `json:"maximum,omitempty"`
+	// Precision and Scale are the digits a decimal path's column holds: at
+	// most Precision, Scale of them after the point, as
+	// numeric(Precision,Scale). Both are set or neither.
+	Precision *int `json:"precision,omitempty"`
+	Scale     *int `json:"scale,omitempty"`
 	// MinItems and MaxItems bound the element count of a list path: an
 	// array path's, or a document path's that holds a list, such as a
 	// column of structs.

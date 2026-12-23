@@ -339,7 +339,7 @@ type PathSchema struct {
 	// EnumValues is the path's `enum` allowlist (also a Validator), for
 	// schema discovery.
 	EnumValues []string
-	// Bounds are the path's minlen, maxlen, min and max bounds (also a
+	// Bounds are the path's minlen, maxlen, min, max and numeric bounds (also a
 	// Validator) and its minitems and maxitems element counts (checked on
 	// an array set whole, and by Nullable), for schema discovery.
 	Bounds    core.Bounds

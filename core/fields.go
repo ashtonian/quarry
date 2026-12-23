@@ -139,7 +139,7 @@ func (f *Field) Enum() []string {
 	return enum
 }
 
-// Bounds returns the field's minlen, maxlen, min, max, minitems and maxitems
+// Bounds returns the field's minlen, maxlen, min, max, numeric, minitems and maxitems
 // tags. Each call allocates the caller a copy of each length it declares.
 func (f *Field) Bounds() Bounds {
 	bounds := f.bounds.Clone()

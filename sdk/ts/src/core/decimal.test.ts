@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { compareDecimals, isDecimal } from "./decimal.js";
+import { compareDecimals, fitsNumeric, isDecimal } from "./decimal.js";
 
 test("decimals are finite numbers or numeric strings in the JSON number grammar", () => {
   const valid = [
@@ -34,4 +34,16 @@ test("decimals compare exactly, whatever their spelling", () => {
 
 test("comparing a non-decimal is undefined", () => {
   for (const value of ["ten", Number.NaN, null, "1e1000"]) expect(compareDecimals(value, "1")).toBeUndefined();
+});
+
+test("a decimal fits a numeric column by the digits of its value", () => {
+  const cases: [unknown, number, number, boolean][] = [
+    ["999.99", 5, 2, true], ["-999.99", 5, 2, true], ["1.5000", 5, 2, true], ["1.005", 5, 2, false], ["1000", 5, 2, false],
+    [0.1, 5, 2, true], ["0.000", 1, 0, true], ["1e2", 3, 0, true], ["1e999", 5, 2, false],
+    ["1200", 2, -2, true], ["1250", 3, -2, false], ["0.0099", 2, 4, true], ["0.01", 2, 4, false],
+    ["ten", 5, 2, true],
+  ];
+  for (const [value, precision, scale, want] of cases) {
+    expect(fitsNumeric(value, precision, scale), `${String(value)} in numeric(${String(precision)},${String(scale)})`).toBe(want);
+  }
 });

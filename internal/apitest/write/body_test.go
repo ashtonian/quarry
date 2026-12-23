@@ -55,7 +55,7 @@ func TestParsePatchRequest_TheMediaTypeNamesTheGrammar(t *testing.T) {
 	}
 
 	_, err = docs.ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(`[{"op":"replace","path":"/name","value":"a"}]`))
-	assert.ErrorIs(t, err, patch.ECodeInvalidJSON, "a JSON Patch under the merge patch type is read as a merge patch")
+	require.ErrorIs(t, err, core.CodeInvalidJSON, "a JSON Patch under the merge patch type is read as a merge patch")
 
 	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/json-patch", "not a media type;;"} {
 		read := false
@@ -83,7 +83,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 	assert.NoError(t, err, "a body of exactly the limit")
 	r := &countingReader{r: strings.NewReader(body(64) + strings.Repeat(" ", 1<<20))}
 	_, err = docs.ParsePatchRequest(quarry.MediaTypeJSONPatch, r)
-	require.ErrorIs(t, err, patch.ECodeInputTooLarge)
+	require.ErrorIs(t, err, core.CodeInputTooLarge)
 	assert.ErrorContains(t, err, "patch body exceeds maximum 64 bytes")
 	assert.Equal(t, 65, r.n, "read one byte past the limit and no further")
 
@@ -93,7 +93,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 		require.NoError(t, err, "input size %d reads a body of 1 MiB", size)
 		r := &countingReader{r: strings.NewReader(body(4 << 20))}
 		_, err = unlimited.ParsePatchRequest(quarry.MediaTypeMergePatch, r)
-		require.ErrorIs(t, err, patch.ECodeInputTooLarge, "input size %d", size)
+		require.ErrorIs(t, err, core.CodeInputTooLarge, "input size %d", size)
 		require.ErrorContains(t, err, "patch body exceeds maximum 1048576 bytes")
 		assert.Equal(t, 1<<20+1, r.n, "input size %d reads one byte past 1 MiB and no further", size)
 	}
@@ -139,9 +139,9 @@ func TestRequestDocuments_RefuseDuplicateNamesAndInvalidUTF8(t *testing.T) {
 		"filter member twice":         {listFilter, `{"name":"a","name":"b"}`, filter.ECodeInvalidJSON.String()},
 		"nested filter member twice":  {listFilter, `{"$or":[{"name":"a","name":"b"}]}`, filter.ECodeInvalidJSON.String()},
 		"filter invalid UTF-8":        {listFilter, "{\"name\":\"\xff\"}", filter.ECodeInvalidJSON.String()},
-		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, patch.ECodeInvalidJSON.String()},
-		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, patch.ECodeInvalidJSON.String()},
-		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", patch.ECodeInvalidJSON.String()},
+		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, core.CodeInvalidJSON.String()},
+		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, core.CodeInvalidJSON.String()},
+		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", core.CodeInvalidJSON.String()},
 		"data after the filter value": {listFilter, `{"name":"a"} {"name":"b"}`, filter.ECodeInvalidJSON.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -425,8 +425,8 @@ func TestPatch_OversizedBodyIsInputTooLarge(t *testing.T) {
 	body := []byte(`{"name":"` + strings.Repeat("x", 32) + `"}`)
 
 	_, err := patch.ParseMergePatch(body, schema, cfg)
-	fixture.RequireCode(t, err, patch.ECodeInputTooLarge.String())
+	fixture.RequireCode(t, err, core.CodeInputTooLarge.String())
 
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/name","value":"` + strings.Repeat("x", 32) + `"}]`))
-	fixture.RequireCode(t, err, patch.ECodeInputTooLarge.String())
+	fixture.RequireCode(t, err, core.CodeInputTooLarge.String())
 }

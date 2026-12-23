@@ -17,8 +17,8 @@ import (
 // The violations SQLite reports through modernc.org/sqlite, classified from
 // the driver's own errors: a unique violation by its columns or its
 // expression index's name, either key as unique, a check by its name or its
-// expression, a foreign key by kind alone; a NOT NULL violation and a
-// trigger's RAISE of a violation's text are none.
+// expression, a foreign key by kind alone, a NOT NULL by its column and
+// that column's table; a trigger's RAISE of a violation's text is none.
 func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 	db, err := sql.Open("sqlite", "file::memory:?_pragma=foreign_keys(1)")
 	require.NoError(t, err)
@@ -58,6 +58,7 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		kind       core.ConstraintKind
 		constraint string
 		columns    []string
+		table      string
 	}{
 		{name: "a column's unique", stmt: `INSERT INTO items (id, sku) VALUES (2, 's')`, violated: true, kind: core.ConstraintUnique, columns: []string{"sku"}},
 		{name: "a composite unique", stmt: `INSERT INTO items (id, a, b) VALUES (2, 'a', 'b')`, violated: true, kind: core.ConstraintUnique, columns: []string{"a", "b"}},
@@ -67,7 +68,7 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: core.ConstraintCheck, constraint: "positive"},
 		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: core.ConstraintCheck, constraint: "m < (10)"},
 		{name: "a foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: core.ConstraintReference},
-		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`},
+		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`, violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}, table: "items"},
 		{name: "a trigger's RAISE of a unique violation's text", stmt: `INSERT INTO items (id, raised) VALUES (2, 'r')`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -81,6 +82,7 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 			assert.Equal(t, tt.kind, v.Kind)
 			assert.Equal(t, tt.constraint, v.Constraint)
 			assert.Equal(t, tt.columns, v.Columns)
+			assert.Equal(t, tt.table, v.Table)
 			assert.Same(t, stmtErr, v.Err)
 		})
 	}
@@ -96,6 +98,7 @@ func TestViolation_ClassifiesAnUncodedMessage(t *testing.T) {
 		kind       core.ConstraintKind
 		constraint string
 		columns    []string
+		table      string
 	}{
 		{name: "a unique, wrapped", msg: "exec: UNIQUE constraint failed: items.a, items.b", violated: true, kind: core.ConstraintUnique, columns: []string{"a", "b"}},
 		{name: "an unqualified column", msg: "UNIQUE constraint failed: sku", violated: true, kind: core.ConstraintUnique, columns: []string{"sku"}},
@@ -103,7 +106,8 @@ func TestViolation_ClassifiesAnUncodedMessage(t *testing.T) {
 		{name: "a check", msg: "CHECK constraint failed: positive", violated: true, kind: core.ConstraintCheck, constraint: "positive"},
 		{name: "an unnamed check ending in parenthesised digits", msg: "CHECK constraint failed: m < (10)", violated: true, kind: core.ConstraintCheck, constraint: "m < (10)"},
 		{name: "a foreign key", msg: "FOREIGN KEY constraint failed", violated: true, kind: core.ConstraintReference},
-		{name: "NOT NULL", msg: "NOT NULL constraint failed: items.required"},
+		{name: "NOT NULL", msg: "NOT NULL constraint failed: items.required", violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}, table: "items"},
+		{name: "NOT NULL of an unqualified column", msg: "NOT NULL constraint failed: required", violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}},
 		{name: "no violation", msg: "no such table: items"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,6 +120,7 @@ func TestViolation_ClassifiesAnUncodedMessage(t *testing.T) {
 			assert.Equal(t, tt.kind, v.Kind)
 			assert.Equal(t, tt.constraint, v.Constraint)
 			assert.Equal(t, tt.columns, v.Columns)
+			assert.Equal(t, tt.table, v.Table)
 		})
 	}
 }

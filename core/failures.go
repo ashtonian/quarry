@@ -11,7 +11,7 @@ import (
 // ErrUnsupported is an operation the provider, or the resource's
 // declaration, does not support, refused before anything runs
 // (quarry.ErrUnsupported).
-var ErrUnsupported = errors.New("not supported by the provider")
+var ErrUnsupported = errors.New("not supported")
 
 // UnsupportedError is an operation a provider does not support
 // (ErrUnsupported): Provider is the provider's name, Capability the

@@ -92,7 +92,7 @@ func (e *nullError) Error() string { return e.reason }
 // its document's type never writes so, which findingsOf names by its path
 // (memberError.pointer).
 func (f stepFailure) finding() (Finding, bool) {
-	if f.code != ECodePatchValueInvalid {
+	if f.code != core.CodePatchValueInvalid {
 		return Finding{}, false
 	}
 	broken, isConstraint := errors.AsType[*ConstraintError](f.cause)

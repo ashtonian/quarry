@@ -431,7 +431,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if op.Op == PatchOpArrayAppend && op.Schema.DataType != "" && op.Schema.DataType != core.FieldTypeArray {
 			// A JSON-document array (jsonb on PostgreSQL) has no native
 			// array_append; the document path applies it.
-			notNative := core.NewError(ECodeOpNotSQLCompilable, fmt.Sprintf("array_append on %s (a %s field) compiles to SQL only for native array columns — apply via ApplyValidatedPatch", op.Path, op.Schema.DataType),
+			notNative := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("array_append on %s (a %s field) compiles to SQL only for native array columns — apply via ApplyValidatedPatch", op.Path, op.Schema.DataType),
 				core.WithPath(op.Path))
 			return nil, notNative
 		}
@@ -510,7 +510,7 @@ func appendToWrittenText(t core.TypeInfo, op *PatchOperation) error {
 	message := fmt.Sprintf("%s of '%s': column %q holds whatever text %s's Value method writes, which need not be an array, so the database cannot append to it; "+
 		"write the list whole, or keep it in a native array of its elements, as the column's type in the database or quarry.ColumnType(%q, core.SQLTextArray) for text declares it",
 		op.Op, op.Path, list.SQLColumn, gowalker.TypeText(columnType(list.GoType)), list.SQLColumn)
-	err := core.NewError(ECodePatchValueInvalid, message, core.WithPath(op.Path))
+	err := core.NewError(core.CodePatchValueInvalid, message, core.WithPath(op.Path))
 	return err
 }
 
@@ -527,7 +527,7 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		var err error
 		value, err = writingItself(columnType(base.Schema.GoType), value)
 		if err != nil {
-			refused := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("invalid value for path '%s': %v", base.Path, err),
+			refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("invalid value for path '%s': %v", base.Path, err),
 				core.WithPath(base.Path), core.WithCause(err))
 			return nil, refused
 		}

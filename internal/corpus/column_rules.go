@@ -351,7 +351,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 			t.Run("patch "+tc.name, func(t *testing.T) {
 				f.seed(t)
 				err := f.updateA(t, tc.parse)
-				assertCode(t, err, patch.ECodeOpNotAllowed, "required on patch")
+				assertCode(t, err, core.CodeOpNotAllowed, "required on patch")
 				assert.JSONEq(t, crSeeded, f.held(t, "a"), "nothing is written")
 			})
 		}

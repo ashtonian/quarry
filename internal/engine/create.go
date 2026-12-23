@@ -110,7 +110,7 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 		return nil, err
 	}
 	if composed.upsert != nil {
-		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, ErrUnsupported)
+		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, core.ErrUnsupported)
 		return nil, err
 	}
 	compiled, err := sqlplan.CompileInsert(r.dialect, composed.req)
@@ -140,29 +140,29 @@ type composedCreate struct {
 // an insert of those rows, their pairs and their identities.
 func (c composedCreate) subset(positions []int) composedCreate {
 	part := c
-	part.req.Rows = Pick(c.req.Rows, positions)
+	part.req.Rows = pick(c.req.Rows, positions)
 	part.req.Relations = make([]backend.InsertRelation, len(c.req.Relations))
 	for i, rel := range c.req.Relations {
-		rel.Targets = Pick(rel.Targets, positions)
+		rel.Targets = pick(rel.Targets, positions)
 		part.req.Relations[i] = rel
 	}
 	if c.ids != nil {
-		part.ids = Pick(c.ids, positions)
+		part.ids = pick(c.ids, positions)
 	}
 	if c.upsert != nil {
 		upsert := *c.upsert
-		upsert.identities = Pick(c.upsert.identities, positions)
-		upsert.values = Pick(c.upsert.values, positions)
+		upsert.identities = pick(c.upsert.identities, positions)
+		upsert.values = pick(c.upsert.values, positions)
 		if c.upsert.merges != nil {
-			upsert.merges = Pick(c.upsert.merges, positions)
+			upsert.merges = pick(c.upsert.merges, positions)
 		}
 		part.upsert = &upsert
 	}
 	return part
 }
 
-// Pick is the elements of s at positions, in their order.
-func Pick[E any](s []E, positions []int) []E {
+// pick is the elements of s at positions, in their order.
+func pick[E any](s []E, positions []int) []E {
 	picked := make([]E, len(positions))
 	for i, at := range positions {
 		picked[i] = s[at]
@@ -894,7 +894,7 @@ func (s *createSink) Admitted() error {
 		if !filled || s.reread[i] {
 			continue
 		}
-		err := core.NewError(patch.ECodePatchPolicyValue, "the scope's policy does not admit the created row", core.WithIndex(i))
+		err := core.NewError(core.CodePatchPolicyValue, "the scope's policy does not admit the created row", core.WithIndex(i))
 		return err
 	}
 	return nil

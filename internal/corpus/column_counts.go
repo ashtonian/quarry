@@ -315,7 +315,7 @@ func columnRulesCountAListOfStructs(t *testing.T, engine Engine) {
 			before := f.stored(t)
 			parsed, err := f.r.ParsePatch([]byte(`[{"op":"remove","path":"/lines"}]`))
 			err = f.update(t, parsed, err)
-			assertCode(t, err, patch.ECodeOpNotAllowed)
+			assertCode(t, err, core.CodeOpNotAllowed)
 			assert.Equal(t, before, f.stored(t), "nothing is written")
 		})
 

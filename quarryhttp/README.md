@@ -8,8 +8,8 @@ Quarry's `net/http` binding. It mounts the routes [`quarry/exchange`](../exchang
 binding, err := quarryhttp.New(
 	quarryhttp.WithQueryDiscovery(),
 	quarryhttp.WithCodec(msgpack.Codec), // github.com/ashtonian/pkg/httpx/codec/msgpack
-	quarryhttp.WithErrorHandler(s.fail),
-	quarryhttp.WithReporter(s.responseFailed),
+	quarryhttp.WithErrorHandler(s.unauthenticated),
+	quarryhttp.WithReporter(s.report),
 )
 // …
 routes, err := exchange.Routes(products, scopeOf)
@@ -21,42 +21,30 @@ schemas, err := exchange.SchemaRoutes(registry)
 err = binding.Mount(mux, "/api", schemas)
 ```
 
-The error handler answers what no route answers: the scope function's error, the database's verdict on the request's transaction, and a failure no request is to blame for. It reads the database's verdict first, then why work stopped from the request's context, which carries the request's deadline. The order matters: a COMMIT settles past the request's deadline and its client's leaving (the provider's `settle_timeout`), so a commit whose outcome is unknown often ends after the deadline, and answering it as a timeout invites a client to repeat a write that may have been applied:
+A route answers every request it refuses. An error it returns instead is answered by `Fail`: the application's error handler first, for the errors that are its own, and then the binding, as the failure it is ([failures](#failures)). The handler reports whether it answered, so it names its own errors and declines the rest; a binding without one answers them all. Each failure the binding answers goes to the reporter under its code, with its cause, for the application to log as loudly as it matters:
 
 ```go
-func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	ctx := r.Context()
-	clientLeft := errors.Is(ctx.Err(), context.Canceled) // no one reads an answer
-	switch {
-	case errors.Is(err, errUnauthenticated):
-		s.send(w, r, http.StatusUnauthorized, client.Error{Code: "E4010", Message: "authentication required"})
-	case errors.Is(err, quarry.ErrCommitUnknown):
-		s.log.ErrorContext(ctx, "commit outcome unknown", slog.Any("error", err))
-		if !clientLeft {
-			s.send(w, r, http.StatusInternalServerError, client.Error{Code: "E5002", Message: "the commit may have been applied; read before sending the request again"})
-		}
-	case errors.Is(err, quarry.ErrSerialization):
-		s.log.WarnContext(ctx, "transaction aborted to keep transactions serializable", slog.Any("error", err))
-		if !clientLeft {
-			w.Header().Set("Retry-After", "1")
-			s.send(w, r, http.StatusServiceUnavailable, client.Error{Code: "E5005", Message: "nothing was kept; send the request again"})
-		}
-	case clientLeft:
-		s.log.DebugContext(ctx, "request cancelled", slog.Any("error", err))
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		s.log.WarnContext(ctx, "request deadline exceeded", slog.Any("error", err))
-		s.send(w, r, http.StatusGatewayTimeout, client.Error{Code: "E5004", Message: "the request did not finish within its deadline"})
-	case isBodyReadError(err): // *core.BodyReadError: the client sent less than it declared
-		s.log.WarnContext(ctx, "reading request body", slog.Any("error", err))
-		s.send(w, r, http.StatusBadRequest, client.Error{Code: "E4001", Message: "the request body was not received whole"})
-	default:
-		s.log.ErrorContext(ctx, "request failed", slog.Any("error", err))
-		s.send(w, r, http.StatusInternalServerError, client.Error{Code: "E5001", Message: "internal error"})
+// unauthenticated answers the scope function's error, the application's
+// own, and declines every other.
+func (s *server) unauthenticated(w http.ResponseWriter, r *http.Request, err error) bool {
+	if !errors.Is(err, errUnauthenticated) {
+		return false
 	}
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	body := client.Error{Code: "E4010", Message: "authentication required"}
+	s.binding.Send(w, r, exchange.Response{Status: http.StatusUnauthorized, Body: body})
+	return true
 }
 
-func (s *server) send(w http.ResponseWriter, r *http.Request, status int, body any) {
-	s.binding.Send(w, r, exchange.Response{Status: status, Body: body})
+func (s *server) report(r *http.Request, err error) {
+	level := slog.LevelWarn
+	switch {
+	case errors.Is(err, core.CodeCommitUnknown), errors.Is(err, core.CodeInternal):
+		level = slog.LevelError
+	case errors.Is(err, core.CodeRequestCanceled):
+		level = slog.LevelDebug
+	}
+	s.log.Log(r.Context(), level, "request failed", slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err))
 }
 ```
 
@@ -71,10 +59,31 @@ Put the request's deadline on its context (`r.WithContext`) before the binding's
 | `WithCodec(c)` | `Codec` | none: JSON alone | Adds an encoding beside JSON ([encodings](#encodings)). `New` rejects missing, wildcard or overlapping media types, including JSON and derived patch types |
 | `WithJSONEncoder(enc)` | `JSONEncoder` | `encoding/json`, as `json.Encoder` writes a value | Writes every answer sent in JSON, problems included ([another JSON encoder](#another-json-encoder)). `New` refuses nil |
 | `WithQueryDiscovery()` | `Option` | off | Register collection `OPTIONS` for [QUERY discovery](#query-discovery) |
-| `WithErrorHandler(fn)` | `func(http.ResponseWriter, *http.Request, error)` | 500 with no body | Answers what no route answers: an error a route leaves to the application (its scope function's, a failure no request is to blame for), a body read that failed (`*core.BodyReadError`), and an answer that does not encode in JSON or has no status. `fn` writes the whole response |
-| `WithReporter(fn)` | `func(*http.Request, error)` | none: dropped, the answers are the same | Reports what an answer could not carry: a problem's details that do not encode (`ErrUnencodableDetails`), an answer a codec refused, sent in another encoding ([encodings](#encodings); `ErrCodecRefused`), a server failure a route answered without disclosing it (a schema document that does not encode, 500 E2120; a view function that failed, 500 E2121; a tenant on a resource that declares no tenancy, 500 E2122), and a `Write` that fails once the status is sent. It runs on the request's goroutine, so it must be safe for concurrent use |
+| `WithErrorHandler(fn)` | `func(http.ResponseWriter, *http.Request, error) bool` | none: the binding answers every failure ([failures](#failures)) | Lets the application answer its own errors among those no route answers, such as its scope function's (an unauthenticated request, 401). `fn` returns true once it wrote the whole response, and false, nothing written, for an error that is not its own, which the binding then answers |
+| `WithReporter(fn)` | `func(*http.Request, error)` | none: dropped, the answers are the same | Reports what an answer could not carry: a problem's details that do not encode (`ErrUnencodableDetails`), an answer a codec refused, sent in another encoding ([encodings](#encodings); `ErrCodecRefused`), a server failure a route answered without disclosing it (a schema document that does not encode, 500 E2120; a view function that failed, 500 E2121; a tenant on a resource that declares no tenancy, 500 E2122), each failure the binding answered ([failures](#failures)), as an error matching its code (`errors.Is`) that wraps the cause, and a `Write` that fails once the status is sent. It runs on the request's goroutine, so it must be safe for concurrent use |
 
 The limits a request is read under are the routes': each `exchange.Route` states its `BodyLimit` from the resource's (`core.WithMaxListBodySize`, `core.WithMaxInputSize`; [parser options](../docs/schema-configuration.md#parser-and-generator-options)).
+
+## Failures
+
+`Fail` answers an error of a request that no route answers. `Handler` calls it for an error a route returns unanswered and for a body read that failed; `Send` answers the same way an answer that does not encode in JSON or has no HTTP status, as a fault of the server whatever has ended the request since; a handler an application writes around `Read` and `Send` calls it for its own errors. The application's error handler (`WithErrorHandler`) has the first word. What it declines, and every such error of a binding without one, the binding answers as `exchange.Failure` reads it, in this order:
+
+| The error | Answer | Client |
+|-----------|--------|--------|
+| A COMMIT whose outcome is unknown (`quarry.ErrCommitUnknown`) | 500 E2129 | What the request wrote may have been applied: read before sending a write again |
+| A transaction the database aborted to serialize it or to break a deadlock (`quarry.ErrSerialization`) | 503 E2128, `Retry-After: 1` | Nothing was kept: send the request again |
+| Any error of a request whose context was cancelled, as when its client left | 499 E2126 | None reads it; the status is for the request log and an intermediary |
+| Any error of a request past its context's deadline | 504 E2127 | The server gave up at the request's deadline |
+| A body that was not received whole (`*core.BodyReadError`) | 400 E2125 | Send the whole body |
+| Any other error | 500 E2130 | A fault of the server |
+
+An error quarry codes, in a chain the error handler declined, is answered as its problem (`exchange.Problem`).
+
+The database's verdict comes first because it holds whatever else ended the request. A COMMIT settles past the request's deadline and its client's leaving (the provider's `settle_timeout`), so a commit whose outcome is unknown often ends after the deadline, and answering it as a timeout would invite a client to repeat a write that may have been applied. Why work stopped is read from the request's context, not from the error's text, which differs by driver: put the request's deadline on its context before the binding's handler runs.
+
+Each answer carries its code's catalog message and nothing of the error, which may name what a client should not learn. The reporter (`WithReporter`) receives the failure instead: an error that matches its code, wraps the cause and names both in its text. That includes the two a client causes (E2125, E2126), so the reporter picks a level by the code. A failure whose own body does not encode, as under a JSON encoder that refuses it, is answered with its status alone, and both errors are reported.
+
+A cancelled request is answered, though its client is gone, because `net/http` answers for a handler that wrote nothing with an empty 200, which is what a request log would then record. A server that cancels its requests' contexts itself, such as one whose `BaseContext` ends at shutdown, answers 499 to clients that are still there; its error handler can answer first, with a 503 of its own while the server shuts down.
 
 ## Encodings
 
@@ -106,10 +115,12 @@ Leave discovery off when the application handles OPTIONS, including catch-all pr
 
 - `New(opts ...Option) (*Binding, error)` — the binding of the options given.
 - `(*Binding).Mount(router Router, path string, routes []exchange.Route) error` — registers each route on `router` as `"METHOD path/route.Path"` (`"PATCH /api/stock/{warehouse_id}/{sku}"`), each answered by `Handler`. `path` is the collection's (`"/api/devices"`) or where the schema routes sit (`"/api"`, or `""` for the root); a path that is neither `""` nor absolute, or ends in `/`, is refused, and a pattern that conflicts with one the router holds panics, as `ServeMux.Handle` does. A `GET` route answers `HEAD` too, as `ServeMux` routes it.
-- `(*Binding).Handler(route exchange.Route) http.Handler` — `Read`, then `route.Serve`, then `Send`. A request `Read` or the route refuses is answered with its problem; an error the route leaves to the application goes to the error handler; a server failure the route answered goes to the reporter beside its answer.
+- `(*Binding).Handler(route exchange.Route) http.Handler` — `Read`, then `route.Serve`, then `Send`. A request `Read` or the route refuses is answered with its problem; an error neither answers is answered by `Fail`; a server failure the route answered goes to the reporter beside its answer.
 - `(*Binding).Read(r *http.Request, route exchange.Route) (exchange.Request, error)` — `r` as exchange reads it: the method; the collection's path, `r`'s escaped path less the route's own segments; the path parameters (`r.PathValue`), as `ServeMux` unescaped them; the query decoded whole or refused as E2067 (`exchange.ParseQuery`); the header fields; and, for a route that reads a body, the body as JSON text ([encodings](#encodings)). A route parameter with no path value is `ErrNoPathValue`.
-- `(*Binding).Send(w http.ResponseWriter, r *http.Request, res exchange.Response)` — writes `res`: its header fields, then its status, then its body in the encoding `r` prefers of those that carry it ([encodings](#encodings)), with its `Content-Type` and `Content-Length`. The body is encoded before a header field is set or anything is written; JSON text already (`exchange.JSONText`, a schema document) is written as it is in JSON, its length known. Header fields add to what the application set before: `Vary`'s values join its own, and a `Cache-Control` it set is kept. A problem whose details do not encode is answered without them and reported; any other body that does not encode in JSON, and an answer with no HTTP status, goes to the error handler with nothing written and the header as the application left it: its answer carries no `ETag`, `Location`, `Vary` or `Cache-Control` of the one that failed.
+- `(*Binding).Send(w http.ResponseWriter, r *http.Request, res exchange.Response)` — writes `res`: its header fields, then its status, then its body in the encoding `r` prefers of those that carry it ([encodings](#encodings)), with its `Content-Type` and `Content-Length`. The body is encoded before a header field is set or anything is written; JSON text already (`exchange.JSONText`, a schema document) is written as it is in JSON, its length known. Header fields add to what the application set before: `Vary`'s values join its own, and a `Cache-Control` it set is kept. A problem whose details do not encode is answered without them and reported; any other body that does not encode in JSON, and an answer with no HTTP status, is answered as `Fail` answers a fault of the server (the error handler first, then 500 E2130) with nothing written and the header as the application left it: that answer carries no `ETag`, `Location`, `Vary` or `Cache-Control` of the one that failed.
 - `Codec` — `ContentType`, `Encode`, `Decode`: `httpx.Codec`'s shape.
+- `(*Binding).Fail(w http.ResponseWriter, r *http.Request, err error)` — answers an error no route answers: the application's error handler first, then the binding's own answer, reported ([failures](#failures)). A handler an application writes around `Read` and `Send` calls it for its own errors.
+
 - `Router` — `Handle(pattern string, handler http.Handler)`; `*http.ServeMux` is one.
 - `JSONEncoder` — `Encode`: what writes answers in JSON ([another JSON encoder](#another-json-encoder)).
 - `Option`, `WithCodec`, `WithJSONEncoder`, `WithQueryDiscovery`, `WithErrorHandler`, `WithReporter` — [configuration](#configuration).
@@ -132,11 +143,14 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 
 ## Operations
 
-- **What reaches the error handler** is the application's to answer and log. A `*core.BodyReadError` is a client that sent less than it declared, or left: answer it 400 and log it at `WARN`. A request whose context was cancelled has no one reading the answer. Anything else from a route is a failure no request is to blame for: log it at `ERROR`.
+- **What reaches the error handler** is every error no route answers, before the binding answers it. Answer the application's own, such as the scope function's, and return false for the rest; a handler that returns true for an error it did not write an answer to leaves the client an empty 200.
+- **Failures in the reporter.** Each carries its code: check with `errors.Is(err, core.CodeCommitUnknown)` and the like. E2129 (a COMMIT whose outcome is unknown) may have been applied: log it at `ERROR` and alert on any. E2130 is a failure no request is to blame for, such as a database that is gone or a policy that does not compile: log it at `ERROR` and read its cause in the entry. E2128 (an aborted transaction) and E2127 (a deadline) are load or contention: log them at `WARN` and alert on their rate. E2125 (a body cut short) and E2126 (a cancelled request) are the client's: `WARN` and `DEBUG`.
 - **What reaches the reporter.** `ErrCodecRefused` is an answer a client asked for in a codec and got in another encoding, since the codec's holds no such number: the client was answered, unless it was a QUERY that accepts nothing else (406). A row that causes it causes it on every read: find it by the request's path and store the number as a string, or in a field of a type the codec holds. `ErrUnencodableDetails`, or a 500 E2120, is a defect in this server (a `Details` value, or a schema document type, that does not encode): alert on it. A 500 E2121 wraps the error a view function returned (`exchange.RegisterResourceViews`), such as a tenant's field declarations that did not load: alert on its rate. A 500 E2122 is `quarry.ErrTenantUnbound`, naming a resource that declares neither `TenantColumn` nor `Global` under a scope with a tenant: a deployment defect, so alert on any. A failed `Write` means the client left or a middleware writer failed; the status was already sent, so nothing changed for the client. Log it at `WARN`.
 - **Reporting a failed write is best effort.** `net/http` buffers a response of up to about 6 KiB and sends it after the handler returns, so a client that disconnects in that window is not reported.
-- **A 500 with no body** is an error no handler answered: the binding has no `WithErrorHandler`. Add one.
-- **`quarryhttp: encoding <type>`** in the error handler is a row or page JSON has no text for: an infinite or `NaN` float in a column, or a field type whose `MarshalJSON` fails. Every read that reaches the row fails so, and a write that answers with it was stored: read the row in the database before sending the write again, then correct the value.
+- **A 500 E2130** is a failure no request is to blame for. Its answer says nothing of the cause; the reporter's entry does. A binding with no `WithReporter` drops it: add one.
+- **A status with no body** where a failure was expected is a failure whose own body did not encode, as under a `WithJSONEncoder` that refuses `client.Error`: the reporter received both errors.
+- **A 499 in the request log** is a request whose context was cancelled before it finished, almost always a client that left.
+- **`quarryhttp: encoding <type>`** under a 500 E2130 in the reporter is a row or page JSON has no text for: an infinite or `NaN` float in a column, or a field type whose `MarshalJSON` fails. Every read that reaches the row fails so, and a write that answers with it was stored: read the row in the database before sending the write again, then correct the value.
 - **`Content-Length` is always set.** Middleware that rewrites the body, such as compression, must drop that header, as it must for `http.ServeContent`.
 - **A client in a codec's encoding gets 422 E2063 for a body a JSON client may send**: the limit is measured on the bytes that arrived, and an encoding can be larger than JSON. Raise the resource's limit, or have the client send JSON.
 - **A client gets JSON though it asked for a codec**: check its `Accept` names the codec's media type exactly, and that the binding was built with that codec (`WithCodec`).
@@ -147,18 +161,19 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 
 ## Security
 
-`Read` passes only the route's path values, the decoded query, the header and the body; every value is the route's to validate, and exchange's routes refuse any text a key column cannot hold before a statement binds it. A body is never read past the route's limit plus one byte. The error handler's default answer is 500 with no body, since an error may name what a client should not learn; a problem body describes the request, never the database. Nothing here authenticates or authorizes: the routes' scope function does. A route cannot set a header field outside the contract (`exchange.ResponseHeader`), so `Content-Type`, `Content-Length` and the transfer fields are the binding's alone.
+`Read` passes only the route's path values, the decoded query, the header and the body; every value is the route's to validate, and exchange's routes refuse any text a key column cannot hold before a statement binds it. A body is never read past the route's limit plus one byte. A failure is answered with its code's catalog message alone, since an error may name what a client should not learn, and the error goes to the reporter; a problem body describes the request, never the database. Nothing here authenticates or authorizes: the routes' scope function does. A route cannot set a header field outside the contract (`exchange.ResponseHeader`), so `Content-Type`, `Content-Length` and the transfer fields are the binding's alone.
 
 ## Code Map
 
 | File | Responsibility |
 |------|----------------|
-| `quarryhttp.go` | `Codec`, `JSONEncoder`, `Router`, `Option`, `WithCodec`, `WithJSONEncoder`, `WithQueryDiscovery`, `WithErrorHandler`, `WithReporter`, `New`, `Binding`: a codec's media types, the patch types it carries, the default error answer |
+| `quarryhttp.go` | `Codec`, `JSONEncoder`, `Router`, `Option`, `WithCodec`, `WithJSONEncoder`, `WithQueryDiscovery`, `WithErrorHandler`, `WithReporter`, `New`, `Binding`: a codec's media types, the patch types it carries |
 | `mount.go` | `Mount`, `Handler`: routes registered in `ServeMux` syntax, each request read, served and sent |
 | `read.go` | `Read`, `ErrNoPathValue`: path values, the query, the collection's path, a codec's body carried to JSON text, a failed read passed to the route |
-| `send.go` | `Send`, `ErrUnencodableDetails`: the contract's header fields over the application's, the encoding `Accept` prefers (`exchange.Negotiate`), JSON text written as it is, problems without the details that do not encode |
+| `send.go` | `Send`, `Fail`, `ErrUnencodableDetails`: the contract's header fields over the application's, the encoding `Accept` prefers (`exchange.Negotiate`), JSON text written as it is, problems without the details that do not encode |
 | `mount_test.go` | `Mount` patterns and refusals; `Handler` reading each part of a request and answering each outcome |
 | `send_test.go` | `Send`: problems and their `Content-Length`, details that do not encode, failed writes, what goes to the error handler, the header merge, the configured JSON encoder, codec refusals |
+| `fail_test.go` | `Fail`: each failure's answer and report, the error handler answering its own errors and declining the rest, a failure whose body does not encode |
 | `codec_test.go` | Encodings: bodies carried to JSON text and patch media types, other types passed as they are, `Accept` negotiation, a codec body's failed read reaching the route as a `*core.BodyReadError` |
 | `schema_test.go` | The schema routes through the binding: documents, 404 E2078, a codec's client, write errors, views and their revisions, 304, `Cache-Control`, a view function that fails |
 | `bench_test.go` | `BenchmarkSendPage`, `BenchmarkSchemaRoutes` |

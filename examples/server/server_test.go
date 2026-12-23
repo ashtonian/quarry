@@ -23,6 +23,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -272,19 +274,20 @@ func TestServe_AnAddressInUseIsNoListening(t *testing.T) {
 	}
 }
 
-// A failure no route codes is answered by what the database said of the
-// request's transaction, whatever the request's context says: an abort to
-// keep transactions serializable kept nothing, so it may be sent again
-// (503 with Retry-After, WARN); an unanswered COMMIT may have been applied
-// (500 of its own code, ERROR). Each verdict is counted, and logged even
-// when an unanswered COMMIT's settle outran the request's deadline or the
-// client left. Only then does the context
-// decide: a deadline that passed is 504, a client that left gets no
-// answer. Anything else is a server fault. No answer carries the cause's
-// text.
-func TestServer_FailAnswersTheDatabasesVerdict(t *testing.T) {
+// The binding answers a failure no route codes, and the example logs each
+// as loudly as it matters and counts the database's verdicts. What the
+// database said of the request's transaction is answered, logged and
+// counted whatever the request's context says: an abort to keep
+// transactions serializable kept nothing, so it may be sent again (503
+// with Retry-After, WARN), and an unanswered COMMIT may have been applied
+// (500, ERROR), even when its settle outran the request's deadline or the
+// client left. Only then does the context decide: a deadline that passed
+// is 504 at WARN, a client that left 499 at DEBUG. Anything else is a
+// server fault. No answer carries the cause's text.
+func TestServer_ReportsEachFailureAsLoudlyAsItMatters(t *testing.T) {
 	serialization := fmt.Errorf("quarry: products: owner: %w: ERROR: could not serialize access (SQLSTATE 40001)", quarry.ErrSerialization)
 	commitUnknown := fmt.Errorf("quarry: products: commit: %w: unexpected EOF", quarry.ErrCommitUnknown)
+	unread := &core.BodyReadError{Table: "products", Request: "patch", Err: io.ErrUnexpectedEOF}
 	fault := errors.New("quarry: products: owner: SQLSTATE XX000")
 	live := func(ctx context.Context) context.Context { return ctx }
 	expired := func(ctx context.Context) context.Context {
@@ -301,32 +304,33 @@ func TestServer_FailAnswersTheDatabasesVerdict(t *testing.T) {
 		name       string
 		ctx        func(context.Context) context.Context
 		err        error
-		status     int // 0: no answer is written
-		code       string
+		status     int
+		code       client.Code
 		retryAfter string
 		level, msg string
+		clientLeft bool
 		verdict    string // the verdict counted; none when empty
 	}{
-		{"serialization", live, serialization, http.StatusServiceUnavailable, codeSerialization, serializationRetryAfter, "WARN", "transaction aborted to keep transactions serializable", verdictSerialization},
-		{"commit unknown", live, commitUnknown, http.StatusInternalServerError, codeCommitUnknown, "", "ERROR", "commit outcome unknown", verdictCommitUnknown},
-		{"server fault", live, fault, http.StatusInternalServerError, codeInternal, "", "ERROR", "request failed", ""},
-		{"serialization past the deadline", expired, serialization, http.StatusServiceUnavailable, codeSerialization, serializationRetryAfter, "WARN", "transaction aborted to keep transactions serializable", verdictSerialization},
-		{"commit unknown past the deadline", expired, commitUnknown, http.StatusInternalServerError, codeCommitUnknown, "", "ERROR", "commit outcome unknown", verdictCommitUnknown},
-		{"server fault past the deadline", expired, fault, http.StatusGatewayTimeout, codeTimeout, "", "WARN", "request deadline exceeded", ""},
-		{"serialization after the client left", left, serialization, 0, "", "", "WARN", "transaction aborted to keep transactions serializable", verdictSerialization},
-		{"commit unknown after the client left", left, commitUnknown, 0, "", "", "ERROR", "commit outcome unknown", verdictCommitUnknown},
-		{"server fault after the client left", left, fault, 0, "", "", "DEBUG", "request cancelled", ""},
+		{"serialization", live, serialization, http.StatusServiceUnavailable, client.CodeTransactionAborted, "1", "WARN", "transaction aborted to keep transactions serializable", false, verdictSerialization},
+		{"commit unknown", live, commitUnknown, http.StatusInternalServerError, client.CodeCommitUnknown, "", "ERROR", "commit outcome unknown", false, verdictCommitUnknown},
+		{"body cut short", live, unread, http.StatusBadRequest, client.CodeBodyIncomplete, "", "WARN", "reading request body", false, ""},
+		{"server fault", live, fault, http.StatusInternalServerError, client.CodeInternal, "", "ERROR", "request failed", false, ""},
+		{"serialization past the deadline", expired, serialization, http.StatusServiceUnavailable, client.CodeTransactionAborted, "1", "WARN", "transaction aborted to keep transactions serializable", false, verdictSerialization},
+		{"commit unknown past the deadline", expired, commitUnknown, http.StatusInternalServerError, client.CodeCommitUnknown, "", "ERROR", "commit outcome unknown", false, verdictCommitUnknown},
+		{"server fault past the deadline", expired, fault, http.StatusGatewayTimeout, client.CodeDeadlineExceeded, "", "WARN", "request deadline exceeded", false, ""},
+		{"serialization after the client left", left, serialization, http.StatusServiceUnavailable, client.CodeTransactionAborted, "1", "WARN", "transaction aborted to keep transactions serializable", true, verdictSerialization},
+		{"commit unknown after the client left", left, commitUnknown, http.StatusInternalServerError, client.CodeCommitUnknown, "", "ERROR", "commit outcome unknown", true, verdictCommitUnknown},
+		{"server fault after the client left", left, fault, 499, client.CodeRequestCanceled, "", "DEBUG", "request cancelled", true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			m, _ := testMetrics(t)
 			s := &server{log: newLogger(&logs, slog.LevelDebug), metrics: m}
-			binding, err := quarryhttp.New(quarryhttp.WithErrorHandler(s.fail))
+			binding, err := quarryhttp.New(quarryhttp.WithReporter(s.report))
 			require.NoError(t, err)
-			s.binding = binding
 			rec := httptest.NewRecorder()
 			ctx := tc.ctx(t.Context())
-			s.fail(rec, httptest.NewRequestWithContext(ctx, http.MethodPatch, "/api/products/p03", nil), tc.err)
+			binding.Fail(rec, httptest.NewRequestWithContext(ctx, http.MethodPatch, "/api/products/p03", nil), tc.err)
 			for _, verdict := range []string{verdictSerialization, verdictCommitUnknown} {
 				want := 0.0
 				if verdict == tc.verdict {
@@ -339,17 +343,13 @@ func TestServer_FailAnswersTheDatabasesVerdict(t *testing.T) {
 			require.Len(t, entries, 1)
 			assert.Equal(t, tc.level, entries[0]["level"])
 			assert.Equal(t, tc.msg, entries[0]["msg"])
-			if tc.status == 0 {
-				assert.Equal(t, true, entries[0]["client_left"])
-				assert.Empty(t, rec.Header(), "no answer to a client that left")
-				assert.Empty(t, rec.Body.Bytes())
-				return
-			}
+			_, clientLeft := entries[0]["client_left"]
+			assert.Equal(t, tc.clientLeft, clientLeft)
+			assert.Contains(t, entries[0]["error"], tc.err.Error(), "the entry says what failed")
 			assert.Equal(t, tc.status, rec.Code)
 			assert.Equal(t, tc.retryAfter, rec.Header().Get("Retry-After"))
-			var answer map[string]any
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &answer), rec.Body.String())
-			assert.Equal(t, tc.code, answer["code"])
+			answer := client.DecodeError(rec.Code, rec.Body.Bytes())
+			assert.Equal(t, tc.code, answer.Code)
 			assert.NotContains(t, rec.Body.String(), "SQLSTATE", "no internals")
 		})
 	}

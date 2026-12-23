@@ -213,7 +213,7 @@ A many-to-many with a target filter, the last, joins the target to the pair tabl
 
 ### Outside SQL
 
-Only SQL evaluates a relation predicate: its related rows are the rows the correlated `EXISTS` reads under the tenant, the deleted column and the target's policy. `filter.Evaluate` and `CompiledFilter.Evaluate` refuse a filter that holds one with `filter.ErrRelationUnresolvable`, the server's fault, which the handler answers with its own 500.
+Only SQL evaluates a relation predicate: its related rows are the rows the correlated `EXISTS` reads under the tenant, the deleted column and the target's policy. `filter.Evaluate` and `CompiledFilter.Evaluate` refuse a filter that holds one with `filter.ErrRelationUnresolvable`, the server's fault, which the binding answers 500 E2130.
 
 ### Include related keys
 

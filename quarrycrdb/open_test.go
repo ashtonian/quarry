@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryprovider"
 )
@@ -34,6 +35,37 @@ func TestConfig_DefaultsMatchTheProvider(t *testing.T) {
 	assert.Equal(t, core.DefaultRetryBackoff, cfg.RetryBackoff)
 	assert.Equal(t, core.DefaultRetryBackoffMax, cfg.RetryBackoffMax)
 	assert.Zero(t, cfg.FollowerReadStaleness, "follower_read_timestamp()")
+}
+
+// A zero Config's settings are the ones its default tags give it, so a
+// Config written in code and one github.com/ashtonian/pkg/config loads
+// open the same pools and provider.
+func TestConfig_ZeroSettingsAreTheTagDefaults(t *testing.T) {
+	tagged := providertest.Defaults[Config](t)
+	assert.Equal(t, tagged, Config{}.withDefaults())
+	assert.Equal(t, tagged, tagged.withDefaults(), "a default is not defaulted again")
+}
+
+// A Config that names its DSNs alone builds the pools the defaults
+// describe, the reader's as the writer's.
+func TestConfig_DSNsAloneBuildTheDefaultPools(t *testing.T) {
+	cfg := Config{DSN: "cockroach://app@db.example.com:26257/shop"}
+	cfg.Reader.DSN = "cockroach://app@replica.example.com:26257/shop"
+	cfg = cfg.withDefaults()
+	writer, err := cfg.pool()
+	require.NoError(t, err)
+	reader, err := poolFor(cfg.Reader.DSN, cfg.Reader.PoolSettings, pgxconn.ReaderPrefix)
+	require.NoError(t, err)
+	tagged := providertest.Defaults[Config](t)
+	for name, pool := range map[string]*pgxpool.Config{"writer": writer, "reader": reader} {
+		assert.Equal(t, tagged.MaxConns, pool.MaxConns, name)
+		assert.Equal(t, tagged.MinConns, pool.MinConns, name)
+		assert.Equal(t, tagged.MaxConnLifetime, pool.MaxConnLifetime, name)
+		assert.Equal(t, tagged.MaxConnLifetimeJitter, pool.MaxConnLifetimeJitter, name)
+		assert.Equal(t, tagged.MaxConnIdleTime, pool.MaxConnIdleTime, name)
+		assert.Equal(t, tagged.HealthCheckPeriod, pool.HealthCheckPeriod, name)
+		assert.Equal(t, tagged.ConnectTimeout, pool.ConnConfig.ConnectTimeout, name)
+	}
 }
 
 // CockroachDB's URL schemes are the postgresql:// URL pgx reads, and the
@@ -74,25 +106,24 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"another scheme", func(c *Config) { c.DSN = "mysql://app:" + secret + "@db/app" }, `quarrycrdb: dsn: quarry: unsupported DSN: scheme "mysql"`},
 		{"no connection string pgx reads", func(c *Config) { c.DSN = "host=db port=notaport password=" + secret }, "quarrycrdb: dsn: not a PostgreSQL connection string pgx reads"},
 		{"the DSN's pool size", func(c *Config) { c.DSN = "cockroach://app:" + secret + "@db/app?pool_max_conns=50" }, "quarrycrdb: dsn: pool_max_conns: the pool is set by the max_conns, min_conns and other pool settings"},
-		{"no settle timeout", func(c *Config) { c.SettleTimeout = 0 }, "quarrycrdb: settle_timeout: 0s: must be positive"},
-		{"no catalog timeout", func(c *Config) { c.CatalogTimeout = 0 }, "quarrycrdb: catalog_timeout: 0s: must be positive"},
-		{"no attempt", func(c *Config) { c.MaxAttempts = 0 }, "quarrycrdb: max_attempts: 0: must be at least 1"},
-		{"no backoff", func(c *Config) { c.RetryBackoff = 0 }, "quarrycrdb: retry_backoff: 0s: must be positive"},
+		{"a negative settle timeout", func(c *Config) { c.SettleTimeout = -time.Second }, "quarrycrdb: settle_timeout: -1s: must be positive"},
+		{"a negative catalog timeout", func(c *Config) { c.CatalogTimeout = -time.Second }, "quarrycrdb: catalog_timeout: -1s: must be positive"},
+		{"a negative attempt limit", func(c *Config) { c.MaxAttempts = -1 }, "quarrycrdb: max_attempts: -1: must be at least 1"},
+		{"a negative backoff", func(c *Config) { c.RetryBackoff = -time.Millisecond }, "quarrycrdb: retry_backoff: -1ms: must be positive"},
 		{"a backoff bound below the backoff", func(c *Config) { c.RetryBackoffMax = c.RetryBackoff / 2 }, "quarrycrdb: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)"},
 		{"a follower read in the future", func(c *Config) { c.FollowerReadStaleness = -1 }, "quarrycrdb: follower_read_staleness: -1ns: must not be negative"},
-		{"no connection", func(c *Config) { c.MaxConns = 0 }, "quarrycrdb: max_conns: 0: must be at least 1"},
+		{"a negative connection limit", func(c *Config) { c.MaxConns = -1 }, "quarrycrdb: max_conns: -1: must be at least 1"},
 		{"more idle connections than the pool holds", func(c *Config) { c.MinConns = 11 }, "quarrycrdb: min_conns: 11: must be from 0 to max_conns (10)"},
-		{"connections that never expire", func(c *Config) { c.MaxConnLifetime = 0 }, "quarrycrdb: max_conn_lifetime: 0s: must be positive"},
-		{"a lifetime jitter that shortens it", func(c *Config) { c.MaxConnLifetimeJitter = -time.Second }, "quarrycrdb: max_conn_lifetime_jitter: -1s: must not be negative"},
-		{"connections never idle out", func(c *Config) { c.MaxConnIdleTime = 0 }, "quarrycrdb: max_conn_idle_time: 0s: must be positive"},
-		{"no health check", func(c *Config) { c.HealthCheckPeriod = 0 }, "quarrycrdb: health_check_period: 0s: must be positive"},
-		{"no connect timeout", func(c *Config) { c.ConnectTimeout = 0 }, "quarrycrdb: connect_timeout: 0s: must be positive"},
+		{"a negative connection lifetime", func(c *Config) { c.MaxConnLifetime = -time.Second }, "quarrycrdb: max_conn_lifetime: -1s: must be positive"},
+		{"a negative idle time", func(c *Config) { c.MaxConnIdleTime = -time.Second }, "quarrycrdb: max_conn_idle_time: -1s: must be positive"},
+		{"a negative health check period", func(c *Config) { c.HealthCheckPeriod = -time.Second }, "quarrycrdb: health_check_period: -1s: must be positive"},
+		{"a negative connect timeout", func(c *Config) { c.ConnectTimeout = -time.Second }, "quarrycrdb: connect_timeout: -1s: must be positive"},
 		{"a reader of another database", func(c *Config) { c.Reader.DSN = "./app.db" }, "quarrycrdb: reader.dsn: a sqlite connection string"},
 		{"a reader of another scheme", func(c *Config) { c.Reader.DSN = "mysql://app:" + secret + "@db/app" }, `quarrycrdb: reader.dsn: quarry: unsupported DSN: scheme "mysql"`},
 		{"the reader DSN's pool size", func(c *Config) { c.Reader.DSN = "cockroach://app:" + secret + "@replica/app?pool_max_conns=50" }, "quarrycrdb: reader.dsn: pool_max_conns: the pool is set by the reader.max_conns, reader.min_conns and other pool settings"},
-		{"no reader connection", func(c *Config) { c.Reader.MaxConns = 0 }, "quarrycrdb: reader.max_conns: 0: must be at least 1"},
+		{"a negative reader connection limit", func(c *Config) { c.Reader.MaxConns = -1 }, "quarrycrdb: reader.max_conns: -1: must be at least 1"},
 		{"more idle reader connections than its pool holds", func(c *Config) { c.Reader.MinConns = 11 }, "quarrycrdb: reader.min_conns: 11: must be from 0 to reader.max_conns (10)"},
-		{"reader connections that never expire", func(c *Config) { c.Reader.MaxConnLifetime = 0 }, "quarrycrdb: reader.max_conn_lifetime: 0s: must be positive"},
+		{"a negative reader connection lifetime", func(c *Config) { c.Reader.MaxConnLifetime = -time.Second }, "quarrycrdb: reader.max_conn_lifetime: -1s: must be positive"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := configOn(t, "cockroach://app:"+secret+"@db:26257/app")

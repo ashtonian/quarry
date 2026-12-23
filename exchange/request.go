@@ -90,6 +90,9 @@ type ResponseHeader struct {
 	// unless the application set its own, since it knows how long its
 	// answers hold.
 	CacheControl string
+	// RetryAfter is how long a client is to wait before it sends the
+	// request again, in seconds (RFC 9110 §10.2.3): a 503's (E2128).
+	RetryAfter string
 	// Vary names the request fields the answer depends on, beside those a
 	// binding adds (Accept, when it speaks several encodings). It is read,
 	// never written, since answers share it.
@@ -154,6 +157,7 @@ func (h ResponseHeader) All() iter.Seq2[string, string] {
 			{"Location", h.Location},
 			{"Preference-Applied", h.PreferenceApplied},
 			{"Cache-Control", h.CacheControl},
+			{"Retry-After", h.RetryAfter},
 		} {
 			if field.value != "" && !yield(field.name, field.value) {
 				return

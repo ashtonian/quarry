@@ -583,7 +583,7 @@ func judgeDecidesFindings(t *testing.T, engine Engine) {
 		t1 := quarry.Scope{Tenant: "t1"}
 		const body = `{"mode":"idle","name":"far too long","rank":12,"tags":[]}`
 		_, err := r.ParseMergePatch([]byte(body))
-		assert.Equal(t, patch.ECodePatchValueInvalid.String(), codeOf(t, err))
+		assert.Equal(t, core.CodePatchValueInvalid.String(), codeOf(t, err))
 		broken := judgedPatch(t, r, body)
 		batch := []quarry.RowUpdate{{Key: quarry.Key{"j1"}, Patch: judgedPatch(t, r, `{"name":"ok"}`)}, {Key: quarry.Key{"j2"}, Patch: broken}}
 		byFilter, err := r.ParseFilter(`{"name":"old"}`)
@@ -649,7 +649,7 @@ func judgeDecidesFindings(t *testing.T, engine Engine) {
 		null := judgedPatch(t, r, `{"mode":null,"rank":12}`)
 		judged := &judgments[judgedItem]{}
 		_, err = r.Update(ctx, null, quarry.ByID("j1"), t1, quarry.Judge(judged.judge))
-		assert.Equal(t, patch.ECodePatchValueInvalid.String(), codeOf(t, err))
+		assert.Equal(t, core.CodePatchValueInvalid.String(), codeOf(t, err))
 		require.ErrorContains(t, err, "/mode")
 		require.Len(t, judged.calls, 1, "the judge is shown the null")
 		assert.Equal(t, before, b.tableRows(t, db, "jd_items", columns...), "nothing is written")
@@ -763,7 +763,7 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine Engine) {
 					parse, batches = r.ParsePatch, false
 				}
 				_, plain := parse([]byte(tt.body))
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), codeOf(t, plain))
+				assert.Equal(t, core.CodePatchValueInvalid.String(), codeOf(t, plain))
 				parsed, err := parse([]byte(tt.body), quarry.WithPatchFindings())
 				require.NoError(t, err)
 				var found []string

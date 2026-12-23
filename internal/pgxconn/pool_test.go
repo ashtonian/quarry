@@ -8,7 +8,42 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/ashtonian/quarry/internal/providertest"
 )
+
+// The pool settings' and the provider settings' zeros are the values their
+// default tags give them.
+func TestDefaults_ZeroSettingsAreTheTagDefaults(t *testing.T) {
+	taggedPool := providertest.Defaults[PoolSettings](t)
+	assert.Equal(t, taggedPool, PoolDefaults(PoolSettings{}))
+	assert.Equal(t, taggedPool, PoolDefaults(taggedPool), "a default is not defaulted again")
+	taggedProvider := providertest.Defaults[ProviderConfig](t)
+	assert.Equal(t, taggedProvider, ProviderDefaults(ProviderConfig{}))
+	assert.Equal(t, taggedProvider, ProviderDefaults(taggedProvider), "a default is not defaulted again")
+}
+
+// max_conn_lifetime_jitter spreads the pool's connections' closing by up
+// to its value, and a negative one adds none.
+func TestPoolConfig_LifetimeJitter(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		jitter time.Duration
+		want   time.Duration
+	}{
+		{name: "the default", jitter: 0, want: 5 * time.Minute},
+		{name: "a jitter of its own", jitter: time.Minute, want: time.Minute},
+		{name: "negative adds none", jitter: -1, want: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			settings := PoolSettings{MaxConnLifetimeJitter: tc.jitter}
+			settings = PoolDefaults(settings)
+			cfg, err := PoolConfig("postgres://app@db.example.com/app", settings, "")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.MaxConnLifetimeJitter)
+		})
+	}
+}
 
 // A DSN's session parameters, the server-side bounds among them, reach the
 // connection configuration the pool opens every connection with, so each

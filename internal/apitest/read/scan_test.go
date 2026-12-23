@@ -556,7 +556,7 @@ func TestDecimalMergePatch(t *testing.T) {
 		_, err := resource.ParseMergePatch([]byte(body))
 		var pe *core.Error
 		require.ErrorAs(t, err, &pe, "%s: %v", body, err)
-		assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code, body)
+		assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, body)
 	}
 }
 

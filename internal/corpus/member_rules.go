@@ -220,7 +220,7 @@ func assertRefused(t *testing.T, err error, reason string) {
 	t.Helper()
 	refusal, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Contains(t, refusal.Message, reason)
 }
 
@@ -388,7 +388,7 @@ func checkPatchRefusals[V any](t *testing.T, b sqlBackend, table ruleTable, refu
 				err := w.patchRow(t, refusal.operations)
 				refused, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
 				parsed, err := w.parse(refusal.operations, quarry.WithPatchFindings())
 				require.NoError(t, err)
@@ -463,7 +463,7 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine Engine) {
 			_, err = r.UpdateBatch(t.Context(), rows, quarry.Scope{})
 			refusal, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "a request's error: %v", err)
-			assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+			assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 		})
 		t.Run("ApplyValidatedPatch", func(t *testing.T) {
 			applied, err := r.ApplyValidatedPatch(filled, ruleRow[*mrSigned]{ID: "a"})
@@ -623,7 +623,7 @@ func checkAbsentMerges(t *testing.T, b sqlBackend, table ruleTable, cases []mrAb
 					if tt.decidedByRow {
 						refusal, ok := errors.AsType[*core.Error](err)
 						require.True(t, ok, "a request's error: %v", err)
-						assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+						assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 						assert.Equal(t, before, w.held(t), "nothing is written")
 						return
 					}
@@ -759,7 +759,7 @@ func assertViolation(t *testing.T, err error, violation mrViolation) {
 	t.Helper()
 	refusal, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, violation.member, refusal.Path, refusal.Message)
 	broken, ok := errors.AsType[*patch.ConstraintError](err)
 	require.True(t, ok, "a constraint error: %v", err)
@@ -950,7 +950,7 @@ func checkStoredMerges[V any](t *testing.T, b sqlBackend, table ruleTable, write
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 				refusal, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+				assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, before, w.held(t), "nothing is written")
 			})
 		}

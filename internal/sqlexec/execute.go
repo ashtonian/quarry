@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/patch"
 )
 
 // The sequence below is every SQL provider's: a request is compiled for
@@ -198,7 +199,14 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, req.Op())
-	violation := e.violation(req.Resource, req.KeyConstraint, -1)
+	patched := func() map[string]string {
+		members := req.Resource.Members.Patched(req.Patch)
+		return members
+	}
+	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
+	// The relation statements write pair tables and the owner's lifecycle
+	// column, no member's value.
+	related := e.violation(req.Resource, nil, req.KeyConstraint, -1)
 	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		// An attempt the provider runs again starts from an empty sink.
 		if op.Attempt > 1 {
@@ -212,7 +220,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
-		attemptErr = e.relate(ctx, tx, op, req, plan, sink, violation)
+		attemptErr = e.relate(ctx, tx, op, req, plan, sink, related)
 		return attemptErr
 	})
 	return transactErr
@@ -511,7 +519,15 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 	op := e.request(req.Resource.Table, observe.OperationUpdateBatch)
 	// A chunk's rows are in key order, not the batch's, so no violation
 	// names its row.
-	violation := e.violation(req.Resource, req.KeyConstraint, -1)
+	patched := func() map[string]string {
+		patches := make([]*patch.ParsedPatch, len(req.Rows))
+		for i, row := range req.Rows {
+			patches[i] = row.Patch
+		}
+		members := req.Resource.Members.Patched(patches...)
+		return members
+	}
+	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
 	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -583,6 +599,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 		return err
 	}
 	op := e.request(req.Resource.Table, observe.OperationCreate)
+	created := func() map[string]string { return req.Resource.Members.Create }
 	steps := make([]Step, len(plan.Chunks))
 	for i, chunk := range plan.Chunks {
 		first := chunk.First
@@ -594,7 +611,7 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 			insertedErr := sink.Inserted(first, rows)
 			return insertedErr
 		})
-		steps[i].Violation = e.violation(req.Resource, req.KeyConstraint, index)
+		steps[i].Violation = e.violation(req.Resource, created, req.KeyConstraint, index)
 	}
 	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
@@ -644,7 +661,7 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 	if err != nil {
 		return nil, err
 	}
-	violation := e.violation(req.Resource, req.KeyConstraint, -1)
+	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
 	steps := make([]Step, 0, len(relations)+1)
 	for _, stmt := range relations {
 		steps = append(steps, Step{Name: observe.StageRelations, SQL: stmt.SQL, Args: stmt.Args, Changed: sink.RelationRows, Violation: violation})
@@ -731,7 +748,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 			return attemptErr
 		}
 		deleteStep := rowsStep(observe.StageDelete, owner, sink.Deleted)
-		deleteStep.Violation = e.violation(req.Resource, req.KeyConstraint, -1)
+		deleteStep.Violation = e.violation(req.Resource, nil, req.KeyConstraint, -1)
 		steps = append(steps, deleteStep)
 		attemptErr = tx.Send(ctx, op, steps...)
 		if attemptErr != nil {

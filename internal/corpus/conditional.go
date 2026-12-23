@@ -499,9 +499,10 @@ func unencodableAnswersCarryNoTag(t *testing.T, engine Engine) {
 
 		var failures []error
 		binding, err := quarryhttp.New(quarryhttp.WithCodec(exchangetest.HexJSON),
-			quarryhttp.WithErrorHandler(func(w http.ResponseWriter, _ *http.Request, err error) {
+			quarryhttp.WithErrorHandler(func(w http.ResponseWriter, _ *http.Request, err error) bool {
 				failures = append(failures, err)
 				w.WriteHeader(http.StatusInternalServerError)
+				return true
 			}))
 		require.NoError(t, err)
 		mux := http.NewServeMux()

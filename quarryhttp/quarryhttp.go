@@ -51,7 +51,7 @@ type config struct {
 	queryDiscovery bool
 	codecs         []Codec
 	json           JSONEncoder
-	onError        func(w http.ResponseWriter, r *http.Request, err error)
+	onError        func(w http.ResponseWriter, r *http.Request, err error) bool
 	report         func(r *http.Request, err error)
 }
 
@@ -92,12 +92,14 @@ func WithJSONEncoder(enc JSONEncoder) Option {
 	return withJSONEncoder
 }
 
-// WithErrorHandler answers what no route answers: the error a route
-// returns for its application to answer, such as its scope function's (an
-// unauthenticated request, 401), a failure no request is to blame for, and
-// an answer that does not encode. fn writes the whole response. Without
-// it such a request is answered 500 with no body.
-func WithErrorHandler(fn func(w http.ResponseWriter, r *http.Request, err error)) Option {
+// WithErrorHandler lets the application answer its own errors among those
+// no route answers (Binding.Fail), such as its scope function's (an
+// unauthenticated request, 401). fn reports whether it answered err: true
+// once it wrote the whole response, and false, nothing written, for an
+// error that is not its own, which the binding then answers as the
+// failure it is (exchange.Failure). Without it the binding answers them
+// all.
+func WithErrorHandler(fn func(w http.ResponseWriter, r *http.Request, err error) bool) Option {
 	withErrorHandler := func(cfg *config) { cfg.onError = fn }
 	return withErrorHandler
 }
@@ -113,6 +115,13 @@ func WithErrorHandler(fn func(w http.ResponseWriter, r *http.Request, err error)
 //     document that does not encode, 500 E2120; a view function that
 //     failed, 500 E2121; a tenant on a resource that declares no tenancy,
 //     500 E2122);
+//   - a failure the binding answered without disclosing it (Binding.Fail),
+//     as an error matching its code (errors.Is) that wraps the cause: a
+//     COMMIT whose outcome is unknown (500 E2129), a transaction the
+//     database aborted (503 E2128), a request past its deadline (504
+//     E2127), any other error (500 E2130), and the two a client causes, a
+//     request it cancelled (499 E2126) and a body it did not finish (400
+//     E2125), so fn picks how loudly to log each by its code;
 //   - a Write the ResponseWriter fails once the status is sent. net/http
 //     buffers a small response and sends it after the handler returns, so
 //     a client that disconnects in that window is not reported.
@@ -141,9 +150,10 @@ type Binding struct {
 	codecs         []codec
 	// offers are the media types an answer may be in, JSON's and then each
 	// codec's, as exchange.Negotiate reads them.
-	offers  []string
-	json    JSONEncoder
-	onError func(w http.ResponseWriter, r *http.Request, err error)
+	offers []string
+	json   JSONEncoder
+	// onError is the application's error handler, nil when it has none.
+	onError func(w http.ResponseWriter, r *http.Request, err error) bool
 	report  func(r *http.Request, err error)
 }
 
@@ -188,9 +198,6 @@ func New(opts ...Option) (*Binding, error) {
 		json:           cfg.json,
 		onError:        cfg.onError,
 		report:         cfg.report,
-	}
-	if b.onError == nil {
-		b.onError = answerFailure
 	}
 	jsonTypes := [...]string{httpjson.MediaType, mediaMergePatch, mediaJSONPatch}
 	for _, c := range cfg.codecs {
@@ -243,13 +250,6 @@ const (
 	mediaMergePatch = "application/merge-patch+json"
 	mediaJSONPatch  = "application/json-patch+json"
 )
-
-// answerFailure is the answer to an error no route answered when the
-// application names no error handler: 500, with no body, since the error
-// may name what a client should not learn.
-func answerFailure(w http.ResponseWriter, _ *http.Request, _ error) {
-	w.WriteHeader(http.StatusInternalServerError)
-}
 
 // reportError hands err to the reporter, when there is one.
 func (b *Binding) reportError(r *http.Request, err error) {

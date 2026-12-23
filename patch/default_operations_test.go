@@ -35,14 +35,14 @@ func TestGeneratedSchemaOperationLimit(t *testing.T) {
 
 			over := []byte("[" + strings.Repeat(operation+",", patch.DefaultMaxOperations) + operation + "]")
 			_, err = patch.NewParser(schema, nil).Parse(over)
-			requireCode(t, err, patch.ECodeTooManyOps.String())
+			requireCode(t, err, core.CodeTooManyOps.String())
 
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = len(body) - 1
 			_, err = patch.NewParser(schema, cfg).Parse(body)
-			requireCode(t, err, patch.ECodeInputTooLarge.String())
+			requireCode(t, err, core.CodeInputTooLarge.String())
 			_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"xx"}]`))
-			requireCode(t, err, patch.ECodePatchValueInvalid.String())
+			requireCode(t, err, core.CodePatchValueInvalid.String())
 		})
 	}
 }

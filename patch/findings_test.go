@@ -135,10 +135,10 @@ func TestWithFindings_RefusesTheRest(t *testing.T) {
 		name, merge, operations string
 		code                    core.Code
 	}{
-		{"an unknown member", `{"mode":"bad","nope":1}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/nope","value":1}]`, patch.ECodePatchFieldNotFound},
-		{"a value of another type", `{"count":"many","mode":"bad"}`, `[{"op":"replace","path":"/count","value":"many"},{"op":"replace","path":"/mode","value":"bad"}]`, patch.ECodePatchValueInvalid},
-		{"an operation the path does not allow", `{"frozen":"x","mode":"bad"}`, `[{"op":"replace","path":"/frozen","value":"x"},{"op":"replace","path":"/mode","value":"bad"}]`, patch.ECodeOpNotAllowed},
-		{"a validator of the application's", `{"mode":"bad","owner":"b"}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/owner","value":"b"}]`, patch.ECodePatchValueInvalid},
+		{"an unknown member", `{"mode":"bad","nope":1}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/nope","value":1}]`, core.CodePatchFieldNotFound},
+		{"a value of another type", `{"count":"many","mode":"bad"}`, `[{"op":"replace","path":"/count","value":"many"},{"op":"replace","path":"/mode","value":"bad"}]`, core.CodePatchValueInvalid},
+		{"an operation the path does not allow", `{"frozen":"x","mode":"bad"}`, `[{"op":"replace","path":"/frozen","value":"x"},{"op":"replace","path":"/mode","value":"bad"}]`, core.CodeOpNotAllowed},
+		{"a validator of the application's", `{"mode":"bad","owner":"b"}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/owner","value":"b"}]`, core.CodePatchValueInvalid},
 	}
 	for _, tt := range tests {
 		for format, parse := range patchFormats() {
@@ -241,7 +241,7 @@ func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 				for _, f := range parsed.Findings() {
 					members = append(members, f.Member)
 					assert.Equal(t, patch.Finding{Path: op.Path, Member: f.Member, Err: f.Err}, f)
-					assert.Equal(t, patch.ECodePatchValueInvalid.String(), f.Err.Code)
+					assert.Equal(t, core.CodePatchValueInvalid.String(), f.Err.Code)
 				}
 				assert.Equal(t, tt.members, members)
 				require.EqualError(t, refused, parsed.Findings()[0].Err.Error())

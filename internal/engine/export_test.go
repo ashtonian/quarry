@@ -86,12 +86,12 @@ func Typing(p *Provider) core.Catalog {
 }
 
 // PointHeld points h at target.
-func PointHeld(h *HeldDocument, target reflect.Value) {
+func PointHeld(h *heldDocument, target reflect.Value) {
 	h.point(target)
 }
 
 // DecodeHeld decodes h into its target.
-func DecodeHeld(h *HeldDocument) error {
+func DecodeHeld(h *heldDocument) error {
 	err := h.decode()
 	return err
 }
@@ -116,8 +116,8 @@ func KeyIdentity(kc keyColumns, key Key) (string, error) {
 
 // NewHeldDocument is a held document of the JSON column name, its member
 // spelling checked by keys when keys is not nil.
-func NewHeldDocument(name string, keys jsonkeys.Validator) HeldDocument {
-	held := HeldDocument{column: &rowColumn{name: name, keys: keys}}
+func NewHeldDocument(name string, keys jsonkeys.Validator) heldDocument {
+	held := heldDocument{column: &rowColumn{name: name, keys: keys}}
 	return held
 }
 

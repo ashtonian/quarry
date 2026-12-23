@@ -190,7 +190,7 @@ func documentType(t core.FieldType) bool {
 }
 
 func notCompilable(op *PatchOperation, why string) error {
-	err := core.NewError(ECodeOpNotSQLCompilable, why+" — apply via ApplyValidatedPatch", core.WithPath(op.Path))
+	err := core.NewError(core.CodeOpNotSQLCompilable, why+" — apply via ApplyValidatedPatch", core.WithPath(op.Path))
 	return err
 }
 
@@ -259,7 +259,7 @@ func (p Precondition) Err() error {
 	if !p.Exists {
 		msg = fmt.Sprintf("operation %d: %s has no object to be added to", p.Op, p.Path)
 	}
-	err := core.NewError(ECodePatchValueInvalid, msg, core.WithPath(p.Path), core.WithIndex(p.Op))
+	err := core.NewError(core.CodePatchValueInvalid, msg, core.WithPath(p.Path), core.WithIndex(p.Op))
 	return err
 }
 

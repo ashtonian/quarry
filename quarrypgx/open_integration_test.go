@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/pgxconn"
+	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarrypgx"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -71,6 +72,44 @@ func TestOpen_PoolRunsResources(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
 	assert.Equal(t, "edited", page.Items[0].Body)
+}
+
+// A Config that names its DSN alone opens with every default, through Open
+// and through quarryprovider.Open.
+func TestOpen_ADSNAloneTakesEveryDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(t *testing.T, cfg quarrypgx.Config) *quarrypgx.Database
+	}{
+		{name: "Open", open: func(t *testing.T, cfg quarrypgx.Config) *quarrypgx.Database {
+			opened, err := quarrypgx.Open(pgtest.Context(t), cfg)
+			require.NoError(t, err)
+			return opened
+		}},
+		{name: "quarryprovider.Open", open: func(t *testing.T, cfg quarrypgx.Config) *quarrypgx.Database {
+			chosen, err := quarryprovider.Open(pgtest.Context(t), quarrypgx.Name, quarrypgx.Choice(cfg))
+			require.NoError(t, err)
+			opened, ok := chosen.(*quarrypgx.Database)
+			require.True(t, ok)
+			return opened
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opened := tc.open(t, quarrypgx.Config{DSN: serverDSN(t)})
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			defaults := providertest.Defaults[quarrypgx.Config](t)
+			pool := opened.Pool().Config()
+			assert.Equal(t, defaults.MaxConns, pool.MaxConns)
+			assert.Equal(t, defaults.MinConns, pool.MinConns)
+			assert.Equal(t, defaults.MaxConnLifetime, pool.MaxConnLifetime)
+			assert.Equal(t, defaults.MaxConnLifetimeJitter, pool.MaxConnLifetimeJitter)
+			assert.Equal(t, defaults.MaxConnIdleTime, pool.MaxConnIdleTime)
+			assert.Equal(t, defaults.HealthCheckPeriod, pool.HealthCheckPeriod)
+			assert.Equal(t, defaults.ConnectTimeout, pool.ConnConfig.ConnectTimeout)
+			assert.Nil(t, opened.Reader(), "no reader pool")
+			require.NoError(t, opened.Ping(t.Context()))
+		})
+	}
 }
 
 // A session parameter the DSN names, here the server-side bounds on a

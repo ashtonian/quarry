@@ -135,7 +135,7 @@ func TestWireStringPatches(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(body))
-			assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%s: %v", body, err)
+			assert.ErrorIs(t, err, core.CodePatchValueInvalid, "%s: %v", body, err)
 		})
 	}
 
@@ -144,7 +144,7 @@ func TestWireStringPatches(t *testing.T) {
 	assert.Equal(t, int64(math.MinInt64), parsed.Operations[0].Value)
 	assert.Equal(t, int64(4), parsed.Operations[1].Value)
 	_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/id","value":5}]`))
-	assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%v", err)
+	assert.ErrorIs(t, err, core.CodePatchValueInvalid, "%v", err)
 }
 
 // Applied to a struct, quoted values land in their fields, whether the
@@ -164,9 +164,9 @@ func TestWireStringApply(t *testing.T) {
 	assert.Equal(t, quotedItem{ID: 9007199254740993, Big: math.MaxUint64, Ratio: 0.5, On: false, Opt: new(int64(9007199254740993)), Count: 2}, got)
 
 	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/id","value":"4"}]`), target)
-	require.ErrorIs(t, err, patch.ECodePatchValueInvalid, "a failed test: %v", err)
+	require.ErrorIs(t, err, core.CodePatchValueInvalid, "a failed test: %v", err)
 	_, err = r.ParsePatch([]byte(`[{"op":"copy","from":"/id","path":"/count"}]`))
-	require.ErrorIs(t, err, patch.ECodePatchValueInvalid, "a quoted value into a number, refused at parse: %v", err)
+	require.ErrorIs(t, err, core.CodePatchValueInvalid, "a quoted value into a number, refused at parse: %v", err)
 
 	// A test compares canonical text: "5.0" is the 5 the field holds.
 	_, err = r.ApplyPatch([]byte(`[{"op":"test","path":"/id","value":"5.0"}]`), target)
@@ -235,7 +235,7 @@ func TestWireStringTestValidates(t *testing.T) {
 	_, err = r.ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740993"}]`))
 	require.NoError(t, err)
 	_, err = r.ParsePatch([]byte(`[{"op":"test","path":"/qty","value":"9007199254740994"}]`))
-	assert.ErrorIs(t, err, patch.ECodePatchValueInvalid, "%v", err)
+	assert.ErrorIs(t, err, core.CodePatchValueInvalid, "%v", err)
 }
 
 type wireAuthor struct {
@@ -435,7 +435,7 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(5), int64(9007199254740993)}, parsed.Operations[0].Value)
 	_, err = posts.ParseMergePatch([]byte(`{"tags":[5]}`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	for _, body := range []string{
 		`[{"op":"add","path":"/tags","value":["5"]}]`,
 		`[{"op":"remove","path":"/tags","value":["5"]}]`,
@@ -445,7 +445,7 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 		require.NoError(t, err, body)
 	}
 	_, err = posts.ParsePatch([]byte(`[{"op":"add","path":"/tags","value":[5]}]`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 
 	// A Go value code passes is the key, as for a scalar path.
 	parsed, err = posts.MergePatchMap(map[string]any{"tags": []int64{7}})
@@ -457,7 +457,7 @@ func TestRelationKeysTakeTheTargetKeysWire(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []any{int64(5)}, parsed.Operations[0].Value)
 	_, err = posts.ParseMergePatch([]byte(`{"labels":["5"]}`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 
 	// The schema document says each key is quoted.
 	reg := exchange.NewSchemaRegistry()

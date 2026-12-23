@@ -975,7 +975,7 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 				parsed, err := write()
 				require.NoError(t, err, "a uint64 holds the value")
 				_, err = applyUpdate(t, r, false, parsed, quarry.ByID(int64(1)), quarry.Scope{})
-				requireParseCode(t, err, patch.ECodePatchValueInvalid)
+				requireParseCode(t, err, core.CodePatchValueInvalid)
 				req, err := r.ParseList(url.Values{})
 				require.NoError(t, err)
 				page := listPage(t, r, req, quarry.Scope{})

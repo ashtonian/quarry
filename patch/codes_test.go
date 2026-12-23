@@ -53,67 +53,67 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 		return err
 	}
 	cases := map[core.Code]func() error{
-		patch.ECodeOpNotAllowed: func() error {
+		core.CodeOpNotAllowed: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/name","value":"x"}]`, nil)
 			return err
 		},
-		patch.ECodePathTooDeep: func() error {
+		core.CodeDepthExceeded: func() error {
 			cfg := core.DefaultConfig()
 			cfg.MaxDepth = 2
 			err := jsonPatch(`[{"op":"add","path":"/doc/a/b","value":1}]`, cfg)
 			return err
 		},
-		patch.ECodeTooManyOps: func() error {
+		core.CodeTooManyOps: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"a"},{"op":"replace","path":"/name","value":"b"},{"op":"replace","path":"/name","value":"c"}]`, nil)
 			return err
 		},
-		patch.ECodeInputTooLarge: func() error {
+		core.CodeInputTooLarge: func() error {
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = 8
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, cfg)
 			return err
 		},
-		patch.ECodeInvalidPatchOp: func() error {
+		core.CodeInvalidPatchOp: func() error {
 			err := jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`, nil)
 			return err
 		},
-		patch.ECodePatchFieldNotFound: func() error {
+		core.CodePatchFieldNotFound: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`, nil)
 			return err
 		},
-		patch.ECodePatchValueInvalid: func() error {
+		core.CodePatchValueInvalid: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":5}]`, nil)
 			return err
 		},
-		patch.ECodeInvalidJSON: func() error {
+		core.CodeInvalidJSON: func() error {
 			err := jsonPatch(`not json`, nil)
 			return err
 		},
-		patch.ECodePatchPolicyForbidden: func() error {
+		core.CodePatchPolicyForbidden: func() error {
 			err := policy(`[{"op":"replace","path":"/name","value":"x"}]`, patch.ForbidPaths("/name"))
 			return err
 		},
-		patch.ECodePatchPolicyValue: func() error {
+		core.CodePatchPolicyValue: func() error {
 			err := policy(`[{"op":"replace","path":"/name","value":"x"}]`, patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}}))
 			return err
 		},
-		patch.ECodeRelationVerbNotAllowed: func() error {
+		core.CodeRelationVerbNotAllowed: func() error {
 			err := compile(`[{"op":"test","path":"/tags","value":["a"]}]`)
 			return err
 		},
-		patch.ECodeRelationValueInvalid: func() error {
+		core.CodeRelationValueInvalid: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`, nil)
 			return err
 		},
-		patch.ECodeRelationPatchTooLarge: func() error {
+		core.CodeRelationPatchTooLarge: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/tags","value":["a","b","c"]}]`, nil)
 			return err
 		},
-		patch.ECodeTestOpSQL: func() error {
+		core.CodeTestOpSQL: func() error {
 			err := compile(`[{"op":"test","path":"/name","value":"x"}]`)
 			return err
 		},
-		patch.ECodeOpNotSQLCompilable: func() error {
+		core.CodeOpNotSQLCompilable: func() error {
 			err := compile(`[{"op":"move","from":"/note","path":"/name"}]`)
 			return err
 		},
@@ -156,9 +156,9 @@ func TestMaxOperations_BoundsPatchesAlone(t *testing.T) {
 	parser := patch.NewParser(schema, nil)
 
 	_, err := parser.ParseOps(ops)
-	requireCode(t, err, patch.ECodeTooManyOps.String())
+	requireCode(t, err, core.CodeTooManyOps.String())
 	_, err = patch.ParseMergePatchMap(members, schema, nil)
-	requireCode(t, err, patch.ECodeTooManyOps.String())
+	requireCode(t, err, core.CodeTooManyOps.String())
 
 	replaced, err := parser.ParseMembers(ops)
 	require.NoError(t, err)

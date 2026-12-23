@@ -457,7 +457,7 @@ func (r *Core) judgeRow(held []HeldMember, row reflect.Value) error {
 		}
 		pointer := core.FormatPointer(m.name)
 		if m.clears {
-			refused := core.NewError(patch.ECodeOpNotAllowed, fmt.Sprintf("member %q is null, which clears the stored value, and its operations allow no remove", m.name),
+			refused := core.NewError(core.CodeOpNotAllowed, fmt.Sprintf("member %q is null, which clears the stored value, and its operations allow no remove", m.name),
 				core.WithPath(pointer), core.WithField(m.name))
 			return refused
 		}

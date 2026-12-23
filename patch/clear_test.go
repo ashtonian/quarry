@@ -77,7 +77,7 @@ func TestParse_ClearingTakesRemove(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			requireCode(t, err, patch.ECodeOpNotAllowed.String())
+			requireCode(t, err, core.CodeOpNotAllowed.String())
 			assert.Contains(t, err.Error(), "remove", "the refusal says why")
 		})
 	}

@@ -38,7 +38,7 @@ func TestEnum_FilterAndPatchAgree(t *testing.T) {
 			continue
 		}
 		require.Error(t, filterErr, "filter %q", value)
-		requireCode(t, patchErr, patch.ECodePatchValueInvalid.String())
+		requireCode(t, patchErr, core.CodePatchValueInvalid.String())
 	}
 }
 

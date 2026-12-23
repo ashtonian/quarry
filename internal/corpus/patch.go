@@ -669,7 +669,7 @@ func buildPatchSQLMembers(t *testing.T, engine Engine) {
 				if tc.want == "" && err != nil {
 					pe, ok := errors.AsType[*core.Error](err)
 					require.True(t, ok, "%v is no Error", err)
-					assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code, "the patch's own operations settle it fails")
+					assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, "the patch's own operations settle it fails")
 					require.NotNil(t, pe.Index)
 					assert.Equal(t, tc.unmet, *pe.Index)
 					require.Error(t, referenceErr, "json-patch fails it too")

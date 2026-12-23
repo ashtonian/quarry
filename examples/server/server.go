@@ -21,22 +21,13 @@ import (
 )
 
 // The example's own error codes. Quarry's catalog (core.Codes) holds the
-// codes its routes answer; whether a request is authenticated, or the
-// server failed, is the application's to say.
+// codes its routes and its binding answer, a failure no request is to
+// blame for among them; whether a request is authenticated, and whether
+// the process is ready, is the application's to say.
 const (
-	codeBadRequest      = "E4001"
 	codeUnauthenticated = "E4010" // no bearer token, or one that does not verify
-	codeInternal        = "E5001"
-	codeCommitUnknown   = "E5002" // the COMMIT's outcome is unknown, so it may have been applied
 	codeNotReady        = "E5003" // the database does not answer
-	codeTimeout         = "E5004" // the request timeout expired
-	codeSerialization   = "E5005" // the database aborted the transaction; nothing was kept
 )
-
-// serializationRetryAfter is the Retry-After, in seconds, of a request the
-// database aborted to keep transactions serializable: the conflict is with
-// a concurrent transaction, which has usually ended by then.
-const serializationRetryAfter = "1"
 
 // database is what the server needs of the database it runs on, which
 // quarryprovider.Database holds: the provider its resources are built on,
@@ -65,7 +56,7 @@ type server struct {
 	requestTimeout time.Duration
 	// binding sends every answer, the example's own included.
 	binding *quarryhttp.Binding
-	// metrics count the database verdicts fail answers.
+	// metrics count the database verdicts report is handed.
 	metrics *metrics
 }
 
@@ -119,8 +110,7 @@ func newServer(db database, cat catalog, tokens *tokens, log *slog.Logger, reque
 	s.binding, err = quarryhttp.New(
 		quarryhttp.WithQueryDiscovery(),
 		quarryhttp.WithCodec(msgpack.Codec),
-		quarryhttp.WithErrorHandler(s.fail),
-		quarryhttp.WithReporter(s.responseFailed),
+		quarryhttp.WithReporter(s.report),
 	)
 	if err != nil {
 		err = fmt.Errorf("binding: %w", err)
@@ -264,7 +254,7 @@ func openAPIDocument(reg *exchange.SchemaRegistry, cat catalog, products, schema
 }
 
 // apiRefusals are the refusals the example answers on every API route
-// beside quarry's: authenticate's, and fail's.
+// beside quarry's: authenticate's.
 func apiRefusals() []quarryopenapi.Refusal {
 	text := &quarryopenapi.Schema{Type: quarryopenapi.Types{"string"}}
 	refusals := []quarryopenapi.Refusal{
@@ -272,14 +262,6 @@ func apiRefusals() []quarryopenapi.Refusal {
 			Status: http.StatusUnauthorized, Code: codeUnauthenticated, Message: "the request carries no bearer token, or one that does not verify",
 			Headers: map[string]*quarryopenapi.Header{"WWW-Authenticate": {Required: true, Schema: text}},
 		},
-		{Status: http.StatusBadRequest, Code: codeBadRequest, Message: "the request body could not be read"},
-		{Status: http.StatusInternalServerError, Code: codeInternal, Message: "internal error"},
-		{Status: http.StatusInternalServerError, Code: codeCommitUnknown, Message: "the commit's outcome is unknown, so it may have been applied"},
-		{
-			Status: http.StatusServiceUnavailable, Code: codeSerialization, Message: "the database aborted the request to keep transactions serializable; nothing was kept",
-			Headers: map[string]*quarryopenapi.Header{"Retry-After": {Schema: text}},
-		},
-		{Status: http.StatusGatewayTimeout, Code: codeTimeout, Message: "the request did not finish within its deadline"},
 	}
 	return refusals
 }
@@ -317,9 +299,10 @@ func (s *server) patchOptions(ctx context.Context, _ exchange.Request) ([]quarry
 }
 
 // withDeadline serves each request under the request timeout. The deadline
-// is on the request's context, so every query runs under it and fail can
-// tell a request that ran out of time, or whose client left, from a server
-// fault, whatever words the driver reports the interruption in.
+// is on the request's context, so every query runs under it and the
+// binding can tell a request that ran out of time (504 E2127), or whose
+// client left (499 E2126), from a server fault (500 E2130), whatever words
+// the driver reports the interruption in.
 func (s *server) withDeadline(next http.Handler) http.Handler {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), s.requestTimeout)
@@ -348,26 +331,25 @@ type readyAnswer struct {
 	Status string `json:"status"`
 }
 
-// fail answers what a route left to the application: the routes answer
-// every error quarry codes, so err is the database's verdict on the
-// request's transaction, the request's context ending, a body the client
-// did not finish sending, or a server fault.
+// report logs what an answer did not say, as loudly as it matters, and
+// counts the database's verdicts. The example has no error of its own for
+// a route to return, so the binding answers every failure (Binding.Fail)
+// and hands each here under its code, with its cause.
 //
-// The database's verdict comes first, whatever the context says: a COMMIT
-// settles past the request's deadline and its client's leaving, so one
-// whose outcome is unknown is reported as such even then. A COMMIT whose
-// outcome is unknown may have been applied, so the client reads before it
-// sends the request again: a 500 of its own code, logged at ERROR. A
-// transaction the database aborted to keep transactions serializable kept
-// nothing and may succeed if sent again: 503 with Retry-After, logged at
-// WARN. Either is logged and counted whether or not the client is still
-// there to answer.
+// A COMMIT whose outcome is unknown may have been applied: ERROR. A
+// transaction the database aborted kept nothing and may succeed if sent
+// again, and a request that ran out of time, or sent a body it did not
+// finish, is no fault of the server: WARN. A request whose client left is
+// DEBUG. The database's verdict is reported, and counted, whatever ended
+// the request, so the entry of one whose client had left says so. Any
+// other failure is a server fault, as is a failure a route answered
+// itself (a view function that failed, a tenant on a resource that holds
+// none): ERROR.
 //
-// Then the context: a request that ran out of time is 504, and one whose
-// client left gets no answer, since no one reads it; neither is a server
-// fault. A body the client did not finish sending is a bad request.
-// Anything else is logged and answered as a 500 without internals.
-func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+// Of what a response could not carry, a schema document or error details
+// that would not encode are defects; an answer MessagePack does not hold
+// was sent in JSON, and one that could not be written was dropped.
+func (s *server) report(r *http.Request, err error) {
 	ctx := r.Context()
 	attrs := []any{slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err)}
 	clientLeft := errors.Is(ctx.Err(), context.Canceled)
@@ -375,54 +357,29 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		attrs = append(attrs, slog.Bool("client_left", true))
 	}
 	switch {
-	case errors.Is(err, quarry.ErrCommitUnknown):
+	case errors.Is(err, core.CodeCommitUnknown):
 		s.metrics.verdict(verdictCommitUnknown)
 		s.log.ErrorContext(ctx, "commit outcome unknown", attrs...)
-		if clientLeft {
-			return
-		}
-		s.send(w, r, http.StatusInternalServerError, client.Error{Code: codeCommitUnknown, Message: "the commit's outcome is unknown, so it may have been applied; read before sending the request again"})
-	case errors.Is(err, quarry.ErrSerialization):
+	case errors.Is(err, core.CodeTransactionAborted):
 		s.metrics.verdict(verdictSerialization)
 		s.log.WarnContext(ctx, "transaction aborted to keep transactions serializable", attrs...)
-		if clientLeft {
-			return
-		}
-		w.Header().Set("Retry-After", serializationRetryAfter)
-		s.send(w, r, http.StatusServiceUnavailable, client.Error{Code: codeSerialization, Message: "the database aborted the request to keep transactions serializable; nothing was kept, so it may be sent again"})
-	case clientLeft:
+	case errors.Is(err, core.CodeRequestCanceled):
 		s.log.DebugContext(ctx, "request cancelled", attrs...)
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case errors.Is(err, core.CodeDeadlineExceeded):
 		s.log.WarnContext(ctx, "request deadline exceeded", attrs...)
-		s.send(w, r, http.StatusGatewayTimeout, client.Error{Code: codeTimeout, Message: "the request did not finish within its deadline"})
-	case isBodyReadError(err):
+	case errors.Is(err, core.CodeBodyIncomplete):
 		s.log.WarnContext(ctx, "reading request body", attrs...)
-		s.send(w, r, http.StatusBadRequest, client.Error{Code: codeBadRequest, Message: "the request body could not be read"})
-	default:
+	case errors.Is(err, core.CodeInternal), errors.Is(err, core.CodeSchemaViewFailed), errors.Is(err, core.CodeTenantUnbound):
 		s.log.ErrorContext(ctx, "request failed", attrs...)
-		s.send(w, r, http.StatusInternalServerError, client.Error{Code: codeInternal, Message: "internal error"})
+	case errors.Is(err, core.CodeSchemaEncodingFailed), errors.Is(err, quarryhttp.ErrUnencodableDetails):
+		s.log.ErrorContext(ctx, "writing response", attrs...)
+	default:
+		s.log.WarnContext(ctx, "writing response", attrs...)
 	}
 }
 
-func isBodyReadError(err error) bool {
-	_, ok := errors.AsType[*core.BodyReadError](err)
-	return ok
-}
-
-// responseFailed logs what a response could not carry: a schema document
-// or error details that would not encode are defects; an answer MessagePack
-// does not hold was sent in JSON, and one that could not be written was
-// dropped.
-func (s *server) responseFailed(r *http.Request, err error) {
-	level := slog.LevelWarn
-	if errors.Is(err, core.CodeSchemaEncodingFailed) || errors.Is(err, quarryhttp.ErrUnencodableDetails) {
-		level = slog.LevelError
-	}
-	s.log.Log(r.Context(), level, "writing response", slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err))
-}
-
-// send answers v with status through the binding, which hands an answer
-// that cannot be encoded to fail, nothing written.
+// send answers v with status through the binding, which answers one that
+// cannot be encoded as the failure it is (Binding.Fail).
 func (s *server) send(w http.ResponseWriter, r *http.Request, status int, v any) {
 	res := exchange.Response{Status: status, Body: v}
 	s.binding.Send(w, r, res)

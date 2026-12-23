@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarryprovider"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -33,13 +32,7 @@ type Tag struct {
 // defaults name.
 func Example_quickStart() {
 	ctx := context.Background()
-	db, err := quarrysql.Open(ctx, quarrysql.Config{
-		DSN:            ":memory:",
-		MaxOpenConns:   1,
-		BusyTimeout:    5 * time.Second,
-		SettleTimeout:  core.DefaultSettleTimeout,
-		CatalogTimeout: core.DefaultCatalogTimeout,
-	})
+	db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: ":memory:"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -106,13 +99,7 @@ func Example_quickStart() {
 // update pairs d1 with red alone.
 func Example_updateMembership() {
 	ctx := context.Background()
-	db, err := quarrysql.Open(ctx, quarrysql.Config{
-		DSN:            ":memory:",
-		MaxOpenConns:   1,
-		BusyTimeout:    5 * time.Second,
-		SettleTimeout:  core.DefaultSettleTimeout,
-		CatalogTimeout: core.DefaultCatalogTimeout,
-	})
+	db, err := quarrysql.Open(ctx, quarrysql.Config{DSN: ":memory:"})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -175,13 +162,7 @@ func Example_configuredProvider() {
 		SQLite   quarrysql.Config
 	}{
 		Provider: quarrysql.Name,
-		SQLite: quarrysql.Config{
-			DSN:            ":memory:",
-			MaxOpenConns:   1,
-			BusyTimeout:    5 * time.Second,
-			SettleTimeout:  core.DefaultSettleTimeout,
-			CatalogTimeout: core.DefaultCatalogTimeout,
-		},
+		SQLite:   quarrysql.Config{DSN: ":memory:"},
 	}
 	db, err := quarryprovider.Open(ctx, settings.Provider, quarrysql.Choice(settings.SQLite))
 	if err != nil {

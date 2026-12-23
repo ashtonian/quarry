@@ -696,6 +696,38 @@ func TestParseListInput_FieldFiltersAreNeverListParameters(t *testing.T) {
 	assert.Nil(t, req.Sort())
 }
 
+// In a query string a list parameter's name is the list parameter, on a
+// resource with a filterable field of that name too: the field's equality
+// travels in the JSON filter or as its set of one, and its suffix forms
+// reach it as any field's do.
+func TestParseList_AListParametersNameIsNeverAFlatFilter(t *testing.T) {
+	type view struct {
+		ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
+		Sort string `json:"sort" db:"sort" quarry:"filter"`
+	}
+	views, err := quarry.New[view](fixture.OnSQLite, "views")
+	require.NoError(t, err)
+
+	req, err := views.ParseList(url.Values{filter.ParamSort: {"id"}})
+	require.NoError(t, err)
+	assert.Nil(t, req.Filter(), "sort=id sorts, and filters no field named sort")
+	assert.NotNil(t, req.Sort())
+
+	for _, q := range []url.Values{
+		{filter.ParamFilter: {`{"sort":"id"}`}},
+		{"sort_in": {"id"}},
+		{"sort_ne": {"id"}},
+	} {
+		t.Run(q.Encode(), func(t *testing.T) {
+			req, err := views.ParseList(q)
+			require.NoError(t, err)
+			require.NotNil(t, req.Filter())
+			assert.Equal(t, 1, req.Filter().ConditionCount())
+			assert.Nil(t, req.Sort())
+		})
+	}
+}
+
 // A field mask names the fields a response carries: a read column's, a
 // computed column's, or one with no column, which the service fills. A
 // typo, a hidden field, or a field whose column the resource does not read

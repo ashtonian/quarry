@@ -19,7 +19,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	config = config.Effective()
 
 	if config.MaxInputSize > 0 && len(body) > config.MaxInputSize {
-		err := core.NewError(ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), config.MaxInputSize))
+		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), config.MaxInputSize))
 		return nil, err
 	}
 
@@ -27,7 +27,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	decoder := config.Decoder()
 	err := decoder.Decode(body, &raw)
 	if err != nil {
-		err = core.NewError(ECodeInvalidJSON, "invalid JSON Merge Patch syntax", core.WithCause(err))
+		err = core.NewError(core.CodeInvalidJSON, "invalid JSON Merge Patch syntax", core.WithCause(err))
 		return nil, err
 	}
 	mergePatch, err := ParseMergePatchMap(raw, schema, config, opts...)
@@ -53,12 +53,12 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 	}
 	config = config.Effective()
 	if raw == nil {
-		err := core.NewError(ECodeInvalidJSON, "resource merge patch must be an object")
+		err := core.NewError(core.CodeInvalidJSON, "resource merge patch must be an object")
 		return nil, err
 	}
 	raw, _, err := jsonNulls(raw, config.MaxDepth)
 	if err != nil {
-		tooDeep := core.NewError(ECodePathTooDeep, fmt.Sprintf("merge patch nests more than %d levels deep", config.MaxDepth),
+		tooDeep := core.NewError(core.CodeDepthExceeded, fmt.Sprintf("merge patch nests more than %d levels deep", config.MaxDepth),
 			core.WithCause(err))
 		return nil, tooDeep
 	}
@@ -72,11 +72,11 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 	// value however many there are.
 	ops, depth := mergeShape(raw, 1)
 	if depth > config.MaxDepth {
-		err = core.NewError(ECodePathTooDeep, fmt.Sprintf("merge patch nests %d levels deep; maximum is %d", depth, config.MaxDepth))
+		err = core.NewError(core.CodeDepthExceeded, fmt.Sprintf("merge patch nests %d levels deep; maximum is %d", depth, config.MaxDepth))
 		return nil, err
 	}
 	if schema.MaxOperations > 0 && ops > schema.MaxOperations {
-		err = core.NewError(ECodeTooManyOps, fmt.Sprintf("too many operations: %d exceeds maximum %d", ops, schema.MaxOperations))
+		err = core.NewError(core.CodeTooManyOps, fmt.Sprintf("too many operations: %d exceeds maximum %d", ops, schema.MaxOperations))
 		return nil, err
 	}
 
@@ -116,7 +116,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 		pathSchema, err = matchPath(schema, path)
 	}
 	if err != nil {
-		err = core.NewError(ECodePatchFieldNotFound, fmt.Sprintf("path '%s': %v", path, err),
+		err = core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("path '%s': %v", path, err),
 			core.WithPath(path), core.WithCause(err))
 		return nil, nil, err
 	}

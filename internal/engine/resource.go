@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"reflect"
 	"slices"
@@ -735,9 +736,46 @@ func (r *Core) descriptor() *backend.Resource {
 		Unique:         r.writes.uniqueConstraints(r.deleted),
 		References:     r.references(),
 		Filled:         r.filledColumns(),
+		Members:        r.writeMembers(),
 		SQL:            backend.SQLResource{Projection: strings.Join(terms, ", "), Terms: terms},
 	}
 	return desc
+}
+
+// writeMembers are the members a client's body may carry, by column
+// (backend.WriteMembers): those a create's body writes (writesWhole), and
+// those a patch or a replace body does.
+func (r *Core) writeMembers() backend.WriteMembers {
+	members := backend.WriteMembers{Create: map[string]string{}, Update: map[string]string{}}
+	for name, ps := range columnMembers(r.createSchema) {
+		if writesWhole(ps) {
+			members.Create[ps.SQLColumn] = name
+		}
+	}
+	for name, ps := range columnMembers(r.PatchSchema) {
+		members.Update[ps.SQLColumn] = name
+	}
+	return members
+}
+
+// columnMembers are schema's paths of one member that write a column, by
+// the member's JSON name. A relation's path writes none.
+func columnMembers(schema *patch.PatchSchema) iter.Seq2[string, *patch.PathSchema] {
+	members := func(yield func(string, *patch.PathSchema) bool) {
+		for key, ps := range schema.Paths() {
+			if ps.SQLColumn == "" {
+				continue
+			}
+			name, err := core.ParsePointer(key)
+			if err != nil || len(name) != 1 {
+				continue
+			}
+			if !yield(name[0], ps) {
+				return
+			}
+		}
+	}
+	return members
 }
 
 // references are the resource's belongs-to relations, by field name, as

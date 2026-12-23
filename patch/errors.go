@@ -6,45 +6,19 @@ import (
 	"github.com/ashtonian/quarry/core"
 )
 
-// Error codes for patch operations.
-const (
-	ECodeOpNotAllowed = core.CodeOpNotAllowed
-	// ECodePathTooDeep shares E2074 with filter's ECodeDepthExceeded: one
-	// ParserConfig.MaxDepth bounds filter nesting and patch pointer depth.
-	ECodePathTooDeep = core.CodeDepthExceeded
-	ECodeTooManyOps  = core.CodeTooManyOps
-	// ECodeInputTooLarge shares E2063 with filter: one MaxInputSize bounds
-	// filter and patch bodies.
-	ECodeInputTooLarge        = core.CodeInputTooLarge
-	ECodeInvalidPatchOp       = core.CodeInvalidPatchOp
-	ECodePatchFieldNotFound   = core.CodePatchFieldNotFound
-	ECodePatchValueInvalid    = core.CodePatchValueInvalid
-	ECodePatchPolicyForbidden = core.CodePatchPolicyForbidden
-	ECodePatchPolicyValue     = core.CodePatchPolicyValue
-	ECodeInvalidJSON          = core.CodeInvalidJSON
-
-	// relation-patch error codes.
-	ECodeRelationVerbNotAllowed = core.CodeRelationVerbNotAllowed
-	ECodeRelationValueInvalid   = core.CodeRelationValueInvalid
-	ECodeRelationPatchTooLarge  = core.CodeRelationPatchTooLarge
-
-	// SQL-compilation refusals of an operation the parser accepted.
-	ECodeTestOpSQL = core.CodeTestOpSQL
-
-	// an accepted operation BuildPatchSQL cannot express
-	// (move, copy, a nested JSON Pointer path) is rejected, never skipped.
-	ECodeOpNotSQLCompilable = core.CodeOpNotSQLCompilable
-)
-
-// Codes returns the codes defined by this package.
+// Codes returns the codes this package raises. It shares two with filter,
+// since one limit bounds both: E2074 (core.CodeDepthExceeded) under
+// ParserConfig.MaxDepth, which bounds filter nesting and patch pointer
+// depth, and E2063 (core.CodeInputTooLarge) under MaxInputSize, which
+// bounds filter and patch bodies.
 func Codes() []core.Code {
 	codes := []core.Code{
-		ECodeOpNotAllowed, ECodePathTooDeep, ECodeTooManyOps, ECodeInputTooLarge,
-		ECodeInvalidPatchOp, ECodePatchFieldNotFound, ECodePatchValueInvalid,
-		ECodePatchPolicyForbidden, ECodePatchPolicyValue,
-		ECodeInvalidJSON,
-		ECodeRelationVerbNotAllowed, ECodeRelationValueInvalid, ECodeRelationPatchTooLarge,
-		ECodeTestOpSQL, ECodeOpNotSQLCompilable,
+		core.CodeOpNotAllowed, core.CodeDepthExceeded, core.CodeTooManyOps, core.CodeInputTooLarge,
+		core.CodeInvalidPatchOp, core.CodePatchFieldNotFound, core.CodePatchValueInvalid,
+		core.CodePatchPolicyForbidden, core.CodePatchPolicyValue,
+		core.CodeInvalidJSON,
+		core.CodeRelationVerbNotAllowed, core.CodeRelationValueInvalid, core.CodeRelationPatchTooLarge,
+		core.CodeTestOpSQL, core.CodeOpNotSQLCompilable,
 	}
 	return codes
 }

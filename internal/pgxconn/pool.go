@@ -13,7 +13,10 @@ import (
 // Config embed, squashed, so each is a key of the provider's own in
 // configuration (github.com/ashtonian/pkg/config). The type is internal, so
 // code outside quarry sets each field by assignment (cfg.MaxConns = 20),
-// never in a composite literal. Its tags are config's.
+// never in a composite literal. Its tags are config's. A zero setting takes
+// its default whichever way the settings were built (PoolDefaults);
+// MaxConnLifetimeJitter, whose default is not zero, takes a negative value
+// for none.
 type PoolSettings struct {
 	MaxConns        int32         `koanf:"max_conns" default:"10" validate:"min=1" desc:"Most connections the pool opens"`
 	MinConns        int32         `koanf:"min_conns" default:"0" validate:"min=0" desc:"Connections the pool keeps open while idle; at most max_conns"`
@@ -21,14 +24,51 @@ type PoolSettings struct {
 	// MaxConnLifetimeJitter spreads the connections' closing, so those a
 	// pool opened together, as after a rolling restart, do not all close
 	// and reconnect at once.
-	MaxConnLifetimeJitter time.Duration `koanf:"max_conn_lifetime_jitter" default:"5m" validate:"gte=0" desc:"Most time past max_conn_lifetime the pool adds at random to each connection's age limit; 0 adds none"`
+	MaxConnLifetimeJitter time.Duration `koanf:"max_conn_lifetime_jitter" default:"5m" desc:"Most time past max_conn_lifetime the pool adds at random to each connection's age limit; 0 takes the default and a negative value adds none"`
 	MaxConnIdleTime       time.Duration `koanf:"max_conn_idle_time" default:"30m" validate:"gt=0" desc:"Idle time after which the pool closes a connection"`
 	HealthCheckPeriod     time.Duration `koanf:"health_check_period" default:"1m" validate:"gt=0" desc:"How often the pool checks idle connections and closes expired ones"`
 	ConnectTimeout        time.Duration `koanf:"connect_timeout" default:"5s" validate:"gt=0" desc:"Bound on opening one connection, its TLS and authentication included"`
 }
 
+// The pool settings' defaults, as their default tags give them.
+const (
+	defaultMaxConns              = 10
+	defaultMaxConnLifetime       = time.Hour
+	defaultMaxConnLifetimeJitter = 5 * time.Minute
+	defaultMaxConnIdleTime       = 30 * time.Minute
+	defaultHealthCheckPeriod     = time.Minute
+	defaultConnectTimeout        = 5 * time.Second
+)
+
+// PoolDefaults is s with each zero setting at its default: the settings
+// github.com/ashtonian/pkg/config loads from the same values. It is a
+// function, not a method, so that the Config s is embedded in gains no
+// method.
+func PoolDefaults(s PoolSettings) PoolSettings {
+	if s.MaxConns == 0 {
+		s.MaxConns = defaultMaxConns
+	}
+	if s.MaxConnLifetime == 0 {
+		s.MaxConnLifetime = defaultMaxConnLifetime
+	}
+	if s.MaxConnLifetimeJitter == 0 {
+		s.MaxConnLifetimeJitter = defaultMaxConnLifetimeJitter
+	}
+	if s.MaxConnIdleTime == 0 {
+		s.MaxConnIdleTime = defaultMaxConnIdleTime
+	}
+	if s.HealthCheckPeriod == 0 {
+		s.HealthCheckPeriod = defaultHealthCheckPeriod
+	}
+	if s.ConnectTimeout == 0 {
+		s.ConnectTimeout = defaultConnectTimeout
+	}
+	return s
+}
+
 // check refuses a setting out of its range, naming it by its configuration
-// key under prefix ("" for the writer's, "reader." for a reader's).
+// key under prefix ("" for the writer's, "reader." for a reader's). The
+// settings' zeros hold their defaults by then (PoolDefaults).
 func (s PoolSettings) check(prefix string) error {
 	switch {
 	case s.MaxConns < 1:
@@ -39,9 +79,6 @@ func (s PoolSettings) check(prefix string) error {
 		return err
 	case s.MaxConnLifetime <= 0:
 		err := fmt.Errorf("%smax_conn_lifetime: %s: must be positive", prefix, s.MaxConnLifetime)
-		return err
-	case s.MaxConnLifetimeJitter < 0:
-		err := fmt.Errorf("%smax_conn_lifetime_jitter: %s: must not be negative", prefix, s.MaxConnLifetimeJitter)
 		return err
 	case s.MaxConnIdleTime <= 0:
 		err := fmt.Errorf("%smax_conn_idle_time: %s: must be positive", prefix, s.MaxConnIdleTime)
@@ -99,7 +136,7 @@ func PoolConfig(dsn string, settings PoolSettings, prefix string) (*pgxpool.Conf
 	poolConfig.MaxConns = settings.MaxConns
 	poolConfig.MinConns = settings.MinConns
 	poolConfig.MaxConnLifetime = settings.MaxConnLifetime
-	poolConfig.MaxConnLifetimeJitter = settings.MaxConnLifetimeJitter
+	poolConfig.MaxConnLifetimeJitter = max(settings.MaxConnLifetimeJitter, 0)
 	poolConfig.MaxConnIdleTime = settings.MaxConnIdleTime
 	poolConfig.HealthCheckPeriod = settings.HealthCheckPeriod
 	poolConfig.ConnConfig.ConnectTimeout = settings.ConnectTimeout

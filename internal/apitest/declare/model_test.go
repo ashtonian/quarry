@@ -158,6 +158,7 @@ func TestModel_RefusesWhatItDoesNotHold(t *testing.T) {
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
 	assert.PanicsWithValue(t, "quarry: Of(strangers): is no member of the model", func() { quarry.Of(bound, stranger) })
 	assert.PanicsWithValue(t, "quarry: Of names no definition", func() { quarry.Of(bound, none) })
+	assert.PanicsWithValue(t, "quarry: Of(model_tickets): nil Resources, which Model.Bind returns beside an error", func() { quarry.Of(nil, tickets) })
 }
 
 // Nothing changes a bound resource: binding its model again, or another

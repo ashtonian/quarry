@@ -398,7 +398,7 @@ func TestPlanUpdateBatch_MembersTheStoredRowDecides(t *testing.T) {
 	_, err = quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: member}}, quarry.Scope{})
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), pe.Code)
+	assert.Equal(t, core.CodeOpNotSQLCompilable.String(), pe.Code)
 
 	settled, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/attrs","value":{}},{"op":"add","path":"/attrs/new","value":1}]`))
 	require.NoError(t, err)

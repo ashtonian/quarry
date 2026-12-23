@@ -17,6 +17,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
@@ -382,6 +383,12 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		core.CodeSchemaViewFailed:     {noField: "a view function the server could not run"},
 		core.CodeTenantUnbound:        {noField: "a scope the server built for a resource that declares no tenancy"},
 		core.CodeUnsupportedMediaType: {noField: "a request body's media type, which no field holds"},
+		core.CodeBodyIncomplete:       {noField: "a request body the server did not receive whole"},
+		core.CodeRequestCanceled:      {noField: "a request cancelled before it finished"},
+		core.CodeDeadlineExceeded:     {noField: "a request past its deadline"},
+		core.CodeTransactionAborted:   {noField: "a transaction the database aborted"},
+		core.CodeCommitUnknown:        {noField: "a commit whose outcome is unknown"},
+		core.CodeInternal:             {noField: "a failure of the server no request is to blame for"},
 		core.CodeRequiredMember: {requests: []fieldRequest{
 			{"create", create(`{"name":"a"}`), "id"},
 			{"batch row", createBatch(`[{"id":1},{"name":"a"}]`), "id"},
@@ -396,12 +403,20 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 			{"replace", judged(`{"name":"a","title":"t","status":"active","rank":1,"memo":null,"owner":"00000000-0000-0000-0000-000000000002"}`,
 				fieldRuleItem{Owner: uuid.MustParse("00000000-0000-0000-0000-000000000001")}), "owner"},
 		}},
-		core.CodeTooManyCreateRows:      {noField: "the batch's row count"},
-		core.CodeDuplicateBatchRows:     {noField: "two rows of the batch, which details.rows names, sharing a key or every column of a unique constraint"},
-		core.CodeConflict:               {noField: "the key or a unique constraint, which details.key or details.constraint names"},
-		core.CodeTooManyRows:            {noField: "the rows the request reaches"},
-		core.CodeReferenceViolated:      {noField: "a foreign key, which the answer leaves unnamed"},
-		core.CodeCheckViolated:          {noField: "a check constraint, which the answer leaves unnamed"},
+		core.CodeTooManyCreateRows:  {noField: "the batch's row count"},
+		core.CodeDuplicateBatchRows: {noField: "two rows of the batch, which details.rows names, sharing a key or every column of a unique constraint"},
+		core.CodeConflict:           {noField: "the key or a unique constraint, which details.key or details.constraint names"},
+		core.CodeTooManyRows:        {noField: "the rows the request reaches"},
+		core.CodeReferenceViolated:  {noField: "a foreign key, which the answer leaves unnamed"},
+		core.CodeCheckViolated:      {noField: "a check constraint, which the answer leaves unnamed"},
+		core.CodeNotNullViolated: {requests: []fieldRequest{
+			{"a write the database refuses", func(t *testing.T) error {
+				violated := &core.ConstraintError{Table: "items", Kind: core.ConstraintNotNull, Columns: []string{"note"}, Member: "note", Index: -1}
+				coded, ok := exchange.Coded(violated)
+				require.True(t, ok)
+				return coded
+			}, "note"},
+		}},
 		core.CodeNotFound:               {noField: "the row's key"},
 		core.CodePreconditionFailed:     {noField: "the row's state, which If-Match names"},
 		core.CodePreconditionRequired:   {noField: "a header, which details.header names"},

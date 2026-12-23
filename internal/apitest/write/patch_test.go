@@ -171,9 +171,9 @@ func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
 	// any backend sees it.
 	_, err = tp.ParseMergePatch([]byte(`{"revoked_at":"not-a-time"}`))
 	var pe *core.Error
-	unexpected = !errors.As(err, &pe) || pe.Code != patch.ECodePatchValueInvalid.String()
+	unexpected = !errors.As(err, &pe) || pe.Code != core.CodePatchValueInvalid.String()
 	if unexpected {
-		t.Errorf("non-RFC3339 string: err = %v, want %s", err, patch.ECodePatchValueInvalid.String())
+		t.Errorf("non-RFC3339 string: err = %v, want %s", err, core.CodePatchValueInvalid.String())
 	}
 }
 
@@ -458,15 +458,15 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 		body string
 		code string
 	}{
-		"null into non-nullable": {body: `[{"op":"replace","path":"/name","value":null}]`, code: patch.ECodePatchValueInvalid.String()},
-		"remove not advertised":  {body: `[{"op":"remove","path":"/owner"}]`, code: patch.ECodeOpNotAllowed.String()},
-		"struct shape":           {body: `[{"op":"replace","path":"/config","value":"not an object"}]`, code: patch.ECodePatchValueInvalid.String()},
-		"array element type":     {body: `[{"op":"replace","path":"/tags","value":["a",5]}]`, code: patch.ECodePatchValueInvalid.String()},
-		"append element type":    {body: `[{"op":"array_append","path":"/tags","value":{"a":1}}]`, code: patch.ECodePatchValueInvalid.String()},
-		"uuid malformed":         {body: `[{"op":"replace","path":"/owner","value":"nope"}]`, code: patch.ECodePatchValueInvalid.String()},
-		"from outside schema":    {body: `[{"op":"copy","from":"/secret","path":"/alias"}]`, code: patch.ECodePatchFieldNotFound.String()},
-		"malformed pointer":      {body: `[{"op":"replace","path":"name","value":"x"}]`, code: patch.ECodeInvalidPatchOp.String()},
-		"bad escape":             {body: `[{"op":"replace","path":"/a~2b","value":"x"}]`, code: patch.ECodeInvalidPatchOp.String()},
+		"null into non-nullable": {body: `[{"op":"replace","path":"/name","value":null}]`, code: core.CodePatchValueInvalid.String()},
+		"remove not advertised":  {body: `[{"op":"remove","path":"/owner"}]`, code: core.CodeOpNotAllowed.String()},
+		"struct shape":           {body: `[{"op":"replace","path":"/config","value":"not an object"}]`, code: core.CodePatchValueInvalid.String()},
+		"array element type":     {body: `[{"op":"replace","path":"/tags","value":["a",5]}]`, code: core.CodePatchValueInvalid.String()},
+		"append element type":    {body: `[{"op":"array_append","path":"/tags","value":{"a":1}}]`, code: core.CodePatchValueInvalid.String()},
+		"uuid malformed":         {body: `[{"op":"replace","path":"/owner","value":"nope"}]`, code: core.CodePatchValueInvalid.String()},
+		"from outside schema":    {body: `[{"op":"copy","from":"/secret","path":"/alias"}]`, code: core.CodePatchFieldNotFound.String()},
+		"malformed pointer":      {body: `[{"op":"replace","path":"name","value":"x"}]`, code: core.CodeInvalidPatchOp.String()},
+		"bad escape":             {body: `[{"op":"replace","path":"/a~2b","value":"x"}]`, code: core.CodeInvalidPatchOp.String()},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -485,13 +485,13 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 
 	t.Run("merge null on non-nullable rejected", func(t *testing.T) {
 		_, err := p.ParseMergePatch([]byte(`{"name": null}`))
-		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	})
 
 	t.Run("pointer depth honours MaxDepth", func(t *testing.T) {
 		shallow := docParser(t, core.WithMaxDepth(1))
 		_, err := shallow.ParsePatch([]byte(`[{"op":"add","path":"/meta/a","value":1}]`))
-		fixture.RequireCode(t, err, patch.ECodePathTooDeep.String())
+		fixture.RequireCode(t, err, core.CodeDepthExceeded.String())
 	})
 }
 
@@ -626,10 +626,10 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 		`[{"op":"replace","path":"/pair","value":[1]}]`,
 	} {
 		_, err := p.ParsePatch([]byte(body))
-		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	}
 	_, err := p.ParseMergePatch([]byte(`{"pair":[1,2,3]}`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 
 	got, err := applyShape(t, p, `[{"op":"replace","path":"/pair","value":[7,8]}]`, shapeEntity{})
 	require.NoError(t, err)
@@ -638,7 +638,7 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 	// It cannot grow, so append is neither advertised nor accepted.
 	assert.NotContains(t, fixture.PathOf(p.PatchSchema(), "/pair").AllowedOps, patch.PatchOpArrayAppend)
 	_, err = p.ParsePatch([]byte(`[{"op":"array_append","path":"/pair","value":3}]`))
-	fixture.RequireCode(t, err, patch.ECodeOpNotAllowed.String())
+	fixture.RequireCode(t, err, core.CodeOpNotAllowed.String())
 
 	type declared struct {
 		ID   string `json:"id,omitempty" db:"id"`
@@ -654,7 +654,7 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	p := shapeParser(t)
 	for _, op := range []string{"replace", "add", "test", "array_append"} {
 		_, err := p.ParsePatch([]byte(`[{"op":"` + op + `","path":"/note"}]`))
-		fixture.RequireCode(t, err, patch.ECodeInvalidPatchOp.String())
+		fixture.RequireCode(t, err, core.CodeInvalidPatchOp.String())
 	}
 
 	note := "kept"
@@ -665,12 +665,12 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	// Pre-decoded operations say so with HasValue.
 	parser := patch.NewParser(p.PatchSchema(), core.DefaultConfig())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note"}})
-	fixture.RequireCode(t, err, patch.ECodeInvalidPatchOp.String())
+	fixture.RequireCode(t, err, core.CodeInvalidPatchOp.String())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note", HasValue: true}})
 	require.NoError(t, err)
 
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":7,"value":1}]`))
-	fixture.RequireCode(t, err, patch.ECodeInvalidJSON.String())
+	fixture.RequireCode(t, err, core.CodeInvalidJSON.String())
 }
 
 // A path schema's * is exactly one reference token, and an empty key is a
@@ -678,7 +678,7 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 func TestPatchShapes_WildcardTokens(t *testing.T) {
 	p := docParser(t) // allows /meta/*
 	_, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta//b","value":1}]`))
-	fixture.RequireCode(t, err, patch.ECodePatchFieldNotFound.String())
+	fixture.RequireCode(t, err, core.CodePatchFieldNotFound.String())
 	parsed, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta/","value":1}]`))
 	require.NoError(t, err)
 	assert.True(t, slices.Contains(parsed.AffectedPaths, "/meta/"), parsed.AffectedPaths)
@@ -707,7 +707,7 @@ func TestPatchShapes_TestComparesJSONValues(t *testing.T) {
 		`[{"op":"test","path":"/meta/missing","value":null}]`,
 	} {
 		_, err := apply(t, p, body, target)
-		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	}
 }
 
@@ -717,9 +717,9 @@ func TestPatchShapes_TestComparesJSONValues(t *testing.T) {
 func TestPatchShapes_TransferSourceRules(t *testing.T) {
 	p := shapeParser(t)
 	_, err := p.ParsePatch([]byte(`[{"op":"move","from":"/fixed","path":"/to"}]`))
-	fixture.RequireCode(t, err, patch.ECodeOpNotAllowed.String())
+	fixture.RequireCode(t, err, core.CodeOpNotAllowed.String())
 	_, err = p.ParsePatch([]byte(`[{"op":"move","from":"/from","path":"/num"}]`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 
 	v := "carried"
 	got, err := applyShape(t, p, `[{"op":"move","from":"/from","path":"/to"}]`, shapeEntity{From: &v})
@@ -760,14 +760,14 @@ func TestPatchPolicy_JudgesWhatIsWritten(t *testing.T) {
 		body   string
 		code   string
 	}{
-		{"merge into the parent of a forbidden member", secret, true, `{"attrs":{"secret":"x"}}`, patch.ECodePatchPolicyForbidden.String()},
-		{"replace the parent of a forbidden member", secret, false, `[{"op":"replace","path":"/attrs","value":{"secret":"x"}}]`, patch.ECodePatchPolicyForbidden.String()},
-		{"merge a member outside allowed values", level, true, `{"attrs":{"level":"root"}}`, patch.ECodePatchPolicyValue.String()},
-		{"append a denied element", tags, false, `[{"op":"array_append","path":"/tags","value":"admin"}]`, patch.ECodePatchPolicyValue.String()},
-		{"replace an array holding a denied element", tags, false, `[{"op":"replace","path":"/tags","value":["admin","BAD!"]}]`, patch.ECodePatchPolicyValue.String()},
-		{"merge an array holding a denied element", tags, true, `{"tags":["admin","BAD!"]}`, patch.ECodePatchPolicyValue.String()},
-		{"remove a constrained field", status, false, `[{"op":"remove","path":"/status"}]`, patch.ECodePatchPolicyValue.String()},
-		{"remove carrying an allowed value", status, false, `[{"op":"remove","path":"/status","value":"active"}]`, patch.ECodePatchPolicyValue.String()},
+		{"merge into the parent of a forbidden member", secret, true, `{"attrs":{"secret":"x"}}`, core.CodePatchPolicyForbidden.String()},
+		{"replace the parent of a forbidden member", secret, false, `[{"op":"replace","path":"/attrs","value":{"secret":"x"}}]`, core.CodePatchPolicyForbidden.String()},
+		{"merge a member outside allowed values", level, true, `{"attrs":{"level":"root"}}`, core.CodePatchPolicyValue.String()},
+		{"append a denied element", tags, false, `[{"op":"array_append","path":"/tags","value":"admin"}]`, core.CodePatchPolicyValue.String()},
+		{"replace an array holding a denied element", tags, false, `[{"op":"replace","path":"/tags","value":["admin","BAD!"]}]`, core.CodePatchPolicyValue.String()},
+		{"merge an array holding a denied element", tags, true, `{"tags":["admin","BAD!"]}`, core.CodePatchPolicyValue.String()},
+		{"remove a constrained field", status, false, `[{"op":"remove","path":"/status"}]`, core.CodePatchPolicyValue.String()},
+		{"remove carrying an allowed value", status, false, `[{"op":"remove","path":"/status","value":"active"}]`, core.CodePatchPolicyValue.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var err error
@@ -826,7 +826,7 @@ func TestPatchTransferDestinationValidation(t *testing.T) {
 				if tc.wantError {
 					var pe *core.Error
 					require.ErrorAs(t, err, &pe)
-					require.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+					require.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 					require.Equal(t, "/status", pe.Path)
 					require.Equal(t, 0, *pe.Index)
 				} else {
@@ -1000,7 +1000,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/required", Value: absent}})
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+	assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 	assert.Contains(t, pe.Message, "not nullable")
 
 	server, err := quarry.New[sensor](fixture.OnSQLite, "sensors")
@@ -1040,7 +1040,7 @@ func TestValidateOperations_CyclicPointerIsNotNull(t *testing.T) {
 	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: cycle}})
 	var pe *core.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+	assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 }
 
 func TestValidateOperations_TypedNilValidatorValue(t *testing.T) {
@@ -1165,11 +1165,11 @@ func TestPatch_RejectsOutOfDomainNumbers(t *testing.T) {
 	for name, body := range bodies {
 		t.Run("merge/"+name, func(t *testing.T) {
 			_, err := p.ParseMergePatch([]byte(body))
-			fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+			fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 		})
 	}
 	_, err := p.ParsePatch([]byte(`[{"op":"replace","path":"/small","value":128}]`))
-	fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 }
 
 func TestPatch_AppliesExactIntegers(t *testing.T) {

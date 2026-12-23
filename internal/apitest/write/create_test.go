@@ -65,14 +65,44 @@ func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 		{"the tenant", `{"id":"i1","title":"one","tenant_id":"t2"}`, core.CodeMemberNotWritable, "tenant_id"},
 		{"a lifecycle column", `{"id":"i1","title":"one","created_at":"2026-01-01T00:00:00Z"}`, core.CodeMemberNotWritable, "created_at"},
 		{"the soft-delete column", `{"id":"i1","title":"one","deleted_at":null}`, core.CodeMemberNotWritable, "deleted_at"},
-		{"a member no field has", `{"id":"i1","title":"one","colour":"red"}`, patch.ECodePatchFieldNotFound, ""},
-		{"a value its field does not take", `{"id":"i1","title":5}`, patch.ECodePatchValueInvalid, "title"},
-		{"not an object", `["i1"]`, patch.ECodeInvalidJSON, ""},
-		{"null", `null`, patch.ECodeInvalidJSON, ""},
+		{"a member no field has", `{"id":"i1","title":"one","colour":"red"}`, core.CodePatchFieldNotFound, ""},
+		{"a value its field does not take", `{"id":"i1","title":5}`, core.CodePatchValueInvalid, "title"},
+		{"not an object", `["i1"]`, core.CodeInvalidJSON, ""},
+		{"null", `null`, core.CodeInvalidJSON, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.ParseCreate([]byte(tc.body))
 			fixture.RequireFieldCode(t, err, tc.code, tc.field)
+		})
+	}
+}
+
+// A body the decoder refuses, such as one cut short or naming a member
+// twice, is told from a body that is another JSON value: each is E2086,
+// under the message that says which.
+func TestParseCreateAndReplace_SayWhyABodyIsNotRead(t *testing.T) {
+	r := issues(t)
+	const invalid = "invalid JSON syntax in a %s body"
+	const notAnObject = "a %s body is a JSON object"
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"cut short", `{"id":"i1","title":"one"`, invalid},
+		{"a member named twice", `{"id":"i1","title":"one","title":"two"}`, invalid},
+		{"data after the object", `{"id":"i1","title":"one"} {}`, invalid},
+		{"an array", `["i1"]`, notAnObject},
+		{"a string", `"i1"`, notAnObject},
+		{"null", `null`, notAnObject},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := r.ParseCreate([]byte(tc.body))
+			created := codedError(t, err, core.CodeInvalidJSON, "")
+			assert.Equal(t, fmt.Sprintf(tc.want, "create"), created.Message)
+			_, err = r.ParseReplace([]byte(tc.body))
+			replaced := codedError(t, err, core.CodeInvalidJSON, "")
+			assert.Equal(t, fmt.Sprintf(tc.want, "replace"), replaced.Message)
 		})
 	}
 }
@@ -103,7 +133,7 @@ func TestParseCreate_TheKeySourceDecidesTheKeyMember(t *testing.T) {
 		_, err = r.ParseCreate([]byte(`{"id":"i1","title":"one"}`))
 		require.NoError(t, err, "the body's key")
 		_, err = r.ParseCreate([]byte(`{"id":"..","title":"one"}`))
-		fixture.RequireFieldCode(t, err, patch.ECodePatchValueInvalid, "id")
+		fixture.RequireFieldCode(t, err, core.CodePatchValueInvalid, "id")
 	})
 }
 
@@ -214,7 +244,7 @@ func TestParseCreate_RefusesAKeyNoItemPathCarries(t *testing.T) {
 	}
 	for _, id := range []string{"", ".", ".."} {
 		_, err := r.ParseCreate(body(id))
-		pe := codedError(t, err, patch.ECodePatchValueInvalid, "id")
+		pe := codedError(t, err, core.CodePatchValueInvalid, "id")
 		assert.Equal(t, "/id", pe.Path, "%q", id)
 		assert.Nil(t, pe.Index, "%q", id)
 	}
@@ -223,7 +253,7 @@ func TestParseCreate_RefusesAKeyNoItemPathCarries(t *testing.T) {
 		require.NoError(t, err, "%q", id)
 	}
 	_, err := r.ParseCreateBatch([]byte(`[{"id":"a","title":"one"},{"id":"..","title":"two"}]`))
-	pe := codedError(t, err, patch.ECodePatchValueInvalid, "id")
+	pe := codedError(t, err, core.CodePatchValueInvalid, "id")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index, "the batch row")
 	_, err = r.ServerCreateMap(map[string]any{"id": "", "title": "server"})
@@ -261,7 +291,7 @@ func TestParseCreateBatch_RefusesARowWithItsIndex(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := r.ParseCreateBatch([]byte(body))
-			fixture.RequireFieldCode(t, err, patch.ECodeInvalidJSON, "")
+			fixture.RequireFieldCode(t, err, core.CodeInvalidJSON, "")
 		})
 	}
 }
@@ -290,7 +320,7 @@ func TestServerCreate_WritesTheServersFields(t *testing.T) {
 	_, err := r.ServerCreate(fixture.Issue{ID: "i1", Title: "one", State: "open", Secret: "s"})
 	require.NoError(t, err)
 	_, err = r.ServerCreate(fixture.Issue{ID: "i1", Title: "one", State: "lost"})
-	fixture.RequireFieldCode(t, err, patch.ECodePatchValueInvalid, "state")
+	fixture.RequireFieldCode(t, err, core.CodePatchValueInvalid, "state")
 
 	_, err = r.ServerCreateMap(map[string]any{"id": "i1", "title": "one", "secret": "s"})
 	require.NoError(t, err)
@@ -588,14 +618,14 @@ func TestPatchOptions_HoldCreatesAndPatchesToTheRequestsValidators(t *testing.T)
 	_, err := r.ParseCreate(created, closer("maintainer"))
 	require.NoError(t, err)
 	_, err = r.ParseCreate(created, closer("reporter"))
-	pe := codedError(t, err, patch.ECodePatchValueInvalid, "")
+	pe := codedError(t, err, core.CodePatchValueInvalid, "")
 	require.ErrorIs(t, err, errClosing)
 	assert.Equal(t, "/state", pe.Path)
 	assert.Nil(t, pe.Index, "a body's members are no operations a client counts")
 	// The refused member is the row's second operation (id, state, title)
 	// and the row the batch's first.
 	_, err = r.ParseCreateBatch([]byte(`[{"id":"i1","title":"one","state":"closed"},{"id":"i2","title":"two"}]`), closer("reporter"))
-	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
+	pe = codedError(t, err, core.CodePatchValueInvalid, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 0, *pe.Index, "the batch row the validator refused")
 
@@ -603,17 +633,17 @@ func TestPatchOptions_HoldCreatesAndPatchesToTheRequestsValidators(t *testing.T)
 	require.NoError(t, err)
 	_, err = r.ParseMergePatch([]byte(`{"note":"n","state":"closed"}`), closer("reporter"))
 	require.ErrorIs(t, err, errClosing)
-	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
+	pe = codedError(t, err, core.CodePatchValueInvalid, "")
 	assert.Nil(t, pe.Index, "a merge patch names a member by its path alone")
 	assert.NotContains(t, pe.Message, "index")
 	_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/title","value":"t"},{"op":"replace","path":"/state","value":"closed"}]`), closer("reporter"))
-	pe = codedError(t, err, patch.ECodePatchValueInvalid, "")
+	pe = codedError(t, err, core.CodePatchValueInvalid, "")
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 1, *pe.Index, "the JSON Patch operation the validator refused")
 
 	forbidState := quarry.WithPatchConstraints(mustPolicy(t, patch.ForbidPaths("/state")))
 	_, err = r.ParseMergePatch(closed, forbidState, closer("maintainer"))
-	pe = codedError(t, err, patch.ECodePatchPolicyForbidden, "")
+	pe = codedError(t, err, core.CodePatchPolicyForbidden, "")
 	assert.Nil(t, pe.Index, "the policy names a merge patch's member by its path alone")
 	_, err = r.ParseMergePatch([]byte(`{"title":"renamed"}`), forbidState, closer("reporter"))
 	require.NoError(t, err, "a path the policy admits and no validator refuses")

@@ -401,7 +401,7 @@ func TestRelationValueLimit(t *testing.T) {
 		}
 		var pe *core.Error
 		if assert.ErrorAs(t, err, &pe, body) {
-			assert.Equal(t, patch.ECodeRelationPatchTooLarge.String(), pe.Code)
+			assert.Equal(t, core.CodeRelationPatchTooLarge.String(), pe.Code)
 			assert.Equal(t, map[string]any{core.DetailField: "tags", patch.DetailValueCount: 4, patch.DetailValueLimit: 3}, pe.Details)
 		}
 	}

@@ -58,9 +58,9 @@ func (b *Binding) Mount(router Router, path string, routes []exchange.Route) err
 
 // Handler answers route's requests: Read, then route.Serve, then Send. A
 // request Read or the route refuses is answered with its problem
-// (exchange.Problem); an error the route leaves to the application goes to
-// the error handler; a server failure the route answered goes to the
-// reporter beside its answer.
+// (exchange.Problem); an error neither answers is answered by Fail; a
+// server failure the route answered goes to the reporter beside its
+// answer.
 func (b *Binding) Handler(route exchange.Route) http.Handler {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		req, err := b.Read(r, route)
@@ -70,7 +70,7 @@ func (b *Binding) Handler(route exchange.Route) http.Handler {
 		}
 		res, err := route.Serve(r.Context(), req)
 		if err != nil && res.Status == 0 {
-			b.onError(w, r, err)
+			b.Fail(w, r, err)
 			return
 		}
 		if err != nil {
@@ -84,11 +84,11 @@ func (b *Binding) Handler(route exchange.Route) http.Handler {
 
 // refuse answers err, a request Read could not read: its problem when
 // quarry codes it, the error going to the reporter beside a server
-// failure's answer, and otherwise the error handler's answer.
+// failure's answer, and otherwise Fail's answer.
 func (b *Binding) refuse(w http.ResponseWriter, r *http.Request, err error) {
 	problem, unanswered := exchange.Problem(err)
 	if problem.Status == 0 {
-		b.onError(w, r, unanswered)
+		b.Fail(w, r, unanswered)
 		return
 	}
 	if unanswered != nil {

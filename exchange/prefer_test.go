@@ -84,7 +84,7 @@ func TestPreferences_OfARoute(t *testing.T) {
 			} else {
 				pe, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, string(ECodePreferenceRefused), pe.Code)
+				assert.Equal(t, string(core.CodePreferenceRefused), pe.Code)
 				assert.Equal(t, tt.refused, pe.Details["tokens"])
 			}
 			var h ResponseHeader

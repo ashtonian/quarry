@@ -236,7 +236,7 @@ func (p preferences) check() error {
 	if p.handling != handlingStrict || len(p.refused) == 0 {
 		return nil
 	}
-	err := core.NewError(ECodePreferenceRefused, fmt.Sprintf("handling=strict, and the route does not apply %s", strings.Join(p.refused, ", ")),
+	err := core.NewError(core.CodePreferenceRefused, fmt.Sprintf("handling=strict, and the route does not apply %s", strings.Join(p.refused, ", ")),
 		core.WithDetail("tokens", p.refused))
 	return err
 }

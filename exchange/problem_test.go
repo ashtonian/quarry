@@ -81,8 +81,9 @@ func TestProblem_WritesWhatAnErrorMarshals(t *testing.T) {
 }
 
 // A store's refusal is answered with what the request names and no more:
-// the key or a declared constraint, and the batch row; never a reference's
-// or a check's constraint, nor the store's error under it.
+// the key or a declared constraint, the member a body leaves without a
+// value, and the batch row; never a reference's or a check's constraint, a
+// column, nor the store's error under it.
 func TestProblem_AnswersAStoresRefusal(t *testing.T) {
 	violated := func(ce *core.ConstraintError) error {
 		err := &core.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
@@ -101,6 +102,10 @@ func TestProblem_AnswersAStoresRefusal(t *testing.T) {
 			`{"code":"E2099","message":"a reference refuses the write"}`},
 		{"a check", violated(&core.ConstraintError{Kind: core.ConstraintCheck, Constraint: "items_rank_check", Index: -1}),
 			`{"code":"E2100","message":"a check constraint refuses the row"}`},
+		{"a member without a value", violated(&core.ConstraintError{Kind: core.ConstraintNotNull, Columns: []string{"title"}, Member: "name", Index: 1}),
+			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","index":1,"details":{"field":"name"}}`},
+		{"a member without a value in a write of one row", violated(&core.ConstraintError{Kind: core.ConstraintNotNull, Columns: []string{"title"}, Member: "name", Index: -1}),
+			`{"code":"E2124","message":"member \"name\" takes no null, and the write gives it no value","path":"/name","details":{"field":"name"}}`},
 		{"no row", fmt.Errorf("quarry: items: %w", quarry.ErrNotFound),
 			`{"code":"E2101","message":"the scope reaches no row with this key"}`},
 		{"no key", fmt.Errorf("quarry: items: %w", quarry.ErrNoSuchKey),
@@ -125,6 +130,11 @@ func TestProblem_LeavesOtherErrorsToTheCaller(t *testing.T) {
 
 	res, err = Problem(&core.ConstraintError{Kind: core.ConstraintKind(99)})
 	require.Error(t, err, "a constraint of no kind a code answers")
+	assert.Zero(t, res.Status)
+
+	unfilled := &core.ConstraintError{Kind: core.ConstraintNotNull, Columns: []string{"stamp"}, Index: -1}
+	res, err = Problem(unfilled)
+	require.ErrorIs(t, err, unfilled, "a column no body of the write fills is the server's to fill")
 	assert.Zero(t, res.Status)
 
 	res, err = Problem(nil)

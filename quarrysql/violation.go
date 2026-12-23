@@ -14,6 +14,7 @@ import (
 const (
 	constraintCheck      = 275
 	constraintForeignKey = 787
+	constraintNotNull    = 1299
 	constraintPrimaryKey = 1555
 	constraintUnique     = 2067
 )
@@ -22,10 +23,12 @@ const (
 // (sqlite3_errmsg), which every driver's error carries: a unique
 // violation's names its columns as table.column, or the index over an
 // expression it violated; a check's names its constraint, or its
-// expression when it has no name; a foreign key's names nothing.
+// expression when it has no name; a NOT NULL's names its column as
+// table.column; a foreign key's names nothing.
 const (
 	uniqueFailed     = "UNIQUE constraint failed: "
 	checkFailed      = "CHECK constraint failed: "
+	notNullFailed    = "NOT NULL constraint failed: "
 	foreignKeyFailed = "FOREIGN KEY constraint failed"
 )
 
@@ -40,10 +43,10 @@ type coded interface {
 // violation is the constraint violation err, a statement's failure,
 // reports. Its kind is the extended result code's where the driver
 // reports one (SQLITE_CONSTRAINT_UNIQUE and _PRIMARYKEY, _FOREIGNKEY,
-// _CHECK), so a trigger's RAISE of the same text is none, and the
-// message's otherwise; its columns, or the constraint's name, are the
-// message's: the driver's own, without the code it appends. A NOT NULL
-// violation is none.
+// _CHECK, _NOTNULL), so a trigger's RAISE of the same text is none, and
+// the message's otherwise; its columns and their table, or the
+// constraint's name, are the message's: the driver's own, without the
+// code it appends.
 func violation(err error) (backend.Violation, bool) {
 	msg := err.Error()
 	driver, hasCode := errors.AsType[coded](err)
@@ -68,6 +71,8 @@ func violation(err error) (backend.Violation, bool) {
 		v.Constraint, v.Columns = uniqueDetail(detail)
 	case core.ConstraintCheck:
 		v.Constraint = detail
+	case core.ConstraintNotNull:
+		v.Table, v.Columns = notNullDetail(detail)
 	}
 	return v, true
 }
@@ -82,6 +87,8 @@ func constraintKind(code int) (core.ConstraintKind, bool) {
 		return core.ConstraintReference, true
 	case constraintCheck:
 		return core.ConstraintCheck, true
+	case constraintNotNull:
+		return core.ConstraintNotNull, true
 	}
 	return 0, false
 }
@@ -96,7 +103,7 @@ func constraintMessage(msg string) (core.ConstraintKind, string, bool) {
 	for _, m := range []struct {
 		prefix string
 		kind   core.ConstraintKind
-	}{{uniqueFailed, core.ConstraintUnique}, {checkFailed, core.ConstraintCheck}} {
+	}{{uniqueFailed, core.ConstraintUnique}, {checkFailed, core.ConstraintCheck}, {notNullFailed, core.ConstraintNotNull}} {
 		_, detail, found := strings.Cut(msg, m.prefix)
 		if found {
 			return m.kind, detail, true
@@ -124,4 +131,15 @@ func uniqueDetail(detail string) (string, []string) {
 		columns[i] = column
 	}
 	return "", columns
+}
+
+// notNullDetail is a NOT NULL violation's detail, written table.column,
+// as its table and its column.
+func notNullDetail(detail string) (string, []string) {
+	table, column, qualified := strings.Cut(detail, ".")
+	if !qualified {
+		table, column = "", detail
+	}
+	columns := []string{column}
+	return table, columns
 }

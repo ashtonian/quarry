@@ -61,6 +61,13 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2121": 500, // schema view failed
 	"E2122": 500, // tenant scope unbound
 	"E2123": 415, // unsupported media type
+	"E2124": 422, // a member that takes no null has no value
+	"E2125": 400, // the request body was not received whole
+	"E2126": 499, // the request was cancelled before it finished
+	"E2127": 504, // the request did not finish within its deadline
+	"E2128": 503, // the database aborted the transaction, which kept nothing; send the request again
+	"E2129": 500, // the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again
+	"E2130": 500, // internal error
 }
 
 // statusUnprocessable is the status of a code the table does not hold.
@@ -72,9 +79,10 @@ const statusUnprocessable = 422
 // does not reach, 409 for a write the stored rows refuse (a held member,
 // a unique value, a reference), 412 and 428 for a precondition that fails
 // or is missing, 415 for a body in a media type the route does not read,
-// 500 for a schema the server could not build, and 422 for
-// every other code and for one quarry does not define. Problem answers
-// through it.
+// 500 for a schema the server could not build, the statuses of the
+// failures no request is to blame for (Failure: 400, 499, 500, 503 and
+// 504), and 422 for every other code and for one quarry does not define.
+// Problem and Failure answer through it.
 func Status(code core.Code) int {
 	status, ok := statuses[code.String()]
 	if !ok {

@@ -571,6 +571,63 @@ func TestBuild_DocumentsAnUnsupportedMediaTypesFields(t *testing.T) {
 	}
 }
 
+// Every operation documents the failures the binding answers for it
+// (exchange.Failure): a resource's routes those of a request that waits on
+// the database, the 503 with the field that says when to send the request
+// again, and a route that reads a body the one it did not receive whole. A
+// schema route documents the internal error alone. Between them the
+// operations document every code of the catalog.
+func TestBuild_DocumentsTheFailuresNoRequestIsToBlameFor(t *testing.T) {
+	doc := newDocAPI(t).build(t)
+	documented := make(map[string]bool)
+	for _, response := range doc.Components.Responses {
+		for _, code := range response.Content["application/json"].Schema.Properties["code"].Enum {
+			documented[code.(string)] = true
+		}
+	}
+	for _, code := range core.Codes() {
+		assert.True(t, documented[code.String()], "no operation documents %s", code)
+	}
+
+	for name, want := range map[string][]any{
+		"Get499":         {"E2126"},
+		"Get500":         {"E2122", "E2129", "E2130"},
+		"Get503":         {"E2128"},
+		"Get504":         {"E2127"},
+		"UpdateMany499":  {"E2126"},
+		"UpdateMany500":  {"E2122", "E2129", "E2130"},
+		"UpdateMany503":  {"E2128"},
+		"UpdateMany504":  {"E2127"},
+		"GetSchema500":   {"E2120", "E2121", "E2130"},
+		"ListSchemas500": {"E2120", "E2121", "E2130"},
+	} {
+		response, ok := doc.Components.Responses[name]
+		require.True(t, ok, "no %s", name)
+		assert.ElementsMatch(t, want, response.Content["application/json"].Schema.Properties["code"].Enum, name)
+	}
+	for _, name := range []string{"Get503", "List503", "Create503", "UpdateMany503", "Delete503"} {
+		response, ok := doc.Components.Responses[name]
+		require.True(t, ok, "no %s", name)
+		assert.Equal(t, []string{"Retry-After"}, slices.Collect(maps.Keys(response.Headers)), name)
+	}
+	for _, name := range []string{"GetSchema499", "GetSchema503", "GetSchema504", "ListSchemas499", "ListSchemas503", "ListSchemas504"} {
+		assert.NotContains(t, doc.Components.Responses, name, "a schema route waits on no database")
+	}
+	for name, reads := range map[string]bool{
+		"Query400": true, "HttpQuery400": true, "Create400": true, "Replace400": true, "Update400": true, "UpdateMany400": true,
+		"List400": false, "Get400": false, "Delete400": false, "DeleteMany400": false, "Restore400": false,
+	} {
+		response, ok := doc.Components.Responses[name]
+		require.True(t, ok, "no %s", name)
+		codes := response.Content["application/json"].Schema.Properties["code"].Enum
+		if reads {
+			assert.Contains(t, codes, "E2125", name)
+			continue
+		}
+		assert.NotContains(t, codes, "E2125", "%s reads no body", name)
+	}
+}
+
 // Refusals adds the application's codes to every operation's response of
 // their status, beside quarry's, and Build refuses a refusal no problem
 // answers.
@@ -596,7 +653,7 @@ func TestBuild_AddsTheApplicationsRefusals(t *testing.T) {
 	}
 	failed := doc.Components.Responses["List500"]
 	require.NotNil(t, failed)
-	assert.ElementsMatch(t, []any{"E2122", "E5001"}, failed.Content["application/json"].Schema.Properties["code"].Enum)
+	assert.ElementsMatch(t, []any{"E2122", "E2129", "E2130", "E5001"}, failed.Content["application/json"].Schema.Properties["code"].Enum)
 
 	for _, refusal := range []quarryopenapi.Refusal{{Status: 200, Code: "E4001"}, {Status: 400, Code: "bad"}} {
 		_, err := quarryopenapi.Build(quarryopenapi.Info{Title: "items", Version: "1"}, api.reg, quarryopenapi.Refusals(refusal))
@@ -703,7 +760,7 @@ func TestHandler_ServesTheDocument(t *testing.T) {
 	refused := serve(http.MethodGet, http.Header{"If-Match": {`"other"`}})
 	assert.Equal(t, http.StatusPreconditionFailed, refused.Code)
 	problem := client.DecodeError(refused.Code, refused.Body.Bytes())
-	assert.Equal(t, client.Code(exchange.ECodePreconditionFailed.String()), problem.Code)
+	assert.Equal(t, client.Code(core.CodePreconditionFailed.String()), problem.Code)
 	head := serve(http.MethodHead, nil)
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, etag, head.Header().Get("ETag"))

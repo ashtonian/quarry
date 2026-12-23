@@ -425,7 +425,7 @@ func TestPatch_AListItsTypeCannotHoldIsRefused(t *testing.T) {
 	_, err = patch.ComposePatch(parsed)
 	coded, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.EqualValues(t, patch.ECodePatchValueInvalid, coded.Code)
+	assert.EqualValues(t, core.CodePatchValueInvalid, coded.Code)
 	assert.ErrorContains(t, err, "invalid value for path '/letters': value does not fit patch_test.lettered")
 }
 

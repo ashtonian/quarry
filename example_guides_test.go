@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -27,8 +28,8 @@ import (
 // database (providertest.Compile), for an example of what a resource parses
 // and builds rather than of what its statements read.
 var (
-	onSQLite   = providertest.Compile(filter.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
-	onPostgres = providertest.Compile(filter.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
+	onSQLite   = providertest.Compile(filtersql.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
+	onPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
 )
 
 // The guides' remaining SQL: each example's output is quoted by a block in
@@ -63,7 +64,7 @@ func guideProviders() []guideProvider {
 // showList compiles one list request on each guide provider, the resource
 // built on it by resource, and prints its WHERE, ORDER BY and bound
 // arguments.
-func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts ...filter.ListOption) {
+func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts ...filtersql.ListOption) {
 	for _, g := range guideProviders() {
 		lq, err := quarryplan.ListQuery(resource(g.provider))
 		if err != nil {
@@ -83,7 +84,7 @@ func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts .
 // provider.
 func showFilter[T any](resource func(*quarry.Provider) *quarry.Resource[T], f string) {
 	fmt.Println(f)
-	showList(resource, filter.ListFilter(f))
+	showList(resource, filtersql.ListFilter(f))
 }
 
 func guideOrders(p *quarry.Provider) *quarry.Resource[Order] {
@@ -251,8 +252,8 @@ type Account struct {
 // (sql) AS column on PostgreSQL, and a resource on SQLite is refused when it
 // is built, naming the table, the column and the dialect.
 func ExampleReadExpr() {
-	groups := quarry.ReadExpr("group_ids", func(d filter.Dialect) (string, error) {
-		_, postgres := d.(filter.PostgresDialect)
+	groups := quarry.ReadExpr("group_ids", func(d filtersql.Dialect) (string, error) {
+		_, postgres := d.(filtersql.PostgresDialect)
 		if !postgres {
 			return "", filter.ErrUnsupportedDialect
 		}
@@ -304,8 +305,8 @@ func products(p *quarry.Provider) *quarry.Resource[Product] {
 // tie-breaker the cursors need.
 func Example_atAGlance() {
 	showList(products,
-		filter.ListFilter(`{"price":{"$gte":10,"$lt":100},"stock":{"$null":false}}`),
-		filter.ListSort("-price"), filter.ListLimit(20))
+		filtersql.ListFilter(`{"price":{"$gte":10,"$lt":100},"stock":{"$null":false}}`),
+		filtersql.ListSort("-price"), filtersql.ListLimit(20))
 	// Output:
 	// postgres WHERE (("products"."price" >= $1 AND "products"."price" < $2) AND "products"."stock" IS NOT NULL) ORDER BY "products"."price" DESC, "products"."id" DESC [10 100]
 	// sqlite   WHERE (("products"."price" >= ?1 AND "products"."price" < ?2) AND "products"."stock" IS NOT NULL) ORDER BY "products"."price" DESC, "products"."id" DESC [10 100]
@@ -350,7 +351,7 @@ func Example_flatQueryParameters() {
 		panic(err)
 	}
 	fmt.Println("?" + q.Encode())
-	showList(products, filter.ListFilterAST(ast))
+	showList(products, filtersql.ListFilterAST(ast))
 	// Output:
 	// ?category=tools&price_gte=10&stock_lt=5
 	// postgres WHERE ("products"."category" = $1 AND "products"."price" >= $2 AND "products"."stock" < $3) ORDER BY "products"."created_at" DESC, "products"."id" DESC [tools 10 5]
@@ -365,7 +366,7 @@ func Example_keysetPages() {
 		panic(err)
 	}
 	first, err := lq.Build(
-		filter.ListSort("-price"), filter.ListLimit(2))
+		filtersql.ListSort("-price"), filtersql.ListLimit(2))
 	if err != nil {
 		panic(err)
 	}
@@ -385,8 +386,8 @@ func Example_keysetPages() {
 		panic(err)
 	}
 	fmt.Println("items:", len(page.Items), "has_next_page:", page.PageInfo.HasNextPage)
-	showList(products, filter.ListSort("-price"), filter.ListLimit(2),
-		filter.ListCursor(string(page.PageInfo.EndCursor)))
+	showList(products, filtersql.ListSort("-price"), filtersql.ListLimit(2),
+		filtersql.ListCursor(string(page.PageInfo.EndCursor)))
 	// Output:
 	// first: WHERE 1=1 ORDER BY "products"."price" DESC, "products"."id" DESC LIMIT 3 []
 	// items: 2 has_next_page: true
@@ -403,10 +404,10 @@ func Example_countFacetsSearch() {
 		panic(err)
 	}
 	res, err := lq.Build(
-		filter.ListFilter(`{"price":{"$lt":200}}`),
-		filter.ListSearch("cordless drill"),
-		filter.ListWithTotal(filter.TotalExact),
-		filter.ListFacets("category"),
+		filtersql.ListFilter(`{"price":{"$lt":200}}`),
+		filtersql.ListSearch("cordless drill"),
+		filtersql.ListWithTotal(filter.TotalExact),
+		filtersql.ListFacets("category"),
 	)
 	if err != nil {
 		panic(err)
@@ -446,7 +447,7 @@ func Example_relations() {
 // in SQL.
 func Example_include() {
 	tp := products(onPostgres)
-	q, err := filter.BuildIncludeQuery(tp.FilterSchema().Fields["collections"], filter.PostgresDialect{},
+	q, err := filtersql.BuildIncludeQuery(tp.FilterSchema().Fields["collections"], filtersql.PostgresDialect{},
 		[]core.Key{{"0190f3c2-0000-7000-8000-000000000011"}, {"0190f3c2-0000-7000-8000-000000000012"}})
 	if err != nil {
 		panic(err)
@@ -488,7 +489,7 @@ func Example_patches() {
 		panic(err)
 	}
 	fmt.Println(mergeBody)
-	for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
 		set, buildErr := patch.BuildPatchSQL(merge, d)
 		if buildErr != nil {
 			panic(buildErr)
@@ -500,7 +501,7 @@ func Example_patches() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filter.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(ops, filtersql.PostgresDialect{})
 	if err != nil {
 		panic(err)
 	}
@@ -534,7 +535,7 @@ func TestParseRequestFilter(t *testing.T) {
 	require.NoError(t, err)
 	lq, err := quarryplan.ListQuery(tp)
 	require.NoError(t, err)
-	res, err := lq.Build(filter.ListFilterAST(parsed.AST()))
+	res, err := lq.Build(filtersql.ListFilterAST(parsed.AST()))
 	require.NoError(t, err)
 	assert.Equal(t, `("products"."category" = $1 AND "products"."price" >= $2)`, res.Where)
 	assert.Equal(t, []any{"tools", "10"}, res.Args)

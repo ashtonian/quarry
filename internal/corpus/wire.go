@@ -33,6 +33,7 @@ import (
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryhttp"
@@ -311,7 +312,7 @@ func updating() bool {
 
 // wireTagsPerOwner is one more tag than an include returns for an owner,
 // so the first owner's include is cut and named in _truncated.
-const wireTagsPerOwner = filter.DefaultMaxIncludePerRelation + 1
+const wireTagsPerOwner = filtersql.DefaultMaxIncludePerRelation + 1
 
 // wirePartsPerOwner is the most parts an expansion carries for an item.
 const wirePartsPerOwner = 2
@@ -840,7 +841,7 @@ func recordWireWrites(rec *wireRecorder) {
 		Expanded  map[string]map[string]wirePart `json:"_expanded"`
 	}
 	require.NoError(t, json.Unmarshal(exchanges["get_expanded"].Response.Body, &expandedRow))
-	require.Len(t, expandedRow.Relations["tags"], filter.DefaultMaxIncludePerRelation)
+	require.Len(t, expandedRow.Relations["tags"], filtersql.DefaultMaxIncludePerRelation)
 	require.Equal(t, []string{"p1", "p2"}, expandedRow.Relations["parts"])
 	require.Equal(t, []string{"parts", "tags"}, expandedRow.Truncated, "b has more of each than the server carries")
 	require.Equal(t, map[string]wirePart{"p1": {State: "ok"}, "p2": {State: "worn"}}, expandedRow.Expanded["parts"])
@@ -940,7 +941,7 @@ func facetExternalName(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		db := b.db(t)
 		b.load(t, db, sqlTable{name: "labelleds", columns: []sqlColumn{column[string]("label")}}, [][]any{{"a"}, {"a"}, {"b"}})
-		got := facetQuery(t, db, b.dialect, s, []filter.FacetRequest{{Field: "display-name"}})
+		got := facetQuery(t, db, b.dialect, s, []filtersql.FacetRequest{{Field: "display-name"}})
 		assert.Equal(t, []filter.FacetResult{{Field: "display-name", Buckets: []filter.FacetBucket{{Key: "a", Count: 2}, {Key: "b", Count: 1}}}}, got)
 	})
 }

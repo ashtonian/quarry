@@ -18,7 +18,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -52,7 +52,7 @@ type fieldRuleItem struct {
 // refuses a value of, a relation, and document members patch may write.
 func fieldRuleItems(t *testing.T) *quarry.Resource[fieldRuleItem] {
 	t.Helper()
-	p := compiling(t, filter.SQLiteDialect{})
+	p := compiling(t, filtersql.SQLiteDialect{})
 	tags, err := quarry.Define[fieldRuleTag]("tags")
 	require.NoError(t, err)
 	itemsDef, err := quarry.Define[fieldRuleItem]("items", quarry.CustomizeSchemas(func(s quarry.Schemas) error {
@@ -370,7 +370,7 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarrye
 				require.NoError(t, err)
 				p, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 				require.NoError(t, err)
-				_, err = patch.BuildPatchSQL(p, filter.SQLiteDialect{})
+				_, err = patch.BuildPatchSQL(p, filtersql.SQLiteDialect{})
 				return err
 			}, "tags"},
 		}},

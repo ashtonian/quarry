@@ -10,7 +10,7 @@
 // through its descriptor (backend.Resource) and its SQL text
 // (backend.SQLResource), and imports none of the engine, the root package
 // and the executor. Every entry point compiles for the dialect the request's
-// catalog types (backend.ListRequest.Catalog, filter.Dialect.WithCatalog),
+// catalog types (backend.ListRequest.Catalog, filtersql.Dialect.WithCatalog),
 // and refuses a request whose resource's tables that dialect cannot type
 // (Typed), so whoever compiles a request binds its parameters as its
 // database takes them in every execution mode.
@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 )
 
@@ -31,14 +31,14 @@ type Statement struct {
 	Args []any
 }
 
-// Typed is untyped typed by catalog (filter.Dialect.WithCatalog): the
+// Typed is untyped typed by catalog (filtersql.Dialect.WithCatalog): the
 // dialect every statement over res compiles for, or, when it cannot type a
-// table res's statements name (filter.Dialect.Typed), its refusal, which
+// table res's statements name (filtersql.Dialect.Typed), its refusal, which
 // wraps core.ErrCatalogUnchecked. A request's catalog is its check's, read
 // before it compiles, so only a SQL builder called before
 // quarry.Provider.Check is refused; PostgreSQL's and SQLite's dialects type
 // every table.
-func Typed(untyped filter.Dialect, catalog core.Catalog, res *backend.Resource) (filter.Dialect, error) {
+func Typed(untyped filtersql.Dialect, catalog core.Catalog, res *backend.Resource) (filtersql.Dialect, error) {
 	d := untyped.WithCatalog(catalog)
 	err := d.Typed(res.Tables())
 	if err != nil {
@@ -49,11 +49,11 @@ func Typed(untyped filter.Dialect, catalog core.Catalog, res *backend.Resource) 
 }
 
 // keyOrder is the ORDER BY list that reads res's key columns in their
-// types' one order (filter.KeyOrder), as the engine compares keys.
-func keyOrder(d filter.Dialect, res *backend.Resource) string {
+// types' one order (filtersql.KeyOrder), as the engine compares keys.
+func keyOrder(d filtersql.Dialect, res *backend.Resource) string {
 	order := make([]string, len(res.Key))
 	for i, column := range res.Key {
-		order[i] = filter.KeyOrder(d, d.QuoteIdent(res.Table)+"."+d.QuoteIdent(column), res.KeyTypes[i])
+		order[i] = filtersql.KeyOrder(d, d.QuoteIdent(res.Table)+"."+d.QuoteIdent(column), res.KeyTypes[i])
 	}
 	joined := strings.Join(order, ", ")
 	return joined

@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
 )
@@ -25,7 +24,7 @@ const (
 // JSONPath locates a typed member inside a document column: a scalar, or
 // an array of scalars (FieldTypeArray with Elem). A FieldSchema with a Path
 // filters, sorts and facets on the member; its value expression comes from
-// Dialect.PathExpr.
+// filtersql.Dialect.PathExpr.
 type JSONPath struct {
 	// Table, Column and Expr are the document column, read as a
 	// FieldSchema reads its column: Column of Table, quoted by the
@@ -48,17 +47,6 @@ type JSONPath struct {
 // pathState names the record JSONPath embeds, so that the embedded field is
 // unexported.
 type pathState = filterbase.PathState
-
-// document is the SQL that reads the path's document: its column, or the
-// element row's alias.
-func (p *JSONPath) document(d dialect.Dialect) string {
-	record := filterbase.OfPath(p)
-	if record.Element {
-		return record.Alias
-	}
-	document := columnSQL(d, p.Table, p.Column, p.Expr)
-	return document
-}
 
 // pathMemberChars are the characters a path member is made of.
 const pathMemberChars = `[A-Za-z0-9_-]`
@@ -120,19 +108,21 @@ func (p *JSONPath) validate(t, elem core.FieldType, maxDepth int) error {
 // f.Path, typed as the filter compares it, or present false when the member
 // is absent — missing, JSON null, another JSON kind, or behind a non-object.
 // SQL dialects render the same rule; a memory backend evaluates paths with
-// it. doc is the column's value: a Document, read as it was decoded, or
-// JSON text, json.RawMessage, a decoded document or any Go value that
-// encodes to one, read on every call as DecodeDocument reads its text.
+// it. doc is the column's value: a filtermem.Document, read as it was
+// decoded, or JSON text, json.RawMessage, a decoded document or any Go value
+// that encodes to one, read on every call as filtermem.DecodeDocument reads
+// its text.
 //
 // Strings come back as string, booleans as bool, timestamps as their
 // canonical text and UUIDs lower-cased. An int or float member is a number
 // member: a JSON number of at most core.MaxDecimalDigits digits in plain
 // notation, which comes back as a json.Number of its canonical decimal text
 // (core.DecimalText), the exact value PostgreSQL compares the member as
-// (::numeric), and compares exactly, as a decimal (Evaluate); a JSON number
-// beyond the bound is absent on every backend. A decimal member is a number
-// member, or a string of at most core.MaxDecimalDigits characters in plain
-// decimal notation, and comes back as its canonical text.
+// (::numeric), and compares exactly, as a decimal (filtermem.Evaluate); a
+// JSON number beyond the bound is absent on every backend. A decimal member
+// is a number member, or a string of at most core.MaxDecimalDigits
+// characters in plain decimal notation, and comes back as its canonical
+// text.
 //
 // An array member (FieldTypeArray) comes back as []any of its elements of
 // type f.Elem, each read as a member of that type is; elements of another
@@ -142,8 +132,8 @@ func (p *JSONPath) validate(t, elem core.FieldType, maxDepth int) error {
 //
 // An element path (a field of FieldSchema.Elements) reads one element of a
 // JSON array document, not a column's document, and is an error here:
-// ElementRow reads it on one decoded element, where a string element is a
-// JSON string rather than JSON text.
+// filtermem.ElementRow reads it on one decoded element, where a string
+// element is a JSON string rather than JSON text.
 func PathValue(doc any, f *FieldSchema) (any, bool, error) {
 	if f.Path == nil {
 		err := fmt.Errorf("field %s is not a JSON path", f.ExternalName)

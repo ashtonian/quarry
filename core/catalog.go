@@ -11,10 +11,10 @@ import (
 // table no read of the catalog has found: its parameters would bind as the
 // database types them, which it refuses in some pgx execution mode for a
 // CITEXT or a domain-typed column. The SQL providers refuse to compile one
-// (filter.Dialect.Typed), and the dialect refuses each render whose SQL
+// (filtersql.Dialect.Typed), and the dialect refuses each render whose SQL
 // depends on a column's type over such a table, a CITEXT set or a write to a
 // domain-typed column, when an application compiles for it itself
-// (filter.CockroachDialect). A SQL builder (quarryplan.List,
+// (filtersql.CockroachDialect). A SQL builder (quarryplan.List,
 // quarryplan.Update, quarryplan.UpdateBatch, quarryplan.ListQuery) called
 // before quarry.Provider.Check has read the resource's tables, or a policy
 // lookup's table no resource names, which Check reads when given it, is the
@@ -26,7 +26,7 @@ var ErrCatalogUnchecked = errors.New("not yet read by a catalog check: call Prov
 // name. A provider whose database has a catalog (PostgreSQL, CockroachDB)
 // reads it to check its resources against it (quarry.Provider.Check), and a
 // dialect types the parameters its database cannot type itself by it
-// (filter.Dialect.WithCatalog). A Catalog handed on is not changed after.
+// (filtersql.Dialect.WithCatalog). A Catalog handed on is not changed after.
 type Catalog map[string]map[string]CatalogColumn
 
 // CatalogColumn is what the database's catalog declares of a column: its

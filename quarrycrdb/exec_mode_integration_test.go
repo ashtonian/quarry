@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarrycrdb"
@@ -242,14 +243,14 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 	require.NoError(t, err)
 	patches, err := patch.GeneratePatchSchema[person](g)
 	require.NoError(t, err)
-	where := func(t *testing.T, d filter.Dialect, query string) (*filter.SQLResult, error) {
+	where := func(t *testing.T, d filtersql.Dialect, query string) (*filter.SQLResult, error) {
 		t.Helper()
 		ast, err := filter.NewFilterParser(filters, nil).Parse(query)
 		require.NoError(t, err)
-		built, err := filter.NewSQLBuilder(filters, d).Build(ast)
+		built, err := filtersql.NewSQLBuilder(filters, d).Build(ast)
 		return built, err
 	}
-	set := func(t *testing.T, d filter.Dialect, body string) (*patch.PatchSQLResult, error) {
+	set := func(t *testing.T, d filtersql.Dialect, body string) (*patch.PatchSQLResult, error) {
 		t.Helper()
 		parsed, err := patch.NewParser(patches, nil).Parse([]byte(body))
 		require.NoError(t, err)
@@ -275,7 +276,7 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 		citextAppend = `[{"op":"array_append","path":"/tags","value":"Y"}]`
 	)
 
-	untyped := filter.CockroachDialect{}
+	untyped := filtersql.CockroachDialect{}
 	scalar, err := where(t, untyped, `{"name":"BOB"}`)
 	require.NoError(t, err)
 	assert.Equal(t, 1, selected(t, scalar), "a CITEXT column compared with one value")
@@ -283,7 +284,7 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 	_, err = pool.Exec(crdbtest.Context(t), "UPDATE people SET seen_at = $1 WHERE id = 'b'", seen)
 	require.NoError(t, err)
 	seenAt := &filter.FieldSchema{ExternalName: "seen_at", Table: "people", Column: "seen_at", DataType: core.FieldTypeTimestamp}
-	times, err := filter.NewSQLBuilder(filters, untyped).Build(&filter.FilterAST{Root: &filter.FilterNode{
+	times, err := filtersql.NewSQLBuilder(filters, untyped).Build(&filter.FilterAST{Root: &filter.FilterNode{
 		Field: seenAt, Op: filter.OpIn, Value: []any{seen.Format(time.RFC3339), seen.Add(time.Hour).Format(time.RFC3339)},
 	}})
 	require.NoError(t, err, "a set no CITEXT column can hold needs no catalog")

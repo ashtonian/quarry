@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -556,8 +557,8 @@ func runCase(t *testing.T, schema *filter.ResourceSchema, in caseInput) conforma
 	if ast != nil {
 		c.CanonicalAST = toASTNode(ast.Root)
 	}
-	c.SQLPostgres, c.SQLPostgresCode = buildWhere(t, in.name, schema, ast, filter.PostgresDialect{})
-	c.SQLSqlite, c.SQLSqliteCode = buildWhere(t, in.name, schema, ast, filter.SQLiteDialect{})
+	c.SQLPostgres, c.SQLPostgresCode = buildWhere(t, in.name, schema, ast, filtersql.PostgresDialect{})
+	c.SQLSqlite, c.SQLSqliteCode = buildWhere(t, in.name, schema, ast, filtersql.SQLiteDialect{})
 	return c
 }
 
@@ -566,12 +567,12 @@ func runCase(t *testing.T, schema *filter.ResourceSchema, in caseInput) conforma
 // values with. Any other build error is a defect in the case or the builder:
 // a valid request never fails as the server's fault, and a valid filter
 // that filters something has SQL.
-func buildWhere(t *testing.T, name string, schema *filter.ResourceSchema, ast *filter.FilterAST, dialect filter.Dialect) (sql, code string) {
+func buildWhere(t *testing.T, name string, schema *filter.ResourceSchema, ast *filter.FilterAST, dialect filtersql.Dialect) (sql, code string) {
 	t.Helper()
 	if ast == nil || ast.Root == nil {
 		return "", ""
 	}
-	res, err := filter.NewSQLBuilder(schema, dialect).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, dialect).Build(ast)
 	if err != nil {
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {

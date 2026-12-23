@@ -380,24 +380,6 @@ func parseGeoTag(tags *core.Tags) (*GeoFieldConfig, error) {
 	return cfg, nil
 }
 
-// polygonWKT renders a polygon as closed-ring WKT in lon/lat order.
-func polygonWKT(p *GeoPolygon) string {
-	var b strings.Builder
-	b.WriteString("POLYGON((")
-	for i := range len(p.Points) + 1 {
-		pt := p.Points[i%len(p.Points)]
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(strconv.FormatFloat(pt.Lon, 'g', -1, 64))
-		b.WriteByte(' ')
-		b.WriteString(strconv.FormatFloat(pt.Lat, 'g', -1, 64))
-	}
-	b.WriteString("))")
-	wkt := b.String()
-	return wkt
-}
-
 // IsGeo reports whether op is a geo-spatial operator: OpNear, OpWithin or
 // OpIntersects. Only a geo field takes one, and its value is one
 // ValidateGeoValue accepts.

@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -92,7 +93,7 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 	req, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}})
 	require.NoError(t, err)
 	_, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
-	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
+	assert.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
 }
 
 // NewModel checks a relation's names and columns against both definitions,
@@ -436,7 +437,7 @@ func TestModelBind_RefusesARelationFacetTheDialectCannotKey(t *testing.T) {
 	model, err := quarry.NewModel(quarry.Related(devices, "readings", quarry.HasMany(readings, "device_id", quarry.Facetable())))
 	require.NoError(t, err)
 
-	cockroach := providertest.Compile(filter.CockroachDialect{})
+	cockroach := providertest.Compile(filtersql.CockroachDialect{})
 	_, err = model.Bind(cockroach)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)

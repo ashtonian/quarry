@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -50,7 +50,7 @@ func TestMergeObjectBuildsSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	res, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	if err != nil {
 		t.Fatalf("merge-derived object op rejected: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestScalarAndNullMergeStillBuildSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	res, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	if err != nil {
 		t.Fatalf("scalar+null merge rejected: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestTestOpRejectedInSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	if err == nil {
 		t.Fatal("test op silently dropped from SQL; want rejection")
 	}
@@ -101,7 +101,7 @@ func TestEmptySQLColumnErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	if err == nil {
 		t.Fatal("empty SQLColumn fell back to raw path identifier; want error")
 	}

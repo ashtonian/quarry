@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -252,7 +252,7 @@ func TestDeclaredJSONReplacementPreservesCustomCodecs(t *testing.T) {
 						parsed, err = p.Parse([]byte(`[{"op":"replace","path":"/value","value":` + tt.wire + `}]`))
 					}
 					require.NoError(t, err)
-					for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+					for _, dialect := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
 						plan, err := patch.BuildPatchSQL(parsed, dialect)
 						require.NoError(t, err)
 						require.Len(t, plan.Args, 1)
@@ -315,7 +315,7 @@ func TestDeclaredJSONReplacementPresence(t *testing.T) {
 		p = declaredJSONParser(typ)
 		parsed, err = p.ParseOps([]patch.RawPatchOp{{Op: "remove", Path: "/value"}})
 		require.NoError(t, err)
-		plan, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+		plan, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 		require.NoError(t, err)
 		assert.NotContains(t, plan.SetClause, "NULL")
 		require.Len(t, plan.Args, 1)
@@ -424,7 +424,7 @@ func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
 	})
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"add","path":"/value/items","value":["a"]}]`))
 	require.NoError(t, err)
-	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
 	assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), pe.Code)

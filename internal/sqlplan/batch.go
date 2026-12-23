@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -33,7 +33,7 @@ type Chunk struct {
 // conservative budget when zero). A row that changes relations, or whose
 // JSON document the stored row must decide (backend.Resource.CheckBatchRow),
 // is refused.
-func CompileBatch(untyped filter.Dialect, req backend.UpdateBatchRequest) (*Batch, error) {
+func CompileBatch(untyped filtersql.Dialect, req backend.UpdateBatchRequest) (*Batch, error) {
 	d, err := Typed(untyped, req.Catalog, req.Resource)
 	if err != nil {
 		return nil, err
@@ -102,7 +102,7 @@ type compiledRow struct {
 
 // compileRow renders row's update, which CheckBatchRow admitted, with its
 // placeholders after offset ones.
-func compileRow(d filter.Dialect, req backend.UpdateBatchRequest, row backend.BatchRow, update *patch.ComposedPatch, options []patch.PatchSQLOption, offset int) (compiledRow, error) {
+func compileRow(d filtersql.Dialect, req backend.UpdateBatchRequest, row backend.BatchRow, update *patch.ComposedPatch, options []patch.PatchSQLOption, offset int) (compiledRow, error) {
 	set, err := update.SQL(d, append(slices.Clone(options), patch.WithStartParam(offset))...)
 	if err != nil {
 		return compiledRow{}, err
@@ -115,7 +115,7 @@ func compileRow(d filter.Dialect, req backend.UpdateBatchRequest, row backend.Ba
 	return compiled, nil
 }
 
-func renderChunk(d filter.Dialect, req backend.UpdateBatchRequest, rows []compiledRow) (Chunk, error) {
+func renderChunk(d filtersql.Dialect, req backend.UpdateBatchRequest, rows []compiledRow) (Chunk, error) {
 	res := req.Resource
 	chunk := Chunk{Keys: make([]core.Key, len(rows))}
 	var currentWhere, changedWhere []string

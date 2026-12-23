@@ -13,7 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 )
 
@@ -28,7 +28,7 @@ type cachedView struct{}
 // build each once: every request is answered the encoding its cache keeps,
 // and the two agree on the revision.
 func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
-	items, err := quarry.New[cachedItem](compiling(t, filter.SQLiteDialect{}), "items")
+	items, err := quarry.New[cachedItem](compiling(t, filtersql.SQLiteDialect{}), "items")
 	require.NoError(t, err)
 	view, err := items.WithPaths()
 	require.NoError(t, err)

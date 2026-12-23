@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -50,12 +51,12 @@ func runArrayMatrix(t *testing.T, b sqlBackend) {
 // assertFacetOrders requests every order's facet with its limit in one
 // facet query and checks the keys each returns, in order. FacetBuckets must
 // order the fixture's counts the same way.
-func assertFacetOrders(t *testing.T, db *sql.DB, dialect filter.Dialect, schema *filter.ResourceSchema,
+func assertFacetOrders(t *testing.T, db *sql.DB, dialect filtersql.Dialect, schema *filter.ResourceSchema,
 	orders map[string]filtertest.FacetOrder, counts map[string]map[string]int64) {
 	t.Helper()
-	var reqs []filter.FacetRequest
+	var reqs []filtersql.FacetRequest
 	for _, name := range slices.Sorted(maps.Keys(orders)) {
-		reqs = append(reqs, filter.FacetRequest{Field: name, Limit: orders[name].Limit})
+		reqs = append(reqs, filtersql.FacetRequest{Field: name, Limit: orders[name].Limit})
 	}
 	got := map[string][]string{}
 	for _, r := range facetQuery(t, db, dialect, schema, reqs) {
@@ -77,20 +78,20 @@ func assertFacetOrders(t *testing.T, db *sql.DB, dialect filter.Dialect, schema 
 
 // facetCounts counts fields' facets over schema's whole table on db in one
 // facet query: each field's bucket keys and their counts.
-func facetCounts(t *testing.T, db *sql.DB, dialect filter.Dialect, schema *filter.ResourceSchema, fields ...string) map[string]map[string]int64 {
+func facetCounts(t *testing.T, db *sql.DB, dialect filtersql.Dialect, schema *filter.ResourceSchema, fields ...string) map[string]map[string]int64 {
 	t.Helper()
-	reqs := make([]filter.FacetRequest, len(fields))
+	reqs := make([]filtersql.FacetRequest, len(fields))
 	for i, f := range fields {
-		reqs[i] = filter.FacetRequest{Field: f}
+		reqs[i] = filtersql.FacetRequest{Field: f}
 	}
 	counts := bucketCounts(facetQuery(t, db, dialect, schema, reqs))
 	return counts
 }
 
 // facetQuery runs reqs over schema's whole table on db in one facet query.
-func facetQuery(t *testing.T, db *sql.DB, dialect filter.Dialect, schema *filter.ResourceSchema, reqs []filter.FacetRequest) []filter.FacetResult {
+func facetQuery(t *testing.T, db *sql.DB, dialect filtersql.Dialect, schema *filter.ResourceSchema, reqs []filtersql.FacetRequest) []filter.FacetResult {
 	t.Helper()
-	q, err := filter.BuildFacetQuery(schema, dialect, "1=1", nil, reqs)
+	q, err := filtersql.BuildFacetQuery(schema, dialect, "1=1", nil, reqs)
 	require.NoError(t, err)
 	query := queryFacets(t, db, q.SQL, q.Args...)
 	return query
@@ -102,7 +103,7 @@ func queryFacets(t *testing.T, db dbtest.Queryer, query string, args ...any) []f
 	rows, err := db.QueryContext(t.Context(), query, args...)
 	require.NoError(t, err, query)
 	defer func() { require.NoError(t, rows.Close()) }()
-	results, err := filter.ScanFacetUnion(rows)
+	results, err := filtersql.ScanFacetUnion(rows)
 	require.NoError(t, err, query)
 	require.NoError(t, rows.Err(), query)
 	return results
@@ -140,7 +141,7 @@ func numberKeys(t *testing.T, engine Engine) {
 				continue
 			}
 			delete(want, name)
-			_, err := filter.BuildFacetQuery(schema, b.dialect, "1=1", nil, []filter.FacetRequest{{Field: name}})
+			_, err := filtersql.BuildFacetQuery(schema, b.dialect, "1=1", nil, []filtersql.FacetRequest{{Field: name}})
 			require.ErrorIs(t, err, filter.ErrUnsupportedDialect, name)
 		}
 		got := facetCounts(t, db, b.dialect, schema, slices.Sorted(maps.Keys(want))...)
@@ -220,19 +221,19 @@ func facetDB(t *testing.T, b sqlBackend, inStock bool) *sql.DB {
 }
 
 // tenantFacets runs reqs over tenant t1's items on db.
-func tenantFacets(t *testing.T, b sqlBackend, db *sql.DB, reqs ...filter.FacetRequest) []filter.FacetResult {
+func tenantFacets(t *testing.T, b sqlBackend, db *sql.DB, reqs ...filtersql.FacetRequest) []filter.FacetResult {
 	t.Helper()
-	facets := facetsOfTenant(t, b, db, quarrytest.FacetSchema(), "t1", filter.RelationScope{}, reqs...)
+	facets := facetsOfTenant(t, b, db, quarrytest.FacetSchema(), "t1", filtersql.RelationScope{}, reqs...)
 	return facets
 }
 
 // facetsOfTenant runs reqs over the rows of schema's table on db whose
 // tenant_id is tenant, relations held to scope.
-func facetsOfTenant(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, tenant string, scope filter.RelationScope, reqs ...filter.FacetRequest) []filter.FacetResult {
+func facetsOfTenant(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, tenant string, scope filtersql.RelationScope, reqs ...filtersql.FacetRequest) []filter.FacetResult {
 	t.Helper()
 	typed := b.typed(t, db)
-	q, err := filter.BuildFacetQuery(schema, typed.dialect, schema.Name+".tenant_id = "+b.dialect.Placeholder(1), []any{tenant}, reqs,
-		filter.WithFacetRelationScope(scope))
+	q, err := filtersql.BuildFacetQuery(schema, typed.dialect, schema.Name+".tenant_id = "+b.dialect.Placeholder(1), []any{tenant}, reqs,
+		filtersql.WithFacetRelationScope(scope))
 	require.NoError(t, err)
 	ofTenant := queryFacets(t, db, q.SQL, q.Args...)
 	return ofTenant
@@ -242,7 +243,7 @@ func facetsOfTenant(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.Resou
 // tenant t2's.
 func buildFacetQueryRoundTripTenantScoped(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		got := bucketCounts(tenantFacets(t, b, facetDB(t, b, false), filter.FacetRequest{Field: "status"}, filter.FacetRequest{Field: "owner_id"}, filter.FacetRequest{Field: "price"}))
+		got := bucketCounts(tenantFacets(t, b, facetDB(t, b, false), filtersql.FacetRequest{Field: "status"}, filtersql.FacetRequest{Field: "owner_id"}, filtersql.FacetRequest{Field: "price"}))
 		assert.Equal(t, map[string]map[string]int64{
 			"status":   {"active": 3, "pending": 2},
 			"owner_id": {facetOwner(1): 3, facetOwner(2): 1, facetOwner(3): 1},
@@ -255,7 +256,7 @@ func buildFacetQueryRoundTripTenantScoped(t *testing.T, engine Engine) {
 // A facet's limit keeps its top buckets.
 func buildFacetQueryRoundTripPerFacetLimit(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		results := tenantFacets(t, b, facetDB(t, b, false), filter.FacetRequest{Field: "owner_id", Limit: 1})
+		results := tenantFacets(t, b, facetDB(t, b, false), filtersql.FacetRequest{Field: "owner_id", Limit: 1})
 		want := []filter.FacetResult{{Field: "owner_id", Buckets: []filter.FacetBucket{{Key: facetOwner(1), Count: 3}}}}
 		assert.Equal(t, want, results)
 	})
@@ -266,7 +267,7 @@ func buildFacetQueryRoundTripPerFacetLimit(t *testing.T, engine Engine) {
 // the lowest tied values; a range facet as declared, whatever its counts.
 func buildFacetQueryRoundTripOrder(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		results := tenantFacets(t, b, facetDB(t, b, false), filter.FacetRequest{Field: "price"}, filter.FacetRequest{Field: "owner_id", Limit: 2}, filter.FacetRequest{Field: "status"})
+		results := tenantFacets(t, b, facetDB(t, b, false), filtersql.FacetRequest{Field: "price"}, filtersql.FacetRequest{Field: "owner_id", Limit: 2}, filtersql.FacetRequest{Field: "status"})
 		want := []filter.FacetResult{
 			{Field: "price", Buckets: []filter.FacetBucket{{Key: "0-50", Count: 2}, {Key: "50-100", Count: 1}, {Key: "100+", Count: 2}}},
 			{Field: "owner_id", Buckets: []filter.FacetBucket{{Key: facetOwner(1), Count: 3}, {Key: facetOwner(2), Count: 1}}}, // owner 3 ties owner 2 and sorts after it
@@ -283,7 +284,7 @@ func buildFacetQueryRoundTripOrder(t *testing.T, engine Engine) {
 // the termsKeyExpr boolean CASE normalization.
 func buildFacetQueryRoundTripBooleanKeysAreJSONLiterals(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
-		got := bucketCounts(tenantFacets(t, b, facetDB(t, b, true), filter.FacetRequest{Field: "in_stock"}))
+		got := bucketCounts(tenantFacets(t, b, facetDB(t, b, true), filtersql.FacetRequest{Field: "in_stock"}))
 		assert.Equal(t, map[string]int64{"true": 3, "false": 2}, got["in_stock"])
 	})
 }
@@ -312,7 +313,7 @@ func buildFacetQueryRoundTripNumbersTieByValue(t *testing.T, engine Engine) {
 				Path: &filter.JSONPath{Table: "items", Column: "doc", Segments: []string{"price"}, Storage: filter.StorageJSON}},
 			"scores": {ExternalName: "scores", Table: "items", Column: "scores", DataType: core.FieldTypeArray, Elem: core.FieldTypeInt, Facetable: true},
 		}}
-		reqs := []filter.FacetRequest{{Field: "qty", Limit: 3}, {Field: "ratio", Limit: 3}, {Field: "label", Limit: 3}, {Field: "doc.price", Limit: 3}, {Field: "scores"}}
+		reqs := []filtersql.FacetRequest{{Field: "qty", Limit: 3}, {Field: "ratio", Limit: 3}, {Field: "label", Limit: 3}, {Field: "doc.price", Limit: 3}, {Field: "scores"}}
 		results := facetQuery(t, db, b.dialect, schema, reqs)
 		one := func(ks ...string) []filter.FacetBucket {
 			out := make([]filter.FacetBucket, len(ks))
@@ -386,7 +387,7 @@ func buildFacetQueryRelationFacetNumbersTieByValue(t *testing.T, engine Engine) 
 				"code":    related("item_codes", "code", core.FieldTypeString),
 			},
 		}
-		results := relationFacets(t, b, db, schema, []filter.FacetRequest{{Field: "rank_id", Limit: 2}, {Field: "price", Limit: 2}, {Field: "weight", Limit: 2}, {Field: "code", Limit: 2}})
+		results := relationFacets(t, b, db, schema, []filtersql.FacetRequest{{Field: "rank_id", Limit: 2}, {Field: "price", Limit: 2}, {Field: "weight", Limit: 2}, {Field: "code", Limit: 2}})
 
 		want := map[string][]filter.FacetBucket{
 			"rank_id": {{Key: "1", Count: 2}, {Key: "2", Count: 1}},
@@ -447,7 +448,7 @@ func relationFacetKeysByCodePoint(t *testing.T, b sqlBackend, tagType func(*test
 			},
 		},
 	}
-	results := relationFacets(t, b, db, schema, []filter.FacetRequest{{Field: "tags"}})
+	results := relationFacets(t, b, db, schema, []filtersql.FacetRequest{{Field: "tags"}})
 	assert.Equal(t, []filter.FacetBucket{{Key: "red", Count: 2}, {Key: "Red", Count: 1}}, facetBuckets(results)["tags"])
 }
 
@@ -455,10 +456,10 @@ func relationFacetKeysByCodePoint(t *testing.T, b sqlBackend, tagType func(*test
 // schema's table on db, its relations unscoped, compiled for the dialect
 // typed by db's catalog, which a relation's join reads its keys' types
 // from.
-func relationFacets(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, reqs []filter.FacetRequest) []filter.FacetResult {
+func relationFacets(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, reqs []filtersql.FacetRequest) []filter.FacetResult {
 	t.Helper()
 	typed := b.typed(t, db)
-	q, err := filter.BuildFacetQuery(schema, typed.dialect, "1=1", nil, reqs, filter.WithFacetRelationScope(filter.RelationScope{}))
+	q, err := filtersql.BuildFacetQuery(schema, typed.dialect, "1=1", nil, reqs, filtersql.WithFacetRelationScope(filtersql.RelationScope{}))
 	require.NoError(t, err)
 	facets := queryFacets(t, db, q.SQL, q.Args...)
 	return facets
@@ -495,9 +496,9 @@ func buildFacetQueryRelationFacetsOwnKeyEach(t *testing.T, engine Engine) {
 		b.load(t, db, sqlTable{name: "docs", key: []string{"id"}, columns: []sqlColumn{text("id"), text("code")}}, [][]any{{"d1", "d2"}, {"d2", "c2"}})
 		b.load(t, db, sqlTable{name: "doc_tags", columns: []sqlColumn{text("doc_id"), text("tag")}}, [][]any{{"d1", "red"}, {"d2", "red"}})
 		b.load(t, db, sqlTable{name: "doc_labels", columns: []sqlColumn{text("doc_code"), text("label")}}, [][]any{{"d2", "one"}, {"c2", "two"}, {"c2", "three"}, {"d1", "none"}})
-		reqs := []filter.FacetRequest{{Field: "tags"}, {Field: "labels"}}
+		reqs := []filtersql.FacetRequest{{Field: "tags"}, {Field: "labels"}}
 		typed := b.typed(t, db)
-		q, err := filter.BuildFacetQuery(schema, typed.dialect, "1=1", nil, reqs, filter.WithFacetRelationScope(filter.RelationScope{}))
+		q, err := filtersql.BuildFacetQuery(schema, typed.dialect, "1=1", nil, reqs, filtersql.WithFacetRelationScope(filtersql.RelationScope{}))
 		require.NoError(t, err)
 		assert.Contains(t, q.SQL, `"docs"."id" AS __owner_pk, "docs"."code" AS __owner_pk_1`)
 
@@ -528,19 +529,19 @@ func buildFacetQueryRelationFacetTargetKeyOfSeveralColumns(t *testing.T, engine 
 				},
 			},
 		}
-		build := func(d filter.Dialect) (filter.FacetQuery, error) {
-			query, err := filter.BuildFacetQuery(schema, d, "1=1", nil, []filter.FacetRequest{{Field: "stock"}},
-				filter.WithFacetRelationScope(filter.RelationScope{}))
+		build := func(d filtersql.Dialect) (filter.FacetQuery, error) {
+			query, err := filtersql.BuildFacetQuery(schema, d, "1=1", nil, []filtersql.FacetRequest{{Field: "stock"}},
+				filtersql.WithFacetRelationScope(filtersql.RelationScope{}))
 			return query, err
 		}
 		for _, tt := range []struct {
 			name    string
-			dialect filter.Dialect
+			dialect filtersql.Dialect
 			want    string
 			group   string
 		}{
-			{"postgres", filter.PostgresDialect{}, `array_to_json(ARRAY[`, `GROUP BY ("j"."warehouse_id"::text COLLATE pg_c_utf8), ("j"."sku"::text COLLATE pg_c_utf8)`},
-			{"sqlite", filter.SQLiteDialect{}, `json_array(`, `GROUP BY (CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY), (CAST("j"."sku" AS TEXT) COLLATE BINARY)`},
+			{"postgres", filtersql.PostgresDialect{}, `array_to_json(ARRAY[`, `GROUP BY ("j"."warehouse_id"::text COLLATE pg_c_utf8), ("j"."sku"::text COLLATE pg_c_utf8)`},
+			{"sqlite", filtersql.SQLiteDialect{}, `json_array(`, `GROUP BY (CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY), (CAST("j"."sku" AS TEXT) COLLATE BINARY)`},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				q, err := build(tt.dialect)
@@ -561,7 +562,7 @@ func buildFacetQueryRelationFacetTargetKeyOfSeveralColumns(t *testing.T, engine 
 		// (1,b) and (2,a).
 		b.load(t, db, stockTags, [][]any{{"red", "1", "a"}, {"blue", "1", "a"}, {"red", "1", "b"}, {"blue", "2", "a"}})
 		assert.Equal(t, []filter.FacetBucket{{Key: `["1","a"]`, Count: 2}, {Key: `["1","b"]`, Count: 1}, {Key: `["2","a"]`, Count: 1}},
-			facetBuckets(relationFacets(t, b, db, schema, []filter.FacetRequest{{Field: "stock"}}))["stock"])
+			facetBuckets(relationFacets(t, b, db, schema, []filtersql.FacetRequest{{Field: "stock"}}))["stock"])
 	})
 }
 
@@ -587,12 +588,12 @@ func buildFacetQueryRoundTripListElements(t *testing.T, engine Engine) {
 			{0, []filter.FacetBucket{{Key: "a", Count: 2}, {Key: "b", Count: 2}, {Key: "c", Count: 1}}},
 			{1, []filter.FacetBucket{{Key: "a", Count: 2}}},
 		} {
-			results := facetQuery(t, db, b.dialect, schema, []filter.FacetRequest{{Field: "tags", Limit: tc.limit}})
+			results := facetQuery(t, db, b.dialect, schema, []filtersql.FacetRequest{{Field: "tags", Limit: tc.limit}})
 			assert.Equal(t, []filter.FacetResult{{Field: "tags", Buckets: tc.want}}, results, "limit %d", tc.limit)
 		}
 
 		schema.Fields["tags"].FacetSchema = &filter.FacetSchema{Type: filter.FacetTypeRange, Ranges: []filter.FacetRange{{Key: "0+", Min: new(float64(0))}}}
-		_, err := filter.BuildFacetQuery(schema, b.dialect, "1=1", nil, []filter.FacetRequest{{Field: "tags"}})
+		_, err := filtersql.BuildFacetQuery(schema, b.dialect, "1=1", nil, []filtersql.FacetRequest{{Field: "tags"}})
 		require.Error(t, err, "a range facet over a list is refused")
 	})
 }
@@ -622,10 +623,10 @@ func buildFacetQueryRoundTripFacetFrom(t *testing.T, engine Engine) {
 				Path: &filter.JSONPath{Table: "d", Column: "doc", Segments: []string{"price"}, Storage: filter.StorageJSON}},
 			"tags": {ExternalName: "tags", Table: "d", Column: "tags", DataType: core.FieldTypeArray, Elem: core.FieldTypeString, Facetable: true},
 		}}
-		reqs := []filter.FacetRequest{{Field: "status"}, {Field: "doc.price"}, {Field: "tags"}}
+		reqs := []filtersql.FacetRequest{{Field: "status"}, {Field: "doc.price"}, {Field: "tags"}}
 		const from = "docs d JOIN owners o ON o.id = d.owner_id"
 		active := "o.active = " + b.dialect.Placeholder(1)
-		q, err := filter.BuildFacetQuery(schema, b.dialect, active, []any{1}, reqs, filter.WithFacetFrom(from))
+		q, err := filtersql.BuildFacetQuery(schema, b.dialect, active, []any{1}, reqs, filtersql.WithFacetFrom(from))
 		require.NoError(t, err)
 		require.Contains(t, q.SQL, " FROM "+from+" WHERE "+active)
 		want := []filter.FacetResult{
@@ -635,7 +636,7 @@ func buildFacetQueryRoundTripFacetFrom(t *testing.T, engine Engine) {
 		}
 		assert.Equal(t, want, queryFacets(t, db, q.SQL, q.Args...), q.SQL)
 
-		plain, err := filter.BuildFacetQuery(schema, b.dialect, "1=1", nil, reqs)
+		plain, err := filtersql.BuildFacetQuery(schema, b.dialect, "1=1", nil, reqs)
 		require.NoError(t, err)
 		require.Contains(t, plain.SQL, ` FROM "docs" WHERE 1=1`)
 	})

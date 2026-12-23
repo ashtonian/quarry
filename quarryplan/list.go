@@ -3,6 +3,7 @@ package quarryplan
 import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 )
 
@@ -21,7 +22,7 @@ type ListPlan struct {
 	Count *Statement
 	// Estimate reads the planner's estimate of Count's population, when the
 	// request asks for an estimated total and the dialect estimates
-	// (filter.Dialect.EstimateRows, read by filter.ScanEstimate).
+	// (filtersql.Dialect.EstimateRows, read by filtersql.ScanEstimate).
 	// quarry.Resource.List runs Count after it only for an estimate below
 	// EstimateThreshold.
 	Estimate          *Statement
@@ -194,7 +195,7 @@ type ReadPlan interface {
 // was. Read each one's rows with query.Scan, then attach the result with
 // page.SetInclude(query.Field, rows). No keys need no statements; a nil
 // plan is an error.
-func IncludeQueries(res Resource, plan ReadPlan, ownerKeys []quarry.Key) ([]filter.IncludeQuery, error) {
+func IncludeQueries(res Resource, plan ReadPlan, ownerKeys []quarry.Key) ([]filtersql.IncludeQuery, error) {
 	var read engine.ReadPlan
 	if plan != nil {
 		read = plan.engineRead()

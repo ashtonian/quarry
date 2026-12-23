@@ -124,7 +124,7 @@ type GetPlan struct {
 	// once unless the resource is declared UnverifiedKey,
 	// under the floor a list in the scope reads: the resource's Columns, or
 	// an existence check's key columns alone. Under ForUpdate it carries
-	// the dialect's row lock (filter.Dialect.RowLock), which holds the rows
+	// the dialect's row lock (filtersql.Dialect.RowLock), which holds the rows
 	// until the transaction it runs in ends. Nil for a get of no keys,
 	// which reads nothing.
 	Rows *Statement

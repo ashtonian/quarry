@@ -9,13 +9,13 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
 // onPostgres compiles for PostgreSQL without a database.
-var onPostgres = providertest.Compile(filter.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider, which every example binds on
+var onPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider, which every example binds on
 
 type Device struct {
 	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`
@@ -127,7 +127,7 @@ func ExampleListQuery_customComposition() {
 		fmt.Println(err)
 		return
 	}
-	result, err := lq.Build(filter.ListFilter(`{"status":"active"}`))
+	result, err := lq.Build(filtersql.ListFilter(`{"status":"active"}`))
 	if err != nil {
 		fmt.Println(err)
 		return

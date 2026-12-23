@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -164,8 +165,8 @@ const (
 func searchCollations() []searchCollation {
 	collations := []searchCollation{
 		{name: defaultCollation, option: func(*sqlBackend) {}},
-		{name: filter.CollationPgCUTF8.String(), option: collation(filter.CollationPgCUTF8)},
-		{name: filter.CollationC.String(), option: collation(filter.CollationC)},
+		{name: filtersql.CollationPgCUTF8.String(), option: collation(filtersql.CollationPgCUTF8)},
+		{name: filtersql.CollationC.String(), option: collation(filtersql.CollationC)},
 		{name: icuCollation, option: on(Postgres, storing(core.FieldTypeString, "TEXT COLLATE "+icuCollation))},
 	}
 	return collations
@@ -196,7 +197,7 @@ func (c searchFoldCase) idsOn(k Kind, collation string) []string {
 // alone; ICU lower-cases by Unicode's full, context-sensitive mapping, "İ"
 // to "i̇" (i and a combining dot) and a final "Σ" to "ς".
 func searchFoldCases() []searchFoldCase {
-	c := filter.CollationC.String()
+	c := filtersql.CollationC.String()
 	cases := []searchFoldCase{
 		{query: "istanbul", ids: []string{"f1", "f2"}, under: map[string][]string{c: {"f2"}, icuCollation: {"f2"}}},
 		{query: "İSTANBUL", ids: []string{"f1", "f2"}, under: map[string][]string{c: {"f1"}, icuCollation: {"f1"}}},

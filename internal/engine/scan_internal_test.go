@@ -16,7 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -117,7 +117,7 @@ func TestHeldDocument_ScanBytesCopiesTheDriversMemory(t *testing.T) {
 // scanned and the driver's buffer is overwritten, however the driver hands
 // the text over. A row whose document fails fails the result.
 func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
-	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filter.SQLiteDialect{}), "scanned_docs")
+	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filtersql.SQLiteDialect{}), "scanned_docs")
 	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r))
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	text := corevalue.FormatTimestamp(at)
@@ -166,7 +166,7 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates")
 	}
-	r := quarry.MustNew[quarrytest.RawDocRow](compiling(t, filter.SQLiteDialect{}), "raw_docs")
+	r := quarry.MustNew[quarrytest.RawDocRow](compiling(t, filtersql.SQLiteDialect{}), "raw_docs")
 	decode := quarrytest.RawDocDecodeAllocs(t)
 	var scanErr error
 	allocs := func(n int) float64 {
@@ -214,7 +214,7 @@ func TestTimestampColumn_HoldsTheInstant(t *testing.T) {
 // it names as text a row scan decodes, and every other value as the
 // driver's own.
 type textStoring struct {
-	filter.SQLiteDialect
+	filtersql.SQLiteDialect
 	texts map[core.FieldType]bool
 }
 
@@ -302,7 +302,7 @@ func TestTextDocuments_AreWhatNoDriverReadsFromText(t *testing.T) {
 		Declared map[string]int   `json:"declared" db:"declared"`
 		Unread   map[string]int   `json:"unread"   db:"unread"`
 	}
-	r, err := quarry.New[documentsRow](compiling(t, filter.PostgresDialect{}), "documents",
+	r, err := quarry.New[documentsRow](compiling(t, filtersql.PostgresDialect{}), "documents",
 		quarry.ColumnType("declared", core.SQLJSON), quarry.ReadColumns("id", "map", "list", "struct", "pointer", "any", "raw", "scanner", "bytes", "text", "array", "declared"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"map", "list", "struct", "pointer"}, engine.TextDocuments(engine.Of(r).Core))

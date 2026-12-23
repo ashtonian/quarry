@@ -15,6 +15,8 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/ordertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -59,12 +61,12 @@ func canonicalOrderSQLiteTimeColumns(t *testing.T, engine Engine) {
 
 // runCanonicalOrderSQL stores each case's values in a column of its type
 // (columnType) and holds the database to the case's order: a key column's ORDER BY
-// (filter.KeyOrder), a sort key's (filter.OrderByKeys), NULL last, its
-// seeks (filter.SeekPredicate, runSeeks), and a terms facet's keys, which
+// (filtersql.KeyOrder), a sort key's (filtersql.OrderByKeys), NULL last, its
+// seeks (filtersql.SeekPredicate, runSeeks), and a terms facet's keys, which
 // are the canonical texts of the values as the database holds them
 // (Dialect.StoredKeyValue), ties in the type's order, as Go counts them
-// (filter.FacetKeys, filter.FacetBuckets).
-func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []ordertest.Case, columnType func(ordertest.Case) string) {
+// (filtermem.FacetKeys, filter.FacetBuckets).
+func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filtersql.Dialect, cases []ordertest.Case, columnType func(ordertest.Case) string) {
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			ctx := t.Context()
@@ -72,8 +74,8 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 			if refusesNetworkKeys(d, c.Type) {
 				field := &filter.FieldSchema{ExternalName: "v", Table: table, Column: "v", DataType: c.Type.Type}
 				schema := &filter.ResourceSchema{Name: table, PrimaryKey: []string{"v"}, Fields: map[string]*filter.FieldSchema{"v": field}}
-				require.ErrorIs(t, filter.CheckKeys(schema, d), filter.ErrUnsupportedDialect)
-				_, err := filter.NewListQuery(schema, nil, d)
+				require.ErrorIs(t, filtersql.CheckKeys(schema, d), filter.ErrUnsupportedDialect)
+				_, err := filtersql.NewListQuery(schema, nil, d)
 				require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
 				return
 			}
@@ -96,7 +98,7 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 			}
 
 			column := d.QuoteIdent(table) + "." + d.QuoteIdent("v")
-			got := orderedIDs(t, db, "SELECT id FROM "+table+" WHERE v IS NOT NULL ORDER BY "+filter.KeyOrder(d, column, c.Type)+", id")
+			got := orderedIDs(t, db, "SELECT id FROM "+table+" WHERE v IS NOT NULL ORDER BY "+filtersql.KeyOrder(d, column, c.Type)+", id")
 			assert.Equal(t, ascending, got, "a key column's order")
 
 			// Each row's value as the driver scans the column the way a
@@ -118,7 +120,7 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 			}
 
 			if c.Sortable {
-				got = orderedIDs(t, db, "SELECT id FROM "+table+" "+filter.OrderByKeys(d, []filter.CursorKey{key}, false))
+				got = orderedIDs(t, db, "SELECT id FROM "+table+" "+filtersql.OrderByKeys(d, []filter.CursorKey{key}, false))
 				assert.Equal(t, append(slices.Clone(ascending), len(c.Values)), got, "a sort key's order, NULL last")
 				runSeeks(t, db, d, table, c, key)
 			}
@@ -126,10 +128,10 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 			if c.Faceted {
 				field := &filter.FieldSchema{ExternalName: "v", Table: table, Column: "v", DataType: c.Type.Type, NumberKind: c.Type.NumberKind, Facetable: true}
 				schema := &filter.ResourceSchema{Name: table, Fields: map[string]*filter.FieldSchema{"v": field}}
-				q, err := filter.BuildFacetQuery(schema, d, "1=1", nil, []filter.FacetRequest{{Field: "v", Limit: len(c.Values)}})
+				q, err := filtersql.BuildFacetQuery(schema, d, "1=1", nil, []filtersql.FacetRequest{{Field: "v", Limit: len(c.Values)}})
 				if refusesFloat32Terms(d, c.Type) {
 					require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
-					require.ErrorIs(t, filter.CheckFacets(schema, d), filter.ErrUnsupportedDialect)
+					require.ErrorIs(t, filtersql.CheckFacets(schema, d), filter.ErrUnsupportedDialect)
 					return
 				}
 				require.NoError(t, err)
@@ -142,7 +144,7 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 					text, err := corevalue.CanonicalText(c.Type, v)
 					require.NoError(t, err)
 					want[i] = filter.FacetBucket{Key: text, Count: 1}
-					keys, err := filter.FacetKeys(v, field)
+					keys, err := filtermem.FacetKeys(v, field)
 					require.NoError(t, err)
 					for _, k := range keys {
 						counts[k]++
@@ -157,9 +159,9 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 
 // refusesFloat32Terms reports whether d refuses a terms facet on values of
 // type t: CockroachDB, which has no float32 to render a float32's key from
-// (filter.CockroachDialect).
-func refusesFloat32Terms(d filter.Dialect, t core.TypeInfo) bool {
-	_, cockroach := d.(filter.CockroachDialect)
+// (filtersql.CockroachDialect).
+func refusesFloat32Terms(d filtersql.Dialect, t core.TypeInfo) bool {
+	_, cockroach := d.(filtersql.CockroachDialect)
 	elem := t.Type
 	if elem == core.FieldTypeArray {
 		elem = t.Elem
@@ -170,9 +172,9 @@ func refusesFloat32Terms(d filter.Dialect, t core.TypeInfo) bool {
 
 // refusesNetworkKeys reports whether d refuses a key of type t's values:
 // CockroachDB, which orders an INET by its prefix length before its
-// network (filter.CockroachDialect), refuses an inet or cidr key.
-func refusesNetworkKeys(d filter.Dialect, t core.TypeInfo) bool {
-	_, cockroach := d.(filter.CockroachDialect)
+// network (filtersql.CockroachDialect), refuses an inet or cidr key.
+func refusesNetworkKeys(d filtersql.Dialect, t core.TypeInfo) bool {
+	_, cockroach := d.(filtersql.CockroachDialect)
 	refuses := cockroach && corevalue.IsNetworkType(t.Type)
 	return refuses
 }
@@ -183,7 +185,7 @@ func refusesNetworkKeys(d filter.Dialect, t core.TypeInfo) bool {
 // nullable key alone seeks from every row, the NULL row's included; the key
 // with the id tiebreaker seeks over the rows that hold a value, as a native
 // row-value comparison where the dialect has one.
-func runSeeks(t *testing.T, db *sql.DB, d filter.Dialect, table string, c ordertest.Case, key filter.CursorKey) {
+func runSeeks(t *testing.T, db *sql.DB, d filtersql.Dialect, table string, c ordertest.Case, key filter.CursorKey) {
 	t.Helper()
 	column := d.QuoteIdent(table) + "." + d.QuoteIdent("v")
 	scanned := scannedValues(t, db, "SELECT id, "+d.ReadColumn(column, readType(c.Type))+" FROM "+table)
@@ -229,7 +231,7 @@ func idsAfter(i, last int, reverse bool) []int {
 
 // seekIDs is the ids of table's rows strictly after token in the walk
 // order of keys, filtered by where (a condition ending in AND, or "").
-func seekIDs(t *testing.T, db *sql.DB, d filter.Dialect, table, where string, keys []filter.CursorKey, token *filter.PageToken) []int {
+func seekIDs(t *testing.T, db *sql.DB, d filtersql.Dialect, table, where string, keys []filter.CursorKey, token *filter.PageToken) []int {
 	t.Helper()
 	var args []any
 	bind := func(v any) string {
@@ -237,9 +239,9 @@ func seekIDs(t *testing.T, db *sql.DB, d filter.Dialect, table, where string, ke
 		bind := d.Placeholder(len(args))
 		return bind
 	}
-	seek, err := filter.SeekPredicate(d, keys, token, bind)
+	seek, err := filtersql.SeekPredicate(d, keys, token, bind)
 	require.NoError(t, err)
-	query := "SELECT id FROM " + table + " WHERE " + where + seek + " " + filter.OrderByKeys(d, keys, token.Reverse)
+	query := "SELECT id FROM " + table + " WHERE " + where + seek + " " + filtersql.OrderByKeys(d, keys, token.Reverse)
 	iDs := dbtest.QueryRows[int](t, db, query, args...)
 	return iDs
 }

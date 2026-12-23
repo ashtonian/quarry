@@ -87,7 +87,7 @@ func chainBounded(v any) error {
 
 // StorageValue is v, a Go value of a column of type t, as a row stores it:
 // the one form every value a row holds is written in. SQLite's dialect
-// binds it (filter.SQLiteDialect.MarshalValue), a document or an array in
+// binds it (filtersql.SQLiteDialect.MarshalValue), a document or an array in
 // the one text of its value, and a provider that holds rows itself stores
 // it. It is a driver.Value: nil, int64, float64, bool, []byte, string or
 // time.Time.
@@ -103,7 +103,7 @@ func chainBounded(v any) error {
 //     holds, filter's geo tag) and an array are their JSON text, a list
 //     of timestamps with each element its canonical text. A nil array is
 //     NULL, as a driver writes a nil slice to a native array column, where
-//     JSON null would be no array a read takes (filter.ColumnValue); a
+//     JSON null would be no array a read takes (filtermem.ColumnValue); a
 //     document's nil map or slice is the JSON null encoding/json writes.
 //     Text nested more than 1,000 levels is ErrDocumentBeyondStorage.
 //   - Bytes are themselves, or those the base64 text a request holds them as

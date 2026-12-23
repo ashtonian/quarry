@@ -1,6 +1,6 @@
 // Package backend is the contract between quarry's engine (internal/engine)
 // and the SQL executor its providers share (internal/sqlexec). The engine
-// composes every request (filter.ComposedList for a list; an update's
+// composes every request (filtersql.ComposedList for a list; an update's
 // filter, keys, patch and options) over the resource's descriptor
 // (Resource), whose SQL text it renders for the provider's dialect, scans
 // every row into the resource's type and builds every page and result. The
@@ -25,6 +25,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -32,7 +33,7 @@ import (
 
 // Rows are one result's rows as a provider reads them.
 type Rows interface {
-	filter.Rows
+	filtersql.Rows
 	// Documents names the result's columns that hold JSON documents by the
 	// type the database reports for each, which a row scan decodes as
 	// documents whatever the resource declares: PostgreSQL's json and jsonb,
@@ -317,7 +318,7 @@ type ListRequest struct {
 	// List is the composed list: its filter with the floor and policy
 	// merged in, keyset, cursor, limit, search, count and facets, and the
 	// scope its relations are reached under.
-	List *filter.ComposedList
+	List *filtersql.ComposedList
 	// NoRows asks for no page, only the count and the facets the list
 	// asks for (quarry.ListRequest.NoRows): no page statement or stage
 	// runs, and neither do the includes and expansions, which have no
@@ -327,7 +328,7 @@ type ListRequest struct {
 	// carries.
 	Include []string
 	// IncludeLimits is the per-owner cap of each included relation that
-	// is not filter.DefaultMaxIncludePerRelation (quarry.IncludeKeys).
+	// is not filtersql.DefaultMaxIncludePerRelation (quarry.IncludeKeys).
 	IncludeLimits map[string]int
 	// EstimateThreshold is the estimate below which an estimated total is
 	// counted exactly (quarry.EstimateThreshold, quarry.ExactBelow).
@@ -351,7 +352,7 @@ type ListRequest struct {
 	// Catalog is what the database's catalog declares of the tables the
 	// request's statements name, as the provider's check read it: a SQL
 	// executor compiles for its dialect typed by it
-	// (filter.Dialect.WithCatalog). Nil where the provider reads no
+	// (filtersql.Dialect.WithCatalog). Nil where the provider reads no
 	// catalog, or has read none yet.
 	Catalog core.Catalog
 	// Op is the operation the list's stages report under: the verb that
@@ -361,11 +362,11 @@ type ListRequest struct {
 }
 
 // IncludeLimit is the per-owner cap of the included relation field:
-// IncludeLimits', or filter.DefaultMaxIncludePerRelation.
+// IncludeLimits', or filtersql.DefaultMaxIncludePerRelation.
 func (r ListRequest) IncludeLimit(field string) int {
 	limit, ok := r.IncludeLimits[field]
 	if !ok {
-		return filter.DefaultMaxIncludePerRelation
+		return filtersql.DefaultMaxIncludePerRelation
 	}
 	return limit
 }
@@ -419,7 +420,7 @@ type UpdateRequest struct {
 	Keys []core.Key
 	// Relations is the scope Where's relation predicates and the patch's
 	// relation changes reach related rows under.
-	Relations filter.RelationScope
+	Relations filtersql.RelationScope
 	Patch     *patch.ParsedPatch
 	Options   UpdateOptions
 	// MaxRows bounds a filter target, when Keys is nil: the executor reads
@@ -603,7 +604,7 @@ type UpdateBatchRequest struct {
 	// provider's database holds them.
 	Rows []BatchRow
 	// Relations is the scope every row's Where reaches related rows under.
-	Relations filter.RelationScope
+	Relations filtersql.RelationScope
 	// MaxParameters bounds the parameters of each statement an executor
 	// that binds parameters sends; zero is its own default.
 	MaxParameters int
@@ -648,7 +649,7 @@ type InsertRequest struct {
 	// the insert may relate, a pair to any other skipped as a membership
 	// add skips it. Admit's relation predicates reach related rows under
 	// it too.
-	RelationScope filter.RelationScope
+	RelationScope filtersql.RelationScope
 	// Admit is the floor and the policy of the create's scope, which every
 	// inserted row must pass as a list in that scope would read it: the
 	// rows are read back under it once their pairs are written, in the
@@ -789,7 +790,7 @@ type DeleteRequest struct {
 	Keys []core.Key
 	// Relations is the scope Where's relation predicates reach related
 	// rows under.
-	Relations filter.RelationScope
+	Relations filtersql.RelationScope
 	// MaxRows bounds a filter target, as UpdateRequest.MaxRows does: the
 	// executor reads at most MaxRows+1 of its rows, under the lock it
 	// takes, and refuses the delete with quarry.ErrTooManyRows, deleting

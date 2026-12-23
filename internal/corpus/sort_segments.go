@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
 // segmentedRow is a row of a table sorted by a nullable number holding NaN
@@ -164,7 +165,7 @@ func tenantedWalks(t *testing.T, b sqlBackend) {
 	sorts := &filter.SortSchema{Fields: map[string]*filter.SortFieldSchema{
 		"score": {Table: "tenanted", Column: "score", DataType: core.FieldTypeFloat, NumberKind: reflect.Float64, Nullable: true},
 	}}
-	query := func(t *testing.T, res *filter.ListResult) []tenantedRow {
+	query := func(t *testing.T, res *filtersql.ListResult) []tenantedRow {
 		t.Helper()
 		rows, err := s.db.QueryContext(t.Context(), "SELECT tenanted.tenant_id, tenanted.id, tenanted.score FROM tenanted "+res.Fragment, res.Args...)
 		require.NoError(t, err, res.Fragment)
@@ -192,7 +193,7 @@ func tenantedWalks(t *testing.T, b sqlBackend) {
 		id := tenantedID(r.TenantID, r.ID)
 		return id
 	},
-		filter.ListFilter(`{"status":"kept"}`))
+		filtersql.ListFilter(`{"status":"kept"}`))
 	for _, tc := range []struct {
 		sort string
 		want []int64
@@ -257,7 +258,7 @@ func (s segmentedDB) stored(score any) any {
 
 // list lists the segmented table, sortable by its nullable score and
 // label.
-func (s segmentedDB) list(t *testing.T) *filter.ListQuery {
+func (s segmentedDB) list(t *testing.T) *filtersql.ListQuery {
 	t.Helper()
 	label := &filter.FieldSchema{ExternalName: "label", Table: "segmented", Column: "label", DataType: core.FieldTypeString}
 	score := s.scoreField()
@@ -277,7 +278,7 @@ func (s segmentedDB) list(t *testing.T) *filter.ListQuery {
 	return listQuery
 }
 
-func (s segmentedDB) query(t *testing.T, res *filter.ListResult) []segmentedRow {
+func (s segmentedDB) query(t *testing.T, res *filtersql.ListResult) []segmentedRow {
 	t.Helper()
 	rows, err := s.db.QueryContext(t.Context(), "SELECT segmented.id, segmented.score, segmented.label FROM segmented "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)

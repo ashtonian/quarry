@@ -23,6 +23,8 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -146,7 +148,7 @@ func TestResource_DeclaresItsIdentity(t *testing.T) {
 	}
 	sys := r.FilterSchema().SystemFields
 	assert.Equal(t, core.FieldTypeTimestamp, sys["deleted_at"].DataType, "system fields are typed from T")
-	assert.Equal(t, `"widgets"."tenant_id"`, filter.FieldExpr(filter.PostgresDialect{}, sys["tenant_id"]))
+	assert.Equal(t, `"widgets"."tenant_id"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, sys["tenant_id"]))
 }
 
 // A plan carries the table it was built for: another resource's keyset and
@@ -288,7 +290,7 @@ func viewOf[T any](t *testing.T, row func(id, name string, rank int64, hash stri
 	columns := quarryplan.Columns(r)
 	v := resourceView{Columns: columns, Filter: map[string]string{}, Sort: map[string]string{}, Patch: map[string]string{}, Server: map[string]string{}}
 	for name, f := range r.FilterSchema().Fields {
-		v.Filter[name] = filter.FieldExpr(filter.PostgresDialect{}, f) + " " + string(f.DataType)
+		v.Filter[name] = filtersql.FieldExpr(filtersql.PostgresDialect{}, f) + " " + string(f.DataType)
 	}
 	for name, f := range r.SortSchema().Fields {
 		v.Sort[name] = f.Table + " " + f.Column + " " + f.Expr
@@ -759,13 +761,13 @@ func TestDeletedColumn_AWrapperRowIsLiveWhileNull(t *testing.T) {
 	for _, tt := range []struct {
 		name      string
 		deletedAt sql.NullTime
-		want      filter.Truth
+		want      filtermem.Truth
 	}{
-		{"live", sql.NullTime{}, filter.True},
-		{"deleted", sql.NullTime{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}, filter.False},
+		{"live", sql.NullTime{}, filtermem.True},
+		{"deleted", sql.NullTime{Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Valid: true}, filtermem.False},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			truth, err := filter.Evaluate(floor.Root, filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+			truth, err := filtermem.Evaluate(floor.Root, filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 				ok := column == filter.ColumnRef{Table: "notes", Column: "deleted_at"}
 				return tt.deletedAt, ok
 			}))
@@ -931,7 +933,7 @@ func TestIsViewOf_TellsAResourcesViewsFromAnyOther(t *testing.T) {
 	require.NoError(t, err)
 	nested, err := view.WithPaths(filter.PathDecl{Path: "attrs.rank", Type: core.FieldTypeInt})
 	require.NoError(t, err)
-	inTx, err := view.In(providertest.Tx(filter.SQLiteDialect{}))
+	inTx, err := view.In(providertest.Tx(filtersql.SQLiteDialect{}))
 	require.NoError(t, err)
 
 	boundAgain, err := definition.Bind(fixture.OnSQLite)

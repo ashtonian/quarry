@@ -217,8 +217,8 @@ class Plan(unittest.TestCase):
         filters, client = f"{MODULE_PATH}/filter", f"{MODULE_PATH}/client/quarryclient"
         with tempfile.TemporaryDirectory() as directory:
             files, parent_files, output = Path(directory, "files"), Path(directory, "parent"), Path(directory, "output")
-            files.write_text("filter/sql.go\nclient/quarryclient/go.mod\n")
-            parent_files.write_text("filter/sql.go\n")
+            files.write_text("filter/schema.go\nclient/quarryclient/go.mod\n")
+            parent_files.write_text("filter/schema.go\n")
             env = {"SCOPE_JOBS": '["test","modules"]', "SCOPE_FULL": "false",
                    "SCOPE_FILES": str(files), "GITHUB_OUTPUT": str(output),
                    "SCOPE_SELECTIONS": json.dumps({"test": [filters, client], "modules": "all"}),
@@ -246,10 +246,10 @@ class Plan(unittest.TestCase):
         filters = f"{MODULE_PATH}/filter"
         with tempfile.TemporaryDirectory() as directory:
             files, differs, since, output = (Path(directory, name) for name in ("files", "differs", "since", "output"))
-            files.write_text("filter/sql.go\n")
+            files.write_text("filter/schema.go\n")
             # Another merge landed first, in quarryclient's tree.
             differs.write_text("client/quarryclient/client.go\n")
-            since.write_text("filter/sql.go\nclient/quarryclient/client.go\n")
+            since.write_text("filter/schema.go\nclient/quarryclient/client.go\n")
             env = {"SCOPE_JOBS": '["test","modules"]', "SCOPE_FULL": "false", "SCOPE_FILES": str(files),
                    "GITHUB_OUTPUT": str(output), "SCOPE_SELECTIONS": json.dumps({"test": [filters], "modules": "all"}),
                    "SCOPE_TESTED_SELECTIONS": json.dumps({"modules": "all"}), "SCOPE_TESTED_FILES": str(differs),

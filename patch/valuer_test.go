@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -58,7 +58,7 @@ func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 	require.Len(t, parsed.Operations, 1)
 	assert.Equal(t, amount{text: "200"}, parsed.Operations[0].Value)
 
-	for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+	for _, dialect := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
 		built, err := patch.BuildPatchSQL(parsed, dialect)
 		require.NoError(t, err)
 		require.Len(t, built.Args, 1, dialect.Name())
@@ -102,7 +102,7 @@ func TestPatch_AnSQLNullColumnClearsToNull(t *testing.T) {
 	remove, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"remove","path":"/score"}]`))
 	require.NoError(t, err)
 	for body, parsed := range map[string]*patch.ParsedPatch{"merge null": merge, "remove": remove} {
-		for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+		for _, dialect := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
 			built, err := patch.BuildPatchSQL(parsed, dialect)
 			require.NoError(t, err, body)
 			assert.Equal(t, `"score" = NULL`, built.SetClause, "%s %s", dialect.Name(), body)
@@ -351,7 +351,7 @@ func TestPatch_AColumnTakesWhatItsTypeWrites(t *testing.T) {
 			write, err := update.Apply(func(string) (any, bool) { return nil, true })
 			require.NoError(t, err)
 			assert.Equal(t, []any{tt.stored}, write.Values)
-			for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+			for _, dialect := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
 				built, err := patch.BuildPatchSQL(parsed, dialect)
 				require.NoError(t, err)
 				if tt.stored == nil {
@@ -397,7 +397,7 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 			t.Run(tt.name+", "+body, func(t *testing.T) {
 				parsed, err := patch.ParseMergePatch([]byte(body), tt.schema, nil)
 				require.NoError(t, err)
-				built, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{}, tt.opts...)
+				built, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{}, tt.opts...)
 				require.NoError(t, err)
 				assert.Equal(t, []any{want.bound}, built.Args)
 				update, err := patch.ComposePatch(parsed, tt.opts...)
@@ -412,7 +412,7 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 	require.NoError(t, err)
 	update, err := patch.ComposePatch(parsed)
 	require.NoError(t, err)
-	_, err = update.SQL(filter.PostgresDialect{}, catalog)
+	_, err = update.SQL(filtersql.PostgresDialect{}, catalog)
 	assert.ErrorContains(t, err, "takes no composition option")
 }
 

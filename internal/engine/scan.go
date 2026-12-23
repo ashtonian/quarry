@@ -10,7 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 )
@@ -174,11 +174,11 @@ func scansList(t reflect.Type) bool {
 // JSON by declaration or by the result's own type; the elements of a native
 // array for a list type that scans itself, which d, the provider's dialect,
 // holds as JSON text where it stores one as text; otherwise the driver's,
-// unless d stores t's values as text (filter.Dialect.StoresAsText) and the
+// unless d stores t's values as text (filtersql.Dialect.StoresAsText) and the
 // driver cannot scan into t. A scan decodes such text for a timestamp, a
 // document and an array alone, and refuses a storage that holds another type
 // so, rather than hand its text to a driver that cannot read it into t.
-func rowDecodeOf(t reflect.Type, json, array bool, d filter.Dialect) (rowDecode, error) {
+func rowDecodeOf(t reflect.Type, json, array bool, d filtersql.Dialect) (rowDecode, error) {
 	switch {
 	case json:
 		return decodeJSON, nil

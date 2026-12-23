@@ -181,13 +181,14 @@ func isRelationPredicate(op FilterOperator) bool {
 
 // typeOperators is every operator a data type can be filtered with — the set
 // filter_ops and GeneratorOptions.DefaultFilterOps choose from. Each pair
-// executes with one meaning on every dialect and in Evaluate, so a
+// executes with one meaning on every dialect and in filtermem.Evaluate, so a
 // schema cannot advertise a combination the builders cannot run. A UUID
 // orders by its bytes, which is the order of the canonical lowercase text
-// SQLite and Evaluate compare and of PostgreSQL's uuid; an interval or a
-// network value has no order its text shares, so it takes no range. Geo
-// operators on native geography or geometry storage are the one exception:
-// only PostGIS evaluates them, SQLite and Evaluate refuse them with E2115.
+// SQLite and filtermem.Evaluate compare and of PostgreSQL's uuid; an
+// interval or a network value has no order its text shares, so it takes no
+// range. Geo operators on native geography or geometry storage are the one
+// exception: only PostGIS evaluates them, SQLite and filtermem.Evaluate
+// refuse them with E2115.
 var typeOperators = map[core.FieldType][]FilterOperator{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString:    {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpLike, OpILike, OpContains, OpNull, OpNotNull, OpExists},
 	core.FieldTypeInt:       {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},
@@ -361,12 +362,4 @@ func ElementOf(array *FieldSchema) *FieldSchema {
 		return fieldSchema
 	}
 	return e
-}
-
-// bound is f, an element field or element path, bound to an element the SQL
-// reads by alias: a field read from a row again.
-func bound(f *FieldSchema) FieldSchema {
-	c := *f
-	filterbase.OfField(&c).Role = filterbase.RoleNone
-	return c
 }

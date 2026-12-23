@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -129,7 +130,7 @@ func expandRelations(t *testing.T, engine Engine) {
 
 		t.Run("a policy-scoped expansion needs the target's policy", func(t *testing.T) {
 			_, err := r.Devices.List(t.Context(), req, quarry.Scope{Tenant: "t1"})
-			require.ErrorIs(t, err, filter.ErrRelatedPolicyRequired)
+			require.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired)
 		})
 
 		t.Run("an expansion with an include", func(t *testing.T) {

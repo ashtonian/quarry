@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -30,7 +31,7 @@ type patternRow struct {
 // letter as `$ilike` does elsewhere.
 func patternRows(t *testing.T, b sqlBackend, texts map[string]string, opts ...core.Option) *quarry.Resource[patternRow] {
 	t.Helper()
-	b = b.with(collation(filter.CollationPgCUTF8))
+	b = b.with(collation(filtersql.CollationPgCUTF8))
 	p, db := b.open(t)
 	var rows [][]any
 	for id, text := range texts {

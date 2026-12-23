@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -126,7 +127,7 @@ func newParityAPI(t *testing.T) parityAPI {
 		require.NoError(t, routesErr)
 		return routes
 	}
-	compiled := providertest.Compile(filter.SQLiteDialect{})
+	compiled := providertest.Compile(filtersql.SQLiteDialect{})
 	items := itemsOn(t, compiled)
 	tagger, err := rowtag.Version(items)
 	require.NoError(t, err)
@@ -170,7 +171,7 @@ func newParityAPI(t *testing.T) parityAPI {
 		unscoped:  unscoped,
 		filled:    filled,
 		refused: func(verdict error) []exchange.Route {
-			refusing := itemsOn(t, providertest.Refusing(filter.SQLiteDialect{}, verdict))
+			refusing := itemsOn(t, providertest.Refusing(filtersql.SQLiteDialect{}, verdict))
 			routes := routesOn(t, refusing, unscopedOf)
 			return routes
 		},

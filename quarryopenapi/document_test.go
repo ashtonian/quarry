@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryopenapi"
@@ -65,7 +66,7 @@ type docAPI struct {
 
 func newDocAPI(t *testing.T) docAPI {
 	t.Helper()
-	p := providertest.Compile(filter.SQLiteDialect{})
+	p := providertest.Compile(filtersql.SQLiteDialect{})
 	ownersDef := quarry.MustDefine[docOwner]("doc_owners", quarry.PrimaryKey("id", "name"))
 	itemsDef := quarry.MustDefine[docItem]("doc_items", quarry.VersionColumn("version"), quarry.DeletedColumn("deleted_at"),
 		quarry.Unique("doc_items_name", "name"), quarry.WriteLimits(quarry.Limits{MaxRows: 10}))
@@ -255,7 +256,7 @@ func TestBuild_OffersFacetsOnlyWhereTheResourceServesThem(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			def := quarry.MustDefine[facetedRow]("faceted_rows", tc.opts...)
-			res, err := def.Bind(providertest.Compile(filter.SQLiteDialect{}))
+			res, err := def.Bind(providertest.Compile(filtersql.SQLiteDialect{}))
 			require.NoError(t, err)
 			reg := exchange.NewSchemaRegistry()
 			require.NoError(t, exchange.RegisterResource(reg, res))
@@ -320,7 +321,7 @@ func TestBuild_OffersIncludeDeletedWhereTheDocumentKeepsDeletedRows(t *testing.T
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			def := quarry.MustDefine[archivedRow]("archived_rows", tc.opts...)
-			res, err := def.Bind(providertest.Compile(filter.SQLiteDialect{}))
+			res, err := def.Bind(providertest.Compile(filtersql.SQLiteDialect{}))
 			require.NoError(t, err)
 			reg := exchange.NewSchemaRegistry()
 			require.NoError(t, exchange.RegisterResource(reg, res))
@@ -370,7 +371,7 @@ type address struct {
 // A member that leaves its nil out is never null in an answer, in a document
 // within the row too, and takes null in each body that writes it.
 func TestBuild_AMemberThatLeavesItsNilOutTakesNullInBodiesAlone(t *testing.T) {
-	rows, err := quarry.New[addressed](providertest.Compile(filter.SQLiteDialect{}), "addressed")
+	rows, err := quarry.New[addressed](providertest.Compile(filtersql.SQLiteDialect{}), "addressed")
 	require.NoError(t, err)
 	routes, err := exchange.Routes(rows, func(context.Context, exchange.Request) (quarry.Scope, error) { return quarry.Scope{}, nil })
 	require.NoError(t, err)
@@ -412,7 +413,7 @@ func typesOf(t *testing.T, s *quarryopenapi.Schema) string {
 // page_size's default is the list route's, which the options the routes are
 // built with may set.
 func TestBuild_PageSizeDefaultsToTheRoutes(t *testing.T) {
-	items, err := quarry.New[docOwner](providertest.Compile(filter.SQLiteDialect{}), "owners", quarry.PageSize(20, 100))
+	items, err := quarry.New[docOwner](providertest.Compile(filtersql.SQLiteDialect{}), "owners", quarry.PageSize(20, 100))
 	require.NoError(t, err)
 	scopeOf := func(context.Context, exchange.Request) (quarry.Scope, error) { return quarry.Scope{}, nil }
 	for _, tt := range []struct {
@@ -462,7 +463,7 @@ func TestBuild_IncludeTotalOffersTheResourcesTotals(t *testing.T) {
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			p := providertest.Compile(filter.SQLiteDialect{})
+			p := providertest.Compile(filtersql.SQLiteDialect{})
 			owners, err := quarry.New[docOwner](p, "doc_owners", append([]quarry.Option{quarry.PrimaryKey("id", "name")}, tt.opts...)...)
 			require.NoError(t, err)
 			reg := exchange.NewSchemaRegistry()

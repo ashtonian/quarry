@@ -1,8 +1,8 @@
 // Package geo is the geometry quarry evaluates geo filters with where
 // PostGIS does not: the WGS 84 geodesic distance PostGIS measures geography
 // with, and the planar point-in-polygon test it applies to geometry in
-// SRID 4326. filter.Evaluate calls it directly; quarrysql registers it as
-// SQLite functions under the names below, which filter.SQLiteDialect calls.
+// SRID 4326. filtermem.Evaluate calls it directly; quarrysql registers it as
+// SQLite functions under the names below, which filtersql.SQLiteDialect calls.
 package geo
 
 import (

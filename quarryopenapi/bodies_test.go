@@ -18,7 +18,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
 
@@ -168,7 +168,7 @@ type ruledRow struct {
 // member a whole write requires among its object's required, its
 // constraints and its default, at any depth, through a list's items.
 func TestBodySchemas_StateTheMemberRulesOfTheirWrite(t *testing.T) {
-	res := quarry.MustNew[ruledRow](providertest.Compile(filter.SQLiteDialect{}), "ruled_rows", quarry.ClientKeys())
+	res := quarry.MustNew[ruledRow](providertest.Compile(filtersql.SQLiteDialect{}), "ruled_rows", quarry.ClientKeys())
 	reg := exchange.NewSchemaRegistry()
 	require.NoError(t, exchange.RegisterResource(reg, res))
 	doc := reg.SchemaFor("ruled_rows")
@@ -239,7 +239,7 @@ type countedRow struct {
 // them, by the column's Go type where the row type is known and by the
 // document alone where it is not.
 func TestBodySchemas_CountAListOfStructs(t *testing.T) {
-	res := quarry.MustNew[countedRow](providertest.Compile(filter.SQLiteDialect{}), "counted_rows", quarry.ClientKeys())
+	res := quarry.MustNew[countedRow](providertest.Compile(filtersql.SQLiteDialect{}), "counted_rows", quarry.ClientKeys())
 	reg := exchange.NewSchemaRegistry()
 	require.NoError(t, exchange.RegisterResource(reg, res))
 	doc := reg.SchemaFor("counted_rows")

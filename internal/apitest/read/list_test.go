@@ -25,6 +25,8 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -312,8 +314,8 @@ func TestPlanListQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := lq.Build(
-		filter.ListFilter(`{"status":"active"}`),
-		filter.ListLimit(10),
+		filtersql.ListFilter(`{"status":"active"}`),
+		filtersql.ListLimit(10),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -1270,16 +1272,16 @@ func TestListQuery_StringKeysOrderByCodePoint(t *testing.T) {
 		"rank": {Table: "probe", Column: "rank", DataType: core.FieldTypeInt},
 	}}
 	for _, tc := range []struct {
-		dialect filter.Dialect
+		dialect filtersql.Dialect
 		collate string
 	}{
-		{filter.PostgresDialect{}, `"probe"."name" COLLATE pg_c_utf8`},
-		{filter.PostgresDialect{Collation: filter.CollationC}, `"probe"."name" COLLATE "C"`},
-		{filter.SQLiteDialect{}, `"probe"."name" COLLATE BINARY`},
+		{filtersql.PostgresDialect{}, `"probe"."name" COLLATE pg_c_utf8`},
+		{filtersql.PostgresDialect{Collation: filtersql.CollationC}, `"probe"."name" COLLATE "C"`},
+		{filtersql.SQLiteDialect{}, `"probe"."name" COLLATE BINARY`},
 	} {
-		lq, err := filter.NewListQuery(schema, sorts, tc.dialect)
+		lq, err := filtersql.NewListQuery(schema, sorts, tc.dialect)
 		require.NoError(t, err)
-		q, err := lq.Build(filter.ListSort("name,rank"))
+		q, err := lq.Build(filtersql.ListSort("name,rank"))
 		require.NoError(t, err)
 		assert.Contains(t, q.OrderBy, tc.collate+" ASC", tc.dialect.Name())
 		assert.NotContains(t, q.OrderBy, `"probe"."rank" COLLATE`, "non-string keys keep their own order")
@@ -1367,18 +1369,18 @@ func TestGeneratedSortSchemaValidatesCursorRangeAndNullableValues(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, reflect.Uint8, p.SortSchema().Fields["id"].NumberKind)
 	require.Equal(t, reflect.Int16, p.SortSchema().Fields["rank"].NumberKind)
-	for _, dialect := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
+	for _, dialect := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
 		for _, value := range []any{true, "bad", nil, int64(256)} {
 			encoded, encodeErr := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})
 			require.NoError(t, encodeErr)
-			lq, encodeErr := filter.NewListQuery(p.FilterSchema(), p.SortSchema(), dialect)
+			lq, encodeErr := filtersql.NewListQuery(p.FilterSchema(), p.SortSchema(), dialect)
 			require.NoError(t, encodeErr)
-			_, encodeErr = lq.Build(filter.ListCursor(encoded))
+			_, encodeErr = lq.Build(filtersql.ListCursor(encoded))
 			require.Error(t, encodeErr)
 			// Filter-only PKs retain their numeric range too.
-			lq, encodeErr = filter.NewListQuery(p.FilterSchema(), nil, dialect)
+			lq, encodeErr = filtersql.NewListQuery(p.FilterSchema(), nil, dialect)
 			require.NoError(t, encodeErr)
-			_, encodeErr = lq.Build(filter.ListCursor(encoded))
+			_, encodeErr = lq.Build(filtersql.ListCursor(encoded))
 			require.Error(t, encodeErr)
 		}
 	}
@@ -1405,14 +1407,14 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 		schema := &filter.ResourceSchema{Name: "rows", PrimaryKey: []string{"id"}, SystemFields: map[string]*filter.FieldSchema{
 			"id": {Table: "rows", Column: "id", DataType: dt, NumberKind: reflect.Uint8},
 		}}
-		for _, dialect := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
+		for _, dialect := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
 			values := []any{true, nil, "not-a-key", int64(256)}
 			for _, value := range values {
 				encoded, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})
 				require.NoError(t, err)
-				lq, err := filter.NewListQuery(schema, nil, dialect)
+				lq, err := filtersql.NewListQuery(schema, nil, dialect)
 				require.NoError(t, err)
-				_, err = lq.Build(filter.ListCursor(encoded))
+				_, err = lq.Build(filtersql.ListCursor(encoded))
 				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe, "type %s, value %v, error %v", dt, value, err)
 				require.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
@@ -1423,9 +1425,9 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 			}
 			encoded, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: valid}}})
 			require.NoError(t, err)
-			lq, err := filter.NewListQuery(schema, nil, dialect)
+			lq, err := filtersql.NewListQuery(schema, nil, dialect)
 			require.NoError(t, err)
-			result, err := lq.Build(filter.ListCursor(encoded))
+			result, err := lq.Build(filtersql.ListCursor(encoded))
 			require.NoError(t, err)
 			require.Contains(t, result.OrderBy, `"rows"."id"`)
 		}
@@ -1590,7 +1592,7 @@ func TestPolicy_ServerFieldsKeepTheirTypes(t *testing.T) {
 }
 
 // serverFieldRows are serverFieldFixture's rows by column, as a backend
-// that evaluates filters in Go (filter.Evaluate) holds them.
+// that evaluates filters in Go (filtermem.Evaluate) holds them.
 func serverFieldRows() []map[string]any {
 	rows := []map[string]any{
 		{"id": 1, "owner_id": 7, "region_code": "eu", "title": "alpha", "folder_id": 1},
@@ -1603,20 +1605,20 @@ func serverFieldRows() []map[string]any {
 
 // TestPolicyServerFields_Evaluate evaluates the policy the SQLite and
 // PostgreSQL cases run over the same rows with the reference evaluator
-// (filter.Evaluate), as a backend that evaluates filters in Go does.
+// (filtermem.Evaluate), as a backend that evaluates filters in Go does.
 func TestPolicyServerFields_Evaluate(t *testing.T) {
 	docs := quarrytest.ServerFieldDocuments(t, fixture.OnPostgres)
 	ast, err := filter.ApplyPolicyConstraints(docs.FilterSchema(), nil, quarrytest.OwnerEUPolicy().Policy)
 	require.NoError(t, err)
 	var ids []int
 	for _, row := range serverFieldRows() {
-		truth, err := filter.Evaluate(ast.Root, filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+		truth, err := filtermem.Evaluate(ast.Root, filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 			v, ok := row[column.Column]
 			matched := ok && column.Table == "documents"
 			return v, matched
 		}))
 		require.NoError(t, err)
-		if truth == filter.True {
+		if truth == filtermem.True {
 			ids = append(ids, row["id"].(int))
 		}
 	}
@@ -1792,7 +1794,7 @@ func TestElementCasesEvaluate(t *testing.T) {
 			require.NoError(t, err)
 			var got []string
 			for _, r := range quarrytest.OrderRows() {
-				row := filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+				row := filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 					i := slices.Index(quarrytest.OrderColumns(), column.Column)
 					if i < 0 {
 						return nil, false
@@ -1800,9 +1802,9 @@ func TestElementCasesEvaluate(t *testing.T) {
 					v := r[i]
 					return v, true
 				})
-				truth, err := filter.Evaluate(req.Filter().AST().Root, row)
+				truth, err := filtermem.Evaluate(req.Filter().AST().Root, row)
 				require.NoError(t, err)
-				if truth == filter.True {
+				if truth == filtermem.True {
 					got = append(got, r[0].(string))
 				}
 			}

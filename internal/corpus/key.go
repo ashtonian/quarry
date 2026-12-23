@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -314,7 +315,7 @@ func uuidKeyRanges() []uuidKeyRange {
 	return ranges
 }
 
-// A UUID key's range selects the same rows in filter.Evaluate and on each
+// A UUID key's range selects the same rows in filtermem.Evaluate and on each
 // backend: SQLite holds the canonical lowercase text, and PostgreSQL's uuid
 // order is its bytes'.
 func uuidKeyRangesCase(t *testing.T, engine Engine) {
@@ -322,7 +323,7 @@ func uuidKeyRangesCase(t *testing.T, engine Engine) {
 }
 
 // runUUIDKeyRanges loads uuidKeys on b, then holds each range to select the
-// same keys in SQL and in filter.Evaluate over the rows.
+// same keys in SQL and in filtermem.Evaluate over the rows.
 func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 	t.Helper()
 	provider, db := b.open(t)
@@ -346,13 +347,13 @@ func runUUIDKeyRanges(t *testing.T, b sqlBackend) {
 
 			var evaluated []uuid.UUID
 			for _, id := range keys {
-				row := filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+				row := filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 					ok := column.Column == "id"
 					return id, ok
 				})
-				truth, err := filter.Evaluate(req.Filter().AST().Root, row)
+				truth, err := filtermem.Evaluate(req.Filter().AST().Root, row)
 				require.NoError(t, err)
-				if truth == filter.True {
+				if truth == filtermem.True {
 					evaluated = append(evaluated, id)
 				}
 			}

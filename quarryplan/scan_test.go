@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -22,7 +22,7 @@ import (
 // decoding its document allocates: its destinations, its holders and the
 // row it is scanned into come from the scanner's pool.
 func TestRowScanner_AllocatesOnlyTheRowsValues(t *testing.T) {
-	r := quarry.MustNew[quarrytest.RawDocRow](providertest.Compile(filter.SQLiteDialect{}), "raw_docs")
+	r := quarry.MustNew[quarrytest.RawDocRow](providertest.Compile(filtersql.SQLiteDialect{}), "raw_docs")
 	scanner, err := quarryplan.NewRowScanner(r)
 	require.NoError(t, err)
 	decode := quarrytest.RawDocDecodeAllocs(t)

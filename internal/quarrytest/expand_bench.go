@@ -41,7 +41,7 @@ const (
 // ExpandBenchTables are bench_owners' and bench_children's CREATE TABLE
 // and the index an include of the children reads each owner's first
 // children by: the owner, then the child's key in the code-point order
-// codePoint renders (filter.Dialect.CodePointOrder), the order an include
+// codePoint renders (filtersql.Dialect.CodePointOrder), the order an include
 // takes them in.
 func ExpandBenchTables(codePoint func(expr string) string) []string {
 	tables := []string{

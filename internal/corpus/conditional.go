@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
@@ -638,6 +639,6 @@ func rowTagsDigestWhatTheScopeRelates(t *testing.T, engine Engine) {
 		assert.NotEqual(t, sharedAndOwn, own, "t1's own types are none of d1's")
 
 		_, err = tagIn(t, quarry.Scope{Tenant: "t1"})
-		require.ErrorIs(t, err, filter.ErrRelatedPolicyRequired)
+		require.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired)
 	})
 }

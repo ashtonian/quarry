@@ -29,7 +29,7 @@ type Row[T any] struct {
 	// includes or expands, by relation, each key by its text.
 	Relations map[string][]string
 	// Truncated names the relations whose keys were cut at the per-owner
-	// cap (filter.WithMaxIncludePerRelation, ExpandLimit).
+	// cap (filtersql.WithMaxIncludePerRelation, ExpandLimit).
 	Truncated []string
 	// Expanded holds each expanded relation's rows, by relation and then
 	// the related key's text, as Relations names them. Each row is the

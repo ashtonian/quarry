@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -42,13 +43,13 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine Engine) 
 		"name": {Table: "probe", Column: "name", DataType: core.FieldTypeString},
 		"id":   {Table: "probe", Column: "id", DataType: core.FieldTypeInt},
 	}}
-	dialects := map[string]filter.Dialect{
-		"pg_c_utf8": filter.PostgresDialect{},
-		"C":         filter.PostgresDialect{Collation: filter.CollationC},
+	dialects := map[string]filtersql.Dialect{
+		"pg_c_utf8": filtersql.PostgresDialect{},
+		"C":         filtersql.PostgresDialect{Collation: filtersql.CollationC},
 	}
 	linguistic := `TEXT NOT NULL COLLATE "en-US-x-icu"`
 	if engine.Kind == Cockroach {
-		dialects, linguistic = map[string]filter.Dialect{"STRING": filter.CockroachDialect{}}, `STRING NOT NULL COLLATE "en-US"`
+		dialects, linguistic = map[string]filtersql.Dialect{"STRING": filtersql.CockroachDialect{}}, `STRING NOT NULL COLLATE "en-US"`
 	}
 	for name, dialect := range dialects {
 		t.Run(name, func(t *testing.T) {
@@ -57,15 +58,15 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine Engine) 
 			require.NoError(t, err)
 			_, err = db.ExecContext(t.Context(), `INSERT INTO probe VALUES (1, 'b'), (2, 'B'), (3, 'a'), (4, 'A'), (5, 'é'), (6, 'z')`)
 			require.NoError(t, err)
-			lq, err := filter.NewListQuery(schema, sorts, dialect)
+			lq, err := filtersql.NewListQuery(schema, sorts, dialect)
 			require.NoError(t, err)
 
 			var walked []string
 			cursor := ""
 			for range 6 {
-				opts := []filter.ListOption{filter.ListSort("name"), filter.ListLimit(1)}
+				opts := []filtersql.ListOption{filtersql.ListSort("name"), filtersql.ListLimit(1)}
 				if cursor != "" {
-					opts = append(opts, filter.ListCursor(cursor))
+					opts = append(opts, filtersql.ListCursor(cursor))
 				}
 				q, err := lq.Build(opts...)
 				require.NoError(t, err)
@@ -96,7 +97,7 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine Engine) 
 			require.NoError(t, err)
 			assert.Negative(t, compared, "the cursor comparator orders the same way")
 
-			q, err := lq.Build(filter.ListFilter(`{"name":{"$gt":"b"}}`), filter.ListSort("name"))
+			q, err := lq.Build(filtersql.ListFilter(`{"name":{"$gt":"b"}}`), filtersql.ListSort("name"))
 			require.NoError(t, err)
 			above := quarrytest.ItemIDs(queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...), func(r namedRow) string { return r.name })
 			assert.Equal(t, []string{"z", "é"}, above)
@@ -265,7 +266,7 @@ func lastPageLen(n int) int {
 // walkTrack pages through the list from cursor, following end cursors
 // forwards or start cursors backwards, and returns the ids seen in
 // presentation order (plus, going forwards, the last page's start cursor).
-func walkTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
+func walkTrack(t *testing.T, d filtersql.Dialect, p *quarry.Resource[trackItem], sortParam, cursor string, backward bool) (string, string) {
 	t.Helper()
 	quarrytest.Checked(t, p.Provider())
 	lq, err := quarryplan.ListQuery(p)
@@ -274,9 +275,9 @@ func walkTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], so
 	var lastStart string
 	for n := 0; ; n++ {
 		require.Less(t, n, 10, "walk did not terminate")
-		opts := []filter.ListOption{filter.ListSort(sortParam), filter.ListLimit(trackLimit)}
+		opts := []filtersql.ListOption{filtersql.ListSort(sortParam), filtersql.ListLimit(trackLimit)}
 		if cursor != "" {
-			opts = append(opts, filter.ListCursor(cursor))
+			opts = append(opts, filtersql.ListCursor(cursor))
 		}
 		res, err := lq.Build(opts...)
 		require.NoError(t, err)
@@ -324,7 +325,7 @@ func trackSuffix(id uuid.UUID) string {
 }
 
 // queryTrack reads res's page of track_items on p's provider.
-func queryTrack(t *testing.T, d filter.Dialect, p *quarry.Resource[trackItem], res *filter.ListResult) []trackItem {
+func queryTrack(t *testing.T, d filtersql.Dialect, p *quarry.Resource[trackItem], res *filtersql.ListResult) []trackItem {
 	t.Helper()
 	st := quarryplan.Statement{SQL: "SELECT " + quarrytest.JoinColumns(quarryplan.Columns(p)) + " FROM " + d.QuoteIdent("track_items") + " " + res.Fragment, Args: res.Args}
 	track := quarrytest.ResourceRows(t, p, st)
@@ -529,13 +530,13 @@ func runKeysetRender(t *testing.T, b sqlBackend) {
 
 // renderPage is the page of at most limit rows after token (from the
 // start without one), in the order of keys.
-func renderPage(t *testing.T, db *sql.DB, d filter.Dialect, keys []filter.CursorKey, token *filter.PageToken, limit int) []map[string]any {
+func renderPage(t *testing.T, db *sql.DB, d filtersql.Dialect, keys []filter.CursorKey, token *filter.PageToken, limit int) []map[string]any {
 	t.Helper()
 	where := "1=1"
 	var args []any
 	if token != nil {
 		var err error
-		where, err = filter.SeekPredicate(d, keys, token, func(v any) string {
+		where, err = filtersql.SeekPredicate(d, keys, token, func(v any) string {
 			args = append(args, v)
 			bind := d.Placeholder(len(args))
 			return bind
@@ -543,7 +544,7 @@ func renderPage(t *testing.T, db *sql.DB, d filter.Dialect, keys []filter.Cursor
 		require.NoError(t, err)
 	}
 	query := fmt.Sprintf("SELECT items.id, items.doc, %s AS rank FROM items WHERE %s %s LIMIT %d",
-		renderRank, where, filter.OrderByKeys(d, keys, false), limit)
+		renderRank, where, filtersql.OrderByKeys(d, keys, false), limit)
 	rows, err := db.QueryContext(t.Context(), query, args...)
 	require.NoError(t, err, query)
 	defer func() { require.NoError(t, rows.Close()) }()
@@ -594,7 +595,7 @@ func integrationCursorWalkNoLossNoDup(t *testing.T, engine Engine) {
 			},
 		}
 		id := func(r eventRow) int64 { return r.ID }
-		w := queryWalk(mustListQuery(t, schema, sortSchema, b.dialect), func(t *testing.T, res *filter.ListResult) []eventRow {
+		w := queryWalk(mustListQuery(t, schema, sortSchema, b.dialect), func(t *testing.T, res *filtersql.ListResult) []eventRow {
 			query := queryEvents(t, db, res)
 			return query
 		}, id)
@@ -608,7 +609,7 @@ func integrationCursorWalkNoLossNoDup(t *testing.T, engine Engine) {
 }
 
 // queryEvents is the events res selects.
-func queryEvents(t *testing.T, db *sql.DB, res *filter.ListResult) []eventRow {
+func queryEvents(t *testing.T, db *sql.DB, res *filtersql.ListResult) []eventRow {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT events.id, events.created_at FROM events "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)
@@ -629,8 +630,8 @@ type walkItem struct {
 }
 
 // walkItemList walks the walk_items rows by lq.
-func walkItemList(db *sql.DB, lq *filter.ListQuery) listWalk[walkItem] {
-	w := queryWalk(lq, func(t *testing.T, res *filter.ListResult) []walkItem {
+func walkItemList(db *sql.DB, lq *filtersql.ListQuery) listWalk[walkItem] {
+	w := queryWalk(lq, func(t *testing.T, res *filtersql.ListResult) []walkItem {
 		query := walkItems(t, db, res)
 		return query
 	},
@@ -661,13 +662,13 @@ func listQueryKeyBreaksTies(t *testing.T, engine Engine) {
 		ss, err := filter.GenerateSortSchema[walkItem](g)
 		require.NoError(t, err)
 
-		_, err = filter.NewListQuery(fs, ss, b.dialect)
+		_, err = filtersql.NewListQuery(fs, ss, b.dialect)
 		require.ErrorContains(t, err, "declares no key", "a generated schema declares no key until its resource does")
 		fs.PrimaryKey = []string{"id"}
 		lq := mustListQuery(t, fs, ss, b.dialect)
 		w := walkItemList(db, lq)
 		after := func(cursor string) error {
-			_, err := lq.Build(filter.ListSort("name"), filter.ListCursor(cursor))
+			_, err := lq.Build(filtersql.ListSort("name"), filtersql.ListCursor(cursor))
 			return err
 		}
 
@@ -758,7 +759,7 @@ func stockStatements(t *testing.T, b sqlBackend, db *sql.DB) func(sort string, s
 	lq := mustListQuery(t, fs, ss, b.dialect)
 
 	keyset := func(sort string) []string {
-		res, err := lq.Build(filter.ListSort(sort))
+		res, err := lq.Build(filtersql.ListSort(sort))
 		require.NoError(t, err)
 		names := make([]string, len(res.Cursor.Keys))
 		for i, k := range res.Cursor.Keys {
@@ -769,7 +770,7 @@ func stockStatements(t *testing.T, b sqlBackend, db *sql.DB) func(sort string, s
 	assert.Equal(t, []string{"qty desc", "warehouse_id desc", "sku desc"}, keyset("-qty"))
 	assert.Equal(t, []string{"sku asc", "warehouse_id asc"}, keyset("sku"), "a key column the sort names ends it once")
 
-	fetch := func(res *filter.ListResult) []stockItem {
+	fetch := func(res *filtersql.ListResult) []stockItem {
 		rs, err := db.QueryContext(t.Context(), "SELECT warehouse_id, sku, qty FROM stock_items "+res.Fragment, res.Args...)
 		require.NoError(t, err)
 		defer func() { require.NoError(t, rs.Close()) }()
@@ -783,9 +784,9 @@ func stockStatements(t *testing.T, b sqlBackend, db *sql.DB) func(sort string, s
 		return items
 	}
 	statements := func(sort string, size int, cursor string) (*filter.Page[stockItem], error) {
-		opts := []filter.ListOption{filter.ListSort(sort), filter.ListLimit(size)}
+		opts := []filtersql.ListOption{filtersql.ListSort(sort), filtersql.ListLimit(size)}
 		if cursor != "" {
-			opts = append(opts, filter.ListCursor(cursor))
+			opts = append(opts, filtersql.ListCursor(cursor))
 		}
 		res, err := lq.Build(opts...)
 		if err != nil {
@@ -878,7 +879,7 @@ func keysetSeekSQLiteCollatedExpressionWalksByCodePoint(t *testing.T, engine Eng
 }
 
 // walkItems are the walk_items rows res selects.
-func walkItems(t *testing.T, db *sql.DB, res *filter.ListResult) []walkItem {
+func walkItems(t *testing.T, db *sql.DB, res *filtersql.ListResult) []walkItem {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT id, name FROM walk_items "+res.Fragment, res.Args...)
 	require.NoError(t, err)

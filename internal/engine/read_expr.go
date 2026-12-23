@@ -7,15 +7,16 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 )
 
 // ColumnExpr is a computed column's SQL expression for a dialect.
-type ColumnExpr func(filter.Dialect) (string, error)
+type ColumnExpr func(filtersql.Dialect) (string, error)
 
 // SQL is a ColumnExpr that every dialect reads alike.
 func SQL(sql string) ColumnExpr {
-	expr := func(filter.Dialect) (string, error) { return sql, nil }
+	expr := func(filtersql.Dialect) (string, error) { return sql, nil }
 	return expr
 }
 
@@ -146,7 +147,7 @@ func (c *computedColumns) checkDocuments(fs *filter.ResourceSchema, ss *filter.S
 // (filter.ResourceSchema.Computed): each expression resolved once for d,
 // the dialect of the provider the resource is built on, its refusal naming
 // the table, the column and the dialect. Nil declares none.
-func (c *computedColumns) resolve(d filter.Dialect) ([]filter.ComputedColumn, error) {
+func (c *computedColumns) resolve(d filtersql.Dialect) ([]filter.ComputedColumn, error) {
 	if c == nil {
 		return nil, nil
 	}

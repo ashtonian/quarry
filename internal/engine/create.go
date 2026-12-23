@@ -11,7 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
@@ -59,7 +59,7 @@ type CreatePlan struct {
 	Inserts []CreateChunk
 
 	req     backend.InsertRequest
-	dialect filter.Dialect
+	dialect filtersql.Dialect
 	table   string
 }
 

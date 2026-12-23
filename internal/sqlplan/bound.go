@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 )
 
@@ -40,7 +41,7 @@ type Bound struct {
 
 // keyedOn is what a Bound's key condition is compiled from.
 type keyedOn struct {
-	d   filter.Dialect
+	d   filtersql.Dialect
 	res *backend.Resource
 }
 
@@ -53,7 +54,7 @@ func unbound(table, head, tail string, args []any) Bound {
 
 // keyedTo is the statement head followed by tail binding args, bound to
 // the locked keys of res's rows when locks holds, compiled for d.
-func keyedTo(d filter.Dialect, res *backend.Resource, locks bool, head, tail string, args []any) Bound {
+func keyedTo(d filtersql.Dialect, res *backend.Resource, locks bool, head, tail string, args []any) Bound {
 	b := unbound(res.Table, head, tail, args)
 	if locks {
 		b.keyed = &keyedOn{d: d, res: res}
@@ -116,13 +117,13 @@ func (b Bound) For(locked []core.Key) (Statement, error) {
 // parameter per key column however many there are (filter.PolicyConstraint
 // Fields). It reads no deleted column or policy beyond base: the keys are
 // rows the write already reached.
-func keysWhere(d filter.Dialect, res *backend.Resource, base *filter.PolicyConstraints, keys []core.Key, offset int) (string, []any, error) {
+func keysWhere(d filtersql.Dialect, res *backend.Resource, base *filter.PolicyConstraints, keys []core.Key, offset int) (string, []any, error) {
 	base.Constraints = append(base.Constraints, &filter.PolicyConstraint{Fields: res.Key, Operator: filter.OpIn, Value: keys})
 	ast, err := filter.ApplyPolicyConstraints(res.Schema, nil, base)
 	if err != nil {
 		return "", nil, err
 	}
-	where, err := filter.NewSQLBuilder(res.Schema, d, filter.WithStartParam(offset)).Build(ast)
+	where, err := filtersql.NewSQLBuilder(res.Schema, d, filtersql.WithStartParam(offset)).Build(ast)
 	if err != nil {
 		return "", nil, err
 	}

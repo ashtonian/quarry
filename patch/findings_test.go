@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -344,7 +344,7 @@ func TestFindings_AreRefusedUnjudged(t *testing.T) {
 
 	writes := map[string]func() error{
 		"ComposePatch":  func() error { _, err := patch.ComposePatch(parsed); return err },
-		"BuildPatchSQL": func() error { _, err := patch.BuildPatchSQL(parsed, filter.SQLiteDialect{}); return err },
+		"BuildPatchSQL": func() error { _, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}); return err },
 		"Apply":         func() error { _, err := applier.Apply(parsed, judgedRow{}); return err },
 	}
 	for name, write := range writes {
@@ -357,7 +357,7 @@ func TestFindings_AreRefusedUnjudged(t *testing.T) {
 		})
 	}
 
-	sql, err := patch.BuildPatchSQL(parsed, filter.SQLiteDialect{}, patch.WithFindingsJudged())
+	sql, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}, patch.WithFindingsJudged())
 	require.NoError(t, err)
 	assert.Equal(t, []any{"bad", "long"}, sql.Args)
 

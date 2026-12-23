@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
@@ -29,7 +30,7 @@ type pagedWidget struct {
 // stays on the stack. It would not if the engine took it through an
 // interface, or if ListPlan.enginePlan outgrew the inliner's budget.
 func TestPage_AllocatesOnlyTheEnginesPage(t *testing.T) {
-	r := quarry.MustNew[pagedWidget](providertest.Compile(filter.SQLiteDialect{}), "paged_widgets")
+	r := quarry.MustNew[pagedWidget](providertest.Compile(filtersql.SQLiteDialect{}), "paged_widgets")
 	req, err := r.ParseList(url.Values{"sort": {"-rank"}, "page_size": {"5"}})
 	require.NoError(t, err)
 	plan, err := List(r, req, quarry.Scope{})

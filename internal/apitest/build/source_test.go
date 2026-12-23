@@ -33,6 +33,8 @@ import (
 	_ "github.com/ashtonian/quarry/exchange"
 	_ "github.com/ashtonian/quarry/exchange/rowtag"
 	_ "github.com/ashtonian/quarry/filter"
+	_ "github.com/ashtonian/quarry/filter/filtermem"
+	_ "github.com/ashtonian/quarry/filter/filtersql"
 	_ "github.com/ashtonian/quarry/internal/backend"
 	_ "github.com/ashtonian/quarry/internal/corebase"
 	_ "github.com/ashtonian/quarry/internal/coretext"
@@ -56,6 +58,8 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 		"github.com/ashtonian/quarry",
 		"github.com/ashtonian/quarry/core",
 		"github.com/ashtonian/quarry/filter",
+		"github.com/ashtonian/quarry/filter/filtersql",
+		"github.com/ashtonian/quarry/filter/filtermem",
 		"github.com/ashtonian/quarry/patch",
 		"github.com/ashtonian/quarry/exchange",
 		"github.com/ashtonian/quarry/exchange/rowtag",
@@ -63,19 +67,19 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 }
 
 // The packages around the provider contract import across it in one
-// direction. internal/backend, the requests and sinks the engine and the
-// SQL executor share, imports filter, patch, core, quarryerr, observe and
-// the standard library alone, and reaches neither the SQL compiler nor the SQL executor,
-// so the contract depends on neither. The engine (internal/engine) composes
-// requests, compiles the SQL builders' statements through internal/sqlplan
-// and runs every request on the SQL executor (internal/sqlexec); the
-// executor compiles through internal/sqlplan. The root package is the typed
-// surface over the engine, and none of the four reaches it. quarryplan,
-// the SQL builders, is a typed surface beside the root: it imports the root
-// and the engine, and reaches the engine's parts through the engine.
-// exchange and its rowtag taggers do the same; quarrytest, which exchange's
-// own tests use, binds through the engine's registry and so never imports
-// exchange.
+// direction. internal/backend, the requests and sinks the engine and the SQL
+// executor share, imports filter, filter/filtersql, patch, core, quarryerr,
+// observe and the standard library alone, and reaches neither the SQL
+// compiler nor the SQL executor, so the contract depends on neither. The
+// engine (internal/engine) composes requests, compiles the SQL builders'
+// statements through internal/sqlplan and runs every request on the SQL
+// executor (internal/sqlexec); the executor compiles through
+// internal/sqlplan. The root package is the typed surface over the engine,
+// and none of the four reaches it. quarryplan, the SQL builders, is a typed
+// surface beside the root: it imports the root and the engine, and reaches
+// the engine's parts through the engine. exchange and its rowtag taggers do
+// the same; quarrytest, which exchange's own tests use, binds through the
+// engine's registry and so never imports exchange.
 func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 	const (
 		root     = modulePath
@@ -87,13 +91,13 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		exchange = root + "/exchange"
 		rowtag   = root + "/exchange/rowtag"
 		helpers  = root + "/internal/quarrytest"
-		contract = "filter, patch, core, quarryerr, observe and the standard library"
+		contract = "filter, filter/filtersql, patch, core, quarryerr, observe and the standard library"
 	)
 	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans, exchange, rowtag, helpers)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
-		allowed := []string{root + "/filter", root + "/patch", root + "/core", root + "/quarryerr", root + "/observe"}
+		allowed := []string{root + "/filter", root + "/filter/filtersql", root + "/patch", root + "/core", root + "/quarryerr", root + "/observe"}
 		assert.True(t, standard || slices.Contains(allowed, imported), "internal/backend imports %s; it may import %s only", imported, contract)
 	}
 	for pkg, forbidden := range map[string][]string{
@@ -116,6 +120,23 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, listed[helpers].Deps, exchange, "quarrytest reaches exchange, whose own tests import quarrytest")
+}
+
+// The filter grammar reaches neither of its backends, and neither backend
+// reaches the other: a program that parses requests links no SQL builder and
+// no evaluator, and each backend stands on the grammar alone.
+func TestLayout_FilterBackendsStandOnTheGrammar(t *testing.T) {
+	const (
+		grammar = modulePath + "/filter"
+		sql     = modulePath + "/filter/filtersql"
+		mem     = modulePath + "/filter/filtermem"
+	)
+	listed := fixture.PackageImports(t, grammar, sql, mem)
+
+	assert.NotContains(t, listed[grammar].Deps, sql, "filter reaches filter/filtersql; the grammar renders no SQL")
+	assert.NotContains(t, listed[grammar].Deps, mem, "filter reaches filter/filtermem; the grammar reads no row")
+	assert.NotContains(t, listed[sql].Deps, mem, "filter/filtersql reaches filter/filtermem; the SQL builders evaluate no row")
+	assert.NotContains(t, listed[mem].Deps, sql, "filter/filtermem reaches filter/filtersql; the evaluator renders no SQL")
 }
 
 // The type model's packages import downward only. rowtype, the types a row

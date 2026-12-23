@@ -46,7 +46,7 @@
 // test, nested paths) are rejected, and merge-patch objects merge into the
 // stored document:
 //
-//	result, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{},
+//	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{},
 //	    patch.WithAutoTimestamp("updated_at"),
 //	)
 //	// result.SetClause = "name = $1, status = $2, updated_at = $3"
@@ -59,7 +59,7 @@
 // patch names no database: SQL whose form differs between databases is a
 // method of the quarry/filter dialect it compiles for. A SET clause, its
 // preconditions and membership statements render through an internal
-// write contract each dialect implements beside filter.Dialect, which the
+// write contract each dialect implements beside filtersql.Dialect, which the
 // SQL entry points take; a dialect without it renders no write. A new SQL
 // provider is one type in quarry/filter that implements both.
 //

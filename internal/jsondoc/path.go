@@ -260,7 +260,7 @@ func ScalarAt(d *Document, i uint32) Scalar {
 }
 
 // BoxedMember is m, a member read as a path of type t reads it
-// (ReadPathScalar), as filter.Row's domain holds it: a number member as its
+// (ReadPathScalar), as filtermem.Row's domain holds it: a number member as its
 // canonical decimal text, a json.Number; a boolean; any other as its text.
 func BoxedMember(m corevalue.Scalar, t core.FieldType) any {
 	switch t {
@@ -326,7 +326,7 @@ func ReadPathScalar(s Scalar, t core.FieldType) (m corevalue.Scalar, present boo
 }
 
 // pathMember is document member v read as a path of type t, in the domain
-// filter.Row describes, and false when it holds no value of t. A member
+// filtermem.Row describes, and false when it holds no value of t. A member
 // already in its canonical form is returned as the value it is, since a
 // filter reads it on every row and boxing it again would allocate there.
 func pathMember(v any, t core.FieldType) (any, bool, error) {

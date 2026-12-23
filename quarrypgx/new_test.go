@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
@@ -36,7 +36,7 @@ func TestNew_RefusesBeforeAnyStatement(t *testing.T) {
 		_, err = quarrypgx.New(t.Context(), pool, quarrypgx.CatalogTimeout(timeout))
 		require.EqualError(t, err, "quarrypgx: catalog timeout "+d+": must be positive")
 	}
-	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Collation(filter.PostgresCollation(9)))
+	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Collation(filtersql.PostgresCollation(9)))
 	require.EqualError(t, err, "quarrypgx: collation 9: no such collation")
 	_, err = quarrypgx.New(t.Context(), pool, quarrypgx.Retries(core.RetryPolicy{MaxAttempts: 0, Backoff: time.Millisecond, MaxBackoff: time.Second}))
 	require.EqualError(t, err, "quarrypgx: retry max attempts 0: must be at least 1")

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
 // parseAppend parses an array_append of value to path, the column col.
@@ -36,13 +36,13 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 
 	cases := []struct {
 		name        string
-		dialect     filter.Dialect
+		dialect     filtersql.Dialect
 		wantClause  string
 		wantContain []string
 	}{
 		{
 			name:    "postgres",
-			dialect: filter.PostgresDialect{},
+			dialect: filtersql.PostgresDialect{},
 			wantContain: []string{
 				`"photo_blob_keys" = array_append`,
 				`COALESCE("photo_blob_keys", '{}')`,
@@ -51,7 +51,7 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 		},
 		{
 			name:    "sqlite",
-			dialect: filter.SQLiteDialect{},
+			dialect: filtersql.SQLiteDialect{},
 			wantContain: []string{
 				`"photo_blob_keys" = parse_canonical(json_insert(`,
 				`COALESCE("photo_blob_keys", '[]')`,

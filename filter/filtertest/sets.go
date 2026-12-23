@@ -15,7 +15,7 @@ import (
 
 // SetSizes are the `$in` / `$nin` set sizes the set cases generate: empty,
 // one member, past PostgreSQL's default containment bound
-// (filter.DefaultContainmentMaxValues), and an authorized-ID set.
+// (filtersql.DefaultContainmentMaxValues), and an authorized-ID set.
 var SetSizes = []int{0, 1, 257, 100_000} //nolint:gochecknoglobals // read-only
 
 // SetConfig is the parser configuration the set cases parse under: sets

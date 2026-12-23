@@ -2,7 +2,7 @@ package quarryplan
 
 import (
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 )
 
@@ -45,18 +45,18 @@ func ColumnNames(res Resource) []string {
 	return columnNames
 }
 
-// ListQuery returns a filter.ListQuery builder for the provider's dialect,
+// ListQuery returns a filtersql.ListQuery builder for the provider's dialect,
 // pre-loaded with res's filter, sort, and search schemas and the parser's
-// config, so filter.ListFilter input is held to the same limits, codec
+// config, so filtersql.ListFilter input is held to the same limits, codec
 // and clock as quarry.Resource.ParseFilter. When the row type declares
-// `quarry:"...,search"` fields, a filter.ListSearch query composes the
+// `quarry:"...,search"` fields, a filtersql.ListSearch query composes the
 // dialect's search predicate. A computed column (quarry.ReadExpr) compiles
 // as its expression. Its parameters are typed as List's are, by the
 // catalog the provider's checks have read when it is called, and on
 // CockroachDB it is quarry.ErrCatalogUnchecked until quarry.Provider.Check
 // has read the resource's tables. The error is otherwise
-// filter.NewListQuery's, for a key the list cannot end its keyset on.
-func ListQuery(res Resource) (*filter.ListQuery, error) {
+// filtersql.NewListQuery's, for a key the list cannot end its keyset on.
+func ListQuery(res Resource) (*filtersql.ListQuery, error) {
 	listQuery, err := engine.Of(res).ListQuery()
 	return listQuery, err
 }

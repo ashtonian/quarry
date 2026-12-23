@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 )
 
@@ -50,7 +50,7 @@ func (d *Delete) TooManyRows() error {
 // deletes those of them that hold no pair: a pair a write that does not
 // lock the row adds in between, from the relation's other side without a
 // foreign key, keeps the row and its pairs.
-func CompileDelete(untyped filter.Dialect, req backend.DeleteRequest) (*Delete, error) {
+func CompileDelete(untyped filtersql.Dialect, req backend.DeleteRequest) (*Delete, error) {
 	res := req.Resource
 	d, err := Typed(untyped, req.Catalog, res)
 	if err != nil {
@@ -111,7 +111,7 @@ func CompileDelete(untyped filter.Dialect, req backend.DeleteRequest) (*Delete, 
 // when first holds: every pair whose source columns hold such a row's
 // key, a soft-deleted pair's too, of the pair table's tenant tenant when
 // it has a tenant column.
-func pairRemoval(d filter.Dialect, res *backend.Resource, rel *core.RelationSchema, where string, args []any, tenant any, first bool) (Bound, error) {
+func pairRemoval(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema, where string, args []any, tenant any, first bool) (Bound, error) {
 	pairs := d.QuoteIdent(rel.JoinTable)
 	owner := d.QuoteIdent(res.Table)
 	correlated, err := pairCorrelation(d, res, rel)
@@ -136,7 +136,7 @@ func pairRemoval(d filter.Dialect, res *backend.Resource, rel *core.RelationSche
 // pairsHeld is the condition that the owner row a DELETE of res's table
 // reads holds a pair of rel, of the pair table's tenant tenant when it has
 // a tenant column: an EXISTS whose placeholders follow offset ones.
-func pairsHeld(d filter.Dialect, res *backend.Resource, rel *core.RelationSchema, tenant any, offset int) (string, []any, error) {
+func pairsHeld(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema, tenant any, offset int) (string, []any, error) {
 	pairs := d.QuoteIdent(rel.JoinTable)
 	correlated, err := pairCorrelation(d, res, rel)
 	if err != nil {
@@ -154,8 +154,8 @@ func pairsHeld(d filter.Dialect, res *backend.Resource, rel *core.RelationSchema
 
 // pairCorrelation is the condition that a row of rel's pair table pairs a
 // row of res's table: each source column equal to the owner column it
-// holds, compared as their key type compares (filter.Dialect.KeyOperand).
-func pairCorrelation(d filter.Dialect, res *backend.Resource, rel *core.RelationSchema) (string, error) {
+// holds, compared as their key type compares (filtersql.Dialect.KeyOperand).
+func pairCorrelation(d filtersql.Dialect, res *backend.Resource, rel *core.RelationSchema) (string, error) {
 	pairs := d.QuoteIdent(rel.JoinTable)
 	owner := d.QuoteIdent(res.Table)
 	ownerColumns := rel.OwnerColumns()

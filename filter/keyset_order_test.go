@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
 // A key whose values have no order is refused as its order compiles, a
@@ -39,13 +40,13 @@ func TestNewKeyValueOrder_RefusesAKeyOfNoOrder(t *testing.T) {
 }
 
 // A row's value a store holds in its canonical form, a path's member of a
-// Document among them, is read into its Scalar and compared without
+// filtermem.Document among them, is read into its Scalar and compared without
 // allocating: a walk reads a key on every row.
 func TestKeyValueOrder_ReadsAndComparesWithoutAllocating(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates")
 	}
-	doc, err := DecodeDocumentString(`{"n": 12.5, "s": "x"}`)
+	doc, err := jsondoc.DecodeDocumentString(`{"n": 12.5, "s": "x"}`)
 	require.NoError(t, err)
 	path := func(segment string) *JSONPath {
 		p := &JSONPath{Column: "attrs", Segments: []string{segment}}

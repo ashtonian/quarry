@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 )
 
@@ -24,16 +25,16 @@ type List struct {
 	Count *Statement
 	// Estimate is the planner's estimate of Count's population, when the
 	// list asks for an estimated total and the dialect estimates
-	// (filter.Dialect.EstimateRows); Count runs after it only for an
+	// (filtersql.Dialect.EstimateRows); Count runs after it only for an
 	// estimate below the list's EstimateThreshold.
 	Estimate *Statement
 	// Facets counts the same population by the list's facets.
 	Facets *filter.FacetQuery
 }
 
-// CompileList compiles req's composed list for d (filter.ComposedList.Compile)
-// over the resource's projection.
-func CompileList(untyped filter.Dialect, req backend.ListRequest) (*List, error) {
+// CompileList compiles req's composed list for d
+// (filtersql.ComposedList.Compile) over the resource's projection.
+func CompileList(untyped filtersql.Dialect, req backend.ListRequest) (*List, error) {
 	d, err := Typed(untyped, req.Catalog, req.Resource)
 	if err != nil {
 		return nil, err
@@ -87,11 +88,11 @@ func projectionOf(res *backend.Resource, columns []string) string {
 
 // expandColumns are the columns an expansion reads of res's rows: every
 // column, or columns, a subsequence of res.Columns, each under its name.
-func expandColumns(res *backend.Resource, columns []string) []filter.ExpandColumn {
+func expandColumns(res *backend.Resource, columns []string) []filtersql.ExpandColumn {
 	read := readColumns(res, columns)
-	out := make([]filter.ExpandColumn, len(read))
+	out := make([]filtersql.ExpandColumn, len(read))
 	for i, at := range read {
-		out[i] = filter.ExpandColumn{Name: res.Columns[at], Term: res.SQL.Terms[at]}
+		out[i] = filtersql.ExpandColumn{Name: res.Columns[at], Term: res.SQL.Terms[at]}
 	}
 	return out
 }
@@ -120,7 +121,7 @@ func readColumns(res *backend.Resource, columns []string) []int {
 // includes, its related keys for owners, the page's rows' keys normalized
 // (backend.ListSink.Keys), scoped as the list was. A field with nothing to
 // read compiles to no statement, and no owners need none.
-func Includes(untyped filter.Dialect, req backend.ListRequest, owners []core.Key) ([]filter.IncludeQuery, error) {
+func Includes(untyped filtersql.Dialect, req backend.ListRequest, owners []core.Key) ([]filtersql.IncludeQuery, error) {
 	if len(req.Include) == 0 || len(owners) == 0 {
 		return nil, nil
 	}
@@ -129,12 +130,12 @@ func Includes(untyped filter.Dialect, req backend.ListRequest, owners []core.Key
 		return nil, err
 	}
 	schema := req.Resource.Schema
-	opts := []filter.IncludeQueryOption{filter.WithIncludeRelationScope(req.List.RelationScope()), filter.WithIncludeOwner(schema)}
-	out := make([]filter.IncludeQuery, 0, len(req.Include))
+	opts := []filtersql.IncludeQueryOption{filtersql.WithIncludeRelationScope(req.List.RelationScope()), filtersql.WithIncludeOwner(schema)}
+	out := make([]filtersql.IncludeQuery, 0, len(req.Include))
 	for _, name := range req.Include {
-		capped := append(slices.Clip(opts), filter.WithMaxIncludePerRelation(req.IncludeLimit(name)))
-		var q filter.IncludeQuery
-		q, err = filter.BuildIncludeQuery(schema.Fields[name], d, owners, capped...)
+		capped := append(slices.Clip(opts), filtersql.WithMaxIncludePerRelation(req.IncludeLimit(name)))
+		var q filtersql.IncludeQuery
+		q, err = filtersql.BuildIncludeQuery(schema.Fields[name], d, owners, capped...)
 		if err != nil {
 			return nil, err
 		}
@@ -149,16 +150,16 @@ func Includes(untyped filter.Dialect, req backend.ListRequest, owners []core.Key
 // ranked as an include of its relation ranks them at its per-owner cap,
 // each with the related row it names.
 type Expansion struct {
-	Query filter.ExpandQuery
+	Query filtersql.ExpandQuery
 	Statement
 }
 
 // Expansions are the statements of each expansion of req
 // (backend.ListRequest.Expand) for owners, the page's rows' keys
 // normalized (backend.ListSink.Keys), scoped as the list was
-// (filter.BuildExpandQuery), each reading its target's columns. No owners
+// (filtersql.BuildExpandQuery), each reading its target's columns. No owners
 // need none.
-func Expansions(untyped filter.Dialect, req backend.ListRequest, owners []core.Key) ([]Expansion, error) {
+func Expansions(untyped filtersql.Dialect, req backend.ListRequest, owners []core.Key) ([]Expansion, error) {
 	if len(req.Expand) == 0 || len(owners) == 0 {
 		return nil, nil
 	}
@@ -178,10 +179,10 @@ func Expansions(untyped filter.Dialect, req backend.ListRequest, owners []core.K
 
 // expansion is the statement of req's expansion e for owners, compiled for
 // d (Expansions).
-func expansion(d filter.Dialect, req backend.ListRequest, e backend.Expansion, owners []core.Key) (Expansion, error) {
-	q, err := filter.BuildExpandQuery(e.Relation, d, owners, expandColumns(e.Target, e.Columns),
-		filter.WithIncludeRelationScope(req.List.RelationScope()), filter.WithIncludeOwner(req.Resource.Schema),
-		filter.WithMaxIncludePerRelation(e.PerOwner))
+func expansion(d filtersql.Dialect, req backend.ListRequest, e backend.Expansion, owners []core.Key) (Expansion, error) {
+	q, err := filtersql.BuildExpandQuery(e.Relation, d, owners, expandColumns(e.Target, e.Columns),
+		filtersql.WithIncludeRelationScope(req.List.RelationScope()), filtersql.WithIncludeOwner(req.Resource.Schema),
+		filtersql.WithMaxIncludePerRelation(e.PerOwner))
 	if err != nil {
 		return Expansion{}, err
 	}

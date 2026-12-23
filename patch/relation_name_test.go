@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/stretchr/testify/require"
 )
@@ -26,7 +26,7 @@ func TestHiddenRelationDeclaredPatchName(t *testing.T) {
 	parser := patch.NewParser(schema, nil)
 	parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/tag_ids","value":["a"]}]`))
 	require.NoError(t, err)
-	sql, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	sql, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	require.NoError(t, err)
 	require.Empty(t, sql.SetClause)
 	require.Len(t, sql.RelationOps, 1)

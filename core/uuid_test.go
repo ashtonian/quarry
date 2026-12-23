@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryplan"
 )
@@ -156,7 +157,7 @@ func TestUUIDTypes_AreRecognizedByBehaviour(t *testing.T) {
 	text, _ := first.MarshalText()
 	require.Equal(t, "01ARZ3NDEKTSV4RRFFQ69G5FAV", string(text))
 
-	events, err := quarry.New[ulidEvent](providertest.Compile(filter.SQLiteDialect{}), "events")
+	events, err := quarry.New[ulidEvent](providertest.Compile(filtersql.SQLiteDialect{}), "events")
 	require.NoError(t, err)
 	req, err := events.ParseList(url.Values{"id": {"01ARZ3NDEKTSV4RRFFQ69G5FAV"}})
 	require.NoError(t, err)

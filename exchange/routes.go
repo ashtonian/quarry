@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonmask"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -556,9 +557,9 @@ func requestedRow[T any](row quarry.Row[T], gr *quarry.GetRequest) quarry.Row[T]
 		if !asked {
 			continue
 		}
-		cut := !slices.Contains(expanded, name) && len(keys) > filter.DefaultMaxIncludePerRelation
+		cut := !slices.Contains(expanded, name) && len(keys) > filtersql.DefaultMaxIncludePerRelation
 		if cut {
-			keys = keys[:filter.DefaultMaxIncludePerRelation]
+			keys = keys[:filtersql.DefaultMaxIncludePerRelation]
 		}
 		if shown.Relations == nil {
 			shown.Relations = make(map[string][]string)

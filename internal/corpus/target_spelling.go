@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -44,7 +45,7 @@ type spellingNote struct {
 // byte for byte. joins is whether the relation's join of the two takes a
 // spelling otherwise than the row's as the row: PostgreSQL compares citext
 // with text as text, and CockroachDB's dialect reads a CITEXT key as a
-// STRING where it meets one (filter.Dialect.EquatedKey). countsRows is
+// STRING where it meets one (filtersql.Dialect.EquatedKey). countsRows is
 // whether a read's cap counts each row an owner pairs once however many
 // spellings the junction holds of it, as SQLite's reads and a PostgreSQL
 // citext junction's DISTINCT do; a DISTINCT by code point counts each
@@ -191,7 +192,7 @@ func relationReadsTargetKeySpellings(t *testing.T, engine Engine) {
 
 				field := owners.FilterSchema().Fields["tags"]
 				require.NotNil(t, field)
-				include := b.includeOf(t, db, field, []core.Key{{"o1"}, {"o2"}, {"o3"}}, filter.WithMaxIncludePerRelation(2))
+				include := b.includeOf(t, db, field, []core.Key{{"o1"}, {"o2"}, {"o3"}}, filtersql.WithMaxIncludePerRelation(2))
 				assert.Equal(t, filter.IncludeRows{IDs: capped, Truncated: truncated}, include, "the include's cap is the expansion's")
 
 				req, err := owners.ParseList(url.Values{filter.ParamFacets: {"tags"}})
@@ -309,13 +310,13 @@ func includeReadsCitextHasManyOrder(t *testing.T, engine Engine) {
 		b = b.typed(t, db)
 		field := pairField("ordered_owners", hasManyOf("ordered_children"))
 		owners := []core.Key{{"o"}}
-		capped := filter.WithMaxIncludePerRelation(2)
+		capped := filtersql.WithMaxIncludePerRelation(2)
 		want := filter.IncludeRows{IDs: map[string][]string{"o": {"a", "B"}}, Truncated: []string{"o"}}
-		include, err := filter.BuildIncludeQuery(field, b.dialect, owners, capped)
+		include, err := filtersql.BuildIncludeQuery(field, b.dialect, owners, capped)
 		require.NoError(t, err)
 		assert.Equal(t, want, includeRows(t, db, include))
-		expand, err := filter.BuildExpandQuery(field, b.dialect, owners,
-			[]filter.ExpandColumn{{Name: "id", Term: `"ordered_children"."id"`}}, capped)
+		expand, err := filtersql.BuildExpandQuery(field, b.dialect, owners,
+			[]filtersql.ExpandColumn{{Name: "id", Term: `"ordered_children"."id"`}}, capped)
 		require.NoError(t, err)
 		expanded, values, err := expandedPairs(t, db, expand, 1)
 		require.NoError(t, err)

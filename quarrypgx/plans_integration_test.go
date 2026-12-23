@@ -17,6 +17,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/filter/filtertest"
 )
 
@@ -58,7 +59,7 @@ func TestSetPlans(t *testing.T) {
 		t.Helper()
 		ast, err := parser.Parse(body)
 		require.NoError(t, err)
-		res, err := filter.NewSQLBuilder(schema, filter.PostgresDialect{}).Build(ast)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
 		require.NoError(t, err)
 		query := "SELECT id FROM " + table + " WHERE " + res.Where
 
@@ -153,7 +154,7 @@ func TestSetPlans(t *testing.T) {
 
 		ast, err := parser.Parse(body)
 		require.NoError(t, err)
-		res, err := filter.NewSQLBuilder(schema, filter.PostgresDialect{}).Build(ast)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
 		require.NoError(t, err)
 		rows, err := conn.Query(ctx, "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) SELECT id FROM "+table+" WHERE "+res.Where, res.Args...)
 		require.NoError(t, err)

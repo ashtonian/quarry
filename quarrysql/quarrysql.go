@@ -4,7 +4,7 @@
 // (Database). New opens a quarry.Provider over a *sql.DB the application
 // opened itself, on any SQLite driver that has the functions (Register,
 // RegisterOn, Functions). Every resource built on the provider
-// (quarry.New) compiles for filter.SQLiteDialect and runs its requests on
+// (quarry.New) compiles for filtersql.SQLiteDialect and runs its requests on
 // that database, and its reads outside a transaction on a read-only pool
 // of the same file when it was opened with one (Reader); Tx wraps a
 // transaction of
@@ -15,7 +15,7 @@
 // MinSQLiteVersion, the oldest release the plans run on.
 //
 // SQLite has no exact decimal type: a NUMERIC column or a json_extract
-// result holds a double, so filter.SQLiteDialect compares, orders and
+// result holds a double, so filtersql.SQLiteDialect compares, orders and
 // facets decimals, and bounds an int or float path's number members,
 // through deterministic functions instead. It has no geometry either, so
 // geo filters on a JSONB point call functions that decide them as PostGIS
@@ -115,7 +115,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -261,7 +261,7 @@ func newBackend(ctx context.Context, db *sql.DB, need string, opts []Option) (sq
 		opt(&o)
 	}
 	cfg := sqlexec.Config{
-		Name: Name, Dialect: filter.SQLiteDialect{}, Settle: o.settle, CatalogTimeout: o.catalog, Observer: o.observer, RequireTenancy: o.requireTenancy,
+		Name: Name, Dialect: filtersql.SQLiteDialect{}, Settle: o.settle, CatalogTimeout: o.catalog, Observer: o.observer, RequireTenancy: o.requireTenancy,
 	}
 	err := cfg.Validate()
 	if err != nil {

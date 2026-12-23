@@ -1,6 +1,6 @@
 # quarry/filter/filtertest
 
-The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort. The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filter.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
+The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort. The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filtermem.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
 
 ## Configuration
 
@@ -26,7 +26,7 @@ A family is its rows, its schema, its cases and a `Run*` function that parses ea
 | `$ilike` case | `FoldRecord`, `FoldRecords` | `FoldSchema` | `FoldCases`, which every backend answers alike; `FoldUnicodeCases`, which lower-case a non-ASCII letter of the value or the pattern, for every backend but PostgreSQL under `CollationC` | `RunFold`, the Unicode cases with `unicode` set |
 | Number keys | `NumberKeyRecord`, `NumberKeyRecords` | `NumberKeySchema` | `NumberKeyFacets` | the caller's facet and keyset tests |
 | Timestamps | `TimestampRecord`, `TimestampRecords` | `TimestampSchema` | `TimestampFilters`, `TimestampOrders`, `TimestampFacets` | the caller's filter, sort and facet tests |
-| Memberships | `Records` and the lookup tables `LookupTables` (`LookupTable`, `LookupColumn`) | `Schema` | `MembershipCases`, each a `MembershipCase` | `RunMembership`, for a SQL backend: `filter.Evaluate` holds a membership `Unknown` |
+| Memberships | `Records` and the lookup tables `LookupTables` (`LookupTable`, `LookupColumn`) | `Schema` | `MembershipCases`, each a `MembershipCase` | `RunMembership`, for a SQL backend: `filtermem.Evaluate` holds a membership `Unknown` |
 | Server policies | `Records`, `LookupTables` | `Schema`, `SearchSchema` | `PolicyCases`, each a `PolicyCase`: a request filter, a policy, an optional search, and the IDs or the error | `RunPolicy` |
 
 A backend is a `Backend`, a function from a parsed filter to the IDs it matches over the family's rows, or a `PolicyBackend`, which receives a `PolicyQuery` (the parsed request filter, the policy and the search). `RunPolicy` skips the cases a memory backend cannot evaluate (raw SQL, a membership, search) unless it is told the backend is SQL. A `FacetOrder` is a facet's expected bucket order under a limit.

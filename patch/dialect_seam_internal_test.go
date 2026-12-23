@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -25,7 +25,7 @@ import (
 // written through those methods alone. It cannot write a member named
 // "nope", test one named "untestable" or compare a decimal, and refuses
 // them as a provider does.
-type providerDialect struct{ filter.SQLiteDialect }
+type providerDialect struct{ filtersql.SQLiteDialect }
 
 func refused(what string) error {
 	err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, "the provider cannot "+what)

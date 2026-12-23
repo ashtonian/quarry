@@ -92,14 +92,3 @@ func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 	sort := &SortResult{Fields: fields}
 	return sort, nil
 }
-
-// ToSQL renders the sort's ORDER BY in dialect d, as a keyset orders it:
-// code-point text, NULL greatest on nullable keys, paths through
-// Dialect.PathExpr. A list query appends its key columns itself.
-func (s *SortResult) ToSQL(d Dialect) string {
-	if s == nil || len(s.Fields) == 0 {
-		return ""
-	}
-	sql := OrderByKeys(d, Keyset(s), false)
-	return sql
-}

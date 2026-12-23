@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -57,11 +56,11 @@ type FacetBucket struct {
 	Count int64  `json:"count"`
 }
 
-// FacetBuckets orders field's counts as BuildFacetQuery returns them, for
-// a backend that counts in Go: a terms facet by count, ties in the order of
-// the field's type, cut to limit (none when limit <= 0); a range facet in
-// its declared order. Keys without a count are dropped. A nil field is a
-// terms facet of strings.
+// FacetBuckets orders field's counts as filtersql.BuildFacetQuery returns
+// them, for a backend that counts in Go: a terms facet by count, ties in the
+// order of the field's type, cut to limit (none when limit <= 0); a range
+// facet in its declared order. Keys without a count are dropped. A nil field
+// is a terms facet of strings.
 func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []FacetBucket {
 	out := make([]FacetBucket, 0, len(counts))
 	var cfg *FacetSchema
@@ -318,7 +317,7 @@ func lowerBound(r FacetRange) float64 {
 	return *r.Min
 }
 
-// facetKeyTypes are the value types FacetKeys keys, whose text every
+// facetKeyTypes are the value types filtermem.FacetKeys keys, whose text every
 // backend reads alike. Interval, inet and cidr are not among them:
 // PostgreSQL's interval text follows the session's IntervalStyle, inet
 // writes a host's /32, and both network types write an IPv4-compatible
@@ -338,37 +337,6 @@ func CheckFacetKeys(f *FieldSchema) error {
 	t := FacetValueType(f)
 	if !facetKeyTypes[t] {
 		err := fmt.Errorf("%s values have no facet key every backend reads alike", t)
-		return err
-	}
-	return nil
-}
-
-// CheckFacets refuses each facetable field of schema whose facet d does not
-// count as the other dialects do (Dialect.checkTermsFacet), naming the
-// field, wrapping ErrUnsupportedDialect: a resource checks its schema when
-// it is built, so a provider's refusal comes before any request.
-// BuildFacetQuery refuses the same facets.
-func CheckFacets(schema *ResourceSchema, d Dialect) error {
-	var errs []error
-	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
-		f := schema.Fields[name]
-		if f.Facetable {
-			errs = append(errs, checkDialectFacet(d, name, f, f.FacetConfig()))
-		}
-	}
-	err := errors.Join(errs...)
-	return err
-}
-
-// checkDialectFacet refuses field name's facet cfg where d does not count
-// it as the other dialects do.
-func checkDialectFacet(d Dialect, name string, f *FieldSchema, cfg *FacetSchema) error {
-	if cfg.Type != FacetTerms {
-		return nil
-	}
-	err := d.checkTermsFacet(f)
-	if err != nil {
-		err = fmt.Errorf("facet %s: %w", name, err)
 		return err
 	}
 	return nil

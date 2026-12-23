@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -31,7 +31,7 @@ type Config struct {
 	Name string
 	// Dialect is the one the provider's statements compile for, and DB
 	// the database they run on.
-	Dialect filter.Dialect
+	Dialect filtersql.Dialect
 	DB      DB
 	// Reader, when set, is the handle the reads outside a transaction run
 	// on (Database.Reader): lists, facets and gets, each statement in a
@@ -257,7 +257,7 @@ type Executor struct {
 	// observing is nil for a provider without an observer.
 	observing *backend.Observing
 	conn      Conn
-	dialect   filter.Dialect
+	dialect   filtersql.Dialect
 	settle    time.Duration
 	// attempt is the attempt of the transaction conn is (Database.Begin),
 	// which every request reports; 1 outside one.

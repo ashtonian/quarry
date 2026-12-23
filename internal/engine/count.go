@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/observe"
 )
@@ -180,7 +181,7 @@ var errCountReadsNoRows = errors.New("a count reads no rows")
 // that facets, includes and expands nothing.
 type countSink struct {
 	// list is the count's composed list, whose bound a count may stop at.
-	list    *filter.ComposedList
+	list    *filtersql.ComposedList
 	counted RowCount
 }
 

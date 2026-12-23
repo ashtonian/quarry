@@ -13,7 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -163,13 +163,13 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	parsed, err := patch.NewParser(depthSchema(t), cfg).Parse([]byte(`[{"op":"replace","path":"/doc","value":` + nested(1001) + `}]`))
 	require.NoError(t, err)
 
-	_, err = patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
 	pe, isCodedError := errors.AsType[*quarryerr.Error](err)
 	require.True(t, isCodedError, "%v", err)
 	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
 	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
 
-	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")
 }

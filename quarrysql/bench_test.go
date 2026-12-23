@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -120,7 +120,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 
 	b.Run("merge statement", func(b *testing.B) {
 		for i := 0; b.Loop(); i++ {
-			set, err := patch.BuildPatchSQL(merges[i%2], filter.SQLiteDialect{})
+			set, err := patch.BuildPatchSQL(merges[i%2], filtersql.SQLiteDialect{})
 			require.NoError(b, err)
 			_, err = db.ExecContext(b.Context(), "UPDATE bench_documents SET "+set.SetClause, set.Args...)
 			require.NoError(b, err)
@@ -159,7 +159,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 func benchProvider(b *testing.B, opts ...quarrysql.Option) *quarry.Provider {
 	b.Helper()
 	db := quarrysql.MemoryDB(b)
-	for _, table := range quarrytest.ExpandBenchTables(filter.SQLiteDialect{}.CodePointOrder) {
+	for _, table := range quarrytest.ExpandBenchTables(filtersql.SQLiteDialect{}.CodePointOrder) {
 		dbtest.Exec(b, db, table)
 	}
 	for insert, rows := range quarrytest.ExpandBenchRows(func(n int) string {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/sqlplan"
@@ -32,7 +32,7 @@ type (
 )
 
 // RowDecodeOf is how a scan decodes a column of type t.
-func RowDecodeOf(t reflect.Type, json, array bool, d filter.Dialect) (rowDecode, error) {
+func RowDecodeOf(t reflect.Type, json, array bool, d filtersql.Dialect) (rowDecode, error) {
 	decode, err := rowDecodeOf(t, json, array, d)
 	return decode, err
 }
@@ -139,7 +139,7 @@ func ProviderOf(c *Core) *Provider {
 }
 
 // DialectOf is the dialect c compiles to.
-func DialectOf(c *Core) filter.Dialect {
+func DialectOf(c *Core) filtersql.Dialect {
 	return c.dialect
 }
 

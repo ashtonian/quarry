@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -34,7 +34,7 @@ import (
 type Config struct {
 	DSN                    string `koanf:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
 	Collation              string `koanf:"collation" default:"pg_c_utf8" validate:"oneof=pg_c_utf8 C" desc:"Code-point collation string sorts and ranges compile under: pg_c_utf8 (PostgreSQL 17+) or C (PostgreSQL 14 to 16)"`
-	ContainmentMaxValues   int    `koanf:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filter.DefaultContainmentMaxValues, negative compares none"`
+	ContainmentMaxValues   int    `koanf:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
 	MaxAttempts            int    `koanf:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
 	pgxconn.ProviderConfig `koanf:",squash"`
 	pgxconn.PoolSettings   `koanf:",squash"`
@@ -149,12 +149,12 @@ func (cfg Config) settings() Option {
 }
 
 // collationNamed is the collation Config.Collation names.
-func collationNamed(name string) (filter.PostgresCollation, error) {
+func collationNamed(name string) (filtersql.PostgresCollation, error) {
 	switch name {
 	case defaultCollation:
-		return filter.CollationPgCUTF8, nil
+		return filtersql.CollationPgCUTF8, nil
 	case "C":
-		return filter.CollationC, nil
+		return filtersql.CollationC, nil
 	}
 	err := fmt.Errorf("quarrypgx: collation: %q: want pg_c_utf8 or C", name)
 	return 0, err

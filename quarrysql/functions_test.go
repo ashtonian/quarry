@@ -73,7 +73,7 @@ func databases(t *testing.T) []database {
 }
 
 // Functions is the table both registrations install, under the names
-// filter.SQLiteDialect and a table's own expressions call.
+// filtersql.SQLiteDialect and a table's own expressions call.
 func TestFunctions(t *testing.T) {
 	var names []string
 	for _, fn := range quarrysql.Functions() {

@@ -86,9 +86,9 @@ type PolicyConstraint struct {
 	RawArgs []any
 
 	// Member makes the constraint a membership: Field's value is one of the
-	// values the lookup projects. Operator, Value and RawSQL are unused.
-	// SQL evaluates it as a subquery; Evaluate holds it Unknown, as it does
-	// RawSQL.
+	// values the lookup projects. Operator, Value and RawSQL are unused. SQL
+	// evaluates it as a subquery; filtermem.Evaluate holds it Unknown, as it
+	// does RawSQL.
 	Member *Lookup
 
 	// Fields makes the constraint a key constraint over these columns, in
@@ -138,13 +138,13 @@ func (pc *PolicyConstraints) IsEmpty() bool {
 	return true
 }
 
-// LookupTables are the tables pc's membership lookups read, at every
-// depth: each constraint's Member, the lookups its conditions test
-// membership in (WhereMember, WhereKeyMember), and those of its Filter,
-// sorted, each once, as each Lookup names it (optionally
-// schema-qualified). A database whose catalog types statements types a
-// lookup's comparisons by these tables' columns (Dialect.WithCatalog),
-// which a provider reads on demand; nil for none, and for a nil pc.
+// LookupTables are the tables pc's membership lookups read, at every depth:
+// each constraint's Member, the lookups its conditions test membership in
+// (WhereMember, WhereKeyMember), and those of its Filter, sorted, each once,
+// as each Lookup names it (optionally schema-qualified). A database whose
+// catalog types statements types a lookup's comparisons by these tables'
+// columns (filtersql.Dialect.WithCatalog), which a provider reads on demand;
+// nil for none, and for a nil pc.
 func (pc *PolicyConstraints) LookupTables() []string {
 	var tables []string
 	pc.addLookupTables(&tables)
@@ -170,7 +170,7 @@ func (pc *PolicyConstraints) addLookupTables(tables *[]string) {
 
 // ApplyPolicyConstraints merges policy constraints into the filter AST.
 // Constraint values are normalized as request values are,
-// since dialects and Evaluate read canonical values only; request
+// since dialects and filtermem.Evaluate read canonical values only; request
 // limits do not apply, as policy lists (allowed IDs) are trusted and may be
 // long. Relative-time tokens resolve against one reading of the wall clock.
 // A policy that does not compile is an error wrapping ErrPolicyInvalid.
@@ -180,9 +180,9 @@ func ApplyPolicyConstraints(schema *ResourceSchema, userAST *FilterAST, pc *Poli
 }
 
 // ApplyPolicyConstraintsAt is ApplyPolicyConstraints with every
-// relative-time token (`now-30d`) resolved against now: the instant a
-// caller compiling several statements for one request reads once, so they
-// admit the same rows. A zero now is the wall clock, as RelationScope.Now's
+// relative-time token (`now-30d`) resolved against now: the instant a caller
+// compiling several statements for one request reads once, so they admit the
+// same rows. A zero now is the wall clock, as filtersql.RelationScope.Now's
 // is.
 func ApplyPolicyConstraintsAt(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
 	if now.IsZero() {
@@ -348,9 +348,6 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 	}
 	return node, nil
 }
-
-// unknownSQL is how SQL writes its unknown (OpUnknown).
-const unknownSQL = "NULL"
 
 // UnknownConstraint returns the constraint whose value is SQL's unknown
 // (OpUnknown): no row satisfies it, nor its negation. A group holding it

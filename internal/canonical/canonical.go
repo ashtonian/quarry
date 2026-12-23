@@ -3,7 +3,7 @@
 // column, which compares text there, holds equal ones equal as a jsonb
 // column does. An update compares a column by it to ask whether its write
 // changes a row: the one rule SQLite's change predicate
-// (filter.SQLiteDialect, through the parse_canonical function quarrysql
+// (filtersql.SQLiteDialect, through the parse_canonical function quarrysql
 // registers) and patch.ComposedPatch.Apply both follow, whatever text
 // another writer stored.
 package canonical
@@ -24,7 +24,7 @@ import (
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
-// SQLiteFunc is the SQLite function filter.SQLiteDialect calls and
+// SQLiteFunc is the SQLite function filtersql.SQLiteDialect calls and
 // quarrysql registers: Value, of the stored value and its Kind's name.
 const SQLiteFunc = "parse_canonical"
 

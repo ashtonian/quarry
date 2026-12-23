@@ -11,7 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/ordertest"
 )
@@ -24,7 +24,7 @@ func TestKeyColumns_CheckTargetsComparesWholeKeys(t *testing.T) {
 		SKU         string `json:"sku"          db:"sku"`
 		Qty         int64  `json:"qty"          db:"qty"          quarry:"patch"`
 	}
-	r, err := quarry.New[stock](compiling(t, filter.SQLiteDialect{}), "stock_rows", quarry.PrimaryKey("warehouse_id", "sku"))
+	r, err := quarry.New[stock](compiling(t, filtersql.SQLiteDialect{}), "stock_rows", quarry.PrimaryKey("warehouse_id", "sku"))
 	require.NoError(t, err)
 	kc := engine.KeyColumnsOf(engine.Of(r).Core)
 	want := []quarry.Key{{"w2", "a"}, {"w1", "b"}}

@@ -94,7 +94,7 @@ type taggedTicket struct {
 // order forwards and backwards at every page size meets them as the type
 // lists them, not as their text orders. A key set, a request filter on
 // the key and an update of several rows, which locks them in key order
-// (filter.KeyOrder), find the rows they name, and a value that is no label
+// (filtersql.KeyOrder), find the rows they name, and a value that is no label
 // names no key. A many-to-many relation to the levels includes them in
 // that order, facets them by it and filters by them.
 func enumKeys(t *testing.T, engine Engine) {

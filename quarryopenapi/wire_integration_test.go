@@ -10,7 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/corpus"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
@@ -26,7 +26,7 @@ const wireDocumentFixture = "../testdata/sdk_wire_openapi.json"
 // The wire fixture's document is valid OpenAPI 3.1, and the fixture is
 // the document the routes build.
 func TestWireDocument_IsRendered(t *testing.T) {
-	doc := corpus.WireDocument(t, providertest.Compile(filter.SQLiteDialect{}))
+	doc := corpus.WireDocument(t, providertest.Compile(filtersql.SQLiteDialect{}))
 	requireValidOpenAPI(t, doc)
 	data, err := json.MarshalIndent(doc, "", "  ")
 	require.NoError(t, err)

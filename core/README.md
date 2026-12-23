@@ -62,7 +62,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 | `number.go` | Exact integer / float normalization and comparison, `NonFinite` |
 | `number_literal.go` | The JSON number grammar (`scanNumber`), the one reader of number text; exact integer reading in any spelling |
 | `wire.go` | `Wire`, `WireString`, `Field.Quoted` (encoding/json quotes the field), `Field.Wire` (its request form), `SchemaGenerator.MemberWire` (a document member's); `FromWire` / `ToWire` between the wire form and the canonical value |
-| `decimal.go` | `Decimal`, `IsDecimalType`, canonical decimal text (`DecimalText`, `ParseDecimal`), exact decimal order (`CompareDecimals`) |
+| `decimal.go` | `Decimal`, `IsDecimalType`, canonical decimal text (`DecimalText`, `ParseDecimal`), exact decimal order (`CompareDecimals`, `CompareDecimalText`) |
 | `search.go` | `FoldText` |
 | `value.go` | `NormalizeScalar`, `NormalizeStored`, `StoredScalar`, canonical timestamps, `AnySlice`, `CheckText` / `CheckValueText` |
 | `stored.go` | `StoredValue`, `Deref`: a Go value as the database holds it |

@@ -18,7 +18,7 @@ import (
 	"github.com/ashtonian/quarry/internal/geo"
 )
 
-// The functions' SQL names, as filter.SQLiteDialect calls them.
+// The SQL names of the functions filter.SQLiteDialect calls.
 const (
 	DecimalFunc        = decimals.SQLiteValueFunc
 	DecimalKeyFunc     = decimals.SQLiteKeyFunc
@@ -33,9 +33,10 @@ const (
 	StampFunc          = dialect.SQLiteStampFunc
 )
 
-// Function is one of the SQL functions filter.SQLiteDialect calls: the name
-// it calls, the number of arguments it passes, and the implementation over
-// the argument values a database/sql driver hands a scalar function. Each is
+// Function is one of the SQL functions filter.SQLiteDialect calls, or a
+// table's own expressions do (DecimalAddFunc and its neighbours): its name,
+// the number of arguments it takes, and the implementation over the argument
+// values a database/sql driver hands a scalar function. Each is
 // deterministic, and a driver must register it as such for an index on it to
 // be usable.
 type Function struct {
@@ -90,51 +91,62 @@ var functions = [...]Function{
 		stamp, err := Stamp(a[0], a[1], a[2])
 		return stamp, err
 	}},
+	exactTwo(DecimalAddFunc, decimals.Add),
+	exactTwo(DecimalSubFunc, decimals.Sub),
+	exactTwo(DecimalMulFunc, decimals.Mul),
+	{DecimalDivFunc, 3, decimalDiv},
+	exactOne(DecimalAbsFunc, decimalAbs),
+	exactPlaces(DecimalRoundFunc, decimals.Round),
+	exactPlaces(DecimalTruncFunc, decimals.Trunc),
+	exactOne(DecimalCeilFunc, decimals.Ceil),
+	exactOne(DecimalFloorFunc, decimals.Floor),
+	{DecimalFloatFunc, 1, decimalFloat},
+	{DecimalFitsFunc, 3, decimalFits},
 }
 
 // Functions returns the table of functions Register installs, for a SQLite
-// driver other than modernc.org/sqlite to register under the same names.
-// Each call returns a new slice.
+// driver other than modernc.org/sqlite to register under the same names,
+// beside the collation (DecimalCollation). Each call returns a new slice.
 func Functions() []Function {
 	values := slices.Clone(functions[:])
 	return values
 }
 
-// Register registers parse_decimal, parse_decimal_key,
-// parse_decimal_float32, parse_network_key, parse_interval_key,
-// parse_geo_near, parse_geo_in_box, parse_geo_covered_by, parse_canonical,
-// quarry_fold and quarry_stamp with modernc.org/sqlite, for every connection the
+// Register registers every function of [Functions], and the collation
+// [DecimalCollation], with modernc.org/sqlite, for every connection the
 // "sqlite" driver opens afterwards; connections already open lack them.
 // It registers once per process: later calls, from any goroutine or
 // package, return the first call's result. When a name is already taken,
-// the functions before it in [Functions] are registered and the rest are
-// not.
+// what comes before it in [Functions], whose last is followed by the
+// collation, is registered and the rest is not.
 func Register() error {
 	err := register()
 	return err
 }
 
 var register = sync.OnceValue(func() error {
-	err := registerAll(sqlite.RegisterDeterministicScalarFunction)
+	err := registerAll(sqlite.RegisterDeterministicScalarFunction, sqlite.RegisterCollationUtf8)
 	return err
 })
 
-// RegisterOn registers the functions on d alone, so they reach only the
-// connections d opens: a driver the caller constructs and registers under
-// a name of its own with sql.Register, or opens through a connector. Call
-// it once per driver, before d opens its first connection. When a name is
-// already taken on d, the functions before it in [Functions] are
-// registered and the rest are not.
+// RegisterOn registers the functions and the collation on d alone, so they
+// reach only the connections d opens: a driver the caller constructs and
+// registers under a name of its own with sql.Register, or opens through a
+// connector. Call it once per driver, before d opens its first connection.
+// A name already taken on d stops it as one stops [Register].
 func RegisterOn(d *sqlite.Driver) error {
-	err := registerAll(d.RegisterDeterministicScalarFunction)
+	err := registerAll(d.RegisterDeterministicScalarFunction, d.RegisterCollationUtf8)
 	return err
 }
 
-type registerFunc func(name string, nArgs int32, call func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error)) error
+type (
+	registerFunc      func(name string, nArgs int32, call func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error)) error
+	registerCollation func(name string, compare func(left, right string) int) error
+)
 
-func registerAll(register registerFunc) error {
+func registerAll(function registerFunc, collation registerCollation) error {
 	for _, fn := range functions {
-		err := register(fn.Name, int32(fn.NArgs), func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		err := function(fn.Name, int32(fn.NArgs), func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 			v, err := fn.Call(args)
 			return v, err
 		})
@@ -142,6 +154,11 @@ func registerAll(register registerFunc) error {
 			err = fmt.Errorf("quarrysql: registering %s: %w", fn.Name, err)
 			return err
 		}
+	}
+	err := collation(DecimalCollation, CompareDecimals)
+	if err != nil {
+		err = fmt.Errorf("quarrysql: registering collation %s: %w", DecimalCollation, err)
+		return err
 	}
 	return nil
 }

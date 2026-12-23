@@ -410,6 +410,8 @@ func sqlCases() []sqlCase {
 		{name: "RequestViewPaths", run: requestViewPaths},
 		{name: "WidgetLists", covers: []Capability{Search, SoftDeletes}, run: widgetLists},
 
+		{name: "DecimalArithmetic_MatchesPostgreSQL", only: []Kind{Postgres}, run: decimalArithmeticMatchesPostgreSQL},
+
 		{name: "SetPlans_SQLiteDecimalKeyIndex", only: []Kind{SQLite}, run: setPlansSQLiteDecimalKeyIndex},
 		// SQLite's, PostgreSQL's and CockroachDB's plans, custom and generic.
 		{name: "IntervalPlans", run: intervalPlans},

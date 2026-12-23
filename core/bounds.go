@@ -150,7 +150,7 @@ func readBounds(tag reflect.StructTag) (Bounds, error) {
 	if err != nil {
 		return Bounds{}, err
 	}
-	matched := b.Min != "" && b.Max != "" && compareDecimalText(b.Min, b.Max) > 0
+	matched := b.Min != "" && b.Max != "" && CompareDecimalText(b.Min, b.Max) > 0
 	if matched {
 		err = fmt.Errorf("min %s exceeds max %s", b.Min, b.Max)
 		return Bounds{}, err

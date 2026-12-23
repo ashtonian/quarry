@@ -25,7 +25,7 @@ type Decimal interface {
 	Exponent() int32
 }
 
-var decimalInterface = reflect.TypeFor[Decimal]()
+var decimalInterface = reflect.TypeFor[Decimal]() //nolint:gochecknoglobals // read-only
 
 // IsDecimalType reports a decimal type: a named type whose value or pointer
 // has the Decimal method set.
@@ -44,8 +44,9 @@ func IsDecimalType(t reflect.Type) bool {
 	return is
 }
 
-// decimalTypes caches IsDecimalType's method-set check per named type.
-var decimalTypes sync.Map // reflect.Type -> bool
+// decimalTypes caches IsDecimalType's method-set check per named type:
+// reflect.Type -> bool.
+var decimalTypes sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 
 // MaxDecimalDigits bounds the digits of a decimal's plain notation, the
 // "0" before the point of a fraction included: PostgreSQL's limit on a

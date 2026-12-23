@@ -438,7 +438,7 @@ func TestStructFields_ReadBooleanTagsStrictly(t *testing.T) {
 	} {
 		walk, err := core.StructFieldsOf(reflect.TypeOf(tc.typ), "json", "db")
 		if tc.err != "" {
-			assert.ErrorContains(t, err, tc.err)
+			require.ErrorContains(t, err, tc.err)
 			continue
 		}
 		require.NoError(t, err)

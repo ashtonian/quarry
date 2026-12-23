@@ -235,7 +235,7 @@ func TestNormalizeScalar_Decimal(t *testing.T) {
 	assert.Equal(t, "1.5", got)
 
 	_, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, nil)
-	assert.ErrorContains(t, err, "expected decimal, got null")
+	require.ErrorContains(t, err, "expected decimal, got null")
 
 	_, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, "1.5.0")
 	assert.ErrorContains(t, err, `"1.5.0" is not a decimal number`)

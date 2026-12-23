@@ -3,7 +3,6 @@
 package core_test
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -109,7 +108,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 	}
 	for _, in := range inputs {
 		_, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
-		assert.Error(t, err, "%v", in)
+		require.Error(t, err, "%v", in)
 	}
 
 	type event struct {
@@ -122,7 +121,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 	for _, in := range inputs[:8] {
 		_, err := parser.ParseMap(map[string]any{"at": map[string]any{"$gte": in}})
 		var perr *core.Error
-		require.True(t, errors.As(err, &perr), "%v: %v", in, err)
+		require.ErrorAs(t, err, &perr, "%v: %v", in, err)
 		assert.Equal(t, core.CodeValueTypeMismatch.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 
@@ -131,7 +130,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 	for _, in := range inputs[:8] {
 		_, err := events.MergePatchMap(map[string]any{"at": in})
 		var perr *core.Error
-		require.True(t, errors.As(err, &perr), "%v: %v", in, err)
+		require.ErrorAs(t, err, &perr, "%v: %v", in, err)
 		assert.Equal(t, core.CodePatchValueInvalid.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 }

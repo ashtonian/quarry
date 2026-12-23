@@ -56,7 +56,7 @@ type wired struct {
 	Plain  int64       `json:"plain"`
 	Omit   int64       `json:"omit,omitempty"`
 	//lint:ignore SA5008 encoding/json ignores the option on a slice; so must Wire
-	Tags     []int64  `json:"tags,string"`
+	Tags     []int64  `json:"tags,string"` //nolint:staticcheck // SA5008: encoding/json ignores the option on a slice; so must Wire
 	Indirect countPtr `json:"indirect,string"`
 }
 
@@ -127,7 +127,7 @@ func TestFromWire(t *testing.T) {
 	for _, tt := range tests {
 		got, err := core.FromWire(core.WireString, tt.t, tt.in)
 		if tt.err != "" {
-			assert.ErrorContains(t, err, tt.err, "%v %#v", tt.t, tt.in)
+			require.ErrorContains(t, err, tt.err, "%v %#v", tt.t, tt.in)
 			continue
 		}
 		require.NoError(t, err, "%v %#v", tt.t, tt.in)

@@ -66,12 +66,12 @@ func TestLocalTime(t *testing.T) {
 	for _, invalid := range []string{"", "24:00:00", "23:59:60", "10:60:00", "1:30:00", "10:30", "10:30:00Z",
 		"10:30:00+02:00", "10:30:00.", "10:30:00.1234567", "10:30:00.1234567890", "T10:30:00", " 10:30:00", "10:30:00.-1"} {
 		_, err := core.ParseLocalTime(invalid)
-		assert.Error(t, err, invalid)
+		require.Error(t, err, invalid)
 	}
 	var missing core.LocalTime
-	assert.Error(t, json.Unmarshal([]byte(`null`), &missing))
+	require.Error(t, json.Unmarshal([]byte(`null`), &missing))
 	_, err := missing.Value()
-	assert.Error(t, err, "the zero LocalTime is invalid")
+	require.Error(t, err, "the zero LocalTime is invalid")
 
 	var fromDriver core.LocalTime
 	require.NoError(t, fromDriver.Scan(time.Date(0, 1, 1, 10, 30, 0, 500_000_000, time.FixedZone("x", 3600))))
@@ -142,10 +142,10 @@ func TestInterval(t *testing.T) {
 		"P1H", "PT1D", "PT0.0000001S", "PT1.S", "P0001-02-03T04:05:06", "P2147483648D", "P178956971Y",
 		"PT9223372036854775807S", "P178956970Y7M2147483647DT2562047788H54.775807S", "infinity"} {
 		_, err := core.ParseInterval(invalid)
-		assert.Error(t, err, invalid)
+		require.Error(t, err, invalid)
 	}
 	_, err := core.Interval{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64}.Value()
-	assert.Error(t, err, "PostgreSQL would read the reserved fields back as infinity")
+	require.Error(t, err, "PostgreSQL would read the reserved fields back as infinity")
 	var missing core.Interval
 	assert.Error(t, json.Unmarshal([]byte(`null`), &missing))
 }
@@ -212,10 +212,10 @@ func TestInet(t *testing.T) {
 
 	for _, invalid := range []string{"", "not-an-ip", "fe80::1%eth0", "192.168.0.256", "192.168.000.5", "192.168.0.5/33", "2001:db8::/129", "10/8"} {
 		_, err := core.ParseInet(invalid)
-		assert.Error(t, err, invalid)
+		require.Error(t, err, invalid)
 	}
 	_, err = core.InetFromAddr(netip.MustParseAddr("fe80::1%eth0"))
-	assert.Error(t, err)
+	require.Error(t, err)
 	_, err = core.Inet{}.Value()
 	assert.Error(t, err, "the zero Inet is invalid")
 }
@@ -233,7 +233,7 @@ func TestCIDR(t *testing.T) {
 	}
 	for _, invalid := range []string{"10.0.0.1/8", "10.0.0.0", "2001:db8::1/32", "not/8", ""} {
 		_, err := core.ParseCIDR(invalid)
-		assert.Error(t, err, invalid)
+		require.Error(t, err, invalid)
 	}
 	_, err := core.CIDRFromPrefix(netip.MustParsePrefix("10.1.0.0/8"))
 	assert.Error(t, err)
@@ -248,7 +248,7 @@ func TestMACAddr(t *testing.T) {
 	}
 	for _, invalid := range []string{"", "0800-2b01-0203", "08:00:2b:ff:fe:01:02:03", "08:00:2b:01:02", "zz:00:2b:01:02:03"} {
 		_, err := core.ParseMACAddr(invalid)
-		assert.Error(t, err, invalid)
+		require.Error(t, err, invalid)
 	}
 	hw, err := core.MACAddr("08-00-2B-01-02-03").HardwareAddr()
 	require.NoError(t, err)

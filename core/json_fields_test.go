@@ -67,9 +67,9 @@ type (
 		//lint:ignore U1000 encoding/json skips an unexported field; so must the walk
 		unexported int
 		//lint:ignore SA5008 "-," names a field "-"
-		Dash int `json:"-,"`
+		Dash int `json:"-,"` //nolint:staticcheck // SA5008: "-," names a field "-"
 		//lint:ignore SA5008 a name is cut at a reserved character
-		Bad    int `json:"a\"b"`
+		Bad    int `json:"a\"b"` //nolint:staticcheck // SA5008: a name is cut at a reserved character
 		Omit   int `json:",omitempty"`
 		Quoted int `json:"q,string"`
 	}

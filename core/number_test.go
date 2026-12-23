@@ -95,7 +95,7 @@ func TestNormalizeUint_Unkinded(t *testing.T) {
 
 func TestNormalizeInteger_KindOfTheOtherSign(t *testing.T) {
 	_, err := NormalizeInt(json.Number("1"), reflect.Uint8)
-	assert.ErrorContains(t, err, "use NormalizeUint")
+	require.ErrorContains(t, err, "use NormalizeUint")
 	_, err = NormalizeUint(json.Number("1"), reflect.Int8)
 	assert.ErrorContains(t, err, "use NormalizeInt")
 }
@@ -133,7 +133,7 @@ func TestNormalizeFloat(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.InDelta(t, tt.want, got, 0)
 		})
 	}
 }
@@ -293,9 +293,9 @@ func TestStdlibJSONDecodePreservesNumbers(t *testing.T) {
 	assert.Equal(t, json.Number("1.5"), v["f"])
 
 	var s struct{ N int8 }
-	assert.Error(t, StdlibJSON{}.Decode([]byte(`{"N": 128}`), &s), "typed decode must range-check")
-	assert.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} {"n": 2}`), &v), "trailing data must be rejected")
-	assert.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} x`), &v), "trailing garbage must be rejected")
+	require.Error(t, StdlibJSON{}.Decode([]byte(`{"N": 128}`), &s), "typed decode must range-check")
+	require.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} {"n": 2}`), &v), "trailing data must be rejected")
+	require.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} x`), &v), "trailing garbage must be rejected")
 	assert.NoError(t, StdlibJSON{}.Decode([]byte("{\"n\": 1}\n  "), &v), "trailing whitespace is fine")
 }
 
@@ -361,19 +361,19 @@ func TestNumberGrammar_EveryReaderRefusesGoLiterals(t *testing.T) {
 			_, ok := corebase.ScanNumber(s)
 			assert.False(t, ok, "scanNumber")
 			_, err := NormalizeInt(n, reflect.Int64)
-			assert.Error(t, err, "NormalizeInt")
+			require.Error(t, err, "NormalizeInt")
 			_, err = NormalizeUint(n, reflect.Uint64)
-			assert.Error(t, err, "NormalizeUint")
+			require.Error(t, err, "NormalizeUint")
 			_, err = NormalizeFloat(n, reflect.Float64)
-			assert.Error(t, err, "NormalizeFloat")
+			require.Error(t, err, "NormalizeFloat")
 			_, err = NormalizeJSON(n)
-			assert.Error(t, err, "NormalizeJSON")
+			require.Error(t, err, "NormalizeJSON")
 			_, ok = CompareNumbers(n, 1)
 			assert.False(t, ok, "CompareNumbers")
 			_, err = DecimalText(n)
-			assert.Error(t, err, "DecimalText")
+			require.Error(t, err, "DecimalText")
 			_, err = FromWire(WireString, FieldTypeInt, s)
-			assert.Error(t, err, "FromWire")
+			require.Error(t, err, "FromWire")
 			assert.False(t, PortableDecimal(s), "PortableDecimal")
 		})
 	}
@@ -407,11 +407,11 @@ func TestNumberGrammar_JSONLiteralsKeepTheirValue(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, tt.integer, got)
 			} else {
-				assert.Error(t, err)
+				require.Error(t, err)
 			}
 			f, err := NormalizeFloat(n, reflect.Float64)
 			require.NoError(t, err)
-			assert.Equal(t, tt.float, f)
+			assert.InDelta(t, tt.float, f, 0)
 			_, err = DecimalText(n)
 			assert.NoError(t, err)
 		})

@@ -97,7 +97,7 @@ func TestUUIDValues_NormalizeToCanonicalText(t *testing.T) {
 		})
 	}
 	_, err := core.NormalizeScalar(core.FieldTypeUUID, reflect.Invalid, "not-a-uuid")
-	assert.Error(t, err)
+	require.Error(t, err)
 
 	text, ok := core.UUIDText(googleuuid.MustParse(canonical))
 	assert.True(t, ok)

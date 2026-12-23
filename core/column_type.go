@@ -128,11 +128,11 @@ func (g *SchemaGenerator) declaredColumnType(field *Field) (column string, stora
 // for a type whose column needs none. valueArrayStorage is the same for a
 // native array of the type.
 var (
-	valueStorage = map[FieldType]SQLType{
+	valueStorage = map[FieldType]SQLType{ //nolint:gochecknoglobals // read-only
 		FieldTypeDate: SQLDate, FieldTypeInterval: SQLInterval, FieldTypeInet: SQLInet, FieldTypeCIDR: SQLCIDR,
 		FieldTypeTime: "", FieldTypeMACAddr: "",
 	}
-	valueArrayStorage = map[FieldType]SQLType{
+	valueArrayStorage = map[FieldType]SQLType{ //nolint:gochecknoglobals // read-only
 		FieldTypeInterval: SQLIntervalArray, FieldTypeInet: SQLInetArray, FieldTypeCIDR: SQLCIDRArray,
 		FieldTypeTime: "", FieldTypeMACAddr: "",
 	}

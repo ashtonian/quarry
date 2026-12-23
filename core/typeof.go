@@ -65,7 +65,9 @@ func byteArrayKindOf(t reflect.Type) byteArrayKind {
 	return kind
 }
 
-var byteArrayKinds sync.Map // reflect.Type -> byteArrayKind
+// byteArrayKinds holds byteArrayKindOf's answer per type: reflect.Type ->
+// byteArrayKind.
+var byteArrayKinds sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 
 // zeroText is the text t's zero value marshals to, through the value's or
 // the pointer's MarshalText; ok is false when it has none or it fails.
@@ -326,7 +328,7 @@ func scalarType(t reflect.Type) (FieldType, bool) {
 }
 
 // valueTypes are this package's value types, each with one canonical text.
-var valueTypes = map[reflect.Type]FieldType{
+var valueTypes = map[reflect.Type]FieldType{ //nolint:gochecknoglobals // read-only
 	reflect.TypeFor[Date]():      FieldTypeDate,
 	reflect.TypeFor[LocalTime](): FieldTypeTime,
 	reflect.TypeFor[Interval]():  FieldTypeInterval,

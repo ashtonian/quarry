@@ -3,22 +3,22 @@ package patch
 import (
 	"errors"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Codes returns the codes this package raises. It shares two with filter,
-// since one limit bounds both: E2074 (core.CodeDepthExceeded) under
+// since one limit bounds both: E2074 (quarryerr.CodeDepthExceeded) under
 // ParserConfig.MaxDepth, which bounds filter nesting and patch pointer
-// depth, and E2063 (core.CodeInputTooLarge) under MaxInputSize, which
+// depth, and E2063 (quarryerr.CodeInputTooLarge) under MaxInputSize, which
 // bounds filter and patch bodies.
-func Codes() []core.Code {
-	codes := []core.Code{
-		core.CodeOpNotAllowed, core.CodeDepthExceeded, core.CodeTooManyOps, core.CodeInputTooLarge,
-		core.CodeInvalidPatchOp, core.CodePatchFieldNotFound, core.CodePatchValueInvalid,
-		core.CodePatchPolicyForbidden, core.CodePatchPolicyValue,
-		core.CodeInvalidJSON,
-		core.CodeRelationVerbNotAllowed, core.CodeRelationValueInvalid, core.CodeRelationPatchTooLarge,
-		core.CodeTestOpSQL, core.CodeOpNotSQLCompilable,
+func Codes() []quarryerr.Code {
+	codes := []quarryerr.Code{
+		quarryerr.CodeOpNotAllowed, quarryerr.CodeDepthExceeded, quarryerr.CodeTooManyOps, quarryerr.CodeInputTooLarge,
+		quarryerr.CodeInvalidPatchOp, quarryerr.CodePatchFieldNotFound, quarryerr.CodePatchValueInvalid,
+		quarryerr.CodePatchPolicyForbidden, quarryerr.CodePatchPolicyValue,
+		quarryerr.CodeInvalidJSON,
+		quarryerr.CodeRelationVerbNotAllowed, quarryerr.CodeRelationValueInvalid, quarryerr.CodeRelationPatchTooLarge,
+		quarryerr.CodeTestOpSQL, quarryerr.CodeOpNotSQLCompilable,
 	}
 	return codes
 }

@@ -1,10 +1,11 @@
-package core
+package quarryerr
 
 import (
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/observe"
 )
 
@@ -161,7 +162,7 @@ func (e *EnumMismatchError) Error() string {
 	switch {
 	case e.Declared == nil:
 		fmt.Fprintf(&b, `the database declares enum %s (%s), and the resource declares no labels; declare it storage:"enum" with enum:"%s"`,
-			e.Type, labels, FormatEnumTag(e.Labels))
+			e.Type, labels, coretext.FormatEnumTag(e.Labels))
 	case !e.Enum:
 		fmt.Fprintf(&b, "the resource declares enum labels (%s), and the database's column is %s, not an enum", strings.Join(e.Declared, ", "), e.Type)
 	default:

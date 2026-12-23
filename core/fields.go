@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/shapes"
 )
 
@@ -808,18 +809,8 @@ func ParseEnumTag(tag string) ([]string, error) {
 // begins with a quote or has a space at either edge, and written plain
 // otherwise.
 func FormatEnumTag(values []string) string {
-	written := make([]string, len(values))
-	for i, v := range values {
-		trimmed := strings.TrimSpace(v)
-		plain := v != "" && trimmed == v && !strings.Contains(v, ",") && !strings.HasPrefix(v, "'")
-		if plain {
-			written[i] = v
-			continue
-		}
-		written[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
-	}
-	list := strings.Join(written, ",")
-	return list
+	tag := coretext.FormatEnumTag(values)
+	return tag
 }
 
 // EnumAllows reports whether value is one of values, an enum tag's values

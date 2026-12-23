@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ListRequest is a list request validated against its resource.
@@ -355,8 +356,8 @@ func (r *Core) maskName(name string) error {
 	return err
 }
 
-func unknownListField(msg, name string) *core.Error {
-	listField := core.NewError(filter.ECodeUnknownField, msg, core.WithField(name))
+func unknownListField(msg, name string) *quarryerr.Error {
+	listField := quarryerr.NewError(filter.ECodeUnknownField, msg, quarryerr.WithField(name))
 	return listField
 }
 
@@ -679,8 +680,8 @@ func (t listTotals) offered() []filter.Total {
 	return both
 }
 
-func listParamError(param, msg string) *core.Error {
-	paramError := core.NewError(filter.ECodeInvalidListParam, msg, core.WithParameter(param))
+func listParamError(param, msg string) *quarryerr.Error {
+	paramError := quarryerr.NewError(filter.ECodeInvalidListParam, msg, quarryerr.WithParameter(param))
 	return paramError
 }
 

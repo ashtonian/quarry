@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // expandedPage is the part of a page's encoding expansions write: each
@@ -329,10 +329,10 @@ func expandCaps(t *testing.T, engine Engine) {
 			}, got)
 
 			_, err := owners.ParseList(url.Values{filter.ParamExpand: {"items,tags"}, filter.ParamPageSize: {"4"}})
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe, "four owners take more than their share of three rows a relation")
 			assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
-			assert.Equal(t, filter.ParamPageSize, pe.Details[core.DetailParameter])
+			assert.Equal(t, filter.ParamPageSize, pe.Details[quarryerr.DetailParameter])
 			_, err = owners.ParseList(url.Values{filter.ParamExpand: {"items"}, filter.ParamPageSize: {"6"}})
 			require.NoError(t, err, "one relation takes all six rows")
 		})

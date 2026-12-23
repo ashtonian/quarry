@@ -12,15 +12,15 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
-// The example's own error codes. Quarry's catalog (core.Codes) holds the
+// The example's own error codes. Quarry's catalog (quarryerr.Codes) holds the
 // codes its routes and its binding answer, a failure no request is to
 // blame for among them; whether a request is authenticated, and whether
 // the process is ready, is the application's to say.
@@ -357,21 +357,21 @@ func (s *server) report(r *http.Request, err error) {
 		attrs = append(attrs, slog.Bool("client_left", true))
 	}
 	switch {
-	case errors.Is(err, core.CodeCommitUnknown):
+	case errors.Is(err, quarryerr.CodeCommitUnknown):
 		s.metrics.verdict(verdictCommitUnknown)
 		s.log.ErrorContext(ctx, "commit outcome unknown", attrs...)
-	case errors.Is(err, core.CodeTransactionAborted):
+	case errors.Is(err, quarryerr.CodeTransactionAborted):
 		s.metrics.verdict(verdictSerialization)
 		s.log.WarnContext(ctx, "transaction aborted to keep transactions serializable", attrs...)
-	case errors.Is(err, core.CodeRequestCanceled):
+	case errors.Is(err, quarryerr.CodeRequestCanceled):
 		s.log.DebugContext(ctx, "request cancelled", attrs...)
-	case errors.Is(err, core.CodeDeadlineExceeded):
+	case errors.Is(err, quarryerr.CodeDeadlineExceeded):
 		s.log.WarnContext(ctx, "request deadline exceeded", attrs...)
-	case errors.Is(err, core.CodeBodyIncomplete):
+	case errors.Is(err, quarryerr.CodeBodyIncomplete):
 		s.log.WarnContext(ctx, "reading request body", attrs...)
-	case errors.Is(err, core.CodeInternal), errors.Is(err, core.CodeSchemaViewFailed), errors.Is(err, core.CodeTenantUnbound):
+	case errors.Is(err, quarryerr.CodeInternal), errors.Is(err, quarryerr.CodeSchemaViewFailed), errors.Is(err, quarryerr.CodeTenantUnbound):
 		s.log.ErrorContext(ctx, "request failed", attrs...)
-	case errors.Is(err, core.CodeSchemaEncodingFailed), errors.Is(err, quarryhttp.ErrUnencodableDetails):
+	case errors.Is(err, quarryerr.CodeSchemaEncodingFailed), errors.Is(err, quarryhttp.ErrUnencodableDetails):
 		s.log.ErrorContext(ctx, "writing response", attrs...)
 	default:
 		s.log.WarnContext(ctx, "writing response", attrs...)

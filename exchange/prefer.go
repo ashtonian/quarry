@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // preference is one preference of a Prefer header field (RFC 7240 §2):
@@ -236,8 +236,8 @@ func (p preferences) check() error {
 	if p.handling != handlingStrict || len(p.refused) == 0 {
 		return nil
 	}
-	err := core.NewError(core.CodePreferenceRefused, fmt.Sprintf("handling=strict, and the route does not apply %s", strings.Join(p.refused, ", ")),
-		core.WithDetail("tokens", p.refused))
+	err := quarryerr.NewError(quarryerr.CodePreferenceRefused, fmt.Sprintf("handling=strict, and the route does not apply %s", strings.Join(p.refused, ", ")),
+		quarryerr.WithDetail("tokens", p.refused))
 	return err
 }
 

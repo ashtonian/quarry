@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -514,7 +515,7 @@ func TestDecimalRequestContract(t *testing.T) {
 		{"amount_gt": {"1e5000"}},
 	} {
 		_, err := resource.ParseList(bad)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe, "%v: %v", bad, err)
 		assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, bad)
 	}
@@ -554,9 +555,9 @@ func TestDecimalMergePatch(t *testing.T) {
 
 	for _, body := range []string{`{"amount":"ten"}`, `{"amount":true}`, `{"amount":null}`, `{"fee":"1e5000"}`} {
 		_, err := resource.ParseMergePatch([]byte(body))
-		var pe *core.Error
+		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe, "%s: %v", body, err)
-		assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, body)
+		assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code, body)
 	}
 }
 
@@ -620,7 +621,7 @@ func TestSQLTextValueFilters(t *testing.T) {
 			_, err := resource.ParseList(url.Values{"filter": {tt.filter}})
 			require.Error(t, err)
 			if tt.code != "" {
-				var parseErr *core.Error
+				var parseErr *quarryerr.Error
 				require.ErrorAs(t, err, &parseErr, "%v", err)
 				assert.Equal(t, tt.code, parseErr.Code)
 			}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func sortSchemaAB() *filter.SortSchema {
@@ -58,7 +59,7 @@ func TestParseSort_NamesEachFieldOnce(t *testing.T) {
 	for _, param := range []string{"a,-a", "a,a", "-b,+b"} {
 		_, err := filter.ParseSort(schema, param)
 		require.ErrorIs(t, err, filter.ECodeSortFieldNotAllowed, "sort=%q", param)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok)
 		assert.Contains(t, pe.Message, "more than once", "sort=%q", param)
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // sharedSite is keyed within its tenant, and its labels' pair table holds
@@ -363,12 +364,12 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 	t.Run("the tenant column", func(t *testing.T) {
 		for _, tt := range []struct {
 			query url.Values
-			code  core.Code
+			code  quarryerr.Code
 		}{
 			{url.Values{filter.ParamFilter: {`{"tenant_id":"t2"}`}}, filter.ECodeUnknownField},
 			{url.Values{"tenant_id": {"t2"}}, filter.ECodeUnknownField},
 			{url.Values{filter.ParamFilter: {`{"tags":{"$some":{"tenant_id":"t2"}}}`}}, filter.ECodeUnknownField},
-			{url.Values{filter.ParamSort: {"tenant_id"}}, core.CodeSortFieldNotAllowed},
+			{url.Values{filter.ParamSort: {"tenant_id"}}, quarryerr.CodeSortFieldNotAllowed},
 		} {
 			_, err := g.devices.ParseList(tt.query)
 			requireParseCode(t, err, tt.code)
@@ -428,7 +429,7 @@ func restrictHoldsWhereATriggerClears(t *testing.T, engine Engine) {
 
 		g, db = open(t, b, quarry.SetNull)
 		_, err = g.sites.Delete(t.Context(), byKey, t1)
-		declaration, ok := errors.AsType[*core.DeclarationError](err)
+		declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Contains(t, declaration.Database, "ON DELETE NO ACTION")
 		assert.Equal(t, []string{"t1/10/s1", "t1/2/s1", "t1/3/-", "t2/2/s1"}, tkSiteIDs(t, db))
@@ -548,7 +549,7 @@ func setNullKeepsTheTenant(t *testing.T, engine Engine) {
 			loadTk(t, db, "SET NULL")
 			g := tkResources(t, p, rels)
 			_, err := g.sites.Delete(t.Context(), quarry.ByKey(quarry.Key{"t1", "s1"}), t1)
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Contains(t, declaration.Database, clearsTheTenant)
 		}
@@ -562,7 +563,7 @@ func setNullKeepsTheTenant(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		quarrytest.BindModel(t, model, p)
 		err = p.Check(t.Context())
-		declaration, ok := errors.AsType[*core.DeclarationError](err)
+		declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "tk_visits", declaration.Table)
 		assert.Contains(t, declaration.Database, clearsTheTenant)

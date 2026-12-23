@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A held member carries the stored value when its column would compare
@@ -103,12 +104,12 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}})
 	r, err := quarry.New[ledger](p, "ledgers", quarry.ClientKeys())
 	require.NoError(t, err)
-	refusedAs := func(t *testing.T, err error, code core.Code, field string) {
+	refusedAs := func(t *testing.T, err error, code quarryerr.Code, field string) {
 		t.Helper()
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, code.String(), pe.Code, pe.Message)
-		assert.Equal(t, field, pe.Details[core.DetailField])
+		assert.Equal(t, field, pe.Details[quarryerr.DetailField])
 	}
 	writtenPaths := func(t *testing.T, req *quarry.ReplaceRequest) []string {
 		t.Helper()
@@ -124,11 +125,11 @@ func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a"}`))
 	require.NoError(t, err)
 	_, err = r.ParseCreate([]byte(`{"id":"l1","name":"a","entries":["e"]}`))
-	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
+	refusedAs(t, err, quarryerr.CodeMemberNotWritable, "entries")
 	_, err = r.ServerCreate(ledger{ID: "l1", Name: "a", Entries: []string{"e"}})
 	require.NoError(t, err)
 	_, err = r.ServerCreateMap(map[string]any{"id": "l1", "name": "a", "entries": []any{"e"}})
-	refusedAs(t, err, core.CodeMemberNotWritable, "entries")
+	refusedAs(t, err, quarryerr.CodeMemberNotWritable, "entries")
 
 	for _, body := range []string{`{"name":"a"}`, `{"id":"l1","name":"a","entries":["e"]}`} {
 		req, err := r.ParseReplace([]byte(body))
@@ -171,13 +172,13 @@ func TestBodies_NameTheFirstMissingMemberByName(t *testing.T) {
 	r, err := quarry.New[escapedNames](p, "escaped", quarry.ClientKeys())
 	require.NoError(t, err)
 	_, err = r.ParseCreate([]byte(`{"id":"e1"}`))
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
-	assert.Equal(t, "a/b", pe.Details[core.DetailField])
+	assert.Equal(t, quarryerr.CodeRequiredMember.String(), pe.Code)
+	assert.Equal(t, "a/b", pe.Details[quarryerr.DetailField])
 	_, err = r.ParseReplace([]byte(`{}`))
-	pe, ok = errors.AsType[*core.Error](err)
+	pe, ok = errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
-	assert.Equal(t, "a/b", pe.Details[core.DetailField])
+	assert.Equal(t, quarryerr.CodeRequiredMember.String(), pe.Code)
+	assert.Equal(t, "a/b", pe.Details[quarryerr.DetailField])
 }

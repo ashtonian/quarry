@@ -135,7 +135,7 @@ jobs:
             {
               "test": {"go": ["./..."]},
               "test-darwin": {"go": ["./..."]},
-              "quarry-postgres": {"go": [".", "./cmd/...", "./core/...", "./exchange/...", "./filter/...", "./internal/...", "./observe/...", "./patch/...", "./quarrygen/...", "./quarryhttp/...", "./quarryopenapi/...", "./quarrypgx/...", "./quarryplan/...", "./quarryprovider/...", "./quarrysql/..."]},
+              "quarry-postgres": {"go": [".", "./cmd/...", "./core/...", "./exchange/...", "./filter/...", "./internal/...", "./observe/...", "./patch/...", "./quarryerr/...", "./quarrygen/...", "./quarryhttp/...", "./quarryopenapi/...", "./quarrypgx/...", "./quarryplan/...", "./quarryprovider/...", "./quarrysql/..."]},
               "quarry-cockroach": {"go": ["./quarrycrdb/..."]},
               "quarry-example": ["**", "!.doccheck.json", "!.gitignore", "!.release-please-manifest.json", "!CONTRIBUTING.md", "!LICENSE", "!SECURITY.md", "!release-please-config.json", "!sdk/**", "!tools/bench-quarry.sh", "!tools/check-*"],
               "quarry-sqlc": ["examples/sqlc/sqlc.yaml", "examples/sqlc/sql/**", "examples/sqlc/internal/**"],
@@ -192,7 +192,7 @@ jobs:
               "testdata/no_rows_conformance.json": ["./client", "./internal/apitest/wire"],
               "testdata/client_requests.json": ["./client", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],
               "testdata/wire_envelopes.json": ["./internal/apitest/wire"],
-              "core/code.go": ["./client"],
+              "quarryerr/code.go": ["./client"],
               "go.mod": ["./quarrygen"],
               "README.md": ["./internal/apitest/wire"],
               "doc.go": ["./internal/apitest/wire"],

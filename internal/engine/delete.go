@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // deleteOption is an option only a delete takes.
@@ -287,7 +288,7 @@ func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, max
 // (Restore, BuildRestore), and the target's keys, each once.
 func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend.UpdateRequest, keyTarget, error) {
 	if r.deleted == "" {
-		err := fmt.Errorf("quarry: %s: restore: the resource declares no deleted column (DeletedColumn): %w", r.Table, core.ErrUnsupported)
+		err := fmt.Errorf("quarry: %s: restore: the resource declares no deleted column (DeletedColumn): %w", r.Table, quarryerr.ErrUnsupported)
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	cfg.skipUnchanged = true

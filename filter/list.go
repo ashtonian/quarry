@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // DefaultListLimit is the default page size when no limit is specified.
@@ -735,8 +736,8 @@ func (lq *ListQuery) cursorKeys(sort *SortResult) ([]CursorKey, error) {
 	keys := Keyset(sort, lq.keys...)
 	for _, k := range keys {
 		if k.Column == "" {
-			err := core.NewError(ECodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is computed and cannot be used with cursor pagination", k.Name),
-				core.WithField(k.Name))
+			err := quarryerr.NewError(ECodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is computed and cannot be used with cursor pagination", k.Name),
+				quarryerr.WithField(k.Name))
 			return nil, err
 		}
 	}

@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // wrappedRow is a row of nw_readings: a nullable wrapper of each kind a
@@ -117,8 +117,8 @@ func nullableWrappersServerWrites(t *testing.T, engine Engine) {
 			}
 		}
 		_, err = r.ServerMergePatchMap(map[string]any{"unit": sql.NullString{}})
-		assertCode(t, err, core.CodeOpNotAllowed)
+		assertCode(t, err, quarryerr.CodeOpNotAllowed)
 		_, err = r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/unit", Value: sql.NullString{}, HasValue: true}})
-		assertCode(t, err, core.CodeOpNotAllowed)
+		assertCode(t, err, quarryerr.CodeOpNotAllowed)
 	})
 }

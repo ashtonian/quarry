@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // writtenText is a column that holds whatever text its Go type's
@@ -108,12 +109,12 @@ func (f *FieldSchema) refuses(op FilterOperator) bool {
 
 // operatorRefusal is E2072 for op on f, a field that does not take it,
 // saying why where f's column holds the text its type writes (refuses).
-func operatorRefusal(f *FieldSchema, op FilterOperator) *core.Error {
+func operatorRefusal(f *FieldSchema, op FilterOperator) *quarryerr.Error {
 	message := fmt.Sprintf("operator '%s' not allowed on field '%s'", op, f.ExternalName)
 	if f.refuses(op) {
 		message += ": " + f.written.reason()
 	}
-	refusal := core.NewError(ECodeInvalidOperator, message, core.WithField(f.ExternalName))
+	refusal := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(f.ExternalName))
 	return refusal
 }
 
@@ -188,7 +189,7 @@ func belowWrittenText(path string, doc *FieldSchema) error {
 // elements (core.TypeInfo.StoredIn). A document's column holds the text by
 // its declaration alone, so a filter reading inside it is refused when it
 // parses.
-func elementsHeld(d Dialect, f *FieldSchema, code core.Code, what string) error {
+func elementsHeld(d Dialect, f *FieldSchema, code quarryerr.Code, what string) error {
 	if f.written == nil || f.written.settled() {
 		return nil
 	}
@@ -206,6 +207,6 @@ func elementsHeld(d Dialect, f *FieldSchema, code core.Code, what string) error 
 		return nil
 	}
 	message := what + ": " + f.written.reason()
-	refused := core.NewError(code, message, core.WithField(f.ExternalName))
+	refused := quarryerr.NewError(code, message, quarryerr.WithField(f.ExternalName))
 	return refused
 }

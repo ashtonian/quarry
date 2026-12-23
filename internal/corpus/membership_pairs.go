@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // requireTooManyPairs requires err to be the E2098 of a write whose
@@ -21,10 +21,10 @@ import (
 func requireTooManyPairs(t *testing.T, err error, count, limit int) {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodeTooManyRows.String(), pe.Code, pe.Message)
-	assert.Equal(t, map[string]any{core.DetailField: "tags", core.DetailCount: count, core.DetailLimit: limit}, pe.Details)
+	assert.Equal(t, quarryerr.CodeTooManyRows.String(), pe.Code, pe.Message)
+	assert.Equal(t, map[string]any{quarryerr.DetailField: "tags", quarryerr.DetailCount: count, quarryerr.DetailLimit: limit}, pe.Details)
 	assert.Contains(t, pe.Message, "at relation tags")
 }
 
@@ -111,7 +111,7 @@ func membershipPairsBounded(t *testing.T, engine Engine) {
 			recorder.take(t)
 			_, err := f.items.Create(t.Context(), past, t1)
 			requireTooManyPairs(t, err, 5, 4)
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok)
 			require.NotNil(t, pe.Index)
 			assert.Equal(t, 2, *pe.Index, "the row whose members pass the bound")

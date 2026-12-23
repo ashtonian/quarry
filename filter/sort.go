@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // --- Sort Parser ---
@@ -16,7 +16,7 @@ import (
 // field named twice is refused, since only its first mention can order.
 func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 	if schema == nil {
-		err := core.NewError(ECodeSortFieldNotAllowed, "no sort schema provided")
+		err := quarryerr.NewError(ECodeSortFieldNotAllowed, "no sort schema provided")
 		return nil, err
 	}
 
@@ -53,7 +53,7 @@ func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 	}
 
 	if len(parts) > maxFields {
-		err := core.NewError(ECodeSortFieldLimit, fmt.Sprintf("sort field count %d exceeds maximum %d", len(parts), maxFields))
+		err := quarryerr.NewError(ECodeSortFieldLimit, fmt.Sprintf("sort field count %d exceeds maximum %d", len(parts), maxFields))
 		return nil, err
 	}
 
@@ -74,7 +74,7 @@ func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 			if withheld {
 				message += ": " + w.reason()
 			}
-			err := core.NewError(ECodeSortFieldNotAllowed, message, core.WithField(name))
+			err := quarryerr.NewError(ECodeSortFieldNotAllowed, message, quarryerr.WithField(name))
 			return nil, err
 		}
 		named := slices.ContainsFunc(fields, func(f SortField) bool {
@@ -82,8 +82,8 @@ func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 			return matched
 		})
 		if named {
-			twice := core.NewError(ECodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is named more than once", name),
-				core.WithField(name))
+			twice := quarryerr.NewError(ECodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is named more than once", name),
+				quarryerr.WithField(name))
 			return nil, twice
 		}
 		fields = append(fields, SortField{Name: name, Schema: fieldSchema, Direction: dir})

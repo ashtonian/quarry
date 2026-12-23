@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // memberRow holds typed documents whose members JSON Patch writes: a struct
@@ -133,7 +134,7 @@ func TestParse_RefusesAMemberItsTypeWritesByNoValue(t *testing.T) {
 				findings := parsed.Findings()
 				require.Len(t, findings, 1)
 				assert.Equal(t, tt.member, findings[0].Member)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), findings[0].Err.Code)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), findings[0].Err.Code)
 				require.EqualError(t, refused, findings[0].Err.Error())
 			})
 		}

@@ -171,7 +171,7 @@ func (r *SchemaRegistry) SchemaFor(resource string) *client.Schema {
 // SchemaForContext is the schema document a request with ctx sees: for a
 // resource registered with RegisterResourceViews, the document of the view
 // its view function returns for ctx; for any other, SchemaFor's. A name not
-// registered is a parse error matching core.CodeSchemaNotFound, and a view
+// registered is a parse error matching quarryerr.CodeSchemaNotFound, and a view
 // function's error is returned wrapped.
 func (r *SchemaRegistry) SchemaForContext(ctx context.Context, resource string) (*client.Schema, error) {
 	schema, err := (*engine.SchemaRegistry)(r).SchemaForContext(ctx, resource)
@@ -223,7 +223,7 @@ func (s EncodedSchema) MarshalJSON() ([]byte, error) {
 // and encoded on its first request only; a view function that builds a view
 // per request (quarry.Resource.WithPaths) builds its document per request,
 // so hold one view per set of declarations it returns. Its errors are
-// SchemaForContext's, and an error matching core.CodeSchemaEncodingFailed
+// SchemaForContext's, and an error matching quarryerr.CodeSchemaEncodingFailed
 // for a document that does not encode.
 func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource string) (EncodedSchema, error) {
 	schema, err := (*engine.SchemaRegistry)(r).EncodedSchemaForContext(ctx, resource)

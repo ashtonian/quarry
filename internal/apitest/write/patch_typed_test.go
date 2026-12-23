@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A patch writes the row it returns, never the row it is given, nor a parent
@@ -367,7 +368,7 @@ func TestApplier_RefusesAnUncheckedPathBehindAnUnexportedEmbeddedPointer(t *test
 		t.Helper()
 		require.Error(t, err)
 		require.ErrorContains(t, err, "field "+field+": a write reaches it through the unexported embedded *write_test.patchPrivate")
-		_, isCodedError := errors.AsType[*core.Error](err)
+		_, isCodedError := errors.AsType[*quarryerr.Error](err)
 		assert.False(t, isCodedError, "the server's fault answers as no request error: %v", err)
 	}
 	for _, tc := range []struct {
@@ -941,9 +942,9 @@ func TestMergePatch_MapKeysRefused(t *testing.T) {
 	for _, tc := range keyedMapRefusals() {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(tc.body))
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v is no Error", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 		})
 	}
 }

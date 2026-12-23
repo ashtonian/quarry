@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Each expression the client can encode from the grammar corpus takes both
@@ -49,7 +50,7 @@ func TestQueryParserLimits(t *testing.T) {
 		name   string
 		config core.Option
 		cond   client.Cond[confEntity]
-		code   core.Code
+		code   quarryerr.Code
 	}{
 		{"filter budget", core.WithMaxCost(1), name.Like("%needle%"), filter.ECodeQueryTooExpensive},
 		{"condition bound", core.WithMaxConditions(1), client.And(name.Eq("abc"), name.Eq("def")), filter.ECodeMaxConditions},
@@ -59,7 +60,7 @@ func TestQueryParserLimits(t *testing.T) {
 			require.NoError(t, err)
 			q := r.Query().Where(tt.cond)
 			_, err = q.Request()
-			var parsed *core.Error
+			var parsed *quarryerr.Error
 			require.ErrorAs(t, err, &parsed)
 			require.Equal(t, tt.code.String(), parsed.Code)
 			params := client.ListParams[confEntity]{Filter: tt.cond}

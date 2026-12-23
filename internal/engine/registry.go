@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SchemaRegistry is the schema document's source.
@@ -281,7 +282,7 @@ func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource s
 	}
 	d := e.encoded()
 	if d.err != nil {
-		err = fmt.Errorf("quarry: %s: encoding the schema document: %w: %w", resource, core.CodeSchemaEncodingFailed, d.err)
+		err = fmt.Errorf("quarry: %s: encoding the schema document: %w: %w", resource, quarryerr.CodeSchemaEncodingFailed, d.err)
 		return EncodedSchema{}, err
 	}
 	enc := EncodedSchema{revision: d.revision, etag: d.etag, json: d.json}
@@ -293,7 +294,7 @@ func (r *SchemaRegistry) EncodedSchemaForContext(ctx context.Context, resource s
 func (r *SchemaRegistry) entryForContext(ctx context.Context, resource string) (RegistryEntry, error) {
 	e, ok := r.entry(resource)
 	if !ok {
-		err := core.NewError(core.CodeSchemaNotFound, "no schema registered for resource "+resource, core.WithDetail("resource", resource))
+		err := quarryerr.NewError(quarryerr.CodeSchemaNotFound, "no schema registered for resource "+resource, quarryerr.WithDetail("resource", resource))
 		return RegistryEntry{}, err
 	}
 	if e.View == nil {

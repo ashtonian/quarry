@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // DefaultMaxIncludePerRelation caps the target rows an include query
@@ -1360,19 +1361,19 @@ func ParseIncludeNames(schema *ResourceSchema, names []string) ([]string, error)
 		}
 		f, ok := schema.RequestField(name)
 		if !ok {
-			err := core.NewError(ECodeUnknownField, fmt.Sprintf("include field '%s' does not exist", name), core.WithField(name))
+			err := quarryerr.NewError(ECodeUnknownField, fmt.Sprintf("include field '%s' does not exist", name), quarryerr.WithField(name))
 			return nil, err
 		}
 		if f.Relation == nil || !f.Includable {
-			err := core.NewError(ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an includable relation", name),
-				core.WithField(name))
+			err := quarryerr.NewError(ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an includable relation", name),
+				quarryerr.WithField(name))
 			return nil, err
 		}
 		fields = append(fields, name)
 	}
 	if len(fields) > MaxIncludes {
-		err := core.NewError(ECodeInvalidRelation, fmt.Sprintf("a list includes at most %d relations, got %d", MaxIncludes, len(fields)),
-			core.WithParameter(ParamInclude))
+		err := quarryerr.NewError(ECodeInvalidRelation, fmt.Sprintf("a list includes at most %d relations, got %d", MaxIncludes, len(fields)),
+			quarryerr.WithParameter(ParamInclude))
 		return nil, err
 	}
 	return fields, nil

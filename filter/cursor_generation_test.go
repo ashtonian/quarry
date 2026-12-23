@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // extendedCursorField is CursorField with a member it does not declare, as
@@ -55,7 +55,7 @@ func TestDecodeCursorReportsGenerationBeforeMembers(t *testing.T) {
 			require.NoError(t, err)
 
 			_, err = DecodeCursor(tok)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, ECodeInvalidCursor.String(), pe.Code)
 			assert.Equal(t, tt.message, pe.Message)

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func TestBuildPatchSQL_RefusesServerColumns(t *testing.T) {
@@ -39,19 +40,19 @@ func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
 		ops  string
 		code string
 	}{
-		"move":                                  {ops: `[{"op":"move","from":"/name","path":"/name"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"copy":                                  {ops: `[{"op":"copy","from":"/name","path":"/name"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"nested append":                         {ops: `[{"op":"array_append","path":"/meta/color","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"a member that reads as an array index": {ops: `[{"op":"replace","path":"/meta/0","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"the end of an array":                   {ops: `[{"op":"add","path":"/meta/-","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"test":                                  {ops: `[{"op":"test","path":"/name","value":"orig"}]`, code: core.CodeTestOpSQL.String()},
+		"move":                                  {ops: `[{"op":"move","from":"/name","path":"/name"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"copy":                                  {ops: `[{"op":"copy","from":"/name","path":"/name"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"nested append":                         {ops: `[{"op":"array_append","path":"/meta/color","value":"red"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"a member that reads as an array index": {ops: `[{"op":"replace","path":"/meta/0","value":"red"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"the end of an array":                   {ops: `[{"op":"add","path":"/meta/-","value":"red"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"test":                                  {ops: `[{"op":"test","path":"/name","value":"orig"}]`, code: quarryerr.CodeTestOpSQL.String()},
 		// A native array's element is written only by an add at its end.
-		"an element inserted at the start":    {ops: `[{"op":"add","path":"/tags/0","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"an element inserted past the end":    {ops: `[{"op":"add","path":"/tags/3","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"an element replaced":                 {ops: `[{"op":"replace","path":"/tags/0","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"an element removed":                  {ops: `[{"op":"remove","path":"/tags/0"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"the end of an array replaced":        {ops: `[{"op":"replace","path":"/tags/-","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
-		"an element inserted after an append": {ops: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"an element inserted at the start":    {ops: `[{"op":"add","path":"/tags/0","value":"x"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"an element inserted past the end":    {ops: `[{"op":"add","path":"/tags/3","value":"x"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"an element replaced":                 {ops: `[{"op":"replace","path":"/tags/0","value":"x"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"an element removed":                  {ops: `[{"op":"remove","path":"/tags/0"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"the end of an array replaced":        {ops: `[{"op":"replace","path":"/tags/-","value":"x"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
+		"an element inserted after an append": {ops: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`, code: quarryerr.CodeOpNotSQLCompilable.String()},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -60,7 +61,7 @@ func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
 			res, err := patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
 			require.Error(t, err)
 			assert.Nil(t, res, "a rejected op must not yield a result a caller could treat as an empty patch")
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, tc.code, pe.Code)
 		})
@@ -179,16 +180,16 @@ func TestParse_AnAddAtAnArraysEndIsHeldToTheArraysElement(t *testing.T) {
 			refusals["Apply"] = err
 			for name, err := range refusals {
 				pe := requireCodedError(t, err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, "%s: %s", name, body)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code, "%s: %s", name, body)
 				assert.Equal(t, "/counts/-", pe.Path, "%s: %s", name, body)
 			}
 		}
 	})
 }
 
-func requireCodedError(t *testing.T, err error) *core.Error {
+func requireCodedError(t *testing.T, err error) *quarryerr.Error {
 	t.Helper()
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	return pe
 }

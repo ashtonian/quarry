@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PolicyCase is a policy over Records, ANDed with a request filter, and the
@@ -22,7 +22,7 @@ type PolicyCase struct {
 	Want   []string
 	// Err is the error the policy is refused with, matched by errors.Is; Want
 	// is unused. A refused policy is the server's fault, never a
-	// *core.Error.
+	// *quarryerr.Error.
 	Err error
 	// SQLOnly marks a case the Go evaluator (filter.Evaluate) cannot
 	// evaluate: raw SQL, a membership or a search. RunPolicy skips it
@@ -154,7 +154,7 @@ func RunPolicy(t *testing.T, sql bool, backend PolicyBackend) {
 				if !errors.Is(err, c.Err) {
 					t.Fatalf("err = %v (ids %v), want %v", err, got, c.Err)
 				}
-				_, ok := errors.AsType[*core.Error](err)
+				_, ok := errors.AsType[*quarryerr.Error](err)
 				if ok {
 					t.Fatalf("err = %v is an Error; a policy is the server's, not the request's", err)
 				}

@@ -4,50 +4,50 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Error codes for filter and list operations.
 const (
-	ECodeQueryTooExpensive = core.CodeQueryTooExpensive
-	ECodeInvalidArray      = core.CodeInvalidArray
-	ECodeInputTooLarge     = core.CodeInputTooLarge
-	ECodeCursorTooLarge    = core.CodeCursorTooLarge
+	ECodeQueryTooExpensive = quarryerr.CodeQueryTooExpensive
+	ECodeInvalidArray      = quarryerr.CodeInvalidArray
+	ECodeInputTooLarge     = quarryerr.CodeInputTooLarge
+	ECodeCursorTooLarge    = quarryerr.CodeCursorTooLarge
 
-	ECodeUnknownField        = core.CodeUnknownField
-	ECodeInvalidOperator     = core.CodeInvalidOperator
-	ECodeValueTypeMismatch   = core.CodeValueTypeMismatch
-	ECodeDepthExceeded       = core.CodeDepthExceeded
-	ECodeSortFieldNotAllowed = core.CodeSortFieldNotAllowed
-	ECodeSortFieldLimit      = core.CodeSortFieldLimit
-	ECodeInvalidCursor       = core.CodeInvalidCursor
-	ECodeInvalidRelation     = core.CodeInvalidRelation
-	ECodeInvalidJSON         = core.CodeInvalidJSON
-	ECodeInvalidEnumValue    = core.CodeInvalidEnumValue
-	ECodeArrayTooLarge       = core.CodeArrayTooLarge
-	ECodeMaxConditions       = core.CodeMaxConditions
+	ECodeUnknownField        = quarryerr.CodeUnknownField
+	ECodeInvalidOperator     = quarryerr.CodeInvalidOperator
+	ECodeValueTypeMismatch   = quarryerr.CodeValueTypeMismatch
+	ECodeDepthExceeded       = quarryerr.CodeDepthExceeded
+	ECodeSortFieldNotAllowed = quarryerr.CodeSortFieldNotAllowed
+	ECodeSortFieldLimit      = quarryerr.CodeSortFieldLimit
+	ECodeInvalidCursor       = quarryerr.CodeInvalidCursor
+	ECodeInvalidRelation     = quarryerr.CodeInvalidRelation
+	ECodeInvalidJSON         = quarryerr.CodeInvalidJSON
+	ECodeInvalidEnumValue    = quarryerr.CodeInvalidEnumValue
+	ECodeArrayTooLarge       = quarryerr.CodeArrayTooLarge
+	ECodeMaxConditions       = quarryerr.CodeMaxConditions
 
 	// Geo-spatial error codes.
-	ECodeInvalidGeoCoords  = core.CodeInvalidGeoCoords
-	ECodeInvalidDistance   = core.CodeInvalidDistance
-	ECodeInvalidGeoPolygon = core.CodeInvalidGeoPolygon
-	ECodeGeoNotSupported   = core.CodeGeoNotSupported
+	ECodeInvalidGeoCoords  = quarryerr.CodeInvalidGeoCoords
+	ECodeInvalidDistance   = quarryerr.CodeInvalidDistance
+	ECodeInvalidGeoPolygon = quarryerr.CodeInvalidGeoPolygon
+	ECodeGeoNotSupported   = quarryerr.CodeGeoNotSupported
 
 	// malformed UUID at the filter boundary returns 400 instead
 	// of zero rows.
-	ECodeInvalidUUID = core.CodeInvalidUUID
+	ECodeInvalidUUID = quarryerr.CodeInvalidUUID
 
 	// ECodeInvalidListParam is a list request parameter that is malformed or
 	// that the resource cannot honor: a page size that is not a positive
 	// integer, a boolean flag that is not a boolean, search on a resource
 	// without search fields, a parameter given twice, or a query string that
 	// does not decode.
-	ECodeInvalidListParam = core.CodeInvalidListParam
+	ECodeInvalidListParam = quarryerr.CodeInvalidListParam
 )
 
 // Codes returns the codes defined by this package.
-func Codes() []core.Code {
-	codes := []core.Code{
+func Codes() []quarryerr.Code {
+	codes := []quarryerr.Code{
 		ECodeQueryTooExpensive, ECodeInvalidArray, ECodeInputTooLarge, ECodeCursorTooLarge,
 		ECodeUnknownField, ECodeInvalidOperator, ECodeValueTypeMismatch,
 		ECodeDepthExceeded, ECodeSortFieldNotAllowed,
@@ -65,17 +65,17 @@ func Codes() []core.Code {
 var ErrUnsupportedDialect = errors.New("unsupported SQL dialect")
 
 // fieldError is a refusal about one field the request named: its message
-// opens with the field's name and Details[core.DetailField] holds it, so the
+// opens with the field's name and Details[quarryerr.DetailField] holds it, so the
 // two cannot disagree.
-func fieldError(code core.Code, name, problem string, opts ...core.ErrorOption) *core.Error {
-	all := append([]core.ErrorOption{core.WithField(name)}, opts...)
-	parseError := core.NewError(code, fmt.Sprintf("field '%s': %s", name, problem), all...)
+func fieldError(code quarryerr.Code, name, problem string, opts ...quarryerr.ErrorOption) *quarryerr.Error {
+	all := append([]quarryerr.ErrorOption{quarryerr.WithField(name)}, opts...)
+	parseError := quarryerr.NewError(code, fmt.Sprintf("field '%s': %s", name, problem), all...)
 	return parseError
 }
 
 // valueMismatch is E2073 for a request value field cannot hold, naming the
 // field, caused by cause.
-func valueMismatch(field *FieldSchema, cause error) *core.Error {
-	mismatch := fieldError(ECodeValueTypeMismatch, field.ExternalName, cause.Error(), core.WithCause(cause))
+func valueMismatch(field *FieldSchema, cause error) *quarryerr.Error {
+	mismatch := fieldError(ECodeValueTypeMismatch, field.ExternalName, cause.Error(), quarryerr.WithCause(cause))
 	return mismatch
 }

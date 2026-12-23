@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A statement's failure names its resource's table once, and its stage
@@ -34,7 +34,7 @@ func TestStatementFailed(t *testing.T) {
 			err := StatementFailed(tc.table, tc.stage, tc.relation, cause)
 			require.ErrorIs(t, err, cause)
 			require.EqualError(t, err, tc.want)
-			failed, ok := errors.AsType[*core.StatementError](err)
+			failed, ok := errors.AsType[*quarryerr.StatementError](err)
 			require.True(t, ok)
 			assert.Equal(t, tc.table, failed.Table)
 			assert.Equal(t, tc.statement, failed.Statement)

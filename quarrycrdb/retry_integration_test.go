@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type account struct {
@@ -623,7 +624,7 @@ func TestUpdate_RetriesReportEachAttemptsStages(t *testing.T) {
 					continue
 				}
 				require.ErrorIs(t, s.Err, quarry.ErrSerialization)
-				_, named := errors.AsType[*core.StatementError](s.Err)
+				_, named := errors.AsType[*quarryerr.StatementError](s.Err)
 				assert.False(t, named, "a stage's end is its cause")
 			}
 		})

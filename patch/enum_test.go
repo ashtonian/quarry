@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The filter and patch grammars hold an enum field to the same values, as
@@ -38,7 +39,7 @@ func TestEnum_FilterAndPatchAgree(t *testing.T) {
 			continue
 		}
 		require.Error(t, filterErr, "filter %q", value)
-		requireCode(t, patchErr, core.CodePatchValueInvalid.String())
+		requireCode(t, patchErr, quarryerr.CodePatchValueInvalid.String())
 	}
 }
 

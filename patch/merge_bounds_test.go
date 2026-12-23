@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // nestedMerge is a merge patch for /doc whose member chain is depth objects
@@ -38,7 +39,7 @@ func TestParseMergePatch_BoundsDepth(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(`{"doc":{"a":{"b":1}}}`), patchtest.MergeSchema(""), cfg)
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(`{"doc":{"a":{"b":{"c":1}}}}`), patchtest.MergeSchema(""), cfg)
-	requireCode(t, err, core.CodeDepthExceeded.String())
+	requireCode(t, err, quarryerr.CodeDepthExceeded.String())
 
 	// Arrays replace whole; objects inside them do not merge.
 	_, err = patch.ParseMergePatch([]byte(`{"doc":{"a":[[{"x":{"y":{"z":1}}}]]}}`), patchtest.MergeSchema(""), cfg)
@@ -58,7 +59,7 @@ func TestParseMergePatch_BoundsNestedObjects(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(objects(9)), patchtest.MergeSchema(""), nil) // 1 + 9 = MaxOperations
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(objects(10)), patchtest.MergeSchema(""), nil)
-	requireCode(t, err, core.CodeTooManyOps.String())
+	requireCode(t, err, quarryerr.CodeTooManyOps.String())
 
 	scalars := make([]string, 1000)
 	for i := range scalars {

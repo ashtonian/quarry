@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -289,7 +290,7 @@ func runRequestViewPaths(t *testing.T, b sqlBackend) {
 
 	q := url.Values{"filter": {`{"custom.tier":{"$ne":"bronze"}}`}, "sort": {"-custom.tier"}, "facets": {"custom.tier"}}
 	_, err = r.ParseList(q)
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe, "the shared resource does not know the path: %v", err)
 	assert.Equal(t, "E2071", pe.Code)
 

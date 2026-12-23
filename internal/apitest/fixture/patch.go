@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // TestDeviceMovable is TestDevice with two nullable fields that a patch may
@@ -19,10 +19,10 @@ type TestDeviceMovable struct {
 	Alt  *string `json:"alt"  quarry:"patch" patch_ops:"replace,remove,move,copy"`
 }
 
-// RequireCode requires err to be a *core.Error whose code is want.
+// RequireCode requires err to be a *quarryerr.Error whose code is want.
 func RequireCode(t *testing.T, err error, want string) {
 	t.Helper()
-	var pe *core.Error
-	require.ErrorAs(t, err, &pe, "want *core.Error, got %v", err)
+	var pe *quarryerr.Error
+	require.ErrorAs(t, err, &pe, "want *quarryerr.Error, got %v", err)
 	assert.Equal(t, want, pe.Code, pe.Message)
 }

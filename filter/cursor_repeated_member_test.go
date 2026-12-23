@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A cursor field that names its value twice panicked the MessagePack decoder;
@@ -22,8 +22,8 @@ func TestDecodeCursorRefusesRepeatedMember(t *testing.T) {
 	} {
 		var err error
 		require.NotPanics(t, func() { _, err = filter.DecodeCursor(tok) }, tok)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		require.True(t, errors.As(err, &pe), "%s: %v", tok, err)
-		assert.Equal(t, core.CodeInvalidCursor.String(), pe.Code, tok)
+		assert.Equal(t, quarryerr.CodeInvalidCursor.String(), pe.Code, tok)
 	}
 }

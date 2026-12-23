@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type presentRow struct {
@@ -63,5 +64,5 @@ func TestApplier_PresentsOmittedTopLevelFields(t *testing.T) {
 	parsed, err := parser.Parse([]byte(`[{"op":"test","path":"/nick","value":"x"}]`))
 	require.NoError(t, err)
 	_, err = applier.Apply(parsed, seed())
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 }

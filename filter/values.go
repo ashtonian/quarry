@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // fromWire reads a request's operand for field under op in the field's wire
@@ -96,8 +97,8 @@ func (p *FilterParser) normalizeOperand(field *FieldSchema, op FilterOperator, v
 			return nil, err
 		}
 		if len(arr) > p.config.MaxArraySize {
-			err := core.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-				core.WithField(field.ExternalName))
+			err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+				quarryerr.WithField(field.ExternalName))
 			return nil, err
 		}
 		out := make([]any, len(arr))
@@ -210,8 +211,8 @@ func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, er
 		arr = []any{value}
 	}
 	if len(arr) > p.config.MaxArraySize {
-		err := core.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-			core.WithField(field.ExternalName))
+		err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
 	// Enum values constrain elements; Validate judges a whole field value.
@@ -289,7 +290,7 @@ func (p *FilterParser) normalizeMember(field *FieldSchema, value any) (any, erro
 		if field.DataType == core.FieldTypeUUID {
 			code = ECodeInvalidUUID
 		}
-		err = fieldError(code, field.ExternalName, err.Error(), core.WithCause(err))
+		err = fieldError(code, field.ExternalName, err.Error(), quarryerr.WithCause(err))
 		return nil, err
 	}
 	if len(field.EnumValues) > 0 {

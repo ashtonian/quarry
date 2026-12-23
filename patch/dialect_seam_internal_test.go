@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // providerDialect is a SQL provider whose write SQL differs from every
@@ -27,7 +28,7 @@ import (
 type providerDialect struct{ filter.SQLiteDialect }
 
 func refused(what string) error {
-	err := core.NewError(core.CodeOpNotSQLCompilable, "the provider cannot "+what)
+	err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, "the provider cannot "+what)
 	return err
 }
 
@@ -288,8 +289,8 @@ func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
 			parsed, err := NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
 			require.NoError(t, err)
 			_, err = BuildPatchSQL(parsed, providerDialect{}, WithChangePredicate())
-			require.ErrorIs(t, err, core.CodeOpNotSQLCompilable)
-			var pe *core.Error
+			require.ErrorIs(t, err, quarryerr.CodeOpNotSQLCompilable)
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, tc.path, pe.Path)
 			assert.Contains(t, pe.Message, "the provider cannot")

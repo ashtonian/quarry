@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SearchField describes a single field a search matches.
@@ -233,8 +234,8 @@ func searchTermError(schema *SearchSchema, cause error) error {
 	if schema != nil {
 		param = cmp.Or(schema.Param, ParamSearch)
 	}
-	err := core.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
-		core.WithParameter(param), core.WithCause(cause))
+	err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
+		quarryerr.WithParameter(param), quarryerr.WithCause(cause))
 	return err
 }
 

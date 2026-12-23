@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
@@ -94,7 +95,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 
 	t.Run("overflowing token rejected, never passed through", func(t *testing.T) {
 		_, err := p.Parse(`{"created_at": {"$gte": "now+99999999999999999999s"}}`)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		unexpected := !errors.As(err, &pe) || pe.Code != filter.ECodeValueTypeMismatch.String()
 		if unexpected {
 			t.Fatalf("err = %v, want %s", err, filter.ECodeValueTypeMismatch.String())

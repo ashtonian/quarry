@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type viewItem struct {
@@ -45,7 +46,7 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 		case "env":
 			return env, nil
 		case "unknown":
-			refused := core.NewError(core.CodeSchemaNotFound, "no such tenant")
+			refused := quarryerr.NewError(quarryerr.CodeSchemaNotFound, "no such tenant")
 			return nil, refused
 		case "failing":
 			return nil, errUnknownTenant
@@ -84,7 +85,7 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 	res, err = serve("unknown")
 	require.NoError(t, err)
 	assert.Equal(t, 404, res.Status)
-	assert.Equal(t, core.CodeSchemaNotFound.String(), string(code(res)))
+	assert.Equal(t, quarryerr.CodeSchemaNotFound.String(), string(code(res)))
 
 	_, err = serve("failing")
 	require.ErrorIs(t, err, errUnknownTenant)

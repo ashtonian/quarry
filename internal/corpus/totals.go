@@ -17,10 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -162,10 +162,10 @@ func totalsBoundedByTheResource(t *testing.T, engine Engine) {
 			_, refusals["a total alone"] = r.ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}, filter.ParamPageSize: {"0"}})
 			_, refusals["Query's count"] = r.Query().Count(t.Context(), scope)
 			for name, err := range refusals {
-				var pe *core.Error
+				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe, name)
 				assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code, name)
-				assert.Equal(t, filter.ParamIncludeTotal, pe.Details[core.DetailParameter], name)
+				assert.Equal(t, filter.ParamIncludeTotal, pe.Details[quarryerr.DetailParameter], name)
 			}
 			assert.Equal(t, quarry.RowCount{N: 3}, totalOf(t, r, url.Values{filter.ParamIncludeTotal: {string(filter.TotalEstimated)}}))
 			all, err := r.Count(t.Context(), nil, scope)

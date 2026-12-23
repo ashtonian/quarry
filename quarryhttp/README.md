@@ -39,9 +39,9 @@ func (s *server) unauthenticated(w http.ResponseWriter, r *http.Request, err err
 func (s *server) report(r *http.Request, err error) {
 	level := slog.LevelWarn
 	switch {
-	case errors.Is(err, core.CodeCommitUnknown), errors.Is(err, core.CodeInternal):
+	case errors.Is(err, quarryerr.CodeCommitUnknown), errors.Is(err, quarryerr.CodeInternal):
 		level = slog.LevelError
-	case errors.Is(err, core.CodeRequestCanceled):
+	case errors.Is(err, quarryerr.CodeRequestCanceled):
 		level = slog.LevelDebug
 	}
 	s.log.Log(r.Context(), level, "request failed", slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err))
@@ -74,7 +74,7 @@ The limits a request is read under are the routes': each `exchange.Route` states
 | A transaction the database aborted to serialize it or to break a deadlock (`quarry.ErrSerialization`) | 503 E2128, `Retry-After: 1` | Nothing was kept: send the request again |
 | Any error of a request whose context was cancelled, as when its client left | 499 E2126 | None reads it; the status is for the request log and an intermediary |
 | Any error of a request past its context's deadline | 504 E2127 | The server gave up at the request's deadline |
-| A body that was not received whole (`*core.BodyReadError`) | 400 E2125 | Send the whole body |
+| A body that was not received whole (`*quarryerr.BodyReadError`) | 400 E2125 | Send the whole body |
 | Any other error | 500 E2130 | A fault of the server |
 
 An error quarry codes, in a chain the error handler declined, is answered as its problem (`exchange.Problem`).
@@ -89,7 +89,7 @@ A cancelled request is answered, though its client is gone, because `net/http` a
 
 JSON is always spoken. `WithCodec` adds another encoding, whose `Codec` carries the JSON data model: `Encode` writes what `encoding/json` writes for a value (its members, field masks, `json:"-"` and `MarshalJSON` alike), and `Decode` into a `*json.RawMessage` gives a document's JSON text. `httpx/codec/msgpack`'s `Codec` is one; quarry imports no codec.
 
-- **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (E2063 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON; a body that does not decode is E2086. A codec of type `application/x` also carries the patch media types: `application/merge-patch+x` is read as `application/merge-patch+json`, and `application/json-patch+x` as `application/json-patch+json`. A body of any other type, JSON's among them, is passed to the route as it arrived, for the route to read in the type it names or to refuse (415 E2123); an empty body is passed with the type its request names. A 415's `Accept`, and its `Accept-Patch` or `Accept-Post`, list the route's types and then each codec's type that carries to one of them ([body media types](../docs/http-errors.md#body-media-types)). A codec body that could not be read to its end reaches the route as a body whose read fails, so the route reports it as it reports a JSON body's (`*core.BodyReadError`).
+- **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (E2063 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON; a body that does not decode is E2086. A codec of type `application/x` also carries the patch media types: `application/merge-patch+x` is read as `application/merge-patch+json`, and `application/json-patch+x` as `application/json-patch+json`. A body of any other type, JSON's among them, is passed to the route as it arrived, for the route to read in the type it names or to refuse (415 E2123); an empty body is passed with the type its request names. A 415's `Accept`, and its `Accept-Patch` or `Accept-Post`, list the route's types and then each codec's type that carries to one of them ([body media types](../docs/http-errors.md#body-media-types)). A codec body that could not be read to its end reaches the route as a body whose read fails, so the route reports it as it reports a JSON body's (`*quarryerr.BodyReadError`).
 - **Answers.** An answer is written in the encoding the request's `Accept` prefers (RFC 9110 §12.5.1): the most specific matching range sets each encoding's quality. Media parameters must match the response. More matching parameters win at equal type specificity. JSON wins a quality tie. When none match, QUERY pages return 406. Other answers fall back to JSON. QUERY always varies on `Accept`, as does every answer when codecs are enabled.
 - **Answers a codec refuses.** An encoding may hold fewer values than JSON, and an untyped document may hold any of JSON's. `httpx/codec/msgpack` writes an integer within 64 bits exactly and a decimal as the nearest float64, and refuses an integer beyond 64 bits (`123456789012345678901234567890`), one written with a fraction or exponent that no float64 holds (`9007199254740993.0`), and a number beyond float64's range (`1e400`). A codec whose `Encode` fails is passed over for that answer, which is then in the encoding `Accept` prefers of the others, or in JSON when it accepts none: the same status, `ETag` and `Vary`, with the `Content-Type` of the encoding it is in. So one such row does not fail a page that holds it, and a write that was stored is not answered as a failure. A QUERY whose `Accept` leaves only codecs that refuse the page is 406, as for an `Accept` that names no encoding at all. A client that accepts a codec reads each answer by its `Content-Type`. Each refusal goes to the reporter as `ErrCodecRefused`, naming the codec and its reason. An answer that JSON does not encode either goes to the error handler.
 - **Holding a codec to the contract.** `exchangetest.Check` replays recorded exchanges through a binding in a codec and compares each answer with the recorded JSON, numbers digit for digit; quarry runs it for every recorded exchange through quarryhttp with a second encoding. A codec that encodes Go values as they are (field names, `json:"-"` fields) fails it.
@@ -144,7 +144,7 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 ## Operations
 
 - **What reaches the error handler** is every error no route answers, before the binding answers it. Answer the application's own, such as the scope function's, and return false for the rest; a handler that returns true for an error it did not write an answer to leaves the client an empty 200.
-- **Failures in the reporter.** Each carries its code: check with `errors.Is(err, core.CodeCommitUnknown)` and the like. E2129 (a COMMIT whose outcome is unknown) may have been applied: log it at `ERROR` and alert on any. E2130 is a failure no request is to blame for, such as a database that is gone or a policy that does not compile: log it at `ERROR` and read its cause in the entry. E2128 (an aborted transaction) and E2127 (a deadline) are load or contention: log them at `WARN` and alert on their rate. E2125 (a body cut short) and E2126 (a cancelled request) are the client's: `WARN` and `DEBUG`.
+- **Failures in the reporter.** Each carries its code: check with `errors.Is(err, quarryerr.CodeCommitUnknown)` and the like. E2129 (a COMMIT whose outcome is unknown) may have been applied: log it at `ERROR` and alert on any. E2130 is a failure no request is to blame for, such as a database that is gone or a policy that does not compile: log it at `ERROR` and read its cause in the entry. E2128 (an aborted transaction) and E2127 (a deadline) are load or contention: log them at `WARN` and alert on their rate. E2125 (a body cut short) and E2126 (a cancelled request) are the client's: `WARN` and `DEBUG`.
 - **What reaches the reporter.** `ErrCodecRefused` is an answer a client asked for in a codec and got in another encoding, since the codec's holds no such number: the client was answered, unless it was a QUERY that accepts nothing else (406). A row that causes it causes it on every read: find it by the request's path and store the number as a string, or in a field of a type the codec holds. `ErrUnencodableDetails`, or a 500 E2120, is a defect in this server (a `Details` value, or a schema document type, that does not encode): alert on it. A 500 E2121 wraps the error a view function returned (`exchange.RegisterResourceViews`), such as a tenant's field declarations that did not load: alert on its rate. A 500 E2122 is `quarry.ErrTenantUnbound`, naming a resource that declares neither `TenantColumn` nor `Global` under a scope with a tenant: a deployment defect, so alert on any. A failed `Write` means the client left or a middleware writer failed; the status was already sent, so nothing changed for the client. Log it at `WARN`.
 - **Reporting a failed write is best effort.** `net/http` buffers a response of up to about 6 KiB and sends it after the handler returns, so a client that disconnects in that window is not reported.
 - **A 500 E2130** is a failure no request is to blame for. Its answer says nothing of the cause; the reporter's entry does. A binding with no `WithReporter` drops it: add one.
@@ -174,14 +174,14 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 | `mount_test.go` | `Mount` patterns and refusals; `Handler` reading each part of a request and answering each outcome |
 | `send_test.go` | `Send`: problems and their `Content-Length`, details that do not encode, failed writes, what goes to the error handler, the header merge, the configured JSON encoder, codec refusals |
 | `fail_test.go` | `Fail`: each failure's answer and report, the error handler answering its own errors and declining the rest, a failure whose body does not encode |
-| `codec_test.go` | Encodings: bodies carried to JSON text and patch media types, other types passed as they are, `Accept` negotiation, a codec body's failed read reaching the route as a `*core.BodyReadError` |
+| `codec_test.go` | Encodings: bodies carried to JSON text and patch media types, other types passed as they are, `Accept` negotiation, a codec body's failed read reaching the route as a `*quarryerr.BodyReadError` |
 | `schema_test.go` | The schema routes through the binding: documents, 404 E2078, a codec's client, write errors, views and their revisions, 304, `Cache-Control`, a view function that fails |
 | `bench_test.go` | `BenchmarkSendPage`, `BenchmarkSchemaRoutes` |
 | `provider_test.go` | The provider the tests' resources compile for |
 
 ## Dependencies
 
-- *Imports*: `quarry/exchange`, `quarry/client`, `quarry/core`, `quarry/filter`, `quarry/internal/httpjson`, `gowalker`, standard library
+- *Imports*: `quarry/exchange`, `quarry/client`, `quarry/quarryerr`, `quarry/filter`, `quarry/internal/httpjson`, `gowalker`, standard library
 - *Imported by*: `quarry/examples/server`, the corpus (`internal/corpus`)
 - *Package boundary*: the quarry module
 

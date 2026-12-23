@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -170,10 +171,10 @@ func TestApplyPatch_DirectPathCoercesRFC3339Timestamps(t *testing.T) {
 	// A non-timestamp string is rejected when the patch is parsed, before
 	// any backend sees it.
 	_, err = tp.ParseMergePatch([]byte(`{"revoked_at":"not-a-time"}`))
-	var pe *core.Error
-	unexpected = !errors.As(err, &pe) || pe.Code != core.CodePatchValueInvalid.String()
+	var pe *quarryerr.Error
+	unexpected = !errors.As(err, &pe) || pe.Code != quarryerr.CodePatchValueInvalid.String()
 	if unexpected {
-		t.Errorf("non-RFC3339 string: err = %v, want %s", err, core.CodePatchValueInvalid.String())
+		t.Errorf("non-RFC3339 string: err = %v, want %s", err, quarryerr.CodePatchValueInvalid.String())
 	}
 }
 
@@ -217,7 +218,7 @@ func TestMergePatchMap_IsTheBodysPatch(t *testing.T) {
 		"a server field":        {"rotated": at},
 	} {
 		_, mergeErr := p.MergePatchMap(m)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		require.ErrorAs(t, mergeErr, &pe, name)
 	}
 	server, err := p.ServerMergePatchMap(map[string]any{"rotated": at, "name": "s2"})
@@ -458,15 +459,15 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 		body string
 		code string
 	}{
-		"null into non-nullable": {body: `[{"op":"replace","path":"/name","value":null}]`, code: core.CodePatchValueInvalid.String()},
-		"remove not advertised":  {body: `[{"op":"remove","path":"/owner"}]`, code: core.CodeOpNotAllowed.String()},
-		"struct shape":           {body: `[{"op":"replace","path":"/config","value":"not an object"}]`, code: core.CodePatchValueInvalid.String()},
-		"array element type":     {body: `[{"op":"replace","path":"/tags","value":["a",5]}]`, code: core.CodePatchValueInvalid.String()},
-		"append element type":    {body: `[{"op":"array_append","path":"/tags","value":{"a":1}}]`, code: core.CodePatchValueInvalid.String()},
-		"uuid malformed":         {body: `[{"op":"replace","path":"/owner","value":"nope"}]`, code: core.CodePatchValueInvalid.String()},
-		"from outside schema":    {body: `[{"op":"copy","from":"/secret","path":"/alias"}]`, code: core.CodePatchFieldNotFound.String()},
-		"malformed pointer":      {body: `[{"op":"replace","path":"name","value":"x"}]`, code: core.CodeInvalidPatchOp.String()},
-		"bad escape":             {body: `[{"op":"replace","path":"/a~2b","value":"x"}]`, code: core.CodeInvalidPatchOp.String()},
+		"null into non-nullable": {body: `[{"op":"replace","path":"/name","value":null}]`, code: quarryerr.CodePatchValueInvalid.String()},
+		"remove not advertised":  {body: `[{"op":"remove","path":"/owner"}]`, code: quarryerr.CodeOpNotAllowed.String()},
+		"struct shape":           {body: `[{"op":"replace","path":"/config","value":"not an object"}]`, code: quarryerr.CodePatchValueInvalid.String()},
+		"array element type":     {body: `[{"op":"replace","path":"/tags","value":["a",5]}]`, code: quarryerr.CodePatchValueInvalid.String()},
+		"append element type":    {body: `[{"op":"array_append","path":"/tags","value":{"a":1}}]`, code: quarryerr.CodePatchValueInvalid.String()},
+		"uuid malformed":         {body: `[{"op":"replace","path":"/owner","value":"nope"}]`, code: quarryerr.CodePatchValueInvalid.String()},
+		"from outside schema":    {body: `[{"op":"copy","from":"/secret","path":"/alias"}]`, code: quarryerr.CodePatchFieldNotFound.String()},
+		"malformed pointer":      {body: `[{"op":"replace","path":"name","value":"x"}]`, code: quarryerr.CodeInvalidPatchOp.String()},
+		"bad escape":             {body: `[{"op":"replace","path":"/a~2b","value":"x"}]`, code: quarryerr.CodeInvalidPatchOp.String()},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -485,13 +486,13 @@ func TestPatchSemantics_ParseRejects(t *testing.T) {
 
 	t.Run("merge null on non-nullable rejected", func(t *testing.T) {
 		_, err := p.ParseMergePatch([]byte(`{"name": null}`))
-		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	})
 
 	t.Run("pointer depth honours MaxDepth", func(t *testing.T) {
 		shallow := docParser(t, core.WithMaxDepth(1))
 		_, err := shallow.ParsePatch([]byte(`[{"op":"add","path":"/meta/a","value":1}]`))
-		fixture.RequireCode(t, err, core.CodeDepthExceeded.String())
+		fixture.RequireCode(t, err, quarryerr.CodeDepthExceeded.String())
 	})
 }
 
@@ -626,10 +627,10 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 		`[{"op":"replace","path":"/pair","value":[1]}]`,
 	} {
 		_, err := p.ParsePatch([]byte(body))
-		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 	_, err := p.ParseMergePatch([]byte(`{"pair":[1,2,3]}`))
-	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 
 	got, err := applyShape(t, p, `[{"op":"replace","path":"/pair","value":[7,8]}]`, shapeEntity{})
 	require.NoError(t, err)
@@ -638,7 +639,7 @@ func TestPatchShapes_FixedArray(t *testing.T) {
 	// It cannot grow, so append is neither advertised nor accepted.
 	assert.NotContains(t, fixture.PathOf(p.PatchSchema(), "/pair").AllowedOps, patch.PatchOpArrayAppend)
 	_, err = p.ParsePatch([]byte(`[{"op":"array_append","path":"/pair","value":3}]`))
-	fixture.RequireCode(t, err, core.CodeOpNotAllowed.String())
+	fixture.RequireCode(t, err, quarryerr.CodeOpNotAllowed.String())
 
 	type declared struct {
 		ID   string `json:"id,omitempty" db:"id"`
@@ -654,7 +655,7 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	p := shapeParser(t)
 	for _, op := range []string{"replace", "add", "test", "array_append"} {
 		_, err := p.ParsePatch([]byte(`[{"op":"` + op + `","path":"/note"}]`))
-		fixture.RequireCode(t, err, core.CodeInvalidPatchOp.String())
+		fixture.RequireCode(t, err, quarryerr.CodeInvalidPatchOp.String())
 	}
 
 	note := "kept"
@@ -665,12 +666,12 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 	// Pre-decoded operations say so with HasValue.
 	parser := patch.NewParser(p.PatchSchema(), core.DefaultConfig())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note"}})
-	fixture.RequireCode(t, err, core.CodeInvalidPatchOp.String())
+	fixture.RequireCode(t, err, quarryerr.CodeInvalidPatchOp.String())
 	_, err = parser.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/note", HasValue: true}})
 	require.NoError(t, err)
 
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":7,"value":1}]`))
-	fixture.RequireCode(t, err, core.CodeInvalidJSON.String())
+	fixture.RequireCode(t, err, quarryerr.CodeInvalidJSON.String())
 }
 
 // A path schema's * is exactly one reference token, and an empty key is a
@@ -678,7 +679,7 @@ func TestPatchShapes_ValueMemberRequired(t *testing.T) {
 func TestPatchShapes_WildcardTokens(t *testing.T) {
 	p := docParser(t) // allows /meta/*
 	_, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta//b","value":1}]`))
-	fixture.RequireCode(t, err, core.CodePatchFieldNotFound.String())
+	fixture.RequireCode(t, err, quarryerr.CodePatchFieldNotFound.String())
 	parsed, err := p.ParsePatch([]byte(`[{"op":"add","path":"/meta/","value":1}]`))
 	require.NoError(t, err)
 	assert.True(t, slices.Contains(parsed.AffectedPaths, "/meta/"), parsed.AffectedPaths)
@@ -707,7 +708,7 @@ func TestPatchShapes_TestComparesJSONValues(t *testing.T) {
 		`[{"op":"test","path":"/meta/missing","value":null}]`,
 	} {
 		_, err := apply(t, p, body, target)
-		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 }
 
@@ -717,9 +718,9 @@ func TestPatchShapes_TestComparesJSONValues(t *testing.T) {
 func TestPatchShapes_TransferSourceRules(t *testing.T) {
 	p := shapeParser(t)
 	_, err := p.ParsePatch([]byte(`[{"op":"move","from":"/fixed","path":"/to"}]`))
-	fixture.RequireCode(t, err, core.CodeOpNotAllowed.String())
+	fixture.RequireCode(t, err, quarryerr.CodeOpNotAllowed.String())
 	_, err = p.ParsePatch([]byte(`[{"op":"move","from":"/from","path":"/num"}]`))
-	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 
 	v := "carried"
 	got, err := applyShape(t, p, `[{"op":"move","from":"/from","path":"/to"}]`, shapeEntity{From: &v})
@@ -760,14 +761,14 @@ func TestPatchPolicy_JudgesWhatIsWritten(t *testing.T) {
 		body   string
 		code   string
 	}{
-		{"merge into the parent of a forbidden member", secret, true, `{"attrs":{"secret":"x"}}`, core.CodePatchPolicyForbidden.String()},
-		{"replace the parent of a forbidden member", secret, false, `[{"op":"replace","path":"/attrs","value":{"secret":"x"}}]`, core.CodePatchPolicyForbidden.String()},
-		{"merge a member outside allowed values", level, true, `{"attrs":{"level":"root"}}`, core.CodePatchPolicyValue.String()},
-		{"append a denied element", tags, false, `[{"op":"array_append","path":"/tags","value":"admin"}]`, core.CodePatchPolicyValue.String()},
-		{"replace an array holding a denied element", tags, false, `[{"op":"replace","path":"/tags","value":["admin","BAD!"]}]`, core.CodePatchPolicyValue.String()},
-		{"merge an array holding a denied element", tags, true, `{"tags":["admin","BAD!"]}`, core.CodePatchPolicyValue.String()},
-		{"remove a constrained field", status, false, `[{"op":"remove","path":"/status"}]`, core.CodePatchPolicyValue.String()},
-		{"remove carrying an allowed value", status, false, `[{"op":"remove","path":"/status","value":"active"}]`, core.CodePatchPolicyValue.String()},
+		{"merge into the parent of a forbidden member", secret, true, `{"attrs":{"secret":"x"}}`, quarryerr.CodePatchPolicyForbidden.String()},
+		{"replace the parent of a forbidden member", secret, false, `[{"op":"replace","path":"/attrs","value":{"secret":"x"}}]`, quarryerr.CodePatchPolicyForbidden.String()},
+		{"merge a member outside allowed values", level, true, `{"attrs":{"level":"root"}}`, quarryerr.CodePatchPolicyValue.String()},
+		{"append a denied element", tags, false, `[{"op":"array_append","path":"/tags","value":"admin"}]`, quarryerr.CodePatchPolicyValue.String()},
+		{"replace an array holding a denied element", tags, false, `[{"op":"replace","path":"/tags","value":["admin","BAD!"]}]`, quarryerr.CodePatchPolicyValue.String()},
+		{"merge an array holding a denied element", tags, true, `{"tags":["admin","BAD!"]}`, quarryerr.CodePatchPolicyValue.String()},
+		{"remove a constrained field", status, false, `[{"op":"remove","path":"/status"}]`, quarryerr.CodePatchPolicyValue.String()},
+		{"remove carrying an allowed value", status, false, `[{"op":"remove","path":"/status","value":"active"}]`, quarryerr.CodePatchPolicyValue.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var err error
@@ -824,9 +825,9 @@ func TestPatchTransferDestinationValidation(t *testing.T) {
 				require.NoError(t, err)
 				got, err := p.ApplyValidatedPatch(parsed, target)
 				if tc.wantError {
-					var pe *core.Error
+					var pe *quarryerr.Error
 					require.ErrorAs(t, err, &pe)
-					require.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+					require.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 					require.Equal(t, "/status", pe.Path)
 					require.Equal(t, 0, *pe.Index)
 				} else {
@@ -935,7 +936,7 @@ func TestPatchCopyBudgetCountsOverwritesAcrossRuns(t *testing.T) {
 			// Each copy costs six encoded bytes even when replacing a longer value.
 			body := fmt.Sprintf(`[{"op":"copy","from":%q,"path":"/meta/dest"},{"op":"test","path":"/meta/dest","value":"abcd"},{"op":"copy","from":%q,"path":"/meta/dest"}]`, source, source)
 			_, err := p.ApplyPatch([]byte(body), target)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			require.Equal(t, 2, *pe.Index)
 			oneCopy := []byte(fmt.Sprintf(`[{"op":"copy","from":%q,"path":"/meta/dest"}]`, source))
@@ -998,9 +999,9 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 	assert.Equal(t, at, *got.At)
 
 	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/required", Value: absent}})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 	assert.Contains(t, pe.Message, "not nullable")
 
 	server, err := quarry.New[sensor](fixture.OnSQLite, "sensors")
@@ -1038,9 +1039,9 @@ func TestValidateOperations_CyclicPointerIsNotNull(t *testing.T) {
 	var cycle any
 	cycle = &cycle
 	_, err = p.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/at", Value: cycle}})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 }
 
 func TestValidateOperations_TypedNilValidatorValue(t *testing.T) {
@@ -1165,11 +1166,11 @@ func TestPatch_RejectsOutOfDomainNumbers(t *testing.T) {
 	for name, body := range bodies {
 		t.Run("merge/"+name, func(t *testing.T) {
 			_, err := p.ParseMergePatch([]byte(body))
-			fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+			fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 		})
 	}
 	_, err := p.ParsePatch([]byte(`[{"op":"replace","path":"/small","value":128}]`))
-	fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+	fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 }
 
 func TestPatch_AppliesExactIntegers(t *testing.T) {

@@ -197,7 +197,7 @@ A key column is of any scalar type (`core.IsKeyType`) but an interval: a string,
 
 What each database vouches for is read from its catalog. PostgreSQL's index must be valid (one a failed `CREATE INDEX CONCURRENTLY` left, or `ON ONLY` a partitioned table whose partitions lack it, is not), and a `NOT NULL` added `NOT VALID` counts once it is validated. CockroachDB's own columns in a hash-sharded or `REGIONAL BY ROW` index do not count, as it holds the declared ones unique alone. SQLite's `INTEGER PRIMARY KEY` is the table's rowid, a key with no index; any other `PRIMARY KEY` column of an ordinary SQLite table may hold `NULL` unless it is declared `NOT NULL`. The check takes such a key all the same, since `id TEXT PRIMARY KEY` is how SQLite tables are commonly declared; declare it `NOT NULL` too, as a row without a key is refused when a write reads it. A key column of a PostgreSQL domain is nullable here unless the column itself is `NOT NULL`.
 
-The refusal is a `*core.DeclarationError` that names the key and every unique index found:
+The refusal is a `*quarryerr.DeclarationError` that names the key and every unique index found:
 
 ```text
 quarry: events: declares PrimaryKey("id") (the default), which table events does not hold: no primary key or unique constraint of its holds (id) unique; it holds events_pkey (id, at), the key; declare a key it holds unique, or UnverifiedKey for a resource that only reads
@@ -440,7 +440,7 @@ samples, err := quarry.MustDefine[Sample]("samples", quarry.CreatedAt("created_a
 
 `Default` and `GeneratedDefault` take a field a writability word writes that is not required on a write the default applies on: a field `required:"create"` takes a default on replace alone (`DefaultOn(core.WriteReplace)`), and its create bodies always name it. `DatabaseDefault` takes a column the resource never writes: a field with no writability word that is not the key (see `DatabaseKeys`), tenant, soft-delete, a lifecycle or a computed column. A database default on a column the resource writes is never consulted, since quarry always sends that column, so every provider stores the same row. A column has one default; a second is refused, naming both options.
 
-The column of a `DatabaseDefault` needs a default in the schema: `Provider.Check`, or the resource's first request, refuses one the database does not fill, with a `*core.DeclarationError` naming the table and the column ([the catalog check](operations.md#the-catalog-check)), since an insert would store NULL in it or fail on its `NOT NULL`. A default of the column or of a domain it is, an identity and a generated column count, on every provider:
+The column of a `DatabaseDefault` needs a default in the schema: `Provider.Check`, or the resource's first request, refuses one the database does not fill, with a `*quarryerr.DeclarationError` naming the table and the column ([the catalog check](operations.md#the-catalog-check)), since an insert would store NULL in it or fail on its `NOT NULL`. A default of the column or of a domain it is, an identity and a generated column count, on every provider:
 
 ```
 quarry: drafts: declares DatabaseDefault("state"), which table drafts does not hold: column state has no default, identity or generation expression
@@ -463,7 +463,7 @@ An index the migrations put over a document or array column refuses what its dat
 
 The catalog check takes a `LiveUnique` only where a unique index of its name and columns is partial on exactly the deleted column being NULL, as the database renders the predicate or, on SQLite, as the migration wrote it: bare or quoted, in parentheses or not, `IS NULL` or SQLite's `ISNULL`. It refuses one whose index holds over every row, or is partial on another column, and a plain `Unique` whose index is partial, saying which option the index needs; a partial index of any other predicate holds no constraint.
 
-A write that a unique constraint or the key refuses fails with `quarry.ErrConflict`, and nothing is written. `errors.As` finds a `*core.ConstraintError` under the `*core.StatementError` that names the stage:
+A write that a unique constraint or the key refuses fails with `quarry.ErrConflict`, and nothing is written. `errors.As` finds a `*quarryerr.ConstraintError` under the `*quarryerr.StatementError` that names the stage:
 
 - `Constraint` and `Columns` are the declared constraint's on every provider, found by the database's name for the index it violated or, where the database reports columns and no name (SQLite), by its columns;
 - `Key` is set, with the key's columns and no name, for the key; a PostgreSQL or CockroachDB provider opened with `SkipCatalogCheck` cannot tell the key, and names the database's constraint instead;
@@ -472,17 +472,17 @@ A write that a unique constraint or the key refuses fails with `quarry.ErrConfli
 
 ```go
 _, err := gadgets.Update(ctx, patch, quarry.ByID("g2"), scope)
-conflict, ok := errors.AsType[*core.ConstraintError](err)
+conflict, ok := errors.AsType[*quarryerr.ConstraintError](err)
 if ok && errors.Is(err, quarry.ErrConflict) {
 	// conflict.Constraint == "gadgets_sku_key", conflict.Columns == []string{"sku"}
 }
 ```
 
-A foreign key or a check constraint the database enforces is a `*core.ConstraintError` too, of kind `core.ConstraintReference` or `core.ConstraintCheck`, naming what the database reports ([references](writes.md#references)), and is no `ErrConflict`; so is a unique index no declaration names, named as the database names it.
+A foreign key or a check constraint the database enforces is a `*quarryerr.ConstraintError` too, of kind `quarryerr.ConstraintReference` or `quarryerr.ConstraintCheck`, naming what the database reports ([references](writes.md#references)), and is no `ErrConflict`; so is a unique index no declaration names, named as the database names it.
 
 A constraint is checked row by row as each row is written, as SQLite, PostgreSQL and CockroachDB check one that is not deferred: an update that moves a unique value to a row another target holds until its own turn is refused, so a shift of every row's rank by one fails at its first row.
 
-`Provider.Check`, or the resource's first request, refuses a declaration no unique index of the table holds, with a `*core.DeclarationError` ([the catalog check](operations.md#the-catalog-check)), so a migration and a declaration that disagree fail startup.
+`Provider.Check`, or the resource's first request, refuses a declaration no unique index of the table holds, with a `*quarryerr.DeclarationError` ([the catalog check](operations.md#the-catalog-check)), so a migration and a declaration that disagree fail startup.
 
 A declared constraint is a create's conflict target (`quarry.OnConflict`, [resolving conflicts](writes.md#resolving-conflicts)), and the schema document lists each as `unique`, by name with the fields that hold its values, so a client names one that exists. On a tenant-scoped resource only a constraint that holds the tenant column can be one (E2103).
 
@@ -663,7 +663,7 @@ err = binding.Mount(mux, "/api", schemas)     // GET /api/schemas/items: the ten
 err = binding.Mount(mux, "/api/items", routes) // each request parsed and run with the tenant's view
 ```
 
-The function runs on every discovery request and every request of the resource's routes, concurrently, so it must be safe for concurrent use. A view's document is cached with the view value: a function that builds a view on every request, as above, builds, hashes and encodes its document on every request, as it parses. One that holds a view per set of declarations, built again only when the declarations change, serves its cached document. A view of the same paths has the same revision for every tenant that declares them. Its error fails the request: a `*core.Error` is answered as it is (an unknown tenant as 404/E2078, say); any other is 500/E2121 from a schema route ([HTTP and errors](http-errors.md#schema-routes)) and left to the application by the resource's routes, as a scope function's error is. A resource the function returns that is neither the registered one nor a view of it is an error too. `HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [HTTP and errors](http-errors.md#schema-routes)). See [HTTP and errors](http-errors.md) for routing and [TypeScript integration](integrations.md#typescript-client) for consuming the schema.
+The function runs on every discovery request and every request of the resource's routes, concurrently, so it must be safe for concurrent use. A view's document is cached with the view value: a function that builds a view on every request, as above, builds, hashes and encodes its document on every request, as it parses. One that holds a view per set of declarations, built again only when the declarations change, serves its cached document. A view of the same paths has the same revision for every tenant that declares them. Its error fails the request: a `*quarryerr.Error` is answered as it is (an unknown tenant as 404/E2078, say); any other is 500/E2121 from a schema route ([HTTP and errors](http-errors.md#schema-routes)) and left to the application by the resource's routes, as a scope function's error is. A resource the function returns that is neither the registered one nor a view of it is an error too. `HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [HTTP and errors](http-errors.md#schema-routes)). See [HTTP and errors](http-errors.md) for routing and [TypeScript integration](integrations.md#typescript-client) for consuming the schema.
 
 ## Request-specific options
 
@@ -794,7 +794,7 @@ Values order by their label's position, not their text, on every provider: `low`
 
 Filters take equality, sets and the NULL tests of its labels (default `eq ne in nin`; `null` and `not_null` when declared in `filter_ops`). A value that is no label is E2087; a range or a pattern in `filter_ops` fails generation, as does `search` on the field, since text order and parts of a label mean nothing to the type. A key of the type takes `eq` and `in`, and an update by a key that is no label is `ErrKeyInvalid`. A patch writes a label, which the `enum` tag validates (E2077 otherwise); the database binds it as the enum.
 
-The tag must list the type's labels in its order: PostgreSQL and CockroachDB order by the type, SQLite by the tag. On PostgreSQL and CockroachDB, `Provider.Check` and a resource's first request hold the resource to it ([the catalog check](operations.md#the-catalog-check)): a column whose type is an enum, or a domain over one, without `storage:"enum"`, a field declaring an enum of a column that is none, and labels that differ from the type's in members or order are each an `*core.EnumMismatchError`, the resource refused for the process's life; where the field declares no enum, the error gives the `enum` tag the type's labels make. A label added to the type goes into the tag, in its place, in the same release, and on SQLite the `CASE` index is recreated with it; the PostgreSQL and CockroachDB providers see it after a restart. Generation refuses `storage:"enum"` on a field that holds no string, on a relation whose target key is not one string column, and without labels or with a label listed twice; `quarry.ColumnType` declares no enum (`core.SQLEnum` is refused there) and no other type for such a column.
+The tag must list the type's labels in its order: PostgreSQL and CockroachDB order by the type, SQLite by the tag. On PostgreSQL and CockroachDB, `Provider.Check` and a resource's first request hold the resource to it ([the catalog check](operations.md#the-catalog-check)): a column whose type is an enum, or a domain over one, without `storage:"enum"`, a field declaring an enum of a column that is none, and labels that differ from the type's in members or order are each an `*quarryerr.EnumMismatchError`, the resource refused for the process's life; where the field declares no enum, the error gives the `enum` tag the type's labels make. A label added to the type goes into the tag, in its place, in the same release, and on SQLite the `CASE` index is recreated with it; the PostgreSQL and CockroachDB providers see it after a restart. Generation refuses `storage:"enum"` on a field that holds no string, on a relation whose target key is not one string column, and without labels or with a label listed twice; `quarry.ColumnType` declares no enum (`core.SQLEnum` is refused there) and no other type for such a column.
 
 ## Decimals
 

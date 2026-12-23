@@ -18,7 +18,7 @@ func (c Code) Error() string {
 	return msg
 }
 
-// The codes quarry answers (core.Codes), named as quarry's core package
+// The codes quarry answers (quarryerr.Codes), named as quarry's core package
 // names them. This module's tests hold the list equal to the server's
 // catalog (quarry's testdata/error_codes.json). An application may answer
 // codes of its own beside these.

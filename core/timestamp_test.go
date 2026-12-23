@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Every timestamp normalizes to text of one width that normalizes to
@@ -120,17 +121,17 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 	parser := filter.NewFilterParser(schema, nil)
 	for _, in := range inputs[:8] {
 		_, err := parser.ParseMap(map[string]any{"at": map[string]any{"$gte": in}})
-		var perr *core.Error
+		var perr *quarryerr.Error
 		require.ErrorAs(t, err, &perr, "%v: %v", in, err)
-		assert.Equal(t, core.CodeValueTypeMismatch.String(), perr.Code, "%v: %s", in, perr.Message)
+		assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 
 	events, err := quarry.New[event](providertest.Compile(filter.SQLiteDialect{}), "events")
 	require.NoError(t, err)
 	for _, in := range inputs[:8] {
 		_, err := events.MergePatchMap(map[string]any{"at": in})
-		var perr *core.Error
+		var perr *quarryerr.Error
 		require.ErrorAs(t, err, &perr, "%v: %v", in, err)
-		assert.Equal(t, core.CodePatchValueInvalid.String(), perr.Code, "%v: %s", in, perr.Message)
+		assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // CreateRequest is one row a create writes, validated against its resource.
@@ -98,7 +99,7 @@ func (a *Resource) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest
 func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error) {
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
 		return nil, err
 	}
 	// Decoded as any value, so that a body the decoder refuses, such as one
@@ -107,12 +108,12 @@ func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error
 	var document any
 	err := r.decoder.Decode(body, &document)
 	if err != nil {
-		err = core.NewError(core.CodeInvalidJSON, "invalid JSON syntax in a "+request+" body", core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON syntax in a "+request+" body", quarryerr.WithCause(err))
 		return nil, err
 	}
 	members, isObject := document.(map[string]any)
 	if !isObject {
-		err = core.NewError(core.CodeInvalidJSON, "a "+request+" body is a JSON object")
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a "+request+" body is a JSON object")
 		return nil, err
 	}
 	return members, nil
@@ -169,8 +170,8 @@ func (r *Core) checkWholeKey(members map[string]any) error {
 	if !named || missing == "" {
 		return nil
 	}
-	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a create body naming part of the key must name member %q", missing),
-		core.WithPath(core.FormatPointer(missing)), core.WithField(missing))
+	err := quarryerr.NewError(quarryerr.CodeRequiredMember, fmt.Sprintf("a create body naming part of the key must name member %q", missing),
+		quarryerr.WithPath(core.FormatPointer(missing)), quarryerr.WithField(missing))
 	return err
 }
 
@@ -207,9 +208,9 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 		if err != nil {
 			return err
 		}
-		refused := core.NewError(core.CodePatchValueInvalid,
+		refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid,
 			fmt.Sprintf("invalid value for path '%s': key value %q has no item path, since URL parsing drops it from a path", op.Path, text),
-			core.WithPath(op.Path), core.WithField(name[0]))
+			quarryerr.WithPath(op.Path), quarryerr.WithField(name[0]))
 		return refused
 	}
 	return nil
@@ -231,8 +232,8 @@ func (r *Core) checkCreateMembers(members map[string]any, schema *patch.PatchSch
 		if !inSchema && !responds {
 			continue
 		}
-		err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
-			core.WithPath(pointer), core.WithField(name))
+		err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a create", name),
+			quarryerr.WithPath(pointer), quarryerr.WithField(name))
 		return err
 	}
 	return nil
@@ -292,8 +293,8 @@ func (r *Core) checkRequired(members map[string]any) error {
 		return nil
 	}
 	slices.Sort(missing)
-	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a create body must name member %q", missing[0]),
-		core.WithPath(core.FormatPointer(missing[0])), core.WithField(missing[0]))
+	err := quarryerr.NewError(quarryerr.CodeRequiredMember, fmt.Sprintf("a create body must name member %q", missing[0]),
+		quarryerr.WithPath(core.FormatPointer(missing[0])), quarryerr.WithField(missing[0]))
 	return err
 }
 
@@ -302,7 +303,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	r := a.Core
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
 		return nil, err
 	}
 	limits, err := r.limits(Limits{})
@@ -313,7 +314,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	start, err := dec.ReadToken()
 	kind := start.Kind()
 	if err != nil || kind != '[' {
-		err = core.NewError(core.CodeInvalidJSON, "a create batch is a JSON array of objects", core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is a JSON array of objects", quarryerr.WithCause(err))
 		return nil, err
 	}
 	var (
@@ -324,13 +325,13 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	for dec.PeekKind() != ']' {
 		i := len(reqs)
 		if i == limits.MaxRows {
-			err = core.NewError(core.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
-				core.WithIndex(i), core.WithCause(ErrTooManyRows))
+			err = quarryerr.NewError(quarryerr.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
+				quarryerr.WithIndex(i), quarryerr.WithCause(ErrTooManyRows))
 			return nil, err
 		}
 		element, err = dec.ReadValue()
 		if err != nil {
-			err = core.NewError(core.CodeInvalidJSON, "a create batch is a JSON array of objects", core.WithIndex(i), core.WithCause(err))
+			err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is a JSON array of objects", quarryerr.WithIndex(i), quarryerr.WithCause(err))
 			return nil, err
 		}
 		req, err = a.ParseCreate(element, opts...)
@@ -345,16 +346,16 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 		_, err = dec.ReadToken()
 	}
 	if !errors.Is(err, io.EOF) {
-		err = core.NewError(core.CodeInvalidJSON, "a create batch is one JSON array", core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a create batch is one JSON array", quarryerr.WithCause(err))
 		return nil, err
 	}
 	return reqs, nil
 }
 
 // batchRowError is err, a batch row's, carrying the row's index i when it
-// is a *core.Error that names none.
+// is a *quarryerr.Error that names none.
 func batchRowError(err error, i int) error {
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if !ok || pe.Index != nil {
 		return err
 	}

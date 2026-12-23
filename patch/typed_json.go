@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // checkJSONMembers rejects members of data, a value encoded as JSON, that a
@@ -279,7 +280,7 @@ type absentObject struct {
 // object at a.member, which its whole write a.failures refuse: the parse
 // cannot tell whether the row will, so the update that meets one fails
 // (Precondition.Err). nil where nothing refuses it.
-func (a absentObject) refusal(op PatchOp, path string) *core.Error {
+func (a absentObject) refusal(op PatchOp, path string) *quarryerr.Error {
 	if len(a.failures) == 0 {
 		return nil
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a
@@ -36,7 +37,7 @@ type Dialect interface {
 	// argument and returns its placeholder, so SQL text and arguments are
 	// built together and cannot disagree in count or order. value is the
 	// parser's normalized value (see FilterParser.normalizeValue); a shape
-	// the dialect cannot evaluate is a *core.Error (E2115 for geo).
+	// the dialect cannot evaluate is a *quarryerr.Error (E2115 for geo).
 	// Every predicate is NULL when the field is NULL, except the NULL tests
 	// and an empty `$in` / `$nin`, so negation keeps SQL's three-valued
 	// meaning.
@@ -969,7 +970,7 @@ func targetTable(rel *core.RelationSchema) string {
 }
 
 // Build walks the AST and generates a parameterized SQL WHERE clause. A
-// *core.Error means the request is at fault; anything the server
+// *quarryerr.Error means the request is at fault; anything the server
 // supplied that cannot be built — scope, policy, a relation's declaration,
 // a programmatic AST, the dialect — is a plain error wrapping its cause,
 // such as ErrRelatedPolicyRequired or ErrPolicyInvalid.
@@ -1000,7 +1001,7 @@ func (b *SQLBuilder) build(ast *FilterAST, exprs columnExprs) (*SQLResult, error
 
 	where, err := root.buildNode(s, ast.Root)
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {
 			return nil, pe
 		}

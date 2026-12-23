@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // DefaultTermsLimit caps a terms facet's bucket count when neither
@@ -190,7 +191,7 @@ func buildFacetQuery(schema *ResourceSchema, dialect Dialect, filterWhere string
 	for _, req := range facets {
 		f, fcfg, err := facetField(schema, req)
 		if err != nil {
-			_, coded := errors.AsType[*core.Error](err)
+			_, coded := errors.AsType[*quarryerr.Error](err)
 			if coded {
 				return FacetQuery{}, err
 			}
@@ -206,7 +207,7 @@ func buildFacetQuery(schema *ResourceSchema, dialect Dialect, filterWhere string
 		if f.written != nil {
 			err = elementsHeld(dialect, f, ECodeUnknownField, fmt.Sprintf("facet field '%s' is not facetable", req.Field))
 			if err != nil {
-				_, coded := errors.AsType[*core.Error](err)
+				_, coded := errors.AsType[*quarryerr.Error](err)
 				if !coded {
 					err = fmt.Errorf("BuildFacetQuery: %w", err)
 				}

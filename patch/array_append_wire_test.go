@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // arrayAppendSchema fakes a generated PatchSchema where the
@@ -101,7 +102,7 @@ func TestParser_ArrayAppend_ValidatorFires(t *testing.T) {
 			func(v any) error {
 				s, ok := v.(string)
 				if !ok || !strings.HasPrefix(s, "tenants/") {
-					refused := core.NewError(core.CodeInvalidEnumValue, "must start with tenants/")
+					refused := quarryerr.NewError(quarryerr.CodeInvalidEnumValue, "must start with tenants/")
 					return refused
 				}
 				return nil

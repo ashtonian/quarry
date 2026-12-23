@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PatchSQLResult holds the generated SQL SET clause and arguments.
@@ -486,17 +487,17 @@ func changedSQL(d sqlwrite.Dialect, col string, w columnWrite) (string, error) {
 // operation at path: a refusal (sqlwrite.Dialect) as that path's E2070, anything
 // else wrapped with what and path.
 func dialectError(what, path string, err error) error {
-	if !errors.Is(err, core.CodeOpNotSQLCompilable) {
+	if !errors.Is(err, quarryerr.CodeOpNotSQLCompilable) {
 		err = fmt.Errorf("%s for %s: %w", what, path, err)
 		return err
 	}
 	why := err.Error()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
 		why = refusal.Message
 	}
-	pe := core.NewError(core.CodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
-		core.WithPath(path), core.WithCause(err))
+	pe := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
+		quarryerr.WithPath(path), quarryerr.WithCause(err))
 	return pe
 }
 
@@ -507,13 +508,13 @@ func dialectError(what, path string, err error) error {
 // (core.ErrDocumentBeyondStorage); anything else is the server's.
 func storageError(path string, err error) error {
 	if errors.Is(err, core.ErrIntegerBeyondStorage) {
-		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
-			core.WithPath(path), core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
+			quarryerr.WithPath(path), quarryerr.WithCause(err))
 		return err
 	}
 	if errors.Is(err, core.ErrDocumentBeyondStorage) {
-		err = core.NewError(core.CodeDepthExceeded, fmt.Sprintf("value for %s: %v", path, err),
-			core.WithPath(path), core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("value for %s: %v", path, err),
+			quarryerr.WithPath(path), quarryerr.WithCause(err))
 		return err
 	}
 	err = fmt.Errorf("marshaling value for %s: %w", path, err)
@@ -592,17 +593,17 @@ func checkSQLCompilable(op *PatchOperation) error {
 		// A caller sending [test, replace] means the replace to be
 		// conditional, and the compiled UPDATE cannot make it so: dropping
 		// the test would leave that intent unenforced, so it is refused.
-		err := core.NewError(core.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	case PatchOpMove, PatchOpCopy:
-		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend:
 	default:
-		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	}
 	matched := op.Op == PatchOpArrayAppend && strings.Contains(strings.TrimPrefix(op.Path, "/"), "/")
@@ -824,8 +825,8 @@ func (b *setBuilder) columnExpr(ch *columnChange) (columnWrite, error) {
 func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 	verb, err := relationVerbFromOp(op.Op)
 	if err != nil {
-		err = core.NewError(core.CodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err = quarryerr.NewError(quarryerr.CodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return RelationPatchOp{}, err
 	}
 	values, _ := core.AnySlice(op.Value)

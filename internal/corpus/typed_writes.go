@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding every write that sets a typed document whole to one
@@ -955,9 +956,9 @@ func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine Engine) {
 				w.reset(t, path.seeded)
 				rows := w.count(t)
 				err := path.write(t, w, "null")
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, "/v", refusal.Path)
 				assert.Contains(t, refusal.Message, "field is not nullable")
 				assert.Equal(t, rows, w.count(t), "nothing is written")

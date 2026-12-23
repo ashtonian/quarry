@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func limitedDocs(t *testing.T, opts ...core.Option) *quarry.Resource[fixture.LimitedDoc] {
@@ -55,16 +56,16 @@ func TestParsePatchRequest_TheMediaTypeNamesTheGrammar(t *testing.T) {
 	}
 
 	_, err = docs.ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(`[{"op":"replace","path":"/name","value":"a"}]`))
-	require.ErrorIs(t, err, core.CodeInvalidJSON, "a JSON Patch under the merge patch type is read as a merge patch")
+	require.ErrorIs(t, err, quarryerr.CodeInvalidJSON, "a JSON Patch under the merge patch type is read as a merge patch")
 
 	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/json-patch", "not a media type;;"} {
 		read := false
 		body := readerFunc(func(p []byte) (int, error) { read = true; return 0, io.EOF })
 		_, err := docs.ParsePatchRequest(contentType, body)
-		require.ErrorIs(t, err, core.CodeUnsupportedMediaType, contentType)
-		pe, ok := errors.AsType[*core.Error](err)
+		require.ErrorIs(t, err, quarryerr.CodeUnsupportedMediaType, contentType)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok)
-		assert.Equal(t, []string{quarry.MediaTypeMergePatch, quarry.MediaTypeJSONPatch, "application/json"}, pe.Details[core.DetailAccept], contentType)
+		assert.Equal(t, []string{quarry.MediaTypeMergePatch, quarry.MediaTypeJSONPatch, "application/json"}, pe.Details[quarryerr.DetailAccept], contentType)
 		assert.False(t, read, "a body of another media type is not read: %q", contentType)
 	}
 }
@@ -83,7 +84,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 	assert.NoError(t, err, "a body of exactly the limit")
 	r := &countingReader{r: strings.NewReader(body(64) + strings.Repeat(" ", 1<<20))}
 	_, err = docs.ParsePatchRequest(quarry.MediaTypeJSONPatch, r)
-	require.ErrorIs(t, err, core.CodeInputTooLarge)
+	require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
 	assert.ErrorContains(t, err, "patch body exceeds maximum 64 bytes")
 	assert.Equal(t, 65, r.n, "read one byte past the limit and no further")
 
@@ -93,23 +94,23 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 		require.NoError(t, err, "input size %d reads a body of 1 MiB", size)
 		r := &countingReader{r: strings.NewReader(body(4 << 20))}
 		_, err = unlimited.ParsePatchRequest(quarry.MediaTypeMergePatch, r)
-		require.ErrorIs(t, err, core.CodeInputTooLarge, "input size %d", size)
+		require.ErrorIs(t, err, quarryerr.CodeInputTooLarge, "input size %d", size)
 		require.ErrorContains(t, err, "patch body exceeds maximum 1048576 bytes")
 		assert.Equal(t, 1<<20+1, r.n, "input size %d reads one byte past 1 MiB and no further", size)
 	}
 }
 
-// A body that cannot be read to its end is a *core.BodyReadError: neither
+// A body that cannot be read to its end is a *quarryerr.BodyReadError: neither
 // the request's fault nor the server's.
 func TestParsePatchRequest_AReadThatFails(t *testing.T) {
 	for _, cause := range []error{io.ErrUnexpectedEOF, errors.New("connection reset")} {
 		_, err := limitedDocs(t).ParsePatchRequest(quarry.MediaTypeMergePatch, io.MultiReader(strings.NewReader(`{"name":`), iotest.ErrReader(cause)))
 		require.ErrorIs(t, err, cause)
-		readErr, ok := errors.AsType[*core.BodyReadError](err)
+		readErr, ok := errors.AsType[*quarryerr.BodyReadError](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, core.BodyReadError{Table: "limited", Request: "patch", Err: cause}, *readErr)
+		assert.Equal(t, quarryerr.BodyReadError{Table: "limited", Request: "patch", Err: cause}, *readErr)
 		assert.Equal(t, "quarry: limited: reading patch body: "+cause.Error(), err.Error())
-		_, isParse := errors.AsType[*core.Error](err)
+		_, isParse := errors.AsType[*quarryerr.Error](err)
 		assert.False(t, isParse)
 	}
 }
@@ -139,13 +140,13 @@ func TestRequestDocuments_RefuseDuplicateNamesAndInvalidUTF8(t *testing.T) {
 		"filter member twice":         {listFilter, `{"name":"a","name":"b"}`, filter.ECodeInvalidJSON.String()},
 		"nested filter member twice":  {listFilter, `{"$or":[{"name":"a","name":"b"}]}`, filter.ECodeInvalidJSON.String()},
 		"filter invalid UTF-8":        {listFilter, "{\"name\":\"\xff\"}", filter.ECodeInvalidJSON.String()},
-		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, core.CodeInvalidJSON.String()},
-		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, core.CodeInvalidJSON.String()},
-		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", core.CodeInvalidJSON.String()},
+		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, quarryerr.CodeInvalidJSON.String()},
+		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, quarryerr.CodeInvalidJSON.String()},
+		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", quarryerr.CodeInvalidJSON.String()},
 		"data after the filter value": {listFilter, `{"name":"a"} {"name":"b"}`, filter.ECodeInvalidJSON.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, tc.parse(tc.doc), &pe)
 			assert.Equal(t, tc.code, pe.Code)
 		})
@@ -193,7 +194,7 @@ func TestParseListBody_Refusals(t *testing.T) {
 	res := fixture.Widgets(t)
 	tests := []struct {
 		name, body string
-		code       core.Code
+		code       quarryerr.Code
 		param      string
 	}{
 		{"an array", `[]`, filter.ECodeInvalidJSON, ""},
@@ -221,7 +222,7 @@ func TestParseListBody_Refusals(t *testing.T) {
 			_, err := res.ParseListBody(strings.NewReader(tt.body))
 			require.ErrorIs(t, err, tt.code)
 			if tt.param != "" {
-				pe, ok := errors.AsType[*core.Error](err)
+				pe, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok)
 				assert.Equal(t, tt.param, pe.Details["parameter"])
 			}
@@ -329,11 +330,11 @@ func TestParseListBody_ReadErrorsAreNotRequestErrors(t *testing.T) {
 			_, err := limitedWidgets(t, tt.opts...).ParseListBody(iotest.ErrReader(cause))
 			require.ErrorIs(t, err, cause)
 			require.ErrorContains(t, err, "widgets: reading list body")
-			_, isParse := errors.AsType[*core.Error](err)
+			_, isParse := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isParse, "the request is not at fault")
-			readErr, ok := errors.AsType[*core.BodyReadError](err)
+			readErr, ok := errors.AsType[*quarryerr.BodyReadError](err)
 			require.True(t, ok)
-			assert.Equal(t, core.BodyReadError{Table: "widgets", Request: "list", Err: cause}, *readErr)
+			assert.Equal(t, quarryerr.BodyReadError{Table: "widgets", Request: "list", Err: cause}, *readErr)
 		})
 	}
 }
@@ -359,19 +360,19 @@ func TestParseListPost_Refusals(t *testing.T) {
 		name        string
 		query       url.Values
 		contentType string
-		code        core.Code
+		code        quarryerr.Code
 		details     map[string]any
 	}{
-		{"a list parameter in the query", url.Values{"sort": {"-id"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{core.DetailParameter: "sort"}},
-		{"a field filter in the query", url.Values{"name": {"a"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{core.DetailParameter: "name"}},
-		{"a body of another type", nil, "text/plain", core.CodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
-		{"a body without a type", nil, "", core.CodeUnsupportedMediaType, map[string]any{core.DetailAccept: json}},
+		{"a list parameter in the query", url.Values{"sort": {"-id"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "sort"}},
+		{"a field filter in the query", url.Values{"name": {"a"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "name"}},
+		{"a body of another type", nil, "text/plain", quarryerr.CodeUnsupportedMediaType, map[string]any{quarryerr.DetailAccept: json}},
+		{"a body without a type", nil, "", quarryerr.CodeUnsupportedMediaType, map[string]any{quarryerr.DetailAccept: json}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := res.ParseListPost(tt.query, tt.contentType, strings.NewReader(`{}`))
 			require.ErrorIs(t, err, tt.code)
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok)
 			assert.Equal(t, tt.details, pe.Details)
 		})
@@ -425,8 +426,8 @@ func TestPatch_OversizedBodyIsInputTooLarge(t *testing.T) {
 	body := []byte(`{"name":"` + strings.Repeat("x", 32) + `"}`)
 
 	_, err := patch.ParseMergePatch(body, schema, cfg)
-	fixture.RequireCode(t, err, core.CodeInputTooLarge.String())
+	fixture.RequireCode(t, err, quarryerr.CodeInputTooLarge.String())
 
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/name","value":"` + strings.Repeat("x", 32) + `"}]`))
-	fixture.RequireCode(t, err, core.CodeInputTooLarge.String())
+	fixture.RequireCode(t, err, quarryerr.CodeInputTooLarge.String())
 }

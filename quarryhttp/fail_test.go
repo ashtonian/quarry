@@ -18,9 +18,9 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -49,26 +49,26 @@ func expired(t *testing.T) context.Context {
 // A refusal quarry codes says everything in its answer, so reports
 // nothing.
 func TestFail_AnswersEachFailure(t *testing.T) {
-	unread := &core.BodyReadError{Table: "devices", Request: "patch", Err: io.ErrUnexpectedEOF}
+	unread := &quarryerr.BodyReadError{Table: "devices", Request: "patch", Err: io.ErrUnexpectedEOF}
 	aborted := fmt.Errorf("updating devices: %w", quarry.ErrSerialization)
 	unknown := fmt.Errorf("updating devices: %w", quarry.ErrCommitUnknown)
 	fault := errors.New("dial tcp 192.0.2.1:5432: connection refused")
-	refused := core.NewError(filter.ECodeInvalidUUID, "invalid UUID")
+	refused := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID")
 	for _, tt := range []struct {
 		name       string
 		ctx        func(*testing.T) context.Context
 		err        error
 		status     int
-		code       core.Code
+		code       quarryerr.Code
 		retryAfter string
 		reported   bool
 	}{
-		{"a commit whose outcome is unknown", live, unknown, http.StatusInternalServerError, core.CodeCommitUnknown, "", true},
-		{"a transaction the database aborted", live, aborted, http.StatusServiceUnavailable, core.CodeTransactionAborted, "1", true},
-		{"a cancelled request", cancelled, fault, 499, core.CodeRequestCanceled, "", true},
-		{"a request past its deadline", expired, fault, http.StatusGatewayTimeout, core.CodeDeadlineExceeded, "", true},
-		{"a body not received whole", live, unread, http.StatusBadRequest, core.CodeBodyIncomplete, "", true},
-		{"any other error", live, fault, http.StatusInternalServerError, core.CodeInternal, "", true},
+		{"a commit whose outcome is unknown", live, unknown, http.StatusInternalServerError, quarryerr.CodeCommitUnknown, "", true},
+		{"a transaction the database aborted", live, aborted, http.StatusServiceUnavailable, quarryerr.CodeTransactionAborted, "1", true},
+		{"a cancelled request", cancelled, fault, 499, quarryerr.CodeRequestCanceled, "", true},
+		{"a request past its deadline", expired, fault, http.StatusGatewayTimeout, quarryerr.CodeDeadlineExceeded, "", true},
+		{"a body not received whole", live, unread, http.StatusBadRequest, quarryerr.CodeBodyIncomplete, "", true},
+		{"any other error", live, fault, http.StatusInternalServerError, quarryerr.CodeInternal, "", true},
 		{"an error quarry codes", live, refused, http.StatusBadRequest, filter.ECodeInvalidUUID, "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -171,7 +171,7 @@ func TestSend_AnAnswerItCannotSendIsTheServersFault(t *testing.T) {
 			assert.Equal(t, client.CodeInternal, client.DecodeError(w.Code, w.Body.Bytes()).Code)
 			reported := rec.reported()
 			require.Len(t, reported, 1)
-			require.ErrorIs(t, reported[0], core.CodeInternal)
+			require.ErrorIs(t, reported[0], quarryerr.CodeInternal)
 			require.ErrorContains(t, reported[0], "unsupported value")
 		})
 	}
@@ -200,7 +200,7 @@ func TestFail_AnswersWithItsStatusAloneWhenItsBodyDoesNotEncode(t *testing.T) {
 	assert.Empty(t, w.Header().Values("Retry-After"), "no field of an answer that was not sent")
 	reported := rec.reported()
 	require.Len(t, reported, 2)
-	require.ErrorIs(t, reported[0], core.CodeTransactionAborted)
+	require.ErrorIs(t, reported[0], quarryerr.CodeTransactionAborted)
 	require.ErrorIs(t, reported[0], fault)
 	require.ErrorContains(t, reported[1], "refusing: no value is encoded")
 }

@@ -11,16 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // followerReadCapability names what a follower read refuses
-// (core.UnsupportedError.Capability).
+// (quarryerr.UnsupportedError.Capability).
 const followerReadCapability = "writes in a follower read"
 
 // FollowerRead begins a read-only transaction on pool that reads the
@@ -36,7 +36,7 @@ const followerReadCapability = "writes in a follower read"
 // the closed timestamp goes to the leaseholder.
 // Rows written since are not seen. Every write in it, from any of a
 // resource's write verbs, is refused before anything is sent, with a
-// *core.UnsupportedError (quarry.ErrUnsupported); CockroachDB refuses any
+// *quarryerr.UnsupportedError (quarry.ErrUnsupported); CockroachDB refuses any
 // write and locking read in it (25006). The transaction is not bound to
 // ctx's cancellation: roll it back, or commit it, when the reads are done.
 func FollowerRead(ctx context.Context, pool *pgxpool.Pool, staleness time.Duration) (*quarry.Tx, error) {
@@ -88,7 +88,7 @@ type readOnly struct {
 }
 
 func (readOnly) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(sqlexec.Conn, backend.Request) error) error {
-	unsupported := &core.UnsupportedError{Provider: Name, Capability: followerReadCapability}
+	unsupported := &quarryerr.UnsupportedError{Provider: Name, Capability: followerReadCapability}
 	err := fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 	return err
 }

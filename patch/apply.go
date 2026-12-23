@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrUnparsed is returned for a ParsedPatch no parser produced: one assembled
@@ -535,8 +536,8 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		if op.Schema.SQLType.IsJSON() {
 			assignStoredJSONErr := assignStoredJSON(fv, value)
 			if assignStoredJSONErr != nil {
-				err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", fieldName, assignStoredJSONErr),
-					core.WithPath(op.Path), core.WithCause(assignStoredJSONErr))
+				err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", fieldName, assignStoredJSONErr),
+					quarryerr.WithPath(op.Path), quarryerr.WithCause(assignStoredJSONErr))
 				return err
 			}
 			continue
@@ -552,8 +553,8 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		}
 		err = assignValue(fv, value)
 		if err != nil {
-			invalid := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", fieldName, err),
-				core.WithPath(op.Path), core.WithCause(err))
+			invalid := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", fieldName, err),
+				quarryerr.WithPath(op.Path), quarryerr.WithCause(err))
 			return invalid
 		}
 	}
@@ -564,14 +565,14 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 // ready to set. The schema validated the path, so a field that is missing or
 // cannot be set is drift between the schema's field tags and T: an error,
 // never a skipped operation. A field the copy cannot write is no
-// core.Error: construction refuses its path (GeneratePatchSchema,
+// quarryerr.Error: construction refuses its path (GeneratePatchSchema,
 // CheckSchema), so only a schema completed by hand and never checked
 // reaches it, the server's fault and not the request's.
 func (a *applier) writable(w *workingCopy, name, path string) (reflect.Value, error) {
 	field, ok := a.fields[name]
 	if !ok {
-		err := core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("schema-validated path %q has no matching %q-tagged struct field on %s", path, a.fieldNameTag, gowalker.TypeText(w.root.Type())),
-			core.WithPath(path))
+		err := quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("schema-validated path %q has no matching %q-tagged struct field on %s", path, a.fieldNameTag, gowalker.TypeText(w.root.Type())),
+			quarryerr.WithPath(path))
 		return reflect.Value{}, err
 	}
 	fv, err := w.field(field)
@@ -880,8 +881,8 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			name := tokens[0]
 			field, ok := a.fields[name]
 			if !ok {
-				err = core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("patch path %q has no writable struct field", path),
-					core.WithPath(path))
+				err = quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("patch path %q has no writable struct field", path),
+					quarryerr.WithPath(path))
 				return err
 			}
 			_, seen := storage[name]
@@ -909,8 +910,8 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		if storage[name].IsJSON() {
 			err = assignStoredJSON(dst, value)
 			if err != nil {
-				err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", name, err),
-					core.WithPath(pointer), core.WithCause(err))
+				err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", name, err),
+					quarryerr.WithPath(pointer), quarryerr.WithCause(err))
 				return err
 			}
 			continue
@@ -921,8 +922,8 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 		err = a.setField(dst, a.fields[name], value)
 		if err != nil {
-			err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", name, err),
-				core.WithPath(pointer), core.WithCause(err))
+			err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", name, err),
+				quarryerr.WithPath(pointer), quarryerr.WithCause(err))
 			return err
 		}
 	}
@@ -1012,8 +1013,8 @@ func validateTransferValue(op *PatchOperation, value any, index int) error {
 		}
 	}
 	if err != nil {
-		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, err),
-			core.WithPath(op.Path), core.WithIndex(index), core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, err),
+			quarryerr.WithPath(op.Path), quarryerr.WithIndex(index), quarryerr.WithCause(err))
 		return err
 	}
 	return nil
@@ -1022,8 +1023,8 @@ func validateTransferValue(op *PatchOperation, value any, index int) error {
 // testValue evaluates a test operation against doc.
 func testValue(doc map[string]any, op *PatchOperation, index int) error {
 	fail := func(msg string) error {
-		err := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("test operation %d: %s", index, msg),
-			core.WithPath(op.Path), core.WithIndex(index))
+		err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("test operation %d: %s", index, msg),
+			quarryerr.WithPath(op.Path), quarryerr.WithIndex(index))
 		return err
 	}
 	current, ok := pointerValue(doc, op.Path)
@@ -1097,8 +1098,8 @@ func wireOp(op *PatchOperation) (map[string]any, error) {
 func wireValue(op *PatchOperation) (any, error) {
 	v, err := core.ToWire(op.Schema.Wire, op.Value)
 	if err != nil {
-		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("value for path %s: %v", op.Path, err),
-			core.WithPath(op.Path), core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("value for path %s: %v", op.Path, err),
+			quarryerr.WithPath(op.Path), quarryerr.WithCause(err))
 		return nil, err
 	}
 	return v, nil

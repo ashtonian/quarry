@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -113,9 +113,9 @@ func catalogRefusals(t *testing.T, engine Engine) {
 
 		t.Run("at its first request", func(t *testing.T) {
 			err := firstPage(t.Context(), t, undeclared)
-			mismatch, ok := errors.AsType[*core.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*quarryerr.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.EnumMismatchError{
+			assert.Equal(t, quarryerr.EnumMismatchError{
 				Resource: "cc_undeclared", Table: "cc_undeclared", Column: "level",
 				Type: "cc_level", Enum: true, Labels: levelLabels(),
 			}, *mismatch)
@@ -147,7 +147,7 @@ func catalogRefusals(t *testing.T, engine Engine) {
 			assert.Equal(t, []string{""}, checkReads(recorder.take(t)), "one read for every resource Check had not read")
 
 			err = firstPage(t.Context(), t, reordered)
-			mismatch, ok := errors.AsType[*core.EnumMismatchError](err)
+			mismatch, ok := errors.AsType[*quarryerr.EnumMismatchError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, []string{"low", "high", "medium", "it's urgent"}, mismatch.Declared)
 			require.NoError(t, firstPage(t.Context(), t, domain), "a domain over the enum its resource declares")
@@ -233,7 +233,7 @@ func catalogRetry(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 
 		err = firstPage(t.Context(), t, res)
-		failed, ok := errors.AsType[*core.StatementError](err)
+		failed, ok := errors.AsType[*quarryerr.StatementError](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, "cc_levels", failed.Table)
 		assert.Equal(t, "acquire", failed.Statement)
@@ -570,9 +570,9 @@ func catalogDatabaseFills(t *testing.T, engine Engine) {
 
 		t.Run("at its first request", func(t *testing.T) {
 			_, err := bare.Create(ctx, batch(t, bare, `[{"id":"a","name":"one"}]`), all)
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.DeclarationError{
+			assert.Equal(t, quarryerr.DeclarationError{
 				Resource: "cf_bare", Table: "cf_bare", Declared: `DatabaseDefault("state")`,
 				Database: "column state has no default, identity or generation expression",
 			}, *declaration)

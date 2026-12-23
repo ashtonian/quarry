@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Smoke test: a struct carrying both `quarry:"patch"` and `relation:"…"`
@@ -399,10 +400,10 @@ func TestRelationValueLimit(t *testing.T) {
 		} else {
 			_, err = patch.NewParser(schema, nil).Parse([]byte(body))
 		}
-		var pe *core.Error
+		var pe *quarryerr.Error
 		if assert.ErrorAs(t, err, &pe, body) {
-			assert.Equal(t, core.CodeRelationPatchTooLarge.String(), pe.Code)
-			assert.Equal(t, map[string]any{core.DetailField: "tags", patch.DetailValueCount: 4, patch.DetailValueLimit: 3}, pe.Details)
+			assert.Equal(t, quarryerr.CodeRelationPatchTooLarge.String(), pe.Code)
+			assert.Equal(t, map[string]any{quarryerr.DetailField: "tags", patch.DetailValueCount: 4, patch.DetailValueLimit: 3}, pe.Details)
 		}
 	}
 

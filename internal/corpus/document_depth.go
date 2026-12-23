@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // depthDoc is a row of dd_docs, one tenant's: a document a request writes
@@ -48,9 +49,9 @@ func nestedAttrs(k string, depth int) string {
 // /attrs.
 func requireTooDeep(t *testing.T, err error) {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, core.CodeDepthExceeded.String(), pe.Code, pe.Message)
+	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/attrs", pe.Path)
 }
 

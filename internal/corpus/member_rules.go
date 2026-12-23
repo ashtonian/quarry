@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding the members of a typed document to the rules their
@@ -218,9 +219,9 @@ func checkMemberRules[V any](t *testing.T, b sqlBackend, table ruleTable, bodies
 // assertRefused holds err to E2077 whose message holds reason.
 func assertRefused(t *testing.T, err error, reason string) {
 	t.Helper()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Contains(t, refusal.Message, reason)
 }
 
@@ -386,9 +387,9 @@ func checkPatchRefusals[V any](t *testing.T, b sqlBackend, table ruleTable, refu
 				w.reset(t, true)
 				before := w.held(t)
 				err := w.patchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*core.Error](err)
+				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
 				parsed, err := w.parse(refusal.operations, quarry.WithPatchFindings())
 				require.NoError(t, err)
@@ -461,9 +462,9 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine Engine) {
 			// whole, which a batch compiles for no row.
 			rows = []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: partial}}
 			_, err = r.UpdateBatch(t.Context(), rows, quarry.Scope{})
-			refusal, ok := errors.AsType[*core.Error](err)
+			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "a request's error: %v", err)
-			assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+			assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 		})
 		t.Run("ApplyValidatedPatch", func(t *testing.T) {
 			applied, err := r.ApplyValidatedPatch(filled, ruleRow[*mrSigned]{ID: "a"})
@@ -621,9 +622,9 @@ func checkAbsentMerges(t *testing.T, b sqlBackend, table ruleTable, cases []mrAb
 					before := w.held(t)
 					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 					if tt.decidedByRow {
-						refusal, ok := errors.AsType[*core.Error](err)
+						refusal, ok := errors.AsType[*quarryerr.Error](err)
 						require.True(t, ok, "a request's error: %v", err)
-						assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+						assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 						assert.Equal(t, before, w.held(t), "nothing is written")
 						return
 					}
@@ -757,9 +758,9 @@ func memberPatch(t *testing.T, violation mrViolation) string {
 // and a constraint error of its constraint and limit.
 func assertViolation(t *testing.T, err error, violation mrViolation) {
 	t.Helper()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, violation.member, refusal.Path, refusal.Message)
 	broken, ok := errors.AsType[*patch.ConstraintError](err)
 	require.True(t, ok, "a constraint error: %v", err)
@@ -948,9 +949,9 @@ func checkStoredMerges[V any](t *testing.T, b sqlBackend, table ruleTable, write
 				w.reset(t, true)
 				before := w.held(t)
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+				assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, before, w.held(t), "nothing is written")
 			})
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // joinedWords is a list that writes its column as comma-separated text.
@@ -45,7 +46,7 @@ func TestElementsHeld_TheCatalogDecidesAList(t *testing.T) {
 		op   FilterOperator
 		// code is the refusal's, "" where the condition compiles; unchecked
 		// reports an error wrapping core.ErrCatalogUnchecked instead.
-		code      core.Code
+		code      quarryerr.Code
 		unchecked bool
 	}{
 		{name: "SQLite", d: SQLiteDialect{}, op: OpContains, code: ECodeInvalidOperator},
@@ -68,7 +69,7 @@ func TestElementsHeld_TheCatalogDecidesAList(t *testing.T) {
 			case tt.unchecked:
 				require.ErrorIs(t, err, core.ErrCatalogUnchecked)
 			case tt.code != "":
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, tt.code.String(), refusal.Code)
 				assert.Contains(t, refusal.Message, `quarry.ColumnType("words", core.SQLTextArray)`)

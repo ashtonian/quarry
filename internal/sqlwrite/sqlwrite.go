@@ -45,7 +45,7 @@ var (
 // renders, or one SetMember or RemoveMember returned for it.
 //
 // A method refuses what its database cannot write or test with a
-// *core.Error whose Code is core.CodeOpNotSQLCompilable and whose Message
+// *quarryerr.Error whose Code is quarryerr.CodeOpNotSQLCompilable and whose Message
 // says why: patch.BuildPatchSQL reports it as the operation's E2070,
 // naming its path, so the patch can be applied with
 // patch.ApplyValidatedPatch instead. Any other error is a failure to

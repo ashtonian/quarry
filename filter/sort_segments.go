@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // classKind is which of a sort key's values a class holds (keyClass).
@@ -220,8 +221,8 @@ func (s *sortSplit) seek(seg []int, reverse bool, b *seekBounds) (predicate stri
 		if c >= 0 {
 			at, classed := s.classOf(i, b.values[i])
 			if !classed {
-				err = core.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
-					core.WithCause(errors.New("no class of the sort holds it")))
+				err = quarryerr.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
+					quarryerr.WithCause(errors.New("no class of the sort holds it")))
 				return "", false, err
 			}
 			if at != c {

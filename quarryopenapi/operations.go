@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The media types quarry's routes read and write.
@@ -452,9 +453,9 @@ func (b *builder) refusals(op *Operation, kind routeKind, route exchange.Route) 
 		status := exchange.Status(code)
 		refusal := Refusal{Status: status, Code: code.String(), Message: code.ErrorMessage()}
 		switch code {
-		case core.CodeUnsupportedMediaType:
+		case quarryerr.CodeUnsupportedMediaType:
 			refusal.Headers = acceptHeaders(route.Method)
-		case core.CodeTransactionAborted:
+		case quarryerr.CodeTransactionAborted:
 			refusal.Headers = retryAfterHeaders()
 		}
 		byStatus[status] = append(byStatus[status], refusal)

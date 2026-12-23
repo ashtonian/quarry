@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PatchPolicyConstraints restricts the paths a patch may write and the
@@ -202,8 +203,8 @@ func runValidator(v PatchValidator, op *PatchOperation, at position) error {
 	if err == nil {
 		return nil
 	}
-	refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("policy validator failed for path '%s'%s: %v", op.Path, at.phrase(), err),
-		at.options(core.WithPath(op.Path), core.WithCause(err))...)
+	refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("policy validator failed for path '%s'%s: %v", op.Path, at.phrase(), err),
+		at.options(quarryerr.WithPath(op.Path), quarryerr.WithCause(err))...)
 	return refused
 }
 
@@ -298,7 +299,7 @@ func (j policyJudge) forbidden(op *PatchOperation, path string, whole bool, at p
 		default:
 			msg = fmt.Sprintf("path '%s' covers '%s', which policy forbids%s", path, pattern, at.phrase())
 		}
-		err := core.NewError(core.CodePatchPolicyForbidden, msg, at.options(core.WithPath(path))...)
+		err := quarryerr.NewError(quarryerr.CodePatchPolicyForbidden, msg, at.options(quarryerr.WithPath(path))...)
 		return err
 	}
 	return nil
@@ -315,16 +316,16 @@ func (j policyJudge) checkValues(w write, at position) error {
 		// could be staged in an unconstrained field and moved over this one.
 		selectConstraint := j.selectConstraint(w.path)
 		if selectConstraint != nil || j.constrainedBelow(w.path) {
-			err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints; only add/replace are allowed%s", w.path, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints; only add/replace are allowed%s", w.path, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return err
 		}
 		return nil
 	case writeMerge:
 		selectConstraint := j.selectConstraint(w.path)
 		if selectConstraint != nil {
-			err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints, which a merge into it cannot be checked against; replace it whole%s", w.path, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints, which a merge into it cannot be checked against; replace it whole%s", w.path, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return err
 		}
 		for _, member := range w.members() {
@@ -442,8 +443,8 @@ func (j policyJudge) checkElementWrite(op *PatchOperation, w write, at position)
 			continue
 		}
 		if n < len(tokens)-1 || w.kind == writeCopy || w.kind == writeMerge {
-			refused := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' is inside an element of '%s', whose value constraint judges each element whole; write the element with add or replace%s", w.path, array, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			refused := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' is inside an element of '%s', whose value constraint judges each element whole; write the element with add or replace%s", w.path, array, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return refused
 		}
 		if w.kind == writeClear && (op.Op == PatchOpRemove || op.Op == PatchOpMove) {
@@ -652,7 +653,7 @@ func (o valueOrder) numeric() bool {
 // other value at a path they constrain is refused rather than passed.
 func (vc *valueRule) check(path string, value any, order valueOrder, at position) error {
 	refuse := func(format string, args ...any) error {
-		err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf(format, args...), at.options(core.WithPath(path))...)
+		err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf(format, args...), at.options(quarryerr.WithPath(path))...)
 		return err
 	}
 	if len(vc.AllowedValues) > 0 && !valueInList(value, vc.AllowedValues, order.equal) {

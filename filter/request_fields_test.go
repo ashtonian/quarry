@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type parityItem struct {
@@ -102,7 +103,7 @@ func TestRequestFields_JSONAndFlatAgree(t *testing.T) {
 
 func errorCode(t *testing.T, err error) string {
 	t.Helper()
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	return pe.Code
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A CompiledFilter is a plan: the filter's nodes in pre-order, each holding
@@ -562,8 +563,8 @@ func geoLeaf(p *planNode) error {
 	}
 	cfg := f.GeoConfig
 	if cfg != nil && cfg.StorageType != GeoStorageJSONB {
-		err = core.NewError(ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on native %s storage is not supported by the reference evaluator", n.Op, cfg.StorageType),
-			core.WithField(f.ExternalName))
+		err = quarryerr.NewError(ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on native %s storage is not supported by the reference evaluator", n.Op, cfg.StorageType),
+			quarryerr.WithField(f.ExternalName))
 		return err
 	}
 	holds, err := geoPredicate(n.Op, n.Value)

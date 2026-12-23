@@ -17,10 +17,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Config is a SQL provider's parts, which its package hands the root
@@ -249,7 +249,7 @@ func (c catalogReader) ReadCatalog(ctx context.Context, table string, tables []s
 // in, settled only once every row has scanned: an error means nothing it
 // wrote is kept, unless errors.Is(err, quarry.ErrCommitUnknown). An insert
 // and a delete run alike. A write the database refuses for violating a
-// constraint fails with a *core.ConstraintError under the failed stage's
+// constraint fails with a *quarryerr.ConstraintError under the failed stage's
 // error (backend.Resource.ConstraintError). Under a savepoint the
 // transaction keeps what it wrote before, unless the database aborted it
 // whole, as CockroachDB's 40001 does once it has read or written.
@@ -278,7 +278,7 @@ type Executor struct {
 func (e Executor) TxCatalog() backend.CatalogReader { return e.txCatalog }
 
 // violation is how a statement of a write of res reports a constraint it
-// violates (Step.Violation): as res's *core.ConstraintError, key naming
+// violates (Step.Violation): as res's *quarryerr.ConstraintError, key naming
 // its key's constraint (backend.UpdateRequest.KeyConstraint), of the batch
 // row index, -1 when the statement wrote several. members are the members
 // the write's body gives values to, by column (backend.WriteMembers), read
@@ -287,7 +287,7 @@ func (e Executor) TxCatalog() backend.CatalogReader { return e.txCatalog }
 func (e Executor) violation(res *backend.Resource, members func() map[string]string, key string, index int) func(backend.Violation) error {
 	violation := func(v backend.Violation) error {
 		var named map[string]string
-		if members != nil && v.Kind == core.ConstraintNotNull {
+		if members != nil && v.Kind == quarryerr.ConstraintNotNull {
 			named = members()
 		}
 		err := res.ConstraintError(v, key, index, named)

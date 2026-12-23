@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type operationBoundRow struct {
@@ -35,14 +36,14 @@ func TestGeneratedSchemaOperationLimit(t *testing.T) {
 
 			over := []byte("[" + strings.Repeat(operation+",", patch.DefaultMaxOperations) + operation + "]")
 			_, err = patch.NewParser(schema, nil).Parse(over)
-			requireCode(t, err, core.CodeTooManyOps.String())
+			requireCode(t, err, quarryerr.CodeTooManyOps.String())
 
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = len(body) - 1
 			_, err = patch.NewParser(schema, cfg).Parse(body)
-			requireCode(t, err, core.CodeInputTooLarge.String())
+			requireCode(t, err, quarryerr.CodeInputTooLarge.String())
 			_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/name","value":"xx"}]`))
-			requireCode(t, err, core.CodePatchValueInvalid.String())
+			requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 		})
 	}
 }

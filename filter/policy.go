@@ -10,13 +10,14 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrPolicyInvalid is a policy the schema cannot compile: no schema, a field
 // the schema does not have, an operator the field's type does not take, a
 // value that does not fit the field, a membership lookup that does not
 // apply, or a negated empty group. Policy is the server's, never the
-// request's, so it is a plain error and never a *core.Error.
+// request's, so it is a plain error and never a *quarryerr.Error.
 var ErrPolicyInvalid = errors.New("filter: invalid policy constraint")
 
 // policyFault is err, raised compiling the policy constraint on field, as
@@ -24,7 +25,7 @@ var ErrPolicyInvalid = errors.New("filter: invalid policy constraint")
 // Error's message and cause but not the Error, whose code would
 // answer the request as at fault.
 func policyFault(field string, err error) error {
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	switch {
 	case !ok && errors.Is(err, ErrPolicyInvalid):
 		err = fmt.Errorf("field %q: %w", field, err)
@@ -34,7 +35,7 @@ func policyFault(field string, err error) error {
 		return err
 	}
 	fault := &policyError{msg: fmt.Sprintf("%v: field %q: %s", ErrPolicyInvalid, field, pe.Message)}
-	_, nested := errors.AsType[*core.Error](pe.Cause)
+	_, nested := errors.AsType[*quarryerr.Error](pe.Cause)
 	if !nested {
 		fault.cause = pe.Cause
 	}
@@ -375,8 +376,8 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if value != nil || op == OpExists {
 			want, ok := value.(bool)
 			if !ok {
-				err := core.NewError(ECodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
-					core.WithField(field.ExternalName))
+				err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
+					quarryerr.WithField(field.ExternalName))
 				return "", nil, err
 			}
 			if !want {
@@ -394,7 +395,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if field.refuses(op) {
 			message += ": " + field.written.reason()
 		}
-		err := core.NewError(ECodeInvalidOperator, message, core.WithField(field.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
 		return "", nil, err
 	}
 	switch value.(type) {

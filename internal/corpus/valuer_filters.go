@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of a filter, a sort or a facet that reads inside a column of a
@@ -154,7 +155,7 @@ type filteredRead struct {
 	// code is the refusal's code, and list reports a refusal when the list
 	// is compiled, where the catalog says whether a list's column is a
 	// native array, rather than when it parses.
-	code core.Code
+	code quarryerr.Code
 	list bool
 	// undeclaredOp reports an operator the field does not declare, which a
 	// column declared JSON refuses too, without naming a declaration.
@@ -247,9 +248,9 @@ func listed(t *testing.T, r *quarry.Resource[filteredRow], query url.Values) (*f
 // let the database read inside it. No statement reached the database.
 func refusedReading(t *testing.T, err error, read filteredRead, typeName string) {
 	t.Helper()
-	var failed *core.StatementError
+	var failed *quarryerr.StatementError
 	require.NotErrorAs(t, err, &failed)
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, read.code.String(), refusal.Code)
 	assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text corpus.%s's Value method writes", read.column, typeName))
@@ -324,7 +325,7 @@ func valuersFiltersOnMembersOnlyAsJSON(t *testing.T, engine Engine) {
 				t.Run(read.name, func(t *testing.T) {
 					page, err := listed(t, declared, read.query)
 					if read.undeclaredOp {
-						refusal, ok := errors.AsType[*core.Error](err)
+						refusal, ok := errors.AsType[*quarryerr.Error](err)
 						require.True(t, ok, "%v", err)
 						assert.Equal(t, read.code.String(), refusal.Code)
 						assert.NotContains(t, refusal.Message, "ColumnType")

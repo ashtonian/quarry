@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SQLiteDialect generates SQLite-compatible SQL. JSON documents and arrays
@@ -492,8 +493,8 @@ func (d SQLiteDialect) geoCondition(field *FieldSchema, op FilterOperator, value
 }
 
 func geoUnsupported(d dialect.Dialect, field *FieldSchema, op FilterOperator, shape string) error {
-	err := core.NewError(ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on %s is not supported by the %s dialect", op, shape, d.Name()),
-		core.WithField(field.ExternalName))
+	err := quarryerr.NewError(ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on %s is not supported by the %s dialect", op, shape, d.Name()),
+		quarryerr.WithField(field.ExternalName))
 	return err
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The components a document holds once, whatever its resources.
@@ -104,7 +105,7 @@ type relationExtension struct {
 
 // addShared adds the components every document holds.
 func (b *builder) addShared() error {
-	codes := core.Codes()
+	codes := quarryerr.Codes()
 	enum := make([]any, len(codes))
 	var listed strings.Builder
 	for i, code := range codes {

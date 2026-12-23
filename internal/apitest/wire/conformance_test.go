@@ -28,6 +28,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -542,7 +543,7 @@ func runCase(t *testing.T, schema *filter.ResourceSchema, in caseInput) conforma
 	parser := filter.NewFilterParser(schema, confCfg)
 	ast, err := parser.Parse(string(body))
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {
 			t.Fatalf("case %q: refused with a server fault, not an Error: %v", in.name, err)
 		}
@@ -571,7 +572,7 @@ func buildWhere(t *testing.T, name string, schema *filter.ResourceSchema, ast *f
 	}
 	res, err := filter.NewSQLBuilder(schema, dialect).Build(ast)
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {
 			t.Fatalf("case %q: %s build: %v", name, dialect.Name(), err)
 		}
@@ -734,12 +735,12 @@ func judgeList[T any](t *testing.T, name string, res *quarry.Resource[T], q url.
 		valid := listVerdict{Valid: true}
 		return valid
 	}
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if !ok {
 		t.Fatalf("case %q: refused with a server fault, not an Error: %v", name, err)
 	}
-	field, _ := pe.Details[core.DetailField].(string)
-	parameter, _ := pe.Details[core.DetailParameter].(string)
+	field, _ := pe.Details[quarryerr.DetailField].(string)
+	parameter, _ := pe.Details[quarryerr.DetailParameter].(string)
 	refused := listVerdict{ErrorCode: pe.Code, ErrorField: field, ErrorParameter: parameter}
 	return refused
 }
@@ -1027,7 +1028,7 @@ func buildPatchCorpus(t *testing.T) []byte {
 		require.NoError(t, err)
 		_, err = res.ParseMergePatch(body)
 		c.Valid = err == nil
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {
 			c.ErrorCode = pe.Code
 		} else if err != nil {
@@ -1053,7 +1054,7 @@ func TestEmitPatchConformance(t *testing.T) {
 }
 
 func parseErrorCode(err error) string {
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
 		return pe.Code
 	}
@@ -1224,9 +1225,9 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 		"replace":          {false, patch.PatchOpReplace, ""},
 		"remove":           {false, patch.PatchOpRemove, ""},
 		"add":              {false, patch.PatchOpAdd, ""},
-		"move":             {false, patch.PatchOpMove, core.CodeOpNotSQLCompilable.String()},
-		"copy":             {false, patch.PatchOpCopy, core.CodeOpNotSQLCompilable.String()},
-		"test":             {false, patch.PatchOpTest, core.CodeTestOpSQL.String()},
+		"move":             {false, patch.PatchOpMove, quarryerr.CodeOpNotSQLCompilable.String()},
+		"copy":             {false, patch.PatchOpCopy, quarryerr.CodeOpNotSQLCompilable.String()},
+		"test":             {false, patch.PatchOpTest, quarryerr.CodeTestOpSQL.String()},
 		"append":           {true, patch.PatchOpArrayAppend, ""},
 		"array append":     {true, patch.PatchOpArrayAppend, ""},
 		"relation add":     {true, patch.PatchOpAdd, ""},
@@ -1257,7 +1258,7 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 				assert.NoError(t, err, "%s", body)
 				return
 			}
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%s: want an Error, got %v", body, err)
 			assert.Equal(t, tt.code, pe.Code, "%s", body)
 		})

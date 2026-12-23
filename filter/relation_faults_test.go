@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type faultWidget struct {
@@ -22,7 +23,7 @@ type faultWidget struct {
 // — a relation given to Evaluate, which only SQL evaluates, a relation
 // without its target, a tenant-scoped relation table read without a tenant
 // — is the server's fault: an error matching its sentinel, never a
-// *core.Error a client would be answered with. The request is valid in
+// *quarryerr.Error a client would be answered with. The request is valid in
 // every case.
 func TestRelation_ServerFaultsAreSentinels(t *testing.T) {
 	schema, err := filter.GenerateFilterSchema[faultWidget](core.NewSchemaGenerator())
@@ -60,7 +61,7 @@ func TestRelation_ServerFaultsAreSentinels(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.err(t)
 			require.ErrorIs(t, err, tc.sentinel)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "%v", err)
 		})
 	}

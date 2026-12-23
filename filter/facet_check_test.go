@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
@@ -138,7 +139,7 @@ func TestBuildFacetQuery_ChecksHandBuiltFacets(t *testing.T) {
 			rs := &filter.ResourceSchema{Name: "items", Fields: map[string]*filter.FieldSchema{"x": f}}
 			_, err := filter.BuildFacetQuery(rs, filter.SQLiteDialect{}, "1=1", nil, []filter.FacetRequest{{Field: "x"}})
 			assert.ErrorContains(t, err, `BuildFacetQuery: facet "x": `+tc.want)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
 		})
 	}

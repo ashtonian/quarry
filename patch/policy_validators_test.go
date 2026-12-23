@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A request's validator closes over who is asking: the same patch passes
@@ -32,9 +32,9 @@ func TestApplyPolicy_RequestValidatorsCloseOverTheCaller(t *testing.T) {
 	require.NoError(t, patch.ApplyPolicy(parseWrites(t, false, body), nil, writer("editor")))
 
 	err := patch.ApplyPolicy(parseWrites(t, false, body), nil, writer("viewer"))
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	require.ErrorIs(t, err, errReadOnly)
-	pe, _ := errors.AsType[*core.Error](err)
+	pe, _ := errors.AsType[*quarryerr.Error](err)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 0, *pe.Index)
 	assert.Equal(t, "/tags", pe.Path)
@@ -60,7 +60,7 @@ func TestApplyPolicy_OrderOfJudgement(t *testing.T) {
 
 	seen = nil
 	err = patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/doc","value":{}}]`), pc, record("request"))
-	requireCode(t, err, core.CodePatchPolicyForbidden.String())
+	requireCode(t, err, quarryerr.CodePatchPolicyForbidden.String())
 	assert.Empty(t, seen, "a forbidden operation reaches no validator")
 }
 
@@ -74,7 +74,7 @@ func TestApplyPolicy_RefusesANilValidator(t *testing.T) {
 	}
 	err := patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/tags","value":["a"]}]`), nil, first, nil)
 	require.ErrorContains(t, err, "request validator 1 is nil")
-	_, isCodedError := errors.AsType[*core.Error](err)
+	_, isCodedError := errors.AsType[*quarryerr.Error](err)
 	assert.False(t, isCodedError)
 	assert.False(t, called)
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // patternRow is a row of pt_rows: text a pattern, a substring or a search
@@ -65,9 +66,9 @@ func patternRowIDs(t *testing.T, r *quarry.Resource[patternRow], q url.Values) [
 // MaxPatternLength is, naming the field or parameter detail names.
 func requirePatternTooLong(t *testing.T, err error, detail, name string) {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, core.CodeValueTypeMismatch.String(), pe.Code, pe.Message)
+	assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), pe.Code, pe.Message)
 	assert.Equal(t, name, pe.Details[detail])
 }
 
@@ -97,11 +98,11 @@ func patternLengthAtTheBound(t *testing.T, engine Engine) {
 		} {
 			assert.Equal(t, tt.want, patternRowIDs(t, r, patternFilter(t, tt.op, tt.text)), "$%s of %d characters", tt.op, limit)
 			_, err := r.ParseList(patternFilter(t, tt.op, tt.text+"*"))
-			requirePatternTooLong(t, err, core.DetailField, "name")
+			requirePatternTooLong(t, err, quarryerr.DetailField, "name")
 		}
 		assert.Equal(t, []string{"folds"}, patternRowIDs(t, r, url.Values{filter.ParamSearch: {folds}}))
 		_, err := r.ParseList(url.Values{filter.ParamSearch: {folds + "Ⱥ"}})
-		requirePatternTooLong(t, err, core.DetailParameter, filter.ParamSearch)
+		requirePatternTooLong(t, err, quarryerr.DetailParameter, filter.ParamSearch)
 	})
 }
 

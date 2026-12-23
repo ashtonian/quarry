@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // documentRules are what a write holds a typed document of one Go type to
@@ -407,7 +408,7 @@ func (m *memberRule) check(v any, at []string, failures *[]stepFailure) {
 	if m.items.CountsItems() {
 		err := m.checkItems(v)
 		if err != nil {
-			*failures = append(*failures, stepFailure{code: core.CodePatchValueInvalid, cause: err, below: below})
+			*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
 		}
 	}
 	if len(m.validators) > 0 && v != nil {
@@ -440,7 +441,7 @@ func (m *memberRule) checkItems(v any) error {
 func (m *memberRule) checkValue(v any, t reflect.Type, below string, failures *[]stepFailure) {
 	checked, err := m.normalized(v, t)
 	if err != nil {
-		*failures = append(*failures, stepFailure{code: core.CodePatchValueInvalid, cause: err, below: below})
+		*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
 		return
 	}
 	for _, validator := range m.validators {

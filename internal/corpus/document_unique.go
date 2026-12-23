@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding a unique constraint over a JSON or array column to its
@@ -162,9 +163,9 @@ func uniqueDocumentsRefuseEqualValues(t *testing.T, engine Engine) {
 				before := b.tableRows(t, db, "un_documents", "id", tc.column)
 				err = tc.write(t, r, tc.body)
 				require.ErrorIs(t, err, quarry.ErrConflict)
-				violation, ok := errors.AsType[*core.ConstraintError](err)
+				violation, ok := errors.AsType[*quarryerr.ConstraintError](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, core.ConstraintUnique, violation.Kind)
+				assert.Equal(t, quarryerr.ConstraintUnique, violation.Kind)
 				assert.ElementsMatch(t, before, b.tableRows(t, db, "un_documents", "id", tc.column), "nothing is written")
 			})
 		}

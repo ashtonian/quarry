@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -424,7 +425,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 		t.Run(tt.Dialect.Name(), func(t *testing.T) {
 			_, accounts, tenants, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
 			_, err := accounts.ParseList(url.Values{filter.ParamFilter: {`{"contact":"b"}`}})
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe, "requests cannot filter by it")
 			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
 

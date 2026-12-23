@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // entityTag is tag, a tagger's name of a row's state, as the strong
@@ -98,8 +98,8 @@ func readPreconditions(req Request) (preconditions, error) {
 		}
 		tags, ok := readEntityTags(value)
 		if !ok {
-			err := core.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("If-Match %q is not * or a list of entity-tags", value),
-				core.WithDetail("header", "If-Match"))
+			err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("If-Match %q is not * or a list of entity-tags", value),
+				quarryerr.WithDetail("header", "If-Match"))
 			return preconditions{}, err
 		}
 		p.match.tags = append(p.match.tags, tags...)

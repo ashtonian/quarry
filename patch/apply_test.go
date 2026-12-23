@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Removing a struct member encoding/json writes whatever it holds leaves a
@@ -23,9 +24,9 @@ func TestParse_RefusesRemovingAMemberTheTypeWrites(t *testing.T) {
 	schema := patchtest.MemberPatchSchema(t, gen)
 	parser := patch.NewParser(schema, nil)
 	_, err := parser.Parse([]byte(`[{"op":"remove","path":"/dims/w"}]`))
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	_, err = patch.ParseMergePatch([]byte(`{"dims":{"w":null}}`), schema, nil)
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	for _, member := range []string{"note", "at"} {
 		_, err = parser.Parse([]byte(`[{"op":"remove","path":"/dims/` + member + `"}]`))
 		require.NoError(t, err, member)

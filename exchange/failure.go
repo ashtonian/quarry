@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // abortedRetryAfter is the Retry-After, in seconds, of a request whose
@@ -24,7 +24,7 @@ const abortedRetryAfter = "1"
 // database aborted (quarry.ErrSerialization) is 503 E2128, sent with
 // Retry-After. Then why work stopped, from ctx: cancelled, as a request is
 // whose client left, is 499 E2126, and past its deadline 504 E2127. Then a
-// body that was not received whole (*core.BodyReadError) is 400 E2125.
+// body that was not received whole (*quarryerr.BodyReadError) is 400 E2125.
 // Any other error is 500 E2130.
 //
 // A failure is answered with its code's catalog message alone, since err
@@ -46,9 +46,9 @@ func Failure(ctx context.Context, err error) (Response, error) {
 		return problem, unanswered
 	}
 	code := failureCode(ctx, unanswered)
-	failure := core.NewError(code, code.ErrorMessage())
+	failure := quarryerr.NewError(code, code.ErrorMessage())
 	var header ResponseHeader
-	if code == core.CodeTransactionAborted {
+	if code == quarryerr.CodeTransactionAborted {
 		header.RetryAfter = abortedRetryAfter
 	}
 	res := problemWith(header, failure)
@@ -60,20 +60,20 @@ func Failure(ctx context.Context, err error) (Response, error) {
 
 // failureCode is the code of err, which quarry does not code, as a failure
 // of a request under ctx.
-func failureCode(ctx context.Context, err error) core.Code {
+func failureCode(ctx context.Context, err error) quarryerr.Code {
 	stopped := ctx.Err()
-	_, unread := errors.AsType[*core.BodyReadError](err)
+	_, unread := errors.AsType[*quarryerr.BodyReadError](err)
 	switch {
 	case errors.Is(err, quarry.ErrCommitUnknown):
-		return core.CodeCommitUnknown
+		return quarryerr.CodeCommitUnknown
 	case errors.Is(err, quarry.ErrSerialization):
-		return core.CodeTransactionAborted
+		return quarryerr.CodeTransactionAborted
 	case errors.Is(stopped, context.Canceled):
-		return core.CodeRequestCanceled
+		return quarryerr.CodeRequestCanceled
 	case errors.Is(stopped, context.DeadlineExceeded):
-		return core.CodeDeadlineExceeded
+		return quarryerr.CodeDeadlineExceeded
 	case unread:
-		return core.CodeBodyIncomplete
+		return quarryerr.CodeBodyIncomplete
 	}
-	return core.CodeInternal
+	return quarryerr.CodeInternal
 }

@@ -3,15 +3,15 @@ package backend
 import (
 	"errors"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The errors the executor and the transports raise. The root package
 // aliases each and documents it for applications
 // (quarry.ErrCommitUnknown…), so a transport raises them without importing
-// the root package; the error types they raise are core's
-// (core.StatementError, core.UnsupportedError).
+// the root package; the error types they raise are quarryerr's
+// (quarryerr.StatementError, quarryerr.UnsupportedError).
 
 // ErrCommitUnknown is a COMMIT whose outcome the provider cannot know
 // (quarry.ErrCommitUnknown).
@@ -59,7 +59,7 @@ var ErrSnapshotIsolation = errors.New("the transaction takes a snapshot per stat
 
 // StatementFailed is err as the failure of the stage name, of relation for
 // an include or an expansion (empty for any other), one of table's resource
-// ("" for a transaction's own): a *core.StatementError whose Statement is
+// ("" for a transaction's own): a *quarryerr.StatementError whose Statement is
 // the name the stage's observer sees (observe.StatementName), or nil when
 // err is nil. Every transport and the engine report a statement's
 // failure so.
@@ -67,6 +67,6 @@ func StatementFailed(table string, name observe.StageName, relation string, err 
 	if err == nil {
 		return nil
 	}
-	failed := &core.StatementError{Table: table, Statement: observe.StatementName(name, relation), Err: err}
+	failed := &quarryerr.StatementError{Table: table, Statement: observe.StatementName(name, relation), Err: err}
 	return failed
 }

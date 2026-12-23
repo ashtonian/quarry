@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 var (
@@ -257,7 +258,7 @@ func TestSetMembersOutsideTheDialect(t *testing.T) {
 func assertValueMismatch(t *testing.T, err error, field, msg string) {
 	t.Helper()
 	require.ErrorIs(t, err, ECodeValueTypeMismatch, msg)
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, msg)
-	assert.Equal(t, field, pe.Details[core.DetailField], msg)
+	assert.Equal(t, field, pe.Details[quarryerr.DetailField], msg)
 }

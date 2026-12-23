@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // checkedItem is a row of the items table checkingProvider's reads find.
@@ -207,7 +208,7 @@ func (*panicsAtCheck) StageEnd(context.Context, observe.Stage, observe.StageEnd)
 // with no other caller waiting, as an observer that panics as the read's
 // stage starts does, ends as the read's error rather than a panic of its
 // own goroutine, which would end the process: the next caller to claim the
-// read returns its *core.CatalogPanicError, holding the panic's value, as a
+// read returns its *quarryerr.CatalogPanicError, holding the panic's value, as a
 // waiter would have. Nothing is cached, so the caller after that reads
 // again. A resource's check and a lookup table's read alike.
 func TestCheck_APanicNoCallerTakesReachesTheNextCaller(t *testing.T) {
@@ -252,7 +253,7 @@ func TestCheck_APanicNoCallerTakesReachesTheNextCaller(t *testing.T) {
 				synctest.Wait()
 
 				err := tt.request(t.Context(), items)
-				var panicked *core.CatalogPanicError
+				var panicked *quarryerr.CatalogPanicError
 				require.ErrorAs(t, err, &panicked)
 				require.ErrorIs(t, err, observe.ErrStagePanicked)
 				require.ErrorIs(t, err, errObserverPanicked)
@@ -275,7 +276,7 @@ func observerThatPanics(value error) {
 
 // A read that panics, as an observer's panic in it does, panics the caller
 // that started it and fails every other caller waiting on it as soon as it
-// ends, all with one *core.CatalogPanicError holding the panic's value and
+// ends, all with one *quarryerr.CatalogPanicError holding the panic's value and
 // the read's stack. It answers no check and types no statement, so the next
 // caller reads again.
 func TestCheck_APanickingReadReachesEveryWaiter(t *testing.T) {
@@ -311,13 +312,13 @@ func TestCheck_APanickingReadReachesEveryWaiter(t *testing.T) {
 		starter.Wait()
 		waiters.Wait()
 
-		panicked, ok := raised.(*core.CatalogPanicError)
+		panicked, ok := raised.(*quarryerr.CatalogPanicError)
 		require.True(t, ok, "the starter panics with the read's *CatalogPanicError, got %#v", raised)
 		assert.Equal(t, errObserverPanicked, panicked.Value)
 		assert.Contains(t, string(panicked.Stack), "observerThatPanics", "the stack is the read's, where it panicked")
 		assert.Contains(t, panicked.Error(), "quarry: postgres: reading the catalog: panicked: an observer that panics")
 		for _, err := range waited {
-			var got *core.CatalogPanicError
+			var got *quarryerr.CatalogPanicError
 			require.ErrorAs(t, err, &got)
 			assert.Same(t, panicked, got, "every waiter returns the read's one error")
 			require.ErrorIs(t, err, observe.ErrStagePanicked)
@@ -603,7 +604,7 @@ func TestCheck_JudgesDeleteRules(t *testing.T) {
 				return
 			}
 			require.EqualError(t, err, tt.want)
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "kids", declaration.Table)
 		})
@@ -717,7 +718,7 @@ func TestCheck_JudgesReferences(t *testing.T) {
 				return
 			}
 			require.EqualError(t, err, tt.want)
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "kids", declaration.Table)
 		})
@@ -825,7 +826,7 @@ func TestCheck_JudgesDeclaredUniques(t *testing.T) {
 			}
 			require.Error(t, err)
 			assert.Equal(t, tt.want, strings.Split(err.Error(), "\n"))
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "items", declaration.Table)
 		})
@@ -852,7 +853,7 @@ func TestCheck_ARefusalIsKeptForTheResourcesLife(t *testing.T) {
 
 	err = p.Check(t.Context())
 	require.EqualError(t, err, want)
-	_, ok := errors.AsType[*core.DeclarationError](err)
+	_, ok := errors.AsType[*quarryerr.DeclarationError](err)
 	assert.True(t, ok, "%v", err)
 	err = p.Check(t.Context())
 	require.EqualError(t, err, want)

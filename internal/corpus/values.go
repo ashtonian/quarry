@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -975,7 +976,7 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 				parsed, err := write()
 				require.NoError(t, err, "a uint64 holds the value")
 				_, err = applyUpdate(t, r, false, parsed, quarry.ByID(int64(1)), quarry.Scope{})
-				requireParseCode(t, err, core.CodePatchValueInvalid)
+				requireParseCode(t, err, quarryerr.CodePatchValueInvalid)
 				req, err := r.ParseList(url.Values{})
 				require.NoError(t, err)
 				page := listPage(t, r, req, quarry.Scope{})

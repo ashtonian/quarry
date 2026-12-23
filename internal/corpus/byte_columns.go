@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding a column of bytes, which a request spells as base64
@@ -391,7 +392,7 @@ func byteColumnsRefuseWhatHoldsNoBytes(t *testing.T, engine Engine) {
 			locked, err := quarry.New[byteLocked](provider, "bc_uploads", quarry.ClientKeys())
 			require.NoError(t, err)
 			_, err = locked.ParseMergePatch([]byte(`{"seal":null}`))
-			assertCode(t, err, core.CodeOpNotAllowed)
+			assertCode(t, err, quarryerr.CodeOpNotAllowed)
 		})
 		t.Run("a replace holds the bytes it does not write", func(t *testing.T) {
 			f.seed(t, "held")
@@ -404,7 +405,7 @@ func byteColumnsRefuseWhatHoldsNoBytes(t *testing.T, engine Engine) {
 				return err
 			}
 			require.NoError(t, replace(`{"seal":"AQ==","note":"bmV3"}`), "the stored bytes")
-			assertCode(t, replace(`{"seal":"Ag==","note":"b3RoZXI="}`), core.CodeStoredValueDiffers)
+			assertCode(t, replace(`{"seal":"Ag==","note":"b3RoZXI="}`), quarryerr.CodeStoredValueDiffers)
 			texts := byteColumnTexts(t, b, f.db, "held")
 			assert.Equal(t, blobText([]byte{1}), texts["seal"])
 			assert.Equal(t, heldAsText(b.engine, []byte("new")), texts["note"])
@@ -412,13 +413,13 @@ func byteColumnsRefuseWhatHoldsNoBytes(t *testing.T, engine Engine) {
 		for _, value := range []string{`"!!"`, `"AP8"`, `"AP8_"`, `1234`, `true`, `[0,255]`, `{"a":1}`} {
 			t.Run("a value of "+value, func(t *testing.T) {
 				_, err := f.r.ParseMergePatch([]byte(`{"seal":` + value + `}`))
-				assertCode(t, err, core.CodePatchValueInvalid)
+				assertCode(t, err, quarryerr.CodePatchValueInvalid)
 				_, err = f.r.ParsePatch([]byte(`[{"op":"replace","path":"/seal","value":` + value + `}]`))
-				assertCode(t, err, core.CodePatchValueInvalid)
+				assertCode(t, err, quarryerr.CodePatchValueInvalid)
 				_, err = f.r.ParseCreate([]byte(`{"id":"b","seal":` + value + `}`))
-				assertCode(t, err, core.CodePatchValueInvalid)
+				assertCode(t, err, quarryerr.CodePatchValueInvalid)
 				_, err = f.r.ParseReplace([]byte(`{"seal":` + value + `}`))
-				assertCode(t, err, core.CodePatchValueInvalid)
+				assertCode(t, err, quarryerr.CodePatchValueInvalid)
 			})
 		}
 		assert.Equal(t, seeded, byteColumnTexts(t, b, f.db, "a"))

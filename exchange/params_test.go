@@ -14,7 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type paramItem struct {
@@ -57,7 +57,7 @@ func TestRoutes_AWriteRefusesAParameterItDoesNotRead(t *testing.T) {
 			assert.Equal(t, http.StatusUnprocessableEntity, res.Status)
 			assert.Equal(t, client.CodeInvalidListParam, problem.Code)
 			assert.Equal(t, tt.refusal, problem.Message)
-			assert.Equal(t, "filter", problem.Details[core.DetailParameter])
+			assert.Equal(t, "filter", problem.Details[quarryerr.DetailParameter])
 		})
 	}
 }

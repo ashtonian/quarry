@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // judgedRow has a column per kind of declared constraint, and columns that
@@ -133,12 +134,12 @@ func TestWithFindings_RefusesTheRest(t *testing.T) {
 	require.NoError(t, schema.UpdatePath("/mode", func(ps *patch.PathSchema) { ps.AllowedOps = append(ps.AllowedOps, patch.PatchOpTest) }))
 	tests := []struct {
 		name, merge, operations string
-		code                    core.Code
+		code                    quarryerr.Code
 	}{
-		{"an unknown member", `{"mode":"bad","nope":1}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/nope","value":1}]`, core.CodePatchFieldNotFound},
-		{"a value of another type", `{"count":"many","mode":"bad"}`, `[{"op":"replace","path":"/count","value":"many"},{"op":"replace","path":"/mode","value":"bad"}]`, core.CodePatchValueInvalid},
-		{"an operation the path does not allow", `{"frozen":"x","mode":"bad"}`, `[{"op":"replace","path":"/frozen","value":"x"},{"op":"replace","path":"/mode","value":"bad"}]`, core.CodeOpNotAllowed},
-		{"a validator of the application's", `{"mode":"bad","owner":"b"}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/owner","value":"b"}]`, core.CodePatchValueInvalid},
+		{"an unknown member", `{"mode":"bad","nope":1}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/nope","value":1}]`, quarryerr.CodePatchFieldNotFound},
+		{"a value of another type", `{"count":"many","mode":"bad"}`, `[{"op":"replace","path":"/count","value":"many"},{"op":"replace","path":"/mode","value":"bad"}]`, quarryerr.CodePatchValueInvalid},
+		{"an operation the path does not allow", `{"frozen":"x","mode":"bad"}`, `[{"op":"replace","path":"/frozen","value":"x"},{"op":"replace","path":"/mode","value":"bad"}]`, quarryerr.CodeOpNotAllowed},
+		{"a validator of the application's", `{"mode":"bad","owner":"b"}`, `[{"op":"replace","path":"/mode","value":"bad"},{"op":"replace","path":"/owner","value":"b"}]`, quarryerr.CodePatchValueInvalid},
 	}
 	for _, tt := range tests {
 		for format, parse := range patchFormats() {
@@ -241,7 +242,7 @@ func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 				for _, f := range parsed.Findings() {
 					members = append(members, f.Member)
 					assert.Equal(t, patch.Finding{Path: op.Path, Member: f.Member, Err: f.Err}, f)
-					assert.Equal(t, core.CodePatchValueInvalid.String(), f.Err.Code)
+					assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), f.Err.Code)
 				}
 				assert.Equal(t, tt.members, members)
 				require.EqualError(t, refused, parsed.Findings()[0].Err.Error())
@@ -351,7 +352,7 @@ func TestFindings_AreRefusedUnjudged(t *testing.T) {
 			err := write()
 			require.ErrorIs(t, err, patch.ErrUnjudged)
 			require.ErrorContains(t, err, "/mode, /title")
-			_, coded := errors.AsType[*core.Error](err)
+			_, coded := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, coded, "the mistake is the server's, not the request's")
 		})
 	}

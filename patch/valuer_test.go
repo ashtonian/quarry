@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // amount is a column type in the shape of decimal.Decimal: its JSON form is a
@@ -423,9 +424,9 @@ func TestPatch_AListItsTypeCannotHoldIsRefused(t *testing.T) {
 	parsed, err := patch.ParseMergePatch([]byte(`{"letters":["a","bc"]}`), schema, nil)
 	require.NoError(t, err)
 	_, err = patch.ComposePatch(parsed)
-	coded, ok := errors.AsType[*core.Error](err)
+	coded, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.EqualValues(t, core.CodePatchValueInvalid, coded.Code)
+	assert.EqualValues(t, quarryerr.CodePatchValueInvalid, coded.Code)
 	assert.ErrorContains(t, err, "invalid value for path '/letters': value does not fit patch_test.lettered")
 }
 

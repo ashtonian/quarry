@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/httpjson"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -139,7 +140,7 @@ func TestSchemaRoutes_ReportWriteErrors(t *testing.T) {
 			assert.Equal(t, http.StatusOK, w.status)
 			require.Len(t, rec.reported(), 1)
 			require.ErrorIs(t, rec.reported()[0], io.ErrClosedPipe)
-			assert.NotErrorIs(t, rec.reported()[0], core.CodeSchemaEncodingFailed)
+			assert.NotErrorIs(t, rec.reported()[0], quarryerr.CodeSchemaEncodingFailed)
 		})
 	}
 }
@@ -176,7 +177,7 @@ func tenantServer(t *testing.T, rec *recorder, viewErr error) (*httptest.Server,
 		case "failing":
 			return nil, viewErr
 		case "missing":
-			missing := core.NewError(core.CodeSchemaNotFound, "no tenant missing")
+			missing := quarryerr.NewError(quarryerr.CodeSchemaNotFound, "no tenant missing")
 			return nil, missing
 		case "other":
 			return others, nil
@@ -353,7 +354,7 @@ func TestSchemaRoutes_AnswerAViewThatFails(t *testing.T) {
 				errs := rec.reported()
 				require.Len(t, errs, reported, tenant)
 				last := errs[reported-1]
-				require.ErrorIs(t, last, core.CodeSchemaViewFailed, tenant)
+				require.ErrorIs(t, last, quarryerr.CodeSchemaViewFailed, tenant)
 				if want != nil {
 					require.ErrorIs(t, last, want)
 				} else {

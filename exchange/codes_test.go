@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -180,12 +181,12 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		policy := quarry.WithPatchConstraints(pc)
 		return policy
 	}
-	violated := func(ce *core.ConstraintError) error {
-		err := &core.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
+	violated := func(ce *quarryerr.ConstraintError) error {
+		err := &quarryerr.StatementError{Table: "items", Statement: "INSERT INTO items …", Err: ce}
 		return err
 	}
 
-	cases := map[core.Code]func() Response{
+	cases := map[quarryerr.Code]func() Response{
 		filter.ECodeQueryTooExpensive: func() Response {
 			_, err := items.ParseFilterWithCost(`{"$or":[{"name":"a"},{"name":"b"}]}`, 1)
 			res := answer(err)
@@ -199,7 +200,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`))
 			return res
 		},
-		core.CodeOpNotAllowed: func() Response {
+		quarryerr.CodeOpNotAllowed: func() Response {
 			res := answer(jsonPatch(`[{"op":"remove","path":"/name"}]`))
 			return res
 		},
@@ -213,7 +214,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(err)
 			return res
 		},
-		core.CodeTooManyOps: func() Response {
+		quarryerr.CodeTooManyOps: func() Response {
 			res := answer(jsonPatch(`[` + repeated(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`))
 			return res
 		},
@@ -223,11 +224,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := served(t, routes, "GET", "", Request{Query: query})
 			return res
 		},
-		core.CodeTestOpSQL: func() Response {
+		quarryerr.CodeTestOpSQL: func() Response {
 			res := answer(update(`[{"op":"test","path":"/name","value":"x"}]`))
 			return res
 		},
-		core.CodeOpNotSQLCompilable: func() Response {
+		quarryerr.CodeOpNotSQLCompilable: func() Response {
 			res := answer(update(`[{"op":"move","from":"/note","path":"/name"}]`))
 			return res
 		},
@@ -251,19 +252,19 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(f))
 			return res
 		},
-		core.CodeInvalidPatchOp: func() Response {
+		quarryerr.CodeInvalidPatchOp: func() Response {
 			res := answer(jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`))
 			return res
 		},
-		core.CodePatchFieldNotFound: func() Response {
+		quarryerr.CodePatchFieldNotFound: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`))
 			return res
 		},
-		core.CodePatchValueInvalid: func() Response {
+		quarryerr.CodePatchValueInvalid: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":5}]`))
 			return res
 		},
-		core.CodeSchemaNotFound: func() Response {
+		quarryerr.CodeSchemaNotFound: func() Response {
 			res := served(t, schemas, "GET", "schemas/{resource}", Request{Params: []string{"gadgets"}})
 			return res
 		},
@@ -287,11 +288,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(list(quarry.ListInput{Include: []string{"name"}}))
 			return res
 		},
-		core.CodePatchPolicyForbidden: func() Response {
+		quarryerr.CodePatchPolicyForbidden: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, policy(patch.ForbidPaths("/name"))))
 			return res
 		},
-		core.CodePatchPolicyValue: func() Response {
+		quarryerr.CodePatchPolicyValue: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`,
 				policy(patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}}))))
 			return res
@@ -333,48 +334,48 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(`{"owner":"not-a-uuid"}`))
 			return res
 		},
-		core.CodeRelationVerbNotAllowed: func() Response {
+		quarryerr.CodeRelationVerbNotAllowed: func() Response {
 			parsed, err := patch.NewParser(relationTestSchema(t), nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 			require.NoError(t, err)
 			_, err = patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
 			res := answer(err)
 			return res
 		},
-		core.CodeRelationValueInvalid: func() Response {
+		quarryerr.CodeRelationValueInvalid: func() Response {
 			res := answer(jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`))
 			return res
 		},
-		core.CodeRelationPatchTooLarge: func() Response {
+		quarryerr.CodeRelationPatchTooLarge: func() Response {
 			res := answer(jsonPatch(`[{"op":"add","path":"/tags","value":[` + repeated(patch.DefaultMaxRelationValues+1, "%d", ",") + `]}]`))
 			return res
 		},
-		core.CodeRequiredMember: func() Response {
+		quarryerr.CodeRequiredMember: func() Response {
 			res := served(t, routes, "POST", "", Request{Media: "application/json", Body: strings.NewReader(`{"name":"a"}`)})
 			return res
 		},
-		core.CodeMemberNotWritable: func() Response {
+		quarryerr.CodeMemberNotWritable: func() Response {
 			_, err := items.ParseCreate([]byte(`{"id":1,"owner":"00000000-0000-0000-0000-000000000001"}`))
 			res := answer(err)
 			return res
 		},
-		core.CodeTooManyCreateRows: func() Response {
+		quarryerr.CodeTooManyCreateRows: func() Response {
 			_, err := items.ParseCreateBatch([]byte(`[` + repeated(quarry.DefaultMaxRows+1, `{"id":%d}`, ",") + `]`))
 			res := answer(err)
 			return res
 		},
-		core.CodeDuplicateBatchRows: func() Response {
+		quarryerr.CodeDuplicateBatchRows: func() Response {
 			rows, err := items.ParseCreateBatch([]byte(`[{"id":1},{"id":1}]`))
 			require.NoError(t, err)
 			_, err = quarryplan.Create(t.Context(), items, rows, quarry.Scope{})
 			res := answer(err)
 			return res
 		},
-		core.CodeConflictTargetUnscoped: func() Response {
+		quarryerr.CodeConflictTargetUnscoped: func() Response {
 			// The key of a tenant-scoped resource keyed by id alone spans tenants.
 			res := createOnConflict(t, `{"id":"a","code":"c"}`, quarry.TenantColumn("tenant_id"))
 			return res
 		},
-		core.CodeConflictTargetFilled: func() Response {
+		quarryerr.CodeConflictTargetFilled: func() Response {
 			// The database fills the key, so no row's value of it is known.
 			res := createOnConflict(t, `{"code":"c"}`, quarry.DatabaseKeys())
 			return res
@@ -382,60 +383,60 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		// The codes below are raised once a store has read or written, which
 		// no store here runs; the corpus raises each on every provider
 		// (TestCorpus/SDKWire records them). Each is the error quarry returns.
-		core.CodeStoredValueDiffers: func() Response {
-			judged := core.NewError(core.CodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
-				core.WithPath("/owner"), core.WithField("owner"))
+		quarryerr.CodeStoredValueDiffers: func() Response {
+			judged := quarryerr.NewError(quarryerr.CodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
+				quarryerr.WithPath("/owner"), quarryerr.WithField("owner"))
 			res := answer(fmt.Errorf("quarry: items: %w", judged))
 			return res
 		},
-		core.CodeConflict: func() Response {
-			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintUnique, Key: true, Index: -1}))
+		quarryerr.CodeConflict: func() Response {
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintUnique, Key: true, Index: -1}))
 			return res
 		},
-		core.CodeTooManyRows: func() Response {
+		quarryerr.CodeTooManyRows: func() Response {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrTooManyRows))
 			return res
 		},
-		core.CodeReferenceViolated: func() Response {
-			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintReference, Constraint: "items_owner_fkey", Index: -1}))
+		quarryerr.CodeReferenceViolated: func() Response {
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintReference, Constraint: "items_owner_fkey", Index: -1}))
 			return res
 		},
-		core.CodeCheckViolated: func() Response {
-			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintCheck, Constraint: "items_rank_check", Index: -1}))
+		quarryerr.CodeCheckViolated: func() Response {
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintCheck, Constraint: "items_rank_check", Index: -1}))
 			return res
 		},
-		core.CodeNotNullViolated: func() Response {
-			res := answer(violated(&core.ConstraintError{Table: "items", Kind: core.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1}))
+		quarryerr.CodeNotNullViolated: func() Response {
+			res := answer(violated(&quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1}))
 			return res
 		},
-		core.CodeNotFound: func() Response {
+		quarryerr.CodeNotFound: func() Response {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrNotFound))
 			return res
 		},
-		core.CodePreconditionFailed: func() Response {
+		quarryerr.CodePreconditionFailed: func() Response {
 			header := textproto.MIMEHeader{"If-Match": {`"stale"`}}
 			res := served(t, routes, "POST", "", Request{Header: header, Media: "application/json", Body: strings.NewReader(`{"id":1}`)})
 			return res
 		},
-		core.CodePreconditionRequired: func() Response {
+		quarryerr.CodePreconditionRequired: func() Response {
 			res := served(t, routes, "PATCH", "{id}", Request{Params: []string{"1"}, Media: "application/merge-patch+json", Body: strings.NewReader(`{"name":"n"}`)})
 			return res
 		},
-		core.CodePreferenceRefused: func() Response {
+		quarryerr.CodePreferenceRefused: func() Response {
 			header := textproto.MIMEHeader{"Prefer": {"handling=strict, respond-async"}}
 			res := served(t, routes, "GET", "", Request{Header: header})
 			return res
 		},
-		core.CodeUnsupportedMediaType: func() Response {
+		quarryerr.CodeUnsupportedMediaType: func() Response {
 			res := served(t, routes, "POST", "", Request{Media: "text/plain", Body: strings.NewReader(`{"id":1}`)})
 			return res
 		},
-		core.CodeSchemaEncodingFailed: func() Response {
-			res, err := schemaFailed(ResponseHeader{}, fmt.Errorf("encoding items: %w", core.CodeSchemaEncodingFailed))
+		quarryerr.CodeSchemaEncodingFailed: func() Response {
+			res, err := schemaFailed(ResponseHeader{}, fmt.Errorf("encoding items: %w", quarryerr.CodeSchemaEncodingFailed))
 			require.Error(t, err, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeTenantUnbound: func() Response {
+		quarryerr.CodeTenantUnbound: func() Response {
 			// items declares no tenancy, and the scope names a tenant.
 			tenanted, err := Routes(items, func(context.Context, Request) (quarry.Scope, error) {
 				scope := quarry.Scope{Tenant: "a"}
@@ -446,7 +447,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			require.ErrorIs(t, failure, quarry.ErrTenantUnbound, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeSchemaViewFailed: func() Response {
+		quarryerr.CodeSchemaViewFailed: func() Response {
 			reg := NewSchemaRegistry()
 			require.NoError(t, RegisterResourceViews(reg, items, func(context.Context) (*quarry.Resource[codeItem], error) {
 				err := errors.New("loading the tenant's fields")
@@ -458,39 +459,39 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			require.Error(t, failure, "the view's error comes back for the binding to report")
 			return res
 		},
-		core.CodeBodyIncomplete: func() Response {
-			res, failure := Failure(t.Context(), &core.BodyReadError{Table: "items", Request: "patch", Err: io.ErrUnexpectedEOF})
+		quarryerr.CodeBodyIncomplete: func() Response {
+			res, failure := Failure(t.Context(), &quarryerr.BodyReadError{Table: "items", Request: "patch", Err: io.ErrUnexpectedEOF})
 			require.ErrorIs(t, failure, io.ErrUnexpectedEOF, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeRequestCanceled: func() Response {
+		quarryerr.CodeRequestCanceled: func() Response {
 			res, failure := Failure(cancelled(t), context.Canceled)
 			require.ErrorIs(t, failure, context.Canceled, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeDeadlineExceeded: func() Response {
+		quarryerr.CodeDeadlineExceeded: func() Response {
 			res, failure := Failure(expired(t), context.DeadlineExceeded)
 			require.ErrorIs(t, failure, context.DeadlineExceeded, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeTransactionAborted: func() Response {
+		quarryerr.CodeTransactionAborted: func() Response {
 			res, failure := Failure(t.Context(), quarry.ErrSerialization)
 			require.ErrorIs(t, failure, quarry.ErrSerialization, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeCommitUnknown: func() Response {
+		quarryerr.CodeCommitUnknown: func() Response {
 			res, failure := Failure(t.Context(), quarry.ErrCommitUnknown)
 			require.ErrorIs(t, failure, quarry.ErrCommitUnknown, "the failure comes back for the binding to report")
 			return res
 		},
-		core.CodeInternal: func() Response {
+		quarryerr.CodeInternal: func() Response {
 			res, failure := Failure(t.Context(), errors.New("connection refused"))
 			require.Error(t, failure, "the failure comes back for the binding to report")
 			return res
 		},
 	}
 
-	for _, code := range core.Codes() {
+	for _, code := range quarryerr.Codes() {
 		t.Run(code.String(), func(t *testing.T) {
 			provoke, ok := cases[code]
 			require.True(t, ok, "no request raises %s", code)
@@ -502,30 +503,30 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			assert.Equal(t, res.Status, body.Status, "the body names its status")
 		})
 	}
-	assert.Len(t, cases, len(core.Codes()), "a case for a code the catalog does not define")
+	assert.Len(t, cases, len(quarryerr.Codes()), "a case for a code the catalog does not define")
 }
 
 // The catalog is the grammars' codes and those of the verbs, schema
 // discovery, the protocol and the failures no request is to blame for,
 // and none lists a code outside it.
 func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
-	catalog := core.Codes()
+	catalog := quarryerr.Codes()
 	assert.True(t, slices.IsSorted(catalog))
-	discovery := []core.Code{core.CodeSchemaNotFound, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed}
-	create := []core.Code{
-		core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeTooManyCreateRows, core.CodeDuplicateBatchRows,
-		core.CodeConflictTargetUnscoped, core.CodeConflictTargetFilled,
+	discovery := []quarryerr.Code{quarryerr.CodeSchemaNotFound, quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed}
+	create := []quarryerr.Code{
+		quarryerr.CodeRequiredMember, quarryerr.CodeMemberNotWritable, quarryerr.CodeTooManyCreateRows, quarryerr.CodeDuplicateBatchRows,
+		quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled,
 	}
-	replace := []core.Code{core.CodeStoredValueDiffers}
-	bodies := []core.Code{core.CodeUnsupportedMediaType}
-	store := []core.Code{
-		core.CodeConflict, core.CodeTooManyRows, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotNullViolated,
-		core.CodeNotFound, core.CodeTenantUnbound,
+	replace := []quarryerr.Code{quarryerr.CodeStoredValueDiffers}
+	bodies := []quarryerr.Code{quarryerr.CodeUnsupportedMediaType}
+	store := []quarryerr.Code{
+		quarryerr.CodeConflict, quarryerr.CodeTooManyRows, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated,
+		quarryerr.CodeNotFound, quarryerr.CodeTenantUnbound,
 	}
-	protocol := []core.Code{core.CodePreconditionFailed, core.CodePreconditionRequired, core.CodePreferenceRefused}
-	failures := []core.Code{
-		core.CodeBodyIncomplete, core.CodeRequestCanceled, core.CodeDeadlineExceeded, core.CodeTransactionAborted,
-		core.CodeCommitUnknown, core.CodeInternal,
+	protocol := []quarryerr.Code{quarryerr.CodePreconditionFailed, quarryerr.CodePreconditionRequired, quarryerr.CodePreferenceRefused}
+	failures := []quarryerr.Code{
+		quarryerr.CodeBodyIncomplete, quarryerr.CodeRequestCanceled, quarryerr.CodeDeadlineExceeded, quarryerr.CodeTransactionAborted,
+		quarryerr.CodeCommitUnknown, quarryerr.CodeInternal,
 	}
 	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol, failures)
 	for _, code := range listed {

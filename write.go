@@ -163,7 +163,7 @@ type CreateResult[T any] struct {
 // which also matches ErrTooManyRows; two rows with one key, or with the
 // values of one declared Unique (NULLs distinct), are E2097, its details
 // naming both rows. A key or a unique value the table already holds is a
-// *core.ConstraintError matching ErrConflict.
+// *quarryerr.ConstraintError matching ErrConflict.
 //
 // Under a policy (s.Policy), the rows are read back once their pairs are
 // written, in the create's transaction, under the floor and the policy a

@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -371,30 +372,30 @@ func storedPatchCases(t *testing.T) []storedPatchCase {
 		{name: "a member, then the map removed", body: `[{"op":"add","path":"/meta/x","value":1},{"op":"remove","path":"/meta"}]`, changed: true},
 		{name: "remove struct members the type omits when zero", body: `[{"op":"add","path":"/dims/note","value":"x"},{"op":"add","path":"/dims/at","value":3},{"op":"remove","path":"/dims/note"},{"op":"remove","path":"/dims/at"}]`},
 		{name: "the operation a row fails, after others", body: `[{"op":"replace","path":"/name","value":"x"},{"op":"replace","path":"/meta/k","value":2},{"op":"remove","path":"/labels/gone"},{"op":"remove","path":"/meta/zz"}]`,
-			refused: core.CodePatchValueInvalid.String()},
+			refused: quarryerr.CodePatchValueInvalid.String()},
 
 		// The member updates (Update_Members), on the map column.
 		{name: "members written in one statement", seed: func(r *storedPatchRow) {
 			r.Meta = map[string]any{"color": "blue", "old": true, "n": map[string]any{"k": "v"}}
 		}, body: `[{"op":"replace","path":"/meta/color","value":"red"},{"op":"add","path":"/meta/n/size","value":{"w":2}},{"op":"remove","path":"/meta/old"}]`, changed: true},
 		{name: "an add below a member that is not an object", seed: func(r *storedPatchRow) { r.Meta = map[string]any{"color": "green"} },
-			body: `[{"op":"add","path":"/meta/color/x","value":1}]`, refused: core.CodePatchValueInvalid.String()},
+			body: `[{"op":"add","path":"/meta/color/x","value":1}]`, refused: quarryerr.CodePatchValueInvalid.String()},
 
 		// What a store refuses, every store alike.
-		{name: "a test", body: `[{"op":"test","path":"/note","value":"n"}]`, refused: core.CodeTestOpSQL.String()},
-		{name: "a copy", body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a move", body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an array element of a document", body: `[{"op":"replace","path":"/doc/e/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "the end of a document's array", body: `[{"op":"add","path":"/doc/e/-","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "the end of a slice of decimals, a document", body: `[{"op":"add","path":"/prices/-","value":"2.5"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element inserted at its start", body: `[{"op":"add","path":"/counts/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element inserted past its end", body: `[{"op":"add","path":"/counts/3","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element replaced", body: `[{"op":"replace","path":"/counts/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element removed", body: `[{"op":"remove","path":"/tags/0"}]`, refused: core.CodeOpNotSQLCompilable.String()},
+		{name: "a test", body: `[{"op":"test","path":"/note","value":"n"}]`, refused: quarryerr.CodeTestOpSQL.String()},
+		{name: "a copy", body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a move", body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an array element of a document", body: `[{"op":"replace","path":"/doc/e/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "the end of a document's array", body: `[{"op":"add","path":"/doc/e/-","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "the end of a slice of decimals, a document", body: `[{"op":"add","path":"/prices/-","value":"2.5"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element inserted at its start", body: `[{"op":"add","path":"/counts/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element inserted past its end", body: `[{"op":"add","path":"/counts/3","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element replaced", body: `[{"op":"replace","path":"/counts/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element removed", body: `[{"op":"remove","path":"/tags/0"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
 		{name: "a native array's element inserted after an add at its end", body: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`,
-			refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an append below a field", body: `[{"op":"array_append","path":"/meta/list","value":1}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an append to a document", seed: storedDocumentSeed("doc", `[1]`), body: `[{"op":"array_append","path":"/doc","value":2}]`, refused: core.CodeOpNotSQLCompilable.String()},
+			refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an append below a field", body: `[{"op":"array_append","path":"/meta/list","value":1}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an append to a document", seed: storedDocumentSeed("doc", `[1]`), body: `[{"op":"array_append","path":"/doc","value":2}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
 		{name: "an identity column counted", body: `{"rank":2}`, increments: []string{"id"}, refused: "identity"},
 	}
 	// A document's numbers compare by value exactly, however many digits
@@ -463,7 +464,7 @@ func storedMemberCases(column string) []storedPatchCase {
 		c := storedPatchCase{name: column + ": " + tc.name, seed: storedDocumentSeed(column, tc.start), body: onColumn(tc.ops, column)}
 		c.changed = tc.want != "" && !jsonTextEqual(tc.start, tc.want)
 		if tc.want == "" {
-			c.refused = core.CodePatchValueInvalid.String()
+			c.refused = quarryerr.CodePatchValueInvalid.String()
 		}
 		out = append(out, c)
 		if tc.merge != "" {
@@ -820,14 +821,14 @@ func sameRefusal(t *testing.T, sqlErr, memory error, code string) {
 	t.Helper()
 	require.Error(t, sqlErr, "the update")
 	require.Error(t, memory, "Apply")
-	pe, isParse := errors.AsType[*core.Error](sqlErr)
+	pe, isParse := errors.AsType[*quarryerr.Error](sqlErr)
 	if !isParse {
 		assert.Contains(t, sqlErr.Error(), code)
 		assert.Equal(t, sqlErr.Error(), memory.Error())
 		return
 	}
 	assert.Equal(t, code, pe.Code, "%v", sqlErr)
-	mpe, ok := errors.AsType[*core.Error](memory)
+	mpe, ok := errors.AsType[*quarryerr.Error](memory)
 	require.True(t, ok, "Apply: %v is no Error", memory)
 	assert.Equal(t, pe.Code, mpe.Code)
 	assert.Equal(t, pe.Message, mpe.Message)

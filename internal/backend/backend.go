@@ -27,6 +27,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Rows are one result's rows as a provider reads them.
@@ -151,7 +152,7 @@ type Unique struct {
 // columns where it reports them instead (SQLite's unique constraints, and
 // the column of a NOT NULL violation), and the driver's error.
 type Violation struct {
-	Kind       core.ConstraintKind
+	Kind       quarryerr.ConstraintKind
 	Constraint string
 	Columns    []string
 	// Table is the table a NOT NULL violation's column is a column of,
@@ -212,16 +213,16 @@ func (m WriteMembers) Patched(patches ...*patch.ParsedPatch) map[string]string {
 // no table, so there the column's name alone decides. A violation of
 // anything else names what the database reports. index is
 // the row of the write's batch that violated it, -1 when it is not known.
-func (r *Resource) ConstraintError(v Violation, primary string, index int, members map[string]string) *core.ConstraintError {
-	err := &core.ConstraintError{Table: r.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: index, Err: v.Err}
-	if v.Kind == core.ConstraintNotNull {
+func (r *Resource) ConstraintError(v Violation, primary string, index int, members map[string]string) *quarryerr.ConstraintError {
+	err := &quarryerr.ConstraintError{Table: r.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: index, Err: v.Err}
+	if v.Kind == quarryerr.ConstraintNotNull {
 		ours := v.Table == "" || v.Table == r.Table
 		if ours && len(v.Columns) == 1 {
 			err.Member = members[v.Columns[0]]
 		}
 		return err
 	}
-	if v.Kind != core.ConstraintUnique {
+	if v.Kind != quarryerr.ConstraintUnique {
 		return err
 	}
 	for _, u := range r.Unique {
@@ -477,14 +478,14 @@ func TooManyRows(table string, max int) error {
 
 // TooManyPairs is the E2098 of a write of table whose membership changes
 // name pairs junction rows or more, past max (quarry.Limits.MaxPairs),
-// relation's changes taking them past it (Details[core.DetailField]), with
+// relation's changes taking them past it (Details[quarryerr.DetailField]), with
 // opts beside its details: it matches ErrTooManyRows, and nothing is
 // written.
-func TooManyPairs(table, relation string, pairs, max int, opts ...core.ErrorOption) error {
+func TooManyPairs(table, relation string, pairs, max int, opts ...quarryerr.ErrorOption) error {
 	cause := fmt.Errorf("quarry: %s: the write's membership changes name %d or more junction rows, past %d at relation %s: %w", table, pairs, max, relation, ErrTooManyRows)
-	opts = append(opts, core.WithField(relation), core.WithDetail(core.DetailCount, pairs), core.WithDetail(core.DetailLimit, max), core.WithCause(cause))
+	opts = append(opts, quarryerr.WithField(relation), quarryerr.WithDetail(quarryerr.DetailCount, pairs), quarryerr.WithDetail(quarryerr.DetailLimit, max), quarryerr.WithCause(cause))
 	message := fmt.Sprintf("the write's membership changes name %d or more junction rows, past the %d one write names at relation %s", pairs, max, relation)
-	refused := core.NewError(core.CodeTooManyRows, message, opts...)
+	refused := quarryerr.NewError(quarryerr.CodeTooManyRows, message, opts...)
 	return refused
 }
 
@@ -1017,8 +1018,8 @@ func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) erro
 	}
 	preconditions := update.Preconditions()
 	if len(preconditions) != 0 {
-		refused := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
-			core.WithPath(preconditions[0].Path))
+		refused := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
+			quarryerr.WithPath(preconditions[0].Path))
 		return refused
 	}
 	err := r.checkIdentity(update, "update batch")

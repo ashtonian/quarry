@@ -17,11 +17,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of a create with quarry.OnConflict: the rows that conflict on
@@ -126,12 +126,12 @@ func upsertedOf(res quarry.CreateResult[upsertDevice]) upserted {
 	return ids
 }
 
-// requireRowCode requires err to be a *core.Error of code naming create
+// requireRowCode requires err to be a *quarryerr.Error of code naming create
 // row index.
-func requireRowCode(t *testing.T, err error, code core.Code, index int) {
+func requireRowCode(t *testing.T, err error, code quarryerr.Code, index int) {
 	t.Helper()
 	requireParseCode(t, err, code)
-	pe, _ := errors.AsType[*core.Error](err)
+	pe, _ := errors.AsType[*quarryerr.Error](err)
 	require.NotNil(t, pe.Index, "%v names its row", err)
 	assert.Equal(t, index, *pe.Index, "%v", err)
 }
@@ -143,10 +143,10 @@ func requireRowCode(t *testing.T, err error, code core.Code, index int) {
 func requireHiddenConflict(t *testing.T, err error, constraint string, columns []string, index int) {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrConflict)
-	ce, ok := errors.AsType[*core.ConstraintError](err)
+	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
 	got := conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Index: ce.Index}
-	want := conflict{Table: "up_devices", Kind: core.ConstraintUnique, Key: constraint == "", Constraint: constraint, Columns: columns, Index: index}
+	want := conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: constraint == "", Constraint: constraint, Columns: columns, Index: index}
 	assert.Equal(t, want, got)
 }
 
@@ -198,7 +198,7 @@ func createOnConflictSkips(t *testing.T, engine Engine) {
 		assert.Equal(t, "two", f.rows(t, "t1")["d2"].Name)
 
 		_, err = f.devices.Create(ctx, batch(t, f.devices, `[{"id":"n5","serial":"S5","name":"five"},{"id":"d1","serial":"S6","name":"x"}]`), t1, skipSerial)
-		assert.Equal(t, conflict{Table: "up_devices", Kind: core.ConstraintUnique, Key: true, Columns: []string{"tenant_id", "id"}, Index: -1},
+		assert.Equal(t, conflict{Table: "up_devices", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"tenant_id", "id"}, Index: -1},
 			conflictOf(t, err, "insert"), "the key is not the target")
 		assert.NotContains(t, f.rows(t, "t1"), "n5", "nothing is kept")
 	})
@@ -247,7 +247,7 @@ func createOnConflictMerges(t *testing.T, engine Engine) {
 		assert.Equal(t, "theirs", f.rows(t, "t2")["d1"].Name, "another tenant's row of the key is untouched")
 
 		_, err = f.devices.Create(ctx, batch(t, f.devices, `[{"id":"n2","name":"x"},{"id":"d1","name":"x","kind":"other"}]`), t1, mergeKey)
-		requireRowCode(t, err, core.CodeStoredValueDiffers, 1)
+		requireRowCode(t, err, quarryerr.CodeStoredValueDiffers, 1)
 		rows = f.rows(t, "t1")
 		assert.Equal(t, "renamed", rows["d1"].Name, "nothing is kept")
 		assert.NotContains(t, rows, "n2", "nothing is kept, the created row included")
@@ -262,7 +262,7 @@ func createOnConflictMerges(t *testing.T, engine Engine) {
 
 		mergeSerial := quarry.OnConflict(upsertSerial, quarry.MergeExisting())
 		_, err = f.devices.Create(ctx, batch(t, f.devices, `[{"id":"other","serial":"S2","name":"y"}]`), t1, mergeSerial)
-		requireRowCode(t, err, core.CodeStoredValueDiffers, 0)
+		requireRowCode(t, err, quarryerr.CodeStoredValueDiffers, 0)
 		res, err = f.devices.Create(ctx, batch(t, f.devices, `[{"id":"d2","serial":"S2","name":"by serial"}]`), t1, mergeSerial)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"d2"}, upsertedOf(res).Updated, "a row naming the existing row's key merges into it")
@@ -347,31 +347,31 @@ func createOnConflictRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 		for _, tc := range []struct {
 			name  string
 			run   func() error
-			code  core.Code
+			code  quarryerr.Code
 			cause error
 		}{
 			{name: "an undeclared target", cause: quarry.ErrConflictTarget, run: func() error {
 				_, err := f.devices.Create(t.Context(), batch(t, f.devices, `[{"id":"a","name":"a"}]`), t1, quarry.OnConflict("nope", quarry.SkipExisting()))
 				return err
 			}},
-			{name: "a unique constraint without the tenant", code: core.CodeConflictTargetUnscoped, run: func() error {
+			{name: "a unique constraint without the tenant", code: quarryerr.CodeConflictTargetUnscoped, run: func() error {
 				_, err := items.items.Create(t.Context(), batch(t, items.items, `[{"id":"a","name":"a","sku":"s"}]`), t1, quarry.OnConflict(createdSKU, quarry.MergeExisting()))
 				return err
 			}},
-			{name: "a key without the tenant", code: core.CodeConflictTargetUnscoped, run: func() error {
+			{name: "a key without the tenant", code: quarryerr.CodeConflictTargetUnscoped, run: func() error {
 				_, err := items.items.Create(t.Context(), batch(t, items.items, `[{"id":"a","name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 				return err
 			}},
-			{name: "a generated key", code: core.CodeConflictTargetFilled, run: func() error {
+			{name: "a generated key", code: quarryerr.CodeConflictTargetFilled, run: func() error {
 				_, err := generated.Create(t.Context(), batch(t, generated, `[{"name":"a"}]`), t1, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
 				return err
 			}},
-			{name: "two rows of one target value", code: core.CodeDuplicateBatchRows, run: func() error {
+			{name: "two rows of one target value", code: quarryerr.CodeDuplicateBatchRows, run: func() error {
 				_, err := f.devices.Create(t.Context(), batch(t, f.devices, `[{"id":"a","name":"a","serial":"X"},{"id":"b","name":"b","serial":"X"}]`), t1,
 					quarry.OnConflict(upsertSerial, quarry.MergeExisting()))
 				return err
 			}},
-			{name: "two rows of one key", code: core.CodeDuplicateBatchRows, run: func() error {
+			{name: "two rows of one key", code: quarryerr.CodeDuplicateBatchRows, run: func() error {
 				_, err := f.devices.Create(t.Context(), batch(t, f.devices, `[{"id":"d1","name":"a"},{"id":"d1","name":"b"}]`), t1,
 					quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 				return err
@@ -661,6 +661,6 @@ func createOnConflictWritesThePairs(t *testing.T, engine Engine) {
 
 		keyConflict := quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting())
 		_, err = serials.Create(ctx, body("5:e:"), t1, keyConflict)
-		requireParseCode(t, err, core.CodeConflictTargetFilled)
+		requireParseCode(t, err, quarryerr.CodeConflictTargetFilled)
 	})
 }

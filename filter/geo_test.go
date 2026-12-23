@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -260,7 +261,7 @@ func TestGeoSQL_NativeStorageNeedsPostGIS(t *testing.T) {
 				ast, err := filter.NewFilterParser(schema, nil).Parse(`{"location":{"$near":{"lat":1,"lon":1,"distance":"5km"}}}`)
 				require.NoError(t, err)
 				_, err = filter.NewSQLBuilder(schema, d).Build(ast)
-				pe, ok := errors.AsType[*core.Error](err)
+				pe, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, filter.ECodeGeoNotSupported.String(), pe.Code)
 			})

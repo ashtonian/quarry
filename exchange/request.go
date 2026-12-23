@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Header is a request's header fields, read by name whatever its case:
@@ -200,8 +200,8 @@ func (h ResponseHeader) All() iter.Seq2[string, string] {
 func ParseQuery(raw string) (url.Values, error) {
 	q, err := url.ParseQuery(raw)
 	if err != nil {
-		err = core.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("the query string does not decode: %v", err),
-			core.WithCause(err))
+		err = quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("the query string does not decode: %v", err),
+			quarryerr.WithCause(err))
 		return nil, err
 	}
 	return q, nil

@@ -1,7 +1,9 @@
-package core
+package quarryerr
 
 import (
 	"fmt"
+
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // The Details keys an Error carries: DetailField names the request
@@ -49,13 +51,13 @@ func NewError(code Code, message string, opts ...ErrorOption) *Error {
 // WithPath sets Path, the JSON Pointer of the patch member the error is
 // about, and Details[DetailField] to the resource field its first token
 // names, so the two cannot disagree. A pointer that does not parse, or
-// whose first token is not valid text (CheckText), names no field; neither
+// whose first token holds U+0000 or is not valid UTF-8, names no field; neither
 // does the whole document.
 func WithPath(pointer string) ErrorOption {
 	errorOption := func(e *Error) {
 		e.Path = pointer
-		tokens, err := ParsePointer(pointer)
-		failed := err != nil || len(tokens) == 0 || CheckText(tokens[0]) != nil
+		tokens, err := coretext.ParsePointer(pointer)
+		failed := err != nil || len(tokens) == 0 || coretext.CheckText(tokens[0]) != nil
 		if failed {
 			return
 		}

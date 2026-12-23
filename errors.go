@@ -4,6 +4,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrNoSuchKey is ParseKey's refusal of a key's text: text a key column
@@ -104,9 +105,9 @@ var ErrTooManyRows = engine.ErrTooManyRows
 
 // ErrConflict is a write refused because a unique constraint the resource
 // declares (Unique), or its key, already holds a value the write writes:
-// the cause is a *core.ConstraintError of kind core.ConstraintUnique
-// (core.ErrConflict). Nothing is written.
-var ErrConflict = core.ErrConflict
+// the cause is a *quarryerr.ConstraintError of kind quarryerr.ConstraintUnique
+// (quarryerr.ErrConflict). Nothing is written.
+var ErrConflict = quarryerr.ErrConflict
 
 // ErrUpdateBatchTargets means the locked preimages do not match every named key.
 var ErrUpdateBatchTargets = engine.ErrUpdateBatchTargets
@@ -183,10 +184,10 @@ var ErrBindOptionUndeclared = engine.ErrBindOptionUndeclared
 // (OneSnapshot) on a connection through PgBouncer in statement pooling mode,
 // which holds no transaction, a restore or Revive on a resource without a
 // deleted column, a Revive on a LiveUnique conflict target, and a
-// quarryplan.Create under OnConflict. *core.UnsupportedError names the
+// quarryplan.Create under OnConflict. *quarryerr.UnsupportedError names the
 // provider and the operation where a provider refuses it; errors.Is matches
-// this under it (core.ErrUnsupported).
-var ErrUnsupported = core.ErrUnsupported
+// this under it (quarryerr.ErrUnsupported).
+var ErrUnsupported = quarryerr.ErrUnsupported
 
 // ErrTableNotFound is a table a resource's statements name that the
 // database's catalog lacks (Provider.Check): the resource's own, a

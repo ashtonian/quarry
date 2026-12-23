@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A statement's failure is classified by its SQLSTATE: a unique, a
@@ -23,31 +23,31 @@ func TestViolation_ClassifiesBySQLState(t *testing.T) {
 		name       string
 		err        error
 		violated   bool
-		kind       core.ConstraintKind
+		kind       quarryerr.ConstraintKind
 		constraint string
 		columns    []string
 		table      string
 	}{
-		{name: "a unique", err: &pgconn.PgError{Code: "23505", ConstraintName: "items_sku"}, violated: true, kind: core.ConstraintUnique, constraint: "items_sku"},
-		{name: "a reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: core.ConstraintReference, constraint: "items_owner_fkey"},
-		{name: "a check", err: &pgconn.PgError{Code: "23514", ConstraintName: "items_rank_check"}, violated: true, kind: core.ConstraintCheck, constraint: "items_rank_check"},
+		{name: "a unique", err: &pgconn.PgError{Code: "23505", ConstraintName: "items_sku"}, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_sku"},
+		{name: "a reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_fkey"},
+		{name: "a check", err: &pgconn.PgError{Code: "23514", ConstraintName: "items_rank_check"}, violated: true, kind: quarryerr.ConstraintCheck, constraint: "items_rank_check"},
 		{
 			name:     "NOT NULL, the column and table in the error's fields",
 			err:      &pgconn.PgError{Code: "23502", TableName: "items", ColumnName: "name", Message: `null value in column "name" of relation "items" violates not-null constraint`},
-			violated: true, kind: core.ConstraintNotNull, columns: []string{"name"}, table: "items",
+			violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"name"}, table: "items",
 		},
 		{
 			name:     "NOT NULL, the column in the message alone",
 			err:      &pgconn.PgError{Code: "23502", Message: `null value in column "name" violates not-null constraint`},
-			violated: true, kind: core.ConstraintNotNull, columns: []string{"name"},
+			violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"name"},
 		},
 		{
 			name:     "NOT NULL, the fields over a message in another language",
 			err:      &pgconn.PgError{Code: "23502", TableName: "items", ColumnName: "name", Message: `NULL-Wert in Spalte »name« verletzt Not-Null-Constraint`},
-			violated: true, kind: core.ConstraintNotNull, columns: []string{"name"}, table: "items",
+			violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"name"}, table: "items",
 		},
-		{name: "NOT NULL naming no column", err: &pgconn.PgError{Code: "23502", Message: `NULL-Wert in Spalte »name« verletzt Not-Null-Constraint`}, violated: true, kind: core.ConstraintNotNull},
-		{name: "NOT NULL, a message cut short", err: &pgconn.PgError{Code: "23502", Message: `null value in column "na`}, violated: true, kind: core.ConstraintNotNull},
+		{name: "NOT NULL naming no column", err: &pgconn.PgError{Code: "23502", Message: `NULL-Wert in Spalte »name« verletzt Not-Null-Constraint`}, violated: true, kind: quarryerr.ConstraintNotNull},
+		{name: "NOT NULL, a message cut short", err: &pgconn.PgError{Code: "23502", Message: `null value in column "na`}, violated: true, kind: quarryerr.ConstraintNotNull},
 		{name: "another class 23 failure", err: &pgconn.PgError{Code: "23001"}},
 		{name: "a syntax error", err: &pgconn.PgError{Code: "42601"}},
 		{name: "no server error", err: errors.New("connection reset")},

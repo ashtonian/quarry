@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrUnjudged is returned for a patch with findings (WithFindings) given to
@@ -43,7 +43,7 @@ type Finding struct {
 	Member string
 	// Err is the refusal a parse without WithFindings returns for it
 	// (E2077).
-	Err *core.Error
+	Err *quarryerr.Error
 }
 
 // ParseOption configures a parse of a patch.
@@ -92,7 +92,7 @@ func (e *nullError) Error() string { return e.reason }
 // its document's type never writes so, which findingsOf names by its path
 // (memberError.pointer).
 func (f stepFailure) finding() (Finding, bool) {
-	if f.code != core.CodePatchValueInvalid {
+	if f.code != quarryerr.CodePatchValueInvalid {
 		return Finding{}, false
 	}
 	broken, isConstraint := errors.AsType[*ConstraintError](f.cause)

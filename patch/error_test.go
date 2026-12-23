@@ -8,13 +8,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// requireCode asserts err is a *core.Error carrying code.
+// requireCode asserts err is a *quarryerr.Error carrying code.
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, code, pe.Code, pe.Message)
 }

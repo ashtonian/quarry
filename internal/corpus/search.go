@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // searchedItem is a row a search matches by its name or its note; the
@@ -263,7 +264,7 @@ func searchLanguage(t *testing.T, engine Engine) {
 		items, err := searchedItems(t, b, languageRows(), quarry.SearchLanguage("english"))
 		if !b.supports(LanguageSearch) {
 			require.ErrorIs(t, err, quarry.ErrUnsupported)
-			unsupported, ok := errors.AsType[*core.UnsupportedError](err)
+			unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "language search", unsupported.Capability)
 			return

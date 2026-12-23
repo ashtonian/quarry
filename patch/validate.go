@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // errNoSchema refuses a parse with no schema to validate against.
@@ -44,8 +45,8 @@ func (e *ConstraintError) Error() string {
 // The Details keys of E2119, a relation operation naming more values than
 // its path's limit (PatchSchema.MaxRelationValues).
 const (
-	DetailValueCount = core.DetailCount
-	DetailValueLimit = core.DetailLimit
+	DetailValueCount = quarryerr.DetailCount
+	DetailValueLimit = quarryerr.DetailLimit
 )
 
 // DetailFailureCount is the Details key, on the first error of an
@@ -61,11 +62,11 @@ const maxOperationFailures = 10
 
 // stepFailure is why a valueChecker refuses an operation, before the parser
 // that asked frames it with the operation's path and, for JSON Patch, its
-// index: core.CodeOpNotAllowed, or another code with its cause and details.
+// index: quarryerr.CodeOpNotAllowed, or another code with its cause and details.
 type stepFailure struct {
-	code    core.Code
+	code    quarryerr.Code
 	cause   error
-	details []core.ErrorOption // core.WithDetail entries
+	details []quarryerr.ErrorOption // quarryerr.WithDetail entries
 	// below is the pointer, below the operation's path, of the member of
 	// its value whose constraint the failure is of; empty for the value
 	// itself.
@@ -74,8 +75,8 @@ type stepFailure struct {
 
 // options are the options framing f: at, which places the operation, then
 // f's cause and details.
-func (f stepFailure) options(at ...core.ErrorOption) []core.ErrorOption {
-	options := slices.Concat(at, []core.ErrorOption{core.WithCause(f.cause)}, f.details)
+func (f stepFailure) options(at ...quarryerr.ErrorOption) []quarryerr.ErrorOption {
+	options := slices.Concat(at, []quarryerr.ErrorOption{quarryerr.WithCause(f.cause)}, f.details)
 	return options
 }
 
@@ -125,8 +126,8 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // remove, a merge member's null, and a replace or an add of null at the
 // field itself. A patch clears no field it requires (clearsRequired).
 func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
-	notAllowed := []stepFailure{{code: core.CodeOpNotAllowed}}
-	required := []stepFailure{{code: core.CodeOpNotAllowed, cause: errRequiredOnPatch}}
+	notAllowed := []stepFailure{{code: quarryerr.CodeOpNotAllowed}}
+	required := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 	// The object a merge merges is the map sent, not one a wrapper holds.
 	_, object := value.(map[string]any)
 	value = columnValue(ps, value, depth)
@@ -153,7 +154,7 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 		}
 		clears := operation != operationCreate && clearsStored(ps, op, value, depth)
 		if clears && !ps.AllowsOp(PatchOpRemove) {
-			clearing := []stepFailure{{code: core.CodeOpNotAllowed, cause: errClearNeedsRemove}}
+			clearing := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errClearNeedsRemove}}
 			return nil, nil, clearing
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
@@ -200,7 +201,7 @@ func (c valueChecker) appendedElement(ps *PathSchema, value any) (any, []stepFai
 
 // invalidValue is the failure of a value err refuses: E2077.
 func invalidValue(err error) []stepFailure {
-	failures := []stepFailure{{code: core.CodePatchValueInvalid, cause: err}}
+	failures := []stepFailure{{code: quarryerr.CodePatchValueInvalid, cause: err}}
 	return failures
 }
 
@@ -369,14 +370,14 @@ func (c valueChecker) documentDepth(ps *PathSchema, op PatchOp, value any, depth
 	}
 	within, err := documentWithin(value, c.maxDocumentDepth-below)
 	if err != nil {
-		failure := &stepFailure{code: core.CodePatchValueInvalid, cause: err}
+		failure := &stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err}
 		return failure
 	}
 	if within {
 		return nil
 	}
 	cause := fmt.Errorf("%w: the field's document would nest deeper than %d levels", errDocumentTooDeep, c.maxDocumentDepth)
-	failure := &stepFailure{code: core.CodeDepthExceeded, cause: cause}
+	failure := &stepFailure{code: quarryerr.CodeDepthExceeded, cause: cause}
 	return failure
 }
 
@@ -390,7 +391,7 @@ func boundFailures(failures []stepFailure) []stepFailure {
 		return failures
 	}
 	kept := slices.Clone(failures[:maxOperationFailures])
-	kept[0].details = append(slices.Clone(kept[0].details), core.WithDetail(DetailFailureCount, len(failures)))
+	kept[0].details = append(slices.Clone(kept[0].details), quarryerr.WithDetail(DetailFailureCount, len(failures)))
 	return kept
 }
 
@@ -401,7 +402,7 @@ func boundFailures(failures []stepFailure) []stepFailure {
 // member is the membership); an add or remove names at least one key.
 func relationValue(op PatchOp, value any) (any, *stepFailure) {
 	refuse := func(format string, args ...any) *stepFailure {
-		refuse := &stepFailure{code: core.CodeRelationValueInvalid, cause: fmt.Errorf(format, args...)}
+		refuse := &stepFailure{code: quarryerr.CodeRelationValueInvalid, cause: fmt.Errorf(format, args...)}
 		return refuse
 	}
 	if value == nil {
@@ -458,9 +459,9 @@ func (c valueChecker) relationValues(value any) (any, *stepFailure) {
 	}
 	if c.maxRelationValues > 0 && len(unique) > c.maxRelationValues {
 		failure := &stepFailure{
-			code:    core.CodeRelationPatchTooLarge,
+			code:    quarryerr.CodeRelationPatchTooLarge,
 			cause:   fmt.Errorf("%d values exceed the maximum %d", len(unique), c.maxRelationValues),
-			details: []core.ErrorOption{core.WithDetail(DetailValueCount, len(unique)), core.WithDetail(DetailValueLimit, c.maxRelationValues)},
+			details: []quarryerr.ErrorOption{quarryerr.WithDetail(DetailValueCount, len(unique)), quarryerr.WithDetail(DetailValueLimit, c.maxRelationValues)},
 		}
 		return nil, failure
 	}
@@ -491,6 +492,6 @@ func splitFailures(cause error) []stepFailure {
 		}
 		return failures
 	}
-	failures := []stepFailure{{code: core.CodePatchValueInvalid, cause: cause}}
+	failures := []stepFailure{{code: quarryerr.CodePatchValueInvalid, cause: cause}}
 	return failures
 }

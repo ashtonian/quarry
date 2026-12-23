@@ -335,7 +335,7 @@ func (a *resourceAPI) ParseFilterWithCost(query string, maxCost int) (*filter.Pa
 // is not one JSON object, or names a member twice, is E2086. An unknown
 // member, or a member of the wrong JSON type, is E2067, so a misspelt member
 // cannot widen a list. Flat field filters do not apply: a body has filter.
-// A read that fails is a *core.BodyReadError, not a request error.
+// A read that fails is a *quarryerr.BodyReadError, not a request error.
 func (a *resourceAPI) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	listRequest, err := engine.Of(a).ParseListBody(body, opts...)
 	converted := (*ListRequest)(listRequest)
@@ -446,7 +446,7 @@ func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Cre
 // (ParseCreate), and a JSON array a batch (ParseCreateBatch). The body is
 // read no further than its limit (core.ParserConfig's PatchBodyLimit), and
 // a longer one is E2063; another media type is E2123. A read that fails is
-// a *core.BodyReadError.
+// a *quarryerr.BodyReadError.
 func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
 	createRequest, err := engine.Of(a).ParseCreateRequest(contentType, body, opts...)
 	converted := createRequests(createRequest)
@@ -617,7 +617,7 @@ func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRe
 // ParseReplaceRequest validates a replace body by its media type: JSON, as
 // ParseReplace validates it, read no further than its limit
 // (core.ParserConfig's PatchBodyLimit), a longer one E2063; another media
-// type is E2123. A read that fails is a *core.BodyReadError.
+// type is E2123. A read that fails is a *quarryerr.BodyReadError.
 func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(a).ParseReplaceRequest(contentType, body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)

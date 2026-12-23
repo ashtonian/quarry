@@ -20,11 +20,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -644,7 +644,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		require.Len(t, failed, 1, "one stage failed: %v", stageNames(stages))
 		assert.Equal(t, failing.statement, failed[0].Statement())
 		require.ErrorIs(t, err, failed[0].Err, "the stage's failure is the update's")
-		_, named := errors.AsType[*core.StatementError](failed[0].Err)
+		_, named := errors.AsType[*quarryerr.StatementError](failed[0].Err)
 		assert.False(t, named, "a stage ends with the cause, which the update's error names: %v", failed[0].Err)
 		assert.Equal(t, observe.StageRollbackToSavepoint, stages[len(stages)-1].Name)
 	})
@@ -665,7 +665,7 @@ func runObserver(t *testing.T, b sqlBackend) {
 		page := stageNamed(t, stages, "page")
 		require.Error(t, page.Err)
 		require.ErrorIs(t, err, page.Err)
-		_, named := errors.AsType[*core.StatementError](page.Err)
+		_, named := errors.AsType[*quarryerr.StatementError](page.Err)
 		assert.False(t, named, "a stage ends with the cause, which the request's error names: %v", page.Err)
 		if b.postgresFamily() {
 			assert.ErrorIs(t, stageNamed(t, stages, "count").Err, observe.ErrStageNotRun)

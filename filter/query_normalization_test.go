@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // TestJSONDefaultOpsAndNinSymmetry verifies a bare
@@ -79,7 +80,7 @@ func TestGeo_ProgrammaticInvalidBoxRejected(t *testing.T) {
 	}}
 	for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
 		_, err := filter.NewSQLBuilder(schema, d).Build(inverted)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		unexpected := !errors.As(err, &pe) || pe.Code != filter.ECodeInvalidGeoCoords.String()
 		if unexpected {
 			t.Errorf("%s: err = %v, want %s", d.Name(), err, filter.ECodeInvalidGeoCoords.String())
@@ -227,7 +228,7 @@ func TestEnumTagValuesTrimmed(t *testing.T) {
 // TestErrorIndexZeroSurvivesWire: op index 0 vanished from wire errors
 // via omitempty.
 func TestErrorIndexZeroSurvivesWire(t *testing.T) {
-	pe := core.NewError(core.CodePatchValueInvalid, "x", core.WithIndex(0))
+	pe := quarryerr.NewError(quarryerr.CodePatchValueInvalid, "x", quarryerr.WithIndex(0))
 	b, err := json.Marshal(pe)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +237,7 @@ func TestErrorIndexZeroSurvivesWire(t *testing.T) {
 		t.Errorf("wire %s; want index:0 present", b)
 	}
 
-	noIdx := core.NewError(core.CodeInvalidJSON, "y")
+	noIdx := quarryerr.NewError(quarryerr.CodeInvalidJSON, "y")
 	b2, _ := json.Marshal(noIdx)
 	if strings.Contains(string(b2), `"index"`) {
 		t.Errorf("wire %s; want index absent when unset", b2)

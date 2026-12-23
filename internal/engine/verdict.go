@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A resource's check judges what it declares against a read of the
@@ -193,7 +194,7 @@ func (s checkSubject) judge(resource string, read backend.CatalogRead) (*checkVe
 	return verdict, nil
 }
 
-// unfilledRefusal is the *core.DeclarationError of f, a column of s's table
+// unfilledRefusal is the *quarryerr.DeclarationError of f, a column of s's table
 // a create leaves to the database, that read found no default, identity or
 // generation expression of: an insert would store NULL in it, or fail on a
 // NOT NULL. nil when the database fills it.
@@ -203,11 +204,11 @@ func (s checkSubject) unfilledRefusal(resource string, f backend.FilledColumn, r
 		return nil
 	}
 	database := "column " + f.Column + " has no default, identity or generation expression"
-	err := &core.DeclarationError{Resource: resource, Table: s.table, Declared: f.Option, Database: database}
+	err := &quarryerr.DeclarationError{Resource: resource, Table: s.table, Declared: f.Option, Database: database}
 	return err
 }
 
-// onDeleteRefusal is the *core.DeclarationError of rel's OnDelete, the rule
+// onDeleteRefusal is the *quarryerr.DeclarationError of rel's OnDelete, the rule
 // of resource's has-many field on table owner, declared or the default,
 // that the foreign keys read found of rel's JoinTable do not carry out; nil
 // when they do, or when read judged no constraint of the table. A foreign
@@ -243,7 +244,7 @@ func onDeleteRefusal(resource, owner, ownerTenant, field string, rel *core.Relat
 	if !rel.OnDeleteDeclared {
 		declared += " (the default)"
 	}
-	refusal := &core.DeclarationError{Resource: resource, Table: rel.JoinTable, Declared: declared}
+	refusal := &quarryerr.DeclarationError{Resource: resource, Table: rel.JoinTable, Declared: declared}
 	orphans := rel.OnDelete == core.DeleteOrphan
 	switch {
 	case orphans && (len(covering) == 0 || read.ForeignKeysUnenforced):
@@ -276,7 +277,7 @@ func onDeleteRefusal(resource, owner, ownerTenant, field string, rel *core.Relat
 	return refusal
 }
 
-// referenceRefusal is the *core.DeclarationError of ref, a belongs-to of
+// referenceRefusal is the *quarryerr.DeclarationError of ref, a belongs-to of
 // resource's table owner, whose tenant column is ownerTenant, that the
 // foreign keys read found of owner do not hold; nil when they do, or when
 // read judged no constraint of the table. An enforced reference needs a
@@ -312,7 +313,7 @@ func referenceRefusal(resource, owner, ownerTenant string, ref backend.Reference
 	if !ref.Enforced {
 		declared = fmt.Sprintf("BelongsTo(%s, %s, Unenforced()) of relation %q", ref.Table, quotedList(ref.Columns), ref.Relation)
 	}
-	refusal := &core.DeclarationError{Resource: resource, Table: owner, Declared: declared}
+	refusal := &quarryerr.DeclarationError{Resource: resource, Table: owner, Declared: declared}
 	switch {
 	case !ref.Enforced && (len(covering) == 0 || read.ForeignKeysUnenforced):
 		return nil
@@ -375,7 +376,7 @@ func coversPairs(columns, referenced, from, to []string) bool {
 	return true
 }
 
-// describeForeignKeys are fks as a core.DeclarationError names them,
+// describeForeignKeys are fks as a quarryerr.DeclarationError names them,
 // joined.
 func describeForeignKeys(fks []backend.ForeignKey) string {
 	described := make([]string, len(fks))
@@ -459,7 +460,7 @@ func samePairs(columns, referenced, from, to []string) bool {
 	return same
 }
 
-// describeForeignKey is a foreign key as a core.DeclarationError names it:
+// describeForeignKey is a foreign key as a quarryerr.DeclarationError names it:
 // its name, when it has one, its columns, what it references and its ON
 // DELETE action, with the columns the action names.
 func describeForeignKey(fk backend.ForeignKey) string {
@@ -473,7 +474,7 @@ func describeForeignKey(fk backend.ForeignKey) string {
 	return described
 }
 
-// keyRefusal is the *core.DeclarationError of the key resource declares of
+// keyRefusal is the *quarryerr.DeclarationError of the key resource declares of
 // its table when no index of indexes, the table's unique indexes, proves it
 // unique (backend.UniqueIndex.ProvesKey); nil when one does, or when the
 // resource declares UnverifiedKey.
@@ -495,7 +496,7 @@ func (s checkSubject) keyRefusal(resource string, indexes []backend.UniqueIndex,
 		database += "; it holds " + strings.Join(held, ", ")
 	}
 	database += "; declare a key it holds unique, or UnverifiedKey for a resource that only reads"
-	err := &core.DeclarationError{Resource: resource, Table: s.table, Declared: s.keyOption, Database: database}
+	err := &quarryerr.DeclarationError{Resource: resource, Table: s.table, Declared: s.keyOption, Database: database}
 	return err
 }
 
@@ -512,7 +513,7 @@ func describeKeyProof(index backend.UniqueIndex) string {
 	return described
 }
 
-// uniqueRefusal is the *core.DeclarationError of u, a unique constraint
+// uniqueRefusal is the *quarryerr.DeclarationError of u, a unique constraint
 // resource declares of table, when no index of indexes, table's unique
 // indexes, holds it: one over its columns, in any order, named as it is or
 // unnamed (UniqueIndex.Name), over every row for a constraint over every
@@ -569,7 +570,7 @@ func uniqueRefusal(resource, table string, u backend.Unique, indexes []backend.U
 	if database == "" {
 		database = "no unique index of its holds it; it holds " + strings.Join(held, ", ")
 	}
-	err := &core.DeclarationError{Resource: resource, Table: table, Declared: declared, Database: database}
+	err := &quarryerr.DeclarationError{Resource: resource, Table: table, Declared: declared, Database: database}
 	return err
 }
 
@@ -582,7 +583,7 @@ func foldNames(names []string, fold func(string) string) []string {
 	return folded
 }
 
-// describeIndex is a unique index as a core.DeclarationError names it: its
+// describeIndex is a unique index as a quarryerr.DeclarationError names it: its
 // name, when it has one, and its columns, the key's marked.
 func describeIndex(index backend.UniqueIndex) string {
 	columns := "(" + strings.Join(index.Columns, ", ") + ")"
@@ -631,7 +632,7 @@ func (c checkedColumn) notFound(resource string) error {
 	return err
 }
 
-// mismatch is the *core.EnumMismatchError of c, a column of resource's,
+// mismatch is the *quarryerr.EnumMismatchError of c, a column of resource's,
 // when what the resource declares of it disagrees with declared, the
 // catalog's type of it; nil when they agree, or when the catalog declares
 // no type a resource could contradict (SQLite's).
@@ -646,7 +647,7 @@ func (c checkedColumn) mismatch(resource string, declared core.CatalogColumn) er
 	if agreed {
 		return nil
 	}
-	mismatch := &core.EnumMismatchError{
+	mismatch := &quarryerr.EnumMismatchError{
 		Resource: resource, Relation: c.relation, Table: c.table, Column: c.column,
 		Type: declared.Base, Enum: declared.Enum, Labels: declared.Labels,
 	}

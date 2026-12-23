@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Keyset pagination.
@@ -684,7 +685,7 @@ func bindSeek(d Dialect, keys []CursorKey, token *PageToken, bind func(any) stri
 		}
 		param, err := d.param(t, v)
 		if err != nil {
-			err = core.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name), core.WithCause(err))
+			err = quarryerr.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name), quarryerr.WithCause(err))
 			return seekBounds{}, err
 		}
 		ph := bind(param)
@@ -870,15 +871,15 @@ func ValidateCursor(token *PageToken, keys []CursorKey) error {
 		}
 	}
 	if mismatch {
-		err := core.NewError(ECodeInvalidCursor, "cursor does not match the active sort")
+		err := quarryerr.NewError(ECodeInvalidCursor, "cursor does not match the active sort")
 		return err
 	}
 	values := make([]any, len(keys))
 	for i, k := range keys {
 		v, err := cursorKeyValue(k, token.Fields[i].Value)
 		if err != nil {
-			err = core.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
-				core.WithCause(err))
+			err = quarryerr.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
+				quarryerr.WithCause(err))
 			return err
 		}
 		values[i] = v
@@ -994,7 +995,7 @@ func EncodeCursor(token *PageToken) (string, error) {
 		for i, f := range token.Fields {
 			names[i] = f.Name
 		}
-		err = core.NewError(ECodeCursorTooLarge, fmt.Sprintf("the sort values at this page boundary (%s) encode to a %d-byte cursor, over the %d-byte limit; sort by a shorter field", strings.Join(names, ", "), len(cur), maxCursorLen))
+		err = quarryerr.NewError(ECodeCursorTooLarge, fmt.Sprintf("the sort values at this page boundary (%s) encode to a %d-byte cursor, over the %d-byte limit; sort by a shorter field", strings.Join(names, ", "), len(cur), maxCursorLen))
 		return "", err
 	}
 	return cur, nil
@@ -1005,7 +1006,7 @@ func EncodeCursor(token *PageToken) (string, error) {
 // value type is rejected as malformed.
 func DecodeCursor(encoded string) (*PageToken, error) {
 	invalid := func(msg string, cause error) error {
-		err := core.NewError(ECodeInvalidCursor, msg, core.WithCause(cause))
+		err := quarryerr.NewError(ECodeInvalidCursor, msg, quarryerr.WithCause(cause))
 		return err
 	}
 	if encoded == "" {

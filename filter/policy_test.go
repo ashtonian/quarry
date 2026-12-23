@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func policySchema() *ResourceSchema {
@@ -101,7 +102,7 @@ func TestPolicyConstraints_Rejects(t *testing.T) {
 			_, err := ApplyPolicyConstraints(policySchema(), nil, &PolicyConstraints{Constraints: []*PolicyConstraint{tt.c}})
 			require.ErrorIs(t, err, ErrPolicyInvalid)
 			assert.ErrorContains(t, err, tt.want)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "%v", err)
 		})
 	}
@@ -163,7 +164,7 @@ func TestPolicyConstraints_NegatedEmptyGroupIsRefused(t *testing.T) {
 			assert.False(t, pc.IsEmpty())
 			_, err := ApplyPolicyConstraints(policySchema(), nil, pc)
 			require.ErrorIs(t, err, ErrPolicyInvalid)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
 		})
 	}
@@ -215,17 +216,17 @@ func TestPolicyConstraints_EmptyTreesAreEmpty(t *testing.T) {
 func TestPolicyFault_HoldsNoCodedError(t *testing.T) {
 	cause := errors.New("bad value")
 	for name, err := range map[string]error{
-		"plain cause": core.NewError(ECodeValueTypeMismatch, "m", core.WithCause(cause)),
-		"Error cause": core.NewError(ECodeValueTypeMismatch, "m", core.WithCause(core.NewError(ECodeInvalidUUID, "inner"))),
-		"wrapped":     fmt.Errorf("context: %w", core.NewError(ECodeInvalidOperator, "m")),
+		"plain cause": quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(cause)),
+		"Error cause": quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(quarryerr.NewError(ECodeInvalidUUID, "inner"))),
+		"wrapped":     fmt.Errorf("context: %w", quarryerr.NewError(ECodeInvalidOperator, "m")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			fault := policyFault("owner", err)
 			assert.ErrorIs(t, fault, ErrPolicyInvalid)
 			assert.Equal(t, `filter: invalid policy constraint: field "owner": m`, fault.Error())
-			_, isCodedError := errors.AsType[*core.Error](fault)
+			_, isCodedError := errors.AsType[*quarryerr.Error](fault)
 			assert.False(t, isCodedError)
 		})
 	}
-	assert.ErrorIs(t, policyFault("owner", core.NewError(ECodeValueTypeMismatch, "m", core.WithCause(cause))), cause, "a plain cause stays in the chain")
+	assert.ErrorIs(t, policyFault("owner", quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(cause))), cause, "a plain cause stays in the chain")
 }

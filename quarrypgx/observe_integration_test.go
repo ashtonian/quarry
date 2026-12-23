@@ -18,8 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
@@ -255,7 +255,7 @@ func TestObserver_CancelledMidBatch(t *testing.T) {
 	require.NoError(t, ends[0].Err)
 	require.Error(t, ends[1].Err)
 	require.ErrorIs(t, err, ends[1].Err, "the list's error wraps the page stage's end")
-	_, named := errors.AsType[*core.StatementError](ends[1].Err)
+	_, named := errors.AsType[*quarryerr.StatementError](ends[1].Err)
 	assert.False(t, named, "the stage ends with the cause: %v", ends[1].Err)
 	require.ErrorIs(t, ends[2].Err, observe.ErrStageNotRun)
 	o.ended(t, ctx, c)
@@ -284,7 +284,7 @@ func TestObserver_BatchRefusedAtTheStatementThatDidNotPrepare(t *testing.T) {
 	_, err = listProducts(t, ctx, o.products, `include_total=exact&facets=category`, c.scopeA)
 	var refused pgx.ErrPreprocessingBatch
 	require.ErrorAs(t, err, &refused)
-	failed, ok := errors.AsType[*core.StatementError](err)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "facets", failed.Statement)
 	names, ends := log.take(t)
@@ -374,7 +374,7 @@ func TestObserver_ConnectionClosedMidTransaction(t *testing.T) {
 
 	err = tx.Commit(ctx)
 	require.Error(t, err)
-	failed, ok := errors.AsType[*core.StatementError](err)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "commit", failed.Statement)
 	names, ends := log.take(t)

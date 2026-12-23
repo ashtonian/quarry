@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type invoice struct {
@@ -59,7 +60,7 @@ func TestDecimal_PatchValues(t *testing.T) {
 		`[{"op":"replace","path":"/total","value":{"value":"1"}}]`,
 	} {
 		_, err := parser.Parse([]byte(body))
-		requireCode(t, err, core.CodePatchValueInvalid.String())
+		requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 }
 
@@ -93,7 +94,7 @@ func TestDecimal_PolicyConstraints(t *testing.T) {
 			if tt.allowed {
 				assert.NoError(t, err)
 			} else {
-				requireCode(t, err, core.CodePatchPolicyValue.String())
+				requireCode(t, err, quarryerr.CodePatchPolicyValue.String())
 			}
 		})
 	}
@@ -106,7 +107,7 @@ func TestDecimal_PolicyConstraints(t *testing.T) {
 		if ok {
 			assert.NoError(t, err, value)
 		} else {
-			requireCode(t, err, core.CodePatchPolicyValue.String())
+			requireCode(t, err, quarryerr.CodePatchPolicyValue.String())
 		}
 	}
 }

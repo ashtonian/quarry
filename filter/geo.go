@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // --- Geo Types ---
@@ -228,7 +229,7 @@ func validateGeoValue(field *FieldSchema, value any) error {
 		err = fmt.Errorf("unexpected geo value %s", gowalker.TypeText(reflect.TypeOf(value)))
 	}
 	if err != nil {
-		err = core.NewError(code, err.Error(), core.WithField(field.ExternalName), core.WithCause(err))
+		err = quarryerr.NewError(code, err.Error(), quarryerr.WithField(field.ExternalName), quarryerr.WithCause(err))
 		return err
 	}
 	return nil

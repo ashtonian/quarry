@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Create is quarry.Resource.Create's result, its rows untyped.
@@ -110,7 +111,7 @@ func (a *Resource) BuildCreate(ctx context.Context, rows []*CreateRequest, s Sco
 		return nil, err
 	}
 	if composed.upsert != nil {
-		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, core.ErrUnsupported)
+		err = fmt.Errorf("quarry: %s: quarryplan.Create: OnConflict composes an insert, a locked read and an update batch, each from the last's rows, which no plan of statements holds: %w", r.Table, quarryerr.ErrUnsupported)
 		return nil, err
 	}
 	compiled, err := sqlplan.CompileInsert(r.dialect, composed.req)
@@ -178,8 +179,8 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 		return composedCreate{}, err
 	}
 	if len(rows) > limits.MaxRows {
-		err = core.NewError(core.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
-			core.WithIndex(limits.MaxRows), core.WithCause(ErrTooManyRows))
+		err = quarryerr.NewError(quarryerr.CodeTooManyCreateRows, fmt.Sprintf("a create batch holds at most %d rows", limits.MaxRows),
+			quarryerr.WithIndex(limits.MaxRows), quarryerr.WithCause(ErrTooManyRows))
 		return composedCreate{}, err
 	}
 	for i, row := range rows {
@@ -552,7 +553,7 @@ func (c *createRelations) checkPairs(table string, max int) error {
 	if past < 0 {
 		return nil
 	}
-	err := backend.TooManyPairs(table, relation, pairs, max, core.WithIndex(past))
+	err := backend.TooManyPairs(table, relation, pairs, max, quarryerr.WithIndex(past))
 	return err
 }
 
@@ -690,12 +691,12 @@ func (r *Core) uniqueIdentity(u uniqueConstraint, row map[string]any) (string, b
 // the later row, and its details both rows and the constraint.
 func duplicateRows(earlier, later int, constraint string) error {
 	shared := "a key"
-	opts := []core.ErrorOption{core.WithIndex(later), core.WithDetail(core.DetailRows, []int{earlier, later})}
+	opts := []quarryerr.ErrorOption{quarryerr.WithIndex(later), quarryerr.WithDetail(quarryerr.DetailRows, []int{earlier, later})}
 	if constraint != "" {
 		shared = fmt.Sprintf("the values of unique constraint %s", constraint)
-		opts = append(opts, core.WithDetail(core.DetailConstraint, constraint))
+		opts = append(opts, quarryerr.WithDetail(quarryerr.DetailConstraint, constraint))
 	}
-	err := core.NewError(core.CodeDuplicateBatchRows, fmt.Sprintf("rows %d and %d of the batch share %s", earlier, later, shared), opts...)
+	err := quarryerr.NewError(quarryerr.CodeDuplicateBatchRows, fmt.Sprintf("rows %d and %d of the batch share %s", earlier, later, shared), opts...)
 	return err
 }
 
@@ -894,7 +895,7 @@ func (s *createSink) Admitted() error {
 		if !filled || s.reread[i] {
 			continue
 		}
-		err := core.NewError(core.CodePatchPolicyValue, "the scope's policy does not admit the created row", core.WithIndex(i))
+		err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, "the scope's policy does not admit the created row", quarryerr.WithIndex(i))
 		return err
 	}
 	return nil

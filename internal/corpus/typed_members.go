@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding a JSON Patch operation below a typed document to the
@@ -147,9 +148,9 @@ func checkMemberRefusals[V any](t *testing.T, b sqlBackend, table ruleTable, ref
 				w.reset(t, true)
 				before := w.held(t)
 				err := w.patchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*core.Error](err)
+				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				parsed, err := r.ParsePatch([]byte(refusal.operations), quarry.WithPatchFindings())
 				require.NoError(t, err)
 				findings := parsed.Findings()
@@ -461,9 +462,9 @@ func typedMembersFoldNamesInAValue(t *testing.T, engine Engine) {
 			before := w.held(t)
 			const operations = `[{"op":"replace","path":"/v/nested/City","value":"c"}]`
 			err := w.patchRow(t, operations)
-			refused, ok := errors.AsType[*core.Error](err)
+			refused, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "a request's error: %v", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code)
 			_, err = r.ParsePatch([]byte(operations), quarry.WithPatchFindings())
 			require.EqualError(t, err, refused.Error(), "no judge can take it")
 			assert.Equal(t, before, w.held(t), "nothing is written")
@@ -490,9 +491,9 @@ func checkRemedies[V any](t *testing.T, b sqlBackend, table ruleTable, cases []r
 			t.Run(tt.name, func(t *testing.T) {
 				w.reset(t, true)
 				err := w.patchRow(t, tt.refused)
-				refused, ok := errors.AsType[*core.Error](err)
+				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code)
 				assert.Contains(t, refused.Message, tt.says)
 			})
 		}

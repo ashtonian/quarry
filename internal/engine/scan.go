@@ -88,7 +88,7 @@ var scannerType = reflect.TypeFor[sql.Scanner]()
 
 // RowRules are the rules of a scan of rows over Columns (RowScanner), its
 // errors without the table, which the failure of the statement whose rows
-// it scans names (core.StatementError).
+// it scans names (quarryerr.StatementError).
 func (r *Core) RowRules(opts ...ScanOption) (RowRules, error) {
 	rules, err := r.RowRulesOver(r.read, opts...)
 	return rules, err
@@ -324,7 +324,7 @@ func NewRowScan(rules *RowRules) *RowScan {
 // Row scans one row into v, a settable T holding T's zero value,
 // allocating a pointer T's value first. Its errors name the column but not
 // the table, which the failure of the statement whose rows it scans names
-// (core.StatementError).
+// (quarryerr.StatementError).
 func (s *RowScan) Row(v reflect.Value, scan func(dest ...any) error) error {
 	for v.Kind() == reflect.Pointer {
 		v.Set(reflect.New(v.Type().Elem()))

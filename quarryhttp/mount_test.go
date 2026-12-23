@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -130,7 +130,7 @@ func TestHandler_ReadsTheRequest(t *testing.T) {
 func TestHandler_AnswersEachOutcome(t *testing.T) {
 	unauthenticated := errors.New("no bearer token")
 	failure := errors.New("encoding failed")
-	pe := core.NewError(filter.ECodeInvalidUUID, "invalid UUID")
+	pe := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID")
 	served := map[string]func(context.Context, exchange.Request) (exchange.Response, error){
 		"answer": func(context.Context, exchange.Request) (exchange.Response, error) {
 			res := exchange.Response{Status: http.StatusOK, Body: map[string]int{"n": 1}}

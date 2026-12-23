@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // RowReads is how a store reads back the rows an update writes
@@ -112,8 +113,8 @@ func (a *applier) applyComposed(update *ComposedPatch, target reflect.Value, rea
 		err = a.writeChange(dst, field, ch, stored[ch.column], reads.Text(ch.column))
 		if err != nil {
 			path := fieldPath(ch.ops[0])
-			refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.column, err),
-				core.WithPath(path), core.WithCause(err))
+			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.column, err),
+				quarryerr.WithPath(path), quarryerr.WithCause(err))
 			return refused
 		}
 		if !ch.holdsTimestamps() {

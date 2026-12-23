@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // noRowsConformancePath records the server's verdict on lists for no rows
@@ -127,9 +127,9 @@ func noRowsVerdict(t *testing.T, name string, err error) *noRowsRefusal {
 	if err == nil {
 		return nil
 	}
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%s: refused with a server fault, not an Error: %v", name, err)
-	parameter, _ := pe.Details[core.DetailParameter].(string)
+	parameter, _ := pe.Details[quarryerr.DetailParameter].(string)
 	refusal := &noRowsRefusal{Code: pe.Code, Message: pe.Message, Parameter: parameter}
 	return refusal
 }

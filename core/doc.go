@@ -1,6 +1,6 @@
 // Package core provides shared types for the quarry/filter and quarry/patch
-// sub-packages: field types, error types, parser configuration, and the
-// schema generator with configurable naming conventions.
+// sub-packages: field types, parser configuration, and the schema generator
+// with configurable naming conventions.
 //
 // Most users import quarry or its sub-packages (filter, patch) directly.
 // Import core when you need shared types for custom schema construction or
@@ -30,14 +30,13 @@
 // rules: an untagged exported field is named by its Go name, and "-" hides
 // a field.
 //
-// # Error Types
+// # Errors
 //
-// A request is refused with a [Error]: it carries an E-code, a message
-// written for the client, and the offending path or operation index;
-// errors.Is matches it against a [Code] or any error with the same code.
-// Schema generation and [ParserConfig.Validate] return plain errors naming
-// the field or option to fix: they are the server's configuration, raised
-// at startup.
+// A request is refused with an Error of quarry/quarryerr, which declares
+// the error codes too; this package imports none of them. Schema
+// generation and [ParserConfig.Validate] return plain errors naming the
+// field or option to fix: they are the server's configuration, raised at
+// startup.
 //
 // # Values
 //

@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -564,9 +564,9 @@ func deleteCarriesOutTheRules(t *testing.T, engine Engine) {
 		ctx := t.Context()
 
 		_, err := f.owners.Delete(ctx, quarry.ByKey(quarry.Key{"a"}), quarry.Scope{})
-		violation, ok := errors.AsType[*core.ConstraintError](err)
+		violation, ok := errors.AsType[*quarryerr.ConstraintError](err)
 		require.True(t, ok, "a restricted delete is a constraint violation: %v", err)
-		assert.Equal(t, core.ConstraintReference, violation.Kind)
+		assert.Equal(t, quarryerr.ConstraintReference, violation.Kind)
 		assert.Equal(t, "dl_owners", violation.Table)
 		assert.Equal(t, []string{"a", "b", "c"}, f.ids(t, b, "dl_owners"), "nothing is deleted")
 		assert.Equal(t, []string{"r1:a"}, f.links(t, b, "dl_restricted", "owner_id"))
@@ -624,7 +624,7 @@ func catalogHoldsTheDeleteRules(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					return
 				}
-				refusal, ok := errors.AsType[*core.DeclarationError](err)
+				refusal, ok := errors.AsType[*quarryerr.DeclarationError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, "dl_kids", refusal.Table)
 				named := "dl_kids_owner_id "

@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of a column whose struct, map or list type writes itself
@@ -207,9 +208,9 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 		// column storage, a core constant's name.
 		refusedAs := func(t *testing.T, storage string, err error, path, column, typeName string) {
 			t.Helper()
-			refusal, ok := errors.AsType[*core.Error](err)
+			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 			assert.Equal(t, path, refusal.Path)
 			assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text corpus.%s's Value method writes", column, typeName))
 			assert.Contains(t, refusal.Message, fmt.Sprintf("quarry.ColumnType(%q, core.%s)", column, storage))
@@ -237,9 +238,9 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 		}
 		t.Run("a merge patch's object for a list", func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(`{"stops":{"k":"v"}}`))
-			refusal, ok := errors.AsType[*core.Error](err)
+			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 			assert.NotContains(t, refusal.Message, "ColumnType", "declaring the column JSON merges no object into a list")
 		})
 		for _, tc := range []struct{ column, typeName, member, value string }{
@@ -284,9 +285,9 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 			p, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/words/0","value":"q"}]`))
 			require.NoError(t, err)
 			_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
-			refusal, ok := errors.AsType[*core.Error](err)
+			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code)
+			assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code)
 		})
 		assert.Equal(t, stored, valuerTexts(t, b, db, "a"), "nothing is written")
 

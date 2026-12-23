@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // namedOwner and namedTag are the rows a many-to-many relates, each
@@ -159,13 +159,13 @@ func relationWritesKeysBeyondStorage(t *testing.T, engine Engine) {
 				}
 				require.NoError(t, err, "a uint64 holds the key")
 				_, err = owners.Update(t.Context(), parsed, quarry.ByID("p"), quarry.Scope{})
-				requireParseCode(t, err, core.CodePatchValueInvalid)
+				requireParseCode(t, err, quarryerr.CodePatchValueInvalid)
 				assert.Equal(t, held, pairs(), "no pair changes")
 			})
 		}
 		t.Run("create", func(t *testing.T) {
 			_, err := owners.Create(t.Context(), batch(t, owners, `[{"id":"r","tags":[9223372036854775808]}]`), quarry.Scope{})
-			requireParseCode(t, err, core.CodePatchValueInvalid)
+			requireParseCode(t, err, quarryerr.CodePatchValueInvalid)
 			assert.Equal(t, held, pairs(), "no pair is written")
 			assert.Len(t, b.tableRows(t, db, "wide_owners", "id"), 2, "no owner is created")
 		})

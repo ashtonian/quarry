@@ -24,8 +24,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
@@ -308,7 +308,7 @@ func TestList_OneSnapshotCancelledMidList(t *testing.T) {
 			cancel()
 			err = result(t, ctx, done)
 			if tc.kept {
-				failed, ok := errors.AsType[*core.StatementError](err)
+				failed, ok := errors.AsType[*quarryerr.StatementError](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, "include labels", failed.Statement)
 				pgErr, ok := errors.AsType[*pgconn.PgError](err)

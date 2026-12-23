@@ -4,7 +4,6 @@ package quarry_test
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -549,5 +548,5 @@ func TestParseRequestFilter(t *testing.T) {
 	_, err = strict.ParseRequestFilter(url.Values{"price_gte": q["price_gte"], "created_at_gte": q["created_at_gte"]})
 	require.NoError(t, err)
 	_, err = strict.ParseRequestFilter(q)
-	assert.True(t, errors.Is(err, filter.ECodeQueryTooExpensive), "combined cost: %v", err)
+	require.ErrorIs(t, err, filter.ECodeQueryTooExpensive, "combined cost")
 }

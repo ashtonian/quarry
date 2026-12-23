@@ -37,8 +37,8 @@ func TestError_IsByCode(t *testing.T) {
 
 	_, err = p.ParseFilter(`{"absent":1}`)
 	wrapped := fmt.Errorf("list devices: %w", err)
-	assert.ErrorIs(t, wrapped, filter.ECodeUnknownField)
-	assert.NotErrorIs(t, wrapped, filter.ECodeInvalidOperator)
+	require.ErrorIs(t, wrapped, filter.ECodeUnknownField)
+	require.NotErrorIs(t, wrapped, filter.ECodeInvalidOperator)
 
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
 	var pe *quarryerr.Error
@@ -50,8 +50,8 @@ func TestError_IsByCode(t *testing.T) {
 
 	cause := errors.New("decoder failed")
 	coded := quarryerr.NewError(filter.ECodeInvalidJSON, "", quarryerr.WithCause(cause))
-	assert.ErrorIs(t, coded, cause, "the cause stays reachable")
-	assert.ErrorIs(t, coded, filter.ECodeInvalidJSON)
+	require.ErrorIs(t, coded, cause, "the cause stays reachable")
+	require.ErrorIs(t, coded, filter.ECodeInvalidJSON)
 	uncoded, alsoUncoded := quarryerr.NewError("", ""), quarryerr.NewError("", "")
 	assert.NotErrorIs(t, uncoded, alsoUncoded, "an empty code matches nothing")
 }

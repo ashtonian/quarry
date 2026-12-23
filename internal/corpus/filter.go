@@ -819,13 +819,15 @@ func nullOperandCases(field *filter.FieldSchema, c nullColumn) []nullOperandCase
 	return cases
 }
 
-// filteredDoc is a row of a struct document, a field of type object, and
-// a binary column, a field of type any, each filtered by every operator its
-// type takes (filter.OperatorsFor).
+// filteredDoc is a row of a struct document, a field of type object, a
+// binary column, one of type bytes, and a column of bytes that write
+// themselves, one of type any, each filtered by every operator its type
+// takes (filter.OperatorsFor).
 type filteredDoc struct {
-	ID   string        `json:"id"   db:"id"   quarry:"filter,sort"`
-	Dims *filteredDims `json:"dims" db:"dims" quarry:"filter" filter_ops:"eq,ne,contains,has_key,null,not_null,exists"`
-	Blob []byte        `json:"blob" db:"blob" quarry:"filter" filter_ops:"null,not_null,exists"`
+	ID    string        `json:"id"    db:"id"    quarry:"filter,sort"`
+	Dims  *filteredDims `json:"dims"  db:"dims"  quarry:"filter" filter_ops:"eq,ne,contains,has_key,null,not_null,exists"`
+	Blob  []byte        `json:"blob"  db:"blob"  quarry:"filter" filter_ops:"null,not_null,exists"`
+	Token *byteToken    `json:"token" db:"token" quarry:"filter" filter_ops:"null,not_null,exists"`
 }
 
 type filteredDims struct {
@@ -834,17 +836,17 @@ type filteredDims struct {
 }
 
 // A struct document filters as the document encoding/json writes of it,
-// and a binary column by whether it holds a value, through a resource's
-// lists on each backend.
+// and a binary column, whether or not its type writes it, by whether it
+// holds a value, through a resource's lists on each backend.
 func structAndBinaryFilters(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		p, db := b.open(t)
 		b.load(t, db, sqlTable{name: "filtered_docs", key: []string{"id"}, columns: []sqlColumn{
-			column[string]("id"), column[*filteredDims]("dims"), column[[]byte]("blob").holding(SQLite, "BLOB").holding(Postgres, "BYTEA"),
+			column[string]("id"), column[*filteredDims]("dims"), column[[]byte]("blob"), column[string]("token"),
 		}}, [][]any{
-			{"a", &filteredDims{W: 1, Color: "red"}, []byte{0, 1}},
-			{"b", &filteredDims{W: 2}, nil},
-			{"c", nil, []byte{}},
+			{"a", &filteredDims{W: 1, Color: "red"}, []byte{0, 1}, "token:01"},
+			{"b", &filteredDims{W: 2}, nil, nil},
+			{"c", nil, []byte{}, "token:"},
 		})
 		r := quarry.MustNew[filteredDoc](p, "filtered_docs", quarry.PageSize(10, 10))
 		for _, tc := range []struct {
@@ -862,6 +864,9 @@ func structAndBinaryFilters(t *testing.T, engine Engine) {
 			{`{"blob":{"$null":true}}`, []string{"b"}},
 			{`{"blob":{"$not_null":true}}`, []string{"a", "c"}},
 			{`{"blob":{"$exists":true}}`, []string{"a", "c"}},
+			{`{"token":{"$null":true}}`, []string{"b"}},
+			{`{"token":{"$not_null":true}}`, []string{"a", "c"}},
+			{`{"token":{"$exists":true}}`, []string{"a", "c"}},
 		} {
 			req, err := r.ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamSort: {"id"}})
 			require.NoError(t, err, tc.filter)

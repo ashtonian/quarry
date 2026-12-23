@@ -49,6 +49,7 @@ Values normalize before any SQL is built: integers exactly (range-checked agains
 | cidr | eq ne in nin null not_null exists | eq ne in nin | eq in |
 | macaddr | eq ne in nin null not_null exists | eq ne in nin | eq in |
 | uuid | eq ne gt gte lt lte in nin null not_null exists | eq ne in nin | eq gt lt gte lte in |
+| bytes | null not_null exists | none | not a key |
 | json | eq ne contains has_key null not_null exists | eq ne contains has_key exists null | not a key |
 | array | contains some none every null not_null exists | contains some none every null | not a key |
 | object | eq ne contains has_key null not_null exists | none | not a key |

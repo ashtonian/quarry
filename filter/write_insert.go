@@ -68,8 +68,8 @@ func pgInsertRows(d postgresFamily, table string, columns []string, types []core
 		}
 		member := insertMember{index: j, column: column, name: name, kind: types[j].StoredIn(declared), text: textTypeName(declared.Base), binary: declared.Base == "bytea"}
 		declaredJSON := member.kind.SQLType.IsJSON()
-		holdsJSON := core.SQLType(declared.Base).IsJSON()
-		if (declaredJSON || holdsJSON) && !member.text {
+		member.holdsJSON = core.SQLType(declared.Base).IsJSON()
+		if (declaredJSON || member.holdsJSON) && !member.text {
 			member.nullIsNULL = !declaredJSON
 			documents = append(documents, member)
 			selected[j] = "src.doc -> 1 -> " + d.QuoteLiteral(column)
@@ -134,6 +134,9 @@ type insertMember struct {
 	// column the catalog declares one of text does, and binary one of a
 	// column it declares bytea.
 	text, binary bool
+	// holdsJSON marks a member of a column the catalog declares json or
+	// jsonb.
+	holdsJSON bool
 	// nullIsNULL marks a member read with -> whose JSON null is SQL NULL:
 	// one of a column only the catalog declares JSON.
 	nullIsNULL bool
@@ -141,11 +144,22 @@ type insertMember struct {
 
 // value is stored, the member's column's value in its storage form, as the
 // member holds it: what a type writes itself as bytes is bytes to a bytea
-// column, whatever they spell, and text to any other.
+// column, whatever they spell, and text to any other. A byte column's in a
+// column the catalog declares JSON are a JSON string of their base64 text,
+// as encoding/json writes them and a read of the column decodes them, and in
+// one of text are that text.
 func (m insertMember) value(stored any) (json.RawMessage, error) {
 	raw, isBytes := stored.([]byte)
 	if m.binary && isBytes {
 		value, err := pgBytesMember(raw)
+		return value, err
+	}
+	if isBytes && m.kind.Type == core.FieldTypeBytes && m.holdsJSON {
+		value, err := json.Marshal(raw)
+		return value, err
+	}
+	if isBytes && m.kind.Type == core.FieldTypeBytes && m.text {
+		value, err := pgTextMember(string(raw))
 		return value, err
 	}
 	if m.text {
@@ -341,13 +355,20 @@ func pgTextValue(stored any, t core.TypeInfo) (json.RawMessage, error) {
 		member, err := textMember(value)
 		return member, err
 	}
-	if !utf8.ValidString(text) {
-		err := errors.New("a document's stored text is not valid UTF-8, which no column of text holds")
-		return nil, err
-	}
 	if text == "null" && !t.Valuer && !t.SQLType.IsJSON() {
 		null := json.RawMessage("null")
 		return null, nil
+	}
+	member, err := pgTextMember(text)
+	return member, err
+}
+
+// pgTextMember is text as the member that writes exactly it to a column of
+// text.
+func pgTextMember(text string) (json.RawMessage, error) {
+	if !utf8.ValidString(text) {
+		err := errors.New("the stored text is not valid UTF-8, which no column of text holds")
+		return nil, err
 	}
 	member, err := json.Marshal(text)
 	return member, err

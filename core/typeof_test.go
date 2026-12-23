@@ -7,6 +7,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,6 +41,13 @@ type pointerOwnText struct{ text string }
 
 func (p *pointerOwnText) Value() (driver.Value, error) { return p.text, nil }
 
+type ownBytes []byte
+
+func (b ownBytes) Value() (driver.Value, error) {
+	text := string(b)
+	return text, nil
+}
+
 func TestTypeOf(t *testing.T) {
 	tests := []struct {
 		name string
@@ -62,7 +70,13 @@ func TestTypeOf(t *testing.T) {
 		{"map", reflect.TypeFor[map[string]any](), core.TypeInfo{Type: core.FieldTypeJSON}},
 		{"any", reflect.TypeFor[any](), core.TypeInfo{Type: core.FieldTypeJSON}},
 		{"json.RawMessage", reflect.TypeFor[json.RawMessage](), core.TypeInfo{Type: core.FieldTypeJSON}},
-		{"[]byte", reflect.TypeFor[[]byte](), core.TypeInfo{Type: core.FieldTypeAny}},
+		{"[]byte", reflect.TypeFor[[]byte](), core.TypeInfo{Type: core.FieldTypeBytes}},
+		{"*[]byte", reflect.TypeFor[*[]byte](), core.TypeInfo{Type: core.FieldTypeBytes}},
+		{"a named []byte", reflect.TypeFor[sql.RawBytes](), core.TypeInfo{Type: core.FieldTypeBytes}},
+		{"a nullable wrapper of []byte", reflect.TypeFor[sql.Null[[]byte]](), core.TypeInfo{Type: core.FieldTypeBytes}},
+		{"a []byte that writes itself", reflect.TypeFor[ownBytes](), core.TypeInfo{Type: core.FieldTypeAny}},
+		{"a []byte encoded as other text", reflect.TypeFor[net.IP](), core.TypeInfo{Type: core.FieldTypeAny}},
+		{"a byte array", reflect.TypeFor[[4]byte](), core.TypeInfo{Type: core.FieldTypeAny}},
 		{"struct", reflect.TypeFor[point](), core.TypeInfo{Type: core.FieldTypeObject}},
 		{"chan", reflect.TypeFor[chan int](), core.TypeInfo{Type: core.FieldTypeAny}},
 		{"a struct that is a driver.Valuer", reflect.TypeFor[ownText](), core.TypeInfo{Type: core.FieldTypeObject, Valuer: true}},
@@ -77,6 +91,12 @@ func TestTypeOf(t *testing.T) {
 			assert.Equal(t, tt.want, core.TypeOf(tt.typ))
 		})
 	}
+}
+
+// A document holds bytes as their base64 text, which no column type but a
+// column's own bytes has.
+func TestMemberTypeOf_BytesAreAny(t *testing.T) {
+	assert.Equal(t, core.TypeInfo{Type: core.FieldTypeAny}, core.MemberTypeOf(reflect.TypeFor[[]byte]()))
 }
 
 // A document or list type that writes itself holds what it writes unless its

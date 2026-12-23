@@ -253,6 +253,8 @@ func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
 		{name: "a native array of a plain list", t: reflect.TypeFor[[]string](), array: true, d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a timestamp stored as itself", t: reflect.TypeFor[time.Time](), d: textStoring{}, want: engine.DecodeDriverUTC},
 		{name: "a nullable timestamp stored as itself", t: reflect.TypeFor[*time.Time](), d: textStoring{}, want: engine.DecodeDriverUTC},
+		{name: "a named slice of bytes", t: reflect.TypeFor[sql.RawBytes](), d: textStoring{}, want: engine.DecodeBytes},
+		{name: "raw JSON the driver fills", t: reflect.TypeFor[json.RawMessage](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a timestamp wrapper the driver fills", t: reflect.TypeFor[sql.NullTime](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "a document stored as itself", t: reflect.TypeFor[map[string]int](), d: textStoring{}, want: engine.DecodeDriver},
 		{name: "an integer stored as text", t: reflect.TypeFor[int](), d: all, refused: true},

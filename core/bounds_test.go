@@ -114,7 +114,7 @@ func TestBounds_CheckTheFieldType(t *testing.T) {
 		{name: "element count on a string", bounds: items, info: core.TypeInfo{Type: core.FieldTypeString}, typ: reflect.TypeFor[string](), want: "minitems and maxitems bound arrays, not string"},
 		{name: "element count on a map", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[map[string]line](), want: "minitems and maxitems bound arrays, not json"},
 		{name: "element count on a list that writes its own JSON", bounds: items, info: core.TypeInfo{Type: core.FieldTypeJSON}, typ: reflect.TypeFor[codedList](), want: "minitems and maxitems bound arrays, not json"},
-		{name: "element count on bytes", bounds: items, info: core.TypeInfo{Type: core.FieldTypeAny}, typ: reflect.TypeFor[[]byte](), want: "minitems and maxitems bound arrays, not any"},
+		{name: "element count on bytes", bounds: items, info: core.TypeInfo{Type: core.FieldTypeBytes}, typ: reflect.TypeFor[[]byte](), want: "minitems and maxitems bound arrays, not bytes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

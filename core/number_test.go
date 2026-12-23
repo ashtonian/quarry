@@ -315,6 +315,10 @@ func TestNormalizeScalar(t *testing.T) {
 		{name: "pointer dereferenced", dt: FieldTypeInt, kind: reflect.Int64, in: new(int64(5)), want: int64(5)},
 		{name: "number is not a string", dt: FieldTypeString, in: json.Number("5"), wantErr: true},
 		{name: "null scalar rejected", dt: FieldTypeString, in: nil, wantErr: true},
+		{name: "bytes from base64 text", dt: FieldTypeBytes, in: "AP8Q", want: []byte{0, 0xff, 0x10}},
+		{name: "bytes as they are", dt: FieldTypeBytes, in: []byte{0, 0xff}, want: []byte{0, 0xff}},
+		{name: "text that is not base64", dt: FieldTypeBytes, in: "!!", wantErr: true},
+		{name: "a number whose digits are base64", dt: FieldTypeBytes, in: json.Number("1234"), wantErr: true},
 		{name: "json passes through", dt: FieldTypeJSON, in: map[string]any{"a": json.Number("1")}, want: map[string]any{"a": json.Number("1")}},
 	}
 	for _, tt := range tests {

@@ -398,7 +398,7 @@ func TestConformance_CatalogCoversTheCorpusFields(t *testing.T) {
 		f.Created.Name(), f.Meta.Name(), f.Region.Name(), f.Note.Name(), f.Lines.Name(), f.Tags.Name(),
 		f.Labels.Name(), f.Sizes.Name(), f.Parts.Name(), f.Serial.Name(), f.Live.Name(), f.Big.Name(),
 		f.Ratio.Name(), f.Score.Name(), f.Day.Name(), f.At.Name(), f.Span.Name(), f.Addr.Name(),
-		f.Subnet.Name(), f.Mac.Name(), f.Key.Name(), f.Spot.Name(), f.Dims.Name(), f.Blob.Name(), f.Owner.Name(),
+		f.Subnet.Name(), f.Mac.Name(), f.Key.Name(), f.Spot.Name(), f.Dims.Name(), f.Blob.Name(), f.Hash.Name(), f.Owner.Name(),
 	}
 	for name := range schema.Filter.Fields {
 		if !slices.Contains(declared, name) {

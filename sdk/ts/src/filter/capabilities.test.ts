@@ -172,6 +172,7 @@ const confEntities = {
     created: ["eq", "gt", "gte", "lt", "lte"],
     day: ["eq", "gt", "lt"],
     dims: ["eq", "has_key"],
+    hash: presenceOps,
     id: ["eq", "ne", "in", "nin"],
     key: ["eq", "in"],
     lines: ["eq", "ne", "contains", "has_key", "exists", "null", "some", "none", "every", "not_null"],
@@ -200,7 +201,7 @@ const confEntities = {
   include: ["parts"],
   facet: ["status"],
   mask: [
-    "active", "addr", "at", "big", "blob", "count", "created", "day", "dims", "id", "key", "lines", "live",
+    "active", "addr", "at", "big", "blob", "count", "created", "day", "dims", "hash", "id", "key", "lines", "live",
     "mac", "meta", "name", "note", "price", "ratio", "score", "serial", "span", "spot", "status", "subnet", "tags",
   ],
   expand: [],
@@ -253,6 +254,7 @@ interface ConfEntities extends ResourceCapabilities {
     created: FieldCapability<string, Conf<"created">>;
     day: FieldCapability<string, Conf<"day">>;
     dims: FieldCapability<Record<string, unknown>, Conf<"dims">>;
+    hash: FieldCapability<unknown, Conf<"hash">>;
     id: FieldCapability<string, Conf<"id">>;
     key: FieldCapability<string, Conf<"key">>;
     lines: FieldCapability<Record<string, unknown>[], Conf<"lines">, {

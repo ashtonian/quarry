@@ -745,7 +745,8 @@ func pgJSONBPoint(d dialect.Dialect, field *FieldSchema) string {
 
 // MarshalValue is value as a PostgreSQL parameter for a column of type t,
 // which types the parameter: a scalar's text (pgParam), a native array's
-// elements' texts, read by the column's array type, a document's JSON text.
+// elements' texts, read by the column's array type, a document's JSON text,
+// and bytes as they are.
 // One text in every query mode, whatever type stores the field: pgx
 // encodes a typed Go value only into its own type's column, and into any
 // other as a text that differs by mode. A Valuer of an array or a
@@ -774,6 +775,9 @@ func pgMarshalValue(value any, t core.TypeInfo) (any, error) {
 		return value, nil
 	}
 	switch t.Type {
+	case core.FieldTypeBytes:
+		raw, err := core.StorageValue(t, value)
+		return raw, err
 	case core.FieldTypeJSON, core.FieldTypeObject:
 		b, err := json.Marshal(value)
 		if err != nil {

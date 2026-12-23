@@ -15,6 +15,7 @@ export type FieldType =
   | "cidr"
   | "macaddr"
   | "uuid"
+  | "bytes"
   | "json"
   | "array"
   | "object"

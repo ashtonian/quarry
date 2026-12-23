@@ -20,6 +20,7 @@ func TestNewKeyValueOrder_RefusesAKeyOfNoOrder(t *testing.T) {
 		"a document":    {Name: "k", Column: "k", DataType: core.FieldTypeJSON},
 		"an array":      {Name: "k", Column: "k", DataType: core.FieldTypeArray},
 		"a geo shape":   {Name: "k", Column: "k", DataType: core.FieldTypeGeo},
+		"bytes":         {Name: "k", Column: "k", DataType: core.FieldTypeBytes},
 		"any value":     {Name: "k", Column: "k", DataType: core.FieldTypeAny},
 		"a path's JSON": {Name: "k", Column: "attrs", DataType: core.FieldTypeJSON, Path: path},
 	} {

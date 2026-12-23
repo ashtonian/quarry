@@ -15,7 +15,7 @@
       ]
     },
     "any_null": {
-      "blob": {
+      "hash": {
         "$null": true
       }
     },
@@ -101,6 +101,11 @@
         }
       }
     },
+    "bytes_null": {
+      "blob": {
+        "$null": true
+      }
+    },
     "cidr_eq": {
       "subnet": {
         "$eq": "192.0.2.0/24"
@@ -184,8 +189,13 @@
       }
     },
     "err_any_operator": {
-      "blob": {
-        "$eq": "eA=="
+      "hash": {
+        "$eq": [
+          1,
+          0,
+          0,
+          0
+        ]
       }
     },
     "err_array_element_null_test": {
@@ -193,6 +203,11 @@
         "$some": {
           "$null": true
         }
+      }
+    },
+    "err_bytes_operator": {
+      "blob": {
+        "$eq": "eA=="
       }
     },
     "err_cidr_host_bits": {

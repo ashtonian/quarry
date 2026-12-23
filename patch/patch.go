@@ -673,6 +673,32 @@ func normalizeNilPointer(v any) any {
 	return v
 }
 
+// columnValue is v, a value written depth path tokens deep at ps, as the
+// field's column holds it: a nullable wrapper a Go caller gives
+// (core.NullWrapperOf) is the value it holds, nil while it is NULL. A
+// column declared JSON holds the wrapper's own JSON, as a document's member
+// does.
+func columnValue(ps *PathSchema, v any, depth int) any {
+	if depth != 1 || ps.Relation != nil || ps.SQLType.IsJSON() {
+		return v
+	}
+	held, err := core.Deref(v)
+	if err != nil || held == nil {
+		return v // a chain of pointers normalization refuses, or a null it reads
+	}
+	rv := reflect.ValueOf(held)
+	w, wrapped := core.NullWrapperOf(rv.Type())
+	if !wrapped {
+		return v
+	}
+	value, valid := w.Held(rv)
+	if !valid {
+		return nil
+	}
+	column := value.Interface()
+	return column
+}
+
 // checkNullability rejects writing null into, or removing, a field whose Go
 // type cannot hold null: SQL would store NULL into a non-nullable column (or
 // fail to scan it back) while a patch applied to the Go value stored its

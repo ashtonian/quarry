@@ -517,6 +517,7 @@ func sqlCases() []sqlCase {
 		{name: "NonFiniteFloatWalk", only: []Kind{SQLite}, run: nonFiniteFloatWalk},
 		{name: "NonFiniteWalk", only: []Kind{Postgres, Cockroach}, run: nonFiniteWalk},
 		{name: "NullableWrappers", run: nullableWrappers},
+		{name: "NullableWrappers_ServerWrites", covers: []Capability{Creates, Replaces, MergePatch}, run: nullableWrappersServerWrites},
 		{name: "PathNumberFacets", covers: []Capability{PathFacets}, run: pathNumberFacets},
 		{name: "PathNumberFilters", covers: []Capability{JSONPaths}, run: pathNumberFilters},
 		{name: "PathNumberWalk", run: pathNumberWalk},

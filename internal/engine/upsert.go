@@ -202,12 +202,12 @@ func (r *Core) checkConflict(option conflictOption, rows []*CreateRequest) (conf
 	}
 	resolution := option.resolution
 	if resolution.revive && r.deleted == "" {
-		err = fmt.Errorf("quarry: %s: Revive: the resource declares no deleted column (DeletedColumn): %w", r.Table, ErrUnsupported)
+		err = fmt.Errorf("quarry: %s: Revive: the resource declares no deleted column (DeletedColumn): %w", r.Table, core.ErrUnsupported)
 		return conflictTarget{}, err
 	}
 	liveTarget := target.unique != nil && target.unique.live
 	if resolution.revive && liveTarget {
-		err = fmt.Errorf("quarry: %s: Revive: conflict target %s holds among the live rows alone (LiveUnique), so no deleted row conflicts on it: %w", r.Table, target.name, ErrUnsupported)
+		err = fmt.Errorf("quarry: %s: Revive: conflict target %s holds among the live rows alone (LiveUnique), so no deleted row conflicts on it: %w", r.Table, target.name, core.ErrUnsupported)
 		return conflictTarget{}, err
 	}
 	err = r.checkMergeMembers(resolution)
@@ -432,7 +432,7 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 // order, and resolves them. A row that conflicted but whose existing row
 // the read does not find, deleted meanwhile or hidden by the scope, is
 // inserted once more; one that conflicts again and is still not found is a
-// *core.ConstraintError matching ErrConflict, as a plain create's conflict
+// *core.ConstraintError matching core.ErrConflict, as a plain create's conflict
 // is.
 func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
 	pending := u.insertOrder()
@@ -577,7 +577,7 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 // conflict is the error of create row at, which conflicted on the target
 // but whose existing row the scope does not reach, or whose key the
 // KeyGenerator made (generatedKeys): the *core.ConstraintError a plain
-// create's conflict on the target, or on the key, is, matching ErrConflict.
+// create's conflict on the target, or on the key, is, matching core.ErrConflict.
 func (u *upsertRun) conflict(at int) error {
 	upsert := u.composed.upsert
 	target := upsert.target

@@ -285,7 +285,7 @@ type RowScan struct {
 	// field's address for a column the driver scans, the column's holder
 	// otherwise.
 	dest      []any
-	documents []HeldDocument
+	documents []heldDocument
 	texts     []timestampColumn
 	arrays    []heldElements
 }
@@ -294,7 +294,7 @@ func NewRowScan(rules *RowRules) *RowScan {
 	s := &RowScan{
 		rules:     rules,
 		dest:      make([]any, len(rules.columns)),
-		documents: make([]HeldDocument, rules.documents),
+		documents: make([]heldDocument, rules.documents),
 		texts:     make([]timestampColumn, rules.texts),
 		arrays:    make([]heldElements, rules.arrays),
 	}
@@ -451,10 +451,10 @@ func (h heldElements) set() {
 	field.Set(list)
 }
 
-// HeldDocument holds a stored document as the driver's scan hands it over,
+// heldDocument holds a stored document as the driver's scan hands it over,
 // for the row scan to decode into target once the driver's scan has
 // returned (RowScan.Row).
-type HeldDocument struct {
+type heldDocument struct {
 	column *rowColumn
 	// target is the row's field, holding its zero value until decode.
 	target reflect.Value
@@ -467,21 +467,21 @@ type HeldDocument struct {
 
 // point readies h for a row whose field is target: it holds NULL until the
 // driver's scan hands it the column.
-func (h *HeldDocument) point(target reflect.Value) {
+func (h *heldDocument) point(target reflect.Value) {
 	h.target = target
 	h.Null = true
 }
 
 // Scan is database/sql's (sql.Scanner): src is the driver's value, text
 // as a string or bytes the driver may reuse for its next row.
-func (h *HeldDocument) Scan(src any) error {
+func (h *heldDocument) Scan(src any) error {
 	switch v := src.(type) {
 	case nil:
 		h.Null = true
 	case string:
-		Hold(h, v)
+		hold(h, v)
 	case []byte:
-		Hold(h, v)
+		hold(h, v)
 	default:
 		err := fmt.Errorf("JSON scan source must be string or []byte, got %s", gowalker.TypeText(reflect.TypeOf(src)))
 		return err
@@ -492,17 +492,17 @@ func (h *HeldDocument) Scan(src any) error {
 // ScanBytes is pgx's (pgtype.BytesScanner), which pgx plans ahead of Scan
 // for a json, jsonb or text column: v is the driver's memory, valid until
 // its next call, where through Scan pgx would copy it first. Nil is NULL.
-func (h *HeldDocument) ScanBytes(v []byte) error {
+func (h *heldDocument) ScanBytes(v []byte) error {
 	if v == nil {
 		h.Null = true
 		return nil
 	}
-	Hold(h, v)
+	hold(h, v)
 	return nil
 }
 
-// Hold copies text, a document's, into h's buffer.
-func Hold[S string | []byte](h *HeldDocument, text S) {
+// hold copies text, a document's, into h's buffer.
+func hold[S string | []byte](h *heldDocument, text S) {
 	h.Text = append(h.Text[:0], text...)
 	h.Null = false
 }
@@ -511,7 +511,7 @@ func Hold[S string | []byte](h *HeldDocument, text S) {
 // zero; a document decodes in place, keeping the digits of a number in an
 // any (exactjson), to be present and spelled as encoding/json writes the
 // field's type, or the row fails.
-func (h *HeldDocument) decode() error {
+func (h *heldDocument) decode() error {
 	if h.Null {
 		return nil
 	}

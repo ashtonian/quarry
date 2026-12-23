@@ -287,7 +287,7 @@ func (r *Core) composeSoftDelete(keys []Key, targetFilter *filter.FilterAST, max
 // (Restore, BuildRestore), and the target's keys, each once.
 func (r *Core) composeRestore(target Target, s Scope, cfg UpdateConfig) (backend.UpdateRequest, keyTarget, error) {
 	if r.deleted == "" {
-		err := fmt.Errorf("quarry: %s: restore: the resource declares no deleted column (DeletedColumn): %w", r.Table, ErrUnsupported)
+		err := fmt.Errorf("quarry: %s: restore: the resource declares no deleted column (DeletedColumn): %w", r.Table, core.ErrUnsupported)
 		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	cfg.skipUnchanged = true

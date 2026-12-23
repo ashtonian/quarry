@@ -330,7 +330,7 @@ func (e RegistryEntry) response() *client.Schema {
 		Version:    client.SchemaVersion,
 		Resource:   e.name,
 		Key:        slices.Clone(e.filter.PrimaryKey),
-		Operations: Texts(e.writes.operations),
+		Operations: textsOf(e.writes.operations),
 		KeySource:  string(e.writes.keySource),
 		Tenancy:    string(e.tenancy),
 		Filter:     filterSchemaToResponse(e.filter, bodies, facets),
@@ -379,8 +379,8 @@ func (e RegistryEntry) uniqueResponses() []client.UniqueSchema {
 	return uniques
 }
 
-// Texts are values as the document carries them, nil for none.
-func Texts[S ~string](values []S) []string {
+// textsOf are values as the document carries them, nil for none.
+func textsOf[S ~string](values []S) []string {
 	if values == nil {
 		return nil
 	}
@@ -410,7 +410,7 @@ func filterSchemaToResponse(s *filter.ResourceSchema, writes bodyWrites, facets 
 	fields := make(map[string]client.FilterFieldSchema, len(s.Fields)+1)
 	for name, f := range s.RequestFields() {
 		field := filterFieldToResponse(f, facets)
-		field.Writable = Texts(writes.of(f))
+		field.Writable = textsOf(writes.of(f))
 		fields[name] = field
 	}
 	schemaToResponse := &client.FilterSchema{Fields: fields}
@@ -431,7 +431,7 @@ func filterFieldToResponse(f *filter.FieldSchema, facets bool) client.FilterFiel
 	facetable := f.Facetable && facets
 	resp := client.FilterFieldSchema{
 		Name: f.ExternalName, Label: f.Label, Description: f.Description,
-		DataType: string(f.DataType), Wire: string(f.Wire), Operators: Texts(f.EffectiveOperators()), Indexed: f.Indexed,
+		DataType: string(f.DataType), Wire: string(f.Wire), Operators: textsOf(f.EffectiveOperators()), Indexed: f.Indexed,
 		EnumValues: slices.Clone(f.EnumValues), Facetable: facetable,
 		Searchable: f.Searchable, Includable: f.Includable, Expandable: f.Expandable, ExpandLimit: f.ExpandLimit,
 	}
@@ -487,7 +487,7 @@ func patchSchemaToResponse(s *patch.PatchSchema, members map[documentKey]*patch.
 		}
 		value := valueSchemaToResponse(p)
 		documentToResponse(&value, members[documentKey{path: key, op: core.WritePatch}])
-		paths[key] = client.PatchPathSchema{AllowedOps: Texts(ops), Required: required, ValueSchema: value}
+		paths[key] = client.PatchPathSchema{AllowedOps: textsOf(ops), Required: required, ValueSchema: value}
 	}
 	schemaToResponse := &client.PatchSchema{Paths: paths, MaxOperations: s.MaxOperations, MaxRelationValues: s.MaxRelationValues}
 	return schemaToResponse

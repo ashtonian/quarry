@@ -268,11 +268,11 @@ func backendExpansions(expand []listExpansion) []backend.Expansion {
 	return out
 }
 
-// Agree holds an expansion's keys on page and its rows to each other: a
+// agree holds an expansion's keys on page and its rows to each other: a
 // store that reads a key's row after the key can find none. The page drops
 // such a key, and any row no key names, so every key it names for the
 // relation has its row and every row is named.
-func Agree[T any](page *filter.Page[T], field string, rows map[string]any) {
+func agree[T any](page *filter.Page[T], field string, rows map[string]any) {
 	named := make(map[string]bool, len(rows))
 	owners := page.Relations[field]
 	for owner, keys := range owners {

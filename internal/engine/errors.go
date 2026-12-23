@@ -3,9 +3,7 @@ package engine
 import (
 	"errors"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
-	"github.com/ashtonian/quarry/patch"
 )
 
 // ErrNoSuchKey is ParseKey's refusal of a key's text.
@@ -41,9 +39,6 @@ var ErrKeyUnverified = errors.New("UnverifiedKey declares a resource that only r
 // ErrForeign is a request value a resource did not parse handed to it.
 var ErrForeign = errors.New("not parsed by this resource")
 
-// ErrUnjudged is a patch with findings given to a write without Judge.
-var ErrUnjudged = patch.ErrUnjudged
-
 // ErrWriteScope is a write whose Scope reaches past the rows it writes.
 var ErrWriteScope = errors.New("the scope reaches past the rows the write writes")
 
@@ -52,9 +47,6 @@ var ErrConflictTarget = errors.New("the conflict target is neither the key nor a
 
 // ErrTooManyRows is a multi-row write that reaches more rows than its MaxRows.
 var ErrTooManyRows = backend.ErrTooManyRows
-
-// ErrConflict is a write a unique constraint or the key refuses.
-var ErrConflict = core.ErrConflict
 
 // ErrUpdateBatchTargets means the locked preimages do not match every named key.
 var ErrUpdateBatchTargets = errors.New("update batch targets did not match")
@@ -83,14 +75,8 @@ var ErrBindOptionMissing = errors.New("the definition needs a bind option it was
 // ErrBindOptionUndeclared is a Bind given a dependency its definition lacks.
 var ErrBindOptionUndeclared = errors.New("a bind option the definition does not declare")
 
-// ErrUnsupported is an operation the provider or the declaration lacks.
-var ErrUnsupported = core.ErrUnsupported
-
 // ErrTableNotFound is a table the statements name that the catalog lacks.
 var ErrTableNotFound = errors.New("the database has no such table")
 
 // ErrColumnNotFound is a column the statements name that the table lacks.
 var ErrColumnNotFound = errors.New("the table has no such column")
-
-// ErrCatalogUnchecked is a SQL build before the catalog has been read.
-var ErrCatalogUnchecked = core.ErrCatalogUnchecked

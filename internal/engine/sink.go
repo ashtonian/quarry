@@ -143,7 +143,7 @@ func (s *listSink) result() (RowsPage, error) {
 	}
 	for _, e := range s.expand {
 		rows := s.expanded[e.name]
-		Agree(page.Page, e.name, rows)
+		agree(page.Page, e.name, rows)
 		page.SetExpanded(e.name, rows)
 	}
 	return page, nil

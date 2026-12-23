@@ -131,7 +131,7 @@ func (a *resourceAPI) Key(item any) (Key, error) {
 // r and its other requests unchanged. A tenant's custom fields are declared
 // this way; the view parses, lists and updates like r, with r's relations.
 // A path into a computed column (ReadExpr) is refused: it reads a stored
-// document.
+// document. IsViewOf tells r's views from every other resource.
 func (r *Resource[T]) WithPaths(decls ...filter.PathDecl) (*Resource[T], error) {
 	view, err := engine.Of(r).Core.WithPaths(decls)
 	if err != nil {
@@ -139,6 +139,22 @@ func (r *Resource[T]) WithPaths(decls ...filter.PathDecl) (*Resource[T], error) 
 	}
 	resource := &Resource[T]{resourceAPI: newResourceAPI(view), applier: r.applier}
 	return resource, nil
+}
+
+// IsViewOf reports whether r is base or a view of it (WithPaths, In): the
+// one resource base was built as, seen as a request or a transaction sees
+// it. Code that keeps state for a resource checks one it is handed this way
+// before running a request on it. Views of one resource, and views of its
+// views, are views of each other. Any other resource is not, even one over
+// base's table on its provider: another declaration, whose options may
+// differ, or the same Definition bound again. It is false when r or base is
+// nil.
+func (r *Resource[T]) IsViewOf(base *Resource[T]) bool {
+	if r == nil || base == nil {
+		return false
+	}
+	isView := engine.Of(r).IsViewOf(engine.Of(base))
+	return isView
 }
 
 // generateSchemas generates the filter, sort, search, patch and create

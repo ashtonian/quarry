@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -906,6 +907,72 @@ func TestWithPaths_ViewAndBaseKeepTheirOwnRequests(t *testing.T) {
 	require.ErrorIs(t, err, quarry.ErrForeign)
 	_, err = quarryplan.Update(view, p, quarry.ByID("u1"), scope)
 	require.NoError(t, err, "the view shares its base's patch schema")
+}
+
+// tenantedDoc is a tenant's document, whose attributes a view declares paths
+// into.
+type tenantedDoc struct {
+	ID       string          `json:"id"        db:"id"        quarry:"filter,sort"`
+	TenantID string          `json:"tenant_id" db:"tenant_id"`
+	Attrs    json.RawMessage `json:"attrs"     db:"attrs"     quarry:"filter"`
+}
+
+// A resource and its views, a view's own and one in a transaction included,
+// are views of each other. Another resource is not, whatever it shares: the
+// table and the provider under other options, or the definition itself.
+func TestIsViewOf_TellsAResourcesViewsFromAnyOther(t *testing.T) {
+	definition, err := quarry.Define[tenantedDoc]("docs", quarry.TenantColumn("tenant_id"))
+	require.NoError(t, err)
+	base, err := definition.Bind(fixture.OnSQLite)
+	require.NoError(t, err)
+	view, err := base.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString})
+	require.NoError(t, err)
+	sibling, err := base.WithPaths()
+	require.NoError(t, err)
+	nested, err := view.WithPaths(filter.PathDecl{Path: "attrs.rank", Type: core.FieldTypeInt})
+	require.NoError(t, err)
+	inTx, err := view.In(providertest.Tx(filter.SQLiteDialect{}))
+	require.NoError(t, err)
+
+	boundAgain, err := definition.Bind(fixture.OnSQLite)
+	require.NoError(t, err)
+	onPostgres, err := definition.Bind(fixture.OnPostgres)
+	require.NoError(t, err)
+	global, err := quarry.New[tenantedDoc](fixture.OnSQLite, "docs", quarry.Global())
+	require.NoError(t, err)
+	globalView, err := global.WithPaths()
+	require.NoError(t, err)
+	otherTable, err := quarry.New[tenantedDoc](fixture.OnSQLite, "archived_docs", quarry.TenantColumn("tenant_id"))
+	require.NoError(t, err)
+
+	views := map[string]*quarry.Resource[tenantedDoc]{
+		"the resource":            base,
+		"a view":                  view,
+		"another view":            sibling,
+		"a view of a view":        nested,
+		"a view in a transaction": inTx,
+	}
+	others := map[string]*quarry.Resource[tenantedDoc]{
+		"another declaration over its table": global,
+		"a view of another declaration":      globalView,
+		"its definition bound again":         boundAgain,
+		"its definition on another provider": onPostgres,
+		"another table":                      otherTable,
+		"nil":                                nil,
+	}
+	for name, r := range views {
+		t.Run(name, func(t *testing.T) {
+			for of, v := range views {
+				assert.True(t, r.IsViewOf(v), "of %s", of)
+			}
+			for of, other := range others {
+				assert.False(t, r.IsViewOf(other), "of %s", of)
+				assert.False(t, other.IsViewOf(r), "%s, of it", of)
+			}
+		})
+	}
+	var none *quarry.Resource[tenantedDoc]
+	assert.False(t, none.IsViewOf(nil))
 }
 
 // Updates and patch application take only the filters and patches the

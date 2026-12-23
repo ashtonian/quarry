@@ -231,6 +231,8 @@ func sqlCases() []sqlCase {
 		{name: "ColumnRules_DefineRefusals", run: columnRulesDefineRefusals},
 		{name: "ColumnRules_CountAListOfStructs", covers: []Capability{Creates, CreateBatches, Upserts, Replaces, MergePatch, Findings}, run: columnRulesCountAListOfStructs},
 		{name: "Valuers_StoreTheirOwnText", run: valuersStoreTheirOwnText},
+		{name: "ByteColumns_StoreTheBytes", covers: []Capability{Creates, MergePatch, Batches, Upserts}, run: byteColumnsStoreTheBytes},
+		{name: "ByteColumns_RefuseWhatHoldsNoBytes", run: byteColumnsRefuseWhatHoldsNoBytes},
 		{name: "Valuers_ListsStoreTheirOwnText", covers: []Capability{Creates, MergePatch, Batches, Upserts}, run: listValuersStoreTheirOwnText},
 		{name: "Valuers_ListsLeaveElementsToTheColumn", run: listValuersLeaveElementsToTheColumn},
 		{name: "Valuers_ElementsAreTheColumnsText", run: valuersElementsAreTheColumnsText},
@@ -300,7 +302,7 @@ func sqlCases() []sqlCase {
 		{name: "QuotedMatrix", run: quotedMatrix},
 		{name: "RefusedLeaf", run: refusedLeaf},
 		{name: "SetMatrix", run: setMatrix},
-		{name: "StructAndBinaryFilters", covers: filtersOn(core.FieldTypeObject, core.FieldTypeAny), run: structAndBinaryFilters},
+		{name: "StructAndBinaryFilters", covers: filtersOn(core.FieldTypeObject, core.FieldTypeBytes, core.FieldTypeAny), run: structAndBinaryFilters},
 
 		{name: "CoveredByMatchesPostGIS", only: []Kind{Postgres}, run: coveredByMatchesPostGIS},
 		{name: "CoveredByMatchesPostGISConstantPolygon", only: []Kind{Postgres}, run: coveredByMatchesPostGISConstantPolygon},
@@ -411,6 +413,8 @@ func sqlCases() []sqlCase {
 		{name: "RequestViewPaths", run: requestViewPaths},
 		{name: "WidgetLists", covers: []Capability{Search, SoftDeletes}, run: widgetLists},
 
+		{name: "DecimalArithmetic_MatchesPostgreSQL", only: []Kind{Postgres}, run: decimalArithmeticMatchesPostgreSQL},
+
 		{name: "SetPlans_SQLiteDecimalKeyIndex", only: []Kind{SQLite}, run: setPlansSQLiteDecimalKeyIndex},
 		// SQLite's, PostgreSQL's and CockroachDB's plans, custom and generic.
 		{name: "IntervalPlans", run: intervalPlans},
@@ -518,6 +522,7 @@ func sqlCases() []sqlCase {
 		{name: "NonFiniteFloatWalk", only: []Kind{SQLite}, run: nonFiniteFloatWalk},
 		{name: "NonFiniteWalk", only: []Kind{Postgres, Cockroach}, run: nonFiniteWalk},
 		{name: "NullableWrappers", run: nullableWrappers},
+		{name: "NullableWrappers_ServerWrites", covers: []Capability{Creates, Replaces, MergePatch}, run: nullableWrappersServerWrites},
 		{name: "PathNumberFacets", covers: []Capability{PathFacets}, run: pathNumberFacets},
 		{name: "PathNumberFilters", covers: []Capability{JSONPaths}, run: pathNumberFilters},
 		{name: "PathNumberWalk", run: pathNumberWalk},

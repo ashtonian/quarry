@@ -25,6 +25,8 @@ type boundedDoc struct {
 	Ratio    float64         `json:"ratio"    quarry:"patch" min:"-1.5" max:"1.5"`
 	Price    decimal.Decimal `json:"price"    quarry:"patch" min:"0.01" max:"999.99"`
 	Scores   []int16         `json:"scores"   quarry:"patch" min:"0" max:"100"`
+
+	Fee decimal.Decimal `json:"fee" quarry:"patch" numeric:"5,2"`
 }
 
 func boundedSchema(t *testing.T) *patch.PatchSchema {
@@ -68,6 +70,10 @@ func TestBounds_ValidatePatchValues(t *testing.T) {
 		{name: "decimal below min", merge: `{"price":"0.001"}`, want: "0.001 is less than the minimum 0.01"},
 		{name: "each element's value", merge: `{"scores":[0,100]}`},
 		{name: "an element out of range", merge: `{"scores":[0,101]}`, want: "101 is greater than the maximum 100"},
+		{name: "digits within numeric(5,2)", merge: `{"fee":"-999.99"}`},
+		{name: "zeros after the point are no digits", merge: `{"fee":"1.5000"}`},
+		{name: "a digit past the scale", merge: `{"fee":"1.005"}`, want: "1.005 does not fit numeric(5,2)"},
+		{name: "a digit past the precision", merge: `{"fee":1000}`, want: "1000 does not fit numeric(5,2)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -101,6 +107,7 @@ func TestBounds_AdvertisedOnThePath(t *testing.T) {
 	assert.Equal(t, core.Bounds{MinLen: new(3), MaxLen: new(3)}, paths["/currency"].Bounds)
 	assert.Equal(t, core.Bounds{Min: "0.01", Max: "999.99"}, paths["/price"].Bounds)
 	assert.Equal(t, core.Bounds{Min: "1", Max: "10"}, paths["/level"].Bounds)
+	assert.Equal(t, core.Bounds{Numeric: &core.Numeric{Precision: 5, Scale: 2}}, paths["/fee"].Bounds)
 }
 
 // A bound the field's type cannot hold fails schema generation.
@@ -110,6 +117,9 @@ func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	}
 	type numberOnString struct {
 		S string `json:"s" quarry:"patch" max:"3"`
+	}
+	type digitsOnFloat struct {
+		F float64 `json:"f" quarry:"patch" numeric:"5,2"`
 	}
 	type numberOnDocument struct {
 		M map[string]any `json:"m" quarry:"patch" max:"3"`
@@ -122,10 +132,12 @@ func TestBounds_RefusedOnTypesTheyCannotBound(t *testing.T) {
 	assert.ErrorContains(t, err, "field N: minlen and maxlen bound strings and arrays of strings, not int")
 	_, err = patch.GeneratePatchSchema[numberOnString](g)
 	assert.ErrorContains(t, err, "field S: min and max bound numbers and arrays of numbers, not string")
+	_, err = patch.GeneratePatchSchema[digitsOnFloat](g)
+	require.ErrorContains(t, err, "field F: numeric bounds decimals, not float")
 	_, err = patch.GeneratePatchSchema[numberOnDocument](g)
 	assert.ErrorContains(t, err, "field M: min and max bound numbers")
 	_, err = patch.GeneratePatchSchema[onRelation](g)
-	assert.ErrorContains(t, err, "field Tags: minlen, maxlen, min, max, minitems and maxitems do not apply to a relation")
+	require.ErrorContains(t, err, "field Tags: minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation")
 
 	type countOnString struct {
 		S string `json:"s" quarry:"patch" minitems:"1"`

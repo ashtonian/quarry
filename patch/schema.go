@@ -339,7 +339,7 @@ type PathSchema struct {
 	// EnumValues is the path's `enum` allowlist (also a Validator), for
 	// schema discovery.
 	EnumValues []string
-	// Bounds are the path's minlen, maxlen, min and max bounds (also a
+	// Bounds are the path's minlen, maxlen, min, max and numeric bounds (also a
 	// Validator) and its minitems and maxitems element counts (checked on
 	// an array set whole, and by Nullable), for schema discovery.
 	Bounds    core.Bounds
@@ -439,13 +439,13 @@ func (p *PathSchema) AllowsOp(op PatchOp) bool {
 
 // RefusesClear reports whether a replace of the field p with value, written
 // whole, clears it where its operations allow no remove: value is null (a
-// typed nil pointer included), p is nullable and no relation's, and
-// p.AllowedOps lacks remove. A parser refuses such a replace (E2064); a
-// body written whole over a stored row holds it to the stored NULL
-// instead. A null for a field that is not nullable clears nothing: a
-// parser refuses it as it refuses on every path (E2077).
+// typed nil pointer and a nullable wrapper's NULL included), p is nullable
+// and no relation's, and p.AllowedOps lacks remove. A parser refuses such a
+// replace (E2064); a body written whole over a stored row holds it to the
+// stored NULL instead. A null for a field that is not nullable clears
+// nothing: a parser refuses it as it refuses on every path (E2077).
 func (p *PathSchema) RefusesClear(value any) bool {
-	null := normalizeNilPointer(value) == nil
+	null := columnValue(p, normalizeNilPointer(value), 1) == nil
 	refuses := null && p.Nullable() && clearsStored(p, PatchOpReplace, nil, 1) && !p.AllowsOp(PatchOpRemove)
 	return refuses
 }

@@ -117,6 +117,12 @@ export interface ValueSchema {
   minimum?: string;
   maximum?: string;
   /**
+   * The digits a decimal path's column holds: at most `precision`, `scale` of
+   * them after the point, as numeric(precision,scale). Both are set or neither.
+   */
+  precision?: number;
+  scale?: number;
+  /**
    * The fewest and most elements of a list path: an array path, or a
    * document path that holds a list, such as a column of structs.
    */

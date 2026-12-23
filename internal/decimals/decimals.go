@@ -1,7 +1,9 @@
 // Package decimals reads values as quarry's exact decimals where a document
 // member or a SQLite value holds one, and encodes a decimal as a key whose
 // bytes order as the decimals do. The filter package reads document members
-// through Member; quarry's SQLite functions (quarrysql) are Value and Key.
+// through Member; quarry's SQLite functions (quarrysql) are Value, Key and
+// the exact arithmetic of Add and its neighbours, and its SQLite collation is
+// Compare.
 package decimals
 
 import (
@@ -97,7 +99,6 @@ func Number(v any) (string, bool) {
 // BLOB apart from TEXT, so its comparisons never equal a decimal column's
 // text, and the driver hands TEXT over as a string.
 func Value(v any) (string, bool) {
-	var s string
 	switch x := v.(type) {
 	case int64:
 		text := strconv.FormatInt(x, 10)
@@ -107,10 +108,15 @@ func Value(v any) (string, bool) {
 		ok := err == nil
 		return text, ok
 	case string:
-		s = x
+		text, ok := textValue(x)
+		return text, ok
 	default:
 		return "", false
 	}
+}
+
+// textValue is Value of a TEXT value.
+func textValue(s string) (string, bool) {
 	if strings.HasPrefix(s, `"`) {
 		var member string
 		err := json.Unmarshal([]byte(s), &member)
@@ -120,7 +126,7 @@ func Value(v any) (string, bool) {
 		text, ok := Member(member)
 		return text, ok
 	}
-	text, err := core.DecimalText(json.Number(s))
+	text, err := core.ParseDecimal(s)
 	ok := err == nil
 	return text, ok
 }

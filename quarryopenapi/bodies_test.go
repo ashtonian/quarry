@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -54,6 +55,8 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 				"err_decimal_beyond_digits":  "a decimal's text past 1000 digits",
 				"err_decimal_max_exact":      "a decimal's text past its declared maximum",
 				"err_decimal_min":            "a decimal's text under its declared minimum",
+				"err_decimal_scale":          "a decimal with more digits after the point than its column's scale",
+				"err_decimal_precision":      "a decimal with more digits than its column's precision",
 				"err_too_many_operations":    "more members than a patch's operations, counted through a document",
 			},
 		},
@@ -99,6 +102,37 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 				}
 				assert.True(t, found, "%s is no refused case of %s", name, tt.corpus)
 			}
+		})
+	}
+}
+
+// A decimal's bounds are the tighter of its column's range and its declared
+// ones, compared digit by digit.
+func TestValue_StatesTheRangeOfANumericColumn(t *testing.T) {
+	tests := []struct {
+		name             string
+		precision, scale int
+		minimum, maximum string
+		wantLow          string
+		wantHigh         string
+	}{
+		{name: "digits either side of the point", precision: 5, scale: 2, wantLow: "-999.99", wantHigh: "999.99"},
+		{name: "no digits after the point", precision: 3, wantLow: "-999", wantHigh: "999"},
+		{name: "zeros after the point", precision: 2, scale: 4, wantLow: "-0.0099", wantHigh: "0.0099"},
+		{name: "rounded before the point", precision: 2, scale: -3, wantLow: "-99000", wantHigh: "99000"},
+		{name: "tighter declared bounds", precision: 5, scale: 2, minimum: "0", maximum: "10.5", wantLow: "0", wantHigh: "10.5"},
+		{name: "wider declared bounds", precision: 5, scale: 2, minimum: "-1000", maximum: "1000", wantLow: "-999.99", wantHigh: "999.99"},
+		{name: "a declared bound one float apart", precision: 20, maximum: "99999999999999999998", wantLow: "-99999999999999999999", wantHigh: "99999999999999999998"},
+		{name: "past every float", precision: 400, maximum: "5", wantHigh: "5"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := bodyValue(client.ValueSchema{
+				DataType: string(core.FieldTypeDecimal), Precision: &tt.precision, Scale: &tt.scale,
+				Minimum: tt.minimum, Maximum: tt.maximum,
+			}).schema()
+			assert.Equal(t, number(tt.wantLow), s.Minimum)
+			assert.Equal(t, number(tt.wantHigh), s.Maximum)
 		})
 	}
 }

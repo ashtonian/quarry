@@ -77,6 +77,8 @@ func StoredInteger(v any) error {
 //     JSON null would be no array a read takes (filter.ColumnValue); a
 //     document's nil map or slice is the JSON null encoding/json writes.
 //     Text nested more than 1,000 levels is ErrDocumentBeyondStorage.
+//   - Bytes are themselves, or those the base64 text a request holds them as
+//     encodes (NormalizeScalar); a nil slice is NULL, as a driver writes it.
 //   - Anything else is its driver.Value (driver.DefaultParameterConverter):
 //     pointers followed, an integer as an int64, a float as a float64, a
 //     named string as its string.
@@ -104,6 +106,16 @@ func StorageValue(t TypeInfo, v any) (driver.Value, error) {
 		return storageValue, err
 	}
 	switch t.Type {
+	case FieldTypeBytes:
+		held, err := Deref(v)
+		if err != nil || held == nil {
+			return nil, err
+		}
+		raw, err := bytesOf(held)
+		if err != nil || raw == nil {
+			return nil, err
+		}
+		return raw, nil
 	case FieldTypeJSON, FieldTypeArray, FieldTypeObject, FieldTypeGeo:
 		held, err := Deref(v)
 		if err != nil || held == nil {

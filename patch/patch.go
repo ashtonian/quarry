@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -673,6 +674,32 @@ func normalizeNilPointer(v any) any {
 	return v
 }
 
+// columnValue is v, a value written depth path tokens deep at ps, as the
+// field's column holds it: a nullable wrapper a Go caller gives
+// (core.NullWrapperOf) is the value it holds, nil while it is NULL. A
+// column declared JSON holds the wrapper's own JSON, as a document's member
+// does.
+func columnValue(ps *PathSchema, v any, depth int) any {
+	if depth != 1 || ps.Relation != nil || ps.SQLType.IsJSON() {
+		return v
+	}
+	held, err := core.Deref(v)
+	if err != nil || held == nil {
+		return v // a chain of pointers normalization refuses, or a null it reads
+	}
+	rv := reflect.ValueOf(held)
+	w, wrapped := core.NullWrapperOf(rv.Type())
+	if !wrapped {
+		return v
+	}
+	value, valid := w.Held(rv)
+	if !valid {
+		return nil
+	}
+	column := value.Interface()
+	return column
+}
+
 // checkNullability rejects writing null into, or removing, a field whose Go
 // type cannot hold null: SQL would store NULL into a non-nullable column (or
 // fail to scan it back) while a patch applied to the Go value stored its
@@ -790,6 +817,7 @@ func normalizeOpValue(ps *PathSchema, op PatchOp, v any, depth int, operation wr
 // applies on every backend:
 //
 //   - scalars normalize per DataType, integers range-checked against the Go kind;
+//   - a byte column's value is the bytes its base64 text encodes;
 //   - arrays of scalars normalize element-wise (array_append's value is one element);
 //   - other composite values (structs, maps) must decode into GoType.
 //
@@ -845,6 +873,11 @@ func normalizeValue(ps *PathSchema, op PatchOp, v any, depth int) (any, error) {
 			return opValue, err
 		}
 		return normalized, err
+	}
+	if ps.DataType == core.FieldTypeBytes && op != PatchOpTest {
+		var opValue any
+		opValue, err = normalizeBytes(v)
+		return opValue, err
 	}
 	if target == nil {
 		switch {
@@ -989,6 +1022,21 @@ func columnType(t reflect.Type) reflect.Type {
 		return v
 	}
 	return t
+}
+
+// normalizeBytes is v, a byte column's value, as the bytes it holds or its
+// base64 text encodes, in memory the operation owns; nil for a nil slice
+// from a Go value, which clears the column as null does.
+func normalizeBytes(v any) (any, error) {
+	raw, err := bytesOrNull(v)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, nil
+	}
+	owned := bytes.Clone(raw)
+	return owned, nil
 }
 
 // normalizeTyped normalizes v for the Go type t: null where t holds it inside

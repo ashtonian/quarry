@@ -87,7 +87,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 			for _, stored := range []any{"\xff", []byte{0xff}} {
 				_, err := d.InsertRows("items", []string{"id", "blob"}, []core.TypeInfo{text, document}, [][]any{{"a", stored}}, nil, bind)
 				require.Error(t, err, d.Name())
-				assert.EqualError(t, err, "insert row 0: column blob: a document's stored text is not valid UTF-8, which no column of text holds", d.Name())
+				assert.EqualError(t, err, "insert row 0: column blob: the stored text is not valid UTF-8, which no column of text holds", d.Name())
 			}
 		}
 	})
@@ -113,6 +113,8 @@ func TestInsertRows_WritesEachStorageForm(t *testing.T) {
 		"scores": {Type: "bigint[]", Base: "bigint[]"},
 		"blob":   {Type: "bytea", Base: "bytea"},
 		"note":   {Type: "text", Base: "text"},
+		"memo":   {Type: "text", Base: "text"},
+		"sent":   {Type: "jsonb", Base: "jsonb"},
 	}}
 	columns := []string{"doc", "raw", "tags", "scores", "blob", "note"}
 	types := []core.TypeInfo{
@@ -120,11 +122,11 @@ func TestInsertRows_WritesEachStorageForm(t *testing.T) {
 		{Type: core.FieldTypeJSON},
 		{Type: core.FieldTypeArray, Elem: core.FieldTypeString},
 		{Type: core.FieldTypeArray, Elem: core.FieldTypeInt},
-		{Type: core.FieldTypeAny},
+		{Type: core.FieldTypeBytes},
 		{Type: core.FieldTypeString},
 	}
 	rows := [][]any{{`{"a":1}`, []byte(`{"b":2}`), `["x","y"]`, `[1,2]`, []byte{0, 1}, nil}}
-	insert := func(t *testing.T, d sqlwrite.Dialect) string {
+	insert := func(t *testing.T, d sqlwrite.Dialect, columns []string, types []core.TypeInfo, rows [][]any) string {
 		t.Helper()
 		var bound []any
 		bind := func(v any) string {
@@ -139,9 +141,14 @@ func TestInsertRows_WritesEachStorageForm(t *testing.T) {
 		return doc
 	}
 	for _, d := range catalogDialects(t, catalog) {
-		assert.JSONEq(t, `[[{"tags":["x","y"],"scores":["1","2"],"blob":"\\x0001","note":null},{"doc":{"a":1},"raw":{"b":2}}]]`, insert(t, d), d.Name())
+		assert.JSONEq(t, `[[{"tags":["x","y"],"scores":["1","2"],"blob":"\\x0001","note":null},{"doc":{"a":1},"raw":{"b":2}}]]`, insert(t, d, columns, types, rows), d.Name())
+		// Bytes are the text of a column of text, whatever they spell, and a
+		// JSON string of their base64 text in one of JSON.
+		bytes := core.TypeInfo{Type: core.FieldTypeBytes}
+		held := insert(t, d, []string{"memo", "sent"}, []core.TypeInfo{bytes, bytes}, [][]any{{[]byte("null"), []byte(`{"b":2}`)}})
+		assert.JSONEq(t, `[[{"memo":"null"},{"sent":"eyJiIjoyfQ=="}]]`, held, d.Name())
 	}
-	untyped := insert(t, filter.PostgresDialect{})
+	untyped := insert(t, filter.PostgresDialect{}, columns, types, rows)
 	assert.JSONEq(t, `[{"doc":{"a":1},"raw":{"b":2},"tags":["x","y"],"scores":["1","2"],"blob":"\\x0001","note":null}]`, untyped, "without a catalog")
 }
 

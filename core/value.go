@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,6 +100,8 @@ func checkElementsText(elements []any) error {
 //     CIDR and MACAddr (each type accepted, a time.Time's wall clock for a
 //     time of day, and netip.Addr, netip.Prefix and net.HardwareAddr where
 //     they hold the value)
+//   - FieldTypeBytes     → the []byte its base64 text encodes, as encoding/json
+//     writes one (a slice of bytes accepted, and its memory shared)
 //
 // Other data types pass through unchanged. Non-nil pointers are
 // dereferenced first, so typed Go input (*int64, *time.Time) normalizes like
@@ -111,7 +114,7 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !IsKeyType(dt) {
+	if !IsKeyType(dt) && dt != FieldTypeBytes {
 		return v, nil
 	}
 	if v == nil {
@@ -119,6 +122,12 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 		return nil, err
 	}
 	switch dt {
+	case FieldTypeBytes:
+		raw, err := bytesOf(v)
+		if err != nil {
+			return nil, err
+		}
+		return raw, nil
 	case FieldTypeInt:
 		if isUnsignedKind(kind) {
 			n, err := NormalizeUint(v, kind)
@@ -167,6 +176,29 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 		return v, nil // boxing s again would allocate
 	}
 	return s, nil
+}
+
+// bytesOf is the bytes v, dereferenced and not nil, holds: a slice of
+// bytes' own, or those its base64 text encodes, read as encoding/json
+// reads it.
+func bytesOf(v any) ([]byte, error) {
+	rv := reflect.ValueOf(v)
+	bytes := isByteSlice(rv.Type())
+	if bytes {
+		raw := rv.Bytes()
+		return raw, nil
+	}
+	text, isText := plainString(v).(string)
+	if !isText {
+		err := fmt.Errorf("expected base64 text, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		return nil, err
+	}
+	raw, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		err = fmt.Errorf("expected base64 text: %w", err)
+		return nil, err
+	}
+	return raw, nil
 }
 
 // heldInteger is n, v's normalized integer, as v when v already holds it:

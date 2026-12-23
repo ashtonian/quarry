@@ -1176,8 +1176,10 @@ type SchemaDocumentBodyFieldSchema struct {
 	Minimum    *string                                   `json:"minimum,omitempty"`
 	Nullable   *bool                                     `json:"nullable,omitempty"`
 	NumberKind *string                                   `json:"number_kind,omitempty"`
+	Precision  *int64                                    `json:"precision,omitempty"`
 	Relation   *bool                                     `json:"relation,omitempty"`
 	Required   *bool                                     `json:"required,omitempty"`
+	Scale      *int64                                    `json:"scale,omitempty"`
 	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
 	Wire       *string                                   `json:"wire,omitempty"`
 }
@@ -1257,8 +1259,10 @@ type SchemaDocumentPatchPathSchema struct {
 	Minimum    *string                                   `json:"minimum,omitempty"`
 	Nullable   *bool                                     `json:"nullable,omitempty"`
 	NumberKind *string                                   `json:"number_kind,omitempty"`
+	Precision  *int64                                    `json:"precision,omitempty"`
 	Relation   *bool                                     `json:"relation,omitempty"`
 	Required   *bool                                     `json:"required,omitempty"`
+	Scale      *int64                                    `json:"scale,omitempty"`
 	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
 	Wire       *string                                   `json:"wire,omitempty"`
 }
@@ -1337,7 +1341,9 @@ type SchemaDocumentValueSchema struct {
 	Minimum    *string                                   `json:"minimum,omitempty"`
 	Nullable   *bool                                     `json:"nullable,omitempty"`
 	NumberKind *string                                   `json:"number_kind,omitempty"`
+	Precision  *int64                                    `json:"precision,omitempty"`
 	Relation   *bool                                     `json:"relation,omitempty"`
+	Scale      *int64                                    `json:"scale,omitempty"`
 	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
 	Wire       *string                                   `json:"wire,omitempty"`
 }

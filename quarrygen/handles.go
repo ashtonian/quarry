@@ -167,6 +167,12 @@ func (c *catalog) value(data, wire string, t reflect.Type) (string, error) {
 			return name, err
 		}
 		v = c.qualify("encoding/json", "RawMessage")
+	case "bytes":
+		if t != nil {
+			name, err := c.goType(t)
+			return name, err
+		}
+		v = "[]byte"
 	case "decimal", "time", "uuid", "string", "interval", "date", "inet", "cidr", "macaddr":
 		v = "string"
 	default:
@@ -300,7 +306,7 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 			return err
 		}
 		switch f.DataType {
-		case "json", "object", "any":
+		case "json", "object", "bytes", "any":
 			kind = "Document"
 			args += "," + v
 		case "string":

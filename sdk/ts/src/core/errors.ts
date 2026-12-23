@@ -139,7 +139,7 @@ export class NonFiniteNumberError extends UnencodableValueError {
 }
 
 /** Closed vocabulary of declared schema constraints. */
-export type ConstraintName = "enum" | "minlen" | "maxlen" | "min" | "max" | "minitems" | "maxitems";
+export type ConstraintName = "enum" | "minlen" | "maxlen" | "min" | "max" | "numeric" | "minitems" | "maxitems";
 
 export interface ConstraintFailure {
   readonly constraint: ConstraintName;

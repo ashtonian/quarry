@@ -124,7 +124,8 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 	// only an object in the patch merges. A Go value normalizes to an object
 	// too (a struct) but replaces the member whole.
 	op := PatchOpReplace
-	if value == nil && pathSchema.Relation == nil {
+	written := columnValue(pathSchema, normalizeNilPointer(value), 1)
+	if written == nil && pathSchema.Relation == nil {
 		op = PatchOpRemove
 	}
 	_, merges := value.(map[string]any)

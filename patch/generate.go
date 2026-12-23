@@ -248,7 +248,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		}
 		if !bounds.IsZero() {
 			if tags.Relation != "" {
-				err = fmt.Errorf("field %s: minlen, maxlen, min, max, minitems and maxitems do not apply to a relation", field.GoName())
+				err = fmt.Errorf("field %s: minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation", field.GoName())
 				return nil, err
 			}
 			err = bounds.Check(info, columnType(field.Type()))
@@ -383,6 +383,7 @@ var defaultPatchOps = map[core.FieldType][]PatchOp{
 	core.FieldTypeCIDR:      {PatchOpReplace},
 	core.FieldTypeMACAddr:   {PatchOpReplace},
 	core.FieldTypeUUID:      {PatchOpReplace},
+	core.FieldTypeBytes:     {PatchOpReplace},
 	core.FieldTypeJSON:      {PatchOpReplace, PatchOpAdd, PatchOpRemove},
 	core.FieldTypeArray:     {PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend},
 	core.FieldTypeObject:    {PatchOpReplace, PatchOpAdd, PatchOpRemove},

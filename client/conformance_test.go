@@ -149,6 +149,7 @@ type confPatchInput struct {
 	Level    Nullable[int32]           `json:"level,omitzero"`
 	Rate     Nullable[float32]         `json:"rate,omitzero"`
 	Amount   Nullable[decimalText]     `json:"amount,omitzero"`
+	Fee      Nullable[decimalText]     `json:"fee,omitzero"`
 	Codes    Nullable[[]string]        `json:"codes,omitzero"`
 	Modes    Nullable[[]string]        `json:"modes,omitzero"`
 	Mode     Nullable[string]          `json:"mode,omitzero"`
@@ -220,6 +221,9 @@ func patchBuilt() map[string]confPatchInput {
 		"decimal_bound_exponent":          {Amount: Set[decimalText]("9.9999e2")},
 		"err_decimal_max_exact":           {Amount: Set[decimalText]("999.990000000000000001")},
 		"err_decimal_min":                 {Amount: Set[decimalText]("0.001")},
+		"decimal_digits":                  {Fee: Set[decimalText]("-999.990")},
+		"err_decimal_scale":               {Fee: Set[decimalText]("1.005")},
+		"err_decimal_precision":           {Fee: Set[decimalText]("1000")},
 		"array_element_length":            {Codes: Set([]string{"ab", "c"})},
 		"err_array_element_length":        {Codes: Set([]string{"ab", "abc"})},
 		"items_bounds":                    {Zones: Set([]string{"a", "b"})},
@@ -276,6 +280,7 @@ func patchInexpressible() map[string]string {
 		"err_not_patchable":                "the patch struct holds patchable members only",
 		"err_unknown_field":                "the patch struct holds declared members only",
 		"decimal_bound_number":             "Amount's decimal text marshals as a JSON string",
+		"err_decimal_number_precision":     "Fee's decimal text marshals as a JSON string",
 		"err_relation_not_a_list":          "Members is a Nullable[[]string]",
 		"err_relation_element_type":        "Members is a Nullable[[]string]",
 		"err_relation_null_element":        "a []string holds no null",
@@ -393,7 +398,7 @@ func TestConformance_CatalogCoversTheCorpusFields(t *testing.T) {
 		f.Created.Name(), f.Meta.Name(), f.Region.Name(), f.Note.Name(), f.Lines.Name(), f.Tags.Name(),
 		f.Labels.Name(), f.Sizes.Name(), f.Parts.Name(), f.Serial.Name(), f.Live.Name(), f.Big.Name(),
 		f.Ratio.Name(), f.Score.Name(), f.Day.Name(), f.At.Name(), f.Span.Name(), f.Addr.Name(),
-		f.Subnet.Name(), f.Mac.Name(), f.Key.Name(), f.Spot.Name(), f.Dims.Name(), f.Blob.Name(), f.Owner.Name(),
+		f.Subnet.Name(), f.Mac.Name(), f.Key.Name(), f.Spot.Name(), f.Dims.Name(), f.Blob.Name(), f.Hash.Name(), f.Owner.Name(),
 	}
 	for name := range schema.Filter.Fields {
 		if !slices.Contains(declared, name) {

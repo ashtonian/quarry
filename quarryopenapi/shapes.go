@@ -152,8 +152,7 @@ func (s *shapes) sequence(t reflect.Type) (*Schema, error) {
 	slice := t.Kind() == reflect.Slice
 	bytes := slice && t.Elem().Kind() == reflect.Uint8
 	if bytes {
-		text := &Schema{Type: Types{"string"}, ContentEncoding: "base64"}
-		nilBytes := nullable(text)
+		nilBytes := nullable(base64Schema())
 		return nilBytes, nil
 	}
 	items, err := s.of(t.Elem(), false)
@@ -168,6 +167,13 @@ func (s *shapes) sequence(t reflect.Type) (*Schema, error) {
 	}
 	nilSlice := nullable(array)
 	return nilSlice, nil
+}
+
+// base64Schema is the schema of bytes as encoding/json writes them: their
+// base64 text.
+func base64Schema() *Schema {
+	s := &Schema{Type: Types{"string"}, ContentEncoding: "base64"}
+	return s
 }
 
 // mapping is a map's schema: an object whose members are its values, null

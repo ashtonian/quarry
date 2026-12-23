@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "3fa1579d8feebc470aa765359f573cec",
+    "revision": "ec427beb16d3e6ff7a13625b060f8fd5",
     "key": [
       "id"
     ],
@@ -114,6 +114,14 @@
           "data_type": "string",
           "min_length": 3,
           "max_length": 3
+        },
+        "/fee": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2
         },
         "/labels": {
           "allowed_ops": [
@@ -372,6 +380,11 @@
           "min_length": 3,
           "max_length": 3
         },
+        "fee": {
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2
+        },
         "id": {
           "data_type": "string",
           "required": true
@@ -546,6 +559,12 @@
           "max_length": 3,
           "required": true
         },
+        "fee": {
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2,
+          "required": true
+        },
         "labels": {
           "data_type": "json",
           "nullable": true
@@ -704,6 +723,7 @@
         "codes",
         "count",
         "currency",
+        "fee",
         "id",
         "labels",
         "level",
@@ -1164,6 +1184,37 @@
       "name": "err_decimal_min",
       "input": {
         "amount": "0.001"
+      },
+      "valid": false,
+      "errorCode": "E2077"
+    },
+    {
+      "name": "decimal_digits",
+      "input": {
+        "fee": "-999.990"
+      },
+      "valid": true
+    },
+    {
+      "name": "err_decimal_scale",
+      "input": {
+        "fee": "1.005"
+      },
+      "valid": false,
+      "errorCode": "E2077"
+    },
+    {
+      "name": "err_decimal_precision",
+      "input": {
+        "fee": "1000"
+      },
+      "valid": false,
+      "errorCode": "E2077"
+    },
+    {
+      "name": "err_decimal_number_precision",
+      "input": {
+        "fee": 1000
       },
       "valid": false,
       "errorCode": "E2077"

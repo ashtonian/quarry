@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
@@ -81,7 +82,9 @@ type value struct {
 	// bounds are the declared constraints of a body member.
 	minLength, maxLength *int
 	minimum, maximum     string
-	minItems, maxItems   *int
+	// precision and scale are the digits a decimal's column holds.
+	precision, scale   *int
+	minItems, maxItems *int
 	// object is a document member's schema, from its Go type; nil for a
 	// document whose type the document does not know.
 	object *Schema
@@ -100,7 +103,7 @@ func bodyValue(v client.ValueSchema) value {
 		dataType: core.FieldType(v.DataType), wire: core.Wire(v.Wire), numberKind: v.NumberKind, elem: core.FieldType(v.Elem),
 		nullable: v.Nullable, enum: v.EnumValues,
 		minLength: v.MinLength, maxLength: v.MaxLength, minimum: v.Minimum, maximum: v.Maximum,
-		minItems: v.MinItems, maxItems: v.MaxItems, read: true,
+		precision: v.Precision, scale: v.Scale, minItems: v.MinItems, maxItems: v.MaxItems, read: true,
 	}
 	if len(v.Key) > 0 {
 		val.elemSchema = compositeKey(v.Key)
@@ -160,7 +163,10 @@ func (v value) base(operand bool) *Schema {
 		s := v.float()
 		return s
 	case core.FieldTypeDecimal:
-		s := &Schema{Type: Types{"string", "number"}, Pattern: patternDecimal, Minimum: number(v.minimum), Maximum: number(v.maximum)}
+		low, high := numericRange(v.precision, v.scale)
+		s := &Schema{Type: Types{"string", "number"}, Pattern: patternDecimal}
+		s.Minimum = tighter(low, number(v.minimum), false)
+		s.Maximum = tighter(high, number(v.maximum), true)
 		return s
 	case core.FieldTypeBool:
 		s := v.boolean(operand || v.read)
@@ -195,6 +201,9 @@ func (v value) base(operand bool) *Schema {
 		return s
 	case core.FieldTypeUUID:
 		s := &Schema{Type: Types{"string"}, Format: "uuid", Pattern: patternUUID}
+		return s
+	case core.FieldTypeBytes:
+		s := base64Schema()
 		return s
 	case core.FieldTypeArray:
 		s := v.array(operand)
@@ -379,15 +388,30 @@ func tighter(kind, declared *json.Number, upper bool) *json.Number {
 	if kind == nil {
 		return declared
 	}
-	k, kindErr := strconv.ParseFloat(kind.String(), 64)
-	d, declaredErr := strconv.ParseFloat(declared.String(), 64)
-	if kindErr != nil || declaredErr != nil {
-		return declared
-	}
-	if upper == (d < k) {
+	order := core.CompareDecimalText(declared.String(), kind.String())
+	if upper == (order < 0) {
 		return declared
 	}
 	return kind
+}
+
+// maxNumberDigits are the digits before the point every float64 holds: a
+// JSON reader refuses a document with a longer number.
+const maxNumberDigits = 308
+
+// numericRange is the range of a numeric(precision,scale) column; nil
+// bounds for a decimal without one, or where it passes maxNumberDigits.
+func numericRange(precision, scale *int) (*json.Number, *json.Number) {
+	if precision == nil || scale == nil || *precision-*scale > maxNumberDigits {
+		return nil, nil
+	}
+	largest, err := core.ParseDecimal(strings.Repeat("9", *precision) + "e" + strconv.Itoa(-*scale))
+	if err != nil {
+		// More digits than a decimal holds, which no numeric tag declares.
+		return nil, nil
+	}
+	low, high := number("-"+largest), number(largest)
+	return low, high
 }
 
 // integerRange is the range of the Go integer kind named numberKind, nil

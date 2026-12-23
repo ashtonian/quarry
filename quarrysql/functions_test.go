@@ -73,7 +73,7 @@ func databases(t *testing.T) []database {
 }
 
 // Functions is the table both registrations install, under the names
-// filter.SQLiteDialect calls.
+// filter.SQLiteDialect and a table's own expressions call.
 func TestFunctions(t *testing.T) {
 	var names []string
 	for _, fn := range quarrysql.Functions() {
@@ -83,6 +83,9 @@ func TestFunctions(t *testing.T) {
 		quarrysql.DecimalFunc, quarrysql.DecimalKeyFunc, quarrysql.DecimalFloat32Func, quarrysql.NetworkKeyFunc, quarrysql.IntervalKeyFunc,
 		quarrysql.GeoNearFunc, quarrysql.GeoInBoxFunc, quarrysql.GeoCoveredByFunc, quarrysql.CanonicalFunc,
 		quarrysql.FoldFunc, quarrysql.StampFunc,
+		quarrysql.DecimalAddFunc, quarrysql.DecimalSubFunc, quarrysql.DecimalMulFunc, quarrysql.DecimalDivFunc, quarrysql.DecimalAbsFunc,
+		quarrysql.DecimalRoundFunc, quarrysql.DecimalTruncFunc, quarrysql.DecimalCeilFunc, quarrysql.DecimalFloorFunc,
+		quarrysql.DecimalFloatFunc, quarrysql.DecimalFitsFunc,
 	}, names)
 
 	fns := quarrysql.Functions()

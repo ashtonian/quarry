@@ -412,6 +412,8 @@ func (b sqlBackend) columnType(kind core.TypeInfo) string {
 			return "INTEGER"
 		case core.FieldTypeFloat:
 			return "REAL"
+		case core.FieldTypeBytes:
+			return "BLOB"
 		}
 		return "TEXT"
 	}
@@ -436,6 +438,8 @@ func (b sqlBackend) columnType(kind core.TypeInfo) string {
 		return "TIMESTAMPTZ"
 	case core.FieldTypeString:
 		return "TEXT"
+	case core.FieldTypeBytes:
+		return "BYTEA"
 	}
 	if b.engine == Cockroach {
 		switch kind.Type {

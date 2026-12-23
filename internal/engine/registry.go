@@ -502,6 +502,7 @@ func valueSchemaToResponse(p *patch.PathSchema) client.ValueSchema {
 		MinLength: bounds.MinLen, MaxLength: bounds.MaxLen, Minimum: bounds.Min, Maximum: bounds.Max,
 		MinItems: bounds.MinItems, MaxItems: bounds.MaxItems,
 	}
+	resp.Precision, resp.Scale = numericToResponse(bounds.Numeric)
 	if p.GoType != nil {
 		info := core.TypeOf(p.GoType)
 		resp.Elem = string(info.Elem)
@@ -556,8 +557,17 @@ func memberToResponse(m patch.DocumentMember) client.BodyFieldSchema {
 	field.Wire = string(m.Wire)
 	field.EnumValues = slices.Clone(m.Enum)
 	field.MinLength, field.MaxLength, field.Minimum, field.Maximum = bounds.MinLen, bounds.MaxLen, bounds.Min, bounds.Max
+	field.Precision, field.Scale = numericToResponse(bounds.Numeric)
 	field.MinItems, field.MaxItems = bounds.MinItems, bounds.MaxItems
 	return field
+}
+
+func numericToResponse(n *core.Numeric) (precision, scale *int) {
+	if n == nil {
+		return nil, nil
+	}
+	precision, scale = &n.Precision, &n.Scale
+	return precision, scale
 }
 
 // documentValueToResponse is document value d's schema: its type, and the

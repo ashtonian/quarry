@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -150,7 +151,7 @@ func appendPart(dst []byte, s string) []byte {
 // holds it: the canonical text of its column's kind (canonical.KindOf), so
 // a timestamp at the same instant or a UUID in either case has one text;
 // an integer or float column's number by its value, whatever its
-// spelling; and otherwise, or for data its kind cannot read, the JSON
+// spelling; a byte column's bytes; and otherwise, or for data its kind cannot read, the JSON
 // document's canonical text (canonical.Document: whatever the spacing and
 // member order, a number by its value). Each form carries its
 // own prefix, so no text of one form is another's. Data that is no JSON is
@@ -161,6 +162,14 @@ func storedText(t core.TypeInfo, data []byte) (string, error) {
 		return "", err
 	}
 	docText := "d:" + doc
+	if t.Type == core.FieldTypeBytes {
+		encoded, ok := bytesValueText(data)
+		if ok {
+			bytesText := "b:" + encoded
+			return bytesText, nil
+		}
+		return docText, nil
+	}
 	kind, typed := canonical.KindOf(t)
 	if !typed {
 		number, ok := numberValueText(t.Type, data)
@@ -187,6 +196,23 @@ func storedText(t core.TypeInfo, data []byte) (string, error) {
 	}
 	valueText := "v:" + text
 	return valueText, nil
+}
+
+// bytesValueText is the bytes data, a JSON string of a byte column's base64
+// text, encodes, in one spelling of that text; false for any other data, a
+// null among them.
+func bytesValueText(data []byte) (string, bool) {
+	var sent *string
+	err := json.Unmarshal(data, &sent)
+	if err != nil || sent == nil {
+		return "", false
+	}
+	raw, err := base64.StdEncoding.DecodeString(*sent)
+	if err != nil {
+		return "", false
+	}
+	text := base64.StdEncoding.EncodeToString(raw)
+	return text, true
 }
 
 // numberValueText is the value of data, a JSON number or a string that

@@ -201,6 +201,7 @@ var typeOperators = map[core.FieldType][]FilterOperator{
 	core.FieldTypeMACAddr:   {OpEq, OpNe, OpIn, OpNin, OpNull, OpNotNull, OpExists},
 	core.FieldTypeUUID:      {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},
 	core.FieldTypeBool:      {OpEq, OpNe, OpIn, OpNin, OpNull, OpNotNull, OpExists},
+	core.FieldTypeBytes:     {OpNull, OpNotNull, OpExists},
 	core.FieldTypeJSON:      {OpEq, OpNe, OpContains, OpHasKey, OpNull, OpNotNull, OpExists},
 	core.FieldTypeObject:    {OpEq, OpNe, OpContains, OpHasKey, OpNull, OpNotNull, OpExists},
 	core.FieldTypeArray:     {OpContains, OpSome, OpNone, OpEvery, OpNull, OpNotNull, OpExists},

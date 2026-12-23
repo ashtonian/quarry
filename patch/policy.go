@@ -1,8 +1,10 @@
 package patch
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"slices"
 
@@ -28,6 +30,7 @@ type PatchPolicyConstraints struct {
 // (core.CompareCanonical) — numbers by value, a UUID in any spelling, a
 // timestamp at its instant, an interval by value as PostgreSQL compares
 // it, so denying P1M denies P30D and PT720H, and allowing P1M allows them —
+// byte for byte at a byte column's, listed as a []byte or its base64 text,
 // and as JSON at a document path or one no schema types (core.JSONEqual,
 // numbers by value). DeniedValues also denies a timestamp PostgreSQL holds
 // as a listed one, in the same microsecond (core.MicrosecondTimestamp),
@@ -522,6 +525,10 @@ func orderOf(schema *PathSchema) valueOrder {
 		array := core.TypeOf(schema.GoType)
 		info = core.TypeInfo{Type: array.Elem, NumberKind: array.NumberKind}
 	}
+	if info.Type == core.FieldTypeBytes {
+		order := valueOrder{info: info}
+		return order
+	}
 	if !core.IsKeyType(info.Type) {
 		return valueOrder{}
 	}
@@ -533,6 +540,10 @@ func orderOf(schema *PathSchema) valueOrder {
 // value. A listed value the path's type cannot hold equals no value
 // written there.
 func (o valueOrder) equal(value, listed any) bool {
+	if o.info.Type == core.FieldTypeBytes {
+		equal := equalBytes(value, listed)
+		return equal
+	}
 	if !o.typed {
 		equal := core.JSONEqual(value, listed)
 		return equal
@@ -540,6 +551,39 @@ func (o valueOrder) equal(value, listed any) bool {
 	c, err := core.CompareCanonical(o.info, value, listed)
 	equal := err == nil && c == 0
 	return equal
+}
+
+// equalBytes reports whether a byte column's written value and a listed
+// one, each bytes or their base64 text, are the same bytes. Null equals
+// null alone.
+func equalBytes(value, listed any) bool {
+	a, err := bytesOrNull(value)
+	if err != nil {
+		return false
+	}
+	b, err := bytesOrNull(listed)
+	if err != nil {
+		return false
+	}
+	if a == nil || b == nil {
+		equal := a == nil && b == nil
+		return equal
+	}
+	equal := bytes.Equal(a, b)
+	return equal
+}
+
+// bytesOrNull is v's bytes (core.NormalizeScalar), nil for null.
+func bytesOrNull(v any) ([]byte, error) {
+	if v == nil {
+		return nil, nil
+	}
+	normalized, err := core.NormalizeScalar(core.FieldTypeBytes, reflect.Invalid, v)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := normalized.([]byte) // the one type NormalizeScalar gives bytes
+	return raw, nil
 }
 
 // denies reports whether a written value is a denied listed value: equal

@@ -3683,11 +3683,23 @@
           "number_kind": {
             "type": "string"
           },
+          "precision": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "relation": {
             "type": "boolean"
           },
           "required": {
             "type": "boolean"
+          },
+          "scale": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "values": {
             "$ref": "#/components/schemas/SchemaDocument.ValueSchema"
@@ -3967,11 +3979,23 @@
           "number_kind": {
             "type": "string"
           },
+          "precision": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "relation": {
             "type": "boolean"
           },
           "required": {
             "type": "boolean"
+          },
+          "scale": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "values": {
             "$ref": "#/components/schemas/SchemaDocument.ValueSchema"
@@ -4213,8 +4237,20 @@
           "number_kind": {
             "type": "string"
           },
+          "precision": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "relation": {
             "type": "boolean"
+          },
+          "scale": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "values": {
             "$ref": "#/components/schemas/SchemaDocument.ValueSchema"

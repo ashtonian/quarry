@@ -368,7 +368,7 @@ func storedEqual(t core.TypeInfo, a, b any) (bool, error) {
 		return ok, nil
 	}
 	switch t.Type {
-	case core.FieldTypeGeo, core.FieldTypeAny:
+	case core.FieldTypeGeo, core.FieldTypeBytes, core.FieldTypeAny:
 		// No order: equal as stored.
 		ok := storedBytesEqual(a, b)
 		return ok, nil

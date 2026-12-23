@@ -127,6 +127,9 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
 	notAllowed := []stepFailure{{code: core.CodeOpNotAllowed}}
 	required := []stepFailure{{code: core.CodeOpNotAllowed, cause: errRequiredOnPatch}}
+	// The object a merge merges is the map sent, not one a wrapper holds.
+	_, object := value.(map[string]any)
+	value = columnValue(ps, value, depth)
 	if merge {
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
@@ -157,7 +160,7 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 			return nil, nil, required
 		}
 	}
-	checked, absent, failures := c.checkValue(ps, op, value, depth, merge, operation)
+	checked, absent, failures := c.checkValue(ps, op, value, depth, merge && object, operation)
 	return checked, absent, failures
 }
 

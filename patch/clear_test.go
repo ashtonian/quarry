@@ -3,6 +3,7 @@
 package patch_test
 
 import (
+	"database/sql"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,6 +83,38 @@ func TestParse_ClearingTakesRemove(t *testing.T) {
 	}
 }
 
+// A nullable wrapper a merge patch built in Go names is the value it holds: a
+// NULL one clears its field, as null does, and one holding a map replaces the
+// document rather than merging into it, as every Go value but a map does.
+func TestParseMergePatchMap_NullableWrappers(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[clearRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+
+	_, err = patch.ParseMergePatchMap(map[string]any{"memo": sql.NullString{String: "m"}}, schema, nil)
+	requireCode(t, err, core.CodeOpNotAllowed.String())
+
+	document := map[string]any{"a": nil, "b": "c"}
+	parsed, err := patch.ParseMergePatchMap(map[string]any{
+		"memo": sql.NullString{String: "m", Valid: true}, "note": &sql.NullString{},
+		"attrs": sql.Null[map[string]any]{V: document, Valid: true},
+	}, schema, nil)
+	require.NoError(t, err)
+	type write struct {
+		op     patch.PatchOp
+		value  any
+		merges bool
+	}
+	writes := map[string]write{}
+	for _, op := range parsed.Operations {
+		writes[op.Path] = write{op.Op, op.Value, op.Merge}
+	}
+	want := map[string]write{
+		"/memo": {op: patch.PatchOpReplace, value: "m"}, "/note": {op: patch.PatchOpRemove},
+		"/attrs": {op: patch.PatchOpReplace, value: document},
+	}
+	assert.Equal(t, want, writes)
+}
+
 // RefusesClear is the judgment a body written whole over a stored row
 // holds a member's null to: a null, a typed nil pointer included, of a
 // field whose operations allow no remove.
@@ -95,6 +128,8 @@ func TestPathSchema_RefusesClear(t *testing.T) {
 	var typedNil *string
 	assert.True(t, memo.RefusesClear(nil))
 	assert.True(t, memo.RefusesClear(typedNil))
+	assert.True(t, memo.RefusesClear(sql.NullString{String: "m"}))
 	assert.False(t, memo.RefusesClear("m"))
+	assert.False(t, memo.RefusesClear(sql.NullString{Valid: true}))
 	assert.False(t, note.RefusesClear(nil))
 }

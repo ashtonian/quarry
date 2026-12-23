@@ -72,6 +72,7 @@ type confCatalog[T any] struct {
 	Spot    Geo[T]
 	Dims    Document[T, confDims]
 	Blob    Field[T, []byte]
+	Hash    Field[T, [4]byte]
 	Owner   Reference[T, confOwner, string]
 
 	// The element catalog of lines, and the target catalogs of parts and
@@ -114,6 +115,7 @@ func newConfCatalog[T any]() confCatalog[T] {
 		Spot:    NewGeo[T]("spot"),
 		Dims:    NewDocument[T, confDims]("dims"),
 		Blob:    NewField[T, []byte]("blob"),
+		Hash:    NewField[T, [4]byte]("hash"),
 		Owner:   NewReference[T, confOwner, string]("owner"),
 
 		LineSKU:   NewField[confLine, string]("sku"),
@@ -234,8 +236,10 @@ func ConformanceFilters[T any]() map[string]Cond[T] {
 		"object_has_key":                    f.Dims.HasKey("w"),
 		"object_eq_document":                f.Dims.Eq(confDims{W: 2, H: 3}),
 		"err_object_operator":               f.Dims.Contains(confDims{W: 2}),
-		"any_null":                          f.Blob.Null(),
-		"err_any_operator":                  f.Blob.Eq([]byte("x")),
+		"bytes_null":                        f.Blob.Null(),
+		"err_bytes_operator":                f.Blob.Eq([]byte("x")),
+		"any_null":                          f.Hash.Null(),
+		"err_any_operator":                  f.Hash.Eq([4]byte{1}),
 	}
 	return built
 }

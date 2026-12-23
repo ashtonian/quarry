@@ -77,8 +77,7 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], vi
 	if err != nil {
 		return err
 	}
-	base := engine.Of(res)
-	c := base.Core
+	c := engine.Of(res).Core
 	if view == nil {
 		err = fmt.Errorf("quarry: %s: registering views without the function that picks a request's view", c.Table)
 		return err
@@ -89,9 +88,7 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], vi
 		if viewErr != nil {
 			return engine.RegistryEntry{}, viewErr
 		}
-		// A view function may return nil, which is no view of res.
-		isView := v != nil && engine.Of(v).IsViewOf(base)
-		if !isView {
+		if !v.IsViewOf(res) {
 			viewErr = fmt.Errorf("the view function returned a resource that is neither %s nor a view of it", c.Table)
 			return engine.RegistryEntry{}, viewErr
 		}

@@ -386,9 +386,7 @@ func (r *routes[T]) inView(ctx context.Context) (*routes[T], error) {
 		err = fmt.Errorf("exchange: %s: picking the request's view: %w", r.res.Table(), err)
 		return nil, err
 	}
-	// A view function may return nil, which is no view of r's resource.
-	isView := view != nil && engine.Of(view).IsViewOf(engine.Of(r.res))
-	if !isView {
+	if !view.IsViewOf(r.res) {
 		err = fmt.Errorf("exchange: %s: the view function returned a resource that is neither %s nor a view of it", r.res.Table(), r.res.Table())
 		return nil, err
 	}

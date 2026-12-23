@@ -49,7 +49,7 @@ func NumberKeyRecords() []NumberKeyRecord {
 // NumberKeyFacets are the buckets every facet of NumberKeyRecords counts,
 // keyed by canonical decimal text: one bucket per value however it is
 // written, a list's element once per row.
-var NumberKeyFacets = map[string]map[string]int64{
+var NumberKeyFacets = map[string]map[string]int64{ //nolint:gochecknoglobals // read-only
 	"attrs.n":  {"7": 3, "3.5": 1, "0": 1},
 	"attrs.r":  {"1.5": 3, "2": 2},
 	"attrs.ns": {"7": 2, "1": 1, "0": 1},

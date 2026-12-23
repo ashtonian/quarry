@@ -100,12 +100,12 @@ func TestRowTenant_RefusesAmbiguousScopes(t *testing.T) {
 	}
 
 	_, err := mustListQuery(t, widgets, nil, filter.PostgresDialect{}).Build(filter.ListRelationScope(filter.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
-	assert.Error(t, err, "a list holds relations one way")
+	require.Error(t, err, "a list holds relations one way")
 	_, err = filter.BuildFacetQuery(widgets, filter.PostgresDialect{}, "1=1", nil, []filter.FacetRequest{{Field: "notes"}},
 		filter.WithFacetRelationScope(filter.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
-	assert.Error(t, err, "facets hold relations one way")
+	require.Error(t, err, "facets hold relations one way")
 	_, err = filter.BuildIncludeQuery(rel, filter.PostgresDialect{}, []core.Key{{"w1"}}, filter.WithIncludeRelationScope(filter.RelationScope{RowTenant: "tenant_id"}))
-	assert.ErrorContains(t, err, "owner's schema", "an include joins the owner's table")
+	require.ErrorContains(t, err, "owner's schema", "an include joins the owner's table")
 	_, err = filter.BuildIncludeQuery(rel, filter.PostgresDialect{}, []core.Key{{"w1"}}, filter.WithIncludeOwner(widgets), filter.WithIncludeRelationScope(filter.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
 	assert.Error(t, err, "an include holds relations one way")
 }

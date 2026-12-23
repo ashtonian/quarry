@@ -37,7 +37,7 @@ type operatorDef struct {
 // operatorTable names every operator once, in the order the vocabulary is
 // documented. The `$` keys, the flat suffixes and the operator classes all
 // derive from it; typeOperators says which types take each one.
-var operatorTable = []operatorDef{
+var operatorTable = []operatorDef{ //nolint:gochecknoglobals // read-only
 	{op: OpEq, kind: kindComparison},
 	{op: OpNe, suffix: "_ne", kind: kindComparison},
 	{op: OpGt, suffix: "_gt", kind: kindComparison},
@@ -67,7 +67,7 @@ var operatorTable = []operatorDef{
 }
 
 // operatorDefs is operatorTable by operator.
-var operatorDefs = func() map[FilterOperator]operatorDef {
+var operatorDefs = func() map[FilterOperator]operatorDef { //nolint:gochecknoglobals // read-only
 	m := make(map[FilterOperator]operatorDef, len(operatorTable))
 	for _, d := range operatorTable {
 		m[d.op] = d
@@ -100,7 +100,7 @@ func OperatorKeys() []string {
 
 // fieldOperators are the operators some field type takes, in table order:
 // the names filter_ops and GeneratorOptions.DefaultFilterOps may use.
-var fieldOperators = func() []FilterOperator {
+var fieldOperators = func() []FilterOperator { //nolint:gochecknoglobals // read-only
 	var ops []FilterOperator
 	for _, d := range operatorTable {
 		for _, typed := range typeOperators {
@@ -130,7 +130,7 @@ func isValidOperator(op FilterOperator) bool {
 
 // querySuffixes are the flat query-parameter suffixes, longest first, so a
 // suffix that ends another (`_null`, `_not_null`) is tried after it.
-var querySuffixes = func() []operatorDef {
+var querySuffixes = func() []operatorDef { //nolint:gochecknoglobals // read-only
 	var out []operatorDef
 	for _, d := range operatorTable {
 		if d.suffix != "" {
@@ -187,7 +187,7 @@ func isRelationPredicate(op FilterOperator) bool {
 // network value has no order its text shares, so it takes no range. Geo
 // operators on native geography or geometry storage are the one exception:
 // only PostGIS evaluates them, SQLite and Evaluate refuse them with E2115.
-var typeOperators = map[core.FieldType][]FilterOperator{
+var typeOperators = map[core.FieldType][]FilterOperator{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString:    {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpLike, OpILike, OpContains, OpNull, OpNotNull, OpExists},
 	core.FieldTypeInt:       {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},
 	core.FieldTypeFloat:     {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},

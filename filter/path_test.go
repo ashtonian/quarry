@@ -141,7 +141,7 @@ func TestPaths_ElementPathsReadElements(t *testing.T) {
 	sku := schema.Fields["lines"].Elements.Fields["sku"]
 
 	_, _, err = filter.PathValue(`{"sku":"x"}`, sku)
-	assert.Error(t, err)
+	require.Error(t, err)
 
 	doc, err := filter.DecodeDocument([]byte(`{"sku":"x"}`))
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestPaths_ElementPathsReadElements(t *testing.T) {
 	}
 	for _, elem := range []any{json.RawMessage(`{"sku":"x"}`), []byte(`{"sku":"x"}`), map[string]string{"sku": "x"}} {
 		_, _, err := filter.ElementRow{Element: elem}.Value(sku)
-		assert.Error(t, err, "%T is not decoded JSON", elem)
+		require.Error(t, err, "%T is not decoded JSON", elem)
 	}
 
 	// A document column named like the element placeholder is a column.
@@ -211,7 +211,7 @@ func TestPaths_WithPathsIsARequestView(t *testing.T) {
 		"bad type":       {Path: "attrs.x", Type: core.FieldTypeArray},
 	} {
 		_, err := base.WithPaths(d)
-		assert.Error(t, err, name)
+		require.Error(t, err, name)
 	}
 	_, withPathsErr := base.WithPaths(filter.PathDecl{Path: "attrs.ok", Type: core.FieldTypeString}, filter.PathDecl{Path: "attrs.ok", Type: core.FieldTypeString})
 	if withPathsErr == nil {

@@ -18,7 +18,7 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-var countField = &FieldSchema{ExternalName: "count", Column: "count", DataType: core.FieldTypeInt}
+var countField = &FieldSchema{ExternalName: "count", Column: "count", DataType: core.FieldTypeInt} //nolint:gochecknoglobals // read-only
 
 // valueRow holds count's value; nil is NULL.
 func valueRow(v any) Row {

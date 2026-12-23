@@ -67,7 +67,7 @@ var pathSegment = regexp.MustCompile(`^` + pathMemberChars + `{1,` + strconv.Ito
 
 // pathTypes are the member types a path may declare, and the scalars a
 // `storage:"scalar:<type>"` struct may be held as.
-var pathTypes = map[core.FieldType]bool{
+var pathTypes = map[core.FieldType]bool{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString: true, core.FieldTypeInt: true, core.FieldTypeFloat: true, core.FieldTypeDecimal: true,
 	core.FieldTypeBool: true, core.FieldTypeTimestamp: true, core.FieldTypeUUID: true,
 }

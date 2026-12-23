@@ -14,7 +14,7 @@ import (
 // supply absolute timestamps.
 var relativeTimePattern = regexp.MustCompile(`^now(?:([-+])(\d+)([smhdwM]))?$`)
 
-var relativeTimeUnits = map[string]time.Duration{
+var relativeTimeUnits = map[string]time.Duration{ //nolint:gochecknoglobals // read-only
 	"s": time.Second,
 	"m": time.Minute,
 	"h": time.Hour,

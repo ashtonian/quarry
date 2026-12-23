@@ -209,7 +209,7 @@ func TestQueryParamParser_OneOperatorFromTwoParameters(t *testing.T) {
 	_, err := qp.Parse(url.Values{"status": {"active", "inactive"}, "status_in": {"suspended"}})
 	require.Error(t, err)
 	assert.Equal(t, filter.ECodeInvalidOperator.String(), errorCode(t, err))
-	assert.ErrorContains(t, err, "parameters 'status' and 'status_in' both set $in on field 'status'")
+	require.ErrorContains(t, err, "parameters 'status' and 'status_in' both set $in on field 'status'")
 
 	ast, err := qp.Parse(url.Values{"status": {"active"}, "status_in": {"inactive"}})
 	require.NoError(t, err)

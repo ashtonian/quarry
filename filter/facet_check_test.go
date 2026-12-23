@@ -88,9 +88,9 @@ func TestWithPaths_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 	_, err = s.WithPaths(filter.PathDecl{Path: "labels.tier", Type: core.FieldTypeString, Facet: &filter.FacetSchema{
 		Type: filter.FacetTypeRange, Ranges: []filter.FacetRange{{Key: "low", Max: new(1.0)}},
 	}})
-	assert.ErrorContains(t, err, "a range facet buckets numbers, not string values")
+	require.ErrorContains(t, err, "a range facet buckets numbers, not string values")
 	_, err = s.WithPaths(filter.PathDecl{Path: "labels.size", Type: core.FieldTypeFloat, Facet: &filter.FacetSchema{Type: filter.FacetTypeRange}})
-	assert.ErrorContains(t, err, "a range facet needs at least one range")
+	require.ErrorContains(t, err, "a range facet needs at least one range")
 	_, err = s.WithPaths(filter.PathDecl{Path: "labels.size", Type: core.FieldTypeFloat, Facet: &filter.FacetSchema{
 		Type: filter.FacetTypeRange, Ranges: []filter.FacetRange{{Key: "small", Max: new(1.0)}, {Key: "big", Min: new(1.0)}},
 	}})
@@ -139,7 +139,7 @@ func TestBuildFacetQuery_ChecksHandBuiltFacets(t *testing.T) {
 			f.ExternalName, f.Table, f.Column, f.Facetable = "x", "items", "x", true
 			rs := &filter.ResourceSchema{Name: "items", Fields: map[string]*filter.FieldSchema{"x": f}}
 			_, err := filter.BuildFacetQuery(rs, filter.SQLiteDialect{}, "1=1", nil, []filter.FacetRequest{{Field: "x"}})
-			assert.ErrorContains(t, err, `BuildFacetQuery: facet "x": `+tc.want)
+			require.ErrorContains(t, err, `BuildFacetQuery: facet "x": `+tc.want)
 			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
 		})

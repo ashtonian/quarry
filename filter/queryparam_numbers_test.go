@@ -3,7 +3,6 @@
 package filter_test
 
 import (
-	"errors"
 	"net/url"
 	"testing"
 
@@ -44,7 +43,7 @@ func TestQueryParamParser_NumbersTakeTheJSONGrammar(t *testing.T) {
 		t.Run(tt.name+"="+tt.value, func(t *testing.T) {
 			_, err := qp.Parse(url.Values{tt.name: {tt.value}})
 			var perr *quarryerr.Error
-			require.True(t, errors.As(err, &perr), "got %v", err)
+			require.ErrorAs(t, err, &perr, "got %v", err)
 			assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), perr.Code, perr.Message)
 		})
 	}

@@ -29,7 +29,7 @@ func TestPolicyField_SharedColumnIsRefused(t *testing.T) {
 		_, ok, err := schema.PolicyField("shared_code")
 		assert.True(t, ok)
 		require.ErrorIs(t, err, filter.ErrAmbiguousPolicyField)
-		assert.ErrorContains(t, err, "the column of field Code (column shared_code) and the column of field Number (column shared_code)")
+		require.ErrorContains(t, err, "the column of field Code (column shared_code) and the column of field Number (column shared_code)")
 
 		for _, name := range []string{"sharedCode", "number"} {
 			f, ok, err := schema.PolicyField(name)
@@ -63,7 +63,7 @@ func TestPolicyField_FieldsAndPolicyFieldsOverlap(t *testing.T) {
 			}
 			f, ok, err := schema.PolicyField("owner")
 			assert.True(t, ok)
-			assert.ErrorIs(t, err, tt.wantErr)
+			require.ErrorIs(t, err, tt.wantErr)
 			assert.Same(t, tt.want, f)
 		})
 	}

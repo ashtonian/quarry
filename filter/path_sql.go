@@ -25,14 +25,14 @@ func FieldExpr(d Dialect, f *FieldSchema) string {
 		return member
 	}
 	column := f.sql(d)
-	switch {
-	case f.DataType == core.FieldTypeDate:
+	switch f.DataType {
+	case core.FieldTypeDate:
 		fieldExpr := d.ReadColumn(column, core.SQLDate)
 		return fieldExpr
-	case f.DataType == core.FieldTypeDecimal:
+	case core.FieldTypeDecimal:
 		fieldExpr := d.decimalValue(DecimalColumn(column))
 		return fieldExpr
-	case f.DataType == core.FieldTypeInterval:
+	case core.FieldTypeInterval:
 		fieldExpr := d.intervalOrder(intervalColumn(column))
 		return fieldExpr
 	}
@@ -164,10 +164,9 @@ func sqliteNumber(kind, literal string, member bool) string {
 
 // sqliteTimestampGlob and sqliteUUIDGlob are the canonical shapes as GLOB
 // patterns; SQLite has no built-in regular expressions.
-var (
-	sqliteTimestampGlob = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z"
-	sqliteUUIDGlob      = hexGlob(8) + "-" + hexGlob(4) + "-" + hexGlob(4) + "-" + hexGlob(4) + "-" + hexGlob(12)
-)
+const sqliteTimestampGlob = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z"
+
+var sqliteUUIDGlob = hexGlob(8) + "-" + hexGlob(4) + "-" + hexGlob(4) + "-" + hexGlob(4) + "-" + hexGlob(12) //nolint:gochecknoglobals // read-only
 
 // sqliteTimestamp is the canonical text of a UTC RFC 3339 member val, or
 // NULL: the 19-character date-time, then "Z" alone (length 20) or a "."

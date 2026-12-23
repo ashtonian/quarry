@@ -54,7 +54,7 @@ func decimalRecord(id, amount, doc string) DecimalRecord {
 
 // DecimalOrders are the presentation orders decimal sorts give
 // DecimalRecords: NULL greatest, ties on id in the primary direction.
-var DecimalOrders = map[string]string{
+var DecimalOrders = map[string]string{ //nolint:gochecknoglobals // read-only
 	"amount":     "jkimhnabcdefgl",
 	"-amount":    "lgfedcbanhmikj",
 	"doc.price":  "ihnabcdefgjklm",
@@ -64,7 +64,7 @@ var DecimalOrders = map[string]string{
 // DecimalFacets are the buckets decimal facets count over DecimalRecords:
 // amount's ranges and the price member's terms, each keyed by canonical
 // text, so h's and n's equal prices share a bucket.
-var DecimalFacets = map[string]map[string]int64{
+var DecimalFacets = map[string]map[string]int64{ //nolint:gochecknoglobals // read-only
 	"amount": {"0-1": 1, "1-100": 2, "100+": 7},
 	"doc.price": {
 		"0": 1, "10.5": 2, "9007199254740992.5": 1, "9007199254740993.5": 1, "9223372036854775807": 1, "9223372036854775808": 1,
@@ -74,7 +74,7 @@ var DecimalFacets = map[string]map[string]int64{
 
 // DecimalFacetOrders are DecimalFacets' terms facets cut through a tie,
 // which by text would keep 12345678901234567890 before 9007199254740992.5.
-var DecimalFacetOrders = map[string]FacetOrder{
+var DecimalFacetOrders = map[string]FacetOrder{ //nolint:gochecknoglobals // read-only
 	"doc.price": {Limit: 4, Keys: []string{"10.5", "0", "9007199254740992.5", "9007199254740993.5"}},
 }
 
@@ -85,7 +85,7 @@ func DecimalCases() []Case {
 	return cases
 }
 
-var decimalCases = []Case{
+var decimalCases = []Case{ //nolint:gochecknoglobals // read-only
 	{Name: "eq past 2^53 as a number", Filter: `{"amount":9007199254740993}`, Want: ids("b")},
 	{Name: "eq ignores a stored scale", Filter: `{"amount":"10.5"}`, Want: ids("hn")},
 	{Name: "eq at 38 digits", Filter: `{"amount":"12345678901234567890.123456789012345678"}`, Want: ids("f")},

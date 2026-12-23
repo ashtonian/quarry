@@ -42,7 +42,7 @@ func TimestampRecords() []TimestampRecord {
 // TimestampFacets are the buckets a terms facet of TimestampRecords' at
 // counts: one per instant, keyed by its canonical text
 // (corevalue.FormatTimestamp) whatever offset it was written in.
-var TimestampFacets = map[string]int64{
+var TimestampFacets = map[string]int64{ //nolint:gochecknoglobals // read-only
 	"2026-01-02T01:04:05.500000000Z": 3,
 	"2026-01-02T03:00:00.000000000Z": 1,
 	"2026-01-01T21:00:00.250000000Z": 1,
@@ -50,14 +50,14 @@ var TimestampFacets = map[string]int64{
 
 // TimestampOrders are the ids each sort lists TimestampRecords in: by
 // instant, NULL greatest, ties on id in the sort's direction.
-var TimestampOrders = map[string]string{
+var TimestampOrders = map[string]string{ //nolint:gochecknoglobals // read-only
 	"at":  "eabcdf",
 	"-at": "fdcbae",
 }
 
 // TimestampFilters are filters on at and the ids each selects, in id
 // order. A bound in another offset names the same instant.
-var TimestampFilters = map[string]string{
+var TimestampFilters = map[string]string{ //nolint:gochecknoglobals // read-only
 	`{"at":{"$eq":"2026-01-02T01:04:05.5Z"}}`:        "abc",
 	`{"at":{"$eq":"2026-01-02T03:04:05.5+02:00"}}`:   "abc",
 	`{"at":{"$gt":"2026-01-02T00:00:00Z"}}`:          "abcd",

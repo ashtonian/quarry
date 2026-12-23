@@ -58,7 +58,7 @@ type costFactors struct {
 	GeoUnindexedMultiplier int
 }
 
-var defaultCostFactors = costFactors{
+var defaultCostFactors = costFactors{ //nolint:gochecknoglobals // read-only
 	BaseCondition:          1,
 	UnindexedMultiplier:    10,
 	DocumentMultiplier:     5,

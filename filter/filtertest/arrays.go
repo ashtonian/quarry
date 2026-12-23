@@ -109,7 +109,7 @@ func ArrayRecords() []ArrayRecord {
 
 // ArrayFacets are the buckets array facets count over ArrayRecords: each
 // row once per distinct element of the array's type.
-var ArrayFacets = map[string]map[string]int64{
+var ArrayFacets = map[string]map[string]int64{ //nolint:gochecknoglobals // read-only
 	"doc.tags":  {"a": 2, "b": 2, "c": 1, "A": 1},
 	"doc.flags": {"true": 2, "false": 1},
 	"labels":    {"x": 3, "y": 2, "a": 2, "z": 2},
@@ -118,7 +118,7 @@ var ArrayFacets = map[string]map[string]int64{
 
 // ArrayFacetOrders are ArrayFacets' numeric terms facets cut through a
 // tie, which by text would keep 100 before 3.
-var ArrayFacetOrders = map[string]FacetOrder{
+var ArrayFacetOrders = map[string]FacetOrder{ //nolint:gochecknoglobals // read-only
 	"scores": {Limit: 3, Keys: []string{"9", "1", "3"}},
 }
 
@@ -128,7 +128,7 @@ type arrayCase struct {
 	name, filter, want, unknown string
 }
 
-var arrayCases = []arrayCase{
+var arrayCases = []arrayCase{ //nolint:gochecknoglobals // read-only
 	{"path some eq", `{"doc.tags":{"$some":{"$eq":"a"}}}`, "ah", ""},
 	{"path some in", `{"doc.tags":{"$some":{"$in":["a","c"]}}}`, "abh", ""},
 	{"path some in none", `{"doc.tags":{"$some":{"$in":[]}}}`, "", ""},
@@ -201,7 +201,7 @@ type containsList struct {
 	unknown          string
 }
 
-var containsLists = []containsList{
+var containsLists = []containsList{ //nolint:gochecknoglobals // read-only
 	{field: "doc.tags", held: []any{"a", "b"}, absent: "zz", want: "a", unknown: "cdefijk"},
 	{field: "doc.counts", held: []any{int64(7)}, absent: int64(123456), want: "bg", unknown: "cdefhijk"},
 	{field: "doc.prices", held: []any{"9.5", "10.5"}, absent: "0.125", want: "a", unknown: "cdefhijk"},

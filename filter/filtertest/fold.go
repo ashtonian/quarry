@@ -42,7 +42,7 @@ func FoldCases() []Case {
 	return cases
 }
 
-var foldCases = []Case{
+var foldCases = []Case{ //nolint:gochecknoglobals // read-only
 	{Name: "long s is no s", Filter: `{"name":{"$ilike":"s"}}`, Want: ids("")},
 	{Name: "final sigma is no sigma", Filter: `{"name":{"$ilike":"σ"}}`, Want: ids("")},
 	{Name: "micro sign is no mu", Filter: `{"name":{"$ilike":"μ"}}`, Want: ids("")},
@@ -60,7 +60,7 @@ func FoldUnicodeCases() []Case {
 	return unicodeCases
 }
 
-var foldUnicodeCases = []Case{
+var foldUnicodeCases = []Case{ //nolint:gochecknoglobals // read-only
 	{Name: "dotted capital I lower-cases to i", Filter: `{"name":{"$ilike":"i"}}`, Want: ids("d")},
 	{Name: "a stored capital lower-cases", Filter: `{"name":{"$ilike":"éclair"}}`, Want: ids("f")},
 	{Name: "a pattern's capital lower-cases", Filter: `{"name":{"$ilike":"STRAẞE"}}`, Want: ids("g")},

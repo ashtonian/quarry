@@ -58,7 +58,7 @@ func GeoCases() []Case {
 	return cases
 }
 
-var geoCases = []Case{
+var geoCases = []Case{ //nolint:gochecknoglobals // read-only
 	{Name: "near reads numbers, numeric strings and exponents alike", Filter: `{"loc":{"$near":{"lat":10,"lon":10,"distance":"1km"}}}`, Want: ids("abjko")},
 	{Name: "near reads hexadecimal strings", Filter: `{"loc":{"$near":{"lat":16,"lon":16,"distance":"1km"}}}`, Want: ids("m")},
 	{Name: "near reflects a latitude beyond the pole", Filter: `{"loc":{"$near":{"lat":80,"lon":10,"distance":"1km"}}}`, Want: ids("g")},

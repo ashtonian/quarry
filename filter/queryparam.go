@@ -18,7 +18,7 @@ import (
 
 // reservedParams are the list request parameters (params.go), never
 // field filters.
-var reservedParams = map[string]bool{
+var reservedParams = map[string]bool{ //nolint:gochecknoglobals // read-only
 	ParamFilter: true, ParamSort: true, ParamCursor: true, ParamPageSize: true,
 	ParamIncludeTotal: true, ParamIncludeDeleted: true, ParamSearch: true,
 	ParamFacets: true, ParamFields: true, ParamInclude: true, ParamExpand: true,

@@ -451,7 +451,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 // Struct-typed (object) fields get no default: a struct the database holds
 // as a scalar declares it with `storage:"scalar:<type>"` and takes that
 // type's defaults, and a document opts in with filter_ops.
-var defaultFilterOps = map[core.FieldType][]FilterOperator{
+var defaultFilterOps = map[core.FieldType][]FilterOperator{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString:    {OpEq, OpNe, OpContains, OpLike, OpILike, OpIn, OpNin},
 	core.FieldTypeInt:       {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin},
 	core.FieldTypeFloat:     {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin},
@@ -522,8 +522,8 @@ func sortable(t reflect.Type, ft core.FieldType) bool {
 }
 
 var (
-	valuerType        = reflect.TypeFor[driver.Valuer]()
-	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+	valuerType        = reflect.TypeFor[driver.Valuer]()          //nolint:gochecknoglobals // read-only
+	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]() //nolint:gochecknoglobals // read-only
 )
 
 // addDocSortPaths adds the path sort keys a document field declares to

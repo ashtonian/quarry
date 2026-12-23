@@ -332,7 +332,7 @@ func (f *FieldSchema) EffectiveOperators() []FilterOperator {
 }
 
 // nullTests are the NULL tests, in the order the vocabulary is documented.
-var nullTests = []FilterOperator{OpNull, OpNotNull, OpExists}
+var nullTests = []FilterOperator{OpNull, OpNotNull, OpExists} //nolint:gochecknoglobals // read-only
 
 func isNullTest(op FilterOperator) bool {
 	contains := slices.Contains(nullTests, op)

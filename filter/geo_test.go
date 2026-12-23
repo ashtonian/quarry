@@ -5,7 +5,6 @@ package filter_test
 import (
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 
 	"github.com/ashtonian/quarry/core"
@@ -91,14 +90,14 @@ func TestFilterParser_GeoWithinPolygon(t *testing.T) {
 func TestFilterParser_GeoNear_InvalidCoords(t *testing.T) {
 	fp := filter.NewFilterParser(geoTestSchema(), nil)
 	_, err := fp.Parse(`{"location":{"$near":{"lat":999,"lon":-74.006,"distance":"5km"}}}`)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "E2112")
 }
 
 func TestFilterParser_GeoNear_InvalidDistance(t *testing.T) {
 	fp := filter.NewFilterParser(geoTestSchema(), nil)
 	_, err := fp.Parse(`{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5parsecs"}}}`)
-	assert.Error(t, err)
+	require.Error(t, err)
 	assert.Contains(t, err.Error(), "E2113")
 }
 
@@ -242,7 +241,7 @@ func TestGeoSQL_OperandMismatch(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("%T %s", d, name), func(t *testing.T) {
 				_, err := d.Condition(field, node.Op, node.Value, func(any) string { return "?" })
-				assert.Error(t, err)
+				require.Error(t, err)
 				_, err = filter.Evaluate(node, filter.RowFunc(func(*filter.FieldSchema) (any, bool, error) { return nil, false, nil }))
 				assert.Error(t, err, "Evaluate on a NULL point")
 			})
@@ -301,7 +300,7 @@ func TestGeoCostEstimation(t *testing.T) {
 
 	pf := filter.NewParsedFilter(ast)
 	// Unindexed geo field should have high cost (50x base).
-	assert.True(t, pf.EstimatedCost() >= 50, "expected geo cost >= 50, got %d", pf.EstimatedCost())
+	assert.GreaterOrEqual(t, pf.EstimatedCost(), 50, "expected geo cost >= 50, got %d", pf.EstimatedCost())
 }
 
 func TestGeoCostEstimation_Indexed(t *testing.T) {
@@ -333,5 +332,5 @@ func TestGeoSQL_Postgres_Near_Format(t *testing.T) {
 	assert.Contains(t, result.Where, "$1")
 	assert.Contains(t, result.Where, "$2")
 	assert.Contains(t, result.Where, "$3")
-	assert.False(t, strings.Contains(result.Where, "40.71"), "SQL should not contain interpolated lat")
+	assert.NotContains(t, result.Where, "40.71", "SQL should not contain interpolated lat")
 }

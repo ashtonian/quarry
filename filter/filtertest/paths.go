@@ -62,7 +62,7 @@ func PathRecords() []PathRecord {
 // PathOrders are the presentation orders path sorts give PathRecords: an
 // absent member sorts as NULL (greatest), ties on id in the primary
 // direction.
-var PathOrders = map[string]string{
+var PathOrders = map[string]string{ //nolint:gochecknoglobals // read-only
 	"attrs.size":      "agbecdfh",
 	"-attrs.size":     "hfdcebga",
 	"attrs.seen":      "aebcdfgh",
@@ -80,7 +80,7 @@ var PathOrders = map[string]string{
 
 // PathFacets are the buckets path facets count over PathRecords; an absent
 // member is in no bucket.
-var PathFacets = map[string]map[string]int64{
+var PathFacets = map[string]map[string]int64{ //nolint:gochecknoglobals // read-only
 	"attrs.color":    {"red": 1, "blue": 1, "Red": 1},
 	"attrs.on":       {"true": 2, "false": 1},
 	"settings.mode":  {"auto": 2, "manual": 1, "": 1},
@@ -92,7 +92,7 @@ var PathFacets = map[string]map[string]int64{
 
 // PathFacetOrders are PathFacets' numeric terms facets cut through a tie,
 // which by text would keep 10.25 and 100 before 9.5.
-var PathFacetOrders = map[string]FacetOrder{
+var PathFacetOrders = map[string]FacetOrder{ //nolint:gochecknoglobals // read-only
 	"attrs.price": {Limit: 3, Keys: []string{"-1", "9.5", "10.25"}},
 }
 

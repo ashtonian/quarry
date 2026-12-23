@@ -323,7 +323,7 @@ func lowerBound(r FacetRange) float64 {
 // PostgreSQL's interval text follows the session's IntervalStyle, inet
 // writes a host's /32, and both network types write an IPv4-compatible
 // IPv6 address in dotted form. A document's text differs by backend too.
-var facetKeyTypes = map[core.FieldType]bool{
+var facetKeyTypes = map[core.FieldType]bool{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString: true, core.FieldTypeBool: true,
 	core.FieldTypeInt: true, core.FieldTypeFloat: true, core.FieldTypeDecimal: true,
 	core.FieldTypeDate: true, core.FieldTypeTimestamp: true, core.FieldTypeTime: true,

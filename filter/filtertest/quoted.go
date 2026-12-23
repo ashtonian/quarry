@@ -42,7 +42,7 @@ func QuotedCases() []Case {
 	return cases
 }
 
-var quotedCases = []Case{
+var quotedCases = []Case{ //nolint:gochecknoglobals // read-only
 	{Name: "eq int64 max", Filter: `{"n":"9223372036854775807"}`, Want: ids("a")},
 	{Name: "eq the negated max", Filter: `{"n":"-9223372036854775807"}`, Want: ids("b")},
 	{Name: "eq int64 min", Filter: `{"n":"-9223372036854775808"}`, Want: ids("g")},

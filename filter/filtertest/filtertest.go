@@ -40,7 +40,7 @@ type Record struct {
 // Base is the instant timestamps are offset from; Now is the parser clock
 // relative tokens resolve against.
 var (
-	Base = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	Base = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) //nolint:gochecknoglobals // read-only
 	Now  = func() time.Time {
 		now := Base.Add(3 * time.Second)
 		return now

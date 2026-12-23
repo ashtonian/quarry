@@ -231,7 +231,7 @@ func TestMembership_RefusesMalformedLookups(t *testing.T) {
 				Constraints: []*PolicyConstraint{{Field: tc.field, Member: tc.l}},
 			})
 			require.ErrorIs(t, err, ErrPolicyInvalid)
-			assert.ErrorContains(t, err, `field "`+tc.field+`": `, "the constraint is named")
+			require.ErrorContains(t, err, `field "`+tc.field+`": `, "the constraint is named")
 			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "a lookup is the server's, never the request's")
 		})

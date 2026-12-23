@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	statusField = &FieldSchema{ExternalName: "status", Table: "items", Column: "status", DataType: core.FieldTypeString}
-	colorField  = &FieldSchema{ExternalName: "attrs.color", DataType: core.FieldTypeString,
+	statusField = &FieldSchema{ExternalName: "status", Table: "items", Column: "status", DataType: core.FieldTypeString} //nolint:gochecknoglobals // read-only
+	colorField  = &FieldSchema{ExternalName: "attrs.color", DataType: core.FieldTypeString,                              //nolint:gochecknoglobals // read-only
 		Path: &JSONPath{Table: "items", Column: "attrs", Segments: []string{"color"}, Storage: StorageJSONB}}
 )
 

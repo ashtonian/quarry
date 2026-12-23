@@ -80,7 +80,7 @@ const wgs84 = 4326
 // --- Distance Parsing ---
 
 // distanceUnits maps unit suffixes to their meter conversion factors.
-var distanceUnits = map[string]float64{
+var distanceUnits = map[string]float64{ //nolint:gochecknoglobals // read-only
 	"m":  1,
 	"km": 1000,
 	"mi": 1609.344,

@@ -16,7 +16,7 @@ import (
 // on a string is a literal, case-sensitive substring.
 
 // likeEscaper makes a literal safe inside a LIKE pattern.
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`) //nolint:gochecknoglobals // read-only
 
 // EscapeLike returns s as a `$like` pattern matching s literally; append `%`
 // for a prefix match.

@@ -215,7 +215,7 @@ func TestBuildFacetQuery_RefusesAnOffsetFragment(t *testing.T) {
 		offset, err := filter.NewSQLBuilder(schema, d, filter.WithStartParam(3)).Build(ast)
 		require.NoError(t, err)
 		_, err = filter.BuildFacetQuery(schema, d, offset.Where, offset.Args, []filter.FacetRequest{{Field: "status"}})
-		assert.ErrorContains(t, err, "names placeholder 4 with 1 arguments", d.Name())
+		require.ErrorContains(t, err, "names placeholder 4 with 1 arguments", d.Name())
 
 		plain, err := filter.NewSQLBuilder(schema, d).Build(ast)
 		require.NoError(t, err)

@@ -28,6 +28,6 @@ func TestWithPaths_MemberLengthIsStated(t *testing.T) {
 
 	over := longest + "a"
 	_, err = s.WithPaths(filter.PathDecl{Path: "labels." + over, Type: core.FieldTypeString})
-	assert.ErrorContains(t, err, strconv.Quote(over)+" is not an identifier: 1 to "+strconv.Itoa(filter.MaxPathMemberLen)+" of [A-Za-z0-9_-]")
+	require.ErrorContains(t, err, strconv.Quote(over)+" is not an identifier: 1 to "+strconv.Itoa(filter.MaxPathMemberLen)+" of [A-Za-z0-9_-]")
 	assert.Equal(t, 64, filter.MaxPathMemberLen)
 }

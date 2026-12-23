@@ -101,7 +101,7 @@ func TestPolicyConstraints_Rejects(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := ApplyPolicyConstraints(policySchema(), nil, &PolicyConstraints{Constraints: []*PolicyConstraint{tt.c}})
 			require.ErrorIs(t, err, ErrPolicyInvalid)
-			assert.ErrorContains(t, err, tt.want)
+			require.ErrorContains(t, err, tt.want)
 			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "%v", err)
 		})
@@ -222,7 +222,7 @@ func TestPolicyFault_HoldsNoCodedError(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			fault := policyFault("owner", err)
-			assert.ErrorIs(t, fault, ErrPolicyInvalid)
+			require.ErrorIs(t, fault, ErrPolicyInvalid)
 			assert.Equal(t, `filter: invalid policy constraint: field "owner": m`, fault.Error())
 			_, isCodedError := errors.AsType[*quarryerr.Error](fault)
 			assert.False(t, isCodedError)

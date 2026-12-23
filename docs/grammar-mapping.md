@@ -61,11 +61,11 @@ PostgREST's form is the nearest: one parameter per condition. django-filter name
 
 The same spelling can select different rows. These are the differences a port has to check:
 
-- **NULL.** quarry follows SQL's three-valued logic everywhere: `$ne`, `$nin` and `$not` never select a row whose field is NULL, and `{"f":null}` (or `$eq: null`) is E2073; ask with `$null`, `$not_null` or `$exists`. PostgREST's `isdistinct` treats NULL as a comparable value; quarry has no such operator. Django reads `exact` with `None` as `IS NULL`, but django-filter skips an empty value rather than passing it, so a query string reaches NULL through `isnull`.
+- **NULL.** quarry follows SQL's three-valued logic everywhere: `$ne`, `$nin` and `$not` never select a row whose field is NULL, and `{"f":null}` (or `$eq: null`) is E2073, E2116 on a `uuid` field; ask with `$null`, `$not_null` or `$exists`. PostgREST's `isdistinct` treats NULL as a comparable value; quarry has no such operator. Django reads `exact` with `None` as `IS NULL`, but django-filter skips an empty value rather than passing it, so a query string reaches NULL through `isnull`.
 - **Documents and NULL.** A quarry JSON path's member is absent, and so SQL NULL, when the key is missing, holds JSON `null`, or holds another JSON kind than the path's type; `$null` on the whole document tests the column. Django distinguishes SQL `NULL` (`isnull=True`) from JSON `null` (`JSONNull()`), and a key's `isnull` finds a missing key. ent's `sqljson.ValueIsNull` is true for JSON `null`, not for a database NULL.
 - **Empty sets.** `$in: []` matches no row and `$nin: []` every row, NULL or not; the set binds as one parameter whatever its size ([sets](queries.md#sets)).
-- **Patterns and case.** `$like` is case-sensitive on both backends (SQLite runs it as GLOB); `%` is any run, `_` one character, `\` escapes, and `*` is a literal asterisk, where PostgREST reads `*` as `%`. `$ilike` lower-cases each character as PostgreSQL's ILIKE does under `pg_c_utf8`, on SQLite too (through `quarry_fold`), and ASCII letters only under `filter.CollationC`. `$contains` on a string is a literal, case-sensitive substring on every backend. Django's `contains`, `startswith` and `endswith` act like their case-insensitive forms on SQLite, and its `iexact` and `icontains` do not fold non-ASCII letters there.
-- **String order.** Ranges, sorts and keyset seeks compare strings by code point (`pg_c_utf8` on PostgreSQL 17+, `"C"` with `filter.CollationC`, `BINARY` on SQLite), not by the database's default collation, so the database, `filter.Evaluate` and a cursor's seek order strings alike. PostgREST's operators are the SQL operators of its table, and Django's lookups compile to SQL, so both compare with the column's collation.
+- **Patterns and case.** `$like` is case-sensitive on every backend (SQLite runs it as GLOB); `%` is any run, `_` one character, `\` escapes, and `*` is a literal asterisk, where PostgREST reads `*` as `%`. `$ilike` lower-cases each character as PostgreSQL's ILIKE does under `pg_c_utf8`, on CockroachDB (through `lower`) and SQLite (through `quarry_fold`) too, and ASCII letters only under `filter.CollationC`. `$contains` on a string is a literal, case-sensitive substring on every backend. Django's `contains`, `startswith` and `endswith` act like their case-insensitive forms on SQLite, and its `iexact` and `icontains` do not fold non-ASCII letters there.
+- **String order.** Ranges, sorts and keyset seeks compare strings by code point (`pg_c_utf8` on PostgreSQL 17+, `"C"` with `filter.CollationC`, a plain `STRING` on CockroachDB, `BINARY` on SQLite), not by the database's default collation, so the database, `filter.Evaluate` and a cursor's seek order strings alike. PostgREST's operators are the SQL operators of its table, and Django's lookups compile to SQL, so both compare with the column's collation.
 - **Numbers and decimals.** Values are type-checked before any SQL exists: a float or int field takes a JSON number (`"1.5"` is E2073) unless it is tagged `json:",string"` ([quoted values](schema-configuration.md#quoted-values)), integers stay exact (a float beyond ±2^53 is refused), and a decimal field takes a number or a numeric string and compares by exact value on every backend, SQLite included, through `quarrysql`'s functions ([decimals](schema-configuration.md#decimals)).
 - **Arrays.** `$contains` holds when the array holds every listed element (`@>`, PostgREST's `cs`, `ArrayField`'s `contains`). `$some`, `$none` and `$every` test one element at a time against a condition, every predicate on the same element (`{"scores":{"$some":{"$gte":5,"$lt":10}}}`); overlap is `$some` with `$in`. quarry has no contained-by (`cd`, `contained_by`) and no length test (`ArrayField`'s `len`, `sqljson.LenEQ`).
 - **JSON documents.** A plain object on a document field is whole-document equality, not a partial match; `$contains` is containment (`@>`) and `$has_key` jsonb's `?`. A member filters only once a path declares it ([JSON paths](queries.md#json-paths)): PostgREST's `->` / `->>`, Django's key lookups (`data__owner__name`) and ent's `sqljson.Path` reach any key.
@@ -101,7 +101,7 @@ What quarry does with each, where it differs:
 - `include_deleted` is the request asking; the server grants it through `Scope.IncludeDeleted`, and it is E2067 on a resource without a `quarry.DeletedColumn`.
 - `search` is one predicate that never orders the page: a case-insensitive substring match of the whole query, alike on every provider, or under `quarry.SearchLanguage` `to_tsvector` / `plainto_tsquery` in the resource's language on PostgreSQL and CockroachDB ([search and facets](queries.md#search-and-facets)). The search fields are the schema's, not the request's.
 - `facets` counts the matched rows per term or per declared range of a field tagged `quarry:"filter,facet"`, or per related key of a `Facetable()` relation ([facet by related keys](relations.md#facet-by-related-keys)); no sum, average, minimum or maximum.
-- `fields` is checked (a name that is no field of the response is E2071) but does not narrow the query: the service drops the members the mask leaves out ([field mask](queries.md#field-mask)).
+- `fields` is checked (a name that is no field of the response is E2071). `ListPartial`, which the list route calls for a request with a mask, narrows the `SELECT` to the masked fields' columns and the key's and sort's; `List` reads every column, and the service drops the members the mask leaves out ([field mask](queries.md#field-mask)).
 - `include` returns related keys, not rows: each page row's visible related keys in `_relations`, at most `filter.MaxIncludes` (3) relations and 100 keys per owner (`filter.WithMaxIncludePerRelation`) ([include related keys](relations.md#include-related-keys)).
 - `expand` returns the rows of a relation declared `Expandable()` one hop from the page: the keys in `_relations` and each related row once in `_expanded`, by key, narrowed to its own mask `fields[relation]`, whose bracket names the relation where JSON:API's `fields[type]` names a type. An owner carries at most the relation's `ExpandLimit` (20 by default) and the page at most `MaxExpandRows` (500) related rows; the include and expansion relations together are at most `filter.MaxIncludes` ([expand related rows](relations.md#expand-related-rows)).
 
@@ -119,7 +119,7 @@ What quarry does with each, where it differs:
 
 ## Paging
 
-quarry pages by keyset only. `page_size` sets the page (the resource's default, 50 unless `quarry.PageSize` says otherwise; a size above its maximum, 1000 by default, is clamped; zero, a negative or a non-integer is E2067). Each page's `page_info` carries `start_cursor` and `end_cursor` toward the pages that exist, with `has_prev_page` and `has_next_page`, and `cursor` takes either one back. The next page seeks past the last row's key rather than counting rows, so with an index on the sort's columns it costs the same at any depth, and rows inserted or deleted before the cursor neither repeat nor skip a row. A cursor is opaque, capped at 4 KiB, and refused with E2082 under another sort, key or release generation ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)). There is no offset, page number or `Range`: `offset` and `limit` are E2071 like any unknown parameter.
+quarry pages by keyset only. `page_size` sets the page (the resource's default, 50 unless `quarry.PageSize` says otherwise; a size above its maximum, 1000 by default, is clamped; `page_size=0` asks for no rows, only the facets or the total the request names beside it ([totals](queries.md#totals)); a negative or non-integer size is E2067). Each page's `page_info` carries `start_cursor` and `end_cursor` toward the pages that exist, with `has_prev_page` and `has_next_page`, and `cursor` takes either one back. The next page seeks past the last row's key rather than counting rows, so with an index on the sort's columns it costs the same at any depth, and rows inserted or deleted before the cursor neither repeat nor skip a row. A cursor is opaque, capped at 4 KiB, and refused with E2082 under another sort, key or release generation ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)). There is no offset, page number or `Range`: `offset` and `limit` are E2071 like any unknown parameter.
 
 | | quarry | PostgREST | DRF | ent | sqlc |
 |---|---|---|---|---|---|
@@ -130,7 +130,7 @@ quarry pages by keyset only. `page_size` sets the page (the resource's default, 
 
 ## Relations
 
-quarry filters by related rows through relations a model declares over definitions (`quarry.Related` with `HasMany`, `BelongsTo` or `ManyToMany`), or pair tables a `relation:"…"` tag declares ([relations](relations.md), [pair tables](pair-tables.md)). Each predicate compiles to one correlated `EXISTS` / `NOT EXISTS`, so a row matches once however many related rows it has, and related rows are held to the request's tenant and live rows.
+quarry filters by related rows through relations a model declares over definitions (`quarry.Related` with `HasMany`, `BelongsTo` or `ManyToMany`), or pair tables a `relation:"…"` tag declares ([relations](relations.md), [pair tables](pair-tables.md)). Each predicate compiles to one correlated `EXISTS` / `NOT EXISTS`, so a row matches once however many related rows it has, and related rows are held to live rows and, unless the relation is `PolicyScoped()`, to the request's tenant.
 
 | Request | quarry | PostgREST | django-filter | ent | sqlc |
 |---|---|---|---|---|---|
@@ -145,7 +145,7 @@ quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and
 
 ## Patches
 
-A quarry patch is RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or `application/json` as the SDK sends it) or RFC 6902 JSON Patch (`application/json-patch+json`) with the `array_append` extension, validated against the resource's patch paths and compiled to one `UPDATE … RETURNING` scoped to the tenant, live rows and policy ([patches](patches.md), [resource updates](patches.md#resource-updates)). `TestDocTables` renders a row per operation `patch.Ops` recognizes.
+A quarry patch is RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or `application/json` as the SDK sends it) or RFC 6902 JSON Patch (`application/json-patch+json`) with the `array_append` extension, validated against the resource's patch paths and compiled to an `UPDATE … RETURNING` scoped to the tenant, live rows and policy ([patches](patches.md), [resource updates](patches.md#resource-updates)). `TestDocTables` renders a row per operation `patch.Ops` recognizes.
 
 <!-- BEGIN rendered mapping-patch-operations: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
 
@@ -171,21 +171,50 @@ A quarry patch is RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or 
 | Insert | `Create` of one row or a batch of at most `MaxRows`, all or nothing: each row composed with its defaults, key, tenant, stamps and relation pairs, held to the scope's policy ([creates](writes.md#creates)) | `POST` of an object or an array | `create`; `many=True` creates a list | `Create()`, `CreateBulk()` | `INSERT … RETURNING *`; `:copyfrom` for a batch on pgx |
 | Replace | `Replace` of one row from a `PUT` body, the row whole: a member it leaves out is reset, a member the replace holds is left out or carries its stored value ([replaces](writes.md#replaces)) | `PUT` for one row, an upsert | `update` (`PUT`); `partial_update` (`PATCH`) takes every field as optional | — | `UPDATE … SET` every column |
 | Delete, restore | `Delete` by key or by filter, over HTTP one row or a batch's `id[]`: soft on a resource with a `DeletedColumn`, which `Restore` brings back, or hard, with the row's pairs and each has-many's `OnDelete` ([deletes](writes.md#deletes)) | `DELETE` with filters | `destroy` of one row, 204 | `Delete().Where(…)` | `DELETE`, or `UPDATE … SET deleted_at = NULL` |
-| Upsert | — : a create of a key that exists is 409 E2093 | `POST` (`Prefer: resolution=merge-duplicates`, `on_conflict`), `PUT` for one row | — : a `PUT` of a missing row is 404 | `OnConflict()` | `INSERT … ON CONFLICT (id) DO UPDATE` |
+| Upsert | `quarry.OnConflict(target, resolution)` on a create: a row whose key (`quarry.KeyConflict`) or declared `Unique` value is held already is left as it stands (`SkipExisting`) or written into the held row as a replace writes it (`MergeExisting`); over HTTP, `POST ?on_conflict=$key&resolution=merge` or `skip`. Without it, a create of a key that exists is 409 E2093 ([resolving conflicts](writes.md#resolving-conflicts)) | `POST` (`Prefer: resolution=merge-duplicates`, `on_conflict`), `PUT` for one row | — : a `PUT` of a missing row is 404 | `OnConflict()` | `INSERT … ON CONFLICT (id) DO UPDATE` |
 
 ## Gaps
 
 What quarry refuses that one of the others accepts. sqlc runs whatever SQL a query holds, so a fixed query can do each of these; quarry refuses them as requests a client shapes:
 
-- **Offset paging.** `offset`, `limit`, a `Range` header or a page number: keyset cursors only, so a client cannot jump to page N.
-- **Request-chosen NULL placement, sorts on related rows or counts, more than 3 sort fields** (by default): PostgREST's `nullsfirst` and to-one embed columns, ent's `ByPostsCount` and `OrderNullsFirst`.
+- **Offset paging.** `offset`, `limit` or a page number, each E2071 as an unknown parameter; a `Range` header is ignored. Keyset cursors only, so a client cannot jump to page N.
+- **Request-chosen NULL placement, sorts on related rows or counts, more than 3 sort fields** (by default): PostgREST's `nullsfirst` and to-one embed columns, ent's `ByPostsCount` and `OrderNullsFirst`. A server can still declare a count as a sortable [computed column](queries.md#computed-columns).
 - **Operators outside the table** (E2072): regular expressions (`match`, `imatch`, `regex`, `iregex`), `isdistinct`, contained-by (`cd`, `contained_by`), the range operators (`ov` on a range, `sl`, `sr`, `nxr`, `nxl`, `adj`), array length (`len`, `sqljson.LenEQ`) and Django's date-part transforms. PostgREST's `any` / `all` modifiers are `$or` / `$and` of the operator, and `has_keys` / `has_any_keys` `$and` / `$or` of `$has_key`.
 - **Undeclared fields and members** (E2071): PostgREST filters any column and any JSON key it can read, Django any key through a key lookup; quarry only the fields tagged `quarry:"filter"`, the key, and declared paths.
 - **A null equality** (`{"f":null}`, E2073), where Django's `exact=None` is `IS NULL`.
 - **Repeated list parameters** (E2067) and repeated non-equality flat parameters (E2072), each of which another server might read as first or last.
 - **Search variants.** One search parameter per request, matched in the resource's mode: the whole query as one substring, not split into terms as DRF's is, or `plainto_tsquery` in the resource's language; no per-request mode or language, no phrase or web-search syntax, no DRF prefix (`^`, `=`, `$`, `@`).
 - **Nested rows and other aggregates.** `include` returns related keys, `expand` the related rows one hop away beside the page's rows rather than nested in each, `facets` counts; no rows two hops away, sums or averages.
-- **Upserts, deletes by filter over HTTP, and patch operations SQL cannot run.** No upsert: a create of a key that exists is 409 E2093. The delete routes name rows by key; a delete by filter (`quarry.ByFilter`) is the server's own call. `move`, `copy`, `test` and writes of an array element other than an `add` at a native array's end apply to a Go value only (E2068 / E2070 in SQL).
+- **Deletes by filter over HTTP, and patch operations SQL cannot run.** The delete routes name rows by key, one row or a batch's `id[]`; a delete by filter (`quarry.ByFilter`) is the server's own call. `move`, `copy`, `test` and writes of an array element other than an `add` at a native array's end apply to a Go value only (E2068 / E2070 in SQL).
+
+Each request below is one of those gaps as a client sends it, with the status and code quarry answers it with. `TestDocTables` sends each through a resource's routes, so a release that starts answering one fails until the request, and its gap above, leave this page.
+
+<!-- BEGIN rendered mapping-gaps: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
+
+| Request | quarry's answer |
+|---|---|
+| `GET ?offset=10` | 422 E2071 |
+| `GET ?limit=10` | 422 E2071 |
+| `GET ?page=2` | 422 E2071 |
+| `GET ?sort=name.nullsfirst` | 422 E2079 |
+| `GET ?sort=commands`, a relation | 422 E2079 |
+| `GET ?sort=id,name,count,status` | 422 E2081 |
+| `GET ?filter={"name":{"$regex":"^a"}}` | 422 E2072 |
+| `GET ?filter={"name":{"$isdistinct":"a"}}` | 422 E2072 |
+| `GET ?filter={"tags":{"$contained_by":["a"]}}` | 422 E2072 |
+| `GET ?filter={"tags":{"$len":1}}` | 422 E2072 |
+| `GET ?secret=1`, an undeclared field | 422 E2071 |
+| `GET ?filter={"name":null}` | 422 E2073 |
+| `GET ?sort=name&sort=id` | 422 E2067 |
+| `GET ?count_gte=1&count_gte=2` | 422 E2072 |
+| `GET ?search=a&search_language=french` | 422 E2071 |
+| `GET ?expand=commands.receipts` | 422 E2071 |
+| `DELETE ?status=offline` | 422 E2067 |
+| `PATCH` of a row with `move` | 422 E2070 |
+| `PATCH` of a row with `copy` | 422 E2070 |
+| `PATCH` of a row with `test` | 422 E2068 |
+
+<!-- END rendered mapping-gaps -->
 
 What quarry offers that the cited documentation of the others does not:
 
@@ -194,7 +223,7 @@ What quarry offers that the cited documentation of the others does not:
 - **Relation predicates written where they apply.** `$some` holds every predicate on one related row wherever it stands under `$and`, `$or` and `$not`, two relations deep, without the embed per set of conditions PostgREST declares in `select` (aliased for a second set on one relation), and unlike django-filter, which applies each filter in a `filter()` call of its own.
 - **Element conditions** on scalar arrays and arrays of objects (`{"items":{"$some":{"sku":"a","qty":{"$gt":2}}}}`, [array elements](queries.md#array-elements)).
 - **Keyset cursors under any allowed sort**, both directions, opaque and bound to their sort, where DRF's cursor pagination needs a unique, unchanging ordering and PostgREST and ent's core page by offset.
-- **One result on PostgreSQL, SQLite and in memory** (`filter.Evaluate`): code-point string order and exact decimals on every backend, and relative time tokens resolved once per request.
+- **One result on PostgreSQL, CockroachDB, SQLite and in memory** (`filter.Evaluate`): code-point string order and exact decimals on every backend, and relative time tokens resolved once per request.
 - **Patches beyond setting columns.** Merge patches that merge into stored documents in SQL, document member operations with RFC 6902's preconditions, membership writes by key, `SkipUnchanged` to write and report only the rows that change, and varied all-or-nothing batches with per-row preimage checks.
 
 ## Sources

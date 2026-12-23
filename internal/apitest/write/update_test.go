@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
@@ -199,7 +200,7 @@ func TestPlanUpdate_ScopesRowsAsAListDoes(t *testing.T) {
 }
 
 func TestSkipUnchanged_SQL(t *testing.T) {
-	at := core.FormatTimestamp(quarrytest.SkipAt())
+	at := corevalue.FormatTimestamp(quarrytest.SkipAt())
 	const columns = `"notes"."id", "notes"."tenant_id", "notes"."title", "notes"."rank", "notes"."version", "notes"."updated_at", "notes"."deleted_at"`
 	for _, tc := range []struct {
 		provider       *quarry.Provider

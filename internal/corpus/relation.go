@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -328,11 +329,11 @@ func runCompositeKeyRelations(t *testing.T, b sqlBackend) {
 		assert.Equal(t, map[string][]string{"blue": {`["1","a"]`, `["2","b"]`}, "red": {`["1","a"]`, `["2","a"]`}}, tags.Relations["stock"])
 		assert.ElementsMatch(t, []filter.FacetBucket{{Key: `["1","a"]`, Count: 2}, {Key: `["2","a"]`, Count: 1}, {Key: `["2","b"]`, Count: 1}}, tags.Facets["stock"])
 
-		// The include names each owner as core.KeyText names its key.
+		// The include names each owner as corevalue.KeyText names its key.
 		for _, item := range stock.Items {
 			key, err := g.stock.Key(&item)
 			require.NoError(t, err)
-			ids, ok := stock.Relations["tags"][core.KeyText(key)]
+			ids, ok := stock.Relations["tags"][corevalue.KeyText(key)]
 			if ok {
 				assert.NotEmpty(t, ids)
 			}

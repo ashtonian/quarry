@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
@@ -91,7 +92,7 @@ func (d SQLiteDialect) Condition(field *FieldSchema, op FilterOperator, value an
 			err := unsupportedOperator(field, op)
 			return "", err
 		}
-		elems, ok := core.AnySlice(value)
+		elems, ok := corevalue.AnySlice(value)
 		if !ok {
 			err := fmt.Errorf("$contains on an array requires an array value, got %s", gowalker.TypeText(reflect.TypeOf(value)))
 			return "", err
@@ -138,7 +139,7 @@ func (d SQLiteDialect) Condition(field *FieldSchema, op FilterOperator, value an
 		// SQLite's LIKE folds ASCII letters alone; both sides folded by
 		// Unicode's simple mapping, as MatchLike compares them, leave it
 		// nothing to fold. Folding changes no %, _ or \.
-		folded := core.FoldText(s)
+		folded := corevalue.FoldText(s)
 		condition := d.fold(expr) + " LIKE " + bind(folded) + ` ESCAPE '\'`
 		return condition, nil
 	}
@@ -254,12 +255,12 @@ func sqliteSetParam(field *FieldSchema, members []any, bind func(any) string) (s
 }
 
 // sqliteIntegers refuses an unsigned operand above int64, alone or in a
-// list (core.ErrIntegerBeyondStorage), a document member's as well as a
+// list (corevalue.ErrIntegerBeyondStorage), a document member's as well as a
 // column's: SQLite's integers end there and its driver cannot bind one, so
 // no row holds the value as an integer. It is E2073, the request's error,
 // as a typed field whose Go kind cannot hold a value is.
 func sqliteIntegers(field *FieldSchema, value any) error {
-	err := core.StoredInteger(value)
+	err := corevalue.StoredInteger(value)
 	if err != nil {
 		err = valueMismatch(field, err)
 		return err
@@ -499,12 +500,12 @@ func geoUnsupported(d dialect.Dialect, field *FieldSchema, op FilterOperator, sh
 }
 
 // MarshalValue is value as a SQLite column of type t stores it
-// (core.StorageValue), which the driver binds as it is: a timestamp as its
+// (corevalue.StorageValue), which the driver binds as it is: a timestamp as its
 // canonical text, so text order is time order, and a document or an array
 // as the one JSON text of its value (canonical.Stored), so a UNIQUE column,
 // which compares text, holds equal ones equal.
 func (SQLiteDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
-	storageValue, err := core.StorageValue(t, value)
+	storageValue, err := corevalue.StorageValue(t, value)
 	if err != nil {
 		return nil, err
 	}
@@ -650,15 +651,15 @@ func (SQLiteDialect) checkTermsFacet(*FieldSchema) error { return nil }
 func (SQLiteDialect) checkKeyType(core.FieldType) error { return nil }
 
 // networkOrder reads expr, a network value's text, through
-// parse_network_key (quarrysql): core.NetworkKey as a BLOB, which SQLite
+// parse_network_key (quarrysql): corevalue.NetworkKey as a BLOB, which SQLite
 // orders bytewise, so an index on the expression serves the order.
 func (SQLiteDialect) networkOrder(expr string, _ core.FieldType) string {
 	order := dialect.SQLiteNetworkKeyFunc + "(" + expr + ")"
 	return order
 }
 
-// intervalOrder reads o, an interval's ISO 8601 text, column and bound
-// value alike, through parse_interval_key (quarrysql): core.IntervalKey as a
+// intervalOrder reads o, an interval's ISO 8601 text, column and bound value
+// alike, through parse_interval_key (quarrysql): corevalue.IntervalKey as a
 // BLOB, equal exactly where the values are, so an index on
 // parse_interval_key(column) serves equality and sets. Text that is no
 // interval is NULL.
@@ -775,7 +776,7 @@ func (d SQLiteDialect) search(schema *SearchSchema, query string, startIdx int) 
 	return search, nil
 }
 
-// fold is expr lower-cased by Unicode's simple mapping (core.FoldText)
+// fold is expr lower-cased by Unicode's simple mapping (corevalue.FoldText)
 // through quarry_fold, which a SQLite connection quarrysql opens registers;
 // SQLite's own lower() folds ASCII letters alone.
 func (SQLiteDialect) fold(expr string) string {

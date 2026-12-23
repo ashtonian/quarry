@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
@@ -347,7 +348,7 @@ func TestPortableDecimal(t *testing.T) {
 		"0.10000000000000001": false, "1e400": false, "1e-400": false,
 		"9007199254740993.0": false, "3.141592653589793238": false,
 	} {
-		assert.Equal(t, want, core.PortableDecimal(lit), lit)
+		assert.Equal(t, want, corevalue.PortableDecimal(lit), lit)
 	}
 }
 

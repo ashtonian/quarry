@@ -3,7 +3,7 @@
 // Package intervalgrid is a grid of interval values of mixed-sign fields,
 // PostgreSQL's comparison of them computed exactly, and the pairs of them
 // CockroachDB's own = calls unequal against that comparison: the values
-// interval keys (core.IntervalKey) and every provider's interval filters
+// interval keys (corevalue.IntervalKey) and every provider's interval filters
 // are held to.
 package intervalgrid
 

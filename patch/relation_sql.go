@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
@@ -81,7 +82,7 @@ const relationTarget = "target__"
 // longer one, and without the target's tenant column where the relation
 // reads one tenant (RelationSchema.TargetKeyTenant), which TenantValue
 // fills. Every key is written in its type's canonical form
-// (core.NormalizeScalar), the form the pair table's unique key compares.
+// (corevalue.NormalizeScalar), the form the pair table's unique key compares.
 // With a target table (RelationSchema.TargetTable) the values name target
 // rows, compared with the target's key as a filter compares its type: the
 // insert selects the owner rows and the visible target rows, writing each
@@ -219,7 +220,7 @@ func (op RelationPatchOp) check() error {
 }
 
 // targetKeys are op's values as keys of its relation's target columns, each
-// normalized to its column's type (core.NormalizeKey): the targets a
+// normalized to its column's type (corevalue.NormalizeKey): the targets a
 // replace or an add pairs, and a remove unpairs. tenant completes the keys
 // that name a row within it (core.RelationSchema.TargetKeyTenant).
 func (op RelationPatchOp) targetKeys(tenant any) ([]core.Key, error) {
@@ -237,7 +238,7 @@ func (op RelationPatchOp) targetKeys(tenant any) ([]core.Key, error) {
 		return keys, nil
 	}
 	at := slices.Index(op.Schema.TargetColumns, op.Schema.TargetKeyTenant)
-	held, err := core.NormalizeKey(op.Schema.TargetTypes[at:at+1], core.Key{tenant})
+	held, err := corevalue.NormalizeKey(op.Schema.TargetTypes[at:at+1], core.Key{tenant})
 	if err != nil {
 		err = fmt.Errorf("patch: relation %s: tenant: %w", op.Field, err)
 		return nil, err
@@ -294,16 +295,16 @@ func valueKeys(values []any, columns []string) ([]core.Key, error) {
 }
 
 // relationKeys are keys as one parameter binds them: each in its columns'
-// canonical form by the one key rule (core.NormalizeKey), which the root
+// canonical form by the one key rule (corevalue.NormalizeKey), which the root
 // package's targets and owners are normalized by too, so a key binds alike
 // as a target and as a relation's member, and within what every store
 // holds (storedKeys).
 func relationKeys(keys []core.Key, columns []string, types []core.TypeInfo) ([]core.Key, error) {
 	out := make([]core.Key, len(keys))
 	for i, k := range keys {
-		normalized, err := core.NormalizeKey(types, k)
+		normalized, err := corevalue.NormalizeKey(types, k)
 		if err != nil {
-			valueErr, ok := errors.AsType[*core.KeyValueError](err)
+			valueErr, ok := errors.AsType[*corevalue.KeyValueError](err)
 			switch {
 			case !ok:
 				err = fmt.Errorf("key %d: %w", i, err)
@@ -326,7 +327,7 @@ func relationKeys(keys []core.Key, columns []string, types []core.TypeInfo) ([]c
 
 // storedKeys refuses a key of keys holding, in a column of an integer
 // type, an integer beyond the 64-bit signed range every store holds
-// (core.ErrIntegerBeyondStorage): no row has that key, and a store that
+// (corevalue.ErrIntegerBeyondStorage): no row has that key, and a store that
 // looked it up would find none and change the pairs as if it named no
 // row. The error names the key and, of several, its column.
 func storedKeys(keys []core.Key, columns []string, types []core.TypeInfo) error {
@@ -335,7 +336,7 @@ func storedKeys(keys []core.Key, columns []string, types []core.TypeInfo) error 
 			if t.Type != core.FieldTypeInt || c >= len(k) {
 				continue
 			}
-			err := core.StoredInteger(k[c])
+			err := corevalue.StoredInteger(k[c])
 			if err == nil {
 				continue
 			}

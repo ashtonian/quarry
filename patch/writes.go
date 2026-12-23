@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // writeKind is how an operation writes a path.
@@ -64,7 +65,7 @@ func (op *PatchOperation) writes() []write {
 		return writes
 	case op.Schema != nil && op.Schema.Relation != nil && op.Op != PatchOpReplace && op.Value != nil:
 		// A membership add or remove names elements of the set.
-		values, _ := core.AnySlice(op.Value)
+		values, _ := corevalue.AnySlice(op.Value)
 		writes := []write{{path: op.Path, value: values, kind: writeElements, schema: op.Schema}}
 		return writes
 	case op.Op == PatchOpRemove || op.Value == nil:

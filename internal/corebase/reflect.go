@@ -62,3 +62,14 @@ func HeldAsIs(v any) bool {
 	}
 	return false
 }
+
+// IsByteSlice reports whether t is a slice of bytes, named or not.
+func IsByteSlice(t reflect.Type) bool {
+	kind := t.Kind()
+	if kind != reflect.Slice {
+		return false
+	}
+	elem := t.Elem().Kind()
+	bytes := elem == reflect.Uint8
+	return bytes
+}

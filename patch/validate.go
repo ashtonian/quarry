@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -103,7 +104,7 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // check is the check both wire formats run on one operation's value: the
 // operation is allowed on the path, a clear is nullable, the value
 // normalizes (a relation's keys once each, within the limit) with every
-// string in it valid UTF-8 without U+0000 (core.CheckValueText), its
+// string in it valid UTF-8 without U+0000 (corevalue.CheckValueText), its
 // validators pass, the members of a typed document it writes hold their
 // constraint tags (memberViolations), and an array set whole holds the
 // path's element counts. value is what the operation writes, at a path
@@ -249,7 +250,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			failures = append(failures, invalidValue(member)...)
 		}
 		if err == nil {
-			err = core.CheckValueText(normalized)
+			err = corevalue.CheckValueText(normalized)
 		}
 		if err != nil {
 			failures = append(failures, invalidValue(err)...)
@@ -412,7 +413,7 @@ func relationValue(op PatchOp, value any) (any, *stepFailure) {
 		failure := refuse("%s names the keys it changes; it needs at least one", op)
 		return nil, failure
 	}
-	items, ok := core.AnySlice(value)
+	items, ok := corevalue.AnySlice(value)
 	if !ok {
 		return value, nil // not a list: normalization refuses it (E2077)
 	}
@@ -445,7 +446,7 @@ func (c valueChecker) relationValues(value any) (any, *stepFailure) {
 		key, ok := v.(core.Key)
 		if ok {
 			// A normalized key of several columns repeats when its text does.
-			id = core.KeyText(key)
+			id = corevalue.KeyText(key)
 		}
 		matched := id != nil && reflect.TypeOf(id).Comparable()
 		if matched {

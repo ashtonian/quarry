@@ -83,15 +83,3 @@ func (e *Enum) String() string {
 	s := strings.Join(quoted, ", ")
 	return s
 }
-
-// scalar is text, a value of a column of e, as the Scalar it orders as: its
-// label's position. A value that is no label is an error.
-func (e *Enum) scalar(text string) (Scalar, error) {
-	at, ok := e.positions[text]
-	if !ok {
-		err := fmt.Errorf("%q is no label of the enum (%s)", text, e)
-		return Scalar{}, err
-	}
-	s := Scalar{text: text, bits: uint64(at), kind: scalarEnum}
-	return s, nil
-}

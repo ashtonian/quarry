@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/observe"
@@ -656,7 +657,7 @@ func insertDatabaseKeys(t *testing.T, engine Engine) {
 
 // insertStoresEveryKind: an insert stores a value of every kind of column
 // a patch writes, each in its storage form as a create composes it
-// (core.StorageValue), as the fixture's own insert stores it, through the
+// (corevalue.StorageValue), as the fixture's own insert stores it, through the
 // document PostgreSQL and CockroachDB read each value from by its column's
 // type, and SQLite's bound values; the resource reads the row back alike.
 func insertStoresEveryKind(t *testing.T, engine Engine) {
@@ -679,7 +680,7 @@ func insertStoresEveryKind(t *testing.T, engine Engine) {
 				return named
 			})
 			require.GreaterOrEqual(t, at, 0, "column %s", c.name)
-			stored, err := core.StorageValue(desc.TableColumns[at].Type, values[i])
+			stored, err := corevalue.StorageValue(desc.TableColumns[at].Type, values[i])
 			require.NoError(t, err, "column %s", c.name)
 			values[i] = stored
 		}

@@ -20,8 +20,8 @@ import (
 // path is read by binary search; an array's elements are a run of entries. A
 // number is read when the document is: its canonical decimal text
 // (core.DecimalText), which a path compares, facets and sorts by exactly,
-// and the int64, uint64 or nearest float64 core.CompareNumbers reads it as,
-// which documents compare by (core.JSONEqual). No read of a Document parses
+// and the int64, uint64 or nearest float64 corevalue.CompareNumbers reads it as,
+// which documents compare by (corevalue.JSONEqual). No read of a Document parses
 // its text again.
 //
 // The zero Document is the JSON null document; a column that is SQL NULL is
@@ -57,7 +57,7 @@ type nodeFlags uint8
 const (
 	// numberInt, numberUint and numberFloat say what a number's value holds:
 	// an int64, a uint64 above math.MaxInt64, or the float64 nearest the
-	// number, as core.CompareNumbers reads it. A number with none of them
+	// number, as corevalue.CompareNumbers reads it. A number with none of them
 	// lies beyond float64's range, and equals no number.
 	numberInt nodeFlags = 1 << iota
 	numberUint
@@ -89,7 +89,7 @@ type node struct {
 	value uint64
 }
 
-// number is a number entry's value as core.CompareNumbers reads it, nil
+// number is a number entry's value as corevalue.CompareNumbers reads it, nil
 // for a number beyond float64's range.
 func (n *node) number() any {
 	switch {

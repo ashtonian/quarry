@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"encoding/binary"
@@ -40,7 +40,7 @@ const microsPerDay = int64(24 * time.Hour / time.Microsecond)
 // column through it (parse_interval_key, which quarrysql registers),
 // PostgreSQL compares the column itself and CockroachDB its DECIMAL cast,
 // the same total in seconds, and quarry's corpus holds every provider to
-// it. No sort, range, facet or key orders intervals (ErrIntervalKey).
+// it. No sort, range, facet or key orders intervals (core.ErrIntervalKey).
 func IntervalKey(text string) ([]byte, error) {
 	iv, err := rowtype.ParseInterval(text)
 	if err != nil {

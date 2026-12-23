@@ -100,7 +100,7 @@ Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` incl
 
 ## Integer storage
 
-Every provider stores an integer within the 64-bit signed range, int64: SQLite's `INTEGER` is a 64-bit signed value, and on PostgreSQL and CockroachDB declare an integer field's column `smallint`, `integer` or `bigint`, the widest its Go kind needs. A `uint64` field holds `0` to `math.MaxInt64` on every provider; a `numeric(20)` column under it gains nothing, since quarry refuses a value above int64 before any statement runs (`core.ErrIntegerBeyondStorage`), as a value no row holds:
+Every provider stores an integer within the 64-bit signed range, int64: SQLite's `INTEGER` is a 64-bit signed value, and on PostgreSQL and CockroachDB declare an integer field's column `smallint`, `integer` or `bigint`, the widest its Go kind needs. A `uint64` field holds `0` to `math.MaxInt64` on every provider; a `numeric(20)` column under it gains nothing, since quarry refuses a value above int64 before any statement runs (`corevalue.ErrIntegerBeyondStorage`), as a value no row holds:
 
 | Where the value comes from | Refusal |
 |---|---|

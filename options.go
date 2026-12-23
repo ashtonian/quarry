@@ -42,7 +42,7 @@ type ResourceOption = engine.ResourceOption
 // network value, or a pointer to or nullable wrapper (core.NullWrapperOf)
 // of one. Every statement compares it by value, as a filter
 // compares its type (a decimal stored as "1.50" is the key 1.5), and Go
-// tells keys apart by their canonical text (core.KeyTextOf). A document,
+// tells keys apart by their canonical text (corevalue.KeyTextOf). A document,
 // array or geometry column has no equality to identify a row by, and an
 // interval none the backends share (core.ErrIntervalKey): New
 // refuses either as a key column.

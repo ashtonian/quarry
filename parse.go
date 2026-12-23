@@ -18,7 +18,7 @@ import (
 // timestamp, interval or network address in any spelling NormalizeScalar
 // reads. The key is then normalized as ByKey's is, so ParseKey's key and
 // ByKey's name a row alike. A text its column cannot hold, or an integer
-// beyond the int64 every provider stores (core.ErrIntegerBeyondStorage), is
+// beyond the int64 every provider stores (corevalue.ErrIntegerBeyondStorage), is
 // ErrNoSuchKey naming the column; another number of texts than key columns
 // is the caller's ErrKeyInvalid.
 func (a *resourceAPI) ParseKey(texts ...string) (Key, error) {
@@ -644,7 +644,7 @@ func (a *resourceAPI) ServerReplaceMap(values map[string]any) (*ReplaceRequest, 
 }
 
 // KeyTexts are key's column texts, one per key column in key order: each
-// value's canonical text (core.CanonicalText) once key is normalized as
+// value's canonical text (corevalue.CanonicalText) once key is normalized as
 // ByKey's is, the text ParseKey reads back as the same key. An item URL
 // carries them, a path segment each. A key its columns cannot hold is
 // ErrKeyInvalid.

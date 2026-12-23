@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/dbtest"
@@ -958,7 +959,7 @@ func wrapperTableOn(engine Kind) wrapperTable {
 			if !at.Valid {
 				return nil
 			}
-			stamp := core.FormatTimestamp(at.Time)
+			stamp := corevalue.FormatTimestamp(at.Time)
 			return stamp
 		}}
 		return table

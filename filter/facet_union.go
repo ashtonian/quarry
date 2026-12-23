@@ -96,7 +96,7 @@ func WithFacetFrom(from string) BuildFacetQueryOption {
 // `j.<target>`, the CTE and the aliases named apart from the tables the
 // statement reads (facetNames). A key of several columns is projected,
 // joined and grouped column by column, and its bucket key is its text
-// (core.KeyText). Range facets on a relation field are rejected here.
+// (corevalue.KeyText). Range facets on a relation field are rejected here.
 //
 // Errors when the schema is nil, no facets are requested, or any requested
 // field is missing or not [FieldSchema.Facetable].
@@ -620,7 +620,7 @@ func relationKeyColumns(rel *core.RelationSchema, dialect Dialect, junction stri
 // relationValueOrder is the order of a relation facet's keys where their
 // text is not it: a key shown by one numeric column, read on the
 // junction, aliased junction, as facetValueOrder reads a column. A key of
-// several columns is its text (core.KeyText), and so is ordered by it, as
+// several columns is its text (corevalue.KeyText), and so is ordered by it, as
 // FacetBuckets orders it.
 func relationValueOrder(rel *core.RelationSchema, dialect Dialect, junction string, shown []int) string {
 	if len(shown) != 1 {

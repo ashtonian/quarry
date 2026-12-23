@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"fmt"
@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/core"
 )
 
 // CompareCanonical orders a and b, two values of a column of type t, as
@@ -51,7 +52,7 @@ import (
 // holding unboxed values orders them too: a number by the number order
 // both share, read without its Scalar; any other value reduced to its
 // Scalar.
-func CompareCanonical(t TypeInfo, a, b any) (int, error) {
+func CompareCanonical(t core.TypeInfo, a, b any) (int, error) {
 	x, xnull, err := StoredValue(a)
 	if err != nil {
 		return 0, err
@@ -68,7 +69,7 @@ func CompareCanonical(t TypeInfo, a, b any) (int, error) {
 	case ynull:
 		return -1, nil
 	}
-	if t.Type == FieldTypeInt || t.Type == FieldTypeFloat {
+	if t.Type == core.FieldTypeInt || t.Type == core.FieldTypeFloat {
 		var compareCanonical int
 		compareCanonical, err = compareNumberValues(t, x, y)
 		return compareCanonical, err
@@ -107,7 +108,7 @@ func isNaN(v any) bool {
 	return ok
 }
 
-func incomparable(t FieldType, x, y any) error {
+func incomparable(t core.FieldType, x, y any) error {
 	if t == "" {
 		err := fmt.Errorf("%s and %s are incomparable", gowalker.TypeText(reflect.TypeOf(x)), gowalker.TypeText(reflect.TypeOf(y)))
 		return err
@@ -130,8 +131,8 @@ func incomparable(t FieldType, x, y any) error {
 // interval's text is no key: PostgreSQL holds P1M and P30D equal, so
 // intervals compare by value (CompareCanonical, IntervalKey), never by
 // their texts. NULL, NaN, the infinities and a type of no scalar
-// (IsKeyType) have none.
-func CanonicalText(t TypeInfo, v any) (string, error) {
+// (core.IsKeyType) have none.
+func CanonicalText(t core.TypeInfo, v any) (string, error) {
 	n, err := CanonicalValue(t, v)
 	if err != nil {
 		return "", err
@@ -147,7 +148,7 @@ func CanonicalText(t TypeInfo, v any) (string, error) {
 // text out. A value already in that form is returned as it is, so reading
 // a stored value allocates nothing. A value CanonicalText has no text for
 // is an error.
-func CanonicalValue(t TypeInfo, v any) (any, error) {
+func CanonicalValue(t core.TypeInfo, v any) (any, error) {
 	canonicalValue, err := normalizeKeyValue(t, v)
 	return canonicalValue, err
 }
@@ -163,7 +164,7 @@ func CanonicalValue(t TypeInfo, v any) (any, error) {
 // Text that names no value of a number, network or interval type, or no
 // label of an enum, and a type of no scalar, are errors. A terms facet
 // orders its keys by it.
-func CompareCanonicalTexts(t TypeInfo, a, b string) (int, error) {
+func CompareCanonicalTexts(t core.TypeInfo, a, b string) (int, error) {
 	switch {
 	case t.Enum != nil:
 		compareCanonicalTexts, err := CompareCanonical(t, a, b)
@@ -171,11 +172,11 @@ func CompareCanonicalTexts(t TypeInfo, a, b string) (int, error) {
 	case TextOrdered(t.Type):
 		compareCanonicalTexts := strings.Compare(a, b)
 		return compareCanonicalTexts, nil
-	case IsNetworkType(t.Type) || t.Type == FieldTypeInterval:
+	case IsNetworkType(t.Type) || t.Type == core.FieldTypeInterval:
 		compareCanonicalTexts, err := CompareCanonical(t, a, b)
 		return compareCanonicalTexts, err
-	case IsKeyType(t.Type):
-		compareCanonicalTexts, err := CompareCanonical(TypeInfo{Type: FieldTypeDecimal}, a, b)
+	case core.IsKeyType(t.Type):
+		compareCanonicalTexts, err := CompareCanonical(core.TypeInfo{Type: core.FieldTypeDecimal}, a, b)
 		return compareCanonicalTexts, err
 	}
 	err := fmt.Errorf("a %s value has no canonical text", t.Type)
@@ -187,11 +188,11 @@ func CompareCanonicalTexts(t TypeInfo, a, b string) (int, error) {
 // every key type's but a number's, whose text is a decimal's, a network
 // value's, which orders by its NetworkKey, and an interval's, which
 // compares by its IntervalKey.
-func TextOrdered(t FieldType) bool {
+func TextOrdered(t core.FieldType) bool {
 	switch t {
-	case FieldTypeInt, FieldTypeFloat, FieldTypeDecimal, FieldTypeInet, FieldTypeCIDR, FieldTypeInterval:
+	case core.FieldTypeInt, core.FieldTypeFloat, core.FieldTypeDecimal, core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeInterval:
 		return false
 	}
-	textOrdered := IsKeyType(t)
+	textOrdered := core.IsKeyType(t)
 	return textOrdered
 }

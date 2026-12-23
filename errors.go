@@ -9,7 +9,7 @@ import (
 
 // ErrNoSuchKey is ParseKey's refusal of a key's text: text a key column
 // cannot hold, such as letters for an integer column, or text holding
-// U+0000 or invalid UTF-8 (core.CheckText). The text is the request's, an
+// U+0000 or invalid UTF-8 (corevalue.CheckText). The text is the request's, an
 // item route's path segment, and no row has that key, so answer it as the
 // row not found. ErrKeyInvalid, unlike it, is the server's.
 var ErrNoSuchKey = engine.ErrNoSuchKey
@@ -17,7 +17,7 @@ var ErrNoSuchKey = engine.ErrNoSuchKey
 // ErrTenantInvalid is a Scope.Tenant a tenant column the request reaches
 // cannot hold: text that is not a UUID for a UUID column, or not a decimal
 // integer in the range of an integer column and of the int64 every provider
-// stores (core.ErrIntegerBeyondStorage). Like ErrTenantRequired, it is the
+// stores (corevalue.ErrIntegerBeyondStorage). Like ErrTenantRequired, it is the
 // server's mistake, never the request's.
 var ErrTenantInvalid = engine.ErrTenantInvalid
 

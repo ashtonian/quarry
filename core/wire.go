@@ -106,7 +106,7 @@ func (g *SchemaGenerator) MemberWire(t reflect.Type, path []string) (Wire, error
 }
 
 // FromWire is a request's value for a field of data type t in wire form w,
-// ready for NormalizeScalar. The zero Wire passes v through. Under
+// ready for corevalue.NormalizeScalar. The zero Wire passes v through. Under
 // WireString:
 //
 //   - a JSON string holds the value's JSON text: a JSON number for an int or
@@ -163,9 +163,9 @@ func unquote(t FieldType, s string) (any, error) {
 }
 
 // ToWire is the canonical value v (int64, uint64, float64 or bool, as
-// NormalizeScalar returns them) in wire form w: under WireString, the JSON
-// string encoding/json writes for it, so a document holding it decodes back
-// into the field. The zero Wire and nil pass v through.
+// corevalue.NormalizeScalar returns them) in wire form w: under WireString,
+// the JSON string encoding/json writes for it, so a document holding it
+// decodes back into the field. The zero Wire and nil pass v through.
 func ToWire(w Wire, v any) (any, error) {
 	if w != WireString || v == nil {
 		return v, nil

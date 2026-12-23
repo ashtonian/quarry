@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -436,7 +437,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				members = append(members, membersOf(name, name, below)...)
 			} else {
 				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
-				_, array := core.AnySlice(value)
+				_, array := corevalue.AnySlice(value)
 				if err == nil && array && !m.declared {
 					_, err = normalizeTyped(field.Type(), value)
 				}

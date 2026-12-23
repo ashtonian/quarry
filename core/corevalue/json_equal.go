@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 // JSONEqual reports whether two documents, as NormalizeJSON returns them,
 // are equal as PostgreSQL's jsonb compares them: objects by key set and

@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/internal/canonical"
@@ -355,7 +356,7 @@ func compared(t *testing.T, v reflect.Value) any {
 	t.Helper()
 	switch held := v.Interface().(type) {
 	case time.Time:
-		text := core.FormatTimestamp(held)
+		text := corevalue.FormatTimestamp(held)
 		return text
 	case decimal.Decimal:
 		text := held.Rat().RatString()

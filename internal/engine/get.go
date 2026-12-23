@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
@@ -290,7 +290,7 @@ func (g GetRead) unrepeated(table string) error {
 	for _, id := range g.rowIDs {
 		if seen[id] {
 			key := g.Target.Keys[slices.Index(g.Target.ids, id)]
-			err := fmt.Errorf("quarry: %s: key %s: %w", table, core.KeyText(key), ErrKeyRepeated)
+			err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(key), ErrKeyRepeated)
 			return err
 		}
 		seen[id] = true
@@ -299,7 +299,7 @@ func (g GetRead) unrepeated(table string) error {
 		return nil
 	}
 	if len(g.Target.Keys) == 1 {
-		err := fmt.Errorf("quarry: %s: key %s: %w", table, core.KeyText(g.Target.Keys[0]), ErrKeyRepeated)
+		err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(g.Target.Keys[0]), ErrKeyRepeated)
 		return err
 	}
 	err := fmt.Errorf("quarry: %s: one of %d keys: %w", table, len(g.Target.Keys), ErrKeyRepeated)

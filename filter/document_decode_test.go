@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // DecodeDocument accepts the text encoding/json's Decoder decodes and
@@ -75,7 +76,7 @@ func TestDecodeDocument_ReadsAsEncodingJSON(t *testing.T) {
 }
 
 // A number's entry holds its canonical decimal text, exactly, and the
-// value core.CompareNumbers reads its literal as, so it compares with any
+// value corevalue.CompareNumbers reads its literal as, so it compares with any
 // number as its literal does.
 func TestDecodeDocument_Numbers(t *testing.T) {
 	probes := []any{
@@ -106,8 +107,8 @@ func TestDecodeDocument_Numbers(t *testing.T) {
 			}
 
 			for _, p := range append(probes, json.Number(text)) {
-				wantCmp, wantOK := core.CompareNumbers(json.Number(text), p)
-				gotCmp, gotOK := core.CompareNumbers(n.number(), p)
+				wantCmp, wantOK := corevalue.CompareNumbers(json.Number(text), p)
+				gotCmp, gotOK := corevalue.CompareNumbers(n.number(), p)
 				assert.Equal(t, wantOK, gotOK, "comparable with %v", p)
 				assert.Equal(t, wantCmp, gotCmp, "compared with %v", p)
 			}
@@ -137,7 +138,7 @@ func TestDecodeDocumentString_SharesText(t *testing.T) {
 	assert.Len(t, doc.data, len(escaped)+len("x\ny"), "the arena holds the unescaped string alone")
 }
 
-// A Document compares as jsonb does, as core.JSONEqual, JSONContains and
+// A Document compares as jsonb does, as corevalue.JSONEqual, JSONContains and
 // JSONHasKey compare the document encoding/json decodes, with a filter
 // value's numbers as json.Number or as float64.
 func TestDocument_ComparesAsDecodedJSON(t *testing.T) {

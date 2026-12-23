@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -111,7 +112,7 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 // keeps of it.
 func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, value any, cfg parseConfig, index int) (*PatchOperation, []Finding, error) {
 	path := core.FormatPointer(key)
-	err := core.CheckText(key)
+	err := corevalue.CheckText(key)
 	var pathSchema *PathSchema
 	if err == nil {
 		pathSchema, err = matchPath(schema, path)

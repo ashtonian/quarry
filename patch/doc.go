@@ -50,7 +50,7 @@
 //	    patch.WithAutoTimestamp("updated_at"),
 //	)
 //	// result.SetClause = "name = $1, status = $2, updated_at = $3"
-//	// result.Args = ["new-name", "active", core.FormatTimestamp(now)]
+//	// result.Args = ["new-name", "active", corevalue.FormatTimestamp(now)]
 //
 // [WithChangePredicate] also renders [PatchSQLResult.ChangePredicate], true
 // for a row the patch's columns change; ANDed into the UPDATE's WHERE, it

@@ -48,7 +48,7 @@ const SQLiteMinVersion = "3.47.0"
 // holds. A "." or "[" in a label starts no other step, and a quoted label
 // never indexes an array. No label holds U+0000, at which SQLite ends the
 // path, so `$.a` + U+0000 + `b` reads member a: patch refuses a path
-// holding it where it parses one (core.CheckText), and a declared filter
+// holding it where it parses one (corevalue.CheckText), and a declared filter
 // path is an identifier. Bound, the path is complete; written into a
 // statement, it goes through SQLite.QuoteLiteral.
 func SQLiteJSONPath(labels []string) string {

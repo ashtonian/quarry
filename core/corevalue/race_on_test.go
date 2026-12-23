@@ -1,5 +1,5 @@
 //go:build unit && race
 
-package core
+package corevalue
 
 const raceEnabled = true

@@ -1,9 +1,10 @@
-package core
+package corevalue
 
 import (
 	"bytes"
 	"net/netip"
 
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/rowtype"
 )
 
@@ -90,7 +91,7 @@ func compareNetworkTexts(a, b string) (c int, ok bool) {
 
 // IsNetworkType reports a type whose values order by their NetworkKey:
 // inet and cidr.
-func IsNetworkType(t FieldType) bool {
-	network := t == FieldTypeInet || t == FieldTypeCIDR
+func IsNetworkType(t core.FieldType) bool {
+	network := t == core.FieldTypeInet || t == core.FieldTypeCIDR
 	return network
 }

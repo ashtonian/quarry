@@ -11,7 +11,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/decimals"
@@ -165,7 +165,7 @@ func registerAll(function registerFunc, collation registerCollation) error {
 }
 
 // Fold is quarry_fold for one SQLite value: text, or a BLOB read as text,
-// lowercased by Unicode's simple mapping (core.FoldText), the fold
+// lowercased by Unicode's simple mapping (corevalue.FoldText), the fold
 // substring search applies to its query in Go. NULL stays NULL, which
 // matches nothing, and a number is returned as it is: its text has no case.
 // It is exported for a SQLite driver other than modernc.org/sqlite to
@@ -173,10 +173,10 @@ func registerAll(function registerFunc, collation registerCollation) error {
 func Fold(v driver.Value) driver.Value {
 	switch x := v.(type) {
 	case string:
-		folded := core.FoldText(x)
+		folded := corevalue.FoldText(x)
 		return folded
 	case []byte:
-		folded := core.FoldText(string(x))
+		folded := corevalue.FoldText(string(x))
 		return folded
 	default:
 		return v
@@ -185,7 +185,7 @@ func Fold(v driver.Value) driver.Value {
 
 // Stamp is quarry_stamp for one SQLite row: the later of at, the stamp's
 // time, and stored, the stamp the row holds, plus stepMicros microseconds,
-// in canonical text (core.StampAfter); at's for a NULL stored stamp. It
+// in canonical text (corevalue.StampAfter); at's for a NULL stored stamp. It
 // is exported for a SQLite driver other than modernc.org/sqlite to
 // register under StampFunc.
 func Stamp(at, stored, stepMicros driver.Value) (driver.Value, error) {
@@ -195,7 +195,7 @@ func Stamp(at, stored, stepMicros driver.Value) (driver.Value, error) {
 		return nil, err
 	}
 	step := time.Duration(micros) * time.Microsecond
-	stamp, err := core.StampAfter(at, stored, step)
+	stamp, err := corevalue.StampAfter(at, stored, step)
 	if err != nil {
 		err = fmt.Errorf("%s: %w", StampFunc, err)
 		return nil, err
@@ -241,12 +241,12 @@ func DecimalFloat32(v driver.Value) (driver.Value, error) {
 	return text, nil
 }
 
-// NetworkKey is parse_network_key for one SQLite value: core.NetworkKey of
+// NetworkKey is parse_network_key for one SQLite value: corevalue.NetworkKey of
 // the inet or cidr text it holds, a BLOB SQLite orders bytewise as
 // PostgreSQL orders the values, or nil (SQL NULL) for NULL. Any other
 // value, text that is no network value or a BLOB, is an error, which fails
 // the statement: a network key column holds its values' text, and a key
-// that read another value as NULL would order it apart from core.NetworkKey
+// that read another value as NULL would order it apart from corevalue.NetworkKey
 // and PostgreSQL. It is exported for a SQLite driver other than
 // modernc.org/sqlite to register under NetworkKeyFunc.
 func NetworkKey(v driver.Value) (driver.Value, error) {
@@ -258,7 +258,7 @@ func NetworkKey(v driver.Value) (driver.Value, error) {
 		err := fmt.Errorf("%s: want an inet or cidr value's text, got %s", NetworkKeyFunc, gowalker.TypeText(reflect.TypeOf(v)))
 		return nil, err
 	}
-	key, err := core.NetworkKey(text)
+	key, err := corevalue.NetworkKey(text)
 	if err != nil {
 		err = fmt.Errorf("%s: %w", NetworkKeyFunc, err)
 		return nil, err
@@ -266,7 +266,7 @@ func NetworkKey(v driver.Value) (driver.Value, error) {
 	return key, nil
 }
 
-// IntervalKey is parse_interval_key for one SQLite value: core.IntervalKey
+// IntervalKey is parse_interval_key for one SQLite value: corevalue.IntervalKey
 // of the interval's ISO 8601 text it holds, a BLOB equal exactly where
 // PostgreSQL holds the values equal (a month as 30 days and a day as 24
 // hours, so P1M, P30D and PT720H share one) and ordered bytewise as it
@@ -279,7 +279,7 @@ func IntervalKey(v driver.Value) (driver.Value, error) {
 	if !ok {
 		return nil, nil
 	}
-	key, err := core.IntervalKey(text)
+	key, err := corevalue.IntervalKey(text)
 	if err != nil {
 		// No interval: NULL, as a filter reads a value of no interval.
 		return nil, nil

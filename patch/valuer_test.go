@@ -44,7 +44,7 @@ func (a amount) Value() (driver.Value, error) { return a.text, nil }
 // not its JSON form: the quoted "200" a decimal encodes to reached a NUMERIC
 // column as the string "\"200\"" (PostgreSQL refused it; SQLite stored it).
 // PostgreSQL binds the Valuer, which pgx reads; SQLite binds the value it
-// stores (core.StorageValue), which database/sql passes on as it is.
+// stores (corevalue.StorageValue), which database/sql passes on as it is.
 func TestPatch_ADatabaseValueColumnBindsTheValue(t *testing.T) {
 	type Limit struct {
 		ID  string `json:"id"`

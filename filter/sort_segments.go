@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -259,7 +259,7 @@ func (s *sortSplit) classOf(i int, v any) (at int, classed bool) {
 	switch {
 	case v == nil:
 		kind = classNull
-	case core.IsNaN(s.keys[i].DataType, v):
+	case corevalue.IsNaN(s.keys[i].DataType, v):
 		kind = classNaN
 	}
 	at = slices.IndexFunc(s.classes[i], func(c keyClass) bool {

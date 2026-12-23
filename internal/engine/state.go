@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 )
 
@@ -67,7 +68,7 @@ func (a *Resource) KeyTexts(key Key) ([]string, error) {
 	}
 	texts := make([]string, len(normalized))
 	for i, v := range normalized {
-		texts[i], err = core.CanonicalText(kc.types[i], v)
+		texts[i], err = corevalue.CanonicalText(kc.types[i], v)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: key column %s: %w: %w", r.Table, kc.names[i], ErrKeyInvalid, err)
 			return nil, err

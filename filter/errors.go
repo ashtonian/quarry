@@ -65,8 +65,8 @@ func Codes() []quarryerr.Code {
 var ErrUnsupportedDialect = errors.New("unsupported SQL dialect")
 
 // fieldError is a refusal about one field the request named: its message
-// opens with the field's name and Details[quarryerr.DetailField] holds it, so the
-// two cannot disagree.
+// opens with the field's name and Details[quarryerr.DetailField] holds it,
+// so the two cannot disagree.
 func fieldError(code quarryerr.Code, name, problem string, opts ...quarryerr.ErrorOption) *quarryerr.Error {
 	all := append([]quarryerr.ErrorOption{quarryerr.WithField(name)}, opts...)
 	parseError := quarryerr.NewError(code, fmt.Sprintf("field '%s': %s", name, problem), all...)

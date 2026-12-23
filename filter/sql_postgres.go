@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/dialect"
 )
 
@@ -278,7 +279,7 @@ func pgSetRows(d postgresFamily, field *FieldSchema, members []any, bind func(an
 		text, cast = core.DecimalText, "::numeric"
 	case core.FieldTypeBool:
 		text = func(v any) (string, error) {
-			conv, canonicalTextErr := core.CanonicalText(core.TypeInfo{Type: core.FieldTypeBool}, v)
+			conv, canonicalTextErr := corevalue.CanonicalText(core.TypeInfo{Type: core.FieldTypeBool}, v)
 			return conv, canonicalTextErr
 		}
 		cast = "::boolean"
@@ -324,7 +325,7 @@ func pgTwoValuedCondition(d postgresFamily, field *FieldSchema, op FilterOperato
 		return "", false, nil
 	}
 	if field.DataType == core.FieldTypeArray {
-		elems, ok := core.AnySlice(value)
+		elems, ok := corevalue.AnySlice(value)
 		if op != OpContains || !containable(field.Elem) || !ok || len(elems) == 0 || slices.Contains(elems, nil) {
 			return "", false, nil // `[]` is in every array, an empty one too
 		}
@@ -352,7 +353,7 @@ func pgTwoValuedCondition(d postgresFamily, field *FieldSchema, op FilterOperato
 		s := p.document(d) + " @> " + bind(fragment) + "::jsonb"
 		return s, true, nil
 	case OpIn:
-		members, ok := core.AnySlice(value)
+		members, ok := corevalue.AnySlice(value)
 		matched := !ok || len(members) == 0 || len(members) > d.containmentMaxValues() || slices.Contains(members, nil)
 		if matched {
 			return "", false, nil
@@ -447,7 +448,7 @@ func pgValueText(t core.TypeInfo, v any) (text string, present bool, err error) 
 		// pgText writes it exactly, which a real column then rounds.
 		kind = reflect.Invalid
 	}
-	held, present, err := core.StoredScalar(t.Type, kind, v)
+	held, present, err := corevalue.StoredScalar(t.Type, kind, v)
 	if err != nil || !present {
 		return "", false, err
 	}
@@ -459,11 +460,11 @@ func pgValueText(t core.TypeInfo, v any) (text string, present bool, err error) 
 }
 
 // pgText is held, a value of a column of type t in its canonical form
-// (core.StoredScalar), as text: its canonical text (core.CanonicalText),
-// but a float's shortest text that reads back as the same float64
-// (strconv's 'g', -1), -0 kept, and the non-finite values float8 holds as
-// float8 and numeric spell them (NaN, Infinity, -Infinity), as is a
-// decimal column's (core.NonFinite).
+// (corevalue.StoredScalar), as text: its canonical text
+// (corevalue.CanonicalText), but a float's shortest text that reads back as
+// the same float64 (strconv's 'g', -1), -0 kept, and the non-finite values
+// float8 holds as float8 and numeric spell them (NaN, Infinity, -Infinity),
+// as is a decimal column's (corevalue.NonFinite).
 func pgText(t core.TypeInfo, held any) (string, error) {
 	switch {
 	case t.Type == core.FieldTypeFloat:
@@ -474,11 +475,11 @@ func pgText(t core.TypeInfo, held any) (string, error) {
 		}
 		text := pgFloatText(f)
 		return text, nil
-	case core.NonFinite(t.Type, held):
+	case corevalue.NonFinite(t.Type, held):
 		text := held.(string)
 		return text, nil
 	}
-	text, err := core.CanonicalText(t, held)
+	text, err := corevalue.CanonicalText(t, held)
 	return text, err
 }
 
@@ -521,7 +522,7 @@ func pgTextArray(elem core.TypeInfo, value any) (string, error) {
 // its text (pgValueText). No element type has a text for NULL, so a NULL
 // element is an error.
 func pgArrayTexts(elem core.TypeInfo, value any) ([]string, error) {
-	items, ok := core.AnySlice(value)
+	items, ok := corevalue.AnySlice(value)
 	if !ok {
 		err := fmt.Errorf("an array column requires an array value, got %s", gowalker.TypeText(reflect.TypeOf(value)))
 		return nil, err
@@ -601,7 +602,7 @@ func pgArrayQuotes(text string) bool {
 // elementType is the one scalar type every normalized element of value has,
 // or "" when they differ or value is not an array.
 func elementType(value any) core.FieldType {
-	items, ok := core.AnySlice(value)
+	items, ok := corevalue.AnySlice(value)
 	if !ok {
 		return ""
 	}
@@ -752,7 +753,7 @@ func pgJSONBPoint(d dialect.Dialect, field *FieldSchema) string {
 // other as a text that differs by mode. A Valuer of an array or a
 // document writes its own encoding, but to a native array
 // (core.TypeInfo.NativeArray). An integer, or an integer array's
-// element, above int64 is core.ErrIntegerBeyondStorage: no PostgreSQL
+// element, above int64 is corevalue.ErrIntegerBeyondStorage: no PostgreSQL
 // integer column holds it, so the write would fail once it ran.
 func (PostgresDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
 	marshalValue, err := pgMarshalValue(value, t)
@@ -761,7 +762,7 @@ func (PostgresDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
 
 func pgMarshalValue(value any, t core.TypeInfo) (any, error) {
 	if t.Type == core.FieldTypeInt || t.Type == core.FieldTypeArray && t.Elem == core.FieldTypeInt {
-		err := core.StoredInteger(value)
+		err := corevalue.StoredInteger(value)
 		if err != nil {
 			return nil, err
 		}
@@ -776,7 +777,7 @@ func pgMarshalValue(value any, t core.TypeInfo) (any, error) {
 	}
 	switch t.Type {
 	case core.FieldTypeBytes:
-		raw, err := core.StorageValue(t, value)
+		raw, err := corevalue.StorageValue(t, value)
 		return raw, err
 	case core.FieldTypeJSON, core.FieldTypeObject:
 		b, err := json.Marshal(value)
@@ -1071,7 +1072,7 @@ func pgContainsElement(d postgresFamily, f *FieldSchema, cond *FilterNode, bind 
 		s := "(" + p.document(d) + " IS NOT NULL AND " + p.document(d) + " @> " + bind(frag) + "::jsonb)"
 		return s, true, nil
 	case OpIn:
-		members, ok := core.AnySlice(cond.Value)
+		members, ok := corevalue.AnySlice(cond.Value)
 		matched := !ok || len(members) == 0 || len(members) > d.containmentMaxValues() || slices.Contains(members, nil)
 		if matched {
 			return "", false, nil
@@ -1107,7 +1108,7 @@ func (PostgresDialect) checkTermsFacet(*FieldSchema) error { return nil }
 func (PostgresDialect) checkKeyType(core.FieldType) error { return nil }
 
 // networkOrder is expr read as its type, inet or cidr, which PostgreSQL
-// orders as core.NetworkKey does (network_cmp). On a column of that type
+// orders as corevalue.NetworkKey does (network_cmp). On a column of that type
 // the cast is no expression at all, so the column's index, the primary
 // key's included, serves the order; a text column holding the values is
 // read as the type.
@@ -1206,7 +1207,7 @@ func (PostgresDialect) nanOrdered(_ *FieldSchema, _ string, _ bool, comparison s
 // precision, which float8 and float4 output give while extra_float_digits
 // is positive (PostgreSQL's default), read as numeric for plain notation.
 // A float's or a decimal column's NaN and infinities have none
-// (core.NonFinite); a JSON member holds none.
+// (corevalue.NonFinite); a JSON member holds none.
 func (d PostgresDialect) numberKey(f *FieldSchema) string {
 	numberKey := pgNumberKey(d, f)
 	return numberKey

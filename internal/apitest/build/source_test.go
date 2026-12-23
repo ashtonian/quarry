@@ -29,6 +29,7 @@ import (
 	// binary: go test's cache does not see what the go list subprocess reads.
 	_ "github.com/ashtonian/quarry"
 	_ "github.com/ashtonian/quarry/core"
+	_ "github.com/ashtonian/quarry/core/corevalue"
 	_ "github.com/ashtonian/quarry/exchange"
 	_ "github.com/ashtonian/quarry/exchange/rowtag"
 	_ "github.com/ashtonian/quarry/filter"
@@ -119,21 +120,23 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 
 // The type model's packages import downward only. rowtype, the types a row
 // field is declared with, and internal/coretext reach no package of quarry,
-// and internal/corebase reaches rowtype alone.
-// quarryerr, the errors a request fails with, reaches internal/coretext and
-// observe alone, so a program that only handles quarry's errors links no
-// type model, and core reaches no error.
+// and internal/corebase reaches rowtype alone. quarryerr, the errors a
+// request fails with, reaches internal/coretext and observe alone, so a
+// program that only handles quarry's errors links no type model. core
+// reaches neither the errors nor core/corevalue, the rules for values, which
+// read the model and return plain errors.
 func TestLayout_TypeModelPackagesImportDownward(t *testing.T) {
 	const (
 		root      = modulePath
 		coretext  = root + "/internal/coretext"
 		corebase  = root + "/internal/corebase"
 		core      = root + "/core"
+		corevalue = root + "/core/corevalue"
 		quarryerr = root + "/quarryerr"
 		observe   = root + "/observe"
 		rowtype   = root + "/rowtype"
 	)
-	listed := fixture.PackageImports(t, coretext, corebase, core, quarryerr, rowtype)
+	listed := fixture.PackageImports(t, coretext, corebase, core, corevalue, quarryerr, rowtype)
 
 	reachable := map[string][]string{
 		coretext:  nil,
@@ -148,6 +151,8 @@ func TestLayout_TypeModelPackagesImportDownward(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, listed[core].Deps, quarryerr, "core reaches quarryerr; the type model names no error")
+	assert.NotContains(t, listed[core].Deps, corevalue, "core reaches core/corevalue; the value rules read the model, never the reverse")
+	assert.NotContains(t, listed[corevalue].Deps, quarryerr, "core/corevalue reaches quarryerr; a value rule returns a plain error")
 }
 
 // A type the root, quarryplan or exchange declares over a type of

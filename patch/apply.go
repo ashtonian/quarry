@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -655,21 +656,21 @@ func assignValue(dst reflect.Value, v any) error {
 	kind = t.Kind()
 	switch kind {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		n, err := core.NormalizeInt(v, t.Kind())
+		n, err := corevalue.NormalizeInt(v, t.Kind())
 		if err != nil {
 			return err
 		}
 		dst.SetInt(n)
 		return nil
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		n, err := core.NormalizeUint(v, t.Kind())
+		n, err := corevalue.NormalizeUint(v, t.Kind())
 		if err != nil {
 			return err
 		}
 		dst.SetUint(n)
 		return nil
 	case reflect.Float32, reflect.Float64:
-		f, err := core.NormalizeFloat(v, t.Kind())
+		f, err := corevalue.NormalizeFloat(v, t.Kind())
 		if err != nil {
 			return err
 		}
@@ -1032,7 +1033,7 @@ func testValue(doc map[string]any, op *PatchOperation, index int) error {
 		err := fail(fmt.Sprintf("path %s does not exist", op.Path))
 		return err
 	}
-	have, err := core.NormalizeJSON(current)
+	have, err := corevalue.NormalizeJSON(current)
 	if err != nil {
 		err = fail(fmt.Sprintf("value at %s: %v", op.Path, err))
 		return err
@@ -1041,12 +1042,12 @@ func testValue(doc map[string]any, op *PatchOperation, index int) error {
 	if err != nil {
 		return err
 	}
-	want, err := core.NormalizeJSON(value)
+	want, err := corevalue.NormalizeJSON(value)
 	if err != nil {
 		err = fail(fmt.Sprintf("test value: %v", err))
 		return err
 	}
-	if !core.JSONEqual(have, want) {
+	if !corevalue.JSONEqual(have, want) {
 		err = fail(fmt.Sprintf("value at %s does not equal the test value", op.Path))
 		return err
 	}

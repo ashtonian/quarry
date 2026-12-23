@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -335,7 +336,7 @@ func (c *sealedCode) Value() (driver.Value, error) {
 	return s, nil
 }
 
-// A value is read as the database holds it (core.StoredValue) by facets,
+// A value is read as the database holds it (corevalue.StoredValue) by facets,
 // cursors and relation binds alike: each of the types quarry keeps as they
 // are, and Valuers, which stand for what they write. Each reading ends in
 // the value's canonical text as its column's type.
@@ -373,7 +374,7 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 			token, err := filter.CursorPlan{Keys: []filter.CursorKey{key}}.Token(false, func(string) (any, error) { return tc.v, nil })
 			require.NoError(t, err, "cursor")
 			require.NoError(t, filter.ValidateCursor(token, []filter.CursorKey{key}), "cursor")
-			cursorText, err := core.CanonicalText(info, token.Fields[0].Value)
+			cursorText, err := corevalue.CanonicalText(info, token.Fields[0].Value)
 			require.NoError(t, err, "cursor")
 			assert.Equal(t, tc.want, cursorText, "cursor")
 

@@ -109,7 +109,7 @@ whose changes pass it, is that bound: split the write,
 or raise `MaxPairs`. Chunks contain batched statements, not one
 UPDATE per item. A single item exceeding the parameter budget refuses the whole
 plan. Empty input has no statements. Keys normalize by the one key rule
-(`core.NormalizeKey`), each value as its column's type; duplicate normalized
+(`corevalue.NormalizeKey`), each value as its column's type; duplicate normalized
 keys refuse.
 `UpdateBatch`'s exact check of the keys `Current` returns also rejects rows a
 database collation matched under another spelling. All validation finishes

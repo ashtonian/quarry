@@ -1,14 +1,13 @@
 //go:build unit || integration
 
 // Package ordertest is the canonical order of every scalar field type, the
-// one every reader of a value is held to: for each type, values in
-// ascending order, each with its canonical text and the spellings that
-// hold it, and the column types SQLite, PostgreSQL and CockroachDB store it
-// in. The
-// comparator and canonical text (core.CompareCanonical, core.CanonicalText),
-// Evaluate, keysets, keys, patch policies, facet keys and the dialects'
-// ORDER BY and facet statements are each run against it, so none of them
-// can drift from the others.
+// one every reader of a value is held to: for each type, values in ascending
+// order, each with its canonical text and the spellings that hold it, and
+// the column types SQLite, PostgreSQL and CockroachDB store it in. The
+// comparator and canonical text (corevalue.CompareCanonical,
+// corevalue.CanonicalText), Evaluate, keysets, keys, patch policies, facet
+// keys and the dialects' ORDER BY and facet statements are each run against
+// it, so none of them can drift from the others.
 package ordertest
 
 import (
@@ -24,6 +23,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/rowtype"
 )
 
@@ -225,7 +225,7 @@ func Cases() []Case {
 			Name: "interval", Type: core.TypeInfo{Type: core.FieldTypeInterval, SQLType: core.SQLInterval},
 			SQLite: "TEXT", Postgres: "interval",
 			// No sort, range or key orders an interval; they compare by
-			// value (core.IntervalKey), a month as 30 days and a day as 24
+			// value (corevalue.IntervalKey), a month as 30 days and a day as 24
 			// hours, as PostgreSQL's interval order does, which a lock
 			// order follows (filter.KeyOrder).
 			Values: []Value{
@@ -240,7 +240,7 @@ func Cases() []Case {
 		{
 			Name: "inet", Type: core.TypeInfo{Type: core.FieldTypeInet, SQLType: core.SQLInet},
 			SQLite: "TEXT", Postgres: "inet",
-			// PostgreSQL's inet order (core.NetworkKey): IPv4 before IPv6,
+			// PostgreSQL's inet order (corevalue.NetworkKey): IPv4 before IPv6,
 			// an IPv4-mapped address IPv6; then the network address, the
 			// prefix length and the address, so 10.0.0.1/0 is among the
 			// /0 networks, 10.255.0.0/8 among the /8 ones, and the hosts
@@ -286,7 +286,7 @@ func Cases() []Case {
 			Name: "cidr", Type: core.TypeInfo{Type: core.FieldTypeCIDR, SQLType: core.SQLCIDR},
 			// CockroachDB has no cidr type; its inet holds a prefix.
 			SQLite: "TEXT", Postgres: "cidr", Cockroach: "inet",
-			// PostgreSQL's cidr order, inet's (core.NetworkKey): a network
+			// PostgreSQL's cidr order, inet's (corevalue.NetworkKey): a network
 			// before the longer prefixes within it. Listed as PostgreSQL
 			// 18 orders them.
 			Values: []Value{
@@ -324,6 +324,6 @@ func Cases() []Case {
 // Stored is v's canonical value as its case's column holds it: what a
 // statement binds to store it.
 func (c Case) Stored(v Value) (any, error) {
-	stored, err := core.NormalizeScalar(c.Type.Type, c.Type.NumberKind, v.Spellings[0])
+	stored, err := corevalue.NormalizeScalar(c.Type.Type, c.Type.NumberKind, v.Spellings[0])
 	return stored, err
 }

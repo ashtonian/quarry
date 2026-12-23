@@ -17,7 +17,7 @@ day, err := rowtype.ParseDate("2026-03-01")
 
 The [schema guide](../docs/schema-configuration.md#civil-dates) says how a resource declares each type's column, what each type's text admits and which filter operators it takes. The focused [example](example_test.go) parses each type and is compiled and output-checked in the unit suite.
 
-The package imports no other package of quarry: `quarry/core` reads the six types to type a column by its Go type, and normalizes and compares their values.
+The package imports no other package of quarry: `quarry/core` reads the six types to type a column by its Go type, and `quarry/core/corevalue` normalizes and compares their values.
 
 ## Configuration
 

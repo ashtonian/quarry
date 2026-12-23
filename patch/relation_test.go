@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -314,7 +315,7 @@ func TestRenderRelationOp_RefusesKeysBeyondStorage(t *testing.T) {
 		for _, d := range dialects {
 			t.Run(string(verb)+" on "+d.Name(), func(t *testing.T) {
 				_, err := patch.RenderRelationOp(op, d, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
-				require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
+				require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage)
 			})
 		}
 	}
@@ -322,7 +323,7 @@ func TestRenderRelationOp_RefusesKeysBeyondStorage(t *testing.T) {
 	for _, d := range dialects {
 		t.Run("a create's pairs on "+d.Name(), func(t *testing.T) {
 			_, err := patch.RenderRelationPairs(pairs, d, patch.RenderRelationOpOptions{})
-			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
+			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage)
 		})
 	}
 }

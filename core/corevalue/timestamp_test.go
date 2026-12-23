@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"fmt"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -33,11 +34,11 @@ func TestNormalizeScalar_TimestampsAreCanonical(t *testing.T) {
 		time.Date(2026, 4, 1, 2, 0, 0, 500, time.FixedZone("x", 2*3600)),
 		time.Time{},
 	} {
-		got, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
+		got, err := corevalue.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
 		require.NoError(t, err, "%v", in)
 		text, _ := got.(string)
 		assert.Len(t, text, 30, "%v", in)
-		again, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, text)
+		again, err := corevalue.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, text)
 		require.NoError(t, err, "%s", text)
 		assert.Equal(t, text, again)
 	}
@@ -56,8 +57,8 @@ func TestNormalizeScalar_CanonicalTimestampsNormalizeToThemselves(t *testing.T) 
 	} {
 		parsed, err := time.Parse(time.RFC3339Nano, in)
 		require.NoError(t, err, in)
-		require.Equal(t, in, core.FormatTimestamp(parsed), in)
-		got, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
+		require.Equal(t, in, corevalue.FormatTimestamp(parsed), in)
+		got, err := corevalue.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
 		require.NoError(t, err, in)
 		assert.Equal(t, in, got)
 	}
@@ -71,7 +72,7 @@ func TestNormalizeScalar_CanonicalTimestampsEndEachMonthAsTimeParseDoes(t *testi
 			for day := 28; day <= 32; day++ {
 				in := fmt.Sprintf("%04d-%02d-%02dT00:00:00.000000000Z", year, month, day)
 				_, parseErr := time.Parse(time.RFC3339Nano, in)
-				_, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
+				_, err := corevalue.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
 				assert.Equal(t, parseErr == nil, err == nil, "%s: time.Parse: %v, NormalizeScalar: %v", in, parseErr, err)
 			}
 		}
@@ -108,7 +109,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 		time.Date(0, 12, 31, 23, 0, 0, 0, time.UTC),
 	}
 	for _, in := range inputs {
-		_, err := core.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
+		_, err := corevalue.NormalizeScalar(core.FieldTypeTimestamp, reflect.Invalid, in)
 		require.Error(t, err, "%v", in)
 	}
 

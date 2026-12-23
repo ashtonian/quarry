@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -50,7 +51,7 @@ type IncludeQuery struct {
 
 // IncludeRows is an include's result: the related IDs grouped by owner key,
 // and the owners whose IDs were cut at the limit. Every key is its text
-// (core.KeyText): a one-column key's value, a longer key the JSON array of
+// (corevalue.KeyText): a one-column key's value, a longer key the JSON array of
 // its values' texts.
 type IncludeRows struct {
 	IDs       map[string][]string
@@ -180,7 +181,7 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 //
 // A key of several columns projects a column per key column
 // (quarry__target, quarry__target_1, …), orders by all of them and comes
-// back as its text (core.KeyText), so Scan reads every include alike. The
+// back as its text (corevalue.KeyText), so Scan reads every include alike. The
 // columns the statement computes are named under ComputedColumnPrefix. The
 // names it reads its own rows by (j, target__, owner__, include__, …;
 // pairAliases) are chosen apart from the relation's tables in any case,
@@ -327,7 +328,7 @@ func (q ExpandQuery) Pairs() *ExpandPairs {
 // order, each owner's together and in key order, each row leading with
 // its owner's text, its key's and whether the owner has pairs past the
 // cap. A key of several columns joins on each column and comes back as its
-// text (core.KeyText). A relation that pairs keys alone, with no target
+// text (corevalue.KeyText). A relation that pairs keys alone, with no target
 // table, has no rows to read.
 func BuildExpandQuery(field *FieldSchema, dialect Dialect, ownerKeys []core.Key, columns []ExpandColumn, opts ...IncludeQueryOption) (ExpandQuery, error) {
 	cfg, err := includeConfig(field, opts...)
@@ -414,8 +415,8 @@ func (p *ExpandPairs) Scan(rows Rows, dest ...any) error {
 	if err != nil {
 		return err
 	}
-	owner := core.KeyText(core.Key{p.owner})
-	p.keys[owner] = appendNamed(p.keys[owner], core.KeyText(core.Key{p.target}))
+	owner := corevalue.KeyText(core.Key{p.owner})
+	p.keys[owner] = appendNamed(p.keys[owner], corevalue.KeyText(core.Key{p.target}))
 	if p.more {
 		p.truncated[owner] = true
 	}
@@ -480,7 +481,7 @@ func (r *pairRead) sources() (keySetOn, error) {
 	}
 	seen := make(map[string]bool, len(set.keys))
 	set.keys = slices.DeleteFunc(set.keys, func(k core.Key) bool {
-		text := core.KeyText(k)
+		text := corevalue.KeyText(k)
 		if seen[text] {
 			return true
 		}
@@ -1035,7 +1036,7 @@ func (p ownerPairs) text(columns []string) string {
 }
 
 // includeText is the text an include names a key by, its columns' values
-// being exprs: one column's own text, several columns' core.KeyText.
+// being exprs: one column's own text, several columns' corevalue.KeyText.
 func includeText(dialect Dialect, exprs []string) string {
 	if len(exprs) == 1 {
 		text := "CAST(" + exprs[0] + " AS TEXT)"
@@ -1321,13 +1322,13 @@ func (q IncludeQuery) Scan(rows Rows) (IncludeRows, error) {
 			err = fmt.Errorf("scanning include row: %w", err)
 			return IncludeRows{}, err
 		}
-		owner := core.KeyText(core.Key{ownerPK})
+		owner := corevalue.KeyText(core.Key{ownerPK})
 		if q.Limit > 0 && read[owner] == q.Limit {
 			truncated[owner] = true
 			continue
 		}
 		read[owner]++
-		out.IDs[owner] = appendNamed(out.IDs[owner], core.KeyText(core.Key{targetID}))
+		out.IDs[owner] = appendNamed(out.IDs[owner], corevalue.KeyText(core.Key{targetID}))
 	}
 	err := rows.Err()
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
@@ -347,7 +348,7 @@ func TestClockThreadsThroughResource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := core.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour))
+	want := corevalue.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour))
 	root := parsed.AST().Root
 	if root == nil || root.Value != want {
 		t.Fatalf("resolved value = %v; want %s", root.Value, want)
@@ -822,7 +823,7 @@ func TestColumnStorage_DeclaredJSONControlsDriverValues(t *testing.T) {
 			case declared:
 				assert.Contains(t, fixture.OwnerOf(t, plan).Args, `"200"`)
 			case provider == fixture.OnSQLite:
-				// SQLite binds what the row stores (core.StorageValue): the
+				// SQLite binds what the row stores (corevalue.StorageValue): the
 				// Valuer's value, which database/sql would pass on as it is.
 				assert.Contains(t, fixture.OwnerOf(t, plan).Args, "200")
 			default:

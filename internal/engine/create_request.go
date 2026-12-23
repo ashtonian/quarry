@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -191,11 +192,11 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 			continue
 		}
 		types := kc.types[column : column+1]
-		normalized, err := core.NormalizeKey(types, core.Key{op.Value})
+		normalized, err := corevalue.NormalizeKey(types, core.Key{op.Value})
 		if err != nil {
 			continue
 		}
-		text, err := core.CanonicalText(types[0], normalized[0])
+		text, err := corevalue.CanonicalText(types[0], normalized[0])
 		if err != nil {
 			continue
 		}

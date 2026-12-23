@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/geo"
@@ -487,13 +488,13 @@ func (CockroachDialect) checkTermsFacet(f *FieldSchema) error {
 
 // checkKeyType refuses an inet or cidr key. CockroachDB orders an INET by
 // its family, prefix length and address, not by its network address
-// first, as PostgreSQL and core.NetworkKey do: 11.0.0.0/8 before
+// first, as PostgreSQL and corevalue.NetworkKey do: 11.0.0.0/8 before
 // 9.255.0.0/16, and 9.9.9.9 after 10.0.0.3/31. It has no network function
 // to render that order from, and no index would serve the expression, so
 // a walk of the key would disagree with the other providers' and with the
 // cursor's.
 func (CockroachDialect) checkKeyType(t core.FieldType) error {
-	if core.IsNetworkType(t) {
+	if corevalue.IsNetworkType(t) {
 		err := fmt.Errorf("%s values have no key order cockroachdb renders as the other providers do: %w", t, ErrUnsupportedDialect)
 		return err
 	}
@@ -501,7 +502,7 @@ func (CockroachDialect) checkKeyType(t core.FieldType) error {
 }
 
 // networkOrder is expr as CockroachDB orders an INET, which is not
-// core.NetworkKey's order: no key reaches it, since checkKeyType refuses
+// corevalue.NetworkKey's order: no key reaches it, since checkKeyType refuses
 // a network key.
 func (CockroachDialect) networkOrder(expr string, _ core.FieldType) string { return expr }
 
@@ -546,7 +547,7 @@ func (d CockroachDialect) ReadColumn(column string, t core.SQLType) string {
 }
 
 // keyText is the compact JSON array of the expressions' texts, the text
-// core.KeyText gives a key of several columns. CockroachDB writes a JSON
+// corevalue.KeyText gives a key of several columns. CockroachDB writes a JSON
 // array with a space after each comma, so the array is joined here from
 // each text's JSON string (crdbJSONString).
 func (d CockroachDialect) keyText(exprs []string) string {
@@ -558,7 +559,7 @@ func (d CockroachDialect) keyText(exprs []string) string {
 	return keyText
 }
 
-// crdbJSONString is the JSON string of text expr as core.KeyText writes it.
+// crdbJSONString is the JSON string of text expr as corevalue.KeyText writes it.
 // CockroachDB's to_json escapes as core does but for a backspace and a form
 // feed, which it writes \u0008 and \u000c where core writes \b and \f. A
 // backslash a JSON string escapes is always \\, so each \\ is set aside
@@ -1123,12 +1124,12 @@ func (CockroachDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 		return nil, err
 	}
 	at, err := time.Parse(time.RFC3339Nano, text)
-	failed := err != nil || core.FormatTimestamp(at) != text
+	failed := err != nil || corevalue.FormatTimestamp(at) != text
 	if failed {
 		err = fmt.Errorf("timestamp %q is not canonical text", text)
 		return nil, err
 	}
-	storedKeyValue := core.FormatTimestamp(at.Round(time.Microsecond))
+	storedKeyValue := corevalue.FormatTimestamp(at.Round(time.Microsecond))
 	return storedKeyValue, nil
 }
 

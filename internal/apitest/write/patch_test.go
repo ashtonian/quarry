@@ -19,6 +19,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
@@ -1213,7 +1214,7 @@ func TestPatch_AppliesExactIntegers(t *testing.T) {
 		require.NoError(t, err)
 		got, err := p.ApplyValidatedPatch(parsed, numericEntity{})
 		require.NoError(t, err)
-		n, ok := core.CompareNumbers(got.Meta["n"], int64(9007199254740993))
+		n, ok := corevalue.CompareNumbers(got.Meta["n"], int64(9007199254740993))
 		assert.True(t, ok)
 		assert.Zero(t, n)
 	})

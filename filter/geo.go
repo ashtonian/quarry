@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -382,10 +383,10 @@ func extractGeoPoint(v any) (*GeoPoint, error) {
 }
 
 func toFloat64(v any) (float64, bool) {
-	if !core.IsNumber(v) {
+	if !corevalue.IsNumber(v) {
 		return 0, false
 	}
-	f, err := core.NormalizeFloat(v, reflect.Float64)
+	f, err := corevalue.NormalizeFloat(v, reflect.Float64)
 	ok := err == nil
 	return f, ok
 }

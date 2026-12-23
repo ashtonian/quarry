@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"encoding/json"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 )
 
@@ -35,7 +36,7 @@ func keysetWalks(rows int) []keysetWalk {
 			return s
 		}},
 		{"timestamp", filter.CursorKey{DataType: core.FieldTypeTimestamp}, func(i int) any {
-			timestamp := core.FormatTimestamp(start.Add(time.Duration((i*7919)%rows) * time.Second))
+			timestamp := corevalue.FormatTimestamp(start.Add(time.Duration((i*7919)%rows) * time.Second))
 			return timestamp
 		}},
 		{"uuid", filter.CursorKey{DataType: core.FieldTypeUUID}, func(i int) any {
@@ -76,7 +77,7 @@ func keysetWalks(rows int) []keysetWalk {
 
 // BenchmarkKeysetWalk sorts a page of stored key values and seeks past a
 // cursor in memory. Every comparison reads both values in their key's
-// type's order (core.CompareCanonical) from the form a row stores them in;
+// type's order (corevalue.CompareCanonical) from the form a row stores them in;
 // a number key holds integers and floats alike, and a path member's number
 // as written.
 func BenchmarkKeysetWalk(b *testing.B) {
@@ -87,7 +88,7 @@ func BenchmarkKeysetWalk(b *testing.B) {
 		keyType := core.TypeInfo{Type: w.key.DataType}
 		b.Run(w.name, func(b *testing.B) {
 			compare := func(x, y any) int {
-				c, err := core.CompareCanonical(keyType, x, y)
+				c, err := corevalue.CompareCanonical(keyType, x, y)
 				if err != nil {
 					b.Fatal(err)
 				}

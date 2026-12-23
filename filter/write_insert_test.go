@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
@@ -25,7 +26,7 @@ func insertDialects(t *testing.T, catalog core.Catalog) []sqlwrite.Dialect {
 
 // An insert's document refuses what it cannot carry, naming the row and the
 // column: a row of another width than the columns, bytes (what a Valuer
-// stores, core.StorageValue) that are no JSON text for a document, bytes
+// stores, corevalue.StorageValue) that are no JSON text for a document, bytes
 // for text, an integer no column stores; on CockroachDB, a table its
 // catalog lacks, whose columns' types decide how a document is written.
 func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
@@ -71,7 +72,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 					name: "an integer no column stores", table: "items",
 					columns: []string{"id", "n"}, types: []core.TypeInfo{text, integer},
 					rows: [][]any{{"a", uint64(math.MaxUint64)}},
-					want: "insert row 0: column n: " + core.ErrIntegerBeyondStorage.Error() + ": 18446744073709551615",
+					want: "insert row 0: column n: " + corevalue.ErrIntegerBeyondStorage.Error() + ": 18446744073709551615",
 				},
 			} {
 				t.Run(tt.name, func(t *testing.T) {
@@ -100,7 +101,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 	})
 }
 
-// An insert's document holds each storage form (core.StorageValue) as the
+// An insert's document holds each storage form (corevalue.StorageValue) as the
 // column's input reads it: a document's JSON text, whether a string or
 // bytes, as the document itself; a native array's JSON text as its
 // elements' texts; bytes as bytea's hex text; NULL as null. A dialect that

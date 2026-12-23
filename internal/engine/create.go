@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
@@ -386,7 +387,7 @@ func (r *Core) createValues(ctx context.Context, row *CreateRequest, tenant any,
 	}
 	if r.tenant != "" {
 		var stored driver.Value
-		stored, err = core.StorageValue(r.columnTypeInfo(r.tenant), tenant)
+		stored, err = corevalue.StorageValue(r.columnTypeInfo(r.tenant), tenant)
 		if err != nil {
 			err = fmt.Errorf("tenant column %s: %w", r.tenant, err)
 			return createRow{}, err
@@ -395,13 +396,13 @@ func (r *Core) createValues(ctx context.Context, row *CreateRequest, tenant any,
 	}
 	for _, stamp := range stamps {
 		if stamp.SQL == "" {
-			values.columns[stamp.Column] = core.FormatTimestamp(stamp.At)
+			values.columns[stamp.Column] = corevalue.FormatTimestamp(stamp.At)
 		}
 	}
 	version := r.writes.version
 	if version != "" {
 		var first driver.Value
-		first, err = core.StorageValue(r.columnTypeInfo(version), int64(1))
+		first, err = corevalue.StorageValue(r.columnTypeInfo(version), int64(1))
 		if err != nil {
 			err = fmt.Errorf("version column %s: %w", version, err)
 			return createRow{}, err
@@ -480,7 +481,7 @@ func (r *Core) applyDefaults(ctx context.Context, row *createRow) error {
 // GeneratedKeys, and under ClientOrGeneratedKeys for a row whose request
 // names no key column: the generator's values for the key columns but the
 // tenant's, in key order, each held to its column's type
-// (core.NormalizeKey).
+// (corevalue.NormalizeKey).
 func (r *Core) applyGeneratedKey(ctx context.Context, row *createRow) error {
 	if !r.writes.keys.generates() {
 		return nil
@@ -505,13 +506,13 @@ func (r *Core) applyGeneratedKey(ctx context.Context, row *createRow) error {
 	for i, column := range columns {
 		info := r.columnTypeInfo(column)
 		var normalized Key
-		normalized, err = core.NormalizeKey([]core.TypeInfo{info}, Key{key[i]})
+		normalized, err = corevalue.NormalizeKey([]core.TypeInfo{info}, Key{key[i]})
 		if err != nil {
 			err = fmt.Errorf("KeyGenerator: key column %s: %w", column, err)
 			return err
 		}
 		var stored driver.Value
-		stored, err = core.StorageValue(info, normalized[0])
+		stored, err = corevalue.StorageValue(info, normalized[0])
 		if err != nil {
 			err = fmt.Errorf("KeyGenerator: key column %s: %w", column, err)
 			return err
@@ -633,7 +634,7 @@ func (r *Core) duplicateKey(earlier, later int, generated []bool) error {
 
 // checkBatchUniques refuses two rows holding the values of one declared
 // unique constraint (Unique) with E2097, each value compared in its
-// canonical stored form (core.StoredScalarOf); a row holding NULL in one
+// canonical stored form (corevalue.StoredScalarOf); a row holding NULL in one
 // of its columns holds none, as NULLs are distinct.
 func (r *Core) checkBatchUniques(rows []map[string]any) error {
 	for _, u := range r.writes.uniques {
@@ -664,7 +665,7 @@ func (r *Core) uniqueIdentity(u uniqueConstraint, row map[string]any) (string, b
 	texts := make([]string, len(u.columns))
 	for i, column := range u.columns {
 		info := r.columnTypeInfo(column)
-		scalar, present, err := core.StoredScalarOf(info, row[column])
+		scalar, present, err := corevalue.StoredScalarOf(info, row[column])
 		if err != nil {
 			err = fmt.Errorf("unique constraint %s: column %s: %w", u.name, column, err)
 			return "", false, err

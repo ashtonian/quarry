@@ -6,6 +6,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // FacetKeys returns the terms buckets a value of f counts in, keyed as
@@ -14,14 +15,14 @@ import (
 // list once. v is f's value, or for a JSON path its column's document, read
 // as PathValue reads one.
 //
-// A key is the value's canonical text (core.CanonicalText), the text a
-// terms facet's statement keys the column by: a string as itself, a
-// boolean as true or false, a number as its canonical decimal text — a
-// path member's exactly as written, a float32 field's at float32
-// precision — a date as YYYY-MM-DD, a timestamp as core.FormatTimestamp and
-// a UUID lower-case and hyphenated, however it is spelled. A float's or a
-// decimal's NaN or infinity has none. A field whose values have no key
-// every backend reads alike is refused, as BuildFacetQuery refuses it.
+// A key is the value's canonical text (corevalue.CanonicalText), the text a
+// terms facet's statement keys the column by: a string as itself, a boolean
+// as true or false, a number as its canonical decimal text — a path member's
+// exactly as written, a float32 field's at float32 precision — a date as
+// YYYY-MM-DD, a timestamp as corevalue.FormatTimestamp and a UUID lower-case
+// and hyphenated, however it is spelled. A float's or a decimal's NaN or
+// infinity has none. A field whose values have no key every backend reads
+// alike is refused, as BuildFacetQuery refuses it.
 func FacetKeys(v any, f *FieldSchema) ([]string, error) {
 	err := checkFacetKeys(f)
 	if err != nil {
@@ -55,7 +56,7 @@ func facetKeys(v any, f *FieldSchema) ([]string, error) {
 	if v == nil {
 		return nil, nil
 	}
-	items, isSlice := core.AnySlice(v)
+	items, isSlice := corevalue.AnySlice(v)
 	if !isSlice {
 		err = fmt.Errorf("facet %s: %s is not a list", f.ExternalName, gowalker.TypeText(reflect.TypeOf(v)))
 		return nil, err
@@ -108,9 +109,9 @@ func pathFacetKeys(doc any, f *FieldSchema) ([]string, error) {
 }
 
 // memberFacetKey is s's key as a member of type t reads it (pathMember):
-// its canonical text (core.CanonicalText), a number member exactly as
+// its canonical text (corevalue.CanonicalText), a number member exactly as
 // written, read without boxing it where the member's Scalar writes its key
-// (typedMember, core.Scalar.CanonicalText).
+// (typedMember, corevalue.Scalar.CanonicalText).
 func memberFacetKey(s jsonScalar, t core.FieldType) (string, bool, error) {
 	m, present, err := readPathScalar(s, t)
 	if err != nil || !present {
@@ -118,7 +119,7 @@ func memberFacetKey(s jsonScalar, t core.FieldType) (string, bool, error) {
 	}
 	info := memberType(t)
 	if !typedMember(t) {
-		text, err := core.CanonicalText(info, boxedMember(m, t))
+		text, err := corevalue.CanonicalText(info, boxedMember(m, t))
 		if err != nil {
 			return "", false, err
 		}
@@ -132,17 +133,17 @@ func memberFacetKey(s jsonScalar, t core.FieldType) (string, bool, error) {
 }
 
 // valueFacetKey is a column value's key as a column of type info holds it:
-// its canonical text (core.CanonicalText), the text a terms facet's
+// its canonical text (corevalue.CanonicalText), the text a terms facet's
 // statement keys the column by, a float32 column's at float32 precision.
 // The value is read as the column holds it into its Scalar
-// (core.StoredScalarOf), and keyed by the Scalar's text
-// (core.Scalar.CanonicalText): a facet counts every row, and a text held
+// (corevalue.StoredScalarOf), and keyed by the Scalar's text
+// (corevalue.Scalar.CanonicalText): a facet counts every row, and a text held
 // in its canonical form is its own key, neither normalized nor copied.
-// NULL and a float's or a decimal's NaN or infinity (core.NonFinite) have
+// NULL and a float's or a decimal's NaN or infinity (corevalue.NonFinite) have
 // none. The type is one a facet keys (checkFacetKeys), checked once for
 // every row it keys.
 func valueFacetKey(info core.TypeInfo, v any) (string, bool, error) {
-	s, present, err := core.StoredScalarOf(info, v)
+	s, present, err := corevalue.StoredScalarOf(info, v)
 	if err != nil || !present || s.NonFinite() {
 		return "", false, err
 	}

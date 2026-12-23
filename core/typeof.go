@@ -131,7 +131,7 @@ type TypeInfo struct {
 	// Valuer marks a document or array type that is a driver.Valuer, or
 	// whose pointer is: a column of it that is neither declared a JSON type,
 	// by its column type or its storage tag, nor a native array holds the
-	// text the type writes, JSON or not (WritesItself, StorageValue).
+	// text the type writes, JSON or not (WritesItself, corevalue.StorageValue).
 	Valuer bool
 }
 
@@ -215,7 +215,7 @@ func TypeOf(t reflect.Type) TypeInfo {
 // its bytes and reads it back: a slice of bytes, where neither it nor its
 // element has a JSON or text encoding of its own.
 func writesBase64(t reflect.Type) bool {
-	bytes := isByteSlice(t)
+	bytes := corebase.IsByteSlice(t)
 	if !bytes {
 		return false
 	}
@@ -226,17 +226,6 @@ func writesBase64(t reflect.Type) bool {
 		}
 	}
 	return true
-}
-
-// isByteSlice reports whether t is a slice of bytes, named or not.
-func isByteSlice(t reflect.Type) bool {
-	kind := t.Kind()
-	if kind != reflect.Slice {
-		return false
-	}
-	elem := t.Elem().Kind()
-	bytes := elem == reflect.Uint8
-	return bytes
 }
 
 // isValuer reports whether t or a pointer to it is a driver.Valuer, as a
@@ -342,4 +331,22 @@ var valueTypes = map[reflect.Type]FieldType{ //nolint:gochecknoglobals // read-o
 func IsDocument(ft FieldType) bool {
 	isDocument := ft == FieldTypeJSON || ft == FieldTypeObject
 	return isDocument
+}
+
+// NumericKind reports the numeric reflect.Kind a Go type decodes into
+// (after pointer indirection), or reflect.Invalid for non-numeric types.
+// Schemas record it so request values are range-checked against the real
+// destination instead of a float64 approximation.
+func NumericKind(t reflect.Type) reflect.Kind {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil {
+		return reflect.Invalid
+	}
+	k := t.Kind()
+	if corebase.IsNumericKind(k) {
+		return k
+	}
+	return reflect.Invalid
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -167,7 +168,7 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	require.True(t, isCodedError, "%v", err)
 	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
-	require.ErrorIs(t, err, core.ErrDocumentBeyondStorage)
+	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
 
 	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")

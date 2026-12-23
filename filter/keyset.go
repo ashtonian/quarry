@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/cursor"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -142,14 +143,14 @@ func (p CursorPlan) Token(reverse bool, get func(column string) (any, error)) (*
 // canonical form a token carries and SQL binds: nil, string, bool, int64,
 // uint64 or float64, NaN and the infinities included, which a float column
 // may hold. The value is read
-// as the database holds it first (core.StoredValue: pointers followed, a
+// as the database holds it first (corevalue.StoredValue: pointers followed, a
 // driver.Valuer read, NULL as nil); then decimals (core.IsDecimalType)
 // become their canonical text, times RFC 3339 UTC strings (the form SQLite
 // stores), and text-marshalling types such as uuid.UUID their text.
 // Anything else cannot resume a page and is an error, never an omitted
 // cursor.
 func canonicalCursorValue(v any) (any, error) {
-	v, null, err := core.StoredValue(v)
+	v, null, err := corevalue.StoredValue(v)
 	if err != nil {
 		err = fmt.Errorf("cursor: %w", err)
 		return nil, err
@@ -161,7 +162,7 @@ func canonicalCursorValue(v any) (any, error) {
 	case string, bool, int64:
 		return t, nil
 	case time.Time:
-		cursorValue := core.FormatTimestamp(t)
+		cursorValue := corevalue.FormatTimestamp(t)
 		return cursorValue, nil
 	case []byte:
 		err = errors.New("cursor: byte-slice keys are not supported")
@@ -245,9 +246,9 @@ func cursorTextValue(v encoding.TextMarshaler) (any, error) {
 // KeyValueOrder is one key's values compiled once: where a row holds the
 // key's value, its column or a path's member, in which type, and whether
 // it is a scalar's or a codec's are resolved as it is made, so a row's
-// value is read straight into the core.Scalar it compares as (Read) and
-// ordered by core.CompareScalars in the keyset's order, its type's one
-// order (core.CompareCanonical): NULL greatest, numbers and decimals
+// value is read straight into the corevalue.Scalar it compares as (Read) and
+// ordered by corevalue.CompareScalars in the keyset's order, its type's one
+// order (corevalue.CompareCanonical): NULL greatest, numbers and decimals
 // exactly, a float's NaN after every number, text types by their canonical
 // text's code points, false before true. Cursors, a memory store's walk
 // and its key seeks read keys through it alike. A KeyValueOrder is safe
@@ -268,7 +269,7 @@ func NewKeyValueOrder(k CursorKey) (KeyValueOrder, error) {
 	t := k.valueType()
 	o := KeyValueOrder{key: k, t: t, codec: !core.IsKeyType(k.DataType)}
 	// A codec's value reduces to the scalar it is, which an object's or an
-	// untyped key's order compares (core.CompareCanonical).
+	// untyped key's order compares (corevalue.CompareCanonical).
 	if o.codec && (k.Path != nil || k.DataType != core.FieldTypeObject && k.DataType != "") {
 		err := fmt.Errorf("cursor key %q: a %s value has no order", k.Name, k.DataType)
 		return KeyValueOrder{}, err
@@ -283,20 +284,20 @@ func NewKeyValueOrder(k CursorKey) (KeyValueOrder, error) {
 }
 
 // SortValue is one value of a key as its KeyValueOrder reads it: the
-// core.Scalar it compares as, the zero Scalar for NULL.
+// corevalue.Scalar it compares as, the zero Scalar for NULL.
 type SortValue struct {
-	s core.Scalar
+	s corevalue.Scalar
 }
 
 // Null reports NULL: a NULL column, or a path member that is absent.
 func (v SortValue) Null() bool {
-	null := v.s == (core.Scalar{})
+	null := v.s == (corevalue.Scalar{})
 	return null
 }
 
 // Value is v as a cursor carries it, the value Token mints and
 // ValidateCursor accepts: v's Scalar boxed in the key's value type
-// (core.Scalar.Value), nil for NULL. An int or float path's value is its
+// (corevalue.Scalar.Value), nil for NULL. An int or float path's value is its
 // member's canonical decimal text, as PostgreSQL orders the member as
 // numeric. Boxing allocates, so a walk reads it only at a page's
 // boundary.
@@ -306,7 +307,7 @@ func (o *KeyValueOrder) Value(v SortValue) any {
 }
 
 // Read is raw, a row's value of the key's column, as the key's value: a
-// column's read in its type (core.StoredScalarOf: a value held in its
+// column's read in its type (corevalue.StoredScalarOf: a value held in its
 // canonical form as it is, any other normalized once, a date key's
 // time.Time as its day, a decimal key's INTEGER or REAL as its canonical
 // text); a path's member read from the column's document in its member
@@ -323,7 +324,7 @@ func (o *KeyValueOrder) Read(raw any) (SortValue, error) {
 		codecValue, err := o.codecValue(raw)
 		return codecValue, err
 	}
-	s, _, err := core.StoredScalarOf(o.t, raw)
+	s, _, err := corevalue.StoredScalarOf(o.t, raw)
 	if err != nil {
 		err = fmt.Errorf("cursor: %s key: %w", o.key.DataType, err)
 		return SortValue{}, err
@@ -351,7 +352,7 @@ func (o *KeyValueOrder) member(raw any) (SortValue, error) {
 	if o.key.DataType == core.FieldTypeTimestamp {
 		// A member of a timestamp's shape may name no instant
 		// ("2026-02-30T00:00:00Z"), which PostgreSQL's cast refuses.
-		_, err = core.ScalarOf(o.t, m.Text())
+		_, err = corevalue.ScalarOf(o.t, m.Text())
 		if err != nil {
 			err = fmt.Errorf("cursor: %s key: %w", o.key.DataType, err)
 			return SortValue{}, err
@@ -368,7 +369,7 @@ func (o *KeyValueOrder) codecValue(raw any) (SortValue, error) {
 	if err != nil || held == nil {
 		return SortValue{}, err
 	}
-	s, err := core.ScalarOf(o.t, held)
+	s, err := corevalue.ScalarOf(o.t, held)
 	if err != nil {
 		err = fmt.Errorf("cursor: %w", err)
 		return SortValue{}, err
@@ -385,7 +386,7 @@ func (o *KeyValueOrder) ReadCursor(v any) (SortValue, error) {
 		err = cursorValueError(o.key, err)
 		return SortValue{}, err
 	}
-	s, err := core.ScalarOf(o.t, held)
+	s, err := corevalue.ScalarOf(o.t, held)
 	if err != nil {
 		err = cursorValueError(o.key, err)
 		return SortValue{}, err
@@ -417,7 +418,7 @@ func (o *KeyValueOrder) Compare(a, b SortValue) (int, error) {
 	case bn:
 		return -1, nil
 	}
-	c, ok := core.CompareScalars(a.s, b.s)
+	c, ok := corevalue.CompareScalars(a.s, b.s)
 	if !ok {
 		err := fmt.Errorf("comparing values of key %q: %s and %s are incomparable", o.key.Name,
 			gowalker.TypeText(reflect.TypeOf(o.Value(a))), gowalker.TypeText(reflect.TypeOf(o.Value(b))))
@@ -492,7 +493,7 @@ func keyDecimal(d Dialect, k CursorKey) DecimalOperand {
 
 // keyExpr is a key's ordering expression: text keys (codePointKey) order
 // by code point, as filters, Evaluate and cursors compare; decimals order
-// through Dialect.DecimalOrder; network values as core.NetworkKey orders
+// through Dialect.DecimalOrder; network values as corevalue.NetworkKey orders
 // them (networkKey); a database enum's labels by position (enumKey); and
 // a float or decimal column's NaN after +Infinity (Dialect.nanLast).
 func keyExpr(d Dialect, k CursorKey) string {
@@ -529,9 +530,9 @@ func valueOrder(d Dialect, k CursorKey) string {
 }
 
 // networkKey reports whether k is a column of inet or cidr values, which
-// order as core.NetworkKey orders them on every dialect.
+// order as corevalue.NetworkKey orders them on every dialect.
 func networkKey(k CursorKey) bool {
-	ok := k.Path == nil && core.IsNetworkType(k.DataType)
+	ok := k.Path == nil && corevalue.IsNetworkType(k.DataType)
 	return ok
 }
 
@@ -580,7 +581,7 @@ func codePointKey(k CursorKey) bool {
 // OrderByKeys renders the ORDER BY clause that walks keys forwards, or
 // backwards when reverse is set, in the keyset's order: NULL greatest on
 // nullable keys, text by code point, decimals through
-// Dialect.DecimalOrder, network values as core.NetworkKey orders them. It
+// Dialect.DecimalOrder, network values as corevalue.NetworkKey orders them. It
 // is "" for no keys. ListQuery orders its pages with it; a statement
 // ListQuery does not build, such as one that also orders by a computed key
 // (a CursorKey whose Expr is the expression), pages the same way with
@@ -808,7 +809,7 @@ func (SQLiteDialect) param(_ core.TypeInfo, v any) (any, error) { return v, nil 
 // and parse_decimal reads any other text as NULL.
 func (SQLiteDialect) readsAsNull(t core.FieldType, v any) bool {
 	f, isFloat := v.(float64)
-	readsAsNull := (isFloat && math.IsNaN(f)) || (t == core.FieldTypeDecimal && core.NonFinite(t, v))
+	readsAsNull := (isFloat && math.IsNaN(f)) || (t == core.FieldTypeDecimal && corevalue.NonFinite(t, v))
 	return readsAsNull
 }
 
@@ -891,9 +892,9 @@ func ValidateCursor(token *PageToken, keys []CursorKey) error {
 }
 
 // cursorKeyValue is a token's value for key k, normalized as a value k's
-// column holds (core.NormalizeStored): a float column's NaN or infinity,
+// column holds (corevalue.NormalizeStored): a float column's NaN or infinity,
 // on which a page may end, is kept, and an integer above int64, which no
-// column holds (core.ErrIntegerBeyondStorage), is an error.
+// column holds (corevalue.ErrIntegerBeyondStorage), is an error.
 func cursorKeyValue(k CursorKey, raw any) (any, error) {
 	v, err := canonicalCursorValue(raw)
 	switch {
@@ -908,16 +909,16 @@ func cursorKeyValue(k CursorKey, raw any) (any, error) {
 	case k.numberPath():
 		// An earlier release's token carries an int64 or float64: it resumes.
 		var scalar any
-		scalar, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, v)
+		scalar, err = corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, v)
 		return scalar, err
 	}
-	v, err = core.NormalizeStored(k.DataType, k.NumberKind, v)
+	v, err = corevalue.NormalizeStored(k.DataType, k.NumberKind, v)
 	if err != nil {
 		return nil, err
 	}
 	if k.DataType == core.FieldTypeInt {
 		// No row holds the bound, so quarry minted no cursor with it.
-		err = core.StoredInteger(v)
+		err = corevalue.StoredInteger(v)
 		if err != nil {
 			return nil, err
 		}
@@ -926,7 +927,7 @@ func cursorKeyValue(k CursorKey, raw any) (any, error) {
 	if !isText {
 		return v, nil
 	}
-	err = core.CheckText(text)
+	err = corevalue.CheckText(text)
 	if err != nil {
 		return nil, err
 	}

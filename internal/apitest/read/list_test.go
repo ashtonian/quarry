@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
@@ -1129,7 +1130,7 @@ func TestParseFilterWithCostPreservesResolvedOptions(t *testing.T) {
 		parsed, err := parser.ParseFilterWithCost(`{"created_at":{"$gt":"now-7d"}}`, 10)
 		require.NoError(t, err)
 		require.Greater(t, total, declared)
-		require.Equal(t, core.FormatTimestamp(frozen.Add(-7*24*time.Hour)), parsed.AST().Root.Value)
+		require.Equal(t, corevalue.FormatTimestamp(frozen.Add(-7*24*time.Hour)), parsed.AST().Root.Value)
 	})
 	for _, test := range []struct {
 		name  string

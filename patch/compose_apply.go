@@ -9,11 +9,12 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a
-// row stores it (core.StorageValue), nil for NULL, and false for a column
+// row stores it (corevalue.StorageValue), nil for NULL, and false for a column
 // the row does not have.
 type StoredRow func(column string) (value any, ok bool)
 
@@ -45,7 +46,7 @@ type RowWrite struct {
 // a counter that is not an integer.
 //
 // Each column is written as the database writes it:
-//   - a value as core.StorageValue stores it for the type its path
+//   - a value as corevalue.StorageValue stores it for the type its path
 //     declares, a clear as NULL or its path's empty value;
 //   - a merge as RFC 7396 merges into the stored document, a NULL or
 //     non-object one as {};
@@ -53,7 +54,7 @@ type RowWrite struct {
 //   - member writes over the stored document, in patch order;
 //   - after a merge or the member writes, a map or a list they leave empty
 //     that the document's type leaves out when empty, dropped;
-//   - each stamp as its canonical timestamp text (core.FormatTimestamp), a
+//   - each stamp as its canonical timestamp text (corevalue.FormatTimestamp), a
 //     monotonic one (WithMonotonicTimestamp) at the later of its time and
 //     the stored stamp plus its step, and each counter one more than it
 //     holds, a NULL one left NULL.
@@ -65,7 +66,7 @@ type RowWrite struct {
 // (canonical.Text); a float with its zero's sign; an interval by its
 // canonical text, so P30D written over a stored P1M, one value, changes the
 // row as it does on every SQL provider; and any other value as its column's
-// type orders it (core.CompareCanonical): a timestamp by its instant, a
+// type orders it (corevalue.CompareCanonical): a timestamp by its instant, a
 // decimal by its value. What a document or array type writes itself
 // (core.TypeInfo.WritesItself), and a scalar that holds no value of its
 // column's type, compare as stored, as SQLite compares them. PostgreSQL and
@@ -190,7 +191,7 @@ func (r *storedRow) document(column string) (any, error) {
 
 // stamp is the stored value s stamps its column with: its time's
 // canonical text, or for a monotonic stamp (WithMonotonicTimestamp) the
-// later of it and the stored stamp plus its step (core.StampAfter), as
+// later of it and the stored stamp plus its step (corevalue.StampAfter), as
 // sqlwrite.Dialect.MonotonicStamp renders it.
 func (r *storedRow) stamp(s stampedColumn) (string, error) {
 	if s.sql != "" {
@@ -198,14 +199,14 @@ func (r *storedRow) stamp(s stampedColumn) (string, error) {
 		return "", err
 	}
 	if s.step == 0 {
-		stamp := core.FormatTimestamp(s.at)
+		stamp := corevalue.FormatTimestamp(s.at)
 		return stamp, nil
 	}
 	stored, err := r.value(s.column)
 	if err != nil {
 		return "", err
 	}
-	stamp, err := core.StampAfter(s.at, stored, s.step)
+	stamp, err := corevalue.StampAfter(s.at, stored, s.step)
 	if err != nil {
 		err = fmt.Errorf("patch: column %s: %w", s.column, err)
 		return "", err
@@ -320,14 +321,14 @@ func (ch *columnChange) appendTo(r *storedRow) (any, error) {
 	for _, op := range ch.appends {
 		// An element no store holds names the operation appending it, as
 		// the statement's append of it does.
-		err := core.StoredInteger(op.appended())
+		err := corevalue.StoredInteger(op.appended())
 		if err != nil {
 			err = storageError(op.Path, err)
 			return nil, err
 		}
 		elems = append(elems, op.appended())
 	}
-	v, err := core.StorageValue(ch.t, elems)
+	v, err := corevalue.StorageValue(ch.t, elems)
 	if err != nil {
 		err = storageError(ch.ops[0].Path, err)
 		return nil, err
@@ -393,7 +394,7 @@ func storedEqual(t core.TypeInfo, a, b any) (bool, error) {
 			return ok, nil
 		}
 	}
-	order, err := core.CompareCanonical(t, a, b)
+	order, err := corevalue.CompareCanonical(t, a, b)
 	if err != nil {
 		// A stored value that holds no value of the column's type, which
 		// only SQLite stores (text that is no UUID, a legacy midnight

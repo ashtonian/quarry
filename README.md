@@ -15,7 +15,8 @@ flowchart LR
     exchange -->|"Parse*, verbs, Tag"| resource
     resource -->|"Composed requests, row sinks"| provider
     provider -->|"SQL executor: compile, send, hand rows back"| db[("SQLite, PostgreSQL or CockroachDB")]
-    resource -->|"Walk fields / normalize values"| core["quarry/core"]
+    resource -->|"Walk fields"| core["quarry/core"]
+    resource -->|"Normalize, compare and key values"| corevalue["quarry/core/corevalue"]
     resource -->|"Compose lists / cursors"| filter["quarry/filter"]
     resource -->|"Validate patches"| patch["quarry/patch"]
 ```
@@ -168,7 +169,7 @@ Each table names the entry points for a need and the guide that covers it; the [
 | Merge fields or replace a JSON document | `ParseMergePatch`, `ParsePatch`, `patch.BuildPatchSQL` | [Patches](docs/patches.md) |
 | Build a patch in code instead of a JSON body | `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations` | [Patches](docs/patches.md) |
 | Apply a patch to an existing Go value | `ApplyValidatedPatch`, `ApplyPatch` | [Typed documents](docs/patches.md#typed-document-behavior) |
-| Apply a patch to rows a store holds itself, deciding and refusing what the SQL update does | `patch.ComposePatch`, `ComposedPatch.Apply`, `core.StorageValue` | [Composed updates](docs/patches.md#composed-updates) |
+| Apply a patch to rows a store holds itself, deciding and refusing what the SQL update does | `patch.ComposePatch`, `ComposedPatch.Apply`, `corevalue.StorageValue` | [Composed updates](docs/patches.md#composed-updates) |
 
 ### Transactions and concurrency
 
@@ -290,7 +291,8 @@ Include and Expand take generated relation handles. Facet takes a facetable hand
 | [`quarrypgx`](quarrypgx/README.md) | A module of its own (`github.com/ashtonian/quarry/quarrypgx`), released with quarry at one version: `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `Collation`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`: the PostgreSQL provider on a pgx pool, which sends a request's statements in pgx batches, and runs a transaction PostgreSQL aborts once unless given a `core.RetryPolicy` |
 | [`quarrycrdb`](quarrycrdb/README.md) | A module of its own (`github.com/ashtonian/quarry/quarrycrdb`), released with quarry at one version: `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `FollowerRead`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`: the CockroachDB provider on a pgx pool, which runs a write or a one-snapshot list in a transaction of its own again after a serialization failure, and the list after a `COMMIT` whose outcome is unknown too |
 | [`quarrysql`](quarrysql/README.md) | A module of its own (`github.com/ashtonian/quarry/quarrysql`), released with quarry at one version: `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `RegisterOn`, `Functions`: the SQLite provider on a `database/sql` database, and the SQL functions plans compare decimals, bound an int or float path's number members and decide geo predicates through, registered with `modernc.org/sqlite` |
-| [`core`](core/README.md) | Configuration, schema generation, the field walk every schema shares (embedded structs promoted as encoding/json promotes them; a field promoted through an unexported embedded pointer is neither scanned nor patched: [fields and embedding](docs/schema-configuration.md#fields-and-embedding)), values, pointers, the transaction retry policy (`RetryPolicy`) and the providers' default bounds (`DefaultRetryBackoff`, `DefaultRetryBackoffMax`, `DefaultSettleTimeout`, `DefaultCatalogTimeout`) |
+| [`core`](core/README.md) | The type model and its configuration: field and SQL types, schema generation, the field walk every schema shares (embedded structs promoted as encoding/json promotes them; a field promoted through an unexported embedded pointer is neither scanned nor patched: [fields and embedding](docs/schema-configuration.md#fields-and-embedding)), the parser limits, pointers, the transaction retry policy (`RetryPolicy`) and the providers' default bounds (`DefaultRetryBackoff`, `DefaultRetryBackoffMax`, `DefaultSettleTimeout`, `DefaultCatalogTimeout`) |
+| [`core/corevalue`](core/corevalue/README.md) | The rules every backend agrees on for a column's value: `NormalizeScalar` and `NormalizeKey` (a request value's canonical form), `CanonicalText` and `KeyText`, `CompareCanonical` (the one order), `Scalar` (a key type's value unboxed), `StoredValue` and `StorageValue` (a Go value as the database holds and stores it), `FormatTimestamp`, `CheckText`; it imports `core` and `rowtype`, and neither imports it |
 | [`rowtype`](rowtype/README.md) | The types a row field is declared with for SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns: `Date`, `LocalTime`, `Interval`, `Inet`, `CIDR`, `MACAddr` and their parsers, each with one canonical text in JSON, text, SQL parameters and cursors; it imports no other quarry package |
 | [`quarryerr`](quarryerr/README.md) | The errors quarry returns and the codes it names them by: the catalog (`Code`, `Codes`), a refused request's `Error` and `NewError`, a write's constraint violation (`ConstraintError`, `ErrConflict`) and the failures that are no request error (`StatementError`, `DeclarationError`, `EnumMismatchError`, `CatalogPanicError`, `UnsupportedError`, `BodyReadError`); it imports nothing of the type model |
 | [`observe`](observe/README.md) | What a provider reports of each stage it runs: `Observer`, `Stage`, `StageDescription`, `StageEnd`, `Operation` and its constants, `StageName` and its constants, `ErrStageNotRun`, `ErrStagePanicked`; it imports no other quarry package |

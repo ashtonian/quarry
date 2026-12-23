@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"encoding/hex"
@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // The key's bytes are a persisted format: an index on parse_network_key
@@ -33,7 +33,7 @@ func TestNetworkKey_BytesArePinned(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.text, func(t *testing.T) {
-			key, err := core.NetworkKey(tt.text)
+			key, err := corevalue.NetworkKey(tt.text)
 			require.NoError(t, err)
 			assert.Equal(t, tt.key, hex.EncodeToString(key))
 		})
@@ -42,7 +42,7 @@ func TestNetworkKey_BytesArePinned(t *testing.T) {
 
 func TestNetworkKey_RefusesTextNoNetworkValue(t *testing.T) {
 	for _, text := range []string{"", "ten", "10.0.0.256", "10.0.0.0/33", "fe80::1%eth0"} {
-		_, err := core.NetworkKey(text)
+		_, err := corevalue.NetworkKey(text)
 		assert.Error(t, err, text)
 	}
 }

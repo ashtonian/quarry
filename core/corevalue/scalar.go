@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"cmp"
@@ -9,14 +9,15 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 )
 
-// Scalar is a value of a key type (IsKeyType) as CompareCanonical compares
+// Scalar is a value of a key type (core.IsKeyType) as CompareCanonical compares
 // it, held without an interface: a number by value — an integer within
 // int64 or uint64, whether written as an integer or as a float, else a
 // float64, a float column's NaN among them — a decimal column's value as
-// its canonical text (DecimalText) or PostgreSQL's NaN or infinities, the
+// its canonical text (core.DecimalText) or PostgreSQL's NaN or infinities, the
 // canonical text of any other type whose text orders as its values do
 // (TextOrdered), an inet's or cidr's canonical text, which orders by its
 // NetworkKey, an interval's IntervalKey, or a boolean. CompareCanonical
@@ -117,7 +118,7 @@ func BoolScalar(b bool) Scalar {
 }
 
 // DecimalScalar is s, a decimal column's value as its canonical text
-// (DecimalText), or PostgreSQL's text for its NaN or an infinity
+// (core.DecimalText), or PostgreSQL's text for its NaN or an infinity
 // (NonFinite).
 func DecimalScalar(s string) Scalar {
 	rank := decimalTextRank(s)
@@ -155,11 +156,11 @@ func (s Scalar) Bool() bool {
 // reader reads an interval's text from the value, never from its Scalar.
 // Boxing a number or a text allocates, so a reader that compares Scalars
 // boxes one only where a comparison takes a boxed value.
-func (s Scalar) Value(t TypeInfo) any {
+func (s Scalar) Value(t core.TypeInfo) any {
 	switch s.kind {
 	case scalarSigned:
 		switch {
-		case t.Type == FieldTypeFloat:
+		case t.Type == core.FieldTypeFloat:
 			x := float64(int64(s.bits))
 			return x
 		case isUnsignedKind(t.NumberKind) && int64(s.bits) >= 0:
@@ -168,7 +169,7 @@ func (s Scalar) Value(t TypeInfo) any {
 		n := int64(s.bits)
 		return n
 	case scalarUnsigned:
-		if t.Type == FieldTypeFloat {
+		if t.Type == core.FieldTypeFloat {
 			x := float64(s.bits)
 			return x
 		}
@@ -205,7 +206,7 @@ func (s Scalar) Value(t TypeInfo) any {
 // by without boxing it. A float's or a decimal's NaN or infinity
 // (NonFinite), an interval's, whose key no one text spells, and the zero
 // Scalar have none.
-func (s Scalar) CanonicalText(t TypeInfo) (string, error) {
+func (s Scalar) CanonicalText(t core.TypeInfo) (string, error) {
 	switch s.kind {
 	case scalarText, scalarNetwork, scalarEnum:
 		return s.text, nil
@@ -227,10 +228,10 @@ func (s Scalar) CanonicalText(t TypeInfo) (string, error) {
 
 // numberText is a number's canonical text: an int column's in decimal
 // digits, and a float column's, which FloatScalar may hold as an integer,
-// as its canonical decimal text at the column's precision (DecimalText). A
+// as its canonical decimal text at the column's precision (core.DecimalText). A
 // float beyond the integers is one whatever its column.
-func (s Scalar) numberText(t TypeInfo) (string, error) {
-	if t.Type != FieldTypeFloat && s.kind != scalarFloat {
+func (s Scalar) numberText(t core.TypeInfo) (string, error) {
+	if t.Type != core.FieldTypeFloat && s.kind != scalarFloat {
 		if s.kind == scalarUnsigned {
 			text := strconv.FormatUint(s.bits, 10)
 			return text, nil
@@ -333,7 +334,7 @@ func CompareScalars(a, b Scalar) (c int, ok bool) {
 	case scalarDecimal:
 		ar, br := int64(a.bits), int64(b.bits)
 		if ar == 0 && br == 0 {
-			c = CompareDecimalText(a.text, b.text)
+			c = core.CompareDecimalText(a.text, b.text)
 			return c, true
 		}
 		c = cmp.Compare(ar, br)
@@ -395,7 +396,7 @@ func (s Scalar) rank() int {
 // or an untyped key's value is the scalar it reduces to. NULL, a value t
 // cannot hold, an enum's value that is no label, and a type with no order
 // are errors.
-func ScalarOf(t TypeInfo, v any) (Scalar, error) {
+func ScalarOf(t core.TypeInfo, v any) (Scalar, error) {
 	x, null, err := StoredValue(v)
 	if err != nil {
 		return Scalar{}, err
@@ -422,13 +423,13 @@ func ScalarOf(t TypeInfo, v any) (Scalar, error) {
 // first, since a filter and a sort key read one on every row; any other
 // is normalized once, and its Scalar read from the canonical value
 // (normalizedScalar). A database enum's label is read by its position.
-func StoredScalarOf(t TypeInfo, v any) (Scalar, bool, error) {
+func StoredScalarOf(t core.TypeInfo, v any) (Scalar, bool, error) {
 	if v == nil {
 		return Scalar{}, false, nil
 	}
 	text, isText := v.(string)
 	if isText && t.Enum != nil {
-		s, err := t.Enum.scalar(text)
+		s, err := enumScalar(t.Enum, text)
 		held := err == nil
 		return s, held, err
 	}
@@ -436,7 +437,7 @@ func StoredScalarOf(t TypeInfo, v any) (Scalar, bool, error) {
 	if canonical {
 		return s, true, nil
 	}
-	if isText && t.Type == FieldTypeDecimal {
+	if isText && t.Type == core.FieldTypeDecimal {
 		s, err := storedDecimal(text)
 		ok := err == nil
 		return s, ok, err
@@ -464,37 +465,37 @@ func StoredScalarOf(t TypeInfo, v any) (Scalar, bool, error) {
 // or cidr's canonical text as a network Scalar, an interval's canonical
 // text as its IntervalKey, any other key type's canonical text. ok is false
 // for a type whose value ScalarOf reduces (an object's, an untyped key's).
-func normalizedScalar(dt FieldType, x any) (s Scalar, ok bool) {
+func normalizedScalar(dt core.FieldType, x any) (s Scalar, ok bool) {
 	switch v := x.(type) {
 	case int64:
 		s = IntScalar(v)
-		ok = dt == FieldTypeInt
+		ok = dt == core.FieldTypeInt
 		return s, ok
 	case uint64:
 		s = UintScalar(v)
-		ok = dt == FieldTypeInt
+		ok = dt == core.FieldTypeInt
 		return s, ok
 	case float64:
 		s = FloatScalar(v)
-		ok = dt == FieldTypeFloat
+		ok = dt == core.FieldTypeFloat
 		return s, ok
 	case bool:
 		s = BoolScalar(v)
-		ok = dt == FieldTypeBool
+		ok = dt == core.FieldTypeBool
 		return s, ok
 	case string:
 		switch {
-		case dt == FieldTypeDecimal:
+		case dt == core.FieldTypeDecimal:
 			s = DecimalScalar(v)
 			return s, true
 		case IsNetworkType(dt):
 			s = NetworkScalar(v)
 			return s, true
-		case dt == FieldTypeInterval:
+		case dt == core.FieldTypeInterval:
 			interval, err := intervalScalar(v)
 			ok = err == nil
 			return interval, ok
-		case dt != FieldTypeBool && TextOrdered(dt):
+		case dt != core.FieldTypeBool && TextOrdered(dt):
 			s = TextScalar(v)
 			return s, true
 		}
@@ -509,26 +510,26 @@ func normalizedScalar(dt FieldType, x any) (s Scalar, ok bool) {
 // int column of a signed 64-bit kind; a float64 of a float column of no
 // float32 kind, NaN and the infinities included; a bool of a bool column.
 // ok is false for any other value, which StoredScalar normalizes.
-func canonicalReading(dt FieldType, kind reflect.Kind, v any) (s Scalar, ok bool) {
+func canonicalReading(dt core.FieldType, kind reflect.Kind, v any) (s Scalar, ok bool) {
 	switch x := v.(type) {
 	case string:
-		if dt == FieldTypeString || dt == FieldTypeUUID && canonicalUUID(x) || dt == FieldTypeTimestamp && canonicalTimestamp(x) {
+		if dt == core.FieldTypeString || dt == core.FieldTypeUUID && canonicalUUID(x) || dt == core.FieldTypeTimestamp && canonicalTimestamp(x) {
 			s = TextScalar(x)
 			return s, true
 		}
 	case int64:
 		lo, hi := intRange(kind)
-		if dt == FieldTypeInt && !isUnsignedKind(kind) && lo == math.MinInt64 && hi == math.MaxInt64 {
+		if dt == core.FieldTypeInt && !isUnsignedKind(kind) && lo == math.MinInt64 && hi == math.MaxInt64 {
 			s = IntScalar(x)
 			return s, true
 		}
 	case float64:
-		if dt == FieldTypeFloat && kind != reflect.Float32 {
+		if dt == core.FieldTypeFloat && kind != reflect.Float32 {
 			s = FloatScalar(x)
 			return s, true
 		}
 	case bool:
-		if dt == FieldTypeBool {
+		if dt == core.FieldTypeBool {
 			s = BoolScalar(x)
 			return s, true
 		}
@@ -544,7 +545,7 @@ func storedDecimal(s string) (Scalar, error) {
 		decimal := decimalScalar("", rank)
 		return decimal, nil
 	}
-	text, err := DecimalText(s)
+	text, err := core.DecimalText(s)
 	if err != nil {
 		return Scalar{}, err
 	}
@@ -557,18 +558,18 @@ func storedDecimal(s string) (Scalar, error) {
 // as incomparable with the value it is compared with. err is an error
 // reading x as t, an enum's value that is no label, or a type with no
 // order.
-func scalarOf(t TypeInfo, x any) (s Scalar, held bool, err error) {
+func scalarOf(t core.TypeInfo, x any) (s Scalar, held bool, err error) {
 	if t.Enum != nil {
 		text, isText := plainString(x).(string)
 		if !isText {
 			return Scalar{}, false, nil
 		}
-		s, err = t.Enum.scalar(text)
+		s, err = enumScalar(t.Enum, text)
 		held = err == nil
 		return s, held, err
 	}
 	switch t.Type {
-	case FieldTypeInt, FieldTypeFloat:
+	case core.FieldTypeInt, core.FieldTypeFloat:
 		o, nan, ok, err := numberReading(t, x)
 		if nan {
 			s = FloatScalar(math.NaN())
@@ -576,41 +577,41 @@ func scalarOf(t TypeInfo, x any) (s Scalar, held bool, err error) {
 		}
 		s = operandScalar(o)
 		return s, ok, err
-	case FieldTypeDecimal:
-		rank := nonFiniteRank(FieldTypeDecimal, x)
+	case core.FieldTypeDecimal:
+		rank := nonFiniteRank(core.FieldTypeDecimal, x)
 		if rank != 0 {
 			s = decimalScalar("", rank)
 			return s, true, nil
 		}
-		text, err := DecimalText(x)
+		text, err := core.DecimalText(x)
 		s = decimalScalar(text, 0)
 		held = err == nil
 		return s, held, nil
-	case FieldTypeString, FieldTypeUUID, FieldTypeTimestamp, FieldTypeDate, FieldTypeTime, FieldTypeMACAddr:
+	case core.FieldTypeString, core.FieldTypeUUID, core.FieldTypeTimestamp, core.FieldTypeDate, core.FieldTypeTime, core.FieldTypeMACAddr:
 		text, err := canonicalText(t.Type, plainString(x))
 		if err != nil {
 			return Scalar{}, false, err
 		}
 		s = TextScalar(text)
 		return s, true, nil
-	case FieldTypeInterval:
+	case core.FieldTypeInterval:
 		s, err = intervalScalar(plainString(x))
 		if err != nil {
 			return Scalar{}, false, err
 		}
 		return s, true, nil
-	case FieldTypeInet, FieldTypeCIDR:
+	case core.FieldTypeInet, core.FieldTypeCIDR:
 		text, err := canonicalText(t.Type, plainString(x))
 		if err != nil {
 			return Scalar{}, false, err
 		}
 		s = NetworkScalar(text)
 		return s, true, nil
-	case FieldTypeBool:
+	case core.FieldTypeBool:
 		b, ok := boolean(x)
 		s = BoolScalar(b)
 		return s, ok, nil
-	case FieldTypeObject, "":
+	case core.FieldTypeObject, "":
 		var untypedScalarErr error
 		s, held, untypedScalarErr = untypedScalar(x)
 		return s, held, untypedScalarErr
@@ -624,8 +625,8 @@ func scalarOf(t TypeInfo, x any) (s Scalar, held bool, err error) {
 // which a stored value may be though no request value is, and a float32
 // column's finite value at float32 precision, which its column holds it
 // at. ok is false for a value that is no number of t.
-func numberReading(t TypeInfo, x any) (o operand, nan, ok bool, err error) {
-	if t.Type == FieldTypeFloat {
+func numberReading(t core.TypeInfo, x any) (o operand, nan, ok bool, err error) {
+	if t.Type == core.FieldTypeFloat {
 		if isNaN(x) {
 			return operand{}, true, true, nil
 		}
@@ -661,7 +662,7 @@ func compareNumberReadings(x operand, xnan bool, y operand, ynan bool) int {
 // column of type t, as CompareScalars orders their Scalars, without reading
 // either into one: a lock order, a keyset and a column's comparison order
 // numbers on every row.
-func compareNumberValues(t TypeInfo, x, y any) (int, error) {
+func compareNumberValues(t core.TypeInfo, x, y any) (int, error) {
 	xo, xnan, xok, err := numberReading(t, x)
 	if err != nil {
 		return 0, err
@@ -775,4 +776,16 @@ func untypedScalar(x any) (Scalar, bool, error) {
 	b, ok := boolean(x)
 	boolScalar := BoolScalar(b)
 	return boolScalar, ok, nil
+}
+
+// enumScalar is text, a value of a column of e, as the Scalar it orders
+// as: its label's position. A value that is no label is an error.
+func enumScalar(e *core.Enum, text string) (Scalar, error) {
+	at, ok := e.Position(text)
+	if !ok {
+		err := fmt.Errorf("%q is no label of the enum (%s)", text, e)
+		return Scalar{}, err
+	}
+	s := Scalar{text: text, bits: uint64(at), kind: scalarEnum}
+	return s, nil
 }

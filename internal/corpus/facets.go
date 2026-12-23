@@ -508,7 +508,7 @@ func buildFacetQueryRelationFacetsOwnKeyEach(t *testing.T, engine Engine) {
 }
 
 // A relation to a key of several columns facets each target by its key's
-// text (core.KeyText), which the statement writes per row on PostgreSQL as
+// text (corevalue.KeyText), which the statement writes per row on PostgreSQL as
 // on SQLite.
 func buildFacetQueryRelationFacetTargetKeyOfSeveralColumns(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {

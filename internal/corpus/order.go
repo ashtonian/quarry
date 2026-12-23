@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/ordertest"
@@ -105,13 +106,13 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 			keyType := core.TypeInfo{Type: key.DataType, NumberKind: key.NumberKind}
 			for id, raw := range scannedValues(t, db, "SELECT id, "+d.ReadColumn(column, readType(c.Type))+" FROM "+table+" WHERE v IS NOT NULL") {
 				if !c.Keyed() {
-					got, err := core.CompareCanonical(keyType, raw, held[id])
+					got, err := corevalue.CompareCanonical(keyType, raw, held[id])
 					require.NoError(t, err, "%#v", raw)
 					assert.Zero(t, got, "%#v read back as stored", raw)
 					continue
 				}
 				resumed := quarrytest.ResumeKeyValue(t, key, raw)
-				got, err := core.CompareCanonical(keyType, resumed, held[id])
+				got, err := corevalue.CompareCanonical(keyType, resumed, held[id])
 				require.NoError(t, err, "%#v resumed as %#v", raw, resumed)
 				assert.Zero(t, got, "%#v resumed as %#v", raw, resumed)
 			}
@@ -138,7 +139,7 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filter.Dialect, cases []or
 				counts := map[string]int64{}
 				want := make([]filter.FacetBucket, len(c.Values))
 				for i, v := range held {
-					text, err := core.CanonicalText(c.Type, v)
+					text, err := corevalue.CanonicalText(c.Type, v)
 					require.NoError(t, err)
 					want[i] = filter.FacetBucket{Key: text, Count: 1}
 					keys, err := filter.FacetKeys(v, field)
@@ -172,7 +173,7 @@ func refusesFloat32Terms(d filter.Dialect, t core.TypeInfo) bool {
 // network (filter.CockroachDialect), refuses an inet or cidr key.
 func refusesNetworkKeys(d filter.Dialect, t core.TypeInfo) bool {
 	_, cockroach := d.(filter.CockroachDialect)
-	refuses := cockroach && core.IsNetworkType(t.Type)
+	refuses := cockroach && corevalue.IsNetworkType(t.Type)
 	return refuses
 }
 

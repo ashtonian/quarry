@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"reflect"
@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 type (
@@ -40,13 +41,13 @@ func TestNormalizeScalar_NamedScalars(t *testing.T) {
 		{"pointer to a named bool", core.FieldTypeBool, reflect.Bool, &flag, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := core.NormalizeScalar(tc.dt, tc.kind, tc.in)
+			got, err := corevalue.NormalizeScalar(tc.dt, tc.kind, tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
-	_, err := core.NormalizeScalar(core.FieldTypeBool, reflect.Bool, namedText("true"))
-	assert.ErrorContains(t, err, "expected boolean, got core_test.namedText")
+	_, err := corevalue.NormalizeScalar(core.FieldTypeBool, reflect.Bool, namedText("true"))
+	assert.ErrorContains(t, err, "expected boolean, got corevalue_test.namedText")
 }
 
 // A value of a named string type normalizes as its string does for every
@@ -69,20 +70,20 @@ func TestNormalizeScalar_NamedStrings(t *testing.T) {
 		{core.FieldTypeMACAddr, "08-00-2B-01-02-03"},
 	} {
 		t.Run(string(tc.dt), func(t *testing.T) {
-			want, err := core.NormalizeScalar(tc.dt, reflect.Invalid, tc.text)
+			want, err := corevalue.NormalizeScalar(tc.dt, reflect.Invalid, tc.text)
 			require.NoError(t, err)
 			named := namedText(tc.text)
 			for _, in := range []any{named, &named} {
-				got, err := core.NormalizeScalar(tc.dt, reflect.Invalid, in)
+				got, err := corevalue.NormalizeScalar(tc.dt, reflect.Invalid, in)
 				require.NoError(t, err, "%#v", in)
 				assert.Equal(t, want, got, "%#v", in)
-				stored, err := core.NormalizeStored(tc.dt, reflect.Invalid, in)
+				stored, err := corevalue.NormalizeStored(tc.dt, reflect.Invalid, in)
 				require.NoError(t, err, "%#v", in)
 				assert.Equal(t, want, stored, "%#v", in)
 			}
 		})
 	}
-	_, err := core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, namedText("cheap"))
+	_, err := corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, namedText("cheap"))
 	require.Error(t, err, "a named string is read as its text, not accepted whatever it holds")
 }
 
@@ -98,7 +99,7 @@ func (p *pointerText) MarshalText() ([]byte, error) {
 // string column's codec marshals to its text on the value or its pointer.
 func TestNormalizeScalar_PointerTextMarshaler(t *testing.T) {
 	for _, in := range []any{pointerText{"key"}, &pointerText{"key"}} {
-		got, err := core.NormalizeScalar(core.FieldTypeString, reflect.Invalid, in)
+		got, err := corevalue.NormalizeScalar(core.FieldTypeString, reflect.Invalid, in)
 		require.NoError(t, err, "%#v", in)
 		assert.Equal(t, "key", got, "%#v", in)
 	}

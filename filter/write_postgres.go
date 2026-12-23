@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 )
 
@@ -164,7 +165,7 @@ func pgAssignedValue(catalog *core.Catalog, table, column string, value any, t c
 	written := bound
 	_, valuer := bound.(driver.Valuer)
 	if valuer && t.WritesItself() {
-		written, err = core.StorageValue(t, bound)
+		written, err = corevalue.StorageValue(t, bound)
 		if err != nil {
 			return nil, err
 		}

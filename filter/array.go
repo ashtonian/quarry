@@ -6,9 +6,10 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
-// A scalar array's elements are read unboxed, each as the core.Scalar it
+// A scalar array's elements are read unboxed, each as the corevalue.Scalar it
 // compares as, wherever the array is held: a []any of a column's elements
 // a Row holds, and a path's array member of a document. A filter
 // (CompiledFilter), a facet and a sort key read them through scalarArray.
@@ -18,7 +19,7 @@ type scalarReading uint8
 
 const (
 	// readColumn is an array column's element, read as a value of its type
-	// (core.ScalarOf).
+	// (corevalue.ScalarOf).
 	readColumn scalarReading = iota
 	// readMember is a scalar array path's element, read in its member type
 	// (readPathScalar).
@@ -103,7 +104,7 @@ func (a *scalarArray) len() int {
 // scalar is element i as the array's reading reads it. present is false
 // for an element of no value of its type: a path's member of another type,
 // or a NULL a Row holds.
-func (a *scalarArray) scalar(i int) (s core.Scalar, present bool, err error) {
+func (a *scalarArray) scalar(i int) (s corevalue.Scalar, present bool, err error) {
 	if a.doc != nil {
 		e := a.from + uint32(i)
 		s, present, err = readPathScalar(a.doc.scalarAt(e), a.field.Elem)
@@ -115,9 +116,9 @@ func (a *scalarArray) scalar(i int) (s core.Scalar, present bool, err error) {
 		return s, present, err
 	}
 	if item == nil {
-		return core.Scalar{}, false, nil
+		return corevalue.Scalar{}, false, nil
 	}
-	s, err = core.ScalarOf(elementInfo(a.field), item)
+	s, err = corevalue.ScalarOf(elementInfo(a.field), item)
 	present = err == nil
 	return s, present, err
 }

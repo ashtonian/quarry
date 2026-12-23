@@ -1,6 +1,6 @@
 //go:build unit
 
-package core
+package corevalue
 
 import (
 	"cmp"
@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -288,39 +289,39 @@ func TestCompareNumbers_DoesNotAllocate(t *testing.T) {
 
 func TestStdlibJSONDecodePreservesNumbers(t *testing.T) {
 	var v map[string]any
-	require.NoError(t, StdlibJSON{}.Decode([]byte(`{"n": 9007199254740993, "f": 1.5}`), &v))
+	require.NoError(t, core.StdlibJSON{}.Decode([]byte(`{"n": 9007199254740993, "f": 1.5}`), &v))
 	assert.Equal(t, json.Number("9007199254740993"), v["n"])
 	assert.Equal(t, json.Number("1.5"), v["f"])
 
 	var s struct{ N int8 }
-	require.Error(t, StdlibJSON{}.Decode([]byte(`{"N": 128}`), &s), "typed decode must range-check")
-	require.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} {"n": 2}`), &v), "trailing data must be rejected")
-	require.Error(t, StdlibJSON{}.Decode([]byte(`{"n": 1} x`), &v), "trailing garbage must be rejected")
-	assert.NoError(t, StdlibJSON{}.Decode([]byte("{\"n\": 1}\n  "), &v), "trailing whitespace is fine")
+	require.Error(t, core.StdlibJSON{}.Decode([]byte(`{"N": 128}`), &s), "typed decode must range-check")
+	require.Error(t, core.StdlibJSON{}.Decode([]byte(`{"n": 1} {"n": 2}`), &v), "trailing data must be rejected")
+	require.Error(t, core.StdlibJSON{}.Decode([]byte(`{"n": 1} x`), &v), "trailing garbage must be rejected")
+	assert.NoError(t, core.StdlibJSON{}.Decode([]byte("{\"n\": 1}\n  "), &v), "trailing whitespace is fine")
 }
 
 func TestNormalizeScalar(t *testing.T) {
 	ts := time.Date(2026, 4, 1, 2, 0, 0, 500, time.FixedZone("x", 2*3600))
 	tests := []struct {
 		name    string
-		dt      FieldType
+		dt      core.FieldType
 		kind    reflect.Kind
 		in      any
 		want    any
 		wantErr bool
 	}{
-		{name: "uuid canonicalized", dt: FieldTypeUUID, in: "0190A000-0000-7000-8000-00000000000A", want: "0190a000-0000-7000-8000-00000000000a"},
-		{name: "uuid malformed", dt: FieldTypeUUID, in: "not-a-uuid", wantErr: true},
-		{name: "timestamp to UTC", dt: FieldTypeTimestamp, in: "2026-04-01T02:00:00+02:00", want: "2026-04-01T00:00:00.000000000Z"},
-		{name: "time.Time accepted", dt: FieldTypeTimestamp, in: ts, want: "2026-04-01T00:00:00.000000500Z"},
-		{name: "pointer dereferenced", dt: FieldTypeInt, kind: reflect.Int64, in: new(int64(5)), want: int64(5)},
-		{name: "number is not a string", dt: FieldTypeString, in: json.Number("5"), wantErr: true},
-		{name: "null scalar rejected", dt: FieldTypeString, in: nil, wantErr: true},
-		{name: "bytes from base64 text", dt: FieldTypeBytes, in: "AP8Q", want: []byte{0, 0xff, 0x10}},
-		{name: "bytes as they are", dt: FieldTypeBytes, in: []byte{0, 0xff}, want: []byte{0, 0xff}},
-		{name: "text that is not base64", dt: FieldTypeBytes, in: "!!", wantErr: true},
-		{name: "a number whose digits are base64", dt: FieldTypeBytes, in: json.Number("1234"), wantErr: true},
-		{name: "json passes through", dt: FieldTypeJSON, in: map[string]any{"a": json.Number("1")}, want: map[string]any{"a": json.Number("1")}},
+		{name: "uuid canonicalized", dt: core.FieldTypeUUID, in: "0190A000-0000-7000-8000-00000000000A", want: "0190a000-0000-7000-8000-00000000000a"},
+		{name: "uuid malformed", dt: core.FieldTypeUUID, in: "not-a-uuid", wantErr: true},
+		{name: "timestamp to UTC", dt: core.FieldTypeTimestamp, in: "2026-04-01T02:00:00+02:00", want: "2026-04-01T00:00:00.000000000Z"},
+		{name: "time.Time accepted", dt: core.FieldTypeTimestamp, in: ts, want: "2026-04-01T00:00:00.000000500Z"},
+		{name: "pointer dereferenced", dt: core.FieldTypeInt, kind: reflect.Int64, in: new(int64(5)), want: int64(5)},
+		{name: "number is not a string", dt: core.FieldTypeString, in: json.Number("5"), wantErr: true},
+		{name: "null scalar rejected", dt: core.FieldTypeString, in: nil, wantErr: true},
+		{name: "bytes from base64 text", dt: core.FieldTypeBytes, in: "AP8Q", want: []byte{0, 0xff, 0x10}},
+		{name: "bytes as they are", dt: core.FieldTypeBytes, in: []byte{0, 0xff}, want: []byte{0, 0xff}},
+		{name: "text that is not base64", dt: core.FieldTypeBytes, in: "!!", wantErr: true},
+		{name: "a number whose digits are base64", dt: core.FieldTypeBytes, in: json.Number("1234"), wantErr: true},
+		{name: "json passes through", dt: core.FieldTypeJSON, in: map[string]any{"a": json.Number("1")}, want: map[string]any{"a": json.Number("1")}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -370,9 +371,9 @@ func TestNumberGrammar_EveryReaderRefusesGoLiterals(t *testing.T) {
 			require.Error(t, err, "NormalizeJSON")
 			_, ok = CompareNumbers(n, 1)
 			assert.False(t, ok, "CompareNumbers")
-			_, err = DecimalText(n)
+			_, err = core.DecimalText(n)
 			require.Error(t, err, "DecimalText")
-			_, err = FromWire(WireString, FieldTypeInt, s)
+			_, err = core.FromWire(core.WireString, core.FieldTypeInt, s)
 			require.Error(t, err, "FromWire")
 			assert.False(t, PortableDecimal(s), "PortableDecimal")
 		})
@@ -412,7 +413,7 @@ func TestNumberGrammar_JSONLiteralsKeepTheirValue(t *testing.T) {
 			f, err := NormalizeFloat(n, reflect.Float64)
 			require.NoError(t, err)
 			assert.InDelta(t, tt.float, f, 0)
-			_, err = DecimalText(n)
+			_, err = core.DecimalText(n)
 			assert.NoError(t, err)
 		})
 	}

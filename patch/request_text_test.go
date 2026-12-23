@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -34,7 +35,7 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 	refused := func(t *testing.T, err error, code string) {
 		t.Helper()
 		requireCode(t, err, code)
-		assert.ErrorIs(t, err, core.ErrInvalidText)
+		assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 	}
 	for _, bad := range []struct{ name, text string }{{"U+0000", "\x00"}, {"invalid UTF-8", "\xff"}} {
 		t.Run(bad.name, func(t *testing.T) {
@@ -79,7 +80,7 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 		} {
 			_, err := patch.NewParser(requestTextSchema(), nil).Parse([]byte(body))
 			require.Error(t, err, body)
-			require.ErrorIs(t, err, core.ErrInvalidText, body)
+			require.ErrorIs(t, err, corevalue.ErrInvalidText, body)
 		}
 		_, err := patch.ParseMergePatch([]byte(`{"doc":{"k":"v\u0000"}}`), requestTextSchema(), nil)
 		refused(t, err, "E2077")

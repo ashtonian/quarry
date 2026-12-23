@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -399,7 +400,7 @@ func testUpdateBatchDatabase(t *testing.T, b sqlBackend) {
 	for _, row := range res.Changed {
 		assert.Equal(t, "t1", row.TenantID)
 		assert.Equal(t, int64(4), row.Version)
-		assert.Equal(t, core.FormatTimestamp(stamp), row.UpdatedAt)
+		assert.Equal(t, corevalue.FormatTimestamp(stamp), row.UpdatedAt)
 		assert.Equal(t, 9, row.Meta.Count)
 		if row.ID == 5 {
 			assert.Nil(t, row.Reference)

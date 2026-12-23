@@ -124,7 +124,7 @@ The example's `TestOneStruct_SqlcModelIsTheResourceType` runs this form.
   ```
 
   The example's `NewPostgres` reads a `timestamptz` through the pool and refuses one without this hook (`fleet.ErrLocalTimestamps`). A host whose zone is UTC is refused too, since the pool would diverge on the next host whose zone is not. On such a host the two encodings agree, so a test of the encodings alone would pass there; the check is what catches the misconfiguration.
-- **Use quarry's timestamp text on SQLite.** quarry stores a timestamp as text in its canonical form (`core.TimestampLayout`), and sqlc's model reads it as a `string`. Write a fixed query's timestamps with `core.FormatTimestamp(t)`, so they order and compare as quarry's do. Read them with `time.Parse(core.TimestampLayout, text)`.
+- **Use quarry's timestamp text on SQLite.** quarry stores a timestamp as text in its canonical form (`corevalue.TimestampLayout`), and sqlc's model reads it as a `string`. Write a fixed query's timestamps with `corevalue.FormatTimestamp(t)`, so they order and compare as quarry's do. Read them with `time.Parse(corevalue.TimestampLayout, text)`.
 
 ## Mapping sqlc's workarounds
 

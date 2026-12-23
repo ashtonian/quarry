@@ -20,6 +20,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/canonical"
@@ -701,7 +702,7 @@ func (f *storedPatchFixture) cell(t *testing.T, column string, v any) storedCell
 }
 
 // stored is row as a store holds it: each value in the form a row stores
-// (core.StorageValue), a document's JSON null as its text.
+// (corevalue.StorageValue), a document's JSON null as its text.
 func (f *storedPatchFixture) stored(t *testing.T, row map[string]storedCell) map[string]any {
 	t.Helper()
 	out := make(map[string]any, len(row))
@@ -713,7 +714,7 @@ func (f *storedPatchFixture) stored(t *testing.T, row map[string]storedCell) map
 		case c.Value == nil:
 			out[column] = "null"
 		default:
-			v, err := core.StorageValue(kind, c.Value)
+			v, err := corevalue.StorageValue(kind, c.Value)
 			require.NoError(t, err, "column %s", column)
 			out[column] = v
 		}

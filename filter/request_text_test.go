@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -32,7 +33,7 @@ func TestRequestText_Refused(t *testing.T) {
 		t.Run("flat parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name": {"Al" + text.bad + "pha"}})
 			assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
-			assert.ErrorIs(t, err, core.ErrInvalidText)
+			assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 		})
 		t.Run("flat pattern parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name_like": {"Al%" + text.bad}})

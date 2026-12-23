@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"errors"
@@ -7,11 +7,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/core"
 )
-
-// Key is a row's key: one value per key column, in the order the resource
-// declares its key columns. A one-column key holds one value.
-type Key []any
 
 // KeyText is a key's text, as includes and facets name a row by it: a
 // one-column key's value as text, a longer key the compact JSON array of
@@ -24,7 +21,7 @@ type Key []any
 // write, so a statement can name a row by the same text: only `"`, `\` and
 // control characters are escaped, the latter as \b, \f, \n, \r, \t or
 // \u00xx.
-func KeyText(key Key) string {
+func KeyText(key core.Key) string {
 	texts := make([]string, len(key))
 	for i, v := range key {
 		texts[i] = keyValueText(v)
@@ -41,15 +38,15 @@ func KeyText(key Key) string {
 // relation rows it writes, a relation's member, a key set's key — so two
 // spellings of one key (an int32 and a uint64, a UUID in either case) name
 // one row wherever they are bound. A key of another number of values than
-// types is an error; a value that is NULL, of no scalar type (IsKeyType)
+// types is an error; a value that is NULL, of no scalar type (core.IsKeyType)
 // or one its column's type cannot hold is a *KeyValueError naming its
 // position.
-func NormalizeKey(types []TypeInfo, key Key) (Key, error) {
+func NormalizeKey(types []core.TypeInfo, key core.Key) (core.Key, error) {
 	if len(key) != len(types) {
 		err := fmt.Errorf("%d values for the %d key columns", len(key), len(types))
 		return nil, err
 	}
-	out := make(Key, len(key))
+	out := make(core.Key, len(key))
 	for i, v := range key {
 		n, err := normalizeKeyValue(types[i], v)
 		if err != nil {
@@ -77,8 +74,8 @@ func (e *KeyValueError) Unwrap() error { return e.Err }
 
 // normalizeKeyValue is one value of a key in its column's canonical form
 // (NormalizeKey): a database enum's (t.Enum) one of its labels.
-func normalizeKeyValue(t TypeInfo, v any) (any, error) {
-	if !IsKeyType(t.Type) {
+func normalizeKeyValue(t core.TypeInfo, v any) (any, error) {
+	if !core.IsKeyType(t.Type) {
 		err := fmt.Errorf("a %s value is no key value", t.Type)
 		return nil, err
 	}
@@ -105,7 +102,7 @@ func normalizeKeyValue(t TypeInfo, v any) (any, error) {
 // statement names their row by. PostgreSQL holds a timestamp at the
 // microsecond, so a key bound there is held as filter's
 // Dialect.StoredKeyValue gives it.
-func KeyTextOf(types []TypeInfo, key Key) (string, error) {
+func KeyTextOf(types []core.TypeInfo, key core.Key) (string, error) {
 	normalized, err := NormalizeKey(types, key)
 	if err != nil {
 		valueErr, ok := errors.AsType[*KeyValueError](err)
@@ -124,7 +121,7 @@ func KeyTextOf(types []TypeInfo, key Key) (string, error) {
 // NormalizedKeyText is KeyTextOf of key, a key NormalizeKey gave for types,
 // read without normalizing it again: a caller that holds a key normalized,
 // to bind or order it, names it by the text KeyTextOf gives it.
-func NormalizedKeyText(types []TypeInfo, key Key) (string, error) {
+func NormalizedKeyText(types []core.TypeInfo, key core.Key) (string, error) {
 	if len(key) != len(types) {
 		err := fmt.Errorf("%d values for the %d key columns", len(key), len(types))
 		return "", err
@@ -146,9 +143,9 @@ func NormalizedKeyText(types []TypeInfo, key Key) (string, error) {
 // (CanonicalText), written as its Scalar writes it (Scalar.CanonicalText).
 // An interval's Scalar is its IntervalKey, which spells no text, so its
 // text is the canonical text NormalizeScalar wrote.
-func normalizedText(t TypeInfo, n any) (string, error) {
+func normalizedText(t core.TypeInfo, n any) (string, error) {
 	interval, isText := n.(string)
-	if isText && t.Type == FieldTypeInterval {
+	if isText && t.Type == core.FieldTypeInterval {
 		return interval, nil
 	}
 	s, ok := normalizedScalar(t.Type, n)

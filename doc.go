@@ -80,6 +80,11 @@
 //   - core holds the type model a schema is generated from and its
 //     configuration: field types, the schema generator and its naming
 //     conventions, and the parsers' limits.
+//   - rowtype holds the types a row field is declared with for a SQL
+//     DATE, TIME, INTERVAL, INET, CIDR or MACADDR column.
+//   - core/corevalue holds the rules every backend agrees on for a column's
+//     values: a request value's canonical form, canonical text, the one
+//     order, and the stored and storage forms.
 //   - filter and patch parse and compile filters and patches alone, for an
 //     application with no resource.
 //   - quarryprovider opens the provider the configuration names, among those

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/dialect"
 )
@@ -36,7 +37,7 @@ func (SQLiteDialect) ChangedCondition(column, expr string, t core.TypeInfo) (str
 
 // MonotonicStamp is quarry_stamp(bound, column, n), which quarrysql
 // registers: the later of the stamp's time and the stored stamp plus n
-// microseconds, in canonical text (core.StampAfter). SQLite has no
+// microseconds, in canonical text (corevalue.StampAfter). SQLite has no
 // arithmetic over its text timestamps; the UPDATE evaluates the function
 // on the row it writes, under the database's write lock.
 func (SQLiteDialect) MonotonicStamp(column, bound string, step time.Duration) (string, error) {
@@ -168,10 +169,10 @@ func (m sqliteMerge) split(patch map[string]any, at, below []string) (map[string
 // element is bound as its JSON encoding — the one a full replace writes —
 // and read back through json(): a bound SQL value would be inserted as a
 // SQL scalar, so a Go true would land as the integer 1. An integer element
-// above int64 is core.ErrIntegerBeyondStorage, as a whole array's is.
+// above int64 is corevalue.ErrIntegerBeyondStorage, as a whole array's is.
 func (SQLiteDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
 	if t.Type == core.FieldTypeInt {
-		err := core.StoredInteger(element)
+		err := corevalue.StoredInteger(element)
 		if err != nil {
 			return "", err
 		}
@@ -258,7 +259,7 @@ func (d SQLiteDialect) RelationRows(rel *core.RelationSchema, owners, values []c
 			}
 			doc = scalars
 		}
-		arr, err := core.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, doc)
+		arr, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, doc)
 		if err != nil {
 			return "", err
 		}
@@ -300,7 +301,7 @@ func (d SQLiteDialect) RelationRows(rel *core.RelationSchema, owners, values []c
 // per pair, its source columns then its target columns by position, each
 // of no affinity, as RelationRows reads a longer key.
 func (d SQLiteDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
-	arr, err := core.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, pairs)
+	arr, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, pairs)
 	if err != nil {
 		err = fmt.Errorf("pairs: %w", err)
 		return core.PairRows{}, err

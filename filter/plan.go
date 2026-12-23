@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/geo"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -32,9 +33,9 @@ type planNode struct {
 	field *FieldSchema
 	// operand is a comparison's operand, a text match's pattern (its Text)
 	// or a `$has_key`'s key.
-	operand core.Scalar
+	operand corevalue.Scalar
 	// set holds a `$in` / `$nin`'s members other than NULL.
-	set   core.ScalarSet
+	set   corevalue.ScalarSet
 	extra *planExtra
 	// end is the index past the node's subtree.
 	end    int32
@@ -64,12 +65,12 @@ type planNode struct {
 type planExtra struct {
 	// want are a scalar array's `$contains`'s listed elements, in order, a
 	// NULL one the zero Scalar, which no element equals.
-	want []core.Scalar
+	want []corevalue.Scalar
 	// member and members are an element field's operand and set read as a
 	// document member, for an element a Row holds as a json.Number
 	// (sourceRowElement).
-	member  core.Scalar
-	members core.ScalarSet
+	member  corevalue.Scalar
+	members corevalue.ScalarSet
 	keys    *keySetPlan
 	geo     geoPlan
 }
@@ -214,7 +215,7 @@ type keySetPlan struct {
 	nullKeys bool
 }
 
-type keyScalars [maxKeySetColumns]core.Scalar
+type keyScalars [maxKeySetColumns]corevalue.Scalar
 
 // geoPlan is a geo operator's test of a point and the members a JSONB
 // point holds its coordinates under (geoKeys).
@@ -399,19 +400,19 @@ func operandType(p *planNode, sc scope) (core.TypeInfo, bool) {
 
 // operandOf is lit, a filter value compared with a value of field f, read
 // in t, and null for SQL NULL: nil, a nil pointer or a NULL Valuer.
-func operandOf(f *FieldSchema, t core.TypeInfo, lit any) (s core.Scalar, null bool, err error) {
-	stored, null, err := core.StoredValue(lit)
+func operandOf(f *FieldSchema, t core.TypeInfo, lit any) (s corevalue.Scalar, null bool, err error) {
+	stored, null, err := corevalue.StoredValue(lit)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	if null {
-		return core.Scalar{}, true, nil
+		return corevalue.Scalar{}, true, nil
 	}
-	s, err = core.ScalarOf(t, stored)
+	s, err = corevalue.ScalarOf(t, stored)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	return s, false, nil
 }
@@ -450,7 +451,7 @@ func scalarLeaf(p *planNode, sc scope) error {
 			return err
 		}
 	}
-	p.kind, p.match, p.operand = planText, matchOf(n.Op), core.TextScalar(pattern)
+	p.kind, p.match, p.operand = planText, matchOf(n.Op), corevalue.TextScalar(pattern)
 	if p.extra != nil {
 		p.extra.member = p.operand
 	}
@@ -472,7 +473,7 @@ func setLeaf(p *planNode, t core.TypeInfo) error {
 	}
 	held := 0
 	for j, m := range members {
-		stored, null, err := core.StoredValue(m)
+		stored, null, err := corevalue.StoredValue(m)
 		if err != nil {
 			err = fmt.Errorf("$%s member %d: %w", n.Op, j, err)
 			return err
@@ -481,7 +482,7 @@ func setLeaf(p *planNode, t core.TypeInfo) error {
 			p.null = true
 			continue
 		}
-		s, err := core.ScalarOf(t, stored)
+		s, err := corevalue.ScalarOf(t, stored)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 			return err
@@ -492,7 +493,7 @@ func setLeaf(p *planNode, t core.TypeInfo) error {
 		p.set.Add(s)
 		held++
 		if p.extra != nil {
-			m, err := core.ScalarOf(memberType(f.DataType), stored)
+			m, err := corevalue.ScalarOf(memberType(f.DataType), stored)
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 				return err
@@ -519,7 +520,7 @@ func documentLeaf(p *planNode) error {
 	if err != nil {
 		return err
 	}
-	p.operand = core.TextScalar(key)
+	p.operand = corevalue.TextScalar(key)
 	return nil
 }
 
@@ -537,11 +538,11 @@ func containsLeaf(p *planNode) error {
 		t = memberType(f.Elem)
 		p.checked = f.Elem == core.FieldTypeTimestamp
 	}
-	listed, isList := core.AnySlice(n.Value)
+	listed, isList := corevalue.AnySlice(n.Value)
 	if !isList {
 		listed = []any{n.Value}
 	}
-	want := make([]core.Scalar, len(listed))
+	want := make([]corevalue.Scalar, len(listed))
 	for j, w := range listed {
 		s, _, err := operandOf(f, t, w)
 		if err != nil {
@@ -661,7 +662,7 @@ type frame struct {
 	row  Row
 	cols ColumnRow
 	// elem is the element of the scalar array that binds element fields.
-	elem core.Scalar
+	elem corevalue.Scalar
 	// doc and docAt are a JSON array document's element, entry docAt of
 	// doc; decoded is its element decoded, where doc is nil.
 	doc     *Document
@@ -772,7 +773,7 @@ func (fr *frame) scalarTruth(p *planNode) (Truth, error) {
 }
 
 // decide is p's truth on s, a present value, against operand or set.
-func (p *planNode) decide(s, operand core.Scalar, set *core.ScalarSet) (Truth, error) {
+func (p *planNode) decide(s, operand corevalue.Scalar, set *corevalue.ScalarSet) (Truth, error) {
 	if p.checked {
 		err := checkedInstant(p.field, s)
 		if err != nil {
@@ -781,7 +782,7 @@ func (p *planNode) decide(s, operand core.Scalar, set *core.ScalarSet) (Truth, e
 	}
 	switch p.kind {
 	case planCompare:
-		c, ok := core.CompareScalars(s, operand)
+		c, ok := corevalue.CompareScalars(s, operand)
 		if !ok {
 			err := fmt.Errorf("field %s: a %s value and its operand are incomparable", p.field.ExternalName, p.field.DataType)
 			return False, err
@@ -812,8 +813,8 @@ func (p *planNode) decide(s, operand core.Scalar, set *core.ScalarSet) (Truth, e
 // (readPathScalar), where it names no instant, as PostgreSQL's cast that
 // compares it does: "2026-02-30T00:00:00Z" has the shape and no day. A
 // facet and a sort key read the member alike (typedMember).
-func checkedInstant(f *FieldSchema, s core.Scalar) error {
-	_, err := core.ScalarOf(core.TypeInfo{Type: core.FieldTypeTimestamp}, s.Text())
+func checkedInstant(f *FieldSchema, s corevalue.Scalar) error {
+	_, err := corevalue.ScalarOf(core.TypeInfo{Type: core.FieldTypeTimestamp}, s.Text())
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return err
@@ -841,7 +842,7 @@ func (fr *frame) rowElementTruth(p *planNode) (Truth, error) {
 		rowElementTruth, err := p.decide(m, p.extra.member, &p.extra.members)
 		return rowElementTruth, err
 	}
-	s, err := core.ScalarOf(scalarInfo(f), v)
+	s, err := corevalue.ScalarOf(scalarInfo(f), v)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return False, err
@@ -868,7 +869,7 @@ func (fr *frame) rowValue(p *planNode) (any, bool, error) {
 // scalar is p's field's value, present false for NULL or a member of
 // another type: the element its `$some` binds, a member of its document
 // element, or the row's.
-func (fr *frame) scalar(p *planNode) (core.Scalar, bool, error) {
+func (fr *frame) scalar(p *planNode) (corevalue.Scalar, bool, error) {
 	f := p.field
 	switch p.source {
 	case sourceElement:
@@ -884,49 +885,49 @@ func (fr *frame) scalar(p *planNode) (core.Scalar, bool, error) {
 	if fr.row != nil {
 		v, present, err := fr.row.Value(f)
 		if err != nil || !present {
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
 		m, present, err := heldMember(v, f.DataType)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
 		return m, present, nil
 	}
 	doc, err := fr.pathDocument(f)
 	if err != nil {
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	i, found := doc.path(f.Path.Segments)
 	if !found {
-		return core.Scalar{}, false, nil
+		return corevalue.Scalar{}, false, nil
 	}
 	m, present, err := readPathScalar(doc.scalarAt(i), f.DataType)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	return m, present, nil
 }
 
 // columnScalar is column field f's value: a stored row's read in its type
 // (storedScalar), a Row's domain value read so.
-func (fr *frame) columnScalar(f *FieldSchema) (core.Scalar, bool, error) {
+func (fr *frame) columnScalar(f *FieldSchema) (corevalue.Scalar, bool, error) {
 	if fr.row != nil {
 		v, present, err := fr.row.Value(f)
 		if err != nil || !present {
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
-		s, err := core.ScalarOf(scalarInfo(f), v)
+		s, err := corevalue.ScalarOf(scalarInfo(f), v)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
 		return s, true, nil
 	}
 	raw, err := fr.cols.column(f)
 	if err != nil {
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	scalar, ok, err := storedScalar(f, raw)
 	return scalar, ok, err
@@ -935,22 +936,22 @@ func (fr *frame) columnScalar(f *FieldSchema) (core.Scalar, bool, error) {
 // storedScalar is raw, the Go value a row stores in scalar column f, as
 // the Scalar ColumnValue's value is read as, false for NULL. A value of a
 // type a store holds a column's canonical value in is read without boxing
-// it (core.StoredScalarOf); any other through ColumnValue, which reads a
+// it (corevalue.StoredScalarOf); any other through ColumnValue, which reads a
 // nil map or slice as NULL.
-func storedScalar(f *FieldSchema, raw any) (core.Scalar, bool, error) {
+func storedScalar(f *FieldSchema, raw any) (corevalue.Scalar, bool, error) {
 	switch raw.(type) {
 	case nil, string, bool, int64, float64:
 	default:
 		v, present, err := ColumnValue(f, raw)
 		if err != nil || !present {
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
 		raw = v
 	}
-	s, present, err := core.StoredScalarOf(scalarInfo(f), raw)
+	s, present, err := corevalue.StoredScalarOf(scalarInfo(f), raw)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	return s, present, nil
 }
@@ -978,14 +979,14 @@ func (fr *frame) pathDocument(f *FieldSchema) (*Document, error) {
 // value), as a path of type t reads it (readPathScalar); a value of
 // another form, which a Row of another domain holds, is read in the
 // member's type (memberType), as a comparison of it boxed reads it.
-func heldMember(v any, t core.FieldType) (core.Scalar, bool, error) {
+func heldMember(v any, t core.FieldType) (corevalue.Scalar, bool, error) {
 	m, present, err := readPathScalar(scalarOf(v), t)
 	if err != nil || present {
 		return m, present, err
 	}
-	s, err := core.ScalarOf(memberType(t), v)
+	s, err := corevalue.ScalarOf(memberType(t), v)
 	if err != nil {
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	return s, true, nil
 }
@@ -993,25 +994,25 @@ func heldMember(v any, t core.FieldType) (core.Scalar, bool, error) {
 // elementMember is element path f's member of the frame's document
 // element: absent where the element holds none at the path, or none of
 // its type, an element that is not an object among them.
-func (fr *frame) elementMember(f *FieldSchema) (core.Scalar, bool, error) {
+func (fr *frame) elementMember(f *FieldSchema) (corevalue.Scalar, bool, error) {
 	var s jsonScalar
 	if fr.doc != nil {
 		i, found := fr.doc.pathFrom(fr.docAt, f.Path.Segments)
 		if !found {
-			return core.Scalar{}, false, nil
+			return corevalue.Scalar{}, false, nil
 		}
 		s = fr.doc.scalarAt(i)
 	} else {
 		v, found, err := decodedMember(f, fr.decoded)
 		if err != nil || !found {
-			return core.Scalar{}, false, err
+			return corevalue.Scalar{}, false, err
 		}
 		s = scalarOf(v)
 	}
 	m, present, err := readPathScalar(s, f.DataType)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
-		return core.Scalar{}, false, err
+		return corevalue.Scalar{}, false, err
 	}
 	return m, present, nil
 }
@@ -1158,7 +1159,7 @@ func (fr *frame) containsTruth(p *planNode) (Truth, error) {
 		return Unknown, err
 	}
 	for _, w := range p.extra.want {
-		if w == (core.Scalar{}) {
+		if w == (corevalue.Scalar{}) {
 			return False, nil
 		}
 		found, err := p.holds(&a, w)
@@ -1170,7 +1171,7 @@ func (fr *frame) containsTruth(p *planNode) (Truth, error) {
 }
 
 // holds reports an element of a equals w.
-func (p *planNode) holds(a *scalarArray, w core.Scalar) (bool, error) {
+func (p *planNode) holds(a *scalarArray, w corevalue.Scalar) (bool, error) {
 	for i := range a.len() {
 		e, present, err := a.scalar(i)
 		if err != nil {
@@ -1186,7 +1187,7 @@ func (p *planNode) holds(a *scalarArray, w core.Scalar) (bool, error) {
 				return false, err
 			}
 		}
-		c, ok := core.CompareScalars(e, w)
+		c, ok := corevalue.CompareScalars(e, w)
 		if ok && c == 0 {
 			return true, nil
 		}
@@ -1340,7 +1341,7 @@ func (fr *frame) keySetTruth(k *keySetPlan) (Truth, error) {
 				err := failed[j]
 				return False, err
 			}
-			if absent[j] || key[j] == (core.Scalar{}) {
+			if absent[j] || key[j] == (corevalue.Scalar{}) {
 				conj = Unknown
 				continue
 			}

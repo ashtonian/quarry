@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -550,7 +551,7 @@ func (p *Parser) resolvePath(path string, at position) (*PathSchema, int, error)
 	tokens, err := core.ParsePointer(path)
 	if err == nil {
 		// SQL binds a member's tokens as text (a jsonb path).
-		err = core.CheckText(path)
+		err = corevalue.CheckText(path)
 	}
 	if err != nil {
 		err = quarryerr.NewError(quarryerr.CodeInvalidPatchOp, fmt.Sprintf("invalid path%s: %v", at.phrase(), err),
@@ -892,7 +893,7 @@ func normalizeValue(ps *PathSchema, op PatchOp, v any, depth int) (any, error) {
 			return opValue, err
 		}
 		var opValue any
-		opValue, err = core.NormalizeScalar(ps.DataType, reflect.Invalid, v)
+		opValue, err = corevalue.NormalizeScalar(ps.DataType, reflect.Invalid, v)
 		return opValue, err
 	}
 	normalized, err := normalizeTyped(target, v)
@@ -917,7 +918,7 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 		return keys, err
 	}
 	if ps.Wire != "" {
-		items, ok := core.AnySlice(v)
+		items, ok := corevalue.AnySlice(v)
 		if !ok {
 			err := fmt.Errorf("expected an array, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 			return nil, err
@@ -948,14 +949,14 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 // each an array of a value per column, every value from its column's wire
 // form to its column's Go type, as a core.Key.
 func normalizeCompositeKeys(columns []RelationKey, v any) (any, error) {
-	items, ok := core.AnySlice(v)
+	items, ok := corevalue.AnySlice(v)
 	if !ok {
 		err := fmt.Errorf("expected an array of keys, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 		return nil, err
 	}
 	keys := make([]any, len(items))
 	for i, item := range items {
-		values, isKey := core.AnySlice(item)
+		values, isKey := corevalue.AnySlice(item)
 		if !isKey || len(values) != len(columns) {
 			err := fmt.Errorf("element %d: a key is an array of %d values, one per key column", i, len(columns))
 			return nil, err
@@ -1042,7 +1043,7 @@ func normalizeBytes(v any) (any, error) {
 
 // normalizeTyped normalizes v for the Go type t: null where t holds it inside
 // a document (holdsJSONNull), scalars, decimals included,
-// via core.NormalizeScalar, slices and arrays element by element, another
+// via corevalue.NormalizeScalar, slices and arrays element by element, another
 // type that is a database value (driver.Valuer) by decoding into it, and
 // remaining composite kinds by decoding and re-encoding their canonical
 // representation. SQL and typed apply must store the same JSON document.
@@ -1060,7 +1061,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 	}
 	dt, fieldTypeOK := scalarFieldType(t)
 	if fieldTypeOK {
-		typed, err := core.NormalizeScalar(dt, core.NumericKind(t), v)
+		typed, err := corevalue.NormalizeScalar(dt, core.NumericKind(t), v)
 		return typed, err
 	}
 	kind := t.Kind()
@@ -1074,7 +1075,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		items, ok := core.AnySlice(list)
+		items, ok := corevalue.AnySlice(list)
 		if !ok {
 			err := fmt.Errorf("expected an array, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 			return nil, err
@@ -1184,7 +1185,7 @@ func writingItself(t reflect.Type, value any) (any, error) {
 
 var valuerType = reflect.TypeFor[driver.Valuer]()
 
-// scalarFieldType maps a Go type to the DataType core.NormalizeScalar
+// scalarFieldType maps a Go type to the DataType corevalue.NormalizeScalar
 // handles, or reports false for composite and unknown types. A nullable
 // wrapper is composite: the type is a column's value's (columnType) or a
 // document's member, which holds the wrapper's JSON (core.MemberTypeOf).

@@ -224,7 +224,7 @@ func TestContainmentOnlyWhereSelectionIsTwoValued(t *testing.T) {
 }
 
 // An unsigned operand above int64 is a value an integer column on no
-// provider holds (core.ErrIntegerBeyondStorage): each dialect refuses it,
+// provider holds (corevalue.ErrIntegerBeyondStorage): each dialect refuses it,
 // alone, in a set or in an integer array's $contains, as the request's
 // E2073 naming the field, before a statement runs.
 func TestSetMembersOutsideTheDialect(t *testing.T) {

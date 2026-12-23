@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"database/sql/driver"
@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 )
 
@@ -24,8 +25,8 @@ var ErrIntegerBeyondStorage = errors.New("integer beyond the 64-bit signed range
 // JSON text nests more than 1,000 arrays and objects deep: SQLite's JSON
 // functions read none deeper, so the form every provider's rows share
 // (StorageValue) holds none. A request's value deeper than
-// ParserConfig.MaxDocumentDepth, which Validate holds to the same depth, is
-// refused at parse first (E2074).
+// core.ParserConfig.MaxDocumentDepth, which its Validate holds to the same
+// depth, is refused at parse first (E2074).
 var ErrDocumentBeyondStorage = errors.New("document nested deeper than SQLite's JSON functions read")
 
 // StoredInteger is ErrIntegerBeyondStorage for v, or any element of v, a
@@ -70,8 +71,8 @@ func StoredInteger(v any) error {
 //     Valuer read as the value it writes, a timestamp UTC at a fixed width
 //     (TimestampLayout), so text order is time order.
 //   - A driver.Valuer, unless the column declares JSON storage or is a
-//     native array (TypeInfo.NativeArray), is the value it writes, NULL for
-//     nil.
+//     native array (core.TypeInfo.NativeArray), is the value it writes,
+//     NULL for nil.
 //   - A document (json, object), a geo shape (a point a JSONB column
 //     holds, filter's geo tag) and an array are their JSON text, a list
 //     of timestamps with each element its canonical text. A nil array is
@@ -87,18 +88,18 @@ func StoredInteger(v any) error {
 //
 // An integer, or an integer array's element, above math.MaxInt64 is
 // ErrIntegerBeyondStorage.
-func StorageValue(t TypeInfo, v any) (driver.Value, error) {
+func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 	if v == nil {
 		return nil, nil
 	}
-	if t.Type == FieldTypeInt || t.Type == FieldTypeArray && t.Elem == FieldTypeInt {
+	if t.Type == core.FieldTypeInt || t.Type == core.FieldTypeArray && t.Elem == core.FieldTypeInt {
 		err := StoredInteger(v)
 		if err != nil {
 			return nil, err
 		}
 	}
 	switch t.Type {
-	case FieldTypeDate, FieldTypeTimestamp:
+	case core.FieldTypeDate, core.FieldTypeTimestamp:
 		text, _, err := StoredScalar(t.Type, reflect.Invalid, v)
 		return text, err
 	}
@@ -108,8 +109,8 @@ func StorageValue(t TypeInfo, v any) (driver.Value, error) {
 		return storageValue, err
 	}
 	switch t.Type {
-	case FieldTypeBytes:
-		held, err := Deref(v)
+	case core.FieldTypeBytes:
+		held, err := core.Deref(v)
 		if err != nil || held == nil {
 			return nil, err
 		}
@@ -118,15 +119,15 @@ func StorageValue(t TypeInfo, v any) (driver.Value, error) {
 			return nil, err
 		}
 		return raw, nil
-	case FieldTypeJSON, FieldTypeArray, FieldTypeObject, FieldTypeGeo:
-		held, err := Deref(v)
+	case core.FieldTypeJSON, core.FieldTypeArray, core.FieldTypeObject, core.FieldTypeGeo:
+		held, err := core.Deref(v)
 		if err != nil || held == nil {
 			return nil, err
 		}
-		if t.Type == FieldTypeArray && nilSlice(held) {
+		if t.Type == core.FieldTypeArray && nilSlice(held) {
 			return nil, nil
 		}
-		if t.Type == FieldTypeArray && t.Elem == FieldTypeTimestamp {
+		if t.Type == core.FieldTypeArray && t.Elem == core.FieldTypeTimestamp {
 			v, err = timestampTexts(v)
 			if err != nil {
 				return nil, err
@@ -192,7 +193,7 @@ func nilSlice(v any) bool {
 // offset, and an element reads as a timestamp only in UTC. A value that is
 // no list is unchanged.
 func timestampTexts(value any) (any, error) {
-	list, err := Deref(value)
+	list, err := core.Deref(value)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +203,7 @@ func timestampTexts(value any) (any, error) {
 	}
 	out := make([]any, len(items))
 	for i, item := range items {
-		text, _, err := StoredScalar(FieldTypeTimestamp, reflect.Invalid, item)
+		text, _, err := StoredScalar(core.FieldTypeTimestamp, reflect.Invalid, item)
 		if err != nil {
 			err = fmt.Errorf("timestamp element %d: %w", i, err)
 			return nil, err

@@ -32,7 +32,7 @@ type (
 // A page of a resource keyed by an inet or a cidr reads its primary key's
 // index in key order, forwards and backwards, from the first row and from
 // a cursor, custom and generic (a cached prepared statement may run a
-// generic plan): the keyset's order is the type's own (core.NetworkKey),
+// generic plan): the keyset's order is the type's own (corevalue.NetworkKey),
 // so no page sorts or scans the table.
 func TestKeyPlans_NetworkKeysReadThePrimaryKey(t *testing.T) {
 	ctx := t.Context()

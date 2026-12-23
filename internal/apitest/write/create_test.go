@@ -18,6 +18,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
@@ -579,7 +580,7 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 		assert.True(t, at.Equal(seen), "call %d read %v, not the write's %v", i, seen, at)
 	}
 	require.Len(t, created.Inserts, 1)
-	assert.Contains(t, fmt.Sprint(created.Inserts[0].Args), core.FormatTimestamp(at), "the rows' stamps are the instant")
+	assert.Contains(t, fmt.Sprint(created.Inserts[0].Args), corevalue.FormatTimestamp(at), "the rows' stamps are the instant")
 
 	times.seen = nil
 	replace, err := r.ParseReplace([]byte(`{"title":"t","state":"open"}`))
@@ -591,7 +592,7 @@ func TestWriteTime_IsTheInstantTheWriteStamps(t *testing.T) {
 	assert.True(t, at.Equal(times.seen[0]), "the replace's instant, not %v", times.seen[0])
 	owner, err := replaced.Owner(nil)
 	require.NoError(t, err)
-	assert.Contains(t, fmt.Sprint(owner.Args), core.FormatTimestamp(at), "the update stamps from the instant")
+	assert.Contains(t, fmt.Sprint(owner.Args), corevalue.FormatTimestamp(at), "the update stamps from the instant")
 }
 
 // A request's validators hold a create body as they hold a patch, each

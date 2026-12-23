@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
@@ -119,7 +120,7 @@ func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
 	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filter.SQLiteDialect{}), "scanned_docs")
 	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r))
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
-	text := core.FormatTimestamp(at)
+	text := corevalue.FormatTimestamp(at)
 	// Longest first: a later row's shorter text would show through an
 	// earlier row aliasing a buffer.
 	result := [][]any{
@@ -194,7 +195,7 @@ func TestTimestampColumn_HoldsTheInstant(t *testing.T) {
 	elsewhere := at.In(time.FixedZone("CST", -6*60*60))
 	var value time.Time
 	column := engine.NewTimestampColumn(reflect.ValueOf(&value).Elem())
-	for _, src := range []any{elsewhere, elsewhere.Format(time.RFC3339Nano), []byte(core.FormatTimestamp(at))} {
+	for _, src := range []any{elsewhere, elsewhere.Format(time.RFC3339Nano), []byte(corevalue.FormatTimestamp(at))} {
 		require.NoError(t, column.Scan(src))
 		assert.True(t, at.Equal(value), "%v: scanned %v", src, value)
 	}

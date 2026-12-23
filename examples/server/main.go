@@ -47,7 +47,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrypgx"
@@ -537,7 +537,7 @@ func seedCreatedAt(i int) time.Time {
 //
 // The tables hold what the resources' types read: on SQLite the labels as
 // JSON text and the creation and deletion times as quarry's timestamp text
-// (core.FormatTimestamp), on PostgreSQL and CockroachDB jsonb and
+// (corevalue.FormatTimestamp), on PostgreSQL and CockroachDB jsonb and
 // timestamptz. A seeded product is at its first version, and live. A
 // product's supplier is one of its own tenant's, which the foreign key
 // over both columns holds. The indexes lead with the tenant, which every
@@ -581,7 +581,7 @@ func sqliteSeed() seedSchema {
 		supplier: `INSERT INTO suppliers (id, tenant_id, name, country) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (id) DO NOTHING`,
 		product:  `INSERT INTO products (id, tenant_id, supplier_id, name, category, price, labels, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (id) DO NOTHING`,
 		createdAt: func(t time.Time) any {
-			text := core.FormatTimestamp(t)
+			text := corevalue.FormatTimestamp(t)
 			return text
 		},
 	}

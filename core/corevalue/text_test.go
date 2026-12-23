@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"testing"
@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 func TestCheckText(t *testing.T) {
@@ -28,12 +29,12 @@ func TestCheckText(t *testing.T) {
 		{"an overlong encoding", "\xc0\xaf", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := core.CheckText(tc.text)
+			err := corevalue.CheckText(tc.text)
 			if !tc.refused {
 				assert.NoError(t, err)
 				return
 			}
-			assert.ErrorIs(t, err, core.ErrInvalidText)
+			assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 		})
 	}
 }
@@ -52,12 +53,12 @@ func TestCheckValueText(t *testing.T) {
 		{"a nested member", map[string]any{"labels": []any{map[string]any{"role": "\xff"}}}, "labels: [0]: role: "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := core.CheckValueText(tc.value)
-			require.ErrorIs(t, err, core.ErrInvalidText)
+			err := corevalue.CheckValueText(tc.value)
+			require.ErrorIs(t, err, corevalue.ErrInvalidText)
 			assert.Contains(t, err.Error(), tc.where)
 		})
 	}
 	for _, valid := range []any{nil, true, int64(1), "a", []any{"a", map[string]any{"k": []any{"v"}}}, core.Key{"a", int64(2)}} {
-		assert.NoError(t, core.CheckValueText(valid))
+		assert.NoError(t, corevalue.CheckValueText(valid))
 	}
 }

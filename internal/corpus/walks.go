@@ -19,6 +19,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -184,7 +185,7 @@ type codedItem struct {
 // runCodedWalks stores codedSeeds in a text column of the database's
 // default collation and walks the list by the declared codec, forwards and
 // backwards at every page size, holding each walk to the order the cursor
-// comparator gives the codes (core.CompareCanonical): code points, not the
+// comparator gives the codes (corevalue.CompareCanonical): code points, not the
 // collation the column's own ORDER BY follows.
 func runCodedWalks(t *testing.T, b sqlBackend) {
 	// Codes whose code-point order (A B a b z é) is not a collation's
@@ -207,7 +208,7 @@ func runCodedWalks(t *testing.T, b sqlBackend) {
 	codeType := core.TypeInfo{Type: code.DataType}
 	want := slices.Clone(ids)
 	slices.SortStableFunc(want, func(a, b int64) int {
-		c, err := core.CompareCanonical(codeType, sortCode{codedSeeds[a-1]}, sortCode{codedSeeds[b-1]})
+		c, err := corevalue.CompareCanonical(codeType, sortCode{codedSeeds[a-1]}, sortCode{codedSeeds[b-1]})
 		require.NoError(t, err)
 		return c
 	})

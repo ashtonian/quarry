@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"cmp"
@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/ordertest"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -28,47 +29,47 @@ import (
 func TestScalarIdentity(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
-		a, b  core.Scalar
+		a, b  corevalue.Scalar
 		equal bool
 	}{
-		{"an integral float is its integer", core.FloatScalar(1), core.IntScalar(1), true},
-		{"-0 is 0", core.FloatScalar(math.Copysign(0, -1)), core.IntScalar(0), true},
-		{"2^63 as a float is its unsigned integer", core.FloatScalar(1 << 63), core.UintScalar(1 << 63), true},
-		{"an unsigned integer within int64 is a signed one", core.UintScalar(7), core.IntScalar(7), true},
-		{"-2^63 as a float is the least int64", core.FloatScalar(-(1 << 63)), core.IntScalar(math.MinInt64), true},
-		{"a float beyond 64 bits is no integer", core.FloatScalar(1 << 64), core.UintScalar(math.MaxUint64), false},
-		{"NaNs are one", core.FloatScalar(math.NaN()), core.FloatScalar(math.Float64frombits(0x7ff8000000000001)), true},
-		{"a fraction", core.FloatScalar(2.5), core.FloatScalar(2.5), true},
-		{"near a fraction", core.FloatScalar(2.5), core.FloatScalar(math.Nextafter(2.5, 3)), false},
-		{"decimal NaN read either way", core.DecimalScalar("NaN"), mustScalar(t, core.TypeInfo{Type: core.FieldTypeDecimal}, "NaN"), true},
-		{"a decimal by its canonical text", core.DecimalScalar("1.5"), mustScalar(t, core.TypeInfo{Type: core.FieldTypeDecimal}, "1.50"), true},
-		{"a UUID by its canonical text", core.TextScalar("0198a3c2-7a1e-7c00-8000-000000000001"),
+		{"an integral float is its integer", corevalue.FloatScalar(1), corevalue.IntScalar(1), true},
+		{"-0 is 0", corevalue.FloatScalar(math.Copysign(0, -1)), corevalue.IntScalar(0), true},
+		{"2^63 as a float is its unsigned integer", corevalue.FloatScalar(1 << 63), corevalue.UintScalar(1 << 63), true},
+		{"an unsigned integer within int64 is a signed one", corevalue.UintScalar(7), corevalue.IntScalar(7), true},
+		{"-2^63 as a float is the least int64", corevalue.FloatScalar(-(1 << 63)), corevalue.IntScalar(math.MinInt64), true},
+		{"a float beyond 64 bits is no integer", corevalue.FloatScalar(1 << 64), corevalue.UintScalar(math.MaxUint64), false},
+		{"NaNs are one", corevalue.FloatScalar(math.NaN()), corevalue.FloatScalar(math.Float64frombits(0x7ff8000000000001)), true},
+		{"a fraction", corevalue.FloatScalar(2.5), corevalue.FloatScalar(2.5), true},
+		{"near a fraction", corevalue.FloatScalar(2.5), corevalue.FloatScalar(math.Nextafter(2.5, 3)), false},
+		{"decimal NaN read either way", corevalue.DecimalScalar("NaN"), mustScalar(t, core.TypeInfo{Type: core.FieldTypeDecimal}, "NaN"), true},
+		{"a decimal by its canonical text", corevalue.DecimalScalar("1.5"), mustScalar(t, core.TypeInfo{Type: core.FieldTypeDecimal}, "1.50"), true},
+		{"a UUID by its canonical text", corevalue.TextScalar("0198a3c2-7a1e-7c00-8000-000000000001"),
 			mustScalar(t, core.TypeInfo{Type: core.FieldTypeUUID}, "0198A3C2-7A1E-7C00-8000-000000000001"), true},
-		{"booleans", core.BoolScalar(true), core.BoolScalar(false), false},
+		{"booleans", corevalue.BoolScalar(true), corevalue.BoolScalar(false), false},
 		{"a float32 column's value at its precision", mustScalar(t, core.TypeInfo{Type: core.FieldTypeFloat, NumberKind: reflect.Float32}, 0.1),
-			core.FloatScalar(float64(float32(0.1))), true},
+			corevalue.FloatScalar(float64(float32(0.1))), true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			order, ok := core.CompareScalars(tt.a, tt.b)
+			order, ok := corevalue.CompareScalars(tt.a, tt.b)
 			require.True(t, ok)
 			assert.Equal(t, tt.equal, order == 0, "CompareScalars")
 			assert.Equal(t, tt.equal, tt.a == tt.b, "==")
-			var set core.ScalarSet
+			var set corevalue.ScalarSet
 			set.Add(tt.a)
 			assert.True(t, set.Has(tt.a))
 			assert.Equal(t, tt.equal, set.Has(tt.b), "ScalarSet")
 		})
 	}
 	// Scalars of one bits and different kinds are different members.
-	var set core.ScalarSet
-	set.Add(core.IntScalar(-1))
-	assert.False(t, set.Has(core.UintScalar(math.MaxUint64)))
-	set.Add(core.DecimalScalar("NaN"))
-	assert.False(t, set.Has(core.DecimalScalar("2")))
-	assert.False(t, set.Has(core.IntScalar(2)))
-	assert.True(t, set.Has(core.DecimalScalar("NaN")))
-	set.Add(core.TextScalar("1.5"))
-	assert.False(t, set.Has(core.DecimalScalar("1.5")))
+	var set corevalue.ScalarSet
+	set.Add(corevalue.IntScalar(-1))
+	assert.False(t, set.Has(corevalue.UintScalar(math.MaxUint64)))
+	set.Add(corevalue.DecimalScalar("NaN"))
+	assert.False(t, set.Has(corevalue.DecimalScalar("2")))
+	assert.False(t, set.Has(corevalue.IntScalar(2)))
+	assert.True(t, set.Has(corevalue.DecimalScalar("NaN")))
+	set.Add(corevalue.TextScalar("1.5"))
+	assert.False(t, set.Has(corevalue.DecimalScalar("1.5")))
 }
 
 // A ScalarSet holds a value exactly where CompareScalars orders it equal
@@ -107,10 +108,10 @@ func TestScalarSetAgreesWithCompareScalars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			values := append(slices.Clone(tt.same), tt.other)
 			for i, a := range values {
-				var set core.ScalarSet
+				var set corevalue.ScalarSet
 				set.Add(mustScalar(t, tt.typ, a))
 				for j, b := range values {
-					order, ok := core.CompareScalars(mustScalar(t, tt.typ, a), mustScalar(t, tt.typ, b))
+					order, ok := corevalue.CompareScalars(mustScalar(t, tt.typ, a), mustScalar(t, tt.typ, b))
 					require.True(t, ok)
 					assert.Equal(t, order == 0, set.Has(mustScalar(t, tt.typ, b)), "%#v holding %#v", a, b)
 					same := i < len(tt.same) && j < len(tt.same) || i == j
@@ -126,27 +127,27 @@ func TestScalarSetAgreesWithCompareScalars(t *testing.T) {
 // its index once, not at each doubling, since a `$in` set may hold
 // thousands of members.
 func TestScalarSet_Grow(t *testing.T) {
-	for name, member := range map[string]func(i int) core.Scalar{
-		"numbers": func(i int) core.Scalar {
-			intScalar := core.IntScalar(int64(i))
+	for name, member := range map[string]func(i int) corevalue.Scalar{
+		"numbers": func(i int) corevalue.Scalar {
+			intScalar := corevalue.IntScalar(int64(i))
 			return intScalar
 		},
-		"texts": func(i int) core.Scalar {
-			textScalar := core.TextScalar(fmt.Sprint(i))
+		"texts": func(i int) corevalue.Scalar {
+			textScalar := corevalue.TextScalar(fmt.Sprint(i))
 			return textScalar
 		},
-		"decimals": func(i int) core.Scalar {
-			decimalScalar := core.DecimalScalar(fmt.Sprint(i, ".5"))
+		"decimals": func(i int) corevalue.Scalar {
+			decimalScalar := corevalue.DecimalScalar(fmt.Sprint(i, ".5"))
 			return decimalScalar
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			members := make([]core.Scalar, 2000)
+			members := make([]corevalue.Scalar, 2000)
 			for i := range members {
 				members[i] = member(i)
 			}
-			build := func(grow bool) core.ScalarSet {
-				var set core.ScalarSet
+			build := func(grow bool) corevalue.ScalarSet {
+				var set corevalue.ScalarSet
 				for i, s := range members {
 					if grow {
 						set.Grow(s, len(members)-i)
@@ -188,9 +189,9 @@ func TestCompareCanonicalAgreesWithScalars(t *testing.T) {
 	for typ, vs := range values {
 		for _, a := range vs {
 			for _, b := range vs {
-				got, err := core.CompareCanonical(typ, a, b)
+				got, err := corevalue.CompareCanonical(typ, a, b)
 				require.NoError(t, err, "%s %v %v", typ.Type, a, b)
-				want, ok := core.CompareScalars(mustScalar(t, typ, a), mustScalar(t, typ, b))
+				want, ok := corevalue.CompareScalars(mustScalar(t, typ, a), mustScalar(t, typ, b))
 				require.True(t, ok)
 				assert.Equal(t, want, got, "%s %v %v", typ.Type, a, b)
 			}
@@ -202,19 +203,19 @@ func TestCompareCanonicalAgreesWithScalars(t *testing.T) {
 // kind, NaN after every number, and two of different kinds by kind,
 // numbers, decimals, texts, booleans, then the zero Scalar.
 func TestOrderScalars_IsTotal(t *testing.T) {
-	ascending := []core.Scalar{
-		core.FloatScalar(math.Inf(-1)), core.IntScalar(-1), core.FloatScalar(2.5), core.UintScalar(math.MaxUint64), core.FloatScalar(math.NaN()),
-		core.DecimalScalar("-Infinity"), core.DecimalScalar("-1"), core.DecimalScalar("10"), core.DecimalScalar("NaN"),
-		core.TextScalar(""), core.TextScalar("B"), core.TextScalar("a"),
-		core.BoolScalar(false), core.BoolScalar(true),
+	ascending := []corevalue.Scalar{
+		corevalue.FloatScalar(math.Inf(-1)), corevalue.IntScalar(-1), corevalue.FloatScalar(2.5), corevalue.UintScalar(math.MaxUint64), corevalue.FloatScalar(math.NaN()),
+		corevalue.DecimalScalar("-Infinity"), corevalue.DecimalScalar("-1"), corevalue.DecimalScalar("10"), corevalue.DecimalScalar("NaN"),
+		corevalue.TextScalar(""), corevalue.TextScalar("B"), corevalue.TextScalar("a"),
+		corevalue.BoolScalar(false), corevalue.BoolScalar(true),
 		{},
 	}
 	for i, a := range ascending {
 		for j, b := range ascending {
-			assert.Equal(t, cmp.Compare(i, j), core.OrderScalars(a, b), "%d vs %d", i, j)
-			c, ok := core.CompareScalars(a, b)
+			assert.Equal(t, cmp.Compare(i, j), corevalue.OrderScalars(a, b), "%d vs %d", i, j)
+			c, ok := corevalue.CompareScalars(a, b)
 			if ok {
-				assert.Equal(t, c, core.OrderScalars(a, b), "%d vs %d", i, j)
+				assert.Equal(t, c, corevalue.OrderScalars(a, b), "%d vs %d", i, j)
 			}
 		}
 	}
@@ -243,7 +244,7 @@ func TestScalarValue(t *testing.T) {
 		s := mustScalar(t, tt.t, tt.v)
 		assert.Equal(t, tt.want, s.Value(tt.t), "%s %v", tt.t.Type, tt.v)
 	}
-	assert.Nil(t, core.Scalar{}.Value(core.TypeInfo{Type: core.FieldTypeInt}))
+	assert.Nil(t, corevalue.Scalar{}.Value(core.TypeInfo{Type: core.FieldTypeInt}))
 }
 
 // StoredScalarOf reads every value a row may hold as StoredScalar's value
@@ -278,11 +279,11 @@ func TestStoredScalarOfAgreesWithStoredScalar(t *testing.T) {
 	}
 	for typ, vs := range values {
 		for _, v := range vs {
-			got, present, err := core.StoredScalarOf(typ, v)
-			held, wantPresent, wantErr := core.StoredScalar(typ.Type, typ.NumberKind, v)
-			var want core.Scalar
+			got, present, err := corevalue.StoredScalarOf(typ, v)
+			held, wantPresent, wantErr := corevalue.StoredScalar(typ.Type, typ.NumberKind, v)
+			var want corevalue.Scalar
 			if wantErr == nil && wantPresent {
-				want, wantErr = core.ScalarOf(typ, held)
+				want, wantErr = corevalue.ScalarOf(typ, held)
 			}
 			if wantErr != nil {
 				require.EqualError(t, err, wantErr.Error(), "%s %#v", typ.Type, v)
@@ -366,18 +367,18 @@ func TestScalarCanonicalText_IsTheStoredText(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			stored, present, err := core.StoredScalar(tt.typ.Type, tt.typ.NumberKind, tt.v)
+			stored, present, err := corevalue.StoredScalar(tt.typ.Type, tt.typ.NumberKind, tt.v)
 			if err != nil {
-				_, _, scalarErr := core.StoredScalarOf(tt.typ, tt.v)
+				_, _, scalarErr := corevalue.StoredScalarOf(tt.typ, tt.v)
 				assert.Error(t, scalarErr, "StoredScalar refuses %#v", tt.v)
 				return
 			}
 			require.True(t, present)
-			storedText, err := core.CanonicalText(tt.typ, stored)
+			storedText, err := corevalue.CanonicalText(tt.typ, stored)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, storedText, "stored form")
 
-			s, present, err := core.StoredScalarOf(tt.typ, tt.v)
+			s, present, err := corevalue.StoredScalarOf(tt.typ, tt.v)
 			require.NoError(t, err)
 			require.True(t, present)
 			if tt.typ.Type == core.FieldTypeInterval {
@@ -412,27 +413,27 @@ func TestScalarCanonicalText_NonFinite(t *testing.T) {
 		{decimal, "Infinity"},
 		{decimal, "-Infinity"},
 	} {
-		stored, present, err := core.StoredScalar(tt.typ.Type, tt.typ.NumberKind, tt.v)
+		stored, present, err := corevalue.StoredScalar(tt.typ.Type, tt.typ.NumberKind, tt.v)
 		require.NoError(t, err)
 		require.True(t, present)
-		s, present, err := core.StoredScalarOf(tt.typ, tt.v)
+		s, present, err := corevalue.StoredScalarOf(tt.typ, tt.v)
 		require.NoError(t, err)
 		require.True(t, present)
-		assert.True(t, core.NonFinite(tt.typ.Type, stored), "%s %v stored", tt.typ.Type, tt.v)
+		assert.True(t, corevalue.NonFinite(tt.typ.Type, stored), "%s %v stored", tt.typ.Type, tt.v)
 		assert.True(t, s.NonFinite(), "%s %v Scalar", tt.typ.Type, tt.v)
 
-		_, err = core.CanonicalText(tt.typ, stored)
+		_, err = corevalue.CanonicalText(tt.typ, stored)
 		require.Error(t, err, "%s %v stored", tt.typ.Type, tt.v)
 		_, err = s.CanonicalText(tt.typ)
 		require.Error(t, err, "%s %v Scalar", tt.typ.Type, tt.v)
 	}
-	_, err := core.Scalar{}.CanonicalText(floats)
+	_, err := corevalue.Scalar{}.CanonicalText(floats)
 	assert.Error(t, err, "the zero Scalar holds no value")
 }
 
-func mustScalar(t *testing.T, typ core.TypeInfo, v any) core.Scalar {
+func mustScalar(t *testing.T, typ core.TypeInfo, v any) corevalue.Scalar {
 	t.Helper()
-	s, err := core.ScalarOf(typ, v)
+	s, err := corevalue.ScalarOf(typ, v)
 	require.NoError(t, err)
 	return s
 }

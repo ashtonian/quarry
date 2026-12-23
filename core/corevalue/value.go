@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"encoding/base64"
@@ -14,6 +14,7 @@ import (
 	"uuid"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/rowtype"
@@ -47,7 +48,7 @@ func CheckValueText(v any) error {
 	case []any:
 		err := checkElementsText(x)
 		return err
-	case Key:
+	case core.Key:
 		err := checkElementsText(x)
 		return err
 	case map[string]any:
@@ -82,35 +83,41 @@ func checkElementsText(elements []any) error {
 // type and returns the canonical Go value filter ASTs and patch operations
 // carry:
 //
-//   - FieldTypeInt       → int64 (signed kinds) or uint64 (unsigned), range-checked against kind
-//   - FieldTypeFloat     → finite float64, range-checked against kind
-//   - FieldTypeDecimal   → canonical decimal text (DecimalText)
-//   - FieldTypeString    → string (encoding.TextMarshaler accepted, on the value or its pointer)
-//   - FieldTypeUUID      → canonical lowercase UUID string
-//   - FieldTypeBool      → bool
-//   - FieldTypeTimestamp → RFC 3339 UTC string with nanosecond precision, of fixed width (TimestampLayout); a UTC year outside 0001 to 9999 is an error (time.Time accepted)
-//   - FieldTypeDate      → YYYY-MM-DD (Date accepted, and a time.Time at
-//     midnight, as a driver scans a SQL DATE)
-//   - FieldTypeTime, FieldTypeInterval, FieldTypeInet, FieldTypeCIDR,
-//     FieldTypeMACAddr   → the canonical text of LocalTime, Interval, Inet,
-//     CIDR and MACAddr (each type accepted, a time.Time's wall clock for a
-//     time of day, and netip.Addr, netip.Prefix and net.HardwareAddr where
-//     they hold the value)
-//   - FieldTypeBytes     → the []byte its base64 text encodes, as encoding/json
-//     writes one (a slice of bytes accepted, and its memory shared)
+//   - core.FieldTypeInt → int64 (signed kinds) or uint64 (unsigned),
+//     range-checked against kind
+//   - core.FieldTypeFloat → finite float64, range-checked against kind
+//   - core.FieldTypeDecimal → canonical decimal text (core.DecimalText)
+//   - core.FieldTypeString → string (encoding.TextMarshaler accepted, on
+//     the value or its pointer)
+//   - core.FieldTypeUUID → canonical lowercase UUID string
+//   - core.FieldTypeBool → bool
+//   - core.FieldTypeTimestamp → RFC 3339 UTC string with nanosecond
+//     precision, of fixed width (TimestampLayout); a UTC year outside 0001
+//     to 9999 is an error (time.Time accepted)
+//   - core.FieldTypeDate → YYYY-MM-DD (rowtype.Date accepted, and a
+//     time.Time at midnight, as a driver scans a SQL DATE)
+//   - core.FieldTypeTime, core.FieldTypeInterval, core.FieldTypeInet,
+//     core.FieldTypeCIDR, core.FieldTypeMACAddr → the canonical text of
+//     rowtype's LocalTime, Interval, Inet, CIDR and MACAddr (each type
+//     accepted, a time.Time's wall clock for a time of day, and
+//     netip.Addr, netip.Prefix and net.HardwareAddr where they hold the
+//     value)
+//   - core.FieldTypeBytes → the []byte its base64 text encodes, as
+//     encoding/json writes one (a slice of bytes accepted, and its memory
+//     shared)
 //
 // Other data types pass through unchanged. Non-nil pointers are
 // dereferenced first, so typed Go input (*int64, *time.Time) normalizes like
 // its value, and a value of a named string, integer, float or bool type
 // normalizes as its kind's value does: a named string as the string it
-// holds, for every type a string spells. A nil value is an error; callers decide separately whether a
-// field admits null.
-func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
-	v, err := Deref(v)
+// holds, for every type a string spells. A nil value is an error; callers
+// decide separately whether a field admits null.
+func NormalizeScalar(dt core.FieldType, kind reflect.Kind, v any) (any, error) {
+	v, err := core.Deref(v)
 	if err != nil {
 		return nil, err
 	}
-	if !IsKeyType(dt) && dt != FieldTypeBytes {
+	if !core.IsKeyType(dt) && dt != core.FieldTypeBytes {
 		return v, nil
 	}
 	if v == nil {
@@ -118,13 +125,13 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 		return nil, err
 	}
 	switch dt {
-	case FieldTypeBytes:
+	case core.FieldTypeBytes:
 		raw, err := bytesOf(v)
 		if err != nil {
 			return nil, err
 		}
 		return raw, nil
-	case FieldTypeInt:
+	case core.FieldTypeInt:
 		if isUnsignedKind(kind) {
 			n, err := NormalizeUint(v, kind)
 			scalar, err := heldInteger(v, n, err)
@@ -133,7 +140,7 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 		n, err := NormalizeInt(v, kind)
 		scalar, err := heldInteger(v, n, err)
 		return scalar, err
-	case FieldTypeFloat:
+	case core.FieldTypeFloat:
 		f, err := NormalizeFloat(v, kind)
 		if err != nil {
 			return nil, err
@@ -144,8 +151,8 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 			return v, nil // boxing f again would allocate
 		}
 		return f, nil
-	case FieldTypeDecimal:
-		s, err := DecimalText(plainString(v))
+	case core.FieldTypeDecimal:
+		s, err := core.DecimalText(plainString(v))
 		if err != nil {
 			return nil, err
 		}
@@ -154,7 +161,7 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 			return v, nil // boxing s again would allocate
 		}
 		return s, nil
-	case FieldTypeBool:
+	case core.FieldTypeBool:
 		b, ok := boolean(v)
 		if !ok {
 			err = fmt.Errorf("expected boolean, got %s", gowalker.TypeText(reflect.TypeOf(v)))
@@ -179,7 +186,7 @@ func NormalizeScalar(dt FieldType, kind reflect.Kind, v any) (any, error) {
 // reads it.
 func bytesOf(v any) ([]byte, error) {
 	rv := reflect.ValueOf(v)
-	bytes := isByteSlice(rv.Type())
+	bytes := corebase.IsByteSlice(rv.Type())
 	if bytes {
 		raw := rv.Bytes()
 		return raw, nil
@@ -215,16 +222,16 @@ func heldInteger[T int64 | uint64](v any, n T, err error) (any, error) {
 // canonical value is text other than decimal (NormalizeScalar), read as
 // NormalizeScalar reads it: dereferenced, not nil, and its named string
 // type's string (plainString).
-func canonicalText(dt FieldType, v any) (string, error) {
+func canonicalText(dt core.FieldType, v any) (string, error) {
 	switch dt {
-	case FieldTypeString:
+	case core.FieldTypeString:
 		s, ok := text(v)
 		if !ok {
 			err := fmt.Errorf("expected string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 			return "", err
 		}
 		return s, nil
-	case FieldTypeUUID:
+	case core.FieldTypeUUID:
 		s, isText := v.(string)
 		if isText && canonicalUUID(s) {
 			return s, nil // a stored UUID is read on every row a filter or set reads; formatting it again allocates
@@ -235,7 +242,7 @@ func canonicalText(dt FieldType, v any) (string, error) {
 		}
 		idString := id.String() // canonical: lowercase, hyphenated
 		return idString, nil
-	case FieldTypeDate:
+	case core.FieldTypeDate:
 		vText, ok := v.(string)
 		if ok {
 			date, err := rowtype.ParseDate(vText)
@@ -250,7 +257,7 @@ func canonicalText(dt FieldType, v any) (string, error) {
 		}
 		err := fmt.Errorf("expected civil date string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 		return "", err
-	case FieldTypeTimestamp:
+	case core.FieldTypeTimestamp:
 		text, isText := v.(string)
 		if isText && canonicalTimestamp(text) {
 			return text, nil // a stored timestamp is read on every row a list, filter or facet reads; parsing it to format it again was most of a list ordered by it
@@ -261,19 +268,19 @@ func canonicalText(dt FieldType, v any) (string, error) {
 		}
 		timestamp := FormatTimestamp(t)
 		return timestamp, nil
-	case FieldTypeTime:
+	case core.FieldTypeTime:
 		localTime, err := normalizeLocalTime(v)
 		return localTime, err
-	case FieldTypeInterval:
+	case core.FieldTypeInterval:
 		interval, err := normalizeInterval(v)
 		return interval, err
-	case FieldTypeInet:
+	case core.FieldTypeInet:
 		inet, err := normalizeInet(v)
 		return inet, err
-	case FieldTypeCIDR:
+	case core.FieldTypeCIDR:
 		cidr, err := normalizeCIDR(v)
 		return cidr, err
-	case FieldTypeMACAddr:
+	case core.FieldTypeMACAddr:
 		macAddr, err := normalizeMACAddr(v)
 		return macAddr, err
 	}
@@ -371,20 +378,20 @@ func plainString(v any) any {
 // from 14; SQLite stores a float's infinities, holds a float's NaN as
 // NULL, and has no decimal one). Rows Evaluate reads and the values a
 // cursor carries normalize through it.
-func NormalizeStored(dt FieldType, kind reflect.Kind, v any) (any, error) {
-	held, err := Deref(v)
+func NormalizeStored(dt core.FieldType, kind reflect.Kind, v any) (any, error) {
+	held, err := core.Deref(v)
 	if err != nil {
 		return nil, err
 	}
 	rv := reflect.ValueOf(held)
 	switch {
-	case dt == FieldTypeFloat && NonFinite(dt, held):
+	case dt == core.FieldTypeFloat && NonFinite(dt, held):
 		stored := rv.Float()
 		return stored, nil
-	case dt == FieldTypeDecimal && NonFinite(dt, held):
+	case dt == core.FieldTypeDecimal && NonFinite(dt, held):
 		stored := rv.String()
 		return stored, nil
-	case dt == FieldTypeBool:
+	case dt == core.FieldTypeBool:
 		b, ok := storedBool(rv)
 		if ok {
 			return b, nil
@@ -421,14 +428,14 @@ func storedBool(rv reflect.Value) (bool, bool) {
 // Valuer gives as text (a numeric's) is read as that number. Evaluate's rows
 // and a keyset's cursors are read through it, so both hold a row's value as
 // the statement that reads it compares it.
-func StoredScalar(dt FieldType, kind reflect.Kind, v any) (any, bool, error) {
+func StoredScalar(dt core.FieldType, kind reflect.Kind, v any) (any, bool, error) {
 	held, null, err := StoredValue(v)
 	if err != nil || null {
 		return nil, false, err
 	}
 	rv := reflect.ValueOf(held)
 	rvKind := rv.Kind()
-	if rvKind == reflect.String && (dt == FieldTypeInt || dt == FieldTypeFloat) {
+	if rvKind == reflect.String && (dt == core.FieldTypeInt || dt == core.FieldTypeFloat) {
 		held = json.Number(rv.String())
 	}
 	scalar, err := NormalizeStored(dt, kind, held)
@@ -698,8 +705,8 @@ func boolean(v any) (bool, bool) {
 	return false, false
 }
 
-// normalizeInet is NormalizeScalar's FieldTypeInet: the canonical text of
-// an Inet, a netip.Addr or netip.Prefix, or a string.
+// normalizeInet is NormalizeScalar's core.FieldTypeInet: the canonical text
+// of a rowtype.Inet, a netip.Addr or netip.Prefix, or a string.
 func normalizeInet(v any) (string, error) {
 	var inet rowtype.Inet
 	var err error
@@ -724,8 +731,8 @@ func normalizeInet(v any) (string, error) {
 	return s, err
 }
 
-// normalizeCIDR is NormalizeScalar's FieldTypeCIDR: the canonical text of a
-// CIDR, a netip.Prefix or a string.
+// normalizeCIDR is NormalizeScalar's core.FieldTypeCIDR: the canonical text
+// of a rowtype.CIDR, a netip.Prefix or a string.
 func normalizeCIDR(v any) (string, error) {
 	var cidr rowtype.CIDR
 	var err error
@@ -748,8 +755,8 @@ func normalizeCIDR(v any) (string, error) {
 	return s, err
 }
 
-// normalizeInterval is NormalizeScalar's FieldTypeInterval: the canonical
-// text of an Interval or of an ISO 8601 string.
+// normalizeInterval is NormalizeScalar's core.FieldTypeInterval: the
+// canonical text of a rowtype.Interval or of an ISO 8601 string.
 func normalizeInterval(v any) (string, error) {
 	switch iv := v.(type) {
 	case rowtype.Interval:
@@ -768,9 +775,10 @@ func normalizeInterval(v any) (string, error) {
 	return "", err
 }
 
-// normalizeLocalTime is NormalizeScalar's FieldTypeTime: the canonical text
-// of a LocalTime, a string, or a time.Time's wall clock (rowtype.LocalTimeOf), as
-// pgx binds a time.Time to a TIME column and Scan reads one.
+// normalizeLocalTime is NormalizeScalar's core.FieldTypeTime: the canonical
+// text of a rowtype.LocalTime, a string, or a time.Time's wall clock
+// (rowtype.LocalTimeOf), as pgx binds a time.Time to a TIME column and Scan
+// reads one.
 func normalizeLocalTime(v any) (string, error) {
 	switch t := v.(type) {
 	case rowtype.LocalTime:
@@ -790,8 +798,9 @@ func normalizeLocalTime(v any) (string, error) {
 	return "", err
 }
 
-// normalizeMACAddr is NormalizeScalar's FieldTypeMACAddr: the canonical
-// text of a MACAddr, a six-octet net.HardwareAddr or a string.
+// normalizeMACAddr is NormalizeScalar's core.FieldTypeMACAddr: the
+// canonical text of a rowtype.MACAddr, a six-octet net.HardwareAddr or a
+// string.
 func normalizeMACAddr(v any) (string, error) {
 	switch m := v.(type) {
 	case rowtype.MACAddr:

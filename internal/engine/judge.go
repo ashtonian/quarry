@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -201,7 +202,7 @@ func (r *RowRules) leavesText(column string) bool {
 // at the database's precision (filter.Dialect.StoredKeyValue), or the
 // column's own where the catalog check read a coarser one (stampStep).
 func (r *Core) heldTime(column string, at time.Time) (time.Time, error) {
-	held, err := r.dialect.StoredKeyValue(core.TypeInfo{Type: core.FieldTypeTimestamp}, core.FormatTimestamp(at))
+	held, err := r.dialect.StoredKeyValue(core.TypeInfo{Type: core.FieldTypeTimestamp}, corevalue.FormatTimestamp(at))
 	if err != nil {
 		return time.Time{}, err
 	}

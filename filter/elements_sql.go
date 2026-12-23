@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // buildElements compiles `$some` / `$none` to one EXISTS / NOT EXISTS over
@@ -80,7 +80,7 @@ func (b *SQLBuilder) buildArrayPath(s *buildState, node *FilterNode) (string, er
 		arrayPath, err := b.buildElements(s, &FilterNode{Field: f, Op: OpNone})
 		return arrayPath, err
 	case OpContains:
-		values, ok := core.AnySlice(node.Value)
+		values, ok := corevalue.AnySlice(node.Value)
 		if !ok {
 			err := fmt.Errorf("field %s: $contains on an array requires an array value, got %s", f.ExternalName, gowalker.TypeText(reflect.TypeOf(node.Value)))
 			return "", err

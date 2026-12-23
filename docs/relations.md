@@ -135,7 +135,7 @@ model := quarry.MustModel(
 | Include, facet | Owners named by key text | Targets named by key text |
 | Membership patch | Owner keys are the update's target (`ByKey`, `ByKeys`) | Each key is an array of a value per column: `{"stock":[[1,"a"],[2,"b"]]}` |
 
-A key of several columns is named in an include and a facet by its text, `core.KeyText`: the compact JSON array of its columns' texts, `["1","a"]`, which PostgreSQL's `array_to_json` and SQLite's `json_array` write for the same row and Go writes for a `quarry.Key`. So `_relations.moves` maps `["1","a"]` to `["10","11"]`, and a facet on `tags.stock` counts the bucket `["1","a"]`; `core.KeyText(key)` of `Resource.Key(item)` finds a page row's entry. A one-column key is its value's text, as before. The schema document lists a membership path's target key columns (`key`: each column's `data_type`, `wire` and `number_kind`), from which the TypeScript SDK validates each key.
+A key of several columns is named in an include and a facet by its text, `corevalue.KeyText`: the compact JSON array of its columns' texts, `["1","a"]`, which PostgreSQL's `array_to_json` and SQLite's `json_array` write for the same row and Go writes for a `quarry.Key`. So `_relations.moves` maps `["1","a"]` to `["10","11"]`, and a facet on `tags.stock` counts the bucket `["1","a"]`; `corevalue.KeyText(key)` of `Resource.Key(item)` finds a page row's entry. A one-column key is its value's text, as before. The schema document lists a membership path's target key columns (`key`: each column's `data_type`, `wire` and `number_kind`), from which the TypeScript SDK validates each key.
 
 ### Keys that hold the tenant
 

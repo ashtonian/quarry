@@ -1,13 +1,13 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 func TestFoldText(t *testing.T) {
@@ -27,7 +27,7 @@ func TestFoldText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, core.FoldText(tt.text))
+			assert.Equal(t, tt.want, corevalue.FoldText(tt.text))
 		})
 	}
 }

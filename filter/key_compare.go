@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // storedCanonical reports a key type whose stored value is its canonical
@@ -118,7 +119,7 @@ func (k keyColumnsOn) column(d Dialect, i int) core.KeyColumn {
 }
 
 // keyValueText renders a key column, read as expr and typed t, as its
-// canonical text (core.CanonicalText): a string, UUID or integer column's
+// canonical text (corevalue.CanonicalText): a string, UUID or integer column's
 // text, a network value's display form (ReadColumn), and otherwise the text
 // a terms facet keys the value by (termsKeyExpr).
 func keyValueText(d Dialect, expr string, t core.TypeInfo) string {
@@ -137,7 +138,7 @@ func keyValueText(d Dialect, expr string, t core.TypeInfo) string {
 // KeyOrder renders what orders a key column, read as expr and typed t, in
 // the keyset's order on every dialect (text by code point, decimals
 // through Dialect.DecimalOrder, a date by its calendar day, an inet or
-// cidr as core.NetworkKey orders it, a database enum's labels by
+// cidr as corevalue.NetworkKey orders it, a database enum's labels by
 // position), so a key walks and locks in one order. An interval, which no
 // key holds (core.ErrIntervalKey), orders by value
 // (Dialect.intervalOrder). A statement that locks rows in key order orders
@@ -169,7 +170,7 @@ func correlation(d Dialect, left, right keyColumnsOn, types []core.TypeInfo) (st
 }
 
 // keySetOn is a key set's columns, each read as read renders it, and its keys
-// with each value normalized as its column's type (core.NormalizeKey).
+// with each value normalized as its column's type (corevalue.NormalizeKey).
 type keySetOn struct {
 	table  string
 	fields []*FieldSchema
@@ -201,9 +202,9 @@ func newKeySet(table string, read func(column string) string, columns []string, 
 	}
 	normalized := make([]core.Key, len(keys))
 	for i, k := range keys {
-		n, err := core.NormalizeKey(types, k)
+		n, err := corevalue.NormalizeKey(types, k)
 		if err != nil {
-			valueErr, ok := errors.AsType[*core.KeyValueError](err)
+			valueErr, ok := errors.AsType[*corevalue.KeyValueError](err)
 			if !ok {
 				err = fmt.Errorf("key set on %s: key %d: %w", table, i, err)
 				return keySetOn{}, err
@@ -433,7 +434,7 @@ func (s keySetOn) sqliteArray() (string, error) {
 			err = fmt.Errorf("key set on %s: %w", s.table, err)
 			return "", err
 		}
-		positions[i], _ = core.AnySlice(values)
+		positions[i], _ = corevalue.AnySlice(values)
 	}
 	var doc any = positions[0]
 	if len(s.fields) > 1 {
@@ -496,13 +497,13 @@ func keyInKeyword(member bool) string {
 	return " NOT IN "
 }
 
-// StoredKeyValue is a key column's canonical value (core.NormalizeScalar)
+// StoredKeyValue is a key column's canonical value (corevalue.NormalizeScalar)
 // as SQLite holds it: its canonical text, a timestamp's to the nanosecond.
 func (SQLiteDialect) StoredKeyValue(_ core.TypeInfo, v any) (any, error) { return v, nil }
 
-// StoredKeyValue is a key column's canonical value (core.NormalizeScalar)
+// StoredKeyValue is a key column's canonical value (corevalue.NormalizeScalar)
 // as PostgreSQL holds it: a timestamp to the microsecond
-// (core.MicrosecondTimestamp), so two timestamps PostgreSQL holds equal
+// (corevalue.MicrosecondTimestamp), so two timestamps PostgreSQL holds equal
 // have one value. A time of day is canonical at microseconds already
 // (rowtype.ParseLocalTime).
 func (PostgresDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
@@ -519,7 +520,7 @@ func pgStoredKeyValue(t core.TypeInfo, v any) (any, error) {
 		err := fmt.Errorf("timestamp key %v is not canonical text", v)
 		return nil, err
 	}
-	storedKeyValue, err := core.MicrosecondTimestamp(text)
+	storedKeyValue, err := corevalue.MicrosecondTimestamp(text)
 	return storedKeyValue, err
 }
 

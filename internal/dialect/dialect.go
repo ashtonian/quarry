@@ -78,23 +78,23 @@ func (k Kind) String() string {
 }
 
 // SQLiteNetworkKeyFunc is the SQLite function filter.SQLiteDialect orders
-// an inet or cidr key through and quarrysql registers: core.NetworkKey of
+// an inet or cidr key through and quarrysql registers: corevalue.NetworkKey of
 // the value's text, as a BLOB.
 const SQLiteNetworkKeyFunc = "parse_network_key"
 
 // SQLiteFoldFunc is the SQLite function filter.SQLiteDialect folds a
-// searched field through and quarrysql registers: core.FoldText of the
+// searched field through and quarrysql registers: corevalue.FoldText of the
 // value's text.
 const SQLiteFoldFunc = "quarry_fold"
 
 // SQLiteStampFunc is the SQLite function filter.SQLiteDialect stamps a
 // monotonic timestamp through (patch.WithMonotonicTimestamp) and
-// quarrysql registers: core.StampAfter of the stamp's time, the stored
+// quarrysql registers: corevalue.StampAfter of the stamp's time, the stored
 // stamp and a step in microseconds.
 const SQLiteStampFunc = "quarry_stamp"
 
 // SQLiteIntervalKeyFunc is the SQLite function filter.SQLiteDialect
-// compares an interval through and quarrysql registers: core.IntervalKey of
+// compares an interval through and quarrysql registers: corevalue.IntervalKey of
 // the value's ISO 8601 text, as a BLOB.
 const SQLiteIntervalKeyFunc = "parse_interval_key"
 

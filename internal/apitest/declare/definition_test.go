@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -384,13 +385,13 @@ func TestUpdateOptions_StampBesideTheLifecycleColumns(t *testing.T) {
 	plan, err := quarryplan.Update(r, p, quarry.ByID("a"), scope)
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "title" = $1, "updated_at" = GREATEST($2, "updated_at" + INTERVAL '1 microseconds') `)
-	assert.Equal(t, core.FormatTimestamp(at), fixture.OwnerOf(t, plan).Args[1], "the resource clock")
+	assert.Equal(t, corevalue.FormatTimestamp(at), fixture.OwnerOf(t, plan).Args[1], "the resource clock")
 
 	later := at.Add(time.Hour)
 	plan, err = quarryplan.Update(r, p, quarry.ByID("a"), scope, quarry.Stamp("updated_at", later.Add(time.Hour)), quarry.Stamp("updated_at", later))
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `SET "title" = $1, "updated_at" = $2 `)
-	assert.Equal(t, core.FormatTimestamp(later), fixture.OwnerOf(t, plan).Args[1], "the call's last stamp of the column")
+	assert.Equal(t, corevalue.FormatTimestamp(later), fixture.OwnerOf(t, plan).Args[1], "the call's last stamp of the column")
 
 	plan, err = quarryplan.Update(r, p, quarry.ByID("a"), scope, quarry.Increment("version"))
 	require.NoError(t, err)

@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"database/sql"
@@ -16,13 +16,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // A key value's canonical text is equal for two values exactly when the
 // database holds them equal: a decimal by value at any length, a
 // timestamp at its instant, -0 as 0, a float32 at its own precision. NaN
 // and a document are no key value. A key normalized first has the same
-// text (core.NormalizedKeyText).
+// text (corevalue.NormalizedKeyText).
 func TestKeyTextOf(t *testing.T) {
 	dec := core.TypeInfo{Type: core.FieldTypeDecimal}
 	at := core.TypeInfo{Type: core.FieldTypeTimestamp}
@@ -54,7 +55,7 @@ func TestKeyTextOf(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, key := range tt.keys {
-				got, err := core.KeyTextOf(tt.types, key)
+				got, err := corevalue.KeyTextOf(tt.types, key)
 				if tt.wantErr != "" {
 					require.ErrorContains(t, err, tt.wantErr)
 					continue
@@ -62,9 +63,9 @@ func TestKeyTextOf(t *testing.T) {
 				require.NoError(t, err, "%v", key)
 				assert.Equal(t, tt.want, got, "%v", key)
 
-				normalized, err := core.NormalizeKey(tt.types, key)
+				normalized, err := corevalue.NormalizeKey(tt.types, key)
 				require.NoError(t, err, "%v", key)
-				text, err := core.NormalizedKeyText(tt.types, normalized)
+				text, err := corevalue.NormalizedKeyText(tt.types, normalized)
 				require.NoError(t, err, "%v", key)
 				assert.Equal(t, tt.want, text, "%v normalized", key)
 			}
@@ -93,25 +94,25 @@ func TestNormalizeKey(t *testing.T) {
 		{"a Valuer as the value it writes", []core.TypeInfo{str, i64}, core.Key{sql.NullString{String: "a", Valid: true}, sql.NullInt64{Int64: 3, Valid: true}}, core.Key{"a", int64(3)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := core.NormalizeKey(tt.types, tt.key)
+			got, err := corevalue.NormalizeKey(tt.types, tt.key)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
 	}
 
-	_, err := core.NormalizeKey([]core.TypeInfo{str, i64}, core.Key{"a"})
+	_, err := corevalue.NormalizeKey([]core.TypeInfo{str, i64}, core.Key{"a"})
 	require.EqualError(t, err, "1 values for the 2 key columns")
 	for name, key := range map[string]core.Key{
 		"a value its type cannot hold": {"a", "x"},
 		"NULL":                         {"a", nil},
 		"a NULL Valuer":                {"a", sql.NullInt64{}},
 	} {
-		_, err = core.NormalizeKey([]core.TypeInfo{str, i64}, key)
-		valueErr, ok := errors.AsType[*core.KeyValueError](err)
+		_, err = corevalue.NormalizeKey([]core.TypeInfo{str, i64}, key)
+		valueErr, ok := errors.AsType[*corevalue.KeyValueError](err)
 		require.True(t, ok, "%s: %v", name, err)
 		assert.Equal(t, 1, valueErr.Index, name)
 	}
-	_, err = core.NormalizeKey([]core.TypeInfo{{Type: core.FieldTypeJSON}}, core.Key{"{}"})
+	_, err = corevalue.NormalizeKey([]core.TypeInfo{{Type: core.FieldTypeJSON}}, core.Key{"{}"})
 	require.ErrorContains(t, err, "a json value is no key value")
 }
 
@@ -136,7 +137,7 @@ func TestKeyText(t *testing.T) {
 		{name: "non-ASCII is not escaped", key: core.Key{"é/<", "x"}, want: `["é/<","x"]`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, core.KeyText(tt.key))
+			assert.Equal(t, tt.want, corevalue.KeyText(tt.key))
 		})
 	}
 }

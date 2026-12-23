@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -450,7 +451,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 	for _, op := range later {
 		var elems []any
 		if value != nil {
-			arr, ok := core.AnySlice(value)
+			arr, ok := corevalue.AnySlice(value)
 			if !ok {
 				err := fmt.Errorf("array append for %s: base value is %s, not an array", base.Path, gowalker.TypeText(reflect.TypeOf(value)))
 				return nil, err
@@ -458,7 +459,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			elems = slices.Clone(arr)
 		}
 		// An element no store holds names the operation appending it.
-		err := core.StoredInteger(op.appended())
+		err := corevalue.StoredInteger(op.appended())
 		if err != nil {
 			err = storageError(op.Path, err)
 			return nil, err
@@ -535,7 +536,7 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 	}
 	ch.value, ch.base = value, base
 	ch.stored = sync.OnceValues(func() (any, error) {
-		storageValue, err := core.StorageValue(ch.t, value)
+		storageValue, err := corevalue.StorageValue(ch.t, value)
 		return storageValue, err
 	})
 	return ch, nil

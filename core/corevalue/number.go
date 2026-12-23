@@ -1,4 +1,4 @@
-package core
+package corevalue
 
 import (
 	"cmp"
@@ -11,30 +11,13 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // maxExactFloatInt is 2^53: every integer of magnitude ≤ this is exactly
 // representable as a float64; above it, adjacent integers collapse.
 const maxExactFloatInt = 1 << 53
-
-// NumericKind reports the numeric reflect.Kind a Go type decodes into
-// (after pointer indirection), or reflect.Invalid for non-numeric types.
-// Schemas record it so request values are range-checked against the real
-// destination instead of a float64 approximation.
-func NumericKind(t reflect.Type) reflect.Kind {
-	for t != nil && t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t == nil {
-		return reflect.Invalid
-	}
-	k := t.Kind()
-	if corebase.IsNumericKind(k) {
-		return k
-	}
-	return reflect.Invalid
-}
 
 // exactInt is an integer known exactly: i when it fits int64, otherwise u
 // (only for values above math.MaxInt64).
@@ -636,14 +619,14 @@ func PortableDecimal(s string) bool {
 // writes it ("NaN", "Infinity", "-Infinity"). No request value is one, a
 // stored value may be (NormalizeStored), and none has a canonical text
 // (CanonicalText), so no facet or key names one.
-func NonFinite(t FieldType, v any) bool {
+func NonFinite(t core.FieldType, v any) bool {
 	nonFinite := nonFiniteRank(t, v) != 0
 	return nonFinite
 }
 
 // IsNaN reports v, a value a column of type t holds, is NaN: a float's, or
 // a decimal's "NaN" text.
-func IsNaN(t FieldType, v any) bool {
+func IsNaN(t core.FieldType, v any) bool {
 	ok := nonFiniteRank(t, v) == 2
 	return ok
 }
@@ -651,10 +634,10 @@ func IsNaN(t FieldType, v any) bool {
 // nonFiniteRank is v's place among the values of a column of type t as
 // PostgreSQL orders them: -1 for -Infinity, before every finite value
 // (0), 1 for Infinity, 2 for NaN.
-func nonFiniteRank(t FieldType, v any) int {
+func nonFiniteRank(t core.FieldType, v any) int {
 	rv := reflect.ValueOf(v)
 	switch {
-	case t == FieldTypeFloat && (rv.Kind() == reflect.Float32 || rv.Kind() == reflect.Float64):
+	case t == core.FieldTypeFloat && (rv.Kind() == reflect.Float32 || rv.Kind() == reflect.Float64):
 		f := rv.Float()
 		switch {
 		case math.IsNaN(f):
@@ -664,7 +647,7 @@ func nonFiniteRank(t FieldType, v any) int {
 		case math.IsInf(f, -1):
 			return -1
 		}
-	case t == FieldTypeDecimal && rv.Kind() == reflect.String:
+	case t == core.FieldTypeDecimal && rv.Kind() == reflect.String:
 		finiteRank := decimalTextRank(rv.String())
 		return finiteRank
 	}

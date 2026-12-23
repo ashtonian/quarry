@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -25,7 +26,7 @@ func eachValue(check func(any) error) Validator {
 		if value == nil {
 			return nil
 		}
-		items, ok := core.AnySlice(value)
+		items, ok := corevalue.AnySlice(value)
 		if ok {
 			var failures []error
 			for _, item := range items {

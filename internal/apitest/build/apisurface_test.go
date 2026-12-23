@@ -22,7 +22,7 @@ const gowalkerImport = "github.com/ashtonian/pkg/gowalker"
 // change is no break for its callers; quarry's packages that walk gowalker
 // shapes share them through quarry/internal/shapes.
 func TestLayout_TypeModelAPINamesNoGowalkerType(t *testing.T) {
-	for _, dir := range []string{"core", "rowtype"} {
+	for _, dir := range []string{"core", "core/corevalue", "rowtype"} {
 		t.Run(dir, func(t *testing.T) {
 			named := declarationsNamingGowalker(t, filepath.Join(moduleRoot, dir))
 			assert.Empty(t, named, "exported declarations naming a gowalker type")

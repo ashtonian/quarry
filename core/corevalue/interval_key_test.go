@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/intervalgrid"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -44,7 +44,7 @@ func TestIntervalKey_BytesArePinned(t *testing.T) {
 	for _, tt := range tests {
 		for _, text := range tt.texts {
 			t.Run(text, func(t *testing.T) {
-				key, err := core.IntervalKey(text)
+				key, err := corevalue.IntervalKey(text)
 				require.NoError(t, err)
 				assert.Equal(t, tt.key, hex.EncodeToString(key))
 			})
@@ -59,7 +59,7 @@ func TestIntervalKey_RefusesTextNoIntervalValue(t *testing.T) {
 		rowtype.Interval{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64}.String(),
 		rowtype.Interval{Months: math.MinInt32, Days: math.MinInt32, Microseconds: math.MinInt64}.String(),
 	} {
-		_, err := core.IntervalKey(text)
+		_, err := corevalue.IntervalKey(text)
 		assert.Error(t, err, text)
 	}
 }
@@ -149,7 +149,7 @@ func requireKeysOrderAsReference(t *testing.T, values []rowtype.Interval) {
 	keyed := make([]keyedInterval, len(values))
 	for i, iv := range values {
 		text := iv.String()
-		key, err := core.IntervalKey(text)
+		key, err := corevalue.IntervalKey(text)
 		require.NoError(t, err, text)
 		require.Len(t, key, 16, text)
 		keyed[i] = keyedInterval{value: iv, key: key, cmp: intervalgrid.CmpValue(iv)}

@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
@@ -165,7 +165,7 @@ func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 			require.NoError(t, err, f)
 			_, err = quarryplan.List(rows, req, quarry.Scope{})
 			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
-			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage, f)
+			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, f)
 			assert.Equal(t, "n", pe.Details[quarryerr.DetailField], f)

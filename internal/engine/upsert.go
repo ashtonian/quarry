@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -430,11 +431,11 @@ func (r *Core) upsert(ctx context.Context, composed composedCreate, s Scope) (Ro
 
 // execute inserts every row, skipping those that conflict on the target,
 // reads the existing rows of those that did under the scope, locked in key
-// order, and resolves them. A row that conflicted but whose existing row
-// the read does not find, deleted meanwhile or hidden by the scope, is
-// inserted once more; one that conflicts again and is still not found is a
-// *quarryerr.ConstraintError matching quarryerr.ErrConflict, as a plain create's conflict
-// is.
+// order, and resolves them. A row that conflicted but whose existing row the
+// read does not find, deleted meanwhile or hidden by the scope, is inserted
+// once more; one that conflicts again and is still not found is a
+// *quarryerr.ConstraintError matching quarryerr.ErrConflict, as a plain
+// create's conflict is.
 func (u *upsertRun) execute(ctx context.Context, exec sqlexec.Executor) error {
 	pending := u.insertOrder()
 	for range 2 {
@@ -511,8 +512,8 @@ func (u *upsertRun) insert(ctx context.Context, exec sqlexec.Executor, positions
 }
 
 // reindex sets the batch row an insert of the rows at positions names in
-// err, a *quarryerr.ConstraintError's or a *quarryerr.Error's, to the position of
-// that row among the create's requests.
+// err, a *quarryerr.ConstraintError's or a *quarryerr.Error's, to the
+// position of that row among the create's requests.
 func reindex(err error, positions []int) {
 	ce, constraint := errors.AsType[*quarryerr.ConstraintError](err)
 	if constraint && ce.Index >= 0 && ce.Index < len(positions) {
@@ -575,10 +576,10 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 	return missing, nil
 }
 
-// conflict is the error of create row at, which conflicted on the target
-// but whose existing row the scope does not reach, or whose key the
-// KeyGenerator made (generatedKeys): the *quarryerr.ConstraintError a plain
-// create's conflict on the target, or on the key, is, matching quarryerr.ErrConflict.
+// conflict is the error of create row at, which conflicted on the target but
+// whose existing row the scope does not reach, or whose key the KeyGenerator
+// made (generatedKeys): the *quarryerr.ConstraintError a plain create's
+// conflict on the target, or on the key, is, matching quarryerr.ErrConflict.
 func (u *upsertRun) conflict(at int) error {
 	upsert := u.composed.upsert
 	target := upsert.target
@@ -841,7 +842,7 @@ func (r *Core) targetIdentity(target conflictTarget, row reflect.Value) (string,
 }
 
 // storedColumns are row's values of columns as the database holds them
-// (core.StorageValue).
+// (corevalue.StorageValue).
 func (r *Core) storedColumns(row reflect.Value, columns []string) (map[string]any, error) {
 	stored := make(map[string]any, len(columns))
 	for _, column := range columns {
@@ -849,7 +850,7 @@ func (r *Core) storedColumns(row reflect.Value, columns []string) (map[string]an
 		if err != nil {
 			return nil, err
 		}
-		stored[column], err = core.StorageValue(r.columnTypeInfo(column), value)
+		stored[column], err = corevalue.StorageValue(r.columnTypeInfo(column), value)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, column, err)
 			return nil, err
@@ -865,7 +866,7 @@ func (r *Core) softDeleted(row reflect.Value) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, present, err := core.StoredScalarOf(r.columnTypeInfo(r.deleted), stored[r.deleted])
+	_, present, err := corevalue.StoredScalarOf(r.columnTypeInfo(r.deleted), stored[r.deleted])
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: column %s: %w", r.Table, r.deleted, err)
 		return false, err

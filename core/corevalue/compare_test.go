@@ -1,6 +1,6 @@
 //go:build unit
 
-package core_test
+package corevalue_test
 
 import (
 	"cmp"
@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/ordertest"
 )
 
@@ -28,31 +29,31 @@ func TestCompareCanonical_Conformance(t *testing.T) {
 				for j, y := range c.Values {
 					for _, a := range x.Spellings {
 						for _, b := range y.Spellings {
-							got, err := core.CompareCanonical(c.Type, a, b)
+							got, err := corevalue.CompareCanonical(c.Type, a, b)
 							require.NoError(t, err, "%#v vs %#v", a, b)
 							assert.Equal(t, cmp.Compare(i, j), got, "%#v vs %#v", a, b)
 						}
 					}
 				}
 				for j, y := range c.Values {
-					got, err := core.CompareCanonicalTexts(c.Type, x.Text, y.Text)
+					got, err := corevalue.CompareCanonicalTexts(c.Type, x.Text, y.Text)
 					require.NoError(t, err, "%s vs %s", x.Text, y.Text)
 					assert.Equal(t, cmp.Compare(i, j), got, "texts %s vs %s", x.Text, y.Text)
 				}
 				for _, a := range x.Spellings {
-					text, err := core.CanonicalText(c.Type, a)
+					text, err := corevalue.CanonicalText(c.Type, a)
 					require.NoError(t, err, "%#v", a)
 					assert.Equal(t, x.Text, text, "%#v", a)
 
-					got, err := core.CompareCanonical(c.Type, a, nil)
+					got, err := corevalue.CompareCanonical(c.Type, a, nil)
 					require.NoError(t, err)
 					assert.Equal(t, -1, got, "%#v before NULL", a)
-					got, err = core.CompareCanonical(c.Type, (*string)(nil), a)
+					got, err = corevalue.CompareCanonical(c.Type, (*string)(nil), a)
 					require.NoError(t, err)
 					assert.Equal(t, 1, got, "NULL after %#v", a)
 				}
 			}
-			got, err := core.CompareCanonical(c.Type, nil, new(any))
+			got, err := corevalue.CompareCanonical(c.Type, nil, new(any))
 			require.NoError(t, err)
 			assert.Zero(t, got, "NULL equals NULL")
 		})
@@ -67,11 +68,11 @@ func TestCanonicalValue_Identity(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			for i, x := range c.Values {
 				for _, a := range x.Spellings {
-					value, err := core.CanonicalValue(c.Type, a)
+					value, err := corevalue.CanonicalValue(c.Type, a)
 					require.NoError(t, err, "%#v", a)
 					for j, y := range c.Values {
 						for _, b := range y.Spellings {
-							other, err := core.CanonicalValue(c.Type, b)
+							other, err := corevalue.CanonicalValue(c.Type, b)
 							require.NoError(t, err, "%#v", b)
 							assert.Equal(t, i == j, value == other, "%#v vs %#v", a, b)
 						}
@@ -102,7 +103,7 @@ func TestCompareCanonical_NonFiniteFloats(t *testing.T) {
 			for j, ys := range ascending {
 				for _, a := range xs {
 					for _, b := range ys {
-						got, err := core.CompareCanonical(f, a, b)
+						got, err := corevalue.CompareCanonical(f, a, b)
 						require.NoError(t, err, "%#v vs %#v", a, b)
 						assert.Equal(t, cmp.Compare(i, j), got, "%s: %#v vs %#v", kind, a, b)
 					}
@@ -131,7 +132,7 @@ func TestCompareCanonical_NonFiniteDecimals(t *testing.T) {
 		for j, ys := range ascending {
 			for _, a := range xs {
 				for _, b := range ys {
-					got, err := core.CompareCanonical(decimal, a, b)
+					got, err := corevalue.CompareCanonical(decimal, a, b)
 					require.NoError(t, err, "%#v vs %#v", a, b)
 					assert.Equal(t, cmp.Compare(i, j), got, "%#v vs %#v", a, b)
 				}
@@ -141,23 +142,23 @@ func TestCompareCanonical_NonFiniteDecimals(t *testing.T) {
 	texts := []string{"-Infinity", "-1", "0", "1.5", "Infinity", "NaN"}
 	for i, a := range texts {
 		for j, b := range texts {
-			got, err := core.CompareCanonicalTexts(decimal, a, b)
+			got, err := corevalue.CompareCanonicalTexts(decimal, a, b)
 			require.NoError(t, err)
 			assert.Equal(t, cmp.Compare(i, j), got, "texts %s vs %s", a, b)
 		}
 	}
 	for _, text := range []string{"NaN", "Infinity", "-Infinity"} {
-		assert.True(t, core.NonFinite(core.FieldTypeDecimal, text), text)
-		assert.False(t, core.NonFinite(core.FieldTypeString, text), text)
-		stored, err := core.NormalizeStored(core.FieldTypeDecimal, reflect.Invalid, text)
+		assert.True(t, corevalue.NonFinite(core.FieldTypeDecimal, text), text)
+		assert.False(t, corevalue.NonFinite(core.FieldTypeString, text), text)
+		stored, err := corevalue.NormalizeStored(core.FieldTypeDecimal, reflect.Invalid, text)
 		require.NoError(t, err)
 		assert.Equal(t, text, stored)
-		_, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, text)
+		_, err = corevalue.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, text)
 		require.Error(t, err, "a request decimal is finite")
-		_, err = core.CanonicalText(decimal, text)
+		_, err = corevalue.CanonicalText(decimal, text)
 		require.Error(t, err, "%s has no canonical text", text)
 	}
-	_, err := core.CompareCanonical(decimal, "NaN", "abc")
+	_, err := corevalue.CompareCanonical(decimal, "NaN", "abc")
 	require.ErrorContains(t, err, "decimal values string and string are incomparable")
 }
 
@@ -181,7 +182,7 @@ func TestCompareCanonical_Refuses(t *testing.T) {
 		"untyped mixed kinds":      {core.TypeInfo{}, true, "true", "bool and string are incomparable"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := core.CompareCanonical(tc.t, tc.a, tc.b)
+			_, err := corevalue.CompareCanonical(tc.t, tc.a, tc.b)
 			require.ErrorContains(t, err, tc.wantErr)
 		})
 	}

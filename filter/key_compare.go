@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // storedCanonical reports a key type whose stored value is its canonical
@@ -198,7 +199,7 @@ func newKeySet(table string, read func(column string) string, columns []string, 
 			return keySetOn{}, err
 		}
 		fields[i] = keyField(c, read(c), types[i])
-		fields[i].stored = ColumnRef{Table: table, Column: c}
+		filterbase.OfField(fields[i]).Stored = filterbase.Column{Table: table, Column: c}
 	}
 	normalized := make([]core.Key, len(keys))
 	for i, k := range keys {

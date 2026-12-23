@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -204,7 +205,8 @@ func buildFacetQuery(schema *ResourceSchema, dialect Dialect, filterWhere string
 			err = fmt.Errorf("BuildFacetQuery: %w", err)
 			return FacetQuery{}, err
 		}
-		if f.written != nil {
+		written := filterbase.OfField(f).Written
+		if written != nil {
 			err = elementsHeld(dialect, f, ECodeUnknownField, fmt.Sprintf("facet field '%s' is not facetable", req.Field))
 			if err != nil {
 				_, coded := errors.AsType[*quarryerr.Error](err)

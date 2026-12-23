@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -340,7 +341,7 @@ func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (
 	case op == OpNull || op == OpNotNull:
 		b, err := strconv.ParseBool(values[0])
 		if err != nil {
-			err = fieldError(ECodeValueTypeMismatch, field.ExternalName, "_"+string(op)+" requires true or false")
+			err = filterbase.FieldError(ECodeValueTypeMismatch, field.ExternalName, "_"+string(op)+" requires true or false")
 			return "", nil, err
 		}
 		s := "$" + string(op)
@@ -381,7 +382,7 @@ func queryParamValue(field *FieldSchema, raw string) (any, error) {
 	case core.FieldTypeBool:
 		b, err := strconv.ParseBool(raw)
 		if err != nil {
-			err = fieldError(ECodeValueTypeMismatch, field.ExternalName, "expected true or false")
+			err = filterbase.FieldError(ECodeValueTypeMismatch, field.ExternalName, "expected true or false")
 			return nil, err
 		}
 		return b, nil

@@ -2,8 +2,8 @@ package filter
 
 import (
 	"errors"
-	"fmt"
 
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -64,18 +64,10 @@ func Codes() []quarryerr.Code {
 // expression, returns for a dialect it has no rendering for.
 var ErrUnsupportedDialect = errors.New("unsupported SQL dialect")
 
-// fieldError is a refusal about one field the request named: its message
-// opens with the field's name and Details[quarryerr.DetailField] holds it,
-// so the two cannot disagree.
-func fieldError(code quarryerr.Code, name, problem string, opts ...quarryerr.ErrorOption) *quarryerr.Error {
-	all := append([]quarryerr.ErrorOption{quarryerr.WithField(name)}, opts...)
-	parseError := quarryerr.NewError(code, fmt.Sprintf("field '%s': %s", name, problem), all...)
-	return parseError
-}
-
-// valueMismatch is E2073 for a request value field cannot hold, naming the
-// field, caused by cause.
-func valueMismatch(field *FieldSchema, cause error) *quarryerr.Error {
-	mismatch := fieldError(ECodeValueTypeMismatch, field.ExternalName, cause.Error(), quarryerr.WithCause(cause))
-	return mismatch
-}
+// ErrRelationUnresolvable is a relation the server declared or wired so
+// that it cannot be evaluated: no target resource, or no key field there,
+// for a relation that needs one; a declaration that does not check; a
+// policy-scoped relation without a target schema; or a relation predicate
+// given to Evaluate, which only SQL evaluates. It is the server's fault,
+// never the request's.
+var ErrRelationUnresolvable = filterbase.ErrRelationUnresolvable

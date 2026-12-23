@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // buildMember compiles a membership node to an IN subquery. The field and
@@ -17,7 +18,7 @@ import (
 func (b *SQLBuilder) buildMember(s *buildState, node *FilterNode) (string, error) {
 	matched := node.Field == nil || FieldExpr(b.dialect, node.Field) == "" || node.Member == nil
 	if matched {
-		err := invalidLookup("membership node has no field expression or lookup")
+		err := filterbase.InvalidLookup("membership node has no field expression or lookup")
 		return "", err
 	}
 	node = b.computed(node)
@@ -45,14 +46,15 @@ func (b *SQLBuilder) buildMember(s *buildState, node *FilterNode) (string, error
 
 // lookupRenderFailed is err, the dialect's failure to render a lookup's
 // condition on subject (a column or a key's columns): a table whose catalog
-// the dialect lacks (core.ErrCatalogUnchecked) stays that, which reading
-// the catalog cures; anything else is the policy's fault (invalidLookup).
+// the dialect lacks (core.ErrCatalogUnchecked) stays that, which reading the
+// catalog cures; anything else is the policy's fault
+// (filterbase.InvalidLookup).
 func lookupRenderFailed(subject string, err error) error {
 	if errors.Is(err, core.ErrCatalogUnchecked) {
 		unchecked := fmt.Errorf("%s: %w", subject, err)
 		return unchecked
 	}
-	invalid := invalidLookup(fmt.Sprintf("%s: %v", subject, err))
+	invalid := filterbase.InvalidLookup(fmt.Sprintf("%s: %v", subject, err))
 	return invalid
 }
 
@@ -131,7 +133,7 @@ func (b *SQLBuilder) lookupCondSQL(s *buildState, c *LookupCond, lookupTable str
 	}
 	switch c.Op {
 	case LookupOpEq:
-		stored, err := lookupStored(c.Column, c.Value)
+		stored, err := filterbase.LookupStored(c.Column, c.Value)
 		if err != nil {
 			return "", err
 		}
@@ -161,7 +163,7 @@ func (b *SQLBuilder) lookupCondSQL(s *buildState, c *LookupCond, lookupTable str
 		if err != nil {
 			return "", err
 		}
-		column.stored = ColumnRef{Table: lookupTable, Column: c.Column}
+		filterbase.OfField(column).Stored = filterbase.Column{Table: lookupTable, Column: c.Column}
 		sql, err := b.dialect.memberSet(column, members, true, bind)
 		if err != nil {
 			// The lookup is the server's: its values are no request's fault.
@@ -223,17 +225,17 @@ func (b *SQLBuilder) lookupMemberSQL(s *buildState, c *LookupCond, table string,
 // one scalar type for all of them, and each value in that type's canonical
 // form, so the dialect binds the list as one parameter whatever its length.
 // Either way a value is read as the database holds it first
-// (lookupStored), so a scanned pointer or a driver.Valuer is typed and
-// compared as the value it stands for.
+// (filterbase.LookupStored), so a scanned pointer or a driver.Valuer is
+// typed and compared as the value it stands for.
 func lookupSet(c *LookupCond, expr string) (*FieldSchema, []any, error) {
 	stored := make([]any, len(c.Values))
 	for i, v := range c.Values {
-		s, err := lookupStored(c.Column, v)
+		s, err := filterbase.LookupStored(c.Column, v)
 		if err != nil {
 			return nil, nil, err
 		}
 		if s == nil {
-			err = invalidLookup(fmt.Sprintf("lookup column %q lists NULL; use WhereNull", c.Column))
+			err = filterbase.InvalidLookup(fmt.Sprintf("lookup column %q lists NULL; use WhereNull", c.Column))
 			return nil, nil, err
 		}
 		stored[i] = s
@@ -242,9 +244,9 @@ func lookupSet(c *LookupCond, expr string) (*FieldSchema, []any, error) {
 		t := c.Types[0]
 		members := make([]any, len(stored))
 		for i, v := range stored {
-			m, err := corevalue.NormalizeScalar(t.Type, t.NumberKind, projectedValue(v))
+			m, err := corevalue.NormalizeScalar(t.Type, t.NumberKind, filterbase.ProjectedValue(v))
 			if err != nil {
-				err = invalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
+				err = filterbase.InvalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
 				return nil, nil, err
 			}
 			members[i] = m
@@ -257,18 +259,18 @@ func lookupSet(c *LookupCond, expr string) (*FieldSchema, []any, error) {
 	for i, v := range stored {
 		info := core.TypeOf(reflect.TypeOf(v))
 		if !core.IsKeyType(info.Type) {
-			err := invalidLookup(fmt.Sprintf("lookup column %q lists a %s, no scalar value", c.Column, gowalker.TypeText(reflect.TypeOf(v))))
+			err := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q lists a %s, no scalar value", c.Column, gowalker.TypeText(reflect.TypeOf(v))))
 			return nil, nil, err
 		}
 		if typ == "" {
 			typ = info.Type
 		} else if info.Type != typ {
-			err := invalidLookup(fmt.Sprintf("lookup column %q lists %s and %s values; a set holds one type", c.Column, typ, info.Type))
+			err := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q lists %s and %s values; a set holds one type", c.Column, typ, info.Type))
 			return nil, nil, err
 		}
 		m, err := corevalue.NormalizeScalar(typ, info.NumberKind, v)
 		if err != nil {
-			err = invalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
+			err = filterbase.InvalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
 			return nil, nil, err
 		}
 		members[i] = m

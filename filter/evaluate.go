@@ -8,6 +8,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
@@ -440,11 +441,11 @@ type ElementRow struct{ Element any }
 
 // Value reads f from the element.
 func (r ElementRow) Value(f *FieldSchema) (any, bool, error) {
-	if isElement(f) {
+	if filterbase.IsElement(f) {
 		ok := r.Element != nil
 		return r.Element, ok, nil
 	}
-	if !isElementPath(f) {
+	if !filterbase.IsElementPath(f) {
 		err := fmt.Errorf("field %s is not an element path", f.ExternalName)
 		return nil, false, err
 	}

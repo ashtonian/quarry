@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // ErrAmbiguousPolicyField is a server policy constraint whose Field names
@@ -125,7 +126,7 @@ func policyFieldSchema(g *core.SchemaGenerator, table string, field *core.Field,
 	if err != nil {
 		return nil, err
 	}
-	fs.written, err = fieldWrittenText(g, field, fs.DataType)
+	filterbase.OfField(fs).Written, err = fieldWrittenText(g, field, fs.DataType)
 	if err != nil {
 		return nil, err
 	}

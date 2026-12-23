@@ -7,6 +7,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
@@ -118,7 +119,7 @@ func memberFacetKey(s jsondoc.Scalar, t core.FieldType) (string, bool, error) {
 	if err != nil || !present {
 		return "", false, err
 	}
-	info := memberType(t)
+	info := filterbase.MemberType(t)
 	if !typedMember(t) {
 		text, err := corevalue.CanonicalText(info, jsondoc.BoxedMember(m, t))
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // buildElements compiles `$some` / `$none` to one EXISTS / NOT EXISTS over
@@ -139,7 +140,7 @@ func elementAlias(depth int) string {
 // the element of one row of its element table.
 func bindElement(n *FilterNode, elem *FieldSchema) *FilterNode {
 	out := *n
-	if n.Field != nil && isElement(n.Field) {
+	if n.Field != nil && filterbase.IsElement(n.Field) {
 		out.Field = elem
 	}
 	if len(n.Children) > 0 {
@@ -161,7 +162,7 @@ func checkElementPaths(n *FilterNode) error {
 		return nil
 	}
 	f := n.Field
-	if f != nil && !isElement(f) && !isElementPath(f) {
+	if f != nil && !filterbase.IsElement(f) && !filterbase.IsElementPath(f) {
 		err := notElementPath(f)
 		return err
 	}
@@ -185,8 +186,8 @@ func notElementPath(f *FieldSchema) error {
 func rebaseElements(n *FilterNode, value string, moved map[*FieldSchema]*FieldSchema) (*FilterNode, error) {
 	out := *n
 	f := n.Field
-	if f != nil && !isElement(f) {
-		if !isElementPath(f) {
+	if f != nil && !filterbase.IsElement(f) {
+		if !filterbase.IsElementPath(f) {
 			err := notElementPath(f)
 			return nil, err
 		}

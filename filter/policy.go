@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -18,7 +19,7 @@ import (
 // value that does not fit the field, a membership lookup that does not
 // apply, or a negated empty group. Policy is the server's, never the
 // request's, so it is a plain error and never a *quarryerr.Error.
-var ErrPolicyInvalid = errors.New("filter: invalid policy constraint")
+var ErrPolicyInvalid = filterbase.ErrPolicyInvalid
 
 // policyFault is err, raised compiling the policy constraint on field, as
 // the server fault it is: wrapping ErrPolicyInvalid, and keeping a
@@ -393,7 +394,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 	if matched {
 		message := fmt.Sprintf("operator '%s' does not apply to %s field '%s'", op, field.DataType, field.ExternalName)
 		if field.refuses(op) {
-			message += ": " + field.written.reason()
+			message += ": " + filterbase.OfField(field).Written.Reason()
 		}
 		err := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
 		return "", nil, err

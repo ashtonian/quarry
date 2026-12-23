@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/geo"
 )
 
@@ -17,7 +18,7 @@ func geoPredicate(op FilterOperator, value any) (func(geo.Point) bool, error) {
 		if op != OpNear {
 			break
 		}
-		meters, err := parseDistance(v.Distance)
+		meters, err := filterbase.ParseDistance(v.Distance)
 		if err != nil {
 			return nil, err
 		}
@@ -51,7 +52,7 @@ func geoPredicate(op FilterOperator, value any) (func(geo.Point) bool, error) {
 // geoKeys are the members a JSONB point holds its latitude and longitude
 // under: GeoFieldConfig's, a point's by default.
 func geoKeys(f *FieldSchema) (lat, lon string) {
-	lat, lon = geoMemberLat, geoMemberLon
+	lat, lon = filterbase.GeoMemberLat, filterbase.GeoMemberLon
 	cfg := f.GeoConfig
 	if cfg != nil {
 		if cfg.LatKey != "" {

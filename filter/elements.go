@@ -6,12 +6,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
-
-// elementColumn is the SQL an unbound element field or element path reads
-// until a predicate on the elements binds it to its own element alias. It
-// only labels the placeholder: FieldSchema.role, not this text, marks one.
-const elementColumn = "elem__"
 
 // documentElements derives the element schema of a JSON array document
 // the members of a slice-of-struct's elements tagged
@@ -64,7 +60,7 @@ func documentElements(g *core.SchemaGenerator, field *core.Field, doc *FieldSche
 	if len(decls) == 0 {
 		return nil, nil
 	}
-	placeholder := &FieldSchema{Expr: elementColumn, Storage: StorageJSONB}
+	placeholder := &FieldSchema{Expr: filterbase.ElementColumn, Storage: StorageJSONB}
 	fields := make(map[string]*FieldSchema, len(decls))
 	for i, d := range decls {
 		segs := strings.Split(d.Path, ".")
@@ -74,7 +70,7 @@ func documentElements(g *core.SchemaGenerator, field *core.Field, doc *FieldSche
 			err = fmt.Errorf("element path %s: %w", d.Path, err)
 			return nil, err
 		}
-		f.role = roleElementPath
+		filterbase.OfField(f).Role = filterbase.RoleElementPath
 		f.ExternalName = d.Path
 		if f.Element != nil {
 			f.Element.ExternalName = d.Path
@@ -86,6 +82,6 @@ func documentElements(g *core.SchemaGenerator, field *core.Field, doc *FieldSche
 		}
 		fields[f.ExternalName] = f
 	}
-	resourceSchema := &ResourceSchema{Name: elementColumn, Fields: fields}
+	resourceSchema := &ResourceSchema{Name: filterbase.ElementColumn, Fields: fields}
 	return resourceSchema, nil
 }

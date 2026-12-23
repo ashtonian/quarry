@@ -322,7 +322,11 @@ func (d PostgresDialect) TwoValuedCondition(field *FieldSchema, op FilterOperato
 
 func pgTwoValuedCondition(d postgresFamily, field *FieldSchema, op FilterOperator, value any, bind func(any) string) (string, bool, error) {
 	p := field.Path
-	if p == nil || p.element || p.Storage != StorageJSONB {
+	if p == nil {
+		return "", false, nil
+	}
+	state := filterbase.OfPath(p)
+	if state.Element || p.Storage != StorageJSONB {
 		return "", false, nil
 	}
 	if field.DataType == core.FieldTypeArray {
@@ -666,7 +670,7 @@ func pgGeoCondition(d postgresFamily, field *FieldSchema, op FilterOperator, val
 		if op != OpNear {
 			break
 		}
-		meters, err := parseDistance(v.Distance)
+		meters, err := filterbase.ParseDistance(v.Distance)
 		if err != nil {
 			return "", err
 		}
@@ -688,7 +692,7 @@ func pgGeoCondition(d postgresFamily, field *FieldSchema, op FilterOperator, val
 
 func pgShapePredicate(d dialect.Dialect, field *FieldSchema, op FilterOperator, shape string) (string, error) {
 	geom, srid := pgGeometry(d, field)
-	if srid != wgs84 {
+	if srid != filterbase.WGS84 {
 		shape = "ST_Transform(" + shape + ", " + strconv.Itoa(srid) + ")"
 	}
 	switch op {
@@ -709,10 +713,10 @@ func pgGeometry(d dialect.Dialect, field *FieldSchema) (string, int) {
 	switch {
 	case cfg == nil || cfg.StorageType == GeoStorageJSONB:
 		jsonbPoint := pgJSONBPoint(d, field)
-		return jsonbPoint, wgs84
+		return jsonbPoint, filterbase.WGS84
 	case cfg.StorageType == GeoStorageGeography:
 		s := field.sql(d) + "::geometry"
-		return s, wgs84
+		return s, filterbase.WGS84
 	}
 	sql := field.sql(d)
 	return sql, cfg.SRID
@@ -728,7 +732,7 @@ func pgGeography(d dialect.Dialect, field *FieldSchema) string {
 	case cfg.StorageType == GeoStorageGeography:
 		geography := field.sql(d)
 		return geography
-	case cfg.SRID != wgs84:
+	case cfg.SRID != filterbase.WGS84:
 		geography := "ST_Transform(" + field.sql(d) + ", 4326)::geography"
 		return geography
 	}
@@ -1026,13 +1030,14 @@ func pgScalarElement(f *FieldSchema, alias string) *FieldSchema {
 	e := bound(elementOf(f))
 	if f.Path == nil {
 		// Each element is a value of the array column, which types it.
-		e.stored, _ = f.storedColumn()
+		stored, _ := f.storedColumn()
+		filterbase.OfField(&e).Stored = filterbase.Column(stored)
 		e.Table, e.Column, e.Expr = "", "", alias+".v"
 		scalarElement := &e
 		return scalarElement
 	}
 	e.Table, e.Column, e.Expr = "", "", ""
-	e.Path = &JSONPath{alias: alias, Storage: StorageJSONB, element: true}
+	e.Path = elementPath(alias, false)
 	scalarElement := &e
 	return scalarElement
 }
@@ -1053,7 +1058,7 @@ func (d PostgresDialect) containsElement(f *FieldSchema, cond *FilterNode, bind 
 func pgContainsElement(d postgresFamily, f *FieldSchema, cond *FilterNode, bind func(any) string) (string, bool, error) {
 	p := f.Path
 	if p == nil || p.Storage != StorageJSONB || !containable(f.Elem) ||
-		cond == nil || cond.Field == nil || !isElement(cond.Field) {
+		cond == nil || cond.Field == nil || !filterbase.IsElement(cond.Field) {
 		return "", false, nil
 	}
 	fragment := func(v any) (string, error) {
@@ -1254,7 +1259,8 @@ func (d PostgresDialect) PathExpr(p *JSONPath, t core.FieldType) string {
 }
 
 func pgPathExpr(d postgresFamily, p *JSONPath, t core.FieldType) string {
-	if p.element {
+	state := filterbase.OfPath(p)
+	if state.Element {
 		v := p.document(d) + ".v"
 		pathExpr := pgTypedMember(d, t, "jsonb_typeof("+v+")", "("+v+" #>> '{}')")
 		return pathExpr

@@ -20,9 +20,9 @@ import (
 // what it reads and what it compares the value with, read once. A
 // comparison's operand and a set's members are the core.Scalars the value
 // they meet is read as, a column's in its type and a document member's in
-// its member type (memberType), so every row is compared without boxing
-// its value and without a lookup by name: what the filter's operators and
-// operands are, and whether the type takes them, is decided as it is
+// its member type (filterbase.MemberType), so every row is compared without
+// boxing its value and without a lookup by name: what the filter's operators
+// and operands are, and whether the type takes them, is decided as it is
 // compiled, and a row decides only what its own values decide.
 
 // plan is a compiled filter's nodes in pre-order: a node's children follow
@@ -328,12 +328,12 @@ func (c *compiler) condition(i int, n *FilterNode, sc scope) error {
 		err := noFieldSchema(n)
 		return err
 	}
-	if sc.inDoc && isElement(f) && sc.elements == nil {
+	if sc.inDoc && filterbase.IsElement(f) && sc.elements == nil {
 		err := notElementPath(f)
 		return err
 	}
 	if f.Relation != nil {
-		err := unresolvableRelation(f, "is evaluated only in SQL")
+		err := filterbase.UnresolvableRelation(f.ExternalName, "is evaluated only in SQL")
 		return err
 	}
 	if n.Op == OpSome || n.Op == OpNone {
@@ -368,11 +368,11 @@ func (c *compiler) condition(i int, n *FilterNode, sc scope) error {
 // SQL reads a column a condition on elements names.
 func sourceOf(f *FieldSchema, sc scope) source {
 	switch {
-	case isElement(f) && sc.elements != nil:
+	case filterbase.IsElement(f) && sc.elements != nil:
 		return sourceElement
-	case isElement(f):
+	case filterbase.IsElement(f):
 		return sourceRowElement
-	case isElementPath(f) && sc.inDoc:
+	case filterbase.IsElementPath(f) && sc.inDoc:
 		return sourceElementPath
 	}
 	return sourceRow
@@ -393,7 +393,7 @@ func operandType(p *planNode, sc scope) (core.TypeInfo, bool) {
 		member = sc.elements.Path != nil
 	}
 	if member {
-		typeInfo := memberType(f.DataType)
+		typeInfo := filterbase.MemberType(f.DataType)
 		return typeInfo, true
 	}
 	info := scalarInfo(f)
@@ -436,7 +436,7 @@ func scalarLeaf(p *planNode, sc scope) error {
 		}
 		p.kind, p.match, p.operand = planCompare, matchOf(n.Op), operand
 		if p.extra != nil {
-			p.extra.member, _, err = operandOf(f, memberType(f.DataType), n.Value)
+			p.extra.member, _, err = operandOf(f, filterbase.MemberType(f.DataType), n.Value)
 		}
 		return err
 	case OpIn, OpNin:
@@ -495,7 +495,7 @@ func setLeaf(p *planNode, t core.TypeInfo) error {
 		p.set.Add(s)
 		held++
 		if p.extra != nil {
-			m, err := corevalue.ScalarOf(memberType(f.DataType), stored)
+			m, err := corevalue.ScalarOf(filterbase.MemberType(f.DataType), stored)
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 				return err
@@ -537,7 +537,7 @@ func containsLeaf(p *planNode) error {
 	}
 	t := elementInfo(f)
 	if f.Path != nil {
-		t = memberType(f.Elem)
+		t = filterbase.MemberType(f.Elem)
 		p.checked = f.Elem == core.FieldTypeTimestamp
 	}
 	listed, isList := corevalue.AnySlice(n.Value)
@@ -961,7 +961,7 @@ func storedScalar(f *FieldSchema, raw any) (corevalue.Scalar, bool, error) {
 // pathDocument is the Document a stored row holds path f's document
 // column in, read as PathValue reads it; nil for SQL NULL.
 func (fr *frame) pathDocument(f *FieldSchema) (*Document, error) {
-	if isElementPath(f) {
+	if filterbase.IsElementPath(f) {
 		err := fmt.Errorf("field %s is an element path: read it on an element with ElementRow", f.ExternalName)
 		return nil, err
 	}
@@ -980,13 +980,13 @@ func (fr *frame) pathDocument(f *FieldSchema) (*Document, error) {
 // heldMember is v, a path's member a Row holds in its domain (PathValue's
 // value), as a path of type t reads it (jsondoc.ReadPathScalar); a value of
 // another form, which a Row of another domain holds, is read in the
-// member's type (memberType), as a comparison of it boxed reads it.
+// member's type (filterbase.MemberType), as a comparison of it boxed reads it.
 func heldMember(v any, t core.FieldType) (corevalue.Scalar, bool, error) {
 	m, present, err := jsondoc.ReadPathScalar(jsondoc.ScalarOf(v), t)
 	if err != nil || present {
 		return m, present, err
 	}
-	s, err := corevalue.ScalarOf(memberType(t), v)
+	s, err := corevalue.ScalarOf(filterbase.MemberType(t), v)
 	if err != nil {
 		return corevalue.Scalar{}, false, err
 	}

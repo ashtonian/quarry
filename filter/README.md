@@ -138,7 +138,7 @@ SQL identifiers come only from the schema and are quoted by the dialect; a reque
 
 ## Dependencies
 
-- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/cursor`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `quarry/internal/jsondoc` (the document reader), `quarry/internal/filterbase` (LIKE patterns), `gowalker` (type text in errors), stdlib `uuid`
+- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/cursor`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `quarry/internal/jsondoc` (the document reader), `quarry/internal/filterbase` (LIKE patterns, quarry's own state on a field schema and a path, and the errors and value readings that name no grammar type), `gowalker` (type text in errors), stdlib `uuid`
 - *Imported by*: `quarry`, `quarry/quarryhttp`, `quarry/quarrypgx`, `quarry/quarrycrdb`, `quarry/filter/filtertest`, the example server, and servers that compile lists themselves
 - *Package boundary*: standalone Quarry module
 

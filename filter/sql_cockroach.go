@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/geo"
 )
 
@@ -663,7 +664,7 @@ func (d CockroachDialect) geoCondition(field *FieldSchema, op FilterOperator, va
 		if op != OpNear {
 			break
 		}
-		meters, err := parseDistance(v.Distance)
+		meters, err := filterbase.ParseDistance(v.Distance)
 		if err != nil {
 			return "", err
 		}

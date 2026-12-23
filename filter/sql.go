@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -789,9 +790,9 @@ func (sc relationScope) clause(d Dialect, table, column, alias string, typ core.
 }
 
 // bindsTenant reports whether sc binds a tenant: its tenant names one
-// (namesTenant).
+// (filterbase.NamesTenant).
 func (sc relationScope) bindsTenant() bool {
-	binds := namesTenant(sc.tenant)
+	binds := filterbase.NamesTenant(sc.tenant)
 	return binds
 }
 
@@ -1155,7 +1156,8 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *FilterNode) (string, er
 		return "", err
 	}
 	node = b.computed(node)
-	if node.Field.written != nil && !isNullTest(node.Op) {
+	written := filterbase.OfField(node.Field).Written
+	if written != nil && !isNullTest(node.Op) {
 		// Not by its operator: `$every` is `$none` here (every).
 		what := fmt.Sprintf("field '%s' takes no condition on its elements", node.Field.ExternalName)
 		err := elementsHeld(b.dialect, node.Field, ECodeInvalidOperator, what)
@@ -1284,6 +1286,6 @@ func checkPairKeyOp(f *FieldSchema, op FilterOperator) error {
 	if len(f.Relation.TargetColumns) == 1 || op == OpNull || op == OpNotNull {
 		return nil
 	}
-	err := invalidRelation(f, fmt.Sprintf("compares a key of several columns, which $%s cannot name; it takes $null", op))
+	err := filterbase.InvalidRelation(f.ExternalName, fmt.Sprintf("compares a key of several columns, which $%s cannot name; it takes $null", op))
 	return err
 }

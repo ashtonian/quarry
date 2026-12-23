@@ -72,7 +72,7 @@ func ParseSort(schema *SortSchema, sortParam string) (*SortResult, error) {
 			message := fmt.Sprintf("sort field '%s' is not allowed", name)
 			w, withheld := schema.withheld[name]
 			if withheld {
-				message += ": " + w.reason()
+				message += ": " + w.Reason()
 			}
 			err := quarryerr.NewError(ECodeSortFieldNotAllowed, message, quarryerr.WithField(name))
 			return nil, err

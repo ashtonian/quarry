@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // ErrRelatedPolicyRequired is a relation predicate on a policy-scoped
@@ -26,12 +26,12 @@ var ErrRelatedPolicyRequired = errors.New("filter: a policy-scoped relation is b
 func (b *SQLBuilder) buildRelated(s *buildState, node *FilterNode) (string, error) {
 	rel, target := node.Field.Relation, node.Field.Related
 	if target == nil {
-		err := unresolvableRelation(node.Field, "has no target resource to filter")
+		err := filterbase.UnresolvableRelation(node.Field.ExternalName, "has no target resource to filter")
 		return "", err
 	}
 	err := rel.Check()
 	if err != nil {
-		err = unresolvableRelation(node.Field, err.Error())
+		err = filterbase.UnresolvableRelation(node.Field.ExternalName, err.Error())
 		return "", err
 	}
 	// The target's predicates read its computed columns.
@@ -182,7 +182,7 @@ func rebaseNode(n *FilterNode, table, alias string, computed columnExprs, moved 
 	out := *n
 	// An element field or element path stays a placeholder: its own
 	// `$some` / `$none` binds it to the element alias.
-	if n.Field != nil && n.Field.Relation == nil && !isElement(n.Field) && !isElementPath(n.Field) {
+	if n.Field != nil && n.Field.Relation == nil && !filterbase.IsElement(n.Field) && !filterbase.IsElementPath(n.Field) {
 		f, err := rebaseField(n.Field, table, alias, computed, moved)
 		if err != nil {
 			return nil, err
@@ -239,7 +239,8 @@ func rebaseField(f *FieldSchema, table, alias string, computed columnExprs, move
 		c.Path = &p
 	case f.Expr == "" && f.Table == table && !computed.computes(f):
 		// The alias reads the table's column, whose type it compares.
-		c.stored, _ = f.storedColumn()
+		stored, _ := f.storedColumn()
+		filterbase.OfField(&c).Stored = filterbase.Column(stored)
 	default:
 		err := fmt.Errorf("field %s is not a column of %s and cannot be filtered through a relation", f.ExternalName, table)
 		return nil, err
@@ -248,26 +249,4 @@ func rebaseField(f *FieldSchema, table, alias string, computed columnExprs, move
 	moved[f] = &c
 	field := &c
 	return field, nil
-}
-
-// ErrRelationUnresolvable is a relation the server declared or wired so
-// that it cannot be evaluated: no target resource, or no key field there,
-// for a relation that needs one; a declaration that does not check; a
-// policy-scoped relation without a target schema; or a relation predicate
-// given to Evaluate, which only SQL evaluates. It is the server's fault,
-// never the request's.
-var ErrRelationUnresolvable = errors.New("filter: a relation is declared or wired so that it cannot be evaluated")
-
-// unresolvableRelation is ErrRelationUnresolvable for f, saying why.
-func unresolvableRelation(f *FieldSchema, why string) error {
-	err := fmt.Errorf("relation %s %s: %w", f.ExternalName, why, ErrRelationUnresolvable)
-	return err
-}
-
-// invalidRelation is the request's fault on relation f: an operator it
-// chose that the relation cannot take.
-func invalidRelation(f *FieldSchema, msg string) error {
-	err := quarryerr.NewError(ECodeInvalidRelation, fmt.Sprintf("relation '%s' %s", f.ExternalName, msg),
-		quarryerr.WithField(f.ExternalName))
-	return err
 }

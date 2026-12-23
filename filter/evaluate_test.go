@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -249,7 +250,7 @@ func TestEvaluateHandBuiltElement(t *testing.T) {
 	res, err := NewSQLBuilder(schema, SQLiteDialect{}).Build(parsed)
 	require.NoError(t, err)
 	assert.Contains(t, res.Where, "json_each(")
-	assert.NotContains(t, res.Where, elementColumn, "the element is bound to its alias")
+	assert.NotContains(t, res.Where, filterbase.ElementColumn, "the element is bound to its alias")
 }
 
 func TestEvaluateElementsOfDecodedDocuments(t *testing.T) {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -1065,7 +1066,7 @@ func includeConfig(field *FieldSchema, opts ...IncludeQueryOption) (*includeQuer
 		return nil, err
 	}
 	if field.Relation.Policy && field.Related == nil {
-		err := unresolvableRelation(field, "is policy-scoped without a target schema to hold its policy")
+		err := filterbase.UnresolvableRelation(field.ExternalName, "is policy-scoped without a target schema to hold its policy")
 		return nil, err
 	}
 	err := field.Relation.Check()
@@ -1173,7 +1174,7 @@ func policyScope(field *FieldSchema, exprs columnExprs, dialect Dialect, scope r
 		return "", nil
 	}
 	if field.Related == nil {
-		err := unresolvableRelation(field, "is policy-scoped without a target schema to hold its policy")
+		err := filterbase.UnresolvableRelation(field.ExternalName, "is policy-scoped without a target schema to hold its policy")
 		return "", err
 	}
 	root, err := related.on(field, nil)

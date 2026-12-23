@@ -263,7 +263,7 @@ func sqliteSetParam(field *FieldSchema, members []any, bind func(any) string) (s
 func sqliteIntegers(field *FieldSchema, value any) error {
 	err := corevalue.StoredInteger(value)
 	if err != nil {
-		err = valueMismatch(field, err)
+		err = filterbase.ValueMismatch(field.ExternalName, err)
 		return err
 	}
 	return nil
@@ -470,7 +470,7 @@ func (d SQLiteDialect) geoCondition(field *FieldSchema, op FilterOperator, value
 		if op != OpNear {
 			break
 		}
-		meters, err := parseDistance(v.Distance)
+		meters, err := filterbase.ParseDistance(v.Distance)
 		if err != nil {
 			return "", err
 		}
@@ -640,7 +640,7 @@ func (SQLiteDialect) objectElement(alias string) string {
 func (SQLiteDialect) scalarElement(f *FieldSchema, alias string) *FieldSchema {
 	e := bound(elementOf(f))
 	e.Table, e.Column, e.Expr = "", "", ""
-	e.Path = &JSONPath{alias: alias, Storage: StorageJSONB, element: true, columnElement: f.Path == nil}
+	e.Path = elementPath(alias, f.Path == nil)
 	scalarElement := &e
 	return scalarElement
 }
@@ -734,7 +734,7 @@ func (d SQLiteDialect) numberKey(f *FieldSchema) string {
 // fullkey.
 func (d SQLiteDialect) PathExpr(p *JSONPath, t core.FieldType) string {
 	kind, val, literal := sqlitePathMember(d, p)
-	pathExpr := sqliteTypedMember(t, kind, val, literal, !p.columnElement)
+	pathExpr := sqliteTypedMember(t, kind, val, literal, !filterbase.OfPath(p).ColumnElement)
 	return pathExpr
 }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -109,10 +110,11 @@ type ResourceSchema struct {
 	// policyRefused are the names a generated schema refuses to policies,
 	// with the error each returns (PolicyField).
 	policyRefused map[string]error
-	// withheld are the member paths generation offers none of, each below
-	// a document column that holds the text its type writes (writtenText),
-	// by the name a request would filter or facet one by.
-	withheld map[string]*writtenText
+	// withheld are the member paths generation offers none of, each below a
+	// document column that holds the text its type writes
+	// (filterbase.WrittenText), by the name a request would filter or facet
+	// one by.
+	withheld map[string]*filterbase.WrittenText
 }
 
 // RequestField resolves a field name a request filter uses, in either
@@ -268,31 +270,30 @@ type FieldSchema struct {
 	FacetSchema *FacetSchema    // Parsed facet configuration (from `facet` tag).
 	GeoConfig   *GeoFieldConfig // Geo-spatial metadata (from `geo` tag). Non-nil when DataType == FieldTypeGeo.
 
-	// role marks the fields `$some` / `$none` conditions stand on until the
-	// builder or an evaluator binds them to one element. It is unexported so
-	// that no declared column, whatever its name, reads as one.
-	role elementRole
-	// stored is the table column a field that reads one through something
-	// else holds its values in (storedColumn): the column of a key or a
-	// lookup read through its qualified name, of a field moved onto an
-	// alias of its table, or the array column of an element.
-	stored ColumnRef
-	// written is the text the field's column holds where its type writes
-	// itself (writtenText): a document's field takes the NULL tests alone,
-	// and a list's operators but those read the column only where the
-	// catalog declares it a native array. Nil for any other field.
-	written *writtenText
+	// fieldState is quarry's own record on the field (filterbase.Field):
+	// its element role, the column it reads through something else, and
+	// the text its column holds where its type writes itself.
+	//
+	//lint:ignore U1000 filterbase.OfField reads it through the method it promotes
+	fieldState
 }
+
+// fieldState names the record FieldSchema embeds, so that the embedded
+// field is unexported.
+type fieldState = filterbase.FieldState
 
 // storedColumn is the table column whose values the field compares, the
 // one a database's catalog types (Dialect.WithCatalog): Column of Table,
 // or the column the field reads through an expression or an alias of it
-// (stored). A field that reads a path, or an expression of its own (a
-// column mapper's, a computed column's), compares no stored column.
+// (filterbase.Field.Stored). A field that reads a path, or an expression
+// of its own (a column mapper's, a computed column's), compares no stored
+// column.
 func (f *FieldSchema) storedColumn() (ColumnRef, bool) {
+	stored := filterbase.OfField(f).Stored
 	switch {
-	case f.stored != (ColumnRef{}):
-		return f.stored, true
+	case stored != (filterbase.Column{}):
+		ref := ColumnRef(stored)
+		return ref, true
 	case f.Path != nil || f.Expr != "" || f.Table == "":
 		return ColumnRef{}, false
 	}
@@ -443,8 +444,8 @@ type SortSchema struct {
 
 	// withheld are the member sort keys generation offers none of, each
 	// below a document column that holds the text its type writes
-	// (writtenText), by name.
-	withheld map[string]*writtenText
+	// (filterbase.WrittenText), by name.
+	withheld map[string]*filterbase.WrittenText
 }
 
 // SortFieldSchema defines a single sortable field. ORDER BY and keyset

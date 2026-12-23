@@ -7,6 +7,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // FieldExpr is the SQL expression of a field's value: its column (a decimal
@@ -189,7 +190,8 @@ func hexGlob(n int) string {
 // the row's fullkey.
 func sqlitePathMember(d dialect.Dialect, p *JSONPath) (kind, val, literal string) {
 	doc := p.document(d)
-	if p.element {
+	state := filterbase.OfPath(p)
+	if state.Element {
 		kind = doc + ".type"
 		val = doc + ".value"
 		literal = doc + ".json -> " + doc + ".fullkey"
@@ -236,4 +238,16 @@ func sqliteTypedMember(t core.FieldType, kind, val, literal string, member bool)
 		return s
 	}
 	return "NULL"
+}
+
+// elementPath is the path that reads one array element from alias, a row of
+// the dialect's element table (Dialect.elementRows). columnElement marks an
+// array column's element (filterbase.Path.ColumnElement).
+func elementPath(alias string, columnElement bool) *JSONPath {
+	path := &JSONPath{Storage: StorageJSONB}
+	record := filterbase.OfPath(path)
+	record.Element = true
+	record.ColumnElement = columnElement
+	record.Alias = alias
+	return path
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/cursor"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -435,12 +436,12 @@ func (k CursorKey) numberPath() bool {
 	return numberPath
 }
 
-// valueType is the type k's values are of: a path's member's (memberType),
-// a decimal for a number path, otherwise k's own, an enum's labels
-// included.
+// valueType is the type k's values are of: a path's member's
+// (filterbase.MemberType), a decimal for a number path, otherwise k's own,
+// an enum's labels included.
 func (k CursorKey) valueType() core.TypeInfo {
 	if k.Path != nil {
-		valueType := memberType(k.DataType)
+		valueType := filterbase.MemberType(k.DataType)
 		return valueType
 	}
 	info := core.TypeInfo{Type: k.DataType, NumberKind: k.NumberKind, Enum: k.Enum}

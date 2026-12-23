@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -45,7 +46,7 @@ func (p *FilterParser) parseRelated(field *FieldSchema, op FilterOperator, value
 // key" and "this key is the only related row" both read it.
 func (p *FilterParser) parseRelationFilter(field *FieldSchema, op FilterOperator, value any, depth int) (*FilterNode, error) {
 	if field.Relation == nil || field.Related == nil {
-		err := unresolvableRelation(field, "has no target resource to filter")
+		err := filterbase.UnresolvableRelation(field.ExternalName, "has no target resource to filter")
 		return nil, err
 	}
 	err := p.nestRelation(field)
@@ -54,7 +55,7 @@ func (p *FilterParser) parseRelationFilter(field *FieldSchema, op FilterOperator
 	}
 	obj, ok := value.(map[string]any)
 	if !ok && op == OpEvery {
-		err = invalidRelation(field, "takes a filter of its related rows with $every, not a key: name the key in that filter")
+		err = filterbase.InvalidRelation(field.ExternalName, "takes a filter of its related rows with $every, not a key: name the key in that filter")
 		return nil, err
 	}
 	if !ok {
@@ -149,7 +150,7 @@ func relatedShorthand(n *FilterNode) (*FilterNode, error) {
 	}
 	named := f.Relation.NamedKey()
 	if len(named) != 1 {
-		err := invalidRelation(f, fmt.Sprintf("compares a key of several columns, which $%s cannot name; filter its target with $some", n.Op))
+		err := filterbase.InvalidRelation(f.ExternalName, fmt.Sprintf("compares a key of several columns, which $%s cannot name; filter its target with $some", n.Op))
 		return nil, err
 	}
 	key, err := relatedKeyField(f, named[0])
@@ -167,7 +168,7 @@ func relatedShorthand(n *FilterNode) (*FilterNode, error) {
 		shorthand := &FilterNode{Field: f, Op: OpNone, Children: []*FilterNode{{Field: key, Op: OpIn, Value: n.Value}}}
 		return shorthand, nil
 	}
-	err = invalidRelation(f, fmt.Sprintf("does not compare its key with $%s", n.Op))
+	err = filterbase.InvalidRelation(f.ExternalName, fmt.Sprintf("does not compare its key with $%s", n.Op))
 	return nil, err
 }
 
@@ -176,7 +177,7 @@ func relatedShorthand(n *FilterNode) (*FilterNode, error) {
 func relatedKeyField(f *FieldSchema, i int) (*FieldSchema, error) {
 	rel := f.Relation
 	if f.Related == nil {
-		err := unresolvableRelation(f, "has no target resource to type its key")
+		err := filterbase.UnresolvableRelation(f.ExternalName, "has no target resource to type its key")
 		return nil, err
 	}
 	name := rel.TargetColumns[i]
@@ -191,7 +192,7 @@ func relatedKeyField(f *FieldSchema, i int) (*FieldSchema, error) {
 	if ok && k.Relation == nil {
 		return k, nil
 	}
-	err := unresolvableRelation(f, fmt.Sprintf("has a target, %s, that declares no key field %q", rel.RelatedTable(), name))
+	err := filterbase.UnresolvableRelation(f.ExternalName, fmt.Sprintf("has a target, %s, that declares no key field %q", rel.RelatedTable(), name))
 	return nil, err
 }
 

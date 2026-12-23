@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // operatorKind is what an operator applies to.
@@ -247,7 +248,7 @@ func enumOnly(ops []FilterOperator) []FilterOperator {
 // (OperatorsFor), a relation's without `$contains`, a database enum's
 // (fs.Enum) equality, sets and NULL tests alone, and the NULL tests alone
 // for a document whose column holds the text its type writes
-// (writtenText).
+// (core.TypeInfo.WritesItself).
 func FieldOperators(fs *FieldSchema) []FilterOperator {
 	ops := OperatorsFor(fs.DataType, fs.Relation != nil)
 	if fs.Enum != nil {
@@ -294,7 +295,7 @@ func CheckOperators(fs *FieldSchema) error {
 				kind = "database enum"
 			}
 			if fs.refuses(op) {
-				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, fs.written.reason())
+				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, filterbase.OfField(fs).Written.Reason())
 				return err
 			}
 			err := fmt.Errorf("operator %q does not apply to %s fields (allowed: %v)", op, kind, allowed)
@@ -314,31 +315,17 @@ func elementOperators(elem core.FieldType) []FilterOperator {
 	return operators
 }
 
-// elementRole is what a field of an element condition stands for until it
-// is bound to one element.
-type elementRole uint8
-
-const (
-	// roleNone is a field read from a row: a column or a path.
-	roleNone elementRole = iota
-	// roleElement is a scalar array's element (newElement).
-	roleElement
-	// roleElementPath is a path into one element of a JSON array document
-	// (documentElements).
-	roleElementPath
-)
-
 // newElement is the element field of array, a scalar array.
 func newElement(array *FieldSchema) *FieldSchema {
 	element := &FieldSchema{
 		ExternalName:     array.ExternalName,
-		Expr:             elementColumn,
+		Expr:             filterbase.ElementColumn,
 		DataType:         array.Elem,
 		NumberKind:       array.NumberKind,
 		AllowedOperators: elementOperators(array.Elem),
 		EnumValues:       slices.Clone(array.EnumValues),
-		role:             roleElement,
 	}
+	filterbase.OfField(element).Role = filterbase.RoleElement
 	return element
 }
 
@@ -358,32 +345,19 @@ func elementOf(array *FieldSchema) *FieldSchema {
 		element := newElement(array)
 		return element
 	}
-	if e.role != roleElement {
+	if !filterbase.IsElement(e) {
 		c := *e
-		c.role = roleElement
+		filterbase.OfField(&c).Role = filterbase.RoleElement
 		fieldSchema := &c
 		return fieldSchema
 	}
 	return e
 }
 
-// isElement reports the element field of a scalar array (newElement).
-func isElement(f *FieldSchema) bool {
-	ok := f.role == roleElement
-	return ok
-}
-
-// isElementPath reports an element path of a JSON array document
-// (documentElements), which reads one element rather than a column.
-func isElementPath(f *FieldSchema) bool {
-	ok := f.role == roleElementPath
-	return ok
-}
-
 // bound is f, an element field or element path, bound to an element the SQL
 // reads by alias: a field read from a row again.
 func bound(f *FieldSchema) FieldSchema {
 	c := *f
-	c.role = roleNone
+	filterbase.OfField(&c).Role = filterbase.RoleNone
 	return c
 }

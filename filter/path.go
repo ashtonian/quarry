@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
 )
 
@@ -36,23 +37,24 @@ type JSONPath struct {
 	Segments []string
 	Storage  JSONStorage
 
-	// element makes the path read one array element: alias is a row of the
-	// dialect's element table (Dialect.elementRows) and Segments is empty.
-	// The builder makes such paths for `$some` / `$none` conditions and
-	// facets on scalar arrays; no schema declares one. columnElement marks
-	// an array column's element, which SQLite holds as JSON text too: it
-	// reads as the column's value (ColumnValue), not as a document member,
-	// so a number element has no member bound (decimals.Number).
-	element       bool
-	columnElement bool
-	alias         string
+	// pathState is quarry's own record on the path (filterbase.Path): the
+	// array element the builder makes it read for `$some` / `$none`
+	// conditions and facets on scalar arrays, where Segments is empty.
+	//
+	//lint:ignore U1000 filterbase.OfPath reads it through the method it promotes
+	pathState
 }
+
+// pathState names the record JSONPath embeds, so that the embedded field is
+// unexported.
+type pathState = filterbase.PathState
 
 // document is the SQL that reads the path's document: its column, or the
 // element row's alias.
 func (p *JSONPath) document(d dialect.Dialect) string {
-	if p.element {
-		return p.alias
+	record := filterbase.OfPath(p)
+	if record.Element {
+		return record.Alias
 	}
 	document := columnSQL(d, p.Table, p.Column, p.Expr)
 	return document
@@ -147,7 +149,7 @@ func PathValue(doc any, f *FieldSchema) (any, bool, error) {
 		err := fmt.Errorf("field %s is not a JSON path", f.ExternalName)
 		return nil, false, err
 	}
-	if isElementPath(f) {
+	if filterbase.IsElementPath(f) {
 		err := fmt.Errorf("field %s is an element path: read it on an element with ElementRow", f.ExternalName)
 		return nil, false, err
 	}
@@ -162,15 +164,4 @@ func PathValue(doc any, f *FieldSchema) (any, bool, error) {
 		return nil, false, err
 	}
 	return v, present, nil
-}
-
-// memberType is the type a member read as a path of type t reads it
-// (pathMember) compares and keys in: a number member as a decimal, exactly,
-// as PostgreSQL compares it (::numeric); any other in t.
-func memberType(t core.FieldType) core.TypeInfo {
-	if t == core.FieldTypeInt || t == core.FieldTypeFloat {
-		t = core.FieldTypeDecimal
-	}
-	info := core.TypeInfo{Type: t}
-	return info
 }

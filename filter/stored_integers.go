@@ -3,6 +3,7 @@ package filter
 import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // storesIntegers reports a field whose operands compare with an integer
@@ -29,7 +30,7 @@ func storedIntegers(field *FieldSchema, value any) error {
 	}
 	err := corevalue.StoredInteger(value)
 	if err != nil {
-		err = valueMismatch(field, err)
+		err = filterbase.ValueMismatch(field.ExternalName, err)
 		return err
 	}
 	return nil

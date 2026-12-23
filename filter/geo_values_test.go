@@ -6,6 +6,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -34,7 +35,7 @@ func TestParseDistance(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got, err := parseDistance(tt.input)
+			got, err := filterbase.ParseDistance(tt.input)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return

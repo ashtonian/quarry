@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
@@ -20,8 +21,8 @@ import (
 
 // The SQL names of the functions filter.SQLiteDialect calls.
 const (
-	DecimalFunc        = decimals.SQLiteValueFunc
-	DecimalKeyFunc     = decimals.SQLiteKeyFunc
+	DecimalFunc        = filter.SQLiteDecimalFunc
+	DecimalKeyFunc     = filter.SQLiteDecimalKeyFunc
 	DecimalFloat32Func = decimals.SQLiteFloat32Func
 	NetworkKeyFunc     = dialect.SQLiteNetworkKeyFunc
 	IntervalKeyFunc    = dialect.SQLiteIntervalKeyFunc

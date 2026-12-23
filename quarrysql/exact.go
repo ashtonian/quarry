@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -15,26 +16,28 @@ import (
 // operators read a decimal column's text as a double; these read what
 // parse_decimal does and compute what PostgreSQL's numeric does. NULL gives
 // NULL, and a value that holds no decimal is an error, which fails the
-// statement: a NULL would pass the CHECK that computed it.
+// statement: a NULL would pass the CHECK that computed it. The filter
+// package has the same names (filter.SQLiteDecimalAddFunc) for a program
+// that writes a schema without the driver this package links.
 const (
-	DecimalAddFunc   = decimals.SQLiteAddFunc
-	DecimalSubFunc   = decimals.SQLiteSubFunc
-	DecimalMulFunc   = decimals.SQLiteMulFunc
-	DecimalDivFunc   = decimals.SQLiteDivFunc
-	DecimalAbsFunc   = decimals.SQLiteAbsFunc
-	DecimalRoundFunc = decimals.SQLiteRoundFunc
-	DecimalTruncFunc = decimals.SQLiteTruncFunc
-	DecimalCeilFunc  = decimals.SQLiteCeilFunc
-	DecimalFloorFunc = decimals.SQLiteFloorFunc
-	DecimalFloatFunc = decimals.SQLiteFloatFunc
-	DecimalFitsFunc  = decimals.SQLiteFitsFunc
+	DecimalAddFunc   = filter.SQLiteDecimalAddFunc
+	DecimalSubFunc   = filter.SQLiteDecimalSubFunc
+	DecimalMulFunc   = filter.SQLiteDecimalMulFunc
+	DecimalDivFunc   = filter.SQLiteDecimalDivFunc
+	DecimalAbsFunc   = filter.SQLiteDecimalAbsFunc
+	DecimalRoundFunc = filter.SQLiteDecimalRoundFunc
+	DecimalTruncFunc = filter.SQLiteDecimalTruncFunc
+	DecimalCeilFunc  = filter.SQLiteDecimalCeilFunc
+	DecimalFloorFunc = filter.SQLiteDecimalFloorFunc
+	DecimalFloatFunc = filter.SQLiteDecimalFloatFunc
+	DecimalFitsFunc  = filter.SQLiteDecimalFitsFunc
 )
 
 // DecimalCollation is the name of the collation Register installs, for a TEXT
 // column of decimals: CompareDecimals's order. A database whose driver lacks
 // it refuses a statement that compares or sorts the column, where the text's
 // own order would put 10 before 9.
-const DecimalCollation = decimals.SQLiteCollation
+const DecimalCollation = filter.SQLiteDecimalCollation
 
 // CompareDecimals orders two TEXT values as parse_decimal_key orders them:
 // by the decimals they hold, equal ones equal however they are spelled, and

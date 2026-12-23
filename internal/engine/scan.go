@@ -24,9 +24,9 @@ type RowRules struct {
 	// timestamps parsed from their text, and arrays the native arrays read
 	// as their elements: a scan holds each its own holder (RowScan).
 	documents, texts, arrays int
-	// timestamps are the indexes of the columns the driver scans a
-	// timestamp into, which the scan then puts in UTC.
-	timestamps []int
+	// timestamps counts the columns holding timestamps, which a scan puts in
+	// UTC once it has filled them.
+	timestamps int
 }
 
 // rowColumn is one column's destination rule.
@@ -44,6 +44,11 @@ type rowColumn struct {
 	// keys validates the member spelling of a decodeJSON column's
 	// documents, compiled for the field's type.
 	keys jsonkeys.Validator
+	// utc puts the timestamps the column's field holds in UTC, compiled for
+	// the field's type, nil where it holds none; timestamp is the column's
+	// index among those that hold some.
+	utc       utcRule
+	timestamp int
 }
 
 type rowDecode uint8
@@ -57,11 +62,8 @@ const (
 	// []byte, the only slice database/sql scans NULL into.
 	decodeBytes
 	// decodeTimestamp parses the text a provider stores timestamps as into
-	// the field, in UTC.
+	// the field.
 	decodeTimestamp
-	// decodeDriverUTC hands the driver a timestamp field itself, then puts
-	// the instant it scanned in UTC.
-	decodeDriverUTC
 	// decodeElements hands the driver a plain list for a native array's
 	// elements, which the field then takes: the list type's own sql.Scanner
 	// reads what the type writes itself, which the array does not hold
@@ -137,8 +139,11 @@ func (r *Core) RowRulesOver(columns []string, opts ...ScanOption) (RowRules, err
 		case decodeElements:
 			c.holder = rules.arrays
 			rules.arrays++
-		case decodeDriverUTC:
-			rules.timestamps = append(rules.timestamps, i)
+		}
+		c.utc = utcRuleOf(f.Type())
+		if c.utc != nil {
+			c.timestamp = rules.timestamps
+			rules.timestamps++
 		}
 		rules.columns[i] = c
 	}
@@ -172,12 +177,7 @@ func scansList(t reflect.Type) bool {
 // unless d stores t's values as text (filter.Dialect.StoresAsText) and the
 // driver cannot scan into t. A scan decodes such text for a timestamp, a
 // document and an array alone, and refuses a storage that holds another type
-// so, rather than hand its text to a driver that cannot read it into t. A
-// timestamp the driver scans is put in UTC once the scan returns, whatever
-// location the driver read it in (pgx reads a timestamptz in the process's
-// local zone), so every provider answers the same text; the driver still
-// scans the field itself, which costs no allocation an sql.Scanner
-// destination would.
+// so, rather than hand its text to a driver that cannot read it into t.
 func rowDecodeOf(t reflect.Type, json, array bool, d filter.Dialect) (rowDecode, error) {
 	switch {
 	case json:
@@ -194,8 +194,6 @@ func rowDecodeOf(t reflect.Type, json, array bool, d filter.Dialect) (rowDecode,
 	switch {
 	case info.Type == core.FieldTypeTimestamp && text:
 		return decodeTimestamp, nil
-	case info.Type == core.FieldTypeTimestamp:
-		return decodeDriverUTC, nil
 	case info.Type == core.FieldTypeBytes && !text && reflect.PointerTo(t).ConvertibleTo(reflect.TypeFor[*[]byte]()):
 		return decodeBytes, nil
 	case !text:
@@ -293,15 +291,18 @@ type RowScan struct {
 	documents []heldDocument
 	texts     []timestampColumn
 	arrays    []heldElements
+	// timestamps are the row's fields that hold timestamps.
+	timestamps []reflect.Value
 }
 
 func NewRowScan(rules *RowRules) *RowScan {
 	s := &RowScan{
-		rules:     rules,
-		dest:      make([]any, len(rules.columns)),
-		documents: make([]heldDocument, rules.documents),
-		texts:     make([]timestampColumn, rules.texts),
-		arrays:    make([]heldElements, rules.arrays),
+		rules:      rules,
+		dest:       make([]any, len(rules.columns)),
+		documents:  make([]heldDocument, rules.documents),
+		texts:      make([]timestampColumn, rules.texts),
+		arrays:     make([]heldElements, rules.arrays),
+		timestamps: make([]reflect.Value, rules.timestamps),
 	}
 	for i := range rules.columns {
 		c := &rules.columns[i]
@@ -347,13 +348,13 @@ func (s *RowScan) Row(v reflect.Value, scan func(dest ...any) error) error {
 		default:
 			s.dest[i] = fv.Addr().Interface()
 		}
+		if c.utc != nil {
+			s.timestamps[c.timestamp] = fv
+		}
 	}
 	err := scan(s.dest...)
 	if err != nil {
 		return err
-	}
-	for _, i := range s.rules.timestamps {
-		inUTC(s.dest[i])
 	}
 	for _, elements := range s.arrays {
 		elements.set()
@@ -364,6 +365,11 @@ func (s *RowScan) Row(v reflect.Value, scan func(dest ...any) error) error {
 		if err != nil {
 			err = fmt.Errorf("column %s: %w", doc.column.name, err)
 			return err
+		}
+	}
+	for _, c := range s.rules.columns {
+		if c.utc != nil {
+			c.utc(s.timestamps[c.timestamp])
 		}
 	}
 	return nil
@@ -379,7 +385,7 @@ const maxPooledDocument = 64 << 10
 func (s *RowScan) Release() {
 	for i, c := range s.rules.columns {
 		switch c.decode {
-		case decodeDriver, decodeDriverUTC, decodeBytes:
+		case decodeDriver, decodeBytes:
 			s.dest[i] = nil
 		}
 	}
@@ -397,6 +403,7 @@ func (s *RowScan) Release() {
 		s.arrays[k].target = reflect.Value{}
 		s.arrays[k].read.Elem().SetZero()
 	}
+	clear(s.timestamps)
 }
 
 // heldElements holds a native array's elements as the driver's scan reads
@@ -530,23 +537,70 @@ func (h *heldDocument) decode() error {
 	return err
 }
 
-// inUTC puts the timestamp a driver scanned through dest, a pointer to a
-// time.Time field or to a pointer to one, in UTC; a NULL's nil pointer
-// stays nil.
-func inUTC(dest any) {
-	v := reflect.ValueOf(dest).Elem()
-	for v.Kind() == reflect.Pointer {
-		if v.IsNil() {
-			return
-		}
-		v = v.Elem()
+// utcRule puts every timestamp field, a row's settable field, holds in UTC.
+type utcRule func(field reflect.Value)
+
+// utcRuleOf is the rule for a field of type t, nil for a column that holds
+// no timestamps (core.TypeOf). A driver reads a timestamp in a location of
+// its own, pgx the process's local zone, and the text SQLite stores names
+// one, so a row puts each in UTC once it is scanned: every provider answers
+// the same text. The driver still scans the field itself, which costs no
+// allocation an sql.Scanner destination would.
+func utcRuleOf(t reflect.Type) utcRule {
+	info := core.TypeOf(t)
+	list := info.Type == core.FieldTypeArray && info.Elem == core.FieldTypeTimestamp
+	if info.Type != core.FieldTypeTimestamp && !list {
+		return nil
 	}
-	at := v.Addr().Interface().(*time.Time)
+	rule := utcRuleWithin(t)
+	return rule
+}
+
+// utcRuleWithin is utcRuleOf within a type that holds timestamps: a
+// time.Time, or a pointer to, a nullable wrapper of or a list of a type that
+// holds them.
+func utcRuleWithin(t reflect.Type) utcRule {
+	wrapper, wrapped := core.NullWrapperOf(t)
+	if wrapped {
+		value := utcRuleWithin(wrapper.ValueType())
+		rule := func(field reflect.Value) {
+			held, ok := wrapper.Held(field)
+			if ok {
+				value(held)
+			}
+		}
+		return rule
+	}
+	kind := t.Kind()
+	switch kind {
+	case reflect.Pointer:
+		pointee := utcRuleWithin(t.Elem())
+		rule := func(field reflect.Value) {
+			if !field.IsNil() {
+				pointee(field.Elem())
+			}
+		}
+		return rule
+	case reflect.Slice, reflect.Array:
+		elem := utcRuleWithin(t.Elem())
+		rule := func(field reflect.Value) {
+			for i := range field.Len() {
+				elem(field.Index(i))
+			}
+		}
+		return rule
+	}
+	return timeInUTC
+}
+
+// timeInUTC is utcRuleOf a time.Time.
+func timeInUTC(field reflect.Value) {
+	at := field.Addr().Interface().(*time.Time)
 	*at = at.UTC()
 }
 
 // timestampColumn parses the text a provider stores timestamps as (SQLite's
-// quarrysql) into target, a time.Time or *time.Time field, in UTC. A driver
+// quarrysql) into target, a time.Time or *time.Time field. A driver
 // that reads the column's declared type as a timestamp hands over a
 // time.Time instead.
 type timestampColumn struct{ target reflect.Value }
@@ -591,7 +645,7 @@ func (c *timestampColumn) set(at time.Time) {
 	}
 	// Through the field's address: a time.Time boxed by reflect.ValueOf
 	// would allocate on every row.
-	*target.Addr().Interface().(*time.Time) = at.UTC()
+	*target.Addr().Interface().(*time.Time) = at
 }
 
 // scans reports whether t, pointers stripped, is an sql.Scanner, which

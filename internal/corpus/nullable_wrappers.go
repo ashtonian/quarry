@@ -112,8 +112,6 @@ func nullableWrappersServerWrites(t *testing.T, engine Engine) {
 					}
 					read, err := r.Get(ctx, nil, quarry.Key{row.ID}, quarry.Scope{})
 					require.NoError(t, err)
-					// A driver fills a wrapper itself, in its own time zone.
-					read.Item.At.Time = read.Item.At.Time.UTC()
 					assert.Equal(t, want, read.Item)
 				})
 			}

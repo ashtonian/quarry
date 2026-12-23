@@ -351,35 +351,31 @@ type readyAnswer struct {
 // was sent in JSON, and one that could not be written was dropped.
 func (s *server) report(r *http.Request, err error) {
 	ctx := r.Context()
-	level := slog.LevelWarn
-	message := "writing response"
-	switch {
-	case errors.Is(err, core.CodeCommitUnknown):
-		s.metrics.verdict(verdictCommitUnknown)
-		level = slog.LevelError
-		message = "commit outcome unknown"
-	case errors.Is(err, core.CodeTransactionAborted):
-		s.metrics.verdict(verdictSerialization)
-		message = "transaction aborted to keep transactions serializable"
-	case errors.Is(err, core.CodeRequestCanceled):
-		level = slog.LevelDebug
-		message = "request cancelled"
-	case errors.Is(err, core.CodeDeadlineExceeded):
-		message = "request deadline exceeded"
-	case errors.Is(err, core.CodeBodyIncomplete):
-		message = "reading request body"
-	case errors.Is(err, core.CodeInternal), errors.Is(err, core.CodeSchemaViewFailed), errors.Is(err, core.CodeTenantUnbound):
-		level = slog.LevelError
-		message = "request failed"
-	case errors.Is(err, core.CodeSchemaEncodingFailed), errors.Is(err, quarryhttp.ErrUnencodableDetails):
-		level = slog.LevelError
-	}
 	attrs := []any{slog.String("method", r.Method), slog.String("path", r.URL.Path), slog.Any("error", err)}
 	clientLeft := errors.Is(ctx.Err(), context.Canceled)
 	if clientLeft {
 		attrs = append(attrs, slog.Bool("client_left", true))
 	}
-	s.log.Log(ctx, level, message, attrs...)
+	switch {
+	case errors.Is(err, core.CodeCommitUnknown):
+		s.metrics.verdict(verdictCommitUnknown)
+		s.log.ErrorContext(ctx, "commit outcome unknown", attrs...)
+	case errors.Is(err, core.CodeTransactionAborted):
+		s.metrics.verdict(verdictSerialization)
+		s.log.WarnContext(ctx, "transaction aborted to keep transactions serializable", attrs...)
+	case errors.Is(err, core.CodeRequestCanceled):
+		s.log.DebugContext(ctx, "request cancelled", attrs...)
+	case errors.Is(err, core.CodeDeadlineExceeded):
+		s.log.WarnContext(ctx, "request deadline exceeded", attrs...)
+	case errors.Is(err, core.CodeBodyIncomplete):
+		s.log.WarnContext(ctx, "reading request body", attrs...)
+	case errors.Is(err, core.CodeInternal), errors.Is(err, core.CodeSchemaViewFailed), errors.Is(err, core.CodeTenantUnbound):
+		s.log.ErrorContext(ctx, "request failed", attrs...)
+	case errors.Is(err, core.CodeSchemaEncodingFailed), errors.Is(err, quarryhttp.ErrUnencodableDetails):
+		s.log.ErrorContext(ctx, "writing response", attrs...)
+	default:
+		s.log.WarnContext(ctx, "writing response", attrs...)
+	}
 }
 
 // send answers v with status through the binding, which answers one that

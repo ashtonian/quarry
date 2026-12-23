@@ -18,7 +18,7 @@ import (
 // timestamp, interval or network address in any spelling NormalizeScalar
 // reads. The key is then normalized as ByKey's is, so ParseKey's key and
 // ByKey's name a row alike. A text its column cannot hold, or an integer
-// beyond the int64 every provider stores (core.ErrIntegerBeyondStorage), is
+// beyond the int64 every provider stores (corevalue.ErrIntegerBeyondStorage), is
 // ErrNoSuchKey naming the column; another number of texts than key columns
 // is the caller's ErrKeyInvalid.
 func (a *resourceAPI) ParseKey(texts ...string) (Key, error) {
@@ -335,7 +335,7 @@ func (a *resourceAPI) ParseFilterWithCost(query string, maxCost int) (*filter.Pa
 // is not one JSON object, or names a member twice, is E2086. An unknown
 // member, or a member of the wrong JSON type, is E2067, so a misspelt member
 // cannot widen a list. Flat field filters do not apply: a body has filter.
-// A read that fails is a *core.BodyReadError, not a request error.
+// A read that fails is a *quarryerr.BodyReadError, not a request error.
 func (a *resourceAPI) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	listRequest, err := engine.Of(a).ParseListBody(body, opts...)
 	converted := (*ListRequest)(listRequest)
@@ -446,7 +446,7 @@ func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Cre
 // (ParseCreate), and a JSON array a batch (ParseCreateBatch). The body is
 // read no further than its limit (core.ParserConfig's PatchBodyLimit), and
 // a longer one is E2063; another media type is E2123. A read that fails is
-// a *core.BodyReadError.
+// a *quarryerr.BodyReadError.
 func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
 	createRequest, err := engine.Of(a).ParseCreateRequest(contentType, body, opts...)
 	converted := createRequests(createRequest)
@@ -617,7 +617,7 @@ func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRe
 // ParseReplaceRequest validates a replace body by its media type: JSON, as
 // ParseReplace validates it, read no further than its limit
 // (core.ParserConfig's PatchBodyLimit), a longer one E2063; another media
-// type is E2123. A read that fails is a *core.BodyReadError.
+// type is E2123. A read that fails is a *quarryerr.BodyReadError.
 func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(a).ParseReplaceRequest(contentType, body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)
@@ -644,7 +644,7 @@ func (a *resourceAPI) ServerReplaceMap(values map[string]any) (*ReplaceRequest, 
 }
 
 // KeyTexts are key's column texts, one per key column in key order: each
-// value's canonical text (core.CanonicalText) once key is normalized as
+// value's canonical text (corevalue.CanonicalText) once key is normalized as
 // ByKey's is, the text ParseKey reads back as the same key. An item URL
 // carries them, a path segment each. A key its columns cannot hold is
 // ErrKeyInvalid.

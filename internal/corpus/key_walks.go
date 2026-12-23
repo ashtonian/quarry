@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/ordertest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // keyedRow is a row keyed by Key, a value of one key type, and named by N.
@@ -47,22 +48,22 @@ func runOrderCaseKeyWalk(t *testing.T, b sqlBackend, c ordertest.Case) {
 	switch c.Type.Type {
 	case core.FieldTypeInterval:
 		require.False(t, b.supports(IntervalKeys))
-		_, err := quarry.New[keyedRow[core.Interval]](p, table, quarry.PrimaryKey("key"))
+		_, err := quarry.New[keyedRow[rowtype.Interval]](p, table, quarry.PrimaryKey("key"))
 		require.ErrorIs(t, err, core.ErrIntervalKey)
 	case core.FieldTypeInet:
 		if !b.supports(NetworkKeys) {
-			requireNetworkKeyRefused[core.Inet](t, p, table)
+			requireNetworkKeyRefused[rowtype.Inet](t, p, table)
 			return
 		}
-		runKeyWalk(t, b, p, db, table, column[core.Inet]("key"), parsedValues(t, c, core.ParseInet), keyedN[core.Inet])
+		runKeyWalk(t, b, p, db, table, column[rowtype.Inet]("key"), parsedValues(t, c, rowtype.ParseInet), keyedN[rowtype.Inet])
 	case core.FieldTypeCIDR:
 		if !b.supports(NetworkKeys) {
-			requireNetworkKeyRefused[core.CIDR](t, p, table)
+			requireNetworkKeyRefused[rowtype.CIDR](t, p, table)
 			return
 		}
-		runKeyWalk(t, b, p, db, table, column[core.CIDR]("key"), parsedValues(t, c, core.ParseCIDR), keyedN[core.CIDR])
+		runKeyWalk(t, b, p, db, table, column[rowtype.CIDR]("key"), parsedValues(t, c, rowtype.ParseCIDR), keyedN[rowtype.CIDR])
 	case core.FieldTypeMACAddr:
-		runKeyWalk(t, b, p, db, table, column[core.MACAddr]("key"), parsedValues(t, c, core.ParseMACAddr), keyedN[core.MACAddr])
+		runKeyWalk(t, b, p, db, table, column[rowtype.MACAddr]("key"), parsedValues(t, c, rowtype.ParseMACAddr), keyedN[rowtype.MACAddr])
 	default:
 		t.Fatalf("no key walk for %s keys", c.Type.Type)
 	}

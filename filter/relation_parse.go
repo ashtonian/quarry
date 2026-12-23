@@ -5,7 +5,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Relation predicate limits: relations nest at most
@@ -58,8 +58,8 @@ func (p *FilterParser) parseRelationFilter(field *FieldSchema, op FilterOperator
 		return nil, err
 	}
 	if !ok {
-		err = core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires the target's filter object", op, field.ExternalName),
-			core.WithField(field.ExternalName))
+		err = quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires the target's filter object", op, field.ExternalName),
+			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
 	nested := &FilterParser{schema: field.Related, config: p.config, decoder: p.decoder, now: p.now, relDepth: p.relDepth + 1}
@@ -90,8 +90,8 @@ func (p *FilterParser) parseRelationFilter(field *FieldSchema, op FilterOperator
 // `$not` is.
 func every(node *FilterNode) (*FilterNode, error) {
 	if len(node.Children) == 0 {
-		err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$every on '%s' requires a non-empty filter", node.Field.ExternalName),
-			core.WithField(node.Field.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$every on '%s' requires a non-empty filter", node.Field.ExternalName),
+			quarryerr.WithField(node.Field.ExternalName))
 		return nil, err
 	}
 	notTrue := &FilterNode{Op: OpIsNotTrue, Children: node.Children}
@@ -105,8 +105,8 @@ func (p *FilterParser) nestRelation(field *FieldSchema) error {
 	if p.relDepth < MaxRelationDepth {
 		return nil
 	}
-	err := core.NewError(ECodeDepthExceeded, fmt.Sprintf("relation predicates nest at most %d deep", MaxRelationDepth),
-		core.WithField(field.ExternalName))
+	err := quarryerr.NewError(ECodeDepthExceeded, fmt.Sprintf("relation predicates nest at most %d deep", MaxRelationDepth),
+		quarryerr.WithField(field.ExternalName))
 	return err
 }
 
@@ -201,8 +201,8 @@ func relatedKeyField(f *FieldSchema, i int) (*FieldSchema, error) {
 func (p *FilterParser) parseElements(field *FieldSchema, op FilterOperator, value any, depth int) (*FilterNode, error) {
 	obj, ok := value.(map[string]any)
 	if !ok {
-		err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires a filter of its element paths", op, field.ExternalName),
-			core.WithField(field.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires a filter of its element paths", op, field.ExternalName),
+			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
 	nested := &FilterParser{schema: field.Elements, config: p.config, decoder: p.decoder, now: p.now, relDepth: p.relDepth}
@@ -223,8 +223,8 @@ func (p *FilterParser) parseElements(field *FieldSchema, op FilterOperator, valu
 func (p *FilterParser) parseScalarElements(field *FieldSchema, op FilterOperator, value any, depth int) (*FilterNode, error) {
 	obj, ok := value.(map[string]any)
 	if !ok {
-		err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires a condition on its elements, such as {\"$in\": [...]}", op, field.ExternalName),
-			core.WithField(field.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s on '%s' requires a condition on its elements, such as {\"$in\": [...]}", op, field.ExternalName),
+			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
 	child, err := p.parseElementCondition(elementOf(field), obj, depth+1)
@@ -243,7 +243,7 @@ func (p *FilterParser) parseScalarElements(field *FieldSchema, op FilterOperator
 // $and / $or / $not of such conditions. Nil for {}.
 func (p *FilterParser) parseElementCondition(elem *FieldSchema, obj map[string]any, depth int) (*FilterNode, error) {
 	if depth > p.config.MaxDepth {
-		err := core.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth exceeds maximum %d", p.config.MaxDepth))
+		err := quarryerr.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth exceeds maximum %d", p.config.MaxDepth))
 		return nil, err
 	}
 	var children []*FilterNode
@@ -258,13 +258,13 @@ func (p *FilterParser) parseElementCondition(elem *FieldSchema, obj map[string]a
 		case OpNot:
 			inner, ok := value.(map[string]any)
 			if !ok {
-				err = core.NewError(ECodeInvalidJSON, "$not requires an object value", core.WithField(elem.ExternalName))
+				err = quarryerr.NewError(ECodeInvalidJSON, "$not requires an object value", quarryerr.WithField(elem.ExternalName))
 				return nil, err
 			}
 			var child *FilterNode
 			child, err = p.parseElementCondition(elem, inner, depth+1)
 			if err == nil && child == nil {
-				err = core.NewError(ECodeInvalidJSON, "$not requires a non-empty object", core.WithField(elem.ExternalName))
+				err = quarryerr.NewError(ECodeInvalidJSON, "$not requires a non-empty object", quarryerr.WithField(elem.ExternalName))
 			}
 			node = &FilterNode{Op: OpNot, Children: []*FilterNode{child}}
 		default:
@@ -290,14 +290,14 @@ func (p *FilterParser) parseElementCondition(elem *FieldSchema, obj map[string]a
 func (p *FilterParser) parseElementLogical(elem *FieldSchema, op FilterOperator, value any, depth int) (*FilterNode, error) {
 	arr, ok := value.([]any)
 	if !ok {
-		err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires an array value", op), core.WithField(elem.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires an array value", op), quarryerr.WithField(elem.ExternalName))
 		return nil, err
 	}
 	var children []*FilterNode
 	for _, item := range arr {
 		obj, ok := item.(map[string]any)
 		if !ok {
-			err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s array items must be objects", op), core.WithField(elem.ExternalName))
+			err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s array items must be objects", op), quarryerr.WithField(elem.ExternalName))
 			return nil, err
 		}
 		child, err := p.parseElementCondition(elem, obj, depth+1)
@@ -309,7 +309,7 @@ func (p *FilterParser) parseElementLogical(elem *FieldSchema, op FilterOperator,
 		}
 	}
 	if len(children) == 0 {
-		err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires at least one non-empty condition", op), core.WithField(elem.ExternalName))
+		err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires at least one non-empty condition", op), quarryerr.WithField(elem.ExternalName))
 		return nil, err
 	}
 	elementLogical := &FilterNode{Op: op, Children: children}

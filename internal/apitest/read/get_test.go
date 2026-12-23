@@ -15,10 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A get request reads the field mask, includes and expansions a list
@@ -86,7 +86,7 @@ func TestParseGet_RefusesWhatShapesAPage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Devices.ParseGet(tc.query)
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, tc.code, pe.Code, pe.Message)
 		})

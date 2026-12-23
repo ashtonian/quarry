@@ -20,6 +20,8 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding a unique constraint over a JSON or array column to its
@@ -162,9 +164,9 @@ func uniqueDocumentsRefuseEqualValues(t *testing.T, engine Engine) {
 				before := b.tableRows(t, db, "un_documents", "id", tc.column)
 				err = tc.write(t, r, tc.body)
 				require.ErrorIs(t, err, quarry.ErrConflict)
-				violation, ok := errors.AsType[*core.ConstraintError](err)
+				violation, ok := errors.AsType[*quarryerr.ConstraintError](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, core.ConstraintUnique, violation.Kind)
+				assert.Equal(t, quarryerr.ConstraintUnique, violation.Kind)
 				assert.ElementsMatch(t, before, b.tableRows(t, db, "un_documents", "id", tc.column), "nothing is written")
 			})
 		}
@@ -174,9 +176,9 @@ func uniqueDocumentsRefuseEqualValues(t *testing.T, engine Engine) {
 // spannedRow is a row of un_spans, each of whose interval columns holds a
 // unique constraint.
 type spannedRow struct {
-	ID    string          `json:"id"    db:"id"    quarry:"filter"`
-	Span  *core.Interval  `json:"span"  db:"span"  quarry:"patch"`
-	Spans []core.Interval `json:"spans" db:"spans" quarry:"patch"`
+	ID    string             `json:"id"    db:"id"    quarry:"filter"`
+	Span  *rowtype.Interval  `json:"span"  db:"span"  quarry:"patch"`
+	Spans []rowtype.Interval `json:"spans" db:"spans" quarry:"patch"`
 }
 
 // A unique constraint over intervals is PostgreSQL's to hold by value: a
@@ -188,7 +190,7 @@ func uniqueIntervalsCompareAsStored(t *testing.T, engine Engine) {
 		provider, db := b.open(t)
 		b.create(t, db, sqlTable{
 			name: "un_spans", key: []string{"id"},
-			columns: []sqlColumn{column[string]("id").required(), column[core.Interval]("span"), column[[]core.Interval]("spans")},
+			columns: []sqlColumn{column[string]("id").required(), column[rowtype.Interval]("span"), column[[]rowtype.Interval]("spans")},
 			unique:  []sqlUnique{{name: "un_spans_span", columns: []string{"span"}}, {name: "un_spans_spans", columns: []string{"spans"}}},
 		})
 		r, err := quarry.New[spannedRow](provider, "un_spans", quarry.ClientKeys())

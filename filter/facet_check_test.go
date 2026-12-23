@@ -12,6 +12,8 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
@@ -65,11 +67,11 @@ func TestGenerateFilterSchema_FacetsOnlyWhatEveryBackendCounts(t *testing.T) {
 	}
 
 	type keyed struct {
-		Status string         `json:"status" quarry:"filter,facet"`
-		Rank   int            `json:"rank"   quarry:"filter,facet" facet:"range:0-10,10+"`
-		Tags   []string       `json:"tags"   quarry:"filter,facet" facet:"terms:5"`
-		Opens  core.LocalTime `json:"opens"  quarry:"filter,facet"`
-		MAC    core.MACAddr   `json:"mac"    quarry:"filter,facet"`
+		Status string            `json:"status" quarry:"filter,facet"`
+		Rank   int               `json:"rank"   quarry:"filter,facet" facet:"range:0-10,10+"`
+		Tags   []string          `json:"tags"   quarry:"filter,facet" facet:"terms:5"`
+		Opens  rowtype.LocalTime `json:"opens"  quarry:"filter,facet"`
+		MAC    rowtype.MACAddr   `json:"mac"    quarry:"filter,facet"`
 	}
 	s, err := filter.GenerateFilterSchema[keyed](g)
 	require.NoError(t, err)
@@ -138,7 +140,7 @@ func TestBuildFacetQuery_ChecksHandBuiltFacets(t *testing.T) {
 			rs := &filter.ResourceSchema{Name: "items", Fields: map[string]*filter.FieldSchema{"x": f}}
 			_, err := filter.BuildFacetQuery(rs, filter.SQLiteDialect{}, "1=1", nil, []filter.FacetRequest{{Field: "x"}})
 			assert.ErrorContains(t, err, `BuildFacetQuery: facet "x": `+tc.want)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
 		})
 	}

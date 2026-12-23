@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrRelatedPolicyRequired is a relation predicate on a policy-scoped
@@ -266,7 +267,7 @@ func unresolvableRelation(f *FieldSchema, why string) error {
 // invalidRelation is the request's fault on relation f: an operator it
 // chose that the relation cannot take.
 func invalidRelation(f *FieldSchema, msg string) error {
-	err := core.NewError(ECodeInvalidRelation, fmt.Sprintf("relation '%s' %s", f.ExternalName, msg),
-		core.WithField(f.ExternalName))
+	err := quarryerr.NewError(ECodeInvalidRelation, fmt.Sprintf("relation '%s' %s", f.ExternalName, msg),
+		quarryerr.WithField(f.ExternalName))
 	return err
 }

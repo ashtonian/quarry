@@ -1,11 +1,13 @@
 package filter
 
-import "github.com/ashtonian/quarry/core"
+import (
+	"github.com/ashtonian/quarry/core/corevalue"
+)
 
-// JSON document semantics shared by every backend. They are
-// PostgreSQL jsonb's: `$eq` / `$ne` compare documents (core.JSONEqual),
-// `$contains` is `@>`. Arguments are generic documents as core.NormalizeJSON
-// returns them.
+// JSON document semantics shared by every backend. They are PostgreSQL
+// jsonb's: `$eq` / `$ne` compare documents (corevalue.JSONEqual),
+// `$contains` is `@>`. Arguments are generic documents as
+// corevalue.NormalizeJSON returns them.
 
 // JSONContains reports whether doc contains needle: an object contains
 // every needle member (recursively), an array contains every needle element
@@ -16,7 +18,7 @@ func JSONContains(doc, needle any) bool {
 	arr, ok := doc.([]any)
 	if ok && isJSONScalar(needle) {
 		for _, e := range arr {
-			if core.JSONEqual(e, needle) {
+			if corevalue.JSONEqual(e, needle) {
 				return true
 			}
 		}
@@ -59,7 +61,7 @@ func jsonContains(doc, needle any) bool {
 		}
 		return true
 	}
-	ok := isJSONScalar(doc) && core.JSONEqual(doc, needle)
+	ok := isJSONScalar(doc) && corevalue.JSONEqual(doc, needle)
 	return ok
 }
 

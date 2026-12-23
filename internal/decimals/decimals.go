@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // The SQLite functions quarry's dialect calls and quarrysql registers:
@@ -74,7 +75,7 @@ func NumberText(text string) (string, bool) {
 // backend: filter.PathExpr renders it NULL. ok is false for any other
 // member.
 func Number(v any) (string, bool) {
-	if !core.IsNumber(v) {
+	if !corevalue.IsNumber(v) {
 		return "", false
 	}
 	text, err := core.DecimalText(v)

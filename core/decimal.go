@@ -2,11 +2,9 @@ package core
 
 import (
 	"cmp"
-	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"math/big"
 	"reflect"
 	"strconv"
@@ -14,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // Decimal is an exact decimal number, Coefficient × 10^Exponent: the method
@@ -26,7 +25,7 @@ type Decimal interface {
 	Exponent() int32
 }
 
-var decimalInterface = reflect.TypeFor[Decimal]()
+var decimalInterface = reflect.TypeFor[Decimal]() //nolint:gochecknoglobals // read-only
 
 // IsDecimalType reports a decimal type: a named type whose value or pointer
 // has the Decimal method set.
@@ -45,14 +44,15 @@ func IsDecimalType(t reflect.Type) bool {
 	return is
 }
 
-// decimalTypes caches IsDecimalType's method-set check per named type.
-var decimalTypes sync.Map // reflect.Type -> bool
+// decimalTypes caches IsDecimalType's method-set check per named type:
+// reflect.Type -> bool.
+var decimalTypes sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 
 // MaxDecimalDigits bounds the digits of a decimal's plain notation, the
 // "0" before the point of a fraction included: PostgreSQL's limit on a
 // declared numeric precision. A short exponent literal ("1e999999") would
 // otherwise render, bind and compare a million digits.
-const MaxDecimalDigits = 1000
+const MaxDecimalDigits = corebase.MaxDecimalDigits
 
 // DecimalText is v's canonical decimal text: plain notation, no exponent,
 // no leading zeros, no trailing fractional zeros, and "0" for a zero of
@@ -73,11 +73,11 @@ func DecimalText(v any) (string, error) {
 	switch d := v.(type) {
 	case string:
 		var decimalText string
-		decimalText, err = parseDecimal(d)
+		decimalText, err = corebase.ParseDecimal(d)
 		return decimalText, err
 	case json.Number:
 		var decimalText string
-		decimalText, err = parseDecimal(string(d))
+		decimalText, err = corebase.ParseDecimal(string(d))
 		return decimalText, err
 	case Decimal:
 		var decimalText string
@@ -85,11 +85,11 @@ func DecimalText(v any) (string, error) {
 		return decimalText, err
 	case float64:
 		var decimalText string
-		decimalText, err = floatDecimal(d, 64)
+		decimalText, err = corebase.FloatDecimal(d, 64)
 		return decimalText, err
 	case float32:
 		var decimalText string
-		decimalText, err = floatDecimal(float64(d), 32)
+		decimalText, err = corebase.FloatDecimal(float64(d), 32)
 		return decimalText, err
 	case nil:
 		err = errors.New("expected a decimal, got null")
@@ -99,21 +99,21 @@ func DecimalText(v any) (string, error) {
 	rvType := rv.Type()
 	if IsDecimalType(rvType) {
 		// IsDecimalType admits a type whose pointer has the method set.
-		d, ok := addressable(rv).Interface().(Decimal)
+		d, ok := corebase.Addressable(rv).Interface().(Decimal)
 		if ok {
 			var decimalText string
 			decimalText, err = partsDecimal(d.Coefficient(), d.Exponent())
 			return decimalText, err
 		}
 	}
-	tm, ok := textMarshalerOf(v)
+	tm, ok := corebase.TextMarshalerOf(v)
 	if ok {
 		b, err := tm.MarshalText()
 		if err != nil {
 			err = fmt.Errorf("marshal %s: %w", gowalker.TypeText(reflect.TypeOf(v)), err)
 			return "", err
 		}
-		decimalText, err := parseDecimal(string(b))
+		decimalText, err := corebase.ParseDecimal(string(b))
 		return decimalText, err
 	}
 	kind := rv.Kind()
@@ -125,10 +125,10 @@ func DecimalText(v any) (string, error) {
 		decimalText := strconv.FormatUint(rv.Uint(), 10)
 		return decimalText, nil
 	case reflect.Float32, reflect.Float64:
-		decimalText, floatDecimalErr := floatDecimal(rv.Float(), rv.Type().Bits())
+		decimalText, floatDecimalErr := corebase.FloatDecimal(rv.Float(), rv.Type().Bits())
 		return decimalText, floatDecimalErr
 	case reflect.String:
-		decimalText, parseDecimalErr := parseDecimal(rv.String())
+		decimalText, parseDecimalErr := corebase.ParseDecimal(rv.String())
 		return decimalText, parseDecimalErr
 	}
 	err = fmt.Errorf("expected a decimal number or numeric string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
@@ -155,7 +155,7 @@ func CompareDecimals(a, b any) (cmp int, ok bool) {
 // the same text or the same error, with s never boxed. Text already
 // canonical is returned as it is.
 func ParseDecimal(s string) (string, error) {
-	decimal, err := parseDecimal(s)
+	decimal, err := corebase.ParseDecimal(s)
 	return decimal, err
 }
 
@@ -195,35 +195,6 @@ func compareMagnitude(x, y string) int {
 	return magnitude
 }
 
-// parseDecimal reads s, a JSON number literal (scanNumber), into canonical
-// text.
-func parseDecimal(s string) (string, error) {
-	lit, ok := scanNumber(s)
-	if !ok {
-		err := fmt.Errorf("%q is not a decimal number", s)
-		return "", err
-	}
-	if !lit.exponentFitsInt32() {
-		err := errExponentBeyondInt32(s)
-		return "", err
-	}
-	exp := lit.exponent()
-	if lit.exp == "" && !strings.HasSuffix(lit.fracDigits, "0") && !(lit.neg && lit.intDigits == "0" && lit.fracDigits == "") {
-		// Already canonical: the grammar admits no leading zeros.
-		if len(lit.intDigits)+len(lit.fracDigits) > MaxDecimalDigits {
-			err := fmt.Errorf("%q has more than %d digits", s, MaxDecimalDigits)
-			return "", err
-		}
-		return s, nil
-	}
-	text, ok := renderDecimal(lit.neg, lit.intDigits, lit.fracDigits, exp)
-	if !ok {
-		err := fmt.Errorf("%q has more than %d digits", s, MaxDecimalDigits)
-		return "", err
-	}
-	return text, nil
-}
-
 // partsDecimal renders coefficient × 10^exponent.
 func partsDecimal(coefficient *big.Int, exponent int32) (string, error) {
 	if coefficient == nil {
@@ -235,120 +206,10 @@ func partsDecimal(coefficient *big.Int, exponent int32) (string, error) {
 	if neg {
 		digits = digits[1:]
 	}
-	text, ok := renderDecimal(neg, digits, "", int64(exponent))
+	text, ok := corebase.RenderDecimal(neg, digits, "", int64(exponent))
 	if !ok {
 		err := fmt.Errorf("%se%d has more than %d digits", coefficient, exponent, MaxDecimalDigits)
 		return "", err
 	}
 	return text, nil
-}
-
-// errNonFiniteDecimal refuses a NaN or an infinity a canonical decimal text
-// is asked of.
-var errNonFiniteDecimal = errors.New("decimal must be finite")
-
-// floatDecimal renders a finite float's shortest decimal at its precision
-// (bits 32 or 64).
-func floatDecimal(f float64, bits int) (string, error) {
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return "", errNonFiniteDecimal
-	}
-	decimal, err := parseDecimal(strconv.FormatFloat(f, 'g', -1, bits))
-	return decimal, err
-}
-
-// renderDecimal renders the digits intPart‖frac with the point after
-// len(intPart)+exp of them, in canonical plain notation; ok is false when
-// that takes more than MaxDecimalDigits digits.
-func renderDecimal(neg bool, intPart, frac string, exp int64) (text string, ok bool) {
-	n := len(intPart) + len(frac)
-	digit := func(k int) byte {
-		if k < len(intPart) {
-			digit := intPart[k]
-			return digit
-		}
-		digit := frac[k-len(intPart)]
-		return digit
-	}
-	lead := 0
-	for lead < n && digit(lead) == '0' {
-		lead++
-	}
-	if lead == n {
-		return "0", true
-	}
-	trail := n
-	for digit(trail-1) == '0' {
-		trail--
-	}
-	sig := trail - lead
-	// point is the point's place among the significant digits: before the
-	// first when 0, after the last when sig.
-	point := int64(len(intPart)) + exp - int64(lead)
-	var width int64
-	switch {
-	case point <= 0:
-		width = 1 - point + int64(sig) // "0." and the zeros before the digits
-	case point >= int64(sig):
-		width = point // the digits and trailing zeros
-	default:
-		width = int64(sig)
-	}
-	if width > MaxDecimalDigits {
-		return "", false
-	}
-	var b strings.Builder
-	b.Grow(int(width) + 2)
-	if neg {
-		b.WriteByte('-')
-	}
-	writeDigits := func(from, to int) {
-		for k := from; k < to; k++ {
-			b.WriteByte(digit(k))
-		}
-	}
-	switch {
-	case point <= 0:
-		b.WriteString("0.")
-		b.WriteString(strings.Repeat("0", int(-point)))
-		writeDigits(lead, trail)
-	case point >= int64(sig):
-		writeDigits(lead, trail)
-		b.WriteString(strings.Repeat("0", int(point)-sig))
-	default:
-		writeDigits(lead, lead+int(point))
-		b.WriteByte('.')
-		writeDigits(lead+int(point), trail)
-	}
-	text = b.String()
-	return text, true
-}
-
-func isDigit(c byte) bool {
-	ok := '0' <= c && c <= '9'
-	return ok
-}
-
-// addressable returns a pointer to a copy of v, whose pointer methods it
-// then has.
-func addressable(v reflect.Value) reflect.Value {
-	p := reflect.New(v.Type())
-	p.Elem().Set(v)
-	return p
-}
-
-// textMarshalerOf returns v's MarshalText, on the value or, for a value
-// whose pointer has it, on a pointer to a copy.
-func textMarshalerOf(v any) (encoding.TextMarshaler, bool) {
-	tm, ok := v.(encoding.TextMarshaler)
-	if ok {
-		return tm, true
-	}
-	rv := reflect.ValueOf(v)
-	matched := !rv.IsValid() || !reflect.PointerTo(rv.Type()).Implements(textMarshalerType)
-	if matched {
-		return nil, false
-	}
-	tm, ok = addressable(rv).Interface().(encoding.TextMarshaler)
-	return tm, ok
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Definition is what the engine needs of a root Definition[T].
@@ -526,13 +527,13 @@ func (d *Declaration) Bind(p *Provider, given bindConfig, filterSchema *filter.R
 	r.computedSQL = r.FilterSchema.ComputedSQL()
 	err = filter.CheckKeys(r.FilterSchema, r.dialect)
 	if err != nil {
-		unsupported := &core.UnsupportedError{Provider: p.name, Capability: "the key the schema declares"}
+		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the key the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)
 		return nil, err
 	}
 	err = filter.CheckFacets(r.FilterSchema, r.dialect)
 	if err != nil {
-		unsupported := &core.UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
+		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)
 		return nil, err
 	}

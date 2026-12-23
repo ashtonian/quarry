@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,18 +19,18 @@ type constrainedPatch struct {
 	Values []string `json:"values" quarry:"patch" enum:"a,b" maxitems:"2"`
 }
 
-func constraintCodedErrors(err error) []*core.Error {
+func constraintCodedErrors(err error) []*quarryerr.Error {
 	joined, ok := err.(interface{ Unwrap() []error })
 	if ok {
-		var out []*core.Error
+		var out []*quarryerr.Error
 		for _, child := range joined.Unwrap() {
 			out = append(out, constraintCodedErrors(child)...)
 		}
 		return out
 	}
-	parsed, ok := errors.AsType[*core.Error](err)
+	parsed, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
-		parseErrors := []*core.Error{parsed}
+		parseErrors := []*quarryerr.Error{parsed}
 		return parseErrors
 	}
 	return nil
@@ -49,7 +50,7 @@ func TestDeclaredConstraintFailures(t *testing.T) {
 			require.Error(t, err)
 			failures := constraintCodedErrors(err)
 			require.Len(t, failures, 5)
-			var first *core.Error
+			var first *quarryerr.Error
 			require.ErrorAs(t, err, &first)
 			assert.Same(t, failures[0], first)
 			assert.Equal(t, "/mode", first.Path)
@@ -88,7 +89,7 @@ func TestDeclaredConstraintLimits(t *testing.T) {
 		t.Run(tc.body, func(t *testing.T) {
 			parsed, err := patch.ParseMergePatch([]byte(tc.body), schema, nil)
 			assert.Nil(t, parsed)
-			var failure *core.Error
+			var failure *quarryerr.Error
 			require.ErrorAs(t, err, &failure)
 			assert.Equal(t, "E2077", failure.Code)
 			var constraint *patch.ConstraintError

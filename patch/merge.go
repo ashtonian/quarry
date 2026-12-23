@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ParseMergePatch parses a JSON Merge Patch (RFC 7396) body into a
@@ -19,7 +21,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	config = config.Effective()
 
 	if config.MaxInputSize > 0 && len(body) > config.MaxInputSize {
-		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), config.MaxInputSize))
+		err := quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), config.MaxInputSize))
 		return nil, err
 	}
 
@@ -27,7 +29,7 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 	decoder := config.Decoder()
 	err := decoder.Decode(body, &raw)
 	if err != nil {
-		err = core.NewError(core.CodeInvalidJSON, "invalid JSON Merge Patch syntax", core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "invalid JSON Merge Patch syntax", quarryerr.WithCause(err))
 		return nil, err
 	}
 	mergePatch, err := ParseMergePatchMap(raw, schema, config, opts...)
@@ -53,13 +55,13 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 	}
 	config = config.Effective()
 	if raw == nil {
-		err := core.NewError(core.CodeInvalidJSON, "resource merge patch must be an object")
+		err := quarryerr.NewError(quarryerr.CodeInvalidJSON, "resource merge patch must be an object")
 		return nil, err
 	}
 	raw, _, err := jsonNulls(raw, config.MaxDepth)
 	if err != nil {
-		tooDeep := core.NewError(core.CodeDepthExceeded, fmt.Sprintf("merge patch nests more than %d levels deep", config.MaxDepth),
-			core.WithCause(err))
+		tooDeep := quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("merge patch nests more than %d levels deep", config.MaxDepth),
+			quarryerr.WithCause(err))
 		return nil, tooDeep
 	}
 	checker := newValueChecker(schema, config)
@@ -72,11 +74,11 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 	// value however many there are.
 	ops, depth := mergeShape(raw, 1)
 	if depth > config.MaxDepth {
-		err = core.NewError(core.CodeDepthExceeded, fmt.Sprintf("merge patch nests %d levels deep; maximum is %d", depth, config.MaxDepth))
+		err = quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("merge patch nests %d levels deep; maximum is %d", depth, config.MaxDepth))
 		return nil, err
 	}
 	if schema.MaxOperations > 0 && ops > schema.MaxOperations {
-		err = core.NewError(core.CodeTooManyOps, fmt.Sprintf("too many operations: %d exceeds maximum %d", ops, schema.MaxOperations))
+		err = quarryerr.NewError(quarryerr.CodeTooManyOps, fmt.Sprintf("too many operations: %d exceeds maximum %d", ops, schema.MaxOperations))
 		return nil, err
 	}
 
@@ -110,14 +112,14 @@ func parseMergeMap(raw map[string]any, schema *PatchSchema, config *core.ParserC
 // keeps of it.
 func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, value any, cfg parseConfig, index int) (*PatchOperation, []Finding, error) {
 	path := core.FormatPointer(key)
-	err := core.CheckText(key)
+	err := corevalue.CheckText(key)
 	var pathSchema *PathSchema
 	if err == nil {
 		pathSchema, err = matchPath(schema, path)
 	}
 	if err != nil {
-		err = core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("path '%s': %v", path, err),
-			core.WithPath(path), core.WithCause(err))
+		err = quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("path '%s': %v", path, err),
+			quarryerr.WithPath(path), quarryerr.WithCause(err))
 		return nil, nil, err
 	}
 	// RFC 7396: null removes the member, any other value replaces it, and
@@ -164,7 +166,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 // meets such a column fails: the parse cannot tell whether it will, and a
 // merge into a stored document leaves the members it does not name as
 // they are.
-func wholeRefusal(failure stepFailure, op PatchOp, path string) *core.Error {
+func wholeRefusal(failure stepFailure, op PatchOp, path string) *quarryerr.Error {
 	failure.cause = fmt.Errorf("the field holds no document, so the merge writes its object whole: %w", failure.cause)
 	refusal := operationFailure(failure, op, path, position{})
 	return refusal

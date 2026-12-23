@@ -34,13 +34,13 @@ const (
 	// in seconds, minutes, hours, days, weeks or 30-day months, as the
 	// filter grammar resolves one.
 	patternRelativeTime = `^now([-+][0-9]+[smhdwM])?$`
-	// patternDate is a civil date, YYYY-MM-DD (core.ParseDate).
+	// patternDate is a civil date, YYYY-MM-DD (rowtype.ParseDate).
 	patternDate = `^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$`
 	// patternTime is a time of day, HH:MM:SS with up to nine fractional
-	// digits (core.ParseLocalTime).
+	// digits (rowtype.ParseLocalTime).
 	patternTime = `^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,9})?$`
 	// patternInterval is an ISO 8601 duration in the designator format,
-	// each field signed on its own (core.ParseInterval).
+	// each field signed on its own (rowtype.ParseInterval).
 	patternInterval = `^P(-?[0-9]+Y)?(-?[0-9]+M)?(-?[0-9]+W)?(-?[0-9]+D)?(T(-?[0-9]+H)?(-?[0-9]+M)?(-?[0-9]+(\.[0-9]+)?S)?)?$`
 	// patternIPv4 and patternIPv6 are an address's text; the prefix
 	// length follows a "/".
@@ -52,7 +52,7 @@ const (
 	patternCIDR   = `^(` + patternIPv4 + patternBits4 + `|` + patternIPv6 + patternBits6 + `)$`
 	patternMACHex = `[0-9A-Fa-f]`
 	// patternMACAddr is a 48-bit hardware address in the forms
-	// net.ParseMAC reads (core.ParseMACAddr).
+	// net.ParseMAC reads (rowtype.ParseMACAddr).
 	patternMACAddr = `^((` + patternMACHex + `{2}:){5}` + patternMACHex + `{2}|(` + patternMACHex + `{2}-){5}` + patternMACHex + `{2}|(` +
 		patternMACHex + `{4}\.){2}` + patternMACHex + `{4}|` + patternMACHex + `{12})$`
 	// patternUUID is a UUID in the forms uuid.Parse reads: hyphenated,

@@ -20,12 +20,15 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding a composed patch applied to a row's stored values
@@ -58,12 +61,12 @@ type storedPatchRow struct {
 	Amount    decimal.Decimal     `json:"amount" db:"amount" quarry:"patch"`
 	Cost      decimal.Decimal     `json:"cost" db:"cost" quarry:"patch"`
 	At        time.Time           `json:"at" db:"at" quarry:"patch"`
-	Day       *core.Date          `json:"day" db:"day" quarry:"patch" patch_ops:"replace,remove"`
-	Clock     *core.LocalTime     `json:"clock" db:"clock" quarry:"patch" patch_ops:"replace,remove"`
-	Span      *core.Interval      `json:"span" db:"span" quarry:"patch" patch_ops:"replace,remove"`
-	Addr      *core.Inet          `json:"addr" db:"addr" quarry:"patch" patch_ops:"replace,remove"`
-	Subnet    *core.CIDR          `json:"subnet" db:"subnet" quarry:"patch" patch_ops:"replace,remove"`
-	Mac       *core.MACAddr       `json:"mac" db:"mac" quarry:"patch" patch_ops:"replace,remove"`
+	Day       *rowtype.Date       `json:"day" db:"day" quarry:"patch" patch_ops:"replace,remove"`
+	Clock     *rowtype.LocalTime  `json:"clock" db:"clock" quarry:"patch" patch_ops:"replace,remove"`
+	Span      *rowtype.Interval   `json:"span" db:"span" quarry:"patch" patch_ops:"replace,remove"`
+	Addr      *rowtype.Inet       `json:"addr" db:"addr" quarry:"patch" patch_ops:"replace,remove"`
+	Subnet    *rowtype.CIDR       `json:"subnet" db:"subnet" quarry:"patch" patch_ops:"replace,remove"`
+	Mac       *rowtype.MACAddr    `json:"mac" db:"mac" quarry:"patch" patch_ops:"replace,remove"`
 	Ref       uuid.UUID           `json:"ref" db:"ref" quarry:"patch"`
 	Score     sql.NullInt64       `json:"score" db:"score" quarry:"patch" patch_ops:"replace,remove"`
 	SeenAt    sql.NullTime        `json:"seen_at" db:"seen_at" quarry:"patch" patch_ops:"replace,remove"`
@@ -73,12 +76,12 @@ type storedPatchRow struct {
 	Flags     []bool              `json:"flags" db:"flags" quarry:"patch"`
 	Ratios    []float64           `json:"ratios" db:"ratios" quarry:"patch"`
 	Refs      []uuid.UUID         `json:"refs" db:"refs" quarry:"patch"`
-	Days      []core.Date         `json:"days" db:"days" quarry:"patch"`
-	Clocks    []core.LocalTime    `json:"clocks" db:"clocks" quarry:"patch"`
-	Spans     []core.Interval     `json:"spans" db:"spans" quarry:"patch"`
-	Addrs     []core.Inet         `json:"addrs" db:"addrs" quarry:"patch"`
-	Subnets   []core.CIDR         `json:"subnets" db:"subnets" quarry:"patch"`
-	Macs      []core.MACAddr      `json:"macs" db:"macs" quarry:"patch"`
+	Days      []rowtype.Date      `json:"days" db:"days" quarry:"patch"`
+	Clocks    []rowtype.LocalTime `json:"clocks" db:"clocks" quarry:"patch"`
+	Spans     []rowtype.Interval  `json:"spans" db:"spans" quarry:"patch"`
+	Addrs     []rowtype.Inet      `json:"addrs" db:"addrs" quarry:"patch"`
+	Subnets   []rowtype.CIDR      `json:"subnets" db:"subnets" quarry:"patch"`
+	Macs      []rowtype.MACAddr   `json:"macs" db:"macs" quarry:"patch"`
 	Prices    []decimal.Decimal   `json:"prices" db:"prices" quarry:"patch"`
 	Doc       any                 `json:"doc" db:"doc" quarry:"patch" patch_ops:"replace,add,remove,array_append"`
 	Raw       any                 `json:"raw" db:"raw" quarry:"patch"`
@@ -94,17 +97,17 @@ type storedPatchRow struct {
 // storedPatchSeed is the row every case starts from, before its own seed.
 func storedPatchSeed() storedPatchRow {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	day, clock := core.Date("2026-01-02"), core.LocalTime("10:30:00")
-	span := core.Interval{Days: 1}
-	addr, err := core.ParseInet("192.0.2.1")
+	day, clock := rowtype.Date("2026-01-02"), rowtype.LocalTime("10:30:00")
+	span := rowtype.Interval{Days: 1}
+	addr, err := rowtype.ParseInet("192.0.2.1")
 	if err != nil {
 		panic(err)
 	}
-	subnet, err := core.ParseCIDR("10.0.0.0/8")
+	subnet, err := rowtype.ParseCIDR("10.0.0.0/8")
 	if err != nil {
 		panic(err)
 	}
-	mac, err := core.ParseMACAddr("08:00:2b:01:02:03")
+	mac, err := rowtype.ParseMACAddr("08:00:2b:01:02:03")
 	if err != nil {
 		panic(err)
 	}
@@ -116,8 +119,8 @@ func storedPatchSeed() storedPatchRow {
 		Score: sql.NullInt64{Int64: 3, Valid: true}, SeenAt: sql.NullTime{Time: patchtest.RankedSeen(), Valid: true},
 		Tags: []string{"zero"}, Counts: []int64{1}, Times: []time.Time{at},
 		Flags: []bool{false}, Ratios: []float64{0.5}, Refs: []uuid.UUID{uuid.MustParse("0190a5b4-7c1e-7d8a-9b2c-3d4e5f6a7b8c")},
-		Days: []core.Date{day}, Clocks: []core.LocalTime{clock}, Spans: []core.Interval{span},
-		Addrs: []core.Inet{addr}, Subnets: []core.CIDR{subnet}, Macs: []core.MACAddr{mac},
+		Days: []rowtype.Date{day}, Clocks: []rowtype.LocalTime{clock}, Spans: []rowtype.Interval{span},
+		Addrs: []rowtype.Inet{addr}, Subnets: []rowtype.CIDR{subnet}, Macs: []rowtype.MACAddr{mac},
 		Prices: []decimal.Decimal{decimal.RequireFromString("1.5")},
 		Doc:    json.RawMessage(memberBase), Raw: json.RawMessage(memberBase), Body: json.RawMessage(memberBase),
 		Exact:   json.RawMessage(`{"a":1}`),
@@ -371,30 +374,30 @@ func storedPatchCases(t *testing.T) []storedPatchCase {
 		{name: "a member, then the map removed", body: `[{"op":"add","path":"/meta/x","value":1},{"op":"remove","path":"/meta"}]`, changed: true},
 		{name: "remove struct members the type omits when zero", body: `[{"op":"add","path":"/dims/note","value":"x"},{"op":"add","path":"/dims/at","value":3},{"op":"remove","path":"/dims/note"},{"op":"remove","path":"/dims/at"}]`},
 		{name: "the operation a row fails, after others", body: `[{"op":"replace","path":"/name","value":"x"},{"op":"replace","path":"/meta/k","value":2},{"op":"remove","path":"/labels/gone"},{"op":"remove","path":"/meta/zz"}]`,
-			refused: core.CodePatchValueInvalid.String()},
+			refused: quarryerr.CodePatchValueInvalid.String()},
 
 		// The member updates (Update_Members), on the map column.
 		{name: "members written in one statement", seed: func(r *storedPatchRow) {
 			r.Meta = map[string]any{"color": "blue", "old": true, "n": map[string]any{"k": "v"}}
 		}, body: `[{"op":"replace","path":"/meta/color","value":"red"},{"op":"add","path":"/meta/n/size","value":{"w":2}},{"op":"remove","path":"/meta/old"}]`, changed: true},
 		{name: "an add below a member that is not an object", seed: func(r *storedPatchRow) { r.Meta = map[string]any{"color": "green"} },
-			body: `[{"op":"add","path":"/meta/color/x","value":1}]`, refused: core.CodePatchValueInvalid.String()},
+			body: `[{"op":"add","path":"/meta/color/x","value":1}]`, refused: quarryerr.CodePatchValueInvalid.String()},
 
 		// What a store refuses, every store alike.
-		{name: "a test", body: `[{"op":"test","path":"/note","value":"n"}]`, refused: core.CodeTestOpSQL.String()},
-		{name: "a copy", body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a move", body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an array element of a document", body: `[{"op":"replace","path":"/doc/e/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "the end of a document's array", body: `[{"op":"add","path":"/doc/e/-","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "the end of a slice of decimals, a document", body: `[{"op":"add","path":"/prices/-","value":"2.5"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element inserted at its start", body: `[{"op":"add","path":"/counts/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element inserted past its end", body: `[{"op":"add","path":"/counts/3","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element replaced", body: `[{"op":"replace","path":"/counts/0","value":3}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "a native array's element removed", body: `[{"op":"remove","path":"/tags/0"}]`, refused: core.CodeOpNotSQLCompilable.String()},
+		{name: "a test", body: `[{"op":"test","path":"/note","value":"n"}]`, refused: quarryerr.CodeTestOpSQL.String()},
+		{name: "a copy", body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a move", body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an array element of a document", body: `[{"op":"replace","path":"/doc/e/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "the end of a document's array", body: `[{"op":"add","path":"/doc/e/-","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "the end of a slice of decimals, a document", body: `[{"op":"add","path":"/prices/-","value":"2.5"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element inserted at its start", body: `[{"op":"add","path":"/counts/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element inserted past its end", body: `[{"op":"add","path":"/counts/3","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element replaced", body: `[{"op":"replace","path":"/counts/0","value":3}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "a native array's element removed", body: `[{"op":"remove","path":"/tags/0"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
 		{name: "a native array's element inserted after an add at its end", body: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`,
-			refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an append below a field", body: `[{"op":"array_append","path":"/meta/list","value":1}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		{name: "an append to a document", seed: storedDocumentSeed("doc", `[1]`), body: `[{"op":"array_append","path":"/doc","value":2}]`, refused: core.CodeOpNotSQLCompilable.String()},
+			refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an append below a field", body: `[{"op":"array_append","path":"/meta/list","value":1}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		{name: "an append to a document", seed: storedDocumentSeed("doc", `[1]`), body: `[{"op":"array_append","path":"/doc","value":2}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
 		{name: "an identity column counted", body: `{"rank":2}`, increments: []string{"id"}, refused: "identity"},
 	}
 	// A document's numbers compare by value exactly, however many digits
@@ -463,7 +466,7 @@ func storedMemberCases(column string) []storedPatchCase {
 		c := storedPatchCase{name: column + ": " + tc.name, seed: storedDocumentSeed(column, tc.start), body: onColumn(tc.ops, column)}
 		c.changed = tc.want != "" && !jsonTextEqual(tc.start, tc.want)
 		if tc.want == "" {
-			c.refused = core.CodePatchValueInvalid.String()
+			c.refused = quarryerr.CodePatchValueInvalid.String()
 		}
 		out = append(out, c)
 		if tc.merge != "" {
@@ -699,7 +702,7 @@ func (f *storedPatchFixture) cell(t *testing.T, column string, v any) storedCell
 }
 
 // stored is row as a store holds it: each value in the form a row stores
-// (core.StorageValue), a document's JSON null as its text.
+// (corevalue.StorageValue), a document's JSON null as its text.
 func (f *storedPatchFixture) stored(t *testing.T, row map[string]storedCell) map[string]any {
 	t.Helper()
 	out := make(map[string]any, len(row))
@@ -711,7 +714,7 @@ func (f *storedPatchFixture) stored(t *testing.T, row map[string]storedCell) map
 		case c.Value == nil:
 			out[column] = "null"
 		default:
-			v, err := core.StorageValue(kind, c.Value)
+			v, err := corevalue.StorageValue(kind, c.Value)
 			require.NoError(t, err, "column %s", column)
 			out[column] = v
 		}
@@ -820,14 +823,14 @@ func sameRefusal(t *testing.T, sqlErr, memory error, code string) {
 	t.Helper()
 	require.Error(t, sqlErr, "the update")
 	require.Error(t, memory, "Apply")
-	pe, isParse := errors.AsType[*core.Error](sqlErr)
+	pe, isParse := errors.AsType[*quarryerr.Error](sqlErr)
 	if !isParse {
 		assert.Contains(t, sqlErr.Error(), code)
 		assert.Equal(t, sqlErr.Error(), memory.Error())
 		return
 	}
 	assert.Equal(t, code, pe.Code, "%v", sqlErr)
-	mpe, ok := errors.AsType[*core.Error](memory)
+	mpe, ok := errors.AsType[*quarryerr.Error](memory)
 	require.True(t, ok, "Apply: %v is no Error", memory)
 	assert.Equal(t, pe.Code, mpe.Code)
 	assert.Equal(t, pe.Message, mpe.Message)

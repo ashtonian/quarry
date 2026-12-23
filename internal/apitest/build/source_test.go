@@ -29,14 +29,19 @@ import (
 	// binary: go test's cache does not see what the go list subprocess reads.
 	_ "github.com/ashtonian/quarry"
 	_ "github.com/ashtonian/quarry/core"
+	_ "github.com/ashtonian/quarry/core/corevalue"
 	_ "github.com/ashtonian/quarry/exchange"
 	_ "github.com/ashtonian/quarry/exchange/rowtag"
 	_ "github.com/ashtonian/quarry/filter"
 	_ "github.com/ashtonian/quarry/internal/backend"
+	_ "github.com/ashtonian/quarry/internal/corebase"
+	_ "github.com/ashtonian/quarry/internal/coretext"
 	_ "github.com/ashtonian/quarry/internal/sqlexec"
 	_ "github.com/ashtonian/quarry/internal/sqlplan"
 	_ "github.com/ashtonian/quarry/patch"
+	_ "github.com/ashtonian/quarry/quarryerr"
 	_ "github.com/ashtonian/quarry/quarryplan"
+	_ "github.com/ashtonian/quarry/rowtype"
 
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -59,8 +64,8 @@ func TestTransportFreePackages_ImportNoNetHTTP(t *testing.T) {
 
 // The packages around the provider contract import across it in one
 // direction. internal/backend, the requests and sinks the engine and the
-// SQL executor share, imports filter, patch, core, observe and the standard
-// library alone, and reaches neither the SQL compiler nor the SQL executor,
+// SQL executor share, imports filter, patch, core, quarryerr, observe and
+// the standard library alone, and reaches neither the SQL compiler nor the SQL executor,
 // so the contract depends on neither. The engine (internal/engine) composes
 // requests, compiles the SQL builders' statements through internal/sqlplan
 // and runs every request on the SQL executor (internal/sqlexec); the
@@ -82,13 +87,13 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		exchange = root + "/exchange"
 		rowtag   = root + "/exchange/rowtag"
 		helpers  = root + "/internal/quarrytest"
-		contract = "filter, patch, core, observe and the standard library"
+		contract = "filter, patch, core, quarryerr, observe and the standard library"
 	)
 	listed := fixture.PackageImports(t, root, engine, backend, sqlplan, sqlexec, plans, exchange, rowtag, helpers)
 
 	for _, imported := range listed[backend].Imports {
 		standard := !strings.Contains(strings.Split(imported, "/")[0], ".")
-		allowed := []string{root + "/filter", root + "/patch", root + "/core", root + "/observe"}
+		allowed := []string{root + "/filter", root + "/patch", root + "/core", root + "/quarryerr", root + "/observe"}
 		assert.True(t, standard || slices.Contains(allowed, imported), "internal/backend imports %s; it may import %s only", imported, contract)
 	}
 	for pkg, forbidden := range map[string][]string{
@@ -111,6 +116,43 @@ func TestLayout_PackagesImportAcrossTheContract(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, listed[helpers].Deps, exchange, "quarrytest reaches exchange, whose own tests import quarrytest")
+}
+
+// The type model's packages import downward only. rowtype, the types a row
+// field is declared with, and internal/coretext reach no package of quarry,
+// and internal/corebase reaches rowtype alone. quarryerr, the errors a
+// request fails with, reaches internal/coretext and observe alone, so a
+// program that only handles quarry's errors links no type model. core
+// reaches neither the errors nor core/corevalue, the rules for values, which
+// read the model and return plain errors.
+func TestLayout_TypeModelPackagesImportDownward(t *testing.T) {
+	const (
+		root      = modulePath
+		coretext  = root + "/internal/coretext"
+		corebase  = root + "/internal/corebase"
+		core      = root + "/core"
+		corevalue = root + "/core/corevalue"
+		quarryerr = root + "/quarryerr"
+		observe   = root + "/observe"
+		rowtype   = root + "/rowtype"
+	)
+	listed := fixture.PackageImports(t, coretext, corebase, core, corevalue, quarryerr, rowtype)
+
+	reachable := map[string][]string{
+		coretext:  nil,
+		rowtype:   nil,
+		corebase:  {rowtype},
+		quarryerr: {coretext, observe},
+	}
+	for pkg, allowed := range reachable {
+		for _, dep := range listed[pkg].Deps {
+			own := dep == root || strings.HasPrefix(dep, root+"/")
+			assert.True(t, !own || slices.Contains(allowed, dep), "%s reaches %s", pkg, dep)
+		}
+	}
+	assert.NotContains(t, listed[core].Deps, quarryerr, "core reaches quarryerr; the type model names no error")
+	assert.NotContains(t, listed[core].Deps, corevalue, "core reaches core/corevalue; the value rules read the model, never the reverse")
+	assert.NotContains(t, listed[corevalue].Deps, quarryerr, "core/corevalue reaches quarryerr; a value rule returns a plain error")
 }
 
 // A type the root, quarryplan or exchange declares over a type of

@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // An operation's value is held in one of two forms. A path whose Go type
@@ -126,7 +126,7 @@ func membersWithin(members iter.Seq[any], limit int) (bool, error) {
 // element stays as the dialect binds it, a composite one (a map, a struct, a
 // slice) becomes its document, so its members are what policy reads.
 func untypedElements(v any) (any, error) {
-	items, ok := core.AnySlice(v)
+	items, ok := corevalue.AnySlice(v)
 	if !ok {
 		elements, err := untypedElement(v)
 		return elements, err
@@ -208,7 +208,7 @@ func asDocument(value any) any {
 		}
 		return doc
 	}
-	items, ok := core.AnySlice(value)
+	items, ok := corevalue.AnySlice(value)
 	if ok {
 		return items
 	}

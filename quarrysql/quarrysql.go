@@ -58,7 +58,7 @@
 // as PostgreSQL orders the values:
 //
 //   - parse_network_key(x) is a BLOB that orders bytewise as PostgreSQL
-//     orders the inet or cidr value whose text x is (core.NetworkKey), or
+//     orders the inet or cidr value whose text x is (corevalue.NetworkKey), or
 //     NULL for NULL: a network key column's ORDER BY and keyset seeks
 //     compare it. Anything else is an error, which fails the statement.
 //
@@ -67,7 +67,7 @@
 //
 //   - parse_interval_key(x) is a BLOB equal exactly where PostgreSQL holds
 //     the intervals equal and ordered bytewise as it orders them
-//     (core.IntervalKey), for x an interval's ISO 8601 text, so P1M, P30D
+//     (corevalue.IntervalKey), for x an interval's ISO 8601 text, so P1M, P30D
 //     and PT720H share one; NULL for NULL and for anything else, which
 //     then equals no interval. An interval filter compares both sides
 //     through it.

@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A resource declares its columns' types in its struct tags and its unique
@@ -364,7 +365,7 @@ type catalogFlight struct {
 	// receives its panic as its error (answer, answerTables), so the panic
 	// is returned to a caller rather than lost or raised where none can
 	// recover it.
-	panicked *core.CatalogPanicError
+	panicked *quarryerr.CatalogPanicError
 	left     bool
 	held     bool
 }
@@ -460,10 +461,10 @@ func (c *catalog) claimOwn(rc *resourceCheck) *catalogFlight {
 // wait waits for the reads claim is answered by, the one it started
 // included, until ctx ends, whose error it returns. A panic in the read
 // claim started is raised again here, in its caller's goroutine, as a
-// statement's is in its request's, as the read's *core.CatalogPanicError; a
+// statement's is in its request's, as the read's *quarryerr.CatalogPanicError; a
 // caller whose ctx ends first leaves it to the next caller that claims the
 // read (catalogFlight.held). A read another caller started that panicked
-// is its *core.CatalogPanicError here (answer).
+// is its *quarryerr.CatalogPanicError here (answer).
 func (c *catalog) wait(ctx context.Context, claim catalogClaim) error {
 	flights := claim.waiting
 	if claim.started != nil {
@@ -574,7 +575,7 @@ func (f *catalogFlight) name() {
 // read reads the catalog of the tables f names through reader, in one round
 // trip under ctx, and answers each check f covers from it (settle). A panic
 // in the read, an observer's, settles f as it unwinds with a
-// *core.CatalogPanicError holding the panic's value and this goroutine's
+// *quarryerr.CatalogPanicError holding the panic's value and this goroutine's
 // stack, so every caller waiting on f returns it at once, and the caller
 // that started f panics with it while it waits (wait). Once that caller has
 // left, the read ends as its error, held for the next caller that claims
@@ -593,7 +594,7 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight, reader backend.Cat
 			c.settle(f, backend.CatalogRead{}, ended, nil)
 			return
 		}
-		panicked := &core.CatalogPanicError{Provider: c.provider, Value: value, Stack: debug.Stack()}
+		panicked := &quarryerr.CatalogPanicError{Provider: c.provider, Value: value, Stack: debug.Stack()}
 		c.settle(f, backend.CatalogRead{}, panicked, panicked)
 	}()
 	read, err := reader.ReadCatalog(ctx, f.table, f.tables)
@@ -615,7 +616,7 @@ func (c *catalog) read(ctx context.Context, f *catalogFlight, reader backend.Cat
 // read's panic, nil for none, and err then; a panic the caller that
 // started f left is held (catalogFlight.held), f still the read of its
 // checks and tables.
-func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, panicked *core.CatalogPanicError) {
+func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, panicked *quarryerr.CatalogPanicError) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err == nil {

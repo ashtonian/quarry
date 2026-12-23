@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type fieldRuleTag struct {
@@ -85,13 +86,13 @@ type fieldRule struct {
 	noField  string
 }
 
-// Every code is decided against core's field rule: a code raised about one
+// Every code is decided against quarryerr's field rule: a code raised about one
 // field names it in details.field, as the request named it, at every call
 // site family; a code about the request as a whole says so. A code added to
 // the table fails here until it is decided.
 func TestErrorFields_EveryCodeIsDecided(t *testing.T) {
 	rules := fieldRules(t, fieldRuleItems(t))
-	for _, code := range core.Codes() {
+	for _, code := range quarryerr.Codes() {
 		t.Run(code.String(), func(t *testing.T) {
 			rule, ok := rules[code]
 			require.True(t, ok, "%s is undecided: name a request raising it and the field it names, or why it is about no one field", code)
@@ -103,20 +104,20 @@ func TestErrorFields_EveryCodeIsDecided(t *testing.T) {
 			for _, req := range rule.requests {
 				t.Run(req.site, func(t *testing.T) {
 					err := req.raise(t)
-					pe, ok := errors.AsType[*core.Error](err)
+					pe, ok := errors.AsType[*quarryerr.Error](err)
 					require.True(t, ok, "%v is no Error", err)
 					assert.Equal(t, code.String(), pe.Code, pe.Message)
-					assert.Equal(t, req.field, pe.Details[core.DetailField], pe.Message)
+					assert.Equal(t, req.field, pe.Details[quarryerr.DetailField], pe.Message)
 				})
 			}
 		})
 	}
 	for code := range rules {
-		assert.Contains(t, core.Codes(), code, "a rule for a code the table does not define")
+		assert.Contains(t, quarryerr.Codes(), code, "a rule for a code the table does not define")
 	}
 }
 
-func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Code]fieldRule {
+func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[quarryerr.Code]fieldRule {
 	t.Helper()
 	def := core.DefaultConfig()
 	repeated := func(n int, item string) string {
@@ -235,25 +236,25 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		return distinctKeys
 	}
 
-	rules := map[core.Code]fieldRule{
-		core.CodeQueryTooExpensive: {noField: "a budget the whole filter spends"},
-		core.CodeInvalidArray: {requests: []fieldRequest{
+	rules := map[quarryerr.Code]fieldRule{
+		quarryerr.CodeQueryTooExpensive: {noField: "a budget the whole filter spends"},
+		quarryerr.CodeInvalidArray: {requests: []fieldRequest{
 			{"set operand", filterDoc(`{"name":{"$in":"a"}}`), "name"},
 		}},
-		core.CodeInputTooLarge: {noField: "the body's size"},
-		core.CodeOpNotAllowed: {requests: []fieldRequest{
+		quarryerr.CodeInputTooLarge: {noField: "the body's size"},
+		quarryerr.CodeOpNotAllowed: {requests: []fieldRequest{
 			{"JSON Patch", jsonPatch(`[{"op":"remove","path":"/name"}]`), "name"},
 			{"merge patch", merge(`{"memo":null}`), "memo"},
 			{"JSON Patch null", jsonPatch(`[{"op":"replace","path":"/memo","value":null}]`), "memo"},
 			{"replace", judged(`{"name":"a","title":"t","status":"active","rank":1,"memo":null}`, fieldRuleItem{Memo: new("kept")}), "memo"},
 		}},
-		core.CodeCursorTooLarge:   {noField: "a page boundary's cursor, which every sort key writes"},
-		core.CodeTooManyOps:       {noField: "the patch's operation count"},
-		core.CodeInvalidListParam: {noField: "a list parameter, which details.parameter names"},
-		core.CodeTestOpSQL: {requests: []fieldRequest{
+		quarryerr.CodeCursorTooLarge:   {noField: "a page boundary's cursor, which every sort key writes"},
+		quarryerr.CodeTooManyOps:       {noField: "the patch's operation count"},
+		quarryerr.CodeInvalidListParam: {noField: "a list parameter, which details.parameter names"},
+		quarryerr.CodeTestOpSQL: {requests: []fieldRequest{
 			{"compiled test", update(`[{"op":"test","path":"/name","value":"x"}]`), "name"},
 		}},
-		core.CodeOpNotSQLCompilable: {requests: []fieldRequest{
+		quarryerr.CodeOpNotSQLCompilable: {requests: []fieldRequest{
 			{"compiled move", update(`[{"op":"move","from":"/note","path":"/name"}]`), "name"},
 			{"batch member", func(t *testing.T) error {
 				rows := []engine.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: parsed(t, `[{"op":"remove","path":"/attrs/old"}]`)}}
@@ -261,21 +262,21 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 				return err
 			}, "attrs"},
 		}},
-		core.CodeUnknownField: {requests: []fieldRequest{
+		quarryerr.CodeUnknownField: {requests: []fieldRequest{
 			{"filter", filterDoc(`{"colour":"red"}`), "colour"},
 			{"flat filter", query(url.Values{"colour": {"red"}}), "colour"},
 			{"include", list(quarry.ListInput{Include: []string{"nope"}}), "nope"},
 			{"facet", list(quarry.ListInput{Facets: []string{"nope"}}), "nope"},
 			{"field mask", list(quarry.ListInput{Fields: []string{"nmae"}}), "nmae"},
 		}},
-		core.CodeInvalidOperator: {requests: []fieldRequest{
+		quarryerr.CodeInvalidOperator: {requests: []fieldRequest{
 			{"operator not allowed", filterDoc(`{"rank":{"$like":"1%"}}`), "rank"},
 			{"unknown operator", filterDoc(`{"rank":{"$nope":1}}`), "rank"},
 			{"equality not allowed", filterDoc(`{"location":"here"}`), "location"},
 			{"relation predicate", filterDoc(`{"tags":{"$some":{"name":{"$near":{}}}}}`), "name"},
 			{"repeated flat filter", query(url.Values{"rank_gte": {"1", "2"}}), "rank"},
 		}},
-		core.CodeValueTypeMismatch: {requests: []fieldRequest{
+		quarryerr.CodeValueTypeMismatch: {requests: []fieldRequest{
 			{"integer", filterDoc(`{"rank":"high"}`), "rank"},
 			{"timestamp", filterDoc(`{"seen":"yesterday"}`), "seen"},
 			{"pattern", filterDoc(`{"name":{"$like":"a\\"}}`), "name"},
@@ -286,19 +287,19 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 			{"null test", filterDoc(`{"scores":{"$null":"yes"}}`), "scores"},
 			{"flat boolean", query(url.Values{"active": {"maybe"}}), "active"},
 		}},
-		core.CodeDepthExceeded: {requests: []fieldRequest{
+		quarryerr.CodeDepthExceeded: {requests: []fieldRequest{
 			{"document depth", filterDoc(`{"attrs":` + deepDoc + `}`), "attrs"},
 			{"patch pointer", jsonPatch(`[{"op":"replace","path":"/attrs` + strings.Repeat("/a", def.MaxDepth) + `","value":1}]`), "attrs"},
 		}},
-		core.CodeInvalidPatchOp: {requests: []fieldRequest{
+		quarryerr.CodeInvalidPatchOp: {requests: []fieldRequest{
 			{"value required", jsonPatch(`[{"op":"replace","path":"/name"}]`), "name"},
 			{"from required", jsonPatch(`[{"op":"move","path":"/name"}]`), "name"},
 		}},
-		core.CodePatchFieldNotFound: {requests: []fieldRequest{
+		quarryerr.CodePatchFieldNotFound: {requests: []fieldRequest{
 			{"JSON Patch", jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`), "colour"},
 			{"merge patch", merge(`{"colour":"x"}`), "colour"},
 		}},
-		core.CodePatchValueInvalid: {requests: []fieldRequest{
+		quarryerr.CodePatchValueInvalid: {requests: []fieldRequest{
 			{"type", jsonPatch(`[{"op":"replace","path":"/name","value":5}]`), "name"},
 			{"null", jsonPatch(`[{"op":"replace","path":"/rank","value":null}]`), "rank"},
 			{"enum", jsonPatch(`[{"op":"replace","path":"/status","value":"lost"}]`), "status"},
@@ -314,50 +315,50 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 				return err
 			}, "attrs"},
 		}},
-		core.CodeSchemaNotFound: {noField: "a resource lookup"},
-		core.CodeSortFieldNotAllowed: {requests: []fieldRequest{
+		quarryerr.CodeSchemaNotFound: {noField: "a resource lookup"},
+		quarryerr.CodeSortFieldNotAllowed: {requests: []fieldRequest{
 			{"not sortable", list(quarry.ListInput{Sort: "status"}), "status"},
 			{"named twice", list(quarry.ListInput{Sort: "name,-name"}), "name"},
 		}},
-		core.CodeSortFieldLimit:  {noField: "the sort's key count"},
-		core.CodeInvalidCursor:   {noField: "the cursor, an opaque token of every sort key"},
-		core.CodeInvalidRelation: {requests: []fieldRequest{{"include", list(quarry.ListInput{Include: []string{"name"}}), "name"}}},
-		core.CodePatchPolicyForbidden: {requests: []fieldRequest{
+		quarryerr.CodeSortFieldLimit:  {noField: "the sort's key count"},
+		quarryerr.CodeInvalidCursor:   {noField: "the cursor, an opaque token of every sort key"},
+		quarryerr.CodeInvalidRelation: {requests: []fieldRequest{{"include", list(quarry.ListInput{Include: []string{"name"}}), "name"}}},
+		quarryerr.CodePatchPolicyForbidden: {requests: []fieldRequest{
 			{"forbidden path", func(t *testing.T) error {
 				err := jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, policy(t, patch.ForbidPaths("/name")))(t)
 				return err
 			}, "name"},
 		}},
-		core.CodePatchPolicyValue: {requests: []fieldRequest{
+		quarryerr.CodePatchPolicyValue: {requests: []fieldRequest{
 			{"value constraint", func(t *testing.T) error {
 				constrain := patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}})
 				err := jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, policy(t, constrain))(t)
 				return err
 			}, "name"},
 		}},
-		core.CodeInvalidJSON: {requests: []fieldRequest{
+		quarryerr.CodeInvalidJSON: {requests: []fieldRequest{
 			{"relation predicate", filterDoc(`{"tags":{"$some":"x"}}`), "tags"},
 			{"element condition", filterDoc(`{"scores":{"$some":{"$or":5}}}`), "scores"},
 		}},
-		core.CodeInvalidEnumValue: {requests: []fieldRequest{{"enum", filterDoc(`{"status":"lost"}`), "status"}}},
-		core.CodeArrayTooLarge: {requests: []fieldRequest{
+		quarryerr.CodeInvalidEnumValue: {requests: []fieldRequest{{"enum", filterDoc(`{"status":"lost"}`), "status"}}},
+		quarryerr.CodeArrayTooLarge: {requests: []fieldRequest{
 			{"set operand", filterDoc(`{"name":{"$in":[` + repeated(def.MaxArraySize+1, `"v"`) + `]}}`), "name"},
 		}},
-		core.CodeMaxConditions: {noField: "the filter's condition count"},
-		core.CodeInvalidGeoCoords: {requests: []fieldRequest{
+		quarryerr.CodeMaxConditions: {noField: "the filter's condition count"},
+		quarryerr.CodeInvalidGeoCoords: {requests: []fieldRequest{
 			{"point", filterDoc(`{"location":{"$near":{"lat":999,"lon":-74.006,"distance":"5km"}}}`), "location"},
 		}},
-		core.CodeInvalidDistance: {requests: []fieldRequest{
+		quarryerr.CodeInvalidDistance: {requests: []fieldRequest{
 			{"distance", filterDoc(`{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5parsecs"}}}`), "location"},
 		}},
-		core.CodeInvalidGeoPolygon: {requests: []fieldRequest{
+		quarryerr.CodeInvalidGeoPolygon: {requests: []fieldRequest{
 			{"polygon", filterDoc(`{"location":{"$within":{"points":[{"lat":40.77,"lon":-73.98},{"lat":40.73,"lon":-74.02}]}}}`), "location"},
 		}},
-		core.CodeGeoNotSupported: {requests: []fieldRequest{
+		quarryerr.CodeGeoNotSupported: {requests: []fieldRequest{
 			{"dialect", build(`{"spot":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5km"}}}`), "spot"},
 		}},
-		core.CodeInvalidUUID: {requests: []fieldRequest{{"uuid", filterDoc(`{"owner":"not-a-uuid"}`), "owner"}}},
-		core.CodeRelationVerbNotAllowed: {requests: []fieldRequest{
+		quarryerr.CodeInvalidUUID: {requests: []fieldRequest{{"uuid", filterDoc(`{"owner":"not-a-uuid"}`), "owner"}}},
+		quarryerr.CodeRelationVerbNotAllowed: {requests: []fieldRequest{
 			{"compiled relation test", func(t *testing.T) error {
 				schema, err := patch.NewPatchSchema("items", map[string]*patch.PathSchema{
 					"/tags": {
@@ -373,56 +374,56 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 				return err
 			}, "tags"},
 		}},
-		core.CodeRelationValueInvalid: {requests: []fieldRequest{
+		quarryerr.CodeRelationValueInvalid: {requests: []fieldRequest{
 			{"empty add", jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`), "tags"},
 		}},
-		core.CodeRelationPatchTooLarge: {requests: []fieldRequest{
+		quarryerr.CodeRelationPatchTooLarge: {requests: []fieldRequest{
 			{"keys", jsonPatch(`[{"op":"add","path":"/tags","value":[` + distinctKeys(patch.DefaultMaxRelationValues+1) + `]}]`), "tags"},
 		}},
-		core.CodeSchemaEncodingFailed: {noField: "a schema document the server could not encode"},
-		core.CodeSchemaViewFailed:     {noField: "a view function the server could not run"},
-		core.CodeTenantUnbound:        {noField: "a scope the server built for a resource that declares no tenancy"},
-		core.CodeUnsupportedMediaType: {noField: "a request body's media type, which no field holds"},
-		core.CodeBodyIncomplete:       {noField: "a request body the server did not receive whole"},
-		core.CodeRequestCanceled:      {noField: "a request cancelled before it finished"},
-		core.CodeDeadlineExceeded:     {noField: "a request past its deadline"},
-		core.CodeTransactionAborted:   {noField: "a transaction the database aborted"},
-		core.CodeCommitUnknown:        {noField: "a commit whose outcome is unknown"},
-		core.CodeInternal:             {noField: "a failure of the server no request is to blame for"},
-		core.CodeRequiredMember: {requests: []fieldRequest{
+		quarryerr.CodeSchemaEncodingFailed: {noField: "a schema document the server could not encode"},
+		quarryerr.CodeSchemaViewFailed:     {noField: "a view function the server could not run"},
+		quarryerr.CodeTenantUnbound:        {noField: "a scope the server built for a resource that declares no tenancy"},
+		quarryerr.CodeUnsupportedMediaType: {noField: "a request body's media type, which no field holds"},
+		quarryerr.CodeBodyIncomplete:       {noField: "a request body the server did not receive whole"},
+		quarryerr.CodeRequestCanceled:      {noField: "a request cancelled before it finished"},
+		quarryerr.CodeDeadlineExceeded:     {noField: "a request past its deadline"},
+		quarryerr.CodeTransactionAborted:   {noField: "a transaction the database aborted"},
+		quarryerr.CodeCommitUnknown:        {noField: "a commit whose outcome is unknown"},
+		quarryerr.CodeInternal:             {noField: "a failure of the server no request is to blame for"},
+		quarryerr.CodeRequiredMember: {requests: []fieldRequest{
 			{"create", create(`{"name":"a"}`), "id"},
 			{"batch row", createBatch(`[{"id":1},{"name":"a"}]`), "id"},
 			{"replace", replace(`{"title":"t","status":"active","rank":1,"memo":null}`), "name"},
 		}},
-		core.CodeMemberNotWritable: {requests: []fieldRequest{
+		quarryerr.CodeMemberNotWritable: {requests: []fieldRequest{
 			{"create", create(`{"id":1,"owner":"00000000-0000-0000-0000-000000000001"}`), "owner"},
 			{"batch row", createBatch(`[{"id":1},{"id":2,"count":"3"}]`), "count"},
 			{"replace", replace(`{"derived":"x"}`), "derived"},
 		}},
-		core.CodeStoredValueDiffers: {requests: []fieldRequest{
+		quarryerr.CodeStoredValueDiffers: {requests: []fieldRequest{
 			{"replace", judged(`{"name":"a","title":"t","status":"active","rank":1,"memo":null,"owner":"00000000-0000-0000-0000-000000000002"}`,
 				fieldRuleItem{Owner: uuid.MustParse("00000000-0000-0000-0000-000000000001")}), "owner"},
 		}},
-		core.CodeTooManyCreateRows:  {noField: "the batch's row count"},
-		core.CodeDuplicateBatchRows: {noField: "two rows of the batch, which details.rows names, sharing a key or every column of a unique constraint"},
-		core.CodeConflict:           {noField: "the key or a unique constraint, which details.key or details.constraint names"},
-		core.CodeTooManyRows:        {noField: "the rows the request reaches"},
-		core.CodeReferenceViolated:  {noField: "a foreign key, which the answer leaves unnamed"},
-		core.CodeCheckViolated:      {noField: "a check constraint, which the answer leaves unnamed"},
-		core.CodeNotNullViolated: {requests: []fieldRequest{
+		quarryerr.CodeTooManyCreateRows:  {noField: "the batch's row count"},
+		quarryerr.CodeDuplicateBatchRows: {noField: "two rows of the batch, which details.rows names, sharing a key or every column of a unique constraint"},
+		quarryerr.CodeConflict:           {noField: "the key or a unique constraint, which details.key or details.constraint names"},
+		quarryerr.CodeTooManyRows:        {noField: "the rows the request reaches"},
+		quarryerr.CodeReferenceViolated:  {noField: "a foreign key, which the answer leaves unnamed"},
+		quarryerr.CodeCheckViolated:      {noField: "a check constraint, which the answer leaves unnamed"},
+		quarryerr.CodeNotNullViolated: {requests: []fieldRequest{
 			{"a write the database refuses", func(t *testing.T) error {
-				violated := &core.ConstraintError{Table: "items", Kind: core.ConstraintNotNull, Columns: []string{"note"}, Member: "note", Index: -1}
+				violated := &quarryerr.ConstraintError{Table: "items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"note"}, Member: "note", Index: -1}
 				coded, ok := exchange.Coded(violated)
 				require.True(t, ok)
 				return coded
 			}, "note"},
 		}},
-		core.CodeNotFound:               {noField: "the row's key"},
-		core.CodePreconditionFailed:     {noField: "the row's state, which If-Match names"},
-		core.CodePreconditionRequired:   {noField: "a header, which details.header names"},
-		core.CodePreferenceRefused:      {noField: "the request's preferences, which details.tokens names"},
-		core.CodeConflictTargetUnscoped: {noField: "the conflict target, which details.constraint names, or the key"},
-		core.CodeConflictTargetFilled:   {noField: "the conflict target, which details.constraint names, or the key"},
+		quarryerr.CodeNotFound:               {noField: "the row's key"},
+		quarryerr.CodePreconditionFailed:     {noField: "the row's state, which If-Match names"},
+		quarryerr.CodePreconditionRequired:   {noField: "a header, which details.header names"},
+		quarryerr.CodePreferenceRefused:      {noField: "the request's preferences, which details.tokens names"},
+		quarryerr.CodeConflictTargetUnscoped: {noField: "the conflict target, which details.constraint names, or the key"},
+		quarryerr.CodeConflictTargetFilled:   {noField: "the conflict target, which details.constraint names, or the key"},
 	}
 	return rules
 }

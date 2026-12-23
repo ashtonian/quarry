@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // catalogSchema has a string column, a document whose members are paths, a
@@ -52,68 +53,68 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 		err = patch.ApplyPolicy(parsed, mustPolicy(t, opt))
 		return err
 	}
-	cases := map[core.Code]func() error{
-		core.CodeOpNotAllowed: func() error {
+	cases := map[quarryerr.Code]func() error{
+		quarryerr.CodeOpNotAllowed: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/name","value":"x"}]`, nil)
 			return err
 		},
-		core.CodeDepthExceeded: func() error {
+		quarryerr.CodeDepthExceeded: func() error {
 			cfg := core.DefaultConfig()
 			cfg.MaxDepth = 2
 			err := jsonPatch(`[{"op":"add","path":"/doc/a/b","value":1}]`, cfg)
 			return err
 		},
-		core.CodeTooManyOps: func() error {
+		quarryerr.CodeTooManyOps: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"a"},{"op":"replace","path":"/name","value":"b"},{"op":"replace","path":"/name","value":"c"}]`, nil)
 			return err
 		},
-		core.CodeInputTooLarge: func() error {
+		quarryerr.CodeInputTooLarge: func() error {
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = 8
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, cfg)
 			return err
 		},
-		core.CodeInvalidPatchOp: func() error {
+		quarryerr.CodeInvalidPatchOp: func() error {
 			err := jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`, nil)
 			return err
 		},
-		core.CodePatchFieldNotFound: func() error {
+		quarryerr.CodePatchFieldNotFound: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`, nil)
 			return err
 		},
-		core.CodePatchValueInvalid: func() error {
+		quarryerr.CodePatchValueInvalid: func() error {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":5}]`, nil)
 			return err
 		},
-		core.CodeInvalidJSON: func() error {
+		quarryerr.CodeInvalidJSON: func() error {
 			err := jsonPatch(`not json`, nil)
 			return err
 		},
-		core.CodePatchPolicyForbidden: func() error {
+		quarryerr.CodePatchPolicyForbidden: func() error {
 			err := policy(`[{"op":"replace","path":"/name","value":"x"}]`, patch.ForbidPaths("/name"))
 			return err
 		},
-		core.CodePatchPolicyValue: func() error {
+		quarryerr.CodePatchPolicyValue: func() error {
 			err := policy(`[{"op":"replace","path":"/name","value":"x"}]`, patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}}))
 			return err
 		},
-		core.CodeRelationVerbNotAllowed: func() error {
+		quarryerr.CodeRelationVerbNotAllowed: func() error {
 			err := compile(`[{"op":"test","path":"/tags","value":["a"]}]`)
 			return err
 		},
-		core.CodeRelationValueInvalid: func() error {
+		quarryerr.CodeRelationValueInvalid: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`, nil)
 			return err
 		},
-		core.CodeRelationPatchTooLarge: func() error {
+		quarryerr.CodeRelationPatchTooLarge: func() error {
 			err := jsonPatch(`[{"op":"add","path":"/tags","value":["a","b","c"]}]`, nil)
 			return err
 		},
-		core.CodeTestOpSQL: func() error {
+		quarryerr.CodeTestOpSQL: func() error {
 			err := compile(`[{"op":"test","path":"/name","value":"x"}]`)
 			return err
 		},
-		core.CodeOpNotSQLCompilable: func() error {
+		quarryerr.CodeOpNotSQLCompilable: func() error {
 			err := compile(`[{"op":"move","from":"/note","path":"/name"}]`)
 			return err
 		},
@@ -123,7 +124,7 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 		if !assert.True(t, ok, "%s has no case that provokes it", code) {
 			continue
 		}
-		var pe *core.Error
+		var pe *quarryerr.Error
 		err := provoke()
 		codeString := code.String()
 		if assert.ErrorAs(t, err, &pe, codeString) {
@@ -136,7 +137,7 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 	err := compile(`[{"op":"replace","path":"/loose","value":"x"}]`)
 	assert.ErrorIs(t, err, patch.ErrSQLColumnMissing)
 	assert.ErrorContains(t, err, "path /loose")
-	_, isCodedError := errors.AsType[*core.Error](err)
+	_, isCodedError := errors.AsType[*quarryerr.Error](err)
 	assert.False(t, isCodedError)
 }
 
@@ -156,9 +157,9 @@ func TestMaxOperations_BoundsPatchesAlone(t *testing.T) {
 	parser := patch.NewParser(schema, nil)
 
 	_, err := parser.ParseOps(ops)
-	requireCode(t, err, core.CodeTooManyOps.String())
+	requireCode(t, err, quarryerr.CodeTooManyOps.String())
 	_, err = patch.ParseMergePatchMap(members, schema, nil)
-	requireCode(t, err, core.CodeTooManyOps.String())
+	requireCode(t, err, quarryerr.CodeTooManyOps.String())
 
 	replaced, err := parser.ParseMembers(ops)
 	require.NoError(t, err)
@@ -192,7 +193,7 @@ func TestParseMembers_RefusesAMemberByItsPath(t *testing.T) {
 			var paths []string
 			var indexes []int
 			for _, refusal := range refusals {
-				pe, isCodedError := errors.AsType[*core.Error](refusal)
+				pe, isCodedError := errors.AsType[*quarryerr.Error](refusal)
 				require.True(t, isCodedError, "%v", refusal)
 				paths = append(paths, pe.Path)
 				if pe.Index != nil {

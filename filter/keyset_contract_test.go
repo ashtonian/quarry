@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // mintCursor builds an encoded token whose field list mirrors the given
@@ -26,14 +27,14 @@ func mintCursor(t *testing.T, reverse bool, fields ...filter.CursorField) string
 	return cur
 }
 
-func assertParseCode(t *testing.T, err error, code core.Code) {
+func assertParseCode(t *testing.T, err error, code quarryerr.Code) {
 	t.Helper()
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	var pe *core.Error
+	var pe *quarryerr.Error
 	if !errors.As(err, &pe) {
-		t.Fatalf("expected *core.Error, got %T: %v", err, err)
+		t.Fatalf("expected *quarryerr.Error, got %T: %v", err, err)
 	}
 	codeString := code.String()
 	if pe.Code != codeString {

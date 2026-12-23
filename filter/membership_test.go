@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func memberSchema() *ResourceSchema {
@@ -116,7 +117,7 @@ func TestMembership_InListOfOneScalarType(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			_, err := NewSQLBuilder(memberSchema(), PostgresDialect{}).Build(memberAST(t, "parent_id", &Lookup{Table: "t", Project: "p", Where: WhereIn("c", vs...)}, false))
 			require.ErrorIs(t, err, ErrPolicyInvalid)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
 		})
 	}
@@ -231,7 +232,7 @@ func TestMembership_RefusesMalformedLookups(t *testing.T) {
 			})
 			require.ErrorIs(t, err, ErrPolicyInvalid)
 			assert.ErrorContains(t, err, `field "`+tc.field+`": `, "the constraint is named")
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "a lookup is the server's, never the request's")
 		})
 	}

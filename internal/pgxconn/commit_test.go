@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // unsent is an error pgx reports for a statement it never sent.
@@ -48,7 +48,7 @@ func TestCommitOutcome_SaysWhetherTheCommitMayHaveTaken(t *testing.T) {
 			assert.Equal(t, tc.unknown, errors.Is(err, backend.ErrCommitUnknown))
 			assert.Equal(t, tc.serialization, errors.Is(err, backend.ErrSerialization))
 			// The commit stage's end is the cause; the request names it.
-			_, named := errors.AsType[*core.StatementError](err)
+			_, named := errors.AsType[*quarryerr.StatementError](err)
 			assert.False(t, named, "%v", err)
 			if !tc.unknown && !tc.serialization {
 				assert.Equal(t, tc.err, err, "a known outcome is the cause as it is")

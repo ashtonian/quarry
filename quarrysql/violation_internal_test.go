@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	_ "modernc.org/sqlite"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The violations SQLite reports through modernc.org/sqlite, classified from
@@ -55,20 +55,20 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		name       string
 		stmt       string
 		violated   bool
-		kind       core.ConstraintKind
+		kind       quarryerr.ConstraintKind
 		constraint string
 		columns    []string
 		table      string
 	}{
-		{name: "a column's unique", stmt: `INSERT INTO items (id, sku) VALUES (2, 's')`, violated: true, kind: core.ConstraintUnique, columns: []string{"sku"}},
-		{name: "a composite unique", stmt: `INSERT INTO items (id, a, b) VALUES (2, 'a', 'b')`, violated: true, kind: core.ConstraintUnique, columns: []string{"a", "b"}},
-		{name: "a rowid key", stmt: `INSERT INTO items (id) VALUES (1)`, violated: true, kind: core.ConstraintUnique, columns: []string{"id"}},
-		{name: "a WITHOUT ROWID key", stmt: `INSERT INTO codes VALUES ('c')`, violated: true, kind: core.ConstraintUnique, columns: []string{"code"}},
-		{name: "an index over an expression", stmt: `INSERT INTO items (id, name) VALUES (2, 'N')`, violated: true, kind: core.ConstraintUnique, constraint: "items_lower_name"},
-		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: core.ConstraintCheck, constraint: "positive"},
-		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: core.ConstraintCheck, constraint: "m < (10)"},
-		{name: "a foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: core.ConstraintReference},
-		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`, violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}, table: "items"},
+		{name: "a column's unique", stmt: `INSERT INTO items (id, sku) VALUES (2, 's')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"sku"}},
+		{name: "a composite unique", stmt: `INSERT INTO items (id, a, b) VALUES (2, 'a', 'b')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}},
+		{name: "a rowid key", stmt: `INSERT INTO items (id) VALUES (1)`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"id"}},
+		{name: "a WITHOUT ROWID key", stmt: `INSERT INTO codes VALUES ('c')`, violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"code"}},
+		{name: "an index over an expression", stmt: `INSERT INTO items (id, name) VALUES (2, 'N')`, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_lower_name"},
+		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},
+		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "m < (10)"},
+		{name: "a foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: quarryerr.ConstraintReference},
+		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`, violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"required"}, table: "items"},
 		{name: "a trigger's RAISE of a unique violation's text", stmt: `INSERT INTO items (id, raised) VALUES (2, 'r')`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,19 +95,19 @@ func TestViolation_ClassifiesAnUncodedMessage(t *testing.T) {
 		name       string
 		msg        string
 		violated   bool
-		kind       core.ConstraintKind
+		kind       quarryerr.ConstraintKind
 		constraint string
 		columns    []string
 		table      string
 	}{
-		{name: "a unique, wrapped", msg: "exec: UNIQUE constraint failed: items.a, items.b", violated: true, kind: core.ConstraintUnique, columns: []string{"a", "b"}},
-		{name: "an unqualified column", msg: "UNIQUE constraint failed: sku", violated: true, kind: core.ConstraintUnique, columns: []string{"sku"}},
-		{name: "an index over an expression", msg: "UNIQUE constraint failed: index 'items_lower_name'", violated: true, kind: core.ConstraintUnique, constraint: "items_lower_name"},
-		{name: "a check", msg: "CHECK constraint failed: positive", violated: true, kind: core.ConstraintCheck, constraint: "positive"},
-		{name: "an unnamed check ending in parenthesised digits", msg: "CHECK constraint failed: m < (10)", violated: true, kind: core.ConstraintCheck, constraint: "m < (10)"},
-		{name: "a foreign key", msg: "FOREIGN KEY constraint failed", violated: true, kind: core.ConstraintReference},
-		{name: "NOT NULL", msg: "NOT NULL constraint failed: items.required", violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}, table: "items"},
-		{name: "NOT NULL of an unqualified column", msg: "NOT NULL constraint failed: required", violated: true, kind: core.ConstraintNotNull, columns: []string{"required"}},
+		{name: "a unique, wrapped", msg: "exec: UNIQUE constraint failed: items.a, items.b", violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"a", "b"}},
+		{name: "an unqualified column", msg: "UNIQUE constraint failed: sku", violated: true, kind: quarryerr.ConstraintUnique, columns: []string{"sku"}},
+		{name: "an index over an expression", msg: "UNIQUE constraint failed: index 'items_lower_name'", violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_lower_name"},
+		{name: "a check", msg: "CHECK constraint failed: positive", violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},
+		{name: "an unnamed check ending in parenthesised digits", msg: "CHECK constraint failed: m < (10)", violated: true, kind: quarryerr.ConstraintCheck, constraint: "m < (10)"},
+		{name: "a foreign key", msg: "FOREIGN KEY constraint failed", violated: true, kind: quarryerr.ConstraintReference},
+		{name: "NOT NULL", msg: "NOT NULL constraint failed: items.required", violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"required"}, table: "items"},
+		{name: "NOT NULL of an unqualified column", msg: "NOT NULL constraint failed: required", violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"required"}},
 		{name: "no violation", msg: "no such table: items"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

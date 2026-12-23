@@ -5,31 +5,31 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ErrPrecondition matches a write refused because the row's state is not
 // the one If-Match names (errors.Is): E2094, nothing written.
-var ErrPrecondition error = core.CodePreconditionFailed
+var ErrPrecondition error = quarryerr.CodePreconditionFailed
 
 // preconditionFailed is the E2094 of a request whose If-Match or
 // If-None-Match does not hold for the target's state.
-func preconditionFailed() *core.Error {
-	err := core.NewError(core.CodePreconditionFailed, "a precondition the request names does not hold for the target's state")
+func preconditionFailed() *quarryerr.Error {
+	err := quarryerr.NewError(quarryerr.CodePreconditionFailed, "a precondition the request names does not hold for the target's state")
 	return err
 }
 
 // preconditionRequired is the E2095 of a one-row write without If-Match
 // on routes that require one.
-func preconditionRequired() *core.Error {
-	err := core.NewError(core.CodePreconditionRequired, "this write needs If-Match naming the row's ETag", core.WithDetail("header", "If-Match"))
+func preconditionRequired() *quarryerr.Error {
+	err := quarryerr.NewError(quarryerr.CodePreconditionRequired, "this write needs If-Match naming the row's ETag", quarryerr.WithDetail("header", "If-Match"))
 	return err
 }
 
 // Problem answers err when quarry codes it (Coded): every store
 // refusal, a parse error, a refused precondition or preference, as the
 // code's status (Status) and the problem body (client.Error), with nil.
-// An E2123 sends the media types its details name (core.DetailAccept) as
+// An E2123 sends the media types its details name (quarryerr.DetailAccept) as
 // Header.Accepted; set its Method to the request's to send Accept-Patch or
 // Accept-Post beside Accept, as the routes do. A
 // coded server failure, whose status is 500 (E2122, a tenant on a
@@ -64,8 +64,8 @@ func problemFor(h ResponseHeader, err error) (Response, error) {
 }
 
 // problemWith is pe's problem answer, sent with h.
-func problemWith(h ResponseHeader, pe *core.Error) Response {
-	status := Status(core.Code(pe.Code))
+func problemWith(h ResponseHeader, pe *quarryerr.Error) Response {
+	status := Status(quarryerr.Code(pe.Code))
 	body := client.Error{
 		Code:    client.Code(pe.Code),
 		Status:  status,
@@ -74,8 +74,8 @@ func problemWith(h ResponseHeader, pe *core.Error) Response {
 		Index:   pe.Index,
 		Details: pe.Details,
 	}
-	accepted, ok := pe.Details[core.DetailAccept].([]string)
-	if ok && pe.Code == string(core.CodeUnsupportedMediaType) {
+	accepted, ok := pe.Details[quarryerr.DetailAccept].([]string)
+	if ok && pe.Code == string(quarryerr.CodeUnsupportedMediaType) {
 		h.Accepted.Media = slices.Clone(accepted)
 	}
 	res := Response{Status: status, Header: h, Body: body}

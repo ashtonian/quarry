@@ -13,8 +13,10 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // checkJSONMembers rejects members of data, a value encoded as JSON, that a
@@ -279,7 +281,7 @@ type absentObject struct {
 // object at a.member, which its whole write a.failures refuse: the parse
 // cannot tell whether the row will, so the update that meets one fails
 // (Precondition.Err). nil where nothing refuses it.
-func (a absentObject) refusal(op PatchOp, path string) *core.Error {
+func (a absentObject) refusal(op PatchOp, path string) *quarryerr.Error {
 	if len(a.failures) == 0 {
 		return nil
 	}
@@ -376,7 +378,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// Decode once to check the entire input, including unknown nested
 		// fields. Only the members the merge names are encoded again: one it
 		// leaves out keeps what the document stores, and its zero value may
-		// encode to nothing (core.Date's).
+		// encode to nothing (rowtype.Date's).
 		decoded, err := decodeTyped(t, obj)
 		if err != nil {
 			return nil, members, err
@@ -435,7 +437,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				members = append(members, membersOf(name, name, below)...)
 			} else {
 				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
-				_, array := core.AnySlice(value)
+				_, array := corevalue.AnySlice(value)
 				if err == nil && array && !m.declared {
 					_, err = normalizeTyped(field.Type(), value)
 				}

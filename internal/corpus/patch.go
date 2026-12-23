@@ -21,12 +21,14 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of patch's SQL (patch.BuildPatchSQL), each statement executed on
@@ -667,9 +669,9 @@ func buildPatchSQLMembers(t *testing.T, engine Engine) {
 				require.NoError(t, err)
 				res, err := patch.BuildPatchSQL(parsed, d, docsTable())
 				if tc.want == "" && err != nil {
-					pe, ok := errors.AsType[*core.Error](err)
+					pe, ok := errors.AsType[*quarryerr.Error](err)
 					require.True(t, ok, "%v is no Error", err)
-					assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, "the patch's own operations settle it fails")
+					assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code, "the patch's own operations settle it fails")
 					require.NotNil(t, pe.Index)
 					assert.Equal(t, tc.unmet, *pe.Index)
 					require.Error(t, referenceErr, "json-patch fails it too")
@@ -957,7 +959,7 @@ func wrapperTableOn(engine Kind) wrapperTable {
 			if !at.Valid {
 				return nil
 			}
-			stamp := core.FormatTimestamp(at.Time)
+			stamp := corevalue.FormatTimestamp(at.Time)
 			return stamp
 		}}
 		return table
@@ -1023,9 +1025,9 @@ func patchOperations(t *testing.T, engine Engine) {
 		patch.PatchOpRemove:      {body: `[{"op":"remove","path":"/note"}]`, want: patchedRow{ID: "o1", Name: "first", Tags: []string{"a"}}},
 		patch.PatchOpReplace:     {body: `[{"op":"replace","path":"/name","value":"second"}]`, want: patchedRow{ID: "o1", Name: "second", Note: new("n"), Tags: []string{"a"}}},
 		patch.PatchOpArrayAppend: {body: `[{"op":"array_append","path":"/tags","value":"b"}]`, want: patchedRow{ID: "o1", Name: "first", Note: new("n"), Tags: []string{"a", "b"}}},
-		patch.PatchOpMove:        {body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		patch.PatchOpCopy:        {body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: core.CodeOpNotSQLCompilable.String()},
-		patch.PatchOpTest:        {body: `[{"op":"test","path":"/note","value":"n"}]`, refused: core.CodeTestOpSQL.String()},
+		patch.PatchOpMove:        {body: `[{"op":"move","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		patch.PatchOpCopy:        {body: `[{"op":"copy","from":"/note","path":"/note"}]`, refused: quarryerr.CodeOpNotSQLCompilable.String()},
+		patch.PatchOpTest:        {body: `[{"op":"test","path":"/note","value":"n"}]`, refused: quarryerr.CodeTestOpSQL.String()},
 	}
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		for _, op := range patch.Ops() {
@@ -1042,7 +1044,7 @@ func patchOperations(t *testing.T, engine Engine) {
 				_, err = r.Update(t.Context(), parsed, quarry.ByID("o1"), quarry.Scope{})
 				capability := patchOp(op)
 				if !b.supports(capability) {
-					refusal, ok := errors.AsType[*core.Error](err)
+					refusal, ok := errors.AsType[*quarryerr.Error](err)
 					require.True(t, ok, "%v", err)
 					assert.Equal(t, tc.refused, refusal.Code)
 					assert.Equal(t, []patchedRow{seed}, readRows(t, b, r, "patched_rows"), "a refused update writes nothing")

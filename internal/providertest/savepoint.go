@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Exec runs one statement a transaction sends outside a write's own steps:
@@ -133,7 +133,7 @@ func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexe
 				}
 				return
 			}
-			statement, ok := errors.AsType[*core.StatementError](err)
+			statement, ok := errors.AsType[*quarryerr.StatementError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "items", statement.Table)
 			assert.Equal(t, string(tt.failed), statement.Statement)

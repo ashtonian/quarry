@@ -27,6 +27,8 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 func TestRegisterResource(t *testing.T) {
@@ -151,7 +153,7 @@ func TestSchemaRegistry_StatesWhatACreateWritingNothingRefuses(t *testing.T) {
 	require.NoError(t, err)
 	for _, member := range resp.Create.Refused {
 		_, err := res.ParseCreate([]byte(`{"` + member + `":1}`))
-		fixture.RequireFieldCode(t, err, core.CodeMemberNotWritable, member)
+		fixture.RequireFieldCode(t, err, quarryerr.CodeMemberNotWritable, member)
 	}
 }
 
@@ -321,8 +323,8 @@ func TestRegisterResourceViews_ServesTheRequestsView(t *testing.T) {
 	require.Error(t, err)
 
 	_, err = reg.SchemaForContext(t.Context(), "nope")
-	require.ErrorIs(t, err, core.CodeSchemaNotFound)
-	var pe *core.Error
+	require.ErrorIs(t, err, quarryerr.CodeSchemaNotFound)
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, map[string]any{"resource": "nope"}, pe.Details)
 
@@ -559,7 +561,7 @@ func TestEncodedSchema_IsTheDocumentEncodedOnce(t *testing.T) {
 	}())
 
 	_, err = reg.EncodedSchemaForContext(t.Context(), "nope")
-	require.ErrorIs(t, err, core.CodeSchemaNotFound)
+	require.ErrorIs(t, err, quarryerr.CodeSchemaNotFound)
 }
 
 // A view of a resource a model bound carries the model's relations, a
@@ -879,7 +881,7 @@ func filterCode(t *testing.T, parseFilter func(string) error, name string, op fi
 	if err == nil {
 		return ""
 	}
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%s $%s: %v is no Error", name, op, err)
 	return pe.Code
 }
@@ -915,7 +917,7 @@ type publishedDoc struct {
 	Named  string           `json:"named" required:"create"`
 	Status string           `json:"status" default:"draft" default_on:"replace"`
 	Count  int              `json:"count" min:"1"`
-	Due    core.Date        `json:"due"`
+	Due    rowtype.Date     `json:"due"`
 	Home   publishedAddress `json:"home"`
 	Note   string           `json:"note"`
 }
@@ -992,9 +994,9 @@ func TestSchemaDocument_PublishesWhatAWholeWriteDoesWithAMemberLeftOut(t *testin
 				require.NoError(t, err)
 				err = write(string(document))
 				if sections[section][left].Required {
-					var refusal *core.Error
+					var refusal *quarryerr.Error
 					require.ErrorAs(t, err, &refusal)
-					assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
+					assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 					return
 				}
 				assert.NoError(t, err)
@@ -1034,15 +1036,15 @@ func TestSchemaDocument_PatchClearsNoFieldItRequires(t *testing.T) {
 
 	for _, body := range []string{`{"note":null}`, `{"tags":null}`} {
 		_, err := res.ParseMergePatch([]byte(body))
-		var refusal *core.Error
+		var refusal *quarryerr.Error
 		require.ErrorAs(t, err, &refusal, body)
-		assert.Equal(t, core.CodeOpNotAllowed.String(), refusal.Code, body)
+		assert.Equal(t, quarryerr.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/note"}]`, `[{"op":"replace","path":"/tags","value":null}]`} {
 		_, err := res.ParsePatch([]byte(body))
-		var refusal *core.Error
+		var refusal *quarryerr.Error
 		require.ErrorAs(t, err, &refusal, body)
-		assert.Equal(t, core.CodeOpNotAllowed.String(), refusal.Code, body)
+		assert.Equal(t, quarryerr.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/tags","value":["t1"]}]`, `[{"op":"replace","path":"/tags","value":[]}]`} {
 		_, err := res.ParsePatch([]byte(body))

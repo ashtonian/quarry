@@ -1,6 +1,9 @@
 package filter
 
-import "github.com/ashtonian/quarry/core"
+import (
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+)
 
 // typedMember reports a member of type t is compared, keyed and sorted by
 // its Scalar alone (readPathScalar), which every reading of it holds
@@ -15,7 +18,7 @@ func typedMember(t core.FieldType) bool {
 }
 
 // documentTruth is op's truth on doc, a document column's present value,
-// as jsonb decides it: decoded JSON as core.JSONEqual, JSONContains and
+// as jsonb decides it: decoded JSON as corevalue.JSONEqual, JSONContains and
 // JSONHasKey read it, a Document on its entries alike. lit is the filter's
 // document, key a `$has_key`'s key.
 func documentTruth(op FilterOperator, lit any, key string, doc any) Truth {
@@ -38,10 +41,10 @@ func documentTruth(op FilterOperator, lit any, key string, doc any) Truth {
 	}
 	switch op {
 	case OpEq:
-		truth := truthOf(core.JSONEqual(doc, lit))
+		truth := truthOf(corevalue.JSONEqual(doc, lit))
 		return truth
 	case OpNe:
-		truth := truthOf(!core.JSONEqual(doc, lit))
+		truth := truthOf(!corevalue.JSONEqual(doc, lit))
 		return truth
 	case OpContains:
 		truth := truthOf(JSONContains(doc, lit))
@@ -51,7 +54,7 @@ func documentTruth(op FilterOperator, lit any, key string, doc any) Truth {
 	return truth
 }
 
-// equal is core.JSONEqual of entry i and lit, a decoded document.
+// equal is corevalue.JSONEqual of entry i and lit, a decoded document.
 func (d *Document) equal(i uint32, lit any) bool {
 	n, ok := d.entry(i)
 	kind := nodeNull
@@ -93,7 +96,7 @@ func (d *Document) equal(i uint32, lit any) bool {
 	if kind != nodeNumber {
 		return false
 	}
-	c, comparable := core.CompareNumbers(n.number(), lit)
+	c, comparable := corevalue.CompareNumbers(n.number(), lit)
 	equal := comparable && c == 0
 	return equal
 }

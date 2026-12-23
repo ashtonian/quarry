@@ -16,6 +16,8 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding the members of a typed document to the rules their
@@ -91,9 +93,9 @@ type mrBoundedInner struct {
 
 // mrDated holds dates, whose zero value a document holds by no value.
 type mrDated struct {
-	Name string    `json:"name"`
-	When core.Date `json:"when"`
-	Due  core.Date `json:"due" default:"2027-01-01"`
+	Name string       `json:"name"`
+	When rowtype.Date `json:"when"`
+	Due  rowtype.Date `json:"due" default:"2027-01-01"`
 }
 
 // mrPath is a write that sets v whole and the operation whose member rules
@@ -218,9 +220,9 @@ func checkMemberRules[V any](t *testing.T, b sqlBackend, table ruleTable, bodies
 // assertRefused holds err to E2077 whose message holds reason.
 func assertRefused(t *testing.T, err error, reason string) {
 	t.Helper()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Contains(t, refusal.Message, reason)
 }
 
@@ -386,9 +388,9 @@ func checkPatchRefusals[V any](t *testing.T, b sqlBackend, table ruleTable, refu
 				w.reset(t, true)
 				before := w.held(t)
 				err := w.patchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*core.Error](err)
+				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
 				parsed, err := w.parse(refusal.operations, quarry.WithPatchFindings())
 				require.NoError(t, err)
@@ -461,9 +463,9 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine Engine) {
 			// whole, which a batch compiles for no row.
 			rows = []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: partial}}
 			_, err = r.UpdateBatch(t.Context(), rows, quarry.Scope{})
-			refusal, ok := errors.AsType[*core.Error](err)
+			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "a request's error: %v", err)
-			assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+			assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 		})
 		t.Run("ApplyValidatedPatch", func(t *testing.T) {
 			applied, err := r.ApplyValidatedPatch(filled, ruleRow[*mrSigned]{ID: "a"})
@@ -621,9 +623,9 @@ func checkAbsentMerges(t *testing.T, b sqlBackend, table ruleTable, cases []mrAb
 					before := w.held(t)
 					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 					if tt.decidedByRow {
-						refusal, ok := errors.AsType[*core.Error](err)
+						refusal, ok := errors.AsType[*quarryerr.Error](err)
 						require.True(t, ok, "a request's error: %v", err)
-						assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+						assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 						assert.Equal(t, before, w.held(t), "nothing is written")
 						return
 					}
@@ -757,9 +759,9 @@ func memberPatch(t *testing.T, violation mrViolation) string {
 // and a constraint error of its constraint and limit.
 func assertViolation(t *testing.T, err error, violation mrViolation) {
 	t.Helper()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, violation.member, refusal.Path, refusal.Message)
 	broken, ok := errors.AsType[*patch.ConstraintError](err)
 	require.True(t, ok, "a constraint error: %v", err)
@@ -768,7 +770,7 @@ func assertViolation(t *testing.T, err error, violation mrViolation) {
 }
 
 // memberRulesNeedADateValue refuses a whole write that leaves out a member
-// whose zero value a document holds by no value, a core.Date's, or sends
+// whose zero value a document holds by no value, a rowtype.Date's, or sends
 // it as null, as a member that needs a value, and as a finding with its
 // member under WithPatchFindings; its default, a date's text as written,
 // is its value where it has one.
@@ -802,8 +804,8 @@ func memberRulesNeedADateValue(t *testing.T, engine Engine) {
 // by value, a pointer's target and a map's entry.
 type mrStamped struct {
 	Name  string                    `json:"name"`
-	When  core.Date                 `json:"when"`
-	Addr  core.Inet                 `json:"addr"`
+	When  rowtype.Date              `json:"when"`
+	Addr  rowtype.Inet              `json:"addr"`
 	Code  mrCode                    `json:"code"`
 	Inner mrStampedInner            `json:"inner"`
 	Extra *mrStampedInner           `json:"extra"`
@@ -812,10 +814,10 @@ type mrStamped struct {
 
 // mrStampedInner holds them below mrStamped.
 type mrStampedInner struct {
-	Note string    `json:"note"`
-	When core.Date `json:"when"`
-	Addr core.Inet `json:"addr"`
-	Code mrCode    `json:"code"`
+	Note string       `json:"note"`
+	When rowtype.Date `json:"when"`
+	Addr rowtype.Inet `json:"addr"`
+	Code mrCode       `json:"code"`
 }
 
 // mrCode is a code whose own JSON refuses its zero value, as a type that
@@ -948,9 +950,9 @@ func checkStoredMerges[V any](t *testing.T, b sqlBackend, table ruleTable, write
 				w.reset(t, true)
 				before := w.held(t)
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
+				assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, before, w.held(t), "nothing is written")
 			})
 		}

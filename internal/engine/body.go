@@ -12,11 +12,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The patch media types ParsePatchRequest reads.
@@ -40,7 +40,7 @@ func requestMedia(contentType, request string, accepted ...string) (string, erro
 	if len(accepted) > 1 {
 		message = fmt.Sprintf("a %s body is one of %s", request, strings.Join(accepted, ", "))
 	}
-	refused := core.NewError(core.CodeUnsupportedMediaType, message, core.WithDetail(core.DetailAccept, slices.Clone(accepted)))
+	refused := quarryerr.NewError(quarryerr.CodeUnsupportedMediaType, message, quarryerr.WithDetail(quarryerr.DetailAccept, slices.Clone(accepted)))
 	return "", refused
 }
 
@@ -66,18 +66,18 @@ func (a *Resource) ParsePatchRequest(contentType string, body io.Reader, opts ..
 // readBody reads body up to limit bytes, which is positive (a request body
 // is always bounded: ListBodyLimit, PatchBodyLimit), without reading past
 // it (reqbody.Read). A body over limit is E2063; a read that fails is a
-// *core.BodyReadError.
+// *quarryerr.BodyReadError.
 func (r *Core) readBody(body io.Reader, limit int, request string) ([]byte, error) {
 	if body == nil {
 		return nil, nil
 	}
 	data, err := reqbody.Read(body, limit)
 	if errors.Is(err, reqbody.ErrTooLarge) {
-		err = core.NewError(filter.ECodeInputTooLarge, fmt.Sprintf("%s body exceeds maximum %d bytes", request, limit))
+		err = quarryerr.NewError(filter.ECodeInputTooLarge, fmt.Sprintf("%s body exceeds maximum %d bytes", request, limit))
 		return nil, err
 	}
 	if err != nil {
-		err = &core.BodyReadError{Table: r.Table, Request: request, Err: err}
+		err = &quarryerr.BodyReadError{Table: r.Table, Request: request, Err: err}
 		return nil, err
 	}
 	return data, nil
@@ -93,8 +93,8 @@ func (a *Resource) ParseListBody(body io.Reader, opts ...ListParseOption) (*List
 	var members map[string]json.RawMessage
 	err = r.decoder.Decode(data, &members)
 	if err != nil || members == nil {
-		err = core.NewError(filter.ECodeInvalidJSON, "a list body is one JSON object, each member named once",
-			core.WithCause(err))
+		err = quarryerr.NewError(filter.ECodeInvalidJSON, "a list body is one JSON object, each member named once",
+			quarryerr.WithCause(err))
 		return nil, err
 	}
 	var in ListInput

@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/coretext"
 	"github.com/ashtonian/quarry/internal/shapes"
 )
 
@@ -449,12 +450,15 @@ func (c Capabilities) writableOperations() WriteOperations {
 
 type fieldsKey struct{ name, column string }
 
-// fieldEngines holds one engine per field-name tag: naming reads no other
-// tag. Each keeps every type it compiles, as views key maps by *Field and a
-// walk must be the same *StructFields every time.
-var fieldEngines sync.Map // field-name tag -> *gowalker.Engine
+// fieldEngines holds one engine per field-name tag, field-name tag ->
+// *gowalker.Engine: naming reads no other tag. Each keeps every type it
+// compiles, as views key maps by *Field and a walk must be the same
+// *StructFields every time.
+var fieldEngines sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-tag engines, bounded by the program's tags
 
-var fieldCaches sync.Map // fieldsKey -> *gowalker.TypeCache[*StructFields]
+// fieldCaches holds the walks of each tag pair: fieldsKey ->
+// *gowalker.TypeCache[*StructFields].
+var fieldCaches sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 
 // StructFields walks t (a struct, or a pointer to one) under the
 // generator's field-name and column tags. The walk is cached per type and
@@ -805,18 +809,8 @@ func ParseEnumTag(tag string) ([]string, error) {
 // begins with a quote or has a space at either edge, and written plain
 // otherwise.
 func FormatEnumTag(values []string) string {
-	written := make([]string, len(values))
-	for i, v := range values {
-		trimmed := strings.TrimSpace(v)
-		plain := v != "" && trimmed == v && !strings.Contains(v, ",") && !strings.HasPrefix(v, "'")
-		if plain {
-			written[i] = v
-			continue
-		}
-		written[i] = "'" + strings.ReplaceAll(v, "'", "''") + "'"
-	}
-	list := strings.Join(written, ",")
-	return list
+	tag := coretext.FormatEnumTag(values)
+	return tag
 }
 
 // EnumAllows reports whether value is one of values, an enum tag's values

@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/observe"
 	"github.com/ashtonian/quarry/quarrycrdb"
 	"github.com/ashtonian/quarry/quarrycrdb/internal/crdbtest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // labelsList lists the accounts with their total and their labels: the
@@ -228,7 +228,7 @@ func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 			assert.Equal(t, append(tc.began, "1 snapshot", "1 page", "1 count"), steps)
 			ended := stages[len(tc.began):]
 			require.ErrorIs(t, ended[0].Err, quarry.ErrSnapshotIsolation)
-			_, named := errors.AsType[*core.StatementError](ended[0].Err)
+			_, named := errors.AsType[*quarryerr.StatementError](ended[0].Err)
 			assert.False(t, named, "a stage's end is its cause")
 			for _, s := range ended[1:] {
 				require.ErrorIs(t, s.Err, observe.ErrStageNotRun, "stage %s", s.Statement())

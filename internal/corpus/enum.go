@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // levelKeyed is a row keyed by a level, a label of a database enum
@@ -238,7 +239,7 @@ func enumColumns(t *testing.T, engine Engine) {
 		t.Run("refused", func(t *testing.T) {
 			for _, tc := range []struct {
 				name, filter string
-				code         core.Code
+				code         quarryerr.Code
 			}{
 				{"eq of no label", `{"level":"nope"}`, filter.ECodeInvalidEnumValue},
 				{"in of no label", `{"level":{"$in":["low","nope"]}}`, filter.ECodeInvalidEnumValue},

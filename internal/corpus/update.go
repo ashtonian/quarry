@@ -21,10 +21,12 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -177,16 +179,16 @@ func runMemberUpdates(t *testing.T, b sqlBackend) {
 			parsed, err := r.ParsePatch([]byte(tc.ops))
 			require.NoError(t, err)
 			_, err = applyUpdate(t, r, false, parsed, tc.target, quarry.Scope{})
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v is no Error", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 			require.NotNil(t, pe.Index)
 			assert.Equal(t, tc.unmet, *pe.Index)
 			assert.Equal(t, tc.path, pe.Path)
 			assert.JSONEq(t, jsonOf(t, rows), jsonOf(t, stored(t, r)), "no row is written")
 
 			_, err = r.ApplyValidatedPatch(parsed, rows[tc.failing])
-			memory, ok := errors.AsType[*core.Error](err)
+			memory, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "ApplyValidatedPatch: %v is no Error", err)
 			assert.Equal(t, pe.Code, memory.Code)
 			assert.Equal(t, *pe.Index, *memory.Index)
@@ -246,7 +248,7 @@ func runPathPatches(t *testing.T, b sqlBackend) {
 	assert.Equal(t, []string{"b"}, ids(`{"settings.level":5}`), "another row is untouched")
 
 	_, err = r.ParseMergePatch([]byte(`{"settings":{"bogus":1}}`))
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe, "a member the type does not declare is refused, not stored")
 }
 
@@ -328,9 +330,9 @@ func runTypedMergePatch(t *testing.T, b sqlBackend) {
 		t.Run(tc.name, func(t *testing.T) {
 			provider, _ := b.open(t)
 			_, err := parseSDKPatch(resource(t, provider), tc.body)
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v is no Error", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 		})
 	}
 }
@@ -398,7 +400,7 @@ func testUpdateBatchDatabase(t *testing.T, b sqlBackend) {
 	for _, row := range res.Changed {
 		assert.Equal(t, "t1", row.TenantID)
 		assert.Equal(t, int64(4), row.Version)
-		assert.Equal(t, core.FormatTimestamp(stamp), row.UpdatedAt)
+		assert.Equal(t, corevalue.FormatTimestamp(stamp), row.UpdatedAt)
 		assert.Equal(t, 9, row.Meta.Count)
 		if row.ID == 5 {
 			assert.Nil(t, row.Reference)
@@ -1129,7 +1131,7 @@ func updateBatchMissingTargetNamesItsResourceOnce(t *testing.T, engine Engine) {
 		assert.Equal(t, 1, strings.Count(msg, "quarry:"), msg)
 		assert.Equal(t, 1, strings.Count(msg, "devices"), msg)
 		assert.NotContains(t, quarry.ErrUpdateBatchTargets.Error(), "quarry:")
-		_, isCodedError := errors.AsType[*core.Error](err)
+		_, isCodedError := errors.AsType[*quarryerr.Error](err)
 		assert.False(t, isCodedError, "the server's mistake, never the request's")
 	})
 }

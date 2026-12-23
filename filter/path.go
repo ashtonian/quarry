@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
 )
@@ -382,7 +383,7 @@ func scalarOf(v any) jsonScalar {
 	case bool:
 		s.kind, s.b = scalarBool, x
 	default:
-		if !core.IsNumber(v) {
+		if !corevalue.IsNumber(v) {
 			break
 		}
 		text, ok := decimals.Number(v)
@@ -416,7 +417,7 @@ func (d *Document) scalarAt(i uint32) jsonScalar {
 // boxedMember is m, a member read as a path of type t reads it
 // (readPathScalar), as Row's domain holds it: a number member as its
 // canonical decimal text, a json.Number; a boolean; any other as its text.
-func boxedMember(m core.Scalar, t core.FieldType) any {
+func boxedMember(m corevalue.Scalar, t core.FieldType) any {
 	switch t {
 	case core.FieldTypeBool:
 		ok := m.Bool()
@@ -430,53 +431,53 @@ func boxedMember(m core.Scalar, t core.FieldType) any {
 }
 
 // readPathScalar is s read as a path of type t reads it, as the Scalar it
-// compares as (core.CompareScalars) in its member type (memberType): a
+// compares as (corevalue.CompareScalars) in its member type (memberType): a
 // number member's canonical decimal text as a decimal, the text of a
-// string, a UUID (lower-case) or a timestamp (core.TimestampLayout), a
+// string, a UUID (lower-case) or a timestamp (corevalue.TimestampLayout), a
 // boolean. present is false when s holds no value of t.
-func readPathScalar(s jsonScalar, t core.FieldType) (m core.Scalar, present bool, err error) {
+func readPathScalar(s jsonScalar, t core.FieldType) (m corevalue.Scalar, present bool, err error) {
 	switch t {
 	case core.FieldTypeString:
-		m = core.TextScalar(s.text)
+		m = corevalue.TextScalar(s.text)
 		present = s.kind == scalarString
 		return m, present, nil
 	case core.FieldTypeInt, core.FieldTypeFloat:
-		m = core.DecimalScalar(s.text)
+		m = corevalue.DecimalScalar(s.text)
 		present = s.kind == scalarNumber
 		return m, present, nil
 	case core.FieldTypeDecimal:
 		switch s.kind {
 		case scalarNumber:
-			m = core.DecimalScalar(s.text)
+			m = corevalue.DecimalScalar(s.text)
 			return m, true, nil
 		case scalarString:
 			text, ok := decimals.StringMember(s.text)
-			m = core.DecimalScalar(text)
+			m = corevalue.DecimalScalar(text)
 			return m, ok, nil
 		}
-		return core.Scalar{}, false, nil
+		return corevalue.Scalar{}, false, nil
 	case core.FieldTypeBool:
-		m = core.BoolScalar(s.b)
+		m = corevalue.BoolScalar(s.b)
 		present = s.kind == scalarBool
 		return m, present, nil
 	case core.FieldTypeTimestamp:
 		if s.kind != scalarString {
-			return core.Scalar{}, false, nil
+			return corevalue.Scalar{}, false, nil
 		}
 		text, ok := canonicalTimestamp(s.text)
-		m = core.TextScalar(text)
+		m = corevalue.TextScalar(text)
 		return m, ok, nil
 	case core.FieldTypeUUID:
 		if s.kind != scalarString {
-			return core.Scalar{}, false, nil
+			return corevalue.Scalar{}, false, nil
 		}
 		text := asciiLower(s.text)
-		m = core.TextScalar(text)
+		m = corevalue.TextScalar(text)
 		present = uuidShape.MatchString(text)
 		return m, present, nil
 	}
 	err = fmt.Errorf("path type %s is not supported", t)
-	return core.Scalar{}, false, err
+	return corevalue.Scalar{}, false, err
 }
 
 // pathMember is document member v read as a path of type t, in the domain
@@ -523,8 +524,8 @@ func memberType(t core.FieldType) core.TypeInfo {
 }
 
 // canonicalTimestamp pads s, a UTC RFC 3339 member's text, to nine
-// fractional digits — core.TimestampLayout — so instants compare as text;
-// another shape is absent. Text with nine fractional digits already is
+// fractional digits — corevalue.TimestampLayout — so instants compare as
+// text; another shape is absent. Text with nine fractional digits already is
 // returned as it is.
 func canonicalTimestamp(s string) (string, bool) {
 	const canonicalWidth = len("2006-01-02T15:04:05.000000000Z")

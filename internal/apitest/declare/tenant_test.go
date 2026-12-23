@@ -13,7 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -526,7 +526,7 @@ func TestTenantColumn_BindsTheKeyType(t *testing.T) {
 	// stores, so a tenant beyond them is the server's mistake.
 	_, _, _, err := tenantKeyStatements[uint64TenantDevice](t, "9223372036854775808")
 	require.ErrorIs(t, err, quarry.ErrTenantInvalid)
-	require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
+	require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage)
 }
 
 func TestTenantColumn_RefusesTextTheKeyCannotHold(t *testing.T) {

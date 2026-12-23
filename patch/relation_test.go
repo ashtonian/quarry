@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Smoke test: a struct carrying both `quarry:"patch"` and `relation:"…"`
@@ -313,7 +315,7 @@ func TestRenderRelationOp_RefusesKeysBeyondStorage(t *testing.T) {
 		for _, d := range dialects {
 			t.Run(string(verb)+" on "+d.Name(), func(t *testing.T) {
 				_, err := patch.RenderRelationOp(op, d, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
-				require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
+				require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage)
 			})
 		}
 	}
@@ -321,7 +323,7 @@ func TestRenderRelationOp_RefusesKeysBeyondStorage(t *testing.T) {
 	for _, d := range dialects {
 		t.Run("a create's pairs on "+d.Name(), func(t *testing.T) {
 			_, err := patch.RenderRelationPairs(pairs, d, patch.RenderRelationOpOptions{})
-			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage)
+			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage)
 		})
 	}
 }
@@ -399,10 +401,10 @@ func TestRelationValueLimit(t *testing.T) {
 		} else {
 			_, err = patch.NewParser(schema, nil).Parse([]byte(body))
 		}
-		var pe *core.Error
+		var pe *quarryerr.Error
 		if assert.ErrorAs(t, err, &pe, body) {
-			assert.Equal(t, core.CodeRelationPatchTooLarge.String(), pe.Code)
-			assert.Equal(t, map[string]any{core.DetailField: "tags", patch.DetailValueCount: 4, patch.DetailValueLimit: 3}, pe.Details)
+			assert.Equal(t, quarryerr.CodeRelationPatchTooLarge.String(), pe.Code)
+			assert.Equal(t, map[string]any{quarryerr.DetailField: "tags", patch.DetailValueCount: 4, patch.DetailValueLimit: 3}, pe.Details)
 		}
 	}
 

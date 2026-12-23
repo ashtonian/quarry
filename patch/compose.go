@@ -13,6 +13,8 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ComposedPatch is a parsed patch composed into the update it makes of a
@@ -431,8 +433,8 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if op.Op == PatchOpArrayAppend && op.Schema.DataType != "" && op.Schema.DataType != core.FieldTypeArray {
 			// A JSON-document array (jsonb on PostgreSQL) has no native
 			// array_append; the document path applies it.
-			notNative := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("array_append on %s (a %s field) compiles to SQL only for native array columns — apply via ApplyValidatedPatch", op.Path, op.Schema.DataType),
-				core.WithPath(op.Path))
+			notNative := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("array_append on %s (a %s field) compiles to SQL only for native array columns — apply via ApplyValidatedPatch", op.Path, op.Schema.DataType),
+				quarryerr.WithPath(op.Path))
 			return nil, notNative
 		}
 	}
@@ -449,7 +451,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 	for _, op := range later {
 		var elems []any
 		if value != nil {
-			arr, ok := core.AnySlice(value)
+			arr, ok := corevalue.AnySlice(value)
 			if !ok {
 				err := fmt.Errorf("array append for %s: base value is %s, not an array", base.Path, gowalker.TypeText(reflect.TypeOf(value)))
 				return nil, err
@@ -457,7 +459,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 			elems = slices.Clone(arr)
 		}
 		// An element no store holds names the operation appending it.
-		err := core.StoredInteger(op.appended())
+		err := corevalue.StoredInteger(op.appended())
 		if err != nil {
 			err = storageError(op.Path, err)
 			return nil, err
@@ -510,7 +512,7 @@ func appendToWrittenText(t core.TypeInfo, op *PatchOperation) error {
 	message := fmt.Sprintf("%s of '%s': column %q holds whatever text %s's Value method writes, which need not be an array, so the database cannot append to it; "+
 		"write the list whole, or keep it in a native array of its elements, as the column's type in the database or quarry.ColumnType(%q, core.SQLTextArray) for text declares it",
 		op.Op, op.Path, list.SQLColumn, gowalker.TypeText(columnType(list.GoType)), list.SQLColumn)
-	err := core.NewError(core.CodePatchValueInvalid, message, core.WithPath(op.Path))
+	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, message, quarryerr.WithPath(op.Path))
 	return err
 }
 
@@ -527,14 +529,14 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		var err error
 		value, err = writingItself(columnType(base.Schema.GoType), value)
 		if err != nil {
-			refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("invalid value for path '%s': %v", base.Path, err),
-				core.WithPath(base.Path), core.WithCause(err))
+			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid value for path '%s': %v", base.Path, err),
+				quarryerr.WithPath(base.Path), quarryerr.WithCause(err))
 			return nil, refused
 		}
 	}
 	ch.value, ch.base = value, base
 	ch.stored = sync.OnceValues(func() (any, error) {
-		storageValue, err := core.StorageValue(ch.t, value)
+		storageValue, err := corevalue.StorageValue(ch.t, value)
 		return storageValue, err
 	})
 	return ch, nil

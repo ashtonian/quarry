@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // FilterParser parses JSON filter expressions into a FilterAST.
@@ -94,7 +95,7 @@ func (p *FilterParser) ParseBytes(data []byte) (*FilterAST, error) {
 	}
 
 	if p.config.MaxInputSize > 0 && len(data) > p.config.MaxInputSize {
-		err := core.NewError(ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(data), p.config.MaxInputSize))
+		err := quarryerr.NewError(ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(data), p.config.MaxInputSize))
 		return nil, err
 	}
 
@@ -102,7 +103,7 @@ func (p *FilterParser) ParseBytes(data []byte) (*FilterAST, error) {
 	var raw map[string]any
 	err := p.decoder.Decode(data, &raw)
 	if err != nil {
-		err = core.NewError(ECodeInvalidJSON, "invalid JSON syntax", core.WithCause(err))
+		err = quarryerr.NewError(ECodeInvalidJSON, "invalid JSON syntax", quarryerr.WithCause(err))
 		return nil, err
 	}
 
@@ -155,7 +156,7 @@ func (p *FilterParser) And(filters ...*FilterAST) (*FilterAST, error) {
 
 func (p *FilterParser) parseNode(raw map[string]any, depth int) (*FilterNode, error) {
 	if depth > p.config.MaxDepth {
-		err := core.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth exceeds maximum %d", p.config.MaxDepth))
+		err := quarryerr.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth exceeds maximum %d", p.config.MaxDepth))
 		return nil, err
 	}
 
@@ -199,7 +200,7 @@ func (p *FilterParser) parseLogical(op FilterOperator, value any, depth int) (*F
 	case OpNot:
 		obj, ok := value.(map[string]any)
 		if !ok {
-			err := core.NewError(ECodeInvalidJSON, "$not requires an object value")
+			err := quarryerr.NewError(ECodeInvalidJSON, "$not requires an object value")
 			return nil, err
 		}
 		child, err := p.parseNode(obj, depth+1)
@@ -207,7 +208,7 @@ func (p *FilterParser) parseLogical(op FilterOperator, value any, depth int) (*F
 			return nil, err
 		}
 		if child == nil { // empty {} yields a nil node — would SIGSEGV the SQL builder
-			err = core.NewError(ECodeInvalidJSON, "$not requires a non-empty object")
+			err = quarryerr.NewError(ECodeInvalidJSON, "$not requires a non-empty object")
 			return nil, err
 		}
 		logical := &FilterNode{Op: OpNot, Children: []*FilterNode{child}}
@@ -216,14 +217,14 @@ func (p *FilterParser) parseLogical(op FilterOperator, value any, depth int) (*F
 	case OpOr, OpAnd:
 		arr, ok := value.([]any)
 		if !ok {
-			err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires an array value", op))
+			err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires an array value", op))
 			return nil, err
 		}
 		var children []*FilterNode
 		for _, item := range arr {
 			obj, ok := item.(map[string]any)
 			if !ok {
-				err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s array items must be objects", op))
+				err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s array items must be objects", op))
 				return nil, err
 			}
 			child, err := p.parseNode(obj, depth+1)
@@ -235,14 +236,14 @@ func (p *FilterParser) parseLogical(op FilterOperator, value any, depth int) (*F
 			}
 		}
 		if len(children) == 0 { // [] or [{}] — zero children builds `WHERE ()`
-			err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires at least one non-empty condition", op))
+			err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("$%s requires at least one non-empty condition", op))
 			return nil, err
 		}
 		logical := &FilterNode{Op: op, Children: children}
 		return logical, nil
 	}
 
-	err := core.NewError(ECodeInvalidJSON, fmt.Sprintf("unknown logical operator: %s", op))
+	err := quarryerr.NewError(ECodeInvalidJSON, fmt.Sprintf("unknown logical operator: %s", op))
 	return nil, err
 }
 
@@ -250,7 +251,7 @@ func (p *FilterParser) parseFieldCondition(fieldName string, value any, depth in
 	field, ok := p.schema.RequestField(fieldName)
 	if !ok {
 		message := fmt.Sprintf("field '%s' is not filterable", fieldName) + p.schema.withheldReason(fieldName)
-		err := core.NewError(ECodeUnknownField, message, core.WithField(fieldName))
+		err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(fieldName))
 		return nil, err
 	}
 
@@ -282,14 +283,14 @@ func (p *FilterParser) parseOperatorObject(field *FieldSchema, obj map[string]an
 	for _, key := range slices.Sorted(maps.Keys(obj)) { // deterministic SQL text
 		val := obj[key]
 		if key == "" || key[0] != '$' {
-			err := core.NewError(ECodeInvalidOperator, fmt.Sprintf("unexpected key '%s' in operator object (keys must start with $)", key),
-				core.WithField(field.ExternalName))
+			err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("unexpected key '%s' in operator object (keys must start with $)", key),
+				quarryerr.WithField(field.ExternalName))
 			return nil, err
 		}
 		op, ok := parseOperator(key)
 		if !ok {
-			err := core.NewError(ECodeInvalidOperator, fmt.Sprintf("unknown operator '%s'", key),
-				core.WithField(field.ExternalName))
+			err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("unknown operator '%s'", key),
+				quarryerr.WithField(field.ExternalName))
 			return nil, err
 		}
 		if !field.allowsOperator(op) {
@@ -311,7 +312,7 @@ func (p *FilterParser) parseOperatorObject(field *FieldSchema, obj map[string]an
 			// their opposites select non-NULL.
 			want, ok := val.(bool)
 			if !ok {
-				err := core.NewError(ECodeValueTypeMismatch, key+" requires a boolean value", core.WithField(field.ExternalName))
+				err := quarryerr.NewError(ECodeValueTypeMismatch, key+" requires a boolean value", quarryerr.WithField(field.ExternalName))
 				return nil, err
 			}
 			isNull := want

@@ -13,10 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // badge is a row of lu_badges, whose code is unique within its tenant
@@ -108,7 +108,7 @@ func liveUniqueConflicts(t *testing.T, engine Engine) {
 		f := openBadges(t, b)
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
-		want := conflict{Table: "lu_badges", Kind: core.ConstraintUnique, Constraint: badgeCode, Columns: []string{"tenant_id", "code"}, Index: -1}
+		want := conflict{Table: "lu_badges", Kind: quarryerr.ConstraintUnique, Constraint: badgeCode, Columns: []string{"tenant_id", "code"}, Index: -1}
 
 		_, err := f.badges.Create(ctx, batch(t, f.badges, `[{"id":"n1","code":"B","name":"takes a deleted row's"}]`), t1)
 		require.NoError(t, err, "a deleted row's code is free")
@@ -244,7 +244,7 @@ func catalogLiveUniques(t *testing.T, engine Engine) {
 			`quarry: cl_other: declares LiveUnique("cl_other_sku", "sku"), which table cl_other does not hold: no unique index of its holds it; it holds ` + key("cl_other"),
 		}, sortedLike(strings.Split(err.Error(), "\n"), "cl_full", "cl_partial", "cl_retired", "cl_other"),
 			"cl_live and cl_enclosed are held: the predicate bare, quoted or enclosed")
-		declaration, ok := errors.AsType[*core.DeclarationError](err)
+		declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 		require.True(t, ok, "%v", err)
 		assert.Contains(t, declaration.Declared, "LiveUnique(")
 	})

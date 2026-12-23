@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
@@ -40,7 +42,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 		}
 		// The AST holds the resolved canonical string; the SQL builder sees an
 		// absolute value and never has to know about clocks.
-		expected := core.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour))
+		expected := corevalue.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour))
 		got := findValue(t, ast.Root)
 		if got != expected {
 			t.Errorf("created_at >= got %v, want %v", got, expected)
@@ -52,7 +54,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 		if err != nil {
 			t.Fatalf("quarry: %v", err)
 		}
-		expected := core.FormatTimestamp(frozen)
+		expected := corevalue.FormatTimestamp(frozen)
 		got := findValue(t, ast.Root)
 		if got != expected {
 			t.Errorf("created_at = got %v, want %v", got, expected)
@@ -82,7 +84,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 		if err != nil {
 			t.Fatalf("quarry: %v", err)
 		}
-		want := []any{core.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour)), "2026-04-01T00:00:00.000000000Z"}
+		want := []any{corevalue.FormatTimestamp(frozen.Add(-7 * 24 * time.Hour)), "2026-04-01T00:00:00.000000000Z"}
 		got, ok := ast.Root.Value.([]any)
 		if !ok {
 			t.Fatalf("$in value = %T, want []any", ast.Root.Value)
@@ -94,7 +96,7 @@ func TestFilterParser_ResolvesRelativeTokens(t *testing.T) {
 
 	t.Run("overflowing token rejected, never passed through", func(t *testing.T) {
 		_, err := p.Parse(`{"created_at": {"$gte": "now+99999999999999999999s"}}`)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		unexpected := !errors.As(err, &pe) || pe.Code != filter.ECodeValueTypeMismatch.String()
 		if unexpected {
 			t.Fatalf("err = %v, want %s", err, filter.ECodeValueTypeMismatch.String())
@@ -132,13 +134,13 @@ func TestApplyPolicyConstraintsAt_ResolvesTokensAgainstNow(t *testing.T) {
 	frozen := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	ast, err := filter.ApplyPolicyConstraintsAt(schema, nil, policy, frozen)
 	require.NoError(t, err)
-	assert.Equal(t, core.FormatTimestamp(frozen.Add(-week)), findValue(t, ast.Root))
+	assert.Equal(t, corevalue.FormatTimestamp(frozen.Add(-week)), findValue(t, ast.Root))
 
 	before := time.Now().UTC()
 	ast, err = filter.ApplyPolicyConstraintsAt(schema, nil, policy, time.Time{})
 	after := time.Now().UTC()
 	require.NoError(t, err)
-	resolved, err := time.Parse(core.TimestampLayout, findValue(t, ast.Root))
+	resolved, err := time.Parse(corevalue.TimestampLayout, findValue(t, ast.Root))
 	require.NoError(t, err)
 	assert.False(t, resolved.Before(before.Add(-week).Truncate(time.Microsecond)), "resolved %s, before %s", resolved, before.Add(-week))
 	assert.False(t, resolved.After(after.Add(-week)), "resolved %s, after %s", resolved, after.Add(-week))

@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func testPatchSchema() *patch.PatchSchema {
@@ -32,7 +33,7 @@ func enumValidator(values ...string) patch.Validator {
 		}
 		_, found := allowed[s]
 		if !found {
-			err := core.NewError(core.CodeInvalidEnumValue, "invalid enum")
+			err := quarryerr.NewError(quarryerr.CodeInvalidEnumValue, "invalid enum")
 			return err
 		}
 		return nil

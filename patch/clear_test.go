@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // clearRow has a nullable field a patch may set but never clear (Memo), a
@@ -77,7 +78,7 @@ func TestParse_ClearingTakesRemove(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			requireCode(t, err, core.CodeOpNotAllowed.String())
+			requireCode(t, err, quarryerr.CodeOpNotAllowed.String())
 			assert.Contains(t, err.Error(), "remove", "the refusal says why")
 		})
 	}
@@ -91,7 +92,7 @@ func TestParseMergePatchMap_NullableWrappers(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = patch.ParseMergePatchMap(map[string]any{"memo": sql.NullString{String: "m"}}, schema, nil)
-	requireCode(t, err, core.CodeOpNotAllowed.String())
+	requireCode(t, err, quarryerr.CodeOpNotAllowed.String())
 
 	document := map[string]any{"a": nil, "b": "c"}
 	parsed, err := patch.ParseMergePatchMap(map[string]any{

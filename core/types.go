@@ -35,7 +35,8 @@ const (
 // an interval as months of 30 days and days of 24 hours, so a PostgreSQL
 // primary key holds one of 1 mon and 30 days, and CockroachDB's index
 // holds both, finding one through the index where a scan finds both,
-// while the canonical text Go tells keys apart by (KeyTextOf) holds both.
+// while the canonical text Go tells keys apart by (corevalue.KeyTextOf)
+// holds both.
 var ErrIntervalKey = errors.New("PostgreSQL and CockroachDB compare 1 mon and 30 days as one interval, " +
 	"which quarry's canonical text tells apart, so an interval does not name one row on every backend")
 
@@ -97,3 +98,7 @@ func (t SQLType) IsJSON() bool {
 	isJSON := t == SQLJSON || t == SQLJSONB
 	return isJSON
 }
+
+// Key is a row's key: one value per key column, in the order the resource
+// declares its key columns. A one-column key holds one value.
+type Key []any

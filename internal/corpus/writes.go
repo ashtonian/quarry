@@ -15,9 +15,11 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The write seam's cases: inserts and deletes run through a provider's
@@ -226,27 +228,27 @@ func storedIDs(t *testing.T, r *quarry.Resource[writeItem]) []string {
 	return ids
 }
 
-// conflict is what every provider reports alike of a *core.ConstraintError:
+// conflict is what every provider reports alike of a *quarryerr.ConstraintError:
 // all but the driver's error under it.
 type conflict struct {
 	Table      string
-	Kind       core.ConstraintKind
+	Kind       quarryerr.ConstraintKind
 	Key        bool
 	Constraint string
 	Columns    []string
 	Index      int
 }
 
-// conflictOf is the *core.ConstraintError err holds, as conflict, under
-// the *core.StatementError of the stage statement; err matches
+// conflictOf is the *quarryerr.ConstraintError err holds, as conflict, under
+// the *quarryerr.StatementError of the stage statement; err matches
 // quarry.ErrConflict.
 func conflictOf(t *testing.T, err error, statement string) conflict {
 	t.Helper()
 	require.ErrorIs(t, err, quarry.ErrConflict)
-	stmt, ok := errors.AsType[*core.StatementError](err)
+	stmt, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, statement, stmt.Statement, "the stage whose statement the database refused")
-	ce, ok := errors.AsType[*core.ConstraintError](err)
+	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
 	got := conflict{Table: ce.Table, Kind: ce.Kind, Key: ce.Key, Constraint: ce.Constraint, Columns: ce.Columns, Index: ce.Index}
 	return got
@@ -279,8 +281,8 @@ func insertReturnsTheRows(t *testing.T, engine Engine) {
 func insertConflicts(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		s, r, catalog := openWrites(t, b)
-		key := conflict{Table: "write_items", Kind: core.ConstraintUnique, Key: true, Columns: []string{"id"}}
-		sku := conflict{Table: "write_items", Kind: core.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}}
+		key := conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}}
+		sku := conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}}
 		at := func(c conflict, index int) conflict {
 			c.Index = index
 			return c
@@ -395,7 +397,7 @@ func writesInTheCallersTransaction(t *testing.T, engine Engine) {
 		require.NoError(t, in.Insert(ctx, first, newWrittenRows(first.Resource)))
 		held := insertRequest(t, s, catalog, []any{"w4", "c", "four"})
 		err = in.Insert(ctx, held, newWrittenRows(held.Resource))
-		want := conflict{Table: "write_items", Kind: core.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: 0}
+		want := conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: 0}
 		assert.Equal(t, want, conflictOf(t, err, "insert"), "the value the transaction's own insert wrote")
 		del := deleteRequest(t, s, catalog, r, map[string]any{"id": "w1"}, "w1")
 		require.NoError(t, in.Delete(ctx, del, newWrittenRows(del.Resource)), "the transaction is still usable")
@@ -451,7 +453,7 @@ func updateUniqueConflicts(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		toC, err := r.ParseMergePatch([]byte(`{"sku":"c"}`))
 		require.NoError(t, err)
-		want := conflict{Table: "write_items", Kind: core.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: -1}
+		want := conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: -1}
 		skus := func(t *testing.T) []string {
 			t.Helper()
 			page := listPage(t, r, listAll(t, r), quarry.Scope{})
@@ -511,7 +513,7 @@ func updateShiftsAUniqueColumn(t *testing.T, b sqlBackend, s *seam) {
 	require.NoError(t, err)
 
 	_, err = ranks.Update(ctx, renamed, quarry.ByFilter(all), quarry.Scope{}, quarry.Increment("rank"))
-	want := conflict{Table: "write_ranks", Kind: core.ConstraintUnique, Constraint: writeRank, Columns: []string{"rank"}, Index: -1}
+	want := conflict{Table: "write_ranks", Kind: quarryerr.ConstraintUnique, Constraint: writeRank, Columns: []string{"rank"}, Index: -1}
 	assert.Equal(t, want, conflictOf(t, err, "owner"), "r1 takes the rank r2 holds until its own turn")
 	page := listPage(t, ranks, listAll(t, ranks), quarry.Scope{})
 	got := make([]string, len(page.Items))
@@ -591,7 +593,7 @@ func catalogUniqueRefusals(t *testing.T, engine Engine) {
 				`quarry: cu_renamed: declares Unique("cu_renamed_sku", "sku"), which table cu_renamed does not hold: no unique index of its holds it; it holds ` + renamedHeld,
 				wantWidened,
 			}, strings.Split(err.Error(), "\n"), "a held constraint, named or over its columns in another order, is taken")
-			declaration, ok := errors.AsType[*core.DeclarationError](err)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, "cu_missing", declaration.Resource)
 			assert.Equal(t, "cu_missing", declaration.Table)
@@ -655,7 +657,7 @@ func insertDatabaseKeys(t *testing.T, engine Engine) {
 
 // insertStoresEveryKind: an insert stores a value of every kind of column
 // a patch writes, each in its storage form as a create composes it
-// (core.StorageValue), as the fixture's own insert stores it, through the
+// (corevalue.StorageValue), as the fixture's own insert stores it, through the
 // document PostgreSQL and CockroachDB read each value from by its column's
 // type, and SQLite's bound values; the resource reads the row back alike.
 func insertStoresEveryKind(t *testing.T, engine Engine) {
@@ -678,7 +680,7 @@ func insertStoresEveryKind(t *testing.T, engine Engine) {
 				return named
 			})
 			require.GreaterOrEqual(t, at, 0, "column %s", c.name)
-			stored, err := core.StorageValue(desc.TableColumns[at].Type, values[i])
+			stored, err := corevalue.StorageValue(desc.TableColumns[at].Type, values[i])
 			require.NoError(t, err, "column %s", c.name)
 			values[i] = stored
 		}

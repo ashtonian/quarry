@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A boundary whose value no class of its key holds, a NULL of a float key
@@ -24,7 +25,7 @@ func TestSortSplit_RefusesABoundaryOfNoClass(t *testing.T) {
 	require.NotNil(t, split, "a float key reads its numbers and its NaNs as segments")
 
 	_, err := split.in([]string{"1=1"}, false, &seekBounds{values: []any{nil, int64(1)}, bounds: []string{"$1", "$2"}}, 11)
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, ECodeInvalidCursor.String(), pe.Code)
 	assert.Equal(t, `invalid cursor value for field "score"`, pe.Message)

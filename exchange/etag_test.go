@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A tagger's tag is sent as a strong entity-tag, and a tag no entity-tag
@@ -82,7 +82,7 @@ func TestPreconditions_Evaluate(t *testing.T) {
 func TestPreconditions_RefuseAnIfMatchThatDoesNotRead(t *testing.T) {
 	for _, value := range []string{"v1", `"v1`, `"v1" "v2"`, `W/v1`, "\"a\x01b\""} {
 		_, err := readPreconditions(Request{Header: textproto.MIMEHeader{"If-Match": {value}}})
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%q: %v", value, err)
 		assert.Equal(t, string(filter.ECodeInvalidListParam), pe.Code, value)
 		assert.Equal(t, "If-Match", pe.Details["header"], value)

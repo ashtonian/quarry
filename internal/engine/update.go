@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
@@ -428,7 +429,7 @@ func (r *Core) targetKeys(keys []Key) ([]Key, error) {
 }
 
 // storedKey is row's key (Key), refusing a key column the database holds
-// as NULL (core.StoredValue: a nil pointer, a Valuer of nil): a row
+// as NULL (corevalue.StoredValue: a nil pointer, a Valuer of nil): a row
 // without a key, which no statement can reach by its key.
 func (r *Core) storedKey(row reflect.Value) (Key, error) {
 	k, err := r.KeyOf(row)
@@ -437,7 +438,7 @@ func (r *Core) storedKey(row reflect.Value) (Key, error) {
 	}
 	for i, v := range k {
 		var null bool
-		_, null, err = core.StoredValue(v)
+		_, null, err = corevalue.StoredValue(v)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: row key: key column %s: %w", r.Table, r.PK[i], err)
 			return nil, err

@@ -131,7 +131,7 @@ The document describes the API's shape, not its data: no row, tenant or credenti
 
 ## Dependencies
 
-- *Imports*: `quarry`, `quarry/exchange`, `quarry/client`, `quarry/core`, `quarry/filter`, `quarry/patch`, `gowalker`, standard library
+- *Imports*: `quarry`, `quarry/exchange`, `quarry/client`, `quarry/core`, `quarry/quarryerr`, `quarry/filter`, `quarry/patch`, `gowalker`, standard library
 - *Imported by*: `quarry/examples/server`
 - *Package boundary*: the quarry module
 

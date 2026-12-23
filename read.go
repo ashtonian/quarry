@@ -11,7 +11,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 )
@@ -120,7 +120,7 @@ func (r *Resource[T]) GetMany(ctx context.Context, req *GetRequest, keys []Key, 
 // as the get returns them: ErrNotFound when the page holds none.
 func oneRow[I any](table string, read engine.GetRead, items []I) (Row[I], error) {
 	if len(items) == 0 {
-		err := fmt.Errorf("quarry: %s: key %s: %w", table, core.KeyText(read.Target.Keys[0]), ErrNotFound)
+		err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(read.Target.Keys[0]), ErrNotFound)
 		return Row[I]{}, err
 	}
 	relations, truncated := read.FirstRelated()

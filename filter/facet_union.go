@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // DefaultTermsLimit caps a terms facet's bucket count when neither
@@ -95,7 +96,7 @@ func WithFacetFrom(from string) BuildFacetQueryOption {
 // `j.<target>`, the CTE and the aliases named apart from the tables the
 // statement reads (facetNames). A key of several columns is projected,
 // joined and grouped column by column, and its bucket key is its text
-// (core.KeyText). Range facets on a relation field are rejected here.
+// (corevalue.KeyText). Range facets on a relation field are rejected here.
 //
 // Errors when the schema is nil, no facets are requested, or any requested
 // field is missing or not [FieldSchema.Facetable].
@@ -190,7 +191,7 @@ func buildFacetQuery(schema *ResourceSchema, dialect Dialect, filterWhere string
 	for _, req := range facets {
 		f, fcfg, err := facetField(schema, req)
 		if err != nil {
-			_, coded := errors.AsType[*core.Error](err)
+			_, coded := errors.AsType[*quarryerr.Error](err)
 			if coded {
 				return FacetQuery{}, err
 			}
@@ -206,7 +207,7 @@ func buildFacetQuery(schema *ResourceSchema, dialect Dialect, filterWhere string
 		if f.written != nil {
 			err = elementsHeld(dialect, f, ECodeUnknownField, fmt.Sprintf("facet field '%s' is not facetable", req.Field))
 			if err != nil {
-				_, coded := errors.AsType[*core.Error](err)
+				_, coded := errors.AsType[*quarryerr.Error](err)
 				if !coded {
 					err = fmt.Errorf("BuildFacetQuery: %w", err)
 				}
@@ -619,7 +620,7 @@ func relationKeyColumns(rel *core.RelationSchema, dialect Dialect, junction stri
 // relationValueOrder is the order of a relation facet's keys where their
 // text is not it: a key shown by one numeric column, read on the
 // junction, aliased junction, as facetValueOrder reads a column. A key of
-// several columns is its text (core.KeyText), and so is ordered by it, as
+// several columns is its text (corevalue.KeyText), and so is ordered by it, as
 // FacetBuckets orders it.
 func relationValueOrder(rel *core.RelationSchema, dialect Dialect, junction string, shown []int) string {
 	if len(shown) != 1 {

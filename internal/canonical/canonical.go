@@ -20,6 +20,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -103,7 +104,7 @@ func valueType(t core.FieldType) bool {
 }
 
 // Text is v, a non-NULL stored value of a column compared as kind — in the
-// form a row stores it (core.StorageValue), or as SQLite hands it to a
+// form a row stores it (corevalue.StorageValue), or as SQLite hands it to a
 // function — in the form two values of one value share:
 //
 //   - Document: the document v's JSON text holds (Decode) as encoding/json
@@ -111,7 +112,7 @@ func valueType(t core.FieldType) bool {
 //     one spelling of its value (numberForm): 100, 1e2 and 100.0 as 100,
 //     -0 as 0. The form's length is linear in v's.
 //   - an array: the array v's JSON text holds, unspaced, each element in
-//     its type's canonical value (core.NormalizeStored), as PostgreSQL's
+//     its type's canonical value (corevalue.NormalizeStored), as PostgreSQL's
 //     typed array holds it: a UUID in lower case, a timestamp at its
 //     instant, a float by its value as a float64 holds it, -0 as 0, which
 //     float8[] equates; an element that holds no value of its type as
@@ -119,7 +120,7 @@ func valueType(t core.FieldType) bool {
 //   - a decimal: its canonical decimal text (core.DecimalText), as
 //     parse_decimal reads an INTEGER, a REAL or TEXT (decimals.Value).
 //   - any other Kind: the canonical text of the value v holds
-//     (core.NormalizeStored).
+//     (corevalue.NormalizeStored).
 //
 // A v that holds no value of kind is an error. Text is idempotent: the
 // form of a form is itself.
@@ -148,7 +149,7 @@ func Text(kind Kind, v any) (string, error) {
 		}
 		return text, nil
 	}
-	normalized, err := core.NormalizeStored(core.FieldType(kind), reflect.Invalid, v)
+	normalized, err := corevalue.NormalizeStored(core.FieldType(kind), reflect.Invalid, v)
 	if err != nil {
 		return "", err
 	}
@@ -160,7 +161,7 @@ func Text(kind Kind, v any) (string, error) {
 	return text, nil
 }
 
-// Stored is v, a value of a column of type t in core.StorageValue's form,
+// Stored is v, a value of a column of type t in corevalue.StorageValue's form,
 // as SQLite stores it: JSON quarry encoded, a document or an array, in its
 // Text form, so that equal ones are stored as one text, and anything else as
 // it is: so is text that is no JSON, which only a driver.Valuer held in an
@@ -263,7 +264,7 @@ func documentForm(v any) (string, error) {
 }
 
 // encode is doc's JSON text as encoding/json writes it, members sorted and
-// unspaced, which is how core.StorageValue writes a map.
+// unspaced, which is how corevalue.StorageValue writes a map.
 func encode(doc any) (string, error) {
 	data, err := json.Marshal(doc)
 	if err != nil {
@@ -294,7 +295,7 @@ func numerics(doc any) any {
 }
 
 // elements is doc, a decoded array, with each element in its canonical
-// value as a value of elem (core.NormalizeStored), rewritten in place. An
+// value as a value of elem (corevalue.NormalizeStored), rewritten in place. An
 // element that holds none is kept as written, and the elements of an array
 // of no scalar type are documents (numerics).
 func elements(elem core.FieldType, doc any) any {
@@ -310,7 +311,7 @@ func elements(elem core.FieldType, doc any) any {
 		if e == nil {
 			continue
 		}
-		normalized, err := core.NormalizeStored(elem, reflect.Invalid, e)
+		normalized, err := corevalue.NormalizeStored(elem, reflect.Invalid, e)
 		if err != nil {
 			continue
 		}

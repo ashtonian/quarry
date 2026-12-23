@@ -23,6 +23,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -320,7 +321,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 	}
 	statementOf := func(t *testing.T, err error) string {
 		t.Helper()
-		failed, ok := errors.AsType[*core.StatementError](err)
+		failed, ok := errors.AsType[*quarryerr.StatementError](err)
 		require.True(t, ok, "a *quarry.StatementError: %v", err)
 		return failed.Statement
 	}
@@ -880,7 +881,7 @@ func runExecutorContract(t *testing.T, b sqlBackend) {
 		} {
 			err := run.run(t.Context())
 			require.ErrorIs(t, err, quarry.ErrForeign, run.kind)
-			_, ran := errors.AsType[*core.StatementError](err)
+			_, ran := errors.AsType[*quarryerr.StatementError](err)
 			assert.False(t, ran, run.kind)
 		}
 		assert.Equal(t, "one", stored(t, r, db, "e1").Name)

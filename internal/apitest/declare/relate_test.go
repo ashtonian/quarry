@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -79,7 +80,7 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {tc.filter}})
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, tc.code, pe.Code, pe.Message)
 		})
@@ -438,7 +439,7 @@ func TestModelBind_RefusesARelationFacetTheDialectCannotKey(t *testing.T) {
 	cockroach := providertest.Compile(filter.CockroachDialect{})
 	_, err = model.Bind(cockroach)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
-	unsupported, ok := errors.AsType[*core.UnsupportedError](err)
+	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "the facets the schema declares", unsupported.Capability)
 	require.ErrorContains(t, err, "quarry: devices: the cockroachdb provider does not support the facets the schema declares: facet readings: float32 values")
@@ -763,7 +764,7 @@ func TestRelated_CompositeMembership(t *testing.T) {
 
 	for _, body := range []string{`{"stock":[[1]]}`, `{"stock":[[1,"a","x"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
 		_, err := tags.ParseMergePatch([]byte(body))
-		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 
 	reg := exchange.NewSchemaRegistry()
@@ -807,7 +808,7 @@ func TestRelationTag_CompositeTarget(t *testing.T) {
 	assert.Equal(t, []any{core.Key{int64(1), "a"}, core.Key{int64(2), "b"}}, parsed.Operations[0].Value)
 	for _, body := range []string{`{"stock":[["1"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
 		_, err := tags.ParseMergePatch([]byte(body))
-		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 
 	reg := exchange.NewSchemaRegistry()

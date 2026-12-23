@@ -42,7 +42,7 @@ func JSONFieldsOf(t reflect.Type) (*StructFields, error) {
 
 // jsonFields keeps every struct type JSONFieldsOf has walked: types are
 // finite and never unloaded.
-var jsonFields = gowalker.NewTypeCache(
+var jsonFields = gowalker.NewTypeCache( //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 	shapes.NewJSONEngine(nil),
 	func(s *gowalker.Schema) (*StructFields, error) {
 		out := &StructFields{typ: s.Type(), external: map[string]*Field{}, view: s.Root()}

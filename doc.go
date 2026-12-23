@@ -56,7 +56,7 @@
 // a resource in a transaction, the provider's (Provider.Begin) or the
 // application's own (quarrysql.Tx, quarrypgx.Tx, quarrycrdb.Tx).
 //
-// A request the client got wrong is a *core.Error with its code and path;
+// A request the client got wrong is a *quarryerr.Error with its code and path;
 // what a caller branches on otherwise is a sentinel of this package
 // (ErrNotFound, ErrConflict, ErrTenantRequired and the rest), matched with
 // errors.Is. An operation the provider does not support, such as stemmed
@@ -73,10 +73,18 @@
 //     itself or composes it with its own.
 //   - observe is what a provider reports to an observer of each statement
 //     it runs, for logs, traces and metrics.
-//   - core holds the error catalog (core.Error, core.Code) and the error
-//     types of failures that are no request's fault (core.StatementError,
-//     core.ConstraintError, core.DeclarationError, core.UnsupportedError and
-//     the rest).
+//   - quarryerr holds the error catalog (quarryerr.Error, quarryerr.Code)
+//     and the error types of failures that are no request's fault
+//     (quarryerr.StatementError, quarryerr.ConstraintError,
+//     quarryerr.DeclarationError, quarryerr.UnsupportedError and the rest).
+//   - core holds the type model a schema is generated from and its
+//     configuration: field types, the schema generator and its naming
+//     conventions, and the parsers' limits.
+//   - rowtype holds the types a row field is declared with for a SQL
+//     DATE, TIME, INTERVAL, INET, CIDR or MACADDR column.
+//   - core/corevalue holds the rules every backend agrees on for a column's
+//     values: a request value's canonical form, canonical text, the one
+//     order, and the stored and storage forms.
 //   - filter and patch parse and compile filters and patches alone, for an
 //     application with no resource.
 //   - quarryprovider opens the provider the configuration names, among those

@@ -16,8 +16,8 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // An empty create batch makes nothing and reaches no database: 200 with
@@ -137,7 +137,7 @@ func TestRoutes_ACreateReadsItsConflictParameters(t *testing.T) {
 			require.True(t, ok, "a problem answer: %#v", res.Body)
 			assert.Equal(t, tc.code, problem.Code, problem.Message)
 			if tc.parameter != "" {
-				assert.Equal(t, tc.parameter, problem.Details[core.DetailParameter], problem.Message)
+				assert.Equal(t, tc.parameter, problem.Details[quarryerr.DetailParameter], problem.Message)
 			}
 		})
 	}

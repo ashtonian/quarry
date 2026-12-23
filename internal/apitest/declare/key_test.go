@@ -17,7 +17,9 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // keyTextRow has a column of each scalar type a key's text is read as.
@@ -32,7 +34,7 @@ type keyTextRow struct {
 	B   bool            `json:"b"   db:"b"`
 	U   uuid.UUID       `json:"u"   db:"u"`
 	TS  time.Time       `json:"ts"  db:"ts"`
-	D   core.Date       `json:"d"   db:"d"`
+	D   rowtype.Date    `json:"d"   db:"d"`
 	Dec decimal.Decimal `json:"dec" db:"dec"`
 	Qty int             `json:"qty" db:"qty" quarry:"patch"`
 }
@@ -154,13 +156,13 @@ func TestKeyField_OperatorsFollowItsType(t *testing.T) {
 			ID bool `json:"id" db:"id"`
 		}], unordered},
 		{"inet", keyOperators[struct {
-			ID core.Inet `json:"id" db:"id"`
+			ID rowtype.Inet `json:"id" db:"id"`
 		}], unordered},
 		{"cidr", keyOperators[struct {
-			ID core.CIDR `json:"id" db:"id"`
+			ID rowtype.CIDR `json:"id" db:"id"`
 		}], unordered},
 		{"macaddr", keyOperators[struct {
-			ID core.MACAddr `json:"id" db:"id"`
+			ID rowtype.MACAddr `json:"id" db:"id"`
 		}], unordered},
 	}
 	for _, tt := range tests {
@@ -180,8 +182,8 @@ func keyOperators[T any](t *testing.T) []filter.FilterOperator {
 }
 
 type inetKeyed struct {
-	ID   core.Inet `json:"id"   db:"id"`
-	Name string    `json:"name" db:"name" quarry:"filter"`
+	ID   rowtype.Inet `json:"id"   db:"id"`
+	Name string       `json:"name" db:"name" quarry:"filter"`
 }
 
 // An inet key's $gt is refused as the field's operator: SQLite would
@@ -190,7 +192,7 @@ func TestKeyField_RefusesAnUnorderedTypesRange(t *testing.T) {
 	r, err := quarry.New[inetKeyed](fixture.OnSQLite, "inet_keyed")
 	require.NoError(t, err)
 	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeInvalidOperator.String(), pe.Code)
 	_, err = r.ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
@@ -235,7 +237,7 @@ func TestPrimaryKey_RefusesBadKeys(t *testing.T) {
 	_, err := quarry.New[documentKeyed](fixture.OnSQLite, "documents", quarry.PrimaryKey("id", "spec"))
 	require.ErrorContains(t, err, `key column "spec" is json; a key column is a scalar`)
 	type intervalKeyed struct {
-		Retention core.Interval `json:"retention" db:"retention"`
+		Retention rowtype.Interval `json:"retention" db:"retention"`
 	}
 	for _, p := range []*quarry.Provider{fixture.OnSQLite, fixture.OnPostgres} {
 		_, err = quarry.New[intervalKeyed](p, "retentions", quarry.PrimaryKey("retention"))

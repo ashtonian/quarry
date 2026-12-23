@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -26,7 +26,7 @@ func TestRowScanner_ConcurrentScansShareNoState(t *testing.T) {
 	r := quarry.MustNew[quarrytest.DocRow](providertest.Compile(filter.SQLiteDialect{}), "scanned_docs")
 	scanner, err := quarryplan.NewRowScanner(r)
 	require.NoError(t, err)
-	text := core.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))
+	text := corevalue.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))
 	const goroutines, rowsEach = 8, 50
 	scanned := make([][]quarrytest.DocRow, goroutines)
 	failures := make([]error, goroutines)

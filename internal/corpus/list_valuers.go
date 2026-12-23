@@ -24,6 +24,8 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // The cases holding a column of a list type that writes itself
@@ -725,10 +727,10 @@ type waitedRow struct {
 
 // rowWaits is a list that writes itself of a type whose arrays are native
 // undeclared (core.ImpliedSQLType).
-type rowWaits []core.Interval
+type rowWaits []rowtype.Interval
 
 func (w rowWaits) Value() (driver.Value, error) {
-	text := fmt.Sprint([]core.Interval(w))
+	text := fmt.Sprint([]rowtype.Interval(w))
 	return text, nil
 }
 
@@ -741,7 +743,7 @@ func (w *rowWaits) Scan(src any) error {
 // array of them.
 func listOfIntervalsStays(t *testing.T, b sqlBackend) {
 	provider, db := b.open(t)
-	b.create(t, db, sqlTable{name: "fm_waits", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[[]core.Interval]("waits")}})
+	b.create(t, db, sqlTable{name: "fm_waits", key: []string{"id"}, columns: []sqlColumn{column[string]("id").required(), column[[]rowtype.Interval]("waits")}})
 	r, err := quarry.New[waitedRow](provider, "fm_waits", quarry.ClientKeys())
 	require.NoError(t, err)
 	req, err := r.ParseCreate([]byte(`{"id":"a","waits":["P1D"]}`))
@@ -848,9 +850,9 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 				}
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 				assert.Contains(t, refusal.Message, "Value method writes")
 				read, err := r.Get(t.Context(), nil, quarry.Key{"a"}, quarry.Scope{})
 				require.NoError(t, err)
@@ -859,7 +861,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 		}
 		for _, tc := range []struct {
 			query url.Values
-			code  core.Code
+			code  quarryerr.Code
 			// parses marks a list's read, which the parse takes, refused
 			// once the list is compiled against the catalog.
 			parses bool
@@ -879,7 +881,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 					require.NoError(t, err)
 					_, err = r.List(t.Context(), req, quarry.Scope{})
 				}
-				refusal, ok := errors.AsType[*core.Error](err)
+				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, tc.code.String(), refusal.Code)
 				assert.Contains(t, refusal.Message, "Value method writes")

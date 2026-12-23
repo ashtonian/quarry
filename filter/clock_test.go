@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // steppingClock is an hour later on each reading, so two readings in one
@@ -100,6 +101,6 @@ func TestClock_OneReadingPerRequest(t *testing.T) {
 		res, err := lq.WithFilterConfig(&core.ParserConfig{Clock: steppingClock()}).Build(ListFilter(both), ListPolicy(policy), ListNow(at))
 		require.NoError(t, err)
 		assertOneInstant(t, res.Args, 4)
-		assert.Equal(t, core.FormatTimestamp(at), res.Args[0])
+		assert.Equal(t, corevalue.FormatTimestamp(at), res.Args[0])
 	})
 }

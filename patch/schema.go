@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PatchOp represents a JSON Patch operation type.
@@ -487,7 +488,7 @@ type PatchOperation struct {
 	// member constraint it breaks), the error of an update that meets such
 	// a column (Precondition.Err).
 	mergedWhole  any
-	wholeRefusal *core.Error
+	wholeRefusal *quarryerr.Error
 	// absent are, for a merge into a typed document, the objects below the
 	// field it merges into that the stored document may not hold, outermost
 	// first: where the document holds no object at one, the merge writes it

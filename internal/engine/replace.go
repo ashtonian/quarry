@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // replaceOp is the operation a replace writes each member with: the whole
@@ -142,12 +143,12 @@ func (r *Core) replaceOf(members map[string]any, schema *patch.PatchSchema, opts
 			req.held = append(req.held, HeldMember{name: name, column: column, value: value})
 			continue
 		case responds:
-			err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: the resource stores no column of it", name),
-				core.WithPath(pointer), core.WithField(name))
+			err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: the resource stores no column of it", name),
+				quarryerr.WithPath(pointer), quarryerr.WithField(name))
 			return nil, err
 		case inSchema:
-			err := core.NewError(core.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: its operations allow no replace", name),
-				core.WithPath(pointer), core.WithField(name))
+			err := quarryerr.NewError(quarryerr.CodeMemberNotWritable, fmt.Sprintf("member %q is not written by a replace: its operations allow no replace", name),
+				quarryerr.WithPath(pointer), quarryerr.WithField(name))
 			return nil, err
 		}
 		// A member no field has stays among the writes, so the patch's
@@ -204,8 +205,8 @@ func (r *Core) replaceResets(members map[string]any, carried map[string]string) 
 		return resets, nil
 	}
 	slices.Sort(missing)
-	err := core.NewError(core.CodeRequiredMember, fmt.Sprintf("a replace body must name member %q", missing[0]),
-		core.WithPath(core.FormatPointer(missing[0])), core.WithField(missing[0]))
+	err := quarryerr.NewError(quarryerr.CodeRequiredMember, fmt.Sprintf("a replace body must name member %q", missing[0]),
+		quarryerr.WithPath(core.FormatPointer(missing[0])), quarryerr.WithField(missing[0]))
 	return nil, err
 }
 
@@ -457,12 +458,12 @@ func (r *Core) judgeRow(held []HeldMember, row reflect.Value) error {
 		}
 		pointer := core.FormatPointer(m.name)
 		if m.clears {
-			refused := core.NewError(core.CodeOpNotAllowed, fmt.Sprintf("member %q is null, which clears the stored value, and its operations allow no remove", m.name),
-				core.WithPath(pointer), core.WithField(m.name))
+			refused := quarryerr.NewError(quarryerr.CodeOpNotAllowed, fmt.Sprintf("member %q is null, which clears the stored value, and its operations allow no remove", m.name),
+				quarryerr.WithPath(pointer), quarryerr.WithField(m.name))
 			return refused
 		}
-		refused := core.NewError(core.CodeStoredValueDiffers, fmt.Sprintf("member %q is not written by a replace, and its value is not the stored one", m.name),
-			core.WithPath(pointer), core.WithField(m.name))
+		refused := quarryerr.NewError(quarryerr.CodeStoredValueDiffers, fmt.Sprintf("member %q is not written by a replace, and its value is not the stored one", m.name),
+			quarryerr.WithPath(pointer), quarryerr.WithField(m.name))
 		return refused
 	}
 	return nil

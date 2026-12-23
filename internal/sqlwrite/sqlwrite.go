@@ -41,15 +41,15 @@ var (
 // is a JSON Pointer's tokens below the column, each an object member's
 // name, never an array index, and valid UTF-8 without U+0000, which
 // neither database holds in text: patch.ParsePatch refuses a path holding
-// it as E2075 (core.CheckText). doc is the expression MemberDocument
+// it as E2075 (corevalue.CheckText). doc is the expression MemberDocument
 // renders, or one SetMember or RemoveMember returned for it.
 //
 // A method refuses what its database cannot write or test with a
-// *core.Error whose Code is core.CodeOpNotSQLCompilable and whose Message
-// says why: patch.BuildPatchSQL reports it as the operation's E2070,
+// *quarryerr.Error whose Code is quarryerr.CodeOpNotSQLCompilable and whose
+// Message says why: patch.BuildPatchSQL reports it as the operation's E2070,
 // naming its path, so the patch can be applied with
-// patch.ApplyValidatedPatch instead. Any other error is a failure to
-// render the statement.
+// patch.ApplyValidatedPatch instead. Any other error is a failure to render
+// the statement.
 type Dialect interface {
 	filter.Dialect
 
@@ -161,7 +161,7 @@ type Dialect interface {
 
 	// InsertRows renders what an INSERT INTO table (columns, then a
 	// column per exprs) writes: rows, each a value per column of the type
-	// types names, in its storage form (core.StorageValue, as a patch
+	// types names, in its storage form (corevalue.StorageValue, as a patch
 	// writes it), then exprs, expressions the database evaluates for every
 	// row alike (the server's trusted SQL, such as NOW()), as a SELECT
 	// reading one bound document (PostgreSQL, CockroachDB), whose text

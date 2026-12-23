@@ -19,11 +19,11 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryopenapi"
 )
 
@@ -532,7 +532,7 @@ func TestValidateOpenAPI_RefusesAnInvalidDocument(t *testing.T) {
 func TestBuild_RefusalsAnswerExchangeStatuses(t *testing.T) {
 	doc := newDocAPI(t).build(t)
 	known := make(map[string]bool)
-	for _, code := range core.Codes() {
+	for _, code := range quarryerr.Codes() {
 		known[code.String()] = true
 	}
 	require.NotEmpty(t, doc.Components.Responses)
@@ -546,7 +546,7 @@ func TestBuild_RefusalsAnswerExchangeStatuses(t *testing.T) {
 		for _, code := range codes {
 			text := code.(string)
 			assert.True(t, known[text], "%s answers %s, no code of quarry's", name, text)
-			assert.Equal(t, status, exchange.Status(core.Code(text)), "%s answers %s", name, text)
+			assert.Equal(t, status, exchange.Status(quarryerr.Code(text)), "%s answers %s", name, text)
 		}
 	}
 }
@@ -585,7 +585,7 @@ func TestBuild_DocumentsTheFailuresNoRequestIsToBlameFor(t *testing.T) {
 			documented[code.(string)] = true
 		}
 	}
-	for _, code := range core.Codes() {
+	for _, code := range quarryerr.Codes() {
 		assert.True(t, documented[code.String()], "no operation documents %s", code)
 	}
 
@@ -760,7 +760,7 @@ func TestHandler_ServesTheDocument(t *testing.T) {
 	refused := serve(http.MethodGet, http.Header{"If-Match": {`"other"`}})
 	assert.Equal(t, http.StatusPreconditionFailed, refused.Code)
 	problem := client.DecodeError(refused.Code, refused.Body.Bytes())
-	assert.Equal(t, client.Code(core.CodePreconditionFailed.String()), problem.Code)
+	assert.Equal(t, client.Code(quarryerr.CodePreconditionFailed.String()), problem.Code)
 	head := serve(http.MethodHead, nil)
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, etag, head.Header().Get("ETag"))

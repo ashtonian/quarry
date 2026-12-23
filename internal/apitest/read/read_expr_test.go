@@ -18,7 +18,9 @@ import (
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 func TestReadExpr_Columns(t *testing.T) {
@@ -39,8 +41,8 @@ func TestReadExpr_Columns(t *testing.T) {
 	}
 
 	type window struct {
-		ID   int           `json:"id"   db:"id"`
-		Idle core.Interval `json:"idle" db:"idle"`
+		ID   int              `json:"id"   db:"id"`
+		Idle rowtype.Interval `json:"idle" db:"idle"`
 	}
 	windows, err := quarry.New[window](fixture.OnPostgres, "windows", quarry.ReadExpr("idle", quarry.SQL("windows.ends - windows.starts")))
 	require.NoError(t, err)
@@ -424,7 +426,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 		t.Run(tt.Dialect.Name(), func(t *testing.T) {
 			_, accounts, tenants, _ := quarrytest.NewComputedResources(t, providertest.Compile(tt.Dialect))
 			_, err := accounts.ParseList(url.Values{filter.ParamFilter: {`{"contact":"b"}`}})
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe, "requests cannot filter by it")
 			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
 

@@ -14,24 +14,25 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // inetKeyed and cidrKeyed are rows keyed by a network value.
 type (
 	inetKeyed struct {
-		Key core.Inet `json:"key" db:"key" quarry:"filter"`
-		N   int64     `json:"n"   db:"n"`
+		Key rowtype.Inet `json:"key" db:"key" quarry:"filter"`
+		N   int64        `json:"n"   db:"n"`
 	}
 	cidrKeyed struct {
-		Key core.CIDR `json:"key" db:"key" quarry:"filter"`
-		N   int64     `json:"n"   db:"n"`
+		Key rowtype.CIDR `json:"key" db:"key" quarry:"filter"`
+		N   int64        `json:"n"   db:"n"`
 	}
 )
 
 // A page of a resource keyed by an inet or a cidr reads its primary key's
 // index in key order, forwards and backwards, from the first row and from
 // a cursor, custom and generic (a cached prepared statement may run a
-// generic plan): the keyset's order is the type's own (core.NetworkKey),
+// generic plan): the keyset's order is the type's own (corevalue.NetworkKey),
 // so no page sorts or scans the table.
 func TestKeyPlans_NetworkKeysReadThePrimaryKey(t *testing.T) {
 	ctx := t.Context()

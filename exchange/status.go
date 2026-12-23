@@ -1,7 +1,7 @@
 package exchange
 
 import (
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // statuses is each code's HTTP status, by the code's text. core keeps
@@ -83,7 +83,7 @@ const statusUnprocessable = 422
 // failures no request is to blame for (Failure: 400, 499, 500, 503 and
 // 504), and 422 for every other code and for one quarry does not define.
 // Problem and Failure answer through it.
-func Status(code core.Code) int {
+func Status(code quarryerr.Code) int {
 	status, ok := statuses[code.String()]
 	if !ok {
 		return statusUnprocessable

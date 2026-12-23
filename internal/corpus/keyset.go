@@ -25,6 +25,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -900,10 +901,10 @@ func mintCursor(t *testing.T, reverse bool, fields ...filter.CursorField) string
 	return cursor
 }
 
-// requireParseCode requires err to be a *core.Error of code.
-func requireParseCode(t *testing.T, err error, code core.Code) {
+// requireParseCode requires err to be a *quarryerr.Error of code.
+func requireParseCode(t *testing.T, err error, code quarryerr.Code) {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
 	require.Equal(t, code.String(), pe.Code, "%v", err)
 }

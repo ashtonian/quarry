@@ -21,10 +21,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/exchangetest"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -96,7 +96,7 @@ func get(t *testing.T) *http.Request {
 func TestSend_AnswersAProblem(t *testing.T) {
 	var rec recorder
 	b := newBinding(t, &rec)
-	pe := core.NewError(filter.ECodeInvalidUUID, "invalid UUID", core.WithField("ref"))
+	pe := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"))
 	w := httptest.NewRecorder()
 	b.Send(w, get(t), problem(t, fmt.Errorf("list devices: %w", pe)))
 
@@ -115,8 +115,8 @@ func TestSend_AnswersAProblem(t *testing.T) {
 func TestSend_AnswersWithoutDetailsItCannotEncode(t *testing.T) {
 	var rec recorder
 	b := newBinding(t, &rec)
-	pe := core.NewError(filter.ECodeValueTypeMismatch, "price out of range",
-		core.WithField("price"), core.WithDetail("value", math.NaN()), core.WithDetail("limit", math.Inf(1)))
+	pe := quarryerr.NewError(filter.ECodeValueTypeMismatch, "price out of range",
+		quarryerr.WithField("price"), quarryerr.WithDetail("value", math.NaN()), quarryerr.WithDetail("limit", math.Inf(1)))
 	w := httptest.NewRecorder()
 	b.Send(w, get(t), problem(t, pe))
 
@@ -165,8 +165,8 @@ func TestSend_ReportsDetailsThatFailOnlySometimes(t *testing.T) {
 			var rec recorder
 			b := newBinding(t, &rec)
 			calls := 0
-			pe := core.NewError(core.CodeValueTypeMismatch, "m",
-				core.WithField("price"), core.WithDetail("v", flaky{calls: &calls, fail: tc.fail}))
+			pe := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, "m",
+				quarryerr.WithField("price"), quarryerr.WithDetail("v", flaky{calls: &calls, fail: tc.fail}))
 			w := httptest.NewRecorder()
 			b.Send(w, get(t), problem(t, pe))
 
@@ -196,7 +196,7 @@ func TestSend_ReportsAFailedWrite(t *testing.T) {
 	var rec recorder
 	b := newBinding(t, &rec)
 	w := &failingWriter{header: http.Header{}}
-	pe := core.NewError(filter.ECodeInvalidUUID, "invalid UUID")
+	pe := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID")
 	b.Send(w, get(t), problem(t, pe))
 
 	assert.Equal(t, http.StatusBadRequest, w.status)
@@ -360,7 +360,7 @@ func TestWithJSONEncoder_WritesTheAnswersInJSON(t *testing.T) {
 	assert.Equal(t, want, w.Body.Bytes())
 	assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
 
-	refused := core.NewError(filter.ECodeInvalidUUID, "invalid UUID", core.WithField("ref"), core.WithDetail("ratio", math.NaN()))
+	refused := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"), quarryerr.WithDetail("ratio", math.NaN()))
 	w = send("", problem(t, refused))
 	want, err = indented{}.Encode(client.Error{Code: client.CodeInvalidUUID, Message: "invalid UUID", Details: map[string]any{"field": "ref"}})
 	require.NoError(t, err)

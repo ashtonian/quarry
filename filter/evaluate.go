@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // Truth is the value of a filter on one row under SQL's three-valued logic.
@@ -43,7 +44,7 @@ func truthOf(b bool) Truth {
 // the canonical domain filter values are normalized to, and present false
 // for SQL NULL:
 //
-//   - strings, UUIDs (lower-case text), timestamps (core.TimestampLayout
+//   - strings, UUIDs (lower-case text), timestamps (corevalue.TimestampLayout
 //     text) and dates (civil date text) as string;
 //   - integers as int64, or uint64 above math.MaxInt64; floats as finite
 //     float64; decimals as canonical text (core.DecimalText);
@@ -175,7 +176,7 @@ func columnError(f *FieldSchema, column ColumnRef) error {
 // or a driver.Valuer whose value is nil. A document is a Document (or
 // *Document) as it is, or decoded from its JSON text (string, []byte,
 // json.RawMessage) or encoding; an array's elements normalize to f.Elem,
-// held as a []any; a scalar is f's type's stored value (core.StoredScalar:
+// held as a []any; a scalar is f's type's stored value (corevalue.StoredScalar:
 // read as the database holds it, then normalized as a stored value), so it
 // compares as SQL compares it: a time.Time a driver scans a DATE into as
 // its day, a float's NaN after +Infinity. The value may be v's own — a
@@ -216,7 +217,7 @@ func ColumnValue(f *FieldSchema, v any) (any, bool, error) {
 	case f.DataType == core.FieldTypeGeo || f.DataType == core.FieldTypeBytes || f.DataType == core.FieldTypeAny:
 		return v, true, nil
 	}
-	scalar, present, err := core.StoredScalar(f.DataType, f.NumberKind, v)
+	scalar, present, err := corevalue.StoredScalar(f.DataType, f.NumberKind, v)
 	if err != nil {
 		err = fmt.Errorf("field %s: %w", f.ExternalName, err)
 		return nil, false, err
@@ -229,9 +230,9 @@ func ColumnValue(f *FieldSchema, v any) (any, bool, error) {
 // NULL element no element, as the SQL element renderings skip it (a
 // PostgreSQL array holds NULLs whatever the Go type is). A []any whose
 // every element is already its value is returned as it is, as a stored
-// scalar is (core.StoredScalar).
+// scalar is (corevalue.StoredScalar).
 func columnArrayValue(f *FieldSchema, v any) (any, bool, error) {
-	items, ok := core.AnySlice(v)
+	items, ok := corevalue.AnySlice(v)
 	if !ok {
 		items, ok = jsonArray(v)
 	}
@@ -327,13 +328,14 @@ func isNilReference(v any) bool {
 //   - $in: [] is False and $nin: [] True, NULL or not.
 //   - A key set (PolicyConstraint.Fields under $in) holds where every
 //     column equals its position in one of the keys.
-//   - Scalars compare in their type's one order (core.CompareCanonical):
+//   - Scalars compare in their type's one order (corevalue.CompareCanonical):
 //     numbers and decimals by exact value, strings by code point, UUIDs,
 //     timestamps and dates by canonical text, booleans as false < true.
-//   - Documents compare as jsonb does (core.JSONEqual, JSONContains, JSONHasKey);
-//     an array $contains every listed element; $like and $ilike match as
-//     MatchLike; $some / $none test a document's elements, or a scalar
-//     array's (an array column's, or an array path's elements of its type).
+//   - Documents compare as jsonb does (corevalue.JSONEqual, JSONContains,
+//     JSONHasKey); an array $contains every listed element; $like and
+//     $ilike match as MatchLike; $some / $none test a document's elements,
+//     or a scalar array's (an array column's, or an array path's elements
+//     of its type).
 //   - SQL's unknown (OpUnknown) is Unknown; so is a membership or raw-SQL
 //     predicate, which therefore never admits a row its SQL would refuse.
 //     A relation predicate is an error: only SQL evaluates one.
@@ -415,7 +417,7 @@ func isDecodedJSON(v any) bool {
 	case nil, map[string]any, []any, string, bool:
 		return true
 	}
-	ok := core.IsNumber(v)
+	ok := corevalue.IsNumber(v)
 	return ok
 }
 

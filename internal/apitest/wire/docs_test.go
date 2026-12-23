@@ -30,6 +30,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/doctable"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // exampleMarker precedes a fenced block that shows what an example prints:
@@ -539,7 +540,7 @@ func parameterType(fn reflect.Type) string {
 // prose, starting from the code's default message.
 func errorCodeRows(_ *testing.T, kept doctable.Kept) [][]string {
 	var rows [][]string
-	for _, c := range core.Codes() {
+	for _, c := range quarryerr.Codes() {
 		meaning := kept.Cell(c.String(), 2)
 		if meaning == "" {
 			r, size := utf8.DecodeRuneInString(c.ErrorMessage())

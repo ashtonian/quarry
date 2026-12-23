@@ -10,8 +10,10 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PatchSQLResult holds the generated SQL SET clause and arguments.
@@ -162,12 +164,12 @@ type setOption struct {
 }
 
 // stored is the value a store writes the set as: the canonical timestamp
-// text a stamp is written as (core.FormatTimestamp), or nil for NULL.
+// text a stamp is written as (corevalue.FormatTimestamp), or nil for NULL.
 func (s setOption) stored() any {
 	if s.null {
 		return nil
 	}
-	stored := core.FormatTimestamp(s.at)
+	stored := corevalue.FormatTimestamp(s.at)
 	return stored
 }
 
@@ -237,7 +239,7 @@ func WithAutoTimestampAt(col string, at time.Time) PatchSQLOption {
 // that (timestamptz(3)) it must be the column's resolution, or the
 // database rounds the stamp back to the one it holds. It renders as
 // the dialect's monotonic stamp, and ComposedPatch.Apply computes it alike
-// (core.StampAfter).
+// (corevalue.StampAfter).
 func WithMonotonicTimestamp(col string, at time.Time, step time.Duration) PatchSQLOption {
 	patchSQLOption := func(c *patchSQLConfig) {
 		c.stamps = append(c.stamps, stampOption{column: col, at: at, fixed: true, monotonic: true, step: step})
@@ -411,7 +413,7 @@ func (c *ComposedPatch) render(d sqlwrite.Dialect, cfg *patchSQLConfig) (*PatchS
 		value := "NULL"
 		if !set.null {
 			var err error
-			value, err = b.assigned(set.column, core.FormatTimestamp(set.at))
+			value, err = b.assigned(set.column, corevalue.FormatTimestamp(set.at))
 			if err != nil {
 				err = fmt.Errorf("set %s: %w", set.column, err)
 				return nil, err
@@ -486,34 +488,34 @@ func changedSQL(d sqlwrite.Dialect, col string, w columnWrite) (string, error) {
 // operation at path: a refusal (sqlwrite.Dialect) as that path's E2070, anything
 // else wrapped with what and path.
 func dialectError(what, path string, err error) error {
-	if !errors.Is(err, core.CodeOpNotSQLCompilable) {
+	if !errors.Is(err, quarryerr.CodeOpNotSQLCompilable) {
 		err = fmt.Errorf("%s for %s: %w", what, path, err)
 		return err
 	}
 	why := err.Error()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
 		why = refusal.Message
 	}
-	pe := core.NewError(core.CodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
-		core.WithPath(path), core.WithCause(err))
+	pe := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
+		quarryerr.WithPath(path), quarryerr.WithCause(err))
 	return pe
 }
 
 // storageError is err, from writing the value at path as its column stores
 // it, as the write's error: a value no provider stores is the request's,
 // naming path, before any statement runs, E2077 for an integer
-// (core.ErrIntegerBeyondStorage) and E2074 for a document
-// (core.ErrDocumentBeyondStorage); anything else is the server's.
+// (corevalue.ErrIntegerBeyondStorage) and E2074 for a document
+// (corevalue.ErrDocumentBeyondStorage); anything else is the server's.
 func storageError(path string, err error) error {
-	if errors.Is(err, core.ErrIntegerBeyondStorage) {
-		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
-			core.WithPath(path), core.WithCause(err))
+	if errors.Is(err, corevalue.ErrIntegerBeyondStorage) {
+		err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
+			quarryerr.WithPath(path), quarryerr.WithCause(err))
 		return err
 	}
-	if errors.Is(err, core.ErrDocumentBeyondStorage) {
-		err = core.NewError(core.CodeDepthExceeded, fmt.Sprintf("value for %s: %v", path, err),
-			core.WithPath(path), core.WithCause(err))
+	if errors.Is(err, corevalue.ErrDocumentBeyondStorage) {
+		err = quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("value for %s: %v", path, err),
+			quarryerr.WithPath(path), quarryerr.WithCause(err))
 		return err
 	}
 	err = fmt.Errorf("marshaling value for %s: %w", path, err)
@@ -592,17 +594,17 @@ func checkSQLCompilable(op *PatchOperation) error {
 		// A caller sending [test, replace] means the replace to be
 		// conditional, and the compiled UPDATE cannot make it so: dropping
 		// the test would leave that intent unenforced, so it is refused.
-		err := core.NewError(core.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	case PatchOpMove, PatchOpCopy:
-		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend:
 	default:
-		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return err
 	}
 	matched := op.Op == PatchOpArrayAppend && strings.Contains(strings.TrimPrefix(op.Path, "/"), "/")
@@ -640,7 +642,7 @@ func (b *setBuilder) stamp(s stampedColumn) (string, error) {
 	if s.sql != "" {
 		return s.sql, nil
 	}
-	bound, err := b.assigned(s.column, core.FormatTimestamp(s.at))
+	bound, err := b.assigned(s.column, corevalue.FormatTimestamp(s.at))
 	if err != nil {
 		return "", err
 	}
@@ -763,7 +765,7 @@ func (b *setBuilder) columnExpr(ch *columnChange) (columnWrite, error) {
 		for _, op := range ch.appends {
 			var err error
 			expr, err = b.dialect.ArrayAppend(b.table, ch.column, expr, op.appended(), elem, b.bind)
-			if errors.Is(err, core.ErrIntegerBeyondStorage) {
+			if errors.Is(err, corevalue.ErrIntegerBeyondStorage) {
 				err = storageError(op.Path, err)
 				return columnWrite{}, err
 			}
@@ -819,16 +821,16 @@ func (b *setBuilder) columnExpr(ch *columnChange) (columnWrite, error) {
 // buildRelationPatchOp turns a parsed relation op into a RelationPatchOp.
 // The parser decided its value: a list of keys, at least one for an add or
 // remove (relationValue). A key no store holds
-// (core.ErrIntegerBeyondStorage) is the request's E2077 naming the op's
+// (corevalue.ErrIntegerBeyondStorage) is the request's E2077 naming the op's
 // path, on every provider before any pair changes.
 func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 	verb, err := relationVerbFromOp(op.Op)
 	if err != nil {
-		err = core.NewError(core.CodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
-			core.WithPath(op.Path))
+		err = quarryerr.NewError(quarryerr.CodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
+			quarryerr.WithPath(op.Path))
 		return RelationPatchOp{}, err
 	}
-	values, _ := core.AnySlice(op.Value)
+	values, _ := corevalue.AnySlice(op.Value)
 	relationPatchOp := RelationPatchOp{
 		Field:  strings.TrimPrefix(op.Path, "/"),
 		Schema: op.Schema.Relation,
@@ -836,7 +838,7 @@ func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 		Values: values,
 	}
 	err = relationPatchOp.checkStored()
-	if errors.Is(err, core.ErrIntegerBeyondStorage) {
+	if errors.Is(err, corevalue.ErrIntegerBeyondStorage) {
 		err = storageError(op.Path, err)
 		return RelationPatchOp{}, err
 	}

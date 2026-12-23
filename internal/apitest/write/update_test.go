@@ -16,11 +16,13 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -92,10 +94,10 @@ func TestPlanUpdate_BoundsMembershipPairs(t *testing.T) {
 
 	_, err = quarryplan.Update(r, p, quarry.ByIDs("g1", "g2", "g3"), t1, six)
 	require.ErrorIs(t, err, quarry.ErrTooManyRows)
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodeTooManyRows.String(), pe.Code)
-	assert.Equal(t, map[string]any{core.DetailField: "tags", core.DetailCount: 9, core.DetailLimit: 6}, pe.Details)
+	assert.Equal(t, quarryerr.CodeTooManyRows.String(), pe.Code)
+	assert.Equal(t, map[string]any{quarryerr.DetailField: "tags", quarryerr.DetailCount: 9, quarryerr.DetailLimit: 6}, pe.Details)
 	plan, err := quarryplan.Update(r, p, quarry.ByIDs("g1", "g2"), t1, six)
 	require.NoError(t, err)
 	assert.Zero(t, plan.MaxRows, "a target of keys is bounded by its keys")
@@ -198,7 +200,7 @@ func TestPlanUpdate_ScopesRowsAsAListDoes(t *testing.T) {
 }
 
 func TestSkipUnchanged_SQL(t *testing.T) {
-	at := core.FormatTimestamp(quarrytest.SkipAt())
+	at := corevalue.FormatTimestamp(quarrytest.SkipAt())
 	const columns = `"notes"."id", "notes"."tenant_id", "notes"."title", "notes"."rank", "notes"."version", "notes"."updated_at", "notes"."deleted_at"`
 	for _, tc := range []struct {
 		provider       *quarry.Provider
@@ -396,9 +398,9 @@ func TestPlanUpdateBatch_MembersTheStoredRowDecides(t *testing.T) {
 	member, err := r.ParsePatch([]byte(`[{"op":"remove","path":"/attrs/old"}]`))
 	require.NoError(t, err)
 	_, err = quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{int64(1)}, Patch: member}}, quarry.Scope{})
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, core.CodeOpNotSQLCompilable.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), pe.Code)
 
 	settled, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/attrs","value":{}},{"op":"add","path":"/attrs/new","value":1}]`))
 	require.NoError(t, err)
@@ -460,9 +462,9 @@ func TestParsePatch_TypedDocumentMembers(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v is no Error", err)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 			require.NotNil(t, pe.Index)
 			assert.Zero(t, *pe.Index)
 		})

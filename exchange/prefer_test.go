@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Prefer reads as RFC 7240 §2 writes it: several fields and comma lists,
@@ -82,9 +82,9 @@ func TestPreferences_OfARoute(t *testing.T) {
 			if tt.refused == nil {
 				require.NoError(t, err)
 			} else {
-				pe, ok := errors.AsType[*core.Error](err)
+				pe, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, string(core.CodePreferenceRefused), pe.Code)
+				assert.Equal(t, string(quarryerr.CodePreferenceRefused), pe.Code)
 				assert.Equal(t, tt.refused, pe.Details["tokens"])
 			}
 			var h ResponseHeader

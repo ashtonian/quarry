@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // buildMember compiles a membership node to an IN subquery. The field and
@@ -241,7 +242,7 @@ func lookupSet(c *LookupCond, expr string) (*FieldSchema, []any, error) {
 		t := c.Types[0]
 		members := make([]any, len(stored))
 		for i, v := range stored {
-			m, err := core.NormalizeScalar(t.Type, t.NumberKind, projectedValue(v))
+			m, err := corevalue.NormalizeScalar(t.Type, t.NumberKind, projectedValue(v))
 			if err != nil {
 				err = invalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
 				return nil, nil, err
@@ -265,7 +266,7 @@ func lookupSet(c *LookupCond, expr string) (*FieldSchema, []any, error) {
 			err := invalidLookup(fmt.Sprintf("lookup column %q lists %s and %s values; a set holds one type", c.Column, typ, info.Type))
 			return nil, nil, err
 		}
-		m, err := core.NormalizeScalar(typ, info.NumberKind, v)
+		m, err := corevalue.NormalizeScalar(typ, info.NumberKind, v)
 		if err != nil {
 			err = invalidLookup(fmt.Sprintf("lookup column %q: %v", c.Column, err))
 			return nil, nil, err

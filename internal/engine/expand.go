@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The expansions below are a list's related rows beside their keys
@@ -157,7 +158,7 @@ func (r *Core) expandName(name string) error {
 	}
 	_, ok = r.expansions[name]
 	if !ok {
-		err := core.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), core.WithField(name))
+		err := quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), quarryerr.WithField(name))
 		return err
 	}
 	return nil
@@ -194,8 +195,8 @@ func (r *Core) parseExpand(names []string, masks map[string][]string, include []
 		}
 	}
 	if relations > filter.MaxIncludes {
-		err = core.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filter.MaxIncludes, relations),
-			core.WithParameter(filter.ParamExpand))
+		err = quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filter.MaxIncludes, relations),
+			quarryerr.WithParameter(filter.ParamExpand))
 		return nil, err
 	}
 	perOwner := r.expandShare(len(expanded), pageSize)
@@ -248,8 +249,8 @@ func expandMaskName(relation string, target *Core) func(string) error {
 		if err == nil {
 			return nil
 		}
-		err = core.NewError(filter.ECodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
-			core.WithField(name), core.WithParameter(filter.ExpandFieldsParam(relation)))
+		err = quarryerr.NewError(filter.ECodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
+			quarryerr.WithField(name), quarryerr.WithParameter(filter.ExpandFieldsParam(relation)))
 		return err
 	}
 	return maskName

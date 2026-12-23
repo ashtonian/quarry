@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A Precondition is what one operation on a JSON document column needs of
@@ -38,7 +39,7 @@ type Precondition struct {
 	Exists bool
 	// refusal is a merge's error where the document holds no object at
 	// Member: why a whole write of its object there is refused.
-	refusal *core.Error
+	refusal *quarryerr.Error
 }
 
 // holder is the pointer's tokens of the object p needs where the member
@@ -190,7 +191,7 @@ func documentType(t core.FieldType) bool {
 }
 
 func notCompilable(op *PatchOperation, why string) error {
-	err := core.NewError(core.CodeOpNotSQLCompilable, why+" — apply via ApplyValidatedPatch", core.WithPath(op.Path))
+	err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, why+" — apply via ApplyValidatedPatch", quarryerr.WithPath(op.Path))
 	return err
 }
 
@@ -259,7 +260,7 @@ func (p Precondition) Err() error {
 	if !p.Exists {
 		msg = fmt.Sprintf("operation %d: %s has no object to be added to", p.Op, p.Path)
 	}
-	err := core.NewError(core.CodePatchValueInvalid, msg, core.WithPath(p.Path), core.WithIndex(p.Op))
+	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, msg, quarryerr.WithPath(p.Path), quarryerr.WithIndex(p.Op))
 	return err
 }
 

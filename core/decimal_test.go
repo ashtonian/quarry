@@ -228,15 +228,3 @@ func TestTypeOf_Decimal(t *testing.T) {
 		})
 	}
 }
-
-func TestNormalizeScalar_Decimal(t *testing.T) {
-	got, err := core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, new(decimal.RequireFromString("1.50")))
-	require.NoError(t, err)
-	assert.Equal(t, "1.5", got)
-
-	_, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, nil)
-	assert.ErrorContains(t, err, "expected decimal, got null")
-
-	_, err = core.NormalizeScalar(core.FieldTypeDecimal, reflect.Invalid, "1.5.0")
-	assert.ErrorContains(t, err, `"1.5.0" is not a decimal number`)
-}

@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // textColumn() is a catalog's text column.
@@ -133,26 +134,26 @@ func TestJudge_EnumColumns(t *testing.T) {
 		name     string
 		enum     *core.Enum
 		database core.CatalogColumn
-		want     *core.EnumMismatchError
+		want     *quarryerr.EnumMismatchError
 	}{
 		{name: "a column of no type", enum: declared, database: core.CatalogColumn{}},
 		{name: "text, declared no enum", database: textColumn()},
 		{name: "the enum's labels in its order", enum: declared, database: enumColumn("open", "closed")},
 		{
 			name: "an enum the resource does not declare", database: enumColumn("open", "closed"),
-			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Type: "status", Enum: true, Labels: []string{"open", "closed"}},
+			want: &quarryerr.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Type: "status", Enum: true, Labels: []string{"open", "closed"}},
 		},
 		{
 			name: "an enum the database's column is not", enum: declared, database: textColumn(),
-			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "text"},
+			want: &quarryerr.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "text"},
 		},
 		{
 			name: "its labels in another order", enum: declared, database: enumColumn("closed", "open"),
-			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"closed", "open"}},
+			want: &quarryerr.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"closed", "open"}},
 		},
 		{
 			name: "a domain over an enum of other labels", enum: declared, database: domain,
-			want: &core.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"open", "closed", "archived"}},
+			want: &quarryerr.EnumMismatchError{Resource: "items", Table: "items", Column: "status", Declared: []string{"open", "closed"}, Type: "status", Enum: true, Labels: []string{"open", "closed", "archived"}},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -164,7 +165,7 @@ func TestJudge_EnumColumns(t *testing.T) {
 				assert.NoError(t, refusal)
 				return
 			}
-			mismatch, ok := errors.AsType[*core.EnumMismatchError](refusal)
+			mismatch, ok := errors.AsType[*quarryerr.EnumMismatchError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, tt.want, mismatch)
 		})
@@ -254,9 +255,9 @@ func TestJudge_Key(t *testing.T) {
 				assert.NoError(t, refusal)
 				return
 			}
-			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
-			want := &core.DeclarationError{Resource: "items", Table: "items", Declared: "the key as declared", Database: tt.want + advice}
+			want := &quarryerr.DeclarationError{Resource: "items", Table: "items", Declared: "the key as declared", Database: tt.want + advice}
 			assert.Equal(t, want, declaration)
 		})
 	}
@@ -390,7 +391,7 @@ func TestJudge_DeclaredUniques(t *testing.T) {
 			}
 			require.Error(t, refusal)
 			assert.Equal(t, tt.want, strings.Split(refusal.Error(), "\n"))
-			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "items", declaration.Table)
 		})
@@ -510,7 +511,7 @@ func TestJudge_DeleteRules(t *testing.T) {
 				return
 			}
 			require.EqualError(t, refusal, tt.want)
-			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "kids", declaration.Table)
 		})
@@ -651,7 +652,7 @@ func TestJudge_References(t *testing.T) {
 				return
 			}
 			require.EqualError(t, refusal, tt.want)
-			declaration, ok := errors.AsType[*core.DeclarationError](refusal)
+			declaration, ok := errors.AsType[*quarryerr.DeclarationError](refusal)
 			require.True(t, ok, "%v", refusal)
 			assert.Equal(t, "kids", declaration.Table)
 		})

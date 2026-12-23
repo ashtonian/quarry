@@ -9,7 +9,7 @@ import (
 	"io"
 	"slices"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // JSONText is a Body that is JSON text already: a binding's JSON encoding
@@ -126,16 +126,16 @@ func (s schemaRoutes) documents(ctx context.Context, req Request, header Respons
 // the server's or the application's and may name what a client should not
 // learn. A 500 comes back with err, for the binding to report.
 func schemaFailed(header ResponseHeader, err error) (Response, error) {
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
 		problem := problemWith(header, pe)
 		return problem, nil
 	}
-	code := core.CodeSchemaViewFailed
-	if errors.Is(err, core.CodeSchemaEncodingFailed) {
-		code = core.CodeSchemaEncodingFailed
+	code := quarryerr.CodeSchemaViewFailed
+	if errors.Is(err, quarryerr.CodeSchemaEncodingFailed) {
+		code = quarryerr.CodeSchemaEncodingFailed
 	}
-	failed := core.NewError(code, code.ErrorMessage())
+	failed := quarryerr.NewError(code, code.ErrorMessage())
 	problem := problemWith(header, failed)
 	err = fmt.Errorf("exchange: serving schema documents: %w: %w", code, err)
 	return problem, err

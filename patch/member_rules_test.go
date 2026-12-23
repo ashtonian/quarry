@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // signedDocument is required on patch and defaulted on every operation.
@@ -47,9 +48,9 @@ func TestComposedPatch_ApplyHoldsAMergeIntoNullToThePatchsRules(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, composed.Preconditions(), 1)
 	_, err = composed.Apply(storedRow(map[string]any{"doc": nil}))
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 	assert.Equal(t, "/doc", refusal.Path)
 	assert.Contains(t, refusal.Message, `the field holds no document, so the merge writes its object whole: member "title" is required on patch`)
 

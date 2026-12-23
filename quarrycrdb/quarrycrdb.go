@@ -139,7 +139,7 @@ func Retries(p core.RetryPolicy) Option {
 // migrations do not hold goes unnoticed until a write violates the index
 // the database does hold, nor any has-many's OnDelete against the
 // schema's foreign keys; and a violation of the key is not told from one
-// of another unique constraint: its *core.ConstraintError has Key unset
+// of another unique constraint: its *quarryerr.ConstraintError has Key unset
 // and the database's name of the key's constraint. A violation of a
 // declared constraint is still named by it. The check still reads the
 // columns, which type the parameters CockroachDB cannot type itself, and

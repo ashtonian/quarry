@@ -15,9 +15,9 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Go⇔TS create and replace conformance corpora. The Go parsers are
@@ -160,7 +160,7 @@ func writeVerdict(t *testing.T, c writeInput, parse func(body []byte) error) wri
 	if err == nil {
 		return out
 	}
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if !ok {
 		t.Fatalf("case %s: not a parse error: %v", c.name, err)
 	}
@@ -231,7 +231,7 @@ func TestWriteSchema_StatesTheParsersRules(t *testing.T) {
 	asRead := map[string]any{"id": "w1", "name": "a", "status": "open", "rank": 1, "note": nil, "kind": "k",
 		"secret": nil, "seen": 0, "tags": []any{"t1"}, "score": 1, "log": []any{"e"}}
 	codeOf := func(err error) string {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {
 			return ""
 		}

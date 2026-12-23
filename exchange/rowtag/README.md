@@ -69,7 +69,7 @@ A tag is a digest or a counter: it reveals nothing of the row's content beyond w
 
 ## Dependencies
 
-- *Imports*: `quarry`, `quarry/exchange`, standard library
+- *Imports*: `quarry`, `quarry/exchange`, `quarry/internal/engine` (the engine a resource holds, which reads a row's column values and state), standard library
 - *Imported by*: the corpus (`internal/corpus`)
 - *Package boundary*: the quarry module
 

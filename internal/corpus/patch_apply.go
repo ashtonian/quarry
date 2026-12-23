@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/patchtest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding patch's Applier, which patches a Go value, to the row
@@ -144,9 +145,9 @@ func applierFailingMemberOperationAgreesWithTheDatabase(t *testing.T, engine Eng
 		require.NoError(t, err)
 
 		_, err = applier.Apply(parsed, seed)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v is no Error", err)
-		assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+		assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 		require.NotNil(t, pe.Index)
 		assert.Equal(t, 2, *pe.Index)
 

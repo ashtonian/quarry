@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding a row's columns to the writes their defaults and
@@ -179,9 +180,9 @@ func (f crFixture) updateA(t *testing.T, parse func() (*patch.ParsedPatch, error
 
 // assertCode holds err to a request's error of code, its message holding
 // each of reasons.
-func assertCode(t *testing.T, err error, code core.Code, reasons ...string) {
+func assertCode(t *testing.T, err error, code quarryerr.Code, reasons ...string) {
 	t.Helper()
-	refusal, ok := errors.AsType[*core.Error](err)
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
 	assert.Equal(t, code.String(), refusal.Code, refusal.Message)
 	for _, reason := range reasons {
@@ -289,7 +290,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 					f.seed(t)
 					err := path.write(t, f, tc.body)
 					if tc.missing != "" {
-						assertCode(t, err, core.CodeRequiredMember, `member "`+tc.missing+`"`)
+						assertCode(t, err, quarryerr.CodeRequiredMember, `member "`+tc.missing+`"`)
 						_, getErr := f.r.Get(t.Context(), nil, quarry.Key{"b"}, quarry.Scope{})
 						require.ErrorIs(t, getErr, quarry.ErrNotFound, "nothing is written")
 						return
@@ -311,7 +312,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 				f.seed(t)
 				err := f.replaceA(t, tc.body)
 				if tc.missing != "" {
-					assertCode(t, err, core.CodeRequiredMember, `a replace body must name member "`+tc.missing+`"`)
+					assertCode(t, err, quarryerr.CodeRequiredMember, `a replace body must name member "`+tc.missing+`"`)
 					assert.JSONEq(t, crSeeded, f.held(t, "a"), "nothing is written")
 					return
 				}
@@ -351,7 +352,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine Engine) {
 			t.Run("patch "+tc.name, func(t *testing.T) {
 				f.seed(t)
 				err := f.updateA(t, tc.parse)
-				assertCode(t, err, core.CodeOpNotAllowed, "required on patch")
+				assertCode(t, err, quarryerr.CodeOpNotAllowed, "required on patch")
 				assert.JSONEq(t, crSeeded, f.held(t, "a"), "nothing is written")
 			})
 		}

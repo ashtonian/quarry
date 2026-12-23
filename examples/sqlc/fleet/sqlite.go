@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/examples/sqlc/internal/litedb"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -50,7 +50,7 @@ func (s *sqliteStore) begin(ctx context.Context) (txn, error) {
 	}
 	queries := litedb.New(tx)
 	audit := func(ctx context.Context, tenant string, entry AuditEntry) error {
-		at := core.FormatTimestamp(entry.At)
+		at := corevalue.FormatTimestamp(entry.At)
 		params := litedb.InsertAuditParams{TenantID: tenant, DeviceID: entry.DeviceID, Action: entry.Action, Actor: entry.Actor, At: at}
 		err := queries.InsertAudit(ctx, params)
 		return err
@@ -126,9 +126,9 @@ func deviceFromSQLite(row litedb.Device) (Device, error) {
 }
 
 // parseTimestamp reads a timestamp SQLite holds as quarry's canonical text
-// (core.TimestampLayout).
+// (corevalue.TimestampLayout).
 func parseTimestamp(text string) (time.Time, error) {
-	at, err := time.Parse(core.TimestampLayout, text)
+	at, err := time.Parse(corevalue.TimestampLayout, text)
 	if err != nil {
 		err = fmt.Errorf("reading timestamp %q: %w", text, err)
 		return time.Time{}, err

@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // pairField is an includable relation field over rel, its owner
@@ -715,7 +716,7 @@ func includeReadsOwnerTextOfDeclaredStorage(t *testing.T, engine Engine) {
 			text := column[string](name).required()
 			return text
 		}
-		addr := column[core.Inet]("owner_id").required()
+		addr := column[rowtype.Inet]("owner_id").required()
 		b.load(t, db, sqlTable{name: "inet_children", key: []string{"id"}, columns: []sqlColumn{text("id"), addr}},
 			[][]any{{"c1", "10.0.0.1"}, {"c2", "10.0.0.1"}, {"c3", "192.168.0.0/16"}})
 		b = b.typed(t, db)

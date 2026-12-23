@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of a column that takes no NULL: a write that leaves one
@@ -34,23 +34,23 @@ type stampedItem struct {
 }
 
 // withoutValue is what every provider reports alike of a NOT NULL
-// violation's *core.ConstraintError: all but the driver's error under it.
+// violation's *quarryerr.ConstraintError: all but the driver's error under it.
 type withoutValue struct {
 	Table   string
-	Kind    core.ConstraintKind
+	Kind    quarryerr.ConstraintKind
 	Columns []string
 	Member  string
 	Index   int
 }
 
 // withoutValueOf is the NOT NULL violation err holds, under the
-// *core.StatementError of the stage statement. It is no conflict.
+// *quarryerr.StatementError of the stage statement. It is no conflict.
 func withoutValueOf(t *testing.T, err error, statement string) withoutValue {
 	t.Helper()
-	stmt, ok := errors.AsType[*core.StatementError](err)
+	stmt, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, statement, stmt.Statement, "the stage whose statement the database refused")
-	ce, ok := errors.AsType[*core.ConstraintError](err)
+	ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 	require.True(t, ok, "%v", err)
 	assert.NotErrorIs(t, err, quarry.ErrConflict)
 	got := withoutValue{Table: ce.Table, Kind: ce.Kind, Columns: ce.Columns, Member: ce.Member, Index: ce.Index}
@@ -63,9 +63,9 @@ func assertMemberCoded(t *testing.T, err error, member string, index int) {
 	t.Helper()
 	coded, ok := exchange.Coded(err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, core.CodeNotNullViolated.String(), coded.Code)
+	assert.Equal(t, quarryerr.CodeNotNullViolated.String(), coded.Code)
 	assert.Equal(t, "/"+member, coded.Path)
-	assert.Equal(t, member, coded.Details[core.DetailField])
+	assert.Equal(t, member, coded.Details[quarryerr.DetailField])
 	if index < 0 {
 		assert.Nil(t, coded.Index)
 		return
@@ -107,8 +107,8 @@ func notNullNamesTheMember(t *testing.T, engine Engine) {
 			return rows
 		}
 		unchanged := []string{"r1:one:kept", "r2:two:kept"}
-		title := withoutValue{Table: "nn_items", Kind: core.ConstraintNotNull, Columns: []string{"title"}, Member: "title"}
-		note := withoutValue{Table: "nn_items", Kind: core.ConstraintNotNull, Columns: []string{"note"}, Member: "note"}
+		title := withoutValue{Table: "nn_items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"title"}, Member: "title"}
+		note := withoutValue{Table: "nn_items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"note"}, Member: "note"}
 		at := func(v withoutValue, index int) withoutValue {
 			v.Index = index
 			return v
@@ -157,7 +157,7 @@ func notNullNamesTheMember(t *testing.T, engine Engine) {
 		})
 		t.Run("a column the server alone writes", func(t *testing.T) {
 			_, createErr := stamped.Create(ctx, batch(t, stamped, `[{"id":"s1"}]`), scope)
-			want := withoutValue{Table: "nn_stamped", Kind: core.ConstraintNotNull, Columns: []string{"stamp"}}
+			want := withoutValue{Table: "nn_stamped", Kind: quarryerr.ConstraintNotNull, Columns: []string{"stamp"}}
 			assert.Equal(t, want, withoutValueOf(t, createErr, "insert"))
 			_, coded := exchange.Coded(createErr)
 			assert.False(t, coded, "the server's to fill, so no client's refusal")

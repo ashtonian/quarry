@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // Lookup is the set a membership constraint tests a row's field against: the
@@ -297,7 +298,7 @@ func (c *LookupCond) validateTypes() error {
 			if stored == nil {
 				continue
 			}
-			_, err = core.NormalizeScalar(c.Types[i].Type, c.Types[i].NumberKind, projectedValue(stored))
+			_, err = corevalue.NormalizeScalar(c.Types[i].Type, c.Types[i].NumberKind, projectedValue(stored))
 			if err != nil {
 				err = invalidLookup(fmt.Sprintf("lookup column %q: %v", compared[i], err))
 				return err
@@ -409,10 +410,10 @@ func (c *LookupCond) validate() error {
 }
 
 // lookupStored is a lookup's value as the database holds it
-// (core.StoredValue): a scanned pointer followed, a driver.Valuer read; nil
+// (corevalue.StoredValue): a scanned pointer followed, a driver.Valuer read; nil
 // for NULL.
 func lookupStored(column string, v any) (any, error) {
-	stored, null, err := core.StoredValue(v)
+	stored, null, err := corevalue.StoredValue(v)
 	if err != nil {
 		err = invalidLookup(fmt.Sprintf("lookup column %q: %v", column, err))
 		return nil, err

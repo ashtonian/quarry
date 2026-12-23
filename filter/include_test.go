@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/stretchr/testify/require"
 )
 
@@ -255,7 +256,7 @@ func TestParseIncludes(t *testing.T) {
 	}
 	for param, code := range map[string]string{"nope": filter.ECodeUnknownField.String(), "id": filter.ECodeInvalidRelation.String()} {
 		_, err := filter.ParseIncludes(schema, param)
-		var pe *core.Error
+		var pe *quarryerr.Error
 		if !errors.As(err, &pe) || pe.Code != code {
 			t.Errorf("ParseIncludes(%q) = %v; want %s", param, err, code)
 		}

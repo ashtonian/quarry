@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func refusal(code string) *pgconn.PgError {
@@ -182,7 +182,7 @@ func TestSend_MarksABatchsCommitByItsOutcome(t *testing.T) {
 			op := backend.NewObserving("cockroachdb", observed).Request("accounts", observe.OperationList)
 			err := send(t.Context(), op, &replayed{errs: tc.errs}, steps, tc.commitUnknown)
 			require.ErrorIs(t, err, tc.errs[len(tc.errs)-1])
-			failed, named := errors.AsType[*core.StatementError](err)
+			failed, named := errors.AsType[*quarryerr.StatementError](err)
 			require.True(t, named, "%v", err)
 			assert.Equal(t, string(tc.failed), failed.Statement)
 			assert.Equal(t, tc.unknown, errors.Is(err, backend.ErrCommitUnknown))

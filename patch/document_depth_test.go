@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // depthSchema has a document field whose members a JSON Patch writes, a
@@ -125,9 +127,9 @@ func TestMaxDocumentDepth_BoundsEveryWrittenValue(t *testing.T) {
 			require.NoError(t, err, "a value nesting the field's document %d levels deep", limit)
 
 			err = tt.parse(t, schema, deepest+1)
-			pe, isCodedError := errors.AsType[*core.Error](err)
+			pe, isCodedError := errors.AsType[*quarryerr.Error](err)
 			require.True(t, isCodedError, "%v", err)
-			assert.Equal(t, core.CodeDepthExceeded.String(), pe.Code, pe.Message)
+			assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 			assert.Equal(t, tt.path, pe.Path)
 			assert.Contains(t, pe.Message, "64")
 		})
@@ -142,10 +144,10 @@ func TestMaxDocumentDepth_Configured(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(`{"doc":`+nested(3)+`}`), schema, cfg)
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(`{"doc":`+nested(4)+`}`), schema, cfg)
-	requireCode(t, err, core.CodeDepthExceeded.String())
+	requireCode(t, err, quarryerr.CodeDepthExceeded.String())
 
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/doc/a/b/c/d","value":1}]`))
-	requireCode(t, err, core.CodeDepthExceeded.String())
+	requireCode(t, err, quarryerr.CodeDepthExceeded.String())
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/doc/a/b/c","value":1}]`))
 	require.NoError(t, err)
 
@@ -162,11 +164,11 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
-	pe, isCodedError := errors.AsType[*core.Error](err)
+	pe, isCodedError := errors.AsType[*quarryerr.Error](err)
 	require.True(t, isCodedError, "%v", err)
-	assert.Equal(t, core.CodeDepthExceeded.String(), pe.Code, pe.Message)
+	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
-	require.ErrorIs(t, err, core.ErrDocumentBeyondStorage)
+	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
 
 	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")

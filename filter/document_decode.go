@@ -549,7 +549,7 @@ func hexDigit(c byte) (rune, bool) {
 }
 
 // number reads the JSON number at p.pos and reads its value: its canonical
-// decimal text and the number core.CompareNumbers reads it as.
+// decimal text and the number corevalue.CompareNumbers reads it as.
 func (p *documentParser) number() (node, error) {
 	start := p.pos
 	i := start
@@ -608,7 +608,7 @@ func (p *documentParser) digits(i int) int {
 
 // numberValue is the entry of the number literal text written at start:
 // its canonical decimal text, where it has one, as its span, found in the
-// text where the text holds it, and the number core.CompareNumbers reads it
+// text where the text holds it, and the number corevalue.CompareNumbers reads it
 // as: an integer exactly within int64 or uint64, any other as the float64
 // nearest it, none beyond float64's range.
 func (p *documentParser) numberValue(start int, text string) node {

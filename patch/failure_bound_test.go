@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type boundedRow struct {
@@ -43,9 +44,9 @@ func TestParse_BoundsAnOperationsFailures(t *testing.T) {
 			err := parse()
 			require.Error(t, err)
 			assert.Equal(t, 10, parseErrorCount(err))
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 			assert.Equal(t, elements, pe.Details[patch.DetailFailureCount])
 			assert.Less(t, len(err.Error()), 4096)
 		})
@@ -56,7 +57,7 @@ func TestParse_BoundsAnOperationsFailures(t *testing.T) {
 func parseErrorCount(err error) int {
 	joined, ok := err.(interface{ Unwrap() []error })
 	if !ok {
-		_, parseError := errors.AsType[*core.Error](err)
+		_, parseError := errors.AsType[*quarryerr.Error](err)
 		if parseError {
 			return 1
 		}

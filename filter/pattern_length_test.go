@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // patternSchema has a string field that takes every text operand and is
@@ -49,7 +50,7 @@ func operandFilter(t *testing.T, op filter.FilterOperator, text string) string {
 // bound is, naming the field it is about or the list parameter.
 func requireTooLong(t *testing.T, err error, detail, name string) {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
 	assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, pe.Message)
 	assert.Equal(t, map[string]any{detail: name}, pe.Details)
@@ -72,11 +73,11 @@ func TestMaxPatternLength_BoundsTextOperands(t *testing.T) {
 				_, err := filter.NewFilterParser(schema, nil).Parse(operandFilter(t, op, atTheBound))
 				require.NoError(t, err)
 				_, err = filter.NewFilterParser(schema, nil).Parse(operandFilter(t, op, atTheBound+char))
-				requireTooLong(t, err, core.DetailField, "name")
+				requireTooLong(t, err, quarryerr.DetailField, "name")
 
 				params := url.Values{"name_" + string(op): {atTheBound + char}}
 				_, err = queryParams(t, schema).Parse(params)
-				requireTooLong(t, err, core.DetailField, "name")
+				requireTooLong(t, err, quarryerr.DetailField, "name")
 			})
 		}
 	}
@@ -86,20 +87,20 @@ func TestMaxPatternLength_BoundsTextOperands(t *testing.T) {
 		_, err := filter.NewFilterParser(schema, nil).Parse(operandFilter(t, filter.OpLike, escaped))
 		require.NoError(t, err)
 		_, err = filter.NewFilterParser(schema, nil).Parse(operandFilter(t, filter.OpLike, escaped+`\%`))
-		requireTooLong(t, err, core.DetailField, "name")
+		requireTooLong(t, err, quarryerr.DetailField, "name")
 	})
 	t.Run("the reported patterns", func(t *testing.T) {
 		_, err := filter.NewFilterParser(schema, nil).Parse(operandFilter(t, filter.OpLike, strings.Repeat("*", 17000)))
-		requireTooLong(t, err, core.DetailField, "name")
+		requireTooLong(t, err, quarryerr.DetailField, "name")
 		_, err = filter.NewFilterParser(schema, nil).Parse(operandFilter(t, filter.OpILike, strings.Repeat("Ⱥ", 17000)))
-		requireTooLong(t, err, core.DetailField, "name")
+		requireTooLong(t, err, quarryerr.DetailField, "name")
 	})
 	t.Run("configured", func(t *testing.T) {
 		cfg := &core.ParserConfig{MaxPatternLength: 3}
 		_, err := filter.NewFilterParser(schema, cfg).Parse(operandFilter(t, filter.OpLike, "%a%"))
 		require.NoError(t, err)
 		_, err = filter.NewFilterParser(schema, cfg).Parse(operandFilter(t, filter.OpLike, "%ab%"))
-		requireTooLong(t, err, core.DetailField, "name")
+		requireTooLong(t, err, quarryerr.DetailField, "name")
 		_, err = filter.NewFilterParser(schema, cfg).Parse(`{"name":"` + strings.Repeat("a", 10) + `"}`)
 		require.NoError(t, err, "an equality is no pattern")
 	})
@@ -113,9 +114,9 @@ func TestMaxPatternLength_BoundsSearch(t *testing.T) {
 	atTheBound := strings.Repeat("Ⱥ", limit)
 
 	require.NoError(t, filter.CheckSearchQuery(search, atTheBound, nil))
-	requireTooLong(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", nil), core.DetailParameter, filter.ParamSearch)
+	requireTooLong(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", nil), quarryerr.DetailParameter, filter.ParamSearch)
 	renamed := &filter.SearchSchema{Fields: search.Fields, Param: "q"}
-	requireTooLong(t, filter.CheckSearchQuery(renamed, atTheBound+"Ⱥ", nil), core.DetailParameter, "q")
+	requireTooLong(t, filter.CheckSearchQuery(renamed, atTheBound+"Ⱥ", nil), quarryerr.DetailParameter, "q")
 	require.NoError(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", &core.ParserConfig{MaxPatternLength: limit + 1}))
 
 	for _, d := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
@@ -125,6 +126,6 @@ func TestMaxPatternLength_BoundsSearch(t *testing.T) {
 		_, err = lq.Compose(filter.ListSearch(atTheBound))
 		require.NoError(t, err)
 		_, err = lq.Compose(filter.ListSearch(atTheBound + "Ⱥ"))
-		requireTooLong(t, err, core.DetailParameter, filter.ParamSearch)
+		requireTooLong(t, err, quarryerr.DetailParameter, filter.ParamSearch)
 	}
 }

@@ -17,17 +17,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// corePackagePath is the import path an Error is named through.
-const corePackagePath = "github.com/ashtonian/quarry/core"
+// errorPackagePath is the import path an Error is named through.
+const errorPackagePath = "github.com/ashtonian/quarry/quarryerr"
 
-// Every request error is built by core.NewError, so none picks its own
+// Every request error is built by quarryerr.NewError, so none picks its own
 // shape: the module's Go files, tests and every build tag included, hold no
-// composite literal of core.Error outside core itself. Other modules
+// composite literal of quarryerr.Error outside quarryerr itself. Other modules
 // (client, the example server) are their own.
 func TestSource_BuildsErrorsThroughNewError(t *testing.T) {
 	fset := token.NewFileSet()
 	var literals []string
-	core := filepath.Join(moduleRoot, "core")
+	declaring := filepath.Join(moduleRoot, "quarryerr")
 	err := filepath.WalkDir(moduleRoot, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -35,8 +35,8 @@ func TestSource_BuildsErrorsThroughNewError(t *testing.T) {
 		if path == moduleRoot {
 			return nil
 		}
-		if path == core {
-			// core defines the type.
+		if path == declaring {
+			// quarryerr defines the type.
 			return fs.SkipDir
 		}
 		if entry.IsDir() {
@@ -56,18 +56,18 @@ func TestSource_BuildsErrorsThroughNewError(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
-	assert.Empty(t, literals, "build each Error with core.NewError")
+	assert.Empty(t, literals, "build each Error with quarryerr.NewError")
 }
 
 // parseErrorLiterals are the positions of file's composite literals of
-// core.Error: whatever core's import is named, unqualified under a dot
+// quarryerr.Error: whatever quarryerr's import is named, unqualified under a dot
 // import, and as the elided element of a slice, array or map literal.
 func parseErrorLiterals(file *ast.File) []token.Pos {
 	qualifiers := map[string]bool{}
 	unqualified := false
 	for _, spec := range file.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || path != corePackagePath {
+		if err != nil || path != errorPackagePath {
 			continue
 		}
 		name := pathpkg.Base(path)
@@ -142,14 +142,14 @@ func TestErrorLiterals_FindsEverySpelling(t *testing.T) {
 		src  string
 		want int
 	}{
-		{"pointer", `import "github.com/ashtonian/quarry/core"; var _ = &core.Error{Code: "E2071"}`, 1},
-		{"value", `import "github.com/ashtonian/quarry/core"; var _ = core.Error{}`, 1},
-		{"renamed import", `import c "github.com/ashtonian/quarry/core"; var _ = &c.Error{}`, 1},
-		{"dot import", `import . "github.com/ashtonian/quarry/core"; var _ = Error{}`, 1},
-		{"elided slice elements", `import "github.com/ashtonian/quarry/core"; var _ = []*core.Error{{}, {Code: "E2071"}}`, 2},
-		{"elided map values", `import "github.com/ashtonian/quarry/core"; var _ = map[string]core.Error{"a": {}}`, 1},
-		{"constructor", `import "github.com/ashtonian/quarry/core"; var _ = core.NewError(core.CodeUnknownField, "m")`, 0},
-		{"slice of errors", `import "github.com/ashtonian/quarry/core"; var pe *core.Error; var _ = []*core.Error{pe}`, 0},
+		{"pointer", `import "github.com/ashtonian/quarry/quarryerr"; var _ = &quarryerr.Error{Code: "E2071"}`, 1},
+		{"value", `import "github.com/ashtonian/quarry/quarryerr"; var _ = quarryerr.Error{}`, 1},
+		{"renamed import", `import c "github.com/ashtonian/quarry/quarryerr"; var _ = &c.Error{}`, 1},
+		{"dot import", `import . "github.com/ashtonian/quarry/quarryerr"; var _ = Error{}`, 1},
+		{"elided slice elements", `import "github.com/ashtonian/quarry/quarryerr"; var _ = []*quarryerr.Error{{}, {Code: "E2071"}}`, 2},
+		{"elided map values", `import "github.com/ashtonian/quarry/quarryerr"; var _ = map[string]quarryerr.Error{"a": {}}`, 1},
+		{"constructor", `import "github.com/ashtonian/quarry/quarryerr"; var _ = quarryerr.NewError(quarryerr.CodeUnknownField, "m")`, 0},
+		{"slice of errors", `import "github.com/ashtonian/quarry/quarryerr"; var pe *quarryerr.Error; var _ = []*quarryerr.Error{pe}`, 0},
 		{"another package's Error", `import "example.com/other"; var _ = &other.Error{}`, 0},
 		{"unqualified without a dot import", `var _ = &Error{}`, 0},
 	}

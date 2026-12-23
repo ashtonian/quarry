@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 var (
@@ -223,7 +224,7 @@ func TestContainmentOnlyWhereSelectionIsTwoValued(t *testing.T) {
 }
 
 // An unsigned operand above int64 is a value an integer column on no
-// provider holds (core.ErrIntegerBeyondStorage): each dialect refuses it,
+// provider holds (corevalue.ErrIntegerBeyondStorage): each dialect refuses it,
 // alone, in a set or in an integer array's $contains, as the request's
 // E2073 naming the field, before a statement runs.
 func TestSetMembersOutsideTheDialect(t *testing.T) {
@@ -257,7 +258,7 @@ func TestSetMembersOutsideTheDialect(t *testing.T) {
 func assertValueMismatch(t *testing.T, err error, field, msg string) {
 	t.Helper()
 	require.ErrorIs(t, err, ECodeValueTypeMismatch, msg)
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, msg)
-	assert.Equal(t, field, pe.Details[core.DetailField], msg)
+	assert.Equal(t, field, pe.Details[quarryerr.DetailField], msg)
 }

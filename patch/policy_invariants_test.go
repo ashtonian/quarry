@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func p2Schema() *patch.PatchSchema {
@@ -43,10 +44,10 @@ func TestCopyFromForbiddenPath(t *testing.T) {
 	if err == nil {
 		t.Fatal("copy from forbidden path allowed; want policy rejection")
 	}
-	var pe *core.Error
-	unexpected := !errors.As(err, &pe) || pe.Code != core.CodePatchPolicyForbidden.String()
+	var pe *quarryerr.Error
+	unexpected := !errors.As(err, &pe) || pe.Code != quarryerr.CodePatchPolicyForbidden.String()
 	if unexpected {
-		t.Errorf("err = %v; want %s", err, core.CodePatchPolicyForbidden.String())
+		t.Errorf("err = %v; want %s", err, quarryerr.CodePatchPolicyForbidden.String())
 	}
 }
 
@@ -74,10 +75,10 @@ func TestCopyIntoConstrainedPath(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%s into value-constrained path allowed; want rejection", op)
 			}
-			var pe *core.Error
-			unexpected := !errors.As(err, &pe) || pe.Code != core.CodePatchPolicyValue.String()
+			var pe *quarryerr.Error
+			unexpected := !errors.As(err, &pe) || pe.Code != quarryerr.CodePatchPolicyValue.String()
 			if unexpected {
-				t.Errorf("err = %v; want %s", err, core.CodePatchPolicyValue.String())
+				t.Errorf("err = %v; want %s", err, quarryerr.CodePatchPolicyValue.String())
 			}
 		})
 	}
@@ -102,10 +103,10 @@ func TestDeepPathRejectedAtParse(t *testing.T) {
 	p := patch.NewParser(schema, cfg)
 
 	_, err := p.Parse([]byte(`[{"op":"add","path":"/a/b/c/d","value":1}]`))
-	var pe *core.Error
-	unexpected := !errors.As(err, &pe) || pe.Code != core.CodeDepthExceeded.String()
+	var pe *quarryerr.Error
+	unexpected := !errors.As(err, &pe) || pe.Code != quarryerr.CodeDepthExceeded.String()
 	if unexpected {
-		t.Fatalf("4-segment path with MaxDepth 3: err = %v, want %s", err, core.CodeDepthExceeded.String())
+		t.Fatalf("4-segment path with MaxDepth 3: err = %v, want %s", err, quarryerr.CodeDepthExceeded.String())
 	}
 	_, err = p.Parse([]byte(`[{"op":"add","path":"/a/b/c","value":1}]`))
 	if err != nil {
@@ -193,7 +194,7 @@ func TestForbiddenSubtreeCoversItsRoot(t *testing.T) {
 		`[{"op":"replace","path":"/doc","value":{}}]`,
 		`[{"op":"replace","path":"/doc/a","value":1}]`,
 	} {
-		requireCode(t, patch.ApplyPolicy(parseWrites(t, false, body), pc), core.CodePatchPolicyForbidden.String())
+		requireCode(t, patch.ApplyPolicy(parseWrites(t, false, body), pc), quarryerr.CodePatchPolicyForbidden.String())
 	}
 	assert.NoError(t, patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/other","value":{}}]`), pc))
 }
@@ -227,14 +228,14 @@ func TestValidatorsRunOnExplicitNull(t *testing.T) {
 	// patch's null.
 	for _, body := range []string{`[{"op":"remove","path":"/name"}]`, `[{"op":"remove","path":"/name","value":"x"}]`} {
 		_, err = patch.NewParser(schema, nil).Parse([]byte(body))
-		requireCode(t, err, core.CodePatchValueInvalid.String())
+		requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 		assert.ErrorContains(t, err, "null not permitted", body)
 	}
 	_, err = patch.ParseMergePatch([]byte(`{"name":null}`), schema, nil)
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	// A move writes null into its source.
 	_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"move","from":"/name","path":"/notes"}]`))
-	requireCode(t, err, core.CodePatchValueInvalid.String())
+	requireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	assert.ErrorContains(t, err, "null not permitted")
 
 	// A validator that tolerates nil still passes.

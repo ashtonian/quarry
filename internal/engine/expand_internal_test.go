@@ -18,9 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type capOwner struct {
@@ -167,10 +167,10 @@ func (c expandCase) verdict(t *testing.T) expandCase {
 	}
 	req, err := owners.ParseList(query, bounds...)
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%s: refused with a server fault, not an Error: %v", c.Name, err)
-		field, _ := pe.Details[core.DetailField].(string)
-		parameter, _ := pe.Details[core.DetailParameter].(string)
+		field, _ := pe.Details[quarryerr.DetailField].(string)
+		parameter, _ := pe.Details[quarryerr.DetailParameter].(string)
 		c.Error = &expandRefusal{Code: pe.Code, Message: pe.Message, Field: field, Parameter: parameter}
 		return c
 	}

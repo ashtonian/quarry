@@ -1,14 +1,13 @@
 //go:build unit || integration
 
 // Package ordertest is the canonical order of every scalar field type, the
-// one every reader of a value is held to: for each type, values in
-// ascending order, each with its canonical text and the spellings that
-// hold it, and the column types SQLite, PostgreSQL and CockroachDB store it
-// in. The
-// comparator and canonical text (core.CompareCanonical, core.CanonicalText),
-// Evaluate, keysets, keys, patch policies, facet keys and the dialects'
-// ORDER BY and facet statements are each run against it, so none of them
-// can drift from the others.
+// one every reader of a value is held to: for each type, values in ascending
+// order, each with its canonical text and the spellings that hold it, and
+// the column types SQLite, PostgreSQL and CockroachDB store it in. The
+// comparator and canonical text (corevalue.CompareCanonical,
+// corevalue.CanonicalText), Evaluate, keysets, keys, patch policies, facet
+// keys and the dialects' ORDER BY and facet statements are each run against
+// it, so none of them can drift from the others.
 package ordertest
 
 import (
@@ -24,6 +23,8 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // Case is one field type's values, ascending in its order. NULL, which
@@ -189,7 +190,7 @@ func Cases() []Case {
 			Ordered: true, Sortable: true, Faceted: true, SQLite: "TEXT", Postgres: "date",
 			Values: []Value{
 				{"1999-12-31", []any{"1999-12-31"}},
-				{"2026-01-02", []any{"2026-01-02", core.Date("2026-01-02"), time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)}},
+				{"2026-01-02", []any{"2026-01-02", rowtype.Date("2026-01-02"), time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)}},
 				{"2026-01-10", []any{"2026-01-10", spelled("2026-01-10")}},
 				{"2026-02-01", []any{"2026-02-01", time.Date(2026, time.February, 1, 0, 0, 0, 0, plusOne)}},
 			},
@@ -199,9 +200,9 @@ func Cases() []Case {
 			Ordered: true, Sortable: true, Faceted: true, SQLite: "TEXT", Postgres: "time",
 			Values: []Value{
 				{"00:00:00", []any{"00:00:00"}},
-				{"03:04:05", []any{"03:04:05", core.LocalTime("03:04:05"), "03:04:05.000000", time.Date(0, time.January, 1, 3, 4, 5, 0, time.UTC)}},
+				{"03:04:05", []any{"03:04:05", rowtype.LocalTime("03:04:05"), "03:04:05.000000", time.Date(0, time.January, 1, 3, 4, 5, 0, time.UTC)}},
 				{"03:04:05.25", []any{"03:04:05.25", spelled("03:04:05.250")}},
-				{"03:04:05.5", []any{"03:04:05.5", core.LocalTime("03:04:05.5"), time.Date(0, time.January, 1, 3, 4, 5, 500000000, time.UTC)}},
+				{"03:04:05.5", []any{"03:04:05.5", rowtype.LocalTime("03:04:05.5"), time.Date(0, time.January, 1, 3, 4, 5, 500000000, time.UTC)}},
 				{"23:59:59.999999", []any{"23:59:59.999999"}},
 			},
 		},
@@ -224,7 +225,7 @@ func Cases() []Case {
 			Name: "interval", Type: core.TypeInfo{Type: core.FieldTypeInterval, SQLType: core.SQLInterval},
 			SQLite: "TEXT", Postgres: "interval",
 			// No sort, range or key orders an interval; they compare by
-			// value (core.IntervalKey), a month as 30 days and a day as 24
+			// value (corevalue.IntervalKey), a month as 30 days and a day as 24
 			// hours, as PostgreSQL's interval order does, which a lock
 			// order follows (filter.KeyOrder).
 			Values: []Value{
@@ -239,7 +240,7 @@ func Cases() []Case {
 		{
 			Name: "inet", Type: core.TypeInfo{Type: core.FieldTypeInet, SQLType: core.SQLInet},
 			SQLite: "TEXT", Postgres: "inet",
-			// PostgreSQL's inet order (core.NetworkKey): IPv4 before IPv6,
+			// PostgreSQL's inet order (corevalue.NetworkKey): IPv4 before IPv6,
 			// an IPv4-mapped address IPv6; then the network address, the
 			// prefix length and the address, so 10.0.0.1/0 is among the
 			// /0 networks, 10.255.0.0/8 among the /8 ones, and the hosts
@@ -285,7 +286,7 @@ func Cases() []Case {
 			Name: "cidr", Type: core.TypeInfo{Type: core.FieldTypeCIDR, SQLType: core.SQLCIDR},
 			// CockroachDB has no cidr type; its inet holds a prefix.
 			SQLite: "TEXT", Postgres: "cidr", Cockroach: "inet",
-			// PostgreSQL's cidr order, inet's (core.NetworkKey): a network
+			// PostgreSQL's cidr order, inet's (corevalue.NetworkKey): a network
 			// before the longer prefixes within it. Listed as PostgreSQL
 			// 18 orders them.
 			Values: []Value{
@@ -312,7 +313,7 @@ func Cases() []Case {
 			// the address does.
 			Faceted: true, SQLite: "TEXT", Postgres: "macaddr", Cockroach: "text",
 			Values: []Value{
-				{"08:00:2b:01:02:03", []any{"08:00:2b:01:02:03", "08-00-2B-01-02-03", "0800.2b01.0203", core.MACAddr("08:00:2b:01:02:03")}},
+				{"08:00:2b:01:02:03", []any{"08:00:2b:01:02:03", "08-00-2B-01-02-03", "0800.2b01.0203", rowtype.MACAddr("08:00:2b:01:02:03")}},
 				{"ff:ff:ff:ff:ff:ff", []any{"ff:ff:ff:ff:ff:ff", spelled("FF-FF-FF-FF-FF-FF")}},
 			},
 		},
@@ -323,6 +324,6 @@ func Cases() []Case {
 // Stored is v's canonical value as its case's column holds it: what a
 // statement binds to store it.
 func (c Case) Stored(v Value) (any, error) {
-	stored, err := core.NormalizeScalar(c.Type.Type, c.Type.NumberKind, v.Spellings[0])
+	stored, err := corevalue.NormalizeScalar(c.Type.Type, c.Type.NumberKind, v.Spellings[0])
 	return stored, err
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of Resource.Create: a row composed from its request, its
@@ -338,7 +339,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		keyConflict := func(t *testing.T, err error) {
 			t.Helper()
 			require.ErrorIs(t, err, quarry.ErrConflict, "a generated key a stored row holds")
-			ce, ok := errors.AsType[*core.ConstraintError](err)
+			ce, ok := errors.AsType[*quarryerr.ConstraintError](err)
 			require.True(t, ok, "%v", err)
 			assert.True(t, ce.Key, "the key's conflict")
 		}
@@ -350,12 +351,12 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		assert.Equal(t, []string{"auto-1", "auto-2", "i0", "named"}, f.ids(t))
 
 		_, err = f.items.Create(ctx, batch(t, f.items, `[{"name":"four"},{"id":"i0","name":"again"}]`), t1)
-		assert.Equal(t, conflict{Table: "cr_items", Kind: core.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1},
+		assert.Equal(t, conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1},
 			conflictOf(t, err, "insert"))
 		_, err = f.items.Create(ctx, batch(t, f.items, `[{"id":"twice","name":"a"},{"name":"b"},{"id":"twice","name":"c"}]`), t1)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, core.CodeDuplicateBatchRows.String(), pe.Code, pe.Message)
+		assert.Equal(t, quarryerr.CodeDuplicateBatchRows.String(), pe.Code, pe.Message)
 		assert.Equal(t, []string{"auto-1", "auto-2", "i0", "named"}, f.ids(t), "nothing is kept")
 		repeating := bindCreatedItems[createdItem](t, f.p, []quarry.Option{quarry.ClientOrGeneratedKeys(), quarry.WithKeyGenerator(fixedKey{"i0"})})
 		_, err = repeating.Create(t.Context(), batch(t, repeating, `[{"name":"held"}]`), t1)
@@ -406,7 +407,7 @@ func createNamesOrGeneratesKeys(t *testing.T, engine Engine) {
 		merge := quarry.OnConflict(bySKU, quarry.MergeExisting())
 		mixed := batch(t, items, `[{"warehouse_id":"east","sku":"b","qty":2},{"qty":3}]`)
 		_, err := items.Create(ctx, mixed, scope, merge)
-		requireParseCode(t, err, core.CodeConflictTargetFilled)
+		requireParseCode(t, err, quarryerr.CodeConflictTargetFilled)
 		stored, err := items.Get(ctx, nil, quarry.Key{"east", "a"}, scope)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), stored.Item.Qty, "the generated SKU must not select another warehouse's row")
@@ -731,14 +732,14 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 			parsed func(t *testing.T) []*quarry.CreateRequest
 			scope  quarry.Scope
 			opts   []quarry.CreateOption
-			code   core.Code
+			code   quarryerr.Code
 			is     error
 		}{
-			{"more rows than MaxRows", "", parsedThree, t1, nil, core.CodeTooManyCreateRows, quarry.ErrTooManyRows},
+			{"more rows than MaxRows", "", parsedThree, t1, nil, quarryerr.CodeTooManyCreateRows, quarry.ErrTooManyRows},
 			{"more rows than the call's MaxRows", `[{"id":"a","name":"one"},{"id":"b","name":"two"}]`, nil,
-				t1, []quarry.CreateOption{quarry.WithLimits(quarry.Limits{MaxRows: 1})}, core.CodeTooManyCreateRows, quarry.ErrTooManyRows},
-			{"two rows of one key", `[{"id":"a","name":"one"},{"id":"a","name":"two"}]`, nil, t1, nil, core.CodeDuplicateBatchRows, nil},
-			{"two rows of one SKU", `[{"id":"a","name":"one","sku":"s"},{"id":"b","name":"two","sku":"s"}]`, nil, t1, nil, core.CodeDuplicateBatchRows, nil},
+				t1, []quarry.CreateOption{quarry.WithLimits(quarry.Limits{MaxRows: 1})}, quarryerr.CodeTooManyCreateRows, quarry.ErrTooManyRows},
+			{"two rows of one key", `[{"id":"a","name":"one"},{"id":"a","name":"two"}]`, nil, t1, nil, quarryerr.CodeDuplicateBatchRows, nil},
+			{"two rows of one SKU", `[{"id":"a","name":"one","sku":"s"},{"id":"b","name":"two","sku":"s"}]`, nil, t1, nil, quarryerr.CodeDuplicateBatchRows, nil},
 			{"governance", `[{"id":"a","name":"one"}]`, nil, quarry.Scope{Tenant: "t1", Governance: &filter.PolicyConstraints{}}, nil, "", quarry.ErrWriteScope},
 			{"no tenant", `[{"id":"a","name":"one"}]`, nil, quarry.Scope{}, nil, "", quarry.ErrTenantRequired},
 		} {
@@ -753,7 +754,7 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine Engine) {
 				_, err := f.items.Create(t.Context(), rows, tc.scope, tc.opts...)
 				require.Error(t, err)
 				if tc.code != "" {
-					pe, ok := errors.AsType[*core.Error](err)
+					pe, ok := errors.AsType[*quarryerr.Error](err)
 					require.True(t, ok, "%v", err)
 					assert.Equal(t, tc.code.String(), pe.Code, pe.Message)
 				}
@@ -779,9 +780,9 @@ func createConflicts(t *testing.T, engine Engine) {
 			want conflict
 		}{
 			{"a held key", `[{"id":"n1","name":"new"},{"id":"i0","name":"again"}]`,
-				conflict{Table: "cr_items", Kind: core.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1}},
+				conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Key: true, Columns: []string{"id"}, Index: -1}},
 			{"a held unique value", `[{"id":"n1","name":"new"},{"id":"n2","name":"again","sku":"held"}]`,
-				conflict{Table: "cr_items", Kind: core.ConstraintUnique, Constraint: createdSKU, Columns: []string{"sku"}, Index: -1}},
+				conflict{Table: "cr_items", Kind: quarryerr.ConstraintUnique, Constraint: createdSKU, Columns: []string{"sku"}, Index: -1}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := f.items.Create(t.Context(), batch(t, f.items, tc.body), t1)
@@ -873,8 +874,8 @@ func createHoldsThePolicy(t *testing.T, engine Engine) {
 		recorder.take(t)
 		refused := func(t *testing.T, err error, index int) {
 			t.Helper()
-			requireParseCode(t, err, core.CodePatchPolicyValue)
-			pe, _ := errors.AsType[*core.Error](err)
+			requireParseCode(t, err, quarryerr.CodePatchPolicyValue)
+			pe, _ := errors.AsType[*quarryerr.Error](err)
 			require.NotNil(t, pe.Index)
 			assert.Equal(t, index, *pe.Index, "the first row the policy refuses")
 		}

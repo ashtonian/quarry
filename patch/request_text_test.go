@@ -10,7 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func requestTextSchema() *patch.PatchSchema {
@@ -33,7 +35,7 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 	refused := func(t *testing.T, err error, code string) {
 		t.Helper()
 		requireCode(t, err, code)
-		assert.ErrorIs(t, err, core.ErrInvalidText)
+		assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 	}
 	for _, bad := range []struct{ name, text string }{{"U+0000", "\x00"}, {"invalid UTF-8", "\xff"}} {
 		t.Run(bad.name, func(t *testing.T) {
@@ -47,8 +49,8 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 				{"a document's member name", patch.RawPatchOp{Op: "replace", Path: "/doc", Value: map[string]any{"k" + bad.text: "v"}, HasValue: true}, "E2077"},
 				{"a list's element", patch.RawPatchOp{Op: "replace", Path: "/tags", Value: []any{"a", "b" + bad.text}, HasValue: true}, "E2077"},
 				{"an appended element", patch.RawPatchOp{Op: "array_append", Path: "/tags", Value: "b" + bad.text, HasValue: true}, "E2077"},
-				{"a member's path", patch.RawPatchOp{Op: "add", Path: "/doc/a" + bad.text, Value: 1, HasValue: true}, core.CodeInvalidPatchOp.String()},
-				{"a copy's source", patch.RawPatchOp{Op: "copy", From: "/doc/a" + bad.text, Path: "/doc/b"}, core.CodeInvalidPatchOp.String()},
+				{"a member's path", patch.RawPatchOp{Op: "add", Path: "/doc/a" + bad.text, Value: 1, HasValue: true}, quarryerr.CodeInvalidPatchOp.String()},
+				{"a copy's source", patch.RawPatchOp{Op: "copy", From: "/doc/a" + bad.text, Path: "/doc/b"}, quarryerr.CodeInvalidPatchOp.String()},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					_, err := patch.NewParser(requestTextSchema(), nil).ParseOps([]patch.RawPatchOp{tc.op})
@@ -65,7 +67,7 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 					refused(t, err, "E2077")
 				}
 				_, err := patch.ParseMergePatchMap(map[string]any{"na" + bad.text + "me": "x"}, requestTextSchema(), nil)
-				refused(t, err, core.CodePatchFieldNotFound.String())
+				refused(t, err, quarryerr.CodePatchFieldNotFound.String())
 			})
 		})
 	}
@@ -78,7 +80,7 @@ func TestParse_RefusesInvalidText(t *testing.T) {
 		} {
 			_, err := patch.NewParser(requestTextSchema(), nil).Parse([]byte(body))
 			require.Error(t, err, body)
-			require.ErrorIs(t, err, core.ErrInvalidText, body)
+			require.ErrorIs(t, err, corevalue.ErrInvalidText, body)
 		}
 		_, err := patch.ParseMergePatch([]byte(`{"doc":{"k":"v\u0000"}}`), requestTextSchema(), nil)
 		refused(t, err, "E2077")

@@ -703,7 +703,7 @@ func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx con
 // removals and the DELETE reach and no other row; no locked row deletes
 // nothing. The pairs the delete removes go before the DELETE, each counted
 // into the sink's relation rows. A foreign key that restricts the delete
-// is a violation of the resource's (core.ConstraintReference). The sink
+// is a violation of the resource's (quarryerr.ConstraintReference). The sink
 // judges the deleted rows last, and its refusal rolls the delete back.
 func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink backend.DeleteSink) error {
 	plan, err := sqlplan.CompileDelete(e.dialect, req)

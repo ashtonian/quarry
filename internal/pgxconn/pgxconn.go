@@ -31,10 +31,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SQLSTATE codes the transport reads.
@@ -51,7 +51,7 @@ const (
 // Config is how a provider runs its database (NewDB).
 type Config struct {
 	// Provider is the provider's name (quarry.Provider.Name), which a
-	// capability the database refuses names (core.UnsupportedError).
+	// capability the database refuses names (quarryerr.UnsupportedError).
 	Provider string
 	// Savepoint names the savepoint a write takes in a transaction Begin
 	// began.
@@ -309,7 +309,7 @@ func (d DB) snapshot(ctx context.Context, op backend.Request, settle time.Durati
 	defer conn.Release()
 	pgConn := conn.Conn().PgConn()
 	if statementPooled(pgConn) {
-		unsupported := &core.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
+		unsupported := &quarryerr.UnsupportedError{Provider: d.cfg.Provider, Capability: "one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode"}
 		err = fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 		return err
 	}
@@ -601,14 +601,14 @@ func violation(err error) (backend.Violation, bool) {
 	if !ok {
 		return backend.Violation{}, false
 	}
-	var kind core.ConstraintKind
+	var kind quarryerr.ConstraintKind
 	switch pgErr.Code {
 	case uniqueViolation:
-		kind = core.ConstraintUnique
+		kind = quarryerr.ConstraintUnique
 	case foreignKeyViolation:
-		kind = core.ConstraintReference
+		kind = quarryerr.ConstraintReference
 	case checkViolation:
-		kind = core.ConstraintCheck
+		kind = quarryerr.ConstraintCheck
 	case notNullViolation:
 		v := notNull(pgErr, err)
 		return v, true
@@ -628,7 +628,7 @@ const notNullMessage = `null value in column "`
 // fills. CockroachDB fills neither: it names the column in its message
 // alone (messageColumn), and no table.
 func notNull(pgErr *pgconn.PgError, err error) backend.Violation {
-	v := backend.Violation{Kind: core.ConstraintNotNull, Table: pgErr.TableName, Err: err}
+	v := backend.Violation{Kind: quarryerr.ConstraintNotNull, Table: pgErr.TableName, Err: err}
 	column := pgErr.ColumnName
 	if column == "" {
 		column = messageColumn(pgErr.Message)
@@ -701,7 +701,7 @@ func send(ctx context.Context, op backend.Request, db batcher, steps []sqlexec.S
 	}
 	// A step's read names its own failure, marked; a failure the batch
 	// reports on Close is marked here.
-	_, named := errors.AsType[*core.StatementError](err)
+	_, named := errors.AsType[*quarryerr.StatementError](err)
 	failed := failedAt(steps, r.done, err)
 	if !named {
 		err = mark(steps, failed, err, commitUnknown)

@@ -59,7 +59,7 @@ export function fitsNumeric(value: unknown, precision: number, scale: number): b
 /**
  * The exact integer a decimal string holds ("9007199254740993", "1.0",
  * "1e3"), or undefined when it is no decimal (isDecimal) or not integral
- * ("1.5") — what Go core.NormalizeInt accepts as an integer's text.
+ * ("1.5") — what Go corevalue.NormalizeInt accepts as an integer's text.
  */
 export function decimalInteger(text: string): bigint | undefined {
   if (!isDecimal(text)) return undefined;

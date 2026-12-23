@@ -11,6 +11,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
 )
 
@@ -202,7 +203,7 @@ func writeInsertObject(doc *strings.Builder, row []any, members []insertMember, 
 }
 
 // pgRecordValue is stored, a value of a column of type t in its storage
-// form (core.StorageValue), as the member of a row's object
+// form (corevalue.StorageValue), as the member of a row's object
 // json_populate_recordset reads: NULL as null; a document, a geo shape or
 // a column declared JSON as its JSON text (pgJSONMember); a native array
 // as a JSON array of its elements' texts, which the element type's input
@@ -215,7 +216,7 @@ func pgRecordValue(stored any, t core.TypeInfo) (json.RawMessage, error) {
 		return null, nil
 	}
 	if t.Type == core.FieldTypeInt {
-		err := core.StoredInteger(stored)
+		err := corevalue.StoredInteger(stored)
 		if err != nil {
 			return nil, err
 		}
@@ -252,7 +253,7 @@ func pgBytesMember(raw []byte) (json.RawMessage, error) {
 }
 
 // storedAsJSON reports whether the storage form of a value of type t
-// (core.StorageValue) is JSON text, or the text a Valuer writes in its
+// (corevalue.StorageValue) is JSON text, or the text a Valuer writes in its
 // place: a document's, and a list's that writes itself.
 func storedAsJSON(t core.TypeInfo) bool {
 	stored := core.IsDocument(t.Type) || t.Type == core.FieldTypeGeo || t.SQLType.IsJSON() || t.WritesItself()

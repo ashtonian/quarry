@@ -35,7 +35,7 @@ func Compile(d filter.Dialect) *quarry.Provider {
 
 // Refusing is a Compile provider for d whose database answers every
 // statement with verdict, for a test of what a caller makes of a database's
-// refusal, such as a *core.ConstraintError, that only a database with rows
+// refusal, such as a *quarryerr.ConstraintError, that only a database with rows
 // would otherwise give. A nil d panics, as Compile's does.
 func Refusing(d filter.Dialect, verdict error) *quarry.Provider {
 	if d == nil {

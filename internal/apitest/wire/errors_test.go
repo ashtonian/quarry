@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -40,18 +41,18 @@ func TestError_IsByCode(t *testing.T) {
 	assert.NotErrorIs(t, wrapped, filter.ECodeInvalidOperator)
 
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, fmt.Errorf("update: %w", err), &pe)
-	require.ErrorIs(t, err, core.CodePatchFieldNotFound)
+	require.ErrorIs(t, err, quarryerr.CodePatchFieldNotFound)
 	assert.Equal(t, "/nope", pe.Path)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 0, *pe.Index)
 
 	cause := errors.New("decoder failed")
-	coded := core.NewError(filter.ECodeInvalidJSON, "", core.WithCause(cause))
+	coded := quarryerr.NewError(filter.ECodeInvalidJSON, "", quarryerr.WithCause(cause))
 	assert.ErrorIs(t, coded, cause, "the cause stays reachable")
 	assert.ErrorIs(t, coded, filter.ECodeInvalidJSON)
-	uncoded, alsoUncoded := core.NewError("", ""), core.NewError("", "")
+	uncoded, alsoUncoded := quarryerr.NewError("", ""), quarryerr.NewError("", "")
 	assert.NotErrorIs(t, uncoded, alsoUncoded, "an empty code matches nothing")
 }
 
@@ -122,7 +123,7 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 			assert.Equal(t, 1, strings.Count(msg, "quarry:"), msg)
 			assert.Equal(t, 1, strings.Count(msg, "devices"), msg)
 			assert.NotContains(t, tt.want.Error(), "quarry:")
-			_, isCodedError := errors.AsType[*core.Error](tt.err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](tt.err)
 			assert.False(t, isCodedError, "the server's mistake, never the request's")
 		})
 	}
@@ -154,9 +155,9 @@ func TestRootSentinels_NameWhatIsWrongForEachWrite(t *testing.T) {
 }
 
 func TestQuarryCodesCatalog(t *testing.T) {
-	codes := core.Codes()
+	codes := quarryerr.Codes()
 	require.NotEmpty(t, codes)
-	seen := make(map[core.Code]bool)
+	seen := make(map[quarryerr.Code]bool)
 	for _, code := range codes {
 		assert.False(t, seen[code], "duplicate code %s", code)
 		seen[code] = true
@@ -164,8 +165,8 @@ func TestQuarryCodesCatalog(t *testing.T) {
 		assert.Contains(t, []int{400, 404, 409, 412, 415, 422, 428, 499, 500, 503, 504}, exchange.Status(code), code)
 		assert.True(t, code.IsErrorUserFacing(), code)
 	}
-	assert.Contains(t, seen, core.Code("E2061"))
-	assert.Contains(t, seen, core.Code("E2064"))
+	assert.Contains(t, seen, quarryerr.Code("E2061"))
+	assert.Contains(t, seen, quarryerr.Code("E2064"))
 }
 
 // A retired code is one a release raised and quarry raises no longer. Its
@@ -185,7 +186,7 @@ func TestCodeCatalog_NeverReusesARetiredCode(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, retired)
 	catalog := make(map[string]bool)
-	for _, code := range core.Codes() {
+	for _, code := range quarryerr.Codes() {
 		catalog[code.String()] = true
 	}
 	seen := make(map[string]bool)
@@ -205,7 +206,7 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 		Status  int    `json:"status"`
 		Message string `json:"message"`
 	}
-	codes := core.Codes()
+	codes := quarryerr.Codes()
 	slices.Sort(codes)
 	got := make([]entry, len(codes))
 	for i, code := range codes {
@@ -223,8 +224,8 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 func TestStatus_AnswersEachCode(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, exchange.Status("E9999"))
 	assert.Equal(t, http.StatusBadRequest, exchange.Status(filter.ECodeInvalidUUID))
-	assert.Equal(t, http.StatusNotFound, exchange.Status(core.CodeSchemaNotFound))
-	assert.Equal(t, http.StatusConflict, exchange.Status(core.CodeStoredValueDiffers))
+	assert.Equal(t, http.StatusNotFound, exchange.Status(quarryerr.CodeSchemaNotFound))
+	assert.Equal(t, http.StatusConflict, exchange.Status(quarryerr.CodeStoredValueDiffers))
 }
 
 // tagMarker is a tag value an error must not repeat: reflect writes an
@@ -299,7 +300,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 				_, err := quarry.New[markedFilterRow](fixture.OnPostgres, "filters", quarry.ColumnType("meta", core.SQLDate))
 				return err
 			},
-			want: `column "meta" declares a civil date; use core.Date, not struct { X int }`,
+			want: `column "meta" declares a civil date; use rowtype.Date, not struct { X int }`,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

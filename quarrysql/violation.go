@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/backend"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SQLite's extended result codes of the constraint violations the
@@ -67,11 +67,11 @@ func violation(err error) (backend.Violation, bool) {
 	}
 	v := backend.Violation{Kind: kind, Err: err}
 	switch kind {
-	case core.ConstraintUnique:
+	case quarryerr.ConstraintUnique:
 		v.Constraint, v.Columns = uniqueDetail(detail)
-	case core.ConstraintCheck:
+	case quarryerr.ConstraintCheck:
 		v.Constraint = detail
-	case core.ConstraintNotNull:
+	case quarryerr.ConstraintNotNull:
 		v.Table, v.Columns = notNullDetail(detail)
 	}
 	return v, true
@@ -79,16 +79,16 @@ func violation(err error) (backend.Violation, bool) {
 
 // constraintKind is the kind of violation an extended result code
 // reports.
-func constraintKind(code int) (core.ConstraintKind, bool) {
+func constraintKind(code int) (quarryerr.ConstraintKind, bool) {
 	switch code {
 	case constraintUnique, constraintPrimaryKey:
-		return core.ConstraintUnique, true
+		return quarryerr.ConstraintUnique, true
 	case constraintForeignKey:
-		return core.ConstraintReference, true
+		return quarryerr.ConstraintReference, true
 	case constraintCheck:
-		return core.ConstraintCheck, true
+		return quarryerr.ConstraintCheck, true
 	case constraintNotNull:
-		return core.ConstraintNotNull, true
+		return quarryerr.ConstraintNotNull, true
 	}
 	return 0, false
 }
@@ -96,14 +96,14 @@ func constraintKind(code int) (core.ConstraintKind, bool) {
 // constraintMessage finds SQLite's message of a violation in msg, a
 // driver's error text ending with it, and is its kind and what follows
 // the message's prefix.
-func constraintMessage(msg string) (core.ConstraintKind, string, bool) {
+func constraintMessage(msg string) (quarryerr.ConstraintKind, string, bool) {
 	if strings.Contains(msg, foreignKeyFailed) {
-		return core.ConstraintReference, "", true
+		return quarryerr.ConstraintReference, "", true
 	}
 	for _, m := range []struct {
 		prefix string
-		kind   core.ConstraintKind
-	}{{uniqueFailed, core.ConstraintUnique}, {checkFailed, core.ConstraintCheck}, {notNullFailed, core.ConstraintNotNull}} {
+		kind   quarryerr.ConstraintKind
+	}{{uniqueFailed, quarryerr.ConstraintUnique}, {checkFailed, quarryerr.ConstraintCheck}, {notNullFailed, quarryerr.ConstraintNotNull}} {
 		_, detail, found := strings.Cut(msg, m.prefix)
 		if found {
 			return m.kind, detail, true

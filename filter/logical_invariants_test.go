@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // TestEmptyLogicalOperatorsRejected: an empty $not / $and / $or body is
@@ -36,9 +36,9 @@ func TestEmptyLogicalOperatorsRejected(t *testing.T) {
 			if err == nil {
 				t.Fatalf("Parse(%s) succeeded; want invalid-filter error", tc.input)
 			}
-			var pe *core.Error
+			var pe *quarryerr.Error
 			if !errors.As(err, &pe) {
-				t.Fatalf("Parse(%s) error = %T (%v); want *core.Error", tc.input, err, err)
+				t.Fatalf("Parse(%s) error = %T (%v); want *quarryerr.Error", tc.input, err, err)
 			}
 			eCodeInvalidJSON := filter.ECodeInvalidJSON.String()
 			if pe.Code != eCodeInvalidJSON {
@@ -149,7 +149,7 @@ func TestParseThenBuild(t *testing.T) {
 		input    string
 		postgres built
 		sqlite   built
-		code     core.Code
+		code     quarryerr.Code
 	}{
 		{
 			name:     "or of an equality and a comparison",
@@ -195,7 +195,7 @@ func TestParseThenBuild(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ast, err := filter.NewFilterParser(schema, nil).Parse(tt.input)
 			if tt.code != "" {
-				var pe *core.Error
+				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe)
 				assert.Equal(t, tt.code.String(), pe.Code)
 				return

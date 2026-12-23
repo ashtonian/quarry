@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // documentRules are what a write holds a typed document of one Go type to
@@ -63,7 +64,7 @@ type memberRule struct {
 	validators []Validator
 	items      core.Bounds
 	// unwritten marks a member whose zero value a document holds by no
-	// value (zeroUnwritten), as core.Date's: left out with no default it
+	// value (zeroUnwritten), as rowtype.Date's: left out with no default it
 	// needs one.
 	unwritten bool
 	// opens marks a struct member held by value whose zero value its type
@@ -407,7 +408,7 @@ func (m *memberRule) check(v any, at []string, failures *[]stepFailure) {
 	if m.items.CountsItems() {
 		err := m.checkItems(v)
 		if err != nil {
-			*failures = append(*failures, stepFailure{code: core.CodePatchValueInvalid, cause: err, below: below})
+			*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
 		}
 	}
 	if len(m.validators) > 0 && v != nil {
@@ -440,7 +441,7 @@ func (m *memberRule) checkItems(v any) error {
 func (m *memberRule) checkValue(v any, t reflect.Type, below string, failures *[]stepFailure) {
 	checked, err := m.normalized(v, t)
 	if err != nil {
-		*failures = append(*failures, stepFailure{code: core.CodePatchValueInvalid, cause: err, below: below})
+		*failures = append(*failures, stepFailure{code: quarryerr.CodePatchValueInvalid, cause: err, below: below})
 		return
 	}
 	for _, validator := range m.validators {

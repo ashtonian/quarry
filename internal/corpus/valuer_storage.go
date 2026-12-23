@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of a storage tag on the column of a struct or map type that
@@ -263,11 +264,11 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 	t.Helper()
 	r, err := quarry.New[untaggedRow](provider, table, quarry.ClientKeys(), belowTaggedColumns())
 	require.NoError(t, err)
-	refused := func(t *testing.T, err error, code core.Code, c filteredColumn) {
+	refused := func(t *testing.T, err error, code quarryerr.Code, c filteredColumn) {
 		t.Helper()
-		var failed *core.StatementError
+		var failed *quarryerr.StatementError
 		require.NotErrorAs(t, err, &failed)
-		refusal, ok := errors.AsType[*core.Error](err)
+		refusal, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, code.String(), refusal.Code)
 		assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text corpus.%s's Value method writes", c.column, c.typeName))
@@ -279,14 +280,14 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 	for _, c := range taggedColumns() {
 		t.Run(c.column, func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(`{"` + c.column + `":` + members[c.column] + `}`))
-			refused(t, err, core.CodePatchValueInvalid, c)
+			refused(t, err, quarryerr.CodePatchValueInvalid, c)
 			_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/` + c.column + `/x","value":5}]`))
-			refused(t, err, core.CodePatchValueInvalid, c)
+			refused(t, err, quarryerr.CodePatchValueInvalid, c)
 		})
 	}
 	for _, tc := range []struct {
 		query url.Values
-		code  core.Code
+		code  quarryerr.Code
 		c     filteredColumn
 	}{
 		{url.Values{filter.ParamFilter: {`{"point.x":1}`}}, filter.ECodeUnknownField, taggedColumns()[0]},

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // Resource is the engine value a quarry.Resource[T] holds (Handle): its
@@ -122,7 +123,7 @@ func (r *Core) checkSearchSupport() error {
 	if filter.SearchesLanguage(r.dialect) {
 		return nil
 	}
-	unsupported := &core.UnsupportedError{Provider: r.provider.name, Capability: "language search"}
+	unsupported := &quarryerr.UnsupportedError{Provider: r.provider.name, Capability: "language search"}
 	err := fmt.Errorf("quarry: %s: %w", r.Table, unsupported)
 	return err
 }

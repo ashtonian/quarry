@@ -22,10 +22,12 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -108,7 +110,7 @@ func TestPageBounds_RefusesNoBounds(t *testing.T) {
 	for _, bounds := range [][2]int{{0, 10}, {-1, 10}, {3, 2}} {
 		_, err := r.ParseList(url.Values{}, quarry.PageBounds(bounds[0], bounds[1]))
 		require.EqualError(t, err, fmt.Sprintf("quarry: widgets: PageBounds(%d, %d): the default must be positive and at most the maximum", bounds[0], bounds[1]))
-		_, coded := errors.AsType[*core.Error](err)
+		_, coded := errors.AsType[*quarryerr.Error](err)
 		assert.False(t, coded)
 	}
 }
@@ -123,7 +125,7 @@ func TestPageBounds_BoundsWhatAnExpansionReads(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 100, req.PageSize())
 	_, err = devices.ParseList(url.Values{filter.ParamExpand: {"commands"}}, quarry.PageBounds(501, 1000))
-	coded, ok := errors.AsType[*core.Error](err)
+	coded, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a default page too large to expand: %v", err)
 	assert.Equal(t, filter.ECodeInvalidListParam.String(), coded.Code)
 }
@@ -152,7 +154,7 @@ func TestParseList_RefusesWhatItCannotHonor(t *testing.T) {
 			q, buildErr := url.ParseQuery(tc.query)
 			require.NoError(t, buildErr)
 			_, buildErr = tc.r.ParseList(q)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, buildErr, &pe)
 			assert.Equal(t, tc.code, pe.Code)
 		})
@@ -165,7 +167,7 @@ func TestParseList_RefusesWhatItCannotHonor(t *testing.T) {
 	unsearchable, err := quarry.New[plain](fixture.OnSQLite, "plains")
 	require.NoError(t, err)
 	_, err = unsearchable.ParseList(url.Values{"search": {"x"}})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
 
@@ -198,7 +200,7 @@ func TestEveryEntryPoint_RefusesAMisspeltFilter(t *testing.T) {
 	}
 	for name, parseQuery := range entryPoints {
 		t.Run(name, func(t *testing.T) {
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, parseQuery(url.Values{"nam": {"x"}}), &pe)
 			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
 			assert.NoError(t, parseQuery(url.Values{"name": {"x"}, "sort": {"-rank"}, "page_size": {"5"}, "view": {"grid"}}))
@@ -512,7 +514,7 @@ func TestListCorpus_BothEntryPointsAgree(t *testing.T) {
 				require.NoError(t, queryErr)
 				return
 			}
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, queryErr, &pe)
 			assert.Equal(t, tc.code, pe.Code)
 		})
@@ -543,7 +545,7 @@ func TestParseList_RefusesMalformedText(t *testing.T) {
 			q, err := url.ParseQuery(query)
 			require.NoError(t, err)
 			_, err = r.ParseList(q)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
 		})
@@ -573,7 +575,7 @@ func TestParseList_ReadsTheTotalItNames(t *testing.T) {
 			fromBody, bodyErr := r.ParseListBody(strings.NewReader(tt.body))
 			if tt.wantErr != "" {
 				for _, err := range []error{queryErr, bodyErr} {
-					var pe *core.Error
+					var pe *quarryerr.Error
 					require.ErrorAs(t, err, &pe)
 					assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
 					assert.Equal(t, filter.ParamIncludeTotal, pe.Details["parameter"])
@@ -621,10 +623,10 @@ func TestParseList_RefusesATotalTheResourceDoesNotAnswer(t *testing.T) {
 	for name, parse := range parsers {
 		t.Run(name, func(t *testing.T) {
 			_, err := parse(string(filter.TotalExact))
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
-			assert.Equal(t, filter.ParamIncludeTotal, pe.Details[core.DetailParameter])
+			assert.Equal(t, filter.ParamIncludeTotal, pe.Details[quarryerr.DetailParameter])
 			require.ErrorContains(t, err, `widgets answers estimated totals alone: include_total must be estimated, got "exact"`)
 
 			for _, total := range []filter.Total{filter.TotalEstimated, filter.TotalNone} {
@@ -669,7 +671,7 @@ func TestSchemaDocument_StatesTheTotalsAListAnswers(t *testing.T) {
 
 func TestParseListInput_RefusesANegativePageSize(t *testing.T) {
 	_, err := fixture.Widgets(t).ParseListInput(quarry.ListInput{PageSize: -1})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
 	assert.Equal(t, filter.ParamPageSize, pe.Details["parameter"])
@@ -679,7 +681,7 @@ func TestParseListInput_RefusesANegativePageSize(t *testing.T) {
 // a field, or nothing.
 func TestParseListInput_FieldFiltersAreNeverListParameters(t *testing.T) {
 	_, err := fixture.Widgets(t).ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{filter.ParamSort: {"-rank"}}})
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code, "widgets has no field named sort")
 
@@ -758,7 +760,7 @@ func TestParseListInput_FieldMask(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fromQuery, err := accounts.ParseList(url.Values{filter.ParamFields: {"id," + name}})
 			assert.Nil(t, fromQuery)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
 			assert.Equal(t, map[string]any{"field": name}, pe.Details)
@@ -872,9 +874,9 @@ func assertListParam(t *testing.T, err error, name string) {
 func assertListParamNamed(t *testing.T, err error, name string) {
 	t.Helper()
 	require.ErrorIs(t, err, filter.ECodeInvalidListParam, name)
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok)
-	assert.Equal(t, name, pe.Details[core.DetailParameter])
+	assert.Equal(t, name, pe.Details[quarryerr.DetailParameter])
 }
 
 type searchedPump struct {
@@ -984,22 +986,22 @@ func TestSearchParam_GivenOnce(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := res.ParseList(tt.q)
 			pe := requireCodedError(t, err, filter.ECodeInvalidListParam.String())
-			assert.Equal(t, tt.param, pe.Details[core.DetailParameter])
+			assert.Equal(t, tt.param, pe.Details[quarryerr.DetailParameter])
 		})
 	}
 
 	_, err = res.ParseRequestFilter(url.Values{"q": {"a", "b"}})
 	pe := requireCodedError(t, err, filter.ECodeInvalidListParam.String())
-	assert.Equal(t, "q", pe.Details[core.DetailParameter], "the search parameter is a list parameter")
+	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter], "the search parameter is a list parameter")
 
 	_, err = res.ParseListPost(url.Values{"q": {"a"}}, "application/json", strings.NewReader(`{}`))
 	pe = requireCodedError(t, err, filter.ECodeInvalidListParam.String())
-	assert.Equal(t, "q", pe.Details[core.DetailParameter])
+	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter])
 	assert.Contains(t, pe.Message, `"search"`, "the refusal names the body member")
 
 	_, err = res.ParseListBody(strings.NewReader(`{"q":"pump"}`))
 	pe = requireCodedError(t, err, filter.ECodeInvalidListParam.String())
-	assert.Equal(t, "q", pe.Details[core.DetailParameter], "a body has no member q")
+	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter], "a body has no member q")
 }
 
 // A search parameter a list request already gives another meaning is
@@ -1107,9 +1109,9 @@ func TestQueryParamAccept_CollisionsAreRefusedPerCall(t *testing.T) {
 	assert.NotNil(t, f.AST().Root, "a field beside an accepted parameter still filters")
 }
 
-func requireCodedError(t *testing.T, err error, code string) *core.Error {
+func requireCodedError(t *testing.T, err error, code string) *quarryerr.Error {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "want a parse error, got %v", err)
 	require.Equal(t, code, pe.Code, pe.Message)
 	return pe
@@ -1128,7 +1130,7 @@ func TestParseFilterWithCostPreservesResolvedOptions(t *testing.T) {
 		parsed, err := parser.ParseFilterWithCost(`{"created_at":{"$gt":"now-7d"}}`, 10)
 		require.NoError(t, err)
 		require.Greater(t, total, declared)
-		require.Equal(t, core.FormatTimestamp(frozen.Add(-7*24*time.Hour)), parsed.AST().Root.Value)
+		require.Equal(t, corevalue.FormatTimestamp(frozen.Add(-7*24*time.Hour)), parsed.AST().Root.Value)
 	})
 	for _, test := range []struct {
 		name  string
@@ -1218,7 +1220,7 @@ func TestNewPage_RefusesACursorItCouldNotDecode(t *testing.T) {
 
 	_, err := filter.NewPage(rows, 1, plan, func(s, _ string) (any, error) { return s, nil })
 
-	var pe *core.Error
+	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe, "got %v", err)
 	assert.Equal(t, filter.ECodeCursorTooLarge.String(), pe.Code)
 }
@@ -1329,7 +1331,7 @@ func TestCursorValuesValidateAgainstActiveKeys(t *testing.T) {
 			require.NoError(t, err)
 			err = filter.ValidateCursor(decoded, []filter.CursorKey{{Name: "key", Direction: filter.SortAsc, DataType: tt.dt, NumberKind: tt.kind, Nullable: tt.nullable}})
 			if tt.invalid {
-				var pe *core.Error
+				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe)
 				require.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
 				return
@@ -1411,7 +1413,7 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 				lq, err := filter.NewListQuery(schema, nil, dialect)
 				require.NoError(t, err)
 				_, err = lq.Build(filter.ListCursor(encoded))
-				var pe *core.Error
+				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe, "type %s, value %v, error %v", dt, value, err)
 				require.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
 			}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // reservedParams are the list request parameters (params.go), never
@@ -176,14 +177,14 @@ func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
 		field, ok := p.schema.RequestField(fieldName)
 		if !ok {
 			message := "unknown filter field '" + fieldName + "'" + p.schema.withheldReason(fieldName)
-			err := core.NewError(ECodeUnknownField, message, core.WithField(fieldName))
+			err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(fieldName))
 			return nil, err
 		}
 		// Repeated values on an eq key coalesce into $in; on
 		// any other operator they are ambiguous.
 		if len(values) > 1 && op != OpEq {
-			err := core.NewError(ECodeInvalidOperator, fmt.Sprintf("parameter '%s' repeated %d times; repeated values are only supported for equality (coalesced to $in)", key, len(values)),
-				core.WithField(fieldName))
+			err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("parameter '%s' repeated %d times; repeated values are only supported for equality (coalesced to $in)", key, len(values)),
+				quarryerr.WithField(fieldName))
 			return nil, err
 		}
 		opKey, value, err := queryParamOperand(field, op, values)
@@ -219,8 +220,8 @@ func (o flatOperands) add(field, opKey, param string, value any) error {
 	}
 	prev, dup := ops[opKey]
 	if dup {
-		err := core.NewError(ECodeInvalidOperator, fmt.Sprintf("parameters '%s' and '%s' both set %s on field '%s'", prev.param, param, opKey, field),
-			core.WithField(field))
+		err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("parameters '%s' and '%s' both set %s on field '%s'", prev.param, param, opKey, field),
+			quarryerr.WithField(field))
 		return err
 	}
 	ops[opKey] = flatOperand{param: param, value: value}

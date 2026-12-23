@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -399,7 +400,7 @@ func TestEnum_ValuesRoundTrip(t *testing.T) {
 	}
 	for _, bad := range []string{`{"terms":"net 30"}`, `{"terms":"padded"}`, `{"settings.mode":"zzz"}`, `{"settings.kinds":{"$contains":["z"]}}`} {
 		_, err := accounts.ParseFilter(bad)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%s: %v", bad, err)
 		assert.Equal(t, filter.ECodeInvalidEnumValue.String(), pe.Code, bad)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type numberParams struct {
@@ -42,9 +43,9 @@ func TestQueryParamParser_NumbersTakeTheJSONGrammar(t *testing.T) {
 	} {
 		t.Run(tt.name+"="+tt.value, func(t *testing.T) {
 			_, err := qp.Parse(url.Values{tt.name: {tt.value}})
-			var perr *core.Error
+			var perr *quarryerr.Error
 			require.True(t, errors.As(err, &perr), "got %v", err)
-			assert.Equal(t, core.CodeValueTypeMismatch.String(), perr.Code, perr.Message)
+			assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), perr.Code, perr.Message)
 		})
 	}
 

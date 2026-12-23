@@ -41,7 +41,7 @@ func TimestampRecords() []TimestampRecord {
 
 // TimestampFacets are the buckets a terms facet of TimestampRecords' at
 // counts: one per instant, keyed by its canonical text
-// (core.FormatTimestamp) whatever offset it was written in.
+// (corevalue.FormatTimestamp) whatever offset it was written in.
 var TimestampFacets = map[string]int64{
 	"2026-01-02T01:04:05.500000000Z": 3,
 	"2026-01-02T03:00:00.000000000Z": 1,

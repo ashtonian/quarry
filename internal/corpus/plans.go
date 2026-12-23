@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // planPrice is a SQLite row whose decimal column holds its canonical text.
@@ -213,8 +214,8 @@ func keysetSeekSQLiteDecimalKeySearchesItsIndex(t *testing.T, engine Engine) {
 // networkKeyed is a SQLite row keyed by an inet, which its TEXT column
 // holds as canonical text.
 type networkKeyed struct {
-	Key core.Inet `json:"key" db:"key" quarry:"filter"`
-	N   int64     `json:"n"   db:"n"`
+	Key rowtype.Inet `json:"key" db:"key" quarry:"filter"`
+	N   int64        `json:"n"   db:"n"`
 }
 
 // A key of inet values orders through parse_network_key, which the TEXT

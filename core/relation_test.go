@@ -20,7 +20,7 @@ func TestParseRelationTag_ReportsTheFirstBadPart(t *testing.T) {
 	for range 50 {
 		_, err := core.ParseRelationTag("bad junction,bad source,bad target,bad key")
 		require.Error(t, err)
-		assert.EqualError(t, err, `relation tag junction "bad junction" is not a SQL identifier`)
+		require.EqualError(t, err, `relation tag junction "bad junction" is not a SQL identifier`)
 	}
 	_, err := core.ParseRelationTag("widget_tags,widget_id,bad target,bad key")
 	assert.EqualError(t, err, `relation tag target column "bad target" is not a SQL identifier`)

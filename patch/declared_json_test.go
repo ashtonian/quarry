@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type declaredLabel string
@@ -424,7 +425,7 @@ func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"add","path":"/value/items","value":["a"]}]`))
 	require.NoError(t, err)
 	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, core.CodeOpNotSQLCompilable.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), pe.Code)
 }

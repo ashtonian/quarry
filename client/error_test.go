@@ -18,7 +18,7 @@ import (
 
 // The quarry core package's code declarations, beside this module in the
 // repository.
-const coreCodesPath = "../core/code.go"
+const codesPath = "../quarryerr/code.go"
 
 // codeConstants are the constants of type Code that file declares, by name.
 func codeConstants(t *testing.T, file string, src []byte) map[string]string {
@@ -70,7 +70,7 @@ func TestCodes_AreTheServersCatalog(t *testing.T) {
 	must(t, err)
 	ours := codeConstants(t, "error.go", src)
 	checkDeep(t, slices.Sorted(slices.Values(served)), slices.Sorted(maps.Values(ours)), "the codes against", errorCodesPath)
-	checkDeep(t, codeConstants(t, coreCodesPath, readCorpus(t, coreCodesPath)), ours, "the names against", coreCodesPath)
+	checkDeep(t, codeConstants(t, codesPath, readCorpus(t, codesPath)), ours, "the names against", codesPath)
 }
 
 func TestDecodeError(t *testing.T) {

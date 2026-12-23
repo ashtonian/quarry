@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtertest"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // FacetKeys over the number key fixture counts the buckets the SQL facet
@@ -99,7 +100,7 @@ func TestFacetKeys(t *testing.T) {
 		{"a nil pointer", field(core.FieldTypeInt), (*int64)(nil), nil},
 		{"a pointer to a value", field(core.FieldTypeInt), new(int64(9007199254740993)), []string{"9007199254740993"}},
 		{"a timestamp in canonical UTC", field(core.FieldTypeTimestamp), ts, []string{"2026-01-02T01:04:05.500000000Z"}},
-		{"a date", field(core.FieldTypeDate), core.Date("2026-01-02"), []string{"2026-01-02"}},
+		{"a date", field(core.FieldTypeDate), rowtype.Date("2026-01-02"), []string{"2026-01-02"}},
 		{"a UUID lower-cased", field(core.FieldTypeUUID), id, []string{"0198a3c2-7a1e-7c00-8000-000000000001"}},
 		{"a list's distinct elements", &filter.FieldSchema{ExternalName: "v", Column: "v", DataType: core.FieldTypeArray, Elem: core.FieldTypeInt}, []int64{3, 1, 3}, []string{"3", "1"}},
 		{"a NULL list", &filter.FieldSchema{ExternalName: "v", Column: "v", DataType: core.FieldTypeArray, Elem: core.FieldTypeString}, []string(nil), nil},

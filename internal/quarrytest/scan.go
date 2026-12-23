@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
@@ -35,7 +35,7 @@ type RawDocRow struct {
 
 // RawDocText is a RawDocRow's columns as SQLite's text.
 func RawDocText() []any {
-	at := core.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))
+	at := corevalue.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))
 	row := []any{"id", `{"n":1}`, at}
 	return row
 }

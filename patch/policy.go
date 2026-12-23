@@ -9,6 +9,8 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // PatchPolicyConstraints restricts the paths a patch may write and the
@@ -27,13 +29,13 @@ type PatchPolicyConstraints struct {
 
 // ValueConstraint restricts the values written at a path. AllowedValues and
 // DeniedValues compare as the path's scalar type orders it
-// (core.CompareCanonical) — numbers by value, a UUID in any spelling, a
+// (corevalue.CompareCanonical) — numbers by value, a UUID in any spelling, a
 // timestamp at its instant, an interval by value as PostgreSQL compares
 // it, so denying P1M denies P30D and PT720H, and allowing P1M allows them —
 // byte for byte at a byte column's, listed as a []byte or its base64 text,
-// and as JSON at a document path or one no schema types (core.JSONEqual,
+// and as JSON at a document path or one no schema types (corevalue.JSONEqual,
 // numbers by value). DeniedValues also denies a timestamp PostgreSQL holds
-// as a listed one, in the same microsecond (core.MicrosecondTimestamp),
+// as a listed one, in the same microsecond (corevalue.MicrosecondTimestamp),
 // since a TIMESTAMPTZ column would hold the write as the denied value.
 // Pattern is a regular expression a string must match; Min and Max bound a
 // number.
@@ -202,8 +204,8 @@ func runValidator(v PatchValidator, op *PatchOperation, at position) error {
 	if err == nil {
 		return nil
 	}
-	refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("policy validator failed for path '%s'%s: %v", op.Path, at.phrase(), err),
-		at.options(core.WithPath(op.Path), core.WithCause(err))...)
+	refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("policy validator failed for path '%s'%s: %v", op.Path, at.phrase(), err),
+		at.options(quarryerr.WithPath(op.Path), quarryerr.WithCause(err))...)
 	return refused
 }
 
@@ -298,7 +300,7 @@ func (j policyJudge) forbidden(op *PatchOperation, path string, whole bool, at p
 		default:
 			msg = fmt.Sprintf("path '%s' covers '%s', which policy forbids%s", path, pattern, at.phrase())
 		}
-		err := core.NewError(core.CodePatchPolicyForbidden, msg, at.options(core.WithPath(path))...)
+		err := quarryerr.NewError(quarryerr.CodePatchPolicyForbidden, msg, at.options(quarryerr.WithPath(path))...)
 		return err
 	}
 	return nil
@@ -315,16 +317,16 @@ func (j policyJudge) checkValues(w write, at position) error {
 		// could be staged in an unconstrained field and moved over this one.
 		selectConstraint := j.selectConstraint(w.path)
 		if selectConstraint != nil || j.constrainedBelow(w.path) {
-			err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints; only add/replace are allowed%s", w.path, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints; only add/replace are allowed%s", w.path, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return err
 		}
 		return nil
 	case writeMerge:
 		selectConstraint := j.selectConstraint(w.path)
 		if selectConstraint != nil {
-			err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints, which a merge into it cannot be checked against; replace it whole%s", w.path, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' has value constraints, which a merge into it cannot be checked against; replace it whole%s", w.path, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return err
 		}
 		for _, member := range w.members() {
@@ -401,7 +403,7 @@ func (j policyJudge) judge(path string, value any, schema *PathSchema, at positi
 		schema = j.pathSchema(path)
 	}
 	if isArray(schema) {
-		items, _ := core.AnySlice(value)
+		items, _ := corevalue.AnySlice(value)
 		err := j.judgeElements(path, items, schema, at)
 		return err
 	}
@@ -442,8 +444,8 @@ func (j policyJudge) checkElementWrite(op *PatchOperation, w write, at position)
 			continue
 		}
 		if n < len(tokens)-1 || w.kind == writeCopy || w.kind == writeMerge {
-			refused := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf("path '%s' is inside an element of '%s', whose value constraint judges each element whole; write the element with add or replace%s", w.path, array, at.phrase()),
-				at.options(core.WithPath(w.path))...)
+			refused := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf("path '%s' is inside an element of '%s', whose value constraint judges each element whole; write the element with add or replace%s", w.path, array, at.phrase()),
+				at.options(quarryerr.WithPath(w.path))...)
 			return refused
 		}
 		if w.kind == writeClear && (op.Op == PatchOpRemove || op.Op == PatchOpMove) {
@@ -501,10 +503,10 @@ func (j policyJudge) constrainedBelow(path string) bool {
 
 // valueOrder is how a value constraint compares the values written at a
 // path: as the scalar type the path holds — its schema's, an array path's
-// element type — in that type's one order (core.CompareCanonical), so a
+// element type — in that type's one order (corevalue.CompareCanonical), so a
 // UUID in any spelling, a timestamp in any zone and the intervals P1M and
 // P30D are each one value, as the database compares them; and as JSON
-// (core.JSONEqual, numbers by value) at a document path or one no schema
+// (corevalue.JSONEqual, numbers by value) at a document path or one no schema
 // types.
 type valueOrder struct {
 	info  core.TypeInfo
@@ -545,10 +547,10 @@ func (o valueOrder) equal(value, listed any) bool {
 		return equal
 	}
 	if !o.typed {
-		equal := core.JSONEqual(value, listed)
+		equal := corevalue.JSONEqual(value, listed)
 		return equal
 	}
-	c, err := core.CompareCanonical(o.info, value, listed)
+	c, err := corevalue.CompareCanonical(o.info, value, listed)
 	equal := err == nil && c == 0
 	return equal
 }
@@ -573,12 +575,12 @@ func equalBytes(value, listed any) bool {
 	return equal
 }
 
-// bytesOrNull is v's bytes (core.NormalizeScalar), nil for null.
+// bytesOrNull is v's bytes (corevalue.NormalizeScalar), nil for null.
 func bytesOrNull(v any) ([]byte, error) {
 	if v == nil {
 		return nil, nil
 	}
-	normalized, err := core.NormalizeScalar(core.FieldTypeBytes, reflect.Invalid, v)
+	normalized, err := corevalue.NormalizeScalar(core.FieldTypeBytes, reflect.Invalid, v)
 	if err != nil {
 		return nil, err
 	}
@@ -608,11 +610,11 @@ func (o valueOrder) denies(value, listed any) bool {
 // microsecond is a timestamp's canonical text at the microsecond, as
 // PostgreSQL holds it.
 func microsecond(info core.TypeInfo, v any) (string, error) {
-	text, err := core.CanonicalText(info, v)
+	text, err := corevalue.CanonicalText(info, v)
 	if err != nil {
 		return "", err
 	}
-	microsecondTimestamp, err := core.MicrosecondTimestamp(text)
+	microsecondTimestamp, err := corevalue.MicrosecondTimestamp(text)
 	return microsecondTimestamp, err
 }
 
@@ -627,11 +629,11 @@ func (o valueOrder) decimal() bool {
 // path of no number type. ok is false when value is no number.
 func (o valueOrder) compareBound(value any, bound float64) (int, bool) {
 	if o.numeric() {
-		c, err := core.CompareCanonical(o.info, value, bound)
+		c, err := corevalue.CompareCanonical(o.info, value, bound)
 		ok := err == nil
 		return c, ok
 	}
-	compareNumbers, numbers := core.CompareNumbers(value, bound)
+	compareNumbers, numbers := corevalue.CompareNumbers(value, bound)
 	return compareNumbers, numbers
 }
 
@@ -652,7 +654,7 @@ func (o valueOrder) numeric() bool {
 // other value at a path they constrain is refused rather than passed.
 func (vc *valueRule) check(path string, value any, order valueOrder, at position) error {
 	refuse := func(format string, args ...any) error {
-		err := core.NewError(core.CodePatchPolicyValue, fmt.Sprintf(format, args...), at.options(core.WithPath(path))...)
+		err := quarryerr.NewError(quarryerr.CodePatchPolicyValue, fmt.Sprintf(format, args...), at.options(quarryerr.WithPath(path))...)
 		return err
 	}
 	if len(vc.AllowedValues) > 0 && !valueInList(value, vc.AllowedValues, order.equal) {
@@ -680,7 +682,7 @@ func (vc *valueRule) check(path string, value any, order valueOrder, at position
 	if vc.Min == nil && vc.Max == nil {
 		return nil
 	}
-	if !core.IsNumber(value) && !order.decimal() {
+	if !corevalue.IsNumber(value) && !order.decimal() {
 		err := refuse("value for path '%s' is not a number, which its bounds require%s", path, at.phrase())
 		return err
 	}

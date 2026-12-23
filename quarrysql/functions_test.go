@@ -305,7 +305,7 @@ func TestNetworkKey(t *testing.T) {
 // parse_interval_key equates intervals as PostgreSQL does, a month as 30
 // days and a day as 24 hours, orders them as it does, and is NULL for NULL
 // and for anything that holds no interval's ISO 8601 text. The key's bytes
-// are pinned against core.IntervalKey's golden vectors.
+// are pinned against corevalue.IntervalKey's golden vectors.
 func TestIntervalKey(t *testing.T) {
 	for _, expr := range []string{
 		"parse_interval_key('P1M') = parse_interval_key('P30D')",

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type boundedDoc struct {
@@ -82,9 +83,9 @@ func TestBounds_ValidatePatchValues(t *testing.T) {
 				assert.NoError(t, err)
 				return
 			}
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 			assert.ErrorContains(t, err, tt.want)
 		})
 	}
@@ -200,9 +201,9 @@ func TestItems_ValidateArraysSetWhole(t *testing.T) {
 				assert.NoError(t, err)
 				return
 			}
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), pe.Code)
 			assert.ErrorContains(t, err, tt.want)
 		})
 	}
@@ -210,7 +211,7 @@ func TestItems_ValidateArraysSetWhole(t *testing.T) {
 	t.Run("a refusal names the path", func(t *testing.T) {
 		for _, merge := range []string{`{"zones":null}`, `{"zones":[]}`} {
 			_, err := patch.ParseMergePatch([]byte(merge), schema, nil)
-			var pe *core.Error
+			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, "/zones", pe.Path, merge)
 		}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // FacetType determines how aggregation SQL is generated.
@@ -97,7 +98,7 @@ func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []Face
 
 // facetValueType is the type of the values a terms facet on f counts: a
 // relation's target keys named by several columns (core.RelationSchema.
-// NamedKey) their text (core.KeyText), an array's elements', or f's own.
+// NamedKey) their text (corevalue.KeyText), an array's elements', or f's own.
 func facetValueType(f *FieldSchema) core.FieldType {
 	if f.Relation != nil {
 		key := f.Relation.NamedKey()
@@ -117,18 +118,18 @@ func isNumber(t core.FieldType) bool {
 }
 
 // compareFacetKeys orders two keys of a terms facet whose values are of
-// type t as their values order (core.CompareCanonicalTexts), then by text,
+// type t as their values order (corevalue.CompareCanonicalTexts), then by text,
 // so two keys naming one number ("1.5", "1.50") still order. FacetBuckets
 // takes any counts: a key that names no value of t orders after every key
 // that does.
 func compareFacetKeys(t core.TypeInfo, a, b string) int {
-	c, err := core.CompareCanonicalTexts(t, a, b)
+	c, err := corevalue.CompareCanonicalTexts(t, a, b)
 	if err == nil {
 		keys := cmp.Or(c, strings.Compare(a, b))
 		return keys
 	}
-	_, aerr := core.CompareCanonicalTexts(t, a, a)
-	_, berr := core.CompareCanonicalTexts(t, b, b)
+	_, aerr := corevalue.CompareCanonicalTexts(t, a, a)
+	_, berr := corevalue.CompareCanonicalTexts(t, b, b)
 	keys := cmp.Or(compareFalseFirst(aerr != nil, berr != nil), strings.Compare(a, b))
 	return keys
 }

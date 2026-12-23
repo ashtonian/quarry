@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 type parityTag struct {
@@ -241,7 +242,7 @@ const strictPrefer = "handling=strict, respond-async"
 // such as a code a route raises only once it has read rows, which no
 // database here holds.
 type raised struct {
-	code core.Code
+	code quarryerr.Code
 	on   []exchange.Route
 	call call
 	// kind and unserved state a code no request here provokes.
@@ -260,13 +261,13 @@ func repeat(n int, item, sep string) string {
 
 // filterRefusals are a filter document for each code the filter grammar
 // raises from the filter alone.
-func filterRefusals() map[core.Code]string {
+func filterRefusals() map[quarryerr.Code]string {
 	def := core.DefaultConfig()
 	deep := `{"name":"a"}`
 	for range def.MaxDepth + 1 {
 		deep = `{"$and":[` + deep + `]}`
 	}
-	refusals := map[core.Code]string{
+	refusals := map[quarryerr.Code]string{
 		filter.ECodeQueryTooExpensive: `{"$or":[` + repeat(def.MaxConditions, `{"name":{"$ilike":"%d%"}}`, ",") + `]}`,
 		filter.ECodeInvalidArray:      `{"name":{"$in":"a"}}`,
 		filter.ECodeUnknownField:      `{"colour":"red"}`,
@@ -300,12 +301,12 @@ func listRefusals(api parityAPI) []raised {
 	}
 	sortLimit := repeat(32, "name", ",")
 	out = append(out,
-		raised{code: core.CodePreferenceRefused, on: api.items, call: withHeader(listCall(""), "Prefer", strictPrefer)},
-		raised{code: core.CodePreferenceRefused, on: api.items, call: withHeader(queryCall(`{}`), "Prefer", strictPrefer)},
+		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(listCall(""), "Prefer", strictPrefer)},
+		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(queryCall(`{}`), "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: listCall("page_size=many")},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(queryCall(`{}`), "page_size=1")},
-		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: listCall("")},
-		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
+		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: listCall("")},
+		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
 		raised{code: filter.ECodeInputTooLarge, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":"`+strings.Repeat("x", def.MaxInputSize)+`"}`))},
 		raised{code: filter.ECodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
 		raised{code: filter.ECodeInvalidJSON, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":`))},
@@ -318,7 +319,7 @@ func listRefusals(api parityAPI) []raised {
 		raised{code: filter.ECodeInvalidCursor, on: api.items, call: queryCall(`{"sort":"name","cursor":"not-a-cursor"}`)},
 		raised{code: filter.ECodeInvalidRelation, on: api.items, call: listCall("include=name")},
 		raised{code: filter.ECodeInvalidRelation, on: api.items, call: queryCall(`{"include":["name"]}`)},
-		raised{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(queryCall(""), "text/plain", `{}`)},
+		raised{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(queryCall(""), "text/plain", `{}`)},
 	)
 	for _, c := range out {
 		if c.call.method == "POST" && c.call.path == pathQuery {
@@ -329,7 +330,7 @@ func listRefusals(api parityAPI) []raised {
 	}
 	for _, kind := range []routeKind{kindList, kindQuery, kindHTTPQuery} {
 		out = append(out,
-			raised{code: core.CodePreconditionFailed, kind: kind, unserved: "a list's If-Match is held to the page it read"},
+			raised{code: quarryerr.CodePreconditionFailed, kind: kind, unserved: "a list's If-Match is held to the page it read"},
 			raised{code: filter.ECodeCursorTooLarge, kind: kind, unserved: "the next page's cursor is built from the last row read"},
 		)
 	}
@@ -337,12 +338,12 @@ func listRefusals(api parityAPI) []raised {
 }
 
 // The verdicts a database gives a write, each matched to its code.
-func constraintVerdicts() map[core.Code]error {
-	verdicts := map[core.Code]error{
-		core.CodeConflict:          &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintUnique, Key: true, Index: -1},
-		core.CodeReferenceViolated: &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
-		core.CodeCheckViolated:     &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
-		core.CodeNotNullViolated:   &core.ConstraintError{Table: "parity_items", Kind: core.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1},
+func constraintVerdicts() map[quarryerr.Code]error {
+	verdicts := map[quarryerr.Code]error{
+		quarryerr.CodeConflict:          &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintUnique, Key: true, Index: -1},
+		quarryerr.CodeReferenceViolated: &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintReference, Constraint: "parity_items_owner_fkey", Index: -1},
+		quarryerr.CodeCheckViolated:     &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintCheck, Constraint: "parity_items_rank_check", Index: -1},
+		quarryerr.CodeNotNullViolated:   &quarryerr.ConstraintError{Table: "parity_items", Kind: quarryerr.ConstraintNotNull, Columns: []string{"name"}, Member: "name", Index: -1},
 	}
 	return verdicts
 }
@@ -364,19 +365,19 @@ func documentRefusals(api parityAPI, c call, members string) []raised {
 	}
 	valid := sent(`"status":"active"`)
 	out := []raised{
-		{code: core.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
-		{code: core.CodeTenantUnbound, on: api.tenanted, call: valid},
-		{code: core.CodeInputTooLarge, on: api.items, call: sent(`"note":"` + strings.Repeat("x", def.MaxInputSize) + `"`)},
-		{code: core.CodePatchFieldNotFound, on: api.items, call: sent(`"status":"active","colour":"x"`)},
-		{code: core.CodePatchValueInvalid, on: api.items, call: sent(`"status":"active","note":5`)},
-		{code: core.CodePatchPolicyForbidden, on: api.items, call: sent(`"status":"active","memo":"x"`)},
-		{code: core.CodePatchPolicyValue, on: api.items, call: sent(`"status":"offline"`)},
-		{code: core.CodeInvalidJSON, on: api.items, call: withBody(c, mediaJSON, `{`)},
-		{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", "{"+members+`,"status":"active"}`)},
-		{code: core.CodeRelationValueInvalid, on: api.items, call: sent(`"status":"active","tags":[null]`)},
-		{code: core.CodeRelationPatchTooLarge, on: api.items, call: sent(`"status":"active","tags":` + tooManyTags())},
-		{code: core.CodeRequiredMember, on: api.items, call: withBody(c, mediaJSON, `{"id":1,"status":"active"}`)},
-		{code: core.CodeMemberNotWritable, on: api.items, call: sent(`"status":"active","score":1`)},
+		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
+		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: valid},
+		{code: quarryerr.CodeInputTooLarge, on: api.items, call: sent(`"note":"` + strings.Repeat("x", def.MaxInputSize) + `"`)},
+		{code: quarryerr.CodePatchFieldNotFound, on: api.items, call: sent(`"status":"active","colour":"x"`)},
+		{code: quarryerr.CodePatchValueInvalid, on: api.items, call: sent(`"status":"active","note":5`)},
+		{code: quarryerr.CodePatchPolicyForbidden, on: api.items, call: sent(`"status":"active","memo":"x"`)},
+		{code: quarryerr.CodePatchPolicyValue, on: api.items, call: sent(`"status":"offline"`)},
+		{code: quarryerr.CodeInvalidJSON, on: api.items, call: withBody(c, mediaJSON, `{`)},
+		{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", "{"+members+`,"status":"active"}`)},
+		{code: quarryerr.CodeRelationValueInvalid, on: api.items, call: sent(`"status":"active","tags":[null]`)},
+		{code: quarryerr.CodeRelationPatchTooLarge, on: api.items, call: sent(`"status":"active","tags":` + tooManyTags())},
+		{code: quarryerr.CodeRequiredMember, on: api.items, call: withBody(c, mediaJSON, `{"id":1,"status":"active"}`)},
+		{code: quarryerr.CodeMemberNotWritable, on: api.items, call: sent(`"status":"active","score":1`)},
 	}
 	for code, verdict := range constraintVerdicts() {
 		out = append(out, raised{code: code, on: api.refused(verdict), call: valid})
@@ -398,25 +399,25 @@ func patchRefusals(api parityAPI, c call) []raised {
 	}
 	valid := merge(`{"name":"n"}`)
 	out := []raised{
-		{code: core.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
-		{code: core.CodeTenantUnbound, on: api.tenanted, call: valid},
-		{code: core.CodeInputTooLarge, on: api.items, call: merge(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`)},
-		{code: core.CodeOpNotAllowed, on: api.items, call: jsonPatch(`[{"op":"remove","path":"/name"}]`)},
-		{code: core.CodeDepthExceeded, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/` + repeat(def.MaxDepth+2, "a", "/") + `","value":1}]`)},
-		{code: core.CodeTooManyOps, on: api.items, call: jsonPatch(`[` + repeat(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`)},
-		{code: core.CodeTooManyOps, on: api.items, call: merge(`{"labels":{` + repeat(patch.DefaultMaxOperations+1, `"m%d":{"a":1}`, ",") + `}}`)},
-		{code: core.CodeInvalidPatchOp, on: api.items, call: jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`)},
-		{code: core.CodePatchFieldNotFound, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`)},
-		{code: core.CodePatchValueInvalid, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/name","value":5}]`)},
-		{code: core.CodePatchPolicyForbidden, on: api.items, call: merge(`{"memo":"x"}`)},
-		{code: core.CodePatchPolicyValue, on: api.items, call: merge(`{"status":"offline"}`)},
-		{code: core.CodeInvalidJSON, on: api.items, call: merge(`{`)},
-		{code: core.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", `{"name":"n"}`)},
-		{code: core.CodeRelationValueInvalid, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`)},
-		{code: core.CodeRelationPatchTooLarge, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":` + tooManyTags() + `}]`)},
-		{code: core.CodeTestOpSQL, on: api.items, call: jsonPatch(`[{"op":"test","path":"/name","value":"x"}]`)},
-		{code: core.CodeOpNotSQLCompilable, on: api.items, call: jsonPatch(`[{"op":"move","from":"/note","path":"/name"}]`)},
-		{code: core.CodeRelationVerbNotAllowed, on: api.handBuilt, call: jsonPatch(`[{"op":"test","path":"/links","value":[1]}]`)},
+		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(valid, "Prefer", strictPrefer)},
+		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: valid},
+		{code: quarryerr.CodeInputTooLarge, on: api.items, call: merge(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`)},
+		{code: quarryerr.CodeOpNotAllowed, on: api.items, call: jsonPatch(`[{"op":"remove","path":"/name"}]`)},
+		{code: quarryerr.CodeDepthExceeded, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/` + repeat(def.MaxDepth+2, "a", "/") + `","value":1}]`)},
+		{code: quarryerr.CodeTooManyOps, on: api.items, call: jsonPatch(`[` + repeat(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`)},
+		{code: quarryerr.CodeTooManyOps, on: api.items, call: merge(`{"labels":{` + repeat(patch.DefaultMaxOperations+1, `"m%d":{"a":1}`, ",") + `}}`)},
+		{code: quarryerr.CodeInvalidPatchOp, on: api.items, call: jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`)},
+		{code: quarryerr.CodePatchFieldNotFound, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`)},
+		{code: quarryerr.CodePatchValueInvalid, on: api.items, call: jsonPatch(`[{"op":"replace","path":"/name","value":5}]`)},
+		{code: quarryerr.CodePatchPolicyForbidden, on: api.items, call: merge(`{"memo":"x"}`)},
+		{code: quarryerr.CodePatchPolicyValue, on: api.items, call: merge(`{"status":"offline"}`)},
+		{code: quarryerr.CodeInvalidJSON, on: api.items, call: merge(`{`)},
+		{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(c, "text/plain", `{"name":"n"}`)},
+		{code: quarryerr.CodeRelationValueInvalid, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`)},
+		{code: quarryerr.CodeRelationPatchTooLarge, on: api.items, call: jsonPatch(`[{"op":"add","path":"/tags","value":` + tooManyTags() + `}]`)},
+		{code: quarryerr.CodeTestOpSQL, on: api.items, call: jsonPatch(`[{"op":"test","path":"/name","value":"x"}]`)},
+		{code: quarryerr.CodeOpNotSQLCompilable, on: api.items, call: jsonPatch(`[{"op":"move","from":"/note","path":"/name"}]`)},
+		{code: quarryerr.CodeRelationVerbNotAllowed, on: api.handBuilt, call: jsonPatch(`[{"op":"test","path":"/links","value":[1]}]`)},
 	}
 	for code, verdict := range constraintVerdicts() {
 		out = append(out, raised{code: code, on: api.refused(verdict), call: valid})
@@ -443,9 +444,9 @@ func writeRefusals(api parityAPI) []raised {
 	deleteMany := call{method: "DELETE", path: "", query: "id[]=1"}
 	restore := call{method: "POST", path: "{id}" + pathRestore, params: []string{"1"}}
 	verdicts := constraintVerdicts()
-	unique := verdicts[core.CodeConflict]
-	reference := verdicts[core.CodeReferenceViolated]
-	check := verdicts[core.CodeCheckViolated]
+	unique := verdicts[quarryerr.CodeConflict]
+	reference := verdicts[quarryerr.CodeReferenceViolated]
+	check := verdicts[quarryerr.CodeCheckViolated]
 
 	// A create writes each member whole, so a document is bounded by its
 	// depth, as a replace's is.
@@ -455,63 +456,63 @@ func writeRefusals(api parityAPI) []raised {
 	}
 	out := documentRefusals(api, create, createMembers)
 	out = append(out,
-		raised{code: core.CodeDepthExceeded, on: api.items, call: created(`{"id":1,"name":"a","labels":` + deep + `}`)},
+		raised{code: quarryerr.CodeDepthExceeded, on: api.items, call: created(`{"id":1,"name":"a","labels":` + deep + `}`)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(created(validCreate), "x=1")},
-		raised{code: core.CodePreconditionFailed, on: api.items, call: withHeader(created(validCreate), "If-None-Match", "*")},
-		raised{code: core.CodeTooManyCreateRows, on: api.items, call: created(`[` + repeat(parityMaxRows+1, `{"id":%d,"name":"a%d"}`, ",") + `]`)},
-		raised{code: core.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
-		raised{code: core.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
-		raised{code: core.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(created(validCreate), "If-None-Match", "*")},
+		raised{code: quarryerr.CodeTooManyCreateRows, on: api.items, call: created(`[` + repeat(parityMaxRows+1, `{"id":%d,"name":"a%d"}`, ",") + `]`)},
+		raised{code: quarryerr.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
+		raised{code: quarryerr.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: quarryerr.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(replace, mediaJSON, validReplace), "x=1")},
-		raised{code: core.CodeNotFound, on: api.items, call: withBody(itemCall("PUT", "abc"), mediaJSON, validReplace)},
-		raised{code: core.CodePreconditionRequired, on: api.tagged, call: withBody(replace, mediaJSON, validReplace)},
-		raised{code: core.CodePreconditionFailed, kind: kindReplace, unserved: "a one-row write's If-Match is held to the row it read"},
-		raised{code: core.CodeStoredValueDiffers, kind: kindReplace, unserved: "a member the replace does not write is held to the value read"},
-		raised{code: core.CodeOpNotAllowed, kind: kindReplace, unserved: "a null member clears the value read only where its operations allow remove"},
+		raised{code: quarryerr.CodeNotFound, on: api.items, call: withBody(itemCall("PUT", "abc"), mediaJSON, validReplace)},
+		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: withBody(replace, mediaJSON, validReplace)},
+		raised{code: quarryerr.CodePreconditionFailed, kind: kindReplace, unserved: "a one-row write's If-Match is held to the row it read"},
+		raised{code: quarryerr.CodeStoredValueDiffers, kind: kindReplace, unserved: "a member the replace does not write is held to the value read"},
+		raised{code: quarryerr.CodeOpNotAllowed, kind: kindReplace, unserved: "a null member clears the value read only where its operations allow remove"},
 	)
 
 	out = append(out, patchRefusals(api, updateOne)...)
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateOne, mediaMergePatch, `{"name":"n"}`), "x=1")},
-		raised{code: core.CodeNotFound, on: api.items, call: withBody(itemCall("PATCH", "abc"), mediaMergePatch, `{"name":"n"}`)},
-		raised{code: core.CodePreconditionRequired, on: api.tagged, call: withBody(updateOne, mediaMergePatch, `{"name":"n"}`)},
-		raised{code: core.CodePreconditionFailed, kind: kindUpdateOne, unserved: "a one-row write's If-Match is held to the row it read"},
+		raised{code: quarryerr.CodeNotFound, on: api.items, call: withBody(itemCall("PATCH", "abc"), mediaMergePatch, `{"name":"n"}`)},
+		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: withBody(updateOne, mediaMergePatch, `{"name":"n"}`)},
+		raised{code: quarryerr.CodePreconditionFailed, kind: kindUpdateOne, unserved: "a one-row write's If-Match is held to the row it read"},
 	)
 
 	out = append(out, patchRefusals(api, updateMany)...)
 	out = append(out,
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
-		raised{code: core.CodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
-		raised{code: core.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
+		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
+		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
 	)
 
 	out = append(out,
-		raised{code: core.CodePreferenceRefused, on: api.items, call: withHeader(deleteOne, "Prefer", strictPrefer)},
+		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(deleteOne, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteOne, "x=1")},
-		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: deleteOne},
-		raised{code: core.CodeNotFound, on: api.items, call: itemCall("DELETE", "abc")},
-		raised{code: core.CodeReferenceViolated, on: api.refused(reference), call: deleteOne},
-		raised{code: core.CodePreconditionRequired, on: api.tagged, call: deleteOne},
-		raised{code: core.CodePreconditionFailed, kind: kindDeleteOne, unserved: "a one-row write's If-Match is held to the row it read"},
+		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteOne},
+		raised{code: quarryerr.CodeNotFound, on: api.items, call: itemCall("DELETE", "abc")},
+		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteOne},
+		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: deleteOne},
+		raised{code: quarryerr.CodePreconditionFailed, kind: kindDeleteOne, unserved: "a one-row write's If-Match is held to the row it read"},
 
-		raised{code: core.CodePreferenceRefused, on: api.items, call: withHeader(deleteMany, "Prefer", strictPrefer)},
+		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(deleteMany, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteMany, "")},
-		raised{code: core.CodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
-		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
-		raised{code: core.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
-		raised{code: core.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
+		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
+		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
+		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
+		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
 
-		raised{code: core.CodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},
+		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},
 		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(restore, "x=1")},
-		raised{code: core.CodeTenantUnbound, on: api.tenanted, call: restore},
-		raised{code: core.CodeNotFound, on: api.items, call: call{method: "POST", path: "{id}" + pathRestore, params: []string{"abc"}}},
-		raised{code: core.CodeConflict, on: api.refused(unique), call: restore},
-		raised{code: core.CodeCheckViolated, on: api.refused(check), call: restore},
-		raised{code: core.CodePreconditionFailed, kind: kindRestore, unserved: "a restore's If-Match holds only when the row it reads exists"},
+		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: restore},
+		raised{code: quarryerr.CodeNotFound, on: api.items, call: call{method: "POST", path: "{id}" + pathRestore, params: []string{"abc"}}},
+		raised{code: quarryerr.CodeConflict, on: api.refused(unique), call: restore},
+		raised{code: quarryerr.CodeCheckViolated, on: api.refused(check), call: restore},
+		raised{code: quarryerr.CodePreconditionFailed, kind: kindRestore, unserved: "a restore's If-Match holds only when the row it reads exists"},
 	)
 	return out
 }
@@ -523,24 +524,24 @@ func readRefusals(api parityAPI) []raised {
 	schemas := call{method: "GET", path: pathSchemas}
 	unencodable := "a document that does not encode: every document built from a declaration encodes, so only a defect in quarry reaches it"
 	out := []raised{
-		{code: core.CodePreferenceRefused, on: api.items, call: withHeader(get, "Prefer", strictPrefer)},
+		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(get, "Prefer", strictPrefer)},
 		{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(get, "page_size=1")},
-		{code: core.CodeTenantUnbound, on: api.tenanted, call: get},
-		{code: core.CodeNotFound, on: api.items, call: itemCall("GET", "abc")},
+		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: get},
+		{code: quarryerr.CodeNotFound, on: api.items, call: itemCall("GET", "abc")},
 		{code: filter.ECodeUnknownField, on: api.items, call: withQuery(get, "fields=colour")},
 		{code: filter.ECodeInvalidRelation, on: api.items, call: withQuery(get, "include=name")},
-		{code: core.CodePreconditionFailed, kind: kindGet, unserved: "a get's If-Match is held to the row it read"},
+		{code: quarryerr.CodePreconditionFailed, kind: kindGet, unserved: "a get's If-Match is held to the row it read"},
 
-		{code: core.CodePreferenceRefused, on: api.schemas, call: withHeader(schema, "Prefer", strictPrefer)},
+		{code: quarryerr.CodePreferenceRefused, on: api.schemas, call: withHeader(schema, "Prefer", strictPrefer)},
 		{code: filter.ECodeInvalidListParam, on: api.schemas, call: withHeader(schema, "If-Match", "unquoted")},
-		{code: core.CodePreconditionFailed, on: api.schemas, call: withHeader(schema, "If-Match", `"stale"`)},
-		{code: core.CodeSchemaNotFound, on: api.schemas, call: call{method: "GET", path: pathSchema, params: []string{"gadgets"}}},
-		{code: core.CodeSchemaViewFailed, on: api.viewed, call: schema},
-		{code: core.CodeSchemaEncodingFailed, kind: kindSchema, unserved: unencodable},
+		{code: quarryerr.CodePreconditionFailed, on: api.schemas, call: withHeader(schema, "If-Match", `"stale"`)},
+		{code: quarryerr.CodeSchemaNotFound, on: api.schemas, call: call{method: "GET", path: pathSchema, params: []string{"gadgets"}}},
+		{code: quarryerr.CodeSchemaViewFailed, on: api.viewed, call: schema},
+		{code: quarryerr.CodeSchemaEncodingFailed, kind: kindSchema, unserved: unencodable},
 
-		{code: core.CodePreferenceRefused, on: api.schemas, call: withHeader(schemas, "Prefer", strictPrefer)},
-		{code: core.CodeSchemaViewFailed, on: api.viewed, call: schemas},
-		{code: core.CodeSchemaEncodingFailed, kind: kindSchemas, unserved: unencodable},
+		{code: quarryerr.CodePreferenceRefused, on: api.schemas, call: withHeader(schemas, "Prefer", strictPrefer)},
+		{code: quarryerr.CodeSchemaViewFailed, on: api.viewed, call: schemas},
+		{code: quarryerr.CodeSchemaEncodingFailed, kind: kindSchemas, unserved: unencodable},
 	}
 	return out
 }
@@ -549,7 +550,7 @@ func TestRouteKinds_DocumentEveryCodeTheirRoutesRaise(t *testing.T) {
 	api := newParityAPI(t)
 	cases := slices.Concat(listRefusals(api), readRefusals(api), writeRefusals(api))
 
-	provoked := make(map[routeKind][]core.Code)
+	provoked := make(map[routeKind][]quarryerr.Code)
 	requires := make(map[routeKind]bool)
 	for _, c := range cases {
 		if c.unserved != "" {

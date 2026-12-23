@@ -9,12 +9,14 @@ import (
 	"sync"
 	"time"
 	"uuid"
+
+	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 var (
-	timeType          = reflect.TypeFor[time.Time]()
-	rawJSONType       = reflect.TypeFor[json.RawMessage]()
-	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+	timeType    = reflect.TypeFor[time.Time]()       //nolint:gochecknoglobals // read-only
+	rawJSONType = reflect.TypeFor[json.RawMessage]() //nolint:gochecknoglobals // read-only
 )
 
 // IsUUIDType reports a UUID type: a named 16-byte array whose zero value
@@ -64,12 +66,14 @@ func byteArrayKindOf(t reflect.Type) byteArrayKind {
 	return kind
 }
 
-var byteArrayKinds sync.Map // reflect.Type -> byteArrayKind
+// byteArrayKinds holds byteArrayKindOf's answer per type: reflect.Type ->
+// byteArrayKind.
+var byteArrayKinds sync.Map //nolint:gochecknoglobals // process-wide cache of immutable per-type data, bounded by the program's types
 
 // zeroText is the text t's zero value marshals to, through the value's or
 // the pointer's MarshalText; ok is false when it has none or it fails.
 func zeroText(t reflect.Type) (string, bool) {
-	tm, ok := textMarshalerOf(reflect.Zero(t).Interface())
+	tm, ok := corebase.TextMarshalerOf(reflect.Zero(t).Interface())
 	if !ok {
 		return "", false
 	}
@@ -96,7 +100,7 @@ func UUIDText(v any) (text string, ok bool) {
 		text = s.String() // a UUID type's String is its canonical text
 		return text, true
 	}
-	tm, ok := textMarshalerOf(v)
+	tm, ok := corebase.TextMarshalerOf(v)
 	if !ok {
 		return "", false
 	}
@@ -127,7 +131,7 @@ type TypeInfo struct {
 	// Valuer marks a document or array type that is a driver.Valuer, or
 	// whose pointer is: a column of it that is neither declared a JSON type,
 	// by its column type or its storage tag, nor a native array holds the
-	// text the type writes, JSON or not (WritesItself, StorageValue).
+	// text the type writes, JSON or not (WritesItself, corevalue.StorageValue).
 	Valuer bool
 }
 
@@ -211,28 +215,17 @@ func TypeOf(t reflect.Type) TypeInfo {
 // its bytes and reads it back: a slice of bytes, where neither it nor its
 // element has a JSON or text encoding of its own.
 func writesBase64(t reflect.Type) bool {
-	bytes := isByteSlice(t)
+	bytes := corebase.IsByteSlice(t)
 	if !bytes {
 		return false
 	}
 	textUnmarshalerType := reflect.TypeFor[encoding.TextUnmarshaler]()
 	for _, encoded := range []reflect.Type{t, t.Elem()} {
-		if CustomJSON(encoded) || implementsOnValueOrPointer(encoded, textMarshalerType, textUnmarshalerType) {
+		if CustomJSON(encoded) || implementsOnValueOrPointer(encoded, corebase.TextMarshalerType, textUnmarshalerType) {
 			return false
 		}
 	}
 	return true
-}
-
-// isByteSlice reports whether t is a slice of bytes, named or not.
-func isByteSlice(t reflect.Type) bool {
-	kind := t.Kind()
-	if kind != reflect.Slice {
-		return false
-	}
-	elem := t.Elem().Kind()
-	bytes := elem == reflect.Uint8
-	return bytes
 }
 
 // isValuer reports whether t or a pointer to it is a driver.Valuer, as a
@@ -325,17 +318,35 @@ func scalarType(t reflect.Type) (FieldType, bool) {
 }
 
 // valueTypes are this package's value types, each with one canonical text.
-var valueTypes = map[reflect.Type]FieldType{
-	reflect.TypeFor[Date]():      FieldTypeDate,
-	reflect.TypeFor[LocalTime](): FieldTypeTime,
-	reflect.TypeFor[Interval]():  FieldTypeInterval,
-	reflect.TypeFor[Inet]():      FieldTypeInet,
-	reflect.TypeFor[CIDR]():      FieldTypeCIDR,
-	reflect.TypeFor[MACAddr]():   FieldTypeMACAddr,
+var valueTypes = map[reflect.Type]FieldType{ //nolint:gochecknoglobals // read-only
+	reflect.TypeFor[rowtype.Date]():      FieldTypeDate,
+	reflect.TypeFor[rowtype.LocalTime](): FieldTypeTime,
+	reflect.TypeFor[rowtype.Interval]():  FieldTypeInterval,
+	reflect.TypeFor[rowtype.Inet]():      FieldTypeInet,
+	reflect.TypeFor[rowtype.CIDR]():      FieldTypeCIDR,
+	reflect.TypeFor[rowtype.MACAddr]():   FieldTypeMACAddr,
 }
 
 // IsDocument reports whether values of ft are JSON documents (json, object).
 func IsDocument(ft FieldType) bool {
 	isDocument := ft == FieldTypeJSON || ft == FieldTypeObject
 	return isDocument
+}
+
+// NumericKind reports the numeric reflect.Kind a Go type decodes into
+// (after pointer indirection), or reflect.Invalid for non-numeric types.
+// Schemas record it so request values are range-checked against the real
+// destination instead of a float64 approximation.
+func NumericKind(t reflect.Type) reflect.Kind {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil {
+		return reflect.Invalid
+	}
+	k := t.Kind()
+	if corebase.IsNumericKind(k) {
+		return k
+	}
+	return reflect.Invalid
 }

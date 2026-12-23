@@ -8,6 +8,7 @@ import (
 	jsonpatch "github.com/evanphx/json-patch/v5"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // jsonPatchRun applies runs of RFC 6902 operations to a document with
@@ -99,14 +100,14 @@ func (r *jsonPatchRun) failedOperation(ops jsonpatch.Patch, doc []byte, opts *js
 		}
 		doc = next
 	}
-	failed := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("applying operation %d: %v", index, cause),
-		core.WithPath(r.operations[index].Path), core.WithIndex(index), core.WithCause(cause))
+	failed := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("applying operation %d: %v", index, cause),
+		quarryerr.WithPath(r.operations[index].Path), quarryerr.WithIndex(index), quarryerr.WithCause(cause))
 	return failed
 }
 
 func copyBudgetError(offset int, budget int64) error {
-	err := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("operation %d: copy operations exceed the %d-byte budget", offset, budget),
-		core.WithIndex(offset))
+	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("operation %d: copy operations exceed the %d-byte budget", offset, budget),
+		quarryerr.WithIndex(offset))
 	return err
 }
 

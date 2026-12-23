@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // FilterOperator represents a comparison or logical operator.
@@ -142,7 +143,7 @@ func (s *ResourceSchema) FacetField(name string) (*FieldSchema, error) {
 		return f, nil
 	}
 	message := fmt.Sprintf("facet field '%s' does not exist or is not facetable", name) + s.withheldReason(name)
-	err := core.NewError(ECodeUnknownField, message, core.WithField(name))
+	err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(name))
 	return nil, err
 }
 

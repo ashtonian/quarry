@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // tvRow is a row of tv_rows: a field of each type a value binds as its
@@ -35,10 +36,10 @@ type tvRow struct {
 	F8   float64         `json:"f8"   db:"f8"   quarry:"filter,patch"`
 	Num  decimal.Decimal `json:"num"  db:"num"  quarry:"filter,patch"`
 	At   time.Time       `json:"at"   db:"at"   quarry:"filter,patch"`
-	Day  core.Date       `json:"day"  db:"day"  quarry:"filter,patch"`
+	Day  rowtype.Date    `json:"day"  db:"day"  quarry:"filter,patch"`
 	U    uuid.UUID       `json:"u"    db:"u"    quarry:"filter,patch"`
 	Flag bool            `json:"flag" db:"flag" quarry:"filter,patch"`
-	Held core.Date       `json:"held" db:"held" quarry:"filter,patch" filter_ops:"eq,in"`
+	Held rowtype.Date    `json:"held" db:"held" quarry:"filter,patch" filter_ops:"eq,in"`
 }
 
 // tvCount reads tv_rows' count, a text column, as the integer it holds. Its

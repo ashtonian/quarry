@@ -28,7 +28,9 @@ import (
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // Go⇔TS filter-grammar conformance corpus.
@@ -81,22 +83,22 @@ type confEntity struct {
 	Lines   []confLine      `json:"lines"   quarry:"filter"`
 	Tags    []string        `json:"tags"    quarry:"filter"`
 	// Serial and Live travel as JSON strings (json:",string").
-	Serial int64          `json:"serial,string" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
-	Live   bool           `json:"live,string"   quarry:"filter" filter_ops:"eq,ne"`
-	Big    uint64         `json:"big,string"    quarry:"filter" filter_ops:"eq,gt"`
-	Ratio  float64        `json:"ratio,string"  quarry:"filter" filter_ops:"eq,lt"`
-	Score  float64        `json:"score"         quarry:"filter" filter_ops:"gt,lte"`
-	Day    core.Date      `json:"day"           quarry:"filter" filter_ops:"eq,gt,lt"`
-	At     core.LocalTime `json:"at"            quarry:"filter" filter_ops:"eq,gte"`
-	Span   core.Interval  `json:"span"          quarry:"filter" filter_ops:"eq,in"`
-	Addr   core.Inet      `json:"addr"          quarry:"filter" filter_ops:"eq,in"`
-	Subnet core.CIDR      `json:"subnet"        quarry:"filter" filter_ops:"eq"`
-	Mac    core.MACAddr   `json:"mac"           quarry:"filter" filter_ops:"eq,ne"`
-	Key    uuid.UUID      `json:"key"           quarry:"filter" filter_ops:"eq,in"`
-	Spot   map[string]any `json:"spot"          quarry:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
-	Dims   confDims       `json:"dims"          quarry:"filter" filter_ops:"eq,has_key"`
-	Blob   []byte         `json:"blob"          quarry:"filter" filter_ops:"null"`
-	Hash   [4]byte        `json:"hash"          quarry:"filter" filter_ops:"null"`
+	Serial int64             `json:"serial,string" quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
+	Live   bool              `json:"live,string"   quarry:"filter" filter_ops:"eq,ne"`
+	Big    uint64            `json:"big,string"    quarry:"filter" filter_ops:"eq,gt"`
+	Ratio  float64           `json:"ratio,string"  quarry:"filter" filter_ops:"eq,lt"`
+	Score  float64           `json:"score"         quarry:"filter" filter_ops:"gt,lte"`
+	Day    rowtype.Date      `json:"day"           quarry:"filter" filter_ops:"eq,gt,lt"`
+	At     rowtype.LocalTime `json:"at"            quarry:"filter" filter_ops:"eq,gte"`
+	Span   rowtype.Interval  `json:"span"          quarry:"filter" filter_ops:"eq,in"`
+	Addr   rowtype.Inet      `json:"addr"          quarry:"filter" filter_ops:"eq,in"`
+	Subnet rowtype.CIDR      `json:"subnet"        quarry:"filter" filter_ops:"eq"`
+	Mac    rowtype.MACAddr   `json:"mac"           quarry:"filter" filter_ops:"eq,ne"`
+	Key    uuid.UUID         `json:"key"           quarry:"filter" filter_ops:"eq,in"`
+	Spot   map[string]any    `json:"spot"          quarry:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
+	Dims   confDims          `json:"dims"          quarry:"filter" filter_ops:"eq,has_key"`
+	Blob   []byte            `json:"blob"          quarry:"filter" filter_ops:"null"`
+	Hash   [4]byte           `json:"hash"          quarry:"filter" filter_ops:"null"`
 	// OwnerID is the key the relation "owner" joins on; no filter field.
 	OwnerID string `json:"-" db:"owner_id"`
 }
@@ -542,7 +544,7 @@ func runCase(t *testing.T, schema *filter.ResourceSchema, in caseInput) conforma
 	parser := filter.NewFilterParser(schema, confCfg)
 	ast, err := parser.Parse(string(body))
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {
 			t.Fatalf("case %q: refused with a server fault, not an Error: %v", in.name, err)
 		}
@@ -571,7 +573,7 @@ func buildWhere(t *testing.T, name string, schema *filter.ResourceSchema, ast *f
 	}
 	res, err := filter.NewSQLBuilder(schema, dialect).Build(ast)
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if !ok {
 			t.Fatalf("case %q: %s build: %v", name, dialect.Name(), err)
 		}
@@ -734,12 +736,12 @@ func judgeList[T any](t *testing.T, name string, res *quarry.Resource[T], q url.
 		valid := listVerdict{Valid: true}
 		return valid
 	}
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if !ok {
 		t.Fatalf("case %q: refused with a server fault, not an Error: %v", name, err)
 	}
-	field, _ := pe.Details[core.DetailField].(string)
-	parameter, _ := pe.Details[core.DetailParameter].(string)
+	field, _ := pe.Details[quarryerr.DetailField].(string)
+	parameter, _ := pe.Details[quarryerr.DetailParameter].(string)
 	refused := listVerdict{ErrorCode: pe.Code, ErrorField: field, ErrorParameter: parameter}
 	return refused
 }
@@ -1027,7 +1029,7 @@ func buildPatchCorpus(t *testing.T) []byte {
 		require.NoError(t, err)
 		_, err = res.ParseMergePatch(body)
 		c.Valid = err == nil
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {
 			c.ErrorCode = pe.Code
 		} else if err != nil {
@@ -1053,7 +1055,7 @@ func TestEmitPatchConformance(t *testing.T) {
 }
 
 func parseErrorCode(err error) string {
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	if ok {
 		return pe.Code
 	}
@@ -1224,9 +1226,9 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 		"replace":          {false, patch.PatchOpReplace, ""},
 		"remove":           {false, patch.PatchOpRemove, ""},
 		"add":              {false, patch.PatchOpAdd, ""},
-		"move":             {false, patch.PatchOpMove, core.CodeOpNotSQLCompilable.String()},
-		"copy":             {false, patch.PatchOpCopy, core.CodeOpNotSQLCompilable.String()},
-		"test":             {false, patch.PatchOpTest, core.CodeTestOpSQL.String()},
+		"move":             {false, patch.PatchOpMove, quarryerr.CodeOpNotSQLCompilable.String()},
+		"copy":             {false, patch.PatchOpCopy, quarryerr.CodeOpNotSQLCompilable.String()},
+		"test":             {false, patch.PatchOpTest, quarryerr.CodeTestOpSQL.String()},
 		"append":           {true, patch.PatchOpArrayAppend, ""},
 		"array append":     {true, patch.PatchOpArrayAppend, ""},
 		"relation add":     {true, patch.PatchOpAdd, ""},
@@ -1257,7 +1259,7 @@ func TestClient_EveryOperationConstructorParses(t *testing.T) {
 				assert.NoError(t, err, "%s", body)
 				return
 			}
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%s: want an Error, got %v", body, err)
 			assert.Equal(t, tt.code, pe.Code, "%s", body)
 		})

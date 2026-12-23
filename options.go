@@ -26,7 +26,7 @@ type ResourceOption = engine.ResourceOption
 // reaches the rows holding the key. Columns two rows share page one of the
 // rows out of every list and let an update by key change both, so
 // Provider.Check, or the resource's first request, refuses a key the schema
-// does not hold unique, with a *core.DeclarationError naming the unique
+// does not hold unique, with a *quarryerr.DeclarationError naming the unique
 // indexes it found: the key must hold every column of the table's primary
 // key, or of a unique constraint over every row whose columns are all NOT
 // NULL (UnverifiedKey for a resource that only reads). A key may include
@@ -42,7 +42,7 @@ type ResourceOption = engine.ResourceOption
 // network value, or a pointer to or nullable wrapper (core.NullWrapperOf)
 // of one. Every statement compares it by value, as a filter
 // compares its type (a decimal stored as "1.50" is the key 1.5), and Go
-// tells keys apart by their canonical text (core.KeyTextOf). A document,
+// tells keys apart by their canonical text (corevalue.KeyTextOf). A document,
 // array or geometry column has no equality to identify a row by, and an
 // interval none the backends share (core.ErrIntervalKey): New
 // refuses either as a key column.
@@ -479,7 +479,7 @@ func DefaultOn(ops ...core.WriteOperations) DefaultOption {
 // column, and a column with another default. A database default on a column
 // the resource writes is never consulted: quarry always sends that column,
 // so every provider stores the same row. The catalog check (Provider.Check,
-// or the resource's first request) refuses, with a *core.DeclarationError,
+// or the resource's first request) refuses, with a *quarryerr.DeclarationError,
 // a column the database does not fill: one with no default of its own or of
 // its domain that is no identity, no generated column and not SQLite's
 // rowid, where an insert would store NULL or fail on NOT NULL.

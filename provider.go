@@ -83,7 +83,7 @@ func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx
 // under it is.
 type Tx engine.Tx
 
-// Commit commits the transaction. A failure is a *core.StatementError of
+// Commit commits the transaction. A failure is a *quarryerr.StatementError of
 // the commit, which wraps ErrCommitUnknown when the outcome is unknown. The
 // COMMIT of a transaction the provider began runs past ctx's cancellation
 // (Provider.Begin); an application's transaction a provider package wrapped
@@ -111,19 +111,19 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 // answered yet — one built since the last Check — in one statement, bounded
 // by the provider's catalog timeout, and returns nil when every resource
 // built on the provider agrees with it. It refuses, with an
-// *core.EnumMismatchError, a column of a resource's table or of a
+// *quarryerr.EnumMismatchError, a column of a resource's table or of a
 // relation's whose values the database declares an enum, directly or
 // through a domain, and the resource declares no enum (storage:"enum"); one
 // the resource declares an enum the database's column is not; and one whose
 // labels differ from the database's in members or order. It refuses, with a
-// *core.DeclarationError, a key (PrimaryKey) that does not hold every
+// *quarryerr.DeclarationError, a key (PrimaryKey) that does not hold every
 // column of its table's primary key, or of a unique index over every row
 // whose columns are all NOT NULL, unless the resource declares
 // UnverifiedKey, and a unique constraint the resource declares (Unique)
 // that no unique index of its table holds under its name and over its
 // columns; a provider opened with SkipCatalogCheck (quarrysql, quarrypgx,
 // quarrycrdb) reads no constraint and judges none. It refuses, with a
-// *core.DeclarationError too, a column a create leaves to the database (a
+// *quarryerr.DeclarationError too, a column a create leaves to the database (a
 // DatabaseDefault column, a key column under DatabaseKeys but the tenant's)
 // that the database does not fill, by a default of its own or of its
 // domain, as an identity or a generated column, or as SQLite's rowid; this
@@ -137,11 +137,11 @@ func (tx *Tx) Rollback(ctx context.Context) error {
 // lacks that the resource's statements name (ErrColumnNotFound), which
 // would fail each statement naming it, and a read that fails, a timeout, a
 // lost connection or a catalog the database's role may not read, which is a
-// *core.StatementError of the catalog stage (observe.StageCatalog),
+// *quarryerr.StatementError of the catalog stage (observe.StageCatalog),
 // reported to the provider's observer as a stage of operation check
 // (observe.OperationCheck) as every other statement is; and a read that
 // panics, as an observer's panic in it does, which reaches every caller
-// waiting on it as a *core.CatalogPanicError, or the next caller to claim
+// waiting on it as a *quarryerr.CatalogPanicError, or the next caller to claim
 // it when none is.
 //
 // A resource Check has not answered checks itself on its first request,

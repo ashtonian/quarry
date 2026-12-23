@@ -24,7 +24,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
 
@@ -287,7 +287,7 @@ func TestServe_AnAddressInUseIsNoListening(t *testing.T) {
 func TestServer_ReportsEachFailureAsLoudlyAsItMatters(t *testing.T) {
 	serialization := fmt.Errorf("quarry: products: owner: %w: ERROR: could not serialize access (SQLSTATE 40001)", quarry.ErrSerialization)
 	commitUnknown := fmt.Errorf("quarry: products: commit: %w: unexpected EOF", quarry.ErrCommitUnknown)
-	unread := &core.BodyReadError{Table: "products", Request: "patch", Err: io.ErrUnexpectedEOF}
+	unread := &quarryerr.BodyReadError{Table: "products", Request: "patch", Err: io.ErrUnexpectedEOF}
 	fault := errors.New("quarry: products: owner: SQLSTATE XX000")
 	live := func(ctx context.Context) context.Context { return ctx }
 	expired := func(ctx context.Context) context.Context {

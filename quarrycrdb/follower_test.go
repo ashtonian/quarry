@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ledgerAccount is a row of the accounts table the recording transport
@@ -180,7 +181,7 @@ func TestFollowerRead_RefusesEveryWriteBeforeSendingAnything(t *testing.T) {
 
 			err := tt.write(scoped)
 			require.ErrorIs(t, err, quarry.ErrUnsupported)
-			unsupported, ok := errors.AsType[*core.UnsupportedError](err)
+			unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, Name, unsupported.Provider)
 			assert.Equal(t, followerReadCapability, unsupported.Capability)

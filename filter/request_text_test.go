@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // A request string holding U+0000 or invalid UTF-8 is refused before any
@@ -22,7 +24,7 @@ import (
 func TestRequestText_Refused(t *testing.T) {
 	code := func(t *testing.T, err error) string {
 		t.Helper()
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v is no Error", err)
 		return pe.Code
 	}
@@ -31,7 +33,7 @@ func TestRequestText_Refused(t *testing.T) {
 		t.Run("flat parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name": {"Al" + text.bad + "pha"}})
 			assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
-			assert.ErrorIs(t, err, core.ErrInvalidText)
+			assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 		})
 		t.Run("flat pattern parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name_like": {"Al%" + text.bad}})
@@ -42,8 +44,8 @@ func TestRequestText_Refused(t *testing.T) {
 				lq := mustListQuery(t, testSchema(), nil, d).WithSearchSchema(testSearchSchema())
 				_, err := lq.Build(filter.ListSearch("thermo" + text.bad + "stat"))
 				assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
-				pe, _ := errors.AsType[*core.Error](err)
-				assert.Equal(t, filter.ParamSearch, pe.Details[core.DetailParameter])
+				pe, _ := errors.AsType[*quarryerr.Error](err)
+				assert.Equal(t, filter.ParamSearch, pe.Details[quarryerr.DetailParameter])
 			})
 		}
 	}

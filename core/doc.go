@@ -1,10 +1,18 @@
-// Package core provides shared types for the quarry/filter and quarry/patch
-// sub-packages: field types, error types, parser configuration, and the
-// schema generator with configurable naming conventions.
+// Package core is quarry's type model and its configuration: what a schema
+// holds for each field of a row, and the limits every parser reads.
+//
+// It classifies a Go type as the column that stores it ([TypeOf],
+// [FieldType], [SQLType], [TypeInfo]), walks a struct's fields and tags once
+// per type and tag pair ([StructFieldsOf], [Field], [Tags]), reads what a
+// field declares (its [Bounds] and [Enum], a relation as a [RelationSchema],
+// a document member's [MemberRules]) and names tables and columns through
+// the [SchemaGenerator]. [ParserConfig] holds the limits the filter and
+// patch parsers share, and [Catalog] what a database's catalog declares of a
+// table's columns.
 //
 // Most users import quarry or its sub-packages (filter, patch) directly.
-// Import core when you need shared types for custom schema construction or
-// when configuring the schema generator.
+// Import core to configure the schema generator or a parser, or to build a
+// schema adapter of your own.
 //
 // # Naming Conventions
 //
@@ -30,20 +38,19 @@
 // rules: an untagged exported field is named by its Go name, and "-" hides
 // a field.
 //
-// # Error Types
+// # Related packages
 //
-// A request is refused with a [Error]: it carries an E-code, a message
-// written for the client, and the offending path or operation index;
-// errors.Is matches it against a [Code] or any error with the same code.
-// Schema generation and [ParserConfig.Validate] return plain errors naming
-// the field or option to fix: they are the server's configuration, raised
-// at startup.
+// Quarry's errors, the types a row field is declared with and the rules
+// for a column's values are packages of their own:
 //
-// # Values
-//
-// [NormalizeScalar], [NormalizeInt], [NormalizeFloat] and [NormalizeJSON]
-// give request values their canonical form — exact integers range-checked
-// against the destination kind, canonical UUIDs and UTC timestamps, generic
-// JSON documents — and [TypeOf] classifies Go field types into the storage
-// model schemas are built from.
+//   - quarry/quarryerr declares the errors a request fails with and their
+//     codes. Schema generation and [ParserConfig.Validate] return plain
+//     errors naming the field or option to fix: they are the server's
+//     configuration, raised at startup.
+//   - quarry/rowtype declares the types a row field is declared with for
+//     SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns, which
+//     [TypeOf] classifies by the type itself.
+//   - quarry/core/corevalue holds the rules every backend agrees on for a
+//     value of a column: normalizing a request value, canonical text,
+//     comparison and order, key text, and the stored and storage forms.
 package core

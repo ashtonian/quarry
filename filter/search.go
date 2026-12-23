@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // SearchField describes a single field a search matches.
@@ -209,13 +211,13 @@ func andSearch(schema *SearchSchema, d Dialect, where string, args []any, offset
 }
 
 // CheckSearchQuery refuses a search term a list cannot take: text that is
-// not valid UTF-8 or holds U+0000 (core.CheckText), or one longer than
+// not valid UTF-8 or holds U+0000 (corevalue.CheckText), or one longer than
 // config's MaxPatternLength characters, which PostgreSQL and CockroachDB
 // match as an `$ilike` pattern. Either is E2073 naming the search's
 // parameter (schema's Param, else ParamSearch). A nil config is
 // core.DefaultConfig.
 func CheckSearchQuery(schema *SearchSchema, query string, config *core.ParserConfig) error {
-	err := core.CheckText(query)
+	err := corevalue.CheckText(query)
 	if err == nil {
 		err = checkPatternLength(query, config)
 	}
@@ -233,8 +235,8 @@ func searchTermError(schema *SearchSchema, cause error) error {
 	if schema != nil {
 		param = cmp.Or(schema.Param, ParamSearch)
 	}
-	err := core.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
-		core.WithParameter(param), core.WithCause(cause))
+	err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
+		quarryerr.WithParameter(param), quarryerr.WithCause(cause))
 	return err
 }
 
@@ -244,7 +246,7 @@ func buildSearchCondition(schema *SearchSchema, dialect Dialect, query string, s
 	if schema == nil || query == "" || len(schema.Fields) == 0 {
 		return nil, nil
 	}
-	err := core.CheckText(query)
+	err := corevalue.CheckText(query)
 	if err != nil {
 		err = searchTermError(schema, err)
 		return nil, err
@@ -307,12 +309,12 @@ func buildFoldedLikeSearch(schema *SearchSchema, d postgresFamily, query string,
 }
 
 // buildFoldSearch is substring search on SQLite: the query, folded in Go
-// (core.FoldText), found in each field folded by quarry_fold, which applies
+// (corevalue.FoldText), found in each field folded by quarry_fold, which applies
 // the same mapping, as MatchLike compares substringPattern; SQLite's lower()
 // and LIKE fold ASCII alone. instr takes the query as text, so it has no
 // metacharacters to escape.
 func buildFoldSearch(schema *SearchSchema, d SQLiteDialect, query string, startIdx int) *searchCondition {
-	folded := core.FoldText(query)
+	folded := corevalue.FoldText(query)
 	var parts []string
 	var args []any
 	for i, f := range schema.Fields {

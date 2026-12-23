@@ -38,7 +38,7 @@ import (
 // release has run, and a connection or a transaction's lock goes back as
 // the panic unwinds, so the next request proceeds. A panic in the catalog
 // check's read panics the request that started the read and fails every
-// other request waiting on it with core.CatalogPanicError, which holds
+// other request waiting on it with quarryerr.CatalogPanicError, which holds
 // the panic's value and stack; once the request that started it has
 // stopped waiting, the next request to claim the read returns it. A nil
 // Observer is none; a typed nil pointer is an Observer whose methods are
@@ -227,7 +227,7 @@ func paramType(arg any) string {
 }
 
 // Statement is the stage's name as a failure of it names it
-// (core.StatementError.Statement): its Name, then its Relation if it has
+// (quarryerr.StatementError.Statement): its Name, then its Relation if it has
 // one ("include tags").
 func (d StageDescription) Statement() string {
 	statement := StatementName(d.Name, d.Relation)
@@ -249,7 +249,7 @@ func StatementName(name StageName, relation string) string {
 // changed, and its failure, nil when it succeeded. A stage that failed
 // may report the rows it read before it did.
 //
-// Err is the cause, never the *core.StatementError a request's failure
+// Err is the cause, never the *quarryerr.StatementError a request's failure
 // names the stage with: the driver's or the store's error, a row's scan
 // failure, a COMMIT whose outcome is unknown wrapped with
 // quarry.ErrCommitUnknown, ErrStageNotRun or ErrStagePanicked. A request

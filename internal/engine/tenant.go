@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 )
 
 // tenantColumn is a resource's TenantColumn and its Go type.
@@ -42,7 +43,7 @@ func (c *tenantColumn) name(table string) string {
 // a UUID, an int64 or uint64 in the range of an integer field's Go kind.
 func (c *tenantColumn) value(text string) (any, error) {
 	if c.info.Type != core.FieldTypeInt {
-		scalar, err := core.NormalizeScalar(c.info.Type, c.info.NumberKind, text)
+		scalar, err := corevalue.NormalizeScalar(c.info.Type, c.info.NumberKind, text)
 		return scalar, err
 	}
 	v, err := integerText(c.info.NumberKind, text)

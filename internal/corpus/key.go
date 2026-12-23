@@ -21,6 +21,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -227,7 +228,7 @@ func valuerKeys(t *testing.T, engine Engine) {
 	runOn(t, engine, runValuerKeys)
 }
 
-// A key is normalized by one rule (core.NormalizeKey) wherever it binds: a
+// A key is normalized by one rule (corevalue.NormalizeKey) wherever it binds: a
 // Valuer key stands for the value it writes, as an update's target, as the
 // owner of the relation rows it writes and as a relation's member, so each
 // names the row the driver stored.
@@ -462,9 +463,9 @@ func ktInstants() (t0, t1, t2 time.Time) {
 	return t0, t1, t2
 }
 
-// ktText is a timestamp as a key's text names it (core.KeyTextOf).
+// ktText is a timestamp as a key's text names it (corevalue.KeyTextOf).
 func ktText(at time.Time) string {
-	text := core.FormatTimestamp(at)
+	text := corevalue.FormatTimestamp(at)
 	return text
 }
 
@@ -616,11 +617,11 @@ func testKeyTypes(t *testing.T, b sqlBackend) {
 		assert.ElementsMatch(t, []filter.FacetBucket{{Key: "blue", Count: 1}, {Key: "red", Count: 2}}, readings.Facets["tags"])
 		assert.ElementsMatch(t, []filter.FacetBucket{{Key: "a1", Count: 1}, {Key: "a2", Count: 1}, {Key: "a3", Count: 1}}, readings.Facets["alerts"])
 
-		// The include names each owner by its key's text (core.KeyTextOf).
+		// The include names each owner by its key's text (corevalue.KeyTextOf).
 		for _, item := range readings.Items {
 			key, err := g.readings.Key(&item)
 			require.NoError(t, err)
-			text, err := core.KeyTextOf([]core.TypeInfo{{Type: core.FieldTypeString}, {Type: core.FieldTypeTimestamp}}, key)
+			text, err := corevalue.KeyTextOf([]core.TypeInfo{{Type: core.FieldTypeString}, {Type: core.FieldTypeTimestamp}}, key)
 			require.NoError(t, err)
 			assert.Contains(t, readings.Relations["tags"], text)
 		}

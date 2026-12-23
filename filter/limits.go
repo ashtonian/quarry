@@ -5,31 +5,32 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // validateAST checks depth, condition count, and cost limits on a parsed AST.
 func (p *FilterParser) validateAST(root *FilterNode) error {
 	depth := measureDepth(root, 0)
 	if depth > p.config.MaxDepth {
-		err := core.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth %d exceeds maximum %d", depth, p.config.MaxDepth))
+		err := quarryerr.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth %d exceeds maximum %d", depth, p.config.MaxDepth))
 		return err
 	}
 
 	n := countRelations(root)
 	if n > MaxRelationPredicates {
-		err := core.NewError(ECodeMaxConditions, fmt.Sprintf("relation predicate count %d exceeds maximum %d", n, MaxRelationPredicates))
+		err := quarryerr.NewError(ECodeMaxConditions, fmt.Sprintf("relation predicate count %d exceeds maximum %d", n, MaxRelationPredicates))
 		return err
 	}
 
 	conditions := countConditions(root)
 	if conditions > p.config.MaxConditions {
-		err := core.NewError(ECodeMaxConditions, fmt.Sprintf("condition count %d exceeds maximum %d", conditions, p.config.MaxConditions))
+		err := quarryerr.NewError(ECodeMaxConditions, fmt.Sprintf("condition count %d exceeds maximum %d", conditions, p.config.MaxConditions))
 		return err
 	}
 
 	cost := estimateCost(root, &defaultCostFactors)
 	if cost > p.config.MaxCost {
-		err := core.NewError(ECodeQueryTooExpensive, fmt.Sprintf("query cost %d exceeds maximum %d", cost, p.config.MaxCost))
+		err := quarryerr.NewError(ECodeQueryTooExpensive, fmt.Sprintf("query cost %d exceeds maximum %d", cost, p.config.MaxCost))
 		return err
 	}
 

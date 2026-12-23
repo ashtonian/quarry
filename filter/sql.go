@@ -13,7 +13,9 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // rawPlaceholderRe matches a `$N` positional placeholder as a whole token so a
@@ -36,7 +38,7 @@ type Dialect interface {
 	// argument and returns its placeholder, so SQL text and arguments are
 	// built together and cannot disagree in count or order. value is the
 	// parser's normalized value (see FilterParser.normalizeValue); a shape
-	// the dialect cannot evaluate is a *core.Error (E2115 for geo).
+	// the dialect cannot evaluate is a *quarryerr.Error (E2115 for geo).
 	// Every predicate is NULL when the field is NULL, except the NULL tests
 	// and an empty `$in` / `$nin`, so negation keeps SQL's three-valued
 	// meaning.
@@ -195,14 +197,14 @@ type Dialect interface {
 	EquatedKey(c, other core.KeyColumn, t core.TypeInfo) (string, error)
 
 	// StoredKeyValue is a key column of type t's canonical value
-	// (core.NormalizeScalar) as the database holds it, so two values the
+	// (corevalue.NormalizeScalar) as the database holds it, so two values the
 	// database holds equal have one: a timestamp at the database's
 	// precision.
 	StoredKeyValue(t core.TypeInfo, v any) (any, error)
 	// readsAsNull reports a page boundary value v of a key of type t that
 	// the database reads as NULL, so the boundary seeks as a NULL one: a
 	// float's NaN where a float column stores NaN as NULL, a decimal's NaN
-	// or infinity (core.NonFinite) where a decimal column holds none.
+	// or infinity (corevalue.NonFinite) where a decimal column holds none.
 	readsAsNull(t core.FieldType, v any) bool
 	// param is v, a value of a column of type t in its canonical form, as
 	// the dialect binds it in a parameter the column types: a seek's
@@ -245,12 +247,12 @@ type Dialect interface {
 	// ErrUnsupportedDialect; nil for any key it orders.
 	checkKeyType(t core.FieldType) error
 	// networkOrder renders expr, an inet or cidr value of type t (a key
-	// column or a bound of one), as what orders it as core.NetworkKey
+	// column or a bound of one), as what orders it as corevalue.NetworkKey
 	// does: the family, the network address, the prefix length, then the
 	// address.
 	networkOrder(expr string, t core.FieldType) string
 	// intervalOrder renders o, an interval operand, as what compares
-	// intervals as PostgreSQL does, by value (core.IntervalKey): a month as
+	// intervals as PostgreSQL does, by value (corevalue.IntervalKey): a month as
 	// 30 days and a day as 24 hours, so P1M, P30D and PT720H are equal, and
 	// in PostgreSQL's interval order. FieldExpr reads an interval through
 	// it, and filters compare its bound values through it, so an index on
@@ -270,13 +272,13 @@ type Dialect interface {
 	// FacetKeys gives the same value.
 	numberKey(f *FieldSchema) string
 	// timestampKey renders a timestamp column's value as its terms facet
-	// key: the canonical text (core.FormatTimestamp) FacetKeys gives the
+	// key: the canonical text (corevalue.FormatTimestamp) FacetKeys gives the
 	// same instant.
 	timestampKey(expr string) string
 	// textKey renders any other value's facet key as TEXT, so the UNION
 	// ALL branches of a facet query share one key column type.
 	textKey(expr string) string
-	// keyText renders the text core.KeyText gives a key of several
+	// keyText renders the text corevalue.KeyText gives a key of several
 	// columns, the columns' values being exprs: includes and facets name a
 	// row of such a key by it.
 	keyText(exprs []string) string
@@ -304,7 +306,7 @@ type Dialect interface {
 	// StoresAsText reports whether the database stores a value of type t,
 	// in a column declared no JSON type, as text a row scan decodes rather
 	// than the driver's own value. A scan decodes two such texts: a
-	// timestamp's canonical text (core.FormatTimestamp) and a document's or
+	// timestamp's canonical text (corevalue.FormatTimestamp) and a document's or
 	// an array's JSON, as SQLite stores them and MarshalValue writes them.
 	// quarryplan.RowScanner refuses a dialect reporting true for any other type
 	// a field the driver cannot scan itself holds.
@@ -438,7 +440,7 @@ func intervalColumn(expr string) intervalOperand {
 }
 
 // intervalParam is expr, which holds an interval's canonical ISO 8601 text
-// (core.Interval.String).
+// (rowtype.Interval.String).
 func intervalParam(expr string) intervalOperand {
 	o := intervalOperand{sql: expr, text: true}
 	return o
@@ -496,7 +498,7 @@ func comparison(expr string, op FilterOperator, value any, bind func(any) string
 }
 
 // membership renders `$in` / `$nin` through render, which receives the
-// set's members, each as a parameter binds it (core.StoredValue), none
+// set's members, each as a parameter binds it (corevalue.StoredValue), none
 // NULL and at least one, bound as one parameter so a statement's parameter
 // count is independent of the set's size. An empty set matches nothing
 // (`$in`) or everything (`$nin`), NULL or not. A NULL member — nil, a nil
@@ -515,7 +517,7 @@ func membership(op FilterOperator, value any, render func(members []any, in bool
 	}
 	members := make([]any, 0, len(arr))
 	for i, m := range arr {
-		stored, null, err := core.StoredValue(m)
+		stored, null, err := corevalue.StoredValue(m)
 		if err != nil {
 			err = fmt.Errorf("$%s member %d: %w", op, i, err)
 			return "", err
@@ -541,7 +543,7 @@ func membership(op FilterOperator, value any, render func(members []any, in bool
 
 // memberList is a `$in` / `$nin`'s members: its value, a list.
 func memberList(op FilterOperator, value any) ([]any, error) {
-	members, ok := core.AnySlice(value)
+	members, ok := corevalue.AnySlice(value)
 	if !ok {
 		err := fmt.Errorf("$%s requires an array value, got %s", op, gowalker.TypeText(reflect.TypeOf(value)))
 		return nil, err
@@ -667,7 +669,7 @@ func (s RelationScope) KeyText(rel *core.RelationSchema, key core.Key) (string, 
 	for i, at := range shown {
 		named[i], types[i] = key[at], rel.TargetTypes[at]
 	}
-	text, err := core.KeyTextOf(types, named)
+	text, err := corevalue.KeyTextOf(types, named)
 	return text, err
 }
 
@@ -969,7 +971,7 @@ func targetTable(rel *core.RelationSchema) string {
 }
 
 // Build walks the AST and generates a parameterized SQL WHERE clause. A
-// *core.Error means the request is at fault; anything the server
+// *quarryerr.Error means the request is at fault; anything the server
 // supplied that cannot be built — scope, policy, a relation's declaration,
 // a programmatic AST, the dialect — is a plain error wrapping its cause,
 // such as ErrRelatedPolicyRequired or ErrPolicyInvalid.
@@ -1000,7 +1002,7 @@ func (b *SQLBuilder) build(ast *FilterAST, exprs columnExprs) (*SQLResult, error
 
 	where, err := root.buildNode(s, ast.Root)
 	if err != nil {
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		if ok {
 			return nil, pe
 		}
@@ -1242,7 +1244,7 @@ func (b *SQLBuilder) buildPairTable(s *buildState, node *FilterNode) (string, er
 	case OpNe:
 		op, cond = OpNone, OpEq
 	case OpIn, OpNin:
-		arr, ok := core.AnySlice(node.Value)
+		arr, ok := corevalue.AnySlice(node.Value)
 		if !ok {
 			err = fmt.Errorf("$%s requires an array value, got %s", node.Op, gowalker.TypeText(reflect.TypeOf(node.Value)))
 			return "", err

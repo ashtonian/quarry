@@ -10,12 +10,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -139,7 +140,7 @@ func TestPlanList_ServerFaultsAreNoCodedError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.err(t)
 			require.ErrorIs(t, err, tt.sentinel)
-			_, isCodedError := errors.AsType[*core.Error](err)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError, "%v", err)
 
 			problem, unanswered := exchange.Problem(err)
@@ -164,10 +165,10 @@ func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 			require.NoError(t, err, f)
 			_, err = quarryplan.List(rows, req, quarry.Scope{})
 			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
-			require.ErrorIs(t, err, core.ErrIntegerBeyondStorage, f)
-			pe, ok := errors.AsType[*core.Error](err)
+			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage, f)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, f)
-			assert.Equal(t, "n", pe.Details[core.DetailField], f)
+			assert.Equal(t, "n", pe.Details[quarryerr.DetailField], f)
 		}
 	}
 }

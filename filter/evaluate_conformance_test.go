@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtertest"
 )
@@ -410,11 +411,11 @@ func parsedDocument(t *testing.T, v any) any {
 }
 
 // storedText is v, a value of schema's field, in the form a row stores it
-// (core.StorageValue): an array as its JSON text.
+// (corevalue.StorageValue): an array as its JSON text.
 func storedText(t *testing.T, schema *filter.ResourceSchema, field string, v any) any {
 	t.Helper()
 	f := schema.Fields[field]
-	stored, err := core.StorageValue(core.TypeInfo{Type: f.DataType, Elem: f.Elem, NumberKind: f.NumberKind}, v)
+	stored, err := corevalue.StorageValue(core.TypeInfo{Type: f.DataType, Elem: f.Elem, NumberKind: f.NumberKind}, v)
 	if err != nil {
 		t.Fatalf("store %s %v: %v", field, v, err)
 	}

@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases of Resource.Replace: a row written whole from a body, what a
@@ -126,7 +126,7 @@ func (f replaceFixture) parseReplace(t *testing.T, body string) *quarry.ReplaceR
 // codeOf is err's Error code.
 func codeOf(t *testing.T, err error) string {
 	t.Helper()
-	pe, ok := errors.AsType[*core.Error](err)
+	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
 	return pe.Code
 }
@@ -249,9 +249,9 @@ func replaceHoldsWhatItDoesNotWrite(t *testing.T, engine Engine, by replaceBy) {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := items.Replace(t.Context(), f.parseReplace(t, tc.body), quarry.Key{"i0"}, t1)
 				require.Error(t, err)
-				pe, ok := errors.AsType[*core.Error](err)
+				pe, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, core.CodeStoredValueDiffers.String(), pe.Code, pe.Message)
+				assert.Equal(t, quarryerr.CodeStoredValueDiffers.String(), pe.Code, pe.Message)
 				assert.Equal(t, tc.path, pe.Path)
 				assert.Equal(t, stored, f.get(t, "i0"), "nothing is written")
 				problem, err := exchange.Problem(err)
@@ -262,10 +262,10 @@ func replaceHoldsWhatItDoesNotWrite(t *testing.T, engine Engine, by replaceBy) {
 
 		for _, tc := range []struct {
 			name, body string
-			code       core.Code
+			code       quarryerr.Code
 		}{
-			{"a member no field has", `{"name":"x","nope":1}`, core.CodePatchFieldNotFound},
-			{"a required member left out", `{"sku":"s"}`, core.CodeRequiredMember},
+			{"a member no field has", `{"name":"x","nope":1}`, quarryerr.CodePatchFieldNotFound},
+			{"a required member left out", `{"sku":"s"}`, quarryerr.CodeRequiredMember},
 			{"an invalid value", `{"name":"x","state":"lost"}`, ""},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -313,7 +313,7 @@ func replaceLeavesWhatOnlyItsPatchesWrite(t *testing.T, engine Engine, by replac
 		row = replace(t, parsed(t, `{"name":"carried","rank":1,"sku":"held"}`))
 		assert.Equal(t, new("held"), row.SKU, "carried as read, it stays")
 		_, err = replaces.Replace(ctx, parsed(t, `{"name":"changed","rank":1,"sku":"other"}`), quarry.Key{"i0"}, t1)
-		assert.Equal(t, core.CodeStoredValueDiffers.String(), codeOf(t, err))
+		assert.Equal(t, quarryerr.CodeStoredValueDiffers.String(), codeOf(t, err))
 
 		server, err := items.ServerReplace(clearOnlyItem{Name: "server", State: "open", Rank: 2})
 		require.NoError(t, err)
@@ -361,17 +361,17 @@ func replaceHoldsANullItCannotClear(t *testing.T, engine Engine, by replaceBy) {
 		refusedClear := func(t *testing.T, err error) {
 			t.Helper()
 			require.Error(t, err)
-			pe, ok := errors.AsType[*core.Error](err)
+			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, core.CodeOpNotAllowed.String(), pe.Code, pe.Message)
+			assert.Equal(t, quarryerr.CodeOpNotAllowed.String(), pe.Code, pe.Message)
 			assert.Equal(t, "/sku", pe.Path)
 		}
 
 		_, err = items.ParseReplace([]byte(`{"name":"left","rank":1}`))
 		require.Error(t, err)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, core.CodeRequiredMember.String(), pe.Code)
+		assert.Equal(t, quarryerr.CodeRequiredMember.String(), pe.Code)
 		assert.Equal(t, "/sku", pe.Path, "left out, a replace could not reset it")
 
 		read := get(t, "o0", t2)
@@ -524,9 +524,9 @@ func replaceByTheServersMembers(t *testing.T, engine Engine, by replaceBy) {
 		require.NoError(t, err)
 		_, err = items.Replace(ctx, held, quarry.Key{"i0"}, t1)
 		require.Error(t, err)
-		pe, ok := errors.AsType[*core.Error](err)
+		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
-		assert.Equal(t, core.CodeStoredValueDiffers.String(), pe.Code, pe.Message)
+		assert.Equal(t, quarryerr.CodeStoredValueDiffers.String(), pe.Code, pe.Message)
 		assert.Equal(t, "/id", pe.Path)
 		assert.Equal(t, stored, f.get(t, "i0"), "nothing is written")
 
@@ -544,9 +544,9 @@ func replaceByTheServersMembers(t *testing.T, engine Engine, by replaceBy) {
 				require.NoError(t, json.Unmarshal([]byte(tc.body), &values))
 				_, serverErr := f.items.ServerReplaceMap(values)
 				require.Error(t, serverErr)
-				parsed, ok := errors.AsType[*core.Error](parseErr)
+				parsed, ok := errors.AsType[*quarryerr.Error](parseErr)
 				require.True(t, ok, "%v", parseErr)
-				server, ok := errors.AsType[*core.Error](serverErr)
+				server, ok := errors.AsType[*quarryerr.Error](serverErr)
 				require.True(t, ok, "%v", serverErr)
 				assert.Equal(t, parsed.Code, server.Code, server.Message)
 				assert.Equal(t, parsed.Path, server.Path)

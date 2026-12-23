@@ -224,7 +224,7 @@ func (b *SQLBuilder) buildKeySet(s *buildState, node *FilterNode) (string, error
 }
 
 // keyText is the compact JSON array of the expressions' texts, the text
-// core.KeyText gives a key of several columns.
+// corevalue.KeyText gives a key of several columns.
 func (d PostgresDialect) keyText(exprs []string) string {
 	keyText := pgKeyText(d, exprs)
 	return keyText
@@ -240,7 +240,7 @@ func pgKeyText(d postgresFamily, exprs []string) string {
 }
 
 // keyText is the compact JSON array of the expressions' texts, the text
-// core.KeyText gives a key of several columns.
+// corevalue.KeyText gives a key of several columns.
 func (d SQLiteDialect) keyText(exprs []string) string {
 	texts := make([]string, len(exprs))
 	for i, e := range exprs {

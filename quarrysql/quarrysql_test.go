@@ -12,8 +12,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -98,7 +98,7 @@ func TestUpdateBatch_EmptyRunsNothing(t *testing.T) {
 func TestQueryStatement_NamesTheFailedStatement(t *testing.T) {
 	items, _ := taggedItems(t)
 	_, err := quarryplan.QueryStatement(t.Context(), items, quarryplan.Statement{SQL: "SELECT id, name FROM missing"})
-	failed, ok := errors.AsType[*core.StatementError](err)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "query", failed.Statement)
 	require.ErrorContains(t, err, "quarry: tagged: query: ")

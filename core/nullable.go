@@ -106,7 +106,7 @@ func NullWrapperOf(t reflect.Type) (NullWrapper, bool) {
 
 // writesValue reports whether a wrapper with Valid set writes no NULL, so
 // that Valid is the flag its NULL hangs on: it writes its zero value, or
-// refuses it as one no column holds (core.Date's). A Value that panics is
+// refuses it as one no column holds (rowtype.Date's). A Value that panics is
 // one database/sql would panic in too.
 func (w NullWrapper) writesValue() (writes bool) {
 	defer func() {

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // An update takes its connection under the caller's context: a
@@ -40,7 +40,7 @@ func TestUpdate_WaitsForItsConnectionUnderTheCallersContext(t *testing.T) {
 		t.Fatalf("the update waited for a connection past its context: %v", <-done)
 	}
 	require.ErrorIs(t, err, context.Canceled)
-	failed, ok := errors.AsType[*core.StatementError](err)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "begin", failed.Statement)
 	require.NoError(t, held.Close())
@@ -67,7 +67,7 @@ func TestBegin_WaitsForItsConnectionUnderTheCallersContext(t *testing.T) {
 		t.Fatalf("the transaction waited for a connection past its context: %v", <-done)
 	}
 	require.ErrorIs(t, err, context.Canceled)
-	failed, ok := errors.AsType[*core.StatementError](err)
+	failed, ok := errors.AsType[*quarryerr.StatementError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "begin", failed.Statement)
 	require.NoError(t, held.Close())

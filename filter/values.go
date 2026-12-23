@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // fromWire reads a request's operand for field under op in the field's wire
@@ -25,7 +27,7 @@ func fromWire(field *FieldSchema, op FilterOperator, value any) (any, error) {
 		member, err := wireMember(field, value)
 		return member, err
 	case OpIn, OpNin:
-		items, ok := core.AnySlice(value)
+		items, ok := corevalue.AnySlice(value)
 		if !ok {
 			return value, nil // normalizeValue refuses a set that is no array
 		}
@@ -58,13 +60,13 @@ func wireMember(field *FieldSchema, value any) (any, error) {
 // typed geo values for geo operators. SQL builders and in-memory evaluators
 // consume this value as-is — nothing downstream re-interprets raw decoder
 // output. Every string in it, a document's member names included, is valid
-// UTF-8 without U+0000 (core.CheckValueText).
+// UTF-8 without U+0000 (corevalue.CheckValueText).
 func (p *FilterParser) normalizeValue(field *FieldSchema, op FilterOperator, value any) (any, error) {
 	v, err := p.normalizeOperand(field, op, value)
 	if err != nil {
 		return nil, err
 	}
-	err = core.CheckValueText(v)
+	err = corevalue.CheckValueText(v)
 	if err != nil {
 		err = valueMismatch(field, err)
 		return nil, err
@@ -90,14 +92,14 @@ func (p *FilterParser) normalizeOperand(field *FieldSchema, op FilterOperator, v
 		operand, err := p.normalizeText(field, value, textPattern)
 		return operand, err
 	case op == OpIn || op == OpNin:
-		arr, ok := core.AnySlice(value)
+		arr, ok := corevalue.AnySlice(value)
 		if !ok {
 			err := fieldError(ECodeInvalidArray, field.ExternalName, fmt.Sprintf("$%s requires an array value", op))
 			return nil, err
 		}
 		if len(arr) > p.config.MaxArraySize {
-			err := core.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-				core.WithField(field.ExternalName))
+			err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+				quarryerr.WithField(field.ExternalName))
 			return nil, err
 		}
 		out := make([]any, len(arr))
@@ -134,10 +136,10 @@ const (
 // and custom validators do not apply: the value is a fragment, not a field
 // value.
 func (p *FilterParser) normalizeText(field *FieldSchema, value any, kind textOperand) (any, error) {
-	stored, _, err := core.StoredValue(value)
+	stored, _, err := corevalue.StoredValue(value)
 	var v any
 	if err == nil {
-		v, err = core.NormalizeScalar(core.FieldTypeString, reflect.Invalid, stored)
+		v, err = corevalue.NormalizeScalar(core.FieldTypeString, reflect.Invalid, stored)
 	}
 	s, _ := v.(string) // FieldTypeString normalizes to a string
 	if err == nil && kind != textKey {
@@ -179,7 +181,7 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 		err = valueMismatch(field, err)
 		return nil, err
 	}
-	doc, err := core.NormalizeJSON(value)
+	doc, err := corevalue.NormalizeJSON(value)
 	if err != nil {
 		err = valueMismatch(field, err)
 		return nil, err
@@ -205,13 +207,13 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 // elements every match must hold, each normalized to the element type. A
 // lone scalar means a one-element set.
 func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, error) {
-	arr, ok := core.AnySlice(value)
+	arr, ok := corevalue.AnySlice(value)
 	if !ok {
 		arr = []any{value}
 	}
 	if len(arr) > p.config.MaxArraySize {
-		err := core.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
-			core.WithField(field.ExternalName))
+		err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
 	// Enum values constrain elements; Validate judges a whole field value.
@@ -237,7 +239,7 @@ func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, er
 // portableNumbers rejects JSON numbers backends would compare differently
 // an integer above math.MaxInt64 (SQLite reads it as a
 // rounded REAL) or a decimal literal a float64 does not hold exactly (see
-// core.PortableDecimal). Rejecting the predicate keeps one answer on every
+// corevalue.PortableDecimal). Rejecting the predicate keeps one answer on every
 // backend instead of silently rounding it on some.
 func portableNumbers(v any) error {
 	switch x := v.(type) {
@@ -272,7 +274,7 @@ func portableNumbers(v any) error {
 			}
 			return nil
 		}
-		if !core.PortableDecimal(s) {
+		if !corevalue.PortableDecimal(s) {
 			err := fmt.Errorf("%s has more precision than a float64 holds; send its shortest float64 form", s)
 			return err
 		}
@@ -289,7 +291,7 @@ func (p *FilterParser) normalizeMember(field *FieldSchema, value any) (any, erro
 		if field.DataType == core.FieldTypeUUID {
 			code = ECodeInvalidUUID
 		}
-		err = fieldError(code, field.ExternalName, err.Error(), core.WithCause(err))
+		err = fieldError(code, field.ExternalName, err.Error(), quarryerr.WithCause(err))
 		return nil, err
 	}
 	if len(field.EnumValues) > 0 {
@@ -310,15 +312,15 @@ func (p *FilterParser) normalizeMember(field *FieldSchema, value any) (any, erro
 }
 
 // normalizeScalar converts one value to the canonical Go type for
-// field.DataType via core.NormalizeScalar, after reading it as the
-// database holds it (core.StoredValue): a policy's or a caller's Go value
+// field.DataType via corevalue.NormalizeScalar, after reading it as the
+// database holds it (corevalue.StoredValue): a policy's or a caller's Go value
 // may be a driver.Valuer, which stands for the value it writes, and a
 // decoded request value is its own. Timestamps additionally accept
 // relative tokens (`now-7d`), resolved against the parser clock; a
 // token-shaped value that cannot resolve is an error, never a literal passed
 // through to SQL.
 func (p *FilterParser) normalizeScalar(field *FieldSchema, value any) (any, error) {
-	value, _, err := core.StoredValue(value)
+	value, _, err := corevalue.StoredValue(value)
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +332,7 @@ func (p *FilterParser) normalizeScalar(field *FieldSchema, value any) (any, erro
 				return nil, err
 			}
 			if isToken {
-				scalar := core.FormatTimestamp(resolved)
+				scalar := corevalue.FormatTimestamp(resolved)
 				return scalar, nil
 			}
 			_, err = time.Parse(time.RFC3339Nano, s)
@@ -340,7 +342,7 @@ func (p *FilterParser) normalizeScalar(field *FieldSchema, value any) (any, erro
 			}
 		}
 	}
-	scalar, normalizeScalarErr := core.NormalizeScalar(field.DataType, field.NumberKind, value)
+	scalar, normalizeScalarErr := corevalue.NormalizeScalar(field.DataType, field.NumberKind, value)
 	return scalar, normalizeScalarErr
 }
 

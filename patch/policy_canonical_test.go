@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/ordertest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/rowtype"
 )
 
 // A value constraint lists values as its path's type holds them: a value
@@ -131,10 +132,10 @@ func TestPolicy_Float32PathComparesAtItsPrecision(t *testing.T) {
 // allowing it allows them; a value a microsecond off is another.
 func TestPolicy_ListedIntervalsCompareByValue(t *testing.T) {
 	schema := newSchema("items", 10, map[string]*patch.PathSchema{
-		"/retention": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeInterval, GoType: reflect.TypeFor[core.Interval](), SQLColumn: "retention"},
+		"/retention": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace}, DataType: core.FieldTypeInterval, GoType: reflect.TypeFor[rowtype.Interval](), SQLColumn: "retention"},
 	})
 	allow := mustPolicy(t, patch.ConstrainValues("/retention", patch.ValueConstraint{AllowedValues: []any{"P1M"}}))
-	deny := mustPolicy(t, patch.ConstrainValues("/retention", patch.ValueConstraint{DeniedValues: []any{core.Interval{Months: 1}}}))
+	deny := mustPolicy(t, patch.ConstrainValues("/retention", patch.ValueConstraint{DeniedValues: []any{rowtype.Interval{Months: 1}}}))
 	for _, tc := range []struct {
 		written any
 		listed  bool
@@ -143,7 +144,7 @@ func TestPolicy_ListedIntervalsCompareByValue(t *testing.T) {
 		{"P30D", true},
 		{"PT720H", true},
 		{"P29DT24H", true},
-		{core.Interval{Days: 30}, true},
+		{rowtype.Interval{Days: 30}, true},
 		{"P1MT0.000001S", false},
 		{"P29D", false},
 	} {

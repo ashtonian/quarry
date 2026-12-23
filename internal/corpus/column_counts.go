@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // The cases holding a column that is a list of structs, which the database
@@ -315,7 +316,7 @@ func columnRulesCountAListOfStructs(t *testing.T, engine Engine) {
 			before := f.stored(t)
 			parsed, err := f.r.ParsePatch([]byte(`[{"op":"remove","path":"/lines"}]`))
 			err = f.update(t, parsed, err)
-			assertCode(t, err, core.CodeOpNotAllowed)
+			assertCode(t, err, quarryerr.CodeOpNotAllowed)
 			assert.Equal(t, before, f.stored(t), "nothing is written")
 		})
 
@@ -334,7 +335,7 @@ func columnRulesCountAListOfStructs(t *testing.T, engine Engine) {
 				parsed, err := f.r.ParsePatch([]byte(op.ops))
 				require.NoError(t, err, "the parser does not see the list a line joins or leaves")
 				err = f.update(t, parsed, nil)
-				assertCode(t, err, core.CodeOpNotSQLCompilable)
+				assertCode(t, err, quarryerr.CodeOpNotSQLCompilable)
 				assert.Equal(t, before, f.stored(t), "nothing is written")
 			})
 		}

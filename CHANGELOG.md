@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.37.0](https://github.com/ashtonian/quarry/compare/v0.36.0...v0.37.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quarry:** the CASE patch.RenderPreconditions renders, and the row quarryplan.UpdatePlan.Conflict selects, name the position of the first failing precondition in PatchSQLResult.Preconditions, not the operation's index: read that precondition's Op for the operation and its Err for the failure, or pass the position to the new quarryplan.UpdatePlan.ConflictError. A merge's precondition may name the object it merges into in Member. ParseMergePatch accepts a merge into a nullable struct member or a map's struct entry that leaves members out, which it refused with E2077.
+
+### Features
+
+* exact decimals in a SQLite table's own SQL, and a numeric bound on writes ([#51](https://github.com/ashtonian/quarry/issues/51)) ([92526b1](https://github.com/ashtonian/quarry/commit/92526b159531e0162d91d6dd9efb2c249a6a80e4))
+
+
+### Bug Fixes
+
+* **quarry:** write an object a merge finds absent whole, by the patch's member rules ([#38](https://github.com/ashtonian/quarry/issues/38)) ([9b8dad7](https://github.com/ashtonian/quarry/commit/9b8dad75a7dc504b64508f3c0e79984e412f0e21))
+
 ## [0.36.0](https://github.com/ashtonian/quarry/compare/v0.35.0...v0.36.0) (2026-12-21)
 
 

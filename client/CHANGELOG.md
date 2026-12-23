@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/ashtonian/quarry/compare/client/v0.36.0...client/v0.37.0) (2026-12-23)
+
+
+### Features
+
+* exact decimals in a SQLite table's own SQL, and a numeric bound on writes ([#51](https://github.com/ashtonian/quarry/issues/51)) ([92526b1](https://github.com/ashtonian/quarry/commit/92526b159531e0162d91d6dd9efb2c249a6a80e4))
+
 ## [0.36.0](https://github.com/ashtonian/quarry/compare/client/v0.35.0...client/v0.36.0) (2026-12-21)
 
 

@@ -27,7 +27,7 @@ func TestBuildPatchSQL_RefusesServerColumns(t *testing.T) {
 		"a counter that is the timestamp":     {patch.WithAutoTimestamp("updated_at"), patch.WithIncrement("updated_at")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}, opts...)
+			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite(), opts...)
 			require.Error(t, err)
 			assert.Nil(t, res)
 		})
@@ -58,7 +58,7 @@ func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			parsed, err := parser.Parse([]byte(tc.ops))
 			require.NoError(t, err)
-			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+			res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
 			require.Error(t, err)
 			assert.Nil(t, res, "a rejected op must not yield a result a caller could treat as an empty patch")
 			var pe *quarryerr.Error
@@ -121,7 +121,7 @@ func TestBuildPatchSQL_AnAddAtAnArraysEndAppends(t *testing.T) {
 			require.NoError(t, err)
 			appended, err := parser.Parse([]byte(tc.appended))
 			require.NoError(t, err)
-			for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+			for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 				want, err := patch.BuildPatchSQL(appended, d)
 				require.NoError(t, err)
 				got, err := patch.BuildPatchSQL(end, d)
@@ -170,7 +170,7 @@ func TestParse_AnAddAtAnArraysEndIsHeldToTheArraysElement(t *testing.T) {
 			parsed, err := parser.Parse([]byte(body))
 			require.NoError(t, err, "a uint64 holds the value")
 			refusals := map[string]error{}
-			for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+			for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 				_, refusals[fmt.Sprintf("%T", d)] = patch.BuildPatchSQL(parsed, d)
 			}
 			update, err := patch.ComposePatch(parsed)

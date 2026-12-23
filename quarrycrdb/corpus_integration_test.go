@@ -49,7 +49,7 @@ func corpusEngine() corpus.Engine {
 
 // readCorpusCatalog reads the catalog of every table of conn's schema, on
 // conn, a database/sql connection on pgx's stdlib driver, as an
-// application compiling for filtersql.CockroachDialect itself reads it
+// application compiling for filtersql.Cockroach itself reads it
 // (quarrycrdb.ReadCatalog).
 func readCorpusCatalog(ctx context.Context, conn *sql.Conn) (core.Catalog, error) {
 	tables, err := corpusTables(ctx, conn)

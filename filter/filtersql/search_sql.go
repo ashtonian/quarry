@@ -123,7 +123,7 @@ func buildFoldedLikeSearch(schema *filter.SearchSchema, d postgresFamily, query 
 // applies the same mapping, as filtermem.MatchLike compares
 // substringPattern; SQLite's lower() and LIKE fold ASCII alone. instr takes
 // the query as text, so it has no metacharacters to escape.
-func buildFoldSearch(schema *filter.SearchSchema, d SQLiteDialect, query string, startIdx int) *searchCondition {
+func buildFoldSearch(schema *filter.SearchSchema, d sqliteDialect, query string, startIdx int) *searchCondition {
 	folded := corevalue.FoldText(query)
 	var parts []string
 	var args []any

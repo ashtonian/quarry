@@ -60,7 +60,7 @@ func TestMaxPatternLength_BoundsSearch(t *testing.T) {
 	requireTooLong(t, filter.CheckSearchQuery(renamed, atTheBound+"Ⱥ", nil), quarryerr.DetailParameter, "q")
 	require.NoError(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", &core.ParserConfig{MaxPatternLength: limit + 1}))
 
-	for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 		lq, err := filtersql.NewListQuery(schema, nil, d)
 		require.NoError(t, err)
 		lq = lq.WithSearchSchema(search)

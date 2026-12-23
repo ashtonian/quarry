@@ -18,7 +18,7 @@ import (
 // reaching the SQL builder returns an error instead of dereferencing nil.
 func TestBuildNodeNilGuard(t *testing.T) {
 	ast := &filter.FilterAST{Root: &filter.FilterNode{Op: filter.OpNot, Children: []*filter.FilterNode{nil}}}
-	b := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	b := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	_, err := b.Build(ast)
 	if err == nil {
 		t.Fatal("Build with nil child succeeded; want error")
@@ -31,7 +31,7 @@ func TestBuildNodeNilGuard(t *testing.T) {
 func TestEmptyLogicalNodeErrors(t *testing.T) {
 	for _, op := range []filter.FilterOperator{filter.OpOr, filter.OpAnd} {
 		ast := &filter.FilterAST{Root: &filter.FilterNode{Op: op}}
-		b := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+		b := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 		res, err := b.Build(ast)
 		if err == nil {
 			t.Fatalf("Build(empty %s) = %q; want error", op, res.Where)
@@ -58,7 +58,7 @@ func TestEmptyNestedPolicyGroupSkipped(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ApplyPolicyConstraints: %v", err)
 		}
-		_, err = filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+		_, err = filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 		if err != nil {
 			t.Fatalf("Build after empty nested group: %v", err)
 		}
@@ -75,7 +75,7 @@ func TestEmptyNestedPolicyGroupSkipped(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ApplyPolicyConstraints: %v", err)
 		}
-		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 		if err != nil {
 			t.Fatalf("Build: %v", err)
 		}
@@ -93,7 +93,7 @@ func TestEmptyNestedPolicyGroupSkipped(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ApplyPolicyConstraints: %v", err)
 		}
-		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 		if err != nil {
 			t.Fatalf("Build: %v", err)
 		}
@@ -171,8 +171,8 @@ func TestParseThenBuild(t *testing.T) {
 				dialect filtersql.Dialect
 				want    built
 			}{
-				{filtersql.PostgresDialect{}, tt.postgres},
-				{filtersql.SQLiteDialect{}, tt.sqlite},
+				{filtersql.Postgres(filtersql.PostgresConfig{}), tt.postgres},
+				{filtersql.SQLite(), tt.sqlite},
 			}
 			for _, d := range dialects {
 				builder := filtersql.NewSQLBuilder(schema, d.dialect)

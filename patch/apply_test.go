@@ -61,7 +61,7 @@ func TestApplier_RefusesUnparsedPatches(t *testing.T) {
 	for _, p := range byHand {
 		_, err := applier.Apply(p, patchtest.ApplyRow{})
 		require.ErrorIs(t, err, patch.ErrUnparsed, "Apply: %v", err)
-		_, err = patch.BuildPatchSQL(p, filtersql.SQLiteDialect{})
+		_, err = patch.BuildPatchSQL(p, filtersql.SQLite())
 		require.ErrorIs(t, err, patch.ErrUnparsed, "BuildPatchSQL: %v", err)
 		err = patch.ApplyPolicy(p, nil)
 		require.ErrorIs(t, err, patch.ErrUnparsed, "ApplyPolicy: %v", err)

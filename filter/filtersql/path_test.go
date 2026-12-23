@@ -45,7 +45,7 @@ func TestPaths_WithPathsIsARequestView(t *testing.T) {
 
 	ast, err := filter.NewFilterParser(view, nil).Parse(`{"attrs.tier":"gold"}`)
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(view, filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(view, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Equal(t, `(CASE WHEN jsonb_typeof(("path_items"."attrs")::jsonb -> 'tier') = 'string' THEN (("path_items"."attrs")::jsonb ->> 'tier') END) = $1`, res.Where)
 	assert.Equal(t, []any{"gold"}, res.Args)
@@ -69,7 +69,7 @@ func TestPaths_WithPathsIsARequestView(t *testing.T) {
 func TestPaths_SQLiteRendering(t *testing.T) {
 	s, err := filter.GenerateFilterSchema[pathItem](core.NewSchemaGenerator())
 	require.NoError(t, err)
-	got := filtersql.FieldExpr(filtersql.SQLiteDialect{}, s.Fields["attrs.a-b.c_d"])
+	got := filtersql.FieldExpr(filtersql.SQLite(), s.Fields["attrs.a-b.c_d"])
 	assert.True(t, strings.HasPrefix(got, `(CASE WHEN json_type("path_items"."attrs", '$."a-b"."c_d"') = 'text' AND lower(json_extract("path_items"."attrs", '$."a-b"."c_d"')) GLOB '`), got)
 }
 
@@ -89,7 +89,7 @@ func TestPaths_SortKeys(t *testing.T) {
 	sr, err := filter.ParseSort(s, "-attrs.size")
 	require.NoError(t, err)
 	size := `("path_records"."attrs" ->> 'size')`
-	assert.Equal(t, `ORDER BY (CASE WHEN (jsonb_typeof("path_records"."attrs" -> 'size') = 'number' AND length(split_part(ltrim(`+size+`, '-'), '.', 1)) + length(rtrim(split_part(`+size+`, '.', 2), '0')) <= 1000) THEN `+size+`::numeric END) DESC NULLS FIRST`, filtersql.OrderBy(sr, filtersql.PostgresDialect{}))
+	assert.Equal(t, `ORDER BY (CASE WHEN (jsonb_typeof("path_records"."attrs" -> 'size') = 'number' AND length(split_part(ltrim(`+size+`, '-'), '.', 1)) + length(rtrim(split_part(`+size+`, '.', 2), '0')) <= 1000) THEN `+size+`::numeric END) DESC NULLS FIRST`, filtersql.OrderBy(sr, filtersql.Postgres(filtersql.PostgresConfig{})))
 }
 
 func TestPaths_Facets(t *testing.T) {
@@ -110,7 +110,7 @@ func TestPaths_Facets(t *testing.T) {
 	assert.Equal(t, "attrs.tier", tier.FacetSchema.Field)
 	assert.Equal(t, 5, tier.FacetSchema.Limit)
 
-	q, err := filtersql.BuildFacetQuery(view, filtersql.PostgresDialect{}, "1=1", nil, []filtersql.FacetRequest{{Field: "attrs.tier"}})
+	q, err := filtersql.BuildFacetQuery(view, filtersql.Postgres(filtersql.PostgresConfig{}), "1=1", nil, []filtersql.FacetRequest{{Field: "attrs.tier"}})
 	require.NoError(t, err)
 	assert.Contains(t, q.SQL, `(CASE WHEN jsonb_typeof("path_records"."attrs" -> 'tier') = 'string' THEN ("path_records"."attrs" ->> 'tier') END) AS`)
 }

@@ -15,7 +15,7 @@ import (
 )
 
 // onPostgres compiles for PostgreSQL without a database.
-var onPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider, which every example binds on
+var onPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider, which every example binds on
 
 type Device struct {
 	ID       string `json:"id"        db:"id"        quarry:"filter,sort"`

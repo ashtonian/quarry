@@ -59,7 +59,7 @@ func TestChangedCondition_IsOneOperandUnderAnd(t *testing.T) {
 		{Type: core.FieldTypeArray, Elem: core.FieldTypeMACAddr},
 		{},
 	}
-	for _, d := range []sqlwrite.Dialect{filtersql.PostgresDialect{}, filtersql.CockroachDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []sqlwrite.Dialect{writing(t, filtersql.Postgres(filtersql.PostgresConfig{})), writing(t, filtersql.Cockroach(filtersql.CockroachConfig{})), writing(t, filtersql.SQLite())} {
 		for _, typ := range types {
 			t.Run(d.Name()+" "+string(typ.Type)+" "+string(typ.Elem), func(t *testing.T) {
 				changed, err := d.ChangedCondition(`"name"`, d.Placeholder(2), typ)
@@ -81,7 +81,7 @@ func TestChangedCondition_IsOneOperandUnderAnd(t *testing.T) {
 // no path, an empty column or placeholder — is ErrDecimalOperandInvalid
 // from every dialect, never a panic; a built one renders.
 func TestDecimalOperand_UnbuiltIsAnError(t *testing.T) {
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.CockroachDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Cockroach(filtersql.CockroachConfig{}), filtersql.SQLite()} {
 		for _, tt := range []struct {
 			name    string
 			operand filtersql.DecimalOperand

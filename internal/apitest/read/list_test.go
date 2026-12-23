@@ -1275,9 +1275,9 @@ func TestListQuery_StringKeysOrderByCodePoint(t *testing.T) {
 		dialect filtersql.Dialect
 		collate string
 	}{
-		{filtersql.PostgresDialect{}, `"probe"."name" COLLATE pg_c_utf8`},
-		{filtersql.PostgresDialect{Collation: filtersql.CollationC}, `"probe"."name" COLLATE "C"`},
-		{filtersql.SQLiteDialect{}, `"probe"."name" COLLATE BINARY`},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), `"probe"."name" COLLATE pg_c_utf8`},
+		{filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}), `"probe"."name" COLLATE "C"`},
+		{filtersql.SQLite(), `"probe"."name" COLLATE BINARY`},
 	} {
 		lq, err := filtersql.NewListQuery(schema, sorts, tc.dialect)
 		require.NoError(t, err)
@@ -1369,7 +1369,7 @@ func TestGeneratedSortSchemaValidatesCursorRangeAndNullableValues(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, reflect.Uint8, p.SortSchema().Fields["id"].NumberKind)
 	require.Equal(t, reflect.Int16, p.SortSchema().Fields["rank"].NumberKind)
-	for _, dialect := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+	for _, dialect := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 		for _, value := range []any{true, "bad", nil, int64(256)} {
 			encoded, encodeErr := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})
 			require.NoError(t, encodeErr)
@@ -1407,7 +1407,7 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 		schema := &filter.ResourceSchema{Name: "rows", PrimaryKey: []string{"id"}, SystemFields: map[string]*filter.FieldSchema{
 			"id": {Table: "rows", Column: "id", DataType: dt, NumberKind: reflect.Uint8},
 		}}
-		for _, dialect := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+		for _, dialect := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 			values := []any{true, nil, "not-a-key", int64(256)}
 			for _, value := range values {
 				encoded, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})

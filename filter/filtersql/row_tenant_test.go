@@ -78,7 +78,7 @@ func TestRowTenant_ComparesEachRelationWithTheRow(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			widgets, _ := rowTenantSchemas(tt.owner, tt.related)
-			res, err := filtersql.NewSQLBuilder(widgets, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"})).Build(someNote(widgets))
+			res, err := filtersql.NewSQLBuilder(widgets, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"})).Build(someNote(widgets))
 			require.NoError(t, err)
 			assert.Contains(t, res.Where, tt.wantNotes)
 			assert.Contains(t, res.Where, tt.wantPairs, "a pair table is taken to hold the owner's type")
@@ -95,25 +95,25 @@ func TestRowTenant_RefusesAmbiguousScopes(t *testing.T) {
 		"a column that is no ident": {filtersql.WithRelationScope(filtersql.RelationScope{RowTenant: "tenant_id; --"})},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := filtersql.NewSQLBuilder(widgets, filtersql.PostgresDialect{}, opts...).Build(someNote(widgets))
+			_, err := filtersql.NewSQLBuilder(widgets, filtersql.Postgres(filtersql.PostgresConfig{}), opts...).Build(someNote(widgets))
 			assert.Error(t, err)
 		})
 	}
 
-	_, err := mustListQuery(t, widgets, nil, filtersql.PostgresDialect{}).Build(filtersql.ListRelationScope(filtersql.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
+	_, err := mustListQuery(t, widgets, nil, filtersql.Postgres(filtersql.PostgresConfig{})).Build(filtersql.ListRelationScope(filtersql.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
 	require.Error(t, err, "a list holds relations one way")
-	_, err = filtersql.BuildFacetQuery(widgets, filtersql.PostgresDialect{}, "1=1", nil, []filtersql.FacetRequest{{Field: "notes"}},
+	_, err = filtersql.BuildFacetQuery(widgets, filtersql.Postgres(filtersql.PostgresConfig{}), "1=1", nil, []filtersql.FacetRequest{{Field: "notes"}},
 		filtersql.WithFacetRelationScope(filtersql.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
 	require.Error(t, err, "facets hold relations one way")
-	_, err = filtersql.BuildIncludeQuery(rel, filtersql.PostgresDialect{}, []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}))
+	_, err = filtersql.BuildIncludeQuery(rel, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}))
 	require.ErrorContains(t, err, "owner's schema", "an include joins the owner's table")
-	_, err = filtersql.BuildIncludeQuery(rel, filtersql.PostgresDialect{}, []core.Key{{"w1"}}, filtersql.WithIncludeOwner(widgets), filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
+	_, err = filtersql.BuildIncludeQuery(rel, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, filtersql.WithIncludeOwner(widgets), filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id", Tenant: "A"}))
 	assert.Error(t, err, "an include holds relations one way")
 }
 
 func TestRowTenant_Include(t *testing.T) {
 	widgets, rel := rowTenantSchemas(core.FieldTypeUUID, core.FieldTypeString)
-	q, err := filtersql.BuildIncludeQuery(rel, filtersql.PostgresDialect{}, []core.Key{{"w1"}, {"w2"}}, filtersql.WithIncludeOwner(widgets), filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}))
+	q, err := filtersql.BuildIncludeQuery(rel, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}, {"w2"}}, filtersql.WithIncludeOwner(widgets), filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}))
 	require.NoError(t, err)
 	assert.Contains(t, q.SQL, `JOIN "widgets" owner__ ON "owner__"."id" = "j"."widget_id"`)
 	assert.Contains(t, q.SQL, `"j"."tenant_id" = CAST("owner__"."tenant_id" AS TEXT)`)

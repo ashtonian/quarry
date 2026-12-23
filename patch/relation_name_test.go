@@ -26,7 +26,7 @@ func TestHiddenRelationDeclaredPatchName(t *testing.T) {
 	parser := patch.NewParser(schema, nil)
 	parsed, err := parser.Parse([]byte(`[{"op":"replace","path":"/tag_ids","value":["a"]}]`))
 	require.NoError(t, err)
-	sql, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	sql, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	require.Empty(t, sql.SetClause)
 	require.Len(t, sql.RelationOps, 1)

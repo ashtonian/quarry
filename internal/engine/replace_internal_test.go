@@ -101,7 +101,7 @@ type requiredLedger struct {
 // A field a body must name that none may is refused when it is declared.
 func TestBodies_LeaveAMemberOnlyItsPatchesWrite(t *testing.T) {
 	ctx := t.Context()
-	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.PostgresDialect{}})
+	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{})})
 	r, err := quarry.New[ledger](p, "ledgers", quarry.ClientKeys())
 	require.NoError(t, err)
 	refusedAs := func(t *testing.T, err error, code quarryerr.Code, field string) {
@@ -168,7 +168,7 @@ type escapedNames struct {
 // A create and a replace that leave out required members name the first
 // by member name, as the clients' validators do, not by its key's order.
 func TestBodies_NameTheFirstMissingMemberByName(t *testing.T) {
-	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.PostgresDialect{}})
+	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{})})
 	r, err := quarry.New[escapedNames](p, "escaped", quarry.ClientKeys())
 	require.NoError(t, err)
 	_, err = r.ParseCreate([]byte(`{"id":"e1"}`))

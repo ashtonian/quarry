@@ -48,7 +48,7 @@ func TestGeoSQL_Postgres_Near(t *testing.T) {
 	ast, err := fp.Parse(`{"location":{"$near":{"lat":40.7128,"lon":-74.006,"distance":"5km"}}}`)
 	require.NoError(t, err)
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	require.NoError(t, err)
 
@@ -67,7 +67,7 @@ func TestGeoSQL_Postgres_WithinBBox(t *testing.T) {
 	ast, err := fp.Parse(input)
 	require.NoError(t, err)
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	require.NoError(t, err)
 
@@ -83,7 +83,7 @@ func TestGeoSQL_Postgres_WithinPolygon(t *testing.T) {
 	ast, err := fp.Parse(`{"location":{"$within":{"points":[{"lat":0,"lon":0},{"lat":1,"lon":1},{"lat":0,"lon":1}]}}}`)
 	require.NoError(t, err)
 
-	result, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+	result, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Contains(t, result.Where, "ST_CoveredBy(")
 	assert.Contains(t, result.Where, "ST_GeomFromText($1, 4326)")
@@ -114,7 +114,7 @@ func TestGeoSQL_Cockroach_BindsText(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ast, err := filter.NewFilterParser(schema, nil).Parse(tt.input)
 			require.NoError(t, err)
-			result, err := filtersql.NewSQLBuilder(schema, filtersql.CockroachDialect{}).Build(ast)
+			result, err := filtersql.NewSQLBuilder(schema, filtersql.Cockroach(filtersql.CockroachConfig{})).Build(ast)
 			require.NoError(t, err)
 			assert.Equal(t, tt.args, result.Args)
 		})
@@ -150,7 +150,7 @@ func TestGeoSQL_SQLite(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ast, err := filter.NewFilterParser(schema, nil).Parse(tt.input)
 			require.NoError(t, err)
-			result, err := filtersql.NewSQLBuilder(schema, filtersql.SQLiteDialect{}).Build(ast)
+			result, err := filtersql.NewSQLBuilder(schema, filtersql.SQLite()).Build(ast)
 			require.NoError(t, err)
 			assert.Equal(t, tt.where, result.Where)
 			assert.Equal(t, tt.args, result.Args)
@@ -165,7 +165,7 @@ func TestGeoSQL_OperandMismatch(t *testing.T) {
 	box := &filter.GeoBoundingBox{TopLeft: filter.GeoPoint{Lat: 1, Lon: 0}, BottomRight: filter.GeoPoint{Lat: 0, Lon: 1}}
 	polygon := &filter.GeoPolygon{Points: []filter.GeoPoint{{Lat: 0, Lon: 0}, {Lat: 1, Lon: 1}, {Lat: 0, Lon: 1}}}
 	distance := &filter.GeoDistance{Lat: 0, Lon: 0, Distance: "1km"}
-	for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 		for name, node := range map[string]*filter.FilterNode{
 			"a box under $ne":          {Field: field, Op: filter.OpNe, Value: box},
 			"a box under $near":        {Field: field, Op: filter.OpNear, Value: box},
@@ -185,7 +185,7 @@ func TestGeoSQL_OperandMismatch(t *testing.T) {
 // Native geometry and geography storage need PostGIS; SQLite and
 // CockroachDB refuse them with E2115.
 func TestGeoSQL_NativeStorageNeedsPostGIS(t *testing.T) {
-	for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.CockroachDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Cockroach(filtersql.CockroachConfig{})} {
 		for _, storage := range []filter.GeoStorageType{filter.GeoStorageGeography, filter.GeoStorageGeometry} {
 			t.Run(d.Name()+"/"+string(storage), func(t *testing.T) {
 				schema := geoTestSchema()
@@ -209,7 +209,7 @@ func TestGeoSQL_Postgres_Near_Format(t *testing.T) {
 	ast, err := fp.Parse(`{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"1km"}}}`)
 	require.NoError(t, err)
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	require.NoError(t, err)
 

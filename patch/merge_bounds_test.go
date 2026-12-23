@@ -78,7 +78,7 @@ func TestBuildPatchSQL_PostgresMergeGrowsLinearly(t *testing.T) {
 	size := func(depth int) (int, int) {
 		parsed, err := patch.ParseMergePatch([]byte(nestedMerge(depth)), schema, cfg)
 		require.NoError(t, err)
-		res, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+		res, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 		require.NoError(t, err)
 		n := len(res.SetClause)
 		for _, a := range res.Args {
@@ -104,7 +104,7 @@ func TestBuildPatchSQL_PostgresWideMergeBindsOnce(t *testing.T) {
 	}
 	parsed, err := patch.ParseMergePatch([]byte(`{"doc":{`+strings.Join(members, ",")+`}}`), patchtest.MergeSchema(""), nil)
 	require.NoError(t, err)
-	res, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	res, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	assert.Equal(t, 1, res.ParamCount, res.SetClause)
 }

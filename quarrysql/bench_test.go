@@ -120,7 +120,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 
 	b.Run("merge statement", func(b *testing.B) {
 		for i := 0; b.Loop(); i++ {
-			set, err := patch.BuildPatchSQL(merges[i%2], filtersql.SQLiteDialect{})
+			set, err := patch.BuildPatchSQL(merges[i%2], filtersql.SQLite())
 			require.NoError(b, err)
 			_, err = db.ExecContext(b.Context(), "UPDATE bench_documents SET "+set.SetClause, set.Args...)
 			require.NoError(b, err)
@@ -159,7 +159,7 @@ func BenchmarkWriteDocuments(b *testing.B) {
 func benchProvider(b *testing.B, opts ...quarrysql.Option) *quarry.Provider {
 	b.Helper()
 	db := quarrysql.MemoryDB(b)
-	for _, table := range quarrytest.ExpandBenchTables(filtersql.SQLiteDialect{}.CodePointOrder) {
+	for _, table := range quarrytest.ExpandBenchTables(filtersql.SQLite().CodePointOrder) {
 		dbtest.Exec(b, db, table)
 	}
 	for insert, rows := range quarrytest.ExpandBenchRows(func(n int) string {

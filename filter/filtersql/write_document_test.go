@@ -35,11 +35,19 @@ func heldCatalog() core.Catalog {
 	return catalog
 }
 
+// writing is d with the SQL its writes render.
+func writing(t *testing.T, d filtersql.Dialect) sqlwrite.Dialect {
+	t.Helper()
+	w, err := sqlwrite.Of(d)
+	require.NoError(t, err)
+	return w
+}
+
 // catalogDialects are the dialects of PostgreSQL's family holding catalog.
 func catalogDialects(t *testing.T, catalog core.Catalog) []sqlwrite.Dialect {
 	t.Helper()
 	var dialects []sqlwrite.Dialect
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.CockroachDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Cockroach(filtersql.CockroachConfig{})} {
 		typed, err := sqlwrite.Of(d.WithCatalog(catalog))
 		require.NoError(t, err)
 		dialects = append(dialects, typed)
@@ -75,7 +83,7 @@ func TestAssignedDocument_TakesTheColumnsType(t *testing.T) {
 			})
 		}
 	}
-	for _, d := range []sqlwrite.Dialect{filtersql.PostgresDialect{}, filtersql.CockroachDialect{}} {
+	for _, d := range []sqlwrite.Dialect{writing(t, filtersql.Postgres(filtersql.PostgresConfig{})), writing(t, filtersql.Cockroach(filtersql.CockroachConfig{}))} {
 		assert.Equal(t, "(doc)", d.AssignedDocument("docs", "text", "(doc)", document), "%s without a catalog", d.Name())
 	}
 }
@@ -104,7 +112,7 @@ func TestAssignedValue_BindsADocumentsBytesAsText(t *testing.T) {
 			assert.Equal(t, value, bound, "%s, column %s", d.Name(), column)
 		}
 	}
-	bound, err := filtersql.PostgresDialect{}.AssignedValue("docs", "text", value, written)
+	bound, err := writing(t, filtersql.Postgres(filtersql.PostgresConfig{})).AssignedValue("docs", "text", value, written)
 	require.NoError(t, err)
 	assert.Equal(t, value, bound, "without a catalog")
 }
@@ -130,7 +138,7 @@ func TestAssignedValue_BindsANativeArraysElements(t *testing.T) {
 		}
 	}
 	list.SQLType = core.SQLTextArray
-	bound, err := filtersql.PostgresDialect{}.AssignedValue("docs", "tags", value, list)
+	bound, err := writing(t, filtersql.Postgres(filtersql.PostgresConfig{})).AssignedValue("docs", "tags", value, list)
 	require.NoError(t, err)
 	assert.Equal(t, "{a,b}", bound, "declared, without a catalog")
 }

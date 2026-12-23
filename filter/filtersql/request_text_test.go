@@ -40,7 +40,7 @@ func TestRequestText_Refused(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name_like": {"Al%" + text.bad}})
 			assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
 		})
-		for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+		for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 			t.Run("search on "+d.Name()+", "+text.name, func(t *testing.T) {
 				lq := mustListQuery(t, testSchema(), nil, d).WithSearchSchema(testSearchSchema())
 				_, err := lq.Build(filtersql.ListSearch("thermo" + text.bad + "stat"))

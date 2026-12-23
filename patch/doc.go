@@ -46,7 +46,7 @@
 // test, nested paths) are rejected, and merge-patch objects merge into the
 // stored document:
 //
-//	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{},
+//	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}),
 //	    patch.WithAutoTimestamp("updated_at"),
 //	)
 //	// result.SetClause = "name = $1, status = $2, updated_at = $3"

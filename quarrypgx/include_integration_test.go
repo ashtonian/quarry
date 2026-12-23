@@ -35,7 +35,7 @@ func TestIncludeQuery_NativeUUIDKeysAreCanonicalText(t *testing.T) {
 		JoinTable: "widget_tags", SourceColumns: []string{"widget_id"}, TargetColumns: []string{"tag_id"},
 		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeUUID}}, TargetTypes: []core.TypeInfo{{Type: core.FieldTypeUUID}},
 	}, RelatedBy: []*filter.FieldSchema{{ExternalName: "id", Table: "widgets", Column: "id", DataType: core.FieldTypeUUID}}}
-	q, err := filtersql.BuildIncludeQuery(field, filtersql.PostgresDialect{}, []core.Key{{"00000000-0000-0000-0000-000000000001"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true}))
+	q, err := filtersql.BuildIncludeQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"00000000-0000-0000-0000-000000000001"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true}))
 	require.NoError(t, err)
 
 	rows, err := conn.Query(ctx, q.SQL, q.Args...)

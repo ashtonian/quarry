@@ -48,7 +48,7 @@ func TestSubqueryRelation_AppendsTenantPredicate(t *testing.T) {
 		Value: []any{"t1", "t2"},
 	}}
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "tenant-A"}))
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "tenant-A"}))
 	res, err := builder.Build(ast)
 	if err != nil {
 		t.Fatalf("build: %v", err)
@@ -80,12 +80,12 @@ func TestRelation_NoTenantBound_FailsClosed(t *testing.T) {
 	}
 	ast := &filter.FilterAST{Root: &filter.FilterNode{Field: schema.Fields["tags"], Op: filter.OpIn, Value: []any{"t1"}}}
 
-	_, buildErr := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+	_, buildErr := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	unexpected := buildErr == nil || !strings.Contains(buildErr.Error(), "tenant-scoped")
 	if unexpected {
 		t.Fatalf("build without a tenant: buildErr = %v, want tenant-scoped error", buildErr)
 	}
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{Unscoped: true})).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{Unscoped: true})).Build(ast)
 	if err != nil {
 		t.Fatalf("unscoped build: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestSubqueryRelation_TenantOptOut(t *testing.T) {
 	}
 
 	ast := &filter.FilterAST{Root: &filter.FilterNode{Field: tagsField, Op: filter.OpIn, Value: []any{"a"}}}
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "ignored"}))
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "ignored"}))
 	res, err := builder.Build(ast)
 	if err != nil {
 		t.Fatalf("build: %v", err)
@@ -178,11 +178,11 @@ func TestRelationScope_EmptyTenantNamesNone(t *testing.T) {
 	for _, tenant := range []any{"", tenantKey("")} {
 		t.Run(fmt.Sprintf("%T", tenant), func(t *testing.T) {
 			scope := filtersql.RelationScope{Tenant: tenant}
-			_, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(scope)).Build(ast)
+			_, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(scope)).Build(ast)
 			require.ErrorIs(t, err, filtersql.ErrRelationTenantRequired, "the filter's SQL")
-			_, err = filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.PostgresDialect{}, []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(scope))
+			_, err = filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(scope))
 			require.ErrorIs(t, err, filtersql.ErrRelationTenantRequired, "an include")
-			_, err = filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{Tenant: tenant, RowTenant: "tenant_id"})).Build(ast)
+			_, err = filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{Tenant: tenant, RowTenant: "tenant_id"})).Build(ast)
 			require.NoError(t, err, "an empty tenant beside a row tenant sets one hold")
 
 			base := filter.BuildBaseConstraints("tenant_id", tenant, "", false)
@@ -190,7 +190,7 @@ func TestRelationScope_EmptyTenantNamesNone(t *testing.T) {
 		})
 	}
 
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}, filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "A"})).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithRelationScope(filtersql.RelationScope{Tenant: "A"})).Build(ast)
 	require.NoError(t, err)
 	assert.Contains(t, res.Where, `"widget_tags"."tenant_id" =`)
 	assert.Contains(t, res.Args, "A")

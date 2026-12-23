@@ -183,7 +183,7 @@ func float32FilterAndPatchSQLiteParity(t *testing.T, engine Engine) {
 		ID    int64   `json:"id" db:"id" quarry:"filter,sort"`
 		Ratio float32 `json:"ratio" db:"ratio" quarry:"filter,patch"`
 	}
-	p, err := quarry.New[row](providertest.Compile(filtersql.SQLiteDialect{}), "ratios")
+	p, err := quarry.New[row](providertest.Compile(filtersql.SQLite()), "ratios")
 	require.NoError(t, err)
 	db := sqlBackendOf(engine).db(t)
 	_, err = db.ExecContext(t.Context(), "CREATE TABLE ratios (id INTEGER PRIMARY KEY, ratio REAL)")
@@ -194,7 +194,7 @@ func float32FilterAndPatchSQLiteParity(t *testing.T, engine Engine) {
 	// A request literal must select a value stored from the declared Go type.
 	parsed, err := p.ParseFilter(`{"ratio":0.1}`)
 	require.NoError(t, err)
-	where, err := filtersql.NewSQLBuilder(p.FilterSchema(), filtersql.SQLiteDialect{}).Build(parsed.AST())
+	where, err := filtersql.NewSQLBuilder(p.FilterSchema(), filtersql.SQLite()).Build(parsed.AST())
 	require.NoError(t, err)
 	var count int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM ratios WHERE "+where.Where, where.Args...).Scan(&count))
@@ -205,7 +205,7 @@ func float32FilterAndPatchSQLiteParity(t *testing.T, engine Engine) {
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(change, row{ID: 1})
 	require.NoError(t, err)
-	update, err := patch.BuildPatchSQL(change, filtersql.SQLiteDialect{})
+	update, err := patch.BuildPatchSQL(change, filtersql.SQLite())
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), "UPDATE ratios SET "+update.SetClause+" WHERE id = 1", update.Args...)
 	require.NoError(t, err)
@@ -757,7 +757,7 @@ func typedDocumentSQLiteParity(t *testing.T, engine Engine) {
 		ID  string   `json:"id,omitempty" db:"id"`
 		Doc document `json:"doc" db:"doc" quarry:"patch"`
 	}
-	p, err := quarry.New[row](providertest.Compile(filtersql.SQLiteDialect{}), "rows")
+	p, err := quarry.New[row](providertest.Compile(filtersql.SQLite()), "rows")
 	require.NoError(t, err)
 	for _, tc := range []struct {
 		name, body string
@@ -789,7 +789,7 @@ func typedDocumentSQLiteParity(t *testing.T, engine Engine) {
 				parsed, err = p.ParsePatch([]byte(tc.body))
 			}
 			require.NoError(t, err)
-			set, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+			set, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
 			require.NoError(t, err)
 			_, err = db.ExecContext(ctx, "UPDATE docs SET "+set.SetClause, set.Args...)
 			require.NoError(t, err)

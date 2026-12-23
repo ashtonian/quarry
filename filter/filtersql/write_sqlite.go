@@ -25,7 +25,7 @@ import (
 // (quarrysql), which patch.ComposedPatch.Apply compares too. The stored
 // comparison goes first, so a row holding the very value written costs no
 // call.
-func (SQLiteDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
+func (sqliteDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	stored := column + " COLLATE BINARY IS NOT " + expr
 	kind, byValue := canonical.StoredKind(t)
 	if !byValue {
@@ -40,7 +40,7 @@ func (SQLiteDialect) ChangedCondition(column, expr string, t core.TypeInfo) (str
 // microseconds, in canonical text (corevalue.StampAfter). SQLite has no
 // arithmetic over its text timestamps; the UPDATE evaluates the function
 // on the row it writes, under the database's write lock.
-func (SQLiteDialect) MonotonicStamp(column, bound string, step time.Duration) (string, error) {
+func (sqliteDialect) MonotonicStamp(column, bound string, step time.Duration) (string, error) {
 	micros := strconv.FormatInt(step.Microseconds(), 10)
 	stamp := dialect.SQLiteStampFunc + "(" + bound + ", " + column + ", " + micros + ")"
 	return stamp, nil
@@ -50,14 +50,14 @@ func (SQLiteDialect) MonotonicStamp(column, bound string, step time.Duration) (s
 // methods built with the stored one as ChangedCondition compares a document
 // column: by their text, then by their JSON value, since json_patch,
 // json_set and json_remove return the stored document's text unspaced.
-func (d SQLiteDialect) ChangedDocumentCondition(column, doc string) (string, error) {
+func (d sqliteDialect) ChangedDocumentCondition(column, doc string) (string, error) {
 	changedDocumentCondition, err := d.ChangedCondition(column, doc, core.TypeInfo{Type: core.FieldTypeJSON})
 	return changedDocumentCondition, err
 }
 
 // AssignedValue is MarshalValue's: SQLite stores the value bound, of any type,
 // in a column of any type.
-func (d SQLiteDialect) AssignedValue(_, _ string, value any, t core.TypeInfo) (any, error) {
+func (d sqliteDialect) AssignedValue(_, _ string, value any, t core.TypeInfo) (any, error) {
 	bound, err := d.MarshalValue(value, t)
 	return bound, err
 }
@@ -66,7 +66,7 @@ func (d SQLiteDialect) AssignedValue(_, _ string, value any, t core.TypeInfo) (a
 // MarshalValue writes its value in: json_patch, json_set, json_remove and
 // json_insert keep the stored text's member order and each number as it was
 // written, and a UNIQUE column compares text.
-func (SQLiteDialect) AssignedDocument(_, _, doc string, t core.TypeInfo) string {
+func (sqliteDialect) AssignedDocument(_, _, doc string, t core.TypeInfo) string {
 	kind, ok := canonical.KindOf(t)
 	if !ok {
 		return doc
@@ -86,14 +86,14 @@ func sqliteCanonical(expr string, kind canonical.Kind) string {
 // JSON text and a NULL document merged as {}. json_patch cannot choose per
 // row, so each object of the patch that wholes names is set after it
 // (sqliteMerge.level).
-func (SQLiteDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func (sqliteDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
 	m := sqliteMerge{root: doc, wholes: wholes, bind: bind}
 	merge, err := m.level(doc, patch, nil)
 	return merge, err
 }
 
 // sqliteMerge compiles one merge patch into the document root
-// (SQLiteDialect.MergePatch): wholes are the objects of the patch the
+// (sqliteDialect.MergePatch): wholes are the objects of the patch the
 // document may not hold, by pointer.
 type sqliteMerge struct {
 	root   string
@@ -170,7 +170,7 @@ func (m sqliteMerge) split(patch map[string]any, at, below []string) (map[string
 // and read back through json(): a bound SQL value would be inserted as a
 // SQL scalar, so a Go true would land as the integer 1. An integer element
 // above int64 is corevalue.ErrIntegerBeyondStorage, as a whole array's is.
-func (SQLiteDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
+func (sqliteDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
 	if t.Type == core.FieldTypeInt {
 		err := corevalue.StoredInteger(element)
 		if err != nil {
@@ -187,32 +187,32 @@ func (SQLiteDialect) ArrayAppend(_, _, array string, element any, t core.TypeInf
 }
 
 // MemberDocument is expr itself: SQLite's JSON functions read its text.
-func (SQLiteDialect) MemberDocument(expr string) (string, error) { return expr, nil }
+func (sqliteDialect) MemberDocument(expr string) (string, error) { return expr, nil }
 
 // SetMember is json_set at the member's JSON path (sqliteMemberPath), its
 // value read back through json() so a document stays one.
-func (SQLiteDialect) SetMember(doc string, member []string, value json.RawMessage, bind func(any) string) (string, error) {
+func (sqliteDialect) SetMember(doc string, member []string, value json.RawMessage, bind func(any) string) (string, error) {
 	path := sqliteMemberPath(member, bind)
 	setMember := "json_set(" + doc + ", " + path + ", json(" + bind(string(value)) + "))"
 	return setMember, nil
 }
 
 // RemoveMember is json_remove at the member's JSON path.
-func (SQLiteDialect) RemoveMember(doc string, member []string, bind func(any) string) (string, error) {
+func (sqliteDialect) RemoveMember(doc string, member []string, bind func(any) string) (string, error) {
 	path := sqliteMemberPath(member, bind)
 	removeMember := "json_remove(" + doc + ", " + path + ")"
 	return removeMember, nil
 }
 
 // HasMember reads the member's json_type, NULL where it is missing.
-func (SQLiteDialect) HasMember(doc string, member []string, bind func(any) string) (string, error) {
+func (sqliteDialect) HasMember(doc string, member []string, bind func(any) string) (string, error) {
 	path := sqliteMemberPath(member, bind)
 	s := "(json_type(" + doc + ", " + path + ") IS NOT NULL)"
 	return s, nil
 }
 
 // IsObject compares the member's json_type with 'object'.
-func (SQLiteDialect) IsObject(doc string, member []string, bind func(any) string) (string, error) {
+func (sqliteDialect) IsObject(doc string, member []string, bind func(any) string) (string, error) {
 	if len(member) == 0 {
 		isObject := "COALESCE(json_type(" + doc + ") = 'object', FALSE)"
 		return isObject, nil
@@ -225,7 +225,7 @@ func (SQLiteDialect) IsObject(doc string, member []string, bind func(any) string
 // DropEmptyMember names doc once in a scalar subquery and looks for an
 // entry of the member with json_each, which walks an object's members and
 // an array's elements alike.
-func (SQLiteDialect) DropEmptyMember(doc string, member []string, bind func(any) string) (string, error) {
+func (sqliteDialect) DropEmptyMember(doc string, member []string, bind func(any) string) (string, error) {
 	path := sqliteMemberPath(member, bind)
 	dropped := "(SELECT CASE WHEN json_type(_emptied.doc, " + path + ") IN ('object', 'array') AND NOT EXISTS (SELECT 1 FROM json_each(_emptied.doc, " + path + "))" +
 		" THEN json_remove(_emptied.doc, " + path + ") ELSE _emptied.doc END FROM (SELECT " + doc + " AS doc) AS _emptied)"
@@ -249,7 +249,7 @@ func sqliteMemberPath(member []string, bind func(any) string) string {
 // a bound parameter. The tenant binds as a parameter of its own, and the
 // condition true makes a WHERE that parts the upsert's ON CONFLICT from a
 // join's ON.
-func (d SQLiteDialect) RelationRows(rel *core.RelationSchema, owners, values []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+func (d sqliteDialect) RelationRows(rel *core.RelationSchema, owners, values []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
 	bindKeys := func(keys []core.Key) (string, error) {
 		var doc any = keys
 		if len(keys) > 0 && len(keys[0]) == 1 {
@@ -300,7 +300,7 @@ func (d SQLiteDialect) RelationRows(rel *core.RelationSchema, owners, values []c
 // RelationPairRows reads the pairs from one bound JSON array of an array
 // per pair, its source columns then its target columns by position, each
 // of no affinity, as RelationRows reads a longer key.
-func (d SQLiteDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+func (d sqliteDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
 	arr, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeArray}, pairs)
 	if err != nil {
 		err = fmt.Errorf("pairs: %w", err)

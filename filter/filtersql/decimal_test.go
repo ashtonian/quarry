@@ -49,8 +49,8 @@ func TestDecimal_SQLBindsExactNumbers(t *testing.T) {
 		where   string
 		args    []any
 	}{
-		{filtersql.PostgresDialect{}, `("priceds"."price" > $1::numeric AND "priceds"."fee" = ANY($2))`, []any{"9.5", `{1,2.25}`}},
-		{filtersql.SQLiteDialect{}, `(parse_decimal_key("priceds"."price") > parse_decimal_key(?1) AND parse_decimal_key("priceds"."fee") IN (SELECT parse_decimal_key(value) FROM json_each(?2)))`, []any{"9.5", `["1","2.25"]`}},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), `("priceds"."price" > $1::numeric AND "priceds"."fee" = ANY($2))`, []any{"9.5", `{1,2.25}`}},
+		{filtersql.SQLite(), `(parse_decimal_key("priceds"."price") > parse_decimal_key(?1) AND parse_decimal_key("priceds"."fee") IN (SELECT parse_decimal_key(value) FROM json_each(?2)))`, []any{"9.5", `["1","2.25"]`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.dialect.Name(), func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestDecimal_QueryParams(t *testing.T) {
 	fs, _ := pricedSchemas(t)
 	ast, err := queryParams(t, fs).Parse(url.Values{"price_gte": {"10.50"}, "cost": {"1", "2.0"}})
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(fs, filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(fs, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Equal(t, `("priceds"."cost" = ANY($1) AND "priceds"."price" >= $2::numeric)`, res.Where)
 	assert.Equal(t, []any{`{1,2}`, "10.5"}, res.Args)
@@ -82,8 +82,8 @@ func TestDecimal_SeekBindsExactNumbers(t *testing.T) {
 		dialect filtersql.Dialect
 		where   string
 	}{
-		{filtersql.PostgresDialect{}, `("priceds"."price", "priceds"."id" COLLATE pg_c_utf8) > ($1::numeric, $2)`},
-		{filtersql.SQLiteDialect{}, `(parse_decimal_key("priceds"."price"), "priceds"."id") > (parse_decimal_key(?1), ?2 COLLATE BINARY)`},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), `("priceds"."price", "priceds"."id" COLLATE pg_c_utf8) > ($1::numeric, $2)`},
+		{filtersql.SQLite(), `(parse_decimal_key("priceds"."price"), "priceds"."id") > (parse_decimal_key(?1), ?2 COLLATE BINARY)`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.dialect.Name(), func(t *testing.T) {

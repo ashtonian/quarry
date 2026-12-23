@@ -16,13 +16,13 @@ import (
 func TestAndSearch_AnEmptyFragmentIsNoCondition(t *testing.T) {
 	schema := &filter.SearchSchema{Fields: []filter.SearchField{{Name: "name", Table: "items", Column: "name"}}}
 	for _, where := range []string{"", "  "} {
-		got, args, err := andSearch(schema, SQLiteDialect{}, where, nil, 2, "x")
+		got, args, err := andSearch(schema, SQLite(), where, nil, 2, "x")
 		require.NoError(t, err)
 		assert.NotContains(t, got, "()", "fragment %q", where)
 		assert.Contains(t, got, "?3", "the search's placeholder follows the offset")
 		assert.Len(t, args, 1)
 	}
-	got, _, err := andSearch(schema, SQLiteDialect{}, "a = 1 OR b = 2", nil, 0, "x")
+	got, _, err := andSearch(schema, SQLite(), "a = 1 OR b = 2", nil, 0, "x")
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(got, "((a = 1 OR b = 2) AND "), got)
 }
@@ -42,17 +42,17 @@ func TestSubstringSearch_CompilesPerDialect(t *testing.T) {
 		arg     string
 	}{
 		{
-			name: "SQLite", dialect: SQLiteDialect{},
+			name: "SQLite", dialect: SQLite(),
 			where: `((TRUE) AND (instr(quarry_fold("items"."name"), ?1) > 0 OR instr(quarry_fold("items"."sku"), ?2) > 0))`,
 			arg:   "50%_x é",
 		},
 		{
-			name: "PostgreSQL", dialect: PostgresDialect{},
+			name: "PostgreSQL", dialect: Postgres(PostgresConfig{}),
 			where: `((TRUE) AND ("items"."name" ILIKE $1 ESCAPE '\' OR "items"."sku" ILIKE $2 ESCAPE '\'))`,
 			arg:   `%50\%\_X É%`,
 		},
 		{
-			name: "CockroachDB", dialect: CockroachDialect{},
+			name: "CockroachDB", dialect: Cockroach(CockroachConfig{}),
 			where: `((TRUE) AND (lower(("items"."name")::STRING) LIKE $1 ESCAPE '\' OR lower(("items"."sku")::STRING) LIKE $2 ESCAPE '\'))`,
 			arg:   `%50\%\_x é%`,
 		},
@@ -74,11 +74,11 @@ func TestLanguageSearch_SQLiteRefusesIt(t *testing.T) {
 		Fields:   []filter.SearchField{{Name: "name", Table: "items", Column: "name"}},
 		Language: "english",
 	}
-	_, _, err := andSearch(schema, SQLiteDialect{}, "TRUE", nil, 0, "drills")
+	_, _, err := andSearch(schema, SQLite(), "TRUE", nil, 0, "drills")
 	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
-	assert.False(t, SearchesLanguage(SQLiteDialect{}))
-	assert.True(t, SearchesLanguage(PostgresDialect{}))
-	assert.True(t, SearchesLanguage(CockroachDialect{}))
+	assert.False(t, SearchesLanguage(SQLite()))
+	assert.True(t, SearchesLanguage(Postgres(PostgresConfig{})))
+	assert.True(t, SearchesLanguage(Cockroach(CockroachConfig{})))
 }
 
 // The search language is interpolated into to_tsvector('…'); only a text
@@ -88,12 +88,12 @@ func TestSearchLanguageMustBeIdentifier(t *testing.T) {
 		Fields:   []filter.SearchField{{Name: "name", Table: "items", Column: "name"}},
 		Language: "english'); DROP TABLE items; --",
 	}
-	_, _, err := andSearch(schema, PostgresDialect{}, "TRUE", nil, 0, "q")
+	_, _, err := andSearch(schema, Postgres(PostgresConfig{}), "TRUE", nil, 0, "q")
 	if err == nil {
 		t.Fatal("expected an error for a non-identifier language")
 	}
 	schema.Language = "pg_catalog.english"
-	_, _, err = andSearch(schema, PostgresDialect{}, "TRUE", nil, 0, "q")
+	_, _, err = andSearch(schema, Postgres(PostgresConfig{}), "TRUE", nil, 0, "q")
 	if err != nil {
 		t.Fatalf("qualified configuration name rejected: %v", err)
 	}

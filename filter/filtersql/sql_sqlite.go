@@ -23,37 +23,42 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// SQLiteDialect generates SQLite-compatible SQL. JSON documents and arrays
-// are stored as JSON text; document operators compile the needle into
-// json_each predicates with PostgreSQL jsonb semantics.
+// SQLite is the dialect that generates SQLite-compatible SQL. JSON
+// documents and arrays are stored as JSON text; document operators compile
+// the needle into json_each predicates with PostgreSQL jsonb semantics.
+func SQLite() Dialect {
+	return sqliteDialect{}
+}
+
+// sqliteDialect is the dialect SQLite returns.
 //
 // Its exported write methods (AssignedParam, MergePatch, InsertRows and
 // the rest) are provider plumbing for the internal write contract
 // (internal/sqlwrite), exported because Go needs exported names to
 // satisfy an interface declared in another package; they stay outside
 // Dialect's contract and carry no compatibility promise.
-type SQLiteDialect struct{ dialect.SQLite }
+type sqliteDialect struct{ dialect.SQLite }
 
 // WithCatalog is d: SQLite has no catalog of column types to type a
 // parameter by, and reads every value it binds as its column's affinity
 // takes it.
-func (d SQLiteDialect) WithCatalog(core.Catalog) Dialect { return d }
+func (d sqliteDialect) WithCatalog(core.Catalog) Dialect { return d }
 
 // Typed is nil: SQLite needs no catalog to bind a parameter (WithCatalog).
-func (SQLiteDialect) Typed(iter.Seq[string]) error { return nil }
+func (sqliteDialect) Typed(iter.Seq[string]) error { return nil }
 
 // catalogColumn declares nothing: SQLite's catalog declares no column a
 // type, and SQLite has no native array.
-func (SQLiteDialect) catalogColumn(string, string) (core.CatalogColumn, error) {
+func (sqliteDialect) catalogColumn(string, string) (core.CatalogColumn, error) {
 	return core.CatalogColumn{}, nil
 }
 
 // AssignedParam is param: SQLite stores a written value as its column's
 // affinity takes it.
-func (SQLiteDialect) AssignedParam(_, _, param string) (string, error) { return param, nil }
+func (sqliteDialect) AssignedParam(_, _, param string) (string, error) { return param, nil }
 
 // Condition renders one predicate; see Dialect.Condition.
-func (d SQLiteDialect) Condition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
+func (d sqliteDialect) Condition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
 	expr := FieldExpr(d, field)
 	if op == filter.OpNull || op == filter.OpNotNull {
 		sql, _, err := comparison(expr, op, nil, bind)
@@ -186,7 +191,7 @@ func (d SQLiteDialect) Condition(field *filter.FieldSchema, op filter.FilterOper
 // its ranges, sorts and seeks serves the set too. Any other set is its
 // rows (setRows), an interval's its members' keys, which the field's key
 // meets (intervalOrder).
-func (d SQLiteDialect) memberSet(field *filter.FieldSchema, members []any, in bool, bind func(any) string) (string, error) {
+func (d sqliteDialect) memberSet(field *filter.FieldSchema, members []any, in bool, bind func(any) string) (string, error) {
 	keyword := " IN "
 	if !in {
 		keyword = " NOT IN "
@@ -215,7 +220,7 @@ func (d SQLiteDialect) memberSet(field *filter.FieldSchema, members []any, in bo
 // interval. Every other member is read as a member of no affinity
 // (sqliteMember), so the column's affinity applies to it as to $eq's
 // parameter.
-func (d SQLiteDialect) setRows(field *filter.FieldSchema, members []any, bind func(any) string) (string, error) {
+func (d sqliteDialect) setRows(field *filter.FieldSchema, members []any, bind func(any) string) (string, error) {
 	param, err := sqliteSetParam(field, members, bind)
 	if err != nil {
 		return "", err
@@ -449,7 +454,7 @@ func caseWhen(guard string, terms []string) string {
 // function reads the point from its JSON text, with the member names bound,
 // and is NULL when the point is. Native geometry storage needs PostGIS:
 // E2115.
-func (d SQLiteDialect) geoCondition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
+func (d sqliteDialect) geoCondition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
 	err := filter.ValidateGeoValue(field, value)
 	if err != nil {
 		return "", err
@@ -507,7 +512,7 @@ func geoUnsupported(d dialect.Dialect, field *filter.FieldSchema, op filter.Filt
 // canonical text, so text order is time order, and a document or an array
 // as the one JSON text of its value (canonical.Stored), so a UNIQUE column,
 // which compares text, holds equal ones equal.
-func (SQLiteDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
+func (sqliteDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
 	storageValue, err := corevalue.StorageValue(t, value)
 	if err != nil {
 		return nil, err
@@ -518,25 +523,25 @@ func (SQLiteDialect) MarshalValue(value any, t core.TypeInfo) (any, error) {
 
 // StoresAsText reports the values MarshalValue writes as text: a
 // timestamp's canonical text, a document's or an array's JSON.
-func (SQLiteDialect) StoresAsText(t core.FieldType) bool {
+func (sqliteDialect) StoresAsText(t core.FieldType) bool {
 	storesAsText := t == core.FieldTypeTimestamp || core.IsDocument(t) || t == core.FieldTypeArray
 	return storesAsText
 }
 
 // CTEMaterializeHint returns "" — SQLite always materializes CTEs.
-func (SQLiteDialect) CTEMaterializeHint() string { return "" }
+func (sqliteDialect) CTEMaterializeHint() string { return "" }
 
 // RowLock is empty: SQLite serializes writers, so a write transaction
 // already holds what a row lock would.
-func (SQLiteDialect) RowLock() string { return "" }
+func (sqliteDialect) RowLock() string { return "" }
 
 // EstimateRows is false: SQLite's query plan holds no row estimate, so an
 // estimated total counts exactly.
-func (SQLiteDialect) EstimateRows(string) (string, bool) { return "", false }
+func (sqliteDialect) EstimateRows(string) (string, bool) { return "", false }
 
 // ReadColumn returns column: SQLite stores network and interval values as
 // TEXT, which a string field scans.
-func (SQLiteDialect) ReadColumn(column string, t core.SQLType) string {
+func (sqliteDialect) ReadColumn(column string, t core.SQLType) string {
 	if t == core.SQLDate {
 		// Legacy SQLite DATE adapters stored midnight timestamps in TEXT.
 		// Keep their written calendar components in reads, filters and keysets;
@@ -551,12 +556,12 @@ func (SQLiteDialect) ReadColumn(column string, t core.SQLType) string {
 // (quarrysql): its canonical decimal text, exact for an INTEGER or for
 // TEXT holding the number, where CAST(… AS NUMERIC) keeps 15 significant
 // digits. A parameter is the canonical text already.
-func (d SQLiteDialect) DecimalValue(o DecimalOperand) (string, error) {
+func (d sqliteDialect) DecimalValue(o DecimalOperand) (string, error) {
 	decimalValue, err := decimalSQL(o, d.decimalValue)
 	return decimalValue, err
 }
 
-func (d SQLiteDialect) decimalValue(o DecimalOperand) string {
+func (d sqliteDialect) decimalValue(o DecimalOperand) string {
 	switch o.source {
 	case decimalFromMember:
 		decimalValue := d.PathExpr(o.path, core.FieldTypeDecimal)
@@ -572,12 +577,12 @@ func (d SQLiteDialect) decimalValue(o DecimalOperand) string {
 // BLOB that orders bytewise as the decimal does. parse_decimal_key reads
 // what parse_decimal reads, so a column and a member are keyed from their
 // own text, one function call per row, not two.
-func (d SQLiteDialect) DecimalOrder(o DecimalOperand) (string, error) {
+func (d sqliteDialect) DecimalOrder(o DecimalOperand) (string, error) {
 	decimalOrder, err := decimalSQL(o, d.decimalOrder)
 	return decimalOrder, err
 }
 
-func (d SQLiteDialect) decimalOrder(o DecimalOperand) string {
+func (d sqliteDialect) decimalOrder(o DecimalOperand) string {
 	operand := o.sql
 	if o.source == decimalFromMember {
 		_, _, operand = sqlitePathMember(d, o.path)
@@ -590,14 +595,14 @@ func (d SQLiteDialect) decimalOrder(o DecimalOperand) string {
 // value's bare columns, and BINARY on the operand still overrides a column
 // declared NOCASE or RTRIM, an explicit collation outranking a column's.
 // The index must be BINARY-collated to serve the seek.
-func (d SQLiteDialect) codePointPair(column, operand string) (string, string) {
+func (d sqliteDialect) codePointPair(column, operand string) (string, string) {
 	codePointOrder := d.CodePointOrder(operand)
 	return column, codePointOrder
 }
 
 // CodePointOrder applies BINARY collation, overriding a column declared
 // NOCASE or RTRIM.
-func (SQLiteDialect) CodePointOrder(expr string) string {
+func (sqliteDialect) CodePointOrder(expr string) string {
 	codePointOrder := expr + " COLLATE BINARY"
 	return codePointOrder
 }
@@ -618,7 +623,7 @@ func sqliteHasKey(expr, key string, bind func(any) string) string {
 // elementRows reads a JSON array, an array path's member or an array
 // column's JSON text, with json_each when it is an array: json_each would
 // read an object's members, or a scalar as one row.
-func (d SQLiteDialect) elementRows(f *filter.FieldSchema, alias string) string {
+func (d sqliteDialect) elementRows(f *filter.FieldSchema, alias string) string {
 	p := f.Path
 	if p != nil {
 		path := sqlitePathLiteral(d, p.Segments)
@@ -632,14 +637,14 @@ func (d SQLiteDialect) elementRows(f *filter.FieldSchema, alias string) string {
 
 // objectElement is an object element's JSON text; json_extract would refuse
 // a scalar's text.
-func (SQLiteDialect) objectElement(alias string) string {
+func (sqliteDialect) objectElement(alias string) string {
 	objectElement := "(CASE WHEN " + alias + ".type = 'object' THEN " + alias + ".value END)"
 	return objectElement
 }
 
 // scalarElement reads every element as an element path (PathExpr): an
 // array column is JSON text too.
-func (SQLiteDialect) scalarElement(f *filter.FieldSchema, alias string) *filter.FieldSchema {
+func (sqliteDialect) scalarElement(f *filter.FieldSchema, alias string) *filter.FieldSchema {
 	e := bound(filter.ElementOf(f))
 	e.Table, e.Column, e.Expr = "", "", ""
 	e.Path = elementPath(alias, f.Path == nil)
@@ -648,15 +653,15 @@ func (SQLiteDialect) scalarElement(f *filter.FieldSchema, alias string) *filter.
 }
 
 // checkTermsFacet keys every terms facet.
-func (SQLiteDialect) checkTermsFacet(*filter.FieldSchema) error { return nil }
+func (sqliteDialect) checkTermsFacet(*filter.FieldSchema) error { return nil }
 
 // checkKeyType orders every key type.
-func (SQLiteDialect) checkKeyType(core.FieldType) error { return nil }
+func (sqliteDialect) checkKeyType(core.FieldType) error { return nil }
 
 // networkOrder reads expr, a network value's text, through
 // parse_network_key (quarrysql): corevalue.NetworkKey as a BLOB, which SQLite
 // orders bytewise, so an index on the expression serves the order.
-func (SQLiteDialect) networkOrder(expr string, _ core.FieldType) string {
+func (sqliteDialect) networkOrder(expr string, _ core.FieldType) string {
 	order := dialect.SQLiteNetworkKeyFunc + "(" + expr + ")"
 	return order
 }
@@ -666,7 +671,7 @@ func (SQLiteDialect) networkOrder(expr string, _ core.FieldType) string {
 // BLOB, equal exactly where the values are, so an index on
 // parse_interval_key(column) serves equality and sets. Text that is no
 // interval is NULL.
-func (SQLiteDialect) intervalOrder(o intervalOperand) string {
+func (sqliteDialect) intervalOrder(o intervalOperand) string {
 	order := dialect.SQLiteIntervalKeyFunc + "(" + o.sql + ")"
 	return order
 }
@@ -675,7 +680,7 @@ func (SQLiteDialect) intervalOrder(o intervalOperand) string {
 // enum's labels as text, which orders by code point. The CASE names the
 // labels as literals, so an index on the same expression serves the
 // order; a text that is no label is NULL.
-func (SQLiteDialect) enumOrder(expr string, e *core.Enum) string {
+func (sqliteDialect) enumOrder(expr string, e *core.Enum) string {
 	var b strings.Builder
 	b.WriteString("CASE ")
 	b.WriteString(expr)
@@ -692,21 +697,21 @@ func (SQLiteDialect) enumOrder(expr string, e *core.Enum) string {
 
 // nanLast is expr: SQLite stores a float's NaN as NULL, and a decimal
 // column holds no NaN (readsAsNull).
-func (SQLiteDialect) nanLast(expr string, _ core.FieldType) string { return expr }
+func (sqliteDialect) nanLast(expr string, _ core.FieldType) string { return expr }
 
 // nanOrdered is comparison: SQLite holds no NaN.
-func (SQLiteDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, comparison string) string {
+func (sqliteDialect) nanOrdered(_ *filter.FieldSchema, _ string, _ bool, comparison string) string {
 	return comparison
 }
 
 // sortClasses is nil: SQLite's lists read no segments.
-func (SQLiteDialect) sortClasses(filter.CursorKey, string) []keyClass { return nil }
+func (sqliteDialect) sortClasses(filter.CursorKey, string) []keyClass { return nil }
 
 // numberKey reads a number member's JSON literal as written through
 // parse_decimal, which json_extract would round to a double, and a REAL
 // column through parse_decimal (a double) or parse_decimal_float32 (a
 // float32 field's). A decimal's FieldExpr is already its canonical text.
-func (d SQLiteDialect) numberKey(f *filter.FieldSchema) string {
+func (d sqliteDialect) numberKey(f *filter.FieldSchema) string {
 	switch {
 	case f.DataType == core.FieldTypeDecimal:
 		numberKey := FieldExpr(d, f)
@@ -734,42 +739,42 @@ func (d SQLiteDialect) numberKey(f *filter.FieldSchema) string {
 // type and value are json_type's and json_extract's of the element, and
 // its literal is the source document's (the hidden json column) at its
 // fullkey.
-func (d SQLiteDialect) PathExpr(p *filter.JSONPath, t core.FieldType) string {
+func (d sqliteDialect) PathExpr(p *filter.JSONPath, t core.FieldType) string {
 	kind, val, literal := sqlitePathMember(d, p)
 	pathExpr := sqliteTypedMember(t, kind, val, literal, !filterbase.OfPath(p).ColumnElement)
 	return pathExpr
 }
 
 // TwoValuedCondition has no second rendering on SQLite.
-func (SQLiteDialect) TwoValuedCondition(*filter.FieldSchema, filter.FilterOperator, any, func(any) string) (string, bool, error) {
+func (sqliteDialect) TwoValuedCondition(*filter.FieldSchema, filter.FilterOperator, any, func(any) string) (string, bool, error) {
 	return "", false, nil
 }
 
 // containsElement reads the element table: SQLite has no containment an
 // index serves.
-func (SQLiteDialect) containsElement(*filter.FieldSchema, *filter.FilterNode, func(any) string) (string, bool, error) {
+func (sqliteDialect) containsElement(*filter.FieldSchema, *filter.FilterNode, func(any) string) (string, bool, error) {
 	return "", false, nil
 }
 
 // timestampKey is the column's text: SQLite holds a timestamp as the
 // canonical text (MarshalValue).
-func (d SQLiteDialect) timestampKey(expr string) string {
+func (d sqliteDialect) timestampKey(expr string) string {
 	timestampKey := d.textKey(expr)
 	return timestampKey
 }
 
-func (SQLiteDialect) textKey(expr string) string {
+func (sqliteDialect) textKey(expr string) string {
 	textKey := "CAST(" + expr + " AS TEXT)"
 	return textKey
 }
 
 // languageSearch is false: search refuses filter.SearchModeLanguage.
-func (SQLiteDialect) languageSearch() bool { return false }
+func (sqliteDialect) languageSearch() bool { return false }
 
 // search matches each field by substring through quarry_fold. SQLite has
 // no stemmed full-text search the module can assume, so a schema with a
 // Language is refused.
-func (d SQLiteDialect) search(schema *filter.SearchSchema, query string, startIdx int) (*searchCondition, error) {
+func (d sqliteDialect) search(schema *filter.SearchSchema, query string, startIdx int) (*searchCondition, error) {
 	mode := schema.Mode()
 	if mode == filter.SearchModeLanguage {
 		err := fmt.Errorf("search language %q: SQLite searches by substring alone: %w", schema.Language, filter.ErrUnsupportedDialect)
@@ -782,7 +787,7 @@ func (d SQLiteDialect) search(schema *filter.SearchSchema, query string, startId
 // fold is expr lower-cased by Unicode's simple mapping (corevalue.FoldText)
 // through quarry_fold, which a SQLite connection quarrysql opens registers;
 // SQLite's own lower() folds ASCII letters alone.
-func (SQLiteDialect) fold(expr string) string {
+func (sqliteDialect) fold(expr string) string {
 	folded := dialect.SQLiteFoldFunc + "(" + expr + ")"
 	return folded
 }

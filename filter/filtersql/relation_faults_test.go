@@ -56,7 +56,7 @@ func TestRelation_ServerFaultsAreSentinels(t *testing.T) {
 			return err
 		}, filter.ErrRelationUnresolvable},
 		{"a tenant-scoped relation table built without a tenant", func(t *testing.T) error {
-			_, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(parse(t, schema, `{"tags":"red"}`))
+			_, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(parse(t, schema, `{"tags":"red"}`))
 			return err
 		}, filtersql.ErrRelationTenantRequired},
 	} {

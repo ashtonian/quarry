@@ -34,7 +34,7 @@ func (d day) Value() (driver.Value, error) {
 func TestMarshalValue_BindsADateAsItsColumnHoldsIt(t *testing.T) {
 	midnight := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
 	date := core.TypeInfo{Type: core.FieldTypeDate}
-	for _, d := range []filtersql.Dialect{filtersql.SQLiteDialect{}, filtersql.PostgresDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 		t.Run(d.Name(), func(t *testing.T) {
 			for _, v := range []any{rowtype.Date("2026-01-02"), midnight, sql.NullTime{Time: midnight, Valid: true}, day{2026, 1, 2}, new(rowtype.Date("2026-01-02"))} {
 				got, err := d.MarshalValue(v, date)
@@ -70,7 +70,7 @@ func TestMarshalValue_BindsAFloatAsTextThatReadsBackExactly(t *testing.T) {
 		{math.MaxFloat64, "1.7976931348623157e+308"},
 		{math.Copysign(0, -1), "-0"},
 	} {
-		got, err := filtersql.PostgresDialect{}.MarshalValue(tc.v, float)
+		got, err := filtersql.Postgres(filtersql.PostgresConfig{}).MarshalValue(tc.v, float)
 		require.NoError(t, err)
 		require.Equal(t, tc.text, got)
 		back, err := strconv.ParseFloat(got.(string), 64)
@@ -78,15 +78,15 @@ func TestMarshalValue_BindsAFloatAsTextThatReadsBackExactly(t *testing.T) {
 		assert.Equal(t, math.Float64bits(tc.v), math.Float64bits(back), "%s reads back as %v", got, tc.v)
 	}
 	for v, text := range map[float64]string{math.Inf(1): "Infinity", math.Inf(-1): "-Infinity"} {
-		got, err := filtersql.PostgresDialect{}.MarshalValue(v, float)
+		got, err := filtersql.Postgres(filtersql.PostgresConfig{}).MarshalValue(v, float)
 		require.NoError(t, err)
 		assert.Equal(t, text, got)
 	}
-	got, err := filtersql.PostgresDialect{}.MarshalValue(math.NaN(), float)
+	got, err := filtersql.Postgres(filtersql.PostgresConfig{}).MarshalValue(math.NaN(), float)
 	require.NoError(t, err)
 	assert.Equal(t, "NaN", got)
 
-	got, err = filtersql.PostgresDialect{}.MarshalValue(float32(0.1), core.TypeInfo{Type: core.FieldTypeFloat, NumberKind: reflect.Float32})
+	got, err = filtersql.Postgres(filtersql.PostgresConfig{}).MarshalValue(float32(0.1), core.TypeInfo{Type: core.FieldTypeFloat, NumberKind: reflect.Float32})
 	require.NoError(t, err)
 	require.Equal(t, "0.10000000149011612", got)
 	back, err := strconv.ParseFloat(got.(string), 32)

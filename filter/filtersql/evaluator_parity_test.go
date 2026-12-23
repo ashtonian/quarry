@@ -44,11 +44,11 @@ func TestCompileFilter_RefusesAsTheSQLBuilders(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := NewSQLBuilder(schema, PostgresDialect{}).Build(&filter.FilterAST{Root: tt.Node})
+			_, err := NewSQLBuilder(schema, Postgres(PostgresConfig{})).Build(&filter.FilterAST{Root: tt.Node})
 			require.Error(t, err)
 			cause := errors.Unwrap(err)
 			require.Error(t, cause, "Build wraps its cause: %v", err)
-			_, err = NewSQLBuilder(schema, SQLiteDialect{}).Build(&filter.FilterAST{Root: tt.Node})
+			_, err = NewSQLBuilder(schema, SQLite()).Build(&filter.FilterAST{Root: tt.Node})
 			require.EqualError(t, err, "filter: building SQL: "+cause.Error(), "SQLite")
 
 			_, err = filtermem.CompileFilter(tt.Node)
@@ -93,7 +93,7 @@ func TestEvaluateHandBuiltElement(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tt.want, got, "%v", tt.labels)
 	}
-	res, err := NewSQLBuilder(schema, SQLiteDialect{}).Build(parsed)
+	res, err := NewSQLBuilder(schema, SQLite()).Build(parsed)
 	require.NoError(t, err)
 	assert.Contains(t, res.Where, "json_each(")
 	assert.NotContains(t, res.Where, filterbase.ElementColumn, "the element is bound to its alias")

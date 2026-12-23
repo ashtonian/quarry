@@ -557,8 +557,8 @@ func runCase(t *testing.T, schema *filter.ResourceSchema, in caseInput) conforma
 	if ast != nil {
 		c.CanonicalAST = toASTNode(ast.Root)
 	}
-	c.SQLPostgres, c.SQLPostgresCode = buildWhere(t, in.name, schema, ast, filtersql.PostgresDialect{})
-	c.SQLSqlite, c.SQLSqliteCode = buildWhere(t, in.name, schema, ast, filtersql.SQLiteDialect{})
+	c.SQLPostgres, c.SQLPostgresCode = buildWhere(t, in.name, schema, ast, filtersql.Postgres(filtersql.PostgresConfig{}))
+	c.SQLSqlite, c.SQLSqliteCode = buildWhere(t, in.name, schema, ast, filtersql.SQLite())
 	return c
 }
 

@@ -53,9 +53,9 @@ func TestNewProvider_RefusesMissingParts(t *testing.T) {
 		want string
 	}{
 		{"a nil dialect", sqlexec.Config{Name: "sqlite", DB: sqlexectest.NoDatabase{}}, `provider "sqlite": nil dialect`},
-		{"a nil database", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLiteDialect{}}, `provider "sqlite": nil database`},
-		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, CatalogTimeout: core.DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
-		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, Settle: core.DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
+		{"a nil database", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite()}, `provider "sqlite": nil database`},
+		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite(), DB: sqlexectest.NoDatabase{}, CatalogTimeout: core.DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
+		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite(), DB: sqlexectest.NoDatabase{}, Settle: core.DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			provider, err := engine.NewProvider(tt.cfg)

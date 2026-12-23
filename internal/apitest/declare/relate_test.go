@@ -437,7 +437,7 @@ func TestModelBind_RefusesARelationFacetTheDialectCannotKey(t *testing.T) {
 	model, err := quarry.NewModel(quarry.Related(devices, "readings", quarry.HasMany(readings, "device_id", quarry.Facetable())))
 	require.NoError(t, err)
 
-	cockroach := providertest.Compile(filtersql.CockroachDialect{})
+	cockroach := providertest.Compile(filtersql.Cockroach(filtersql.CockroachConfig{}))
 	_, err = model.Bind(cockroach)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)

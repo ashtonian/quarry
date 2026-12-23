@@ -19,31 +19,31 @@ import (
 // through the table type and, for columns the resource or the catalog
 // declares JSON, the documents to store verbatim. The SQL is independent
 // of the batch size.
-func (d PostgresDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
+func (d postgresDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
 	insertRows, err := pgInsertRows(d, table, columns, types, rows, exprs, bind)
 	return insertRows, err
 }
 
 // InsertParams is one: the rows bind as one document.
-func (PostgresDialect) InsertParams(int, int) int { return 1 }
+func (postgresDialect) InsertParams(int, int) int { return 1 }
 
 // ReturnsInsertOrder reports true: an INSERT … SELECT over
 // the input array returns its rows in the document's order.
-func (PostgresDialect) ReturnsInsertOrder() bool { return true }
+func (postgresDialect) ReturnsInsertOrder() bool { return true }
 
-// InsertRows is PostgresDialect.InsertRows: CockroachDB reads the same
+// InsertRows is postgresDialect.InsertRows: CockroachDB reads the same
 // SQL.
-func (d CockroachDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
+func (d cockroachDialect) InsertRows(table string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
 	insertRows, err := pgInsertRows(d, table, columns, types, rows, exprs, bind)
 	return insertRows, err
 }
 
 // InsertParams is one, as on PostgreSQL.
-func (CockroachDialect) InsertParams(int, int) int { return 1 }
+func (cockroachDialect) InsertParams(int, int) int { return 1 }
 
 // ReturnsInsertOrder reports false: CockroachDB spreads an insert across
 // ranges and promises no order of the rows RETURNING reports.
-func (CockroachDialect) ReturnsInsertOrder() bool { return false }
+func (cockroachDialect) ReturnsInsertOrder() bool { return false }
 
 // json_populate_recordset turns a JSON null into SQL NULL. CockroachDB
 // also interprets a JSON string as the text of another document, so "s"
@@ -389,7 +389,7 @@ func textMember(member json.RawMessage) (json.RawMessage, error) {
 // table, nothing without one: the insert's document is then read as json,
 // whose members keep their text but for a string, which is unquoted, and
 // null, which is SQL NULL.
-func (d PostgresDialect) insertedColumn(table, column string) (core.CatalogColumn, error) {
+func (d postgresDialect) insertedColumn(table, column string) (core.CatalogColumn, error) {
 	if d.catalog == nil {
 		return core.CatalogColumn{}, nil
 	}
@@ -400,7 +400,7 @@ func (d PostgresDialect) insertedColumn(table, column string) (core.CatalogColum
 // insertedColumn is what the catalog declares of column of table, which an
 // insert must know: CockroachDB reads the insert's document as JSONB, which
 // re-renders a document's text.
-func (d CockroachDialect) insertedColumn(table, column string) (core.CatalogColumn, error) {
+func (d cockroachDialect) insertedColumn(table, column string) (core.CatalogColumn, error) {
 	declared, err := d.columnType(table, column)
 	return declared, err
 }
@@ -419,7 +419,7 @@ func textTypeName(base string) bool {
 // exprs. Each value is in its storage form already, so it is bound as
 // MarshalValue binds that form: as it is, but a document or an array in the
 // one text of its value (canonical.Stored).
-func (d SQLiteDialect) InsertRows(_ string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
+func (d sqliteDialect) InsertRows(_ string, columns []string, types []core.TypeInfo, rows [][]any, exprs []string, bind func(any) string) (string, error) {
 	var b strings.Builder
 	b.WriteString("VALUES ")
 	for i, row := range rows {
@@ -448,11 +448,11 @@ func (d SQLiteDialect) InsertRows(_ string, columns []string, types []core.TypeI
 }
 
 // InsertParams is a parameter per value.
-func (SQLiteDialect) InsertParams(columns, rows int) int {
+func (sqliteDialect) InsertParams(columns, rows int) int {
 	params := columns * rows
 	return params
 }
 
 // ReturnsInsertOrder reports false: SQLite documents no order of the rows
 // RETURNING reports.
-func (SQLiteDialect) ReturnsInsertOrder() bool { return false }
+func (sqliteDialect) ReturnsInsertOrder() bool { return false }

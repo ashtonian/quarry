@@ -28,7 +28,7 @@ type cachedView struct{}
 // build each once: every request is answered the encoding its cache keeps,
 // and the two agree on the revision.
 func TestEncodedSchema_ConcurrentFirstRequestsBuildOnce(t *testing.T) {
-	items, err := quarry.New[cachedItem](compiling(t, filtersql.SQLiteDialect{}), "items")
+	items, err := quarry.New[cachedItem](compiling(t, filtersql.SQLite()), "items")
 	require.NoError(t, err)
 	view, err := items.WithPaths()
 	require.NoError(t, err)

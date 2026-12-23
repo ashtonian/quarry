@@ -33,7 +33,7 @@ import (
 
 // onSQLite is the provider the tests' resources compile for: the routes
 // under test refuse their requests before any statement runs.
-var onSQLite = providertest.Compile(filtersql.SQLiteDialect{}) //nolint:gochecknoglobals // one provider every test's resources compile on
+var onSQLite = providertest.Compile(filtersql.SQLite()) //nolint:gochecknoglobals // one provider every test's resources compile on
 
 type codeTag struct {
 	ID   int64  `json:"id"   db:"id"`
@@ -338,7 +338,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		quarryerr.CodeRelationVerbNotAllowed: func() Response {
 			parsed, err := patch.NewParser(relationTestSchema(t), nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 			require.NoError(t, err)
-			_, err = patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+			_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
 			res := answer(err)
 			return res
 		},

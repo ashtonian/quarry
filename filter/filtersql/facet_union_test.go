@@ -17,7 +17,7 @@ import (
 func TestBuildFacetQuery_Postgres(t *testing.T) {
 	q, err := filtersql.BuildFacetQuery(
 		quarrytest.FacetSchema(),
-		filtersql.PostgresDialect{},
+		filtersql.Postgres(filtersql.PostgresConfig{}),
 		`"items"."tenant_id" = $1`,
 		[]any{"t1"},
 		[]filtersql.FacetRequest{
@@ -68,7 +68,7 @@ func TestBuildFacetQuery_Postgres(t *testing.T) {
 func TestBuildFacetQuery_SQLite(t *testing.T) {
 	q, err := filtersql.BuildFacetQuery(
 		quarrytest.FacetSchema(),
-		filtersql.SQLiteDialect{},
+		filtersql.SQLite(),
 		`"items"."tenant_id" = ?1`,
 		[]any{"t1"},
 		[]filtersql.FacetRequest{
@@ -94,7 +94,7 @@ func TestBuildFacetQuery_SQLite(t *testing.T) {
 func TestBuildFacetQuery_RejectsNonFacetable(t *testing.T) {
 	_, err := filtersql.BuildFacetQuery(
 		quarrytest.FacetSchema(),
-		filtersql.SQLiteDialect{},
+		filtersql.SQLite(),
 		"1=1", nil,
 		[]filtersql.FacetRequest{{Field: "name"}},
 	)
@@ -110,7 +110,7 @@ func TestBuildFacetQuery_RejectsNonFacetable(t *testing.T) {
 func TestBuildFacetQuery_RejectsUnknownField(t *testing.T) {
 	_, err := filtersql.BuildFacetQuery(
 		quarrytest.FacetSchema(),
-		filtersql.SQLiteDialect{},
+		filtersql.SQLite(),
 		"1=1", nil,
 		[]filtersql.FacetRequest{{Field: "missing"}},
 	)
@@ -123,7 +123,7 @@ func TestBuildFacetQuery_RejectsUnknownField(t *testing.T) {
 
 func TestBuildFacetQuery_RejectsEmpty(t *testing.T) {
 	_, err := filtersql.BuildFacetQuery(
-		quarrytest.FacetSchema(), filtersql.SQLiteDialect{}, "1=1", nil, nil,
+		quarrytest.FacetSchema(), filtersql.SQLite(), "1=1", nil, nil,
 	)
 	if err == nil {
 		t.Fatal("expected error for empty facets list")
@@ -133,7 +133,7 @@ func TestBuildFacetQuery_RejectsEmpty(t *testing.T) {
 func TestBuildFacetQuery_DefaultLimit(t *testing.T) {
 	// owner_id has no FacetSchema; should default to terms with limit 50.
 	q, err := filtersql.BuildFacetQuery(
-		quarrytest.FacetSchema(), filtersql.PostgresDialect{}, "1=1", nil,
+		quarrytest.FacetSchema(), filtersql.Postgres(filtersql.PostgresConfig{}), "1=1", nil,
 		[]filtersql.FacetRequest{{Field: "owner_id"}},
 	)
 	if err != nil {
@@ -150,7 +150,7 @@ func TestBuildFacetQuery_RefusesAnOffsetFragment(t *testing.T) {
 	schema := quarrytest.FacetSchema()
 	ast, err := filter.NewFilterParser(schema, nil).Parse(`{"status":"active"}`)
 	require.NoError(t, err)
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		offset, err := filtersql.NewSQLBuilder(schema, d, filtersql.WithStartParam(3)).Build(ast)
 		require.NoError(t, err)
 		_, err = filtersql.BuildFacetQuery(schema, d, offset.Where, offset.Args, []filtersql.FacetRequest{{Field: "status"}})

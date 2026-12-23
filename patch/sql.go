@@ -206,7 +206,7 @@ func WithStartParam(n int) PatchSQLOption {
 // dialect binds each value written whole as the table's column takes it
 // (the dialect's write SQL). Without it each binds as the database types
 // it, and a dialect that must be told a column's type
-// (filtersql.CockroachDialect) refuses the write.
+// (filtersql.Cockroach) refuses the write.
 func WithTable(table string) PatchSQLOption {
 	option := func(c *patchSQLConfig) { c.table = table }
 	return option

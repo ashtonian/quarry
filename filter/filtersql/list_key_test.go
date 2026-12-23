@@ -38,7 +38,7 @@ func TestNewListQuery_RequiresATypedKey(t *testing.T) {
 		}}, "is computed"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			lq, err := filtersql.NewListQuery(tc.schema, tc.sorts, filtersql.PostgresDialect{})
+			lq, err := filtersql.NewListQuery(tc.schema, tc.sorts, filtersql.Postgres(filtersql.PostgresConfig{}))
 			assert.Nil(t, lq)
 			assert.ErrorContains(t, err, tc.want)
 		})

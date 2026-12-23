@@ -9,4 +9,4 @@ import (
 
 // onSQLite is the provider the tests' resources compile for: the handlers
 // under test parse requests and write answers, and run no statement.
-var onSQLite = providertest.Compile(filtersql.SQLiteDialect{}) //nolint:gochecknoglobals // one provider: Relate joins resources of one provider only
+var onSQLite = providertest.Compile(filtersql.SQLite()) //nolint:gochecknoglobals // one provider: Relate joins resources of one provider only

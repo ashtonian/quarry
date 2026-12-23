@@ -60,14 +60,14 @@ func TestComposedPatch_ColumnsAreTheSetClauses(t *testing.T) {
 	composed, err := patch.ComposePatch(parsed, opts...)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"rank", "doc", "name", "updated_at", "version"}, composed.Columns())
-	built, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}, opts...)
+	built, err := patch.BuildPatchSQL(parsed, filtersql.SQLite(), opts...)
 	require.NoError(t, err)
 	var assigned []string
 	for _, a := range built.Assignments {
 		assigned = append(assigned, a.Column)
 	}
 	assert.Equal(t, assigned, composed.Columns())
-	rendered, err := composed.SQL(filtersql.SQLiteDialect{})
+	rendered, err := composed.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, built, rendered, "BuildPatchSQL renders the composed update")
 
@@ -76,7 +76,7 @@ func TestComposedPatch_ColumnsAreTheSetClauses(t *testing.T) {
 	assert.Empty(t, serverOnly.Columns())
 	assert.False(t, serverOnly.Assigns())
 	assert.Empty(t, serverOnly.RelationOps())
-	nothing, err := serverOnly.SQL(filtersql.SQLiteDialect{})
+	nothing, err := serverOnly.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.True(t, nothing.Empty, "an update assigning nothing renders no statement")
 	write, err := serverOnly.Apply(storedRow(nil))
@@ -88,7 +88,7 @@ func TestComposedPatch_ColumnsAreTheSetClauses(t *testing.T) {
 	assert.True(t, touch.Assigns())
 	assert.Empty(t, touch.RelationOps())
 	assert.Empty(t, touch.Preconditions())
-	touched, err := touch.SQL(filtersql.SQLiteDialect{})
+	touched, err := touch.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"updated_at" = ?1, "version" = "version" + 1`, touched.SetClause)
 	write, err = touch.Apply(storedRow(map[string]any{"updated_at": nil, "version": int64(3)}))
@@ -115,7 +115,7 @@ func TestComposedPatch_SetsAssignTheirColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, deleted.Assigns())
 	assert.Equal(t, []string{"deleted_at", "updated_at", "version"}, deleted.Columns())
-	built, err := deleted.SQL(filtersql.SQLiteDialect{})
+	built, err := deleted.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.False(t, built.Empty)
 	assert.Equal(t, []any{stored, stored}, built.Args)
@@ -126,7 +126,7 @@ func TestComposedPatch_SetsAssignTheirColumns(t *testing.T) {
 	restored, err := patch.ComposePatch(none, patch.WithSetNull("deleted_at"), patch.WithAutoTimestamp("updated_at"), clock)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"deleted_at", "updated_at"}, restored.Columns())
-	built, err = restored.SQL(filtersql.SQLiteDialect{}, patch.WithChangePredicate())
+	built, err = restored.SQL(filtersql.SQLite(), patch.WithChangePredicate())
 	require.NoError(t, err)
 	assert.Contains(t, built.SetClause, `"deleted_at" = NULL`)
 	assert.NotEmpty(t, built.ChangePredicate, "the set is compared")
@@ -153,7 +153,7 @@ func TestComposePatch_TakesTheCompositionOptionsAlone(t *testing.T) {
 	composed, err := patch.ComposePatch(parsed)
 	require.NoError(t, err)
 	for _, opt := range []patch.PatchSQLOption{patch.WithIncrement("version"), patch.WithAutoTimestamp("updated_at"), patch.WithTimeFunc(time.Now)} {
-		_, err := composed.SQL(filtersql.SQLiteDialect{}, opt)
+		_, err := composed.SQL(filtersql.SQLite(), opt)
 		require.ErrorContains(t, err, "ComposedPatch.SQL takes no composition option")
 	}
 }
@@ -228,7 +228,7 @@ func TestComposedPatch_StampsSeveralColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"name", "updated_at", "seen_at", "synced_at"}, composed.Columns())
 	assert.Equal(t, 1, reads, "the clock is read once for every bound stamp")
-	built, err := composed.SQL(filtersql.SQLiteDialect{})
+	built, err := composed.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = ?1, "updated_at" = ?2, "seen_at" = NOW(), "synced_at" = ?3`, built.SetClause)
 	assert.Equal(t, []any{"x", "2026-11-27T12:00:00.000000000Z", "2026-11-27T12:00:00.000000000Z"}, built.Args)
@@ -273,10 +273,10 @@ func TestComposedPatch_StampsAfterTheStoredStamp(t *testing.T) {
 	_, err = composed.Apply(storedRow(map[string]any{"name": "n", "updated_at": "yesterday"}))
 	require.ErrorContains(t, err, "patch: column updated_at: stored stamp: invalid timestamp")
 
-	sqlite, err := composed.SQL(filtersql.SQLiteDialect{})
+	sqlite, err := composed.SQL(filtersql.SQLite())
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = ?1, "updated_at" = quarry_stamp(?2, "updated_at", 1000)`, sqlite.SetClause)
-	postgres, err := composed.SQL(filtersql.PostgresDialect{})
+	postgres, err := composed.SQL(filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	assert.Equal(t, `"name" = $1, "updated_at" = GREATEST($2, "updated_at" + INTERVAL '1000 microseconds')`, postgres.SetClause)
 	assert.Equal(t, []any{"x", "2026-11-27T12:00:00.000000000Z"}, postgres.Args)

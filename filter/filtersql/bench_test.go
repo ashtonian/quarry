@@ -81,28 +81,28 @@ func benchBuild(b *testing.B, d filtersql.Dialect, input string, wantArgs int) {
 }
 
 func BenchmarkSQLBuilder_SimpleEq(b *testing.B) {
-	benchBuild(b, filtersql.PostgresDialect{}, `{"status":"active"}`, 1)
+	benchBuild(b, filtersql.Postgres(filtersql.PostgresConfig{}), `{"status":"active"}`, 1)
 }
 
 func BenchmarkSQLBuilder_MultiCondition(b *testing.B) {
-	benchBuild(b, filtersql.PostgresDialect{}, `{"status":"active","count":{"$gt":10},"price":{"$gte":50,"$lte":200}}`, 4)
+	benchBuild(b, filtersql.Postgres(filtersql.PostgresConfig{}), `{"status":"active","count":{"$gt":10},"price":{"$gte":50,"$lte":200}}`, 4)
 }
 
 func BenchmarkSQLBuilder_OrComplex(b *testing.B) {
-	benchBuild(b, filtersql.PostgresDialect{}, `{"$or":[{"status":"active","count":{"$gt":10}},{"status":"inactive"},{"name":{"$like":"test%"}}]}`, 4)
+	benchBuild(b, filtersql.Postgres(filtersql.PostgresConfig{}), `{"$or":[{"status":"active","count":{"$gt":10}},{"status":"inactive"},{"name":{"$like":"test%"}}]}`, 4)
 }
 
 func BenchmarkSQLBuilder_SQLiteDialect(b *testing.B) {
-	benchBuild(b, filtersql.SQLiteDialect{}, `{"status":"active","name":{"$ilike":"test%"}}`, 2)
+	benchBuild(b, filtersql.SQLite(), `{"status":"active","name":{"$ilike":"test%"}}`, 2)
 }
 
 func BenchmarkSQLBuilder_SQLiteJSONContains(b *testing.B) {
-	benchBuild(b, filtersql.SQLiteDialect{}, `{"labels":{"$contains":{"env":"prod","tier":{"level":2}}}}`, 5)
+	benchBuild(b, filtersql.SQLite(), `{"labels":{"$contains":{"env":"prod","tier":{"level":2}}}}`, 5)
 }
 
 func benchList(b *testing.B, check func(*filtersql.ListResult) bool, opts ...filtersql.ListOption) {
 	fs, ss := benchSchemas(b)
-	lq := mustListQuery(b, fs, ss, filtersql.PostgresDialect{})
+	lq := mustListQuery(b, fs, ss, filtersql.Postgres(filtersql.PostgresConfig{}))
 	res, err := lq.Build(opts...)
 	if err != nil || !check(res) {
 		b.Fatalf("list build: %+v, %v", res, err)
@@ -134,7 +134,7 @@ func BenchmarkListQuery_WithCountAndFacets(b *testing.B) {
 
 func BenchmarkListQuery_WithCursor(b *testing.B) {
 	fs, ss := benchSchemas(b)
-	lq := mustListQuery(b, fs, ss, filtersql.PostgresDialect{})
+	lq := mustListQuery(b, fs, ss, filtersql.Postgres(filtersql.PostgresConfig{}))
 	first, err := lq.Build(filtersql.ListSort("-created_at"), filtersql.ListLimit(25))
 	if err != nil {
 		b.Fatal(err)

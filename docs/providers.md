@@ -58,7 +58,7 @@ On every provider a write (a create, replace, update, delete or restore) that fa
 
 ## CockroachDB's differences from PostgreSQL
 
-CockroachDB reads PostgreSQL's SQL, and `filtersql.CockroachDialect` renders what it answers differently so that a request returns what it returns on PostgreSQL, or refuses it. Each difference, how quarry renders or refuses it, and the test that holds it, is in [`quarrycrdb`'s table](../quarrycrdb/README.md#differences-from-postgresql):
+CockroachDB reads PostgreSQL's SQL, and `filtersql.Cockroach` renders what it answers differently so that a request returns what it returns on PostgreSQL, or refuses it. Each difference, how quarry renders or refuses it, and the test that holds it, is in [`quarrycrdb`'s table](../quarrycrdb/README.md#differences-from-postgresql):
 
 - string order by code point, a linguistic-collation column read by code point too, and case-insensitive columns declared `STRING COLLATE "und-u-ks-level2"`;
 - each of a row's spellings in a junction column of a case-insensitive relation key's own type (`CITEXT` or that collation) takes a place of the include's cap;

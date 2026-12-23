@@ -157,7 +157,7 @@ func TestUUIDTypes_AreRecognizedByBehaviour(t *testing.T) {
 	text, _ := first.MarshalText()
 	require.Equal(t, "01ARZ3NDEKTSV4RRFFQ69G5FAV", string(text))
 
-	events, err := quarry.New[ulidEvent](providertest.Compile(filtersql.SQLiteDialect{}), "events")
+	events, err := quarry.New[ulidEvent](providertest.Compile(filtersql.SQLite()), "events")
 	require.NoError(t, err)
 	req, err := events.ParseList(url.Values{"id": {"01ARZ3NDEKTSV4RRFFQ69G5FAV"}})
 	require.NoError(t, err)

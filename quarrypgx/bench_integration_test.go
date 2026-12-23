@@ -102,7 +102,7 @@ func benchProvider(b *testing.B, opts ...quarrypgx.Option) *quarry.Provider {
 	b.Helper()
 	pool := pgtest.PostgresPool(b)
 	ctx := pgtest.Context(b)
-	for _, table := range quarrytest.ExpandBenchTables(filtersql.PostgresDialect{}.CodePointOrder) {
+	for _, table := range quarrytest.ExpandBenchTables(filtersql.Postgres(filtersql.PostgresConfig{}).CodePointOrder) {
 		_, err := pool.Exec(ctx, table)
 		if err != nil {
 			b.Fatal(err)

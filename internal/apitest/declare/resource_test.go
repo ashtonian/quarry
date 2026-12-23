@@ -148,7 +148,7 @@ func TestResource_DeclaresItsIdentity(t *testing.T) {
 	}
 	sys := r.FilterSchema().SystemFields
 	assert.Equal(t, core.FieldTypeTimestamp, sys["deleted_at"].DataType, "system fields are typed from T")
-	assert.Equal(t, `"widgets"."tenant_id"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, sys["tenant_id"]))
+	assert.Equal(t, `"widgets"."tenant_id"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), sys["tenant_id"]))
 }
 
 // A plan carries the table it was built for: another resource's keyset and
@@ -290,7 +290,7 @@ func viewOf[T any](t *testing.T, row func(id, name string, rank int64, hash stri
 	columns := quarryplan.Columns(r)
 	v := resourceView{Columns: columns, Filter: map[string]string{}, Sort: map[string]string{}, Patch: map[string]string{}, Server: map[string]string{}}
 	for name, f := range r.FilterSchema().Fields {
-		v.Filter[name] = filtersql.FieldExpr(filtersql.PostgresDialect{}, f) + " " + string(f.DataType)
+		v.Filter[name] = filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), f) + " " + string(f.DataType)
 	}
 	for name, f := range r.SortSchema().Fields {
 		v.Sort[name] = f.Table + " " + f.Column + " " + f.Expr
@@ -933,7 +933,7 @@ func TestIsViewOf_TellsAResourcesViewsFromAnyOther(t *testing.T) {
 	require.NoError(t, err)
 	nested, err := view.WithPaths(filter.PathDecl{Path: "attrs.rank", Type: core.FieldTypeInt})
 	require.NoError(t, err)
-	inTx, err := view.In(providertest.Tx(filtersql.SQLiteDialect{}))
+	inTx, err := view.In(providertest.Tx(filtersql.SQLite()))
 	require.NoError(t, err)
 
 	boundAgain, err := definition.Bind(fixture.OnSQLite)

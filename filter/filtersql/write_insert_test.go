@@ -20,7 +20,7 @@ import (
 // catalogDialects, and PostgreSQL's without a catalog, which it needs none of.
 func insertDialects(t *testing.T, catalog core.Catalog) []sqlwrite.Dialect {
 	t.Helper()
-	dialects := append(catalogDialects(t, catalog), filtersql.PostgresDialect{})
+	dialects := append(catalogDialects(t, catalog), writing(t, filtersql.Postgres(filtersql.PostgresConfig{})))
 	return dialects
 }
 
@@ -93,7 +93,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 		}
 	})
 	t.Run("a table CockroachDB's catalog lacks", func(t *testing.T) {
-		d, err := sqlwrite.Of(filtersql.CockroachDialect{}.WithCatalog(catalog))
+		d, err := sqlwrite.Of(filtersql.Cockroach(filtersql.CockroachConfig{}).WithCatalog(catalog))
 		require.NoError(t, err)
 		_, err = d.InsertRows("absent", []string{"id"}, []core.TypeInfo{text}, [][]any{{"a"}}, nil, bind)
 		require.ErrorIs(t, err, core.ErrCatalogUnchecked)
@@ -149,7 +149,7 @@ func TestInsertRows_WritesEachStorageForm(t *testing.T) {
 		held := insert(t, d, []string{"memo", "sent"}, []core.TypeInfo{bytes, bytes}, [][]any{{[]byte("null"), []byte(`{"b":2}`)}})
 		assert.JSONEq(t, `[[{"memo":"null"},{"sent":"eyJiIjoyfQ=="}]]`, held, d.Name())
 	}
-	untyped := insert(t, filtersql.PostgresDialect{}, columns, types, rows)
+	untyped := insert(t, writing(t, filtersql.Postgres(filtersql.PostgresConfig{})), columns, types, rows)
 	assert.JSONEq(t, `[{"doc":{"a":1},"raw":{"b":2},"tags":["x","y"],"scores":["1","2"],"blob":"\\x0001","note":null}]`, untyped, "without a catalog")
 }
 
@@ -235,11 +235,11 @@ func TestInsertRows_WritesADocumentsTextToAColumnOfText(t *testing.T) {
 					continue
 				}
 				for _, catalog := range []core.Catalog{nil, {}, {"docs": {}}} {
-					untyped, err := sqlwrite.Of(filtersql.PostgresDialect{}.WithCatalog(catalog))
+					untyped, err := sqlwrite.Of(filtersql.Postgres(filtersql.PostgresConfig{}).WithCatalog(catalog))
 					require.NoError(t, err)
 					assert.Equal(t, `[{"`+column+`":`+tt.untyped+`}]`, insert(untyped), "column %s of a catalog without it", column)
 				}
-				assert.Equal(t, `[{"`+column+`":`+tt.untyped+`}]`, insert(filtersql.PostgresDialect{}), "column %s without a catalog", column)
+				assert.Equal(t, `[{"`+column+`":`+tt.untyped+`}]`, insert(writing(t, filtersql.Postgres(filtersql.PostgresConfig{}))), "column %s without a catalog", column)
 			}
 		})
 	}

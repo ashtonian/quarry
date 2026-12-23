@@ -10,7 +10,7 @@ import (
 // LATERAL limit decorrelates into an unbounded window, and a union driven
 // by scalar array subscripts cannot seek its index in a generic plan.
 // Tuples preserve each selected column's SQL type, without JSON encoding.
-func cockroachPairs(d CockroachDialect, r *pairRead, expand bool) (string, error) {
+func cockroachPairs(d cockroachDialect, r *pairRead, expand bool) (string, error) {
 	owners, err := pgOwners(d, r)
 	if err != nil {
 		return "", err

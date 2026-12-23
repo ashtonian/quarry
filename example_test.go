@@ -50,7 +50,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(update, filtersql.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}
@@ -216,8 +216,8 @@ func ExampleNew_conventions() {
 	}
 
 	fmt.Println("table:", tp.FilterSchema().Name)
-	fmt.Println("id SQL:", filtersql.FieldExpr(filtersql.PostgresDialect{}, tp.FilterSchema().Fields["id"]))
-	fmt.Println("name SQL:", filtersql.FieldExpr(filtersql.PostgresDialect{}, tp.FilterSchema().Fields["name"]))
+	fmt.Println("id SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["id"]))
+	fmt.Println("name SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["name"]))
 
 	name, _ := tp.PatchSchema().Path("/name")
 	fmt.Println("patch name col:", name.SQLColumn)

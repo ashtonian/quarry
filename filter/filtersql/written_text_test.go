@@ -50,14 +50,14 @@ func TestElementsHeld_TheCatalogDecidesAList(t *testing.T) {
 		code      quarryerr.Code
 		unchecked bool
 	}{
-		{name: "SQLite", d: SQLiteDialect{}, op: filter.OpContains, code: filter.ECodeInvalidOperator},
-		{name: "SQLite's NULL test", d: SQLiteDialect{}, op: filter.OpNotNull},
-		{name: "PostgreSQL without a catalog", d: PostgresDialect{}, op: filter.OpContains, unchecked: true},
-		{name: "PostgreSQL over text", d: PostgresDialect{}.WithCatalog(holding("text")), op: filter.OpContains, code: filter.ECodeInvalidOperator},
-		{name: "PostgreSQL over text[]", d: PostgresDialect{}.WithCatalog(holding("text[]")), op: filter.OpContains},
-		{name: "PostgreSQL's $some over text", d: PostgresDialect{}.WithCatalog(holding("text")), op: filter.OpSome, code: filter.ECodeInvalidOperator},
-		{name: "CockroachDB without a catalog", d: CockroachDialect{}, op: filter.OpContains, unchecked: true},
-		{name: "CockroachDB over text[]", d: CockroachDialect{}.WithCatalog(holding("text[]")), op: filter.OpContains},
+		{name: "SQLite", d: SQLite(), op: filter.OpContains, code: filter.ECodeInvalidOperator},
+		{name: "SQLite's NULL test", d: SQLite(), op: filter.OpNotNull},
+		{name: "PostgreSQL without a catalog", d: Postgres(PostgresConfig{}), op: filter.OpContains, unchecked: true},
+		{name: "PostgreSQL over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpContains, code: filter.ECodeInvalidOperator},
+		{name: "PostgreSQL over text[]", d: Postgres(PostgresConfig{}).WithCatalog(holding("text[]")), op: filter.OpContains},
+		{name: "PostgreSQL's $some over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpSome, code: filter.ECodeInvalidOperator},
+		{name: "CockroachDB without a catalog", d: Cockroach(CockroachConfig{}), op: filter.OpContains, unchecked: true},
+		{name: "CockroachDB over text[]", d: Cockroach(CockroachConfig{}).WithCatalog(holding("text[]")), op: filter.OpContains},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

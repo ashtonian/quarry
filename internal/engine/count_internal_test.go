@@ -28,7 +28,7 @@ type existsRow struct {
 // columns: the statement a SQL provider runs selects nothing else, under
 // the floor a get's does, and counts nothing.
 func TestExists_SelectsTheKeysColumnsAlone(t *testing.T) {
-	p := newTestProvider(t, sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLiteDialect{}})
+	p := newTestProvider(t, sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite()})
 	rows, err := quarry.New[existsRow](p, "exists_rows", quarry.PrimaryKey("region", "id"), quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err)
 	list, target, err := engine.ComposeExists(engine.Of(rows).Core, quarry.Key{"eu", "a"}, engine.Scope{Tenant: "t1"})

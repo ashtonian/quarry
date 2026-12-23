@@ -35,8 +35,8 @@ var rawPlaceholderRe = regexp.MustCompile(`\$(\d+)`)
 // needs, through methods only quarry's own packages consume, which is why
 // patch.BuildPatchSQL and the relation renderers take a Dialect. Nothing
 // chooses SQL by which dialect it has, so a SQL provider is one type;
-// PostgresDialect, CockroachDialect and SQLiteDialect are the three there
-// are.
+// Postgres, Cockroach and SQLite return the three there are, and KindOf
+// tells one from another.
 type Dialect interface {
 	dialect.Dialect
 
@@ -126,15 +126,15 @@ type Dialect interface {
 	// those columns typed: a SQL provider compiles each request for the
 	// dialect its check's catalog types (quarry.Provider.Check), and a
 	// statement compiled for the dialect without one binds as the database
-	// types it. CockroachDialect casts what CockroachDB types otherwise, and
-	// it and PostgresDialect write a document as the json or text its column
+	// types it. CockroachDB's dialect casts what CockroachDB types otherwise,
+	// and it and PostgreSQL's write a document as the json or text its column
 	// holds; a dialect that needs no column's type is itself.
 	WithCatalog(catalog core.Catalog) Dialect
 
 	// Typed reports whether the dialect binds the parameters of a
 	// statement over tables as its database takes them in every execution
 	// mode: nil for a dialect whose database types every parameter itself,
-	// and for CockroachDialect once its catalog (WithCatalog) holds each of
+	// and for CockroachDB's once its catalog (WithCatalog) holds each of
 	// tables; otherwise an error wrapping core.ErrCatalogUnchecked that
 	// names each table it lacks. The SQL providers compile no statement over
 	// a resource's tables that it refuses. tables may name a table more

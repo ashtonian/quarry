@@ -73,7 +73,7 @@ func TestBuildPatchSQL_SplitsRelationsFromSetClause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse ops: %v", err)
 	}
-	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatalf("build sql: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestBuildPatchSQL_RelationOnly_EmptySetClause(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse ops: %v", err)
 	}
-	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatalf("build sql: %v", err)
 	}
@@ -186,14 +186,14 @@ func TestRelationValuesAreDecidedAtParse(t *testing.T) {
 		if !assert.NoError(t, err, tc.body) {
 			continue
 		}
-		sql, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+		sql, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
 		if !assert.NoError(t, err, tc.body) || !assert.Len(t, sql.RelationOps, 1, tc.body) {
 			continue
 		}
 		op := sql.RelationOps[0]
 		assert.Equal(t, tc.verb, op.Verb, tc.body)
 		assert.Equal(t, tc.keys, op.Values, tc.body)
-		_, err = patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
+		_, err = patch.RenderRelationOp(op, filtersql.SQLite(), []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
 		assert.NoError(t, err, tc.body)
 	}
 	tags, _ := schema.Path("/tags")
@@ -226,7 +226,7 @@ func TestRenderRelationOp_Replace_Clear(t *testing.T) {
 	op := patch.RelationPatchOp{
 		Field: "tags", Schema: rel, Verb: patch.RelationVerbReplace, Values: nil,
 	}
-	stmts, err := patch.RenderRelationOp(op, filtersql.PostgresDialect{}, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
+	stmts, err := patch.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -255,7 +255,7 @@ func TestRenderRelationOp_RefusesWhatItCannotRender(t *testing.T) {
 		"a tenant-scoped pair table": {Field: "tags", Schema: scoped, Verb: patch.RelationVerbAdd, Values: []any{"t1"}},
 		"a value that is not a key":  {Field: "tags", Schema: rel, Verb: patch.RelationVerbAdd, Values: []any{map[string]any{}}},
 	} {
-		for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+		for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 			_, err := patch.RenderRelationOp(op, d, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
 			assert.Error(t, err, "%s on %s", name, d.Name())
 		}
@@ -270,9 +270,9 @@ func TestRenderRelationOp_RefusesAPairColumnOfTwoValues(t *testing.T) {
 		TenantColumn: "tenant_id", SourceTypes: []core.TypeInfo{text, text}, TargetTypes: []core.TypeInfo{text}}
 	op := patch.RelationPatchOp{Field: "labels", Schema: rel, Verb: patch.RelationVerbAdd, Values: []any{"new"}}
 	owners := []core.Key{{"t1", "s"}}
-	_, err := patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, owners, patch.RenderRelationOpOptions{TenantValue: "t1", Owner: patch.RelationOwner{Tenant: "tenant_id"}})
+	_, err := patch.RenderRelationOp(op, filtersql.SQLite(), owners, patch.RenderRelationOpOptions{TenantValue: "t1", Owner: patch.RelationOwner{Tenant: "tenant_id"}})
 	require.NoError(t, err)
-	_, err = patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, owners, patch.RenderRelationOpOptions{TenantValue: "t1"})
+	_, err = patch.RenderRelationOp(op, filtersql.SQLite(), owners, patch.RenderRelationOpOptions{TenantValue: "t1"})
 	require.EqualError(t, err, "relation labels: pair table site_labels holds both its tenant and the owner's tenant_id in tenant_id, which may differ: give each a column")
 }
 
@@ -289,16 +289,16 @@ func TestRenderRelationOp_CompletesKeysWithinTheTenant(t *testing.T) {
 	for _, unscoped := range []bool{false, true} {
 		refused := opts
 		refused.Unscoped = unscoped
-		_, err := patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, []core.Key{{"s"}}, refused)
+		_, err := patch.RenderRelationOp(op, filtersql.SQLite(), []core.Key{{"s"}}, refused)
 		require.EqualError(t, err, "relation tags: its keys name a row within the tenant site_tags.tag_tenant holds: set TenantValue")
 	}
 	opts.TenantValue = "t1"
-	stmts, err := patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, []core.Key{{"s"}}, opts)
+	stmts, err := patch.RenderRelationOp(op, filtersql.SQLite(), []core.Key{{"s"}}, opts)
 	require.NoError(t, err)
 	require.Len(t, stmts, 1)
 	assert.Contains(t, stmts[0].Args, any(`[["t1","red"]]`))
 	op.Values = []any{core.Key{"t1", "red"}}
-	_, err = patch.RenderRelationOp(op, filtersql.SQLiteDialect{}, []core.Key{{"s"}}, opts)
+	_, err = patch.RenderRelationOp(op, filtersql.SQLite(), []core.Key{{"s"}}, opts)
 	require.Error(t, err, "a whole key")
 }
 
@@ -309,7 +309,7 @@ func TestRenderRelationOp_RefusesKeysBeyondStorage(t *testing.T) {
 	rel := &core.RelationSchema{JoinTable: "widget_tags", SourceColumns: []string{"widget_id"}, TargetColumns: []string{"tag_id"},
 		SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}}, TargetTypes: []core.TypeInfo{core.TypeOf(reflect.TypeFor[uint64]())}}
 	beyond := uint64(math.MaxInt64) + 1
-	dialects := []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}}
+	dialects := []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()}
 	for _, verb := range []patch.RelationVerb{patch.RelationVerbReplace, patch.RelationVerbAdd, patch.RelationVerbRemove} {
 		op := patch.RelationPatchOp{Field: "tags", Schema: rel, Verb: verb, Values: []any{uint64(2), beyond}}
 		for _, d := range dialects {
@@ -336,7 +336,7 @@ func TestRenderRelationOp_NoOwners(t *testing.T) {
 	op := patch.RelationPatchOp{
 		Field: "tags", Schema: rel, Verb: patch.RelationVerbReplace, Values: []any{"t1"},
 	}
-	stmts, err := patch.RenderRelationOp(op, filtersql.PostgresDialect{}, nil, patch.RenderRelationOpOptions{})
+	stmts, err := patch.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), nil, patch.RenderRelationOpOptions{})
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestRenderRelationOp_TenantOptOut(t *testing.T) {
 	op := patch.RelationPatchOp{
 		Field: "aliases", Schema: rel, Verb: patch.RelationVerbAdd, Values: []any{"a1"},
 	}
-	stmts, err := patch.RenderRelationOp(op, filtersql.PostgresDialect{}, []core.Key{{"t1"}}, patch.RenderRelationOpOptions{TenantValue: "ignored"})
+	stmts, err := patch.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"t1"}}, patch.RenderRelationOpOptions{TenantValue: "ignored"})
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
@@ -413,11 +413,11 @@ func TestRelationValueLimit(t *testing.T) {
 		t.Fatalf("repeated keys within the limit: %v", err)
 	}
 	assert.Equal(t, []any{"ta", "tb", "tc"}, parsed.Operations[0].Value, "each key once, in the order first named")
-	sqlPatch, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	sqlPatch, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	stmts, err := patch.RenderRelationOp(sqlPatch.RelationOps[0], filtersql.PostgresDialect{}, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
+	stmts, err := patch.RenderRelationOp(sqlPatch.RelationOps[0], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

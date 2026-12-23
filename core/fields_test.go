@@ -450,7 +450,7 @@ func TestStructFields_ReadBooleanTagsStrictly(t *testing.T) {
 		ID   string `json:"id" db:"id"`
 		Slug string `json:"slug" db:"slug" quarry:"filter" indexed:"yes"`
 	}
-	_, err := quarry.New[misspelt](providertest.Compile(filtersql.SQLiteDialect{}), "misspelts")
+	_, err := quarry.New[misspelt](providertest.Compile(filtersql.SQLite()), "misspelts")
 	assert.ErrorContains(t, err, `field Slug: indexed: "yes" is neither true nor false`)
 }
 

@@ -163,13 +163,13 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	parsed, err := patch.NewParser(depthSchema(t), cfg).Parse([]byte(`[{"op":"replace","path":"/doc","value":` + nested(1001) + `}]`))
 	require.NoError(t, err)
 
-	_, err = patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
 	pe, isCodedError := errors.AsType[*quarryerr.Error](err)
 	require.True(t, isCodedError, "%v", err)
 	assert.Equal(t, quarryerr.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
 	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
 
-	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err, "PostgreSQL's jsonb reads it")
 }

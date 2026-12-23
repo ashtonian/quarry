@@ -41,7 +41,7 @@ const (
 	// Postgres is a fresh schema of the PostgreSQL test server.
 	Postgres Kind = "postgres"
 	// Cockroach is a fresh schema of the CockroachDB test server, which
-	// reads PostgreSQL's SQL with the differences filtersql.CockroachDialect
+	// reads PostgreSQL's SQL with the differences filtersql.Cockroach
 	// renders.
 	Cockroach Kind = "cockroachdb"
 )
@@ -162,6 +162,16 @@ type sqlBackend struct {
 	storage map[core.FieldType]string
 }
 
+// writing is d with the SQL its writes render, which every dialect
+// filtersql constructs has (sqlwrite.Of).
+func writing(d filtersql.Dialect) sqlDialect {
+	w, err := sqlwrite.Of(d)
+	if err != nil {
+		panic("corpus: " + err.Error())
+	}
+	return w
+}
+
 // sqlBackendOption is a family's variant of a backend.
 type sqlBackendOption func(*sqlBackend)
 
@@ -170,11 +180,11 @@ func sqlBackendOf(engine Engine, opts ...sqlBackendOption) sqlBackend {
 	b := sqlBackend{engine: engine.Kind, opener: engine}
 	switch engine.Kind {
 	case SQLite:
-		b.dialect = filtersql.SQLiteDialect{}
+		b.dialect = writing(filtersql.SQLite())
 	case Postgres:
-		b.dialect = filtersql.PostgresDialect{}
+		b.dialect = writing(filtersql.Postgres(filtersql.PostgresConfig{}))
 	case Cockroach:
-		b.dialect = filtersql.CockroachDialect{}
+		b.dialect = writing(filtersql.Cockroach(filtersql.CockroachConfig{}))
 	default:
 		panic("corpus: no engine " + string(engine.Kind))
 	}
@@ -226,12 +236,6 @@ func (b sqlBackend) openSeam(t testing.TB, settle time.Duration) *seam {
 	t.Helper()
 	v := b.variant
 	v.Settle = settle
-	switch d := b.dialect.(type) {
-	case filtersql.PostgresDialect:
-		v.Collation, v.ContainmentMaxValues = d.Collation, d.ContainmentMaxValues
-	case filtersql.CockroachDialect:
-		v.ContainmentMaxValues = d.ContainmentMaxValues
-	}
 	p, db := b.opener.Open(t, v)
 	s := newSeam(t, p, db)
 	return s
@@ -331,7 +335,8 @@ func onPostGIS() sqlBackendOption {
 // declares its text columns with c.
 func collation(c filtersql.PostgresCollation) sqlBackendOption {
 	backendOption := on(Postgres, func(b *sqlBackend) {
-		b.dialect = filtersql.PostgresDialect{Collation: c}
+		b.dialect = writing(filtersql.Postgres(filtersql.PostgresConfig{Collation: c}))
+		b.variant.Collation = c
 		storing(core.FieldTypeString, "TEXT COLLATE "+c.String())(b)
 	})
 	return backendOption

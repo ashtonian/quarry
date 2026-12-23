@@ -20,8 +20,8 @@ import (
 // database (providertest.Compile), for a test of what a resource parses
 // and builds rather than of what its statements read.
 var (
-	OnSQLite   = providertest.Compile(filtersql.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
-	OnPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
+	OnSQLite   = providertest.Compile(filtersql.SQLite())                             //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
+	OnPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
 )
 
 // ComputedDialect is a dialect the computed columns compile for, with its
@@ -35,8 +35,8 @@ type ComputedDialect struct {
 // each one's expressions.
 func ComputedDialects() []ComputedDialect {
 	dialects := []ComputedDialect{
-		{filtersql.PostgresDialect{}, quarrytest.PgEmailExpr, quarrytest.PgGroupIDsExpr, quarrytest.PgContactExpr},
-		{filtersql.SQLiteDialect{}, quarrytest.SqliteEmailExpr, quarrytest.SqliteGroupIDsExpr, quarrytest.SqliteContactExpr},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), quarrytest.PgEmailExpr, quarrytest.PgGroupIDsExpr, quarrytest.PgContactExpr},
+		{filtersql.SQLite(), quarrytest.SqliteEmailExpr, quarrytest.SqliteGroupIDsExpr, quarrytest.SqliteContactExpr},
 	}
 	return dialects
 }

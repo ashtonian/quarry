@@ -22,39 +22,39 @@ func TestBuildPatchSQL_ChangePredicateSQL(t *testing.T) {
 		patch    string
 		set, cmp string
 	}{
-		{"text and an integer, postgres", filtersql.PostgresDialect{}, `{"name":"n","rank":2}`,
+		{"text and an integer, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `{"name":"n","rank":2}`,
 			`"name" = $1, "rank" = $2, "updated_at" = NOW(), "version" = "version" + 1`,
 			`(("name" IS DISTINCT FROM $1 OR "name"::text COLLATE "C" IS DISTINCT FROM ($1)::text) OR ("rank" IS DISTINCT FROM $2 OR "rank"::text COLLATE "C" IS DISTINCT FROM ($2)::text))`},
-		{"text and an integer, sqlite", filtersql.SQLiteDialect{}, `{"name":"n","rank":2}`,
+		{"text and an integer, sqlite", filtersql.SQLite(), `{"name":"n","rank":2}`,
 			`"name" = ?1, "rank" = ?2, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("name" COLLATE BINARY IS NOT ?1 OR "rank" COLLATE BINARY IS NOT ?2)`},
-		{"a clear to NULL", filtersql.PostgresDialect{}, `{"name":null}`,
+		{"a clear to NULL", filtersql.Postgres(filtersql.PostgresConfig{}), `{"name":null}`,
 			`"name" = NULL, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("name" IS NOT NULL)`},
-		{"a decimal, postgres", filtersql.PostgresDialect{}, `{"price":"1.50"}`,
+		{"a decimal, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `{"price":"1.50"}`,
 			`"price" = $1, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("price" IS DISTINCT FROM $1)`},
-		{"a declared json column, postgres", filtersql.PostgresDialect{}, `[{"op":"replace","path":"/raw","value":{"a":1}}]`,
+		{"a declared json column, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `[{"op":"replace","path":"/raw","value":{"a":1}}]`,
 			`"raw" = $1, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("raw"::jsonb::text COLLATE "C" IS DISTINCT FROM ((CASE WHEN false THEN "raw" ELSE $1 END))::json::jsonb::text)`},
-		{"a document, postgres", filtersql.PostgresDialect{}, `[{"op":"replace","path":"/doc","value":{"a":1}}]`,
+		{"a document, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `[{"op":"replace","path":"/doc","value":{"a":1}}]`,
 			`"doc" = $1, "updated_at" = NOW(), "version" = "version" + 1`,
 			`("doc"::jsonb::text COLLATE "C" IS DISTINCT FROM ((CASE WHEN false THEN "doc" ELSE $1 END))::json::jsonb::text)`},
-		{"a merge, postgres", filtersql.PostgresDialect{}, `{"doc":{"a":1}}`,
+		{"a merge, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `{"doc":{"a":1}}`,
 			`"doc" = (COALESCE(jsonb_path_query_first("doc"::jsonb, 'strict $ ? (@.type() == "object")'), '{}'::jsonb) || $1::jsonb), "updated_at" = NOW(), "version" = "version" + 1`,
 			`("doc"::jsonb::text COLLATE "C" IS DISTINCT FROM ((COALESCE(jsonb_path_query_first("doc"::jsonb, 'strict $ ? (@.type() == "object")'), '{}'::jsonb) || $1::jsonb))::json::jsonb::text)`},
-		{"an append, postgres", filtersql.PostgresDialect{}, `[{"op":"array_append","path":"/tags","value":"x"}]`,
+		{"an append, postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `[{"op":"array_append","path":"/tags","value":"x"}]`,
 			`"tags" = array_append(COALESCE("tags", '{}'), $1), "updated_at" = NOW(), "version" = "version" + 1`,
 			`(("tags" IS DISTINCT FROM array_append(COALESCE("tags", '{}'), $1) OR "tags"::text COLLATE "C" IS DISTINCT FROM (array_append(COALESCE("tags", '{}'), $1))::text))`},
-		{"a merge, sqlite", filtersql.SQLiteDialect{}, `{"doc":{"a":1}}`,
+		{"a merge, sqlite", filtersql.SQLite(), `{"doc":{"a":1}}`,
 			`"doc" = parse_canonical(json_patch(COALESCE("doc", '{}'), ?1), 'document'), "updated_at" = NOW(), "version" = "version" + 1`,
 			`(("doc" COLLATE BINARY IS NOT json_patch(COALESCE("doc", '{}'), ?1) AND ` +
 				`parse_canonical("doc", 'document') IS NOT parse_canonical(json_patch(COALESCE("doc", '{}'), ?1), 'document')))`},
-		{"a timestamp and a decimal, sqlite", filtersql.SQLiteDialect{}, `{"at":"2026-01-01T00:00:00Z","price":"1.50"}`,
+		{"a timestamp and a decimal, sqlite", filtersql.SQLite(), `{"at":"2026-01-01T00:00:00Z","price":"1.50"}`,
 			`"at" = ?1, "price" = ?2, "updated_at" = NOW(), "version" = "version" + 1`,
 			`(("at" COLLATE BINARY IS NOT ?1 AND parse_canonical("at", 'timestamp') IS NOT parse_canonical(?1, 'timestamp')) OR ` +
 				`("price" COLLATE BINARY IS NOT ?2 AND parse_canonical("price", 'decimal') IS NOT parse_canonical(?2, 'decimal')))`},
-		{"a declared json column and an array, sqlite", filtersql.SQLiteDialect{}, `[{"op":"replace","path":"/raw","value":{"a":1}},{"op":"replace","path":"/tags","value":["x"]}]`,
+		{"a declared json column and an array, sqlite", filtersql.SQLite(), `[{"op":"replace","path":"/raw","value":{"a":1}},{"op":"replace","path":"/tags","value":["x"]}]`,
 			`"raw" = ?1, "tags" = ?2, "updated_at" = NOW(), "version" = "version" + 1`,
 			`(("raw" COLLATE BINARY IS NOT ?1 AND parse_canonical("raw", 'document') IS NOT parse_canonical(?1, 'document')) OR ` +
 				`("tags" COLLATE BINARY IS NOT ?2 AND parse_canonical("tags", 'array:string') IS NOT parse_canonical(?2, 'array:string')))`},
@@ -74,7 +74,7 @@ var placeholderRe = regexp.MustCompile(`[$?][0-9]+`)
 // binds no argument of its own.
 func TestBuildPatchSQL_ChangePredicateReusesPlaceholders(t *testing.T) {
 	p := patchtest.ChangePatch(t, `{"name":"n","rank":2,"doc":{"a":{"b":1},"c":null},"tags":["x"]}`)
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		for _, start := range []int{0, 4} {
 			plain, err := patch.BuildPatchSQL(p, d, patch.WithStartParam(start))
 			require.NoError(t, err)
@@ -99,12 +99,12 @@ func TestBuildPatchSQL_ChangePredicateReusesPlaceholders(t *testing.T) {
 
 func TestBuildPatchSQL_ChangePredicateIsOptIn(t *testing.T) {
 	p := patchtest.ChangePatch(t, `{"name":"n"}`)
-	res, err := patch.BuildPatchSQL(p, filtersql.PostgresDialect{})
+	res, err := patch.BuildPatchSQL(p, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	assert.Empty(t, res.ChangePredicate)
 
 	server := patchtest.ChangePatch(t, `{"version":3}`)
-	res, err = patch.BuildPatchSQL(server, filtersql.PostgresDialect{}, patch.WithIncrement("version"), patch.WithChangePredicate())
+	res, err = patch.BuildPatchSQL(server, filtersql.Postgres(filtersql.PostgresConfig{}), patch.WithIncrement("version"), patch.WithChangePredicate())
 	require.NoError(t, err)
 	assert.True(t, res.Empty)
 	assert.Empty(t, res.ChangePredicate, "a patch of server columns alone assigns nothing to compare")

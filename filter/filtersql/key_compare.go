@@ -50,7 +50,7 @@ func keyOperand(d Dialect, f *filter.FieldSchema) string {
 
 // KeyOperand renders what a key column, read as expr and typed t, compares
 // by (keyOperand).
-func (d PostgresDialect) KeyOperand(expr string, t core.TypeInfo) string {
+func (d postgresDialect) KeyOperand(expr string, t core.TypeInfo) string {
 	operand := pgKeyOperand(d, expr, t)
 	return operand
 }
@@ -62,19 +62,19 @@ func pgKeyOperand(d postgresFamily, expr string, t core.TypeInfo) string {
 
 // KeyOperand renders what a key column, read as expr and typed t, compares
 // by (keyOperand).
-func (d SQLiteDialect) KeyOperand(expr string, t core.TypeInfo) string {
+func (d sqliteDialect) KeyOperand(expr string, t core.TypeInfo) string {
 	operand := keyOperand(d, keyField("", expr, t))
 	return operand
 }
 
 // EquatedKey is c.Expr: PostgreSQL compares any two key columns it holds
 // as it resolves their types' equality.
-func (PostgresDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, error) {
+func (postgresDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, error) {
 	return c.Expr, nil
 }
 
 // EquatedKey is c.Expr: SQLite compares any two values.
-func (SQLiteDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, error) {
+func (sqliteDialect) EquatedKey(c, _ core.KeyColumn, _ core.TypeInfo) (string, error) {
 	return c.Expr, nil
 }
 
@@ -260,7 +260,7 @@ func (s keySetOn) position(i int) []any {
 // several read the keys back as rows of their columns alone
 // (keySetOn.pgRows), so each position takes its column's type and the key
 // index serves the semi-join.
-func (d PostgresDialect) KeyIn(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
+func (d postgresDialect) KeyIn(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
 	keyIn, err := pgKeyIn(d, table, alias, columns, types, keys, member, bind)
 	return keyIn, err
 }
@@ -272,7 +272,7 @@ func pgKeyIn(d postgresFamily, table, alias string, columns []string, types []co
 
 // keyIn is KeyIn with each column read as read renders it. table, which
 // may name its schema, types the keys of several columns.
-func (d PostgresDialect) keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
+func (d postgresDialect) keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
 	keyIn, err := pgKeyInRead(d, table, read, columns, types, keys, member, bind)
 	return keyIn, err
 }
@@ -401,13 +401,13 @@ func pgSetParam(d postgresFamily, f *filter.FieldSchema, members []any, bind fun
 // the column's type (keyOperand): a decimal through DecimalOrder on both
 // sides, a date by its calendar day. An unsigned key past SQLite's signed
 // integers is refused.
-func (d SQLiteDialect) KeyIn(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
+func (d sqliteDialect) KeyIn(table, alias string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
 	keyIn, err := d.keyIn(table, aliasColumns(d, alias), columns, types, keys, member, bind)
 	return keyIn, err
 }
 
 // keyIn is KeyIn with each column read as read renders it.
-func (d SQLiteDialect) keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
+func (d sqliteDialect) keyIn(table string, read func(column string) string, columns []string, types []core.TypeInfo, keys []core.Key, member bool, bind func(any) string) (string, error) {
 	s, err := newKeySet(table, read, columns, types, keys)
 	if err != nil {
 		return "", err
@@ -484,7 +484,7 @@ func sqliteArrayMembers(value string, n int) []string {
 // sqliteSetOperand is a set member, read as expr from its JSON array, as
 // f's operand compares it (keyOperand): a decimal's canonical text through
 // DecimalOrder, any other member as json_each reads it.
-func sqliteSetOperand(d SQLiteDialect, f *filter.FieldSchema, expr string) string {
+func sqliteSetOperand(d sqliteDialect, f *filter.FieldSchema, expr string) string {
 	if f.DataType == core.FieldTypeDecimal {
 		setOperand := d.decimalOrder(DecimalParam(expr))
 		return setOperand
@@ -501,14 +501,14 @@ func keyInKeyword(member bool) string {
 
 // StoredKeyValue is a key column's canonical value (corevalue.NormalizeScalar)
 // as SQLite holds it: its canonical text, a timestamp's to the nanosecond.
-func (SQLiteDialect) StoredKeyValue(_ core.TypeInfo, v any) (any, error) { return v, nil }
+func (sqliteDialect) StoredKeyValue(_ core.TypeInfo, v any) (any, error) { return v, nil }
 
 // StoredKeyValue is a key column's canonical value (corevalue.NormalizeScalar)
 // as PostgreSQL holds it: a timestamp to the microsecond
 // (corevalue.MicrosecondTimestamp), so two timestamps PostgreSQL holds equal
 // have one value. A time of day is canonical at microseconds already
 // (rowtype.ParseLocalTime).
-func (PostgresDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
+func (postgresDialect) StoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	storedKeyValue, err := pgStoredKeyValue(t, v)
 	return storedKeyValue, err
 }
@@ -526,15 +526,15 @@ func pgStoredKeyValue(t core.TypeInfo, v any) (any, error) {
 	return storedKeyValue, err
 }
 
-func (PostgresDialect) pairOrder(_ core.KeyColumn, order string, _ core.TypeInfo) (string, error) {
+func (postgresDialect) pairOrder(_ core.KeyColumn, order string, _ core.TypeInfo) (string, error) {
 	return order, nil
 }
 
-func (SQLiteDialect) pairOrder(_ core.KeyColumn, order string, _ core.TypeInfo) (string, error) {
+func (sqliteDialect) pairOrder(_ core.KeyColumn, order string, _ core.TypeInfo) (string, error) {
 	return order, nil
 }
 
-func (d CockroachDialect) pairOrder(column core.KeyColumn, order string, t core.TypeInfo) (string, error) {
+func (d cockroachDialect) pairOrder(column core.KeyColumn, order string, t core.TypeInfo) (string, error) {
 	if t.Type != core.FieldTypeString || t.Enum != nil {
 		return order, nil
 	}

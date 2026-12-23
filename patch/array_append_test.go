@@ -42,7 +42,7 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 	}{
 		{
 			name:    "postgres",
-			dialect: filtersql.PostgresDialect{},
+			dialect: filtersql.Postgres(filtersql.PostgresConfig{}),
 			wantContain: []string{
 				`"photo_blob_keys" = array_append`,
 				`COALESCE("photo_blob_keys", '{}')`,
@@ -51,7 +51,7 @@ func TestBuildPatchSQL_ArrayAppend(t *testing.T) {
 		},
 		{
 			name:    "sqlite",
-			dialect: filtersql.SQLiteDialect{},
+			dialect: filtersql.SQLite(),
 			wantContain: []string{
 				`"photo_blob_keys" = parse_canonical(json_insert(`,
 				`COALESCE("photo_blob_keys", '[]')`,

@@ -55,19 +55,19 @@ const (
 )
 
 // includeSQL renders an include as pgInclude does.
-func (d PostgresDialect) includeSQL(r *pairRead) (string, error) {
+func (d postgresDialect) includeSQL(r *pairRead) (string, error) {
 	includeSQL, err := pgInclude(d, r)
 	return includeSQL, err
 }
 
 // expandSQL renders an expansion as pgExpand does.
-func (d PostgresDialect) expandSQL(r *pairRead) (string, error) {
+func (d postgresDialect) expandSQL(r *pairRead) (string, error) {
 	expandSQL, err := pgExpand(d, r)
 	return expandSQL, err
 }
 
 // pairSpelling is spellingsNamed.
-func (PostgresDialect) pairSpelling() pairSpelling {
+func (postgresDialect) pairSpelling() pairSpelling {
 	spelling := pgPairSpelling()
 	return spelling
 }
@@ -75,7 +75,7 @@ func (PostgresDialect) pairSpelling() pairSpelling {
 func pgPairSpelling() pairSpelling { return spellingsNamed }
 
 // pairSpelling is spellingsFirst.
-func (SQLiteDialect) pairSpelling() pairSpelling { return spellingsFirst }
+func (sqliteDialect) pairSpelling() pairSpelling { return spellingsFirst }
 
 // pgOwners are r's owners, a row each holding the owner's key alone (a
 // column per source column, includeColumns), bound as one parameter per
@@ -234,7 +234,7 @@ func pgRanked(limit string) string {
 
 // sqliteOwners are r's owners read from one JSON array (json_each, under
 // pairAliases.keys), each value compared through sqliteSetOperand.
-func sqliteOwners(d SQLiteDialect, r *pairRead) (ownerRows, error) {
+func sqliteOwners(d sqliteDialect, r *pairRead) (ownerRows, error) {
 	set, err := r.sources()
 	if err != nil {
 		return ownerRows{}, err
@@ -255,7 +255,7 @@ func sqliteOwners(d SQLiteDialect, r *pairRead) (ownerRows, error) {
 	return rows, nil
 }
 
-func sqliteOwnerOperands(d SQLiteDialect, o ownerRows) []string {
+func sqliteOwnerOperands(d sqliteDialect, o ownerRows) []string {
 	out := make([]string, len(o.values))
 	for i, v := range o.values {
 		out[i] = sqliteSetOperand(d, o.fields[i], v)
@@ -343,7 +343,7 @@ type sqliteKeyedRows struct {
 	keys           []relatedKey
 }
 
-func newSQLiteKeyedRows(d SQLiteDialect, r *pairRead, limit int) (sqliteKeyedRows, error) {
+func newSQLiteKeyedRows(d sqliteDialect, r *pairRead, limit int) (sqliteKeyedRows, error) {
 	owners, err := sqliteOwners(d, r)
 	if err != nil {
 		return sqliteKeyedRows{}, err
@@ -409,7 +409,7 @@ func inList(exprs []string, list string) string {
 // related key, distinct again since a pair may have several rows, and
 // orders them by owner and then key (BuildIncludeQuery). A relation with a
 // target table reads the rows its pairs name instead (sqliteTargetInclude).
-func (d SQLiteDialect) includeSQL(r *pairRead) (string, error) {
+func (d sqliteDialect) includeSQL(r *pairRead) (string, error) {
 	if r.table != "" {
 		includeSQL, err := sqliteTargetInclude(d, r)
 		return includeSQL, err
@@ -456,7 +456,7 @@ func (d SQLiteDialect) includeSQL(r *pairRead) (string, error) {
 // order, and for an owner with a pair past the cap a last row of no key,
 // read from the owners' rows, which IncludeQuery.Scan reads as the cut
 // list's.
-func sqliteTargetInclude(d SQLiteDialect, r *pairRead) (string, error) {
+func sqliteTargetInclude(d sqliteDialect, r *pairRead) (string, error) {
 	rows, err := newSQLiteKeyedRows(d, r, r.limit-1)
 	if err != nil {
 		return "", err
@@ -496,7 +496,7 @@ func sqliteTargetInclude(d SQLiteDialect, r *pairRead) (string, error) {
 // name two columns of a subquery share to the first of them, without an
 // error, so a table column of a computed column's name would be read in
 // its place.
-func (d SQLiteDialect) expandSQL(r *pairRead) (string, error) {
+func (d sqliteDialect) expandSQL(r *pairRead) (string, error) {
 	rows, err := newSQLiteKeyedRows(d, r, r.limit)
 	if err != nil {
 		return "", err

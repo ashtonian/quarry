@@ -31,7 +31,7 @@ func TestCockroachDialect_EquatedKey(t *testing.T) {
 	handle := core.KeyColumn{Table: "handles", Column: "id", Expr: "h.id"}
 	absent := core.KeyColumn{Table: "absent", Column: "id", Expr: "a.id"}
 	bound := core.KeyColumn{Expr: "v.k"}
-	typed := CockroachDialect{}.WithCatalog(catalog)
+	typed := Cockroach(CockroachConfig{}).WithCatalog(catalog)
 	enum, err := core.NewEnum([]string{"a", "b"})
 	require.NoError(t, err)
 	tests := []struct {
@@ -46,11 +46,11 @@ func TestCockroachDialect_EquatedKey(t *testing.T) {
 		{"citext against citext compares case-insensitively", typed, label, tag, text, "l.id"},
 		{"a domain over citext is citext", typed, handle, pair, text, "(h.id)::STRING"},
 		{"a domain over citext against citext", typed, handle, label, text, "h.id"},
-		{"a bound value needs no catalog", CockroachDialect{}, label, bound, text, "l.id"},
-		{"an integer key needs no catalog", CockroachDialect{}, label, pair, core.TypeInfo{Type: core.FieldTypeInt}, "l.id"},
-		{"an enum key needs no catalog", CockroachDialect{}, label, pair, core.TypeInfo{Type: core.FieldTypeString, Enum: enum}, "l.id"},
-		{"PostgreSQL reads it as it is", PostgresDialect{}, label, pair, text, "l.id"},
-		{"SQLite reads it as it is", SQLiteDialect{}, label, pair, text, "l.id"},
+		{"a bound value needs no catalog", Cockroach(CockroachConfig{}), label, bound, text, "l.id"},
+		{"an integer key needs no catalog", Cockroach(CockroachConfig{}), label, pair, core.TypeInfo{Type: core.FieldTypeInt}, "l.id"},
+		{"an enum key needs no catalog", Cockroach(CockroachConfig{}), label, pair, core.TypeInfo{Type: core.FieldTypeString, Enum: enum}, "l.id"},
+		{"PostgreSQL reads it as it is", Postgres(PostgresConfig{}), label, pair, text, "l.id"},
+		{"SQLite reads it as it is", SQLite(), label, pair, text, "l.id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +66,7 @@ func TestCockroachDialect_EquatedKey(t *testing.T) {
 		c, other core.KeyColumn
 		want     string
 	}{
-		{"its own table unread", CockroachDialect{}, label, pair, "key column id: table labels: not yet read by a catalog check"},
+		{"its own table unread", Cockroach(CockroachConfig{}), label, pair, "key column id: table labels: not yet read by a catalog check"},
 		{"a citext column's other table unread", typed, label, absent, "key column id: table absent: not yet read by a catalog check"},
 		{"a text column's table unread", typed, absent, label, "key column id: table absent: not yet read by a catalog check"},
 	}

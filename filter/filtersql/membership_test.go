@@ -45,8 +45,8 @@ func TestMembership_CompilesToAnInSubquery(t *testing.T) {
 		where string
 		args  []any
 	}{
-		"postgres": {PostgresDialect{}, `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" = ANY($1) AND ("authz"."node_closure"."user_id" = $2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`{r1,r2}`, "u1"}},
-		"sqlite":   {SQLiteDialect{}, `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" IN (SELECT +value AS v FROM json_each(?1)) AND ("authz"."node_closure"."user_id" = ?2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`["r1","r2"]`, "u1"}},
+		"postgres": {Postgres(PostgresConfig{}), `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" = ANY($1) AND ("authz"."node_closure"."user_id" = $2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`{r1,r2}`, "u1"}},
+		"sqlite":   {SQLite(), `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" IN (SELECT +value AS v FROM json_each(?1)) AND ("authz"."node_closure"."user_id" = ?2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`["r1","r2"]`, "u1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "parent_id", l, false))
@@ -72,8 +72,8 @@ func TestMembership_DecimalValuesCompareByValue(t *testing.T) {
 		where string
 		args  []any
 	}{
-		"postgres": {PostgresDialect{}, `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE ("billing"."prices"."amount" = $1::numeric AND "billing"."prices"."amount" = ANY($2)))`, []any{"1.5", `{2,12345678901234567890.5}`}},
-		"sqlite":   {SQLiteDialect{}, `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE (parse_decimal_key("billing"."prices"."amount") = parse_decimal_key(?1) AND parse_decimal_key("billing"."prices"."amount") IN (SELECT parse_decimal_key(value) FROM json_each(?2))))`, []any{"1.5", `["2","12345678901234567890.5"]`}},
+		"postgres": {Postgres(PostgresConfig{}), `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE ("billing"."prices"."amount" = $1::numeric AND "billing"."prices"."amount" = ANY($2)))`, []any{"1.5", `{2,12345678901234567890.5}`}},
+		"sqlite":   {SQLite(), `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE (parse_decimal_key("billing"."prices"."amount") = parse_decimal_key(?1) AND parse_decimal_key("billing"."prices"."amount") IN (SELECT parse_decimal_key(value) FROM json_each(?2))))`, []any{"1.5", `["2","12345678901234567890.5"]`}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res, err := NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "id", l, false))
@@ -92,7 +92,7 @@ func TestMembership_InListBindsOneSet(t *testing.T) {
 	for i := range ids {
 		ids[i] = int64(i)
 	}
-	for name, d := range map[string]Dialect{"postgres": PostgresDialect{}, "sqlite": SQLiteDialect{}} {
+	for name, d := range map[string]Dialect{"postgres": Postgres(PostgresConfig{}), "sqlite": SQLite()} {
 		t.Run(name, func(t *testing.T) {
 			one, err := NewSQLBuilder(memberSchema(), d).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", int64(0))}, false))
 			require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestMembership_InListBindsOneSet(t *testing.T) {
 			assert.Equal(t, 1, res.ParamCount)
 		})
 	}
-	res, err := NewSQLBuilder(memberSchema(), PostgresDialect{}).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", 1, int32(2), uint8(3))}, false))
+	res, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", 1, int32(2), uint8(3))}, false))
 	require.NoError(t, err)
 	assert.Equal(t, []any{`{1,2,3}`}, res.Args, "integers of any Go kind are one integer set")
 }
@@ -116,7 +116,7 @@ func TestMembership_InListOfOneScalarType(t *testing.T) {
 		"a byte slice": {[]byte("a")},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := NewSQLBuilder(memberSchema(), PostgresDialect{}).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", vs...)}, false))
+			_, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", vs...)}, false))
 			require.ErrorIs(t, err, filter.ErrPolicyInvalid)
 			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)
@@ -143,7 +143,7 @@ func TestMembership_SQLShapes(t *testing.T) {
 			`"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE ("t"."a", "t"."b") IN (SELECT "u"."x", "u"."y" FROM "u" WHERE "u"."z" = $1))`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			res, err := NewSQLBuilder(memberSchema(), PostgresDialect{}).Build(memberAST(t, "id", tc.l, tc.negate))
+			res, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "id", tc.l, tc.negate))
 			require.NoError(t, err)
 			assert.Equal(t, tc.where, res.Where)
 		})
@@ -159,7 +159,7 @@ func decimalType() []core.TypeInfo {
 // sides by value.
 func TestMembership_TypedMemberComparesByValueOnSQLite(t *testing.T) {
 	l := &filter.Lookup{Table: "t", Project: "p", Where: typedCond(filter.WhereMember("a", &filter.Lookup{Table: "u", Project: "x"}), decimalType())}
-	res, err := NewSQLBuilder(memberSchema(), SQLiteDialect{}).Build(memberAST(t, "id", l, false))
+	res, err := NewSQLBuilder(memberSchema(), SQLite()).Build(memberAST(t, "id", l, false))
 	require.NoError(t, err)
 	assert.Equal(t, `"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE parse_decimal_key("t"."a") IN (SELECT parse_decimal_key("u"."x") FROM "u"))`, res.Where)
 }

@@ -342,7 +342,7 @@ func seekFrom(d Dialect, keys []filter.CursorKey, reverse bool, b seekBounds) st
 
 // readsAsNull reports false: float8 and numeric hold NaN and the
 // infinities, NaN after +Infinity and equal to NaN.
-func (PostgresDialect) readsAsNull(t core.FieldType, v any) bool {
+func (postgresDialect) readsAsNull(t core.FieldType, v any) bool {
 	readsAsNull := pgReadsAsNull(t, v)
 	return readsAsNull
 }
@@ -352,7 +352,7 @@ func pgReadsAsNull(core.FieldType, any) bool { return false }
 // param is v, a value of a column of type t, as its canonical text
 // (pgParam), which the column's type reads in every query mode; a value of
 // a type with no scalar text is bound as it is.
-func (PostgresDialect) param(t core.TypeInfo, v any) (any, error) {
+func (postgresDialect) param(t core.TypeInfo, v any) (any, error) {
 	param, err := pgColumnParam(t, v)
 	return param, err
 }
@@ -367,12 +367,12 @@ func pgColumnParam(t core.TypeInfo, v any) (any, error) {
 
 // param is v itself: SQLite's driver binds a column's canonical value as it
 // is, and the column's affinity compares it.
-func (SQLiteDialect) param(_ core.TypeInfo, v any) (any, error) { return v, nil }
+func (sqliteDialect) param(_ core.TypeInfo, v any) (any, error) { return v, nil }
 
 // readsAsNull reports a float's NaN, which SQLite stores as NULL, and a
 // decimal key's NaN or infinity: a decimal column holds a number literal,
 // and parse_decimal reads any other text as NULL.
-func (SQLiteDialect) readsAsNull(t core.FieldType, v any) bool {
+func (sqliteDialect) readsAsNull(t core.FieldType, v any) bool {
 	f, isFloat := v.(float64)
 	readsAsNull := (isFloat && math.IsNaN(f)) || (t == core.FieldTypeDecimal && corevalue.NonFinite(t, v))
 	return readsAsNull
@@ -380,7 +380,7 @@ func (SQLiteDialect) readsAsNull(t core.FieldType, v any) bool {
 
 // pathNumberBound reads the bound through DecimalOrder: a number member
 // orders as numeric, exactly.
-func (d PostgresDialect) pathNumberBound(ph string) string {
+func (d postgresDialect) pathNumberBound(ph string) string {
 	pathNumberBound := pgPathNumberBound(d, ph)
 	return pathNumberBound
 }
@@ -393,7 +393,7 @@ func pgPathNumberBound(d postgresFamily, ph string) string {
 // pathNumberBound casts the bound AS NUMERIC: an INTEGER where its text is
 // one within 64 bits, otherwise the REAL nearest it, as json_extract reads
 // a number member.
-func (SQLiteDialect) pathNumberBound(ph string) string {
+func (sqliteDialect) pathNumberBound(ph string) string {
 	pathNumberBound := "CAST(" + ph + " AS NUMERIC)"
 	return pathNumberBound
 }

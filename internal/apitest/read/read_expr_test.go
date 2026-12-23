@@ -90,7 +90,7 @@ func TestReadExpr_SchemasCompileAgainstEachDialectsExpression(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, fixture.OwnerOf(t, update, quarry.Key{int64(1)}).SQL, "WHERE ("+email+" = ")
 
-			assert.Equal(t, `"accounts"."member_count"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, accounts.FilterSchema().Fields["member_count"]), "the schema names the column")
+			assert.Equal(t, `"accounts"."member_count"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), accounts.FilterSchema().Fields["member_count"]), "the schema names the column")
 			assert.Empty(t, accounts.SortSchema().Fields["email"].Expr, "the schema names the column")
 		})
 	}
@@ -148,7 +148,7 @@ func TestReadExpr_UnderAColumnMapper(t *testing.T) {
 // PostgreSQL providers one expression orders by each one's collation.
 func TestReadExpr_DialectSettingsApplyPerProvider(t *testing.T) {
 	email := "(" + quarrytest.PgEmailExpr + ")"
-	for _, d := range []filtersql.PostgresDialect{{}, {Collation: filtersql.CollationC}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC})} {
 		_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(d))
 		req, err := accounts.ParseList(url.Values{filter.ParamSort: {"email"}})
 		require.NoError(t, err)
@@ -165,7 +165,7 @@ func TestReadExpr_DialectSettingsApplyPerProvider(t *testing.T) {
 // its schema.
 func TestReadExpr_RefusedDialect(t *testing.T) {
 	postgresOnly := func(d filtersql.Dialect) (string, error) {
-		_, ok := d.(filtersql.PostgresDialect)
+		ok := filtersql.KindOf(d) == filtersql.KindPostgres
 		if !ok {
 			return "", filter.ErrUnsupportedDialect
 		}
@@ -356,7 +356,7 @@ func TestReadExpr_RelationFiltersCompileTheTargetsExpressions(t *testing.T) {
 					}
 				}
 			}
-			assert.Equal(t, `"accounts"."email"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, tenants.FilterSchema().Fields["accounts"].Related.Fields["email"]), "the relation's schema names the column")
+			assert.Equal(t, `"accounts"."email"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tenants.FilterSchema().Fields["accounts"].Related.Fields["email"]), "the relation's schema names the column")
 		})
 	}
 }
@@ -454,7 +454,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 			field, ok, err := accounts.FilterSchema().PolicyField("contact")
 			require.NoError(t, err)
 			require.True(t, ok)
-			assert.Equal(t, `"accounts"."contact"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, field), "the schema names the column")
+			assert.Equal(t, `"accounts"."contact"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), field), "the schema names the column")
 		})
 	}
 }

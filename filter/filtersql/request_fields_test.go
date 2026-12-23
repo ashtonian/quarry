@@ -89,7 +89,7 @@ func TestRequestFields_JSONAndFlatAgree(t *testing.T) {
 					assert.Equal(t, errorCode(t, jsonErr), errorCode(t, flatErr), "json: %v, flat: %v", jsonErr, flatErr)
 					return
 				}
-				builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+				builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 				a, err := builder.Build(fromJSON)
 				require.NoError(t, err)
 				b, err := builder.Build(fromFlat)
@@ -138,7 +138,7 @@ func TestRequestFields_CompositeKey(t *testing.T) {
 
 	ast, err := filter.NewFilterParser(schema, nil).Parse(`{"tenant_id":"t1","id":{"$gt":"a"}}`)
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Equal(t, `("parity_items"."id" COLLATE pg_c_utf8 > $1 AND "parity_items"."tenant_id" = $2)`, res.Where)
 }
@@ -154,7 +154,7 @@ func TestQueryParamParser_OneOperatorFromTwoParameters(t *testing.T) {
 
 	ast, err := qp.Parse(url.Values{"status": {"active"}, "status_in": {"inactive"}})
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Equal(t, `("items"."status" = $1 AND "items"."status" = ANY($2))`, res.Where)
 }

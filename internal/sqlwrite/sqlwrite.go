@@ -21,13 +21,6 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
-// Every quarry/filter dialect renders write SQL; Of relies on it.
-var (
-	_ Dialect = filtersql.PostgresDialect{}
-	_ Dialect = filtersql.CockroachDialect{}
-	_ Dialect = filtersql.SQLiteDialect{}
-)
-
 // Dialect is a filtersql.Dialect with the SQL a write renders: one method per
 // piece of write SQL whose form differs between databases. patch decides
 // what a patch writes; the dialect decides how its database spells it, so
@@ -177,8 +170,9 @@ type Dialect interface {
 	ReturnsInsertOrder() bool
 }
 
-// Of is d with its write SQL. Every quarry/filter dialect renders it, so
-// only a nil d is refused.
+// Of is d with its write SQL, which every dialect a filtersql constructor
+// returns renders. A nil d is refused, and so is a type that embeds a
+// dialect: it has filtersql.Dialect's methods and none of this contract's.
 func Of(d filtersql.Dialect) (Dialect, error) {
 	if d == nil {
 		err := errors.New("quarry: no SQL dialect to render a write for")

@@ -133,7 +133,7 @@ func WithMaxIncludePerRelation(n int) IncludeQueryOption {
 // expansion does, an owner with more ending with a row of no key.
 //
 // The owner keys bind as one parameter per source column on
-// PostgreSQL, each of its column's own type (PostgresDialect.KeyIn), and
+// PostgreSQL, each of its column's own type (Dialect.KeyIn), and
 // as one JSON parameter on SQLite, so the statement's text does not vary
 // with the page; the owners' rows hold their keys alone, and each distinct
 // owner is read once and named by its key as bound.

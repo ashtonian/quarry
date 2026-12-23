@@ -29,7 +29,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filtersql.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}
@@ -40,7 +40,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err = patch.BuildPatchSQL(merge, filtersql.SQLiteDialect{})
+	set, err = patch.BuildPatchSQL(merge, filtersql.SQLite())
 	if err != nil {
 		panic(err)
 	}
@@ -89,7 +89,7 @@ func ExampleBuildPatchSQL() {
 		return
 	}
 
-	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		fmt.Println("error:", err)
 		return

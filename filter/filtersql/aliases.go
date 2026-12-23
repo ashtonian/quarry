@@ -35,7 +35,7 @@ func newStatementNames(d Dialect, tables ...string) *statementNames {
 
 // name is base, or base_N for the least N from 1 that sets it apart from
 // every name taken and every table the dialect's catalog holds
-// (CockroachDialect.WithCatalog), and takes it.
+// (cockroachDialect.WithCatalog), and takes it.
 func (n *statementNames) name(base string) string {
 	name := nameApart(base, n.held)
 	n.taken = append(n.taken, name)

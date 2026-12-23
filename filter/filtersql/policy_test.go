@@ -42,7 +42,7 @@ func TestPolicyConstraints_NormalizeValues(t *testing.T) {
 	id := uuid.MustParse("a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11")
 	anchor := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	local := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("x", 3600))
-	lq := policyListQuery(t, SQLiteDialect{}).WithFilterConfig(&core.ParserConfig{Clock: func() time.Time { return anchor }})
+	lq := policyListQuery(t, SQLite()).WithFilterConfig(&core.ParserConfig{Clock: func() time.Time { return anchor }})
 
 	tests := []struct {
 		name  string
@@ -77,7 +77,7 @@ func TestPolicyConstraints_ListsAreUnbounded(t *testing.T) {
 	for i := range ids {
 		ids[i] = uuid.NewSHA1(uuid.NameSpaceOID, fmt.Appendf(nil, "item-%d", i)).String()
 	}
-	res, err := buildPolicy(t, policyListQuery(t, PostgresDialect{}), &filter.PolicyConstraint{Field: "id", Operator: filter.OpIn, Value: ids})
+	res, err := buildPolicy(t, policyListQuery(t, Postgres(PostgresConfig{})), &filter.PolicyConstraint{Field: "id", Operator: filter.OpIn, Value: ids})
 	require.NoError(t, err)
 	assert.Equal(t, []any{pgArray(ids)}, res.Args, "one parameter holds the whole set")
 }
@@ -86,7 +86,7 @@ func TestPolicyConstraints_ListsAreUnbounded(t *testing.T) {
 // alternative holding it admits no row, and its negation excludes the rows
 // the rest of the negated group matches.
 func TestPolicyConstraints_UnknownIfInvalid(t *testing.T) {
-	lq := policyListQuery(t, SQLiteDialect{})
+	lq := policyListQuery(t, SQLite())
 	for _, c := range []*filter.PolicyConstraint{
 		{Field: "id", Operator: filter.OpEq, Value: "not-a-uuid", UnknownIfInvalid: true},
 		{Field: "id", Operator: filter.OpLike, Value: "a%", UnknownIfInvalid: true},

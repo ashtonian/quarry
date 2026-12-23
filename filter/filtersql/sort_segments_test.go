@@ -22,7 +22,7 @@ func TestSortSplit_RefusesABoundaryOfNoClass(t *testing.T) {
 		{Name: "score", Table: "items", Column: "score", DataType: core.FieldTypeFloat, Direction: filter.SortAsc},
 		{Name: "id", Table: "items", Column: "id", DataType: core.FieldTypeInt, Direction: filter.SortAsc},
 	}
-	split := splitSort(CockroachDialect{}, "items", keys, keys[1:])
+	split := splitSort(Cockroach(CockroachConfig{}), "items", keys, keys[1:])
 	require.NotNil(t, split, "a float key reads its numbers and its NaNs as segments")
 
 	_, err := split.in([]string{"1=1"}, false, &seekBounds{values: []any{nil, int64(1)}, bounds: []string{"$1", "$2"}}, 11)

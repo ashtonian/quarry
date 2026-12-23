@@ -22,7 +22,7 @@ import (
 // whatever its column's type, a decimal by value alone, and bytes and what a
 // type writes itself by the column's text (pgStoredChanged). It is one
 // operand, which a caller may AND or OR.
-func (PostgresDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
+func (postgresDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	changedCondition, err := pgChangedCondition(column, expr, t)
 	return changedCondition, err
 }
@@ -88,7 +88,7 @@ func pgPlaceholder(expr string) bool {
 
 // MonotonicStamp is the later of bound and the stored stamp plus step
 // (pgMonotonicStamp).
-func (PostgresDialect) MonotonicStamp(column, bound string, step time.Duration) (string, error) {
+func (postgresDialect) MonotonicStamp(column, bound string, step time.Duration) (string, error) {
 	stamp := pgMonotonicStamp(column, bound, step)
 	return stamp, nil
 }
@@ -107,7 +107,7 @@ func pgMonotonicStamp(column, bound string, step time.Duration) string {
 // ChangedDocumentCondition compares the column and the jsonb document a
 // merge or the member methods built by their canonical jsonb text, whatever
 // type the column has.
-func (PostgresDialect) ChangedDocumentCondition(column, doc string) (string, error) {
+func (postgresDialect) ChangedDocumentCondition(column, doc string) (string, error) {
 	changedDocumentCondition := pgDocumentChanged(column, doc)
 	return changedDocumentCondition, nil
 }
@@ -129,7 +129,7 @@ func pgDocumentChanged(column, expr string) string {
 // AssignedDocument is doc in its column's type, where the dialect's catalog
 // (WithCatalog) declares it (pgAssignedDocument), and doc otherwise: jsonb
 // and a typed array compare by value.
-func (d PostgresDialect) AssignedDocument(table, column, doc string, t core.TypeInfo) string {
+func (d postgresDialect) AssignedDocument(table, column, doc string, t core.TypeInfo) string {
 	assigned := pgAssignedDocument(d.catalog, table, column, doc, t)
 	return assigned
 }
@@ -138,7 +138,7 @@ func (d PostgresDialect) AssignedDocument(table, column, doc string, t core.Type
 // the dialect holds declares column of table json, jsonb or one of text, and
 // as a native array's elements where it declares one, whatever the list's type
 // writes itself.
-func (d PostgresDialect) AssignedValue(table, column string, value any, t core.TypeInfo) (any, error) {
+func (d postgresDialect) AssignedValue(table, column string, value any, t core.TypeInfo) (any, error) {
 	bound, err := pgAssignedValue(d.catalog, table, column, value, t)
 	return bound, err
 }
@@ -222,7 +222,7 @@ func pgAssignedDocument(catalog *core.Catalog, table, column, doc string, t core
 // whatever its column's type (MemberDocument), since no cast makes a json
 // or text column a jsonb function's argument, and the jsonb result assigns
 // back to a jsonb, json or text column.
-func (d PostgresDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func (d postgresDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
 	mergePatch, err := pgMergePatch(d, doc, patch, wholes, bind)
 	return mergePatch, err
 }
@@ -237,7 +237,7 @@ func pgMergePatch(d postgresFamily, doc string, patch map[string]any, wholes map
 	return mergePatch, err
 }
 
-// pgMerge compiles one merge patch (PostgresDialect.MergePatch): wholes
+// pgMerge compiles one merge patch (postgresDialect.MergePatch): wholes
 // are the objects of the patch the document may not hold, by pointer, and
 // levels counts the levels that name their target, each alias its own.
 type pgMerge struct {
@@ -334,7 +334,7 @@ func hasNestedObject(patch map[string]any) bool {
 // element type (MarshalValue), which types the parameter. It keeps element
 // order; the UPDATE's row lock serialises concurrent appenders without
 // losing values.
-func (d PostgresDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
+func (d postgresDialect) ArrayAppend(_, _, array string, element any, t core.TypeInfo, bind func(any) string) (string, error) {
 	arrayAppend, err := pgArrayAppend(d, array, element, t, bind)
 	return arrayAppend, err
 }
@@ -350,7 +350,7 @@ func pgArrayAppend(d postgresFamily, array string, element any, t core.TypeInfo,
 
 // MemberDocument reads expr as jsonb, whatever type its column has (jsonb,
 // json or text): jsonb_set, #- and #> take jsonb.
-func (PostgresDialect) MemberDocument(expr string) (string, error) {
+func (postgresDialect) MemberDocument(expr string) (string, error) {
 	memberDocument, err := pgMemberDocument(expr)
 	return memberDocument, err
 }
@@ -362,7 +362,7 @@ func pgMemberDocument(expr string) (string, error) {
 
 // SetMember is jsonb_set, which creates a missing last member: the
 // member's path bound as text[], its value as jsonb.
-func (PostgresDialect) SetMember(doc string, member []string, value json.RawMessage, bind func(any) string) (string, error) {
+func (postgresDialect) SetMember(doc string, member []string, value json.RawMessage, bind func(any) string) (string, error) {
 	setMember, err := pgSetMember(doc, member, value, bind)
 	return setMember, err
 }
@@ -374,7 +374,7 @@ func pgSetMember(doc string, member []string, value json.RawMessage, bind func(a
 }
 
 // RemoveMember is #-, the member's path bound as text[].
-func (PostgresDialect) RemoveMember(doc string, member []string, bind func(any) string) (string, error) {
+func (postgresDialect) RemoveMember(doc string, member []string, bind func(any) string) (string, error) {
 	removeMember, err := pgRemoveMember(doc, member, bind)
 	return removeMember, err
 }
@@ -385,7 +385,7 @@ func pgRemoveMember(doc string, member []string, bind func(any) string) (string,
 }
 
 // HasMember reads the member with #>, NULL where it is missing.
-func (PostgresDialect) HasMember(doc string, member []string, bind func(any) string) (string, error) {
+func (postgresDialect) HasMember(doc string, member []string, bind func(any) string) (string, error) {
 	s, err := pgHasMember(doc, member, bind)
 	return s, err
 }
@@ -396,7 +396,7 @@ func pgHasMember(doc string, member []string, bind func(any) string) (string, er
 }
 
 // IsObject is jsonb_typeof of the member, read with #>.
-func (PostgresDialect) IsObject(doc string, member []string, bind func(any) string) (string, error) {
+func (postgresDialect) IsObject(doc string, member []string, bind func(any) string) (string, error) {
 	isObject, err := pgIsObject(doc, member, bind)
 	return isObject, err
 }
@@ -412,7 +412,7 @@ func pgIsObject(doc string, member []string, bind func(any) string) (string, err
 // DropEmptyMember names doc once in a scalar subquery, as pgMerge names a
 // level's target, and compares the member with jsonb's empty object and
 // array.
-func (PostgresDialect) DropEmptyMember(doc string, member []string, bind func(any) string) (string, error) {
+func (postgresDialect) DropEmptyMember(doc string, member []string, bind func(any) string) (string, error) {
 	dropped, err := pgDropEmptyMember(doc, member, bind)
 	return dropped, err
 }
@@ -440,7 +440,7 @@ func pgMemberPath(member []string, bind func(any) string) string {
 // the pair table is read, so one the pairs leave out takes its default
 // whatever its type. The tenant binds as one parameter typed as its
 // column (pgColumnTyped).
-func (d PostgresDialect) RelationRows(rel *core.RelationSchema, owners, values []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+func (d postgresDialect) RelationRows(rel *core.RelationSchema, owners, values []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
 	relationRows, err := pgRelationRows(d, rel, owners, values, tenant, bind)
 	return relationRows, err
 }
@@ -488,7 +488,7 @@ func pgRelationRows(d postgresFamily, rel *core.RelationSchema, owners, values [
 // RelationPairRows reads the pairs back as rows of the pair table's source
 // and target columns, each column's values one parameter typed as its
 // column, as RelationRows reads owners and values.
-func (d PostgresDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
+func (d postgresDialect) RelationPairRows(rel *core.RelationSchema, pairs []core.Key, tenant *core.PairTenant, bind func(any) string) (core.PairRows, error) {
 	pairRows, err := pgRelationPairRows(d, rel, pairs, tenant, bind)
 	return pairRows, err
 }

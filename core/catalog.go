@@ -14,7 +14,7 @@ import (
 // (filtersql.Dialect.Typed), and the dialect refuses each render whose SQL
 // depends on a column's type over such a table, a CITEXT set or a write to a
 // domain-typed column, when an application compiles for it itself
-// (filtersql.CockroachDialect). A SQL builder (quarryplan.List,
+// (filtersql.Cockroach). A SQL builder (quarryplan.List,
 // quarryplan.Update, quarryplan.UpdateBatch, quarryplan.ListQuery) called
 // before quarry.Provider.Check has read the resource's tables, or a policy
 // lookup's table no resource names, which Check reads when given it, is the

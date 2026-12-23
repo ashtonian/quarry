@@ -89,7 +89,7 @@ func TestClock_OneReadingPerRequest(t *testing.T) {
 		assertOneInstant(t, leafValues(ast.Root), 2)
 	})
 	t.Run("filter and policy", func(t *testing.T) {
-		lq, err := NewListQuery(clockSchema(), nil, SQLiteDialect{})
+		lq, err := NewListQuery(clockSchema(), nil, SQLite())
 		require.NoError(t, err)
 		res, err := lq.WithFilterConfig(&core.ParserConfig{Clock: steppingClock()}).Build(ListFilter(both), ListPolicy(policy))
 		require.NoError(t, err)
@@ -97,7 +97,7 @@ func TestClock_OneReadingPerRequest(t *testing.T) {
 	})
 	t.Run("the request's instant", func(t *testing.T) {
 		at := time.Date(2030, 6, 1, 0, 0, 0, 0, time.UTC)
-		lq, err := NewListQuery(clockSchema(), nil, SQLiteDialect{})
+		lq, err := NewListQuery(clockSchema(), nil, SQLite())
 		require.NoError(t, err)
 		res, err := lq.WithFilterConfig(&core.ParserConfig{Clock: steppingClock()}).Build(ListFilter(both), ListPolicy(policy), ListNow(at))
 		require.NoError(t, err)

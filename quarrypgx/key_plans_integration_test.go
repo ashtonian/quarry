@@ -65,7 +65,7 @@ func TestKeyPlans_NetworkKeysReadThePrimaryKey(t *testing.T) {
 		{"inet_keyed", "10.0.100.0/24", "key", keyedSchema[inetKeyed]},
 		{"cidr_keyed", "10.1.0.0/20", "(key)::inet", keyedSchema[cidrKeyed]},
 	} {
-		lq, err := filtersql.NewListQuery(tc.schema(t, tc.table), nil, filtersql.PostgresDialect{})
+		lq, err := filtersql.NewListQuery(tc.schema(t, tc.table), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 		require.NoError(t, err)
 		cursor := func(reverse bool) string {
 			field := filter.CursorField{Name: "key", Value: tc.cursorValue, Direction: filter.SortAsc}
@@ -125,7 +125,7 @@ func TestKeyPlans_EnumKeysReadThePrimaryKey(t *testing.T) {
 	schema, err := filter.GenerateFilterSchema[enumKeyed](core.NewSchemaGenerator(core.WithSQLTableName("enum_keyed")))
 	require.NoError(t, err)
 	schema.PrimaryKey = []string{"level", "n"}
-	lq, err := filtersql.NewListQuery(schema, nil, filtersql.PostgresDialect{})
+	lq, err := filtersql.NewListQuery(schema, nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	cursor := func(reverse bool) string {
 		fields := []filter.CursorField{

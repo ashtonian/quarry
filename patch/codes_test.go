@@ -44,7 +44,7 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 	compile := func(body string) error {
 		parsed, err := patch.NewParser(catalogSchema(), nil).Parse([]byte(body))
 		require.NoError(t, err, body)
-		_, err = patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+		_, err = patch.BuildPatchSQL(parsed, filtersql.SQLite())
 		return err
 	}
 	policy := func(body string, opt patch.PolicyOption) error {

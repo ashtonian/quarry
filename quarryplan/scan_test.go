@@ -22,7 +22,7 @@ import (
 // decoding its document allocates: its destinations, its holders and the
 // row it is scanned into come from the scanner's pool.
 func TestRowScanner_AllocatesOnlyTheRowsValues(t *testing.T) {
-	r := quarry.MustNew[quarrytest.RawDocRow](providertest.Compile(filtersql.SQLiteDialect{}), "raw_docs")
+	r := quarry.MustNew[quarrytest.RawDocRow](providertest.Compile(filtersql.SQLite()), "raw_docs")
 	scanner, err := quarryplan.NewRowScanner(r)
 	require.NoError(t, err)
 	decode := quarrytest.RawDocDecodeAllocs(t)

@@ -21,8 +21,8 @@ type Querier interface {
 // tables, named as statements name them, each optionally schema-qualified
 // as a lookup's table is (authz.grants), by the statement
 // quarry.Provider.Check reads it with, sent on q. It is for SQL compiled for
-// filtersql.CockroachDialect outside a provider: the dialect it types
-// (filtersql.CockroachDialect.WithCatalog) casts the parameters CockroachDB
+// filtersql.Cockroach outside a provider: the dialect it types
+// (filtersql.Dialect.WithCatalog) casts the parameters CockroachDB
 // cannot type itself, which the dialect without it refuses to render
 // (quarry.ErrCatalogUnchecked). A table the search path finds none of is
 // absent from the catalog, and the renders over it that need a column's

@@ -43,7 +43,7 @@ func ExampleNewQueryParamParser() {
 		return
 	}
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		fmt.Println("error:", err)
@@ -74,7 +74,7 @@ func ExampleParseSort() {
 		return
 	}
 
-	fmt.Println("SQL:", filtersql.OrderBy(result, filtersql.PostgresDialect{}))
+	fmt.Println("SQL:", filtersql.OrderBy(result, filtersql.Postgres(filtersql.PostgresConfig{})))
 	// Output:
 	// SQL: ORDER BY "items"."name" ASC, "items"."created_at" DESC
 }
@@ -121,7 +121,7 @@ func ExampleGenerateFilterSchema() {
 	fmt.Println("table:", schema.Name)
 	fmt.Println("name label:", schema.Fields["name"].Label)
 	fmt.Println("category facetable:", schema.Fields["category"].Facetable)
-	fmt.Println("price SQL:", filtersql.FieldExpr(filtersql.PostgresDialect{}, schema.Fields["price"]))
+	fmt.Println("price SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), schema.Fields["price"]))
 	// Output:
 	// table: products
 	// name label: Name
@@ -164,7 +164,7 @@ func ExampleApplyPolicyConstraints() {
 		return
 	}
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, _ := builder.Build(merged)
 
 	fmt.Println("WHERE:", result.Where)

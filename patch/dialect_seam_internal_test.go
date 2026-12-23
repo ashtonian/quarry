@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -25,7 +26,16 @@ import (
 // written through those methods alone. It cannot write a member named
 // "nope", test one named "untestable" or compare a decimal, and refuses
 // them as a provider does.
-type providerDialect struct{ filtersql.SQLiteDialect }
+type providerDialect struct{ sqlwrite.Dialect }
+
+// newProviderDialect is the provider's dialect over SQLite's.
+func newProviderDialect(t *testing.T) providerDialect {
+	t.Helper()
+	sqlite, err := sqlwrite.Of(filtersql.SQLite())
+	require.NoError(t, err)
+	d := providerDialect{Dialect: sqlite}
+	return d
+}
 
 func refused(what string) error {
 	err := quarryerr.NewError(quarryerr.CodeOpNotSQLCompilable, "the provider cannot "+what)
@@ -250,7 +260,7 @@ func TestBuildPatchSQL_WritesThroughTheDialect(t *testing.T) {
 				parsed, err = ParseMergePatch([]byte(tc.body), seamSchema(t), nil)
 			}
 			require.NoError(t, err)
-			res, err := BuildPatchSQL(parsed, providerDialect{}, WithTable("things"), WithChangePredicate())
+			res, err := BuildPatchSQL(parsed, newProviderDialect(t), WithTable("things"), WithChangePredicate())
 			require.NoError(t, err)
 			assert.Equal(t, tc.set, res.SetClause)
 			assert.Equal(t, tc.pre, res.Precondition)
@@ -267,7 +277,7 @@ func TestBuildPatchSQL_StampsThroughTheDialect(t *testing.T) {
 	at := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	parsed, err := ParseMergePatch([]byte(`{"tags":["x"]}`), seamSchema(t), nil)
 	require.NoError(t, err)
-	res, err := BuildPatchSQL(parsed, providerDialect{}, WithTable("things"), WithMonotonicTimestamp("updated_at", at, time.Millisecond))
+	res, err := BuildPatchSQL(parsed, newProviderDialect(t), WithTable("things"), WithMonotonicTimestamp("updated_at", at, time.Millisecond))
 	require.NoError(t, err)
 	assert.Equal(t, `"tags" = assigned(things.tags, ?1), "updated_at" = monotonic("updated_at", assigned(things.updated_at, ?2), 1ms)`, res.SetClause)
 	assert.Equal(t, []any{[]any{"x"}, "2026-11-27T12:00:00.000000000Z"}, res.Args)
@@ -288,7 +298,7 @@ func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			parsed, err := NewParser(seamSchema(t), nil).Parse([]byte(tc.body))
 			require.NoError(t, err)
-			_, err = BuildPatchSQL(parsed, providerDialect{}, WithChangePredicate())
+			_, err = BuildPatchSQL(parsed, newProviderDialect(t), WithChangePredicate())
 			require.ErrorIs(t, err, quarryerr.CodeOpNotSQLCompilable)
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
@@ -301,7 +311,7 @@ func TestBuildPatchSQL_ReportsTheDialectsRefusal(t *testing.T) {
 // TestRenderPreconditions_RefusesNoMember: a precondition is on a member
 // of a document, never on the document whole.
 func TestRenderPreconditions_RefusesNoMember(t *testing.T) {
-	_, _, err := RenderPreconditions(providerDialect{}, []Precondition{{Op: 0, Path: "/doc", Column: "doc", Exists: true}}, func(any) string { return "?1" })
+	_, _, err := RenderPreconditions(newProviderDialect(t), []Precondition{{Op: 0, Path: "/doc", Column: "doc", Exists: true}}, func(any) string { return "?1" })
 	require.ErrorContains(t, err, "names no member")
 }
 
@@ -317,13 +327,13 @@ func TestRenderRelationOp_InsertsThroughTheDialect(t *testing.T) {
 	const tag = "00000000-0000-0000-0000-00000000000c"
 	opts := RenderRelationOpOptions{TenantValue: tenant}
 
-	stmts, err := RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbAdd, Values: []any{tag}}, providerDialect{}, []core.Key{{1}, {2}}, opts)
+	stmts, err := RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbAdd, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}, {2}}, opts)
 	require.NoError(t, err)
 	require.Len(t, stmts, 1)
 	assert.Equal(t, `INSERT INTO "widget_tags" ("widget_id", "tag_id", "tenant_id") SELECT o.k, v.k, t.?3 FROM pairs(?1, ?2) WHERE rows_ok ON CONFLICT DO NOTHING`, stmts[0].SQL)
 	assert.Equal(t, []any{2, 1, tenant}, stmts[0].Args)
 
-	stmts, err = RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbReplace, Values: []any{tag}}, providerDialect{}, []core.Key{{1}}, opts)
+	stmts, err = RenderRelationOp(RelationPatchOp{Field: "tags", Schema: rel, Verb: RelationVerbReplace, Values: []any{tag}}, newProviderDialect(t), []core.Key{{1}}, opts)
 	require.NoError(t, err)
 	require.Len(t, stmts, 2)
 	assert.Equal(t, `DELETE FROM "widget_tags" AS "pairs__" WHERE in(pairs__.widget_id, ?1) AND "pairs__"."tenant_id" = ?2 AND not_in(pairs__.tag_id, ?3)`, stmts[0].SQL)
@@ -344,16 +354,16 @@ func TestRenderRelationPairs_InsertsEveryOwnersOwnTargets(t *testing.T) {
 	opts := RenderRelationOpOptions{TenantValue: tenant}
 
 	pairs := RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}, {2}, {3}}, Targets: [][]any{{red, blue}, nil, {"00000000-0000-0000-0000-00000000000C"}}}
-	st, err := RenderRelationPairs(pairs, providerDialect{}, opts)
+	st, err := RenderRelationPairs(pairs, newProviderDialect(t), opts)
 	require.NoError(t, err)
 	assert.Equal(t, `INSERT INTO "widget_tags" ("widget_id", "tag_id", "tenant_id") SELECT p.o, p.v, t.?2 FROM pairs(?1) WHERE rows_ok ON CONFLICT DO NOTHING`, st.SQL)
 	want := []core.Key{{int64(1), red}, {int64(1), blue}, {int64(3), red}}
 	assert.Equal(t, []any{want, tenant}, st.Args)
 
-	st, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{nil}}, providerDialect{}, opts)
+	st, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{nil}}, newProviderDialect(t), opts)
 	require.NoError(t, err)
 	assert.Empty(t, st.SQL)
 
-	_, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{{red}}}, providerDialect{}, RenderRelationOpOptions{})
+	_, err = RenderRelationPairs(RelationPairs{Field: "tags", Schema: rel, Owners: []core.Key{{1}}, Targets: [][]any{{red}}}, newProviderDialect(t), RenderRelationOpOptions{})
 	require.ErrorContains(t, err, "tenant-scoped")
 }

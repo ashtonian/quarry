@@ -117,7 +117,7 @@ func TestHeldDocument_ScanBytesCopiesTheDriversMemory(t *testing.T) {
 // scanned and the driver's buffer is overwritten, however the driver hands
 // the text over. A row whose document fails fails the result.
 func TestScanRowsOver_RowsShareNoDocumentMemory(t *testing.T) {
-	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filtersql.SQLiteDialect{}), "scanned_docs")
+	r := quarry.MustNew[quarrytest.DocRow](compiling(t, filtersql.SQLite()), "scanned_docs")
 	require.Equal(t, []string{"id", "raw", "tags", "at"}, quarryplan.ColumnNames(r))
 	at := time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC)
 	text := corevalue.FormatTimestamp(at)
@@ -166,7 +166,7 @@ func TestScanRowsOver_AllocatesOnlyTheRowsValues(t *testing.T) {
 	if raceEnabled {
 		t.Skip("the race detector's instrumentation allocates")
 	}
-	r := quarry.MustNew[quarrytest.RawDocRow](compiling(t, filtersql.SQLiteDialect{}), "raw_docs")
+	r := quarry.MustNew[quarrytest.RawDocRow](compiling(t, filtersql.SQLite()), "raw_docs")
 	decode := quarrytest.RawDocDecodeAllocs(t)
 	var scanErr error
 	allocs := func(n int) float64 {
@@ -214,8 +214,19 @@ func TestTimestampColumn_HoldsTheInstant(t *testing.T) {
 // it names as text a row scan decodes, and every other value as the
 // driver's own.
 type textStoring struct {
-	filtersql.SQLiteDialect
+	filtersql.Dialect
 	texts map[core.FieldType]bool
+}
+
+// storingText is SQLite's dialect but that it holds the values of types as
+// text.
+func storingText(types ...core.FieldType) textStoring {
+	texts := make(map[core.FieldType]bool, len(types))
+	for _, t := range types {
+		texts[t] = true
+	}
+	d := textStoring{Dialect: filtersql.SQLite(), texts: texts}
+	return d
 }
 
 func (textStoring) Name() string { return "texty" }
@@ -231,7 +242,7 @@ func (s textStoring) StoresAsText(t core.FieldType) bool {
 // refuses a provider that stores one of another type as text, which no
 // decoder reads.
 func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
-	all := textStoring{texts: map[core.FieldType]bool{core.FieldTypeTimestamp: true, core.FieldTypeObject: true, core.FieldTypeJSON: true, core.FieldTypeArray: true, core.FieldTypeInt: true, core.FieldTypeString: true}}
+	all := storingText(core.FieldTypeTimestamp, core.FieldTypeObject, core.FieldTypeJSON, core.FieldTypeArray, core.FieldTypeInt, core.FieldTypeString)
 	for _, tc := range []struct {
 		name    string
 		t       reflect.Type
@@ -241,23 +252,23 @@ func TestRowDecodeOf_DecodesOnlyTheTextItReads(t *testing.T) {
 		want    engine.RowDecode
 		refused bool
 	}{
-		{name: "a declared JSON column", t: reflect.TypeFor[string](), json: true, d: textStoring{}, want: engine.DecodeJSON},
+		{name: "a declared JSON column", t: reflect.TypeFor[string](), json: true, d: storingText(), want: engine.DecodeJSON},
 		{name: "a timestamp stored as text", t: reflect.TypeFor[time.Time](), d: all, want: engine.DecodeTimestamp},
 		{name: "a document stored as text", t: reflect.TypeFor[map[string]int](), d: all, want: engine.DecodeJSON},
 		{name: "raw JSON stored as text", t: reflect.TypeFor[json.RawMessage](), d: all, want: engine.DecodeJSON},
 		{name: "an array stored as text", t: reflect.TypeFor[[]string](), d: all, want: engine.DecodeJSON},
 		{name: "a scanner the driver fills", t: reflect.TypeFor[rowtype.Interval](), d: all, want: engine.DecodeDriver},
-		{name: "a list that scans itself", t: reflect.TypeFor[scannedWords](), d: textStoring{}, want: engine.DecodeDriver},
+		{name: "a list that scans itself", t: reflect.TypeFor[scannedWords](), d: storingText(), want: engine.DecodeDriver},
 		{name: "a list that scans itself, stored as text", t: reflect.TypeFor[scannedWords](), d: all, want: engine.DecodeDriver},
-		{name: "a native array of a list that scans itself", t: reflect.TypeFor[scannedWords](), array: true, d: textStoring{}, want: engine.DecodeElements},
+		{name: "a native array of a list that scans itself", t: reflect.TypeFor[scannedWords](), array: true, d: storingText(), want: engine.DecodeElements},
 		{name: "a native array stored as text of a list that scans itself", t: reflect.TypeFor[*scannedWords](), array: true, d: all, want: engine.DecodeJSON},
-		{name: "a native array of a plain list", t: reflect.TypeFor[[]string](), array: true, d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a timestamp stored as itself", t: reflect.TypeFor[time.Time](), d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a nullable timestamp stored as itself", t: reflect.TypeFor[*time.Time](), d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a named slice of bytes", t: reflect.TypeFor[sql.RawBytes](), d: textStoring{}, want: engine.DecodeBytes},
-		{name: "raw JSON the driver fills", t: reflect.TypeFor[json.RawMessage](), d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a timestamp wrapper the driver fills", t: reflect.TypeFor[sql.NullTime](), d: textStoring{}, want: engine.DecodeDriver},
-		{name: "a document stored as itself", t: reflect.TypeFor[map[string]int](), d: textStoring{}, want: engine.DecodeDriver},
+		{name: "a native array of a plain list", t: reflect.TypeFor[[]string](), array: true, d: storingText(), want: engine.DecodeDriver},
+		{name: "a timestamp stored as itself", t: reflect.TypeFor[time.Time](), d: storingText(), want: engine.DecodeDriver},
+		{name: "a nullable timestamp stored as itself", t: reflect.TypeFor[*time.Time](), d: storingText(), want: engine.DecodeDriver},
+		{name: "a named slice of bytes", t: reflect.TypeFor[sql.RawBytes](), d: storingText(), want: engine.DecodeBytes},
+		{name: "raw JSON the driver fills", t: reflect.TypeFor[json.RawMessage](), d: storingText(), want: engine.DecodeDriver},
+		{name: "a timestamp wrapper the driver fills", t: reflect.TypeFor[sql.NullTime](), d: storingText(), want: engine.DecodeDriver},
+		{name: "a document stored as itself", t: reflect.TypeFor[map[string]int](), d: storingText(), want: engine.DecodeDriver},
 		{name: "an integer stored as text", t: reflect.TypeFor[int](), d: all, refused: true},
 		{name: "a string stored as text", t: reflect.TypeFor[string](), d: all, refused: true},
 	} {
@@ -302,7 +313,7 @@ func TestTextDocuments_AreWhatNoDriverReadsFromText(t *testing.T) {
 		Declared map[string]int   `json:"declared" db:"declared"`
 		Unread   map[string]int   `json:"unread"   db:"unread"`
 	}
-	r, err := quarry.New[documentsRow](compiling(t, filtersql.PostgresDialect{}), "documents",
+	r, err := quarry.New[documentsRow](compiling(t, filtersql.Postgres(filtersql.PostgresConfig{})), "documents",
 		quarry.ColumnType("declared", core.SQLJSON), quarry.ReadColumns("id", "map", "list", "struct", "pointer", "any", "raw", "scanner", "bytes", "text", "array", "declared"))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"map", "list", "struct", "pointer"}, engine.TextDocuments(engine.Of(r).Core))

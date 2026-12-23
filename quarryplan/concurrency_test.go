@@ -23,7 +23,7 @@ import (
 // pooled state of their own: every row reads as its own driver wrote it,
 // after every goroutine's scans and with each driver's buffer overwritten.
 func TestRowScanner_ConcurrentScansShareNoState(t *testing.T) {
-	r := quarry.MustNew[quarrytest.DocRow](providertest.Compile(filtersql.SQLiteDialect{}), "scanned_docs")
+	r := quarry.MustNew[quarrytest.DocRow](providertest.Compile(filtersql.SQLite()), "scanned_docs")
 	scanner, err := quarryplan.NewRowScanner(r)
 	require.NoError(t, err)
 	text := corevalue.FormatTimestamp(time.Date(2026, time.January, 1, 3, 0, 0, 0, time.UTC))

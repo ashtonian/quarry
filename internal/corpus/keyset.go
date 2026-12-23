@@ -44,12 +44,12 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine Engine) 
 		"id":   {Table: "probe", Column: "id", DataType: core.FieldTypeInt},
 	}}
 	dialects := map[string]filtersql.Dialect{
-		"pg_c_utf8": filtersql.PostgresDialect{},
-		"C":         filtersql.PostgresDialect{Collation: filtersql.CollationC},
+		"pg_c_utf8": filtersql.Postgres(filtersql.PostgresConfig{}),
+		"C":         filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}),
 	}
 	linguistic := `TEXT NOT NULL COLLATE "en-US-x-icu"`
 	if engine.Kind == Cockroach {
-		dialects, linguistic = map[string]filtersql.Dialect{"STRING": filtersql.CockroachDialect{}}, `STRING NOT NULL COLLATE "en-US"`
+		dialects, linguistic = map[string]filtersql.Dialect{"STRING": filtersql.Cockroach(filtersql.CockroachConfig{})}, `STRING NOT NULL COLLATE "en-US"`
 	}
 	for name, dialect := range dialects {
 		t.Run(name, func(t *testing.T) {

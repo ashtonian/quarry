@@ -585,7 +585,7 @@ func TestColumnType_Projection(t *testing.T) {
 	require.NoError(t, err)
 	// An interval reads as its ISO 8601 text under any IntervalStyle; the
 	// PostgreSQL integration suite checks the text itself.
-	pg := filtersql.PostgresDialect{}
+	pg := filtersql.Postgres(filtersql.PostgresConfig{})
 	assert.Equal(t, []string{
 		`"sessions"."id"`,
 		`abbrev("sessions"."addr") AS "addr"`,
@@ -618,7 +618,7 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 	for _, on := range []struct {
 		p *quarry.Provider
 		d filtersql.Dialect
-	}{{fixture.OnPostgres, filtersql.PostgresDialect{}}, {fixture.OnSQLite, filtersql.SQLiteDialect{}}} {
+	}{{fixture.OnPostgres, filtersql.Postgres(filtersql.PostgresConfig{})}, {fixture.OnSQLite, filtersql.SQLite()}} {
 		r, err := sessionResource(t, on.p)
 		require.NoError(t, err)
 		assert.Equal(t, names, quarryplan.ColumnNames(r))

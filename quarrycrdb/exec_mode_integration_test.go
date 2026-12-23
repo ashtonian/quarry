@@ -224,7 +224,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// A CockroachDialect an application renders for itself renders, without a
+// A CockroachDB dialect an application renders for itself renders, without a
 // catalog, what needs no column's type: a scalar comparison, which runs.
 // What does need one it refuses with ErrCatalogUnchecked, rather than bind
 // a parameter CockroachDB would type itself: a CITEXT $in, a write to a
@@ -276,7 +276,7 @@ func TestCockroachDialect_RendersWhatNeedsAColumnsTypeOnlyByACatalog(t *testing.
 		citextAppend = `[{"op":"array_append","path":"/tags","value":"Y"}]`
 	)
 
-	untyped := filtersql.CockroachDialect{}
+	untyped := filtersql.Cockroach(filtersql.CockroachConfig{})
 	scalar, err := where(t, untyped, `{"name":"BOB"}`)
 	require.NoError(t, err)
 	assert.Equal(t, 1, selected(t, scalar), "a CITEXT column compared with one value")

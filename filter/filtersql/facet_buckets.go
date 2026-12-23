@@ -80,7 +80,7 @@ func rangeBucketProjection(field *filter.FieldSchema, ranges []filter.FacetRange
 // column's type; a parameter the column typed would read 2.5 as bigint's 2.
 // The bound is in the CASE of the select list alone, never a WHERE an
 // index serves.
-func (PostgresDialect) rangeBound(bound float64, ph string) (any, string, error) {
+func (postgresDialect) rangeBound(bound float64, ph string) (any, string, error) {
 	rangeBound, s, err := pgRangeBound(bound, ph)
 	return rangeBound, s, err
 }
@@ -93,7 +93,7 @@ func pgRangeBound(bound float64, ph string) (any, string, error) {
 
 // rangeBound is the bound as a REAL, which SQLite compares with an INTEGER
 // or a REAL by value.
-func (SQLiteDialect) rangeBound(bound float64, ph string) (any, string, error) {
+func (sqliteDialect) rangeBound(bound float64, ph string) (any, string, error) {
 	return bound, ph, nil
 }
 

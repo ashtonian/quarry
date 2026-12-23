@@ -344,7 +344,7 @@ func TestFindings_AreRefusedUnjudged(t *testing.T) {
 
 	writes := map[string]func() error{
 		"ComposePatch":  func() error { _, err := patch.ComposePatch(parsed); return err },
-		"BuildPatchSQL": func() error { _, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}); return err },
+		"BuildPatchSQL": func() error { _, err := patch.BuildPatchSQL(parsed, filtersql.SQLite()); return err },
 		"Apply":         func() error { _, err := applier.Apply(parsed, judgedRow{}); return err },
 	}
 	for name, write := range writes {
@@ -357,7 +357,7 @@ func TestFindings_AreRefusedUnjudged(t *testing.T) {
 		})
 	}
 
-	sql, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{}, patch.WithFindingsJudged())
+	sql, err := patch.BuildPatchSQL(parsed, filtersql.SQLite(), patch.WithFindingsJudged())
 	require.NoError(t, err)
 	assert.Equal(t, []any{"bad", "long"}, sql.Args)
 

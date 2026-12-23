@@ -44,8 +44,8 @@ func TestComputed_ListReadsTheExpression(t *testing.T) {
 		sql     string
 		search  string
 	}{
-		{filtersql.PostgresDialect{}, pgTagCount, "(" + labelExpr + ") ILIKE "},
-		{filtersql.SQLiteDialect{}, sqliteTagCount, "instr(quarry_fold((" + labelExpr + ")), "},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), pgTagCount, "(" + labelExpr + ") ILIKE "},
+		{filtersql.SQLite(), sqliteTagCount, "instr(quarry_fold((" + labelExpr + ")), "},
 	} {
 		t.Run(tt.dialect.Name(), func(t *testing.T) {
 			fs, ss, search := computedItems(tt.sql)
@@ -71,7 +71,7 @@ func TestComputed_ListReadsTheExpression(t *testing.T) {
 			require.NotEmpty(t, res.Cursor.Keys)
 			assert.Equal(t, "count", res.Cursor.Keys[0].Column)
 
-			assert.Equal(t, `"items"."count"`, filtersql.FieldExpr(filtersql.PostgresDialect{}, fs.Fields["count"]), "the schema names the column")
+			assert.Equal(t, `"items"."count"`, filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), fs.Fields["count"]), "the schema names the column")
 			assert.Empty(t, ss.Fields["count"].Expr)
 		})
 	}
@@ -81,7 +81,7 @@ func TestComputed_ListReadsTheExpression(t *testing.T) {
 func TestComputed_MembershipComparesTheExpression(t *testing.T) {
 	fs, _, _ := computedItems(pgTagCount)
 	ast := &filter.FilterAST{Root: &filter.FilterNode{Field: fs.Fields["count"], Op: filter.OpMember, Member: &filter.Lookup{Table: "quotas", Project: "n"}}}
-	res, err := filtersql.NewSQLBuilder(fs, filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(fs, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	require.NoError(t, err)
 	assert.Contains(t, res.Where, "("+pgTagCount+") IN (SELECT ")
 }
@@ -90,6 +90,6 @@ func TestComputed_MembershipComparesTheExpression(t *testing.T) {
 func TestNewListQuery_RefusesAComputedKey(t *testing.T) {
 	fs, ss, _ := computedItems(pgTagCount)
 	fs.Computed = append(fs.Computed, filter.ComputedColumn{Column: "id", SQL: pgTagCount})
-	_, err := filtersql.NewListQuery(fs, ss, filtersql.PostgresDialect{})
+	_, err := filtersql.NewListQuery(fs, ss, filtersql.Postgres(filtersql.PostgresConfig{}))
 	assert.ErrorContains(t, err, `key "id" is computed`)
 }

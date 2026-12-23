@@ -12,7 +12,7 @@ import (
 )
 
 // onPostgres compiles for PostgreSQL without a database.
-var onPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider, which every example binds on
+var onPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider, which every example binds on
 
 // A registered resource's schema document: what a client may filter, sort,
 // search and patch, with each field's label and facet.

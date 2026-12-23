@@ -32,7 +32,7 @@ type bareNote struct {
 // is no text search configuration name, and a mode on a resource that has
 // no search fields.
 func TestNew_SearchModes(t *testing.T) {
-	onCockroach := providertest.Compile(filtersql.CockroachDialect{})
+	onCockroach := providertest.Compile(filtersql.Cockroach(filtersql.CockroachConfig{}))
 	tests := []struct {
 		name     string
 		provider *quarry.Provider
@@ -102,7 +102,7 @@ type reading struct {
 // the resource as it is built, naming the facet: CockroachDB renders no
 // float32 key. The same resource builds on PostgreSQL.
 func TestNew_RefusesFacetsTheDialectCannotKey(t *testing.T) {
-	_, err := quarry.New[reading](providertest.Compile(filtersql.CockroachDialect{}), "readings")
+	_, err := quarry.New[reading](providertest.Compile(filtersql.Cockroach(filtersql.CockroachConfig{})), "readings")
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
 	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)

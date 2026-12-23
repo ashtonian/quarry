@@ -19,7 +19,7 @@ import (
 	"github.com/ashtonian/quarry/internal/geo"
 )
 
-// The SQL names of the functions filtersql.SQLiteDialect calls.
+// The SQL names of the functions filtersql.SQLite calls.
 const (
 	DecimalFunc        = filtersql.SQLiteDecimalFunc
 	DecimalKeyFunc     = filtersql.SQLiteDecimalKeyFunc
@@ -34,7 +34,7 @@ const (
 	StampFunc          = dialect.SQLiteStampFunc
 )
 
-// Function is one of the SQL functions filtersql.SQLiteDialect calls, or a
+// Function is one of the SQL functions filtersql.SQLite calls, or a
 // table's own expressions do (DecimalAddFunc and its neighbours): its name,
 // the number of arguments it takes, and the implementation over the argument
 // values a database/sql driver hands a scalar function. Each is

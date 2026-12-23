@@ -55,7 +55,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			TargetColumns: []string{"id"}, TargetTypes: stringKeys(1), TenantColumn: "tenant_id",
 		})
 		opts := []filtersql.IncludeQueryOption{filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "t1"}), filtersql.WithMaxIncludePerRelation(2)}
-		q, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}, {"d2"}, {"d1"}}, status, opts...)
+		q, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}, {"d2"}, {"d1"}}, status, opts...)
 		require.NoError(t, err)
 		assert.Equal(t, `SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT), include__.quarry__more, include__."status", include__."label" `+
 			`FROM unnest(COALESCE($1, ARRAY[(NULL::"commands")."device_id"])) AS "quarry__owners"("quarry__owner") `+
@@ -68,7 +68,7 @@ func TestBuildExpandQuery(t *testing.T) {
 		assert.Equal(t, []any{`{d1,d2}`, "t1"}, q.Args, "each owner once")
 		assert.Equal(t, "commands", q.Table)
 		assert.Equal(t, 2, q.Limit)
-		include, err := filtersql.BuildIncludeQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}, {"d2"}, {"d1"}}, opts...)
+		include, err := filtersql.BuildIncludeQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}, {"d2"}, {"d1"}}, opts...)
 		require.NoError(t, err)
 		assert.Contains(t, include.SQL, "ORDER BY quarry__target LIMIT 3) include__", "both read the key one past the cap")
 		assert.Equal(t, include.Args, q.Args)
@@ -84,7 +84,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			"tenant_id": {ExternalName: "tenant_id", Column: "tenant_id", DataType: core.FieldTypeString},
 		}}
 		field.Relation.OwnerKey = []string{"id"}
-		q, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}}, status,
+		q, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}}, status,
 			filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}), filtersql.WithIncludeOwner(owner), filtersql.WithMaxIncludePerRelation(2))
 		require.NoError(t, err)
 		assert.Contains(t, q.SQL, `AS "quarry__owners"("quarry__owner") JOIN "devices" owner__ ON "owner__"."id" = "quarry__owners"."quarry__owner" CROSS JOIN LATERAL (`,
@@ -99,7 +99,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			TargetColumns: []string{"zone_id"}, TargetTypes: stringKeys(1), TargetTable: "zones", TargetKeys: []string{"id"},
 		})
 		zones := []filtersql.ExpandColumn{{Name: "id", Term: `"zones"."id"`}, {Name: "label", Term: `lower(name) AS "label"`}}
-		q, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}}, zones, unscoped, filtersql.WithMaxIncludePerRelation(2))
+		q, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}}, zones, unscoped, filtersql.WithMaxIncludePerRelation(2))
 		require.NoError(t, err)
 		// Each pair is named by its zone's key and counted by the junction's
 		// spelling, in the junction's order, and the zone it joins is read
@@ -125,7 +125,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			TargetTable: "stock", TargetKeys: []string{"warehouse", "code"},
 		})
 		stock := []filtersql.ExpandColumn{{Name: "qty", Term: `"stock"."qty"`}}
-		q, err := filtersql.BuildExpandQuery(field, filtersql.SQLiteDialect{}, []core.Key{{"d1"}}, stock, unscoped)
+		q, err := filtersql.BuildExpandQuery(field, filtersql.SQLite(), []core.Key{{"d1"}}, stock, unscoped)
 		require.NoError(t, err)
 		others := `SELECT 1 FROM "device_stock" spelling__ WHERE "spelling__"."device_id" = %[1]s AND `
 		spelling := `AND ((CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY = CAST("target__"."warehouse" AS TEXT) COLLATE BINARY AND ` +
@@ -159,7 +159,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			Kind: core.ManyToMany, JoinTable: "device_zones", SourceColumns: []string{"device_id"}, SourceTypes: stringKeys(1),
 			TargetColumns: []string{"zone_id"}, TargetTypes: stringKeys(1),
 		})
-		_, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}}, status, unscoped)
+		_, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}}, status, unscoped)
 		require.EqualError(t, err, `BuildExpandQuery: field "rel" pairs keys alone, through device_zones: it names no target table to read rows of`)
 	})
 
@@ -168,7 +168,7 @@ func TestBuildExpandQuery(t *testing.T) {
 			Kind: core.HasMany, JoinTable: "commands", SourceColumns: []string{"device_id"}, SourceTypes: stringKeys(1),
 			TargetColumns: []string{"id"}, TargetTypes: stringKeys(1),
 		})
-		q, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, nil, status, unscoped)
+		q, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), nil, status, unscoped)
 		require.NoError(t, err)
 		assert.Empty(t, q.SQL, "no statement")
 		assert.Equal(t, "commands", q.Table)
@@ -190,7 +190,7 @@ func TestBuildExpandQuery(t *testing.T) {
 				`BuildExpandQuery: field "rel": expansion column "Quarry__more" begins with quarry__, which names the columns the statement computes`},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				_, err := filtersql.BuildExpandQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}}, tt.columns, unscoped)
+				_, err := filtersql.BuildExpandQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}}, tt.columns, unscoped)
 				require.EqualError(t, err, tt.err)
 			})
 		}
@@ -236,7 +236,7 @@ func TestBuildIncludeQuery_TargetTable(t *testing.T) {
 	unscoped := filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true})
 	capped := filtersql.WithMaxIncludePerRelation(2)
 
-	q, err := filtersql.BuildIncludeQuery(field, filtersql.PostgresDialect{}, []core.Key{{"d1"}}, unscoped, capped)
+	q, err := filtersql.BuildIncludeQuery(field, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"d1"}}, unscoped, capped)
 	require.NoError(t, err)
 	assert.Equal(t, `SELECT CAST("quarry__owners"."quarry__owner" AS TEXT), CAST(include__.quarry__target AS TEXT) `+
 		`FROM unnest(COALESCE($1, ARRAY[(NULL::"device_zones")."device_id"])) AS "quarry__owners"("quarry__owner") `+
@@ -247,7 +247,7 @@ func TestBuildIncludeQuery_TargetTable(t *testing.T) {
 		`ORDER BY "quarry__owners"."quarry__owner" COLLATE pg_c_utf8, include__.quarry__rank > 2, include__.quarry__target`,
 		q.SQL)
 
-	q, err = filtersql.BuildIncludeQuery(field, filtersql.SQLiteDialect{}, []core.Key{{"d1"}}, unscoped, capped)
+	q, err = filtersql.BuildIncludeQuery(field, filtersql.SQLite(), []core.Key{{"d1"}}, unscoped, capped)
 	require.NoError(t, err)
 	others := `SELECT 1 FROM "device_zones" spelling__ WHERE "spelling__"."device_id" = %[1]s AND `
 	first := `SELECT DISTINCT "j"."zone_id" COLLATE BINARY AS quarry__target FROM "device_zones" j JOIN "zones" target__ ON "target__"."id" = "j"."zone_id" ` +

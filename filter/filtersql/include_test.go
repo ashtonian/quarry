@@ -35,7 +35,7 @@ func TestBuildIncludeQuery_Postgres_TenantScoped(t *testing.T) {
 	withOwnerKeys(schema)
 	tags := schema.Fields["tags"]
 
-	q, err := filtersql.BuildIncludeQuery(tags, filtersql.PostgresDialect{}, []core.Key{{"w1"}, {"w2"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "tenant-A"}))
+	q, err := filtersql.BuildIncludeQuery(tags, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}, {"w2"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "tenant-A"}))
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -57,11 +57,11 @@ func TestBuildIncludeQuery_NoTenantBound_FailsClosed(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	withOwnerKeys(schema)
-	_, buildErr := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.PostgresDialect{}, []core.Key{{"w1"}})
+	_, buildErr := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}})
 	if buildErr == nil {
 		t.Fatal("expected a tenant-scoped error")
 	}
-	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.PostgresDialect{}, []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true}))
+	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true}))
 	if err != nil {
 		t.Fatalf("unscoped: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestIncludable_GatesTheRequestNotTheRead(t *testing.T) {
 	if !errors.Is(err, filter.ECodeInvalidRelation) {
 		t.Errorf("a client's include of a relation without quarry:\"include\": got %v, want E2083", err)
 	}
-	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.PostgresDialect{}, []core.Key{{"w1"}})
+	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}})
 	if err != nil {
 		t.Fatalf("the server's read of its keys: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestBuildIncludeQuery_RejectsNonRelation(t *testing.T) {
 		DataType: core.FieldTypeString, Includable: true,
 		// No Relation.
 	}
-	_, err := filtersql.BuildIncludeQuery(scalarField, filtersql.PostgresDialect{}, []core.Key{{"x"}})
+	_, err := filtersql.BuildIncludeQuery(scalarField, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"x"}})
 	if err == nil {
 		t.Error("expected error on non-relation field")
 	}
@@ -112,7 +112,7 @@ func TestBuildIncludeQuery_EmptyOwners_EmptySQL(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	withOwnerKeys(schema)
-	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.PostgresDialect{}, nil)
+	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -197,7 +197,7 @@ func TestBuildIncludeQuery_CapsInSQL(t *testing.T) {
 		t.Fatalf("generate: %v", err)
 	}
 	withOwnerKeys(schema)
-	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.SQLiteDialect{}, []core.Key{{"w1"}},
+	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.SQLite(), []core.Key{{"w1"}},
 		filtersql.WithIncludeRelationScope(filtersql.RelationScope{Unscoped: true}), filtersql.WithMaxIncludePerRelation(2))
 	if err != nil {
 		t.Fatalf("build: %v", err)

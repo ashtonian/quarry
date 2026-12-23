@@ -128,7 +128,7 @@ func TestNormalizeScalar_RefusesTimestampsOutsideRFC3339AndTheFourDigitYears(t *
 		assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), perr.Code, "%v: %s", in, perr.Message)
 	}
 
-	events, err := quarry.New[event](providertest.Compile(filtersql.SQLiteDialect{}), "events")
+	events, err := quarry.New[event](providertest.Compile(filtersql.SQLite()), "events")
 	require.NoError(t, err)
 	for _, in := range inputs[:8] {
 		_, err := events.MergePatchMap(map[string]any{"at": in})

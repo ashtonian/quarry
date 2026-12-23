@@ -1,6 +1,6 @@
 // Package quarrypgx is quarry's PostgreSQL provider. New opens a
 // quarry.Provider over a pgx pool, and every resource built on it
-// (quarry.New) compiles for filtersql.PostgresDialect and runs its
+// (quarry.New) compiles for filtersql.Postgres and runs its
 // requests on that pool, and its reads outside a transaction on a
 // replica's when it was opened with one (Reader); Tx wraps a transaction
 // of the application's own for a resource to run in (quarry.Resource.In).
@@ -74,11 +74,11 @@ type Option func(*config)
 
 type config struct {
 	pgxconn.Settings
-	dialect filtersql.PostgresDialect
+	dialect filtersql.PostgresConfig
 }
 
 // Collation is the code-point collation string sorts, keyset seeks and
-// string ranges compile under (filtersql.PostgresDialect.Collation): the
+// string ranges compile under (filtersql.PostgresConfig.Collation): the
 // default, filtersql.CollationPgCUTF8, needs PostgreSQL 17;
 // filtersql.CollationC serves PostgreSQL 14 to 16. New refuses a collation
 // the server lacks.
@@ -88,7 +88,7 @@ func Collation(c filtersql.PostgresCollation) Option {
 }
 
 // ContainmentMaxValues bounds the `$in` sets a jsonb path compares by
-// containment (filtersql.PostgresDialect.ContainmentMaxValues): 0, the
+// containment (filtersql.PostgresConfig.ContainmentMaxValues): 0, the
 // default, is filtersql.DefaultContainmentMaxValues, and a negative value
 // compares no set by containment.
 func ContainmentMaxValues(n int) Option {
@@ -225,7 +225,7 @@ func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec
 		Transport:    transportConfig(),
 		Label:        "quarrypgx",
 		Product:      pgxconn.ProductPostgreSQL,
-		Dialect:      cfg.dialect,
+		Dialect:      filtersql.Postgres(cfg.dialect),
 		CheckOptions: cfg.checkCollationName,
 		// A product quarry does not know is left to the collation check.
 		CheckServer: func(ctx context.Context, label string, pool *pgxpool.Pool, _ string) error {

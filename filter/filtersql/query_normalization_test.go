@@ -37,7 +37,7 @@ func TestGeo_ProgrammaticInvalidBoxRejected(t *testing.T) {
 			BottomRight: filter.GeoPoint{Lat: 40.8, Lon: -74.1},
 		},
 	}}
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		_, err := filtersql.NewSQLBuilder(schema, d).Build(inverted)
 		var pe *quarryerr.Error
 		unexpected := !errors.As(err, &pe) || pe.Code != filter.ECodeInvalidGeoCoords.String()
@@ -65,7 +65,7 @@ func TestDeterministicSQLText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestRepeatedQueryParamsBecomeIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	if err != nil {
 		t.Fatal(err)
 	}

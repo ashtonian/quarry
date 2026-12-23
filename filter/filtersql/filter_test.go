@@ -84,7 +84,7 @@ func TestFilterParser_SimpleEq(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestFilterParser_MultiCondition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +122,7 @@ func TestFilterParser_InOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestFilterParser_OrOperator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -161,7 +161,7 @@ func TestParseSort_Explicit(t *testing.T) {
 	if sr.Fields[1].Direction != filter.SortDesc {
 		t.Errorf("expected desc for created_at")
 	}
-	sql := filtersql.OrderBy(sr, filtersql.PostgresDialect{})
+	sql := filtersql.OrderBy(sr, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if sql != `ORDER BY "items"."name" ASC, "items"."created_at" DESC` {
 		t.Errorf("unexpected SQL: %q", sql)
 	}
@@ -178,7 +178,7 @@ func TestQueryParamParser_SimpleEq(t *testing.T) {
 	if ast.Root == nil {
 		t.Fatal("expected non-nil root")
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -194,7 +194,7 @@ func TestQueryParamParser_Suffixes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +210,7 @@ func TestQueryParamParser_InSuffix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestQueryParamParser_InSuffix(t *testing.T) {
 // --- ListQuery Tests ---
 
 func TestListQuery_Basic(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListFilter(`{"status":"active"}`),
 		filtersql.ListSort("-created_at"),
@@ -245,7 +245,7 @@ func TestListQuery_Basic(t *testing.T) {
 }
 
 func TestListQuery_WithCount(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListFilter(`{"status":"active"}`),
 		filtersql.ListWithTotal(filter.TotalExact),
@@ -274,10 +274,10 @@ func TestListQuery_WithTotal(t *testing.T) {
 		total    filter.Total
 		estimate string
 	}{
-		{name: "postgres estimated", dialect: filtersql.PostgresDialect{}, total: filter.TotalEstimated, estimate: `EXPLAIN (FORMAT JSON) SELECT 1 FROM "items" WHERE `},
-		{name: "postgres exact", dialect: filtersql.PostgresDialect{}, total: filter.TotalExact},
-		{name: "cockroach estimated", dialect: filtersql.CockroachDialect{}, total: filter.TotalEstimated},
-		{name: "sqlite estimated", dialect: filtersql.SQLiteDialect{}, total: filter.TotalEstimated},
+		{name: "postgres estimated", dialect: filtersql.Postgres(filtersql.PostgresConfig{}), total: filter.TotalEstimated, estimate: `EXPLAIN (FORMAT JSON) SELECT 1 FROM "items" WHERE `},
+		{name: "postgres exact", dialect: filtersql.Postgres(filtersql.PostgresConfig{}), total: filter.TotalExact},
+		{name: "cockroach estimated", dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), total: filter.TotalEstimated},
+		{name: "sqlite estimated", dialect: filtersql.SQLite(), total: filter.TotalEstimated},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			lq := mustListQuery(t, testSchema(), nil, tt.dialect)
@@ -299,7 +299,7 @@ func TestListQuery_WithTotal(t *testing.T) {
 
 // A total that is none of the three is refused, not read as none.
 func TestListQuery_RefusesAnUnknownTotal(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	_, err := lq.Build(filtersql.ListWithTotal("true"))
 	assert.ErrorContains(t, err, `total "true" is none of "exact" and "estimated"`)
 }
@@ -309,7 +309,7 @@ func TestListQuery_RefusesAnUnknownTotal(t *testing.T) {
 // estimated one plans the whole population beside the bounded count. The
 // bound needs a total and is at least 1.
 func TestListQuery_CountUpTo(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(filtersql.ListFilter(`{"status":"active"}`), filtersql.ListWithTotal(filter.TotalExact), filtersql.ListCountUpTo(5))
 	require.NoError(t, err)
 	assert.Equal(t, `SELECT COUNT(*) FROM (SELECT 1 FROM "items" WHERE "items"."status" = $1 LIMIT 5) AS bounded`, result.CountSQL)
@@ -364,7 +364,7 @@ func TestListQuery_WithSearch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			search := testSearchSchema()
 			search.Language = tt.language
-			lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{}).WithSearchSchema(search)
+			lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{})).WithSearchSchema(search)
 			result, err := lq.Build(
 				filtersql.ListFilter(`{"status":"active"}`),
 				filtersql.ListSearch("thermostat"),
@@ -381,7 +381,7 @@ func TestListQuery_WithSearch(t *testing.T) {
 }
 
 func TestListQuery_SearchEmptyNoOp(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{}).
+	lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{})).
 		WithSearchSchema(testSearchSchema())
 	result, err := lq.Build(filtersql.ListSearch(""))
 	if err != nil {
@@ -402,7 +402,7 @@ func TestListQuery_WithCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListFilter(`{"status":"active"}`),
 		filtersql.ListCursor(cursor),
@@ -416,7 +416,7 @@ func TestListQuery_WithCursor(t *testing.T) {
 }
 
 func TestListQuery_PolicyConstraints(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	pc := &filter.PolicyConstraints{
 		Constraints: []*filter.PolicyConstraint{
 			{Field: "tenant_id", Operator: filter.OpEq, Value: "t1"},
@@ -450,7 +450,7 @@ func TestListQuery_Facets(t *testing.T) {
 			"id": {ExternalName: "id", Table: "products", Column: "id", DataType: core.FieldTypeString},
 		},
 	}
-	lq := mustListQuery(t, schema, nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, schema, nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(filtersql.ListFacets("category"))
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +473,7 @@ func TestSQLBuilder_WithStartParam(t *testing.T) {
 	}
 
 	// Without offset: params start at $1.
-	b0 := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	b0 := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	r0, err := b0.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -486,7 +486,7 @@ func TestSQLBuilder_WithStartParam(t *testing.T) {
 	}
 
 	// With offset=5: params start at $6.
-	b5 := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{}, filtersql.WithStartParam(5))
+	b5 := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithStartParam(5))
 	r5, err := b5.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -511,7 +511,7 @@ func TestSQLBuilder_WithStartParam_SQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := filtersql.NewSQLBuilder(testSchema(), filtersql.SQLiteDialect{}, filtersql.WithStartParam(3))
+	b := filtersql.NewSQLBuilder(testSchema(), filtersql.SQLite(), filtersql.WithStartParam(3))
 	result, err := b.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -528,7 +528,7 @@ func TestSQLBuilder_WithStartParam_Zero(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Explicit zero should behave same as default.
-	b := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{}, filtersql.WithStartParam(0))
+	b := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.WithStartParam(0))
 	result, err := b.Build(ast)
 	if err != nil {
 		t.Fatal(err)
@@ -544,7 +544,7 @@ func TestSQLBuilder_WithStartParam_Zero(t *testing.T) {
 func TestSQLBuilder_NegativeStartParam(t *testing.T) {
 	ast, err := filter.NewFilterParser(testSchema(), nil).Parse(`{"status":"active"}`)
 	require.NoError(t, err)
-	for name, d := range map[string]filtersql.Dialect{"postgres": filtersql.PostgresDialect{}, "sqlite": filtersql.SQLiteDialect{}} {
+	for name, d := range map[string]filtersql.Dialect{"postgres": filtersql.Postgres(filtersql.PostgresConfig{}), "sqlite": filtersql.SQLite()} {
 		t.Run(name, func(t *testing.T) {
 			for _, a := range []*filter.FilterAST{ast, nil} {
 				_, err := filtersql.NewSQLBuilder(testSchema(), d, filtersql.WithStartParam(-1)).Build(a)
@@ -564,7 +564,7 @@ func TestSQLBuilder_NegativeStartParam(t *testing.T) {
 }
 
 func TestSQLBuilder_ParamCount_Empty(t *testing.T) {
-	b := filtersql.NewSQLBuilder(testSchema(), filtersql.PostgresDialect{})
+	b := filtersql.NewSQLBuilder(testSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := b.Build(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -577,7 +577,7 @@ func TestSQLBuilder_ParamCount_Empty(t *testing.T) {
 // --- ListStartParam Tests ---
 
 func TestListQuery_WithStartParam(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListFilter(`{"status":"active"}`),
 		filtersql.ListStartParam(3),

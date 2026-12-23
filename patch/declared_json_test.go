@@ -252,7 +252,7 @@ func TestDeclaredJSONReplacementPreservesCustomCodecs(t *testing.T) {
 						parsed, err = p.Parse([]byte(`[{"op":"replace","path":"/value","value":` + tt.wire + `}]`))
 					}
 					require.NoError(t, err)
-					for _, dialect := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+					for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 						plan, err := patch.BuildPatchSQL(parsed, dialect)
 						require.NoError(t, err)
 						require.Len(t, plan.Args, 1)
@@ -315,7 +315,7 @@ func TestDeclaredJSONReplacementPresence(t *testing.T) {
 		p = declaredJSONParser(typ)
 		parsed, err = p.ParseOps([]patch.RawPatchOp{{Op: "remove", Path: "/value"}})
 		require.NoError(t, err)
-		plan, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+		plan, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 		require.NoError(t, err)
 		assert.NotContains(t, plan.SetClause, "NULL")
 		require.Len(t, plan.Args, 1)
@@ -424,7 +424,7 @@ func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
 	})
 	parsed, err := patch.NewParser(schema, nil).Parse([]byte(`[{"op":"add","path":"/value/items","value":["a"]}]`))
 	require.NoError(t, err)
-	_, err = patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	_, err = patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
 	assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), pe.Code)

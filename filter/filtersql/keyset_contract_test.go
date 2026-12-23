@@ -50,7 +50,7 @@ func TestPostgresRowValueSeek(t *testing.T) {
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortDesc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListSort("-created_at"),
 		filtersql.ListCursor(cur),
@@ -78,7 +78,7 @@ func TestSQLiteRowValueSeek(t *testing.T) {
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortDesc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.SQLiteDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.SQLite())
 	result, err := lq.Build(
 		filtersql.ListSort("-created_at"),
 		filtersql.ListCursor(cur),
@@ -122,8 +122,8 @@ func TestRowValueSeek_LedByAnExpressionBoundsItsFirstKey(t *testing.T) {
 		dialect filtersql.Dialect
 		want    string
 	}{
-		{"SQLite", filtersql.SQLiteDialect{}, `(lower("walk_items"."name") COLLATE BINARY >= ?1 AND (lower("walk_items"."name") COLLATE BINARY, "walk_items"."id") > (?1, ?2))`},
-		{"PostgreSQL", filtersql.PostgresDialect{}, `(lower("walk_items"."name") COLLATE pg_c_utf8 >= $1 AND (lower("walk_items"."name") COLLATE pg_c_utf8, "walk_items"."id") > ($1, $2))`},
+		{"SQLite", filtersql.SQLite(), `(lower("walk_items"."name") COLLATE BINARY >= ?1 AND (lower("walk_items"."name") COLLATE BINARY, "walk_items"."id") > (?1, ?2))`},
+		{"PostgreSQL", filtersql.Postgres(filtersql.PostgresConfig{}), `(lower("walk_items"."name") COLLATE pg_c_utf8 >= $1 AND (lower("walk_items"."name") COLLATE pg_c_utf8, "walk_items"."id") > ($1, $2))`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			lq := mustListQuery(t, fs, ss, tt.dialect)
@@ -149,7 +149,7 @@ func TestSQLiteExpansion(t *testing.T) {
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortAsc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.SQLiteDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.SQLite())
 	result, err := lq.Build(
 		filtersql.ListSort("name,-created_at"),
 		filtersql.ListCursor(cur),
@@ -168,7 +168,7 @@ func TestMixedDirectionsExpandOnPostgres(t *testing.T) {
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortAsc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListSort("name,-created_at"),
 		filtersql.ListCursor(cur),
@@ -189,7 +189,7 @@ func TestReverseFlipsComparators(t *testing.T) {
 		filter.CursorField{Name: "created_at", Value: "2026-01-15T10:30:00Z", Direction: filter.SortDesc},
 		filter.CursorField{Name: "id", Value: "01HF3K", Direction: filter.SortDesc},
 	)
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListSort("-created_at"),
 		filtersql.ListCursor(cur),
@@ -206,7 +206,7 @@ func TestReverseFlipsComparators(t *testing.T) {
 // rejected under another — name, direction, and arity mismatches all fail
 // with ECodeInvalidCursor.
 func TestCursorFromDifferentSortRejected(t *testing.T) {
-	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	cases := []struct {
 		name   string
 		fields []filter.CursorField
@@ -242,7 +242,7 @@ func TestTieBreakerOrderByWithoutSort(t *testing.T) {
 	noDefault := &filter.SortSchema{Fields: map[string]*filter.SortFieldSchema{
 		"name": {Table: "items", Column: "name"},
 	}}
-	lq := mustListQuery(t, testSchema(), noDefault, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, testSchema(), noDefault, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build()
 	if err != nil {
 		t.Fatal(err)

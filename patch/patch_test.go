@@ -131,7 +131,7 @@ func parseSQLPatch(t *testing.T, body string) *patch.ParsedPatch {
 
 func TestBuildPatchSQL_Replace(t *testing.T) {
 	parsed := parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"new"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestBuildPatchSQL_Replace(t *testing.T) {
 
 func TestBuildPatchSQL_Remove(t *testing.T) {
 	parsed := parseSQLPatch(t, `[{"op":"remove","path":"/name"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +156,7 @@ func TestBuildPatchSQL_Remove(t *testing.T) {
 
 func TestBuildPatchSQL_SQLite(t *testing.T) {
 	parsed := parseSQLPatch(t, `[{"op":"replace","path":"/name","value":"new"}]`)
-	result, err := patch.BuildPatchSQL(parsed, filtersql.SQLiteDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
 	if err != nil {
 		t.Fatal(err)
 	}

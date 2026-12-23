@@ -27,7 +27,7 @@ func TestPairTable_OperatorsBeyondEquality(t *testing.T) {
 	schema.Fields["ranks"].RelatedBy = []*filter.FieldSchema{{ExternalName: "id", Table: "ranked_items", Column: "id", DataType: core.FieldTypeInt}}
 	parsed, err := filter.NewFilterParser(schema, nil).Parse(`{"ranks":{"$gt":3}}`)
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(parsed)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(parsed)
 	require.NoError(t, err)
 	assert.Equal(t, `EXISTS (SELECT 1 FROM "item_ranks" WHERE "item_ranks"."item_id" = "ranked_items"."id" AND "item_ranks"."rank_id" > $1)`, res.Where)
 	assert.Equal(t, []any{"3"}, res.Args)
@@ -39,7 +39,7 @@ func TestPairTable_OperatorsBeyondEquality(t *testing.T) {
 	} {
 		parsed, err := filter.NewFilterParser(schema, nil).Parse(filterJSON)
 		require.NoError(t, err, filterJSON)
-		res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(parsed)
+		res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(parsed)
 		require.NoError(t, err, filterJSON)
 		assert.Equal(t, want, res.Where, filterJSON)
 	}
@@ -65,11 +65,11 @@ func TestPairTable_KeyOfSeveralColumns(t *testing.T) {
 	field.RelatedBy = []*filter.FieldSchema{{ExternalName: "id", Table: "pair_tags", Column: "id", DataType: core.FieldTypeString}}
 	parsed, err := filter.NewFilterParser(schema, nil).Parse(`{"stock":{"$null":true}}`)
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(parsed)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(parsed)
 	require.NoError(t, err)
 	assert.Equal(t, `NOT EXISTS (SELECT 1 FROM "stock_tags" WHERE "stock_tags"."tag_id" = "pair_tags"."id")`, res.Where)
 
 	compared := &filter.FilterAST{Root: &filter.FilterNode{Field: field, Op: filter.OpEq, Value: "1/a"}}
-	_, err = filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(compared)
+	_, err = filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(compared)
 	require.ErrorContains(t, err, "relation 'stock' compares a key of several columns, which $eq cannot name; it takes $null")
 }

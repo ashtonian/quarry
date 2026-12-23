@@ -50,20 +50,20 @@ func TestKeyConstraint_SQL(t *testing.T) {
 		where   string
 		args    []any
 	}{
-		{"one column $eq", filtersql.PostgresDialect{}, &filter.PolicyConstraint{Fields: key[:1], Operator: filter.OpEq, Value: core.Key{"w1"}},
+		{"one column $eq", filtersql.Postgres(filtersql.PostgresConfig{}), &filter.PolicyConstraint{Fields: key[:1], Operator: filter.OpEq, Value: core.Key{"w1"}},
 			`"stock_items"."warehouse_id" = $1`, []any{"w1"}},
-		{"one column $in", filtersql.PostgresDialect{}, &filter.PolicyConstraint{Fields: key[:1], Operator: filter.OpIn, Value: []core.Key{{"w1"}, {"w2"}}},
+		{"one column $in", filtersql.Postgres(filtersql.PostgresConfig{}), &filter.PolicyConstraint{Fields: key[:1], Operator: filter.OpIn, Value: []core.Key{{"w1"}, {"w2"}}},
 			`"stock_items"."warehouse_id" = ANY($1)`, []any{`{w1,w2}`}},
-		{"$eq", filtersql.PostgresDialect{}, &filter.PolicyConstraint{Fields: key, Operator: filter.OpEq, Value: core.Key{"w1", "a"}},
+		{"$eq", filtersql.Postgres(filtersql.PostgresConfig{}), &filter.PolicyConstraint{Fields: key, Operator: filter.OpEq, Value: core.Key{"w1", "a"}},
 			`("stock_items"."warehouse_id" = $1 AND "stock_items"."sku" = $2)`, []any{"w1", "a"}},
-		{"postgres $in", filtersql.PostgresDialect{}, &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}, {"w2", "b"}}},
+		{"postgres $in", filtersql.Postgres(filtersql.PostgresConfig{}), &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}, {"w2", "b"}}},
 			`("stock_items"."warehouse_id", "stock_items"."sku") IN (SELECT "k"."warehouse_id", "k"."sku" FROM unnest(COALESCE($1, ARRAY[(NULL::"stock_items")."warehouse_id"]), ` +
 				`COALESCE($2, ARRAY[(NULL::"stock_items")."sku"])) AS "k"("warehouse_id", "sku"))`,
 			[]any{`{w1,w2}`, `{a,b}`}},
-		{"sqlite $in", filtersql.SQLiteDialect{}, &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}, {"w2", "b"}}},
+		{"sqlite $in", filtersql.SQLite(), &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}, {"w2", "b"}}},
 			`("stock_items"."warehouse_id", "stock_items"."sku") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))`,
 			[]any{`[["w1","a"],["w2","b"]]`}},
-		{"negated $in", filtersql.SQLiteDialect{}, &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}}, Negate: true},
+		{"negated $in", filtersql.SQLite(), &filter.PolicyConstraint{Fields: key, Operator: filter.OpIn, Value: []core.Key{{"w1", "a"}}, Negate: true},
 			`NOT (("stock_items"."warehouse_id", "stock_items"."sku") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)))`,
 			[]any{`[["w1","a"]]`}},
 	} {
@@ -103,24 +103,24 @@ func TestKeyIn_TypedColumns(t *testing.T) {
 		args    []any
 	}{
 		{
-			name: "postgres decimal", dialect: filtersql.PostgresDialect{}, columns: []string{"price"}, types: []core.TypeInfo{dec},
+			name: "postgres decimal", dialect: filtersql.Postgres(filtersql.PostgresConfig{}), columns: []string{"price"}, types: []core.TypeInfo{dec},
 			keys: []core.Key{{"1.50"}, {"12345678901234567890"}}, member: true,
 			sql: `"p"."price" = ANY($1)`, args: []any{`{1.5,12345678901234567890}`},
 		},
 		{
-			name: "sqlite decimal", dialect: filtersql.SQLiteDialect{}, columns: []string{"price"}, types: []core.TypeInfo{dec},
+			name: "sqlite decimal", dialect: filtersql.SQLite(), columns: []string{"price"}, types: []core.TypeInfo{dec},
 			keys: []core.Key{{"1.50"}}, member: false,
 			sql: `parse_decimal_key("p"."price") NOT IN (SELECT parse_decimal_key(+value) FROM json_each(?1))`, args: []any{`["1.5"]`},
 		},
 		{
-			name: "postgres device and instant", dialect: filtersql.PostgresDialect{}, columns: []string{"device_id", "at"}, types: []core.TypeInfo{str, at},
+			name: "postgres device and instant", dialect: filtersql.Postgres(filtersql.PostgresConfig{}), columns: []string{"device_id", "at"}, types: []core.TypeInfo{str, at},
 			keys: []core.Key{{"d1", "2026-01-02T04:04:05+01:00"}}, member: true,
 			sql: `("p"."device_id", "p"."at") IN (SELECT "k"."device_id", "k"."at" FROM unnest(COALESCE($1, ARRAY[(NULL::"readings")."device_id"]), ` +
 				`COALESCE($2, ARRAY[(NULL::"readings")."at"])) AS "k"("device_id", "at"))`,
 			args: []any{`{d1}`, `{2026-01-02T03:04:05.000000000Z}`},
 		},
 		{
-			name: "sqlite device and instant", dialect: filtersql.SQLiteDialect{}, columns: []string{"device_id", "at"}, types: []core.TypeInfo{str, at},
+			name: "sqlite device and instant", dialect: filtersql.SQLite(), columns: []string{"device_id", "at"}, types: []core.TypeInfo{str, at},
 			keys: []core.Key{{"d1", "2026-01-02T04:04:05+01:00"}}, member: true,
 			sql:  `("p"."device_id", "p"."at") IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))`,
 			args: []any{`[["d1","2026-01-02T03:04:05.000000000Z"]]`},
@@ -138,7 +138,7 @@ func TestKeyIn_TypedColumns(t *testing.T) {
 			assert.Equal(t, tc.args, args)
 		})
 	}
-	_, err := filtersql.SQLiteDialect{}.KeyIn("t", "t", []string{"doc"}, []core.TypeInfo{{Type: core.FieldTypeJSON}}, []core.Key{{"{}"}}, true, func(any) string { return "?" })
+	_, err := filtersql.SQLite().KeyIn("t", "t", []string{"doc"}, []core.TypeInfo{{Type: core.FieldTypeJSON}}, []core.Key{{"{}"}}, true, func(any) string { return "?" })
 	assert.ErrorContains(t, err, "doc")
 }
 
@@ -158,15 +158,15 @@ func TestStoredKeyValue(t *testing.T) {
 		{"2026-01-02T03:04:05.000000000Z", "2026-01-02T03:04:05.000000000Z"},
 	} {
 		t.Run(tc.in, func(t *testing.T) {
-			got, err := filtersql.PostgresDialect{}.StoredKeyValue(at, tc.in)
+			got, err := filtersql.Postgres(filtersql.PostgresConfig{}).StoredKeyValue(at, tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.postgres, got)
-			got, err = filtersql.SQLiteDialect{}.StoredKeyValue(at, tc.in)
+			got, err = filtersql.SQLite().StoredKeyValue(at, tc.in)
 			require.NoError(t, err)
 			assert.Equal(t, tc.in, got)
 		})
 	}
-	got, err := filtersql.PostgresDialect{}.StoredKeyValue(core.TypeInfo{Type: core.FieldTypeDecimal}, "1.5")
+	got, err := filtersql.Postgres(filtersql.PostgresConfig{}).StoredKeyValue(core.TypeInfo{Type: core.FieldTypeDecimal}, "1.5")
 	require.NoError(t, err)
 	assert.Equal(t, "1.5", got, "only a timestamp is held at another precision")
 }
@@ -189,7 +189,7 @@ func TestKeyConstraint_RefusesMalformedKeys(t *testing.T) {
 		{"mistyped value", &filter.PolicyConstraint{Fields: []string{"sku", "qty"}, Operator: filter.OpEq, Value: core.Key{"a", "many"}}, "qty"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := keyWhere(t, filtersql.PostgresDialect{}, tc.c)
+			_, err := keyWhere(t, filtersql.Postgres(filtersql.PostgresConfig{}), tc.c)
 			require.ErrorIs(t, err, filter.ErrPolicyInvalid)
 			assert.ErrorContains(t, err, tc.want)
 		})
@@ -219,7 +219,7 @@ func TestKeyConstraint_RefusesAComputedColumnOfSeveral(t *testing.T) {
 
 	ast, err := apply(&filter.PolicyConstraint{Fields: []string{"sku"}, Operator: filter.OpIn, Value: []core.Key{{"a"}}})
 	require.NoError(t, err)
-	res, err := filtersql.NewSQLBuilder(schema, filtersql.SQLiteDialect{}).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, filtersql.SQLite()).Build(ast)
 	require.NoError(t, err)
 	assert.Contains(t, res.Where, `lower("stock_items"."code")`)
 }

@@ -44,7 +44,7 @@ func facetSchemaWithRelation() *filter.ResourceSchema {
 func TestBuildFacetQuery_RelationFacet_PostgresJoin(t *testing.T) {
 	q, err := filtersql.BuildFacetQuery(
 		facetSchemaWithRelation(),
-		filtersql.PostgresDialect{},
+		filtersql.Postgres(filtersql.PostgresConfig{}),
 		`"items"."tenant_id" = $1`,
 		[]any{"t1"},
 		[]filtersql.FacetRequest{
@@ -80,7 +80,7 @@ func TestBuildFacetQuery_RelationFacet_NoTenantBound_FailsClosed(t *testing.T) {
 	build := func(opts ...filtersql.BuildFacetQueryOption) (filter.FacetQuery, error) {
 		facetQuery, err := filtersql.BuildFacetQuery(
 			facetSchemaWithRelation(),
-			filtersql.PostgresDialect{},
+			filtersql.Postgres(filtersql.PostgresConfig{}),
 			"items.tenant_id = $1",
 			[]any{"t1"},
 			[]filtersql.FacetRequest{{Field: "tags"}},
@@ -105,7 +105,7 @@ func TestBuildFacetQuery_RelationFacet_NoTenantBound_FailsClosed(t *testing.T) {
 func TestBuildFacetQuery_RelationFacet_MixedWithScalar(t *testing.T) {
 	q, err := filtersql.BuildFacetQuery(
 		facetSchemaWithRelation(),
-		filtersql.PostgresDialect{},
+		filtersql.Postgres(filtersql.PostgresConfig{}),
 		"1=1",
 		nil,
 		[]filtersql.FacetRequest{
@@ -138,7 +138,7 @@ func TestBuildFacetQuery_RelationFacet_RejectsRange(t *testing.T) {
 	rs.Fields["tags"].FacetSchema = &filter.FacetSchema{Type: filter.FacetTypeRange}
 	_, err := filtersql.BuildFacetQuery(
 		rs,
-		filtersql.PostgresDialect{},
+		filtersql.Postgres(filtersql.PostgresConfig{}),
 		"1=1", nil,
 		[]filtersql.FacetRequest{{Field: "tags"}},
 	)
@@ -154,7 +154,7 @@ func TestBuildFacetQuery_RelationFacet_RejectsRange(t *testing.T) {
 func TestBuildFacetQuery_RelationFacet_SQLite(t *testing.T) {
 	q, err := filtersql.BuildFacetQuery(
 		facetSchemaWithRelation(),
-		filtersql.SQLiteDialect{},
+		filtersql.SQLite(),
 		"1=1", nil,
 		[]filtersql.FacetRequest{{Field: "tags"}},
 		filtersql.WithFacetRelationScope(filtersql.RelationScope{Tenant: "tenant-A"}),
@@ -171,7 +171,7 @@ func TestBuildFacetQuery_RelationFacet_SQLite(t *testing.T) {
 // TestCountStarWithoutJoin confirms the common no-relation case keeps the
 // cheaper COUNT(*) — the distinct path is scoped to actual row multiplication.
 func TestCountStarWithoutJoin(t *testing.T) {
-	lq := mustListQuery(t, facetSchemaWithRelation(), nil, filtersql.PostgresDialect{})
+	lq := mustListQuery(t, facetSchemaWithRelation(), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := lq.Build(
 		filtersql.ListFilter(`{"status":"active"}`),
 		filtersql.ListWithTotal(filter.TotalExact),

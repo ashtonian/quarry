@@ -31,7 +31,7 @@ func choice(name string, d filtersql.Dialect) quarryprovider.Choice {
 }
 
 func TestOpen_OpensTheNamedChoice(t *testing.T) {
-	opened, err := quarryprovider.Open(t.Context(), "postgres", choice("sqlite", filtersql.SQLiteDialect{}), choice("postgres", filtersql.PostgresDialect{}))
+	opened, err := quarryprovider.Open(t.Context(), "postgres", choice("sqlite", filtersql.SQLite()), choice("postgres", filtersql.Postgres(filtersql.PostgresConfig{})))
 	require.NoError(t, err)
 	assert.Equal(t, "postgres", opened.Provider().Name())
 }
@@ -52,11 +52,11 @@ func TestOpen_Refuses(t *testing.T) {
 		choices []quarryprovider.Choice
 		want    string
 	}{
-		{"a name the binary does not link", "mysql", []quarryprovider.Choice{choice("sqlite", filtersql.SQLiteDialect{}), choice("postgres", filtersql.PostgresDialect{})}, `quarryprovider: provider: "mysql": this binary links postgres, sqlite`},
-		{"an empty name", "", []quarryprovider.Choice{choice("sqlite", filtersql.SQLiteDialect{})}, `quarryprovider: provider: "": this binary links sqlite`},
+		{"a name the binary does not link", "mysql", []quarryprovider.Choice{choice("sqlite", filtersql.SQLite()), choice("postgres", filtersql.Postgres(filtersql.PostgresConfig{}))}, `quarryprovider: provider: "mysql": this binary links postgres, sqlite`},
+		{"an empty name", "", []quarryprovider.Choice{choice("sqlite", filtersql.SQLite())}, `quarryprovider: provider: "": this binary links sqlite`},
 		{"no choice", "sqlite", nil, "quarryprovider: no provider to choose from"},
-		{"a choice given twice", "sqlite", []quarryprovider.Choice{choice("sqlite", filtersql.SQLiteDialect{}), choice("sqlite", filtersql.SQLiteDialect{})}, `quarryprovider: choice "sqlite": given twice`},
-		{"a choice without a name", "sqlite", []quarryprovider.Choice{choice("", filtersql.SQLiteDialect{})}, "quarryprovider: choice 0: no name"},
+		{"a choice given twice", "sqlite", []quarryprovider.Choice{choice("sqlite", filtersql.SQLite()), choice("sqlite", filtersql.SQLite())}, `quarryprovider: choice "sqlite": given twice`},
+		{"a choice without a name", "sqlite", []quarryprovider.Choice{choice("", filtersql.SQLite())}, "quarryprovider: choice 0: no name"},
 		{"a choice without Open", "sqlite", []quarryprovider.Choice{{Name: "sqlite"}}, `quarryprovider: choice "sqlite": no Open`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

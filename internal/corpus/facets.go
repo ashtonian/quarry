@@ -540,8 +540,8 @@ func buildFacetQueryRelationFacetTargetKeyOfSeveralColumns(t *testing.T, engine 
 			want    string
 			group   string
 		}{
-			{"postgres", filtersql.PostgresDialect{}, `array_to_json(ARRAY[`, `GROUP BY ("j"."warehouse_id"::text COLLATE pg_c_utf8), ("j"."sku"::text COLLATE pg_c_utf8)`},
-			{"sqlite", filtersql.SQLiteDialect{}, `json_array(`, `GROUP BY (CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY), (CAST("j"."sku" AS TEXT) COLLATE BINARY)`},
+			{"postgres", filtersql.Postgres(filtersql.PostgresConfig{}), `array_to_json(ARRAY[`, `GROUP BY ("j"."warehouse_id"::text COLLATE pg_c_utf8), ("j"."sku"::text COLLATE pg_c_utf8)`},
+			{"sqlite", filtersql.SQLite(), `json_array(`, `GROUP BY (CAST("j"."warehouse_id" AS TEXT) COLLATE BINARY), (CAST("j"."sku" AS TEXT) COLLATE BINARY)`},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
 				q, err := build(tt.dialect)

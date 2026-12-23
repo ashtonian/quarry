@@ -28,8 +28,8 @@ import (
 // database (providertest.Compile), for an example of what a resource parses
 // and builds rather than of what its statements read.
 var (
-	onSQLite   = providertest.Compile(filtersql.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
-	onPostgres = providertest.Compile(filtersql.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
+	onSQLite   = providertest.Compile(filtersql.SQLite())                             //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
+	onPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider per dialect, which every example binds on
 )
 
 // The guides' remaining SQL: each example's output is quoted by a block in
@@ -253,7 +253,7 @@ type Account struct {
 // is built, naming the table, the column and the dialect.
 func ExampleReadExpr() {
 	groups := quarry.ReadExpr("group_ids", func(d filtersql.Dialect) (string, error) {
-		_, postgres := d.(filtersql.PostgresDialect)
+		postgres := filtersql.KindOf(d) == filtersql.KindPostgres
 		if !postgres {
 			return "", filter.ErrUnsupportedDialect
 		}
@@ -447,7 +447,7 @@ func Example_relations() {
 // in SQL.
 func Example_include() {
 	tp := products(onPostgres)
-	q, err := filtersql.BuildIncludeQuery(tp.FilterSchema().Fields["collections"], filtersql.PostgresDialect{},
+	q, err := filtersql.BuildIncludeQuery(tp.FilterSchema().Fields["collections"], filtersql.Postgres(filtersql.PostgresConfig{}),
 		[]core.Key{{"0190f3c2-0000-7000-8000-000000000011"}, {"0190f3c2-0000-7000-8000-000000000012"}})
 	if err != nil {
 		panic(err)
@@ -489,7 +489,7 @@ func Example_patches() {
 		panic(err)
 	}
 	fmt.Println(mergeBody)
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		set, buildErr := patch.BuildPatchSQL(merge, d)
 		if buildErr != nil {
 			panic(buildErr)
@@ -501,7 +501,7 @@ func Example_patches() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filtersql.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}

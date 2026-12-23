@@ -30,18 +30,18 @@ func TestIn_RefusesATransactionOfAnotherKind(t *testing.T) {
 	r := quarrytest.ExecItems(fixture.OnSQLite)
 	assert.Same(t, fixture.OnSQLite, r.Provider())
 
-	scoped, err := r.In(providertest.Tx(filtersql.SQLiteDialect{}))
+	scoped, err := r.In(providertest.Tx(filtersql.SQLite()))
 	require.NoError(t, err)
 	assert.Same(t, fixture.OnSQLite, scoped.Provider())
 
-	_, err = r.In(providertest.Tx(filtersql.PostgresDialect{}))
+	_, err = r.In(providertest.Tx(filtersql.Postgres(filtersql.PostgresConfig{})))
 	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
 	require.ErrorContains(t, err, "quarry: exec_items: postgres transaction for a resource on sqlite")
 	_, err = r.In(nil)
 	require.ErrorContains(t, err, "quarry: exec_items: nil transaction")
 
 	devices := quarry.MustNew[quarrytest.UntenantedDevice](fixture.OnPostgres, "devices")
-	_, err = devices.In(providertest.Tx(filtersql.SQLiteDialect{}))
+	_, err = devices.In(providertest.Tx(filtersql.SQLite()))
 	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
 	require.ErrorContains(t, err, "quarry: devices: sqlite transaction for a resource on postgres")
 }

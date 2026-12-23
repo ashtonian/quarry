@@ -35,12 +35,12 @@ func rankToken(score, label, id any) *filter.PageToken {
 }
 
 func TestOrderByKeys_NoKeysIsNoClause(t *testing.T) {
-	assert.Empty(t, filtersql.OrderByKeys(filtersql.PostgresDialect{}, nil, false))
+	assert.Empty(t, filtersql.OrderByKeys(filtersql.Postgres(filtersql.PostgresConfig{}), nil, false))
 }
 
 // The walk backwards is the walk forwards inverted, NULL placement too.
 func TestOrderByKeys_ReverseInvertsEveryKey(t *testing.T) {
-	for _, d := range []filtersql.Dialect{filtersql.PostgresDialect{}, filtersql.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		forward := filtersql.OrderByKeys(d, rankKeys(), false)
 		backward := filtersql.OrderByKeys(d, rankKeys(), true)
 		assert.Contains(t, forward, `"score" DESC`)
@@ -63,7 +63,7 @@ func TestSeekPredicate_RefusesAForeignToken(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			bound := 0
-			_, err := filtersql.SeekPredicate(filtersql.PostgresDialect{}, rankKeys(), token, func(any) string {
+			_, err := filtersql.SeekPredicate(filtersql.Postgres(filtersql.PostgresConfig{}), rankKeys(), token, func(any) string {
 				bound++
 				return "$x"
 			})
@@ -91,9 +91,9 @@ func TestSeekPredicate_BindsEachValueOnce(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var args []any
-			where, err := filtersql.SeekPredicate(filtersql.PostgresDialect{}, rankKeys(), tt.token, func(v any) string {
+			where, err := filtersql.SeekPredicate(filtersql.Postgres(filtersql.PostgresConfig{}), rankKeys(), tt.token, func(v any) string {
 				args = append(args, v)
-				bind := filtersql.PostgresDialect{}.Placeholder(len(args))
+				bind := filtersql.Postgres(filtersql.PostgresConfig{}).Placeholder(len(args))
 				return bind
 			})
 			require.NoError(t, err)

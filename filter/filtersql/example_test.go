@@ -27,12 +27,12 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	pg, err := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{}).Build(ast)
+	pg, err := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{})).Build(ast)
 	if err != nil {
 		panic(err)
 	}
 	fmt.Println(pg.Where, pg.Args)
-	lite, err := filtersql.NewSQLBuilder(schema, filtersql.SQLiteDialect{}).Build(ast)
+	lite, err := filtersql.NewSQLBuilder(schema, filtersql.SQLite()).Build(ast)
 	if err != nil {
 		panic(err)
 	}
@@ -62,7 +62,7 @@ func ExampleNewSQLBuilder() {
 		return
 	}
 
-	builder := filtersql.NewSQLBuilder(schema, filtersql.PostgresDialect{})
+	builder := filtersql.NewSQLBuilder(schema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	result, err := builder.Build(ast)
 	if err != nil {
 		fmt.Println("error:", err)
@@ -106,7 +106,7 @@ func ExampleNewListQuery() {
 		MaxFields:    3,
 	}
 
-	lq, err := filtersql.NewListQuery(schema, sortSchema, filtersql.PostgresDialect{})
+	lq, err := filtersql.NewListQuery(schema, sortSchema, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		fmt.Println("error:", err)
 		return

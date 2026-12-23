@@ -159,9 +159,9 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filtersql.Dialect, cases [
 
 // refusesFloat32Terms reports whether d refuses a terms facet on values of
 // type t: CockroachDB, which has no float32 to render a float32's key from
-// (filtersql.CockroachDialect).
+// (filtersql.Cockroach).
 func refusesFloat32Terms(d filtersql.Dialect, t core.TypeInfo) bool {
-	_, cockroach := d.(filtersql.CockroachDialect)
+	cockroach := filtersql.KindOf(d) == filtersql.KindCockroach
 	elem := t.Type
 	if elem == core.FieldTypeArray {
 		elem = t.Elem
@@ -172,9 +172,9 @@ func refusesFloat32Terms(d filtersql.Dialect, t core.TypeInfo) bool {
 
 // refusesNetworkKeys reports whether d refuses a key of type t's values:
 // CockroachDB, which orders an INET by its prefix length before its
-// network (filtersql.CockroachDialect), refuses an inet or cidr key.
+// network (filtersql.Cockroach), refuses an inet or cidr key.
 func refusesNetworkKeys(d filtersql.Dialect, t core.TypeInfo) bool {
-	_, cockroach := d.(filtersql.CockroachDialect)
+	cockroach := filtersql.KindOf(d) == filtersql.KindCockroach
 	refuses := cockroach && corevalue.IsNetworkType(t.Type)
 	return refuses
 }

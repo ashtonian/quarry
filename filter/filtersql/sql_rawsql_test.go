@@ -12,7 +12,7 @@ import (
 
 func buildRaw(t *testing.T, rawSQL string, args ...any) *filter.SQLResult {
 	t.Helper()
-	b := filtersql.NewSQLBuilder(nil, filtersql.PostgresDialect{})
+	b := filtersql.NewSQLBuilder(nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	res, err := b.Build(&filter.FilterAST{Root: &filter.FilterNode{
 		Op:      filter.OpRawSQL,
 		RawSQL:  rawSQL,
@@ -81,7 +81,7 @@ func TestBuildRawSQL_Renumber(t *testing.T) {
 }
 
 func TestBuildRawSQL_PlaceholderOutOfRange(t *testing.T) {
-	b := filtersql.NewSQLBuilder(nil, filtersql.PostgresDialect{})
+	b := filtersql.NewSQLBuilder(nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	_, err := b.Build(&filter.FilterAST{Root: &filter.FilterNode{
 		Op:      filter.OpRawSQL,
 		RawSQL:  "x = $5",
@@ -96,7 +96,7 @@ func TestBuildRawSQL_PlaceholderOutOfRange(t *testing.T) {
 // every row.
 func TestBuildRawSQL_EmptyIsRefused(t *testing.T) {
 	for _, raw := range []string{"", "  "} {
-		b := filtersql.NewSQLBuilder(nil, filtersql.PostgresDialect{})
+		b := filtersql.NewSQLBuilder(nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 		_, err := b.Build(&filter.FilterAST{Root: &filter.FilterNode{Op: filter.OpAnd, Children: []*filter.FilterNode{
 			{Op: filter.OpRawSQL, RawSQL: raw},
 			{Op: filter.OpRawSQL, RawSQL: "x = $1", RawArgs: []any{1}},

@@ -22,7 +22,7 @@ func GeoKeys(f *filter.FieldSchema) (lat, lon string) {
 	return lat, lon
 }
 
-// GeoBox is the envelope filtersql.PostgresDialect builds for bb.
+// GeoBox is the envelope filtersql.Postgres builds for bb.
 func GeoBox(bb *filter.GeoBoundingBox) geo.Box {
 	box := geo.Box{South: bb.BottomRight.Lat, North: bb.TopLeft.Lat, West: bb.TopLeft.Lon, East: bb.BottomRight.Lon}
 	return box

@@ -56,7 +56,7 @@ func TestBuildFacetQuery_ChecksHandBuiltFacets(t *testing.T) {
 			f := tc.field
 			f.ExternalName, f.Table, f.Column, f.Facetable = "x", "items", "x", true
 			rs := &filter.ResourceSchema{Name: "items", Fields: map[string]*filter.FieldSchema{"x": f}}
-			_, err := filtersql.BuildFacetQuery(rs, filtersql.SQLiteDialect{}, "1=1", nil, []filtersql.FacetRequest{{Field: "x"}})
+			_, err := filtersql.BuildFacetQuery(rs, filtersql.SQLite(), "1=1", nil, []filtersql.FacetRequest{{Field: "x"}})
 			require.ErrorContains(t, err, `BuildFacetQuery: facet "x": `+tc.want)
 			_, isCodedError := errors.AsType[*quarryerr.Error](err)
 			assert.False(t, isCodedError)

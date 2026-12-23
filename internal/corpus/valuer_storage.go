@@ -279,9 +279,9 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 	for _, c := range taggedColumns() {
 		t.Run(c.column, func(t *testing.T) {
 			_, err := r.ParseMergePatch([]byte(`{"` + c.column + `":` + members[c.column] + `}`))
-			refused(t, err, patch.ECodePatchValueInvalid, c)
+			refused(t, err, core.CodePatchValueInvalid, c)
 			_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/` + c.column + `/x","value":5}]`))
-			refused(t, err, patch.ECodePatchValueInvalid, c)
+			refused(t, err, core.CodePatchValueInvalid, c)
 		})
 	}
 	for _, tc := range []struct {

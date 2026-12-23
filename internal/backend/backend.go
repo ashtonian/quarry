@@ -1017,7 +1017,7 @@ func (r *Resource) CheckBatchRow(key core.Key, update *patch.ComposedPatch) erro
 	}
 	preconditions := update.Preconditions()
 	if len(preconditions) != 0 {
-		refused := core.NewError(patch.ECodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
+		refused := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("row %v: a batch update does not compile an operation on a JSON document field that the stored row must decide, below the field or a merge whose object a whole write refuses; update the row on its own", key),
 			core.WithPath(preconditions[0].Path))
 		return refused
 	}

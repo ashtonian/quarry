@@ -133,7 +133,7 @@ func TestParse_RefusesAMemberItsTypeWritesByNoValue(t *testing.T) {
 				findings := parsed.Findings()
 				require.Len(t, findings, 1)
 				assert.Equal(t, tt.member, findings[0].Member)
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), findings[0].Err.Code)
+				assert.Equal(t, core.CodePatchValueInvalid.String(), findings[0].Err.Code)
 				require.EqualError(t, refused, findings[0].Err.Error())
 			})
 		}

@@ -39,19 +39,19 @@ func TestBuildPatchSQL_RejectsUncompilableOps(t *testing.T) {
 		ops  string
 		code string
 	}{
-		"move":                                  {ops: `[{"op":"move","from":"/name","path":"/name"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"copy":                                  {ops: `[{"op":"copy","from":"/name","path":"/name"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"nested append":                         {ops: `[{"op":"array_append","path":"/meta/color","value":"red"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"a member that reads as an array index": {ops: `[{"op":"replace","path":"/meta/0","value":"red"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"the end of an array":                   {ops: `[{"op":"add","path":"/meta/-","value":"red"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"test":                                  {ops: `[{"op":"test","path":"/name","value":"orig"}]`, code: patch.ECodeTestOpSQL.String()},
+		"move":                                  {ops: `[{"op":"move","from":"/name","path":"/name"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"copy":                                  {ops: `[{"op":"copy","from":"/name","path":"/name"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"nested append":                         {ops: `[{"op":"array_append","path":"/meta/color","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"a member that reads as an array index": {ops: `[{"op":"replace","path":"/meta/0","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"the end of an array":                   {ops: `[{"op":"add","path":"/meta/-","value":"red"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"test":                                  {ops: `[{"op":"test","path":"/name","value":"orig"}]`, code: core.CodeTestOpSQL.String()},
 		// A native array's element is written only by an add at its end.
-		"an element inserted at the start":    {ops: `[{"op":"add","path":"/tags/0","value":"x"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"an element inserted past the end":    {ops: `[{"op":"add","path":"/tags/3","value":"x"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"an element replaced":                 {ops: `[{"op":"replace","path":"/tags/0","value":"x"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"an element removed":                  {ops: `[{"op":"remove","path":"/tags/0"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"the end of an array replaced":        {ops: `[{"op":"replace","path":"/tags/-","value":"x"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
-		"an element inserted after an append": {ops: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`, code: patch.ECodeOpNotSQLCompilable.String()},
+		"an element inserted at the start":    {ops: `[{"op":"add","path":"/tags/0","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"an element inserted past the end":    {ops: `[{"op":"add","path":"/tags/3","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"an element replaced":                 {ops: `[{"op":"replace","path":"/tags/0","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"an element removed":                  {ops: `[{"op":"remove","path":"/tags/0"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"the end of an array replaced":        {ops: `[{"op":"replace","path":"/tags/-","value":"x"}]`, code: core.CodeOpNotSQLCompilable.String()},
+		"an element inserted after an append": {ops: `[{"op":"add","path":"/tags/-","value":"x"},{"op":"add","path":"/tags/0","value":"y"}]`, code: core.CodeOpNotSQLCompilable.String()},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -179,7 +179,7 @@ func TestParse_AnAddAtAnArraysEndIsHeldToTheArraysElement(t *testing.T) {
 			refusals["Apply"] = err
 			for name, err := range refusals {
 				pe := requireCodedError(t, err)
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code, "%s: %s", name, body)
+				assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code, "%s: %s", name, body)
 				assert.Equal(t, "/counts/-", pe.Path, "%s: %s", name, body)
 			}
 		}

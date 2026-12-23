@@ -98,7 +98,7 @@ func (a *Resource) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest
 func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error) {
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := core.NewError(patch.ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
 		return nil, err
 	}
 	// Decoded as any value, so that a body the decoder refuses, such as one
@@ -107,12 +107,12 @@ func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error
 	var document any
 	err := r.decoder.Decode(body, &document)
 	if err != nil {
-		err = core.NewError(patch.ECodeInvalidJSON, "invalid JSON syntax in a "+request+" body", core.WithCause(err))
+		err = core.NewError(core.CodeInvalidJSON, "invalid JSON syntax in a "+request+" body", core.WithCause(err))
 		return nil, err
 	}
 	members, isObject := document.(map[string]any)
 	if !isObject {
-		err = core.NewError(patch.ECodeInvalidJSON, "a "+request+" body is a JSON object")
+		err = core.NewError(core.CodeInvalidJSON, "a "+request+" body is a JSON object")
 		return nil, err
 	}
 	return members, nil
@@ -207,7 +207,7 @@ func (r *Core) checkKeyPath(body *patch.ParsedPatch) error {
 		if err != nil {
 			return err
 		}
-		refused := core.NewError(patch.ECodePatchValueInvalid,
+		refused := core.NewError(core.CodePatchValueInvalid,
 			fmt.Sprintf("invalid value for path '%s': key value %q has no item path, since URL parsing drops it from a path", op.Path, text),
 			core.WithPath(op.Path), core.WithField(name[0]))
 		return refused
@@ -302,7 +302,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	r := a.Core
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
-		err := core.NewError(patch.ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
+		err := core.NewError(core.CodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
 		return nil, err
 	}
 	limits, err := r.limits(Limits{})
@@ -313,7 +313,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 	start, err := dec.ReadToken()
 	kind := start.Kind()
 	if err != nil || kind != '[' {
-		err = core.NewError(patch.ECodeInvalidJSON, "a create batch is a JSON array of objects", core.WithCause(err))
+		err = core.NewError(core.CodeInvalidJSON, "a create batch is a JSON array of objects", core.WithCause(err))
 		return nil, err
 	}
 	var (
@@ -330,7 +330,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 		}
 		element, err = dec.ReadValue()
 		if err != nil {
-			err = core.NewError(patch.ECodeInvalidJSON, "a create batch is a JSON array of objects", core.WithIndex(i), core.WithCause(err))
+			err = core.NewError(core.CodeInvalidJSON, "a create batch is a JSON array of objects", core.WithIndex(i), core.WithCause(err))
 			return nil, err
 		}
 		req, err = a.ParseCreate(element, opts...)
@@ -345,7 +345,7 @@ func (a *Resource) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Create
 		_, err = dec.ReadToken()
 	}
 	if !errors.Is(err, io.EOF) {
-		err = core.NewError(patch.ECodeInvalidJSON, "a create batch is one JSON array", core.WithCause(err))
+		err = core.NewError(core.CodeInvalidJSON, "a create batch is one JSON array", core.WithCause(err))
 		return nil, err
 	}
 	return reqs, nil

@@ -8,35 +8,21 @@ import (
 	"github.com/ashtonian/quarry/core"
 )
 
-// The HTTP contract's own codes, which no store verb raises.
-const (
-	// ECodePreconditionFailed is a write whose If-Match names no tag of
-	// the row's state (ErrPrecondition), answered 412.
-	ECodePreconditionFailed = core.CodePreconditionFailed
-	// ECodePreconditionRequired is a one-row write without If-Match on
-	// routes that require one (RequirePreconditions), answered 428.
-	ECodePreconditionRequired = core.CodePreconditionRequired
-	// ECodePreferenceRefused is a preference the server does not recognise
-	// or cannot apply on the route, under Prefer: handling=strict,
-	// answered 400; details.tokens names them.
-	ECodePreferenceRefused = core.CodePreferenceRefused
-)
-
 // ErrPrecondition matches a write refused because the row's state is not
 // the one If-Match names (errors.Is): E2094, nothing written.
-var ErrPrecondition error = ECodePreconditionFailed
+var ErrPrecondition error = core.CodePreconditionFailed
 
 // preconditionFailed is the E2094 of a request whose If-Match or
 // If-None-Match does not hold for the target's state.
 func preconditionFailed() *core.Error {
-	err := core.NewError(ECodePreconditionFailed, "a precondition the request names does not hold for the target's state")
+	err := core.NewError(core.CodePreconditionFailed, "a precondition the request names does not hold for the target's state")
 	return err
 }
 
 // preconditionRequired is the E2095 of a one-row write without If-Match
 // on routes that require one.
 func preconditionRequired() *core.Error {
-	err := core.NewError(ECodePreconditionRequired, "this write needs If-Match naming the row's ETag", core.WithDetail("header", "If-Match"))
+	err := core.NewError(core.CodePreconditionRequired, "this write needs If-Match naming the row's ETag", core.WithDetail("header", "If-Match"))
 	return err
 }
 

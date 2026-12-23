@@ -45,7 +45,7 @@ func TestParse_BoundsAnOperationsFailures(t *testing.T) {
 			assert.Equal(t, 10, parseErrorCount(err))
 			pe, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok)
-			assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 			assert.Equal(t, elements, pe.Details[patch.DetailFailureCount])
 			assert.Less(t, len(err.Error()), 4096)
 		})

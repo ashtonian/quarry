@@ -760,7 +760,7 @@ func TestHandler_ServesTheDocument(t *testing.T) {
 	refused := serve(http.MethodGet, http.Header{"If-Match": {`"other"`}})
 	assert.Equal(t, http.StatusPreconditionFailed, refused.Code)
 	problem := client.DecodeError(refused.Code, refused.Body.Bytes())
-	assert.Equal(t, client.Code(exchange.ECodePreconditionFailed.String()), problem.Code)
+	assert.Equal(t, client.Code(core.CodePreconditionFailed.String()), problem.Code)
 	head := serve(http.MethodHead, nil)
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, etag, head.Header().Get("ETag"))

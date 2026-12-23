@@ -42,7 +42,7 @@ func TestError_IsByCode(t *testing.T) {
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
 	var pe *core.Error
 	require.ErrorAs(t, fmt.Errorf("update: %w", err), &pe)
-	assert.ErrorIs(t, err, patch.ECodePatchFieldNotFound)
+	require.ErrorIs(t, err, core.CodePatchFieldNotFound)
 	assert.Equal(t, "/nope", pe.Path)
 	require.NotNil(t, pe.Index)
 	assert.Equal(t, 0, *pe.Index)

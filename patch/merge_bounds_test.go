@@ -38,7 +38,7 @@ func TestParseMergePatch_BoundsDepth(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(`{"doc":{"a":{"b":1}}}`), patchtest.MergeSchema(""), cfg)
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(`{"doc":{"a":{"b":{"c":1}}}}`), patchtest.MergeSchema(""), cfg)
-	requireCode(t, err, patch.ECodePathTooDeep.String())
+	requireCode(t, err, core.CodeDepthExceeded.String())
 
 	// Arrays replace whole; objects inside them do not merge.
 	_, err = patch.ParseMergePatch([]byte(`{"doc":{"a":[[{"x":{"y":{"z":1}}}]]}}`), patchtest.MergeSchema(""), cfg)
@@ -58,7 +58,7 @@ func TestParseMergePatch_BoundsNestedObjects(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(objects(9)), patchtest.MergeSchema(""), nil) // 1 + 9 = MaxOperations
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(objects(10)), patchtest.MergeSchema(""), nil)
-	requireCode(t, err, patch.ECodeTooManyOps.String())
+	requireCode(t, err, core.CodeTooManyOps.String())
 
 	scalars := make([]string, 1000)
 	for i := range scalars {

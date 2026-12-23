@@ -535,7 +535,7 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		if op.Schema.SQLType.IsJSON() {
 			assignStoredJSONErr := assignStoredJSON(fv, value)
 			if assignStoredJSONErr != nil {
-				err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", fieldName, assignStoredJSONErr),
+				err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", fieldName, assignStoredJSONErr),
 					core.WithPath(op.Path), core.WithCause(assignStoredJSONErr))
 				return err
 			}
@@ -552,7 +552,7 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		}
 		err = assignValue(fv, value)
 		if err != nil {
-			invalid := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", fieldName, err),
+			invalid := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", fieldName, err),
 				core.WithPath(op.Path), core.WithCause(err))
 			return invalid
 		}
@@ -570,7 +570,7 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 func (a *applier) writable(w *workingCopy, name, path string) (reflect.Value, error) {
 	field, ok := a.fields[name]
 	if !ok {
-		err := core.NewError(ECodePatchFieldNotFound, fmt.Sprintf("schema-validated path %q has no matching %q-tagged struct field on %s", path, a.fieldNameTag, gowalker.TypeText(w.root.Type())),
+		err := core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("schema-validated path %q has no matching %q-tagged struct field on %s", path, a.fieldNameTag, gowalker.TypeText(w.root.Type())),
 			core.WithPath(path))
 		return reflect.Value{}, err
 	}
@@ -880,7 +880,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			name := tokens[0]
 			field, ok := a.fields[name]
 			if !ok {
-				err = core.NewError(ECodePatchFieldNotFound, fmt.Sprintf("patch path %q has no writable struct field", path),
+				err = core.NewError(core.CodePatchFieldNotFound, fmt.Sprintf("patch path %q has no writable struct field", path),
 					core.WithPath(path))
 				return err
 			}
@@ -909,7 +909,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		if storage[name].IsJSON() {
 			err = assignStoredJSON(dst, value)
 			if err != nil {
-				err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", name, err),
+				err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", name, err),
 					core.WithPath(pointer), core.WithCause(err))
 				return err
 			}
@@ -921,7 +921,7 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 		err = a.setField(dst, a.fields[name], value)
 		if err != nil {
-			err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", name, err),
+			err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", name, err),
 				core.WithPath(pointer), core.WithCause(err))
 			return err
 		}
@@ -1012,7 +1012,7 @@ func validateTransferValue(op *PatchOperation, value any, index int) error {
 		}
 	}
 	if err != nil {
-		err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, err),
+		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("invalid transfer to path %q at index %d: %v", op.Path, index, err),
 			core.WithPath(op.Path), core.WithIndex(index), core.WithCause(err))
 		return err
 	}
@@ -1022,7 +1022,7 @@ func validateTransferValue(op *PatchOperation, value any, index int) error {
 // testValue evaluates a test operation against doc.
 func testValue(doc map[string]any, op *PatchOperation, index int) error {
 	fail := func(msg string) error {
-		err := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("test operation %d: %s", index, msg),
+		err := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("test operation %d: %s", index, msg),
 			core.WithPath(op.Path), core.WithIndex(index))
 		return err
 	}
@@ -1097,7 +1097,7 @@ func wireOp(op *PatchOperation) (map[string]any, error) {
 func wireValue(op *PatchOperation) (any, error) {
 	v, err := core.ToWire(op.Schema.Wire, op.Value)
 	if err != nil {
-		err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("value for path %s: %v", op.Path, err),
+		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("value for path %s: %v", op.Path, err),
 			core.WithPath(op.Path), core.WithCause(err))
 		return nil, err
 	}

@@ -426,5 +426,5 @@ func TestBuildPatchSQL_MemberOfASelfDecodingType(t *testing.T) {
 	_, err = patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
 	pe, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), pe.Code)
+	assert.Equal(t, core.CodeOpNotSQLCompilable.String(), pe.Code)
 }

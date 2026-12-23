@@ -63,5 +63,5 @@ func TestApplier_PresentsOmittedTopLevelFields(t *testing.T) {
 	parsed, err := parser.Parse([]byte(`[{"op":"test","path":"/nick","value":"x"}]`))
 	require.NoError(t, err)
 	_, err = applier.Apply(parsed, seed())
-	requireCode(t, err, patch.ECodePatchValueInvalid.String())
+	requireCode(t, err, core.CodePatchValueInvalid.String())
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/patch"
 )
 
 // The cases of Resource.Replace: a row written whole from a body, what a
@@ -364,7 +363,7 @@ func replaceHoldsANullItCannotClear(t *testing.T, engine Engine, by replaceBy) {
 			require.Error(t, err)
 			pe, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, patch.ECodeOpNotAllowed.String(), pe.Code, pe.Message)
+			assert.Equal(t, core.CodeOpNotAllowed.String(), pe.Code, pe.Message)
 			assert.Equal(t, "/sku", pe.Path)
 		}
 

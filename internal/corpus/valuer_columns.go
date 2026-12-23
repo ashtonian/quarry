@@ -209,7 +209,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 			t.Helper()
 			refusal, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code)
+			assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
 			assert.Equal(t, path, refusal.Path)
 			assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text corpus.%s's Value method writes", column, typeName))
 			assert.Contains(t, refusal.Message, fmt.Sprintf("quarry.ColumnType(%q, core.%s)", column, storage))
@@ -239,7 +239,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 			_, err := r.ParseMergePatch([]byte(`{"stops":{"k":"v"}}`))
 			refusal, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code)
+			assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
 			assert.NotContains(t, refusal.Message, "ColumnType", "declaring the column JSON merges no object into a list")
 		})
 		for _, tc := range []struct{ column, typeName, member, value string }{
@@ -286,7 +286,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine Engine) {
 			_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 			refusal, ok := errors.AsType[*core.Error](err)
 			require.True(t, ok, "%v", err)
-			assert.Equal(t, patch.ECodeOpNotSQLCompilable.String(), refusal.Code)
+			assert.Equal(t, core.CodeOpNotSQLCompilable.String(), refusal.Code)
 		})
 		assert.Equal(t, stored, valuerTexts(t, b, db, "a"), "nothing is written")
 

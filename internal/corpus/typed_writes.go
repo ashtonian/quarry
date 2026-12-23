@@ -957,7 +957,7 @@ func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine Engine) {
 				err := path.write(t, w, "null")
 				refusal, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+				assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, "/v", refusal.Path)
 				assert.Contains(t, refusal.Message, "field is not nullable")
 				assert.Equal(t, rows, w.count(t), "nothing is written")

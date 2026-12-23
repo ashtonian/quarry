@@ -127,7 +127,7 @@ func (k routeKind) readsBody() bool {
 func (k routeKind) codes(requires bool) []core.Code {
 	// Every route reads Prefer, refusing what handling=strict names and it
 	// cannot apply.
-	codes := []core.Code{exchange.ECodePreferenceRefused}
+	codes := []core.Code{core.CodePreferenceRefused}
 	if k == kindSchemas {
 		codes = append(codes, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed)
 		sorted := sortedCodes(codes)
@@ -135,7 +135,7 @@ func (k routeKind) codes(requires bool) []core.Code {
 	}
 	// Every other refuses a malformed precondition, and a resource's a
 	// parameter it does not read.
-	codes = append(codes, filter.ECodeInvalidListParam, exchange.ECodePreconditionFailed)
+	codes = append(codes, filter.ECodeInvalidListParam, core.CodePreconditionFailed)
 	if k == kindSchema {
 		codes = append(codes, core.CodeSchemaNotFound, core.CodeSchemaEncodingFailed, core.CodeSchemaViewFailed)
 		sorted := sortedCodes(codes)
@@ -157,14 +157,14 @@ func (k routeKind) codes(requires bool) []core.Code {
 		// A create's document nests no deeper than a merge patch may.
 		codes = append(codes, documentCodes()...)
 		codes = append(codes, written...)
-		codes = append(codes, patch.ECodePathTooDeep, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeTooManyCreateRows,
+		codes = append(codes, core.CodeDepthExceeded, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeTooManyCreateRows,
 			core.CodeDuplicateBatchRows, core.CodeConflictTargetUnscoped, core.CodeConflictTargetFilled)
 	case kindReplace:
 		// A null member that would clear a stored value its operations
 		// allow no remove of is E2064.
 		codes = append(codes, documentCodes()...)
 		codes = append(codes, written...)
-		codes = append(codes, patch.ECodeOpNotAllowed, core.CodeNotFound, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeStoredValueDiffers)
+		codes = append(codes, core.CodeOpNotAllowed, core.CodeNotFound, core.CodeRequiredMember, core.CodeMemberNotWritable, core.CodeStoredValueDiffers)
 	case kindUpdateOne:
 		codes = append(codes, patch.Codes()...)
 		codes = append(codes, written...)
@@ -184,7 +184,7 @@ func (k routeKind) codes(requires bool) []core.Code {
 		codes = append(codes, core.CodeUnsupportedMediaType)
 	}
 	if requires {
-		codes = append(codes, exchange.ECodePreconditionRequired)
+		codes = append(codes, core.CodePreconditionRequired)
 	}
 	sorted := sortedCodes(codes)
 	return sorted
@@ -217,8 +217,8 @@ func (k routeKind) failures() []core.Code {
 // operations applies.
 func documentCodes() []core.Code {
 	codes := []core.Code{
-		patch.ECodeInputTooLarge, patch.ECodeInvalidJSON, patch.ECodePatchFieldNotFound, patch.ECodePatchValueInvalid,
-		patch.ECodePatchPolicyForbidden, patch.ECodePatchPolicyValue, patch.ECodeRelationValueInvalid, patch.ECodeRelationPatchTooLarge,
+		core.CodeInputTooLarge, core.CodeInvalidJSON, core.CodePatchFieldNotFound, core.CodePatchValueInvalid,
+		core.CodePatchPolicyForbidden, core.CodePatchPolicyValue, core.CodeRelationValueInvalid, core.CodeRelationPatchTooLarge,
 	}
 	return codes
 }

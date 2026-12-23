@@ -199,7 +199,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`))
 			return res
 		},
-		patch.ECodeOpNotAllowed: func() Response {
+		core.CodeOpNotAllowed: func() Response {
 			res := answer(jsonPatch(`[{"op":"remove","path":"/name"}]`))
 			return res
 		},
@@ -213,7 +213,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(err)
 			return res
 		},
-		patch.ECodeTooManyOps: func() Response {
+		core.CodeTooManyOps: func() Response {
 			res := answer(jsonPatch(`[` + repeated(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`))
 			return res
 		},
@@ -223,11 +223,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := served(t, routes, "GET", "", Request{Query: query})
 			return res
 		},
-		patch.ECodeTestOpSQL: func() Response {
+		core.CodeTestOpSQL: func() Response {
 			res := answer(update(`[{"op":"test","path":"/name","value":"x"}]`))
 			return res
 		},
-		patch.ECodeOpNotSQLCompilable: func() Response {
+		core.CodeOpNotSQLCompilable: func() Response {
 			res := answer(update(`[{"op":"move","from":"/note","path":"/name"}]`))
 			return res
 		},
@@ -251,15 +251,15 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(f))
 			return res
 		},
-		patch.ECodeInvalidPatchOp: func() Response {
+		core.CodeInvalidPatchOp: func() Response {
 			res := answer(jsonPatch(`[{"op":"upsert","path":"/name","value":"x"}]`))
 			return res
 		},
-		patch.ECodePatchFieldNotFound: func() Response {
+		core.CodePatchFieldNotFound: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/colour","value":"x"}]`))
 			return res
 		},
-		patch.ECodePatchValueInvalid: func() Response {
+		core.CodePatchValueInvalid: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":5}]`))
 			return res
 		},
@@ -287,11 +287,11 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(list(quarry.ListInput{Include: []string{"name"}}))
 			return res
 		},
-		patch.ECodePatchPolicyForbidden: func() Response {
+		core.CodePatchPolicyForbidden: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, policy(patch.ForbidPaths("/name"))))
 			return res
 		},
-		patch.ECodePatchPolicyValue: func() Response {
+		core.CodePatchPolicyValue: func() Response {
 			res := answer(jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`,
 				policy(patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}}))))
 			return res
@@ -333,18 +333,18 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(filterErr(`{"owner":"not-a-uuid"}`))
 			return res
 		},
-		patch.ECodeRelationVerbNotAllowed: func() Response {
+		core.CodeRelationVerbNotAllowed: func() Response {
 			parsed, err := patch.NewParser(relationTestSchema(t), nil).Parse([]byte(`[{"op":"test","path":"/tags","value":["a"]}]`))
 			require.NoError(t, err)
 			_, err = patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
 			res := answer(err)
 			return res
 		},
-		patch.ECodeRelationValueInvalid: func() Response {
+		core.CodeRelationValueInvalid: func() Response {
 			res := answer(jsonPatch(`[{"op":"add","path":"/tags","value":[]}]`))
 			return res
 		},
-		patch.ECodeRelationPatchTooLarge: func() Response {
+		core.CodeRelationPatchTooLarge: func() Response {
 			res := answer(jsonPatch(`[{"op":"add","path":"/tags","value":[` + repeated(patch.DefaultMaxRelationValues+1, "%d", ",") + `]}]`))
 			return res
 		},
@@ -412,16 +412,16 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(fmt.Errorf("quarry: items: %w", quarry.ErrNotFound))
 			return res
 		},
-		ECodePreconditionFailed: func() Response {
+		core.CodePreconditionFailed: func() Response {
 			header := textproto.MIMEHeader{"If-Match": {`"stale"`}}
 			res := served(t, routes, "POST", "", Request{Header: header, Media: "application/json", Body: strings.NewReader(`{"id":1}`)})
 			return res
 		},
-		ECodePreconditionRequired: func() Response {
+		core.CodePreconditionRequired: func() Response {
 			res := served(t, routes, "PATCH", "{id}", Request{Params: []string{"1"}, Media: "application/merge-patch+json", Body: strings.NewReader(`{"name":"n"}`)})
 			return res
 		},
-		ECodePreferenceRefused: func() Response {
+		core.CodePreferenceRefused: func() Response {
 			header := textproto.MIMEHeader{"Prefer": {"handling=strict, respond-async"}}
 			res := served(t, routes, "GET", "", Request{Header: header})
 			return res
@@ -522,7 +522,7 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 		core.CodeConflict, core.CodeTooManyRows, core.CodeReferenceViolated, core.CodeCheckViolated, core.CodeNotNullViolated,
 		core.CodeNotFound, core.CodeTenantUnbound,
 	}
-	protocol := []core.Code{ECodePreconditionFailed, ECodePreconditionRequired, ECodePreferenceRefused}
+	protocol := []core.Code{core.CodePreconditionFailed, core.CodePreconditionRequired, core.CodePreferenceRefused}
 	failures := []core.Code{
 		core.CodeBodyIncomplete, core.CodeRequestCanceled, core.CodeDeadlineExceeded, core.CodeTransactionAborted,
 		core.CodeCommitUnknown, core.CodeInternal,

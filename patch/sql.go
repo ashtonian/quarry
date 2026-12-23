@@ -495,7 +495,7 @@ func dialectError(what, path string, err error) error {
 	if ok {
 		why = refusal.Message
 	}
-	pe := core.NewError(ECodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
+	pe := core.NewError(core.CodeOpNotSQLCompilable, what+" for "+path+": "+why+" — apply via ApplyValidatedPatch",
 		core.WithPath(path), core.WithCause(err))
 	return pe
 }
@@ -507,12 +507,12 @@ func dialectError(what, path string, err error) error {
 // (core.ErrDocumentBeyondStorage); anything else is the server's.
 func storageError(path string, err error) error {
 	if errors.Is(err, core.ErrIntegerBeyondStorage) {
-		err = core.NewError(ECodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
+		err = core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("value for %s: %v", path, err),
 			core.WithPath(path), core.WithCause(err))
 		return err
 	}
 	if errors.Is(err, core.ErrDocumentBeyondStorage) {
-		err = core.NewError(ECodePathTooDeep, fmt.Sprintf("value for %s: %v", path, err),
+		err = core.NewError(core.CodeDepthExceeded, fmt.Sprintf("value for %s: %v", path, err),
 			core.WithPath(path), core.WithCause(err))
 		return err
 	}
@@ -592,16 +592,16 @@ func checkSQLCompilable(op *PatchOperation) error {
 		// A caller sending [test, replace] means the replace to be
 		// conditional, and the compiled UPDATE cannot make it so: dropping
 		// the test would leave that intent unenforced, so it is refused.
-		err := core.NewError(ECodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
+		err := core.NewError(core.CodeTestOpSQL, fmt.Sprintf("test op for %s cannot be compiled to SQL; conditional update is not supported — verify with a read or use ApplyValidatedPatch", op.Path),
 			core.WithPath(op.Path))
 		return err
 	case PatchOpMove, PatchOpCopy:
-		err := core.NewError(ECodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
+		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("%s op for %s cannot be compiled to SQL — apply via ApplyValidatedPatch", op.Op, op.Path),
 			core.WithPath(op.Path))
 		return err
 	case PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend:
 	default:
-		err := core.NewError(ECodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
+		err := core.NewError(core.CodeOpNotSQLCompilable, fmt.Sprintf("op %q for %s cannot be compiled to SQL", op.Op, op.Path),
 			core.WithPath(op.Path))
 		return err
 	}
@@ -824,7 +824,7 @@ func (b *setBuilder) columnExpr(ch *columnChange) (columnWrite, error) {
 func buildRelationPatchOp(op *PatchOperation) (RelationPatchOp, error) {
 	verb, err := relationVerbFromOp(op.Op)
 	if err != nil {
-		err = core.NewError(ECodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
+		err = core.NewError(core.CodeRelationVerbNotAllowed, fmt.Sprintf("op %q not allowed on relation path %q", op.Op, op.Path),
 			core.WithPath(op.Path))
 		return RelationPatchOp{}, err
 	}

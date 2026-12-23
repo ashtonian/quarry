@@ -99,13 +99,13 @@ func (r *jsonPatchRun) failedOperation(ops jsonpatch.Patch, doc []byte, opts *js
 		}
 		doc = next
 	}
-	failed := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("applying operation %d: %v", index, cause),
+	failed := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("applying operation %d: %v", index, cause),
 		core.WithPath(r.operations[index].Path), core.WithIndex(index), core.WithCause(cause))
 	return failed
 }
 
 func copyBudgetError(offset int, budget int64) error {
-	err := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("operation %d: copy operations exceed the %d-byte budget", offset, budget),
+	err := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("operation %d: copy operations exceed the %d-byte budget", offset, budget),
 		core.WithIndex(offset))
 	return err
 }

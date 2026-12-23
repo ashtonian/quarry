@@ -158,7 +158,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
 - `Negotiate(accept, offers []string) (int, bool)` — which of the media types a server can answer in a request's `Accept` values prefer (RFC 9110 §12.5.1): the index of the offer of the highest quality, the first of equals, and the first of all without `Accept`. The most specific range that matches an offer gives its quality, each of the range's parameters being one the offer carries. False when none is acceptable: answer 406, or fall back to the first. quarryhttp chooses an answer's encoding with it, and so can a handler of the application's own.
 - `Tagger[T]` (`Reads`, `Tag`), `TagFunc[T]`, `Tag`, `Conditional`, `ErrNoTag`, `ErrPrecondition` — [conditional requests](#conditional-requests).
 - `ScopeFunc`, `PatchOptionsFunc`, `UpdateOptionsFunc`, `ViewFunc`, `Option`, `WithTagger`, `RequirePreconditions`, `WithPatchOptions`, `WithUpdateOptions`, `WithListOptions`, `WithViews` — [configuration](#configuration).
-- `ECodePreconditionFailed` (E2094), `ECodePreconditionRequired` (E2095), `ECodePreferenceRefused` (E2102) — the contract's own codes, which no store verb raises.
+- `core.CodePreconditionFailed` (E2094), `core.CodePreconditionRequired` (E2095), `core.CodePreferenceRefused` (E2102) — the contract's own codes, which no store verb raises: `exchange` does.
 - `ParamOnConflict` (`on_conflict`), `ParamResolution` (`resolution`), `ResolutionMerge` (`merge`), `ResolutionSkip` (`skip`), `ParamIDs` (`id[]`) — the query parameters a create that resolves conflicts and a batch read, and a resolution's values.
 
 ## External Dependencies

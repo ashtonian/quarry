@@ -61,7 +61,7 @@ const maxOperationFailures = 10
 
 // stepFailure is why a valueChecker refuses an operation, before the parser
 // that asked frames it with the operation's path and, for JSON Patch, its
-// index: ECodeOpNotAllowed, or another code with its cause and details.
+// index: core.CodeOpNotAllowed, or another code with its cause and details.
 type stepFailure struct {
 	code    core.Code
 	cause   error
@@ -125,8 +125,8 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // remove, a merge member's null, and a replace or an add of null at the
 // field itself. A patch clears no field it requires (clearsRequired).
 func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
-	notAllowed := []stepFailure{{code: ECodeOpNotAllowed}}
-	required := []stepFailure{{code: ECodeOpNotAllowed, cause: errRequiredOnPatch}}
+	notAllowed := []stepFailure{{code: core.CodeOpNotAllowed}}
+	required := []stepFailure{{code: core.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 	if merge {
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
@@ -150,7 +150,7 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 		}
 		clears := operation != operationCreate && clearsStored(ps, op, value, depth)
 		if clears && !ps.AllowsOp(PatchOpRemove) {
-			clearing := []stepFailure{{code: ECodeOpNotAllowed, cause: errClearNeedsRemove}}
+			clearing := []stepFailure{{code: core.CodeOpNotAllowed, cause: errClearNeedsRemove}}
 			return nil, nil, clearing
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
@@ -197,7 +197,7 @@ func (c valueChecker) appendedElement(ps *PathSchema, value any) (any, []stepFai
 
 // invalidValue is the failure of a value err refuses: E2077.
 func invalidValue(err error) []stepFailure {
-	failures := []stepFailure{{code: ECodePatchValueInvalid, cause: err}}
+	failures := []stepFailure{{code: core.CodePatchValueInvalid, cause: err}}
 	return failures
 }
 
@@ -366,14 +366,14 @@ func (c valueChecker) documentDepth(ps *PathSchema, op PatchOp, value any, depth
 	}
 	within, err := documentWithin(value, c.maxDocumentDepth-below)
 	if err != nil {
-		failure := &stepFailure{code: ECodePatchValueInvalid, cause: err}
+		failure := &stepFailure{code: core.CodePatchValueInvalid, cause: err}
 		return failure
 	}
 	if within {
 		return nil
 	}
 	cause := fmt.Errorf("%w: the field's document would nest deeper than %d levels", errDocumentTooDeep, c.maxDocumentDepth)
-	failure := &stepFailure{code: ECodePathTooDeep, cause: cause}
+	failure := &stepFailure{code: core.CodeDepthExceeded, cause: cause}
 	return failure
 }
 
@@ -398,7 +398,7 @@ func boundFailures(failures []stepFailure) []stepFailure {
 // member is the membership); an add or remove names at least one key.
 func relationValue(op PatchOp, value any) (any, *stepFailure) {
 	refuse := func(format string, args ...any) *stepFailure {
-		refuse := &stepFailure{code: ECodeRelationValueInvalid, cause: fmt.Errorf(format, args...)}
+		refuse := &stepFailure{code: core.CodeRelationValueInvalid, cause: fmt.Errorf(format, args...)}
 		return refuse
 	}
 	if value == nil {
@@ -455,7 +455,7 @@ func (c valueChecker) relationValues(value any) (any, *stepFailure) {
 	}
 	if c.maxRelationValues > 0 && len(unique) > c.maxRelationValues {
 		failure := &stepFailure{
-			code:    ECodeRelationPatchTooLarge,
+			code:    core.CodeRelationPatchTooLarge,
 			cause:   fmt.Errorf("%d values exceed the maximum %d", len(unique), c.maxRelationValues),
 			details: []core.ErrorOption{core.WithDetail(DetailValueCount, len(unique)), core.WithDetail(DetailValueLimit, c.maxRelationValues)},
 		}
@@ -488,6 +488,6 @@ func splitFailures(cause error) []stepFailure {
 		}
 		return failures
 	}
-	failures := []stepFailure{{code: ECodePatchValueInvalid, cause: cause}}
+	failures := []stepFailure{{code: core.CodePatchValueInvalid, cause: cause}}
 	return failures
 }

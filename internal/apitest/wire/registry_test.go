@@ -994,7 +994,7 @@ func TestSchemaDocument_PublishesWhatAWholeWriteDoesWithAMemberLeftOut(t *testin
 				if sections[section][left].Required {
 					var refusal *core.Error
 					require.ErrorAs(t, err, &refusal)
-					assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code)
+					assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
 					return
 				}
 				assert.NoError(t, err)
@@ -1036,13 +1036,13 @@ func TestSchemaDocument_PatchClearsNoFieldItRequires(t *testing.T) {
 		_, err := res.ParseMergePatch([]byte(body))
 		var refusal *core.Error
 		require.ErrorAs(t, err, &refusal, body)
-		assert.Equal(t, patch.ECodeOpNotAllowed.String(), refusal.Code, body)
+		assert.Equal(t, core.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/note"}]`, `[{"op":"replace","path":"/tags","value":null}]`} {
 		_, err := res.ParsePatch([]byte(body))
 		var refusal *core.Error
 		require.ErrorAs(t, err, &refusal, body)
-		assert.Equal(t, patch.ECodeOpNotAllowed.String(), refusal.Code, body)
+		assert.Equal(t, core.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/tags","value":["t1"]}]`, `[{"op":"replace","path":"/tags","value":[]}]`} {
 		_, err := res.ParsePatch([]byte(body))

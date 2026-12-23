@@ -850,7 +850,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 				}
 				refusal, ok := errors.AsType[*core.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code)
+				assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
 				assert.Contains(t, refusal.Message, "Value method writes")
 				read, err := r.Get(t.Context(), nil, quarry.Key{"a"}, quarry.Scope{})
 				require.NoError(t, err)

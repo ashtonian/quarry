@@ -894,7 +894,7 @@ func (s *createSink) Admitted() error {
 		if !filled || s.reread[i] {
 			continue
 		}
-		err := core.NewError(patch.ECodePatchPolicyValue, "the scope's policy does not admit the created row", core.WithIndex(i))
+		err := core.NewError(core.CodePatchPolicyValue, "the scope's policy does not admit the created row", core.WithIndex(i))
 		return err
 	}
 	return nil

@@ -78,7 +78,7 @@ func TestBounds_ValidatePatchValues(t *testing.T) {
 			}
 			var pe *core.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 			assert.ErrorContains(t, err, tt.want)
 		})
 	}
@@ -190,7 +190,7 @@ func TestItems_ValidateArraysSetWhole(t *testing.T) {
 			}
 			var pe *core.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, patch.ECodePatchValueInvalid.String(), pe.Code)
+			assert.Equal(t, core.CodePatchValueInvalid.String(), pe.Code)
 			assert.ErrorContains(t, err, tt.want)
 		})
 	}

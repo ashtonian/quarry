@@ -44,9 +44,9 @@ func TestCopyFromForbiddenPath(t *testing.T) {
 		t.Fatal("copy from forbidden path allowed; want policy rejection")
 	}
 	var pe *core.Error
-	unexpected := !errors.As(err, &pe) || pe.Code != patch.ECodePatchPolicyForbidden.String()
+	unexpected := !errors.As(err, &pe) || pe.Code != core.CodePatchPolicyForbidden.String()
 	if unexpected {
-		t.Errorf("err = %v; want %s", err, patch.ECodePatchPolicyForbidden.String())
+		t.Errorf("err = %v; want %s", err, core.CodePatchPolicyForbidden.String())
 	}
 }
 
@@ -75,9 +75,9 @@ func TestCopyIntoConstrainedPath(t *testing.T) {
 				t.Fatalf("%s into value-constrained path allowed; want rejection", op)
 			}
 			var pe *core.Error
-			unexpected := !errors.As(err, &pe) || pe.Code != patch.ECodePatchPolicyValue.String()
+			unexpected := !errors.As(err, &pe) || pe.Code != core.CodePatchPolicyValue.String()
 			if unexpected {
-				t.Errorf("err = %v; want %s", err, patch.ECodePatchPolicyValue.String())
+				t.Errorf("err = %v; want %s", err, core.CodePatchPolicyValue.String())
 			}
 		})
 	}
@@ -103,9 +103,9 @@ func TestDeepPathRejectedAtParse(t *testing.T) {
 
 	_, err := p.Parse([]byte(`[{"op":"add","path":"/a/b/c/d","value":1}]`))
 	var pe *core.Error
-	unexpected := !errors.As(err, &pe) || pe.Code != patch.ECodePathTooDeep.String()
+	unexpected := !errors.As(err, &pe) || pe.Code != core.CodeDepthExceeded.String()
 	if unexpected {
-		t.Fatalf("4-segment path with MaxDepth 3: err = %v, want %s", err, patch.ECodePathTooDeep.String())
+		t.Fatalf("4-segment path with MaxDepth 3: err = %v, want %s", err, core.CodeDepthExceeded.String())
 	}
 	_, err = p.Parse([]byte(`[{"op":"add","path":"/a/b/c","value":1}]`))
 	if err != nil {
@@ -193,7 +193,7 @@ func TestForbiddenSubtreeCoversItsRoot(t *testing.T) {
 		`[{"op":"replace","path":"/doc","value":{}}]`,
 		`[{"op":"replace","path":"/doc/a","value":1}]`,
 	} {
-		requireCode(t, patch.ApplyPolicy(parseWrites(t, false, body), pc), patch.ECodePatchPolicyForbidden.String())
+		requireCode(t, patch.ApplyPolicy(parseWrites(t, false, body), pc), core.CodePatchPolicyForbidden.String())
 	}
 	assert.NoError(t, patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/other","value":{}}]`), pc))
 }
@@ -227,14 +227,14 @@ func TestValidatorsRunOnExplicitNull(t *testing.T) {
 	// patch's null.
 	for _, body := range []string{`[{"op":"remove","path":"/name"}]`, `[{"op":"remove","path":"/name","value":"x"}]`} {
 		_, err = patch.NewParser(schema, nil).Parse([]byte(body))
-		requireCode(t, err, patch.ECodePatchValueInvalid.String())
+		requireCode(t, err, core.CodePatchValueInvalid.String())
 		assert.ErrorContains(t, err, "null not permitted", body)
 	}
 	_, err = patch.ParseMergePatch([]byte(`{"name":null}`), schema, nil)
-	requireCode(t, err, patch.ECodePatchValueInvalid.String())
+	requireCode(t, err, core.CodePatchValueInvalid.String())
 	// A move writes null into its source.
 	_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"move","from":"/name","path":"/notes"}]`))
-	requireCode(t, err, patch.ECodePatchValueInvalid.String())
+	requireCode(t, err, core.CodePatchValueInvalid.String())
 	assert.ErrorContains(t, err, "null not permitted")
 
 	// A validator that tolerates nil still passes.

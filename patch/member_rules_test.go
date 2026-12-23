@@ -49,7 +49,7 @@ func TestComposedPatch_ApplyHoldsAMergeIntoNullToThePatchsRules(t *testing.T) {
 	_, err = composed.Apply(storedRow(map[string]any{"doc": nil}))
 	refusal, ok := errors.AsType[*core.Error](err)
 	require.True(t, ok, "%v", err)
-	assert.Equal(t, patch.ECodePatchValueInvalid.String(), refusal.Code)
+	assert.Equal(t, core.CodePatchValueInvalid.String(), refusal.Code)
 	assert.Equal(t, "/doc", refusal.Path)
 	assert.Contains(t, refusal.Message, `the field holds no document, so the merge writes its object whole: member "title" is required on patch`)
 

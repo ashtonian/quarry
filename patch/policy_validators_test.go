@@ -32,7 +32,7 @@ func TestApplyPolicy_RequestValidatorsCloseOverTheCaller(t *testing.T) {
 	require.NoError(t, patch.ApplyPolicy(parseWrites(t, false, body), nil, writer("editor")))
 
 	err := patch.ApplyPolicy(parseWrites(t, false, body), nil, writer("viewer"))
-	requireCode(t, err, patch.ECodePatchValueInvalid.String())
+	requireCode(t, err, core.CodePatchValueInvalid.String())
 	require.ErrorIs(t, err, errReadOnly)
 	pe, _ := errors.AsType[*core.Error](err)
 	require.NotNil(t, pe.Index)
@@ -60,7 +60,7 @@ func TestApplyPolicy_OrderOfJudgement(t *testing.T) {
 
 	seen = nil
 	err = patch.ApplyPolicy(parseWrites(t, false, `[{"op":"replace","path":"/doc","value":{}}]`), pc, record("request"))
-	requireCode(t, err, patch.ECodePatchPolicyForbidden.String())
+	requireCode(t, err, core.CodePatchPolicyForbidden.String())
 	assert.Empty(t, seen, "a forbidden operation reaches no validator")
 }
 

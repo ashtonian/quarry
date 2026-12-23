@@ -763,7 +763,7 @@ func TestRelated_CompositeMembership(t *testing.T) {
 
 	for _, body := range []string{`{"stock":[[1]]}`, `{"stock":[[1,"a","x"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
 		_, err := tags.ParseMergePatch([]byte(body))
-		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	}
 
 	reg := exchange.NewSchemaRegistry()
@@ -807,7 +807,7 @@ func TestRelationTag_CompositeTarget(t *testing.T) {
 	assert.Equal(t, []any{core.Key{int64(1), "a"}, core.Key{int64(2), "b"}}, parsed.Operations[0].Value)
 	for _, body := range []string{`{"stock":[["1"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
 		_, err := tags.ParseMergePatch([]byte(body))
-		fixture.RequireCode(t, err, patch.ECodePatchValueInvalid.String())
+		fixture.RequireCode(t, err, core.CodePatchValueInvalid.String())
 	}
 
 	reg := exchange.NewSchemaRegistry()

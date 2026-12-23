@@ -87,9 +87,9 @@ func TestParse_RefusesACyclicValue(t *testing.T) {
 	self := map[string]any{}
 	self["self"] = self
 	_, err = patch.NewParser(schema, nil).ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/any", Value: self, HasValue: true}})
-	requireCode(t, err, patch.ECodePatchValueInvalid.String())
+	requireCode(t, err, core.CodePatchValueInvalid.String())
 	_, err = patch.ParseMergePatchMap(map[string]any{"meta": self}, schema, nil)
-	requireCode(t, err, patch.ECodePathTooDeep.String())
+	requireCode(t, err, core.CodeDepthExceeded.String())
 }
 
 // A merge patch map's members are the patch's own once parsed.

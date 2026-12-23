@@ -127,7 +127,7 @@ func TestMaxDocumentDepth_BoundsEveryWrittenValue(t *testing.T) {
 			err = tt.parse(t, schema, deepest+1)
 			pe, isCodedError := errors.AsType[*core.Error](err)
 			require.True(t, isCodedError, "%v", err)
-			assert.Equal(t, patch.ECodePathTooDeep.String(), pe.Code, pe.Message)
+			assert.Equal(t, core.CodeDepthExceeded.String(), pe.Code, pe.Message)
 			assert.Equal(t, tt.path, pe.Path)
 			assert.Contains(t, pe.Message, "64")
 		})
@@ -142,10 +142,10 @@ func TestMaxDocumentDepth_Configured(t *testing.T) {
 	_, err := patch.ParseMergePatch([]byte(`{"doc":`+nested(3)+`}`), schema, cfg)
 	require.NoError(t, err)
 	_, err = patch.ParseMergePatch([]byte(`{"doc":`+nested(4)+`}`), schema, cfg)
-	requireCode(t, err, patch.ECodePathTooDeep.String())
+	requireCode(t, err, core.CodeDepthExceeded.String())
 
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/doc/a/b/c/d","value":1}]`))
-	requireCode(t, err, patch.ECodePathTooDeep.String())
+	requireCode(t, err, core.CodeDepthExceeded.String())
 	_, err = patch.NewParser(schema, cfg).Parse([]byte(`[{"op":"replace","path":"/doc/a/b/c","value":1}]`))
 	require.NoError(t, err)
 
@@ -164,7 +164,7 @@ func TestBuildPatchSQL_SQLiteRefusesADocumentItCannotRead(t *testing.T) {
 	_, err = patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
 	pe, isCodedError := errors.AsType[*core.Error](err)
 	require.True(t, isCodedError, "%v", err)
-	assert.Equal(t, patch.ECodePathTooDeep.String(), pe.Code, pe.Message)
+	assert.Equal(t, core.CodeDepthExceeded.String(), pe.Code, pe.Message)
 	assert.Equal(t, "/doc", pe.Path)
 	require.ErrorIs(t, err, core.ErrDocumentBeyondStorage)
 

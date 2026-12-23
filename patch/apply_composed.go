@@ -112,7 +112,7 @@ func (a *applier) applyComposed(update *ComposedPatch, target reflect.Value, rea
 		err = a.writeChange(dst, field, ch, stored[ch.column], reads.Text(ch.column))
 		if err != nil {
 			path := fieldPath(ch.ops[0])
-			refused := core.NewError(ECodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.column, err),
+			refused := core.NewError(core.CodePatchValueInvalid, fmt.Sprintf("setting column %s: %v", ch.column, err),
 				core.WithPath(path), core.WithCause(err))
 			return refused
 		}

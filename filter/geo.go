@@ -144,19 +144,19 @@ func validateGeoPolygon(p *GeoPolygon) error {
 // would compile to a predicate that means something else, so whatever reads
 // a tree checks its values again.
 func ValidateGeoValue(field *FieldSchema, value any) error {
-	var code = ECodeInvalidGeoCoords
+	var code = quarryerr.CodeInvalidGeoCoords
 	var err error
 	switch v := value.(type) {
 	case *GeoDistance:
 		err = validateGeoPoint(v.Lat, v.Lon)
 		if err == nil {
-			code = ECodeInvalidDistance
+			code = quarryerr.CodeInvalidDistance
 			_, err = filterbase.ParseDistance(v.Distance)
 		}
 	case *GeoBoundingBox:
 		err = validateGeoBoundingBox(v)
 	case *GeoPolygon:
-		code = ECodeInvalidGeoPolygon
+		code = quarryerr.CodeInvalidGeoPolygon
 		err = validateGeoPolygon(v)
 	default:
 		err = fmt.Errorf("unexpected geo value %s", gowalker.TypeText(reflect.TypeOf(value)))
@@ -175,7 +175,7 @@ func ValidateGeoValue(field *FieldSchema, value any) error {
 func parseGeoValue(field *FieldSchema, op FilterOperator, value any) (any, error) {
 	obj, ok := value.(map[string]any)
 	if !ok {
-		err := filterbase.FieldError(ECodeInvalidGeoCoords, field.ExternalName, fmt.Sprintf("geo operator %s requires an object value", op))
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, field.ExternalName, fmt.Sprintf("geo operator %s requires an object value", op))
 		return nil, err
 	}
 
@@ -190,7 +190,7 @@ func parseGeoValue(field *FieldSchema, op FilterOperator, value any) (any, error
 		geoValue, err := parseGeoWithinValue(field.ExternalName, obj)
 		return geoValue, err
 	default:
-		err := filterbase.FieldError(ECodeInvalidOperator, field.ExternalName, fmt.Sprintf("unknown geo operator %s", op))
+		err := filterbase.FieldError(quarryerr.CodeInvalidOperator, field.ExternalName, fmt.Sprintf("unknown geo operator %s", op))
 		return nil, err
 	}
 }
@@ -198,28 +198,28 @@ func parseGeoValue(field *FieldSchema, op FilterOperator, value any) (any, error
 func parseGeoDistanceValue(fieldName string, obj map[string]any) (*GeoDistance, error) {
 	lat, ok := toFloat64(obj[filterbase.GeoMemberLat])
 	if !ok {
-		err := filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, "$near requires numeric 'lat'")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$near requires numeric 'lat'")
 		return nil, err
 	}
 	lon, ok := toFloat64(obj[filterbase.GeoMemberLon])
 	if !ok {
-		err := filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, "$near requires numeric 'lon'")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$near requires numeric 'lon'")
 		return nil, err
 	}
 	distStr, ok := obj[geoMemberDistance].(string)
 	if !ok || distStr == "" {
-		err := filterbase.FieldError(ECodeInvalidDistance, fieldName, "$near requires string 'distance' (e.g., \"5km\")")
+		err := filterbase.FieldError(quarryerr.CodeInvalidDistance, fieldName, "$near requires string 'distance' (e.g., \"5km\")")
 		return nil, err
 	}
 
 	err := validateGeoPoint(lat, lon)
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, err.Error())
 		return nil, err
 	}
 	_, err = filterbase.ParseDistance(distStr)
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidDistance, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidDistance, fieldName, err.Error())
 		return nil, err
 	}
 
@@ -239,26 +239,26 @@ func parseGeoWithinValue(fieldName string, obj map[string]any) (any, error) {
 		geoWithinValue, err := parseGeoPolygonValue(fieldName, obj)
 		return geoWithinValue, err
 	}
-	err := filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, "$within requires 'top_left'/'bottom_right' (bbox) or 'points' (polygon)")
+	err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$within requires 'top_left'/'bottom_right' (bbox) or 'points' (polygon)")
 	return nil, err
 }
 
 func parseGeoBBoxValue(fieldName string, obj map[string]any) (*GeoBoundingBox, error) {
 	tl, err := extractGeoPoint(obj[geoMemberTopLeft])
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("top_left: %v", err))
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("top_left: %v", err))
 		return nil, err
 	}
 	br, err := extractGeoPoint(obj[geoMemberBottomRight])
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("bottom_right: %v", err))
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("bottom_right: %v", err))
 		return nil, err
 	}
 
 	bb := &GeoBoundingBox{TopLeft: *tl, BottomRight: *br}
 	err = validateGeoBoundingBox(bb)
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, err.Error())
 		return nil, err
 	}
 	return bb, nil
@@ -267,7 +267,7 @@ func parseGeoBBoxValue(fieldName string, obj map[string]any) (*GeoBoundingBox, e
 func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, error) {
 	arr, ok := obj[geoMemberPoints].([]any)
 	if !ok {
-		err := filterbase.FieldError(ECodeInvalidGeoPolygon, fieldName, "'points' must be an array")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoPolygon, fieldName, "'points' must be an array")
 		return nil, err
 	}
 
@@ -275,7 +275,7 @@ func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, er
 	for i, item := range arr {
 		pt, err := extractGeoPoint(item)
 		if err != nil {
-			err = filterbase.FieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("points[%d]: %v", i, err))
+			err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("points[%d]: %v", i, err))
 			return nil, err
 		}
 		points = append(points, *pt)
@@ -284,7 +284,7 @@ func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, er
 	poly := &GeoPolygon{Points: points}
 	err := validateGeoPolygon(poly)
 	if err != nil {
-		err = filterbase.FieldError(ECodeInvalidGeoPolygon, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoPolygon, fieldName, err.Error())
 		return nil, err
 	}
 	return poly, nil

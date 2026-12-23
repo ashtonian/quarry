@@ -159,7 +159,7 @@ func (r *Core) expandName(name string) error {
 	}
 	_, ok = r.expansions[name]
 	if !ok {
-		err := quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), quarryerr.WithField(name))
+		err := quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), quarryerr.WithField(name))
 		return err
 	}
 	return nil
@@ -196,7 +196,7 @@ func (r *Core) parseExpand(names []string, masks map[string][]string, include []
 		}
 	}
 	if relations > filtersql.MaxIncludes {
-		err = quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filtersql.MaxIncludes, relations),
+		err = quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filtersql.MaxIncludes, relations),
 			quarryerr.WithParameter(filter.ParamExpand))
 		return nil, err
 	}
@@ -250,7 +250,7 @@ func expandMaskName(relation string, target *Core) func(string) error {
 		if err == nil {
 			return nil
 		}
-		err = quarryerr.NewError(filter.ECodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
+		err = quarryerr.NewError(quarryerr.CodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
 			quarryerr.WithField(name), quarryerr.WithParameter(filter.ExpandFieldsParam(relation)))
 		return err
 	}

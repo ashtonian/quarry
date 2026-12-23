@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/httpjson"
 	"github.com/ashtonian/quarry/internal/reqbody"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -87,7 +86,7 @@ func (b *Binding) Read(r *http.Request, route exchange.Route) (exchange.Request,
 	}
 	data, err := reqbody.Read(r.Body, route.BodyLimit)
 	if errors.Is(err, reqbody.ErrTooLarge) {
-		err = quarryerr.NewError(filter.ECodeInputTooLarge, fmt.Sprintf("the body exceeds maximum %d bytes", route.BodyLimit))
+		err = quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("the body exceeds maximum %d bytes", route.BodyLimit))
 		return exchange.Request{}, err
 	}
 	if err != nil {
@@ -145,7 +144,7 @@ func transcode(data []byte, c codec) ([]byte, error) {
 	var text json.RawMessage
 	err := c.Decode(data, &text)
 	if err != nil {
-		err = quarryerr.NewError(filter.ECodeInvalidJSON, fmt.Sprintf("the body is not one %s document", c.media),
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, fmt.Sprintf("the body is not one %s document", c.media),
 			quarryerr.WithCause(err))
 		return nil, err
 	}

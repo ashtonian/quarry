@@ -189,14 +189,14 @@ func CheckSearchQuery(schema *SearchSchema, query string, config *core.ParserCon
 }
 
 // TermError is the refusal of a search term for cause: E2073
-// (ECodeValueTypeMismatch), naming the parameter the term arrives in, s's
-// Param or ParamSearch.
+// (quarryerr.CodeValueTypeMismatch), naming the parameter the term arrives
+// in, s's Param or ParamSearch.
 func (s *SearchSchema) TermError(cause error) error {
 	param := ParamSearch
 	if s != nil {
 		param = cmp.Or(s.Param, ParamSearch)
 	}
-	err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
+	err := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, fmt.Sprintf("search term: %v", cause),
 		quarryerr.WithParameter(param), quarryerr.WithCause(cause))
 	return err
 }

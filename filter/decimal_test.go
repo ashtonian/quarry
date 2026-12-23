@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // fixed is a decimal library type quarry does not recognize by shape: its
@@ -74,7 +75,7 @@ func TestDecimal_Literals(t *testing.T) {
 	}
 	for _, bad := range []string{`{"price":"ten"}`, `{"price":true}`, `{"price":"1e5000"}`, `{"price":{"$in":["1","x"]}}`} {
 		_, err := parser.Parse(bad)
-		assertParseCode(t, err, filter.ECodeValueTypeMismatch)
+		assertParseCode(t, err, quarryerr.CodeValueTypeMismatch)
 	}
 }
 
@@ -140,7 +141,7 @@ func TestDecimal_ValidateCursor(t *testing.T) {
 	assert.Equal(t, "10.5", token.Fields[0].Value)
 
 	token = &filter.PageToken{Fields: []filter.CursorField{{Name: "price", Value: "ten", Direction: filter.SortAsc}}}
-	assertParseCode(t, filter.ValidateCursor(token, keys), filter.ECodeInvalidCursor)
+	assertParseCode(t, filter.ValidateCursor(token, keys), quarryerr.CodeInvalidCursor)
 }
 
 func TestDecimal_Paths(t *testing.T) {

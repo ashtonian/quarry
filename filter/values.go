@@ -96,11 +96,11 @@ func (p *FilterParser) normalizeOperand(field *FieldSchema, op FilterOperator, v
 	case op == OpIn || op == OpNin:
 		arr, ok := corevalue.AnySlice(value)
 		if !ok {
-			err := filterbase.FieldError(ECodeInvalidArray, field.ExternalName, fmt.Sprintf("$%s requires an array value", op))
+			err := filterbase.FieldError(quarryerr.CodeInvalidArray, field.ExternalName, fmt.Sprintf("$%s requires an array value", op))
 			return nil, err
 		}
 		if len(arr) > p.config.MaxArraySize {
-			err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+			err := quarryerr.NewError(quarryerr.CodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
 				quarryerr.WithField(field.ExternalName))
 			return nil, err
 		}
@@ -175,7 +175,7 @@ func checkPatternLength(text string, config *core.ParserConfig) error {
 // `$null` tests for a missing value.
 func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, error) {
 	if value == nil {
-		err := filterbase.FieldError(ECodeValueTypeMismatch, field.ExternalName, "null is not a comparable document; use $null")
+		err := filterbase.FieldError(quarryerr.CodeValueTypeMismatch, field.ExternalName, "null is not a comparable document; use $null")
 		return nil, err
 	}
 	err := portableNumbers(value)
@@ -195,11 +195,11 @@ func (p *FilterParser) normalizeDocument(field *FieldSchema, value any) (any, er
 	}
 	depth, nodes := jsondoc.Shape(doc)
 	if depth > p.config.MaxDepth {
-		err = filterbase.FieldError(ECodeDepthExceeded, field.ExternalName, fmt.Sprintf("document depth %d exceeds maximum %d", depth, p.config.MaxDepth))
+		err = filterbase.FieldError(quarryerr.CodeDepthExceeded, field.ExternalName, fmt.Sprintf("document depth %d exceeds maximum %d", depth, p.config.MaxDepth))
 		return nil, err
 	}
 	if nodes > p.config.MaxArraySize {
-		err = filterbase.FieldError(ECodeArrayTooLarge, field.ExternalName, fmt.Sprintf("document has %d values, maximum %d", nodes, p.config.MaxArraySize))
+		err = filterbase.FieldError(quarryerr.CodeArrayTooLarge, field.ExternalName, fmt.Sprintf("document has %d values, maximum %d", nodes, p.config.MaxArraySize))
 		return nil, err
 	}
 	return doc, nil
@@ -214,7 +214,7 @@ func (p *FilterParser) normalizeElements(field *FieldSchema, value any) (any, er
 		arr = []any{value}
 	}
 	if len(arr) > p.config.MaxArraySize {
-		err := quarryerr.NewError(ECodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
+		err := quarryerr.NewError(quarryerr.CodeArrayTooLarge, fmt.Sprintf("array size %d exceeds maximum %d", len(arr), p.config.MaxArraySize),
 			quarryerr.WithField(field.ExternalName))
 		return nil, err
 	}
@@ -289,9 +289,9 @@ func portableNumbers(v any) error {
 func (p *FilterParser) normalizeMember(field *FieldSchema, value any) (any, error) {
 	v, err := p.normalizeScalar(field, value)
 	if err != nil {
-		code := ECodeValueTypeMismatch
+		code := quarryerr.CodeValueTypeMismatch
 		if field.DataType == core.FieldTypeUUID {
-			code = ECodeInvalidUUID
+			code = quarryerr.CodeInvalidUUID
 		}
 		err = filterbase.FieldError(code, field.ExternalName, err.Error(), quarryerr.WithCause(err))
 		return nil, err
@@ -299,7 +299,7 @@ func (p *FilterParser) normalizeMember(field *FieldSchema, value any) (any, erro
 	if len(field.EnumValues) > 0 {
 		err = validateEnum(field.EnumValues, v)
 		if err != nil {
-			err = filterbase.FieldError(ECodeInvalidEnumValue, field.ExternalName, err.Error())
+			err = filterbase.FieldError(quarryerr.CodeInvalidEnumValue, field.ExternalName, err.Error())
 			return nil, err
 		}
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ArrayRecord is the scalar-array fixture, a row as a store holds it: a
@@ -269,14 +270,14 @@ func ArrayCases() []Case {
 // arrayCodedErrors are element conditions the parser refuses.
 func arrayCodedErrors() []Case {
 	cases := []Case{
-		{Name: "an element condition that is no object", Filter: `{"doc.tags":{"$some":"a"}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an element's NULL test", Filter: `{"doc.tags":{"$some":{"$null":true}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "an operator of another type", Filter: `{"doc.counts":{"$some":{"$like":"1%"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "a member of an element", Filter: `{"doc.tags":{"$some":{"x":"a"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "a value of another type", Filter: `{"doc.counts":{"$some":{"$eq":"seven"}}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "an empty $or", Filter: `{"doc.tags":{"$some":{"$or":[]}}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an empty $not", Filter: `{"doc.tags":{"$some":{"$not":{}}}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an element condition on a scalar", Filter: `{"id":{"$some":{"$eq":"a"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
+		{Name: "an element condition that is no object", Filter: `{"doc.tags":{"$some":"a"}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an element's NULL test", Filter: `{"doc.tags":{"$some":{"$null":true}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "an operator of another type", Filter: `{"doc.counts":{"$some":{"$like":"1%"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "a member of an element", Filter: `{"doc.tags":{"$some":{"x":"a"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "a value of another type", Filter: `{"doc.counts":{"$some":{"$eq":"seven"}}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "an empty $or", Filter: `{"doc.tags":{"$some":{"$or":[]}}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an empty $not", Filter: `{"doc.tags":{"$some":{"$not":{}}}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an element condition on a scalar", Filter: `{"id":{"$some":{"$eq":"a"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
 	}
 	return cases
 }

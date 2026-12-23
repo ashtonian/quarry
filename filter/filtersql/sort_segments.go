@@ -222,7 +222,7 @@ func (s *sortSplit) seek(seg []int, reverse bool, b *seekBounds) (predicate stri
 		if c >= 0 {
 			at, classed := s.classOf(i, b.values[i])
 			if !classed {
-				err = quarryerr.NewError(filter.ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
+				err = quarryerr.NewError(quarryerr.CodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
 					quarryerr.WithCause(errors.New("no class of the sort holds it")))
 				return "", false, err
 			}

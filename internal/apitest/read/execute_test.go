@@ -165,7 +165,7 @@ func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 			req, err := rows.ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err, f)
 			_, err = quarryplan.List(rows, req, quarry.Scope{})
-			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
+			require.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, f)
 			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, f)

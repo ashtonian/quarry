@@ -70,7 +70,7 @@ func operatorRefusal(f *FieldSchema, op FilterOperator) *quarryerr.Error {
 	if f.refuses(op) {
 		message += ": " + filterbase.OfField(f).Written.Reason()
 	}
-	refusal := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(f.ExternalName))
+	refusal := quarryerr.NewError(quarryerr.CodeInvalidOperator, message, quarryerr.WithField(f.ExternalName))
 	return refusal
 }
 

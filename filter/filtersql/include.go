@@ -1321,18 +1321,18 @@ func ParseIncludeNames(schema *filter.ResourceSchema, names []string) ([]string,
 		}
 		f, ok := schema.RequestField(name)
 		if !ok {
-			err := quarryerr.NewError(filter.ECodeUnknownField, fmt.Sprintf("include field '%s' does not exist", name), quarryerr.WithField(name))
+			err := quarryerr.NewError(quarryerr.CodeUnknownField, fmt.Sprintf("include field '%s' does not exist", name), quarryerr.WithField(name))
 			return nil, err
 		}
 		if f.Relation == nil || !f.Includable {
-			err := quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an includable relation", name),
+			err := quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("field '%s' is not an includable relation", name),
 				quarryerr.WithField(name))
 			return nil, err
 		}
 		fields = append(fields, name)
 	}
 	if len(fields) > MaxIncludes {
-		err := quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("a list includes at most %d relations, got %d", MaxIncludes, len(fields)),
+		err := quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("a list includes at most %d relations, got %d", MaxIncludes, len(fields)),
 			quarryerr.WithParameter(filter.ParamInclude))
 		return nil, err
 	}

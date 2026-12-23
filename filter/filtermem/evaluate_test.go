@@ -123,8 +123,8 @@ func TestEvaluateRefusals(t *testing.T) {
 	}{
 		{"an undefined operator fails on a NULL row too", &filter.FilterNode{Field: countField, Op: filter.OpLike, Value: "a%"}, valueRow(nil), ""},
 		{"unresolved $exists", &filter.FilterNode{Field: countField, Op: filter.OpExists, Value: true}, valueRow(nil), ""},
-		{"geo on native storage", &filter.FilterNode{Field: geography, Op: filter.OpNear, Value: &filter.GeoDistance{Distance: "1km"}}, valueRow(nil), filter.ECodeGeoNotSupported},
-		{"geo without its operand", &filter.FilterNode{Field: point, Op: filter.OpNear}, valueRow(nil), filter.ECodeInvalidGeoCoords},
+		{"geo on native storage", &filter.FilterNode{Field: geography, Op: filter.OpNear, Value: &filter.GeoDistance{Distance: "1km"}}, valueRow(nil), quarryerr.CodeGeoNotSupported},
+		{"geo without its operand", &filter.FilterNode{Field: point, Op: filter.OpNear}, valueRow(nil), quarryerr.CodeInvalidGeoCoords},
 		{"geo with another operator's operand", &filter.FilterNode{Field: point, Op: filter.OpNear, Value: &filter.GeoPolygon{Points: []filter.GeoPoint{{Lat: 0, Lon: 0}, {Lat: 1, Lon: 1}, {Lat: 0, Lon: 1}}}}, valueRow(`{"lat":0,"lon":0}`), ""},
 		{"geo with another operator's operand on a NULL point", &filter.FilterNode{Field: point, Op: filter.OpNear, Value: &filter.GeoPolygon{Points: []filter.GeoPoint{{Lat: 0, Lon: 0}, {Lat: 1, Lon: 1}, {Lat: 0, Lon: 1}}}}, valueRow(nil), ""},
 		{"geo on a field that is not geo", &filter.FilterNode{Field: name, Op: filter.OpNear, Value: &filter.GeoDistance{Distance: "1km"}}, valueRow(`{"lat":0,"lon":0}`), ""},

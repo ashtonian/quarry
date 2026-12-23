@@ -679,7 +679,7 @@ func listQueryKeyBreaksTies(t *testing.T, engine Engine) {
 			cur := mintCursor(t, false,
 				filter.CursorField{Name: "name", Value: "x", Direction: filter.SortAsc},
 				filter.CursorField{Name: "id", Value: value, Direction: filter.SortAsc})
-			requireParseCode(t, after(cur), filter.ECodeInvalidCursor)
+			requireParseCode(t, after(cur), quarryerr.CodeInvalidCursor)
 		}
 	})
 }
@@ -742,7 +742,7 @@ func listQueryCompositeKeyBreaksTies(t *testing.T, engine Engine) {
 			filter.CursorField{Name: "qty", Value: int64(5), Direction: filter.SortAsc},
 			filter.CursorField{Name: "warehouse_id", Value: "w1", Direction: filter.SortAsc})
 		_, err := page("qty", len(rows), oneColumn)
-		requireParseCode(t, err, filter.ECodeInvalidCursor)
+		requireParseCode(t, err, quarryerr.CodeInvalidCursor)
 	})
 }
 

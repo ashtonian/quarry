@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // rankKeys orders by a computed score, highest first, then by id: a
@@ -67,7 +68,7 @@ func TestSeekPredicate_RefusesAForeignToken(t *testing.T) {
 				bound++
 				return "$x"
 			})
-			assertParseCode(t, err, filter.ECodeInvalidCursor)
+			assertParseCode(t, err, quarryerr.CodeInvalidCursor)
 			assert.Zero(t, bound)
 		})
 	}

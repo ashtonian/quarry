@@ -53,9 +53,9 @@ func TestRequestFields_SystemFields(t *testing.T) {
 	schema := paritySchema(t)
 	for _, name := range []string{"tenant_id", "deleted_at"} {
 		_, err := filter.NewFilterParser(schema, nil).Parse(`{"` + name + `":{"$null":true}}`)
-		assert.Equal(t, filter.ECodeUnknownField.String(), errorCode(t, err), name)
+		assert.Equal(t, quarryerr.CodeUnknownField.String(), errorCode(t, err), name)
 		_, err = queryParams(t, schema).Parse(url.Values{name + "_null": {"true"}})
-		assert.Equal(t, filter.ECodeUnknownField.String(), errorCode(t, err), name)
+		assert.Equal(t, quarryerr.CodeUnknownField.String(), errorCode(t, err), name)
 	}
 	f, ok := schema.RequestField("id")
 	require.True(t, ok)

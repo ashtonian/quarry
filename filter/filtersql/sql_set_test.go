@@ -249,7 +249,7 @@ func TestSetMembersOutsideTheDialect(t *testing.T) {
 
 func assertValueMismatch(t *testing.T, err error, field, msg string) {
 	t.Helper()
-	require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, msg)
+	require.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, msg)
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, msg)
 	assert.Equal(t, field, pe.Details[quarryerr.DetailField], msg)

@@ -122,7 +122,7 @@ func BuildFacetQuery(
 }
 
 // facetField is req's field of schema and its facet configuration, as
-// BuildFacetQuery facets it: refused, with filter.ECodeUnknownField, when
+// BuildFacetQuery facets it: refused, with quarryerr.CodeUnknownField, when
 // schema has no such facetable field, and when its configuration counts
 // nothing every backend counts alike (filter.CheckFacet) or its relation is
 // invalid.
@@ -211,7 +211,7 @@ func buildFacetQuery(schema *filter.ResourceSchema, dialect Dialect, filterWhere
 		}
 		written := filterbase.OfField(f).Written
 		if written != nil {
-			err = elementsHeld(dialect, f, filter.ECodeUnknownField, fmt.Sprintf("facet field '%s' is not facetable", req.Field))
+			err = elementsHeld(dialect, f, quarryerr.CodeUnknownField, fmt.Sprintf("facet field '%s' is not facetable", req.Field))
 			if err != nil {
 				_, coded := errors.AsType[*quarryerr.Error](err)
 				if !coded {

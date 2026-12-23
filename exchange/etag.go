@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -98,7 +97,7 @@ func readPreconditions(req Request) (preconditions, error) {
 		}
 		tags, ok := readEntityTags(value)
 		if !ok {
-			err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("If-Match %q is not * or a list of entity-tags", value),
+			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("If-Match %q is not * or a list of entity-tags", value),
 				quarryerr.WithDetail("header", "If-Match"))
 			return preconditions{}, err
 		}

@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -84,7 +83,7 @@ func TestPreconditions_RefuseAnIfMatchThatDoesNotRead(t *testing.T) {
 		_, err := readPreconditions(Request{Header: textproto.MIMEHeader{"If-Match": {value}}})
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%q: %v", value, err)
-		assert.Equal(t, string(filter.ECodeInvalidListParam), pe.Code, value)
+		assert.Equal(t, string(quarryerr.CodeInvalidListParam), pe.Code, value)
 		assert.Equal(t, "If-Match", pe.Details["header"], value)
 	}
 }

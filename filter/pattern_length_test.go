@@ -52,7 +52,7 @@ func requireTooLong(t *testing.T, err error, detail, name string) {
 	t.Helper()
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, pe.Message)
+	assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), pe.Code, pe.Message)
 	assert.Equal(t, map[string]any{detail: name}, pe.Details)
 	assert.Contains(t, pe.Message, "characters")
 }

@@ -28,7 +28,7 @@ func TestSortSplit_RefusesABoundaryOfNoClass(t *testing.T) {
 	_, err := split.in([]string{"1=1"}, false, &seekBounds{values: []any{nil, int64(1)}, bounds: []string{"$1", "$2"}}, 11)
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeInvalidCursor.String(), pe.Code)
 	assert.Equal(t, `invalid cursor value for field "score"`, pe.Message)
 
 	segments, err := split.in([]string{"1=1"}, false, &seekBounds{values: []any{1.5, int64(1)}, bounds: []string{"$1", "$2"}}, 11)

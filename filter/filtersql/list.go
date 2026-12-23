@@ -718,7 +718,7 @@ func (lq *ListQuery) cursorKeys(sort *filter.SortResult) ([]filter.CursorKey, er
 	keys := filter.Keyset(sort, lq.keys...)
 	for _, k := range keys {
 		if k.Column == "" {
-			err := quarryerr.NewError(filter.ECodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is computed and cannot be used with cursor pagination", k.Name),
+			err := quarryerr.NewError(quarryerr.CodeSortFieldNotAllowed, fmt.Sprintf("sort field '%s' is computed and cannot be used with cursor pagination", k.Name),
 				quarryerr.WithField(k.Name))
 			return nil, err
 		}

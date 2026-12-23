@@ -50,12 +50,12 @@ func TestElementsHeld_TheCatalogDecidesAList(t *testing.T) {
 		code      quarryerr.Code
 		unchecked bool
 	}{
-		{name: "SQLite", d: SQLite(), op: filter.OpContains, code: filter.ECodeInvalidOperator},
+		{name: "SQLite", d: SQLite(), op: filter.OpContains, code: quarryerr.CodeInvalidOperator},
 		{name: "SQLite's NULL test", d: SQLite(), op: filter.OpNotNull},
 		{name: "PostgreSQL without a catalog", d: Postgres(PostgresConfig{}), op: filter.OpContains, unchecked: true},
-		{name: "PostgreSQL over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpContains, code: filter.ECodeInvalidOperator},
+		{name: "PostgreSQL over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpContains, code: quarryerr.CodeInvalidOperator},
 		{name: "PostgreSQL over text[]", d: Postgres(PostgresConfig{}).WithCatalog(holding("text[]")), op: filter.OpContains},
-		{name: "PostgreSQL's $some over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpSome, code: filter.ECodeInvalidOperator},
+		{name: "PostgreSQL's $some over text", d: Postgres(PostgresConfig{}).WithCatalog(holding("text")), op: filter.OpSome, code: quarryerr.CodeInvalidOperator},
 		{name: "CockroachDB without a catalog", d: Cockroach(CockroachConfig{}), op: filter.OpContains, unchecked: true},
 		{name: "CockroachDB over text[]", d: Cockroach(CockroachConfig{}).WithCatalog(holding("text[]")), op: filter.OpContains},
 	}

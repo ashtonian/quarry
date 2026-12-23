@@ -1102,7 +1102,7 @@ func (b *SQLBuilder) buildCondition(s *buildState, node *filter.FilterNode) (str
 	if written != nil && !node.Op.IsNullTest() {
 		// Not by its operator: `$every` is `$none` here (every).
 		what := fmt.Sprintf("field '%s' takes no condition on its elements", node.Field.ExternalName)
-		err := elementsHeld(b.dialect, node.Field, filter.ECodeInvalidOperator, what)
+		err := elementsHeld(b.dialect, node.Field, quarryerr.CodeInvalidOperator, what)
 		if err != nil {
 			return "", err
 		}

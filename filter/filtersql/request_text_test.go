@@ -33,18 +33,18 @@ func TestRequestText_Refused(t *testing.T) {
 	for _, text := range []struct{ name, bad string }{{"U+0000", "\x00"}, {"invalid UTF-8", "\xff"}} {
 		t.Run("flat parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name": {"Al" + text.bad + "pha"}})
-			assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
+			assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), code(t, err))
 			assert.ErrorIs(t, err, corevalue.ErrInvalidText)
 		})
 		t.Run("flat pattern parameter, "+text.name, func(t *testing.T) {
 			_, err := queryParams(t, testSchema()).Parse(url.Values{"name_like": {"Al%" + text.bad}})
-			assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
+			assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), code(t, err))
 		})
 		for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 			t.Run("search on "+d.Name()+", "+text.name, func(t *testing.T) {
 				lq := mustListQuery(t, testSchema(), nil, d).WithSearchSchema(testSearchSchema())
 				_, err := lq.Build(filtersql.ListSearch("thermo" + text.bad + "stat"))
-				assert.Equal(t, filter.ECodeValueTypeMismatch.String(), code(t, err))
+				assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), code(t, err))
 				pe, _ := errors.AsType[*quarryerr.Error](err)
 				assert.Equal(t, filter.ParamSearch, pe.Details[quarryerr.DetailParameter])
 			})
@@ -72,7 +72,7 @@ func TestRequestText_Refused(t *testing.T) {
 			require.NoError(t, err)
 			decoded, err := filter.DecodeCursor(encoded)
 			require.NoError(t, err)
-			assert.Equal(t, filter.ECodeInvalidCursor.String(), code(t, filter.ValidateCursor(decoded, plan.Keys)), "%q", name)
+			assert.Equal(t, quarryerr.CodeInvalidCursor.String(), code(t, filter.ValidateCursor(decoded, plan.Keys)), "%q", name)
 		}
 	})
 }

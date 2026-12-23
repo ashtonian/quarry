@@ -32,7 +32,7 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 - Rules for a backend that reads the tree itself, each one the rule `filtersql`'s builders and `filtermem.Evaluate` apply ([grammar rules for a backend](../docs/queries.md#grammar-rules-for-a-backend)): `FilterOperator.IsNullTest`, `FilterOperator.IsGeo`, `TypeTakes` (whether a data type takes an operator: `OperatorsFor` without its copy), `ValidateGeoValue`, `FieldSchema.IsScalarArray`, `ElementOf` (a scalar array's element field), `RelatedShorthand` (a key comparison on a relation as the predicate it abbreviates), `FieldSchema.FacetConfig`, `CheckFacet`, `CheckFacetKeys`, `FacetValueType`, `Lookup.ValidateProjecting`, `Lookup.Projected`, `ResourceSchema.Computes`, `CursorKey.NumberPath`, `SearchSchema.TermError`, `ApplyPolicyConstraintsAnchored` (a policy merged at an instant already read, a zero one too)
 - Reference semantics: `EscapeLike` (a literal as a LIKE pattern; append `%` for a prefix), `PathValue`; the evaluator's are `filtermem`'s
 - Geo: `GeoStorageType` (`GeoStorage*`: how a column holds a point — JSONB, PostGIS geometry or geography), `GeoPoint`, `GeoDistance`, `GeoBoundingBox`, `GeoPolygon`, `GeoFieldConfig`
-- Errors: `ECode*` (aliases of `quarryerr.Code*`, each code's one definition), `Codes`, `ErrUnsupportedDialect` (what application SQL, such as a computed column's expression, returns for a dialect it has no rendering for)
+- Errors: `Codes` (the codes of filter and list operations, each a `quarryerr.Code*`), `ErrUnsupportedDialect` (what application SQL, such as a computed column's expression, returns for a dialect it has no rendering for)
 
 ## Code map
 
@@ -67,7 +67,7 @@ Start with the [runnable package example](../README.md#quick-start). The focused
 | `geo.go` | Geo types, validation, tag parsing |
 | `time_token.go` | Relative-time tokens |
 | `written_text.go` | A column whose `driver.Valuer` type writes its own text (`core.TypeInfo.WritesItself`): a document's field narrowed to the NULL tests with its member paths withheld, a list's element conditions and facets refused at compile where the catalog declares no native array, and the refusals naming the declaration that lets the database read inside it |
-| `errors.go` | E-codes |
+| `errors.go` | `Codes`, `ErrUnsupportedDialect` and `ErrRelationUnresolvable` |
 | `filtersql/` | The SQL builders: [`filter/filtersql`](filtersql/README.md) |
 | `filtermem/` | The reference evaluator: [`filter/filtermem`](filtermem/README.md) |
 | `filtertest/` | Conformance fixture, run on every dialect and `filtermem.Evaluate`: the operator × type cases (`Run`), the membership cases with their lookup tables (`RunMembership`, `LookupTables`), the policy trees with their search (`RunPolicy`, `PolicyCases`, `SearchSchema`), the JSON path cases (`RunPaths`, `PathRecords`, `PathSchema`), the exact-decimal cases (`RunDecimals`), the scalar-array cases (`RunArrays`, `ArrayRecords`, `ArraySchema`, `ArrayFacets`), the stored-point geo cases (`RunGeo`, `GeoRecords`, `GeoSchema`), the numeric facet keys (`NumberKeyRecords`, `NumberKeyFacets`) a timestamp column written in several offsets (`TimestampRecords`, `TimestampSchema`, `TimestampFacets`, `TimestampOrders`, `TimestampFilters`) the quoted-integer cases (`RunQuoted`, `QuotedRecords`, `QuotedSchema`) and the `$ilike` case cases (`RunFold`, `FoldRecords`, `FoldSchema`; `FoldUnicodeCases` on PostgreSQL under `pg_c_utf8`, on CockroachDB and in memory only) |

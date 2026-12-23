@@ -153,8 +153,8 @@ func TestParseThenBuild(t *testing.T) {
 			postgres: built{`"items"."created_at" >= $1`, []any{"2026-01-01T00:00:00.000000000Z"}},
 			sqlite:   built{`"items"."created_at" >= ?1`, []any{"2026-01-01T00:00:00.000000000Z"}},
 		},
-		{name: "an operator the field does not allow", input: `{"count": {"$in": [1, 2, 3]}}`, code: filter.ECodeInvalidOperator},
-		{name: "a fraction too small for any integer", input: `{"count":1e-1000000000}`, code: filter.ECodeValueTypeMismatch},
+		{name: "an operator the field does not allow", input: `{"count": {"$in": [1, 2, 3]}}`, code: quarryerr.CodeInvalidOperator},
+		{name: "a fraction too small for any integer", input: `{"count":1e-1000000000}`, code: quarryerr.CodeValueTypeMismatch},
 	}
 	schema := testSchema()
 	for _, tt := range tests {

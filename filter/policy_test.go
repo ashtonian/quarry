@@ -127,9 +127,9 @@ func TestPolicyConstraints_EmptyTreesAreEmpty(t *testing.T) {
 func TestPolicyFault_HoldsNoCodedError(t *testing.T) {
 	cause := errors.New("bad value")
 	for name, err := range map[string]error{
-		"plain cause": quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(cause)),
-		"Error cause": quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(quarryerr.NewError(ECodeInvalidUUID, "inner"))),
-		"wrapped":     fmt.Errorf("context: %w", quarryerr.NewError(ECodeInvalidOperator, "m")),
+		"plain cause": quarryerr.NewError(quarryerr.CodeValueTypeMismatch, "m", quarryerr.WithCause(cause)),
+		"Error cause": quarryerr.NewError(quarryerr.CodeValueTypeMismatch, "m", quarryerr.WithCause(quarryerr.NewError(quarryerr.CodeInvalidUUID, "inner"))),
+		"wrapped":     fmt.Errorf("context: %w", quarryerr.NewError(quarryerr.CodeInvalidOperator, "m")),
 	} {
 		t.Run(name, func(t *testing.T) {
 			fault := policyFault("owner", err)
@@ -139,5 +139,5 @@ func TestPolicyFault_HoldsNoCodedError(t *testing.T) {
 			assert.False(t, isCodedError)
 		})
 	}
-	assert.ErrorIs(t, policyFault("owner", quarryerr.NewError(ECodeValueTypeMismatch, "m", quarryerr.WithCause(cause))), cause, "a plain cause stays in the chain")
+	assert.ErrorIs(t, policyFault("owner", quarryerr.NewError(quarryerr.CodeValueTypeMismatch, "m", quarryerr.WithCause(cause))), cause, "a plain cause stays in the chain")
 }

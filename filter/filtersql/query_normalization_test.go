@@ -40,9 +40,9 @@ func TestGeo_ProgrammaticInvalidBoxRejected(t *testing.T) {
 	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		_, err := filtersql.NewSQLBuilder(schema, d).Build(inverted)
 		var pe *quarryerr.Error
-		unexpected := !errors.As(err, &pe) || pe.Code != filter.ECodeInvalidGeoCoords.String()
+		unexpected := !errors.As(err, &pe) || pe.Code != quarryerr.CodeInvalidGeoCoords.String()
 		if unexpected {
-			t.Errorf("%s: err = %v, want %s", d.Name(), err, filter.ECodeInvalidGeoCoords.String())
+			t.Errorf("%s: err = %v, want %s", d.Name(), err, quarryerr.CodeInvalidGeoCoords.String())
 		}
 	}
 }

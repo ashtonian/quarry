@@ -844,13 +844,13 @@ func TestSchemaDocument_ListsWhatTheParserAccepts(t *testing.T) {
 		for _, name := range candidates {
 			code := filterCode(t, parseFilter, name, filter.OpExists)
 			_, documented := listed[name]
-			assert.Equal(t, documented, code != filter.ECodeUnknownField.String(),
+			assert.Equal(t, documented, code != quarryerr.CodeUnknownField.String(),
 				"%s: the document lists %q: %v; the parser answers %q", resource, name, documented, code)
 		}
 		for name, field := range listed {
 			for _, op := range operators {
 				code := filterCode(t, parseFilter, name, op)
-				assert.Equal(t, slices.Contains(field.Operators, string(op)), code != filter.ECodeInvalidOperator.String(),
+				assert.Equal(t, slices.Contains(field.Operators, string(op)), code != quarryerr.CodeInvalidOperator.String(),
 					"%s: %q lists $%s: %v; the parser answers %q", resource, name, op, slices.Contains(field.Operators, string(op)), code)
 			}
 		}

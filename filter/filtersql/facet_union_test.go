@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -102,7 +103,7 @@ func TestBuildFacetQuery_RejectsNonFacetable(t *testing.T) {
 		t.Fatal("expected error for non-facetable field")
 	}
 	msg := err.Error()
-	if !strings.Contains(msg, "not facetable") || !errors.Is(err, filter.ECodeUnknownField) {
+	if !strings.Contains(msg, "not facetable") || !errors.Is(err, quarryerr.CodeUnknownField) {
 		t.Errorf("error %q should be E2071 naming the field not facetable", err)
 	}
 }
@@ -116,7 +117,7 @@ func TestBuildFacetQuery_RejectsUnknownField(t *testing.T) {
 	)
 	// A request naming an unknown facet is the caller's mistake (E2071, 422),
 	// never a server error.
-	if !errors.Is(err, filter.ECodeUnknownField) {
+	if !errors.Is(err, quarryerr.CodeUnknownField) {
 		t.Fatalf("expected E2071, got %v", err)
 	}
 }

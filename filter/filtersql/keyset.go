@@ -183,7 +183,7 @@ func OrderByKeys(d Dialect, keys []filter.CursorKey, reverse bool) string {
 // in the walk order of keys (token.Reverse walks backwards), for a statement
 // ordered by OrderByKeys(d, keys, token.Reverse). It checks token against
 // keys first (filter.ValidateCursor), normalizing its values, and refuses a
-// token minted under another keyset with E2082 (filter.ECodeInvalidCursor).
+// token minted under another keyset with E2082 (quarryerr.CodeInvalidCursor).
 // bind binds one value and returns its placeholder; every non-null value is
 // bound, never spliced into the SQL.
 func SeekPredicate(d Dialect, keys []filter.CursorKey, token *filter.PageToken, bind func(any) string) (string, error) {
@@ -251,7 +251,7 @@ func bindSeek(d Dialect, keys []filter.CursorKey, token *filter.PageToken, bind 
 		}
 		param, err := d.param(t, v)
 		if err != nil {
-			err = quarryerr.NewError(filter.ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name), quarryerr.WithCause(err))
+			err = quarryerr.NewError(quarryerr.CodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name), quarryerr.WithCause(err))
 			return seekBounds{}, err
 		}
 		ph := bind(param)

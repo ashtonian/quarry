@@ -1237,11 +1237,11 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
+			fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 		})
 	}
 	_, err := fixture.QueryParams(t, p.FilterSchema()).Parse(map[string][]string{"small": {"128"}})
-	fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
+	fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 }
 
 // A patch that fails part-way must not leave a pointer target half-written.

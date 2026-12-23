@@ -195,7 +195,7 @@ func TestGeoSQL_NativeStorageNeedsPostGIS(t *testing.T) {
 				_, err = filtersql.NewSQLBuilder(schema, d).Build(ast)
 				pe, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
-				assert.Equal(t, filter.ECodeGeoNotSupported.String(), pe.Code)
+				assert.Equal(t, quarryerr.CodeGeoNotSupported.String(), pe.Code)
 			})
 		}
 	}

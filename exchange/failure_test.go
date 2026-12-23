@@ -15,7 +15,6 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -93,7 +92,7 @@ func TestFailure_ReadsTheVerdictBeforeWhyTheRequestStopped(t *testing.T) {
 // An error quarry codes is answered as Problem answers it, whatever the
 // request's context, and no error at all is a failure of the caller's.
 func TestFailure_AnswersWhatQuarryCodesAsProblemDoes(t *testing.T) {
-	refused := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"))
+	refused := quarryerr.NewError(quarryerr.CodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"))
 	unbound := fmt.Errorf("listing devices: %w", quarry.ErrTenantUnbound)
 	for _, err := range []error{refused, unbound} {
 		t.Run(err.Error(), func(t *testing.T) {

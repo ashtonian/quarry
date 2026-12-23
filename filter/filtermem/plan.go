@@ -589,7 +589,7 @@ func geoLeaf(p *planNode) error {
 	}
 	cfg := f.GeoConfig
 	if cfg != nil && cfg.StorageType != filter.GeoStorageJSONB {
-		err = quarryerr.NewError(filter.ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on native %s storage is not supported by the reference evaluator", n.Op, cfg.StorageType),
+		err = quarryerr.NewError(quarryerr.CodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on native %s storage is not supported by the reference evaluator", n.Op, cfg.StorageType),
 			quarryerr.WithField(f.ExternalName))
 		return err
 	}

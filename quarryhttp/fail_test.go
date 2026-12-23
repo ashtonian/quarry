@@ -19,7 +19,6 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryhttp"
 )
@@ -53,7 +52,7 @@ func TestFail_AnswersEachFailure(t *testing.T) {
 	aborted := fmt.Errorf("updating devices: %w", quarry.ErrSerialization)
 	unknown := fmt.Errorf("updating devices: %w", quarry.ErrCommitUnknown)
 	fault := errors.New("dial tcp 192.0.2.1:5432: connection refused")
-	refused := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID")
+	refused := quarryerr.NewError(quarryerr.CodeInvalidUUID, "invalid UUID")
 	for _, tt := range []struct {
 		name       string
 		ctx        func(*testing.T) context.Context
@@ -69,7 +68,7 @@ func TestFail_AnswersEachFailure(t *testing.T) {
 		{"a request past its deadline", expired, fault, http.StatusGatewayTimeout, quarryerr.CodeDeadlineExceeded, "", true},
 		{"a body not received whole", live, unread, http.StatusBadRequest, quarryerr.CodeBodyIncomplete, "", true},
 		{"any other error", live, fault, http.StatusInternalServerError, quarryerr.CodeInternal, "", true},
-		{"an error quarry codes", live, refused, http.StatusBadRequest, filter.ECodeInvalidUUID, "", false},
+		{"an error quarry codes", live, refused, http.StatusBadRequest, quarryerr.CodeInvalidUUID, "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var rec recorder

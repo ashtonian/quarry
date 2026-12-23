@@ -178,13 +178,13 @@ func (p *QueryParamParser) Parse(params url.Values) (*FilterAST, error) {
 		field, ok := p.schema.RequestField(fieldName)
 		if !ok {
 			message := "unknown filter field '" + fieldName + "'" + p.schema.withheldReason(fieldName)
-			err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(fieldName))
+			err := quarryerr.NewError(quarryerr.CodeUnknownField, message, quarryerr.WithField(fieldName))
 			return nil, err
 		}
 		// Repeated values on an eq key coalesce into $in; on
 		// any other operator they are ambiguous.
 		if len(values) > 1 && op != OpEq {
-			err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("parameter '%s' repeated %d times; repeated values are only supported for equality (coalesced to $in)", key, len(values)),
+			err := quarryerr.NewError(quarryerr.CodeInvalidOperator, fmt.Sprintf("parameter '%s' repeated %d times; repeated values are only supported for equality (coalesced to $in)", key, len(values)),
 				quarryerr.WithField(fieldName))
 			return nil, err
 		}
@@ -221,7 +221,7 @@ func (o flatOperands) add(field, opKey, param string, value any) error {
 	}
 	prev, dup := ops[opKey]
 	if dup {
-		err := quarryerr.NewError(ECodeInvalidOperator, fmt.Sprintf("parameters '%s' and '%s' both set %s on field '%s'", prev.param, param, opKey, field),
+		err := quarryerr.NewError(quarryerr.CodeInvalidOperator, fmt.Sprintf("parameters '%s' and '%s' both set %s on field '%s'", prev.param, param, opKey, field),
 			quarryerr.WithField(field))
 		return err
 	}
@@ -341,7 +341,7 @@ func queryParamOperand(field *FieldSchema, op FilterOperator, values []string) (
 	case op == OpNull || op == OpNotNull:
 		b, err := strconv.ParseBool(values[0])
 		if err != nil {
-			err = filterbase.FieldError(ECodeValueTypeMismatch, field.ExternalName, "_"+string(op)+" requires true or false")
+			err = filterbase.FieldError(quarryerr.CodeValueTypeMismatch, field.ExternalName, "_"+string(op)+" requires true or false")
 			return "", nil, err
 		}
 		s := "$" + string(op)
@@ -382,7 +382,7 @@ func queryParamValue(field *FieldSchema, raw string) (any, error) {
 	case core.FieldTypeBool:
 		b, err := strconv.ParseBool(raw)
 		if err != nil {
-			err = filterbase.FieldError(ECodeValueTypeMismatch, field.ExternalName, "expected true or false")
+			err = filterbase.FieldError(quarryerr.CodeValueTypeMismatch, field.ExternalName, "expected true or false")
 			return nil, err
 		}
 		return b, nil

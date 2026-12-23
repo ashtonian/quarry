@@ -466,14 +466,14 @@ func ValidateCursor(token *PageToken, keys []CursorKey) error {
 		}
 	}
 	if mismatch {
-		err := quarryerr.NewError(ECodeInvalidCursor, "cursor does not match the active sort")
+		err := quarryerr.NewError(quarryerr.CodeInvalidCursor, "cursor does not match the active sort")
 		return err
 	}
 	values := make([]any, len(keys))
 	for i, k := range keys {
 		v, err := cursorKeyValue(k, token.Fields[i].Value)
 		if err != nil {
-			err = quarryerr.NewError(ECodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
+			err = quarryerr.NewError(quarryerr.CodeInvalidCursor, fmt.Sprintf("invalid cursor value for field %q", k.Name),
 				quarryerr.WithCause(err))
 			return err
 		}
@@ -590,7 +590,7 @@ func EncodeCursor(token *PageToken) (string, error) {
 		for i, f := range token.Fields {
 			names[i] = f.Name
 		}
-		err = quarryerr.NewError(ECodeCursorTooLarge, fmt.Sprintf("the sort values at this page boundary (%s) encode to a %d-byte cursor, over the %d-byte limit; sort by a shorter field", strings.Join(names, ", "), len(cur), maxCursorLen))
+		err = quarryerr.NewError(quarryerr.CodeCursorTooLarge, fmt.Sprintf("the sort values at this page boundary (%s) encode to a %d-byte cursor, over the %d-byte limit; sort by a shorter field", strings.Join(names, ", "), len(cur), maxCursorLen))
 		return "", err
 	}
 	return cur, nil
@@ -601,7 +601,7 @@ func EncodeCursor(token *PageToken) (string, error) {
 // value type is rejected as malformed.
 func DecodeCursor(encoded string) (*PageToken, error) {
 	invalid := func(msg string, cause error) error {
-		err := quarryerr.NewError(ECodeInvalidCursor, msg, quarryerr.WithCause(cause))
+		err := quarryerr.NewError(quarryerr.CodeInvalidCursor, msg, quarryerr.WithCause(cause))
 		return err
 	}
 	if encoded == "" {

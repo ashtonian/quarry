@@ -429,7 +429,7 @@ func TestReadExpr_PolicyFieldsCompileAgainstEachDialectsExpression(t *testing.T)
 			_, err := accounts.ParseList(url.Values{filter.ParamFilter: {`{"contact":"b"}`}})
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe, "requests cannot filter by it")
-			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodeUnknownField.String(), pe.Code)
 
 			expr := "(" + tt.Contact + ") = "
 			plan, err := quarryplan.List(accounts, nil, quarry.Scope{Tenant: "t1", Policy: contact})

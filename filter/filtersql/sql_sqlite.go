@@ -502,7 +502,7 @@ func (d sqliteDialect) geoCondition(field *filter.FieldSchema, op filter.FilterO
 }
 
 func geoUnsupported(d dialect.Dialect, field *filter.FieldSchema, op filter.FilterOperator, shape string) error {
-	err := quarryerr.NewError(filter.ECodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on %s is not supported by the %s dialect", op, shape, d.Name()),
+	err := quarryerr.NewError(quarryerr.CodeGeoNotSupported, fmt.Sprintf("geo operator '%s' on %s is not supported by the %s dialect", op, shape, d.Name()),
 		quarryerr.WithField(field.ExternalName))
 	return err
 }

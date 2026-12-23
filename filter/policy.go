@@ -378,7 +378,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if value != nil || op == OpExists {
 			want, ok := value.(bool)
 			if !ok {
-				err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
+				err := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
 					quarryerr.WithField(field.ExternalName))
 				return "", nil, err
 			}
@@ -397,7 +397,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if field.refuses(op) {
 			message += ": " + filterbase.OfField(field).Written.Reason()
 		}
-		err := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
+		err := quarryerr.NewError(quarryerr.CodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
 		return "", nil, err
 	}
 	switch value.(type) {

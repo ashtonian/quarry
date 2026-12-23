@@ -204,7 +204,7 @@ func TestReverseFlipsComparators(t *testing.T) {
 
 // TestCursorFromDifferentSortRejected: a token minted under one sort is
 // rejected under another — name, direction, and arity mismatches all fail
-// with ECodeInvalidCursor.
+// with quarryerr.CodeInvalidCursor.
 func TestCursorFromDifferentSortRejected(t *testing.T) {
 	lq := mustListQuery(t, testSchema(), testSortSchema(), filtersql.Postgres(filtersql.PostgresConfig{}))
 	cases := []struct {
@@ -231,7 +231,7 @@ func TestCursorFromDifferentSortRejected(t *testing.T) {
 				filtersql.ListSort(tt.sort),
 				filtersql.ListCursor(cur),
 			)
-			assertParseCode(t, err, filter.ECodeInvalidCursor)
+			assertParseCode(t, err, quarryerr.CodeInvalidCursor)
 		})
 	}
 }

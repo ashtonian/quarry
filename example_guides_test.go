@@ -20,6 +20,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
+	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
 )
 
@@ -548,5 +549,5 @@ func TestParseRequestFilter(t *testing.T) {
 	_, err = strict.ParseRequestFilter(url.Values{"price_gte": q["price_gte"], "created_at_gte": q["created_at_gte"]})
 	require.NoError(t, err)
 	_, err = strict.ParseRequestFilter(q)
-	require.ErrorIs(t, err, filter.ECodeQueryTooExpensive, "combined cost")
+	require.ErrorIs(t, err, quarryerr.CodeQueryTooExpensive, "combined cost")
 }

@@ -111,7 +111,7 @@ func enumKeys(t *testing.T, engine Engine) {
 		})
 		t.Run("a key that is no label", func(t *testing.T) {
 			_, err := res.ParseListInput(quarry.ListInput{Filter: `{"key":{"$in":["low","nope"]}}`})
-			requireParseCode(t, err, filter.ECodeInvalidEnumValue)
+			requireParseCode(t, err, quarryerr.CodeInvalidEnumValue)
 			patched, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/n","value":9}]`))
 			require.NoError(t, err)
 			_, err = res.Update(t.Context(), patched, quarry.ByIDs("low", "nope"), quarry.Scope{})
@@ -241,10 +241,10 @@ func enumColumns(t *testing.T, engine Engine) {
 				name, filter string
 				code         quarryerr.Code
 			}{
-				{"eq of no label", `{"level":"nope"}`, filter.ECodeInvalidEnumValue},
-				{"in of no label", `{"level":{"$in":["low","nope"]}}`, filter.ECodeInvalidEnumValue},
-				{"range", `{"level":{"$gt":"low"}}`, filter.ECodeInvalidOperator},
-				{"pattern", `{"level":{"$like":"l%"}}`, filter.ECodeInvalidOperator},
+				{"eq of no label", `{"level":"nope"}`, quarryerr.CodeInvalidEnumValue},
+				{"in of no label", `{"level":{"$in":["low","nope"]}}`, quarryerr.CodeInvalidEnumValue},
+				{"range", `{"level":{"$gt":"low"}}`, quarryerr.CodeInvalidOperator},
+				{"pattern", `{"level":{"$like":"l%"}}`, quarryerr.CodeInvalidOperator},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					_, err := res.ParseListInput(quarry.ListInput{Filter: tc.filter})
@@ -295,7 +295,7 @@ func relatedLevels[T any](t *testing.T, owners *quarry.Resource[T], id func(T) i
 	assert.Equal(t, buckets, page.Facets["levels"], "buckets of one count in key order")
 	assert.Equal(t, []int64{1}, filteredNs(t, owners, `{"levels":"it's urgent"}`, id))
 	_, err = owners.ParseListInput(quarry.ListInput{Filter: `{"levels":"nope"}`})
-	requireParseCode(t, err, filter.ECodeInvalidEnumValue)
+	requireParseCode(t, err, quarryerr.CodeInvalidEnumValue)
 }
 
 // filteredNs lists res's rows a filter document selects, in key order, as

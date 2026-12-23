@@ -81,7 +81,7 @@ func TestWireStringFilters(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := r.ParseFilter(f)
-			assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%s: %v", f, err)
+			assert.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, "%s: %v", f, err)
 		})
 	}
 	_, err := r.ParseFilter(`{"id":9}`)
@@ -114,7 +114,7 @@ func TestWireStringQueryParams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, true, parsed.AST().Root.Value)
 	_, err = r.ParseRequestFilter(url.Values{"on": {"yes"}})
-	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%v", err)
+	assert.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, "%v", err)
 }
 
 func TestWireStringPatches(t *testing.T) {
@@ -223,7 +223,7 @@ func TestWireStringGoValues(t *testing.T) {
 	// A JSON number decoded into the map, as a request body holds one, is
 	// still the bare form.
 	_, err = r.ParseFilterMap(map[string]any{"id": json.Number("5")})
-	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "%v", err)
+	assert.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, "%v", err)
 }
 
 // A test op's validators see the number, so a quoted field's bounds apply.
@@ -268,13 +268,13 @@ func TestWireStringKeysAndRelations(t *testing.T) {
 	_, err = books.ParseFilter(`{"author":{"$in":["1","2"]}}`)
 	require.NoError(t, err)
 	_, err = books.ParseFilter(`{"author":9007199254740993}`)
-	require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "a bare key: %v", err)
+	require.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, "a bare key: %v", err)
 	_, err = books.ParseFilter(`{"author_id":{"$in":["1","2"]}}`)
 	require.NoError(t, err)
 	_, err = authors.ParseFilter(`{"id":"9007199254740993"}`)
 	require.NoError(t, err, "the key, untagged for filtering")
 	_, err = authors.ParseFilter(`{"id":9007199254740993}`)
-	assert.ErrorIs(t, err, filter.ECodeValueTypeMismatch, "the bare key: %v", err)
+	assert.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, "the bare key: %v", err)
 }
 
 type wireSpec struct {
@@ -327,7 +327,7 @@ func TestFilter_JSONNumbersStayInThePortableDomain(t *testing.T) {
 		`{"nums":{"$contains":[18446744073709551615]}}`,
 	} {
 		_, err := p.ParseFilter(bad)
-		fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
+		fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 	}
 	for _, ok := range []string{
 		`{"doc":{"n":9223372036854775807}}`,
@@ -375,7 +375,7 @@ func TestFilter_NotNullIsAWireOperator(t *testing.T) {
 	}
 
 	_, err = p.ParseFilter(`{"other":{"$not_null":true}}`)
-	fixture.RequireCode(t, err, filter.ECodeInvalidOperator.String())
+	fixture.RequireCode(t, err, quarryerr.CodeInvalidOperator.String())
 }
 
 func TestQueryParams_NotNullSuffix(t *testing.T) {

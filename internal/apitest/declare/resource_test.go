@@ -405,7 +405,7 @@ func TestEnum_ValuesRoundTrip(t *testing.T) {
 		_, err := accounts.ParseFilter(bad)
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%s: %v", bad, err)
-		assert.Equal(t, filter.ECodeInvalidEnumValue.String(), pe.Code, bad)
+		assert.Equal(t, quarryerr.CodeInvalidEnumValue.String(), pe.Code, bad)
 	}
 
 	reg := exchange.NewSchemaRegistry()

@@ -188,16 +188,16 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 	}
 
 	cases := map[quarryerr.Code]func() Response{
-		filter.ECodeQueryTooExpensive: func() Response {
+		quarryerr.CodeQueryTooExpensive: func() Response {
 			_, err := items.ParseFilterWithCost(`{"$or":[{"name":"a"},{"name":"b"}]}`, 1)
 			res := answer(err)
 			return res
 		},
-		filter.ECodeInvalidArray: func() Response {
+		quarryerr.CodeInvalidArray: func() Response {
 			res := answer(filterErr(`{"name":{"$in":"a"}}`))
 			return res
 		},
-		filter.ECodeInputTooLarge: func() Response {
+		quarryerr.CodeInputTooLarge: func() Response {
 			res := answer(filterErr(`{"name":"` + strings.Repeat("x", def.MaxInputSize) + `"}`))
 			return res
 		},
@@ -205,7 +205,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(jsonPatch(`[{"op":"remove","path":"/name"}]`))
 			return res
 		},
-		filter.ECodeCursorTooLarge: func() Response {
+		quarryerr.CodeCursorTooLarge: func() Response {
 			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", PageSize: 1})
 			require.NoError(t, err)
 			plan, err := quarryplan.List(items, req, quarry.Scope{})
@@ -219,7 +219,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(jsonPatch(`[` + repeated(patch.DefaultMaxOperations+1, `{"op":"replace","path":"/name","value":"v%d"}`, ",") + `]`))
 			return res
 		},
-		filter.ECodeInvalidListParam: func() Response {
+		quarryerr.CodeInvalidListParam: func() Response {
 			query, err := ParseQuery("page_size=many")
 			require.NoError(t, err)
 			res := served(t, routes, "GET", "", Request{Query: query})
@@ -233,19 +233,19 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(update(`[{"op":"move","from":"/note","path":"/name"}]`))
 			return res
 		},
-		filter.ECodeUnknownField: func() Response {
+		quarryerr.CodeUnknownField: func() Response {
 			res := answer(filterErr(`{"colour":"red"}`))
 			return res
 		},
-		filter.ECodeInvalidOperator: func() Response {
+		quarryerr.CodeInvalidOperator: func() Response {
 			res := answer(filterErr(`{"rank":{"$like":"1%"}}`))
 			return res
 		},
-		filter.ECodeValueTypeMismatch: func() Response {
+		quarryerr.CodeValueTypeMismatch: func() Response {
 			res := answer(filterErr(`{"rank":"high"}`))
 			return res
 		},
-		filter.ECodeDepthExceeded: func() Response {
+		quarryerr.CodeDepthExceeded: func() Response {
 			f := `{"name":"a"}`
 			for range def.MaxDepth + 1 {
 				f = `{"$and":[` + f + `]}`
@@ -269,15 +269,15 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := served(t, schemas, "GET", "schemas/{resource}", Request{Params: []string{"gadgets"}})
 			return res
 		},
-		filter.ECodeSortFieldNotAllowed: func() Response {
+		quarryerr.CodeSortFieldNotAllowed: func() Response {
 			res := answer(list(quarry.ListInput{Sort: "status"}))
 			return res
 		},
-		filter.ECodeSortFieldLimit: func() Response {
+		quarryerr.CodeSortFieldLimit: func() Response {
 			res := answer(list(quarry.ListInput{Sort: repeated(32, "name", ",")}))
 			return res
 		},
-		filter.ECodeInvalidCursor: func() Response {
+		quarryerr.CodeInvalidCursor: func() Response {
 			// The cursor is opaque until the list is built under its keyset.
 			req, err := items.ParseListInput(quarry.ListInput{Sort: "name", Cursor: "not-a-cursor"})
 			require.NoError(t, err)
@@ -285,7 +285,7 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := answer(err)
 			return res
 		},
-		filter.ECodeInvalidRelation: func() Response {
+		quarryerr.CodeInvalidRelation: func() Response {
 			res := answer(list(quarry.ListInput{Include: []string{"name"}}))
 			return res
 		},
@@ -298,40 +298,40 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 				policy(patch.ConstrainValues("/name", patch.ValueConstraint{AllowedValues: []any{"y"}}))))
 			return res
 		},
-		filter.ECodeInvalidJSON: func() Response {
+		quarryerr.CodeInvalidJSON: func() Response {
 			res := answer(filterErr(`{"name":`))
 			return res
 		},
-		filter.ECodeInvalidEnumValue: func() Response {
+		quarryerr.CodeInvalidEnumValue: func() Response {
 			res := answer(filterErr(`{"status":"lost"}`))
 			return res
 		},
-		filter.ECodeArrayTooLarge: func() Response {
+		quarryerr.CodeArrayTooLarge: func() Response {
 			res := answer(filterErr(`{"name":{"$in":[` + repeated(def.MaxArraySize+1, `"v%d"`, ",") + `]}}`))
 			return res
 		},
-		filter.ECodeMaxConditions: func() Response {
+		quarryerr.CodeMaxConditions: func() Response {
 			res := answer(filterErr(`{"$or":[` + repeated(def.MaxConditions+1, `{"name":"v%d"}`, ",") + `]}`))
 			return res
 		},
-		filter.ECodeInvalidGeoCoords: func() Response {
+		quarryerr.CodeInvalidGeoCoords: func() Response {
 			res := answer(filterErr(`{"location":{"$near":{"lat":999,"lon":-74.006,"distance":"5km"}}}`))
 			return res
 		},
-		filter.ECodeInvalidDistance: func() Response {
+		quarryerr.CodeInvalidDistance: func() Response {
 			res := answer(filterErr(`{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5parsecs"}}}`))
 			return res
 		},
-		filter.ECodeInvalidGeoPolygon: func() Response {
+		quarryerr.CodeInvalidGeoPolygon: func() Response {
 			res := answer(filterErr(`{"location":{"$within":{"points":[{"lat":40.77,"lon":-73.98},{"lat":40.73,"lon":-74.02}]}}}`))
 			return res
 		},
-		filter.ECodeGeoNotSupported: func() Response {
+		quarryerr.CodeGeoNotSupported: func() Response {
 			// The items compile for SQLite, which has no geography.
 			res := answer(build(`{"spot":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5km"}}}`))
 			return res
 		},
-		filter.ECodeInvalidUUID: func() Response {
+		quarryerr.CodeInvalidUUID: func() Response {
 			res := answer(filterErr(`{"owner":"not-a-uuid"}`))
 			return res
 		},

@@ -79,10 +79,10 @@ func TestParseGet_RefusesWhatShapesAPage(t *testing.T) {
 		query url.Values
 		code  string
 	}{
-		{"an unknown field", url.Values{filter.ParamFields: {"colour"}}, filter.ECodeUnknownField.String()},
-		{"a column as a relation", url.Values{filter.ParamInclude: {"name"}}, filter.ECodeInvalidRelation.String()},
-		{"a relation that does not expand", url.Values{filter.ParamExpand: {"zones"}}, filter.ECodeInvalidRelation.String()},
-		{"a mask of a relation not expanded", url.Values{filter.ExpandFieldsParam("commands"): {"id"}}, filter.ECodeInvalidListParam.String()},
+		{"an unknown field", url.Values{filter.ParamFields: {"colour"}}, quarryerr.CodeUnknownField.String()},
+		{"a column as a relation", url.Values{filter.ParamInclude: {"name"}}, quarryerr.CodeInvalidRelation.String()},
+		{"a relation that does not expand", url.Values{filter.ParamExpand: {"zones"}}, quarryerr.CodeInvalidRelation.String()},
+		{"a mask of a relation not expanded", url.Values{filter.ExpandFieldsParam("commands"): {"id"}}, quarryerr.CodeInvalidListParam.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Devices.ParseGet(tc.query)

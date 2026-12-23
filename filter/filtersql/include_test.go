@@ -81,7 +81,7 @@ func TestIncludable_GatesTheRequestNotTheRead(t *testing.T) {
 	}
 	withOwnerKeys(schema)
 	_, err = filtersql.ParseIncludeNames(schema, []string{"tags"})
-	if !errors.Is(err, filter.ECodeInvalidRelation) {
+	if !errors.Is(err, quarryerr.CodeInvalidRelation) {
 		t.Errorf("a client's include of a relation without quarry:\"include\": got %v, want E2083", err)
 	}
 	q, err := filtersql.BuildIncludeQuery(schema.Fields["tags"], filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}})
@@ -222,7 +222,7 @@ func TestParseIncludes(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0] != "tags" {
 		t.Errorf("ParseIncludes = %v, %v; want [tags]", got, err)
 	}
-	for param, code := range map[string]string{"nope": filter.ECodeUnknownField.String(), "id": filter.ECodeInvalidRelation.String()} {
+	for param, code := range map[string]string{"nope": quarryerr.CodeUnknownField.String(), "id": quarryerr.CodeInvalidRelation.String()} {
 		_, err := filtersql.ParseIncludes(schema, param)
 		var pe *quarryerr.Error
 		if !errors.As(err, &pe) || pe.Code != code {

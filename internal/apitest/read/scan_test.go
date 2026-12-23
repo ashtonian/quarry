@@ -521,7 +521,7 @@ func TestDecimalRequestContract(t *testing.T) {
 		_, err := resource.ParseList(bad)
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe, "%v: %v", bad, err)
-		assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, bad)
+		assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), pe.Code, bad)
 	}
 }
 

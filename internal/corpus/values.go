@@ -944,13 +944,13 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 				req, err := r.ParseList(url.Values{filter.ParamFilter: {body}})
 				require.NoError(t, err, "a uint64 holds the value")
 				_, err = r.List(t.Context(), req, quarry.Scope{})
-				requireParseCode(t, err, filter.ECodeValueTypeMismatch)
+				requireParseCode(t, err, quarryerr.CodeValueTypeMismatch)
 			})
 		}
 		t.Run("contains", func(t *testing.T) {
 			// An array's elements are read as JSON's portable integers.
 			_, err := r.ParseList(url.Values{filter.ParamFilter: {`{"counts": {"$contains": [9223372036854775808]}}`}})
-			requireParseCode(t, err, filter.ECodeValueTypeMismatch)
+			requireParseCode(t, err, quarryerr.CodeValueTypeMismatch)
 		})
 		for name, write := range map[string]func() (*patch.ParsedPatch, error){
 			"write": func() (*patch.ParsedPatch, error) {
@@ -992,7 +992,7 @@ func integersBeyondStorage(t *testing.T, engine Engine) {
 			req, err := r.ParseListInput(quarry.ListInput{Sort: "count", Cursor: cursor})
 			require.NoError(t, err)
 			_, err = r.List(t.Context(), req, quarry.Scope{})
-			requireParseCode(t, err, filter.ECodeInvalidCursor)
+			requireParseCode(t, err, quarryerr.CodeInvalidCursor)
 		})
 	})
 }

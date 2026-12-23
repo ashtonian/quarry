@@ -358,7 +358,7 @@ func (r *Core) maskName(name string) error {
 }
 
 func unknownListField(msg, name string) *quarryerr.Error {
-	listField := quarryerr.NewError(filter.ECodeUnknownField, msg, quarryerr.WithField(name))
+	listField := quarryerr.NewError(quarryerr.CodeUnknownField, msg, quarryerr.WithField(name))
 	return listField
 }
 
@@ -682,7 +682,7 @@ func (t listTotals) offered() []filter.Total {
 }
 
 func listParamError(param, msg string) *quarryerr.Error {
-	paramError := quarryerr.NewError(filter.ECodeInvalidListParam, msg, quarryerr.WithParameter(param))
+	paramError := quarryerr.NewError(quarryerr.CodeInvalidListParam, msg, quarryerr.WithParameter(param))
 	return paramError
 }
 

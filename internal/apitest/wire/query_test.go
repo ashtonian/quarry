@@ -11,7 +11,6 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -52,8 +51,8 @@ func TestQueryParserLimits(t *testing.T) {
 		cond   client.Cond[confEntity]
 		code   quarryerr.Code
 	}{
-		{"filter budget", core.WithMaxCost(1), name.Like("%needle%"), filter.ECodeQueryTooExpensive},
-		{"condition bound", core.WithMaxConditions(1), client.And(name.Eq("abc"), name.Eq("def")), filter.ECodeMaxConditions},
+		{"filter budget", core.WithMaxCost(1), name.Like("%needle%"), quarryerr.CodeQueryTooExpensive},
+		{"condition bound", core.WithMaxConditions(1), client.And(name.Eq("abc"), name.Eq("def")), quarryerr.CodeMaxConditions},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			r, err := quarry.New[confEntity](fixture.OnSQLite, confEntities, quarry.ParserOptions(tt.config))

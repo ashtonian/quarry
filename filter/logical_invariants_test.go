@@ -36,9 +36,9 @@ func TestEmptyLogicalOperatorsRejected(t *testing.T) {
 			if !errors.As(err, &pe) {
 				t.Fatalf("Parse(%s) error = %T (%v); want *quarryerr.Error", tc.input, err, err)
 			}
-			eCodeInvalidJSON := filter.ECodeInvalidJSON.String()
+			eCodeInvalidJSON := quarryerr.CodeInvalidJSON.String()
 			if pe.Code != eCodeInvalidJSON {
-				t.Errorf("Parse(%s) code = %s; want %s", tc.input, pe.Code, filter.ECodeInvalidJSON.String())
+				t.Errorf("Parse(%s) code = %s; want %s", tc.input, pe.Code, quarryerr.CodeInvalidJSON.String())
 			}
 		})
 	}

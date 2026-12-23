@@ -356,7 +356,7 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 			})
 		}
 		_, err := g.devices.ParseList(url.Values{filter.ParamFilter: {`{"any_tags":{"$in":["red"]}}`}})
-		requireParseCode(t, err, filter.ECodeInvalidOperator)
+		requireParseCode(t, err, quarryerr.CodeInvalidOperator)
 	})
 
 	// The scope names the tenant, so the key's tenant column is no request
@@ -366,9 +366,9 @@ func runRelationKeysWithinATenant(t *testing.T, g tkGraph, db *sql.DB) {
 			query url.Values
 			code  quarryerr.Code
 		}{
-			{url.Values{filter.ParamFilter: {`{"tenant_id":"t2"}`}}, filter.ECodeUnknownField},
-			{url.Values{"tenant_id": {"t2"}}, filter.ECodeUnknownField},
-			{url.Values{filter.ParamFilter: {`{"tags":{"$some":{"tenant_id":"t2"}}}`}}, filter.ECodeUnknownField},
+			{url.Values{filter.ParamFilter: {`{"tenant_id":"t2"}`}}, quarryerr.CodeUnknownField},
+			{url.Values{"tenant_id": {"t2"}}, quarryerr.CodeUnknownField},
+			{url.Values{filter.ParamFilter: {`{"tags":{"$some":{"tenant_id":"t2"}}}`}}, quarryerr.CodeUnknownField},
 			{url.Values{filter.ParamSort: {"tenant_id"}}, quarryerr.CodeSortFieldNotAllowed},
 		} {
 			_, err := g.devices.ParseList(tt.query)

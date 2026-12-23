@@ -143,7 +143,7 @@ func (s *ResourceSchema) FacetField(name string) (*FieldSchema, error) {
 		return f, nil
 	}
 	message := fmt.Sprintf("facet field '%s' does not exist or is not facetable", name) + s.withheldReason(name)
-	err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(name))
+	err := quarryerr.NewError(quarryerr.CodeUnknownField, message, quarryerr.WithField(name))
 	return nil, err
 }
 

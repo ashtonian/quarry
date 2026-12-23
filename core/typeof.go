@@ -181,7 +181,8 @@ func (t TypeInfo) StoredIn(column CatalogColumn) TypeInfo {
 //	map, interface, json.RawMessage,
 //	slice of anything else              json — a document: PostgreSQL jsonb; JSON text on SQLite
 //	struct                              object — a JSON document with a fixed shape
-//	[]byte, chan, func, …               any — no filter or patch semantics
+//	[]byte (writesBase64)               bytes — PostgreSQL bytea, BYTES on CockroachDB; BLOB on SQLite
+//	[N]byte, chan, func, …              any — no filter or patch semantics
 //
 // A document or array type that is a driver.Valuer is marked one
 // (TypeInfo.Valuer). A document's members and elements are typed by
@@ -195,11 +196,43 @@ func TypeOf(t reflect.Type) TypeInfo {
 		typeOf := TypeOf(w.ValueType())
 		return typeOf
 	}
+	if writesBase64(t) && !isValuer(t) {
+		typeOf := TypeInfo{Type: FieldTypeBytes}
+		return typeOf
+	}
 	typeOf := MemberTypeOf(t)
 	if IsDocument(typeOf.Type) || typeOf.Type == FieldTypeArray {
 		typeOf.Valuer = isValuer(t)
 	}
 	return typeOf
+}
+
+// writesBase64 reports whether encoding/json writes t as the base64 text of
+// its bytes and reads it back: a slice of bytes, where neither it nor its
+// element has a JSON or text encoding of its own.
+func writesBase64(t reflect.Type) bool {
+	bytes := isByteSlice(t)
+	if !bytes {
+		return false
+	}
+	textUnmarshalerType := reflect.TypeFor[encoding.TextUnmarshaler]()
+	for _, encoded := range []reflect.Type{t, t.Elem()} {
+		if CustomJSON(encoded) || implementsOnValueOrPointer(encoded, textMarshalerType, textUnmarshalerType) {
+			return false
+		}
+	}
+	return true
+}
+
+// isByteSlice reports whether t is a slice of bytes, named or not.
+func isByteSlice(t reflect.Type) bool {
+	kind := t.Kind()
+	if kind != reflect.Slice {
+		return false
+	}
+	elem := t.Elem().Kind()
+	bytes := elem == reflect.Uint8
+	return bytes
 }
 
 // isValuer reports whether t or a pointer to it is a driver.Valuer, as a
@@ -214,7 +247,8 @@ func isValuer(t reflect.Type) bool {
 // element as TypeOf classifies a column's, except that a nullable wrapper is
 // the struct it is: a driver stores the wrapper's value through its Valuer,
 // which encoding/json does not call, and a document holds what encoding/json
-// writes ({"Int64":1,"Valid":true} for an sql.NullInt64).
+// writes ({"Int64":1,"Valid":true} for an sql.NullInt64). So are bytes,
+// which a document holds as their base64 text: any, not FieldTypeBytes.
 func MemberTypeOf(t reflect.Type) TypeInfo {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

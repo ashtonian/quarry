@@ -18,16 +18,16 @@ import (
 // ChangedCondition is column IS DISTINCT FROM expr and, where a type's
 // equality is coarser than the text a read returns, their texts compared
 // under "C" collation; a document compares by its canonical jsonb text,
-// whatever its column's type, a decimal by value alone, and what a type
-// writes itself by the column's text (pgStoredChanged). It is one operand,
-// which a caller may AND or OR.
+// whatever its column's type, a decimal by value alone, and bytes and what a
+// type writes itself by the column's text (pgStoredChanged). It is one
+// operand, which a caller may AND or OR.
 func (PostgresDialect) ChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	changedCondition, err := pgChangedCondition(column, expr, t)
 	return changedCondition, err
 }
 
 func pgChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
-	if t.WritesItself() {
+	if t.WritesItself() || t.Type == core.FieldTypeBytes {
 		changedCondition := pgStoredChanged(column, expr)
 		return changedCondition, nil
 	}
@@ -56,9 +56,9 @@ func pgChangedCondition(column, expr string, t core.TypeInfo) (string, error) {
 	return changedCondition, nil
 }
 
-// pgStoredChanged compares a column whose type writes its own value
-// (core.TypeInfo.WritesItself) with expr by the text the column's type
-// gives each. It asks nothing else of either: the value may be no JSON, and
+// pgStoredChanged compares a column of bytes, or one whose type writes its
+// own value (core.TypeInfo.WritesItself), with expr by the text the column's
+// type gives each. It asks nothing else of either: the value may be no JSON, and
 // the column's type may have no equality operator, as json has none.
 func pgStoredChanged(column, expr string) string {
 	written := pgTypedAs(column, expr)
@@ -143,11 +143,11 @@ func (d PostgresDialect) AssignedValue(table, column string, value any, t core.T
 }
 
 // pgAssignedValue is value as MarshalValue binds it for column as catalog,
-// nil for none, declares it (core.TypeInfo.StoredIn), but for a type that
-// writes its text as bytes, bound as a string for a column declared json,
-// jsonb or one of text: pgx sends bytes to a parameter whose type it does not
-// know (a citext, a CockroachDB domain, any parameter in the exec and simple
-// protocol modes) as bytea's hex.
+// nil for none, declares it (core.TypeInfo.StoredIn), but for bytes, a byte
+// column's or those a type writes its text as, bound as a string for a column
+// declared json, jsonb or one of text: pgx sends bytes to a parameter whose
+// type it does not know (a citext, a CockroachDB domain, any parameter in the
+// exec and simple protocol modes) as bytea's hex.
 func pgAssignedValue(catalog *core.Catalog, table, column string, value any, t core.TypeInfo) (any, error) {
 	var declared core.CatalogColumn
 	if catalog != nil {
@@ -158,17 +158,29 @@ func pgAssignedValue(catalog *core.Catalog, table, column string, value any, t c
 	if err != nil {
 		return nil, err
 	}
-	_, valuer := bound.(driver.Valuer)
-	if !valuer || !t.WritesItself() || !readsDocumentText(declared) {
+	if !readsDocumentText(declared) {
 		return bound, nil
 	}
-	written, err := core.StorageValue(t, bound)
-	if err != nil {
-		return nil, err
+	written := bound
+	_, valuer := bound.(driver.Valuer)
+	if valuer && t.WritesItself() {
+		written, err = core.StorageValue(t, bound)
+		if err != nil {
+			return nil, err
+		}
 	}
 	raw, isBytes := written.([]byte)
 	if !isBytes {
 		return bound, nil
+	}
+	if t.Type == core.FieldTypeBytes && core.SQLType(declared.Base).IsJSON() {
+		var encoded []byte
+		encoded, err = json.Marshal(raw)
+		if err != nil {
+			return nil, err
+		}
+		document := string(encoded)
+		return document, nil
 	}
 	text := string(raw)
 	return text, nil

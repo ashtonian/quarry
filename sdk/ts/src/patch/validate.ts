@@ -288,6 +288,7 @@ function scalarOK(v: unknown, type: string, kind?: string): boolean {
     case "cidr":
     case "macaddr":
     case "uuid":
+    case "bytes":
       return typeof v === "string";
     case "bool":
       return typeof v === "boolean";

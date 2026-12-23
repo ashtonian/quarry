@@ -324,7 +324,7 @@ func fieldTypes() []core.FieldType {
 	types := []core.FieldType{
 		core.FieldTypeString, core.FieldTypeInt, core.FieldTypeFloat, core.FieldTypeDecimal, core.FieldTypeBool,
 		core.FieldTypeTimestamp, core.FieldTypeDate, core.FieldTypeTime, core.FieldTypeInterval,
-		core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeMACAddr, core.FieldTypeUUID,
+		core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeMACAddr, core.FieldTypeUUID, core.FieldTypeBytes,
 		core.FieldTypeJSON, core.FieldTypeArray, core.FieldTypeObject, core.FieldTypeAny, core.FieldTypeGeo,
 	}
 	return types

@@ -211,6 +211,12 @@ func TestStorageValue(t *testing.T) {
 		{"timestamps, each in UTC", timestamps, []time.Time{instant, instant.UTC()}, `["` + canonical + `","` + canonical + `"]`},
 		{"timestamps holding NULL", timestamps, []*time.Time{&instant, nil}, `["` + canonical + `",null]`},
 		{"a pointer to timestamps", timestamps, &[]time.Time{instant}, `["` + canonical + `"]`},
+		{"bytes", TypeInfo{Type: FieldTypeBytes}, []byte{0, 0xff}, []byte{0, 0xff}},
+		{"no bytes", TypeInfo{Type: FieldTypeBytes}, []byte{}, []byte{}},
+		{"a nil slice of bytes", TypeInfo{Type: FieldTypeBytes}, []byte(nil), nil},
+		{"a named slice of bytes, by its pointer", TypeInfo{Type: FieldTypeBytes}, &sql.RawBytes{1}, []byte{1}},
+		{"a wrapper's bytes", TypeInfo{Type: FieldTypeBytes}, sql.Null[[]byte]{V: []byte{1}, Valid: true}, []byte{1}},
+		{"bytes' base64 text", TypeInfo{Type: FieldTypeBytes}, "AP8=", []byte{0, 0xff}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := StorageValue(tc.t, tc.value)
@@ -225,6 +231,8 @@ func TestStorageValue(t *testing.T) {
 	require.Error(t, err, "the driver's own text is no RFC 3339 timestamp")
 	_, err = StorageValue(timestamps, []string{"yesterday"})
 	require.ErrorContains(t, err, "timestamp element 0")
+	_, err = StorageValue(TypeInfo{Type: FieldTypeBytes}, "AP8")
+	require.ErrorContains(t, err, "expected base64 text")
 }
 
 // SQLite's JSON functions read no document nested past 1,000 levels,

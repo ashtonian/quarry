@@ -230,6 +230,8 @@ func sqlCases() []sqlCase {
 		{name: "ColumnRules_DefineRefusals", run: columnRulesDefineRefusals},
 		{name: "ColumnRules_CountAListOfStructs", covers: []Capability{Creates, CreateBatches, Upserts, Replaces, MergePatch, Findings}, run: columnRulesCountAListOfStructs},
 		{name: "Valuers_StoreTheirOwnText", run: valuersStoreTheirOwnText},
+		{name: "ByteColumns_StoreTheBytes", covers: []Capability{Creates, MergePatch, Batches, Upserts}, run: byteColumnsStoreTheBytes},
+		{name: "ByteColumns_RefuseWhatHoldsNoBytes", run: byteColumnsRefuseWhatHoldsNoBytes},
 		{name: "Valuers_ListsStoreTheirOwnText", covers: []Capability{Creates, MergePatch, Batches, Upserts}, run: listValuersStoreTheirOwnText},
 		{name: "Valuers_ListsLeaveElementsToTheColumn", run: listValuersLeaveElementsToTheColumn},
 		{name: "Valuers_ElementsAreTheColumnsText", run: valuersElementsAreTheColumnsText},
@@ -299,7 +301,7 @@ func sqlCases() []sqlCase {
 		{name: "QuotedMatrix", run: quotedMatrix},
 		{name: "RefusedLeaf", run: refusedLeaf},
 		{name: "SetMatrix", run: setMatrix},
-		{name: "StructAndBinaryFilters", covers: filtersOn(core.FieldTypeObject, core.FieldTypeAny), run: structAndBinaryFilters},
+		{name: "StructAndBinaryFilters", covers: filtersOn(core.FieldTypeObject, core.FieldTypeBytes, core.FieldTypeAny), run: structAndBinaryFilters},
 
 		{name: "CoveredByMatchesPostGIS", only: []Kind{Postgres}, run: coveredByMatchesPostGIS},
 		{name: "CoveredByMatchesPostGISConstantPolygon", only: []Kind{Postgres}, run: coveredByMatchesPostGISConstantPolygon},

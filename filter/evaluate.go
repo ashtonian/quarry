@@ -213,7 +213,7 @@ func ColumnValue(f *FieldSchema, v any) (any, bool, error) {
 	case f.DataType == core.FieldTypeArray:
 		arrayValue, ok, err := columnArrayValue(f, v)
 		return arrayValue, ok, err
-	case f.DataType == core.FieldTypeGeo || f.DataType == core.FieldTypeAny:
+	case f.DataType == core.FieldTypeGeo || f.DataType == core.FieldTypeBytes || f.DataType == core.FieldTypeAny:
 		return v, true, nil
 	}
 	scalar, present, err := core.StoredScalar(f.DataType, f.NumberKind, v)

@@ -53,6 +53,9 @@ const (
 	decodeDriver rowDecode = iota
 	// decodeJSON decodes a stored document into the field.
 	decodeJSON
+	// decodeBytes hands the driver a field of a named slice of bytes as a
+	// []byte, the only slice database/sql scans NULL into.
+	decodeBytes
 	// decodeTimestamp parses the text a provider stores timestamps as into
 	// the field, in UTC.
 	decodeTimestamp
@@ -193,6 +196,8 @@ func rowDecodeOf(t reflect.Type, json, array bool, d filter.Dialect) (rowDecode,
 		return decodeTimestamp, nil
 	case info.Type == core.FieldTypeTimestamp:
 		return decodeDriverUTC, nil
+	case info.Type == core.FieldTypeBytes && !text && reflect.PointerTo(t).ConvertibleTo(reflect.TypeFor[*[]byte]()):
+		return decodeBytes, nil
 	case !text:
 		return decodeDriver, nil
 	case core.IsDocument(info.Type) || info.Type == core.FieldTypeArray:
@@ -337,6 +342,8 @@ func (s *RowScan) Row(v reflect.Value, scan func(dest ...any) error) error {
 			s.texts[c.holder].target = fv
 		case decodeElements:
 			s.arrays[c.holder].target = fv
+		case decodeBytes:
+			s.dest[i] = fv.Addr().Convert(reflect.TypeFor[*[]byte]()).Interface()
 		default:
 			s.dest[i] = fv.Addr().Interface()
 		}
@@ -372,7 +379,7 @@ const maxPooledDocument = 64 << 10
 func (s *RowScan) Release() {
 	for i, c := range s.rules.columns {
 		switch c.decode {
-		case decodeDriver, decodeDriverUTC:
+		case decodeDriver, decodeDriverUTC, decodeBytes:
 			s.dest[i] = nil
 		}
 	}

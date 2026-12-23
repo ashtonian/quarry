@@ -383,6 +383,7 @@ var defaultPatchOps = map[core.FieldType][]PatchOp{
 	core.FieldTypeCIDR:      {PatchOpReplace},
 	core.FieldTypeMACAddr:   {PatchOpReplace},
 	core.FieldTypeUUID:      {PatchOpReplace},
+	core.FieldTypeBytes:     {PatchOpReplace},
 	core.FieldTypeJSON:      {PatchOpReplace, PatchOpAdd, PatchOpRemove},
 	core.FieldTypeArray:     {PatchOpReplace, PatchOpAdd, PatchOpRemove, PatchOpArrayAppend},
 	core.FieldTypeObject:    {PatchOpReplace, PatchOpAdd, PatchOpRemove},

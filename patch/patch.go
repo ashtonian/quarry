@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"bytes"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -816,6 +817,7 @@ func normalizeOpValue(ps *PathSchema, op PatchOp, v any, depth int, operation wr
 // applies on every backend:
 //
 //   - scalars normalize per DataType, integers range-checked against the Go kind;
+//   - a byte column's value is the bytes its base64 text encodes;
 //   - arrays of scalars normalize element-wise (array_append's value is one element);
 //   - other composite values (structs, maps) must decode into GoType.
 //
@@ -871,6 +873,11 @@ func normalizeValue(ps *PathSchema, op PatchOp, v any, depth int) (any, error) {
 			return opValue, err
 		}
 		return normalized, err
+	}
+	if ps.DataType == core.FieldTypeBytes && op != PatchOpTest {
+		var opValue any
+		opValue, err = normalizeBytes(v)
+		return opValue, err
 	}
 	if target == nil {
 		switch {
@@ -1015,6 +1022,21 @@ func columnType(t reflect.Type) reflect.Type {
 		return v
 	}
 	return t
+}
+
+// normalizeBytes is v, a byte column's value, as the bytes it holds or its
+// base64 text encodes, in memory the operation owns; nil for a nil slice
+// from a Go value, which clears the column as null does.
+func normalizeBytes(v any) (any, error) {
+	raw, err := bytesOrNull(v)
+	if err != nil {
+		return nil, err
+	}
+	if raw == nil {
+		return nil, nil
+	}
+	owned := bytes.Clone(raw)
+	return owned, nil
 }
 
 // normalizeTyped normalizes v for the Go type t: null where t holds it inside

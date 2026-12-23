@@ -62,6 +62,14 @@ describe("time, interval and network values are text the server parses", () => {
   }
 });
 
+describe("a byte column's value is base64 text the server decodes", () => {
+  const paths = { "/seal": { data_type: "bytes" as const, allowed_ops: ["replace" as const], nullable: true } };
+  it("checks it is a string", () => {
+    expect(() => { validatePatch({ seal: "AP8Q" }, { paths, max_operations: 10 }); }).not.toThrow();
+    expectCode(() => { validatePatch({ seal: [0, 255] }, { paths, max_operations: 10 }); }, "E2077");
+  });
+});
+
 describe("sort validation matches Go ParseSort bounds", () => {
   const fields = { name: {}, count: {}, id: {}, created: {} };
   it("counts only the fields named, never blank slots", () => {

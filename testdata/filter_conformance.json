@@ -162,7 +162,7 @@
     "conf_entities": {
       "version": 2,
       "resource": "conf_entities",
-      "revision": "ac15a896f853533794109a779d5e967a",
+      "revision": "72d372e3d405f19eb098433d3871262a",
       "key": [
         "id"
       ],
@@ -215,7 +215,7 @@
           },
           "blob": {
             "name": "blob",
-            "data_type": "any",
+            "data_type": "bytes",
             "operators": [
               "null",
               "not_null",
@@ -263,6 +263,15 @@
             "operators": [
               "eq",
               "has_key"
+            ]
+          },
+          "hash": {
+            "name": "hash",
+            "data_type": "any",
+            "operators": [
+              "null",
+              "not_null",
+              "exists"
             ]
           },
           "id": {
@@ -642,6 +651,7 @@
           "created",
           "day",
           "dims",
+          "hash",
           "key",
           "lines",
           "live",
@@ -674,6 +684,7 @@
           "created",
           "day",
           "dims",
+          "hash",
           "id",
           "key",
           "lines",
@@ -713,6 +724,7 @@
           "created",
           "day",
           "dims",
+          "hash",
           "id",
           "key",
           "lines",
@@ -3583,7 +3595,7 @@
       "errorCode": "E2072"
     },
     {
-      "name": "any_null",
+      "name": "bytes_null",
       "input": {
         "blob": {
           "$null": true
@@ -3598,9 +3610,34 @@
       "sqlSqlite": "\"conf_entities\".\"blob\" IS NULL"
     },
     {
-      "name": "err_any_operator",
+      "name": "err_bytes_operator",
       "input": {
         "blob": {
+          "$eq": "eA=="
+        }
+      },
+      "valid": false,
+      "errorCode": "E2072"
+    },
+    {
+      "name": "any_null",
+      "input": {
+        "hash": {
+          "$null": true
+        }
+      },
+      "valid": true,
+      "canonicalAst": {
+        "field": "hash",
+        "op": "null"
+      },
+      "sqlPostgres": "\"conf_entities\".\"hash\" IS NULL",
+      "sqlSqlite": "\"conf_entities\".\"hash\" IS NULL"
+    },
+    {
+      "name": "err_any_operator",
+      "input": {
+        "hash": {
           "$eq": "x"
         }
       },

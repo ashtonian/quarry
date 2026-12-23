@@ -19,6 +19,7 @@ import (
 // export what they check.
 
 const (
+	DecodeBytes     = decodeBytes
 	DecodeDriver    = decodeDriver
 	DecodeDriverUTC = decodeDriverUTC
 	DecodeElements  = decodeElements

@@ -96,6 +96,7 @@ type confEntity struct {
 	Spot   map[string]any `json:"spot"          quarry:"filter" filter_ops:"near,within,intersects" geo:"jsonb" geo_srid:"4326"`
 	Dims   confDims       `json:"dims"          quarry:"filter" filter_ops:"eq,has_key"`
 	Blob   []byte         `json:"blob"          quarry:"filter" filter_ops:"null"`
+	Hash   [4]byte        `json:"hash"          quarry:"filter" filter_ops:"null"`
 	// OwnerID is the key the relation "owner" joins on; no filter field.
 	OwnerID string `json:"-" db:"owner_id"`
 }
@@ -498,9 +499,11 @@ func canonicalCases() []caseInput {
 		{name: "object_eq_document", input: map[string]any{"dims": map[string]any{"w": 2, "h": 3}}},
 		{name: "err_object_operator", input: map[string]any{"dims": map[string]any{"$contains": map[string]any{"w": 2}}}},
 
-		// --- a field with no filter semantics takes the NULL tests only ---
-		{name: "any_null", input: map[string]any{"blob": map[string]any{"$null": true}}},
-		{name: "err_any_operator", input: map[string]any{"blob": map[string]any{"$eq": "x"}}},
+		// --- bytes, and a field with no filter semantics, take the NULL tests only ---
+		{name: "bytes_null", input: map[string]any{"blob": map[string]any{"$null": true}}},
+		{name: "err_bytes_operator", input: map[string]any{"blob": map[string]any{"$eq": "eA=="}}},
+		{name: "any_null", input: map[string]any{"hash": map[string]any{"$null": true}}},
+		{name: "err_any_operator", input: map[string]any{"hash": map[string]any{"$eq": "x"}}},
 	}
 	return cases
 }

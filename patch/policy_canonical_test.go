@@ -48,6 +48,42 @@ func TestPolicy_ListedValuesCompareInTheirPathsType(t *testing.T) {
 	}
 }
 
+// A byte column's listed values are bytes, given as a []byte or as the
+// base64 text a request spells them with, and null is a value of its own.
+func TestPolicy_ListedBytesCompareByteForByte(t *testing.T) {
+	schema := newSchema("items", 10, map[string]*patch.PathSchema{
+		"/seal": {AllowedOps: []patch.PatchOp{patch.PatchOpReplace, patch.PatchOpRemove}, DataType: core.FieldTypeBytes, GoType: reflect.TypeFor[[]byte](), SQLColumn: "seal"},
+	})
+	for _, tt := range []struct {
+		name    string
+		written any
+		listed  any
+		equal   bool
+	}{
+		{name: "base64 text by its bytes", written: "AP8Q", listed: []byte{0x00, 0xff, 0x10}, equal: true},
+		{name: "bytes by their base64 text", written: []byte{0x00, 0xff, 0x10}, listed: "AP8Q", equal: true},
+		{name: "other bytes", written: "AP8Q", listed: []byte{0x00, 0xff}},
+		{name: "listed text that is no base64", written: "AP8Q", listed: "!"},
+		{name: "null by null", listed: nil, equal: true},
+		{name: "null by no bytes", listed: []byte{}},
+		{name: "no bytes by null", written: "", listed: nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, err := patch.NewParser(schema, nil).ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/seal", Value: tt.written, HasValue: true}})
+			require.NoError(t, err)
+			allowed := patch.ApplyPolicy(parsed, mustPolicy(t, patch.ConstrainValues("/seal", patch.ValueConstraint{AllowedValues: []any{tt.listed}})))
+			denied := patch.ApplyPolicy(parsed, mustPolicy(t, patch.ConstrainValues("/seal", patch.ValueConstraint{DeniedValues: []any{tt.listed}})))
+			if tt.equal {
+				require.NoError(t, allowed)
+				require.Error(t, denied)
+				return
+			}
+			require.Error(t, allowed)
+			require.NoError(t, denied)
+		})
+	}
+}
+
 // numberType is the Go type of a number kind's path, nil for no kind.
 func numberType(kind reflect.Kind) reflect.Type {
 	switch kind {

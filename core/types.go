@@ -22,6 +22,7 @@ const (
 	FieldTypeCIDR      FieldType = "cidr"
 	FieldTypeMACAddr   FieldType = "macaddr"
 	FieldTypeUUID      FieldType = "uuid"
+	FieldTypeBytes     FieldType = "bytes"
 	FieldTypeJSON      FieldType = "json"
 	FieldTypeArray     FieldType = "array"
 	FieldTypeObject    FieldType = "object"
@@ -41,7 +42,8 @@ var ErrIntervalKey = errors.New("PostgreSQL and CockroachDB compare 1 mon and 30
 // IsKeyType reports a type a relation, a key set or a membership may
 // compare by, and a key column may have but for an interval
 // (ErrIntervalKey): a scalar, whose equality tells rows apart. A document,
-// an array, a geometry or an opaque value has none to identify a row by.
+// an array, a geometry, bytes or an opaque value has none to identify a row
+// by.
 func IsKeyType(t FieldType) bool {
 	switch t {
 	case FieldTypeString, FieldTypeUUID, FieldTypeInt, FieldTypeFloat, FieldTypeDecimal, FieldTypeBool,

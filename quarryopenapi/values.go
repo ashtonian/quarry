@@ -196,6 +196,9 @@ func (v value) base(operand bool) *Schema {
 	case core.FieldTypeUUID:
 		s := &Schema{Type: Types{"string"}, Format: "uuid", Pattern: patternUUID}
 		return s
+	case core.FieldTypeBytes:
+		s := base64Schema()
+		return s
 	case core.FieldTypeArray:
 		s := v.array(operand)
 		return s

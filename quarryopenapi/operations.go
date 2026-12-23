@@ -437,20 +437,25 @@ func writeHeaders(tagged bool) map[string]*Header {
 }
 
 // refusals adds the refusals route, of kind, answers to op, quarry's
-// (routeKind.codes, each answered with exchange.Status) and the
-// application's (Refusals): a response per status, each a component the
-// routes of kind share, whose problem's code is one of those the status
-// answers. A status's codes depend on the kind alone, RequiresPrecondition
-// adding a status of its own (428), so every route of a kind shares each
-// status's component; one that would answer a status with other codes is
-// refused rather than described by another route's.
+// (routeKind.codes and routeKind.failures, each answered with
+// exchange.Status) and the application's (Refusals): a response per
+// status, each a component the routes of kind share, whose problem's code
+// is one of those the status answers. A status's codes depend on the kind
+// alone, RequiresPrecondition adding a status of its own (428), so every
+// route of a kind shares each status's component; one that would answer a
+// status with other codes is refused rather than described by another
+// route's.
 func (b *builder) refusals(op *Operation, kind routeKind, route exchange.Route) error {
 	byStatus := make(map[int][]Refusal)
-	for _, code := range kind.codes(route.RequiresPrecondition) {
+	codes := slices.Concat(kind.codes(route.RequiresPrecondition), kind.failures())
+	for _, code := range codes {
 		status := exchange.Status(code)
 		refusal := Refusal{Status: status, Code: code.String(), Message: code.ErrorMessage()}
-		if code == core.CodeUnsupportedMediaType {
+		switch code {
+		case core.CodeUnsupportedMediaType:
 			refusal.Headers = acceptHeaders(route.Method)
+		case core.CodeTransactionAborted:
+			refusal.Headers = retryAfterHeaders()
 		}
 		byStatus[status] = append(byStatus[status], refusal)
 	}
@@ -483,6 +488,20 @@ func acceptHeaders(method string) map[string]*Header {
 	headers := make(map[string]*Header)
 	for name := range sent.All() {
 		headers[name] = &Header{Description: "The media types the route reads a request body in.", Schema: &Schema{Type: Types{"string"}}}
+	}
+	return headers
+}
+
+// retryAfterHeaders are the field a 503 (E2128) says when to send the
+// request again in, named as exchange sends it.
+func retryAfterHeaders() map[string]*Header {
+	sent := exchange.ResponseHeader{RetryAfter: "1"}
+	headers := make(map[string]*Header)
+	for name := range sent.All() {
+		headers[name] = &Header{
+			Description: "The seconds to wait before sending the request again.",
+			Schema:      &Schema{Type: Types{"integer"}},
+		}
 	}
 	return headers
 }

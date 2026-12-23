@@ -33,7 +33,7 @@ const (
 	poolReader = "reader"
 )
 
-// The database's verdicts fail counts.
+// The database's verdicts report counts.
 const (
 	verdictSerialization = "serialization_failure"
 	verdictCommitUnknown = "commit_unknown"
@@ -55,7 +55,7 @@ func newRegistry() (*prometheus.Registry, error) {
 }
 
 // metrics are what the example measures of its requests: the stages the
-// provider runs, as its observer, and the database verdicts fail answers.
+// provider runs, as its observer, and the database verdicts report is handed.
 type metrics struct {
 	stages   stageTimer
 	verdicts *prometheus.CounterVec
@@ -74,7 +74,7 @@ func newMetrics(reg prometheus.Registerer, now func() time.Time) (*metrics, erro
 	verdicts := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Namespace: metricsNamespace,
 		Name:      "transaction_verdicts_total",
-		Help:      "Requests the database answered with an abort to keep transactions serializable (serialization_failure, answered 503 E5005) or an unanswered COMMIT (commit_unknown, answered 500 E5002), whether or not the client was still there to answer.",
+		Help:      "Requests the database answered with an abort to keep transactions serializable (serialization_failure, answered 503 E2128) or an unanswered COMMIT (commit_unknown, answered 500 E2129), whether or not the client was still there to answer.",
 	}, []string{"verdict"})
 	// Both verdicts are exported from the start, so a rate over them has a
 	// zero to start from.

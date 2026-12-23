@@ -42,12 +42,14 @@ func (rec *recorder) report(_ *http.Request, err error) {
 	rec.reports = append(rec.reports, err)
 }
 
-// handle answers as an application's error handler might: 503, no body.
-func (rec *recorder) handle(w http.ResponseWriter, _ *http.Request, err error) {
+// handle answers as an application's error handler that takes every error
+// for its own might: 503, no body.
+func (rec *recorder) handle(w http.ResponseWriter, _ *http.Request, err error) bool {
 	rec.mu.Lock()
 	rec.handlings = append(rec.handlings, err)
 	rec.mu.Unlock()
 	w.WriteHeader(http.StatusServiceUnavailable)
+	return true
 }
 
 // reported are the errors the reporter was handed, in order.
@@ -211,8 +213,8 @@ func TestSend_ReportsAFailedWrite(t *testing.T) {
 }
 
 // An answer that does not encode, or that has no HTTP status, is the error
-// handler's, nothing written before it; without one it is 500 with no
-// body, since the error may name what a client should not learn.
+// handler's, nothing written before it; without one it is the binding's
+// 500 E2130, which names nothing of the error.
 func TestSend_HandsWhatItCannotSendToTheErrorHandler(t *testing.T) {
 	for _, tt := range []struct {
 		name string
@@ -238,7 +240,7 @@ func TestSend_HandsWhatItCannotSendToTheErrorHandler(t *testing.T) {
 			w = httptest.NewRecorder()
 			plain.Send(w, get(t), tt.res)
 			assert.Equal(t, http.StatusInternalServerError, w.Code)
-			assert.Zero(t, w.Body.Len())
+			assert.JSONEq(t, `{"code":"E2130","message":"internal error"}`, w.Body.String())
 		})
 	}
 }
@@ -285,8 +287,9 @@ func TestSend_LeavesNoHeaderOfAnAnswerThatDoesNotEncode(t *testing.T) {
 func TestSend_AnswersItsOwnFailureForTheErrorHandler(t *testing.T) {
 	var b *quarryhttp.Binding
 	b, err := quarryhttp.New(quarryhttp.WithCodec(testCodec{"application/x-test"}),
-		quarryhttp.WithErrorHandler(func(w http.ResponseWriter, r *http.Request, _ error) {
+		quarryhttp.WithErrorHandler(func(w http.ResponseWriter, r *http.Request, _ error) bool {
 			b.Send(w, r, exchange.Response{Status: http.StatusInternalServerError, Body: client.Error{Code: "APP_FAILED", Message: "failed"}})
+			return true
 		}))
 	require.NoError(t, err)
 	w := httptest.NewRecorder()

@@ -118,6 +118,18 @@ export const Code = {
   UnsupportedMediaType: "E2123",
   /** 422: a member that takes no null has no value. */
   NotNullViolated: "E2124",
+  /** 400: the request body was not received whole. */
+  BodyIncomplete: "E2125",
+  /** 499: the request was cancelled before it finished. */
+  RequestCanceled: "E2126",
+  /** 504: the request did not finish within its deadline. */
+  DeadlineExceeded: "E2127",
+  /** 503: the database aborted the transaction, which kept nothing; send the request again. */
+  TransactionAborted: "E2128",
+  /** 500: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again. */
+  CommitUnknown: "E2129",
+  /** 500: internal error. */
+  Internal: "E2130",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

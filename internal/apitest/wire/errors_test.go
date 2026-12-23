@@ -136,7 +136,7 @@ func TestQuarryCodesCatalog(t *testing.T) {
 		assert.False(t, seen[code], "duplicate code %s", code)
 		seen[code] = true
 		assert.NotEmpty(t, code.ErrorMessage(), code)
-		assert.Contains(t, []int{400, 404, 409, 412, 415, 422, 428, 500}, exchange.Status(code), code)
+		assert.Contains(t, []int{400, 404, 409, 412, 415, 422, 428, 499, 500, 503, 504}, exchange.Status(code), code)
 		assert.True(t, code.IsErrorUserFacing(), code)
 	}
 	assert.Contains(t, seen, core.Code("E2061"))

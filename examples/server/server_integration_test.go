@@ -574,7 +574,7 @@ func TestServer_RequestBodies(t *testing.T) {
 			assert.Equal(t, http.StatusBadRequest, rec.Code, tt.method)
 			var body client.Error
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-			assert.Equal(t, client.Code(codeBadRequest), body.Code, tt.method)
+			assert.Equal(t, client.CodeBodyIncomplete, body.Code, tt.method)
 			assert.Contains(t, logs.String(), `"level":"WARN"`, tt.method)
 			assert.NotContains(t, logs.String(), `"level":"ERROR"`, tt.method)
 		}
@@ -742,9 +742,9 @@ func TestServer_AListForNoRowsRefusesPageParameters(t *testing.T) {
 	})
 }
 
-// A request that runs out of time is 504 at WARN; a request whose client
-// left is not answered and is logged at DEBUG. Neither is a server fault, on
-// any route that reaches the database.
+// A request that runs out of time is 504 E2127 at WARN; a request whose
+// client left is 499 E2126, which no client reads, logged at DEBUG.
+// Neither is a server fault, on any route that reaches the database.
 func TestServer_DeadlinesAndCancellationsAreNoServerFaults(t *testing.T) {
 	eachBackend(t, func(t *testing.T, b backend) {
 		db := b.open(t)
@@ -788,14 +788,16 @@ func TestServer_DeadlinesAndCancellationsAreNoServerFaults(t *testing.T) {
 				assert.Equal(t, http.StatusGatewayTimeout, rec.Code)
 				var body client.Error
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-				assert.Equal(t, client.Code(codeTimeout), body.Code)
+				assert.Equal(t, client.CodeDeadlineExceeded, body.Code)
 				assert.Contains(t, logs.String(), `"level":"WARN"`)
 				assert.NotContains(t, logs.String(), `"level":"ERROR"`)
 			})
 			t.Run("cancelled "+rt.method+" "+rt.path, func(t *testing.T) {
 				rec := serve(cancelled, rt.method, rt.path, rt.body)
-				assert.Empty(t, rec.Body.String(), "no answer is written")
-				assert.Empty(t, rec.Header().Get("Content-Type"))
+				assert.Equal(t, 499, rec.Code)
+				var body client.Error
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+				assert.Equal(t, client.CodeRequestCanceled, body.Code)
 				assert.Contains(t, logs.String(), `"level":"DEBUG"`)
 				assert.NotContains(t, logs.String(), `"level":"WARN"`)
 				assert.NotContains(t, logs.String(), `"level":"ERROR"`)

@@ -457,8 +457,9 @@ func WireDocument(tb testing.TB, p *quarry.Provider) *quarryopenapi.Document {
 func wireServer(t *testing.T, p *quarry.Provider, opts ...quarryhttp.Option) http.Handler {
 	t.Helper()
 	opts = append(opts,
-		quarryhttp.WithErrorHandler(func(w http.ResponseWriter, r *http.Request, err error) {
+		quarryhttp.WithErrorHandler(func(_ http.ResponseWriter, r *http.Request, err error) bool {
 			t.Fatalf("%s %s: %v", r.Method, r.URL, err)
+			return false
 		}),
 		quarryhttp.WithReporter(func(r *http.Request, err error) {
 			t.Errorf("%s %s: %v", r.Method, r.URL, err)

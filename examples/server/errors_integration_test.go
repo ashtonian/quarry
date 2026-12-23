@@ -33,7 +33,7 @@ func backendNamed(t *testing.T, name string) backend {
 }
 
 // A transaction the database aborts to keep transactions serializable
-// kept nothing and may succeed if sent again: 503 E5005 with Retry-After,
+// kept nothing and may succeed if sent again: 503 E2128 with Retry-After,
 // logged at WARN, no server fault. A trigger raises the abort (SQLSTATE
 // 40001) on PostgreSQL, whose provider runs a write once by default
 // (db.postgres.max_attempts).
@@ -66,10 +66,10 @@ func TestServer_ASerializationFailureMaySendAgain(t *testing.T) {
 
 	aborted := patch(`{"name":"abort"}`)
 	assert.Equal(t, http.StatusServiceUnavailable, aborted.Code)
-	assert.Equal(t, serializationRetryAfter, aborted.Header().Get("Retry-After"))
+	assert.Equal(t, "1", aborted.Header().Get("Retry-After"))
 	var answer client.Error
 	require.NoError(t, json.Unmarshal(aborted.Body.Bytes(), &answer), aborted.Body.String())
-	assert.Equal(t, client.Code(codeSerialization), answer.Code)
+	assert.Equal(t, client.CodeTransactionAborted, answer.Code)
 	assert.NotContains(t, aborted.Body.String(), "aborted by the test", "no internals")
 	assert.Contains(t, logs.String(), `"msg":"transaction aborted to keep transactions serializable"`)
 	assert.NotContains(t, logs.String(), `"level":"ERROR"`)

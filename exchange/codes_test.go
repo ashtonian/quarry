@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/textproto"
 	"net/url"
@@ -128,9 +129,10 @@ func serve(t *testing.T, routes []Route, method, path string, req Request) (Resp
 
 // Every code in the catalog is one a request can provoke, answered with its
 // code and the status the table gives it: through a route where the route
-// refuses the request itself, and otherwise as Problem answers the error
-// quarry returns. A code nothing raises has no case and fails here; a code
-// added to the catalog fails until a request raises it.
+// refuses the request itself, as Problem answers the error quarry returns,
+// and as Failure answers one no route answers. A code nothing raises has
+// no case and fails here; a code added to the catalog fails until a
+// request raises it.
 func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 	items := codeItems(t)
 	routes, schemas := codeRoutes(t, items)
@@ -456,6 +458,36 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			require.Error(t, failure, "the view's error comes back for the binding to report")
 			return res
 		},
+		core.CodeBodyIncomplete: func() Response {
+			res, failure := Failure(t.Context(), &core.BodyReadError{Table: "items", Request: "patch", Err: io.ErrUnexpectedEOF})
+			require.ErrorIs(t, failure, io.ErrUnexpectedEOF, "the failure comes back for the binding to report")
+			return res
+		},
+		core.CodeRequestCanceled: func() Response {
+			res, failure := Failure(cancelled(t), context.Canceled)
+			require.ErrorIs(t, failure, context.Canceled, "the failure comes back for the binding to report")
+			return res
+		},
+		core.CodeDeadlineExceeded: func() Response {
+			res, failure := Failure(expired(t), context.DeadlineExceeded)
+			require.ErrorIs(t, failure, context.DeadlineExceeded, "the failure comes back for the binding to report")
+			return res
+		},
+		core.CodeTransactionAborted: func() Response {
+			res, failure := Failure(t.Context(), quarry.ErrSerialization)
+			require.ErrorIs(t, failure, quarry.ErrSerialization, "the failure comes back for the binding to report")
+			return res
+		},
+		core.CodeCommitUnknown: func() Response {
+			res, failure := Failure(t.Context(), quarry.ErrCommitUnknown)
+			require.ErrorIs(t, failure, quarry.ErrCommitUnknown, "the failure comes back for the binding to report")
+			return res
+		},
+		core.CodeInternal: func() Response {
+			res, failure := Failure(t.Context(), errors.New("connection refused"))
+			require.Error(t, failure, "the failure comes back for the binding to report")
+			return res
+		},
 	}
 
 	for _, code := range core.Codes() {
@@ -474,7 +506,8 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 }
 
 // The catalog is the grammars' codes and those of the verbs, schema
-// discovery and the protocol, and none lists a code outside it.
+// discovery, the protocol and the failures no request is to blame for,
+// and none lists a code outside it.
 func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	catalog := core.Codes()
 	assert.True(t, slices.IsSorted(catalog))
@@ -490,7 +523,11 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 		core.CodeNotFound, core.CodeTenantUnbound,
 	}
 	protocol := []core.Code{ECodePreconditionFailed, ECodePreconditionRequired, ECodePreferenceRefused}
-	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol)
+	failures := []core.Code{
+		core.CodeBodyIncomplete, core.CodeRequestCanceled, core.CodeDeadlineExceeded, core.CodeTransactionAborted,
+		core.CodeCommitUnknown, core.CodeInternal,
+	}
+	listed := slices.Concat(filter.Codes(), patch.Codes(), discovery, create, replace, bodies, store, protocol, failures)
 	for _, code := range listed {
 		assert.Contains(t, catalog, code, "listed and not in the catalog")
 	}

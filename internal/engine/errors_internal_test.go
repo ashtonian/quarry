@@ -383,6 +383,12 @@ func fieldRules(t *testing.T, items *quarry.Resource[fieldRuleItem]) map[core.Co
 		core.CodeSchemaViewFailed:     {noField: "a view function the server could not run"},
 		core.CodeTenantUnbound:        {noField: "a scope the server built for a resource that declares no tenancy"},
 		core.CodeUnsupportedMediaType: {noField: "a request body's media type, which no field holds"},
+		core.CodeBodyIncomplete:       {noField: "a request body the server did not receive whole"},
+		core.CodeRequestCanceled:      {noField: "a request cancelled before it finished"},
+		core.CodeDeadlineExceeded:     {noField: "a request past its deadline"},
+		core.CodeTransactionAborted:   {noField: "a transaction the database aborted"},
+		core.CodeCommitUnknown:        {noField: "a commit whose outcome is unknown"},
+		core.CodeInternal:             {noField: "a failure of the server no request is to blame for"},
 		core.CodeRequiredMember: {requests: []fieldRequest{
 			{"create", create(`{"name":"a"}`), "id"},
 			{"batch row", createBatch(`[{"id":1},{"name":"a"}]`), "id"},

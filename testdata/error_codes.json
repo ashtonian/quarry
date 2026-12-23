@@ -273,5 +273,35 @@
     "code": "E2124",
     "status": 422,
     "message": "a member that takes no null has no value"
+  },
+  {
+    "code": "E2125",
+    "status": 400,
+    "message": "the request body was not received whole"
+  },
+  {
+    "code": "E2126",
+    "status": 499,
+    "message": "the request was cancelled before it finished"
+  },
+  {
+    "code": "E2127",
+    "status": 504,
+    "message": "the request did not finish within its deadline"
+  },
+  {
+    "code": "E2128",
+    "status": 503,
+    "message": "the database aborted the transaction, which kept nothing; send the request again"
+  },
+  {
+    "code": "E2129",
+    "status": 500,
+    "message": "the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again"
+  },
+  {
+    "code": "E2130",
+    "status": 500,
+    "message": "internal error"
   }
 ]

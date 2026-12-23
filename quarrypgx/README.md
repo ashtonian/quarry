@@ -19,7 +19,7 @@ err = db.Provider().Check(ctx) // every resource built, before serving: refuses 
 
 // scopeOf scopes each request to the tenant its verified credential names, never the request's own.
 routes, err := exchange.Routes(products, scopeOf)
-binding, err := quarryhttp.New(quarryhttp.WithErrorHandler(s.fail)) // what no route answers: 401, a deadline, a 500
+binding, err := quarryhttp.New(quarryhttp.WithErrorHandler(s.unauthenticated)) // the application's own errors: a 401
 err = binding.Mount(mux, "/api/products", routes) // GET /api/products, POST /api/products/query, PATCH /api/products/{id}, …
 ```
 
@@ -223,7 +223,7 @@ What runs, in what order, and what the result holds is the SQL executor's (`quar
 
 PostgreSQL aborts a transaction it cannot order among concurrent ones with `40001` (`could not serialize access`), which only `REPEATABLE READ` and `SERIALIZABLE` raise, and one it chooses to break a deadlock with `40P01`, at a statement or at `COMMIT`. Either kept nothing, and quarry marks both `quarry.ErrSerialization`. Under `READ COMMITTED`, PostgreSQL's default, quarry's own writes lock the rows they target in key order and do not deadlock on each other ([operations](#operations)); an abort that remains involves a writer that locks rows in its own order, a trigger that raises one, or sessions whose `default_transaction_isolation` (the DSN, the pool's `RuntimeParams`, the role's or the database's) is stricter, under which `40001` is routine.
 
-By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_attempts` 1) and returns the abort, so the caller decides: [the example server](../examples/server/README.md) answers it `503` with `Retry-After`. Given a retry policy (`Retries`, or `max_attempts` above 1, with `retry_backoff` and `retry_backoff_max`) it runs the transaction again as [`quarrycrdb`](../quarrycrdb/README.md#transactions-and-retries) does by default, through the pgx transport they share:
+By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_attempts` 1) and returns the abort, so the caller decides: served through `quarryhttp`, it is answered `503` E2128 with `Retry-After` ([failures](../quarryhttp/README.md#failures)). Given a retry policy (`Retries`, or `max_attempts` above 1, with `retry_backoff` and `retry_backoff_max`) it runs the transaction again as [`quarrycrdb`](../quarrycrdb/README.md#transactions-and-retries) does by default, through the pgx transport they share:
 
 | Where it runs | With a retry policy | What is kept | Tested by |
 |---|---|---|---|

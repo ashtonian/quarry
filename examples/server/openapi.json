@@ -10,14 +10,14 @@
                 "code": {
                   "enum": [
                     "E2102",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole"
       },
       "Create401": {
         "content": {
@@ -144,6 +144,23 @@
         },
         "description": "Refused:\n- E2063: input too large\n- E2067: invalid list parameter\n- E2074: depth exceeded\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2100: a check constraint refuses the row\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value"
       },
+      "Create499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Create500": {
         "content": {
           "application/json": {
@@ -153,15 +170,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Create503": {
         "content": {
@@ -171,18 +188,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -195,14 +213,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "Delete400": {
         "content": {
@@ -212,15 +230,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "Delete401": {
         "content": {
@@ -315,6 +332,23 @@
         },
         "description": "Refused:\n- E2067: invalid list parameter"
       },
+      "Delete499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Delete500": {
         "content": {
           "application/json": {
@@ -324,15 +358,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Delete503": {
         "content": {
@@ -342,18 +376,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -366,14 +401,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "DeleteMany400": {
         "content": {
@@ -383,15 +418,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "DeleteMany401": {
         "content": {
@@ -470,6 +504,23 @@
         },
         "description": "Refused:\n- E2067: invalid list parameter\n- E2098: the request reaches too many rows"
       },
+      "DeleteMany499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "DeleteMany500": {
         "content": {
           "application/json": {
@@ -479,15 +530,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "DeleteMany503": {
         "content": {
@@ -497,18 +548,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -521,14 +573,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "Get400": {
         "content": {
@@ -538,15 +590,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "Get401": {
         "content": {
@@ -626,6 +677,23 @@
         },
         "description": "Refused:\n- E2067: invalid list parameter\n- E2071: unknown field\n- E2083: invalid relation"
       },
+      "Get499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Get500": {
         "content": {
           "application/json": {
@@ -635,15 +703,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Get503": {
         "content": {
@@ -653,18 +721,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -677,14 +746,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "GetSchema400": {
         "content": {
@@ -694,15 +763,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "GetSchema401": {
         "content": {
@@ -790,56 +858,14 @@
                   "enum": [
                     "E2120",
                     "E2121",
-                    "E5001",
-                    "E5002"
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
-      },
-      "GetSchema503": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem",
-              "properties": {
-                "code": {
-                  "enum": [
-                    "E5005"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
-        "headers": {
-          "Retry-After": {
-            "schema": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "GetSchema504": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem",
-              "properties": {
-                "code": {
-                  "enum": [
-                    "E5004"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2130: internal error"
       },
       "HttpQuery400": {
         "content": {
@@ -855,14 +881,14 @@
                     "E2114",
                     "E2115",
                     "E2116",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2125: the request body was not received whole"
       },
       "HttpQuery401": {
         "content": {
@@ -970,6 +996,23 @@
         },
         "description": "Refused:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2065: sort value too large to page\n- E2067: invalid list parameter\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded"
       },
+      "HttpQuery499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "HttpQuery500": {
         "content": {
           "application/json": {
@@ -979,15 +1022,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "HttpQuery503": {
         "content": {
@@ -997,18 +1040,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -1021,14 +1065,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "List400": {
         "content": {
@@ -1043,15 +1087,14 @@
                     "E2113",
                     "E2114",
                     "E2115",
-                    "E2116",
-                    "E4001"
+                    "E2116"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID"
       },
       "List401": {
         "content": {
@@ -1128,6 +1171,23 @@
         },
         "description": "Refused:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2065: sort value too large to page\n- E2067: invalid list parameter\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded"
       },
+      "List499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "List500": {
         "content": {
           "application/json": {
@@ -1137,15 +1197,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "List503": {
         "content": {
@@ -1155,18 +1215,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -1179,14 +1240,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "ListSchemas400": {
         "content": {
@@ -1196,15 +1257,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "ListSchemas401": {
         "content": {
@@ -1241,56 +1301,14 @@
                   "enum": [
                     "E2120",
                     "E2121",
-                    "E5001",
-                    "E5002"
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
-      },
-      "ListSchemas503": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem",
-              "properties": {
-                "code": {
-                  "enum": [
-                    "E5005"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
-        "headers": {
-          "Retry-After": {
-            "schema": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "ListSchemas504": {
-        "content": {
-          "application/json": {
-            "schema": {
-              "$ref": "#/components/schemas/Problem",
-              "properties": {
-                "code": {
-                  "enum": [
-                    "E5004"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2130: internal error"
       },
       "Query400": {
         "content": {
@@ -1306,14 +1324,14 @@
                     "E2114",
                     "E2115",
                     "E2116",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2125: the request body was not received whole"
       },
       "Query401": {
         "content": {
@@ -1421,6 +1439,23 @@
         },
         "description": "Refused:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2065: sort value too large to page\n- E2067: invalid list parameter\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded"
       },
+      "Query499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Query500": {
         "content": {
           "application/json": {
@@ -1430,15 +1465,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Query503": {
         "content": {
@@ -1448,18 +1483,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -1472,14 +1508,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "Replace400": {
         "content": {
@@ -1490,14 +1526,14 @@
                 "code": {
                   "enum": [
                     "E2102",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole"
       },
       "Replace401": {
         "content": {
@@ -1632,6 +1668,23 @@
         },
         "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2067: invalid list parameter\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2090: required member missing\n- E2091: member not writable\n- E2100: a check constraint refuses the row\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value"
       },
+      "Replace499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Replace500": {
         "content": {
           "application/json": {
@@ -1641,15 +1694,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Replace503": {
         "content": {
@@ -1659,18 +1712,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -1683,14 +1737,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "Restore400": {
         "content": {
@@ -1700,15 +1754,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E2102",
-                    "E4001"
+                    "E2102"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied"
       },
       "Restore401": {
         "content": {
@@ -1804,6 +1857,23 @@
         },
         "description": "Refused:\n- E2067: invalid list parameter\n- E2100: a check constraint refuses the row"
       },
+      "Restore499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Restore500": {
         "content": {
           "application/json": {
@@ -1813,15 +1883,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Restore503": {
         "content": {
@@ -1831,18 +1901,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -1855,14 +1926,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "Update400": {
         "content": {
@@ -1873,14 +1944,14 @@
                 "code": {
                   "enum": [
                     "E2102",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole"
       },
       "Update401": {
         "content": {
@@ -2024,6 +2095,23 @@
         },
         "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value"
       },
+      "Update499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "Update500": {
         "content": {
           "application/json": {
@@ -2033,15 +2121,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "Update503": {
         "content": {
@@ -2051,18 +2139,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -2075,14 +2164,14 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       },
       "UpdateMany400": {
         "content": {
@@ -2093,14 +2182,14 @@
                 "code": {
                   "enum": [
                     "E2102",
-                    "E4001"
+                    "E2125"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2102: preference not applied\n- E4001: the request body could not be read"
+        "description": "Refused:\n- E2102: preference not applied\n- E2125: the request body was not received whole"
       },
       "UpdateMany401": {
         "content": {
@@ -2228,6 +2317,23 @@
         },
         "description": "Refused:\n- E2063: input too large\n- E2064: operation not allowed\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2098: the request reaches too many rows\n- E2100: a check constraint refuses the row\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2124: a member that takes no null has no value"
       },
+      "UpdateMany499": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "E2126"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "description": "Refused:\n- E2126: the request was cancelled before it finished"
+      },
       "UpdateMany500": {
         "content": {
           "application/json": {
@@ -2237,15 +2343,15 @@
                 "code": {
                   "enum": [
                     "E2122",
-                    "E5001",
-                    "E5002"
+                    "E2129",
+                    "E2130"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E2122: tenant scope unbound\n- E5001: internal error\n- E5002: the commit's outcome is unknown, so it may have been applied"
+        "description": "Refused:\n- E2122: tenant scope unbound\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error"
       },
       "UpdateMany503": {
         "content": {
@@ -2255,18 +2361,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5005"
+                    "E2128"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5005: the database aborted the request to keep transactions serializable; nothing was kept",
+        "description": "Refused:\n- E2128: the database aborted the transaction, which kept nothing; send the request again",
         "headers": {
           "Retry-After": {
+            "description": "The seconds to wait before sending the request again.",
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         }
@@ -2279,19 +2386,19 @@
               "properties": {
                 "code": {
                   "enum": [
-                    "E5004"
+                    "E2127"
                   ]
                 }
               }
             }
           }
         },
-        "description": "Refused:\n- E5004: the request did not finish within its deadline"
+        "description": "Refused:\n- E2127: the request did not finish within its deadline"
       }
     },
     "schemas": {
       "Code": {
-        "description": "The codes quarry answers:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2064: operation not allowed\n- E2065: sort value too large to page\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2078: schema not found\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded\n- E2090: required member missing\n- E2091: member not writable\n- E2092: member differs from the stored value\n- E2093: a unique value or the key is held already\n- E2094: precondition failed\n- E2095: precondition required\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2098: the request reaches too many rows\n- E2099: a reference refuses the write\n- E2100: a check constraint refuses the row\n- E2101: no row with this key\n- E2102: preference not applied\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2122: tenant scope unbound\n- E2123: unsupported media type\n- E2124: a member that takes no null has no value",
+        "description": "The codes quarry answers:\n- E2061: query too expensive\n- E2062: invalid array value\n- E2063: input too large\n- E2064: operation not allowed\n- E2065: sort value too large to page\n- E2066: too many operations\n- E2067: invalid list parameter\n- E2068: test op cannot compile to SQL\n- E2070: patch operation cannot compile to SQL\n- E2071: unknown field\n- E2072: invalid operator\n- E2073: value type mismatch\n- E2074: depth exceeded\n- E2075: invalid patch operation\n- E2076: patch field not found\n- E2077: patch value invalid\n- E2078: schema not found\n- E2079: sort field not allowed\n- E2081: sort field limit exceeded\n- E2082: invalid cursor\n- E2083: invalid relation\n- E2084: patch policy forbidden\n- E2085: patch policy value violation\n- E2086: invalid JSON\n- E2087: invalid enum value\n- E2088: array too large\n- E2089: max conditions exceeded\n- E2090: required member missing\n- E2091: member not writable\n- E2092: member differs from the stored value\n- E2093: a unique value or the key is held already\n- E2094: precondition failed\n- E2095: precondition required\n- E2096: too many rows in a create batch\n- E2097: rows of a batch share a key or unique value\n- E2098: the request reaches too many rows\n- E2099: a reference refuses the write\n- E2100: a check constraint refuses the row\n- E2101: no row with this key\n- E2102: preference not applied\n- E2103: conflict target not scoped to the tenant\n- E2104: conflict target holds a server-filled column\n- E2112: invalid geo coordinates\n- E2113: invalid distance value\n- E2114: invalid geo polygon\n- E2115: geo operator not supported by dialect\n- E2116: invalid UUID\n- E2117: patch verb not allowed on relation field\n- E2118: relation patch value must be array\n- E2119: relation patch values exceed maximum\n- E2120: schema encoding failed\n- E2121: schema view failed\n- E2122: tenant scope unbound\n- E2123: unsupported media type\n- E2124: a member that takes no null has no value\n- E2125: the request body was not received whole\n- E2126: the request was cancelled before it finished\n- E2127: the request did not finish within its deadline\n- E2128: the database aborted the transaction, which kept nothing; send the request again\n- E2129: the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again\n- E2130: internal error",
         "enum": [
           "E2061",
           "E2062",
@@ -2347,7 +2454,13 @@
           "E2121",
           "E2122",
           "E2123",
-          "E2124"
+          "E2124",
+          "E2125",
+          "E2126",
+          "E2127",
+          "E2128",
+          "E2129",
+          "E2130"
         ],
         "type": "string"
       },
@@ -4389,6 +4502,9 @@
           "422": {
             "$ref": "#/components/responses/DeleteMany422"
           },
+          "499": {
+            "$ref": "#/components/responses/DeleteMany499"
+          },
           "500": {
             "$ref": "#/components/responses/DeleteMany500"
           },
@@ -5078,6 +5194,9 @@
           "422": {
             "$ref": "#/components/responses/List422"
           },
+          "499": {
+            "$ref": "#/components/responses/List499"
+          },
           "500": {
             "$ref": "#/components/responses/List500"
           },
@@ -5214,6 +5333,9 @@
           },
           "422": {
             "$ref": "#/components/responses/UpdateMany422"
+          },
+          "499": {
+            "$ref": "#/components/responses/UpdateMany499"
           },
           "500": {
             "$ref": "#/components/responses/UpdateMany500"
@@ -5373,6 +5495,9 @@
           "422": {
             "$ref": "#/components/responses/Create422"
           },
+          "499": {
+            "$ref": "#/components/responses/Create499"
+          },
           "500": {
             "$ref": "#/components/responses/Create500"
           },
@@ -5500,6 +5625,9 @@
             "422": {
               "$ref": "#/components/responses/HttpQuery422"
             },
+            "499": {
+              "$ref": "#/components/responses/HttpQuery499"
+            },
             "500": {
               "$ref": "#/components/responses/HttpQuery500"
             },
@@ -5566,6 +5694,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Query422"
+          },
+          "499": {
+            "$ref": "#/components/responses/Query499"
           },
           "500": {
             "$ref": "#/components/responses/Query500"
@@ -5661,6 +5792,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Delete422"
+          },
+          "499": {
+            "$ref": "#/components/responses/Delete499"
           },
           "500": {
             "$ref": "#/components/responses/Delete500"
@@ -5783,6 +5917,9 @@
           },
           "422": {
             "$ref": "#/components/responses/Get422"
+          },
+          "499": {
+            "$ref": "#/components/responses/Get499"
           },
           "500": {
             "$ref": "#/components/responses/Get500"
@@ -5912,6 +6049,9 @@
           "422": {
             "$ref": "#/components/responses/Update422"
           },
+          "499": {
+            "$ref": "#/components/responses/Update499"
+          },
           "500": {
             "$ref": "#/components/responses/Update500"
           },
@@ -6030,6 +6170,9 @@
           "422": {
             "$ref": "#/components/responses/Replace422"
           },
+          "499": {
+            "$ref": "#/components/responses/Replace499"
+          },
           "500": {
             "$ref": "#/components/responses/Replace500"
           },
@@ -6129,6 +6272,9 @@
           "422": {
             "$ref": "#/components/responses/Restore422"
           },
+          "499": {
+            "$ref": "#/components/responses/Restore499"
+          },
           "500": {
             "$ref": "#/components/responses/Restore500"
           },
@@ -6177,12 +6323,6 @@
           },
           "500": {
             "$ref": "#/components/responses/ListSchemas500"
-          },
-          "503": {
-            "$ref": "#/components/responses/ListSchemas503"
-          },
-          "504": {
-            "$ref": "#/components/responses/ListSchemas504"
           }
         },
         "summary": "List every resource's schema document",
@@ -6291,12 +6431,6 @@
           },
           "500": {
             "$ref": "#/components/responses/GetSchema500"
-          },
-          "503": {
-            "$ref": "#/components/responses/GetSchema503"
-          },
-          "504": {
-            "$ref": "#/components/responses/GetSchema504"
           }
         },
         "summary": "Get a resource's schema document",

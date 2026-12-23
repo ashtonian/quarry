@@ -78,6 +78,12 @@ const (
 	CodeTenantUnbound          Code = "E2122"
 	CodeUnsupportedMediaType   Code = "E2123"
 	CodeNotNullViolated        Code = "E2124"
+	CodeBodyIncomplete         Code = "E2125"
+	CodeRequestCanceled        Code = "E2126"
+	CodeDeadlineExceeded       Code = "E2127"
+	CodeTransactionAborted     Code = "E2128"
+	CodeCommitUnknown          Code = "E2129"
+	CodeInternal               Code = "E2130"
 )
 
 // Error is a refused request: the HTTP status and the error body a quarry

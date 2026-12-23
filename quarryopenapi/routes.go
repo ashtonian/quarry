@@ -190,6 +190,26 @@ func (k routeKind) codes(requires bool) []core.Code {
 	return sorted
 }
 
+// failures are the codes a route of kind answers for a failure no request
+// is to blame for, each with its status (exchange.Status). They stand
+// beside its refusals (codes): a route answers those itself, and these are
+// the binding's answer to an error the route returns (exchange.Failure).
+func (k routeKind) failures() []core.Code {
+	failures := []core.Code{core.CodeInternal}
+	if k == kindSchema || k == kindSchemas {
+		return failures
+	}
+	// A resource's route waits on the database under the request's
+	// context, and any statement of its transaction, or its COMMIT, may be
+	// the one the database aborts or leaves unanswered.
+	failures = append(failures, core.CodeRequestCanceled, core.CodeDeadlineExceeded, core.CodeTransactionAborted, core.CodeCommitUnknown)
+	if k.readsBody() {
+		failures = append(failures, core.CodeBodyIncomplete)
+	}
+	sorted := sortedCodes(failures)
+	return sorted
+}
+
 // documentCodes are what a document written whole raises, a create's or a
 // replace's: each member is written by replace, so neither a JSON Patch's
 // own refusals (an operation it does not know, a test or a move no SQL

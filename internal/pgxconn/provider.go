@@ -16,14 +16,35 @@ import (
 
 // ProviderConfig is the configuration quarrypgx's and quarrycrdb's Config
 // share, embedded in each (koanf:",squash"), so its keys are keys of each
-// provider's configuration. Its tags are github.com/ashtonian/pkg/config's:
-// loaded through config, a zero setting takes its default.
+// provider's configuration. Its tags are github.com/ashtonian/pkg/config's.
+// A zero setting takes its default whichever way the configuration was
+// built (ProviderDefaults).
 type ProviderConfig struct {
 	SettleTimeout    time.Duration `koanf:"settle_timeout" default:"10s" validate:"gt=0" desc:"Bound on each statement that settles a transaction past the caller's cancellation: a write's commit, rollback and savepoint release, the commit and rollback of a transaction the provider began (Provider.Begin, Provider.Transact), and a failed one-snapshot list's rollback"`
 	CatalogTimeout   time.Duration `koanf:"catalog_timeout" default:"5s" validate:"gt=0" desc:"Bound on each read of the database's catalog that checks what the resources declare of their columns, unique constraints and has-many rules (Provider.Check, or a resource's first request), and its only bound: the read answers every request waiting on it"`
 	SkipCatalogCheck bool          `koanf:"skip_catalog_check" default:"false" desc:"Read no constraint from the catalog, for a role that cannot inspect the schema's indexes: no declared unique constraint or has-many rule is checked, and a violation of the key is not told from one of another unique constraint (SkipCatalogCheck)"`
 	RetryBackoff     time.Duration `koanf:"retry_backoff" default:"10ms" validate:"gt=0" desc:"Bound on the random wait before a retried write's or one-snapshot list's second attempt; each later bound doubles"`
 	RetryBackoffMax  time.Duration `koanf:"retry_backoff_max" default:"1s" validate:"gt=0" desc:"Largest bound on the wait between a retried write's or one-snapshot list's attempts; at least retry_backoff"`
+}
+
+// ProviderDefaults is c with each zero setting at its default: the settings
+// github.com/ashtonian/pkg/config loads from the same values. It is a
+// function, not a method, so that the Config c is embedded in gains no
+// method.
+func ProviderDefaults(c ProviderConfig) ProviderConfig {
+	if c.SettleTimeout == 0 {
+		c.SettleTimeout = core.DefaultSettleTimeout
+	}
+	if c.CatalogTimeout == 0 {
+		c.CatalogTimeout = core.DefaultCatalogTimeout
+	}
+	if c.RetryBackoff == 0 {
+		c.RetryBackoff = core.DefaultRetryBackoff
+	}
+	if c.RetryBackoffMax == 0 {
+		c.RetryBackoffMax = core.DefaultRetryBackoffMax
+	}
+	return c
 }
 
 // CheckConfig refuses a setting of c out of its range, or the provider's

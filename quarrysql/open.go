@@ -12,29 +12,32 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/quarryprovider"
 )
 
 // Config sets up the SQLite database Open opens. Its tags are
-// github.com/ashtonian/pkg/config's: loaded through config, a zero setting
-// takes its default, and the defaults open an in-memory database. Open
-// checks every setting whichever way the Config was built. Open sets the
-// busy timeout and begins every transaction IMMEDIATE (_txlock=immediate),
-// the application's own on DB() included, the write transaction an update
-// that reads before it writes needs, and has every connection enforce the
-// schema's foreign keys (PRAGMA foreign_keys), which carry out a
-// has-many's OnDelete, so the DSN sets none of them. ReaderMaxOpenConns
-// above 0 opens a read-only pool of the same file beside the database
-// (Reader), whose connections take the DSN's parameters and the busy
-// timeout, begin their transactions DEFERRED and write nothing
-// (PRAGMA query_only). Each connection of either pool keeps up to
-// StatementCacheSize of the statements it prepares for the next run of the
-// same SQL (Connector).
+// github.com/ashtonian/pkg/config's. A zero setting takes its default
+// whichever way the Config was built, loaded through config or written in
+// code, so Config{DSN: "./app.db"} opens with every default and Config{}
+// opens an in-memory database. BusyTimeout and StatementCacheSize, whose
+// defaults are not zero, take a negative value for none. Open checks every
+// setting. Open sets the busy timeout and begins every transaction
+// IMMEDIATE (_txlock=immediate), the application's own on DB() included,
+// the write transaction an update that reads before it writes needs, and
+// has every connection enforce the schema's foreign keys (PRAGMA
+// foreign_keys), which carry out a has-many's OnDelete, so the DSN sets
+// none of them. ReaderMaxOpenConns above 0 opens a read-only pool of the
+// same file beside the database (Reader), whose connections take the DSN's
+// parameters and the busy timeout, begin their transactions DEFERRED and
+// write nothing (PRAGMA query_only). Each connection of either pool keeps
+// up to StatementCacheSize of the statements it prepares for the next run
+// of the same SQL (Connector).
 type Config struct {
 	DSN              string        `koanf:"dsn" default:":memory:" validate:"required" sensitive:"true" desc:"SQLite database: a file path (absolute, ./ or ../, ending .db, .sqlite or .sqlite3), a file: URI or :memory:"`
 	MaxOpenConns     int           `koanf:"max_open_conns" default:"1" validate:"min=1" desc:"Connections the database holds open, all kept idle and never recycled; an in-memory database without cache=shared is one database per connection and needs 1"`
-	BusyTimeout      time.Duration `koanf:"busy_timeout" default:"5s" validate:"gte=0" desc:"How long a statement waits for another connection's write lock before failing with SQLITE_BUSY"`
+	BusyTimeout      time.Duration `koanf:"busy_timeout" default:"5s" desc:"How long a statement waits for another connection's write lock before failing with SQLITE_BUSY; 0 takes the default and a negative value fails at once"`
 	SettleTimeout    time.Duration `koanf:"settle_timeout" default:"10s" validate:"gt=0" desc:"Bound on each statement that settles a write in a transaction the application holds (savepoint release and rollback)"`
 	CatalogTimeout   time.Duration `koanf:"catalog_timeout" default:"5s" validate:"gt=0" desc:"Bound on each read of the database's catalog that checks the tables, unique constraints and has-many rules the resources declare (Provider.Check, or a resource's first request), and its only bound: the read answers every request waiting on it"`
 	SkipCatalogCheck bool          `koanf:"skip_catalog_check" default:"false" desc:"Read no catalog, for a database whose schema the connection cannot inspect: no table, declared unique constraint or has-many rule is checked (SkipCatalogCheck)"`
@@ -44,7 +47,53 @@ type Config struct {
 	ReaderMaxOpenConns int `koanf:"reader_max_open_conns" default:"0" validate:"min=0" desc:"Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on, all kept idle and never recycled; 0 opens none and every read runs on the writer. Pays off on a file in WAL mode, where reads and the writer never wait for each other"`
 	// StatementCacheSize bounds the prepared statements each connection
 	// keeps, the writer's and the reader's (Connector).
-	StatementCacheSize int `koanf:"statement_cache_size" default:"128" validate:"min=0" desc:"Prepared statements each connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 keeps none"`
+	StatementCacheSize int `koanf:"statement_cache_size" default:"128" desc:"Prepared statements each connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 takes the default and a negative value keeps none"`
+}
+
+// The defaults of the settings no exported constant holds, as their default
+// tags give them.
+const (
+	defaultDSN          = ":memory:"
+	defaultMaxOpenConns = 1
+	defaultBusyTimeout  = 5 * time.Second
+)
+
+// withDefaults is cfg with each zero setting at its default: the Config
+// github.com/ashtonian/pkg/config loads from the same settings.
+func (cfg Config) withDefaults() Config {
+	if cfg.DSN == "" {
+		cfg.DSN = defaultDSN
+	}
+	if cfg.MaxOpenConns == 0 {
+		cfg.MaxOpenConns = defaultMaxOpenConns
+	}
+	if cfg.BusyTimeout == 0 {
+		cfg.BusyTimeout = defaultBusyTimeout
+	}
+	if cfg.SettleTimeout == 0 {
+		cfg.SettleTimeout = core.DefaultSettleTimeout
+	}
+	if cfg.CatalogTimeout == 0 {
+		cfg.CatalogTimeout = core.DefaultCatalogTimeout
+	}
+	if cfg.StatementCacheSize == 0 {
+		cfg.StatementCacheSize = DefaultStatementCacheSize
+	}
+	return cfg
+}
+
+// busyWait is how long a connection waits for the write lock: cfg's busy
+// timeout, none for a negative one.
+func (cfg Config) busyWait() time.Duration {
+	wait := max(cfg.BusyTimeout, 0)
+	return wait
+}
+
+// statementCache is how many statements a connection keeps: cfg's
+// statement cache size, none for a negative one.
+func (cfg Config) statementCache() int {
+	size := max(cfg.StatementCacheSize, 0)
+	return size
 }
 
 // Database is the provider Open opened and the SQLite database under it,
@@ -166,8 +215,10 @@ func ownedParams() []ownedParam {
 // Observer. It refuses, naming the setting, a DSN of another database or
 // of a form the driver does not open, a DSN that sets what a setting
 // owns, a reader of an in-memory database, and a setting out of its
-// range. Errors never quote the DSN.
+// range. A zero setting is its default (Config). Errors never quote the
+// DSN.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
+	cfg = cfg.withDefaults()
 	dsns, err := cfg.dsn()
 	if err != nil {
 		return nil, err
@@ -176,7 +227,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.StatementCacheSize)
+	db, connector, err := openPool(dsns.writer, cfg.MaxOpenConns, cfg.statementCache())
 	if err != nil {
 		err = fmt.Errorf("quarrysql: opening the database: %w", err)
 		return nil, err
@@ -188,7 +239,7 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	var reader *sql.DB
 	var readerConnector *Connector
 	if dsns.reader != "" {
-		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.StatementCacheSize)
+		reader, readerConnector, err = openPool(dsns.reader, cfg.ReaderMaxOpenConns, cfg.statementCache())
 		if err != nil {
 			err = fmt.Errorf("quarrysql: opening the reader: %w", err)
 			err = errors.Join(err, closeAll(db, nil))
@@ -229,20 +280,15 @@ type openDSNs struct {
 	writer, reader string
 }
 
-// dsn checks cfg and returns the DSNs the driver opens: cfg.DSN with the
+// dsn checks cfg, whose zero settings hold their defaults (withDefaults),
+// and returns the DSNs the driver opens: cfg.DSN with the
 // transaction mode, busy timeout and foreign key enforcement Open sets,
 // and, when cfg.ReaderMaxOpenConns is above 0, cfg.DSN with the busy
 // timeout, DEFERRED transactions and no write (query_only).
 func (cfg Config) dsn() (openDSNs, error) {
 	switch {
-	case cfg.DSN == "":
-		err := errors.New("quarrysql: dsn: empty")
-		return openDSNs{}, err
 	case cfg.MaxOpenConns < 1:
 		err := fmt.Errorf("quarrysql: max_open_conns: %d: must be at least 1", cfg.MaxOpenConns)
-		return openDSNs{}, err
-	case cfg.BusyTimeout < 0:
-		err := fmt.Errorf("quarrysql: busy_timeout: %s: must not be negative", cfg.BusyTimeout)
 		return openDSNs{}, err
 	case cfg.SettleTimeout <= 0:
 		err := fmt.Errorf("quarrysql: settle_timeout: %s: must be positive", cfg.SettleTimeout)
@@ -252,9 +298,6 @@ func (cfg Config) dsn() (openDSNs, error) {
 		return openDSNs{}, err
 	case cfg.ReaderMaxOpenConns < 0:
 		err := fmt.Errorf("quarrysql: reader_max_open_conns: %d: must not be negative", cfg.ReaderMaxOpenConns)
-		return openDSNs{}, err
-	case cfg.StatementCacheSize < 0:
-		err := fmt.Errorf("quarrysql: statement_cache_size: %d: must not be negative", cfg.StatementCacheSize)
 		return openDSNs{}, err
 	}
 	kind, err := dialect.KindOfDSN(cfg.DSN)
@@ -307,7 +350,7 @@ func (cfg Config) dsn() (openDSNs, error) {
 		err = fmt.Errorf("quarrysql: reader_max_open_conns: %d: the DSN names an in-memory database, which no other pool shares as a file; keep 0", cfg.ReaderMaxOpenConns)
 		return openDSNs{}, err
 	}
-	busyTimeout := strconv.FormatInt(cfg.BusyTimeout.Milliseconds(), 10)
+	busyTimeout := strconv.FormatInt(cfg.busyWait().Milliseconds(), 10)
 	var dsns openDSNs
 	if cfg.ReaderMaxOpenConns > 0 {
 		readerParams := url.Values{}

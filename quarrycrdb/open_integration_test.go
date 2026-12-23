@@ -84,6 +84,44 @@ func TestOpen_PoolRunsResources(t *testing.T) {
 	assert.Equal(t, []account{{ID: "a", Balance: 11, Version: 1}, {ID: "b", Balance: 20, Version: 1}}, page.Items)
 }
 
+// A Config that names its DSN alone opens with every default, through Open
+// and through quarryprovider.Open.
+func TestOpen_ADSNAloneTakesEveryDefault(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(t *testing.T, cfg quarrycrdb.Config) *quarrycrdb.Database
+	}{
+		{name: "Open", open: func(t *testing.T, cfg quarrycrdb.Config) *quarrycrdb.Database {
+			opened, err := quarrycrdb.Open(crdbtest.Context(t), cfg)
+			require.NoError(t, err)
+			return opened
+		}},
+		{name: "quarryprovider.Open", open: func(t *testing.T, cfg quarrycrdb.Config) *quarrycrdb.Database {
+			chosen, err := quarryprovider.Open(crdbtest.Context(t), quarrycrdb.Name, quarrycrdb.Choice(cfg))
+			require.NoError(t, err)
+			opened, ok := chosen.(*quarrycrdb.Database)
+			require.True(t, ok)
+			return opened
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opened := tc.open(t, quarrycrdb.Config{DSN: newLedger(t).cockroachDSN(t)})
+			t.Cleanup(func() { require.NoError(t, opened.Close()) })
+			defaults := providertest.Defaults[quarrycrdb.Config](t)
+			pool := opened.Pool().Config()
+			assert.Equal(t, defaults.MaxConns, pool.MaxConns)
+			assert.Equal(t, defaults.MinConns, pool.MinConns)
+			assert.Equal(t, defaults.MaxConnLifetime, pool.MaxConnLifetime)
+			assert.Equal(t, defaults.MaxConnLifetimeJitter, pool.MaxConnLifetimeJitter)
+			assert.Equal(t, defaults.MaxConnIdleTime, pool.MaxConnIdleTime)
+			assert.Equal(t, defaults.HealthCheckPeriod, pool.HealthCheckPeriod)
+			assert.Equal(t, defaults.ConnectTimeout, pool.ConnConfig.ConnectTimeout)
+			assert.Nil(t, opened.Reader(), "no reader pool")
+			require.NoError(t, opened.Ping(t.Context()))
+		})
+	}
+}
+
 // Open opens the reader's pool beside the writer's, with limits of its own:
 // the provider writes on the writer, and reads on a reader whose sessions
 // refuse every write; Ping covers both pools, and Close closes both.

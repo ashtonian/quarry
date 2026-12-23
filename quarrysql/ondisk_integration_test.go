@@ -21,7 +21,6 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/quarrysql"
@@ -54,12 +53,16 @@ func databaseFile(t *testing.T) string {
 	return file
 }
 
+// noWait is the busy timeout of a database that fails at once on another
+// connection's lock.
+const noWait time.Duration = -1
+
 // openFile opens dsn, a database file, through Open on one connection with
 // busy as the busy timeout, closed at test cleanup if the test has not
 // closed it.
 func openFile(t *testing.T, dsn string, busy time.Duration) *quarrysql.Database {
 	t.Helper()
-	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: dsn, MaxOpenConns: 1, BusyTimeout: busy, SettleTimeout: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout})
+	db, err := quarrysql.Open(t.Context(), quarrysql.Config{DSN: dsn, BusyTimeout: busy})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	return db
@@ -165,7 +168,7 @@ func TestOnDisk_AWriterBesideAReader(t *testing.T) {
 	open := func(t *testing.T, journal string) (*quarry.Resource[entry], *sql.Tx, *sql.DB) {
 		t.Helper()
 		path := databaseFile(t)
-		db := openFile(t, path+"?_journal_mode="+journal, 0)
+		db := openFile(t, path+"?_journal_mode="+journal, noWait)
 		createEntries(t, db.DB())
 		reader := otherHandle(t, path, "_busy_timeout=0")
 		snapshot, err := reader.BeginTx(t.Context(), nil)
@@ -557,7 +560,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := databaseFile(t)
-			source := openFile(t, path+"?_journal_mode=WAL", 0)
+			source := openFile(t, path+"?_journal_mode=WAL", noWait)
 			createEntries(t, source.DB())
 			_, cursor := pageByAmount(t, quarry.MustNew[entry](source.Provider(), "entries"), "")
 			holder := otherHandle(t, path, "_txlock=immediate&_busy_timeout=0")
@@ -575,7 +578,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 			tc.backup(t, from, dst)
 			require.NoError(t, held.Rollback())
 
-			copied := openFile(t, dst, 0)
+			copied := openFile(t, dst, noWait)
 			assert.Equal(t, []string{tc.journal}, dbtest.QueryRows[string](t, copied.DB(), `PRAGMA journal_mode`))
 			checkStoredResults(t, copied.DB())
 			assert.Empty(t, noteOf(t, copied.DB(), "a"), "the copy holds what was committed")
@@ -589,7 +592,7 @@ func TestOnDisk_ABackupCopiesRowsStoredResultsAndCursors(t *testing.T) {
 // functions needs them on the connection that runs it.
 func TestOnDisk_VacuumIntoNeedsQuarrysFunctions(t *testing.T) {
 	path := databaseFile(t)
-	db := openFile(t, path, 0)
+	db := openFile(t, path, noWait)
 	createEntries(t, db.DB())
 	_, err := withoutFunctions(t, path).ExecContext(t.Context(), `VACUUM INTO ?`, filepath.Join(t.TempDir(), "copy.db"))
 	require.ErrorContains(t, err, "no such function: parse_decimal_key")

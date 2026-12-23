@@ -16,8 +16,11 @@ import (
 )
 
 // Config sets up the PostgreSQL pool Open opens. Its tags are
-// github.com/ashtonian/pkg/config's: loaded through config, a zero setting
-// takes its default. The DSN has none and no validate tag, so an
+// github.com/ashtonian/pkg/config's. A zero setting takes its default
+// whichever way the Config was built, loaded through config or written in
+// code, so a Config that names its DSN alone opens with every default;
+// MaxConnLifetimeJitter, whose default is not zero, takes a negative value
+// for none. The DSN has no default and no validate tag, so an
 // application that links this provider beside another loads without one
 // when configuration chooses the other; Open refuses it empty. The
 // settle and catalog timeouts, skip_catalog_check and the retry backoffs
@@ -27,8 +30,7 @@ import (
 // configuration, set by assignment in code (cfg.SettleTimeout = 5 *
 // time.Second, cfg.MaxConns = 20), so the DSN sets no pool_* parameter.
 // Reader opens a reader handle's pool with limits of its own (Reader)
-// when its DSN is set. Open checks every setting whichever way the Config
-// was built.
+// when its DSN is set. Open checks every setting.
 type Config struct {
 	DSN                    string `koanf:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
 	Collation              string `koanf:"collation" default:"pg_c_utf8" validate:"oneof=pg_c_utf8 C" desc:"Code-point collation string sorts and ranges compile under: pg_c_utf8 (PostgreSQL 17+) or C (PostgreSQL 14 to 16)"`
@@ -79,9 +81,10 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // provider on them (New, Reader) under ctx, configured by cfg and then by
 // opts, such as Observer. It refuses, naming the setting, an empty DSN,
 // one of another database or one pgx does not read, a DSN that sets the
-// pool's limits, and a setting out of its range. Errors never quote a
-// DSN.
+// pool's limits, and a setting out of its range. A zero setting is its
+// default (Config). Errors never quote a DSN.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
+	cfg = cfg.withDefaults()
 	collation, err := collationNamed(cfg.Collation)
 	if err != nil {
 		return nil, err
@@ -118,6 +121,26 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	return opened, nil
 }
 
+// defaultCollation is the collation a Config that names none compiles
+// under, as its default tag gives it.
+const defaultCollation = "pg_c_utf8"
+
+// withDefaults is cfg with each zero setting at its default: the Config
+// github.com/ashtonian/pkg/config loads from the same settings. The DSNs
+// have none.
+func (cfg Config) withDefaults() Config {
+	if cfg.Collation == "" {
+		cfg.Collation = defaultCollation
+	}
+	if cfg.MaxAttempts == 0 {
+		cfg.MaxAttempts = DefaultMaxAttempts
+	}
+	cfg.ProviderConfig = pgxconn.ProviderDefaults(cfg.ProviderConfig)
+	cfg.PoolSettings = pgxconn.PoolDefaults(cfg.PoolSettings)
+	cfg.Reader.PoolSettings = pgxconn.PoolDefaults(cfg.Reader.PoolSettings)
+	return cfg
+}
+
 // settings is the option that sets what cfg's provider settings and
 // max_attempts configure (pgxconn.Settings.Configure).
 func (cfg Config) settings() Option {
@@ -128,7 +151,7 @@ func (cfg Config) settings() Option {
 // collationNamed is the collation Config.Collation names.
 func collationNamed(name string) (filter.PostgresCollation, error) {
 	switch name {
-	case "pg_c_utf8":
+	case defaultCollation:
 		return filter.CollationPgCUTF8, nil
 	case "C":
 		return filter.CollationC, nil

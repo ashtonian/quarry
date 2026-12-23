@@ -40,31 +40,30 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		want string
 	}{
 		{"no DSN", func(c *quarrypgx.Config) { c.DSN = "" }, "quarrypgx: dsn: empty"},
-		{"no settle timeout", func(c *quarrypgx.Config) { c.SettleTimeout = 0 }, "quarrypgx: settle_timeout: 0s: must be positive"},
-		{"no catalog timeout", func(c *quarrypgx.Config) { c.CatalogTimeout = 0 }, "quarrypgx: catalog_timeout: 0s: must be positive"},
-		{"no attempt", func(c *quarrypgx.Config) { c.MaxAttempts = 0 }, "quarrypgx: max_attempts: 0: must be at least 1"},
-		{"no backoff", func(c *quarrypgx.Config) { c.RetryBackoff = 0 }, "quarrypgx: retry_backoff: 0s: must be positive"},
+		{"a negative settle timeout", func(c *quarrypgx.Config) { c.SettleTimeout = -time.Second }, "quarrypgx: settle_timeout: -1s: must be positive"},
+		{"a negative catalog timeout", func(c *quarrypgx.Config) { c.CatalogTimeout = -time.Second }, "quarrypgx: catalog_timeout: -1s: must be positive"},
+		{"a negative attempt limit", func(c *quarrypgx.Config) { c.MaxAttempts = -1 }, "quarrypgx: max_attempts: -1: must be at least 1"},
+		{"a negative backoff", func(c *quarrypgx.Config) { c.RetryBackoff = -time.Millisecond }, "quarrypgx: retry_backoff: -1ms: must be positive"},
 		{"a backoff bound below the backoff", func(c *quarrypgx.Config) { c.RetryBackoffMax = c.RetryBackoff / 2 }, "quarrypgx: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)"},
 		{"a SQLite DSN", func(c *quarrypgx.Config) { c.DSN = "./app.db" }, "quarrypgx: dsn: a sqlite connection string"},
 		{"CockroachDB", func(c *quarrypgx.Config) { c.DSN = "cockroach://root:" + secret + "@db:26257/app" }, "quarrypgx: dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb"},
 		{"no PostgreSQL connection string", func(c *quarrypgx.Config) { c.DSN = "host=db port=notaport password=" + secret }, "quarrypgx: dsn: not a PostgreSQL connection string pgx reads"},
 		{"the DSN's pool size", func(c *quarrypgx.Config) { c.DSN = "postgres://app:" + secret + "@db/app?pool_max_conns=50" }, "quarrypgx: dsn: pool_max_conns: the pool is set by the max_conns, min_conns and other pool settings"},
 		{"another collation", func(c *quarrypgx.Config) { c.Collation = "en_US" }, `quarrypgx: collation: "en_US": want pg_c_utf8 or C`},
-		{"no connection", func(c *quarrypgx.Config) { c.MaxConns = 0 }, "quarrypgx: max_conns: 0: must be at least 1"},
+		{"a negative connection limit", func(c *quarrypgx.Config) { c.MaxConns = -1 }, "quarrypgx: max_conns: -1: must be at least 1"},
 		{"more idle connections than the pool holds", func(c *quarrypgx.Config) { c.MinConns = 11 }, "quarrypgx: min_conns: 11: must be from 0 to max_conns (10)"},
-		{"connections that never expire", func(c *quarrypgx.Config) { c.MaxConnLifetime = 0 }, "quarrypgx: max_conn_lifetime: 0s: must be positive"},
-		{"a lifetime jitter that shortens it", func(c *quarrypgx.Config) { c.MaxConnLifetimeJitter = -time.Second }, "quarrypgx: max_conn_lifetime_jitter: -1s: must not be negative"},
-		{"connections never idle out", func(c *quarrypgx.Config) { c.MaxConnIdleTime = 0 }, "quarrypgx: max_conn_idle_time: 0s: must be positive"},
-		{"no health check", func(c *quarrypgx.Config) { c.HealthCheckPeriod = 0 }, "quarrypgx: health_check_period: 0s: must be positive"},
-		{"no connect timeout", func(c *quarrypgx.Config) { c.ConnectTimeout = 0 }, "quarrypgx: connect_timeout: 0s: must be positive"},
+		{"a negative connection lifetime", func(c *quarrypgx.Config) { c.MaxConnLifetime = -time.Second }, "quarrypgx: max_conn_lifetime: -1s: must be positive"},
+		{"a negative idle time", func(c *quarrypgx.Config) { c.MaxConnIdleTime = -time.Second }, "quarrypgx: max_conn_idle_time: -1s: must be positive"},
+		{"a negative health check period", func(c *quarrypgx.Config) { c.HealthCheckPeriod = -time.Second }, "quarrypgx: health_check_period: -1s: must be positive"},
+		{"a negative connect timeout", func(c *quarrypgx.Config) { c.ConnectTimeout = -time.Second }, "quarrypgx: connect_timeout: -1s: must be positive"},
 		{"a CockroachDB reader", func(c *quarrypgx.Config) { c.Reader.DSN = "cockroach://root:" + secret + "@replica:26257/app" }, "quarrypgx: reader.dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb"},
 		{"a reader pgx does not read", func(c *quarrypgx.Config) { c.Reader.DSN = "host=replica port=notaport password=" + secret }, "quarrypgx: reader.dsn: not a PostgreSQL connection string pgx reads"},
 		{"the reader DSN's pool size", func(c *quarrypgx.Config) {
 			c.Reader.DSN = "postgres://app:" + secret + "@replica/app?pool_max_conns=50"
 		}, "quarrypgx: reader.dsn: pool_max_conns: the pool is set by the reader.max_conns, reader.min_conns and other pool settings"},
-		{"no reader connection", func(c *quarrypgx.Config) { c.Reader.MaxConns = 0 }, "quarrypgx: reader.max_conns: 0: must be at least 1"},
+		{"a negative reader connection limit", func(c *quarrypgx.Config) { c.Reader.MaxConns = -1 }, "quarrypgx: reader.max_conns: -1: must be at least 1"},
 		{"more idle reader connections than its pool holds", func(c *quarrypgx.Config) { c.Reader.MinConns = 11 }, "quarrypgx: reader.min_conns: 11: must be from 0 to reader.max_conns (10)"},
-		{"no reader connect timeout", func(c *quarrypgx.Config) { c.Reader.ConnectTimeout = 0 }, "quarrypgx: reader.connect_timeout: 0s: must be positive"},
+		{"a negative reader connect timeout", func(c *quarrypgx.Config) { c.Reader.ConnectTimeout = -time.Second }, "quarrypgx: reader.connect_timeout: -1s: must be positive"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := configOn(t, "postgres://app:"+secret+"@db/app")

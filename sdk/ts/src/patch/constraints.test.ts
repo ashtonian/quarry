@@ -46,6 +46,7 @@ describe("declared patch constraints", () => {
     { path: { data_type: "string", allowed_ops: ["replace"], min_length: 3 }, value: "é", expected: { constraint: "minlen", limit: "3" } },
     { path: { data_type: "int", allowed_ops: ["replace"], minimum: "2" }, value: 1, expected: { constraint: "min", limit: "2" } },
     { path: { data_type: "decimal", allowed_ops: ["replace"], maximum: "999.99" }, value: "1000", expected: { constraint: "max", limit: "999.99" } },
+    { path: { data_type: "decimal", allowed_ops: ["replace"], precision: 5, scale: 2 }, value: "1.005", expected: { constraint: "numeric", limit: "5,2" } },
     { path: { data_type: "array", elem: "string", allowed_ops: ["replace"], min_items: 1 }, value: [], expected: { constraint: "minitems", limit: "1" } },
   ] satisfies { path: PatchSchema["paths"][string]; value: unknown; expected: ConstraintFailure }[]) {
     it(`names ${expected.constraint} with the schema limit`, () => {

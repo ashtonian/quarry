@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/decimals"
 )
 
 // eachValue runs check on a value, or on each element of an array value,
@@ -117,7 +118,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		})
 		return validator
 	}
-	// Integers and decimals compare exactly.
+	// Integers and decimals compare exactly. Only a decimal has Numeric.
 	validator := eachValue(func(value any) error {
 		if b.Min != "" {
 			c, ok := core.CompareDecimals(value, b.Min)
@@ -138,6 +139,17 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 			}
 			if c > 0 {
 				err := constraintFailure(core.ConstraintMax, b.Max, "%v is greater than the maximum %s", value, b.Max)
+				return err
+			}
+		}
+		if b.Numeric != nil {
+			text, ok := value.(string)
+			if !ok {
+				err := fmt.Errorf("expected a decimal's text for digits validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				return err
+			}
+			if !decimals.Fits(text, int64(b.Numeric.Precision), int64(b.Numeric.Scale)) {
+				err := constraintFailure(core.ConstraintNumeric, b.Numeric.String(), "%s does not fit numeric(%s)", text, b.Numeric)
 				return err
 			}
 		}

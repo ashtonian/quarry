@@ -54,6 +54,8 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 				"err_decimal_beyond_digits":  "a decimal's text past 1000 digits",
 				"err_decimal_max_exact":      "a decimal's text past its declared maximum",
 				"err_decimal_min":            "a decimal's text under its declared minimum",
+				"err_decimal_scale":          "a decimal with more digits after the point than its column's scale",
+				"err_decimal_precision":      "a decimal with more digits than its column's precision",
 				"err_too_many_operations":    "more members than a patch's operations, counted through a document",
 			},
 		},

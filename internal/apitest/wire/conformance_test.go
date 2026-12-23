@@ -852,6 +852,7 @@ type confPatch struct {
 	Level    int32           `json:"level"     db:"level"     quarry:"patch" min:"1" max:"10"`
 	Rate     float32         `json:"rate"      db:"rate"      quarry:"patch" min:"0" max:"0.1"`
 	Amount   decimal.Decimal `json:"amount"    db:"amount"    quarry:"patch" min:"0.01" max:"999.99"`
+	Fee      decimal.Decimal `json:"fee"       db:"fee"       quarry:"patch" numeric:"5,2"`
 	Codes    []string        `json:"codes"     db:"codes"     quarry:"patch" maxlen:"2"`
 	Zones    []string        `json:"zones"     db:"zones"     quarry:"patch" minitems:"1" maxitems:"2"`
 	// Stops is a list of structs, a document column, with Zones' counts.
@@ -957,6 +958,10 @@ func patchInputs() []patchCase {
 		{Name: "decimal_bound_number", Input: map[string]any{"amount": 0.01}},
 		{Name: "err_decimal_max_exact", Input: map[string]any{"amount": "999.990000000000000001"}},
 		{Name: "err_decimal_min", Input: map[string]any{"amount": "0.001"}},
+		{Name: "decimal_digits", Input: map[string]any{"fee": "-999.990"}},
+		{Name: "err_decimal_scale", Input: map[string]any{"fee": "1.005"}},
+		{Name: "err_decimal_precision", Input: map[string]any{"fee": "1000"}},
+		{Name: "err_decimal_number_precision", Input: map[string]any{"fee": 1000}},
 		{Name: "array_element_length", Input: map[string]any{"codes": []any{"ab", "c"}}},
 		{Name: "err_array_element_length", Input: map[string]any{"codes": []any{"ab", "abc"}}},
 		{Name: "items_bounds", Input: map[string]any{"zones": []any{"a", "b"}}},

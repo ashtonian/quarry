@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 )
 
 // Bounds are a field's inclusive value bounds, from its minlen, maxlen, min,
-// max, minitems and maxitems tags. A length bound counts a string's
+// max, numeric, minitems and maxitems tags. A length bound counts a string's
 // characters: Unicode code points, as a CHAR(n) or VARCHAR(n) column and
 // PostgreSQL's char_length count them. A numeric bound is an exact decimal.
+// Numeric is the digits a decimal's column holds, as its numeric(p,s) type.
 // On an array field each length and numeric bound applies to every element,
 // as enum does; minitems and maxitems count the elements, as PostgreSQL's
 // cardinality does.
@@ -20,13 +22,33 @@ type Bounds struct {
 	// Min and Max are the least and greatest number as canonical decimal
 	// text (DecimalText); empty is unbounded.
 	Min, Max string
+	// Numeric is the column's precision and scale; nil is unbounded.
+	Numeric *Numeric
 	// MinItems and MaxItems are the fewest and most elements of an array;
 	// nil is unbounded.
 	MinItems, MaxItems *int
 }
 
+// Numeric is a numeric(Precision,Scale) column: it holds a whole number of
+// 10^-Scale of at most Precision digits. A server rounds a value with more
+// digits after the point to fit, without a word, so the bound refuses it. A
+// negative scale rounds before the point, and one above the precision asks
+// for zeros after it, as PostgreSQL's do.
+type Numeric struct {
+	Precision, Scale int
+}
+
+// String is n as its tag writes it: "12,2".
+func (n Numeric) String() string {
+	text := strconv.Itoa(n.Precision) + "," + strconv.Itoa(n.Scale)
+	return text
+}
+
 // Clone returns a copy of b that shares no pointer with it.
 func (b Bounds) Clone() Bounds {
+	if b.Numeric != nil {
+		b.Numeric = new(*b.Numeric)
+	}
 	b.MinLen, b.MaxLen = cloneInt(b.MinLen), cloneInt(b.MaxLen)
 	b.MinItems, b.MaxItems = cloneInt(b.MinItems), cloneInt(b.MaxItems)
 	return b
@@ -42,14 +64,14 @@ func cloneInt(p *int) *int {
 
 // IsZero reports bounds that bound nothing.
 func (b Bounds) IsZero() bool {
-	isZero := b.MinLen == nil && b.MaxLen == nil && b.Min == "" && b.Max == "" && !b.CountsItems()
+	isZero := b.MinLen == nil && b.MaxLen == nil && b.Min == "" && b.Max == "" && b.Numeric == nil && !b.CountsItems()
 	return isZero
 }
 
 // BoundsValues reports bounds on a value, or on each element of an array:
-// a length or a number.
+// a length, a number or its digits.
 func (b Bounds) BoundsValues() bool {
-	boundsValues := b.MinLen != nil || b.MaxLen != nil || b.Min != "" || b.Max != ""
+	boundsValues := b.MinLen != nil || b.MaxLen != nil || b.Min != "" || b.Max != "" || b.Numeric != nil
 	return boundsValues
 }
 
@@ -60,8 +82,9 @@ func (b Bounds) CountsItems() bool {
 }
 
 // Check refuses bounds a value of Go type t, held as info, cannot hold:
-// length bounds belong to a string or an array of strings, numeric bounds
-// to an int, float or decimal or an array of them, and element counts to a
+// length bounds belong to a string or an array of strings, min and max to
+// an int, float or decimal or an array of them, a precision and scale to a
+// decimal, and element counts to a
 // list: an array, or a list of any other element encoding/json writes as a
 // JSON array (writesArray), which a document column or member holds. A
 // column's t is the type its value is, its pointers stripped and a
@@ -77,6 +100,10 @@ func (b Bounds) Check(info TypeInfo, t reflect.Type) error {
 	}
 	if (b.Min != "" || b.Max != "") && elem != FieldTypeInt && elem != FieldTypeFloat && elem != FieldTypeDecimal {
 		err := fmt.Errorf("min and max bound numbers and arrays of numbers, not %s", describeType(info))
+		return err
+	}
+	if b.Numeric != nil && info.Type != FieldTypeDecimal {
+		err := fmt.Errorf("numeric bounds decimals, not %s", describeType(info))
 		return err
 	}
 	list := info.Type == FieldTypeArray || writesArray(t)
@@ -155,6 +182,10 @@ func readBounds(tag reflect.StructTag) (Bounds, error) {
 		err = fmt.Errorf("min %s exceeds max %s", b.Min, b.Max)
 		return Bounds{}, err
 	}
+	b.Numeric, err = numericTag(tag)
+	if err != nil {
+		return Bounds{}, err
+	}
 	b.MinItems, err = lengthTag(tag, ConstraintMinItems)
 	if err != nil {
 		return Bounds{}, err
@@ -182,6 +213,29 @@ func lengthTag(tag reflect.StructTag, name string) (*int, error) {
 	}
 	p := &n
 	return p, nil
+}
+
+// numericTag reads the numeric tag: "12,2", or "12" for no digits after the
+// point, as numeric(12) declares.
+func numericTag(tag reflect.StructTag) (*Numeric, error) {
+	text, ok := tag.Lookup(ConstraintNumeric)
+	if !ok {
+		return nil, nil
+	}
+	precisionText, scaleText, scaled := strings.Cut(text, ",")
+	if !scaled {
+		scaleText = "0"
+	}
+	precision, precisionErr := strconv.Atoi(precisionText)
+	scale, scaleErr := strconv.Atoi(scaleText)
+	valid := precisionErr == nil && scaleErr == nil && precision >= 1 && precision <= MaxDecimalDigits &&
+		scale >= -MaxDecimalDigits && scale <= MaxDecimalDigits
+	if !valid {
+		err := fmt.Errorf("%s %q is not a precision from 1 to %d and a scale from -%d to %d, such as \"12,2\"", ConstraintNumeric, text, MaxDecimalDigits, MaxDecimalDigits, MaxDecimalDigits)
+		return nil, err
+	}
+	numeric := &Numeric{Precision: precision, Scale: scale}
+	return numeric, nil
 }
 
 func numberTag(tag reflect.StructTag, name string) (string, error) {

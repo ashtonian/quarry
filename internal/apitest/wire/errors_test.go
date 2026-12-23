@@ -128,6 +128,31 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 	}
 }
 
+// A sentinel names what is wrong for whichever write raised it: a target
+// that names nothing is no update's alone, and a restore a declaration
+// cannot serve is not its provider's to support.
+func TestRootSentinels_NameWhatIsWrongForEachWrite(t *testing.T) {
+	type device struct {
+		ID   string `json:"id"   db:"id"   quarry:"filter"`
+		Name string `json:"name" db:"name" quarry:"filter,patch"`
+	}
+	devices := quarry.MustNew[device](fixture.OnSQLite, "devices")
+	rename, err := devices.ParseMergePatch([]byte(`{"name":"x"}`))
+	require.NoError(t, err)
+	const noTarget = "quarry: devices: the target names no key and no filter"
+
+	_, err = quarryplan.Update(devices, rename, quarry.Target{}, quarry.Scope{})
+	require.ErrorIs(t, err, quarry.ErrNoTarget)
+	require.EqualError(t, err, noTarget)
+	_, err = quarryplan.Delete(devices, quarry.Target{}, quarry.Scope{})
+	require.ErrorIs(t, err, quarry.ErrNoTarget)
+	require.EqualError(t, err, noTarget)
+
+	_, err = quarryplan.Restore(devices, quarry.ByID("a"), quarry.Scope{})
+	require.ErrorIs(t, err, quarry.ErrUnsupported)
+	require.EqualError(t, err, "quarry: devices: restore: the resource declares no deleted column (DeletedColumn): not supported")
+}
+
 func TestQuarryCodesCatalog(t *testing.T) {
 	codes := core.Codes()
 	require.NotEmpty(t, codes)

@@ -2,6 +2,7 @@ package quarry
 
 import (
 	"context"
+	"errors"
 
 	"github.com/ashtonian/quarry/internal/engine"
 )
@@ -58,8 +59,13 @@ func (p *Provider) Begin(ctx context.Context) (*Tx, error) {
 // does since. Each run's stages, those of the requests fn makes in tx
 // included, report its number (observe.Stage.Attempt). SQLite runs fn once:
 // its writer holds every other writer off. A panic in fn rolls the
-// transaction back and panics on.
+// transaction back and panics on. A nil fn is an error, and no transaction
+// begins.
 func (p *Provider) Transact(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
+	if fn == nil {
+		err := errors.New("quarry: Transact: nil function")
+		return err
+	}
 	run := func(txCtx context.Context, tx *engine.Tx) error {
 		err := fn(txCtx, (*Tx)(tx))
 		return err

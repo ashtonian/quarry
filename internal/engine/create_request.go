@@ -93,17 +93,26 @@ func (a *Resource) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest
 
 // decodeMembers is body, a request's JSON object, decoded by the JSON
 // decoder (core.WithJSONDecoder) into its members: a body over MaxInputSize
-// is E2063, and one that is not a JSON object E2086, naming request.
+// is E2063, and one the decoder refuses, or that is not a JSON object,
+// E2086, naming request.
 func (r *Core) decodeMembers(body []byte, request string) (map[string]any, error) {
 	cfg := r.Cfg.Effective()
 	if cfg.MaxInputSize > 0 && len(body) > cfg.MaxInputSize {
 		err := core.NewError(patch.ECodeInputTooLarge, fmt.Sprintf("input size %d exceeds maximum %d bytes", len(body), cfg.MaxInputSize))
 		return nil, err
 	}
-	var members map[string]any
-	err := r.decoder.Decode(body, &members)
-	if err != nil || members == nil {
-		err = core.NewError(patch.ECodeInvalidJSON, "a "+request+" body is a JSON object", core.WithCause(err))
+	// Decoded as any value, so that a body the decoder refuses, such as one
+	// cut short or naming a member twice, is told from one that is another
+	// JSON value.
+	var document any
+	err := r.decoder.Decode(body, &document)
+	if err != nil {
+		err = core.NewError(patch.ECodeInvalidJSON, "invalid JSON syntax in a "+request+" body", core.WithCause(err))
+		return nil, err
+	}
+	members, isObject := document.(map[string]any)
+	if !isObject {
+		err = core.NewError(patch.ECodeInvalidJSON, "a "+request+" body is a JSON object")
 		return nil, err
 	}
 	return members, nil

@@ -115,12 +115,16 @@ func (m *Model) Bind(p *Provider, opts ...ModelBindOption) (*Resources, error) {
 type Resources = engine.Resources
 
 // Of is def's resource among rs, the resources a model bound. It panics
-// for a definition the model does not hold: a wiring error, as one
-// MustDefine panics with.
+// for a definition the model does not hold, and for nil resources, which
+// Model.Bind returns beside an error: a wiring error, as one MustDefine
+// panics with.
 func Of[T any](rs *Resources, def *Definition[T]) *Resource[T] {
 	d := def.definition()
 	if d == nil {
 		panic("quarry: Of names no definition")
+	}
+	if rs == nil {
+		panic(fmt.Sprintf("quarry: Of(%s): nil Resources, which Model.Bind returns beside an error", d.Decl.Table))
 	}
 	bound, ok := engine.BoundResource(rs, d)
 	if !ok {

@@ -77,6 +77,36 @@ func TestParseCreate_HoldsTheBodyToTheCreateSchema(t *testing.T) {
 	}
 }
 
+// A body the decoder refuses, such as one cut short or naming a member
+// twice, is told from a body that is another JSON value: each is E2086,
+// under the message that says which.
+func TestParseCreateAndReplace_SayWhyABodyIsNotRead(t *testing.T) {
+	r := issues(t)
+	const invalid = "invalid JSON syntax in a %s body"
+	const notAnObject = "a %s body is a JSON object"
+	for _, tc := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{"cut short", `{"id":"i1","title":"one"`, invalid},
+		{"a member named twice", `{"id":"i1","title":"one","title":"two"}`, invalid},
+		{"data after the object", `{"id":"i1","title":"one"} {}`, invalid},
+		{"an array", `["i1"]`, notAnObject},
+		{"a string", `"i1"`, notAnObject},
+		{"null", `null`, notAnObject},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := r.ParseCreate([]byte(tc.body))
+			created := codedError(t, err, core.CodeInvalidJSON, "")
+			assert.Equal(t, fmt.Sprintf(tc.want, "create"), created.Message)
+			_, err = r.ParseReplace([]byte(tc.body))
+			replaced := codedError(t, err, core.CodeInvalidJSON, "")
+			assert.Equal(t, fmt.Sprintf(tc.want, "replace"), replaced.Message)
+		})
+	}
+}
+
 // The key source decides the key's member: a body must name it under
 // ClientKeys, may under ClientOrGeneratedKeys, and may not under
 // GeneratedKeys or DatabaseKeys.

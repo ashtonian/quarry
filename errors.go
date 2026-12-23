@@ -40,7 +40,8 @@ var ErrTenantUnbound = engine.ErrTenantUnbound
 // startup rather than serve a table whose tenancy it never declared.
 var ErrTenancyUndeclared = engine.ErrTenancyUndeclared
 
-// ErrNoTarget is an update built without keys or a non-empty filter.
+// ErrNoTarget is a write whose target names no key and no non-empty filter:
+// an update, a delete or a restore of the zero Target.
 var ErrNoTarget = engine.ErrNoTarget
 
 // ErrKeyInvalid is a target key, a Target's or an update batch row's, the

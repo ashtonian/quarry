@@ -23,8 +23,8 @@ var ErrTenantUnbound = errors.New("a resource that declares neither TenantColumn
 // ErrTenancyUndeclared is a resource without tenancy where it is required.
 var ErrTenancyUndeclared = errors.New("declares neither TenantColumn nor Global, and the provider requires tenancy")
 
-// ErrNoTarget is an update built without keys or a non-empty filter.
-var ErrNoTarget = errors.New("an update needs a key or a filter")
+// ErrNoTarget is a write whose target names no key and no non-empty filter.
+var ErrNoTarget = errors.New("the target names no key and no filter")
 
 // ErrKeyInvalid is a target key the key columns cannot hold.
 var ErrKeyInvalid = errors.New("not a value of the key column's type")

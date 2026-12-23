@@ -44,6 +44,12 @@ func TestIn_RefusesATransactionOfAnotherKind(t *testing.T) {
 	require.ErrorContains(t, err, "quarry: devices: sqlite transaction for a resource on postgres")
 }
 
+// Transact given no function refuses it before it begins a transaction.
+func TestTransact_RefusesNoFunction(t *testing.T) {
+	err := fixture.OnSQLite.Transact(t.Context(), nil)
+	require.EqualError(t, err, "quarry: Transact: nil function")
+}
+
 type faultLabel struct {
 	ID       string `json:"id"        db:"id"        quarry:"filter"`
 	TenantID string `json:"-"         db:"tenant_id"`

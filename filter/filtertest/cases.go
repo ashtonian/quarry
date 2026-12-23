@@ -3,7 +3,7 @@ package filtertest
 import (
 	"strings"
 
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 func ids(s string) []string {
@@ -38,17 +38,17 @@ func Cases() []Case {
 		{Name: "like escaped percent", Filter: `{"name":{"$like":"%\\%"}}`, Want: ids("c")},
 		{Name: "like escaped backslash", Filter: `{"name":{"$like":"back\\\\%"}}`, Want: ids("h")},
 		{Name: "like glob metacharacters are literal", Filter: `{"name":{"$like":"*"}}`, Want: ids("")},
-		{Name: "like trailing escape rejected", Filter: `{"name":{"$like":"abc\\"}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
+		{Name: "like trailing escape rejected", Filter: `{"name":{"$like":"abc\\"}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
 		// U+0000 ends a SQLite pattern and PostgreSQL refuses it in text and
 		// jsonb, so every backend refuses it at parse.
-		{Name: "NUL in a value rejected", Filter: `{"name":"Alpha\u0000"}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in a like pattern rejected", Filter: `{"name":{"$like":"Alpha\u0000zzz"}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in an ilike pattern rejected", Filter: `{"name":{"$ilike":"alpha\u0000zzz"}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in a contains substring rejected", Filter: `{"name":{"$contains":"lph\u0000"}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in a set member rejected", Filter: `{"name":{"$in":["Alpha","beta\u0000"]}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in a document member rejected", Filter: `{"doc":{"$contains":{"env":"pro\u0000d"}}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in a document key rejected", Filter: `{"doc":{"$contains":{"e\u0000nv":"prod"}}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "NUL in an array element rejected", Filter: `{"tags":{"$contains":["x\u0000"]}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
+		{Name: "NUL in a value rejected", Filter: `{"name":"Alpha\u0000"}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in a like pattern rejected", Filter: `{"name":{"$like":"Alpha\u0000zzz"}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in an ilike pattern rejected", Filter: `{"name":{"$ilike":"alpha\u0000zzz"}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in a contains substring rejected", Filter: `{"name":{"$contains":"lph\u0000"}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in a set member rejected", Filter: `{"name":{"$in":["Alpha","beta\u0000"]}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in a document member rejected", Filter: `{"doc":{"$contains":{"env":"pro\u0000d"}}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in a document key rejected", Filter: `{"doc":{"$contains":{"e\u0000nv":"prod"}}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "NUL in an array element rejected", Filter: `{"tags":{"$contains":["x\u0000"]}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
 		{Name: "ilike folds case", Filter: `{"name":{"$ilike":"alpha%"}}`, Want: ids("ae")},
 		{Name: "ilike with escape", Filter: `{"name":{"$ilike":"%GAMMA\\%"}}`, Want: ids("c")},
 		{Name: "ilike prefix", Filter: `{"name":{"$ilike":"B%"}}`, Want: ids("bh")},
@@ -80,7 +80,7 @@ func Cases() []Case {
 		{Name: "int nin", Filter: `{"count":{"$nin":[1,2]}}`, Want: ids("cefgh")},
 		{Name: "int in empty", Filter: `{"count":{"$in":[]}}`, Want: ids("")},
 		{Name: "int nin empty matches null too", Filter: `{"count":{"$nin":[]}}`, Want: ids("abcdefgh")},
-		{Name: "int fraction rejected", Filter: `{"count":1.5}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
+		{Name: "int fraction rejected", Filter: `{"count":1.5}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
 
 		// --- float ---
 		{Name: "float eq", Filter: `{"score":2.5}`, Want: ids("bh")},
@@ -108,10 +108,10 @@ func Cases() []Case {
 		{Name: "decimal in", Filter: `{"amount":{"$in":["9.50",2,"1E2"]}}`, Want: ids("beg")},
 		{Name: "decimal nin", Filter: `{"amount":{"$nin":["10.25",-1]}}`, Want: ids("befgh")},
 		{Name: "decimal null", Filter: `{"amount":{"$null":true}}`, Want: ids("d")},
-		{Name: "decimal non-numeric string rejected", Filter: `{"amount":"ten"}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "decimal hexadecimal rejected", Filter: `{"amount":"0x10"}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "decimal boolean rejected", Filter: `{"amount":true}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "decimal beyond its digits rejected", Filter: `{"amount":"1e1000"}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
+		{Name: "decimal non-numeric string rejected", Filter: `{"amount":"ten"}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "decimal hexadecimal rejected", Filter: `{"amount":"0x10"}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "decimal boolean rejected", Filter: `{"amount":true}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "decimal beyond its digits rejected", Filter: `{"amount":"1e1000"}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
 
 		// --- bool ---
 		{Name: "bool eq true", Filter: `{"active":true}`, Want: ids("acfh")},
@@ -144,7 +144,7 @@ func Cases() []Case {
 		{Name: "uuid ne", Filter: `{"ref":{"$ne":"0198a3c2-7a1e-7c00-8000-000000000001"}}`, Want: ids("bcefg")},
 		{Name: "uuid in", Filter: `{"ref":{"$in":["0198a3c2-7a1e-7c00-8000-000000000001","0198a3c2-7a1e-7c00-8000-000000000007"]}}`, Want: ids("ag")},
 		{Name: "uuid nin", Filter: `{"ref":{"$nin":["0198a3c2-7a1e-7c00-8000-000000000001"]}}`, Want: ids("bcefg")},
-		{Name: "uuid malformed rejected", Filter: `{"ref":"not-a-uuid"}`, ParseErr: filter.ECodeInvalidUUID.String()},
+		{Name: "uuid malformed rejected", Filter: `{"ref":"not-a-uuid"}`, ParseErr: quarryerr.CodeInvalidUUID.String()},
 
 		// --- JSON documents: jsonb equality ---
 		{Name: "json eq ignores key order and 1 vs 1.0", Filter: `{"doc":{"env":"prod","n":1}}`, Want: ids("g")},
@@ -155,7 +155,7 @@ func Cases() []Case {
 		{Name: "json eq scalar document", Filter: `{"doc":{"$eq":"text"}}`, Want: ids("f")},
 		{Name: "json eq empty object", Filter: `{"doc":{"$eq":{}}}`, Want: ids("h")},
 		{Name: "json ne excludes null", Filter: `{"doc":{"$ne":{"env":"dev","n":2}}}`, Want: ids("acefgh")},
-		{Name: "json eq null rejected", Filter: `{"doc":{"$eq":null}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
+		{Name: "json eq null rejected", Filter: `{"doc":{"$eq":null}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
 
 		// --- JSON documents: jsonb containment ---
 		{Name: "json contains member", Filter: `{"doc":{"$contains":{"env":"prod"}}}`, Want: ids("acg")},
@@ -179,7 +179,7 @@ func Cases() []Case {
 		{Name: "array contains ignores multiplicity", Filter: `{"tags":{"$contains":["x","x"]}}`, Want: ids("acfg")},
 		{Name: "array contains empty set", Filter: `{"tags":{"$contains":[]}}`, Want: ids("abcefgh")},
 		{Name: "array null", Filter: `{"tags":{"$null":true}}`, Want: ids("d")},
-		{Name: "array eq not defined", Filter: `{"tags":["x"]}`, ParseErr: filter.ECodeInvalidOperator.String()},
+		{Name: "array eq not defined", Filter: `{"tags":["x"]}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
 
 		// --- geo ---
 		{Name: "near", Filter: `{"loc":{"$near":{"lat":10,"lon":10,"distance":"50km"}}}`, Want: ids("a")},
@@ -200,7 +200,7 @@ func Cases() []Case {
 		{Name: "intersects polygon", Filter: `{"loc":{"$intersects":{"points":[{"lat":0,"lon":0},{"lat":40,"lon":0},{"lat":0,"lon":40}]}}}`, Want: ids("abef")},
 		{Name: "not within box excludes null", Filter: `{"$not":{"loc":{"$within":{"top_left":{"lat":25,"lon":0},"bottom_right":{"lat":5,"lon":25}}}}}`, Want: ids("ce")},
 		{Name: "not within polygon excludes null", Filter: `{"$not":{"loc":{"$within":{"points":[{"lat":0,"lon":0},{"lat":40,"lon":0},{"lat":0,"lon":40}]}}}}`, Want: ids("ch")},
-		{Name: "within inverted box rejected", Filter: `{"loc":{"$within":{"top_left":{"lat":25,"lon":25},"bottom_right":{"lat":5,"lon":0}}}}`, ParseErr: filter.ECodeInvalidGeoCoords.String()},
+		{Name: "within inverted box rejected", Filter: `{"loc":{"$within":{"top_left":{"lat":25,"lon":25},"bottom_right":{"lat":5,"lon":0}}}}`, ParseErr: quarryerr.CodeInvalidGeoCoords.String()},
 		{Name: "geo null", Filter: `{"loc":{"$null":true}}`, Want: ids("dg")},
 
 		// --- three-valued logic ---

@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -166,7 +167,7 @@ func runWidgetLists(t *testing.T, b sqlBackend) {
 		rows, err := db.QueryContext(t.Context(), plan.Facets.SQL, plan.Facets.Args...)
 		require.NoError(t, err)
 		defer func() { require.NoError(t, rows.Close()) }()
-		results, err := filter.ScanFacetUnion(rows)
+		results, err := filtersql.ScanFacetUnion(rows)
 		require.NoError(t, err)
 		require.NoError(t, rows.Err())
 		require.Len(t, results, 1)

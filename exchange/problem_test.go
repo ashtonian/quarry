@@ -13,7 +13,6 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -37,7 +36,7 @@ func problemJSON(t *testing.T, err error) string {
 // A parse error anywhere in the chain is answered with its code's status
 // and its members, never its cause.
 func TestProblem_AnswersACodedError(t *testing.T) {
-	pe := quarryerr.NewError(filter.ECodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"), quarryerr.WithCause(errors.New("hidden")))
+	pe := quarryerr.NewError(quarryerr.CodeInvalidUUID, "invalid UUID", quarryerr.WithField("ref"), quarryerr.WithCause(errors.New("hidden")))
 	res, unanswered := Problem(fmt.Errorf("list devices: %w", pe))
 	require.NoError(t, unanswered)
 	assert.Equal(t, 400, res.Status)

@@ -290,10 +290,10 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 		code  quarryerr.Code
 		c     filteredColumn
 	}{
-		{url.Values{filter.ParamFilter: {`{"point.x":1}`}}, filter.ECodeUnknownField, taggedColumns()[0]},
-		{url.Values{"place.x": {"1"}}, filter.ECodeUnknownField, taggedColumns()[1]},
-		{url.Values{filter.ParamFilter: {`{"tags":{"$has_key":"k"}}`}}, filter.ECodeInvalidOperator, taggedColumns()[2]},
-		{url.Values{filter.ParamFilter: {`{"pairs":{"$contains":{"k":"v"}}}`}}, filter.ECodeInvalidOperator, taggedColumns()[3]},
+		{url.Values{filter.ParamFilter: {`{"point.x":1}`}}, quarryerr.CodeUnknownField, taggedColumns()[0]},
+		{url.Values{"place.x": {"1"}}, quarryerr.CodeUnknownField, taggedColumns()[1]},
+		{url.Values{filter.ParamFilter: {`{"tags":{"$has_key":"k"}}`}}, quarryerr.CodeInvalidOperator, taggedColumns()[2]},
+		{url.Values{filter.ParamFilter: {`{"pairs":{"$contains":{"k":"v"}}}`}}, quarryerr.CodeInvalidOperator, taggedColumns()[3]},
 	} {
 		_, err := r.ParseList(tc.query)
 		refused(t, err, tc.code, tc.c)

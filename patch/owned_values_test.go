@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -61,7 +61,7 @@ func TestPatch_OwnsItsValues(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, second, "a result's values are its own")
 
-	res, err := patch.BuildPatchSQL(parsed, filter.SQLiteDialect{})
+	res, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
 	require.NoError(t, err)
 	args := fmt.Sprint(res.Args)
 	assert.NotContains(t, args, "changed")

@@ -10,7 +10,6 @@ package filter_test
 
 import (
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -96,83 +95,6 @@ func BenchmarkFilterParser_JSONContains(b *testing.B) {
 	benchFilterParse(b, `{"labels":{"$contains":{"env":"prod","tier":{"level":2}}}}`)
 }
 
-// BenchmarkEvaluate evaluates a filter on one row stored by column, as a
-// store holding its own rows reads each row it scans: by column of its
-// table, each value as the store holds it, a document decoded once.
-func BenchmarkEvaluate(b *testing.B) {
-	fs, _ := benchSchemas(b)
-	labels, err := filter.DecodeDocument([]byte(`{"env":"prod","tier":{"level":2}}`))
-	if err != nil {
-		b.Fatal(err)
-	}
-	stored := map[string]any{
-		"id": "a1", "status": "active", "name": "test one", "count": int64(12), "price": 75.0,
-		"labels": labels, "created_at": "2026-06-01T00:00:00.000000000Z",
-	}
-	row := filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
-		if column.Table != fs.Name {
-			return nil, false
-		}
-		v, ok := stored[column.Column]
-		return v, ok
-	})
-	filters := []struct{ name, input string }{
-		{"eq", `{"status":"active"}`},
-		{"conjunction", `{"status":"active","count":{"$gt":10},"price":{"$gte":50,"$lte":200}}`},
-		{"or", `{"$or":[{"status":"inactive","count":{"$gt":10}},{"status":"suspended","price":{"$lte":100}},{"name":{"$like":"test%"}}]}`},
-		{"timestamp", `{"created_at":{"$gte":"2026-01-01T00:00:00Z"}}`},
-		{"contains", `{"labels":{"$contains":{"env":"prod"}}}`},
-	}
-	for _, f := range filters {
-		ast := benchParse(b, fs, f.input)
-		b.Run(f.name, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				truth, err := filter.Evaluate(ast.Root, row)
-				if err != nil || truth != filter.True {
-					b.Fatalf("evaluate %s: %s, %v", f.input, truth, err)
-				}
-			}
-		})
-	}
-}
-
-func benchBuild(b *testing.B, d filter.Dialect, input string, wantArgs int) {
-	fs, _ := benchSchemas(b)
-	ast := benchParse(b, fs, input)
-	builder := filter.NewSQLBuilder(fs, d)
-	res, err := builder.Build(ast)
-	if err != nil || len(res.Args) != wantArgs {
-		b.Fatalf("build %s: %d args, err %v; want %d args", input, len(res.Args), err, wantArgs)
-	}
-	for b.Loop() {
-		_, err = builder.Build(ast)
-		if err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-func BenchmarkSQLBuilder_SimpleEq(b *testing.B) {
-	benchBuild(b, filter.PostgresDialect{}, `{"status":"active"}`, 1)
-}
-
-func BenchmarkSQLBuilder_MultiCondition(b *testing.B) {
-	benchBuild(b, filter.PostgresDialect{}, `{"status":"active","count":{"$gt":10},"price":{"$gte":50,"$lte":200}}`, 4)
-}
-
-func BenchmarkSQLBuilder_OrComplex(b *testing.B) {
-	benchBuild(b, filter.PostgresDialect{}, `{"$or":[{"status":"active","count":{"$gt":10}},{"status":"inactive"},{"name":{"$like":"test%"}}]}`, 4)
-}
-
-func BenchmarkSQLBuilder_SQLiteDialect(b *testing.B) {
-	benchBuild(b, filter.SQLiteDialect{}, `{"status":"active","name":{"$ilike":"test%"}}`, 2)
-}
-
-func BenchmarkSQLBuilder_SQLiteJSONContains(b *testing.B) {
-	benchBuild(b, filter.SQLiteDialect{}, `{"labels":{"$contains":{"env":"prod","tier":{"level":2}}}}`, 5)
-}
-
 func benchQueryParams(b *testing.B, params url.Values) {
 	fs, _ := benchSchemas(b)
 	qp := queryParams(b, fs)
@@ -200,74 +122,6 @@ func BenchmarkQueryParamParser_Complex(b *testing.B) {
 		"price_gte": {"50"},
 		"price_lte": {"200"},
 	})
-}
-
-func benchList(b *testing.B, check func(*filter.ListResult) bool, opts ...filter.ListOption) {
-	fs, ss := benchSchemas(b)
-	lq := mustListQuery(b, fs, ss, filter.PostgresDialect{})
-	res, err := lq.Build(opts...)
-	if err != nil || !check(res) {
-		b.Fatalf("list build: %+v, %v", res, err)
-	}
-	for b.Loop() {
-		_, err = lq.Build(opts...)
-		if err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-func BenchmarkListQuery_FilterSortLimit(b *testing.B) {
-	benchList(b, func(r *filter.ListResult) bool {
-		ok := strings.Contains(r.Where, "status") && r.OrderBy != ""
-		return ok
-	},
-		filter.ListFilter(`{"status":"active"}`), filter.ListSort("-created_at"), filter.ListLimit(25))
-}
-
-func BenchmarkListQuery_WithCountAndFacets(b *testing.B) {
-	benchList(b, func(r *filter.ListResult) bool {
-		ok := r.CountSQL != "" && r.Facets != nil
-		return ok
-	},
-		filter.ListFilter(`{"status":"active"}`), filter.ListSort("-created_at"), filter.ListLimit(25),
-		filter.ListWithTotal(filter.TotalExact), filter.ListFacets("status"))
-}
-
-func BenchmarkListQuery_WithCursor(b *testing.B) {
-	fs, ss := benchSchemas(b)
-	lq := mustListQuery(b, fs, ss, filter.PostgresDialect{})
-	first, err := lq.Build(filter.ListSort("-created_at"), filter.ListLimit(25))
-	if err != nil {
-		b.Fatal(err)
-	}
-	row := benchItem{ID: "0198a3c2-7a1e-7c00-8000-000000000001", CreatedAt: time.Date(2026, 1, 15, 10, 30, 0, 0, time.UTC)}
-	token, err := first.Cursor.Token(false, func(col string) (any, error) {
-		cursorValueByTag, cursorValueByTagErr := filter.CursorValueByTag(row, "db", col)
-		return cursorValueByTag, cursorValueByTagErr
-	})
-	if err != nil {
-		b.Fatal(err)
-	}
-	cursor, err := filter.EncodeCursor(token)
-	if err != nil {
-		b.Fatal(err)
-	}
-	benchList(b, func(r *filter.ListResult) bool {
-		ok := len(r.Args) >= 2
-		return ok
-	},
-		filter.ListFilter(`{"status":"active"}`), filter.ListSort("-created_at"), filter.ListLimit(25),
-		filter.ListCursor(cursor))
-}
-
-func BenchmarkListQuery_WithPolicy(b *testing.B) {
-	pc := &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "tenant_id", Operator: filter.OpEq, Value: "t1"}}}
-	benchList(b, func(r *filter.ListResult) bool {
-		contains := strings.Contains(r.Where, "tenant_id")
-		return contains
-	},
-		filter.ListFilter(`{"status":"active"}`), filter.ListPolicy(pc), filter.ListLimit(25))
 }
 
 func BenchmarkParseSort(b *testing.B) {

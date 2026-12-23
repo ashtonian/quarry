@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryplan"
 
@@ -200,12 +200,13 @@ func BenchmarkBuildPatchSQL_WithStartParam(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	res, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{}, patch.WithStartParam(4))
+	postgres := filtersql.Postgres(filtersql.PostgresConfig{})
+	res, err := patch.BuildPatchSQL(parsed, postgres, patch.WithStartParam(4))
 	if err != nil || res.SetClause != `"name" = $5, "status" = $6` || res.ParamCount != 2 {
 		b.Fatalf("build: %+v, %v", res, err)
 	}
 	for b.Loop() {
-		_, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{}, patch.WithStartParam(4))
+		_, err := patch.BuildPatchSQL(parsed, postgres, patch.WithStartParam(4))
 		if err != nil {
 			b.Fatal(err)
 		}

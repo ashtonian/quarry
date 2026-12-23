@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
@@ -66,7 +67,7 @@ type Core struct {
 	// reads runs its lists, facets and gets: the provider's reader handle,
 	// or its database, outside a transaction; exec in one.
 	provider *Provider
-	dialect  filter.Dialect
+	dialect  filtersql.Dialect
 	exec     sqlexec.Executor
 	reads    sqlexec.Executor
 	// Desc is the descriptor every request carries (backend.Resource),
@@ -120,7 +121,7 @@ func (r *Core) checkSearchSupport() error {
 	if mode != filter.SearchModeLanguage {
 		return nil
 	}
-	if filter.SearchesLanguage(r.dialect) {
+	if filtersql.SearchesLanguage(r.dialect) {
 		return nil
 	}
 	unsupported := &quarryerr.UnsupportedError{Provider: r.provider.name, Capability: "language search"}
@@ -1063,7 +1064,7 @@ func checkSystemFields(fields map[string]*filter.FieldSchema) error {
 // each, from the parser's field walk: a field's column tag name, else the
 // generator's convention on its name; a column tag of "-" has none. Two
 // fields with one column are an error, and so is a column beginning with
-// filter.ComputedColumnPrefix in any case: SQLite folds case, and an
+// filtersql.ComputedColumnPrefix in any case: SQLite folds case, and an
 // expansion's statement names its computed columns beside the table's.
 func resourceColumns(gen *core.SchemaGenerator, walk *core.StructFields) ([]string, map[string]*core.Field, error) {
 	var order []string
@@ -1077,7 +1078,7 @@ func resourceColumns(gen *core.SchemaGenerator, walk *core.StructFields) ([]stri
 		if !ok {
 			continue
 		}
-		prefix := filter.ComputedColumnPrefix
+		prefix := filtersql.ComputedColumnPrefix
 		if len(col) >= len(prefix) && strings.EqualFold(col[:len(prefix)], prefix) {
 			err = fmt.Errorf("field %s: column %q begins with %q, which names the columns quarry's statements compute", f.GoName(), col, prefix)
 			return nil, nil, err

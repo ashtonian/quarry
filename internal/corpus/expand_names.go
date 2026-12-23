@@ -39,7 +39,7 @@ type tenantItem struct {
 // takes each such name in turn, and the list names each owner's related
 // items, and expands them, exactly as it does for tables of names no
 // statement uses: under a tenant, and across tenants, where each owner's
-// items are its own tenant's (filter.RelationScope.RowTenant), the owner p
+// items are its own tenant's (filtersql.RelationScope.RowTenant), the owner p
 // of t1 never reaching its t2 child y or its t2 target m. The expanded
 // rows read a column the item table computes through its own name.
 func expandTablesNamedAsAliases(t *testing.T, engine Engine) {

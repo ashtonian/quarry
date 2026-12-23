@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -315,7 +316,7 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 			return nil, err
 		}
 	}
-	req.include, err = filter.ParseIncludeNames(r.FilterSchema, in.Include)
+	req.include, err = filtersql.ParseIncludeNames(r.FilterSchema, in.Include)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +358,7 @@ func (r *Core) maskName(name string) error {
 }
 
 func unknownListField(msg, name string) *quarryerr.Error {
-	listField := quarryerr.NewError(filter.ECodeUnknownField, msg, quarryerr.WithField(name))
+	listField := quarryerr.NewError(quarryerr.CodeUnknownField, msg, quarryerr.WithField(name))
 	return listField
 }
 
@@ -681,7 +682,7 @@ func (t listTotals) offered() []filter.Total {
 }
 
 func listParamError(param, msg string) *quarryerr.Error {
-	paramError := quarryerr.NewError(filter.ECodeInvalidListParam, msg, quarryerr.WithParameter(param))
+	paramError := quarryerr.NewError(quarryerr.CodeInvalidListParam, msg, quarryerr.WithParameter(param))
 	return paramError
 }
 
@@ -695,14 +696,14 @@ type Scope struct {
 	// one of them cannot hold is ErrTenantInvalid.
 	Tenant string
 	// Governance, when set and not empty (filter.PolicyConstraints.IsEmpty:
-	// no constraint at any depth), replaces the tenant floor: it
-	// decides which rows of which tenants the list reads, grants included
+	// no constraint at any depth), replaces the tenant floor: it decides
+	// which rows of which tenants the list reads, grants included
 	// (filter.ComposeConstraints). A row's relations are its own tenant's:
 	// relation predicates, counts, facets and includes hold every
-	// tenant-scoped related row, at every depth, to the tenant of the
-	// listed row it hangs from (filter.RelationScope.RowTenant), so a granted row of
-	// another tenant is filtered and included by its own related rows.
-	// Tenant is then not used; on a resource without a tenant column,
+	// tenant-scoped related row, at every depth, to the tenant of the listed
+	// row it hangs from (filtersql.RelationScope.RowTenant), so a granted
+	// row of another tenant is filtered and included by its own related
+	// rows. Tenant is then not used; on a resource without a tenant column,
 	// whose rows have no tenant, relations stay held to Tenant.
 	Governance *filter.PolicyConstraints
 	// Policy is the authorization constraint, ANDed with everything else.
@@ -715,7 +716,7 @@ type Scope struct {
 	// Related is the caller's policy for the target table of each
 	// policy-scoped relation (PolicyScoped), keyed by table: the related
 	// rows a relation predicate may reach. A predicate on such a relation
-	// without its table's policy is filter.ErrRelatedPolicyRequired.
+	// without its table's policy is filtersql.ErrRelatedPolicyRequired.
 	Related map[string]*filter.PolicyConstraints
 	// IncludeDeleted shows soft-deleted rows.
 	IncludeDeleted bool
@@ -763,7 +764,7 @@ type ListPlan struct {
 	Count *Statement
 	// Estimate reads the planner's estimate of Count's population, when the
 	// request asks for an estimated total and the dialect estimates
-	// (filter.Dialect.EstimateRows, read by filter.ScanEstimate). List
+	// (filtersql.Dialect.EstimateRows, read by filtersql.ScanEstimate). List
 	// runs Count after it only for an estimate below EstimateThreshold.
 	Estimate          *Statement
 	EstimateThreshold int64
@@ -876,31 +877,31 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 		policy.And = append(policy.And, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{target}})
 	}
 
-	relations := filter.RelationScope{Tenant: tenant, Related: s.Related, Now: req.now}
+	relations := filtersql.RelationScope{Tenant: tenant, Related: s.Related, Now: req.now}
 	if rowTenant {
 		relations.RowTenant = r.tenant
 	}
-	opts := []filter.ListOption{
-		filter.ListLimit(req.pageSize),
-		filter.ListMaxLimit(max(r.maxPageSize, req.pageSize)),
-		filter.ListPolicy(policy),
-		filter.ListNow(req.now),
-		filter.ListCursor(req.cursor),
-		filter.ListSearch(req.search),
-		filter.ListWithTotal(req.total),
-		filter.ListRelationScope(relations),
+	opts := []filtersql.ListOption{
+		filtersql.ListLimit(req.pageSize),
+		filtersql.ListMaxLimit(max(r.maxPageSize, req.pageSize)),
+		filtersql.ListPolicy(policy),
+		filtersql.ListNow(req.now),
+		filtersql.ListCursor(req.cursor),
+		filtersql.ListSearch(req.search),
+		filtersql.ListWithTotal(req.total),
+		filtersql.ListRelationScope(relations),
 	}
 	if req.filter != nil {
-		opts = append(opts, filter.ListFilterAST(req.filter.AST()))
+		opts = append(opts, filtersql.ListFilterAST(req.filter.AST()))
 	}
 	if req.sort != nil {
-		opts = append(opts, filter.ListSortResult(req.sort))
+		opts = append(opts, filtersql.ListSortResult(req.sort))
 	}
 	if len(req.facets) > 0 {
-		opts = append(opts, filter.ListFacets(req.facets...))
+		opts = append(opts, filtersql.ListFacets(req.facets...))
 	}
 	if req.countUpTo > 0 && req.total != filter.TotalNone {
-		opts = append(opts, filter.ListCountUpTo(req.countUpTo))
+		opts = append(opts, filtersql.ListCountUpTo(req.countUpTo))
 	}
 	lq, err := newListQuery(r.FilterSchema, r.sortSchema, r.searchSchema, r.dialect, r.Cfg)
 	if err != nil {
@@ -1003,7 +1004,7 @@ func (p *ListPlan) read() plannedRead {
 }
 
 // IncludeQueries returns the statements reading the keys plan includes.
-func (a *Resource) IncludeQueries(plan ReadPlan, ownerKeys []Key) ([]filter.IncludeQuery, error) {
+func (a *Resource) IncludeQueries(plan ReadPlan, ownerKeys []Key) ([]filtersql.IncludeQuery, error) {
 	r := a.Core
 	list, err := r.ownsRead(plan)
 	if err != nil {
@@ -1123,7 +1124,7 @@ func (a *Resource) ParseSort(sortParam string) (*filter.SortResult, error) {
 }
 
 // ListQuery returns a ListQuery builder for the provider's dialect.
-func (a *Resource) ListQuery() (*filter.ListQuery, error) {
+func (a *Resource) ListQuery() (*filtersql.ListQuery, error) {
 	r := a.Core
 	typed, err := sqlplan.Typed(r.dialect, r.provider.typing(), r.Desc)
 	if err != nil {
@@ -1133,8 +1134,8 @@ func (a *Resource) ListQuery() (*filter.ListQuery, error) {
 	return query, err
 }
 
-func newListQuery(fs *filter.ResourceSchema, ss *filter.SortSchema, search *filter.SearchSchema, d filter.Dialect, cfg *core.ParserConfig) (*filter.ListQuery, error) {
-	lq, err := filter.NewListQuery(fs, ss, d)
+func newListQuery(fs *filter.ResourceSchema, ss *filter.SortSchema, search *filter.SearchSchema, d filtersql.Dialect, cfg *core.ParserConfig) (*filtersql.ListQuery, error) {
+	lq, err := filtersql.NewListQuery(fs, ss, d)
 	if err != nil {
 		return nil, err
 	}

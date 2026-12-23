@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -44,7 +45,7 @@ func setPlansSQLiteDecimalKeyIndex(t *testing.T, engine Engine) {
 		"ANALYZE")
 	lq := mustListQuery(t, schema, sorts, b.dialect)
 
-	plan := func(t *testing.T, opts ...filter.ListOption) string {
+	plan := func(t *testing.T, opts ...filtersql.ListOption) string {
 		t.Helper()
 		res, err := lq.Build(opts...)
 		require.NoError(t, err)
@@ -60,20 +61,20 @@ func setPlansSQLiteDecimalKeyIndex(t *testing.T, engine Engine) {
 	}
 
 	t.Run("equality", func(t *testing.T) {
-		assert.Regexp(t, search, plan(t, filter.ListFilter(`{"amount":"500.3"}`)))
+		assert.Regexp(t, search, plan(t, filtersql.ListFilter(`{"amount":"500.3"}`)))
 	})
 	t.Run("a set", func(t *testing.T) {
-		assert.Regexp(t, search, plan(t, filter.ListFilter(`{"amount":{"$in":["500.3","7.0","12"]}}`)))
+		assert.Regexp(t, search, plan(t, filtersql.ListFilter(`{"amount":{"$in":["500.3","7.0","12"]}}`)))
 	})
 	t.Run("a range", func(t *testing.T) {
-		assert.Regexp(t, search, plan(t, filter.ListFilter(`{"amount":{"$gt":"500","$lte":"510.5"}}`)))
+		assert.Regexp(t, search, plan(t, filtersql.ListFilter(`{"amount":{"$gt":"500","$lte":"510.5"}}`)))
 	})
 	t.Run("a sort", func(t *testing.T) {
-		sorted(t, plan(t, filter.ListSort("amount")))
-		sorted(t, plan(t, filter.ListSort("-amount")))
+		sorted(t, plan(t, filtersql.ListSort("amount")))
+		sorted(t, plan(t, filtersql.ListSort("-amount")))
 	})
 	t.Run("a keyset seek", func(t *testing.T) {
-		first, err := lq.Build(filter.ListSort("amount"))
+		first, err := lq.Build(filtersql.ListSort("amount"))
 		require.NoError(t, err)
 		token, err := first.Cursor.Token(false, func(column string) (any, error) {
 			v := map[string]any{"amount": "500.3", "id": int64(1500)}[column]
@@ -82,7 +83,7 @@ func setPlansSQLiteDecimalKeyIndex(t *testing.T, engine Engine) {
 		require.NoError(t, err)
 		cursor, err := filter.EncodeCursor(token)
 		require.NoError(t, err)
-		p := plan(t, filter.ListSort("amount"), filter.ListCursor(cursor))
+		p := plan(t, filtersql.ListSort("amount"), filtersql.ListCursor(cursor))
 		assert.Regexp(t, search, p)
 		sorted(t, p)
 	})
@@ -117,7 +118,7 @@ func keysetSeekSQLiteSearchesTheSortIndex(t *testing.T, engine Engine) {
 
 	tests := []struct {
 		name   string
-		lq     *filter.ListQuery
+		lq     *filtersql.ListQuery
 		table  string
 		index  string
 		sort   string
@@ -139,7 +140,7 @@ func keysetSeekSQLiteSearchesTheSortIndex(t *testing.T, engine Engine) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := tt.lq.Build(filter.ListSort(tt.sort), filter.ListLimit(10), filter.ListCursor(tt.cursor))
+			res, err := tt.lq.Build(filtersql.ListSort(tt.sort), filtersql.ListLimit(10), filtersql.ListCursor(tt.cursor))
 			require.NoError(t, err)
 			plan := queryPlan(t, db, "SELECT * FROM "+tt.table+" "+res.Fragment, res.Args)
 			assert.Contains(t, plan, "SEARCH "+tt.table+" USING COVERING INDEX "+tt.index+" (", res.Fragment)
@@ -202,7 +203,7 @@ func keysetSeekSQLiteDecimalKeySearchesItsIndex(t *testing.T, engine Engine) {
 		{"a bare key, a decimal key and the key", "qty,amount", mintCursor(t, false, qty, amount(filter.SortAsc), id(filter.SortAsc)), "priced_items_qty_amount_key", "qty>?"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := lq.Build(filter.ListSort(tt.sort), filter.ListLimit(10), filter.ListCursor(tt.cursor))
+			res, err := lq.Build(filtersql.ListSort(tt.sort), filtersql.ListLimit(10), filtersql.ListCursor(tt.cursor))
 			require.NoError(t, err)
 			plan := queryPlan(t, db, "SELECT id FROM priced_items "+res.Fragment, res.Args)
 			assert.Contains(t, plan, "SEARCH priced_items USING COVERING INDEX "+tt.index+" ("+tt.seek+")", res.Fragment)
@@ -249,7 +250,7 @@ func keysetSeekSQLiteNetworkKeySearchesItsIndex(t *testing.T, engine Engine) {
 		{"an equality on the key", `{"key":"10.0.50.0/24"}`, "", "SEARCH network_keyed USING INDEX sqlite_autoindex_network_keyed_1 (key=?)"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := lq.Build(filter.ListFilter(tt.filter), filter.ListLimit(10), filter.ListCursor(tt.cursor))
+			res, err := lq.Build(filtersql.ListFilter(tt.filter), filtersql.ListLimit(10), filtersql.ListCursor(tt.cursor))
 			require.NoError(t, err)
 			plan := queryPlan(t, db, "SELECT key, n FROM network_keyed "+res.Fragment, res.Args)
 			assert.Contains(t, plan, tt.plan, res.Fragment)
@@ -286,7 +287,7 @@ func keysetSeekSQLiteEnumOrderSearchesItsIndex(t *testing.T, engine Engine) {
 		`CREATE INDEX plan_levels_level ON plan_levels (level)`,
 		`ANALYZE`)
 	lq := mustListQuery(t, schema, sorts, b.dialect)
-	plan := func(t *testing.T, opts ...filter.ListOption) string {
+	plan := func(t *testing.T, opts ...filtersql.ListOption) string {
 		t.Helper()
 		res, err := lq.Build(opts...)
 		require.NoError(t, err)
@@ -303,18 +304,18 @@ func keysetSeekSQLiteEnumOrderSearchesItsIndex(t *testing.T, engine Engine) {
 	id := filter.CursorField{Name: "id", Value: int64(1500), Direction: filter.SortAsc}
 
 	t.Run("a sort", func(t *testing.T) {
-		ordered(t, plan(t, filter.ListSort("level")))
-		ordered(t, plan(t, filter.ListSort("-level")))
+		ordered(t, plan(t, filtersql.ListSort("level")))
+		ordered(t, plan(t, filtersql.ListSort("-level")))
 	})
 	t.Run("a keyset seek", func(t *testing.T) {
 		for _, reverse := range []bool{false, true} {
-			p := plan(t, filter.ListSort("level"), filter.ListCursor(mintCursor(t, reverse, level, id)))
+			p := plan(t, filtersql.ListSort("level"), filtersql.ListCursor(mintCursor(t, reverse, level, id)))
 			assert.Contains(t, p, "SEARCH plan_levels USING COVERING INDEX plan_levels_order (<expr>", p)
 			ordered(t, p)
 		}
 	})
 	t.Run("equality", func(t *testing.T) {
-		assert.Contains(t, plan(t, filter.ListFilter(`{"level":"high"}`)), "SEARCH plan_levels USING COVERING INDEX plan_levels_level (level=?)")
+		assert.Contains(t, plan(t, filtersql.ListFilter(`{"level":"high"}`)), "SEARCH plan_levels USING COVERING INDEX plan_levels_level (level=?)")
 	})
 }
 

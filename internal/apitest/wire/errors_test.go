@@ -18,7 +18,6 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -37,8 +36,8 @@ func TestError_IsByCode(t *testing.T) {
 
 	_, err = p.ParseFilter(`{"absent":1}`)
 	wrapped := fmt.Errorf("list devices: %w", err)
-	assert.ErrorIs(t, wrapped, filter.ECodeUnknownField)
-	assert.NotErrorIs(t, wrapped, filter.ECodeInvalidOperator)
+	require.ErrorIs(t, wrapped, quarryerr.CodeUnknownField)
+	require.NotErrorIs(t, wrapped, quarryerr.CodeInvalidOperator)
 
 	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
 	var pe *quarryerr.Error
@@ -49,9 +48,9 @@ func TestError_IsByCode(t *testing.T) {
 	assert.Equal(t, 0, *pe.Index)
 
 	cause := errors.New("decoder failed")
-	coded := quarryerr.NewError(filter.ECodeInvalidJSON, "", quarryerr.WithCause(cause))
-	assert.ErrorIs(t, coded, cause, "the cause stays reachable")
-	assert.ErrorIs(t, coded, filter.ECodeInvalidJSON)
+	coded := quarryerr.NewError(quarryerr.CodeInvalidJSON, "", quarryerr.WithCause(cause))
+	require.ErrorIs(t, coded, cause, "the cause stays reachable")
+	require.ErrorIs(t, coded, quarryerr.CodeInvalidJSON)
 	uncoded, alsoUncoded := quarryerr.NewError("", ""), quarryerr.NewError("", "")
 	assert.NotErrorIs(t, uncoded, alsoUncoded, "an empty code matches nothing")
 }
@@ -223,7 +222,7 @@ func TestCodeCatalog_MatchesItsWireSnapshot(t *testing.T) {
 // invalid input.
 func TestStatus_AnswersEachCode(t *testing.T) {
 	assert.Equal(t, http.StatusUnprocessableEntity, exchange.Status("E9999"))
-	assert.Equal(t, http.StatusBadRequest, exchange.Status(filter.ECodeInvalidUUID))
+	assert.Equal(t, http.StatusBadRequest, exchange.Status(quarryerr.CodeInvalidUUID))
 	assert.Equal(t, http.StatusNotFound, exchange.Status(quarryerr.CodeSchemaNotFound))
 	assert.Equal(t, http.StatusConflict, exchange.Status(quarryerr.CodeStoredValueDiffers))
 }

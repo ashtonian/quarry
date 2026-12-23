@@ -8,6 +8,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -158,7 +159,7 @@ func (r *Core) expandName(name string) error {
 	}
 	_, ok = r.expansions[name]
 	if !ok {
-		err := quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), quarryerr.WithField(name))
+		err := quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("field '%s' is not an expandable relation", name), quarryerr.WithField(name))
 		return err
 	}
 	return nil
@@ -168,7 +169,7 @@ func (r *Core) expandName(name string) error {
 // ExpandFields) for a page of pageSize rows that includes include: each
 // an expandable relation (E2071 for no field, E2083 for another field),
 // each mask naming the target's response fields (E2071) of a relation the
-// list expands (E2067), and at most filter.MaxIncludes relations included
+// list expands (E2067), and at most filtersql.MaxIncludes relations included
 // and expanded together (E2083). The page's rows share MaxExpandRows
 // evenly among its expansions, and each owner carries at most its share
 // over the page size, at most the relation's ExpandLimit; a page too large
@@ -194,8 +195,8 @@ func (r *Core) parseExpand(names []string, masks map[string][]string, include []
 			relations++
 		}
 	}
-	if relations > filter.MaxIncludes {
-		err = quarryerr.NewError(filter.ECodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filter.MaxIncludes, relations),
+	if relations > filtersql.MaxIncludes {
+		err = quarryerr.NewError(quarryerr.CodeInvalidRelation, fmt.Sprintf("a list includes and expands at most %d relations, got %d", filtersql.MaxIncludes, relations),
 			quarryerr.WithParameter(filter.ParamExpand))
 		return nil, err
 	}
@@ -249,7 +250,7 @@ func expandMaskName(relation string, target *Core) func(string) error {
 		if err == nil {
 			return nil
 		}
-		err = quarryerr.NewError(filter.ECodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
+		err = quarryerr.NewError(quarryerr.CodeUnknownField, fmt.Sprintf("response field '%s' of relation '%s' does not exist", name, relation),
 			quarryerr.WithField(name), quarryerr.WithParameter(filter.ExpandFieldsParam(relation)))
 		return err
 	}

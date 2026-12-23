@@ -24,6 +24,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -452,9 +453,9 @@ func runListBodyTransport(t *testing.T, b sqlBackend) {
 }
 
 // mustListQuery is the list query over fs and ss compiling for d.
-func mustListQuery(t testing.TB, fs *filter.ResourceSchema, ss *filter.SortSchema, d filter.Dialect) *filter.ListQuery {
+func mustListQuery(t testing.TB, fs *filter.ResourceSchema, ss *filter.SortSchema, d filtersql.Dialect) *filtersql.ListQuery {
 	t.Helper()
-	lq, err := filter.NewListQuery(fs, ss, d)
+	lq, err := filtersql.NewListQuery(fs, ss, d)
 	require.NoError(t, err)
 	return lq
 }
@@ -475,8 +476,8 @@ func listOffsetDoesNotOffsetStandaloneQueries(t *testing.T, engine Engine) {
 		}}
 		search := &filter.SearchSchema{Fields: []filter.SearchField{{Name: "status", Table: "items", Column: "status"}}}
 		result, err := mustListQuery(t, schema, nil, b.dialect).WithSearchSchema(search).Build(
-			filter.ListFilter(`{"status":"active"}`), filter.ListSearch("active"),
-			filter.ListStartParam(3), filter.ListWithTotal(filter.TotalExact), filter.ListFacets("status", "price"),
+			filtersql.ListFilter(`{"status":"active"}`), filtersql.ListSearch("active"),
+			filtersql.ListStartParam(3), filtersql.ListWithTotal(filter.TotalExact), filtersql.ListFacets("status", "price"),
 		)
 		require.NoError(t, err)
 		require.Contains(t, result.Where, b.dialect.Placeholder(4), "main fragment preserves the requested offset")

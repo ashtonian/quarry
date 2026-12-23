@@ -199,7 +199,7 @@ func (r *RowRules) leavesText(column string) bool {
 }
 
 // heldTime is at as column of the resource's table holds it (patch.RowReads):
-// at the database's precision (filter.Dialect.StoredKeyValue), or the
+// at the database's precision (filtersql.Dialect.StoredKeyValue), or the
 // column's own where the catalog check read a coarser one (stampStep).
 func (r *Core) heldTime(column string, at time.Time) (time.Time, error) {
 	held, err := r.dialect.StoredKeyValue(core.TypeInfo{Type: core.FieldTypeTimestamp}, corevalue.FormatTimestamp(at))

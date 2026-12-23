@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -303,7 +303,7 @@ func (d DB) ReadCatalog(ctx context.Context, op backend.Request, tables []string
 // scanConstraints adds the rows of Config.Constraints to constraints: each
 // foreign key to its table's, and each unique index, but a partial one
 // over other rows than those a column holds NULL in.
-func scanConstraints(rows filter.Rows, constraints map[string]backend.TableConstraints) error {
+func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableConstraints) error {
 	for rows.Next() {
 		var (
 			table, kind, name, referenced, action, predicate string
@@ -373,7 +373,7 @@ func QueryCatalog(ctx context.Context, q Querier, statement string, tables []str
 
 // scanCatalog adds the rows of Config.Columns to catalog: each present table,
 // with each of its columns.
-func scanCatalog(rows filter.Rows, catalog core.Catalog) error {
+func scanCatalog(rows filtersql.Rows, catalog core.Catalog) error {
 	for rows.Next() {
 		var (
 			table, column string

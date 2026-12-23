@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/quarrypgx/internal/pgtest"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -64,7 +65,7 @@ func TestKeyPlans_NetworkKeysReadThePrimaryKey(t *testing.T) {
 		{"inet_keyed", "10.0.100.0/24", "key", keyedSchema[inetKeyed]},
 		{"cidr_keyed", "10.1.0.0/20", "(key)::inet", keyedSchema[cidrKeyed]},
 	} {
-		lq, err := filter.NewListQuery(tc.schema(t, tc.table), nil, filter.PostgresDialect{})
+		lq, err := filtersql.NewListQuery(tc.schema(t, tc.table), nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 		require.NoError(t, err)
 		cursor := func(reverse bool) string {
 			field := filter.CursorField{Name: "key", Value: tc.cursorValue, Direction: filter.SortAsc}
@@ -80,7 +81,7 @@ func TestKeyPlans_NetworkKeysReadThePrimaryKey(t *testing.T) {
 			{"before a cursor", cursor(true), "Index Scan Backward using " + tc.table + "_pkey", "Index Cond: (" + tc.indexed + " < "},
 		} {
 			t.Run(tc.table+"/"+page.name, func(t *testing.T) {
-				res, err := lq.Build(filter.ListLimit(10), filter.ListCursor(page.cursor))
+				res, err := lq.Build(filtersql.ListLimit(10), filtersql.ListCursor(page.cursor))
 				require.NoError(t, err)
 				query := "SELECT key, n FROM " + tc.table + " " + res.Fragment
 				custom, generic := keyPlans(t, conn, query, res.Args)
@@ -124,7 +125,7 @@ func TestKeyPlans_EnumKeysReadThePrimaryKey(t *testing.T) {
 	schema, err := filter.GenerateFilterSchema[enumKeyed](core.NewSchemaGenerator(core.WithSQLTableName("enum_keyed")))
 	require.NoError(t, err)
 	schema.PrimaryKey = []string{"level", "n"}
-	lq, err := filter.NewListQuery(schema, nil, filter.PostgresDialect{})
+	lq, err := filtersql.NewListQuery(schema, nil, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	cursor := func(reverse bool) string {
 		fields := []filter.CursorField{
@@ -143,7 +144,7 @@ func TestKeyPlans_EnumKeysReadThePrimaryKey(t *testing.T) {
 		{"before a cursor", cursor(true), "Index Only Scan Backward using enum_keyed_pkey", "Index Cond: (ROW(level, n) < ROW("},
 	} {
 		t.Run(page.name, func(t *testing.T) {
-			res, err := lq.Build(filter.ListLimit(10), filter.ListCursor(page.cursor))
+			res, err := lq.Build(filtersql.ListLimit(10), filtersql.ListCursor(page.cursor))
 			require.NoError(t, err)
 			query := "SELECT level, n FROM enum_keyed " + res.Fragment
 			custom, generic := keyPlans(t, conn, query, res.Args)

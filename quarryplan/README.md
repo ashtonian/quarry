@@ -58,7 +58,7 @@ None beyond the quarry module's own packages.
   - `List` and `Count` compile a `*ListPlan`: `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
   - `Get` and `Exists` compile a `*GetPlan`: `Rows`, `Keys` and `Include`.
   - `IncludeQueries` returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
-  - `Facets` compiles a facets request into its `*filter.FacetQuery`; `ListQuery` returns a `*filter.ListQuery` builder over the resource's schemas.
+  - `Facets` compiles a facets request into its `*filter.FacetQuery`; `ListQuery` returns a `*filtersql.ListQuery` builder over the resource's schemas.
 - Writes:
   - `Create` compiles a `*CreatePlan`: `Inserts` (`CreateChunk`), then `Relations` and `Reread` once the inserted keys are known; `HasRelations` and `Admits` say whether those run.
   - `Update` and `Restore` compile an `*UpdatePlan`: `Current` or `Lock`, then `Conflict`, `Owner`, `Relations`, `Touch` and `Reread`, each rendered for the keys the statement before returned; `Writes`, `Assigns`, `MaxRows`, `HasConflict` and `HasRelations` describe it.

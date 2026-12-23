@@ -23,6 +23,8 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -366,7 +368,7 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			info := core.TypeInfo{Type: tc.typ}
 
-			facets, err := filter.FacetKeys(tc.v, &filter.FieldSchema{ExternalName: "f", DataType: tc.typ})
+			facets, err := filtermem.FacetKeys(tc.v, &filter.FieldSchema{ExternalName: "f", DataType: tc.typ})
 			require.NoError(t, err, "facet")
 			assert.Equal(t, []string{tc.want}, facets, "facet")
 
@@ -381,7 +383,7 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 			rel := &core.RelationSchema{JoinTable: "pairs", SourceColumns: []string{"owner_id"}, TargetColumns: []string{"target"},
 				SourceTypes: []core.TypeInfo{{Type: core.FieldTypeString}}, TargetTypes: []core.TypeInfo{info}}
 			op := patch.RelationPatchOp{Field: "f", Schema: rel, Verb: patch.RelationVerbRemove, Values: []any{tc.v}}
-			stmts, err := patch.RenderRelationOp(op, filter.PostgresDialect{}, []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
+			stmts, err := patch.RenderRelationOp(op, filtersql.Postgres(filtersql.PostgresConfig{}), []core.Key{{"w1"}}, patch.RenderRelationOpOptions{})
 			require.NoError(t, err, "relation")
 			require.Len(t, stmts, 1)
 			bound := stmts[0].Args[len(stmts[0].Args)-1]
@@ -390,8 +392,8 @@ func TestStoredValues_FacetsCursorsAndRelationsAgree(t *testing.T) {
 	}
 }
 
-// The same instant written through SQLiteDialect.MarshalValue in any form
-// is one canonical text, so SQLite stores and compares instants.
+// The same instant written through the SQLite dialect's MarshalValue in
+// any form is one canonical text, so SQLite stores and compares instants.
 func TestSQLiteDialect_MarshalValueWritesCanonicalTimestamps(t *testing.T) {
 	instant := time.Date(2026, 1, 2, 3, 4, 5, 500_000_000, time.FixedZone("", 2*60*60))
 	const canonical = "2026-01-02T01:04:05.500000000Z"
@@ -410,26 +412,26 @@ func TestSQLiteDialect_MarshalValueWritesCanonicalTimestamps(t *testing.T) {
 		{"a NULL NullTime", sql.NullTime{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := filter.SQLiteDialect{}.MarshalValue(tc.value, info)
+			got, err := filtersql.SQLite().MarshalValue(tc.value, info)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
 
-	_, err := filter.SQLiteDialect{}.MarshalValue(instant.String(), info)
+	_, err := filtersql.SQLite().MarshalValue(instant.String(), info)
 	require.Error(t, err, "the driver's own text is no RFC 3339 timestamp")
 
 	list := core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeTimestamp}
-	got, err := filter.SQLiteDialect{}.MarshalValue([]time.Time{instant, instant.UTC()}, list)
+	got, err := filtersql.SQLite().MarshalValue([]time.Time{instant, instant.UTC()}, list)
 	require.NoError(t, err)
 	assert.Equal(t, `["`+canonical+`","`+canonical+`"]`, got, "each element in UTC, as an element reads")
-	got, err = filter.SQLiteDialect{}.MarshalValue([]*time.Time{&instant, nil}, list)
+	got, err = filtersql.SQLite().MarshalValue([]*time.Time{&instant, nil}, list)
 	require.NoError(t, err)
 	assert.Equal(t, `["`+canonical+`",null]`, got)
-	got, err = filter.SQLiteDialect{}.MarshalValue([]time.Time(nil), list)
+	got, err = filtersql.SQLite().MarshalValue([]time.Time(nil), list)
 	require.NoError(t, err)
 	assert.Nil(t, got, "a nil list is NULL, as a driver writes it to a native array")
-	got, err = filter.SQLiteDialect{}.MarshalValue(&[]time.Time{instant}, list)
+	got, err = filtersql.SQLite().MarshalValue(&[]time.Time{instant}, list)
 	require.NoError(t, err)
 	assert.Equal(t, `["`+canonical+`"]`, got, "a pointer to a list")
 }
@@ -473,7 +475,7 @@ func TestCivilDateRequestContract(t *testing.T) {
 }
 
 func TestCivilDateNullableBindings(t *testing.T) {
-	for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+	for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		var value *rowtype.Date
 		normalized, err := dialect.MarshalValue(value, core.TypeInfo{Type: core.FieldTypeDate})
 		require.NoError(t, err)
@@ -519,7 +521,7 @@ func TestDecimalRequestContract(t *testing.T) {
 		_, err := resource.ParseList(bad)
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe, "%v: %v", bad, err)
-		assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, bad)
+		assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), pe.Code, bad)
 	}
 }
 

@@ -866,14 +866,14 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine Engine) {
 			// once the list is compiled against the catalog.
 			parses bool
 		}{
-			{url.Values{filter.ParamFilter: {`{"words":{"$contains":["x"]}}`}}, filter.ECodeInvalidOperator, true},
-			{url.Values{filter.ParamFilter: {`{"words":{"$some":{"$eq":"x"}}}`}}, filter.ECodeInvalidOperator, true},
-			{url.Values{filter.ParamFilter: {`{"words":{"$every":{"$eq":"x"}}}`}}, filter.ECodeInvalidOperator, true},
-			{url.Values{filter.ParamFilter: {`{"lines":{"$contains":["y"]}}`}}, filter.ECodeInvalidOperator, true},
-			{url.Values{filter.ParamFilter: {`{"lines":{"$every":{"$in":["x","y"]}}}`}}, filter.ECodeInvalidOperator, true},
-			{url.Values{filter.ParamFilter: {`{"pairs":{"$contains":{"k":"v"}}}`}}, filter.ECodeInvalidOperator, false},
-			{url.Values{filter.ParamFacets: {"words"}}, filter.ECodeUnknownField, true},
-			{url.Values{filter.ParamFacets: {"lines"}}, filter.ECodeUnknownField, true},
+			{url.Values{filter.ParamFilter: {`{"words":{"$contains":["x"]}}`}}, quarryerr.CodeInvalidOperator, true},
+			{url.Values{filter.ParamFilter: {`{"words":{"$some":{"$eq":"x"}}}`}}, quarryerr.CodeInvalidOperator, true},
+			{url.Values{filter.ParamFilter: {`{"words":{"$every":{"$eq":"x"}}}`}}, quarryerr.CodeInvalidOperator, true},
+			{url.Values{filter.ParamFilter: {`{"lines":{"$contains":["y"]}}`}}, quarryerr.CodeInvalidOperator, true},
+			{url.Values{filter.ParamFilter: {`{"lines":{"$every":{"$in":["x","y"]}}}`}}, quarryerr.CodeInvalidOperator, true},
+			{url.Values{filter.ParamFilter: {`{"pairs":{"$contains":{"k":"v"}}}`}}, quarryerr.CodeInvalidOperator, false},
+			{url.Values{filter.ParamFacets: {"words"}}, quarryerr.CodeUnknownField, true},
+			{url.Values{filter.ParamFacets: {"lines"}}, quarryerr.CodeUnknownField, true},
 		} {
 			t.Run(tc.query.Encode(), func(t *testing.T) {
 				req, err := r.ParseList(tc.query)

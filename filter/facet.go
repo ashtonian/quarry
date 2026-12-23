@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -57,11 +56,11 @@ type FacetBucket struct {
 	Count int64  `json:"count"`
 }
 
-// FacetBuckets orders field's counts as BuildFacetQuery returns them, for
-// a backend that counts in Go: a terms facet by count, ties in the order of
-// the field's type, cut to limit (none when limit <= 0); a range facet in
-// its declared order. Keys without a count are dropped. A nil field is a
-// terms facet of strings.
+// FacetBuckets orders field's counts as filtersql.BuildFacetQuery returns
+// them, for a backend that counts in Go: a terms facet by count, ties in the
+// order of the field's type, cut to limit (none when limit <= 0); a range
+// facet in its declared order. Keys without a count are dropped. A nil field
+// is a terms facet of strings.
 func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []FacetBucket {
 	out := make([]FacetBucket, 0, len(counts))
 	var cfg *FacetSchema
@@ -84,7 +83,7 @@ func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []Face
 	}
 	keyType := core.TypeInfo{Type: core.FieldTypeString}
 	if field != nil {
-		keyType = core.TypeInfo{Type: facetValueType(field), NumberKind: field.NumberKind, Enum: field.Enum}
+		keyType = core.TypeInfo{Type: FacetValueType(field), NumberKind: field.NumberKind, Enum: field.Enum}
 	}
 	slices.SortFunc(out, func(a, b FacetBucket) int {
 		n := cmp.Or(cmp.Compare(b.Count, a.Count), compareFacetKeys(keyType, a.Key, b.Key))
@@ -96,10 +95,10 @@ func FacetBuckets(field *FieldSchema, counts map[string]int64, limit int) []Face
 	return out
 }
 
-// facetValueType is the type of the values a terms facet on f counts: a
+// FacetValueType is the type of the values a terms facet on f counts: a
 // relation's target keys named by several columns (core.RelationSchema.
 // NamedKey) their text (corevalue.KeyText), an array's elements', or f's own.
-func facetValueType(f *FieldSchema) core.FieldType {
+func FacetValueType(f *FieldSchema) core.FieldType {
 	if f.Relation != nil {
 		key := f.Relation.NamedKey()
 		if len(key) > 1 {
@@ -318,23 +317,24 @@ func lowerBound(r FacetRange) float64 {
 	return *r.Min
 }
 
-// facetKeyTypes are the value types FacetKeys keys, whose text every
+// facetKeyTypes are the value types filtermem.FacetKeys keys, whose text every
 // backend reads alike. Interval, inet and cidr are not among them:
 // PostgreSQL's interval text follows the session's IntervalStyle, inet
 // writes a host's /32, and both network types write an IPv4-compatible
 // IPv6 address in dotted form. A document's text differs by backend too.
-var facetKeyTypes = map[core.FieldType]bool{
+var facetKeyTypes = map[core.FieldType]bool{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString: true, core.FieldTypeBool: true,
 	core.FieldTypeInt: true, core.FieldTypeFloat: true, core.FieldTypeDecimal: true,
 	core.FieldTypeDate: true, core.FieldTypeTimestamp: true, core.FieldTypeTime: true,
 	core.FieldTypeUUID: true, core.FieldTypeMACAddr: true,
 }
 
-// checkFacetKeys refuses a terms facet on f whose values have no key every
-// backend reads alike (facetKeyTypes). It is checked once, as a facet is
-// built or FacetKeys is asked, so no row looks its type up.
-func checkFacetKeys(f *FieldSchema) error {
-	t := facetValueType(f)
+// CheckFacetKeys refuses a terms facet on f whose values (FacetValueType)
+// have no key every backend reads alike: a string, a bool, a number, a
+// date, a timestamp, a time, a UUID and a MAC address have one, and no
+// other type does. It checks the schema, once, before any row is read.
+func CheckFacetKeys(f *FieldSchema) error {
+	t := FacetValueType(f)
 	if !facetKeyTypes[t] {
 		err := fmt.Errorf("%s values have no facet key every backend reads alike", t)
 		return err
@@ -342,39 +342,9 @@ func checkFacetKeys(f *FieldSchema) error {
 	return nil
 }
 
-// CheckFacets refuses each facetable field of schema whose facet d does not
-// count as the other dialects do (Dialect.checkTermsFacet), naming the
-// field, wrapping ErrUnsupportedDialect: a resource checks its schema when
-// it is built, so a provider's refusal comes before any request.
-// BuildFacetQuery refuses the same facets.
-func CheckFacets(schema *ResourceSchema, d Dialect) error {
-	var errs []error
-	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
-		f := schema.Fields[name]
-		if f.Facetable {
-			errs = append(errs, checkDialectFacet(d, name, f, f.facetConfig()))
-		}
-	}
-	err := errors.Join(errs...)
-	return err
-}
-
-// checkDialectFacet refuses field name's facet cfg where d does not count
-// it as the other dialects do.
-func checkDialectFacet(d Dialect, name string, f *FieldSchema, cfg *FacetSchema) error {
-	if cfg.Type != FacetTerms {
-		return nil
-	}
-	err := d.checkTermsFacet(f)
-	if err != nil {
-		err = fmt.Errorf("facet %s: %w", name, err)
-		return err
-	}
-	return nil
-}
-
-// facetConfig is f's facet configuration, terms where none is declared.
-func (f *FieldSchema) facetConfig() *FacetSchema {
+// FacetConfig is f's facet configuration: its FacetSchema, or a terms facet
+// where it declares none.
+func (f *FieldSchema) FacetConfig() *FacetSchema {
 	if f.FacetSchema != nil {
 		return f.FacetSchema
 	}
@@ -382,14 +352,14 @@ func (f *FieldSchema) facetConfig() *FacetSchema {
 	return config
 }
 
-// checkFacet refuses cfg on f where no backend counts it alike: a terms
-// facet's values need a key every backend reads the same (facetKeyTypes),
+// CheckFacet refuses cfg on f where no backend counts it alike: a terms
+// facet's values need a key every backend reads the same (CheckFacetKeys),
 // and a range facet's bounds are numbers, so it buckets a scalar number
-// field. Generation, path declaration and BuildFacetQuery all apply it.
-func checkFacet(f *FieldSchema, cfg *FacetSchema) error {
+// field. It holds for every facet, however its schema was built.
+func CheckFacet(f *FieldSchema, cfg *FacetSchema) error {
 	switch cfg.Type {
 	case FacetTerms:
-		err := checkFacetKeys(f)
+		err := CheckFacetKeys(f)
 		if err != nil {
 			return err
 		}

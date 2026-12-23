@@ -11,7 +11,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlexec/sqlexectest"
@@ -23,7 +23,7 @@ var errNoDatabase = errors.New("quarry: the test's provider has no database")
 // compiling is a provider for d with no database, for an internal test of
 // what a resource builds; internal/providertest.Compile is its counterpart
 // for the package's external tests, which can import a provider package.
-func compiling(t testing.TB, d filter.Dialect) *quarry.Provider {
+func compiling(t testing.TB, d filtersql.Dialect) *quarry.Provider {
 	t.Helper()
 	provider := newTestProvider(t, sqlexec.Config{Name: d.Name(), Dialect: d})
 	return provider
@@ -53,9 +53,9 @@ func TestNewProvider_RefusesMissingParts(t *testing.T) {
 		want string
 	}{
 		{"a nil dialect", sqlexec.Config{Name: "sqlite", DB: sqlexectest.NoDatabase{}}, `provider "sqlite": nil dialect`},
-		{"a nil database", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}}, `provider "sqlite": nil database`},
-		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, CatalogTimeout: core.DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
-		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filter.SQLiteDialect{}, DB: sqlexectest.NoDatabase{}, Settle: core.DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
+		{"a nil database", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite()}, `provider "sqlite": nil database`},
+		{"no settle timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite(), DB: sqlexectest.NoDatabase{}, CatalogTimeout: core.DefaultCatalogTimeout}, `provider "sqlite": settle timeout 0s: must be positive`},
+		{"no catalog timeout", sqlexec.Config{Name: "sqlite", Dialect: filtersql.SQLite(), DB: sqlexectest.NoDatabase{}, Settle: core.DefaultSettleTimeout}, `provider "sqlite": catalog timeout 0s: must be positive`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			provider, err := engine.NewProvider(tt.cfg)

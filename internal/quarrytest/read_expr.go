@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
 // ComputedAccount reads four columns accounts has no column for: a count of
@@ -74,8 +75,8 @@ const (
 )
 
 // emailExpr reads the nullable email through each dialect's own function.
-func emailExpr(d filter.Dialect) (string, error) {
-	_, sqlite := d.(filter.SQLiteDialect)
+func emailExpr(d filtersql.Dialect) (string, error) {
+	sqlite := filtersql.KindOf(d) == filtersql.KindSQLite
 	if sqlite {
 		return SqliteEmailExpr, nil
 	}
@@ -83,8 +84,8 @@ func emailExpr(d filter.Dialect) (string, error) {
 }
 
 // contactExpr is the account's email, or its name without one.
-func contactExpr(d filter.Dialect) (string, error) {
-	_, sqlite := d.(filter.SQLiteDialect)
+func contactExpr(d filtersql.Dialect) (string, error) {
+	sqlite := filtersql.KindOf(d) == filtersql.KindSQLite
 	if sqlite {
 		return SqliteContactExpr, nil
 	}
@@ -93,11 +94,12 @@ func contactExpr(d filter.Dialect) (string, error) {
 
 // GroupIDsExpr is the account's group keys: a native array on PostgreSQL
 // and CockroachDB, JSON text on SQLite, as quarry holds arrays on each.
-func GroupIDsExpr(d filter.Dialect) (string, error) {
-	switch d.(type) {
-	case filter.PostgresDialect, filter.CockroachDialect:
+func GroupIDsExpr(d filtersql.Dialect) (string, error) {
+	kind := filtersql.KindOf(d)
+	switch kind {
+	case filtersql.KindPostgres, filtersql.KindCockroach:
 		return PgGroupIDsExpr, nil
-	case filter.SQLiteDialect:
+	case filtersql.KindSQLite:
 		return SqliteGroupIDsExpr, nil
 	}
 	return "", filter.ErrUnsupportedDialect

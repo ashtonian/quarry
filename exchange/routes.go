@@ -16,6 +16,7 @@ import (
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/jsonmask"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -437,7 +438,7 @@ func (r *routes[T]) list(ctx context.Context, req Request, scope quarry.Scope) (
 	}
 	facets := lr.Facets()
 	if len(facets) > 0 && !r.serves[quarry.OperationFacets] {
-		err = quarryerr.NewError(filter.ECodeInvalidListParam, r.res.Table()+" serves no facets", quarryerr.WithParameter(filter.ParamFacets))
+		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, r.res.Table()+" serves no facets", quarryerr.WithParameter(filter.ParamFacets))
 		return Response{}, err
 	}
 	page, err := r.page(ctx, lr, scope)
@@ -556,9 +557,9 @@ func requestedRow[T any](row quarry.Row[T], gr *quarry.GetRequest) quarry.Row[T]
 		if !asked {
 			continue
 		}
-		cut := !slices.Contains(expanded, name) && len(keys) > filter.DefaultMaxIncludePerRelation
+		cut := !slices.Contains(expanded, name) && len(keys) > filtersql.DefaultMaxIncludePerRelation
 		if cut {
-			keys = keys[:filter.DefaultMaxIncludePerRelation]
+			keys = keys[:filtersql.DefaultMaxIncludePerRelation]
 		}
 		if shown.Relations == nil {
 			shown.Relations = make(map[string][]string)
@@ -606,7 +607,7 @@ func (r *routes[T]) create(ctx context.Context, req Request, scope quarry.Scope)
 	}
 	made, err := tagging(ctx, r.res, r.tagger, r.creating(rows, scope, createOpts))
 	if errors.Is(err, quarry.ErrConflictTarget) {
-		err = quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.res.Table(), req.Query.Get(ParamOnConflict)),
+		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.res.Table(), req.Query.Get(ParamOnConflict)),
 			quarryerr.WithParameter(ParamOnConflict), quarryerr.WithCause(err))
 	}
 	if err != nil {
@@ -639,7 +640,7 @@ const (
 func (r *routes[T]) createOptions(req Request) ([]quarry.CreateOption, error) {
 	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
 		if name != ParamOnConflict && name != ParamResolution {
-			err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s and %s", req.Method, collectionTarget, name, ParamOnConflict, ParamResolution),
+			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s and %s", req.Method, collectionTarget, name, ParamOnConflict, ParamResolution),
 				quarryerr.WithParameter(name))
 			return nil, err
 		}
@@ -650,12 +651,12 @@ func (r *routes[T]) createOptions(req Request) ([]quarry.CreateOption, error) {
 		return nil, nil
 	}
 	if len(targets) != 1 || targets[0] == "" {
-		err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s names one conflict target: a unique constraint's name, or %s for the key", ParamOnConflict, quarry.KeyConflict),
+		err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s names one conflict target: a unique constraint's name, or %s for the key", ParamOnConflict, quarry.KeyConflict),
 			quarryerr.WithParameter(ParamOnConflict))
 		return nil, err
 	}
 	if len(resolutions) != 1 {
-		err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s names one resolution, %s or %s, beside %s", ParamResolution, ResolutionMerge, ResolutionSkip, ParamOnConflict),
+		err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s names one resolution, %s or %s, beside %s", ParamResolution, ResolutionMerge, ResolutionSkip, ParamOnConflict),
 			quarryerr.WithParameter(ParamResolution))
 		return nil, err
 	}
@@ -665,13 +666,13 @@ func (r *routes[T]) createOptions(req Request) ([]quarry.CreateOption, error) {
 		resolution = quarry.SkipExisting()
 	case ResolutionMerge:
 		if !r.serves[quarry.OperationUpdate] {
-			err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.res.Table()),
+			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.res.Table()),
 				quarryerr.WithParameter(ParamResolution))
 			return nil, err
 		}
 		resolution = quarry.MergeExisting()
 	default:
-		err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s is %s or %s, not %q", ParamResolution, ResolutionMerge, ResolutionSkip, resolutions[0]),
+		err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s is %s or %s, not %q", ParamResolution, ResolutionMerge, ResolutionSkip, resolutions[0]),
 			quarryerr.WithParameter(ParamResolution))
 		return nil, err
 	}
@@ -990,14 +991,14 @@ type batchKeys struct {
 func (r *routes[T]) batch(req Request) (batchKeys, error) {
 	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
 		if name != ParamIDs {
-			err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s", req.Method, collectionTarget, name, ParamIDs),
+			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter, only %s", req.Method, collectionTarget, name, ParamIDs),
 				quarryerr.WithParameter(name))
 			return batchKeys{}, err
 		}
 	}
 	ids := req.Query[ParamIDs]
 	if len(ids) == 0 {
-		err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s %s names its rows by %s", req.Method, collectionTarget, ParamIDs),
+		err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s names its rows by %s", req.Method, collectionTarget, ParamIDs),
 			quarryerr.WithParameter(ParamIDs))
 		return batchKeys{}, err
 	}
@@ -1083,7 +1084,7 @@ func noParameters(req Request, target string) error {
 		return nil
 	}
 	names := slices.Sorted(maps.Keys(req.Query))
-	err := quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter", req.Method, target, names[0]),
+	err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s %s reads no %q parameter", req.Method, target, names[0]),
 		quarryerr.WithParameter(names[0]))
 	return err
 }

@@ -12,25 +12,25 @@ import (
 func (p *FilterParser) validateAST(root *FilterNode) error {
 	depth := measureDepth(root, 0)
 	if depth > p.config.MaxDepth {
-		err := quarryerr.NewError(ECodeDepthExceeded, fmt.Sprintf("filter depth %d exceeds maximum %d", depth, p.config.MaxDepth))
+		err := quarryerr.NewError(quarryerr.CodeDepthExceeded, fmt.Sprintf("filter depth %d exceeds maximum %d", depth, p.config.MaxDepth))
 		return err
 	}
 
 	n := countRelations(root)
 	if n > MaxRelationPredicates {
-		err := quarryerr.NewError(ECodeMaxConditions, fmt.Sprintf("relation predicate count %d exceeds maximum %d", n, MaxRelationPredicates))
+		err := quarryerr.NewError(quarryerr.CodeMaxConditions, fmt.Sprintf("relation predicate count %d exceeds maximum %d", n, MaxRelationPredicates))
 		return err
 	}
 
 	conditions := countConditions(root)
 	if conditions > p.config.MaxConditions {
-		err := quarryerr.NewError(ECodeMaxConditions, fmt.Sprintf("condition count %d exceeds maximum %d", conditions, p.config.MaxConditions))
+		err := quarryerr.NewError(quarryerr.CodeMaxConditions, fmt.Sprintf("condition count %d exceeds maximum %d", conditions, p.config.MaxConditions))
 		return err
 	}
 
 	cost := estimateCost(root, &defaultCostFactors)
 	if cost > p.config.MaxCost {
-		err := quarryerr.NewError(ECodeQueryTooExpensive, fmt.Sprintf("query cost %d exceeds maximum %d", cost, p.config.MaxCost))
+		err := quarryerr.NewError(quarryerr.CodeQueryTooExpensive, fmt.Sprintf("query cost %d exceeds maximum %d", cost, p.config.MaxCost))
 		return err
 	}
 
@@ -58,7 +58,7 @@ type costFactors struct {
 	GeoUnindexedMultiplier int
 }
 
-var defaultCostFactors = costFactors{
+var defaultCostFactors = costFactors{ //nolint:gochecknoglobals // read-only
 	BaseCondition:          1,
 	UnindexedMultiplier:    10,
 	DocumentMultiplier:     5,

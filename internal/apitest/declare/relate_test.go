@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -66,17 +67,17 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 		name, filter string
 		code         string
 	}{
-		{"an unknown target field", `{"commands":{"$some":{"colour":"red"}}}`, filter.ECodeUnknownField.String()},
-		{"$is on a collection", `{"commands":{"$is":{}}}`, filter.ECodeInvalidOperator.String()},
-		{"$some on a belongs-to", `{"type":{"$some":{}}}`, filter.ECodeInvalidOperator.String()},
-		{"a non-object target filter", `{"commands":{"$some":"c1"}}`, filter.ECodeInvalidJSON.String()},
-		{"three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$some":{}}}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"a key equality three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":"c1"}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"a key set three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$in":["c1"]}}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"a key inequality three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$ne":"c1"}}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"a key exclusion three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$nin":["c1"]}}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"a key NULL test three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$null":true}}}}}}`, filter.ECodeDepthExceeded.String()},
-		{"nine relation predicates", `{"$and":[` + strings.Repeat(`{"commands":{"$some":{}}},`, 8) + `{"commands":{"$some":{}}}]}`, filter.ECodeMaxConditions.String()},
+		{"an unknown target field", `{"commands":{"$some":{"colour":"red"}}}`, quarryerr.CodeUnknownField.String()},
+		{"$is on a collection", `{"commands":{"$is":{}}}`, quarryerr.CodeInvalidOperator.String()},
+		{"$some on a belongs-to", `{"type":{"$some":{}}}`, quarryerr.CodeInvalidOperator.String()},
+		{"a non-object target filter", `{"commands":{"$some":"c1"}}`, quarryerr.CodeInvalidJSON.String()},
+		{"three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$some":{}}}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"a key equality three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":"c1"}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"a key set three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$in":["c1"]}}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"a key inequality three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$ne":"c1"}}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"a key exclusion three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$nin":["c1"]}}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"a key NULL test three levels deep", `{"commands":{"$some":{"device":{"$is":{"commands":{"$null":true}}}}}}`, quarryerr.CodeDepthExceeded.String()},
+		{"nine relation predicates", `{"$and":[` + strings.Repeat(`{"commands":{"$some":{}}},`, 8) + `{"commands":{"$some":{}}}]}`, quarryerr.CodeMaxConditions.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {tc.filter}})
@@ -92,7 +93,7 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 	req, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}})
 	require.NoError(t, err)
 	_, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
-	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
+	assert.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
 }
 
 // NewModel checks a relation's names and columns against both definitions,
@@ -436,7 +437,7 @@ func TestModelBind_RefusesARelationFacetTheDialectCannotKey(t *testing.T) {
 	model, err := quarry.NewModel(quarry.Related(devices, "readings", quarry.HasMany(readings, "device_id", quarry.Facetable())))
 	require.NoError(t, err)
 
-	cockroach := providertest.Compile(filter.CockroachDialect{})
+	cockroach := providertest.Compile(filtersql.Cockroach(filtersql.CockroachConfig{}))
 	_, err = model.Bind(cockroach)
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)

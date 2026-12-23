@@ -10,6 +10,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryplan"
 )
@@ -33,9 +34,9 @@ func Example() {
 		panic(err)
 	}
 	list, err := lq.Build(
-		filter.ListFilter(`{"status":"active","name":{"$like":"sensor-%"}}`),
-		filter.ListSort("name"),
-		filter.ListLimit(25),
+		filtersql.ListFilter(`{"status":"active","name":{"$like":"sensor-%"}}`),
+		filtersql.ListSort("name"),
+		filtersql.ListLimit(25),
 	)
 	if err != nil {
 		panic(err)
@@ -49,7 +50,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(update, filter.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(update, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}
@@ -156,11 +157,11 @@ func ExampleNew_facetedListPage() {
 	// List query with count + facets.
 	lq, _ := quarryplan.ListQuery(tp)
 	result, _ := lq.Build(
-		filter.ListFilterAST(ast),
-		filter.ListSort("-created_at"),
-		filter.ListLimit(25),
-		filter.ListWithTotal(filter.TotalExact),
-		filter.ListFacets("category", "condition", "price"),
+		filtersql.ListFilterAST(ast),
+		filtersql.ListSort("-created_at"),
+		filtersql.ListLimit(25),
+		filtersql.ListWithTotal(filter.TotalExact),
+		filtersql.ListFacets("category", "condition", "price"),
 	)
 
 	fmt.Println("\n=== List Query ===")
@@ -215,8 +216,8 @@ func ExampleNew_conventions() {
 	}
 
 	fmt.Println("table:", tp.FilterSchema().Name)
-	fmt.Println("id SQL:", filter.FieldExpr(filter.PostgresDialect{}, tp.FilterSchema().Fields["id"]))
-	fmt.Println("name SQL:", filter.FieldExpr(filter.PostgresDialect{}, tp.FilterSchema().Fields["name"]))
+	fmt.Println("id SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["id"]))
+	fmt.Println("name SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["name"]))
 
 	name, _ := tp.PatchSchema().Path("/name")
 	fmt.Println("patch name col:", name.SQLColumn)

@@ -174,7 +174,7 @@ func Cases() []Case {
 				{"2026-01-02T03:04:05.500000000Z", []any{"2026-01-02T03:04:05.500000000Z", "2026-01-02T03:04:05.5Z", spelled("2026-01-02T04:04:05.5+01:00")}},
 				{"2026-01-02T03:04:06.000000000Z", []any{"2026-01-02T03:04:06.000000000Z", "2026-01-02T05:04:06+02:00"}},
 				// Finer than PostgreSQL's microseconds: it holds each rounded
-				// (filter.Dialect.StoredKeyValue), down, to even at a tie,
+				// (filtersql.Dialect.StoredKeyValue), down, to even at a tie,
 				// and into the next second, still one value apiece.
 				{"2026-01-02T03:04:07.000000400Z", []any{"2026-01-02T03:04:07.000000400Z", time.Date(2026, time.January, 2, 3, 4, 7, 400, time.UTC)}},
 				{"2026-01-02T03:04:07.000001500Z", []any{"2026-01-02T03:04:07.000001500Z", "2026-01-02T03:04:07.0000015Z"}},
@@ -227,7 +227,7 @@ func Cases() []Case {
 			// No sort, range or key orders an interval; they compare by
 			// value (corevalue.IntervalKey), a month as 30 days and a day as 24
 			// hours, as PostgreSQL's interval order does, which a lock
-			// order follows (filter.KeyOrder).
+			// order follows (filtersql.KeyOrder).
 			Values: []Value{
 				{"PT30M", []any{"PT30M"}},
 				{"PT1H", []any{"PT1H", "PT60M"}},

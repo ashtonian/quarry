@@ -137,13 +137,13 @@ func TestRequestDocuments_RefuseDuplicateNamesAndInvalidUTF8(t *testing.T) {
 		doc   string
 		code  string
 	}{
-		"filter member twice":         {listFilter, `{"name":"a","name":"b"}`, filter.ECodeInvalidJSON.String()},
-		"nested filter member twice":  {listFilter, `{"$or":[{"name":"a","name":"b"}]}`, filter.ECodeInvalidJSON.String()},
-		"filter invalid UTF-8":        {listFilter, "{\"name\":\"\xff\"}", filter.ECodeInvalidJSON.String()},
+		"filter member twice":         {listFilter, `{"name":"a","name":"b"}`, quarryerr.CodeInvalidJSON.String()},
+		"nested filter member twice":  {listFilter, `{"$or":[{"name":"a","name":"b"}]}`, quarryerr.CodeInvalidJSON.String()},
+		"filter invalid UTF-8":        {listFilter, "{\"name\":\"\xff\"}", quarryerr.CodeInvalidJSON.String()},
 		"merge patch member twice":    {mergePatch, `{"name":"a","name":"b"}`, quarryerr.CodeInvalidJSON.String()},
 		"JSON Patch operation twice":  {jsonPatch, `[{"op":"replace","op":"remove","path":"/name","value":"a"}]`, quarryerr.CodeInvalidJSON.String()},
 		"JSON Patch value invalid":    {jsonPatch, "[{\"op\":\"replace\",\"path\":\"/name\",\"value\":\"\xff\"}]", quarryerr.CodeInvalidJSON.String()},
-		"data after the filter value": {listFilter, `{"name":"a"} {"name":"b"}`, filter.ECodeInvalidJSON.String()},
+		"data after the filter value": {listFilter, `{"name":"a"} {"name":"b"}`, quarryerr.CodeInvalidJSON.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var pe *quarryerr.Error
@@ -197,25 +197,25 @@ func TestParseListBody_Refusals(t *testing.T) {
 		code       quarryerr.Code
 		param      string
 	}{
-		{"an array", `[]`, filter.ECodeInvalidJSON, ""},
-		{"a string", `"filter"`, filter.ECodeInvalidJSON, ""},
-		{"a member named twice", `{"sort":"name","sort":"rank"}`, filter.ECodeInvalidJSON, ""},
-		{"data after the object", `{} {}`, filter.ECodeInvalidJSON, ""},
-		{"an unknown member", `{"filtr":{"name":"beta"}}`, filter.ECodeInvalidListParam, "filtr"},
-		{"a flat field filter", `{"name":"beta"}`, filter.ECodeInvalidListParam, "name"},
-		{"a filter as text", `{"filter":"{\"name\":\"beta\"}"}`, filter.ECodeInvalidListParam, "filter"},
-		{"a filter as an array", `{"filter":[{"name":"beta"}]}`, filter.ECodeInvalidListParam, "filter"},
-		{"a page size as text", `{"page_size":"5"}`, filter.ECodeInvalidListParam, "page_size"},
-		{"a fractional page size", `{"page_size":2.5}`, filter.ECodeInvalidListParam, "page_size"},
-		{"a zero page size", `{"page_size":0}`, filter.ECodeInvalidListParam, "page_size"},
-		{"a negative page size", `{"page_size":-1}`, filter.ECodeInvalidListParam, "page_size"},
-		{"a flag as text", `{"include_deleted":"true"}`, filter.ECodeInvalidListParam, "include_deleted"},
-		{"a total as a flag", `{"include_total":true}`, filter.ECodeInvalidListParam, "include_total"},
-		{"names as one string", `{"facets":"name"}`, filter.ECodeInvalidListParam, "facets"},
-		{"a sort as an array", `{"sort":["name"]}`, filter.ECodeInvalidListParam, "sort"},
-		{"a filter naming no field", `{"filter":{"nope":1}}`, filter.ECodeUnknownField, ""},
-		{"a filter over the input limit", `{"filter":` + nameFilter(64<<10+1) + `}`, filter.ECodeInputTooLarge, ""},
-		{"a body over the list body limit", searchBody(80<<10 + 1), filter.ECodeInputTooLarge, ""},
+		{"an array", `[]`, quarryerr.CodeInvalidJSON, ""},
+		{"a string", `"filter"`, quarryerr.CodeInvalidJSON, ""},
+		{"a member named twice", `{"sort":"name","sort":"rank"}`, quarryerr.CodeInvalidJSON, ""},
+		{"data after the object", `{} {}`, quarryerr.CodeInvalidJSON, ""},
+		{"an unknown member", `{"filtr":{"name":"beta"}}`, quarryerr.CodeInvalidListParam, "filtr"},
+		{"a flat field filter", `{"name":"beta"}`, quarryerr.CodeInvalidListParam, "name"},
+		{"a filter as text", `{"filter":"{\"name\":\"beta\"}"}`, quarryerr.CodeInvalidListParam, "filter"},
+		{"a filter as an array", `{"filter":[{"name":"beta"}]}`, quarryerr.CodeInvalidListParam, "filter"},
+		{"a page size as text", `{"page_size":"5"}`, quarryerr.CodeInvalidListParam, "page_size"},
+		{"a fractional page size", `{"page_size":2.5}`, quarryerr.CodeInvalidListParam, "page_size"},
+		{"a zero page size", `{"page_size":0}`, quarryerr.CodeInvalidListParam, "page_size"},
+		{"a negative page size", `{"page_size":-1}`, quarryerr.CodeInvalidListParam, "page_size"},
+		{"a flag as text", `{"include_deleted":"true"}`, quarryerr.CodeInvalidListParam, "include_deleted"},
+		{"a total as a flag", `{"include_total":true}`, quarryerr.CodeInvalidListParam, "include_total"},
+		{"names as one string", `{"facets":"name"}`, quarryerr.CodeInvalidListParam, "facets"},
+		{"a sort as an array", `{"sort":["name"]}`, quarryerr.CodeInvalidListParam, "sort"},
+		{"a filter naming no field", `{"filter":{"nope":1}}`, quarryerr.CodeUnknownField, ""},
+		{"a filter over the input limit", `{"filter":` + nameFilter(64<<10+1) + `}`, quarryerr.CodeInputTooLarge, ""},
+		{"a body over the list body limit", searchBody(80<<10 + 1), quarryerr.CodeInputTooLarge, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,7 +285,7 @@ func TestParseListBody_BodyLimit(t *testing.T) {
 
 			body := &countingReader{r: strings.NewReader(searchBody(4 * tt.limit))}
 			_, err = res.ParseListBody(body)
-			require.ErrorIs(t, err, filter.ECodeInputTooLarge)
+			require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
 			require.ErrorContains(t, err, "list body exceeds")
 			assert.Equal(t, tt.limit+1, body.n, "read one byte past the limit and no further")
 		})
@@ -363,8 +363,8 @@ func TestParseListPost_Refusals(t *testing.T) {
 		code        quarryerr.Code
 		details     map[string]any
 	}{
-		{"a list parameter in the query", url.Values{"sort": {"-id"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "sort"}},
-		{"a field filter in the query", url.Values{"name": {"a"}}, "application/json", filter.ECodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "name"}},
+		{"a list parameter in the query", url.Values{"sort": {"-id"}}, "application/json", quarryerr.CodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "sort"}},
+		{"a field filter in the query", url.Values{"name": {"a"}}, "application/json", quarryerr.CodeInvalidListParam, map[string]any{quarryerr.DetailParameter: "name"}},
 		{"a body of another type", nil, "text/plain", quarryerr.CodeUnsupportedMediaType, map[string]any{quarryerr.DetailAccept: json}},
 		{"a body without a type", nil, "", quarryerr.CodeUnsupportedMediaType, map[string]any{quarryerr.DetailAccept: json}},
 	}

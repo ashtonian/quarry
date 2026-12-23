@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/patchtest"
@@ -625,7 +626,7 @@ func (f *storedPatchFixture) reset(t *testing.T, tc storedPatchCase) {
 	}
 }
 
-// storedCell is a stored value in the domain filter.ColumnValue reads it
+// storedCell is a stored value in the domain filtermem.ColumnValue reads it
 // in, and whether it is not NULL: a document's JSON null is a value.
 type storedCell struct {
 	Value   any
@@ -634,7 +635,7 @@ type storedCell struct {
 
 // readExpr is how row reads column on f's engine: as stored on SQLite; on
 // PostgreSQL an array and a document as JSON text, a value type as quarry
-// reads it (filter.Dialect.ReadColumn), and any type a driver scans into no
+// reads it (filtersql.Dialect.ReadColumn), and any type a driver scans into no
 // Go value of its own as text.
 func (f *storedPatchFixture) readExpr(column string) string {
 	quoted := f.b.dialect.QuoteIdent(column)
@@ -670,7 +671,7 @@ func (f *storedPatchFixture) readExpr(column string) string {
 	return expr
 }
 
-// row reads the stored row, each column in filter.ColumnValue's domain.
+// row reads the stored row, each column in filtermem.ColumnValue's domain.
 func (f *storedPatchFixture) row(t *testing.T) map[string]storedCell {
 	t.Helper()
 	exprs := make([]string, len(f.table.columns))
@@ -690,12 +691,12 @@ func (f *storedPatchFixture) row(t *testing.T) map[string]storedCell {
 }
 
 // cell is v, column's stored value or one Apply writes, in
-// filter.ColumnValue's domain.
+// filtermem.ColumnValue's domain.
 func (f *storedPatchFixture) cell(t *testing.T, column string, v any) storedCell {
 	t.Helper()
 	kind := f.columns[column]
 	field := &filter.FieldSchema{ExternalName: column, DataType: kind.Type, Elem: kind.Elem, NumberKind: kind.NumberKind}
-	value, present, err := filter.ColumnValue(field, v)
+	value, present, err := filtermem.ColumnValue(field, v)
 	require.NoError(t, err, "column %s: %#v", column, v)
 	c := storedCell{Value: value, Present: present}
 	return c
@@ -842,7 +843,7 @@ func sameRefusal(t *testing.T, sqlErr, memory error, code string) {
 // and through Apply over the row's stored values: the row the update
 // leaves is the stored row with Apply's values written (stamp and counter
 // included), a document on SQLite in the one text of its value, compared in
-// filter.ColumnValue's domain; the update that skips unchanged rows writes
+// filtermem.ColumnValue's domain; the update that skips unchanged rows writes
 // the row exactly when Apply reports it changed, but for a number PostgreSQL
 // keeps another form of (storedPatchCase.byValue); and a patch the update
 // refuses Apply refuses with the same error.

@@ -5,10 +5,9 @@ import (
 	"iter"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/internal/dialect"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -103,16 +102,17 @@ type ResourceSchema struct {
 	// the schema's statements compile for. A statement reads such a
 	// column's fields, sort keys and search fields through its expression
 	// (ComputedSQL), and a relation's target the same way; the schema
-	// itself, and FieldExpr, name the column.
+	// itself, and filtersql.FieldExpr, name the column.
 	Computed []ComputedColumn
 
 	// policyRefused are the names a generated schema refuses to policies,
 	// with the error each returns (PolicyField).
 	policyRefused map[string]error
-	// withheld are the member paths generation offers none of, each below
-	// a document column that holds the text its type writes (writtenText),
-	// by the name a request would filter or facet one by.
-	withheld map[string]*writtenText
+	// withheld are the member paths generation offers none of, each below a
+	// document column that holds the text its type writes
+	// (filterbase.WrittenText), by the name a request would filter or facet
+	// one by.
+	withheld map[string]*filterbase.WrittenText
 }
 
 // RequestField resolves a field name a request filter uses, in either
@@ -143,7 +143,7 @@ func (s *ResourceSchema) FacetField(name string) (*FieldSchema, error) {
 		return f, nil
 	}
 	message := fmt.Sprintf("facet field '%s' does not exist or is not facetable", name) + s.withheldReason(name)
-	err := quarryerr.NewError(ECodeUnknownField, message, quarryerr.WithField(name))
+	err := quarryerr.NewError(quarryerr.CodeUnknownField, message, quarryerr.WithField(name))
 	return nil, err
 }
 
@@ -233,8 +233,8 @@ type FieldSchema struct {
 	// Relation.OwnerColumns: they type the owner keys of includes.
 	RelatedBy []*FieldSchema
 	// Path makes the field a typed member of a document column; its value
-	// expression is Dialect.PathExpr (render with FieldExpr), and Table,
-	// Column and Expr are the document's.
+	// expression is filtersql.Dialect.PathExpr (render with
+	// filtersql.FieldExpr), and Table, Column and Expr are the document's.
 	Path *JSONPath
 	// Storage is how a document column holds its JSON (storage tag);
 	// empty means jsonb.
@@ -254,8 +254,8 @@ type FieldSchema struct {
 	Facetable   bool
 	Searchable  bool
 	// Includable opts a relation field into a request's include parameter
-	// (ParseIncludeNames). Valid only when Relation is non-nil. It gates
-	// what a client may ask for, not what a server reads for itself.
+	// (filtersql.ParseIncludeNames). Valid only when Relation is non-nil. It
+	// gates what a client may ask for, not what a server reads for itself.
 	Includable bool
 	// Expandable reports a relation field whose related rows a list may
 	// carry beside their keys (`?expand=<field>`, Page.Expanded). Valid
@@ -268,45 +268,25 @@ type FieldSchema struct {
 	FacetSchema *FacetSchema    // Parsed facet configuration (from `facet` tag).
 	GeoConfig   *GeoFieldConfig // Geo-spatial metadata (from `geo` tag). Non-nil when DataType == FieldTypeGeo.
 
-	// role marks the fields `$some` / `$none` conditions stand on until the
-	// builder or an evaluator binds them to one element. It is unexported so
-	// that no declared column, whatever its name, reads as one.
-	role elementRole
-	// stored is the table column a field that reads one through something
-	// else holds its values in (storedColumn): the column of a key or a
-	// lookup read through its qualified name, of a field moved onto an
-	// alias of its table, or the array column of an element.
-	stored ColumnRef
-	// written is the text the field's column holds where its type writes
-	// itself (writtenText): a document's field takes the NULL tests alone,
-	// and a list's operators but those read the column only where the
-	// catalog declares it a native array. Nil for any other field.
-	written *writtenText
+	// fieldState is quarry's own record on the field (filterbase.Field):
+	// its element role, the column it reads through something else, and
+	// the text its column holds where its type writes itself.
+	//
+	//lint:ignore U1000 filterbase.OfField reads it through the method it promotes
+	fieldState
 }
 
-// storedColumn is the table column whose values the field compares, the
-// one a database's catalog types (Dialect.WithCatalog): Column of Table,
-// or the column the field reads through an expression or an alias of it
-// (stored). A field that reads a path, or an expression of its own (a
-// column mapper's, a computed column's), compares no stored column.
-func (f *FieldSchema) storedColumn() (ColumnRef, bool) {
-	switch {
-	case f.stored != (ColumnRef{}):
-		return f.stored, true
-	case f.Path != nil || f.Expr != "" || f.Table == "":
-		return ColumnRef{}, false
-	}
-	ref := ColumnRef{Table: f.Table, Column: f.Column}
-	return ref, true
-}
+// fieldState names the record FieldSchema embeds, so that the embedded
+// field is unexported.
+type fieldState = filterbase.FieldState
 
 // allowsOperator checks whether op is in the field's allowed operators list.
 // The NULL tests — null, not_null and exists — are one capability: each is
 // the negation or alias of another, so a field that declares any of them
 // allows all three.
 func (f *FieldSchema) allowsOperator(op FilterOperator) bool {
-	if isNullTest(op) {
-		allowsOperator := slices.ContainsFunc(f.AllowedOperators, isNullTest)
+	if op.IsNullTest() {
+		allowsOperator := slices.ContainsFunc(f.AllowedOperators, FilterOperator.IsNullTest)
 		return allowsOperator
 	}
 	allowsOperator := slices.Contains(f.AllowedOperators, op)
@@ -320,7 +300,7 @@ func (f *FieldSchema) allowsOperator(op FilterOperator) bool {
 // than re-deriving it.
 func (f *FieldSchema) EffectiveOperators() []FilterOperator {
 	ops := slices.Clone(f.AllowedOperators)
-	if !slices.ContainsFunc(ops, isNullTest) {
+	if !slices.ContainsFunc(ops, FilterOperator.IsNullTest) {
 		return ops
 	}
 	for _, op := range nullTests {
@@ -332,9 +312,12 @@ func (f *FieldSchema) EffectiveOperators() []FilterOperator {
 }
 
 // nullTests are the NULL tests, in the order the vocabulary is documented.
-var nullTests = []FilterOperator{OpNull, OpNotNull, OpExists}
+var nullTests = []FilterOperator{OpNull, OpNotNull, OpExists} //nolint:gochecknoglobals // read-only
 
-func isNullTest(op FilterOperator) bool {
+// IsNullTest reports whether op is one of the NULL tests: OpNull, OpNotNull
+// or OpExists. The three are one capability, each the negation or the alias
+// of another, so a field that declares any of them allows all three.
+func (op FilterOperator) IsNullTest() bool {
 	contains := slices.Contains(nullTests, op)
 	return contains
 }
@@ -369,8 +352,8 @@ type FilterAST struct {
 // SQLResult contains the generated SQL WHERE clause and bound arguments.
 // Where is a selection predicate: it selects exactly the rows the filter
 // holds True, for a WHERE, ON or FILTER clause. On a row the filter holds
-// Unknown it may be False (Dialect.TwoValuedCondition), so it is not a value to
-// negate or project.
+// Unknown it may be False (filtersql.Dialect.TwoValuedCondition), so it is
+// not a value to negate or project.
 type SQLResult struct {
 	Where      string
 	Args       []any
@@ -443,8 +426,8 @@ type SortSchema struct {
 
 	// withheld are the member sort keys generation offers none of, each
 	// below a document column that holds the text its type writes
-	// (writtenText), by name.
-	withheld map[string]*writtenText
+	// (filterbase.WrittenText), by name.
+	withheld map[string]*filterbase.WrittenText
 }
 
 // SortFieldSchema defines a single sortable field. ORDER BY and keyset
@@ -473,9 +456,9 @@ type SortFieldSchema struct {
 	Nullable bool
 	Indexed  bool
 	// Path makes the key a typed member of a document column: ORDER BY and
-	// seeks render Dialect.PathExpr, Column is the document's row column and
-	// a cursor reads the member with the path value rule. Path keys are
-	// nullable: an absent member sorts as NULL.
+	// seeks render filtersql.Dialect.PathExpr, Column is the document's row
+	// column and a cursor reads the member with the path value rule. Path
+	// keys are nullable: an absent member sorts as NULL.
 	Path *JSONPath
 }
 
@@ -501,46 +484,6 @@ func (f *FieldSchema) RowColumn() string {
 	return f.Column
 }
 
-// columnSQL is the SQL that reads column of table, each quoted by d, or
-// expr when it is set: a column mapper's or a computed column's SQL, as
-// written. A table qualifies every column, so on SQLite a misspelt one is
-// an error rather than a string.
-func columnSQL(d dialect.Dialect, table, column, expr string) string {
-	switch {
-	case expr != "":
-		return expr
-	case table == "":
-		sql := d.QuoteIdent(column)
-		return sql
-	}
-	sql := qualified(d, table, column)
-	return sql
-}
-
-// qualified is column of qualifier, a table or a statement's alias of one,
-// each quoted.
-func qualified(d dialect.Dialect, qualifier, column string) string {
-	s := d.QuoteIdent(qualifier) + "." + d.QuoteIdent(column)
-	return s
-}
-
-// quoteTable is a table name that may name its schema, each part quoted.
-func quoteTable(d dialect.Dialect, table string) string {
-	parts := strings.Split(table, ".")
-	for i, part := range parts {
-		parts[i] = d.QuoteIdent(part)
-	}
-	joined := strings.Join(parts, ".")
-	return joined
-}
-
-// sql is the SQL that reads the field's column (columnSQL): the document's,
-// for a path.
-func (f *FieldSchema) sql(d dialect.Dialect) string {
-	sql := columnSQL(d, f.Table, f.Column, f.Expr)
-	return sql
-}
-
 // SortResult holds parsed sort fields.
 type SortResult struct {
 	Fields []SortField
@@ -551,4 +494,49 @@ type SortField struct {
 	Name      string
 	Schema    *SortFieldSchema
 	Direction SortDirection
+}
+
+// ColumnRef is the stored column a field reads, as a filtermem.ColumnRow
+// looks it up: Column of Table (a path's document column, for a path), or
+// Expr alone for a computed field, whose Table and Column are then empty. It
+// holds the field's own strings, so a lookup builds no name per row.
+type ColumnRef struct {
+	Table  string
+	Column string
+	Expr   string
+}
+
+// ColumnRef is the stored column a filtermem.ColumnRow reads f from: Column of
+// Table, a path's document column, or Expr for a computed field.
+func (f *FieldSchema) ColumnRef() ColumnRef {
+	p := f.Path
+	if p != nil {
+		columnRef := columnOf(p.Table, p.Column, p.Expr)
+		return columnRef
+	}
+	columnRef := columnOf(f.Table, f.Column, f.Expr)
+	return columnRef
+}
+
+// columnOf is the column a field with these Table, Column and Expr reads.
+func columnOf(table, column, expr string) ColumnRef {
+	ref := ColumnRef{Table: table, Column: column}
+	if expr != "" {
+		ref = ColumnRef{Expr: expr}
+	}
+	return ref
+}
+
+// String is the name a row keyed by name holds c under: table.column,
+// unquoted (records.name), the bare column without a table, or the
+// expression of a computed field.
+func (c ColumnRef) String() string {
+	switch {
+	case c.Expr != "":
+		return c.Expr
+	case c.Table == "":
+		return c.Column
+	}
+	s := c.Table + "." + c.Column
+	return s
 }

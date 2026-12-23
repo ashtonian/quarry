@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/patch"
@@ -90,7 +91,7 @@ func (t Target) bound(limits Limits) (*filter.FilterAST, int) {
 type UpdatePlan struct {
 	// Current, set when SkipUnchanged, a patch's precondition or a judged
 	// replace guards Owner's UPDATE, selects every target row the scope
-	// admits, as it stands, and locks it (filter.Dialect.RowLock): Owner's
+	// admits, as it stands, and locks it (filtersql.Dialect.RowLock): Owner's
 	// WHERE without the change predicate and the patch's precondition. It
 	// runs first, then Conflict, then Owner, in one transaction: its lock
 	// holds every target while the others judge them, so Owner and Current
@@ -143,7 +144,7 @@ type UpdatePlan struct {
 	// are known (Relations, Touch, Reread) are compiled from, and
 	// ownerKeys normalizes their keys as the executor's sink does.
 	req       backend.UpdateRequest
-	dialect   filter.Dialect
+	dialect   filtersql.Dialect
 	ownerKeys func([]Key) ([]core.Key, error)
 }
 
@@ -482,8 +483,8 @@ type updateScope struct {
 
 // relations is the scope an update's filter and relation changes reach
 // related rows under: its tenant and policies, at its instant.
-func (s updateScope) relations() filter.RelationScope {
-	scope := filter.RelationScope{Tenant: s.tenant, Related: s.related, Now: s.now}
+func (s updateScope) relations() filtersql.RelationScope {
+	scope := filtersql.RelationScope{Tenant: s.tenant, Related: s.related, Now: s.now}
 	return scope
 }
 

@@ -12,17 +12,17 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/canonical"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/geo"
 )
 
-// The SQL names of the functions filter.SQLiteDialect calls.
+// The SQL names of the functions filtersql.SQLite calls.
 const (
-	DecimalFunc        = filter.SQLiteDecimalFunc
-	DecimalKeyFunc     = filter.SQLiteDecimalKeyFunc
+	DecimalFunc        = filtersql.SQLiteDecimalFunc
+	DecimalKeyFunc     = filtersql.SQLiteDecimalKeyFunc
 	DecimalFloat32Func = decimals.SQLiteFloat32Func
 	NetworkKeyFunc     = dialect.SQLiteNetworkKeyFunc
 	IntervalKeyFunc    = dialect.SQLiteIntervalKeyFunc
@@ -34,7 +34,7 @@ const (
 	StampFunc          = dialect.SQLiteStampFunc
 )
 
-// Function is one of the SQL functions filter.SQLiteDialect calls, or a
+// Function is one of the SQL functions filtersql.SQLite calls, or a
 // table's own expressions do (DecimalAddFunc and its neighbours): its name,
 // the number of arguments it takes, and the implementation over the argument
 // values a database/sql driver hands a scalar function. Each is

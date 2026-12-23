@@ -1,6 +1,8 @@
 package filter
 
-import "reflect"
+import (
+	"github.com/ashtonian/quarry/internal/filterbase"
+)
 
 // Merge combines two PolicyConstraints with AND semantics.
 func (pc *PolicyConstraints) Merge(other *PolicyConstraints) *PolicyConstraints {
@@ -50,19 +52,6 @@ func ComposeConstraints(scope RepositoryScope, governance, authz *PolicyConstrai
 	return root
 }
 
-// namesTenant reports whether tenant names a tenant: it is neither nil nor
-// an empty string of any string type, what a missing header or claim reads
-// as, which every scope treats as no tenant rather than binding the empty
-// string.
-func namesTenant(tenant any) bool {
-	if tenant == nil {
-		return false
-	}
-	v := reflect.ValueOf(tenant)
-	names := v.Kind() != reflect.String || v.Len() > 0
-	return names
-}
-
 // BuildBaseConstraints builds PolicyConstraints for tenant isolation and soft-delete.
 //
 // tenantID is the tenant key in the tenant column's type (RepositoryScope).
@@ -78,7 +67,7 @@ func BuildBaseConstraints(tenantCol string, tenantID any, deleteCol string, incl
 	pc := &PolicyConstraints{}
 	switch {
 	case tenantCol == "":
-	case !namesTenant(tenantID):
+	case !filterbase.NamesTenant(tenantID):
 		pc.Constraints = append(pc.Constraints, UnknownConstraint())
 	default:
 		pc.Constraints = append(pc.Constraints, &PolicyConstraint{

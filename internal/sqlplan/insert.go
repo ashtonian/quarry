@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/patch"
@@ -37,7 +38,7 @@ type InsertChunk struct {
 // (backend.InsertRequest.DatabaseKeys) on a database whose RETURNING keeps
 // no order (sqlwrite.Dialect.ReturnsInsertOrder), each row is a statement of
 // its own, so its returned row is told apart by the statement it is.
-func CompileInsert(untyped filter.Dialect, req backend.InsertRequest) (*Insert, error) {
+func CompileInsert(untyped filtersql.Dialect, req backend.InsertRequest) (*Insert, error) {
 	res := req.Resource
 	typed, err := Typed(untyped, req.Catalog, res)
 	if err != nil {
@@ -115,7 +116,7 @@ func CompileInsert(untyped filter.Dialect, req backend.InsertRequest) (*Insert, 
 // " ON CONFLICT (columns) WHERE deleted_at IS NULL DO NOTHING". Columns no
 // unique constraint of res, nor its key, holds are an error: the database
 // would have no constraint to infer.
-func onConflict(d filter.Dialect, res *backend.Resource, columns []string) (string, error) {
+func onConflict(d filtersql.Dialect, res *backend.Resource, columns []string) (string, error) {
 	if columns == nil {
 		return "", nil
 	}
@@ -150,7 +151,7 @@ func onConflict(d filter.Dialect, res *backend.Resource, columns []string) (stri
 // one set (patch.RenderRelationPairs), so a create's statements for its
 // pairs do not grow with its rows. An insert runs them after its rows, in
 // their transaction.
-func InsertRelations(untyped filter.Dialect, req backend.InsertRequest, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
+func InsertRelations(untyped filtersql.Dialect, req backend.InsertRequest, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
 	if len(req.Relations) == 0 {
 		return nil, nil
 	}
@@ -191,7 +192,7 @@ func InsertRelations(untyped filter.Dialect, req backend.InsertRequest, owners [
 // insert wrote, held to the insert's tenant alone, and is nil when the
 // insert writes no pairs or the resource computes no column. No keys read
 // nothing.
-func RereadInserted(untyped filter.Dialect, req backend.InsertRequest, owners []core.Key) (*Statement, error) {
+func RereadInserted(untyped filtersql.Dialect, req backend.InsertRequest, owners []core.Key) (*Statement, error) {
 	owners = backend.Written(owners)
 	if req.Admit == nil {
 		if !req.HasPairs() {

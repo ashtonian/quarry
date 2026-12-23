@@ -164,7 +164,7 @@ func totalsBoundedByTheResource(t *testing.T, engine Engine) {
 			for name, err := range refusals {
 				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe, name)
-				assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code, name)
+				assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code, name)
 				assert.Equal(t, filter.ParamIncludeTotal, pe.Details[quarryerr.DetailParameter], name)
 			}
 			assert.Equal(t, quarry.RowCount{N: 3}, totalOf(t, r, url.Values{filter.ParamIncludeTotal: {string(filter.TotalEstimated)}}))

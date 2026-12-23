@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -19,14 +20,14 @@ import (
 // database (providertest.Compile), for a test of what a resource parses
 // and builds rather than of what its statements read.
 var (
-	OnSQLite   = providertest.Compile(filter.SQLiteDialect{})   //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
-	OnPostgres = providertest.Compile(filter.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
+	OnSQLite   = providertest.Compile(filtersql.SQLite())                             //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
+	OnPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider per dialect, which every test binds on
 )
 
 // ComputedDialect is a dialect the computed columns compile for, with its
 // expressions.
 type ComputedDialect struct {
-	Dialect                  filter.Dialect
+	Dialect                  filtersql.Dialect
 	Email, GroupIDs, Contact string
 }
 
@@ -34,8 +35,8 @@ type ComputedDialect struct {
 // each one's expressions.
 func ComputedDialects() []ComputedDialect {
 	dialects := []ComputedDialect{
-		{filter.PostgresDialect{}, quarrytest.PgEmailExpr, quarrytest.PgGroupIDsExpr, quarrytest.PgContactExpr},
-		{filter.SQLiteDialect{}, quarrytest.SqliteEmailExpr, quarrytest.SqliteGroupIDsExpr, quarrytest.SqliteContactExpr},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), quarrytest.PgEmailExpr, quarrytest.PgGroupIDsExpr, quarrytest.PgContactExpr},
+		{filtersql.SQLite(), quarrytest.SqliteEmailExpr, quarrytest.SqliteGroupIDsExpr, quarrytest.SqliteContactExpr},
 	}
 	return dialects
 }

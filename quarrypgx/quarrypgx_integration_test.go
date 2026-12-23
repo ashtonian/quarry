@@ -22,6 +22,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarrypgx"
@@ -980,7 +981,7 @@ func TestNew_OpensUnderEitherCollation(t *testing.T) {
 	c := &catalog{config: pgtest.PostgresPoolConfig(t)}
 	ctx := testContext(t)
 	pool := c.open(t, ctx, pgx.QueryExecModeCacheStatement)
-	for _, opts := range [][]quarrypgx.Option{nil, {quarrypgx.Collation(filter.CollationC)}, {quarrypgx.Collation(filter.CollationPgCUTF8)}} {
+	for _, opts := range [][]quarrypgx.Option{nil, {quarrypgx.Collation(filtersql.CollationC)}, {quarrypgx.Collation(filtersql.CollationPgCUTF8)}} {
 		p := provider(t, ctx, pool, opts...)
 		assert.Equal(t, quarrypgx.Name, p.Name())
 	}

@@ -80,7 +80,7 @@ func TestWithViews_ServesTheRequestsView(t *testing.T) {
 	res, err := serve("")
 	require.NoError(t, err)
 	assert.Equal(t, 422, res.Status)
-	assert.Equal(t, filter.ECodeUnknownField.String(), string(code(res)), "the resource itself declares no labels.env")
+	assert.Equal(t, quarryerr.CodeUnknownField.String(), string(code(res)), "the resource itself declares no labels.env")
 
 	res, err = serve("unknown")
 	require.NoError(t, err)

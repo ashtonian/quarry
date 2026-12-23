@@ -7,12 +7,12 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/exchange"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
 
 // onPostgres compiles for PostgreSQL without a database.
-var onPostgres = providertest.Compile(filter.PostgresDialect{}) //nolint:gochecknoglobals // one compiling provider, which every example binds on
+var onPostgres = providertest.Compile(filtersql.Postgres(filtersql.PostgresConfig{})) //nolint:gochecknoglobals // one compiling provider, which every example binds on
 
 // A registered resource's schema document: what a client may filter, sort,
 // search and patch, with each field's label and facet.

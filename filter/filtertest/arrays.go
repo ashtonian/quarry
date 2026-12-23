@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // ArrayRecord is the scalar-array fixture, a row as a store holds it: a
@@ -109,7 +110,7 @@ func ArrayRecords() []ArrayRecord {
 
 // ArrayFacets are the buckets array facets count over ArrayRecords: each
 // row once per distinct element of the array's type.
-var ArrayFacets = map[string]map[string]int64{
+var ArrayFacets = map[string]map[string]int64{ //nolint:gochecknoglobals // read-only
 	"doc.tags":  {"a": 2, "b": 2, "c": 1, "A": 1},
 	"doc.flags": {"true": 2, "false": 1},
 	"labels":    {"x": 3, "y": 2, "a": 2, "z": 2},
@@ -118,7 +119,7 @@ var ArrayFacets = map[string]map[string]int64{
 
 // ArrayFacetOrders are ArrayFacets' numeric terms facets cut through a
 // tie, which by text would keep 100 before 3.
-var ArrayFacetOrders = map[string]FacetOrder{
+var ArrayFacetOrders = map[string]FacetOrder{ //nolint:gochecknoglobals // read-only
 	"scores": {Limit: 3, Keys: []string{"9", "1", "3"}},
 }
 
@@ -128,7 +129,7 @@ type arrayCase struct {
 	name, filter, want, unknown string
 }
 
-var arrayCases = []arrayCase{
+var arrayCases = []arrayCase{ //nolint:gochecknoglobals // read-only
 	{"path some eq", `{"doc.tags":{"$some":{"$eq":"a"}}}`, "ah", ""},
 	{"path some in", `{"doc.tags":{"$some":{"$in":["a","c"]}}}`, "abh", ""},
 	{"path some in none", `{"doc.tags":{"$some":{"$in":[]}}}`, "", ""},
@@ -201,7 +202,7 @@ type containsList struct {
 	unknown          string
 }
 
-var containsLists = []containsList{
+var containsLists = []containsList{ //nolint:gochecknoglobals // read-only
 	{field: "doc.tags", held: []any{"a", "b"}, absent: "zz", want: "a", unknown: "cdefijk"},
 	{field: "doc.counts", held: []any{int64(7)}, absent: int64(123456), want: "bg", unknown: "cdefhijk"},
 	{field: "doc.prices", held: []any{"9.5", "10.5"}, absent: "0.125", want: "a", unknown: "cdefhijk"},
@@ -269,14 +270,14 @@ func ArrayCases() []Case {
 // arrayCodedErrors are element conditions the parser refuses.
 func arrayCodedErrors() []Case {
 	cases := []Case{
-		{Name: "an element condition that is no object", Filter: `{"doc.tags":{"$some":"a"}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an element's NULL test", Filter: `{"doc.tags":{"$some":{"$null":true}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "an operator of another type", Filter: `{"doc.counts":{"$some":{"$like":"1%"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "a member of an element", Filter: `{"doc.tags":{"$some":{"x":"a"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
-		{Name: "a value of another type", Filter: `{"doc.counts":{"$some":{"$eq":"seven"}}}`, ParseErr: filter.ECodeValueTypeMismatch.String()},
-		{Name: "an empty $or", Filter: `{"doc.tags":{"$some":{"$or":[]}}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an empty $not", Filter: `{"doc.tags":{"$some":{"$not":{}}}}`, ParseErr: filter.ECodeInvalidJSON.String()},
-		{Name: "an element condition on a scalar", Filter: `{"id":{"$some":{"$eq":"a"}}}`, ParseErr: filter.ECodeInvalidOperator.String()},
+		{Name: "an element condition that is no object", Filter: `{"doc.tags":{"$some":"a"}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an element's NULL test", Filter: `{"doc.tags":{"$some":{"$null":true}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "an operator of another type", Filter: `{"doc.counts":{"$some":{"$like":"1%"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "a member of an element", Filter: `{"doc.tags":{"$some":{"x":"a"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
+		{Name: "a value of another type", Filter: `{"doc.counts":{"$some":{"$eq":"seven"}}}`, ParseErr: quarryerr.CodeValueTypeMismatch.String()},
+		{Name: "an empty $or", Filter: `{"doc.tags":{"$some":{"$or":[]}}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an empty $not", Filter: `{"doc.tags":{"$some":{"$not":{}}}}`, ParseErr: quarryerr.CodeInvalidJSON.String()},
+		{Name: "an element condition on a scalar", Filter: `{"id":{"$some":{"$eq":"a"}}}`, ParseErr: quarryerr.CodeInvalidOperator.String()},
 	}
 	return cases
 }

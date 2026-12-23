@@ -132,44 +132,6 @@ func TestPaths_Refused(t *testing.T) {
 	}
 }
 
-// An element path reads one decoded element, or a Document holding it,
-// through ElementRow, which refuses an element of another type; PathValue,
-// which decodes a string document as JSON text, refuses the path.
-func TestPaths_ElementPathsReadElements(t *testing.T) {
-	schema, err := filtertest.ArraySchema()
-	require.NoError(t, err)
-	sku := schema.Fields["lines"].Elements.Fields["sku"]
-
-	_, _, err = filter.PathValue(`{"sku":"x"}`, sku)
-	assert.Error(t, err)
-
-	doc, err := filter.DecodeDocument([]byte(`{"sku":"x"}`))
-	require.NoError(t, err)
-	for _, elem := range []any{map[string]any{"sku": "x"}, doc, &doc} {
-		v, present, err := filter.ElementRow{Element: elem}.Value(sku)
-		require.NoError(t, err, "%T", elem)
-		assert.True(t, present, "%T", elem)
-		assert.Equal(t, "x", v, "%T", elem)
-	}
-	for _, elem := range []any{`{"sku":"x"}`, "x", json.Number("7"), 7.0, int64(7), true, nil, (*filter.Document)(nil), []any{map[string]any{"sku": "x"}}} {
-		_, present, err := filter.ElementRow{Element: elem}.Value(sku)
-		require.NoError(t, err)
-		assert.False(t, present, "%#v is no object", elem)
-	}
-	for _, elem := range []any{json.RawMessage(`{"sku":"x"}`), []byte(`{"sku":"x"}`), map[string]string{"sku": "x"}} {
-		_, _, err := filter.ElementRow{Element: elem}.Value(sku)
-		assert.Error(t, err, "%T is not decoded JSON", elem)
-	}
-
-	// A document column named like the element placeholder is a column.
-	color := &filter.FieldSchema{ExternalName: "doc.color", DataType: core.FieldTypeString,
-		Path: &filter.JSONPath{Column: "elem__", Segments: []string{"color"}, Storage: filter.StorageJSONB}}
-	v, present, err := filter.PathValue(`{"color":"red"}`, color)
-	require.NoError(t, err)
-	assert.True(t, present)
-	assert.Equal(t, "red", v)
-}
-
 // A struct a database holds as a scalar (a decimal) declares its type and
 // filters as that scalar.
 func TestPaths_ScalarStorage(t *testing.T) {
@@ -183,40 +145,6 @@ func TestPaths_ScalarStorage(t *testing.T) {
 	assert.Equal(t, core.FieldTypeFloat, f.DataType)
 	assert.Nil(t, f.Path)
 	assert.Contains(t, f.EffectiveOperators(), filter.OpGt)
-}
-
-func TestPaths_WithPathsIsARequestView(t *testing.T) {
-	base, err := filter.GenerateFilterSchema[pathItem](core.NewSchemaGenerator())
-	require.NoError(t, err)
-
-	view, err := base.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString}, filter.PathDecl{Path: "doc.extra.n", Type: core.FieldTypeInt})
-	require.NoError(t, err)
-	assert.Contains(t, view.Fields, "attrs.tier")
-	assert.Contains(t, view.Fields, "doc.extra.n")
-	assert.NotContains(t, base.Fields, "attrs.tier", "the shared schema is unchanged")
-	assert.Equal(t, filter.StorageJSON, view.Fields["attrs.tier"].Path.Storage, "a request path takes its document's storage")
-
-	ast, err := filter.NewFilterParser(view, nil).Parse(`{"attrs.tier":"gold"}`)
-	require.NoError(t, err)
-	res, err := filter.NewSQLBuilder(view, filter.PostgresDialect{}).Build(ast)
-	require.NoError(t, err)
-	assert.Equal(t, `(CASE WHEN jsonb_typeof(("path_items"."attrs")::jsonb -> 'tier') = 'string' THEN (("path_items"."attrs")::jsonb ->> 'tier') END) = $1`, res.Where)
-	assert.Equal(t, []any{"gold"}, res.Args)
-
-	for name, d := range map[string]filter.PathDecl{
-		"not a document": {Path: "id.x", Type: core.FieldTypeString},
-		"unknown field":  {Path: "nope.x", Type: core.FieldTypeString},
-		"no member":      {Path: "attrs", Type: core.FieldTypeString},
-		"duplicate":      {Path: "attrs.color", Type: core.FieldTypeString},
-		"bad type":       {Path: "attrs.x", Type: core.FieldTypeArray},
-	} {
-		_, err := base.WithPaths(d)
-		assert.Error(t, err, name)
-	}
-	_, withPathsErr := base.WithPaths(filter.PathDecl{Path: "attrs.ok", Type: core.FieldTypeString}, filter.PathDecl{Path: "attrs.ok", Type: core.FieldTypeString})
-	if withPathsErr == nil {
-		t.Error("a request declaring one path twice must fail")
-	}
 }
 
 // A declared path keeps its own copy of the declaration's operators and
@@ -241,32 +169,6 @@ func TestPaths_WithPathsCopiesTheDeclaration(t *testing.T) {
 	assert.InDelta(t, 10.0, *f.FacetSchema.Ranges[0].Max, 0)
 	assert.InDelta(t, 10.0, *f.FacetSchema.Ranges[1].Min, 0)
 	assert.Empty(t, facet.Field, "the caller's facet is not written to")
-}
-
-func TestPaths_SQLiteRendering(t *testing.T) {
-	s, err := filter.GenerateFilterSchema[pathItem](core.NewSchemaGenerator())
-	require.NoError(t, err)
-	got := filter.FieldExpr(filter.SQLiteDialect{}, s.Fields["attrs.a-b.c_d"])
-	assert.True(t, strings.HasPrefix(got, `(CASE WHEN json_type("path_items"."attrs", '$."a-b"."c_d"') = 'text' AND lower(json_extract("path_items"."attrs", '$."a-b"."c_d"')) GLOB '`), got)
-}
-
-func TestPaths_SortKeys(t *testing.T) {
-	s, err := filter.GenerateSortSchema[filtertest.PathRecord](core.NewSchemaGenerator())
-	require.NoError(t, err)
-	for name, column := range map[string]string{"attrs.size": "attrs", "attrs.seen": "attrs", "attrs.color": "attrs", "settings.level": "settings"} {
-		k := s.Fields[name]
-		require.NotNil(t, k, name)
-		require.NotNil(t, k.Path, name)
-		assert.Equal(t, column, k.Column, "%s: a cursor reads the document's row column", name)
-		assert.True(t, k.Nullable, "%s: an absent member sorts as NULL", name)
-	}
-	assert.NotContains(t, s.Fields, "attrs.ratio", "a path without the sort capability is not a sort key")
-	assert.NotContains(t, s.Fields, "settings.mode", "a member not tagged sort is not a sort key")
-
-	sr, err := filter.ParseSort(s, "-attrs.size")
-	require.NoError(t, err)
-	size := `("path_records"."attrs" ->> 'size')`
-	assert.Equal(t, `ORDER BY (CASE WHEN (jsonb_typeof("path_records"."attrs" -> 'size') = 'number' AND length(split_part(ltrim(`+size+`, '-'), '.', 1)) + length(rtrim(split_part(`+size+`, '.', 2), '0')) <= 1000) THEN `+size+`::numeric END) DESC NULLS FIRST`, sr.ToSQL(filter.PostgresDialect{}))
 }
 
 func TestPaths_SortWithPaths(t *testing.T) {
@@ -368,58 +270,4 @@ func TestPathValue_NumberMembers(t *testing.T) {
 			}
 		})
 	}
-}
-
-// An array member's elements of another kind are left out, wherever they
-// fall, in a Document as in its text.
-func TestPathValue_ArrayMembers(t *testing.T) {
-	labels := &filter.FieldSchema{ExternalName: "attrs.labels", DataType: core.FieldTypeArray, Elem: core.FieldTypeString,
-		Path: &filter.JSONPath{Column: "attrs", Segments: []string{"labels"}, Storage: filter.StorageJSONB}}
-	for _, tt := range []struct {
-		name string
-		doc  string
-		want []any
-	}{
-		{"strings", `{"labels":["a","b"]}`, []any{"a", "b"}},
-		{"another kind after strings", `{"labels":["a",1,null,"b"]}`, []any{"a", "b"}},
-		{"another kind first", `{"labels":[1,"a"]}`, []any{"a"}},
-		{"none of the type", `{"labels":[1,true]}`, nil},
-		{"empty", `{"labels":[]}`, nil},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			doc, err := filter.DecodeDocumentString(tt.doc)
-			require.NoError(t, err)
-			for _, held := range []any{tt.doc, &doc} {
-				got, present, err := filter.PathValue(held, labels)
-				require.NoError(t, err)
-				assert.Equal(t, tt.want != nil, present)
-				if tt.want != nil {
-					assert.Equal(t, tt.want, got)
-				}
-			}
-		})
-	}
-}
-
-func TestPaths_Facets(t *testing.T) {
-	s, err := filtertest.PathSchema()
-	require.NoError(t, err)
-	color := s.Fields["attrs.color"]
-	require.True(t, color.Facetable)
-	assert.Equal(t, filter.FacetTerms, color.FacetSchema.Type)
-	level := s.Fields["settings.level"]
-	require.True(t, level.Facetable)
-	assert.Equal(t, filter.FacetTypeRange, level.FacetSchema.Type)
-	assert.False(t, s.Fields["attrs.size"].Facetable)
-
-	view, err := s.WithPaths(filter.PathDecl{Path: "attrs.tier", Type: core.FieldTypeString, Facet: &filter.FacetSchema{Type: filter.FacetTerms, Limit: 5}})
-	require.NoError(t, err)
-	tier := view.Fields["attrs.tier"]
-	require.True(t, tier.Facetable)
-	assert.Equal(t, "attrs.tier", tier.FacetSchema.Field)
-	assert.Equal(t, 5, tier.FacetSchema.Limit)
-
-	q, err := filter.BuildFacetQuery(view, filter.PostgresDialect{}, "1=1", nil, []filter.FacetRequest{{Field: "attrs.tier"}})
-	require.NoError(t, err)
-	assert.Contains(t, q.SQL, `(CASE WHEN jsonb_typeof("path_records"."attrs" -> 'tier') = 'string' THEN ("path_records"."attrs" ->> 'tier') END) AS`)
 }

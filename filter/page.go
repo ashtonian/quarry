@@ -23,8 +23,29 @@ type PageInfo struct {
 	// (TotalEstimated); false for an exact count.
 	TotalCountEstimated bool `json:"total_count_estimated,omitempty"`
 	// TotalCountAtLeast is a TotalCount its count's bound stopped at
-	// (ComposedList.CountAtLeast): the population holds TotalCount rows or
-	// more. False for a count that read every row it matched, and for an
-	// estimate.
+	// (filtersql.ComposedList.CountAtLeast): the population holds TotalCount
+	// rows or more. False for a count that read every row it matched, and
+	// for an estimate.
 	TotalCountAtLeast bool `json:"total_count_at_least,omitempty"`
+}
+
+// Total is how a list counts the population it matches: not at all
+// (TotalNone), every row (TotalExact), or by the database planner's estimate
+// where the dialect has one (TotalEstimated,
+// filtersql.Dialect.EstimateRows), which a provider replaces with the exact
+// count below its threshold.
+type Total string
+
+// The totals a list asks for; the include_total parameter names the last
+// two.
+const (
+	TotalNone      Total = ""
+	TotalExact     Total = "exact"
+	TotalEstimated Total = "estimated"
+)
+
+// Known reports whether t is one of the totals: none, exact or estimated.
+func (t Total) Known() bool {
+	known := t == TotalNone || t == TotalExact || t == TotalEstimated
+	return known
 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
@@ -14,7 +14,7 @@ import (
 // Provider is the database an application's resources run on.
 type Provider struct {
 	name    string
-	dialect filter.Dialect
+	dialect filtersql.Dialect
 	// db runs every request: on its writer, its reader handle
 	// (sqlexec.Database.Reader) or a transaction it joins.
 	db *sqlexec.Database

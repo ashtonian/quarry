@@ -16,6 +16,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -123,7 +124,7 @@ func includeReadsStopAtTheCapPerOwner(t *testing.T, engine Engine) {
 			name    string
 			field   *filter.FieldSchema
 			owners  []core.Key
-			columns []filter.ExpandColumn
+			columns []filtersql.ExpandColumn
 			want    filter.IncludeRows
 			// table is the expansion's table; junction what the expansion's
 			// statement reads the pairs under on PostgreSQL.
@@ -133,14 +134,14 @@ func includeReadsStopAtTheCapPerOwner(t *testing.T, engine Engine) {
 		}{
 			{
 				name: "has-many", field: pairField("pair_owners", hasManyOf("pair_children")), owners: owners,
-				columns: []filter.ExpandColumn{{Name: "state", Term: `"pair_children"."state"`}},
+				columns: []filtersql.ExpandColumn{{Name: "state", Term: `"pair_children"."state"`}},
 				want:    filter.IncludeRows{IDs: ownChildren, Truncated: []string{"big"}},
 				table:   "pair_children", junction: "pair_children",
 				search: "SEARCH j USING COVERING INDEX pair_children_owner (owner_id=?)",
 			},
 			{
 				name: "many-to-many", field: pairField("pair_owners", manyToManyOf("pair_owner_targets", "pair_targets")), owners: owners,
-				columns: []filter.ExpandColumn{{Name: "id", Term: `"pair_targets"."id"`}},
+				columns: []filtersql.ExpandColumn{{Name: "id", Term: `"pair_targets"."id"`}},
 				want:    filter.IncludeRows{IDs: pairedTargets, Truncated: []string{"big"}},
 				table:   "pair_targets", junction: "j",
 				search: "SEARCH j USING COVERING INDEX pair_owner_targets_owner (owner_id=?)",
@@ -148,25 +149,25 @@ func includeReadsStopAtTheCapPerOwner(t *testing.T, engine Engine) {
 			{
 				name: "belongs-to", field: pairField("pair_children", belongsToOf("pair_children", "pair_owners")),
 				owners:  []core.Key{{"c0000"}, {"c1999"}, {"s1-a"}, {"s4-b"}},
-				columns: []filter.ExpandColumn{{Name: "id", Term: `"pair_owners"."id"`}},
+				columns: []filtersql.ExpandColumn{{Name: "id", Term: `"pair_owners"."id"`}},
 				want:    filter.IncludeRows{IDs: map[string][]string{"c0000": {"big"}, "c1999": {"big"}, "s1-a": {"s1"}, "s4-b": {"s4"}}},
 				table:   "pair_owners", junction: "j",
 				search: "SEARCH j USING INDEX sqlite_autoindex_pair_children_1 (id=?)",
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				capped := filter.WithMaxIncludePerRelation(perOwner)
+				capped := filtersql.WithMaxIncludePerRelation(perOwner)
 				readsAtMost := float64(len(tc.owners) * (perOwner + 1))
 				rows := 0
 				for _, ids := range tc.want.IDs {
 					rows += len(ids)
 				}
 
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
 				require.NoError(t, err)
 				assert.Equal(t, tc.want, includeRows(t, db, include))
 
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, tc.columns, capped)
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, tc.owners, tc.columns, capped)
 				require.NoError(t, err)
 				expanded, values, err := expandedPairs(t, db, expand, len(tc.columns))
 				require.NoError(t, err, expand.SQL)
@@ -288,14 +289,14 @@ func includeReadsSmallTablesByKey(t *testing.T, engine Engine) {
 			{name: "belongs-to", field: pairField("small_children", belongsToOf("small_children", "small_owners")), owners: children, want: childOwners, table: "small_owners", named: "small_owners"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				capped := filter.WithMaxIncludePerRelation(10)
+				capped := filtersql.WithMaxIncludePerRelation(10)
 				want := filter.IncludeRows{IDs: tc.want}
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
 				require.NoError(t, err)
 				assert.Equal(t, want, includeRows(t, db, include))
 
-				columns := []filter.ExpandColumn{{Name: "id", Term: "id"}}
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, columns, capped)
+				columns := []filtersql.ExpandColumn{{Name: "id", Term: "id"}}
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, tc.owners, columns, capped)
 				require.NoError(t, err)
 				expanded, values, err := expandedPairs(t, db, expand, len(columns))
 				require.NoError(t, err, expand.SQL)
@@ -338,19 +339,19 @@ func includeReadsEachOwnerOnce(t *testing.T, engine Engine) {
 		for _, tc := range []struct {
 			name    string
 			field   *filter.FieldSchema
-			columns []filter.ExpandColumn
+			columns []filtersql.ExpandColumn
 			want    map[string][]string
 		}{
-			{"has-many", pairField("once_owners", hasManyOf("once_children")), []filter.ExpandColumn{{Name: "id", Term: `"once_children"."id"`}},
+			{"has-many", pairField("once_owners", hasManyOf("once_children")), []filtersql.ExpandColumn{{Name: "id", Term: `"once_children"."id"`}},
 				map[string][]string{"a": {"a1", "a2"}, "b": {"b1"}}},
-			{"many-to-many", pairField("once_owners", manyToManyOf("once_pairs", "once_targets")), []filter.ExpandColumn{{Name: "id", Term: `"once_targets"."id"`}},
+			{"many-to-many", pairField("once_owners", manyToManyOf("once_pairs", "once_targets")), []filtersql.ExpandColumn{{Name: "id", Term: `"once_targets"."id"`}},
 				map[string][]string{"a": {"k1", "k2"}, "b": {"k2"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, owners)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, owners)
 				require.NoError(t, err)
 				assert.Equal(t, filter.IncludeRows{IDs: tc.want}, includeRows(t, db, include))
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
 				require.NoError(t, err)
 				expanded, values, err := expandedPairs(t, db, expand, 1)
 				require.NoError(t, err, expand.SQL)
@@ -388,19 +389,19 @@ func includeReadsIntegerOwnersOfTextColumns(t *testing.T, engine Engine) {
 		for _, tc := range []struct {
 			name    string
 			field   *filter.FieldSchema
-			columns []filter.ExpandColumn
+			columns []filtersql.ExpandColumn
 			want    map[string][]string
 		}{
-			{"has-many", integerOwners(hasManyOf("counted_children")), []filter.ExpandColumn{{Name: "id", Term: `"counted_children"."id"`}},
+			{"has-many", integerOwners(hasManyOf("counted_children")), []filtersql.ExpandColumn{{Name: "id", Term: `"counted_children"."id"`}},
 				map[string][]string{"1": {"c1", "c2"}, "2": {"c3"}}},
-			{"many-to-many", integerOwners(manyToManyOf("counted_pairs", "counted_targets")), []filter.ExpandColumn{{Name: "id", Term: `"counted_targets"."id"`}},
+			{"many-to-many", integerOwners(manyToManyOf("counted_pairs", "counted_targets")), []filtersql.ExpandColumn{{Name: "id", Term: `"counted_targets"."id"`}},
 				map[string][]string{"1": {"k1", "k2"}, "2": {"k2"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, owners)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, owners)
 				require.NoError(t, err)
 				assert.Equal(t, filter.IncludeRows{IDs: tc.want}, includeRows(t, db, include))
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
 				require.NoError(t, err)
 				expanded, _, err := expandedPairs(t, db, expand, 1)
 				require.NoError(t, err, expand.SQL)
@@ -440,20 +441,20 @@ func expandReadsTermsReadTheTableAlone(t *testing.T, engine Engine) {
 		// terms are the columns read of table: its key, its title lowered
 		// through a bare column name, and on PostgreSQL whether xmin reads
 		// and how many columns the whole row holds.
-		terms := func(table string) []filter.ExpandColumn {
-			columns := []filter.ExpandColumn{{Name: "id", Term: `"` + table + `"."id"`}, {Name: "label", Term: `lower(title) AS "label"`}}
+		terms := func(table string) []filtersql.ExpandColumn {
+			columns := []filtersql.ExpandColumn{{Name: "id", Term: `"` + table + `"."id"`}, {Name: "label", Term: `lower(title) AS "label"`}}
 			if b.engine == Postgres {
 				columns = append(columns,
-					filter.ExpandColumn{Name: "versioned", Term: `CAST(CAST("` + table + `".xmin AS TEXT) IS NOT NULL AS TEXT) AS "versioned"`},
-					filter.ExpandColumn{Name: "width", Term: `CAST((SELECT count(*) FROM jsonb_object_keys(to_jsonb("` + table + `"))) AS TEXT) AS "width"`})
+					filtersql.ExpandColumn{Name: "versioned", Term: `CAST(CAST("` + table + `".xmin AS TEXT) IS NOT NULL AS TEXT) AS "versioned"`},
+					filtersql.ExpandColumn{Name: "width", Term: `CAST((SELECT count(*) FROM jsonb_object_keys(to_jsonb("` + table + `"))) AS TEXT) AS "width"`})
 			}
 			return columns
 		}
 		// read is the expansion's rows' columns after the key, by key.
-		read := func(t *testing.T, field *filter.FieldSchema, owners []core.Key, table string, opts ...filter.IncludeQueryOption) map[string][]string {
+		read := func(t *testing.T, field *filter.FieldSchema, owners []core.Key, table string, opts ...filtersql.IncludeQueryOption) map[string][]string {
 			t.Helper()
 			columns := terms(table)
-			q, err := filter.BuildExpandQuery(field, b.dialect, owners, columns, opts...)
+			q, err := filtersql.BuildExpandQuery(field, b.dialect, owners, columns, opts...)
 			require.NoError(t, err)
 			_, values, err := expandedPairs(t, db, q, len(columns))
 			require.NoError(t, err, q.SQL)
@@ -484,7 +485,7 @@ func expandReadsTermsReadTheTableAlone(t *testing.T, engine Engine) {
 			"id":        {ExternalName: "id", Column: "id", DataType: core.FieldTypeString},
 			"tenant_id": {ExternalName: "tenant_id", Column: "tenant_id", DataType: core.FieldTypeString},
 		}}
-		rowTenant := []filter.IncludeQueryOption{filter.WithIncludeRelationScope(filter.RelationScope{RowTenant: "tenant_id"}), filter.WithIncludeOwner(owner)}
+		rowTenant := []filtersql.IncludeQueryOption{filtersql.WithIncludeRelationScope(filtersql.RelationScope{RowTenant: "tenant_id"}), filtersql.WithIncludeOwner(owner)}
 		hasMany := hasManyOf("bare_children")
 		hasMany.TenantColumn, hasMany.OwnerKey = "tenant_id", []string{"id"}
 		assert.Equal(t, children, read(t, pairField("bare_owners", hasMany), owners, "bare_children", rowTenant...), "a has-many in the owner row's tenant")
@@ -527,7 +528,7 @@ func expandReadsTableColumnsOfComputedNames(t *testing.T, engine Engine) {
 		b.load(t, db, table("clash_targets", id, "id", "state"), [][]any{row("k1", "on"), row("k2", "off"), row("k3", "on")})
 		b.load(t, db, table("clash_pairs", nil, "owner_id", "target_id"), [][]any{row("a", "k1"), row("a", "k2"), row("a", "k3"), row("b", "k2")})
 		b = b.typed(t, db)
-		capped := filter.WithMaxIncludePerRelation(2)
+		capped := filtersql.WithMaxIncludePerRelation(2)
 
 		for _, tc := range []struct {
 			name   string
@@ -556,18 +557,18 @@ func expandReadsTableColumnsOfComputedNames(t *testing.T, engine Engine) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, tc.owners, capped)
 				require.NoError(t, err)
 				assert.Equal(t, tc.want, includeRows(t, db, include))
 
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filter.ExpandColumn{{Name: "state", Term: q(tc.table) + "." + q("state")}}, capped)
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filtersql.ExpandColumn{{Name: "state", Term: q(tc.table) + "." + q("state")}}, capped)
 				require.NoError(t, err)
 				expanded, values, err := expandedPairs(t, db, expand, 1)
 				require.NoError(t, err, expand.SQL)
 				assert.Equal(t, tc.want, expanded)
 				assert.Equal(t, tc.states, values, "the table's own column")
 
-				_, err = filter.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filter.ExpandColumn{{Name: "quarry__more", Term: q(tc.table) + "." + q("quarry__more")}}, capped)
+				_, err = filtersql.BuildExpandQuery(tc.field, b.dialect, tc.owners, []filtersql.ExpandColumn{{Name: "quarry__more", Term: q(tc.table) + "." + q("quarry__more")}}, capped)
 				require.ErrorContains(t, err, "begins with quarry__")
 			})
 		}
@@ -603,19 +604,19 @@ func includeReadsKeyColumnsAlone(t *testing.T, engine Engine) {
 		for _, tc := range []struct {
 			name    string
 			field   *filter.FieldSchema
-			columns []filter.ExpandColumn
+			columns []filtersql.ExpandColumn
 			want    map[string][]string
 		}{
-			{"has-many", pairField("key_owners", hasManyOf("key_children")), []filter.ExpandColumn{{Name: "note", Term: `"key_children"."note"`}},
+			{"has-many", pairField("key_owners", hasManyOf("key_children")), []filtersql.ExpandColumn{{Name: "note", Term: `"key_children"."note"`}},
 				map[string][]string{"a": {"a1", "a2"}, "b": {"b1"}}},
-			{"many-to-many", pairField("key_owners", manyToManyOf("key_pairs", "key_targets")), []filter.ExpandColumn{{Name: "note", Term: `"key_targets"."note"`}},
+			{"many-to-many", pairField("key_owners", manyToManyOf("key_pairs", "key_targets")), []filtersql.ExpandColumn{{Name: "note", Term: `"key_targets"."note"`}},
 				map[string][]string{"a": {"k1"}, "b": {"k1", "k2"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				include, err := filter.BuildIncludeQuery(tc.field, b.dialect, owners)
+				include, err := filtersql.BuildIncludeQuery(tc.field, b.dialect, owners)
 				require.NoError(t, err)
 				assert.Equal(t, filter.IncludeRows{IDs: tc.want}, includeRows(t, db, include))
-				expand, err := filter.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
+				expand, err := filtersql.BuildExpandQuery(tc.field, b.dialect, owners, tc.columns)
 				require.NoError(t, err)
 				expanded, _, err := expandedPairs(t, db, expand, 1)
 				require.NoError(t, err, expand.SQL)
@@ -654,7 +655,7 @@ func includeReadsKeyColumnsAlone(t *testing.T, engine Engine) {
 				rel.SourceColumns, rel.SourceTypes = []string{tc.column}, []core.TypeInfo{tc.key}
 				field := pairField("text_owners", rel)
 				field.RelatedBy[0].DataType = tc.key.Type
-				include, err := filter.BuildIncludeQuery(field, b.dialect, tc.owners)
+				include, err := filtersql.BuildIncludeQuery(field, b.dialect, tc.owners)
 				require.NoError(t, err)
 				assert.Equal(t, filter.IncludeRows{IDs: tc.want}, includeRows(t, db, include), tc.column)
 			}
@@ -690,12 +691,12 @@ func expandReadsTargetKeyCollation(t *testing.T, engine Engine) {
 		owners := []core.Key{{"o1"}, {"o2"}}
 
 		named := filter.IncludeRows{IDs: map[string][]string{"o1": {`["W1","ABC"]`, `["W1","DEF"]`}, "o2": {`["W2","ABC"]`}}}
-		include, err := filter.BuildIncludeQuery(field, b.dialect, owners)
+		include, err := filtersql.BuildIncludeQuery(field, b.dialect, owners)
 		require.NoError(t, err)
 		assert.Equal(t, named, includeRows(t, db, include), "the include names each row by its own key")
 		searchesOnly(t, sqlitePlanNodes(t, db, include.SQL, include.Args), "nocase_stock")
 
-		expand, err := filter.BuildExpandQuery(field, b.dialect, owners, []filter.ExpandColumn{{Name: "qty", Term: `"nocase_stock"."qty"`}})
+		expand, err := filtersql.BuildExpandQuery(field, b.dialect, owners, []filtersql.ExpandColumn{{Name: "qty", Term: `"nocase_stock"."qty"`}})
 		require.NoError(t, err)
 		expanded, values, err := expandedPairs(t, db, expand, 1)
 		require.NoError(t, err, expand.SQL)
@@ -732,10 +733,10 @@ func includeReadsOwnerTextOfDeclaredStorage(t *testing.T, engine Engine) {
 		owners := []core.Key{{"10.0.0.1"}, {"192.168.0.0/16"}}
 		want := filter.IncludeRows{IDs: map[string][]string{"10.0.0.1": {"c1", "c2"}, "192.168.0.0/16": {"c3"}}}
 
-		include, err := filter.BuildIncludeQuery(field, b.dialect, owners)
+		include, err := filtersql.BuildIncludeQuery(field, b.dialect, owners)
 		require.NoError(t, err)
 		assert.Equal(t, want, includeRows(t, db, include))
-		expand, err := filter.BuildExpandQuery(field, b.dialect, owners, []filter.ExpandColumn{{Name: "id", Term: `"inet_children"."id"`}})
+		expand, err := filtersql.BuildExpandQuery(field, b.dialect, owners, []filtersql.ExpandColumn{{Name: "id", Term: `"inet_children"."id"`}})
 		require.NoError(t, err)
 		expanded, _, err := expandedPairs(t, db, expand, 1)
 		require.NoError(t, err, expand.SQL)
@@ -744,9 +745,9 @@ func includeReadsOwnerTextOfDeclaredStorage(t *testing.T, engine Engine) {
 }
 
 // expandedPairs reads q's statement on db, each row's n columns read as
-// text: the include its pairs name (filter.ExpandPairs) and each row's
+// text: the include its pairs name (filtersql.ExpandPairs) and each row's
 // columns, or the error the statement fails with.
-func expandedPairs(t *testing.T, db *sql.DB, q filter.ExpandQuery, n int) (filter.IncludeRows, [][]string, error) {
+func expandedPairs(t *testing.T, db *sql.DB, q filtersql.ExpandQuery, n int) (filter.IncludeRows, [][]string, error) {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), q.SQL, q.Args...)
 	if err != nil {

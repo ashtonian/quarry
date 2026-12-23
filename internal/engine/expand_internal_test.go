@@ -19,6 +19,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -139,7 +140,7 @@ func expandInputs() []expandCase {
 // expands.
 func (c expandCase) verdict(t *testing.T) expandCase {
 	t.Helper()
-	p := compiling(t, filter.PostgresDialect{})
+	p := compiling(t, filtersql.Postgres(filtersql.PostgresConfig{}))
 	ownersDef := quarry.MustDefine[capOwner]("cap_owners", quarry.PageSize(c.List.DefaultPageSize, c.List.MaxPageSize), quarry.MaxExpandRows(c.List.MaxExpandRows))
 	items := quarry.MustDefine[capItem]("cap_items")
 	var relations []quarry.ModelRelation

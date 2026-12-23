@@ -21,6 +21,8 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 )
@@ -35,12 +37,12 @@ type listWalk[T any] struct {
 
 // queryWalk walks the pages lq builds under opts, such as a filter, query
 // reading each built page's rows (filter.NewPage).
-func queryWalk[T any](lq *filter.ListQuery, query func(t *testing.T, res *filter.ListResult) []T, id func(T) int64, opts ...filter.ListOption) listWalk[T] {
+func queryWalk[T any](lq *filtersql.ListQuery, query func(t *testing.T, res *filtersql.ListResult) []T, id func(T) int64, opts ...filtersql.ListOption) listWalk[T] {
 	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
 		t.Helper()
-		built := slices.Concat([]filter.ListOption{filter.ListSort(sort), filter.ListLimit(limit)}, opts)
+		built := slices.Concat([]filtersql.ListOption{filtersql.ListSort(sort), filtersql.ListLimit(limit)}, opts)
 		if cursor != "" {
-			built = append(built, filter.ListCursor(cursor))
+			built = append(built, filtersql.ListCursor(cursor))
 		}
 		res, err := lq.Build(built...)
 		require.NoError(t, err)
@@ -221,7 +223,7 @@ func runCodedWalks(t *testing.T, b sqlBackend) {
 		Fields: map[string]*filter.FieldSchema{},
 	}
 	id := func(r codedItem) int64 { return r.ID }
-	w := queryWalk(mustListQuery(t, schema, sorts, b.dialect), func(t *testing.T, res *filter.ListResult) []codedItem {
+	w := queryWalk(mustListQuery(t, schema, sorts, b.dialect), func(t *testing.T, res *filtersql.ListResult) []codedItem {
 		query := queryCoded(t, db, table, res)
 		return query
 	}, id)
@@ -236,7 +238,7 @@ func runCodedWalks(t *testing.T, b sqlBackend) {
 	}
 }
 
-func queryCoded(t *testing.T, db *sql.DB, table string, res *filter.ListResult) []codedItem {
+func queryCoded(t *testing.T, db *sql.DB, table string, res *filtersql.ListResult) []codedItem {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT "+table+".id, "+table+".code FROM "+table+" "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)
@@ -365,13 +367,13 @@ func nonFiniteFloatSeekSQLiteNaNIsNull(t *testing.T, engine Engine) {
 				{Name: "id", Value: int64(1), Direction: filter.SortAsc},
 			}}
 			var args []any
-			where, err := filter.SeekPredicate(b.dialect, keys, token, func(v any) string {
+			where, err := filtersql.SeekPredicate(b.dialect, keys, token, func(v any) string {
 				args = append(args, v)
 				bind := b.dialect.Placeholder(len(args))
 				return bind
 			})
 			require.NoError(t, err)
-			got := dbtest.QueryRows[int64](t, db, "SELECT id FROM scores WHERE "+where+" "+filter.OrderByKeys(b.dialect, keys, tc.reverse), args...)
+			got := dbtest.QueryRows[int64](t, db, "SELECT id FROM scores WHERE "+where+" "+filtersql.OrderByKeys(b.dialect, keys, tc.reverse), args...)
 			assert.Equal(t, tc.want, got)
 		})
 	}
@@ -412,7 +414,7 @@ func nonFiniteFilterAndFacet(t *testing.T, engine Engine) {
 // on.
 type scoreDB struct {
 	db      *sql.DB
-	dialect filter.Dialect
+	dialect filtersql.Dialect
 	// column is the number column's SQL type.
 	column string
 	// field is the field's type: float or decimal.
@@ -469,7 +471,7 @@ func (s scoreDB) operand(n float64) any {
 
 // scoreList stores the seeds ids lists in a scores table, its score
 // column nullable or NOT NULL, and lists it, sortable by score.
-func scoreList(t *testing.T, s scoreDB, nullable bool, ids []int64) *filter.ListQuery {
+func scoreList(t *testing.T, s scoreDB, nullable bool, ids []int64) *filtersql.ListQuery {
 	t.Helper()
 	null := " NOT NULL"
 	if nullable {
@@ -516,7 +518,7 @@ func allIDs(s scoreDB) []int64 {
 func runNonFiniteWalks(t *testing.T, s scoreDB, nullable bool, want []int64) {
 	t.Helper()
 	lq := scoreList(t, s, nullable, want)
-	w := queryWalk(lq, func(t *testing.T, res *filter.ListResult) []scoreRow {
+	w := queryWalk(lq, func(t *testing.T, res *filtersql.ListResult) []scoreRow {
 		query := queryScores(t, s.db, res)
 		return query
 	},
@@ -527,7 +529,7 @@ func runNonFiniteWalks(t *testing.T, s scoreDB, nullable bool, want []int64) {
 	w.check(t, "-score", descending)
 }
 
-// runNonFiniteFilters holds filter.Evaluate to the database over a number
+// runNonFiniteFilters holds filtermem.Evaluate to the database over a number
 // column holding NaN, +Inf and -Inf: over the rows as the database reads
 // them back, each filter is True on exactly the rows its statement
 // selects.
@@ -535,7 +537,7 @@ func runNonFiniteFilters(t *testing.T, s scoreDB) {
 	t.Helper()
 	lq := scoreList(t, s, true, allIDs(s))
 	field := s.scoreField()
-	stored := queryScores(t, s.db, &filter.ListResult{Fragment: "ORDER BY scores.id"})
+	stored := queryScores(t, s.db, &filtersql.ListResult{Fragment: "ORDER BY scores.id"})
 	for _, node := range []*filter.FilterNode{
 		{Field: field, Op: filter.OpEq, Value: s.operand(1.5)},
 		{Field: field, Op: filter.OpNe, Value: s.operand(1.5)},
@@ -546,7 +548,7 @@ func runNonFiniteFilters(t *testing.T, s scoreDB) {
 		{Field: field, Op: filter.OpIn, Value: []any{s.operand(1.5), s.operand(0)}},
 		{Field: field, Op: filter.OpNin, Value: []any{s.operand(1.5), s.operand(0)}},
 	} {
-		res, err := lq.Build(filter.ListFilterAST(&filter.FilterAST{Root: node}), filter.ListLimit(len(s.seeds())))
+		res, err := lq.Build(filtersql.ListFilterAST(&filter.FilterAST{Root: node}), filtersql.ListLimit(len(s.seeds())))
 		require.NoError(t, err)
 		var selected []int64
 		for _, r := range queryScores(t, s.db, res) {
@@ -554,12 +556,12 @@ func runNonFiniteFilters(t *testing.T, s scoreDB) {
 		}
 		var evaluated []int64
 		for _, r := range stored {
-			truth, err := filter.Evaluate(node, filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+			truth, err := filtermem.Evaluate(node, filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 				ok := column == filter.ColumnRef{Table: "scores", Column: "score"}
 				return r.Score, ok
 			}))
 			require.NoError(t, err, "$%s %v over %d", node.Op, node.Value, r.ID)
-			if truth == filter.True {
+			if truth == filtermem.True {
 				evaluated = append(evaluated, r.ID)
 			}
 		}
@@ -570,22 +572,22 @@ func runNonFiniteFilters(t *testing.T, s scoreDB) {
 
 // runNonFiniteFacets holds a terms facet on a number column holding NaN,
 // +Inf and -Inf to want, its buckets as the statement counts them and as
-// Go counts the rows the database reads back (filter.FacetKeys,
+// Go counts the rows the database reads back (filtermem.FacetKeys,
 // filter.FacetBuckets): no NaN or infinity is a key.
 func runNonFiniteFacets(t *testing.T, s scoreDB, want []filter.FacetBucket) {
 	t.Helper()
 	scoreList(t, s, true, allIDs(s))
 	field := s.scoreField()
 	schema := &filter.ResourceSchema{Name: "scores", Fields: map[string]*filter.FieldSchema{"score": field}}
-	q, err := filter.BuildFacetQuery(schema, s.dialect, "1=1", nil, []filter.FacetRequest{{Field: "score", Limit: len(s.seeds())}})
+	q, err := filtersql.BuildFacetQuery(schema, s.dialect, "1=1", nil, []filtersql.FacetRequest{{Field: "score", Limit: len(s.seeds())}})
 	require.NoError(t, err)
 	results := queryFacets(t, s.db, q.SQL, q.Args...)
 	require.Len(t, results, 1)
 	assert.Equal(t, want, results[0].Buckets, "the statement's facet")
 
 	counts := map[string]int64{}
-	for _, r := range queryScores(t, s.db, &filter.ListResult{Fragment: "ORDER BY scores.id"}) {
-		keys, err := filter.FacetKeys(r.Score, field)
+	for _, r := range queryScores(t, s.db, &filtersql.ListResult{Fragment: "ORDER BY scores.id"}) {
+		keys, err := filtermem.FacetKeys(r.Score, field)
 		require.NoError(t, err, "row %d", r.ID)
 		for _, k := range keys {
 			counts[k]++
@@ -594,7 +596,7 @@ func runNonFiniteFacets(t *testing.T, s scoreDB, want []filter.FacetBucket) {
 	assert.Equal(t, want, filter.FacetBuckets(field, counts, len(s.seeds())), "the facet counted in Go")
 }
 
-func queryScores(t *testing.T, db *sql.DB, res *filter.ListResult) []scoreRow {
+func queryScores(t *testing.T, db *sql.DB, res *filtersql.ListResult) []scoreRow {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT scores.id, scores.score FROM scores "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)
@@ -637,7 +639,7 @@ func pathNumberWalkPostgresResumesAFloat64TokenFromItsRoundedValue(t *testing.T,
 		{Name: "id", Value: int64(2), Direction: filter.SortAsc},
 	}})
 	require.NoError(t, err)
-	res, err := lq.Build(filter.ListSort("n"), filter.ListLimit(len(quarrytest.MeasureSeeds())), filter.ListCursor(cursor))
+	res, err := lq.Build(filtersql.ListSort("n"), filtersql.ListLimit(len(quarrytest.MeasureSeeds())), filtersql.ListCursor(cursor))
 	require.NoError(t, err)
 	var ids []int64
 	for _, r := range queryMeasures(t, m.db, res) {
@@ -686,7 +688,7 @@ func sqliteMeasureOrder() []int64 {
 type measureDB struct {
 	b       sqlBackend
 	db      *sql.DB
-	dialect filter.Dialect
+	dialect filtersql.Dialect
 }
 
 // measuresOn is a fresh database of b whose measures document column is
@@ -703,7 +705,7 @@ func measureWalk(t *testing.T, m measureDB) listWalk[quarrytest.MeasureRow] {
 	t.Helper()
 	id := func(r quarrytest.MeasureRow) int64 { return r.ID }
 	lq := mustListQuery(t, measureSchema(), quarrytest.MeasureSorts(), m.dialect)
-	w := queryWalk(lq, func(t *testing.T, res *filter.ListResult) []quarrytest.MeasureRow {
+	w := queryWalk(lq, func(t *testing.T, res *filtersql.ListResult) []quarrytest.MeasureRow {
 		query := queryMeasures(t, m.db, res)
 		return query
 	}, id)
@@ -713,7 +715,7 @@ func measureWalk(t *testing.T, m measureDB) listWalk[quarrytest.MeasureRow] {
 // storedMeasures are the measures as the database reads them back.
 func storedMeasures(t *testing.T, m measureDB) []quarrytest.MeasureRow {
 	t.Helper()
-	measures := queryMeasures(t, m.db, &filter.ListResult{Fragment: "ORDER BY measures.id"})
+	measures := queryMeasures(t, m.db, &filtersql.ListResult{Fragment: "ORDER BY measures.id"})
 	return measures
 }
 
@@ -762,7 +764,7 @@ func measureSchema() *filter.ResourceSchema {
 	return schema
 }
 
-func queryMeasures(t *testing.T, db *sql.DB, res *filter.ListResult) []quarrytest.MeasureRow {
+func queryMeasures(t *testing.T, db *sql.DB, res *filtersql.ListResult) []quarrytest.MeasureRow {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT measures.id, measures.doc FROM measures "+res.Fragment, res.Args...)
 	require.NoError(t, err, res.Fragment)
@@ -777,7 +779,7 @@ func queryMeasures(t *testing.T, db *sql.DB, res *filter.ListResult) []quarrytes
 	return items
 }
 
-// runPathNumberFilters holds filter.Evaluate to the database over the
+// runPathNumberFilters holds filtermem.Evaluate to the database over the
 // seeds: each filter is True on exactly the rows its statement selects.
 func runPathNumberFilters(t *testing.T, m measureDB, filters []string) {
 	t.Helper()
@@ -790,12 +792,12 @@ func runPathNumberFilters(t *testing.T, m measureDB, filters []string) {
 		selected := selectedMeasures(t, m, schema, ast)
 		var evaluated []int64
 		for _, r := range stored {
-			truth, err := filter.Evaluate(ast.Root, filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+			truth, err := filtermem.Evaluate(ast.Root, filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 				ok := column == filter.ColumnRef{Table: "measures", Column: "doc"}
 				return r.Doc, ok
 			}))
 			require.NoError(t, err, "%s over %d", q, r.ID)
-			if truth == filter.True {
+			if truth == filtermem.True {
 				evaluated = append(evaluated, r.ID)
 			}
 		}
@@ -809,7 +811,7 @@ func selectedMeasures(t *testing.T, m measureDB, schema *filter.ResourceSchema, 
 	t.Helper()
 	var selected []int64
 	lq := mustListQuery(t, schema, quarrytest.MeasureSorts(), m.dialect)
-	res, err := lq.Build(filter.ListFilterAST(ast), filter.ListLimit(len(quarrytest.MeasureSeeds())))
+	res, err := lq.Build(filtersql.ListFilterAST(ast), filtersql.ListLimit(len(quarrytest.MeasureSeeds())))
 	require.NoError(t, err)
 	for _, r := range queryMeasures(t, m.db, res) {
 		selected = append(selected, r.ID)
@@ -819,7 +821,7 @@ func selectedMeasures(t *testing.T, m measureDB, schema *filter.ResourceSchema, 
 
 // runPathNumberFacets holds the terms facets of n and ns to the statement's
 // count, and to Go's count of the rows the database
-// reads back (filter.FacetKeys, filter.FacetBuckets): a member beyond the
+// reads back (filtermem.FacetKeys, filter.FacetBuckets): a member beyond the
 // bound is in no bucket.
 func runPathNumberFacets(t *testing.T, m measureDB) {
 	t.Helper()
@@ -830,12 +832,12 @@ func runPathNumberFacets(t *testing.T, m measureDB) {
 	for _, name := range []string{"n", "ns"} {
 		t.Run(name, func(t *testing.T) {
 			field := schema.Fields[name]
-			results := facetQuery(t, m.db, m.dialect, schema, []filter.FacetRequest{{Field: name, Limit: limit}})
+			results := facetQuery(t, m.db, m.dialect, schema, []filtersql.FacetRequest{{Field: name, Limit: limit}})
 			require.Len(t, results, 1)
 
 			counts := map[string]int64{}
 			for _, r := range stored {
-				keys, err := filter.FacetKeys(r.Doc, field)
+				keys, err := filtermem.FacetKeys(r.Doc, field)
 				require.NoError(t, err, "row %d", r.ID)
 				for _, k := range keys {
 					counts[k]++
@@ -947,9 +949,9 @@ func runNullableWrappers(t *testing.T, b sqlBackend) {
 				}
 				var evaluated []visit
 				for _, v := range visits {
-					truth, err := filter.Evaluate(ast.Root, visitRow(v))
+					truth, err := filtermem.Evaluate(ast.Root, visitRow(v))
 					require.NoError(t, err)
-					if truth == filter.True {
+					if truth == filtermem.True {
 						evaluated = append(evaluated, v)
 					}
 				}
@@ -996,12 +998,12 @@ func visitLists(t *testing.T, b sqlBackend, db *sql.DB, fs *filter.ResourceSchem
 	lq := mustListQuery(t, fs, ss, b.dialect)
 	lists := func(t *testing.T, f string, policy *filter.PolicyConstraints, sort string, limit int, cursor string) *filter.Page[visit] {
 		t.Helper()
-		opts := []filter.ListOption{filter.ListFilter(f), filter.ListSort(sort), filter.ListLimit(limit)}
+		opts := []filtersql.ListOption{filtersql.ListFilter(f), filtersql.ListSort(sort), filtersql.ListLimit(limit)}
 		if cursor != "" {
-			opts = append(opts, filter.ListCursor(cursor))
+			opts = append(opts, filtersql.ListCursor(cursor))
 		}
 		if policy != nil {
-			opts = append(opts, filter.ListPolicy(policy))
+			opts = append(opts, filtersql.ListPolicy(policy))
 		}
 		res, err := lq.Build(opts...)
 		require.NoError(t, err)
@@ -1016,7 +1018,7 @@ func visitLists(t *testing.T, b sqlBackend, db *sql.DB, fs *filter.ResourceSchem
 }
 
 // selectVisits runs res over the visits table.
-func selectVisits(t *testing.T, db *sql.DB, res *filter.ListResult) []visit {
+func selectVisits(t *testing.T, db *sql.DB, res *filtersql.ListResult) []visit {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), "SELECT id, score, seen_at, deleted_at FROM visits "+res.Fragment, res.Args...)
 	require.NoError(t, err)
@@ -1032,7 +1034,7 @@ func selectVisits(t *testing.T, db *sql.DB, res *filter.ListResult) []visit {
 }
 
 // visitRow is v as an in-memory store holds it: its Go values by column.
-func visitRow(v visit) filter.ColumnRow {
+func visitRow(v visit) filtermem.ColumnRow {
 	columns := map[string]any{"id": v.ID, "score": v.Score, "seen_at": v.SeenAt, "deleted_at": v.DeletedAt}
 	row := func(column filter.ColumnRef) (any, bool) {
 		value, ok := columns[column.Column]

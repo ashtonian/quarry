@@ -52,7 +52,7 @@ func requireTooLong(t *testing.T, err error, detail, name string) {
 	t.Helper()
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v is no Error", err)
-	assert.Equal(t, filter.ECodeValueTypeMismatch.String(), pe.Code, pe.Message)
+	assert.Equal(t, quarryerr.CodeValueTypeMismatch.String(), pe.Code, pe.Message)
 	assert.Equal(t, map[string]any{detail: name}, pe.Details)
 	assert.Contains(t, pe.Message, "characters")
 }
@@ -104,28 +104,4 @@ func TestMaxPatternLength_BoundsTextOperands(t *testing.T) {
 		_, err = filter.NewFilterParser(schema, cfg).Parse(`{"name":"` + strings.Repeat("a", 10) + `"}`)
 		require.NoError(t, err, "an equality is no pattern")
 	})
-}
-
-// A search term is held to MaxPatternLength characters, refused with
-// E2073 naming the search parameter, before a list composes.
-func TestMaxPatternLength_BoundsSearch(t *testing.T) {
-	schema, search := patternSchema()
-	limit := core.DefaultConfig().MaxPatternLength
-	atTheBound := strings.Repeat("Ⱥ", limit)
-
-	require.NoError(t, filter.CheckSearchQuery(search, atTheBound, nil))
-	requireTooLong(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", nil), quarryerr.DetailParameter, filter.ParamSearch)
-	renamed := &filter.SearchSchema{Fields: search.Fields, Param: "q"}
-	requireTooLong(t, filter.CheckSearchQuery(renamed, atTheBound+"Ⱥ", nil), quarryerr.DetailParameter, "q")
-	require.NoError(t, filter.CheckSearchQuery(search, atTheBound+"Ⱥ", &core.ParserConfig{MaxPatternLength: limit + 1}))
-
-	for _, d := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
-		lq, err := filter.NewListQuery(schema, nil, d)
-		require.NoError(t, err)
-		lq = lq.WithSearchSchema(search)
-		_, err = lq.Compose(filter.ListSearch(atTheBound))
-		require.NoError(t, err)
-		_, err = lq.Compose(filter.ListSearch(atTheBound + "Ⱥ"))
-		requireTooLong(t, err, quarryerr.DetailParameter, filter.ParamSearch)
-	}
 }

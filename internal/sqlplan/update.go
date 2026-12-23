@@ -7,6 +7,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -108,7 +109,7 @@ func (u *Update) Touches() bool {
 // operations as well, and is compiled with Current and Conflict, so a
 // target row it does not apply to fails the update rather than being
 // skipped.
-func CompileUpdate(untyped filter.Dialect, req backend.UpdateRequest) (*Update, error) {
+func CompileUpdate(untyped filtersql.Dialect, req backend.UpdateRequest) (*Update, error) {
 	res := req.Resource
 	d, err := Typed(untyped, req.Catalog, res)
 	if err != nil {
@@ -221,7 +222,7 @@ func CompileUpdate(untyped filter.Dialect, req backend.UpdateRequest) (*Update, 
 // conflictStatement selects, from one target row the patch's preconditions
 // do not all hold for, the position of the first that fails there:
 // a row of those the update's first statement locked when first holds.
-func conflictStatement(d filter.Dialect, req backend.UpdateRequest, pre []patch.Precondition, first bool) (*Bound, error) {
+func conflictStatement(d filtersql.Dialect, req backend.UpdateRequest, pre []patch.Precondition, first bool) (*Bound, error) {
 	where, args, err := compileWhere(d, req.Resource, req.Where, req.Relations, 0)
 	if err != nil {
 		return nil, err
@@ -243,8 +244,8 @@ func conflictStatement(d filter.Dialect, req backend.UpdateRequest, pre []patch.
 // list in the update's scope reads ANDed with the target, compiled for d
 // with its placeholders after offset ones, reaching related rows under
 // scope.
-func compileWhere(d filter.Dialect, res *backend.Resource, where *filter.FilterAST, scope filter.RelationScope, offset int) (string, []any, error) {
-	built, err := filter.NewSQLBuilder(res.Schema, d, filter.WithStartParam(offset), filter.WithRelationScope(scope)).Build(where)
+func compileWhere(d filtersql.Dialect, res *backend.Resource, where *filter.FilterAST, scope filtersql.RelationScope, offset int) (string, []any, error) {
+	built, err := filtersql.NewSQLBuilder(res.Schema, d, filtersql.WithStartParam(offset), filtersql.WithRelationScope(scope)).Build(where)
 	if err != nil {
 		return "", nil, err
 	}
@@ -260,7 +261,7 @@ func compileWhere(d filter.Dialect, res *backend.Resource, where *filter.FilterA
 // A replace or an add writes one junction row per owner and value, so a
 // filter-targeted update that matches many rows writes as many pairs as its
 // rows times the patch's values: bound the target as the batch it is.
-func Relations(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
+func Relations(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) ([]patch.RenderedRelationStatement, error) {
 	if len(plan.relations) == 0 || len(owners) == 0 {
 		return nil, nil
 	}
@@ -286,14 +287,14 @@ func Relations(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, 
 // relationOptions are what the pair statements of res's relation field,
 // of schema rel, are rendered with under scope: res's rows as the owners,
 // scope's tenant, and, through a target table, the targets scope may
-// relate (filter.VisibleRelated).
-func relationOptions(d filter.Dialect, res *backend.Resource, scope filter.RelationScope, field string, rel *core.RelationSchema) patch.RenderRelationOpOptions {
+// relate (filtersql.VisibleRelated).
+func relationOptions(d filtersql.Dialect, res *backend.Resource, scope filtersql.RelationScope, field string, rel *core.RelationSchema) patch.RenderRelationOpOptions {
 	opts := patch.RenderRelationOpOptions{Owner: patch.RelationOwner{Table: res.Table, Key: slices.Clone(res.Key), Tenant: res.Tenant}}
 	opts.TenantValue = scope.Tenant
 	if rel.TargetTable != "" {
 		schema := res.Schema.Fields[field]
 		opts.TargetVisible = func(alias string, bind func(any) string) (string, error) {
-			visibleRelated, err := filter.VisibleRelated(schema, d, alias, scope, bind)
+			visibleRelated, err := filtersql.VisibleRelated(schema, d, alias, scope, bind)
 			return visibleRelated, err
 		}
 	}
@@ -312,7 +313,7 @@ func relationOptions(d filter.Dialect, res *backend.Resource, scope filter.Relat
 // The rows are held to the update's tenant and nothing else: the keys are
 // the rows the update wrote, which RETURNING reports whatever their deleted
 // column or the policy now say.
-func Reread(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) (*Statement, error) {
+func Reread(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) (*Statement, error) {
 	if len(plan.relations) == 0 {
 		return nil, nil
 	}
@@ -323,7 +324,7 @@ func Reread(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, own
 // reread is the statement that reads res's rows of tenant with keys owners
 // as its Columns, for a write whose relation statements a computed column
 // may read; nil without computed columns or keys.
-func reread(untyped filter.Dialect, res *backend.Resource, catalog core.Catalog, tenant any, owners []core.Key) (*Statement, error) {
+func reread(untyped filtersql.Dialect, res *backend.Resource, catalog core.Catalog, tenant any, owners []core.Key) (*Statement, error) {
 	if !res.Computed || len(owners) == 0 {
 		return nil, nil
 	}
@@ -353,7 +354,7 @@ func reread(untyped filter.Dialect, res *backend.Resource, catalog core.Catalog,
 // stamps it by, and the version one up. Nil when the update stamps and
 // counts nothing (Touches) or there are no owners: the rows are written
 // all the same, and nothing of them changes.
-func Touch(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) (*Statement, error) {
+func Touch(untyped filtersql.Dialect, req backend.UpdateRequest, plan *Update, owners []core.Key) (*Statement, error) {
 	if plan.touch == nil || len(owners) == 0 {
 		return nil, nil
 	}
@@ -385,7 +386,7 @@ func Touch(untyped filter.Dialect, req backend.UpdateRequest, plan *Update, owne
 // owners, compiled for d with its placeholders after offset ones. It reads
 // no deleted column or policy: the owners are rows the write already
 // reached.
-func ownersWhere(d filter.Dialect, res *backend.Resource, tenant any, owners []core.Key, offset int) (string, []any, error) {
+func ownersWhere(d filtersql.Dialect, res *backend.Resource, tenant any, owners []core.Key, offset int) (string, []any, error) {
 	base := filter.BuildBaseConstraints(res.Tenant, tenant, "", false)
 	where, args, err := keysWhere(d, res, base, owners, offset)
 	return where, args, err

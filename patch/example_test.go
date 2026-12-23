@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -29,7 +29,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err := patch.BuildPatchSQL(ops, filter.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(ops, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		panic(err)
 	}
@@ -40,7 +40,7 @@ func Example() {
 	if err != nil {
 		panic(err)
 	}
-	set, err = patch.BuildPatchSQL(merge, filter.SQLiteDialect{})
+	set, err = patch.BuildPatchSQL(merge, filtersql.SQLite())
 	if err != nil {
 		panic(err)
 	}
@@ -89,7 +89,7 @@ func ExampleBuildPatchSQL() {
 		return
 	}
 
-	result, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	result, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	if err != nil {
 		fmt.Println("error:", err)
 		return

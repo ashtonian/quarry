@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 )
 
@@ -40,7 +40,7 @@ func TestBuildPatchSQL_ArraysBindAsText(t *testing.T) {
 		"counts":[1,2],"big":[9007199254740993],"ratios":[1.5],"flags":[true],
 		"times":["2026-10-14T01:00:00Z"],"names":["a","NULL","null","b,{c}","two words","say \"hi\"","back\\slash",""]}`), schema, nil)
 	require.NoError(t, err)
-	set, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	set, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 
 	want := map[string]any{

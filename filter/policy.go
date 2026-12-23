@@ -10,6 +10,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -18,7 +19,7 @@ import (
 // value that does not fit the field, a membership lookup that does not
 // apply, or a negated empty group. Policy is the server's, never the
 // request's, so it is a plain error and never a *quarryerr.Error.
-var ErrPolicyInvalid = errors.New("filter: invalid policy constraint")
+var ErrPolicyInvalid = filterbase.ErrPolicyInvalid
 
 // policyFault is err, raised compiling the policy constraint on field, as
 // the server fault it is: wrapping ErrPolicyInvalid, and keeping a
@@ -85,9 +86,9 @@ type PolicyConstraint struct {
 	RawArgs []any
 
 	// Member makes the constraint a membership: Field's value is one of the
-	// values the lookup projects. Operator, Value and RawSQL are unused.
-	// SQL evaluates it as a subquery; Evaluate holds it Unknown, as it does
-	// RawSQL.
+	// values the lookup projects. Operator, Value and RawSQL are unused. SQL
+	// evaluates it as a subquery; filtermem.Evaluate holds it Unknown, as it
+	// does RawSQL.
 	Member *Lookup
 
 	// Fields makes the constraint a key constraint over these columns, in
@@ -137,13 +138,13 @@ func (pc *PolicyConstraints) IsEmpty() bool {
 	return true
 }
 
-// LookupTables are the tables pc's membership lookups read, at every
-// depth: each constraint's Member, the lookups its conditions test
-// membership in (WhereMember, WhereKeyMember), and those of its Filter,
-// sorted, each once, as each Lookup names it (optionally
-// schema-qualified). A database whose catalog types statements types a
-// lookup's comparisons by these tables' columns (Dialect.WithCatalog),
-// which a provider reads on demand; nil for none, and for a nil pc.
+// LookupTables are the tables pc's membership lookups read, at every depth:
+// each constraint's Member, the lookups its conditions test membership in
+// (WhereMember, WhereKeyMember), and those of its Filter, sorted, each once,
+// as each Lookup names it (optionally schema-qualified). A database whose
+// catalog types statements types a lookup's comparisons by these tables'
+// columns (filtersql.Dialect.WithCatalog), which a provider reads on demand;
+// nil for none, and for a nil pc.
 func (pc *PolicyConstraints) LookupTables() []string {
 	var tables []string
 	pc.addLookupTables(&tables)
@@ -169,31 +170,35 @@ func (pc *PolicyConstraints) addLookupTables(tables *[]string) {
 
 // ApplyPolicyConstraints merges policy constraints into the filter AST.
 // Constraint values are normalized as request values are,
-// since dialects and Evaluate read canonical values only; request
+// since dialects and filtermem.Evaluate read canonical values only; request
 // limits do not apply, as policy lists (allowed IDs) are trusted and may be
 // long. Relative-time tokens resolve against one reading of the wall clock.
 // A policy that does not compile is an error wrapping ErrPolicyInvalid.
 func ApplyPolicyConstraints(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints) (*FilterAST, error) {
-	policyConstraints, err := applyPolicyConstraints(schema, userAST, pc, time.Now().UTC())
+	policyConstraints, err := ApplyPolicyConstraintsAnchored(schema, userAST, pc, time.Now().UTC())
 	return policyConstraints, err
 }
 
 // ApplyPolicyConstraintsAt is ApplyPolicyConstraints with every
-// relative-time token (`now-30d`) resolved against now: the instant a
-// caller compiling several statements for one request reads once, so they
-// admit the same rows. A zero now is the wall clock, as RelationScope.Now's
+// relative-time token (`now-30d`) resolved against now: the instant a caller
+// compiling several statements for one request reads once, so they admit the
+// same rows. A zero now is the wall clock, as filtersql.RelationScope.Now's
 // is.
 func ApplyPolicyConstraintsAt(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	applyPolicyConstraintsAt, err := applyPolicyConstraints(schema, userAST, pc, now)
+	applyPolicyConstraintsAt, err := ApplyPolicyConstraintsAnchored(schema, userAST, pc, now)
 	return applyPolicyConstraintsAt, err
 }
 
-// applyPolicyConstraints is ApplyPolicyConstraints with every relative-time
-// token resolved against now.
-func applyPolicyConstraints(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
+// ApplyPolicyConstraintsAnchored is ApplyPolicyConstraintsAt for an instant
+// the caller has read already: every relative-time token resolves against
+// now as it is given, a zero one too, and no clock is read. A backend that
+// parsed its request against one reading of a clock (FilterParser.At)
+// passes the same reading, so the policy and the filter resolve against
+// one instant whatever the clock returned.
+func ApplyPolicyConstraintsAnchored(schema *ResourceSchema, userAST *FilterAST, pc *PolicyConstraints, now time.Time) (*FilterAST, error) {
 	if pc == nil || pc.IsEmpty() {
 		return userAST, nil
 	}
@@ -344,9 +349,6 @@ func constraintToNode(norm *FilterParser, schema *ResourceSchema, c *PolicyConst
 	return node, nil
 }
 
-// unknownSQL is how SQL writes its unknown (OpUnknown).
-const unknownSQL = "NULL"
-
 // UnknownConstraint returns the constraint whose value is SQL's unknown
 // (OpUnknown): no row satisfies it, nor its negation. A group holding it
 // admits no row; a negated group holding it still excludes the rows its
@@ -376,7 +378,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if value != nil || op == OpExists {
 			want, ok := value.(bool)
 			if !ok {
-				err := quarryerr.NewError(ECodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
+				err := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
 					quarryerr.WithField(field.ExternalName))
 				return "", nil, err
 			}
@@ -393,14 +395,14 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 	if matched {
 		message := fmt.Sprintf("operator '%s' does not apply to %s field '%s'", op, field.DataType, field.ExternalName)
 		if field.refuses(op) {
-			message += ": " + field.written.reason()
+			message += ": " + filterbase.OfField(field).Written.Reason()
 		}
-		err := quarryerr.NewError(ECodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
+		err := quarryerr.NewError(quarryerr.CodeInvalidOperator, message, quarryerr.WithField(field.ExternalName))
 		return "", nil, err
 	}
 	switch value.(type) {
 	case *GeoDistance, *GeoBoundingBox, *GeoPolygon:
-		err := validateGeoValue(field, value)
+		err := ValidateGeoValue(field, value)
 		return op, value, err
 	}
 	v, err := norm.normalizeValue(field, op, value)

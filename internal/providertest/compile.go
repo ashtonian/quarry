@@ -12,7 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/internal/sqlexec/sqlexectest"
@@ -28,7 +28,7 @@ var ErrNoDatabase = errors.New("providertest: a compile-only provider has no dat
 // d's, as the provider package for d names its providers, and a
 // transaction of it (Tx) runs as its database does. A nil d panics:
 // Compile builds package-level fixtures, which have no test to fail.
-func Compile(d filter.Dialect) *quarry.Provider {
+func Compile(d filtersql.Dialect) *quarry.Provider {
 	provider := Refusing(d, ErrNoDatabase)
 	return provider
 }
@@ -37,7 +37,7 @@ func Compile(d filter.Dialect) *quarry.Provider {
 // statement with verdict, for a test of what a caller makes of a database's
 // refusal, such as a *quarryerr.ConstraintError, that only a database with rows
 // would otherwise give. A nil d panics, as Compile's does.
-func Refusing(d filter.Dialect, verdict error) *quarry.Provider {
+func Refusing(d filtersql.Dialect, verdict error) *quarry.Provider {
 	if d == nil {
 		panic("providertest: nil dialect")
 	}
@@ -54,7 +54,7 @@ func Refusing(d filter.Dialect, verdict error) *quarry.Provider {
 // package for d wraps an application's, with no database under it: a
 // request in it compiles and fails with ErrNoDatabase where a statement
 // would be sent, as on the provider's database.
-func Tx(d filter.Dialect) *quarry.Tx {
+func Tx(d filtersql.Dialect) *quarry.Tx {
 	tx := engine.NewTx(d.Name(), sqlexectest.NoDatabase{Verdict: ErrNoDatabase})
 	converted := (*quarry.Tx)(tx)
 	return converted

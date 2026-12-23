@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -29,18 +30,18 @@ func TestIn_RefusesATransactionOfAnotherKind(t *testing.T) {
 	r := quarrytest.ExecItems(fixture.OnSQLite)
 	assert.Same(t, fixture.OnSQLite, r.Provider())
 
-	scoped, err := r.In(providertest.Tx(filter.SQLiteDialect{}))
+	scoped, err := r.In(providertest.Tx(filtersql.SQLite()))
 	require.NoError(t, err)
 	assert.Same(t, fixture.OnSQLite, scoped.Provider())
 
-	_, err = r.In(providertest.Tx(filter.PostgresDialect{}))
+	_, err = r.In(providertest.Tx(filtersql.Postgres(filtersql.PostgresConfig{})))
 	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
 	require.ErrorContains(t, err, "quarry: exec_items: postgres transaction for a resource on sqlite")
 	_, err = r.In(nil)
 	require.ErrorContains(t, err, "quarry: exec_items: nil transaction")
 
 	devices := quarry.MustNew[quarrytest.UntenantedDevice](fixture.OnPostgres, "devices")
-	_, err = devices.In(providertest.Tx(filter.SQLiteDialect{}))
+	_, err = devices.In(providertest.Tx(filtersql.SQLite()))
 	require.ErrorIs(t, err, quarry.ErrProviderMismatch)
 	require.ErrorContains(t, err, "quarry: devices: sqlite transaction for a resource on postgres")
 }
@@ -115,11 +116,11 @@ func TestPlanList_ServerFaultsAreNoCodedError(t *testing.T) {
 		{"a policy-scoped relation built without the target's policy", func(t *testing.T) error {
 			err := build(t, devices, `{"labels":{"$some":{"name":"x"}}}`, quarry.Scope{Tenant: "t1"})
 			return err
-		}, filter.ErrRelatedPolicyRequired},
+		}, filtersql.ErrRelatedPolicyRequired},
 		{"a tenant-scoped pair table on a resource built without a tenant", func(t *testing.T) error {
 			err := build(t, boards, `{"labels":"l1"}`, quarry.Scope{})
 			return err
-		}, filter.ErrRelationTenantRequired},
+		}, filtersql.ErrRelationTenantRequired},
 		{"a policy naming a field the resource lacks", func(t *testing.T) error {
 			err := build(t, devices, `{"name":"a"}`, quarry.Scope{Tenant: "t1", Policy: policy(&filter.PolicyConstraint{Field: "owner_org", Operator: filter.OpEq, Value: "o"})})
 			return err
@@ -164,7 +165,7 @@ func TestPlanList_AnUnsignedOperandNoProviderStores(t *testing.T) {
 			req, err := rows.ParseListInput(quarry.ListInput{Filter: f})
 			require.NoError(t, err, f)
 			_, err = quarryplan.List(rows, req, quarry.Scope{})
-			require.ErrorIs(t, err, filter.ECodeValueTypeMismatch, f)
+			require.ErrorIs(t, err, quarryerr.CodeValueTypeMismatch, f)
 			require.ErrorIs(t, err, corevalue.ErrIntegerBeyondStorage, f)
 			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, f)

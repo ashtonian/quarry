@@ -9,6 +9,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -146,7 +147,7 @@ type schemaGenerator func(gen *core.SchemaGenerator, createKeys []string) (Schem
 // newResourceConfig is the configuration of a resource no option changes.
 func newResourceConfig() resourceConfig {
 	cfg := resourceConfig{
-		pk: []string{core.DefaultPrimaryKey}, pageSize: filter.DefaultListLimit, maxPage: filter.MaxListLimit,
+		pk: []string{core.DefaultPrimaryKey}, pageSize: filtersql.DefaultListLimit, maxPage: filtersql.MaxListLimit,
 		maxExpandRows: DefaultMaxExpandRows, estimateThreshold: DefaultEstimateThreshold,
 	}
 	return cfg
@@ -525,13 +526,13 @@ func (d *Declaration) Bind(p *Provider, given bindConfig, filterSchema *filter.R
 		return nil, err
 	}
 	r.computedSQL = r.FilterSchema.ComputedSQL()
-	err = filter.CheckKeys(r.FilterSchema, r.dialect)
+	err = filtersql.CheckKeys(r.FilterSchema, r.dialect)
 	if err != nil {
 		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the key the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)
 		return nil, err
 	}
-	err = filter.CheckFacets(r.FilterSchema, r.dialect)
+	err = filtersql.CheckFacets(r.FilterSchema, r.dialect)
 	if err != nil {
 		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)

@@ -11,17 +11,16 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // --- Geo Types ---
 
-// The members of a geo filter value, as the Geo types' JSON tags name them.
-// A JSONB point holds its coordinates under a point's members unless its
-// GeoFieldConfig names others.
+// The members of a geo filter value beside a point's
+// (filterbase.GeoMemberLat, filterbase.GeoMemberLon), as the Geo types'
+// JSON tags name them.
 const (
-	geoMemberLat         = "lat"
-	geoMemberLon         = "lon"
 	geoMemberDistance    = "distance"
 	geoMemberTopLeft     = "top_left"
 	geoMemberBottomRight = "bottom_right"
@@ -72,75 +71,6 @@ type GeoFieldConfig struct {
 	SRID   int
 	LatKey string // JSONB member holding latitude (default "lat")
 	LonKey string // JSONB member holding longitude (default "lon")
-}
-
-// wgs84 is the SRID of every filter coordinate.
-const wgs84 = 4326
-
-// --- Distance Parsing ---
-
-// distanceUnits maps unit suffixes to their meter conversion factors.
-var distanceUnits = map[string]float64{
-	"m":  1,
-	"km": 1000,
-	"mi": 1609.344,
-	"ft": 0.3048,
-	"yd": 0.9144,
-}
-
-// maxDistanceMeters is the Earth's circumference — the upper bound for any distance.
-const maxDistanceMeters = 40_075_000
-
-// parseDistance parses a distance string (e.g., "5km", "500m", "3mi") into meters.
-func parseDistance(s string) (float64, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		err := fmt.Errorf("empty distance string")
-		return 0, err
-	}
-
-	// Find where the numeric part ends and the unit begins.
-	unitStart := len(s)
-	for i := range s {
-		c := s[i]
-		if c != '.' && (c < '0' || c > '9') {
-			unitStart = i
-			break
-		}
-	}
-
-	numStr := s[:unitStart]
-	unit := strings.ToLower(s[unitStart:])
-
-	if numStr == "" {
-		err := fmt.Errorf("no numeric value in distance %q", s)
-		return 0, err
-	}
-
-	value, err := strconv.ParseFloat(numStr, 64)
-	if err != nil {
-		err = fmt.Errorf("invalid numeric value in distance %q: %w", s, err)
-		return 0, err
-	}
-
-	if value <= 0 {
-		err = fmt.Errorf("distance must be positive, got %v", value)
-		return 0, err
-	}
-
-	factor, ok := distanceUnits[unit]
-	if !ok {
-		err = fmt.Errorf("unknown distance unit %q (supported: m, km, mi, ft, yd)", unit)
-		return 0, err
-	}
-
-	meters := value * factor
-	if meters > maxDistanceMeters {
-		err = fmt.Errorf("distance %.0fm exceeds Earth circumference (%.0fm)", meters, float64(maxDistanceMeters))
-		return 0, err
-	}
-
-	return meters, nil
 }
 
 // --- Validation ---
@@ -207,24 +137,26 @@ func validateGeoPolygon(p *GeoPolygon) error {
 	return nil
 }
 
-// validateGeoValue re-checks field's geo operand at build time:
-// programmatic ASTs bypass the parser, and a swapped corner or out-of-range
-// point would otherwise compile to a predicate that silently means something
-// else.
-func validateGeoValue(field *FieldSchema, value any) error {
-	var code = ECodeInvalidGeoCoords
+// ValidateGeoValue checks value as the operand of a geo operator on field:
+// a *GeoDistance's point and distance, a *GeoBoundingBox's corners, a
+// *GeoPolygon's points, as the parser checks a request's. A tree built in
+// code never met the parser, and a swapped corner or an out-of-range point
+// would compile to a predicate that means something else, so whatever reads
+// a tree checks its values again.
+func ValidateGeoValue(field *FieldSchema, value any) error {
+	var code = quarryerr.CodeInvalidGeoCoords
 	var err error
 	switch v := value.(type) {
 	case *GeoDistance:
 		err = validateGeoPoint(v.Lat, v.Lon)
 		if err == nil {
-			code = ECodeInvalidDistance
-			_, err = parseDistance(v.Distance)
+			code = quarryerr.CodeInvalidDistance
+			_, err = filterbase.ParseDistance(v.Distance)
 		}
 	case *GeoBoundingBox:
 		err = validateGeoBoundingBox(v)
 	case *GeoPolygon:
-		code = ECodeInvalidGeoPolygon
+		code = quarryerr.CodeInvalidGeoPolygon
 		err = validateGeoPolygon(v)
 	default:
 		err = fmt.Errorf("unexpected geo value %s", gowalker.TypeText(reflect.TypeOf(value)))
@@ -243,7 +175,7 @@ func validateGeoValue(field *FieldSchema, value any) error {
 func parseGeoValue(field *FieldSchema, op FilterOperator, value any) (any, error) {
 	obj, ok := value.(map[string]any)
 	if !ok {
-		err := fieldError(ECodeInvalidGeoCoords, field.ExternalName, fmt.Sprintf("geo operator %s requires an object value", op))
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, field.ExternalName, fmt.Sprintf("geo operator %s requires an object value", op))
 		return nil, err
 	}
 
@@ -258,36 +190,36 @@ func parseGeoValue(field *FieldSchema, op FilterOperator, value any) (any, error
 		geoValue, err := parseGeoWithinValue(field.ExternalName, obj)
 		return geoValue, err
 	default:
-		err := fieldError(ECodeInvalidOperator, field.ExternalName, fmt.Sprintf("unknown geo operator %s", op))
+		err := filterbase.FieldError(quarryerr.CodeInvalidOperator, field.ExternalName, fmt.Sprintf("unknown geo operator %s", op))
 		return nil, err
 	}
 }
 
 func parseGeoDistanceValue(fieldName string, obj map[string]any) (*GeoDistance, error) {
-	lat, ok := toFloat64(obj[geoMemberLat])
+	lat, ok := toFloat64(obj[filterbase.GeoMemberLat])
 	if !ok {
-		err := fieldError(ECodeInvalidGeoCoords, fieldName, "$near requires numeric 'lat'")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$near requires numeric 'lat'")
 		return nil, err
 	}
-	lon, ok := toFloat64(obj[geoMemberLon])
+	lon, ok := toFloat64(obj[filterbase.GeoMemberLon])
 	if !ok {
-		err := fieldError(ECodeInvalidGeoCoords, fieldName, "$near requires numeric 'lon'")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$near requires numeric 'lon'")
 		return nil, err
 	}
 	distStr, ok := obj[geoMemberDistance].(string)
 	if !ok || distStr == "" {
-		err := fieldError(ECodeInvalidDistance, fieldName, "$near requires string 'distance' (e.g., \"5km\")")
+		err := filterbase.FieldError(quarryerr.CodeInvalidDistance, fieldName, "$near requires string 'distance' (e.g., \"5km\")")
 		return nil, err
 	}
 
 	err := validateGeoPoint(lat, lon)
 	if err != nil {
-		err = fieldError(ECodeInvalidGeoCoords, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, err.Error())
 		return nil, err
 	}
-	_, err = parseDistance(distStr)
+	_, err = filterbase.ParseDistance(distStr)
 	if err != nil {
-		err = fieldError(ECodeInvalidDistance, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidDistance, fieldName, err.Error())
 		return nil, err
 	}
 
@@ -307,26 +239,26 @@ func parseGeoWithinValue(fieldName string, obj map[string]any) (any, error) {
 		geoWithinValue, err := parseGeoPolygonValue(fieldName, obj)
 		return geoWithinValue, err
 	}
-	err := fieldError(ECodeInvalidGeoCoords, fieldName, "$within requires 'top_left'/'bottom_right' (bbox) or 'points' (polygon)")
+	err := filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, "$within requires 'top_left'/'bottom_right' (bbox) or 'points' (polygon)")
 	return nil, err
 }
 
 func parseGeoBBoxValue(fieldName string, obj map[string]any) (*GeoBoundingBox, error) {
 	tl, err := extractGeoPoint(obj[geoMemberTopLeft])
 	if err != nil {
-		err = fieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("top_left: %v", err))
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("top_left: %v", err))
 		return nil, err
 	}
 	br, err := extractGeoPoint(obj[geoMemberBottomRight])
 	if err != nil {
-		err = fieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("bottom_right: %v", err))
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("bottom_right: %v", err))
 		return nil, err
 	}
 
 	bb := &GeoBoundingBox{TopLeft: *tl, BottomRight: *br}
 	err = validateGeoBoundingBox(bb)
 	if err != nil {
-		err = fieldError(ECodeInvalidGeoCoords, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, err.Error())
 		return nil, err
 	}
 	return bb, nil
@@ -335,7 +267,7 @@ func parseGeoBBoxValue(fieldName string, obj map[string]any) (*GeoBoundingBox, e
 func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, error) {
 	arr, ok := obj[geoMemberPoints].([]any)
 	if !ok {
-		err := fieldError(ECodeInvalidGeoPolygon, fieldName, "'points' must be an array")
+		err := filterbase.FieldError(quarryerr.CodeInvalidGeoPolygon, fieldName, "'points' must be an array")
 		return nil, err
 	}
 
@@ -343,7 +275,7 @@ func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, er
 	for i, item := range arr {
 		pt, err := extractGeoPoint(item)
 		if err != nil {
-			err = fieldError(ECodeInvalidGeoCoords, fieldName, fmt.Sprintf("points[%d]: %v", i, err))
+			err = filterbase.FieldError(quarryerr.CodeInvalidGeoCoords, fieldName, fmt.Sprintf("points[%d]: %v", i, err))
 			return nil, err
 		}
 		points = append(points, *pt)
@@ -352,7 +284,7 @@ func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, er
 	poly := &GeoPolygon{Points: points}
 	err := validateGeoPolygon(poly)
 	if err != nil {
-		err = fieldError(ECodeInvalidGeoPolygon, fieldName, err.Error())
+		err = filterbase.FieldError(quarryerr.CodeInvalidGeoPolygon, fieldName, err.Error())
 		return nil, err
 	}
 	return poly, nil
@@ -364,12 +296,12 @@ func extractGeoPoint(v any) (*GeoPoint, error) {
 		err := fmt.Errorf("expected object with lat/lon, got %s", gowalker.TypeText(reflect.TypeOf(v)))
 		return nil, err
 	}
-	lat, ok := toFloat64(obj[geoMemberLat])
+	lat, ok := toFloat64(obj[filterbase.GeoMemberLat])
 	if !ok {
 		err := fmt.Errorf("missing or invalid 'lat'")
 		return nil, err
 	}
-	lon, ok := toFloat64(obj[geoMemberLon])
+	lon, ok := toFloat64(obj[filterbase.GeoMemberLon])
 	if !ok {
 		err := fmt.Errorf("missing or invalid 'lon'")
 		return nil, err
@@ -403,9 +335,9 @@ var geoKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func parseGeoTag(tags *core.Tags) (*GeoFieldConfig, error) {
 	cfg := &GeoFieldConfig{
 		StorageType: GeoStorageType(tags.Geo),
-		SRID:        wgs84,
-		LatKey:      geoMemberLat,
-		LonKey:      geoMemberLon,
+		SRID:        filterbase.WGS84,
+		LatKey:      filterbase.GeoMemberLat,
+		LonKey:      filterbase.GeoMemberLon,
 	}
 	switch cfg.StorageType {
 	case GeoStorageJSONB, GeoStorageGeography, GeoStorageGeometry:
@@ -420,7 +352,7 @@ func parseGeoTag(tags *core.Tags) (*GeoFieldConfig, error) {
 			err = fmt.Errorf("geo_srid %q: want a positive integer", geoSRID)
 			return nil, err
 		}
-		if n != wgs84 && cfg.StorageType != GeoStorageGeometry {
+		if n != filterbase.WGS84 && cfg.StorageType != GeoStorageGeometry {
 			err = fmt.Errorf("geo_srid %d: %s storage holds WGS 84 (4326) coordinates", n, cfg.StorageType)
 			return nil, err
 		}
@@ -448,26 +380,10 @@ func parseGeoTag(tags *core.Tags) (*GeoFieldConfig, error) {
 	return cfg, nil
 }
 
-// polygonWKT renders a polygon as closed-ring WKT in lon/lat order.
-func polygonWKT(p *GeoPolygon) string {
-	var b strings.Builder
-	b.WriteString("POLYGON((")
-	for i := range len(p.Points) + 1 {
-		pt := p.Points[i%len(p.Points)]
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(strconv.FormatFloat(pt.Lon, 'g', -1, 64))
-		b.WriteByte(' ')
-		b.WriteString(strconv.FormatFloat(pt.Lat, 'g', -1, 64))
-	}
-	b.WriteString("))")
-	wkt := b.String()
-	return wkt
-}
-
-// isGeoOp returns true if the operator is a geo-spatial operator.
-func isGeoOp(op FilterOperator) bool {
+// IsGeo reports whether op is a geo-spatial operator: OpNear, OpWithin or
+// OpIntersects. Only a geo field takes one, and its value is one
+// ValidateGeoValue accepts.
+func (op FilterOperator) IsGeo() bool {
 	ok := op == OpNear || op == OpWithin || op == OpIntersects
 	return ok
 }

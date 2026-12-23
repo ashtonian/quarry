@@ -1,0 +1,172 @@
+//go:build unit
+
+package filtersql
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
+)
+
+func memberSchema() *filter.ResourceSchema {
+	schema := &filter.ResourceSchema{Name: "docs", Fields: map[string]*filter.FieldSchema{
+		"id":        {ExternalName: "id", Table: "docs", Column: "id", DataType: core.FieldTypeString},
+		"parent_id": {ExternalName: "parent_id", Table: "docs", Column: "parent_id", DataType: core.FieldTypeUUID},
+		"count":     {ExternalName: "count", Table: "docs", Column: "count", DataType: core.FieldTypeInt},
+		"at":        {ExternalName: "at", Table: "docs", Column: "at", DataType: core.FieldTypeTimestamp},
+		"doc":       {ExternalName: "doc", Table: "docs", Column: "doc", DataType: core.FieldTypeJSON},
+	}}
+	return schema
+}
+
+func memberAST(t *testing.T, field string, l *filter.Lookup, negate bool) *filter.FilterAST {
+	t.Helper()
+	ast, err := filter.ApplyPolicyConstraints(memberSchema(), nil, &filter.PolicyConstraints{
+		Constraints: []*filter.PolicyConstraint{{Field: field, Member: l, Negate: negate}},
+	})
+	require.NoError(t, err)
+	return ast
+}
+
+func TestMembership_CompilesToAnInSubquery(t *testing.T) {
+	l := &filter.Lookup{Table: "authz.node_closure", Project: "descendant_id", Where: filter.WhereAll(
+		filter.WhereIn("root_id", "r1", "r2"),
+		filter.WhereAny(filter.WhereEq("user_id", "u1"), filter.WhereNull("ended_at")),
+	)}
+	for name, tc := range map[string]struct {
+		d     Dialect
+		where string
+		args  []any
+	}{
+		"postgres": {Postgres(PostgresConfig{}), `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" = ANY($1) AND ("authz"."node_closure"."user_id" = $2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`{r1,r2}`, "u1"}},
+		"sqlite":   {SQLite(), `"docs"."parent_id" IN (SELECT "authz"."node_closure"."descendant_id" FROM "authz"."node_closure" WHERE ("authz"."node_closure"."root_id" IN (SELECT +value AS v FROM json_each(?1)) AND ("authz"."node_closure"."user_id" = ?2 OR "authz"."node_closure"."ended_at" IS NULL)))`, []any{`["r1","r2"]`, "u1"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "parent_id", l, false))
+			require.NoError(t, err)
+			assert.Equal(t, tc.where, res.Where)
+			assert.Equal(t, tc.args, res.Args)
+		})
+	}
+}
+
+// A decimal lookup value compares its column by value, as a decimal
+// field's `$eq` and `$in` do: through DecimalOrder on both sides, so on
+// SQLite a stored "1.50" equals 1.5 and digits beyond float64's precision
+// count.
+func TestMembership_DecimalValuesCompareByValue(t *testing.T) {
+	dec := decimal.RequireFromString
+	l := &filter.Lookup{Table: "billing.prices", Project: "doc_id", Where: filter.WhereAll(
+		filter.WhereEq("amount", dec("1.50")),
+		filter.WhereIn("amount", dec("2"), dec("12345678901234567890.50")),
+	)}
+	for name, tc := range map[string]struct {
+		d     Dialect
+		where string
+		args  []any
+	}{
+		"postgres": {Postgres(PostgresConfig{}), `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE ("billing"."prices"."amount" = $1::numeric AND "billing"."prices"."amount" = ANY($2)))`, []any{"1.5", `{2,12345678901234567890.5}`}},
+		"sqlite":   {SQLite(), `"docs"."id" IN (SELECT "billing"."prices"."doc_id" FROM "billing"."prices" WHERE (parse_decimal_key("billing"."prices"."amount") = parse_decimal_key(?1) AND parse_decimal_key("billing"."prices"."amount") IN (SELECT parse_decimal_key(value) FROM json_each(?2))))`, []any{"1.5", `["2","12345678901234567890.5"]`}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "id", l, false))
+			require.NoError(t, err)
+			assert.Equal(t, tc.where, res.Where)
+			assert.Equal(t, tc.args, res.Args)
+		})
+	}
+}
+
+// A filter.WhereIn list binds as one parameter, as `$in` does, so the
+// statement's text and parameter count are those of a one-value list however
+// long it is: 70,000 values are past PostgreSQL's 65,535 bind parameters.
+func TestMembership_InListBindsOneSet(t *testing.T) {
+	ids := make([]any, 70_000)
+	for i := range ids {
+		ids[i] = int64(i)
+	}
+	for name, d := range map[string]Dialect{"postgres": Postgres(PostgresConfig{}), "sqlite": SQLite()} {
+		t.Run(name, func(t *testing.T) {
+			one, err := NewSQLBuilder(memberSchema(), d).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", int64(0))}, false))
+			require.NoError(t, err)
+			res, err := NewSQLBuilder(memberSchema(), d).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", ids...)}, false))
+			require.NoError(t, err)
+			assert.Equal(t, one.Where, res.Where)
+			assert.Equal(t, 1, res.ParamCount)
+		})
+	}
+	res, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", 1, int32(2), uint8(3))}, false))
+	require.NoError(t, err)
+	assert.Equal(t, []any{`{1,2,3}`}, res.Args, "integers of any Go kind are one integer set")
+}
+
+// A filter.WhereIn list is one set of one scalar type; the lookup is the
+// server's, so a list it cannot bind is a plain error, never a request's.
+func TestMembership_InListOfOneScalarType(t *testing.T) {
+	for name, vs := range map[string][]any{
+		"mixed types":  {"a", int64(1)},
+		"a document":   {map[string]any{"a": 1}},
+		"a byte slice": {[]byte("a")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "parent_id", &filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c", vs...)}, false))
+			require.ErrorIs(t, err, filter.ErrPolicyInvalid)
+			_, isCodedError := errors.AsType[*quarryerr.Error](err)
+			assert.False(t, isCodedError)
+		})
+	}
+}
+
+func TestMembership_SQLShapes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		l      *filter.Lookup
+		negate bool
+		where  string
+	}{
+		"every row":      {&filter.Lookup{Table: "t", Project: "p"}, false, `"docs"."id" IN (SELECT "t"."p" FROM "t")`},
+		"empty list":     {&filter.Lookup{Table: "t", Project: "p", Where: filter.WhereIn("c")}, false, `"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE 1=0)`},
+		"negated":        {&filter.Lookup{Table: "t", Project: "p", Where: filter.WhereEq("c", "x")}, true, `NOT ("docs"."id" IN (SELECT "t"."p" FROM "t" WHERE "t"."c" = $1))`},
+		"one-child And":  {&filter.Lookup{Table: "t", Project: "p", Where: filter.WhereAll(filter.WhereNull("c"))}, false, `"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE ("t"."c" IS NULL))`},
+		"placeholder ok": {&filter.Lookup{Table: "t", Project: "p", Where: filter.WhereEq("c", "$1; DROP TABLE t")}, false, `"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE "t"."c" = $1)`},
+		"typed member": {&filter.Lookup{Table: "t", Project: "p", Where: typedCond(filter.WhereMember("a", &filter.Lookup{Table: "u", Project: "x"}), decimalType())}, false,
+			`"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE "t"."a" IN (SELECT "u"."x" FROM "u"))`},
+		"typed in": {&filter.Lookup{Table: "t", Project: "p", Where: typedCond(filter.WhereIn("a", "1.50"), decimalType())}, false,
+			`"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE "t"."a" = ANY($1))`},
+		"key member": {&filter.Lookup{Table: "t", Project: "p", Where: filter.WhereKeyMember([]string{"a", "b"}, &filter.Lookup{Table: "u", ProjectKey: []string{"x", "y"}, Where: filter.WhereEq("z", "q")})}, false,
+			`"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE ("t"."a", "t"."b") IN (SELECT "u"."x", "u"."y" FROM "u" WHERE "u"."z" = $1))`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := NewSQLBuilder(memberSchema(), Postgres(PostgresConfig{})).Build(memberAST(t, "id", tc.l, tc.negate))
+			require.NoError(t, err)
+			assert.Equal(t, tc.where, res.Where)
+		})
+	}
+}
+
+func decimalType() []core.TypeInfo {
+	types := []core.TypeInfo{{Type: core.FieldTypeDecimal}}
+	return types
+}
+
+// On SQLite, which stores a decimal as text, a typed member compares both
+// sides by value.
+func TestMembership_TypedMemberComparesByValueOnSQLite(t *testing.T) {
+	l := &filter.Lookup{Table: "t", Project: "p", Where: typedCond(filter.WhereMember("a", &filter.Lookup{Table: "u", Project: "x"}), decimalType())}
+	res, err := NewSQLBuilder(memberSchema(), SQLite()).Build(memberAST(t, "id", l, false))
+	require.NoError(t, err)
+	assert.Equal(t, `"docs"."id" IN (SELECT "t"."p" FROM "t" WHERE parse_decimal_key("t"."a") IN (SELECT parse_decimal_key("u"."x") FROM "u"))`, res.Where)
+}
+
+// typedCond is c with its compared columns typed by types
+// (filter.LookupCond.Types).
+func typedCond(c *filter.LookupCond, types []core.TypeInfo) *filter.LookupCond {
+	c.Types = types
+	return c
+}

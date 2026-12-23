@@ -11,7 +11,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -195,7 +195,7 @@ func WithCatalogColumns(columns map[string]core.CatalogColumn) PatchSQLOption {
 }
 
 // WithStartParam offsets the SET clause's placeholders by n: the first is
-// n+1, as with filter.WithStartParam, so one zero-based offset composes
+// n+1, as with filtersql.WithStartParam, so one zero-based offset composes
 // both builders. Default 0 (first placeholder $1).
 func WithStartParam(n int) PatchSQLOption {
 	patchSQLOption := func(c *patchSQLConfig) { c.startParam = n }
@@ -206,7 +206,7 @@ func WithStartParam(n int) PatchSQLOption {
 // dialect binds each value written whole as the table's column takes it
 // (the dialect's write SQL). Without it each binds as the database types
 // it, and a dialect that must be told a column's type
-// (filter.CockroachDialect) refuses the write.
+// (filtersql.Cockroach) refuses the write.
 func WithTable(table string) PatchSQLOption {
 	option := func(c *patchSQLConfig) { c.table = table }
 	return option
@@ -350,7 +350,7 @@ func (cfg *patchSQLConfig) now() time.Time {
 // type does not make its parent an object (E2070). Apply those through the typed document path instead. What the
 // composition refuses is refused before anything is rendered, so a patch
 // every store refuses is refused alike whatever dialect it is rendered for.
-func BuildPatchSQL(patch *ParsedPatch, dialect filter.Dialect, opts ...PatchSQLOption) (*PatchSQLResult, error) {
+func BuildPatchSQL(patch *ParsedPatch, dialect filtersql.Dialect, opts ...PatchSQLOption) (*PatchSQLResult, error) {
 	cfg := newPatchSQLConfig(opts)
 	c, err := compose(patch, cfg)
 	if err != nil {
@@ -368,7 +368,7 @@ func BuildPatchSQL(patch *ParsedPatch, dialect filter.Dialect, opts ...PatchSQLO
 // WithTable and WithChangePredicate: BuildPatchSQL's result for the patch
 // and the options it was composed with. The composition options are
 // ComposePatch's, and SQL refuses them.
-func (c *ComposedPatch) SQL(dialect filter.Dialect, opts ...PatchSQLOption) (*PatchSQLResult, error) {
+func (c *ComposedPatch) SQL(dialect filtersql.Dialect, opts ...PatchSQLOption) (*PatchSQLResult, error) {
 	cfg := newPatchSQLConfig(opts)
 	if len(cfg.sets) > 0 || len(cfg.stamps) > 0 || len(cfg.increments) > 0 || cfg.timeFunc != nil || cfg.findingsJudged || cfg.catalog != nil {
 		err := errors.New("patch: ComposedPatch.SQL takes no composition option; pass WithAutoTimestamp, WithAutoTimestampSQL, WithIncrement, WithCatalogColumns and WithTimeFunc to ComposePatch")

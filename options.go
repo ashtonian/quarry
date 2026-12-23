@@ -5,6 +5,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -580,7 +581,7 @@ func Operations(ops ...Operation) ResourceOption {
 // declaration serves whichever provider an application's configuration
 // opens; it returns an error, such as filter.ErrUnsupportedDialect, for a
 // dialect it cannot serve, and New fails.
-type ColumnExpr func(filter.Dialect) (string, error)
+type ColumnExpr func(filtersql.Dialect) (string, error)
 
 // SQL is a ColumnExpr that every dialect reads alike.
 func SQL(sql string) ColumnExpr {

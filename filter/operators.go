@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // operatorKind is what an operator applies to.
@@ -37,7 +38,7 @@ type operatorDef struct {
 // operatorTable names every operator once, in the order the vocabulary is
 // documented. The `$` keys, the flat suffixes and the operator classes all
 // derive from it; typeOperators says which types take each one.
-var operatorTable = []operatorDef{
+var operatorTable = []operatorDef{ //nolint:gochecknoglobals // read-only
 	{op: OpEq, kind: kindComparison},
 	{op: OpNe, suffix: "_ne", kind: kindComparison},
 	{op: OpGt, suffix: "_gt", kind: kindComparison},
@@ -67,7 +68,7 @@ var operatorTable = []operatorDef{
 }
 
 // operatorDefs is operatorTable by operator.
-var operatorDefs = func() map[FilterOperator]operatorDef {
+var operatorDefs = func() map[FilterOperator]operatorDef { //nolint:gochecknoglobals // read-only
 	m := make(map[FilterOperator]operatorDef, len(operatorTable))
 	for _, d := range operatorTable {
 		m[d.op] = d
@@ -100,7 +101,7 @@ func OperatorKeys() []string {
 
 // fieldOperators are the operators some field type takes, in table order:
 // the names filter_ops and GeneratorOptions.DefaultFilterOps may use.
-var fieldOperators = func() []FilterOperator {
+var fieldOperators = func() []FilterOperator { //nolint:gochecknoglobals // read-only
 	var ops []FilterOperator
 	for _, d := range operatorTable {
 		for _, typed := range typeOperators {
@@ -130,7 +131,7 @@ func isValidOperator(op FilterOperator) bool {
 
 // querySuffixes are the flat query-parameter suffixes, longest first, so a
 // suffix that ends another (`_null`, `_not_null`) is tried after it.
-var querySuffixes = func() []operatorDef {
+var querySuffixes = func() []operatorDef { //nolint:gochecknoglobals // read-only
 	var out []operatorDef
 	for _, d := range operatorTable {
 		if d.suffix != "" {
@@ -180,14 +181,15 @@ func isRelationPredicate(op FilterOperator) bool {
 
 // typeOperators is every operator a data type can be filtered with — the set
 // filter_ops and GeneratorOptions.DefaultFilterOps choose from. Each pair
-// executes with one meaning on every dialect and in Evaluate, so a
+// executes with one meaning on every dialect and in filtermem.Evaluate, so a
 // schema cannot advertise a combination the builders cannot run. A UUID
 // orders by its bytes, which is the order of the canonical lowercase text
-// SQLite and Evaluate compare and of PostgreSQL's uuid; an interval or a
-// network value has no order its text shares, so it takes no range. Geo
-// operators on native geography or geometry storage are the one exception:
-// only PostGIS evaluates them, SQLite and Evaluate refuse them with E2115.
-var typeOperators = map[core.FieldType][]FilterOperator{
+// SQLite and filtermem.Evaluate compare and of PostgreSQL's uuid; an
+// interval or a network value has no order its text shares, so it takes no
+// range. Geo operators on native geography or geometry storage are the one
+// exception: only PostGIS evaluates them, SQLite and filtermem.Evaluate
+// refuse them with E2115.
+var typeOperators = map[core.FieldType][]FilterOperator{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString:    {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpLike, OpILike, OpContains, OpNull, OpNotNull, OpExists},
 	core.FieldTypeInt:       {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},
 	core.FieldTypeFloat:     {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin, OpNull, OpNotNull, OpExists},
@@ -223,6 +225,14 @@ func OperatorsFor(dt core.FieldType, relation bool) []FilterOperator {
 	return ops
 }
 
+// TypeTakes reports whether a field of data type dt may declare op: whether
+// OperatorsFor(dt, false) lists it. It reads the list in place, where
+// OperatorsFor returns a copy.
+func TypeTakes(dt core.FieldType, op FilterOperator) bool {
+	takes := slices.Contains(typeOperators[dt], op)
+	return takes
+}
+
 // enumOperators returns the operators a database enum's field takes
 // (FieldSchema.Enum): equality, sets and NULL tests. PostgreSQL compares
 // an enum's labels by position, which a text comparison elsewhere does not
@@ -247,7 +257,7 @@ func enumOnly(ops []FilterOperator) []FilterOperator {
 // (OperatorsFor), a relation's without `$contains`, a database enum's
 // (fs.Enum) equality, sets and NULL tests alone, and the NULL tests alone
 // for a document whose column holds the text its type writes
-// (writtenText).
+// (core.TypeInfo.WritesItself).
 func FieldOperators(fs *FieldSchema) []FilterOperator {
 	ops := OperatorsFor(fs.DataType, fs.Relation != nil)
 	if fs.Enum != nil {
@@ -294,7 +304,7 @@ func CheckOperators(fs *FieldSchema) error {
 				kind = "database enum"
 			}
 			if fs.refuses(op) {
-				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, fs.written.reason())
+				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, filterbase.OfField(fs).Written.Reason())
 				return err
 			}
 			err := fmt.Errorf("operator %q does not apply to %s fields (allowed: %v)", op, kind, allowed)
@@ -310,80 +320,46 @@ func CheckOperators(fs *FieldSchema) error {
 // another kind are left out of the array, and `$some` / `$none` with no
 // condition ask whether the array has an element.
 func elementOperators(elem core.FieldType) []FilterOperator {
-	operators := slices.DeleteFunc(slices.Clone(typeOperators[elem]), isNullTest)
+	operators := slices.DeleteFunc(slices.Clone(typeOperators[elem]), FilterOperator.IsNullTest)
 	return operators
 }
-
-// elementRole is what a field of an element condition stands for until it
-// is bound to one element.
-type elementRole uint8
-
-const (
-	// roleNone is a field read from a row: a column or a path.
-	roleNone elementRole = iota
-	// roleElement is a scalar array's element (newElement).
-	roleElement
-	// roleElementPath is a path into one element of a JSON array document
-	// (documentElements).
-	roleElementPath
-)
 
 // newElement is the element field of array, a scalar array.
 func newElement(array *FieldSchema) *FieldSchema {
 	element := &FieldSchema{
 		ExternalName:     array.ExternalName,
-		Expr:             elementColumn,
+		Expr:             filterbase.ElementColumn,
 		DataType:         array.Elem,
 		NumberKind:       array.NumberKind,
 		AllowedOperators: elementOperators(array.Elem),
 		EnumValues:       slices.Clone(array.EnumValues),
-		role:             roleElement,
 	}
+	filterbase.OfField(element).Role = filterbase.RoleElement
 	return element
 }
 
-// isScalarArray reports an array of scalars, an array column or an array
-// path: its elements take `$some` / `$none` conditions (elementOf).
-func isScalarArray(f *FieldSchema) bool {
+// IsScalarArray reports whether f is an array of scalars, an array column
+// or an array path, and no relation: its elements take `$some` / `$none`
+// conditions, each on the array's element field (ElementOf).
+func (f *FieldSchema) IsScalarArray() bool {
 	ok := f.DataType == core.FieldTypeArray && f.Relation == nil && f.Elem != ""
 	return ok
 }
 
-// elementOf is a scalar array's element field: its Element, or the element
+// ElementOf is a scalar array's element field: its Element, or the element
 // its Elem implies for a schema built without one. A hand-built Element is
 // marked on a copy, leaving the shared schema unchanged.
-func elementOf(array *FieldSchema) *FieldSchema {
+func ElementOf(array *FieldSchema) *FieldSchema {
 	e := array.Element
 	if e == nil {
 		element := newElement(array)
 		return element
 	}
-	if e.role != roleElement {
+	if !filterbase.IsElement(e) {
 		c := *e
-		c.role = roleElement
+		filterbase.OfField(&c).Role = filterbase.RoleElement
 		fieldSchema := &c
 		return fieldSchema
 	}
 	return e
-}
-
-// isElement reports the element field of a scalar array (newElement).
-func isElement(f *FieldSchema) bool {
-	ok := f.role == roleElement
-	return ok
-}
-
-// isElementPath reports an element path of a JSON array document
-// (documentElements), which reads one element rather than a column.
-func isElementPath(f *FieldSchema) bool {
-	ok := f.role == roleElementPath
-	return ok
-}
-
-// bound is f, an element field or element path, bound to an element the SQL
-// reads by alias: a field read from a row again.
-func bound(f *FieldSchema) FieldSchema {
-	c := *f
-	c.role = roleNone
-	return c
 }

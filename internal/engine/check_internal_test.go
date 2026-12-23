@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -74,7 +75,7 @@ func (s *scriptedReader) ReadCatalog(ctx context.Context, _ backend.Request, tab
 // catalog reader is reader.
 func checkedItems(t *testing.T, reader sqlexec.Catalog) *quarry.Resource[checkedItem] {
 	t.Helper()
-	items := checkedItemsIn(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}, Catalog: reader})
+	items := checkedItemsIn(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{}), Catalog: reader})
 	return items
 }
 
@@ -215,17 +216,17 @@ func TestCheck_APanicNoCallerTakesReachesTheNextCaller(t *testing.T) {
 	tests := []struct {
 		name     string
 		provider string
-		dialect  filter.Dialect
+		dialect  filtersql.Dialect
 		// at is the check stage the observer panics at: the resource's own
 		// check is the first.
 		at      int32
 		request func(ctx context.Context, items *quarry.Resource[checkedItem]) error
 	}{
-		{"the resource's check", "postgres", filter.PostgresDialect{}, 1, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
+		{"the resource's check", "postgres", filtersql.Postgres(filtersql.PostgresConfig{}), 1, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
 			err := engine.Checked(ctx, engine.Of(items).Core)
 			return err
 		}},
-		{"a lookup table's read", "cockroachdb", filter.CockroachDialect{}, 2, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
+		{"a lookup table's read", "cockroachdb", filtersql.Cockroach(filtersql.CockroachConfig{}), 2, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
 			err := engine.Ready(ctx, engine.Of(items).Core, lookingUp("grants"))
 			return err
 		}},
@@ -416,7 +417,7 @@ func TestCheck_ALookupTableIsReadOnDemandOnceAndKept(t *testing.T) {
 			columns := heldCatalog(tables...)
 			return columns, nil
 		}}
-		items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filter.CockroachDialect{}, Catalog: reader})
+		items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), Catalog: reader})
 		require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, engine.Scope{}))
 		starting, cancel := context.WithCancel(context.WithValue(t.Context(), traceKey{}, "trace-1"))
 		var started error
@@ -463,7 +464,7 @@ func TestCheck_ALookupTableNotFoundIsReadAgain(t *testing.T) {
 		columns := heldCatalog(tables...)
 		return columns, nil
 	}}
-	items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filter.CockroachDialect{}, Catalog: reader})
+	items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), Catalog: reader})
 	require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, engine.Scope{}))
 
 	err := engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("grants"))
@@ -588,7 +589,7 @@ func TestCheck_JudgesDeleteRules(t *testing.T) {
 					"kids":   {Unique: []backend.UniqueIndex{{Primary: true, Columns: []string{"id"}}}, Foreign: tt.foreign},
 				}
 			}
-			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}, Catalog: reader})
+			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{}), Catalog: reader})
 			owners, err := quarry.Define[ruleOwner]("owners", quarry.PrimaryKey("region", "id"))
 			require.NoError(t, err)
 			kids, err := quarry.Define[ruleKid]("kids")
@@ -698,7 +699,7 @@ func TestCheck_JudgesReferences(t *testing.T) {
 					"kids":   {Unique: []backend.UniqueIndex{{Primary: true, Columns: []string{"id"}}}, Foreign: tt.foreign},
 				}
 			}
-			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}, Catalog: reader})
+			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{}), Catalog: reader})
 			owners, err := quarry.Define[refOwner]("owners", quarry.TenantColumn("tenant_id"))
 			require.NoError(t, err)
 			kids, err := quarry.Define[refKid]("kids", quarry.TenantColumn("tenant_id"))
@@ -813,7 +814,7 @@ func TestCheck_JudgesDeclaredUniques(t *testing.T) {
 			if !tt.unread {
 				reader.unique = map[string]backend.TableConstraints{"items": {Unique: tt.indexes}}
 			}
-			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}, Catalog: reader})
+			p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{}), Catalog: reader})
 			// The cases list the indexes a declared constraint is judged by
 			// alone, so most hold no key.
 			_, err := quarry.New[uniqueChecked](p, "items", append(tt.declared, quarry.UnverifiedKey())...)
@@ -846,7 +847,7 @@ func TestCheck_ARefusalIsKeptForTheResourcesLife(t *testing.T) {
 		},
 		unique: map[string]backend.TableConstraints{"items": {}},
 	}
-	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filter.PostgresDialect{}, Catalog: reader})
+	p := newTestProvider(t, sqlexec.Config{Name: "postgres", Dialect: filtersql.Postgres(filtersql.PostgresConfig{}), Catalog: reader})
 	items, err := quarry.New[uniqueChecked](p, "items", quarry.UnverifiedKey(), quarry.Unique("items_sku", "sku"))
 	require.NoError(t, err)
 	want := `quarry: items: declares Unique("items_sku", "sku"), which table items does not hold: it holds no unique index`

@@ -24,7 +24,7 @@ type PolicyCase struct {
 	// is unused. A refused policy is the server's fault, never a
 	// *quarryerr.Error.
 	Err error
-	// SQLOnly marks a case the Go evaluator (filter.Evaluate) cannot
+	// SQLOnly marks a case the Go evaluator (filtermem.Evaluate) cannot
 	// evaluate: raw SQL, a membership or a search. RunPolicy skips it
 	// unless sql.
 	SQLOnly bool

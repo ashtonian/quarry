@@ -94,7 +94,7 @@ type taggedTicket struct {
 // order forwards and backwards at every page size meets them as the type
 // lists them, not as their text orders. A key set, a request filter on
 // the key and an update of several rows, which locks them in key order
-// (filter.KeyOrder), find the rows they name, and a value that is no label
+// (filtersql.KeyOrder), find the rows they name, and a value that is no label
 // names no key. A many-to-many relation to the levels includes them in
 // that order, facets them by it and filters by them.
 func enumKeys(t *testing.T, engine Engine) {
@@ -111,7 +111,7 @@ func enumKeys(t *testing.T, engine Engine) {
 		})
 		t.Run("a key that is no label", func(t *testing.T) {
 			_, err := res.ParseListInput(quarry.ListInput{Filter: `{"key":{"$in":["low","nope"]}}`})
-			requireParseCode(t, err, filter.ECodeInvalidEnumValue)
+			requireParseCode(t, err, quarryerr.CodeInvalidEnumValue)
 			patched, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/n","value":9}]`))
 			require.NoError(t, err)
 			_, err = res.Update(t.Context(), patched, quarry.ByIDs("low", "nope"), quarry.Scope{})
@@ -241,10 +241,10 @@ func enumColumns(t *testing.T, engine Engine) {
 				name, filter string
 				code         quarryerr.Code
 			}{
-				{"eq of no label", `{"level":"nope"}`, filter.ECodeInvalidEnumValue},
-				{"in of no label", `{"level":{"$in":["low","nope"]}}`, filter.ECodeInvalidEnumValue},
-				{"range", `{"level":{"$gt":"low"}}`, filter.ECodeInvalidOperator},
-				{"pattern", `{"level":{"$like":"l%"}}`, filter.ECodeInvalidOperator},
+				{"eq of no label", `{"level":"nope"}`, quarryerr.CodeInvalidEnumValue},
+				{"in of no label", `{"level":{"$in":["low","nope"]}}`, quarryerr.CodeInvalidEnumValue},
+				{"range", `{"level":{"$gt":"low"}}`, quarryerr.CodeInvalidOperator},
+				{"pattern", `{"level":{"$like":"l%"}}`, quarryerr.CodeInvalidOperator},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					_, err := res.ParseListInput(quarry.ListInput{Filter: tc.filter})
@@ -295,7 +295,7 @@ func relatedLevels[T any](t *testing.T, owners *quarry.Resource[T], id func(T) i
 	assert.Equal(t, buckets, page.Facets["levels"], "buckets of one count in key order")
 	assert.Equal(t, []int64{1}, filteredNs(t, owners, `{"levels":"it's urgent"}`, id))
 	_, err = owners.ParseListInput(quarry.ListInput{Filter: `{"levels":"nope"}`})
-	requireParseCode(t, err, filter.ECodeInvalidEnumValue)
+	requireParseCode(t, err, quarryerr.CodeInvalidEnumValue)
 }
 
 // filteredNs lists res's rows a filter document selects, in key order, as

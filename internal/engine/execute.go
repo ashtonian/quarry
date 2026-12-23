@@ -9,6 +9,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
@@ -273,7 +274,7 @@ func (r *Core) includeKeys(list *backend.ListRequest, keys map[string]int) error
 		} else {
 			list.Include = append(list.Include, name)
 		}
-		if capped == filter.DefaultMaxIncludePerRelation {
+		if capped == filtersql.DefaultMaxIncludePerRelation {
 			continue
 		}
 		if list.IncludeLimits == nil {

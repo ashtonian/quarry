@@ -3,10 +3,10 @@
 // preconditions, the rows a membership insert pairs, and the rows an
 // insert writes. patch and the root's statement plans consume it; the
 // quarry/filter dialects implement it beside their read-side SQL
-// (filter.Dialect). It is internal so that write SQL is no part of
-// filter.Dialect's or patch's exported contract: an application composes
+// (filtersql.Dialect). It is internal so that write SQL is no part of
+// filtersql.Dialect's or patch's exported contract: an application composes
 // writes through patch.BuildPatchSQL and the relation renderers, which
-// take a filter.Dialect.
+// take a filtersql.Dialect.
 package sqlwrite
 
 import (
@@ -18,17 +18,10 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
-// Every quarry/filter dialect renders write SQL; Of relies on it.
-var (
-	_ Dialect = filter.PostgresDialect{}
-	_ Dialect = filter.CockroachDialect{}
-	_ Dialect = filter.SQLiteDialect{}
-)
-
-// Dialect is a filter.Dialect with the SQL a write renders: one method per
+// Dialect is a filtersql.Dialect with the SQL a write renders: one method per
 // piece of write SQL whose form differs between databases. patch decides
 // what a patch writes; the dialect decides how its database spells it, so
 // a new provider is one type in quarry/filter and patch names no
@@ -51,12 +44,12 @@ var (
 // patch.ApplyValidatedPatch instead. Any other error is a failure to render
 // the statement.
 type Dialect interface {
-	filter.Dialect
+	filtersql.Dialect
 
 	// AssignedParam is param, the placeholder of a value written whole to
 	// column of table (patch.WithTable; "" when unnamed), as the database
 	// must be told it is typed to take it: the dialect a catalog types
-	// casts what its database types otherwise (filter.Dialect.WithCatalog),
+	// casts what its database types otherwise (filtersql.Dialect.WithCatalog),
 	// and refuses a table its catalog lacks, "" included, with an error
 	// wrapping core.ErrCatalogUnchecked; any other dialect returns param.
 	AssignedParam(table, column, param string) (string, error)
@@ -75,8 +68,8 @@ type Dialect interface {
 	// the member methods built. A database that holds a document as text
 	// stores the one text of its value, the form MarshalValue writes; one
 	// that holds it by value returns doc, in the column's own type where the
-	// dialect's catalog (filter.Dialect.WithCatalog) declares it another than
-	// the methods build.
+	// dialect's catalog (filtersql.Dialect.WithCatalog) declares it another
+	// than the methods build.
 	AssignedDocument(table, column, doc string, t core.TypeInfo) string
 
 	// ChangedCondition is the null-safe condition, one operand a caller
@@ -177,9 +170,10 @@ type Dialect interface {
 	ReturnsInsertOrder() bool
 }
 
-// Of is d with its write SQL. Every quarry/filter dialect renders it, so
-// only a nil d is refused.
-func Of(d filter.Dialect) (Dialect, error) {
+// Of is d with its write SQL, which every dialect a filtersql constructor
+// returns renders. A nil d is refused, and so is a type that embeds a
+// dialect: it has filtersql.Dialect's methods and none of this contract's.
+func Of(d filtersql.Dialect) (Dialect, error) {
 	if d == nil {
 		err := errors.New("quarry: no SQL dialect to render a write for")
 		return nil, err

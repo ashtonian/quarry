@@ -36,7 +36,7 @@ import (
 // elements, and a list type's own Scan reads only what its Value writes. A
 // timestamp on SQLite is its text (corevalue.FormatTimestamp) and is parsed. The
 // provider's dialect says which values it stores as text
-// (filter.Dialect.StoresAsText); quarry.New refuses a column of a type the
+// (filtersql.Dialect.StoresAsText); quarry.New refuses a column of a type the
 // dialect stores so and no scan decodes. The driver scans every other
 // column into its field.
 type RowScanner[T any] struct {

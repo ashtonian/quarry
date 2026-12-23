@@ -73,7 +73,7 @@ func (r *Core) readBody(body io.Reader, limit int, request string) ([]byte, erro
 	}
 	data, err := reqbody.Read(body, limit)
 	if errors.Is(err, reqbody.ErrTooLarge) {
-		err = quarryerr.NewError(filter.ECodeInputTooLarge, fmt.Sprintf("%s body exceeds maximum %d bytes", request, limit))
+		err = quarryerr.NewError(quarryerr.CodeInputTooLarge, fmt.Sprintf("%s body exceeds maximum %d bytes", request, limit))
 		return nil, err
 	}
 	if err != nil {
@@ -93,7 +93,7 @@ func (a *Resource) ParseListBody(body io.Reader, opts ...ListParseOption) (*List
 	var members map[string]json.RawMessage
 	err = r.decoder.Decode(data, &members)
 	if err != nil || members == nil {
-		err = quarryerr.NewError(filter.ECodeInvalidJSON, "a list body is one JSON object, each member named once",
+		err = quarryerr.NewError(quarryerr.CodeInvalidJSON, "a list body is one JSON object, each member named once",
 			quarryerr.WithCause(err))
 		return nil, err
 	}

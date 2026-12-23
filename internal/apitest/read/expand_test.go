@@ -31,16 +31,16 @@ func TestParseList_Expand(t *testing.T) {
 		code, detail string
 		value        string
 	}{
-		{"an unknown relation", url.Values{filter.ParamExpand: {"gadgets"}}, filter.ECodeUnknownField.String(), quarryerr.DetailField, "gadgets"},
-		{"a column", url.Values{filter.ParamExpand: {"name"}}, filter.ECodeInvalidRelation.String(), quarryerr.DetailField, "name"},
-		{"a pair table compared by key", url.Values{filter.ParamExpand: {"zones"}}, filter.ECodeInvalidRelation.String(), quarryerr.DetailField, "zones"},
-		{"a second hop", url.Values{filter.ParamExpand: {"commands.receipts"}}, filter.ECodeUnknownField.String(), quarryerr.DetailField, "commands.receipts"},
-		{"a mask of a relation not expanded", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("tags"): {"label"}}, filter.ECodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[tags]"},
-		{"a mask of a second hop", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands.receipts"): {"ok"}}, filter.ECodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[commands.receipts]"},
-		{"a mask naming no field of the target", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"colour"}}, filter.ECodeUnknownField.String(), quarryerr.DetailParameter, "fields[commands]"},
-		{"four relations included and expanded", url.Values{filter.ParamExpand: {"commands,type,tags"}, filter.ParamInclude: {"shared_types"}}, filter.ECodeInvalidRelation.String(), quarryerr.DetailParameter, filter.ParamExpand},
-		{"a page too large to expand", url.Values{filter.ParamExpand: {"commands"}, filter.ParamPageSize: {"501"}}, filter.ECodeInvalidListParam.String(), quarryerr.DetailParameter, filter.ParamPageSize},
-		{"a mask given twice", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id", "status"}}, filter.ECodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[commands]"},
+		{"an unknown relation", url.Values{filter.ParamExpand: {"gadgets"}}, quarryerr.CodeUnknownField.String(), quarryerr.DetailField, "gadgets"},
+		{"a column", url.Values{filter.ParamExpand: {"name"}}, quarryerr.CodeInvalidRelation.String(), quarryerr.DetailField, "name"},
+		{"a pair table compared by key", url.Values{filter.ParamExpand: {"zones"}}, quarryerr.CodeInvalidRelation.String(), quarryerr.DetailField, "zones"},
+		{"a second hop", url.Values{filter.ParamExpand: {"commands.receipts"}}, quarryerr.CodeUnknownField.String(), quarryerr.DetailField, "commands.receipts"},
+		{"a mask of a relation not expanded", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("tags"): {"label"}}, quarryerr.CodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[tags]"},
+		{"a mask of a second hop", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands.receipts"): {"ok"}}, quarryerr.CodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[commands.receipts]"},
+		{"a mask naming no field of the target", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"colour"}}, quarryerr.CodeUnknownField.String(), quarryerr.DetailParameter, "fields[commands]"},
+		{"four relations included and expanded", url.Values{filter.ParamExpand: {"commands,type,tags"}, filter.ParamInclude: {"shared_types"}}, quarryerr.CodeInvalidRelation.String(), quarryerr.DetailParameter, filter.ParamExpand},
+		{"a page too large to expand", url.Values{filter.ParamExpand: {"commands"}, filter.ParamPageSize: {"501"}}, quarryerr.CodeInvalidListParam.String(), quarryerr.DetailParameter, filter.ParamPageSize},
+		{"a mask given twice", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id", "status"}}, quarryerr.CodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[commands]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := r.Devices.ParseList(tc.query)
@@ -68,14 +68,14 @@ func TestParseList_Expand(t *testing.T) {
 		_, err = r.Devices.ParseListBody(strings.NewReader(`{"expand":"commands"}`))
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe)
-		assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+		assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 	})
 
 	t.Run("a facets request takes no expansion", func(t *testing.T) {
 		_, err := r.Devices.ParseFacets(url.Values{filter.ParamFacets: {"commands"}, filter.ParamExpand: {"commands"}})
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe)
-		assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+		assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 	})
 
 	t.Run("quarryplan.List compiles no expansion", func(t *testing.T) {

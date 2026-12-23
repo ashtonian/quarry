@@ -22,6 +22,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -40,7 +41,7 @@ const (
 	// Postgres is a fresh schema of the PostgreSQL test server.
 	Postgres Kind = "postgres"
 	// Cockroach is a fresh schema of the CockroachDB test server, which
-	// reads PostgreSQL's SQL with the differences filter.CockroachDialect
+	// reads PostgreSQL's SQL with the differences filtersql.Cockroach
 	// renders.
 	Cockroach Kind = "cockroachdb"
 )
@@ -100,7 +101,7 @@ type Variant struct {
 	Hooked bool
 	// Collation configures the PostgreSQL provider's dialect, and
 	// ContainmentMaxValues the PostgreSQL and CockroachDB providers'.
-	Collation            filter.PostgresCollation
+	Collation            filtersql.PostgresCollation
 	ContainmentMaxValues int
 	// PostGIS opens PostgreSQL on the QUARRY_POSTGIS_DSN server, PostGIS
 	// enabled.
@@ -161,6 +162,16 @@ type sqlBackend struct {
 	storage map[core.FieldType]string
 }
 
+// writing is d with the SQL its writes render, which every dialect
+// filtersql constructs has (sqlwrite.Of).
+func writing(d filtersql.Dialect) sqlDialect {
+	w, err := sqlwrite.Of(d)
+	if err != nil {
+		panic("corpus: " + err.Error())
+	}
+	return w
+}
+
 // sqlBackendOption is a family's variant of a backend.
 type sqlBackendOption func(*sqlBackend)
 
@@ -169,11 +180,11 @@ func sqlBackendOf(engine Engine, opts ...sqlBackendOption) sqlBackend {
 	b := sqlBackend{engine: engine.Kind, opener: engine}
 	switch engine.Kind {
 	case SQLite:
-		b.dialect = filter.SQLiteDialect{}
+		b.dialect = writing(filtersql.SQLite())
 	case Postgres:
-		b.dialect = filter.PostgresDialect{}
+		b.dialect = writing(filtersql.Postgres(filtersql.PostgresConfig{}))
 	case Cockroach:
-		b.dialect = filter.CockroachDialect{}
+		b.dialect = writing(filtersql.Cockroach(filtersql.CockroachConfig{}))
 	default:
 		panic("corpus: no engine " + string(engine.Kind))
 	}
@@ -225,12 +236,6 @@ func (b sqlBackend) openSeam(t testing.TB, settle time.Duration) *seam {
 	t.Helper()
 	v := b.variant
 	v.Settle = settle
-	switch d := b.dialect.(type) {
-	case filter.PostgresDialect:
-		v.Collation, v.ContainmentMaxValues = d.Collation, d.ContainmentMaxValues
-	case filter.CockroachDialect:
-		v.ContainmentMaxValues = d.ContainmentMaxValues
-	}
 	p, db := b.opener.Open(t, v)
 	s := newSeam(t, p, db)
 	return s
@@ -238,7 +243,7 @@ func (b sqlBackend) openSeam(t testing.TB, settle time.Duration) *seam {
 
 // typed is b compiling for its dialect typed by the catalog of every table
 // in db, which holds the case's fixtures, as a provider's check types it
-// (filter.Dialect.WithCatalog): what a case that renders its own
+// (filtersql.Dialect.WithCatalog): what a case that renders its own
 // statements compiles for once its tables exist. An engine that reads no
 // catalog (Engine.ReadCatalog) compiles for b's dialect as it is.
 func (b sqlBackend) typed(t testing.TB, db *sql.DB) sqlBackend {
@@ -328,9 +333,10 @@ func onPostGIS() sqlBackendOption {
 
 // collation compiles PostgreSQL's code-point comparisons under c and
 // declares its text columns with c.
-func collation(c filter.PostgresCollation) sqlBackendOption {
+func collation(c filtersql.PostgresCollation) sqlBackendOption {
 	backendOption := on(Postgres, func(b *sqlBackend) {
-		b.dialect = filter.PostgresDialect{Collation: c}
+		b.dialect = writing(filtersql.Postgres(filtersql.PostgresConfig{Collation: c}))
+		b.variant.Collation = c
 		storing(core.FieldTypeString, "TEXT COLLATE "+c.String())(b)
 	})
 	return backendOption
@@ -774,11 +780,11 @@ func (b sqlBackend) insert(t testing.TB, db *sql.DB, table sqlTable, rows ...[]a
 // filterIDs is a filtertest backend over schema's table in db: the ids of
 // the rows each filter's WHERE selects there, compiled with opts for b's
 // dialect typed by db's tables as they stand (sqlBackend.typed).
-func (b sqlBackend) filterIDs(t testing.TB, db *sql.DB, schema *filter.ResourceSchema, opts ...filter.SQLBuilderOption) filtertest.Backend {
+func (b sqlBackend) filterIDs(t testing.TB, db *sql.DB, schema *filter.ResourceSchema, opts ...filtersql.SQLBuilderOption) filtertest.Backend {
 	t.Helper()
 	typed := b.typed(t, db)
 	selectedIDs := func(t *testing.T, f *filter.ParsedFilter) ([]string, error) {
-		res, err := filter.NewSQLBuilder(schema, typed.dialect, opts...).Build(f.AST())
+		res, err := filtersql.NewSQLBuilder(schema, typed.dialect, opts...).Build(f.AST())
 		if err != nil {
 			return nil, err
 		}
@@ -789,9 +795,9 @@ func (b sqlBackend) filterIDs(t testing.TB, db *sql.DB, schema *filter.ResourceS
 }
 
 // scopedIDs is filterIDs with schema's relations held to scope.
-func (b sqlBackend) scopedIDs(t testing.TB, db *sql.DB, schema *filter.ResourceSchema, scope filter.RelationScope) filtertest.Backend {
+func (b sqlBackend) scopedIDs(t testing.TB, db *sql.DB, schema *filter.ResourceSchema, scope filtersql.RelationScope) filtertest.Backend {
 	t.Helper()
-	scopedIDs := b.filterIDs(t, db, schema, filter.WithRelationScope(scope))
+	scopedIDs := b.filterIDs(t, db, schema, filtersql.WithRelationScope(scope))
 	return scopedIDs
 }
 
@@ -801,7 +807,7 @@ func (b sqlBackend) scopedIDs(t testing.TB, db *sql.DB, schema *filter.ResourceS
 func (b sqlBackend) selectedInts(t *testing.T, db *sql.DB, schema *filter.ResourceSchema, ast *filter.FilterAST, column string) []int64 {
 	t.Helper()
 	typed := b.typed(t, db)
-	res, err := filter.NewSQLBuilder(schema, typed.dialect).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, typed.dialect).Build(ast)
 	require.NoError(t, err)
 	selectedInts := dbtest.QueryRows[int64](t, db, "SELECT "+column+" FROM "+schema.Name+" WHERE "+res.Where+" ORDER BY "+column, res.Args...)
 	return selectedInts
@@ -809,10 +815,10 @@ func (b sqlBackend) selectedInts(t *testing.T, db *sql.DB, schema *filter.Resour
 
 // includeOf is the targets field's relation pairs owners with on db: the
 // rows of the include statement.
-func (b sqlBackend) includeOf(t *testing.T, db *sql.DB, field *filter.FieldSchema, owners []core.Key, opts ...filter.IncludeQueryOption) filter.IncludeRows {
+func (b sqlBackend) includeOf(t *testing.T, db *sql.DB, field *filter.FieldSchema, owners []core.Key, opts ...filtersql.IncludeQueryOption) filter.IncludeRows {
 	t.Helper()
 	typed := b.typed(t, db)
-	q, err := filter.BuildIncludeQuery(field, typed.dialect, owners, opts...)
+	q, err := filtersql.BuildIncludeQuery(field, typed.dialect, owners, opts...)
 	require.NoError(t, err)
 	includeOf := includeRows(t, db, q)
 	return includeOf

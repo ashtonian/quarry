@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/intervalgrid"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -302,7 +303,7 @@ func intervalPlans(t *testing.T, engine Engine) {
 				}
 				f, err := resource.ParseRequestFilter(url.Values{filter.ParamFilter: {st.filter}})
 				require.NoError(t, err)
-				res, err := filter.NewSQLBuilder(resource.FilterSchema(), b.dialect).Build(f.AST())
+				res, err := filtersql.NewSQLBuilder(resource.FilterSchema(), b.dialect).Build(f.AST())
 				require.NoError(t, err)
 				query := "SELECT id FROM " + table.name + " WHERE " + res.Where
 				for _, mode := range modes {

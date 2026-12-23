@@ -21,6 +21,8 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -62,7 +64,7 @@ func runDecimalMatrix(t *testing.T, b sqlBackend) {
 	})
 	t.Run("values match PathValue", func(t *testing.T) {
 		f := schema.Fields["doc.price"]
-		for _, row := range dbtest.QueryRows[[]any](t, db, "SELECT id, doc, "+filter.FieldExpr(b.dialect, f)+" FROM "+schema.Name+" ORDER BY id") {
+		for _, row := range dbtest.QueryRows[[]any](t, db, "SELECT id, doc, "+filtersql.FieldExpr(b.dialect, f)+" FROM "+schema.Name+" ORDER BY id") {
 			id, doc, got := row[0], row[1], row[2]
 			want, present, err := filter.PathValue(textOf(doc), f)
 			require.NoError(t, err, id)
@@ -241,7 +243,7 @@ func runLookupSets(t *testing.T, b sqlBackend) {
 				{Field: "id", Member: &filter.Lookup{Table: "set_links", Project: "owner_id", Where: tc.where}},
 			}})
 			require.NoError(t, err)
-			res, err := filter.NewSQLBuilder(schema, b.dialect).Build(ast)
+			res, err := filtersql.NewSQLBuilder(schema, b.dialect).Build(ast)
 			require.NoError(t, err)
 			assert.Equal(t, 1, res.ParamCount, "one set parameter")
 			got, err := b.filterIDs(t, db, schema)(t, filter.NewParsedFilter(ast))
@@ -260,19 +262,19 @@ func runPolicyMatrix(t *testing.T, b sqlBackend) {
 	loadLookupTables(t, b, db)
 	b = b.typed(t, db)
 	schema.PrimaryKey = []string{"id"}
-	lq, err := filter.NewListQuery(schema, nil, b.dialect)
+	lq, err := filtersql.NewListQuery(schema, nil, b.dialect)
 	require.NoError(t, err)
 	lq = lq.WithSearchSchema(filtertest.SearchSchema())
 	filtertest.RunPolicy(t, true, func(t *testing.T, q filtertest.PolicyQuery) ([]string, error) {
 		var seen []string
 		cursor := ""
 		for range len(filtertest.Records()) {
-			opts := []filter.ListOption{filter.ListLimit(2), filter.ListPolicy(q.Policy), filter.ListSearch(q.Search), filter.ListWithTotal(filter.TotalExact)}
+			opts := []filtersql.ListOption{filtersql.ListLimit(2), filtersql.ListPolicy(q.Policy), filtersql.ListSearch(q.Search), filtersql.ListWithTotal(filter.TotalExact)}
 			if q.Filter != nil {
-				opts = append(opts, filter.ListFilterAST(q.Filter))
+				opts = append(opts, filtersql.ListFilterAST(q.Filter))
 			}
 			if cursor != "" {
-				opts = append(opts, filter.ListCursor(cursor))
+				opts = append(opts, filtersql.ListCursor(cursor))
 			}
 			res, err := lq.Build(opts...)
 			if err != nil {
@@ -365,8 +367,8 @@ func foldMatrix(t *testing.T, engine Engine) {
 			runFoldMatrix(t, b, true)
 			return
 		}
-		t.Run("pg_c_utf8", func(t *testing.T) { runFoldMatrix(t, b.with(collation(filter.CollationPgCUTF8)), true) })
-		t.Run("C", func(t *testing.T) { runFoldMatrix(t, b.with(collation(filter.CollationC)), false) })
+		t.Run("pg_c_utf8", func(t *testing.T) { runFoldMatrix(t, b.with(collation(filtersql.CollationPgCUTF8)), true) })
+		t.Run("C", func(t *testing.T) { runFoldMatrix(t, b.with(collation(filtersql.CollationC)), false) })
 	})
 }
 
@@ -462,7 +464,7 @@ func hasKey(t *testing.T, engine Engine) {
 				doc, ok := c.doc.(string)
 				require.True(t, ok)
 				require.NoError(t, json.Unmarshal([]byte(doc), &decoded))
-				assert.Equal(t, *want, filter.JSONHasKey(decoded, key), "reference: doc %v key %s", c.doc, key)
+				assert.Equal(t, *want, filtermem.JSONHasKey(decoded, key), "reference: doc %v key %s", c.doc, key)
 			}
 		}
 	})
@@ -472,7 +474,7 @@ func hasKey(t *testing.T, engine Engine) {
 // order: the statement's value.
 func hasKeyAnswers(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, ast *filter.FilterAST) []sql.NullBool {
 	t.Helper()
-	res, err := filter.NewSQLBuilder(schema, b.dialect).Build(ast)
+	res, err := filtersql.NewSQLBuilder(schema, b.dialect).Build(ast)
 	require.NoError(t, err)
 	keyAnswers := dbtest.QueryRows[sql.NullBool](t, db, "SELECT ("+res.Where+") FROM has_key_docs ORDER BY id", res.Args...)
 	return keyAnswers
@@ -537,7 +539,7 @@ func runPathMatrix(t *testing.T, b sqlBackend, storage filter.JSONStorage) {
 		require.Len(t, names, 14, "the fixture's declared paths")
 		for _, name := range names {
 			f := schema.Fields[name]
-			for _, row := range dbtest.QueryRows[[]any](t, db, "SELECT id, "+f.Path.Column+", "+filter.FieldExpr(b.dialect, f)+" FROM path_records ORDER BY id") {
+			for _, row := range dbtest.QueryRows[[]any](t, db, "SELECT id, "+f.Path.Column+", "+filtersql.FieldExpr(b.dialect, f)+" FROM path_records ORDER BY id") {
 				id, doc, got := row[0], row[1], row[2]
 				want, present, err := filter.PathValue(textOf(doc), f)
 				require.NoError(t, err, "%s row %v", name, id)
@@ -683,7 +685,7 @@ func quotedMatrix(t *testing.T, engine Engine) {
 }
 
 // A NULL operand or set member means on every engine what it means in SQL
-// and in filter.Evaluate (runNullOperands).
+// and in filtermem.Evaluate (runNullOperands).
 func nullOperands(t *testing.T, engine Engine) {
 	runOn(t, engine, runNullOperands)
 }
@@ -714,7 +716,7 @@ func runRefusedLeaf(t *testing.T, b sqlBackend) {
 				_, err := selected(t, filter.NewParsedFilter(&filter.FilterAST{Root: root}))
 				require.Error(t, err, "%s, decided by its first child", root.Op)
 				assert.Equal(t, refused, innermost(err).Error(), "%s: %v", root.Op, err)
-				_, err = filter.CompileFilter(root)
+				_, err = filtermem.CompileFilter(root)
 				require.EqualError(t, err, refused, "filter.CompileFilter")
 			}
 		})
@@ -739,7 +741,7 @@ type nullColumn struct {
 	held, other any
 }
 
-// runNullOperands holds a database and filter.Evaluate to SQL's answer for
+// runNullOperands holds a database and filtermem.Evaluate to SQL's answer for
 // a NULL operand or set member, whether nil, a nil pointer or a NULL
 // Valuer: a comparison with it is Unknown, and `IN` a set holding it is
 // True on an equal member and otherwise Unknown, so `NOT IN` is False or
@@ -759,7 +761,7 @@ func runNullOperands(t *testing.T, b sqlBackend) {
 			typed := b.typed(t, db)
 			field := &filter.FieldSchema{ExternalName: "v", Table: table, Column: "v", DataType: c.field}
 			schema := &filter.ResourceSchema{Name: table, Fields: map[string]*filter.FieldSchema{"v": field}}
-			row := filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+			row := filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 				ok := column == filter.ColumnRef{Table: table, Column: "v"}
 				return c.held, ok
 			})
@@ -769,7 +771,7 @@ func runNullOperands(t *testing.T, b sqlBackend) {
 				answer := nullOperandAnswer(t, typed, db, schema, n)
 				assert.Equal(t, tc.want.String(), answer, "the database: $%s %#v", n.Op, n.Value)
 
-				got, err := filter.Evaluate(n, row)
+				got, err := filtermem.Evaluate(n, row)
 				require.NoError(t, err, "$%s %#v", n.Op, n.Value)
 				assert.Equal(t, tc.want, got, "Evaluate: $%s %#v", n.Op, n.Value)
 			}
@@ -781,7 +783,7 @@ func runNullOperands(t *testing.T, b sqlBackend) {
 // statement's.
 func nullOperandAnswer(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, n *filter.FilterNode) string {
 	t.Helper()
-	res, err := filter.NewSQLBuilder(schema, b.dialect).Build(&filter.FilterAST{Root: n})
+	res, err := filtersql.NewSQLBuilder(schema, b.dialect).Build(&filter.FilterAST{Root: n})
 	require.NoError(t, err, "$%s %#v", n.Op, n.Value)
 	answer := dbtest.QueryRows[string](t, db, "SELECT CASE WHEN ("+res.Where+") THEN 'true' WHEN NOT ("+res.Where+") THEN 'false' ELSE 'unknown' END FROM "+schema.Name, res.Args...)
 	require.Len(t, answer, 1)
@@ -791,7 +793,7 @@ func nullOperandAnswer(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.Re
 
 type nullOperandCase struct {
 	n    *filter.FilterNode
-	want filter.Truth
+	want filtermem.Truth
 }
 
 // nullOperandCases are each NULL spelling of c's type as a comparison's
@@ -802,19 +804,19 @@ func nullOperandCases(field *filter.FieldSchema, c nullColumn) []nullOperandCase
 		nulls = []any{nil, (*int64)(nil), sql.NullInt64{}}
 	}
 	var cases []nullOperandCase
-	add := func(op filter.FilterOperator, value any, want filter.Truth) {
+	add := func(op filter.FilterOperator, value any, want filtermem.Truth) {
 		cases = append(cases, nullOperandCase{&filter.FilterNode{Field: field, Op: op, Value: value}, want})
 	}
 	for _, null := range nulls {
 		for _, op := range []filter.FilterOperator{filter.OpEq, filter.OpNe, filter.OpLt, filter.OpLte, filter.OpGt, filter.OpGte} {
-			add(op, null, filter.Unknown)
+			add(op, null, filtermem.Unknown)
 		}
-		add(filter.OpIn, []any{null}, filter.Unknown)
-		add(filter.OpIn, []any{c.other, null}, filter.Unknown)
-		add(filter.OpIn, []any{null, c.held}, filter.True)
-		add(filter.OpNin, []any{null}, filter.Unknown)
-		add(filter.OpNin, []any{c.other, null}, filter.Unknown)
-		add(filter.OpNin, []any{null, c.held}, filter.False)
+		add(filter.OpIn, []any{null}, filtermem.Unknown)
+		add(filter.OpIn, []any{c.other, null}, filtermem.Unknown)
+		add(filter.OpIn, []any{null, c.held}, filtermem.True)
+		add(filter.OpNin, []any{null}, filtermem.Unknown)
+		add(filter.OpNin, []any{c.other, null}, filtermem.Unknown)
+		add(filter.OpNin, []any{null, c.held}, filtermem.False)
 	}
 	return cases
 }

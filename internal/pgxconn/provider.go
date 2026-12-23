@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/observe"
 )
@@ -119,7 +119,7 @@ type Spec struct {
 	// Product is the server product the provider runs on (CheckServer).
 	Product string
 	// Dialect is the dialect the provider's statements compile for.
-	Dialect filter.Dialect
+	Dialect filtersql.Dialect
 	// CheckOptions refuses an option of the provider's own before any
 	// statement is sent, after the timeouts are checked and before the
 	// retry policy is; nil for none.

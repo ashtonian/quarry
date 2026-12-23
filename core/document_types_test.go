@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/internal/providertest"
 )
@@ -45,7 +45,7 @@ type (
 // A document type is named the same wherever it is stored: as a map value
 // it builds, validates as a scan validates it, and takes a merge patch.
 func TestDocumentTypes_AsMapValuesScanValidateAndMergePatch(t *testing.T) {
-	resource, err := quarry.New[documentHolder](providertest.Compile(filter.SQLiteDialect{}), "holders")
+	resource, err := quarry.New[documentHolder](providertest.Compile(filtersql.SQLite()), "holders")
 	require.NoError(t, err)
 
 	for _, typ := range []reflect.Type{

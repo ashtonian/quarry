@@ -227,7 +227,7 @@ func capabilityTables() []capabilityTable {
 			{capability: SortsAndPages},
 			{capability: CompositeKeys},
 			// CockroachDB orders an INET by its prefix length before its
-			// network (filter.CockroachDialect); no backend shares an
+			// network (filtersql.Cockroach); no backend shares an
 			// interval's equality (core.ErrIntervalKey).
 			{capability: NetworkKeys, support: refusedBy(Cockroach)},
 			{capability: IntervalKeys, support: refusedBy(kinds()...)},

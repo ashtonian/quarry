@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryplan"
@@ -584,7 +585,7 @@ func TestColumnType_Projection(t *testing.T) {
 	require.NoError(t, err)
 	// An interval reads as its ISO 8601 text under any IntervalStyle; the
 	// PostgreSQL integration suite checks the text itself.
-	pg := filter.PostgresDialect{}
+	pg := filtersql.Postgres(filtersql.PostgresConfig{})
 	assert.Equal(t, []string{
 		`"sessions"."id"`,
 		`abbrev("sessions"."addr") AS "addr"`,
@@ -616,8 +617,8 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 	names := []string{"id", "addr", "net", "every", "allowed", "nets", "spans", "count"}
 	for _, on := range []struct {
 		p *quarry.Provider
-		d filter.Dialect
-	}{{fixture.OnPostgres, filter.PostgresDialect{}}, {fixture.OnSQLite, filter.SQLiteDialect{}}} {
+		d filtersql.Dialect
+	}{{fixture.OnPostgres, filtersql.Postgres(filtersql.PostgresConfig{})}, {fixture.OnSQLite, filtersql.SQLite()}} {
 		r, err := sessionResource(t, on.p)
 		require.NoError(t, err)
 		assert.Equal(t, names, quarryplan.ColumnNames(r))

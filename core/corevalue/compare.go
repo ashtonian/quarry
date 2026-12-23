@@ -36,7 +36,7 @@ import (
 //     are equal; no sort, range or key orders intervals;
 //   - inet, cidr: by NetworkKey, PostgreSQL's order of the values: the
 //     family, the network address, the prefix length, then the address,
-//     as a key of one walks and locks (filter.KeyOrder);
+//     as a key of one walks and locks (filtersql.KeyOrder);
 //   - bool: false before true;
 //   - object, or a key that declares no type (""): as the scalar both
 //     values reduce to, numbers by value, text by code point, false before

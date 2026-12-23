@@ -15,6 +15,8 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
@@ -145,7 +147,7 @@ func composeConstraints(t *testing.T, engine Engine) {
 // query's statement. A missing tenant is never a request error.
 func policyIDs(t *testing.T, b sqlBackend, db *sql.DB, schema *filter.ResourceSchema, pc *filter.PolicyConstraints) []int64 {
 	t.Helper()
-	res, err := mustListQuery(t, schema, nil, b.dialect).Build(filter.ListPolicy(pc))
+	res, err := mustListQuery(t, schema, nil, b.dialect).Build(filtersql.ListPolicy(pc))
 	require.NoError(t, err)
 	iDs := dbtest.QueryRows[int64](t, db, "SELECT items.id FROM items "+res.Fragment, res.Args...)
 	return iDs
@@ -185,13 +187,13 @@ func stockSchema() *filter.ResourceSchema {
 }
 
 // keyWhere is c, a constraint on stock_items, compiled for d.
-func keyWhere(t *testing.T, d filter.Dialect, c *filter.PolicyConstraint) (*filter.SQLResult, error) {
+func keyWhere(t *testing.T, d filtersql.Dialect, c *filter.PolicyConstraint) (*filter.SQLResult, error) {
 	t.Helper()
 	ast, err := filter.ApplyPolicyConstraints(stockSchema(), nil, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{c}})
 	if err != nil {
 		return nil, err
 	}
-	where, err := filter.NewSQLBuilder(stockSchema(), d).Build(ast)
+	where, err := filtersql.NewSQLBuilder(stockSchema(), d).Build(ast)
 	return where, err
 }
 
@@ -219,12 +221,12 @@ func keyConstraintSelectsWholeKeys(t *testing.T, engine Engine) {
 		var inMemory []int64
 		for _, r := range rows {
 			values := map[string]any{"warehouse_id": r.WarehouseID, "sku": r.SKU, "qty": r.Qty}
-			truth, err := filter.Evaluate(ast.Root, filter.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
+			truth, err := filtermem.Evaluate(ast.Root, filtermem.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
 				v, ok := values[f.Column]
 				return v, ok, nil
 			}))
 			require.NoError(t, err)
-			if truth == filter.True {
+			if truth == filtermem.True {
 				inMemory = append(inMemory, r.Qty)
 			}
 		}
@@ -241,7 +243,7 @@ func keyConstraintEmptySetAdmitsNoRow(t *testing.T, engine Engine) {
 		for name, fields := range map[string][]string{"one column": {"warehouse_id"}, "several columns": {"warehouse_id", "sku"}} {
 			t.Run(name, func(t *testing.T) {
 				c := &filter.PolicyConstraint{Fields: fields, Operator: filter.OpIn, Value: []core.Key{}}
-				for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.CockroachDialect{}, filter.SQLiteDialect{}} {
+				for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Cockroach(filtersql.CockroachConfig{}), filtersql.SQLite()} {
 					_, err := keyWhere(t, d, c)
 					require.NoError(t, err, d.Name())
 				}
@@ -249,12 +251,12 @@ func keyConstraintEmptySetAdmitsNoRow(t *testing.T, engine Engine) {
 
 				ast, err := filter.ApplyPolicyConstraints(stockSchema(), nil, &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{c}})
 				require.NoError(t, err)
-				truth, err := filter.Evaluate(ast.Root, filter.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
+				truth, err := filtermem.Evaluate(ast.Root, filtermem.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
 					v := map[string]any{"warehouse_id": "w1", "sku": "a"}[f.Column]
 					return v, true, nil
 				}))
 				require.NoError(t, err)
-				assert.Equal(t, filter.False, truth)
+				assert.Equal(t, filtermem.False, truth)
 			})
 		}
 	})
@@ -271,7 +273,7 @@ func (c stockCode) Value() (driver.Value, error) {
 // A policy's Go values name what the driver stores for them: a key
 // position, a scalar operand and a set member that is a codec, a NULL-able
 // type or a scanned interface names the stored row, negated or not, in SQL
-// and in filter.Evaluate alike.
+// and in filtermem.Evaluate alike.
 func policyStoredValues(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		db := b.db(t)
@@ -308,12 +310,12 @@ func policyStoredValues(t *testing.T, engine Engine) {
 				var evaluated []int64
 				for _, r := range rows {
 					values := map[string]any{"warehouse_id": r.WarehouseID, "sku": r.SKU, "qty": r.Qty}
-					truth, err := filter.Evaluate(ast.Root, filter.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
+					truth, err := filtermem.Evaluate(ast.Root, filtermem.RowFunc(func(f *filter.FieldSchema) (any, bool, error) {
 						v, ok := values[f.Column]
 						return v, ok, nil
 					}))
 					require.NoError(t, err)
-					if truth == filter.True {
+					if truth == filtermem.True {
 						evaluated = append(evaluated, r.Qty)
 					}
 				}

@@ -1,7 +1,7 @@
 // Package quarrycrdb is quarry's CockroachDB provider. New opens a
 // quarry.Provider over a pgx pool on a CockroachDB cluster, and every
 // resource built on it (quarry.New) compiles for
-// filter.CockroachDialect and runs its requests on that pool, and its reads
+// filtersql.Cockroach and runs its requests on that pool, and its reads
 // outside a transaction on another's when it was opened with one (Reader),
 // over the pgx transport it shares with quarrypgx
 // (internal/pgxconn); Tx wraps a transaction of the application's own for a
@@ -42,7 +42,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -86,13 +86,13 @@ type Option func(*config)
 
 type config struct {
 	pgxconn.Settings
-	dialect filter.CockroachDialect
+	dialect filtersql.CockroachConfig
 }
 
 // ContainmentMaxValues bounds the `$in` sets a JSONB path, or a `$some` of
 // its array's elements, compares in a form an inverted index serves
-// (filter.CockroachDialect.ContainmentMaxValues): 0, the default, is
-// filter.DefaultContainmentMaxValues, and a negative value compares no set
+// (filtersql.CockroachConfig.ContainmentMaxValues): 0, the default, is
+// filtersql.DefaultContainmentMaxValues, and a negative value compares no set
 // so.
 func ContainmentMaxValues(n int) Option {
 	containmentMaxValues := func(cfg *config) { cfg.dialect.ContainmentMaxValues = n }
@@ -227,7 +227,7 @@ func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec
 		Transport: transportConfig(),
 		Label:     "quarrycrdb",
 		Product:   pgxconn.ProductCockroachDB,
-		Dialect:   cfg.dialect,
+		Dialect:   filtersql.Cockroach(cfg.dialect),
 		CheckServer: func(_ context.Context, label string, _ *pgxpool.Pool, product string) error {
 			err := onlyCockroachDB(label, product)
 			return err

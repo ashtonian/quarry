@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
@@ -100,7 +101,7 @@ func filteredProducts(t *testing.T, b sqlBackend, input string) []string {
 	ast, err := filter.NewFilterParser(schema, nil).Parse(input)
 	require.NoError(t, err)
 	typed := b.typed(t, db)
-	result, err := filter.NewSQLBuilder(schema, typed.dialect).Build(ast)
+	result, err := filtersql.NewSQLBuilder(schema, typed.dialect).Build(ast)
 	require.NoError(t, err)
 	rows := dbtest.QueryRows[string](t, db, "SELECT name FROM products WHERE "+result.Where, result.Args...)
 	return rows
@@ -143,9 +144,9 @@ func integrationListQuerySortAndLimit(t *testing.T, engine Engine) {
 		_, db := productsDB(t, b)
 		lq := mustListQuery(t, productSchema(), productSortSchema(), b.dialect)
 		result, err := lq.Build(
-			filter.ListFilter(`{"status":"active"}`),
-			filter.ListSort("price"),
-			filter.ListLimit(3),
+			filtersql.ListFilter(`{"status":"active"}`),
+			filtersql.ListSort("price"),
+			filtersql.ListLimit(3),
 		)
 		require.NoError(t, err)
 		names := dbtest.QueryRows[string](t, db, "SELECT products.name FROM products "+result.Fragment, result.Args...)
@@ -166,9 +167,9 @@ func integrationListQueryPolicyConstraints(t *testing.T, engine Engine) {
 			},
 		}
 		result, err := mustListQuery(t, productSchema(), nil, b.dialect).Build(
-			filter.ListFilter(`{"category":"electronics"}`),
-			filter.ListPolicy(pc),
-			filter.ListLimit(100),
+			filtersql.ListFilter(`{"category":"electronics"}`),
+			filtersql.ListPolicy(pc),
+			filtersql.ListLimit(100),
 		)
 		require.NoError(t, err)
 		names := dbtest.QueryRows[string](t, db, "SELECT products.name FROM products "+result.Fragment, result.Args...)
@@ -182,9 +183,9 @@ func integrationListQueryWithCount(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		_, db := productsDB(t, b)
 		result, err := mustListQuery(t, productSchema(), nil, b.dialect).Build(
-			filter.ListFilter(`{"status":"active"}`),
-			filter.ListWithTotal(filter.TotalExact),
-			filter.ListLimit(2),
+			filtersql.ListFilter(`{"status":"active"}`),
+			filtersql.ListWithTotal(filter.TotalExact),
+			filtersql.ListLimit(2),
 		)
 		require.NoError(t, err)
 		assert.Equal(t, []int64{5}, dbtest.QueryRows[int64](t, db, result.CountSQL, result.CountArgs...))
@@ -240,7 +241,7 @@ func integrationWithStartParam(t *testing.T, engine Engine) {
 		setArgs := []any{"updated_name", "active"}
 		ast, err := filter.NewFilterParser(schema, nil).Parse(`{"category":"electronics"}`)
 		require.NoError(t, err)
-		result, err := filter.NewSQLBuilder(schema, b.dialect, filter.WithStartParam(len(setArgs))).Build(ast)
+		result, err := filtersql.NewSQLBuilder(schema, b.dialect, filtersql.WithStartParam(len(setArgs))).Build(ast)
 		require.NoError(t, err)
 		args := slices.Concat(setArgs, result.Args)
 		query := "UPDATE products SET name = " + b.dialect.Placeholder(1) + ", status = " + b.dialect.Placeholder(2) + " WHERE " + result.Where + " RETURNING name"
@@ -253,9 +254,9 @@ func integrationFacets(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		_, db := productsDB(t, b)
 		result, err := mustListQuery(t, productSchema(), nil, b.dialect).Build(
-			filter.ListFilter(`{"status":"active"}`),
-			filter.ListFacets("category"),
-			filter.ListLimit(100),
+			filtersql.ListFilter(`{"status":"active"}`),
+			filtersql.ListFacets("category"),
+			filtersql.ListLimit(100),
 		)
 		require.NoError(t, err)
 		require.NotNil(t, result.Facets, "a facet query")

@@ -23,20 +23,20 @@ func TestGenerateFilterSchema_RejectsInapplicableOperators(t *testing.T) {
 		N int `json:"n" quarry:"filter" filter_ops:"eq,like"`
 	}
 	_, err := GenerateFilterSchema[likeOnInt](core.NewSchemaGenerator())
-	assert.ErrorContains(t, err, `operator "like" does not apply to int fields`)
+	require.ErrorContains(t, err, `operator "like" does not apply to int fields`)
 
 	type eqOnArray struct {
 		Tags []string `json:"tags" quarry:"filter" filter_ops:"eq"`
 	}
 	_, err = GenerateFilterSchema[eqOnArray](core.NewSchemaGenerator())
-	assert.Error(t, err)
+	require.Error(t, err)
 
 	type containsOnRelation struct {
 		ID   string   `json:"-" db:"id"`
 		Tags []string `json:"-" quarry:"filter" filter_ops:"contains" relation:"item_tags,item_id,tag_id"`
 	}
 	_, err = GenerateFilterSchema[containsOnRelation](core.NewSchemaGenerator())
-	assert.ErrorContains(t, err, "relation (string target)")
+	require.ErrorContains(t, err, "relation (string target)")
 
 	type bad struct {
 		N int `json:"n" quarry:"filter"`
@@ -81,7 +81,9 @@ func TestOperators_EveryTypeOperatorIsDeclarable(t *testing.T) {
 	for _, op := range []FilterOperator{OpAnd, OpOr, OpNot, OpIs, OpIsNot, OpRawSQL, OpMember, OpUnknown, "regex"} {
 		assert.False(t, isValidOperator(op), op)
 	}
-	assert.NotSame(t, &Operators()[0], &Operators()[0], "a caller cannot write the table")
+	first := Operators()
+	second := Operators()
+	assert.NotSame(t, &first[0], &second[0], "a caller cannot write the table")
 }
 
 func TestGenerateFilterSchema_ArrayElementOperators(t *testing.T) {

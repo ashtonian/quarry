@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -200,7 +199,7 @@ func (h ResponseHeader) All() iter.Seq2[string, string] {
 func ParseQuery(raw string) (url.Values, error) {
 	q, err := url.ParseQuery(raw)
 	if err != nil {
-		err = quarryerr.NewError(filter.ECodeInvalidListParam, fmt.Sprintf("the query string does not decode: %v", err),
+		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("the query string does not decode: %v", err),
 			quarryerr.WithCause(err))
 		return nil, err
 	}

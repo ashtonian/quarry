@@ -9,7 +9,7 @@ import (
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -60,7 +60,7 @@ func (p Precondition) holder() []string {
 // merges into, and the precondition's Err is the one to report. Both use
 // the same placeholders, which bind binds and returns. A precondition that
 // a member exists naming no member is an error: BuildPatchSQL makes none.
-func RenderPreconditions(dialect filter.Dialect, pre []Precondition, bind func(any) string) (all, firstUnmet string, err error) {
+func RenderPreconditions(dialect filtersql.Dialect, pre []Precondition, bind func(any) string) (all, firstUnmet string, err error) {
 	if len(pre) == 0 {
 		return "", "", nil
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
@@ -139,8 +140,8 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 	list := func(t *testing.T, doc string, facets ...string) ([]string, int64, map[string]map[string]int64) {
 		t.Helper()
 		res, err := lq.Build(
-			filter.ListFilter(doc), filter.ListPolicy(tenantA()), filter.ListRelationScope(filter.RelationScope{Tenant: "A"}),
-			filter.ListLimit(100), filter.ListWithTotal(filter.TotalExact), filter.ListFacets(facets...))
+			filtersql.ListFilter(doc), filtersql.ListPolicy(tenantA()), filtersql.ListRelationScope(filtersql.RelationScope{Tenant: "A"}),
+			filtersql.ListLimit(100), filtersql.ListWithTotal(filter.TotalExact), filtersql.ListFacets(facets...))
 		require.NoError(t, err)
 		got := dbtest.QueryRows[string](t, db, "SELECT widgets.id FROM widgets "+res.Fragment, res.Args...)
 		var count int64
@@ -161,7 +162,7 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 	}
 
 	t.Run("missing tenant fails closed", func(t *testing.T) {
-		_, err := lq.Build(filter.ListFilter(`{"tags":"red"}`), filter.ListPolicy(tenantA()))
+		_, err := lq.Build(filtersql.ListFilter(`{"tags":"red"}`), filtersql.ListPolicy(tenantA()))
 		require.Error(t, err)
 	})
 
@@ -174,12 +175,12 @@ func runRelationAlgebra(t *testing.T, b sqlBackend) {
 
 	t.Run("includes stay tenant-scoped and capped per owner", func(t *testing.T) {
 		field := p.FilterSchema().Fields["tags"]
-		read := func(opts ...filter.IncludeQueryOption) map[string][]string {
-			iDs := b.includeOf(t, db, field, []core.Key{{"w1"}, {"w2"}, {"shared"}}, append(opts, filter.WithIncludeRelationScope(filter.RelationScope{Tenant: "A"}))...).IDs
+		read := func(opts ...filtersql.IncludeQueryOption) map[string][]string {
+			iDs := b.includeOf(t, db, field, []core.Key{{"w1"}, {"w2"}, {"shared"}}, append(opts, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "A"}))...).IDs
 			return iDs
 		}
 		assert.Equal(t, map[string][]string{"w1": {"blue", "red"}, "w2": {"blue"}}, read(), "B's tag on 'shared' is not A's")
-		assert.Equal(t, map[string][]string{"w1": {"blue"}, "w2": {"blue"}}, read(filter.WithMaxIncludePerRelation(1)))
+		assert.Equal(t, map[string][]string{"w1": {"blue"}, "w2": {"blue"}}, read(filtersql.WithMaxIncludePerRelation(1)))
 	})
 }
 
@@ -743,7 +744,7 @@ func runRelationIncludes(t *testing.T, b sqlBackend, r quarrytest.RelResources, 
 	plan, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	_, err = quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}})
-	assert.ErrorIs(t, err, filter.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
+	assert.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
 }
 
 // runRelationFacets counts t1's devices per visible related key.

@@ -12,6 +12,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/patch"
@@ -810,12 +811,12 @@ func (r *Core) composeConflictRead(s Scope, upsert *composedUpsert, values []Key
 		return backend.ListRequest{}, err
 	}
 	list, err := lq.Compose(
-		filter.ListLimit(rows),
-		filter.ListMaxLimit(rows),
-		filter.ListPolicy(policy),
-		filter.ListNow(scope.now),
-		filter.ListSortResult(&filter.SortResult{}),
-		filter.ListRelationScope(scope.relations()),
+		filtersql.ListLimit(rows),
+		filtersql.ListMaxLimit(rows),
+		filtersql.ListPolicy(policy),
+		filtersql.ListNow(scope.now),
+		filtersql.ListSortResult(&filter.SortResult{}),
+		filtersql.ListRelationScope(scope.relations()),
 	)
 	if err != nil {
 		return backend.ListRequest{}, err

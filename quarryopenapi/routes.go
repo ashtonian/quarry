@@ -135,7 +135,7 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 	}
 	// Every other refuses a malformed precondition, and a resource's a
 	// parameter it does not read.
-	codes = append(codes, filter.ECodeInvalidListParam, quarryerr.CodePreconditionFailed)
+	codes = append(codes, quarryerr.CodeInvalidListParam, quarryerr.CodePreconditionFailed)
 	if k == kindSchema {
 		codes = append(codes, quarryerr.CodeSchemaNotFound, quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed)
 		sorted := sortedCodes(codes)
@@ -152,7 +152,7 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 	case kindList, kindQuery, kindHTTPQuery:
 		codes = append(codes, filter.Codes()...)
 	case kindGet:
-		codes = append(codes, quarryerr.CodeNotFound, filter.ECodeUnknownField, filter.ECodeInvalidRelation)
+		codes = append(codes, quarryerr.CodeNotFound, quarryerr.CodeUnknownField, quarryerr.CodeInvalidRelation)
 	case kindCreate:
 		// A create's document nests no deeper than a merge patch may.
 		codes = append(codes, documentCodes()...)

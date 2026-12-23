@@ -3,7 +3,6 @@
 package filter_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,7 +22,7 @@ func TestDecodeCursorRefusesRepeatedMember(t *testing.T) {
 		var err error
 		require.NotPanics(t, func() { _, err = filter.DecodeCursor(tok) }, tok)
 		var pe *quarryerr.Error
-		require.True(t, errors.As(err, &pe), "%s: %v", tok, err)
+		require.ErrorAs(t, err, &pe, "%s: %v", tok, err)
 		assert.Equal(t, quarryerr.CodeInvalidCursor.String(), pe.Code, tok)
 	}
 }

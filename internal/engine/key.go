@@ -12,7 +12,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
 // Key is a row's key.
@@ -130,8 +130,8 @@ func (kc keyColumns) requested(key Key) (Key, error) {
 }
 
 // stored is a normalized key as d's database holds it
-// (filter.Dialect.StoredKeyValue): a timestamp at the database's precision.
-func (kc keyColumns) stored(d filter.Dialect, key Key) (Key, error) {
+// (filtersql.Dialect.StoredKeyValue): a timestamp at the database's precision.
+func (kc keyColumns) stored(d filtersql.Dialect, key Key) (Key, error) {
 	out := make(Key, len(key))
 	for i, info := range kc.types {
 		v, err := d.StoredKeyValue(info, key[i])
@@ -163,7 +163,7 @@ func (kc keyColumns) identity(key Key) (string, error) {
 }
 
 // compare orders two keys column by column as a statement ordered by
-// filter.KeyOrder reads them, each column in its type's one order
+// filtersql.KeyOrder reads them, each column in its type's one order
 // (corevalue.CompareCanonical): strings by code point, numbers and decimals by
 // value, timestamps by instant, false before true.
 func (kc keyColumns) compare(a, b Key) (int, error) {

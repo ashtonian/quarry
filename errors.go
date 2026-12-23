@@ -215,9 +215,9 @@ var ErrColumnNotFound = engine.ErrColumnNotFound
 // resource names (filter.PolicyConstraints.LookupTables), then build. A
 // request reads both itself before it compiles, so it never returns this;
 // PostgreSQL and SQLite type every parameter themselves and never return it
-// either. SQL an application compiles for filter.CockroachDialect itself
+// either. SQL an application compiles for filtersql.Cockroach itself
 // returns it too, from each render that needs a column's type over a table
 // the dialect's catalog lacks: read one with quarrycrdb.ReadCatalog and type
-// the dialect with it (filter.Dialect.WithCatalog)
+// the dialect with it (filtersql.Dialect.WithCatalog)
 // (core.ErrCatalogUnchecked).
 var ErrCatalogUnchecked = core.ErrCatalogUnchecked

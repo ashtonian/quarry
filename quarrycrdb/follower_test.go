@@ -13,7 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -113,7 +113,7 @@ func followerAccounts(t *testing.T) (scoped *quarry.Resource[ledgerAccount], sen
 	sent = &[]string{}
 	transport := recording{sent: sent}
 	provider, err := engine.NewProvider(sqlexec.Config{
-		Name: Name, Dialect: filter.CockroachDialect{}, DB: transport, Settle: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout, Catalog: accountsCatalog{},
+		Name: Name, Dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), DB: transport, Settle: core.DefaultSettleTimeout, CatalogTimeout: core.DefaultCatalogTimeout, Catalog: accountsCatalog{},
 	})
 	require.NoError(t, err)
 	p := (*quarry.Provider)(provider)

@@ -23,7 +23,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/exchange/rowtag"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -126,7 +126,7 @@ func newParityAPI(t *testing.T) parityAPI {
 		require.NoError(t, routesErr)
 		return routes
 	}
-	compiled := providertest.Compile(filter.SQLiteDialect{})
+	compiled := providertest.Compile(filtersql.SQLite())
 	items := itemsOn(t, compiled)
 	tagger, err := rowtag.Version(items)
 	require.NoError(t, err)
@@ -170,7 +170,7 @@ func newParityAPI(t *testing.T) parityAPI {
 		unscoped:  unscoped,
 		filled:    filled,
 		refused: func(verdict error) []exchange.Route {
-			refusing := itemsOn(t, providertest.Refusing(filter.SQLiteDialect{}, verdict))
+			refusing := itemsOn(t, providertest.Refusing(filtersql.SQLite(), verdict))
 			routes := routesOn(t, refusing, unscopedOf)
 			return routes
 		},
@@ -268,21 +268,21 @@ func filterRefusals() map[quarryerr.Code]string {
 		deep = `{"$and":[` + deep + `]}`
 	}
 	refusals := map[quarryerr.Code]string{
-		filter.ECodeQueryTooExpensive: `{"$or":[` + repeat(def.MaxConditions, `{"name":{"$ilike":"%d%"}}`, ",") + `]}`,
-		filter.ECodeInvalidArray:      `{"name":{"$in":"a"}}`,
-		filter.ECodeUnknownField:      `{"colour":"red"}`,
-		filter.ECodeInvalidOperator:   `{"rank":{"$like":"1%"}}`,
-		filter.ECodeValueTypeMismatch: `{"rank":"high"}`,
-		filter.ECodeDepthExceeded:     deep,
-		filter.ECodeInvalidEnumValue:  `{"status":"lost"}`,
-		filter.ECodeArrayTooLarge:     `{"name":{"$in":[` + repeat(def.MaxArraySize+1, `"v%d"`, ",") + `]}}`,
-		filter.ECodeMaxConditions:     `{"$or":[` + repeat(def.MaxConditions+1, `{"name":"v%d"}`, ",") + `]}`,
-		filter.ECodeInvalidGeoCoords:  `{"location":{"$near":{"lat":999,"lon":-74.006,"distance":"5km"}}}`,
-		filter.ECodeInvalidDistance:   `{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5parsecs"}}}`,
-		filter.ECodeInvalidGeoPolygon: `{"location":{"$within":{"points":[{"lat":40.77,"lon":-73.98},{"lat":40.73,"lon":-74.02}]}}}`,
+		quarryerr.CodeQueryTooExpensive: `{"$or":[` + repeat(def.MaxConditions, `{"name":{"$ilike":"%d%"}}`, ",") + `]}`,
+		quarryerr.CodeInvalidArray:      `{"name":{"$in":"a"}}`,
+		quarryerr.CodeUnknownField:      `{"colour":"red"}`,
+		quarryerr.CodeInvalidOperator:   `{"rank":{"$like":"1%"}}`,
+		quarryerr.CodeValueTypeMismatch: `{"rank":"high"}`,
+		quarryerr.CodeDepthExceeded:     deep,
+		quarryerr.CodeInvalidEnumValue:  `{"status":"lost"}`,
+		quarryerr.CodeArrayTooLarge:     `{"name":{"$in":[` + repeat(def.MaxArraySize+1, `"v%d"`, ",") + `]}}`,
+		quarryerr.CodeMaxConditions:     `{"$or":[` + repeat(def.MaxConditions+1, `{"name":"v%d"}`, ",") + `]}`,
+		quarryerr.CodeInvalidGeoCoords:  `{"location":{"$near":{"lat":999,"lon":-74.006,"distance":"5km"}}}`,
+		quarryerr.CodeInvalidDistance:   `{"location":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5parsecs"}}}`,
+		quarryerr.CodeInvalidGeoPolygon: `{"location":{"$within":{"points":[{"lat":40.77,"lon":-73.98},{"lat":40.73,"lon":-74.02}]}}}`,
 		// The items compile for SQLite, which has no geography.
-		filter.ECodeGeoNotSupported: `{"spot":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5km"}}}`,
-		filter.ECodeInvalidUUID:     `{"owner":"not-a-uuid"}`,
+		quarryerr.CodeGeoNotSupported: `{"spot":{"$near":{"lat":40.71,"lon":-74.00,"distance":"5km"}}}`,
+		quarryerr.CodeInvalidUUID:     `{"owner":"not-a-uuid"}`,
 	}
 	return refusals
 }
@@ -303,22 +303,22 @@ func listRefusals(api parityAPI) []raised {
 	out = append(out,
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(listCall(""), "Prefer", strictPrefer)},
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(queryCall(`{}`), "Prefer", strictPrefer)},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: listCall("page_size=many")},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(queryCall(`{}`), "page_size=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: listCall("page_size=many")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(queryCall(`{}`), "page_size=1")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: listCall("")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: queryCall(`{}`)},
-		raised{code: filter.ECodeInputTooLarge, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":"`+strings.Repeat("x", def.MaxInputSize)+`"}`))},
-		raised{code: filter.ECodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
-		raised{code: filter.ECodeInvalidJSON, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":`))},
-		raised{code: filter.ECodeInvalidJSON, on: api.items, call: queryCall(`{"filter":`)},
-		raised{code: filter.ECodeSortFieldNotAllowed, on: api.items, call: listCall("sort=status")},
-		raised{code: filter.ECodeSortFieldNotAllowed, on: api.items, call: queryCall(`{"sort":"status"}`)},
-		raised{code: filter.ECodeSortFieldLimit, on: api.items, call: listCall("sort=" + sortLimit)},
-		raised{code: filter.ECodeSortFieldLimit, on: api.items, call: queryCall(`{"sort":"` + sortLimit + `"}`)},
-		raised{code: filter.ECodeInvalidCursor, on: api.items, call: listCall("sort=name&cursor=not-a-cursor")},
-		raised{code: filter.ECodeInvalidCursor, on: api.items, call: queryCall(`{"sort":"name","cursor":"not-a-cursor"}`)},
-		raised{code: filter.ECodeInvalidRelation, on: api.items, call: listCall("include=name")},
-		raised{code: filter.ECodeInvalidRelation, on: api.items, call: queryCall(`{"include":["name"]}`)},
+		raised{code: quarryerr.CodeInputTooLarge, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":"`+strings.Repeat("x", def.MaxInputSize)+`"}`))},
+		raised{code: quarryerr.CodeInputTooLarge, on: api.items, call: queryCall(`{"filter":{"name":"` + strings.Repeat("x", 2*def.MaxInputSize) + `"}}`)},
+		raised{code: quarryerr.CodeInvalidJSON, on: api.items, call: listCall("filter=" + url.QueryEscape(`{"name":`))},
+		raised{code: quarryerr.CodeInvalidJSON, on: api.items, call: queryCall(`{"filter":`)},
+		raised{code: quarryerr.CodeSortFieldNotAllowed, on: api.items, call: listCall("sort=status")},
+		raised{code: quarryerr.CodeSortFieldNotAllowed, on: api.items, call: queryCall(`{"sort":"status"}`)},
+		raised{code: quarryerr.CodeSortFieldLimit, on: api.items, call: listCall("sort=" + sortLimit)},
+		raised{code: quarryerr.CodeSortFieldLimit, on: api.items, call: queryCall(`{"sort":"` + sortLimit + `"}`)},
+		raised{code: quarryerr.CodeInvalidCursor, on: api.items, call: listCall("sort=name&cursor=not-a-cursor")},
+		raised{code: quarryerr.CodeInvalidCursor, on: api.items, call: queryCall(`{"sort":"name","cursor":"not-a-cursor"}`)},
+		raised{code: quarryerr.CodeInvalidRelation, on: api.items, call: listCall("include=name")},
+		raised{code: quarryerr.CodeInvalidRelation, on: api.items, call: queryCall(`{"include":["name"]}`)},
 		raised{code: quarryerr.CodeUnsupportedMediaType, on: api.items, call: withBody(queryCall(""), "text/plain", `{}`)},
 	)
 	for _, c := range out {
@@ -331,7 +331,7 @@ func listRefusals(api parityAPI) []raised {
 	for _, kind := range []routeKind{kindList, kindQuery, kindHTTPQuery} {
 		out = append(out,
 			raised{code: quarryerr.CodePreconditionFailed, kind: kind, unserved: "a list's If-Match is held to the page it read"},
-			raised{code: filter.ECodeCursorTooLarge, kind: kind, unserved: "the next page's cursor is built from the last row read"},
+			raised{code: quarryerr.CodeCursorTooLarge, kind: kind, unserved: "the next page's cursor is built from the last row read"},
 		)
 	}
 	return out
@@ -457,7 +457,7 @@ func writeRefusals(api parityAPI) []raised {
 	out := documentRefusals(api, create, createMembers)
 	out = append(out,
 		raised{code: quarryerr.CodeDepthExceeded, on: api.items, call: created(`{"id":1,"name":"a","labels":` + deep + `}`)},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(created(validCreate), "x=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(created(validCreate), "x=1")},
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(created(validCreate), "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTooManyCreateRows, on: api.items, call: created(`[` + repeat(parityMaxRows+1, `{"id":%d,"name":"a%d"}`, ",") + `]`)},
 		raised{code: quarryerr.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
@@ -467,7 +467,7 @@ func writeRefusals(api parityAPI) []raised {
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)
 	out = append(out,
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(replace, mediaJSON, validReplace), "x=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(withBody(replace, mediaJSON, validReplace), "x=1")},
 		raised{code: quarryerr.CodeNotFound, on: api.items, call: withBody(itemCall("PUT", "abc"), mediaJSON, validReplace)},
 		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: withBody(replace, mediaJSON, validReplace)},
 		raised{code: quarryerr.CodePreconditionFailed, kind: kindReplace, unserved: "a one-row write's If-Match is held to the row it read"},
@@ -477,7 +477,7 @@ func writeRefusals(api parityAPI) []raised {
 
 	out = append(out, patchRefusals(api, updateOne)...)
 	out = append(out,
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateOne, mediaMergePatch, `{"name":"n"}`), "x=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(withBody(updateOne, mediaMergePatch, `{"name":"n"}`), "x=1")},
 		raised{code: quarryerr.CodeNotFound, on: api.items, call: withBody(itemCall("PATCH", "abc"), mediaMergePatch, `{"name":"n"}`)},
 		raised{code: quarryerr.CodePreconditionRequired, on: api.tagged, call: withBody(updateOne, mediaMergePatch, `{"name":"n"}`)},
 		raised{code: quarryerr.CodePreconditionFailed, kind: kindUpdateOne, unserved: "a one-row write's If-Match is held to the row it read"},
@@ -485,14 +485,14 @@ func writeRefusals(api parityAPI) []raised {
 
 	out = append(out, patchRefusals(api, updateMany)...)
 	out = append(out,
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
 	)
 
 	out = append(out,
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(deleteOne, "Prefer", strictPrefer)},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteOne, "x=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(deleteOne, "x=1")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteOne},
 		raised{code: quarryerr.CodeNotFound, on: api.items, call: itemCall("DELETE", "abc")},
 		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteOne},
@@ -500,14 +500,14 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodePreconditionFailed, kind: kindDeleteOne, unserved: "a one-row write's If-Match is held to the row it read"},
 
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(deleteMany, "Prefer", strictPrefer)},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(deleteMany, "")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(deleteMany, "")},
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
 		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
 
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},
-		raised{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(restore, "x=1")},
+		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(restore, "x=1")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: restore},
 		raised{code: quarryerr.CodeNotFound, on: api.items, call: call{method: "POST", path: "{id}" + pathRestore, params: []string{"abc"}}},
 		raised{code: quarryerr.CodeConflict, on: api.refused(unique), call: restore},
@@ -525,15 +525,15 @@ func readRefusals(api parityAPI) []raised {
 	unencodable := "a document that does not encode: every document built from a declaration encodes, so only a defect in quarry reaches it"
 	out := []raised{
 		{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(get, "Prefer", strictPrefer)},
-		{code: filter.ECodeInvalidListParam, on: api.items, call: withQuery(get, "page_size=1")},
+		{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(get, "page_size=1")},
 		{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: get},
 		{code: quarryerr.CodeNotFound, on: api.items, call: itemCall("GET", "abc")},
-		{code: filter.ECodeUnknownField, on: api.items, call: withQuery(get, "fields=colour")},
-		{code: filter.ECodeInvalidRelation, on: api.items, call: withQuery(get, "include=name")},
+		{code: quarryerr.CodeUnknownField, on: api.items, call: withQuery(get, "fields=colour")},
+		{code: quarryerr.CodeInvalidRelation, on: api.items, call: withQuery(get, "include=name")},
 		{code: quarryerr.CodePreconditionFailed, kind: kindGet, unserved: "a get's If-Match is held to the row it read"},
 
 		{code: quarryerr.CodePreferenceRefused, on: api.schemas, call: withHeader(schema, "Prefer", strictPrefer)},
-		{code: filter.ECodeInvalidListParam, on: api.schemas, call: withHeader(schema, "If-Match", "unquoted")},
+		{code: quarryerr.CodeInvalidListParam, on: api.schemas, call: withHeader(schema, "If-Match", "unquoted")},
 		{code: quarryerr.CodePreconditionFailed, on: api.schemas, call: withHeader(schema, "If-Match", `"stale"`)},
 		{code: quarryerr.CodeSchemaNotFound, on: api.schemas, call: call{method: "GET", path: pathSchema, params: []string{"gadgets"}}},
 		{code: quarryerr.CodeSchemaViewFailed, on: api.viewed, call: schema},

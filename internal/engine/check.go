@@ -76,7 +76,7 @@ func (r *Core) checkedOn(ctx context.Context, exec sqlexec.Executor) error {
 }
 
 // ready is the resource's verdict (checked), then, where the dialect types
-// statements by the catalog (filter.Dialect.Typed), the catalog of the
+// statements by the catalog (filtersql.Dialect.Typed), the catalog of the
 // tables s's policies read through their lookups (Scope.lookupTables) that
 // no read has found, read on demand and shared (catalog.awaitTables), so a
 // request's statements are typed over its lookups as over the resource's

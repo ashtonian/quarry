@@ -194,10 +194,10 @@ func TestKeyField_RefusesAnUnorderedTypesRange(t *testing.T) {
 	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeInvalidOperator.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeInvalidOperator.String(), pe.Code)
 	_, err = r.ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeInvalidOperator.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeInvalidOperator.String(), pe.Code)
 	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$in":["10.0.0.9","10.0.0.10"]}}`})
 	require.NoError(t, err, "an inet key keeps equality and $in")
 }

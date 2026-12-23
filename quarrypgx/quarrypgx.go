@@ -1,6 +1,6 @@
 // Package quarrypgx is quarry's PostgreSQL provider. New opens a
 // quarry.Provider over a pgx pool, and every resource built on it
-// (quarry.New) compiles for filter.PostgresDialect and runs its
+// (quarry.New) compiles for filtersql.Postgres and runs its
 // requests on that pool, and its reads outside a transaction on a
 // replica's when it was opened with one (Reader); Tx wraps a transaction
 // of the application's own for a resource to run in (quarry.Resource.In).
@@ -36,7 +36,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -74,21 +74,22 @@ type Option func(*config)
 
 type config struct {
 	pgxconn.Settings
-	dialect filter.PostgresDialect
+	dialect filtersql.PostgresConfig
 }
 
 // Collation is the code-point collation string sorts, keyset seeks and
-// string ranges compile under (filter.PostgresDialect.Collation): the
-// default, filter.CollationPgCUTF8, needs PostgreSQL 17; filter.CollationC
-// serves PostgreSQL 14 to 16. New refuses a collation the server lacks.
-func Collation(c filter.PostgresCollation) Option {
+// string ranges compile under (filtersql.PostgresConfig.Collation): the
+// default, filtersql.CollationPgCUTF8, needs PostgreSQL 17;
+// filtersql.CollationC serves PostgreSQL 14 to 16. New refuses a collation
+// the server lacks.
+func Collation(c filtersql.PostgresCollation) Option {
 	collation := func(cfg *config) { cfg.dialect.Collation = c }
 	return collation
 }
 
 // ContainmentMaxValues bounds the `$in` sets a jsonb path compares by
-// containment (filter.PostgresDialect.ContainmentMaxValues): 0, the
-// default, is filter.DefaultContainmentMaxValues, and a negative value
+// containment (filtersql.PostgresConfig.ContainmentMaxValues): 0, the
+// default, is filtersql.DefaultContainmentMaxValues, and a negative value
 // compares no set by containment.
 func ContainmentMaxValues(n int) Option {
 	containmentMaxValues := func(cfg *config) { cfg.dialect.ContainmentMaxValues = n }
@@ -224,7 +225,7 @@ func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec
 		Transport:    transportConfig(),
 		Label:        "quarrypgx",
 		Product:      pgxconn.ProductPostgreSQL,
-		Dialect:      cfg.dialect,
+		Dialect:      filtersql.Postgres(cfg.dialect),
 		CheckOptions: cfg.checkCollationName,
 		// A product quarry does not know is left to the collation check.
 		CheckServer: func(ctx context.Context, label string, pool *pgxpool.Pool, _ string) error {
@@ -240,7 +241,7 @@ func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec
 // (Collation).
 func (cfg config) checkCollationName() error {
 	c := cfg.dialect.Collation
-	if c == filter.CollationPgCUTF8 || c == filter.CollationC {
+	if c == filtersql.CollationPgCUTF8 || c == filtersql.CollationC {
 		return nil
 	}
 	err := fmt.Errorf("quarrypgx: collation %d: no such collation", c)
@@ -251,13 +252,13 @@ func (cfg config) checkCollationName() error {
 // strings under, by comparing two strings under it as the plans' SQL does:
 // pg_c_utf8 is missing before PostgreSQL 17 and in a database not encoded
 // UTF8 (undefined_object, 42704). Its refusals start with name.
-func checkCollation(ctx context.Context, name string, pool *pgxpool.Pool, c filter.PostgresCollation) error {
+func checkCollation(ctx context.Context, name string, pool *pgxpool.Pool, c filtersql.PostgresCollation) error {
 	const undefinedObject = "42704"
 	var ok bool
 	err := pool.QueryRow(ctx, "SELECT 'a' COLLATE "+c.String()+" < 'b'").Scan(&ok)
 	pgErr, answered := errors.AsType[*pgconn.PgError](err)
 	if answered && pgErr.Code == undefinedObject {
-		err = fmt.Errorf("%s: collation %s: %s; on PostgreSQL 14 to 16 open the provider with Collation(filter.CollationC)", name, c, pgErr.Message)
+		err = fmt.Errorf("%s: collation %s: %s; on PostgreSQL 14 to 16 open the provider with Collation(filtersql.CollationC)", name, c, pgErr.Message)
 		return err
 	}
 	if err != nil {

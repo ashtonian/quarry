@@ -18,6 +18,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/providertest"
 	"github.com/ashtonian/quarry/internal/quarrytest"
@@ -154,7 +155,7 @@ func TestUpdateBatchLocksInTheDialectsCodePointOrder(t *testing.T) {
 		Code string `db:"code"`
 		Name string `json:"name" db:"name" quarry:"patch"`
 	}
-	for _, d := range []filter.Dialect{filter.PostgresDialect{}, filter.PostgresDialect{Collation: filter.CollationC}, filter.SQLiteDialect{}} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}), filtersql.SQLite()} {
 		r, err := quarry.New[row](providertest.Compile(d), "coded_rows", quarry.PrimaryKey("code"))
 		require.NoError(t, err)
 		p, err := r.ParseMergePatch([]byte(`{"name":"new"}`))

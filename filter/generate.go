@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
 // rowColumn is the row column a field named name reads, the column the
@@ -62,7 +63,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 	// candidates are the walk's fields as server policies may name them, in
 	// walk order.
 	var candidates []policyCandidate
-	var withheld map[string]*writtenText
+	var withheld map[string]*filterbase.WrittenText
 
 	for field := range walk.Fields() {
 		tags := field.Tags()
@@ -202,7 +203,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 					fs.AllowedOperators = []FilterOperator{OpNull, OpNotNull}
 				}
 				for _, op := range fs.AllowedOperators {
-					if !isNullTest(op) {
+					if !op.IsNullTest() {
 						err = fmt.Errorf("field %s: relation target key %s has %d columns, which $%s cannot name; it takes $null", field.GoName(), strings.Join(rel.TargetColumns, "+"), len(rel.TargetColumns), op)
 						return nil, err
 					}
@@ -219,7 +220,8 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			err = fmt.Errorf("field %s: %w", field.GoName(), err)
 			return nil, err
 		}
-		fs.written, err = fieldWrittenText(g, field, fs.DataType)
+		record := filterbase.OfField(fs)
+		record.Written, err = fieldWrittenText(g, field, fs.DataType)
 		if err != nil {
 			err = fmt.Errorf("field %s: %w", field.GoName(), err)
 			return nil, err
@@ -237,19 +239,19 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		}
 		// After storage, which can make a document field a scalar.
 		if fs.Facetable {
-			err = checkFacet(fs, fs.facetConfig())
+			err = CheckFacet(fs, fs.FacetConfig())
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", field.GoName(), err)
 				return nil, err
 			}
 		}
-		if isScalarArray(fs) {
+		if fs.IsScalarArray() {
 			fs.Element = newElement(fs)
 		}
 		fields[fieldName] = fs
 		candidates = append(candidates, requestCandidate(field, fs))
 		if core.IsDocument(fs.DataType) {
-			err = declaresBelowWrittenText(fs.written, tags)
+			err = declaresBelowWrittenText(record.Written, tags)
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", field.GoName(), err)
 				return nil, err
@@ -259,10 +261,10 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 				err = fmt.Errorf("field %s: %w", field.GoName(), err)
 				return nil, err
 			}
-			if fs.written.settled() {
+			if record.Written.Settled() {
 				// The paths of its type's members tagged filter, which
 				// declaring the column JSON offers.
-				withheld = withhold(withheld, fs.written, pathNames(paths))
+				withheld = withhold(withheld, record.Written, pathNames(paths))
 				paths = nil
 			}
 			for _, p := range paths {
@@ -280,8 +282,8 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 				return nil, err
 			}
 			switch {
-			case elems != nil && fs.written.settled():
-				fs.written.elements = true
+			case elems != nil && record.Written.Settled():
+				record.Written.Elements = true
 			case elems != nil:
 				fs.Elements = elems
 				fs.AllowedOperators = append(fs.AllowedOperators, OpSome, OpNone, OpEvery)
@@ -324,7 +326,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 		return nil, err
 	}
 	fields := make(map[string]*SortFieldSchema)
-	var withheld map[string]*writtenText
+	var withheld map[string]*filterbase.WrittenText
 	var defaultField string
 	var defaultDir SortDirection
 
@@ -451,7 +453,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 // Struct-typed (object) fields get no default: a struct the database holds
 // as a scalar declares it with `storage:"scalar:<type>"` and takes that
 // type's defaults, and a document opts in with filter_ops.
-var defaultFilterOps = map[core.FieldType][]FilterOperator{
+var defaultFilterOps = map[core.FieldType][]FilterOperator{ //nolint:gochecknoglobals // read-only
 	core.FieldTypeString:    {OpEq, OpNe, OpContains, OpLike, OpILike, OpIn, OpNin},
 	core.FieldTypeInt:       {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin},
 	core.FieldTypeFloat:     {OpEq, OpNe, OpGt, OpGte, OpLt, OpLte, OpIn, OpNin},
@@ -522,16 +524,16 @@ func sortable(t reflect.Type, ft core.FieldType) bool {
 }
 
 var (
-	valuerType        = reflect.TypeFor[driver.Valuer]()
-	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+	valuerType        = reflect.TypeFor[driver.Valuer]()          //nolint:gochecknoglobals // read-only
+	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]() //nolint:gochecknoglobals // read-only
 )
 
 // addDocSortPaths adds the path sort keys a document field declares to
 // fields. Where the field's column holds the text its type writes
-// (writtenText), it refuses a paths tag and returns withheld with the
-// names of the keys its type's members' sort tags imply instead, which
+// (filterbase.WrittenText), it refuses a paths tag and returns withheld with
+// the names of the keys its type's members' sort tags imply instead, which
 // declaring the column JSON offers.
-func addDocSortPaths(g *core.SchemaGenerator, fields map[string]*SortFieldSchema, withheld map[string]*writtenText, tableName string, field *core.Field, dt core.FieldType) (map[string]*writtenText, error) {
+func addDocSortPaths(g *core.SchemaGenerator, fields map[string]*SortFieldSchema, withheld map[string]*filterbase.WrittenText, tableName string, field *core.Field, dt core.FieldType) (map[string]*filterbase.WrittenText, error) {
 	name := field.External()
 	if name == "" {
 		return withheld, nil
@@ -560,7 +562,7 @@ func addDocSortPaths(g *core.SchemaGenerator, fields map[string]*SortFieldSchema
 	if err != nil {
 		return nil, err
 	}
-	if written.settled() {
+	if written.Settled() {
 		withheld = withhold(withheld, written, slices.Sorted(maps.Keys(keys)))
 		return withheld, nil
 	}

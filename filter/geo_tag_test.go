@@ -48,10 +48,3 @@ func TestParseGeoTag_Rejects(t *testing.T) {
 		})
 	}
 }
-
-func TestPolygonWKT_ClosesRingWithoutAliasing(t *testing.T) {
-	pts := make([]GeoPoint, 3, 8) // spare capacity: appending the closing point must not write into it
-	pts[0], pts[1], pts[2] = GeoPoint{Lat: 0, Lon: 0}, GeoPoint{Lat: 1, Lon: 1.5}, GeoPoint{Lat: 0, Lon: 1}
-	assert.Equal(t, "POLYGON((0 0, 1.5 1, 1 0, 0 0))", polygonWKT(&GeoPolygon{Points: pts}))
-	assert.Len(t, pts, 3)
-}

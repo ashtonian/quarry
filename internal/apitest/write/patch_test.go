@@ -21,6 +21,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -191,7 +192,7 @@ type sensor struct {
 
 func setSQL(t *testing.T, p *patch.ParsedPatch) (string, []any) {
 	t.Helper()
-	res, err := patch.BuildPatchSQL(p, filter.PostgresDialect{})
+	res, err := patch.BuildPatchSQL(p, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	return res.SetClause, res.Args
 }
@@ -977,7 +978,7 @@ func TestValidateOperations_TypedNilTimestamp(t *testing.T) {
 			require.NoError(t, parseErr)
 			assert.Nil(t, built.Operations[0].Value)
 			assert.Equal(t, wire.AffectedPaths, built.AffectedPaths)
-			for _, dialect := range []filter.Dialect{filter.PostgresDialect{}, filter.SQLiteDialect{}} {
+			for _, dialect := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 				builtSQL, sqlErr := patch.BuildPatchSQL(built, dialect)
 				require.NoError(t, sqlErr)
 				wireSQL, sqlErr := patch.BuildPatchSQL(wire, dialect)
@@ -1103,7 +1104,7 @@ func TestResource_ServerMergePatch(t *testing.T) {
 	assert.Equal(t, credentialRow{ID: "1", Name: "rotated", Fingerprint: got.Fingerprint, HasSecret: true}, got)
 	assert.Equal(t, "abc", *got.Fingerprint)
 
-	sql, err := patch.BuildPatchSQL(parsed, filter.PostgresDialect{})
+	sql, err := patch.BuildPatchSQL(parsed, filtersql.Postgres(filtersql.PostgresConfig{}))
 	require.NoError(t, err)
 	for _, col := range []string{"name", "fingerprint", "has_secret"} {
 		assert.Contains(t, sql.SetClause, col)
@@ -1236,11 +1237,11 @@ func TestFilter_RejectsOutOfDomainNumbers(t *testing.T) {
 				require.NoError(t, err)
 				return
 			}
-			fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
+			fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 		})
 	}
 	_, err := fixture.QueryParams(t, p.FilterSchema()).Parse(map[string][]string{"small": {"128"}})
-	fixture.RequireCode(t, err, filter.ECodeValueTypeMismatch.String())
+	fixture.RequireCode(t, err, quarryerr.CodeValueTypeMismatch.String())
 }
 
 // A patch that fails part-way must not leave a pointer target half-written.

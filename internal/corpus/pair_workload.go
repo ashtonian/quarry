@@ -13,6 +13,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 )
 
@@ -54,12 +55,12 @@ func includeReadsWorkBudget(t *testing.T, engine Engine) {
 					want.IDs[owner] = []string{"t0000", "t0001", "t0002"}
 					want.Truncated = append(want.Truncated, owner)
 				}
-				capped := filter.WithMaxIncludePerRelation(3)
-				include, err := filter.BuildIncludeQuery(field, b.dialect, owners, capped)
+				capped := filtersql.WithMaxIncludePerRelation(3)
+				include, err := filtersql.BuildIncludeQuery(field, b.dialect, owners, capped)
 				require.NoError(t, err)
 				assert.Equal(t, want, includeRows(t, db, include))
-				expand, err := filter.BuildExpandQuery(field, b.dialect, owners,
-					[]filter.ExpandColumn{{Name: "label", Term: `"cap_targets"."label"`}}, capped)
+				expand, err := filtersql.BuildExpandQuery(field, b.dialect, owners,
+					[]filtersql.ExpandColumn{{Name: "label", Term: `"cap_targets"."label"`}}, capped)
 				require.NoError(t, err)
 				expanded, values, err := expandedPairs(t, db, expand, 1)
 				require.NoError(t, err)

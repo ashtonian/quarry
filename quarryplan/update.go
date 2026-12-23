@@ -21,7 +21,7 @@ import (
 type UpdatePlan struct {
 	// Current, set when quarry.SkipUnchanged, a patch's precondition or a
 	// judged replace guards Owner's UPDATE, selects every target row the
-	// scope admits, as it stands, and locks it (filter.Dialect.RowLock):
+	// scope admits, as it stands, and locks it (filtersql.Dialect.RowLock):
 	// Owner's WHERE without the change predicate and the patch's
 	// precondition. It runs first, then Conflict, then Owner, in one
 	// transaction: its lock holds every target while the others judge
@@ -114,7 +114,7 @@ func (p *UpdatePlan) Describe() Description {
 
 // Owner is the statement that returns the target rows' Columns as the
 // update leaves them: an UPDATE … RETURNING when the patch writes a
-// column; a SELECT that locks the rows (filter.Dialect.RowLock) when it
+// column; a SELECT that locks the rows (filtersql.Dialect.RowLock) when it
 // changes relations alone; a plain SELECT — a scoped read — when it
 // changes nothing. It matches only rows the scope admits. Under
 // quarry.SkipUnchanged the UPDATE returns only the rows it changed. It

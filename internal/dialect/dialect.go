@@ -2,7 +2,7 @@
 // placeholder, identifier and literal rules of PostgreSQL, CockroachDB and
 // SQLite.
 // filter's dialects embed a kind and add their SQL as methods, which
-// filter.Dialect and, for writes, internal/sqlwrite.Dialect name: SQL
+// filtersql.Dialect and, for writes, internal/sqlwrite.Dialect name: SQL
 // differs by database only there. A kind is also what a DSN names
 // (KindOfDSN), which quarryprovider holds to the provider its
 // configuration selects.
@@ -10,7 +10,7 @@
 // The set is closed. Dialect has an unexported method, so only this
 // package's Postgres, Cockroach and SQLite, and the types embedding them,
 // implement it. A new SQL provider is a kind here and a type in filter
-// implementing sqlwrite.Dialect, filter.Dialect with the SQL a write
+// implementing sqlwrite.Dialect, filtersql.Dialect with the SQL a write
 // renders.
 package dialect
 
@@ -77,23 +77,23 @@ func (k Kind) String() string {
 	return s
 }
 
-// SQLiteNetworkKeyFunc is the SQLite function filter.SQLiteDialect orders
+// SQLiteNetworkKeyFunc is the SQLite function filtersql.SQLite orders
 // an inet or cidr key through and quarrysql registers: corevalue.NetworkKey of
 // the value's text, as a BLOB.
 const SQLiteNetworkKeyFunc = "parse_network_key"
 
-// SQLiteFoldFunc is the SQLite function filter.SQLiteDialect folds a
+// SQLiteFoldFunc is the SQLite function filtersql.SQLite folds a
 // searched field through and quarrysql registers: corevalue.FoldText of the
 // value's text.
 const SQLiteFoldFunc = "quarry_fold"
 
-// SQLiteStampFunc is the SQLite function filter.SQLiteDialect stamps a
+// SQLiteStampFunc is the SQLite function filtersql.SQLite stamps a
 // monotonic timestamp through (patch.WithMonotonicTimestamp) and
 // quarrysql registers: corevalue.StampAfter of the stamp's time, the stored
 // stamp and a step in microseconds.
 const SQLiteStampFunc = "quarry_stamp"
 
-// SQLiteIntervalKeyFunc is the SQLite function filter.SQLiteDialect
+// SQLiteIntervalKeyFunc is the SQLite function filtersql.SQLite
 // compares an interval through and quarrysql registers: corevalue.IntervalKey of
 // the value's ISO 8601 text, as a BLOB.
 const SQLiteIntervalKeyFunc = "parse_interval_key"

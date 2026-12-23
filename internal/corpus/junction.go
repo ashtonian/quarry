@@ -12,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dbtest"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -99,7 +100,7 @@ func relationE2EFilterTenantScopedJunction(t *testing.T, engine Engine) {
 		ast := &filter.FilterAST{Root: &filter.FilterNode{
 			Field: rs.Fields["tags"], Op: filter.OpIn, Value: []any{"tag-foo", "tag-bar"},
 		}}
-		got, err := b.scopedIDs(t, db, rs, filter.RelationScope{Tenant: "t1"})(t, filter.NewParsedFilter(ast))
+		got, err := b.scopedIDs(t, db, rs, filtersql.RelationScope{Tenant: "t1"})(t, filter.NewParsedFilter(ast))
 		require.NoError(t, err)
 		slices.Sort(got)
 		assert.Equal(t, []string{"w1", "w2"}, got)
@@ -116,7 +117,7 @@ func relationE2EFilterCrossTenantBlocked(t *testing.T, engine Engine) {
 		ast := &filter.FilterAST{Root: &filter.FilterNode{
 			Field: rs.Fields["tags"], Op: filter.OpEq, Value: "tag-other",
 		}}
-		got, err := b.scopedIDs(t, db, rs, filter.RelationScope{Tenant: "t1"})(t, filter.NewParsedFilter(ast))
+		got, err := b.scopedIDs(t, db, rs, filtersql.RelationScope{Tenant: "t1"})(t, filter.NewParsedFilter(ast))
 		require.NoError(t, err)
 		assert.Empty(t, got, "junction tenant scope leaked across tenants")
 	})
@@ -171,7 +172,7 @@ func relationE2EFacetTenantScoped(t *testing.T, engine Engine) {
 	runOn(t, engine, func(t *testing.T, b sqlBackend) {
 		db, b := widgetDB(t, b)
 		rs, _ := widgetSchema(t)
-		results := facetsOfTenant(t, b, db, rs, "t1", filter.RelationScope{Tenant: "t1"}, filter.FacetRequest{Field: "tags"})
+		results := facetsOfTenant(t, b, db, rs, "t1", filtersql.RelationScope{Tenant: "t1"}, filtersql.FacetRequest{Field: "tags"})
 		require.Len(t, results, 1)
 		assert.Equal(t, map[string]map[string]int64{"tags": {"tag-foo": 1, "tag-bar": 2, "tag-baz": 1}}, bucketCounts(results))
 	})
@@ -184,7 +185,7 @@ func relationE2EIncludeTenantScoped(t *testing.T, engine Engine) {
 		db, b := widgetDB(t, b)
 		rs, _ := widgetSchema(t)
 		res := b.includeOf(t, db, rs.Fields["tags"], []core.Key{{"w1"}, {"w2"}, {"w3"}},
-			filter.WithIncludeRelationScope(filter.RelationScope{Tenant: "t1"}))
+			filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "t1"}))
 		assert.Equal(t, map[string][]string{"w1": {"tag-bar", "tag-foo"}, "w2": {"tag-bar", "tag-baz"}}, res.IDs)
 	})
 }
@@ -195,14 +196,14 @@ func relationE2EIncludeCapPerOwner(t *testing.T, engine Engine) {
 		db, b := widgetDB(t, b)
 		rs, _ := widgetSchema(t)
 		res := b.includeOf(t, db, rs.Fields["tags"], []core.Key{{"w1"}, {"w2"}},
-			filter.WithIncludeRelationScope(filter.RelationScope{Tenant: "t1"}), filter.WithMaxIncludePerRelation(1))
+			filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "t1"}), filtersql.WithMaxIncludePerRelation(1))
 		assert.Equal(t, map[string][]string{"w1": {"tag-bar"}, "w2": {"tag-bar"}}, res.IDs)
 		assert.Equal(t, []string{"w1", "w2"}, res.Truncated, "both owners")
 	})
 }
 
 // includeRows runs q on db and reads its rows.
-func includeRows(t *testing.T, db *sql.DB, q filter.IncludeQuery) filter.IncludeRows {
+func includeRows(t *testing.T, db *sql.DB, q filtersql.IncludeQuery) filter.IncludeRows {
 	t.Helper()
 	rows, err := db.QueryContext(t.Context(), q.SQL, q.Args...)
 	require.NoError(t, err, q.SQL)
@@ -267,7 +268,7 @@ func buildIncludeQueryTextKeysUseCodePointOrder(t *testing.T, engine Engine) {
 			Relation:  &core.RelationSchema{JoinTable: "pairs", SourceColumns: []string{"owner"}, TargetColumns: []string{"target"}, SourceTypes: textKey(), TargetTypes: textKey()},
 			RelatedBy: []*filter.FieldSchema{{ExternalName: "id", Table: "owners", Column: "id", DataType: core.FieldTypeString}},
 		}
-		got := b.includeOf(t, db, field, []core.Key{{"owner"}}, filter.WithMaxIncludePerRelation(3))
+		got := b.includeOf(t, db, field, []core.Key{{"owner"}}, filtersql.WithMaxIncludePerRelation(3))
 		require.Equal(t, map[string][]string{"owner": {"B", "Z", "a"}}, got.IDs)
 		require.Equal(t, []string{"owner"}, got.Truncated)
 	})

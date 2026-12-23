@@ -25,6 +25,8 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtermem"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/apitest/fixture"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -127,7 +129,7 @@ func TestPageBounds_BoundsWhatAnExpansionReads(t *testing.T) {
 	_, err = devices.ParseList(url.Values{filter.ParamExpand: {"commands"}}, quarry.PageBounds(501, 1000))
 	coded, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a default page too large to expand: %v", err)
-	assert.Equal(t, filter.ECodeInvalidListParam.String(), coded.Code)
+	assert.Equal(t, quarryerr.CodeInvalidListParam.String(), coded.Code)
 }
 
 func TestParseList_RefusesWhatItCannotHonor(t *testing.T) {
@@ -139,16 +141,16 @@ func TestParseList_RefusesWhatItCannotHonor(t *testing.T) {
 		query string
 		code  string
 	}{
-		"non-numeric page size":           {r, "page_size=ten", filter.ECodeInvalidListParam.String()},
-		"zero page size":                  {r, "page_size=0", filter.ECodeInvalidListParam.String()},
-		"negative page size":              {r, "page_size=-1", filter.ECodeInvalidListParam.String()},
-		"malformed flag":                  {r, "include_total=yes", filter.ECodeInvalidListParam.String()},
-		"deleted rows of a table without": {bare, "include_deleted=true", filter.ECodeInvalidListParam.String()},
-		"misspelt filter":                 {r, "nmae=beta", filter.ECodeUnknownField.String()},
-		"unknown facet":                   {r, "facets=colour", filter.ECodeUnknownField.String()},
-		"field that is not facetable":     {r, "facets=rank", filter.ECodeUnknownField.String()},
-		"field that is not a relation":    {r, "include=name", filter.ECodeInvalidRelation.String()},
-		"unknown sort":                    {r, "sort=colour", filter.ECodeSortFieldNotAllowed.String()},
+		"non-numeric page size":           {r, "page_size=ten", quarryerr.CodeInvalidListParam.String()},
+		"zero page size":                  {r, "page_size=0", quarryerr.CodeInvalidListParam.String()},
+		"negative page size":              {r, "page_size=-1", quarryerr.CodeInvalidListParam.String()},
+		"malformed flag":                  {r, "include_total=yes", quarryerr.CodeInvalidListParam.String()},
+		"deleted rows of a table without": {bare, "include_deleted=true", quarryerr.CodeInvalidListParam.String()},
+		"misspelt filter":                 {r, "nmae=beta", quarryerr.CodeUnknownField.String()},
+		"unknown facet":                   {r, "facets=colour", quarryerr.CodeUnknownField.String()},
+		"field that is not facetable":     {r, "facets=rank", quarryerr.CodeUnknownField.String()},
+		"field that is not a relation":    {r, "include=name", quarryerr.CodeInvalidRelation.String()},
+		"unknown sort":                    {r, "sort=colour", quarryerr.CodeSortFieldNotAllowed.String()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			q, buildErr := url.ParseQuery(tc.query)
@@ -169,7 +171,7 @@ func TestParseList_RefusesWhatItCannotHonor(t *testing.T) {
 	_, err = unsearchable.ParseList(url.Values{"search": {"x"}})
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 
 	accepting, err := quarry.New[fixture.Widget](fixture.OnSQLite, "widgets", quarry.AcceptParams("_", "view"))
 	require.NoError(t, err)
@@ -202,7 +204,7 @@ func TestEveryEntryPoint_RefusesAMisspeltFilter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var pe *quarryerr.Error
 			require.ErrorAs(t, parseQuery(url.Values{"nam": {"x"}}), &pe)
-			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodeUnknownField.String(), pe.Code)
 			assert.NoError(t, parseQuery(url.Values{"name": {"x"}, "sort": {"-rank"}, "page_size": {"5"}, "view": {"grid"}}))
 		})
 	}
@@ -312,8 +314,8 @@ func TestPlanListQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := lq.Build(
-		filter.ListFilter(`{"status":"active"}`),
-		filter.ListLimit(10),
+		filtersql.ListFilter(`{"status":"active"}`),
+		filtersql.ListLimit(10),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -425,7 +427,7 @@ func listCorpus() []listCorpusCase {
 			query: "tags_in=red,blue", input: quarry.ListInput{FieldFilters: map[string][]string{"tags_in": {"red,blue"}}},
 		},
 		{
-			name: "cost limit", resource: "widgets", code: filter.ECodeQueryTooExpensive.String(),
+			name: "cost limit", resource: "widgets", code: quarryerr.CodeQueryTooExpensive.String(),
 			query: "rank_gte=2&name=alpha&name=beta&tags_in=red,blue&name_ilike=%25a%25",
 			input: quarry.ListInput{FieldFilters: map[string][]string{
 				"rank_gte": {"2"}, "name": {"alpha", "beta"}, "tags_in": {"red,blue"}, "name_ilike": {"%a%"},
@@ -446,51 +448,51 @@ func listCorpus() []listCorpusCase {
 			input: quarry.ListInput{FieldFilters: map[string][]string{"name": {"beta"}}},
 		},
 		{
-			name: "misspelt field filter", resource: "widgets", code: filter.ECodeUnknownField.String(),
+			name: "misspelt field filter", resource: "widgets", code: quarryerr.CodeUnknownField.String(),
 			query: "nmae=beta", input: quarry.ListInput{FieldFilters: map[string][]string{"nmae": {"beta"}}},
 		},
 		{
-			name: "unknown facet", resource: "widgets", code: filter.ECodeUnknownField.String(),
+			name: "unknown facet", resource: "widgets", code: quarryerr.CodeUnknownField.String(),
 			query: "facets=colour", input: quarry.ListInput{Facets: []string{"colour"}},
 		},
 		{
-			name: "field that is not facetable", resource: "widgets", code: filter.ECodeUnknownField.String(),
+			name: "field that is not facetable", resource: "widgets", code: quarryerr.CodeUnknownField.String(),
 			query: "facets=rank", input: quarry.ListInput{Facets: []string{"rank"}},
 		},
 		{
-			name: "unknown response field", resource: "widgets", code: filter.ECodeUnknownField.String(),
+			name: "unknown response field", resource: "widgets", code: quarryerr.CodeUnknownField.String(),
 			query: "fields=id,nmae", input: quarry.ListInput{Fields: []string{"id", "nmae"}},
 		},
 		{
-			name: "unknown include", resource: "widgets", code: filter.ECodeUnknownField.String(),
+			name: "unknown include", resource: "widgets", code: quarryerr.CodeUnknownField.String(),
 			query: "include=colour", input: quarry.ListInput{Include: []string{"colour"}},
 		},
 		{
-			name: "include that is not a relation", resource: "widgets", code: filter.ECodeInvalidRelation.String(),
+			name: "include that is not a relation", resource: "widgets", code: quarryerr.CodeInvalidRelation.String(),
 			query: "include=name", input: quarry.ListInput{Include: []string{"name"}},
 		},
 		{
-			name: "unknown sort", resource: "widgets", code: filter.ECodeSortFieldNotAllowed.String(),
+			name: "unknown sort", resource: "widgets", code: quarryerr.CodeSortFieldNotAllowed.String(),
 			query: "sort=colour", input: quarry.ListInput{Sort: "colour"},
 		},
 		{
-			name: "deleted rows of a table without", resource: "bare", code: filter.ECodeInvalidListParam.String(),
+			name: "deleted rows of a table without", resource: "bare", code: quarryerr.CodeInvalidListParam.String(),
 			query: "include_deleted=true", input: quarry.ListInput{IncludeDeleted: true},
 		},
 		{
-			name: "search without search fields", resource: "unsearchable", code: filter.ECodeInvalidListParam.String(),
+			name: "search without search fields", resource: "unsearchable", code: quarryerr.CodeInvalidListParam.String(),
 			query: "search=x", input: quarry.ListInput{Search: "x"},
 		},
 		{
-			name: "malformed filter document", resource: "widgets", code: filter.ECodeInvalidJSON.String(),
+			name: "malformed filter document", resource: "widgets", code: quarryerr.CodeInvalidJSON.String(),
 			query: "filter=%7B", input: quarry.ListInput{Filter: "{"},
 		},
 		{
-			name: "malformed null operand", resource: "widgets", code: filter.ECodeValueTypeMismatch.String(),
+			name: "malformed null operand", resource: "widgets", code: quarryerr.CodeValueTypeMismatch.String(),
 			query: "name_null=maybe", input: quarry.ListInput{FieldFilters: map[string][]string{"name_null": {"maybe"}}},
 		},
 		{
-			name: "first error in parameter order", resource: "bare", code: filter.ECodeInvalidListParam.String(),
+			name: "first error in parameter order", resource: "bare", code: quarryerr.CodeInvalidListParam.String(),
 			query: "include_deleted=true&nmae=beta&sort=colour",
 			input: quarry.ListInput{IncludeDeleted: true, FieldFilters: map[string][]string{"nmae": {"beta"}}, Sort: "colour"},
 		},
@@ -547,7 +549,7 @@ func TestParseList_RefusesMalformedText(t *testing.T) {
 			_, err = r.ParseList(q)
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 		})
 	}
 }
@@ -577,7 +579,7 @@ func TestParseList_ReadsTheTotalItNames(t *testing.T) {
 				for _, err := range []error{queryErr, bodyErr} {
 					var pe *quarryerr.Error
 					require.ErrorAs(t, err, &pe)
-					assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+					assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 					assert.Equal(t, filter.ParamIncludeTotal, pe.Details["parameter"])
 					require.ErrorContains(t, err, tt.wantErr)
 				}
@@ -625,7 +627,7 @@ func TestParseList_RefusesATotalTheResourceDoesNotAnswer(t *testing.T) {
 			_, err := parse(string(filter.TotalExact))
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 			assert.Equal(t, filter.ParamIncludeTotal, pe.Details[quarryerr.DetailParameter])
 			require.ErrorContains(t, err, `widgets answers estimated totals alone: include_total must be estimated, got "exact"`)
 
@@ -673,7 +675,7 @@ func TestParseListInput_RefusesANegativePageSize(t *testing.T) {
 	_, err := fixture.Widgets(t).ParseListInput(quarry.ListInput{PageSize: -1})
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeInvalidListParam.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 	assert.Equal(t, filter.ParamPageSize, pe.Details["parameter"])
 }
 
@@ -683,7 +685,7 @@ func TestParseListInput_FieldFiltersAreNeverListParameters(t *testing.T) {
 	_, err := fixture.Widgets(t).ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{filter.ParamSort: {"-rank"}}})
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
-	assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code, "widgets has no field named sort")
+	assert.Equal(t, quarryerr.CodeUnknownField.String(), pe.Code, "widgets has no field named sort")
 
 	type view struct {
 		ID   string `json:"id"   db:"id"   quarry:"filter,sort"`
@@ -762,7 +764,7 @@ func TestParseListInput_FieldMask(t *testing.T) {
 			assert.Nil(t, fromQuery)
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
-			assert.Equal(t, filter.ECodeUnknownField.String(), pe.Code)
+			assert.Equal(t, quarryerr.CodeUnknownField.String(), pe.Code)
 			assert.Equal(t, map[string]any{"field": name}, pe.Details)
 			assert.Equal(t, "response field '"+name+"' does not exist", pe.Message,
 				"a withheld field reads as no field at all")
@@ -873,7 +875,7 @@ func assertListParam(t *testing.T, err error, name string) {
 // assertListParamNamed asserts err is E2067 naming parameter name.
 func assertListParamNamed(t *testing.T, err error, name string) {
 	t.Helper()
-	require.ErrorIs(t, err, filter.ECodeInvalidListParam, name)
+	require.ErrorIs(t, err, quarryerr.CodeInvalidListParam, name)
 	pe, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok)
 	assert.Equal(t, name, pe.Details[quarryerr.DetailParameter])
@@ -985,22 +987,22 @@ func TestSearchParam_GivenOnce(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := res.ParseList(tt.q)
-			pe := requireCodedError(t, err, filter.ECodeInvalidListParam.String())
+			pe := requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 			assert.Equal(t, tt.param, pe.Details[quarryerr.DetailParameter])
 		})
 	}
 
 	_, err = res.ParseRequestFilter(url.Values{"q": {"a", "b"}})
-	pe := requireCodedError(t, err, filter.ECodeInvalidListParam.String())
+	pe := requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter], "the search parameter is a list parameter")
 
 	_, err = res.ParseListPost(url.Values{"q": {"a"}}, "application/json", strings.NewReader(`{}`))
-	pe = requireCodedError(t, err, filter.ECodeInvalidListParam.String())
+	pe = requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter])
 	assert.Contains(t, pe.Message, `"search"`, "the refusal names the body member")
 
 	_, err = res.ParseListBody(strings.NewReader(`{"q":"pump"}`))
-	pe = requireCodedError(t, err, filter.ECodeInvalidListParam.String())
+	pe = requireCodedError(t, err, quarryerr.CodeInvalidListParam.String())
 	assert.Equal(t, "q", pe.Details[quarryerr.DetailParameter], "a body has no member q")
 }
 
@@ -1176,7 +1178,7 @@ func TestParseFacets_RefusesWhatShapesAPage(t *testing.T) {
 	_, err := res.ParseFacets(url.Values{filter.ParamFacets: {"name"}, filter.ParamFilter: {`{"name":"a"}`, `{"name":"b"}`}})
 	assertListParamNamed(t, err, filter.ParamFilter)
 	_, err = res.ParseFacets(url.Values{filter.ParamFacets: {"name"}, "colour": {"red"}})
-	assert.ErrorIs(t, err, filter.ECodeUnknownField, "a misspelt filter cannot widen the counts")
+	assert.ErrorIs(t, err, quarryerr.CodeUnknownField, "a misspelt filter cannot widen the counts")
 }
 
 // The counts alone are the counts a list page asking for them carries:
@@ -1222,7 +1224,7 @@ func TestNewPage_RefusesACursorItCouldNotDecode(t *testing.T) {
 
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe, "got %v", err)
-	assert.Equal(t, filter.ECodeCursorTooLarge.String(), pe.Code)
+	assert.Equal(t, quarryerr.CodeCursorTooLarge.String(), pe.Code)
 }
 
 // Every cursor a page can mint decodes.
@@ -1270,16 +1272,16 @@ func TestListQuery_StringKeysOrderByCodePoint(t *testing.T) {
 		"rank": {Table: "probe", Column: "rank", DataType: core.FieldTypeInt},
 	}}
 	for _, tc := range []struct {
-		dialect filter.Dialect
+		dialect filtersql.Dialect
 		collate string
 	}{
-		{filter.PostgresDialect{}, `"probe"."name" COLLATE pg_c_utf8`},
-		{filter.PostgresDialect{Collation: filter.CollationC}, `"probe"."name" COLLATE "C"`},
-		{filter.SQLiteDialect{}, `"probe"."name" COLLATE BINARY`},
+		{filtersql.Postgres(filtersql.PostgresConfig{}), `"probe"."name" COLLATE pg_c_utf8`},
+		{filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}), `"probe"."name" COLLATE "C"`},
+		{filtersql.SQLite(), `"probe"."name" COLLATE BINARY`},
 	} {
-		lq, err := filter.NewListQuery(schema, sorts, tc.dialect)
+		lq, err := filtersql.NewListQuery(schema, sorts, tc.dialect)
 		require.NoError(t, err)
-		q, err := lq.Build(filter.ListSort("name,rank"))
+		q, err := lq.Build(filtersql.ListSort("name,rank"))
 		require.NoError(t, err)
 		assert.Contains(t, q.OrderBy, tc.collate+" ASC", tc.dialect.Name())
 		assert.NotContains(t, q.OrderBy, `"probe"."rank" COLLATE`, "non-string keys keep their own order")
@@ -1333,7 +1335,7 @@ func TestCursorValuesValidateAgainstActiveKeys(t *testing.T) {
 			if tt.invalid {
 				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe)
-				require.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
+				require.Equal(t, quarryerr.CodeInvalidCursor.String(), pe.Code)
 				return
 			}
 			require.NoError(t, err)
@@ -1367,18 +1369,18 @@ func TestGeneratedSortSchemaValidatesCursorRangeAndNullableValues(t *testing.T) 
 	require.NoError(t, err)
 	require.Equal(t, reflect.Uint8, p.SortSchema().Fields["id"].NumberKind)
 	require.Equal(t, reflect.Int16, p.SortSchema().Fields["rank"].NumberKind)
-	for _, dialect := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
+	for _, dialect := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 		for _, value := range []any{true, "bad", nil, int64(256)} {
 			encoded, encodeErr := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})
 			require.NoError(t, encodeErr)
-			lq, encodeErr := filter.NewListQuery(p.FilterSchema(), p.SortSchema(), dialect)
+			lq, encodeErr := filtersql.NewListQuery(p.FilterSchema(), p.SortSchema(), dialect)
 			require.NoError(t, encodeErr)
-			_, encodeErr = lq.Build(filter.ListCursor(encoded))
+			_, encodeErr = lq.Build(filtersql.ListCursor(encoded))
 			require.Error(t, encodeErr)
 			// Filter-only PKs retain their numeric range too.
-			lq, encodeErr = filter.NewListQuery(p.FilterSchema(), nil, dialect)
+			lq, encodeErr = filtersql.NewListQuery(p.FilterSchema(), nil, dialect)
 			require.NoError(t, encodeErr)
-			_, encodeErr = lq.Build(filter.ListCursor(encoded))
+			_, encodeErr = lq.Build(filtersql.ListCursor(encoded))
 			require.Error(t, encodeErr)
 		}
 	}
@@ -1405,17 +1407,17 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 		schema := &filter.ResourceSchema{Name: "rows", PrimaryKey: []string{"id"}, SystemFields: map[string]*filter.FieldSchema{
 			"id": {Table: "rows", Column: "id", DataType: dt, NumberKind: reflect.Uint8},
 		}}
-		for _, dialect := range []filter.Dialect{filter.SQLiteDialect{}, filter.PostgresDialect{}} {
+		for _, dialect := range []filtersql.Dialect{filtersql.SQLite(), filtersql.Postgres(filtersql.PostgresConfig{})} {
 			values := []any{true, nil, "not-a-key", int64(256)}
 			for _, value := range values {
 				encoded, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: value}}})
 				require.NoError(t, err)
-				lq, err := filter.NewListQuery(schema, nil, dialect)
+				lq, err := filtersql.NewListQuery(schema, nil, dialect)
 				require.NoError(t, err)
-				_, err = lq.Build(filter.ListCursor(encoded))
+				_, err = lq.Build(filtersql.ListCursor(encoded))
 				var pe *quarryerr.Error
 				require.ErrorAs(t, err, &pe, "type %s, value %v, error %v", dt, value, err)
-				require.Equal(t, filter.ECodeInvalidCursor.String(), pe.Code)
+				require.Equal(t, quarryerr.CodeInvalidCursor.String(), pe.Code)
 			}
 			var valid any = int64(255)
 			if dt == core.FieldTypeUUID {
@@ -1423,9 +1425,9 @@ func TestSystemFieldCursorTieBreakerValidatesType(t *testing.T) {
 			}
 			encoded, err := filter.EncodeCursor(&filter.PageToken{Fields: []filter.CursorField{{Name: "id", Direction: filter.SortAsc, Value: valid}}})
 			require.NoError(t, err)
-			lq, err := filter.NewListQuery(schema, nil, dialect)
+			lq, err := filtersql.NewListQuery(schema, nil, dialect)
 			require.NoError(t, err)
-			result, err := lq.Build(filter.ListCursor(encoded))
+			result, err := lq.Build(filtersql.ListCursor(encoded))
 			require.NoError(t, err)
 			require.Contains(t, result.OrderBy, `"rows"."id"`)
 		}
@@ -1559,7 +1561,7 @@ func TestPolicy_ServerFieldsStayOutOfRequests(t *testing.T) {
 		{"region": {"eu"}},
 	} {
 		_, err := docs.ParseList(q)
-		require.ErrorIs(t, err, filter.ECodeUnknownField, q.Encode())
+		require.ErrorIs(t, err, quarryerr.CodeUnknownField, q.Encode())
 	}
 
 	fields := map[string]bool{}
@@ -1590,7 +1592,7 @@ func TestPolicy_ServerFieldsKeepTheirTypes(t *testing.T) {
 }
 
 // serverFieldRows are serverFieldFixture's rows by column, as a backend
-// that evaluates filters in Go (filter.Evaluate) holds them.
+// that evaluates filters in Go (filtermem.Evaluate) holds them.
 func serverFieldRows() []map[string]any {
 	rows := []map[string]any{
 		{"id": 1, "owner_id": 7, "region_code": "eu", "title": "alpha", "folder_id": 1},
@@ -1603,20 +1605,20 @@ func serverFieldRows() []map[string]any {
 
 // TestPolicyServerFields_Evaluate evaluates the policy the SQLite and
 // PostgreSQL cases run over the same rows with the reference evaluator
-// (filter.Evaluate), as a backend that evaluates filters in Go does.
+// (filtermem.Evaluate), as a backend that evaluates filters in Go does.
 func TestPolicyServerFields_Evaluate(t *testing.T) {
 	docs := quarrytest.ServerFieldDocuments(t, fixture.OnPostgres)
 	ast, err := filter.ApplyPolicyConstraints(docs.FilterSchema(), nil, quarrytest.OwnerEUPolicy().Policy)
 	require.NoError(t, err)
 	var ids []int
 	for _, row := range serverFieldRows() {
-		truth, err := filter.Evaluate(ast.Root, filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+		truth, err := filtermem.Evaluate(ast.Root, filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 			v, ok := row[column.Column]
 			matched := ok && column.Table == "documents"
 			return v, matched
 		}))
 		require.NoError(t, err)
-		if truth == filter.True {
+		if truth == filtermem.True {
 			ids = append(ids, row["id"].(int))
 		}
 	}
@@ -1792,7 +1794,7 @@ func TestElementCasesEvaluate(t *testing.T) {
 			require.NoError(t, err)
 			var got []string
 			for _, r := range quarrytest.OrderRows() {
-				row := filter.ColumnRow(func(column filter.ColumnRef) (any, bool) {
+				row := filtermem.ColumnRow(func(column filter.ColumnRef) (any, bool) {
 					i := slices.Index(quarrytest.OrderColumns(), column.Column)
 					if i < 0 {
 						return nil, false
@@ -1800,9 +1802,9 @@ func TestElementCasesEvaluate(t *testing.T) {
 					v := r[i]
 					return v, true
 				})
-				truth, err := filter.Evaluate(req.Filter().AST().Root, row)
+				truth, err := filtermem.Evaluate(req.Filter().AST().Root, row)
 				require.NoError(t, err)
-				if truth == filter.True {
+				if truth == filtermem.True {
 					got = append(got, r[0].(string))
 				}
 			}

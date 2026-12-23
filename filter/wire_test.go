@@ -35,8 +35,8 @@ type quotedSortDocument struct {
 func TestQuotedDocumentMemberRefused(t *testing.T) {
 	_, err := filter.GenerateFilterSchema[quotedDocument](core.NewSchemaGenerator())
 	require.Error(t, err)
-	assert.ErrorContains(t, err, `json:",string"`)
-	assert.ErrorContains(t, err, "qty")
+	require.ErrorContains(t, err, `json:",string"`)
+	require.ErrorContains(t, err, "qty")
 
 	_, err = filter.GenerateSortSchema[quotedSortDocument](core.NewSchemaGenerator())
 	require.Error(t, err)

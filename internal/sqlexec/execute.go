@@ -6,6 +6,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/backend"
 	"github.com/ashtonian/quarry/internal/sqlplan"
 	"github.com/ashtonian/quarry/observe"
@@ -141,7 +142,7 @@ func expandStep(x sqlplan.Expansion, sink backend.ListSink) Step {
 // destinations.
 type expandedRows struct {
 	backend.Rows
-	pairs *filter.ExpandPairs
+	pairs *filtersql.ExpandPairs
 }
 
 func (r expandedRows) Scan(dest ...any) error {
@@ -150,7 +151,7 @@ func (r expandedRows) Scan(dest ...any) error {
 }
 
 // includeStep reads q's related keys and hands them to the sink.
-func includeStep(q filter.IncludeQuery, sink backend.ListSink) Step {
+func includeStep(q filtersql.IncludeQuery, sink backend.ListSink) Step {
 	step := Step{Name: observe.StageInclude, Relation: q.Field, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
 		res, err := q.Scan(rows)
 		if err != nil {
@@ -782,10 +783,10 @@ func countStep(stmt sqlplan.Statement, keep func(int64)) Step {
 }
 
 // estimateStep runs the estimate and hands the planner's rows to keep
-// (filter.ScanEstimate).
+// (filtersql.ScanEstimate).
 func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
 	step := Step{Name: observe.StageEstimate, SQL: stmt.SQL, Args: stmt.Args, Read: func(rows backend.Rows) error {
-		estimate, err := filter.ScanEstimate(rows)
+		estimate, err := filtersql.ScanEstimate(rows)
 		if err != nil {
 			return err
 		}
@@ -795,10 +796,10 @@ func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
 	return step
 }
 
-// facetStep runs q and hands its counts to keep (filter.ScanFacetUnion).
+// facetStep runs q and hands its counts to keep (filtersql.ScanFacetUnion).
 func facetStep(q filter.FacetQuery, keep func([]filter.FacetResult)) Step {
 	step := Step{Name: observe.StageFacets, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
-		results, err := filter.ScanFacetUnion(rows)
+		results, err := filtersql.ScanFacetUnion(rows)
 		if err != nil {
 			return err
 		}

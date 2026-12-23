@@ -4,7 +4,6 @@ package filter_test
 
 import (
 	"database/sql/driver"
-	"net/url"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/quarryerr"
 )
 
 // fixed is a decimal library type quarry does not recognize by shape: its
@@ -75,40 +75,8 @@ func TestDecimal_Literals(t *testing.T) {
 	}
 	for _, bad := range []string{`{"price":"ten"}`, `{"price":true}`, `{"price":"1e5000"}`, `{"price":{"$in":["1","x"]}}`} {
 		_, err := parser.Parse(bad)
-		assertParseCode(t, err, filter.ECodeValueTypeMismatch)
+		assertParseCode(t, err, quarryerr.CodeValueTypeMismatch)
 	}
-}
-
-func TestDecimal_SQLBindsExactNumbers(t *testing.T) {
-	fs, _ := pricedSchemas(t)
-	ast, err := filter.NewFilterParser(fs, nil).Parse(`{"$and":[{"price":{"$gt":"9.50"}},{"fee":{"$in":["1",2.25]}}]}`)
-	require.NoError(t, err)
-	tests := []struct {
-		dialect filter.Dialect
-		where   string
-		args    []any
-	}{
-		{filter.PostgresDialect{}, `("priceds"."price" > $1::numeric AND "priceds"."fee" = ANY($2))`, []any{"9.5", `{1,2.25}`}},
-		{filter.SQLiteDialect{}, `(parse_decimal_key("priceds"."price") > parse_decimal_key(?1) AND parse_decimal_key("priceds"."fee") IN (SELECT parse_decimal_key(value) FROM json_each(?2)))`, []any{"9.5", `["1","2.25"]`}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.dialect.Name(), func(t *testing.T) {
-			res, err := filter.NewSQLBuilder(fs, tt.dialect).Build(ast)
-			require.NoError(t, err)
-			assert.Equal(t, tt.where, res.Where)
-			assert.Equal(t, tt.args, res.Args)
-		})
-	}
-}
-
-func TestDecimal_QueryParams(t *testing.T) {
-	fs, _ := pricedSchemas(t)
-	ast, err := queryParams(t, fs).Parse(url.Values{"price_gte": {"10.50"}, "cost": {"1", "2.0"}})
-	require.NoError(t, err)
-	res, err := filter.NewSQLBuilder(fs, filter.PostgresDialect{}).Build(ast)
-	require.NoError(t, err)
-	assert.Equal(t, `("priceds"."cost" = ANY($1) AND "priceds"."price" >= $2::numeric)`, res.Where)
-	assert.Equal(t, []any{`{1,2}`, "10.5"}, res.Args)
 }
 
 // Keys order as numbers, across signs, magnitudes and scales, and never as
@@ -173,30 +141,7 @@ func TestDecimal_ValidateCursor(t *testing.T) {
 	assert.Equal(t, "10.5", token.Fields[0].Value)
 
 	token = &filter.PageToken{Fields: []filter.CursorField{{Name: "price", Value: "ten", Direction: filter.SortAsc}}}
-	assertParseCode(t, filter.ValidateCursor(token, keys), filter.ECodeInvalidCursor)
-}
-
-func TestDecimal_SeekBindsExactNumbers(t *testing.T) {
-	fs, ss := pricedSchemas(t)
-	cur := mintCursor(t, false,
-		filter.CursorField{Name: "price", Value: "9.5", Direction: filter.SortAsc},
-		filter.CursorField{Name: "id", Value: "b", Direction: filter.SortAsc},
-	)
-	tests := []struct {
-		dialect filter.Dialect
-		where   string
-	}{
-		{filter.PostgresDialect{}, `("priceds"."price", "priceds"."id" COLLATE pg_c_utf8) > ($1::numeric, $2)`},
-		{filter.SQLiteDialect{}, `(parse_decimal_key("priceds"."price"), "priceds"."id") > (parse_decimal_key(?1), ?2 COLLATE BINARY)`},
-	}
-	for _, tt := range tests {
-		t.Run(tt.dialect.Name(), func(t *testing.T) {
-			res, err := mustListQuery(t, fs, ss, tt.dialect).Build(filter.ListSort("price,id"), filter.ListCursor(cur))
-			require.NoError(t, err)
-			assert.Contains(t, res.Where, tt.where)
-			assert.Equal(t, []any{"9.5", "b"}, res.Args)
-		})
-	}
+	assertParseCode(t, filter.ValidateCursor(token, keys), quarryerr.CodeInvalidCursor)
 }
 
 func TestDecimal_Paths(t *testing.T) {

@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.38.0](https://github.com/ashtonian/quarry/compare/client/v0.37.0...client/v0.38.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quarry:** quarryhttp.WithErrorHandler takes a function that returns bool: true once it wrote the response, false for an error that is not its own, which the binding then answers. A binding with no error handler answers a coded failure where it answered a 500 with no body, and a request whose context was cancelled is answered 499 E2126. The reporter receives every failure the binding answers. The catalog gains E2125 to E2130, and exchange.ResponseHeader gains RetryAfter.
+* **quarry:** a NOT NULL violation is a *core.ConstraintError of kind core.ConstraintNotNull under the statement's *core.StatementError, where it was the driver's error alone, and a route answers one that names a member with 422 E2124 instead of leaving it to the application's error handler. The driver's error is still under it for errors.As. A handler that answered SQLSTATE 23502 or SQLITE_CONSTRAINT_NOTNULL itself no longer receives those a body can correct.
+* **quarry:** a []byte field's data type is "bytes", not "any", in core.TypeOf, the schema document and the SDKs. A patch operation's value, and what its validators receive, is the decoded []byte rather than its base64 string. A byte column refuses any value that is not base64 text, an array of numbers included. Rows an earlier patch or create wrote through patch_ops:"replace" hold base64 text, which has to be rewritten as the bytes it encodes.
+
+### Features
+
+* **quarry:** answer the errors no route answers by catalog codes, and fix the v0.36.0 review's defects ([#50](https://github.com/ashtonian/quarry/issues/50)) ([078db60](https://github.com/ashtonian/quarry/commit/078db60688f85880af199477fee97016e4eed951))
+
+
+### Bug Fixes
+
+* **quarry:** store the bytes a byte column's base64 text encodes ([#52](https://github.com/ashtonian/quarry/issues/52)) ([f841791](https://github.com/ashtonian/quarry/commit/f84179101681d116024f140eefd143ad299e5d1c))
+
 ## [0.37.0](https://github.com/ashtonian/quarry/compare/client/v0.36.0...client/v0.37.0) (2026-12-23)
 
 

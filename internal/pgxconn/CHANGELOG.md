@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.38.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.37.0...internal/pgxconn/v0.38.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quarry:** a NOT NULL violation is a *core.ConstraintError of kind core.ConstraintNotNull under the statement's *core.StatementError, where it was the driver's error alone, and a route answers one that names a member with 422 E2124 instead of leaving it to the application's error handler. The driver's error is still under it for errors.As. A handler that answered SQLSTATE 23502 or SQLITE_CONSTRAINT_NOTNULL itself no longer receives those a body can correct.
+* **quarry:** quarrysql's busy_timeout and statement_cache_size, and the max_conn_lifetime_jitter of quarrypgx's and quarrycrdb's pools and reader pools, read 0 as their default and a negative value as none, where 0 was none and a negative value was refused. Set one negative to keep what 0 gave: a statement that fails at once on another connection's lock, no statement cache, no jitter. A Config built in code that leaves any other setting zero opens with that setting's default, where Open refused it.
+
+### Bug Fixes
+
+* **quarry:** answer the errors no route answers by catalog codes, and fix the v0.36.0 review's defects ([#50](https://github.com/ashtonian/quarry/issues/50)) ([078db60](https://github.com/ashtonian/quarry/commit/078db60688f85880af199477fee97016e4eed951))
+
 ## [0.37.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.36.0...internal/pgxconn/v0.37.0) (2026-12-23)
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.38.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.37.0...client/quarryclient/v0.38.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* **quarry:** quarryhttp.WithErrorHandler takes a function that returns bool: true once it wrote the response, false for an error that is not its own, which the binding then answers. A binding with no error handler answers a coded failure where it answered a 500 with no body, and a request whose context was cancelled is answered 499 E2126. The reporter receives every failure the binding answers. The catalog gains E2125 to E2130, and exchange.ResponseHeader gains RetryAfter.
+
+### Features
+
+* **quarry:** answer the errors no route answers by catalog codes, and fix the v0.36.0 review's defects ([#50](https://github.com/ashtonian/quarry/issues/50)) ([078db60](https://github.com/ashtonian/quarry/commit/078db60688f85880af199477fee97016e4eed951))
+
 ## [0.37.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.36.0...client/quarryclient/v0.37.0) (2026-12-23)
 
 

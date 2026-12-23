@@ -11,6 +11,7 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // maxExactFloatInt is 2^53: every integer of magnitude ≤ this is exactly
@@ -29,21 +30,10 @@ func NumericKind(t reflect.Type) reflect.Kind {
 		return reflect.Invalid
 	}
 	k := t.Kind()
-	if isNumericKind(k) {
+	if corebase.IsNumericKind(k) {
 		return k
 	}
 	return reflect.Invalid
-}
-
-// isNumericKind reports a Go integer or float kind.
-func isNumericKind(k reflect.Kind) bool {
-	switch k {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
-		reflect.Float32, reflect.Float64:
-		return true
-	}
-	return false
 }
 
 // exactInt is an integer known exactly: i when it fits int64, otherwise u
@@ -130,9 +120,9 @@ func NormalizeFloat(v any, kind reflect.Kind) (float64, error) {
 	var f float64
 	switch n := v.(type) {
 	case json.Number:
-		_, ok := scanNumber(string(n))
+		_, ok := corebase.ScanNumber(string(n))
 		if !ok {
-			err := errNotNumber(string(n))
+			err := corebase.NotNumberError(string(n))
 			return 0, err
 		}
 		bits := 64
@@ -197,7 +187,7 @@ func IsNumber(v any) bool {
 	case nil:
 		return false
 	}
-	isNumber := isNumericKind(reflect.TypeOf(v).Kind())
+	isNumber := corebase.IsNumericKind(reflect.TypeOf(v).Kind())
 	return isNumber
 }
 
@@ -316,12 +306,12 @@ func numberOperand(v any) (operand, bool) {
 // uses, so the two agree on every integer; only a literal that is not one
 // is read as a float.
 func literalOperand(s string) (operand, bool) {
-	lit, ok := scanNumber(s)
+	lit, ok := corebase.ScanNumber(s)
 	if !ok {
 		return operand{}, false
 	}
-	x, r := lit.exactInteger()
-	if r == integerExact {
+	x, r := exactInteger(lit)
+	if r == corebase.IntegerExact {
 		o := exactOperand(x)
 		return o, true
 	}
@@ -473,6 +463,52 @@ func uintToExactInt(u uint64) exactInt {
 	return e
 }
 
+// exactInteger reads a literal as an integer, exactly and however it is
+// written ("7", "7.0", "0.7e1", "700e-2"). It takes time linear in the
+// literal's length whatever its exponent, and does not allocate.
+func exactInteger(l corebase.NumberLiteral) (exactInt, corebase.LiteralInteger) {
+	digits := int64(len(l.IntDigits) + len(l.FracDigits))
+	digit := func(k int64) byte {
+		if k < int64(len(l.IntDigits)) {
+			digit := l.IntDigits[k]
+			return digit
+		}
+		digit := l.FracDigits[k-int64(len(l.IntDigits))]
+		return digit
+	}
+	// point is the point's place among the digits: the value is the digits
+	// before it, then point-digits zeros when it lies past the last one.
+	point := int64(len(l.IntDigits)) + l.Exponent()
+	for k := max(point, 0); k < digits; k++ {
+		n := digit(k)
+		if n != '0' {
+			return exactInt{}, corebase.IntegerFraction
+		}
+	}
+	var u uint64
+	for k := range point {
+		var d uint64
+		if k < digits {
+			d = uint64(digit(k) - '0')
+		} else if u == 0 {
+			break // zeros times a power of ten
+		}
+		if u > (math.MaxUint64-d)/10 {
+			return exactInt{}, corebase.IntegerOverflow
+		}
+		u = u*10 + d
+	}
+	if !l.Neg {
+		e := uintToExactInt(u)
+		return e, corebase.IntegerExact
+	}
+	if u > 1<<63 {
+		return exactInt{}, corebase.IntegerOverflow
+	}
+	e := exactInt{i: -int64(u)}
+	return e, corebase.IntegerExact // u == 1<<63 wraps to math.MinInt64
+}
+
 func floatToExactInt(f float64) (exactInt, error) {
 	switch {
 	case math.IsNaN(f) || math.IsInf(f, 0):
@@ -492,24 +528,24 @@ func floatToExactInt(f float64) (exactInt, error) {
 // parseIntLiteral reads a JSON number literal as an exact integer: "1e3" and
 // "2.0" are integers, "2.5" is not.
 func parseIntLiteral(s string) (exactInt, error) {
-	lit, ok := scanNumber(s)
+	lit, ok := corebase.ScanNumber(s)
 	if !ok {
-		err := errNotNumber(s)
+		err := corebase.NotNumberError(s)
 		return exactInt{}, err
 	}
-	if !lit.exponentFitsInt32() {
-		err := errExponentBeyondInt32(s)
+	if !lit.ExponentFitsInt32() {
+		err := corebase.ExponentBeyondInt32Error(s)
 		return exactInt{}, err
 	}
-	x, r := lit.exactInteger()
+	x, r := exactInteger(lit)
 	switch {
-	case r == integerFraction:
+	case r == corebase.IntegerFraction:
 		err := fmt.Errorf("expected an integer, got %s", s)
 		return exactInt{}, err
-	case r == integerOverflow && lit.neg:
+	case r == corebase.IntegerOverflow && lit.Neg:
 		err := fmt.Errorf("%s overflows int64", s)
 		return exactInt{}, err
-	case r == integerOverflow:
+	case r == corebase.IntegerOverflow:
 		err := fmt.Errorf("%s overflows 64-bit integers", s)
 		return exactInt{}, err
 	}
@@ -577,8 +613,8 @@ func PortableDecimal(s string) bool {
 	if len(s) > maxPortableLiteralLen {
 		return false
 	}
-	lit, ok := scanNumber(s)
-	e := lit.exponent()
+	lit, ok := corebase.ScanNumber(s)
+	e := lit.Exponent()
 	if !ok || e > maxPortableExp || e < -maxPortableExp {
 		return false
 	}

@@ -6,6 +6,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // ParserConfig holds shared configuration for filter and patch parsers.
@@ -169,11 +171,6 @@ func (c *ParserConfig) Effective() *ParserConfig {
 	return effective
 }
 
-// storedDocumentDepth is the deepest document every provider's database
-// reads: SQLite's JSON functions refuse JSON nested more than 1,000 levels,
-// while PostgreSQL's and CockroachDB's jsonb set no fixed depth.
-const storedDocumentDepth = 1000
-
 // matchedPatternLength is the longest pattern, in characters, every
 // provider's database matches: SQLite refuses a LIKE or GLOB pattern longer
 // than 50,000 bytes (SQLITE_MAX_LIKE_PATTERN_LENGTH), and renders each
@@ -208,9 +205,9 @@ func (c *ParserConfig) Validate() error {
 			errs = append(errs, fmt.Errorf("%s(%d): a limit is never negative", limit.option, limit.value))
 		}
 	}
-	if c.MaxDocumentDepth > storedDocumentDepth {
+	if c.MaxDocumentDepth > corebase.StoredDocumentDepth {
 		errs = append(errs, fmt.Errorf("WithMaxDocumentDepth(%d): SQLite reads no document nested more than %d levels",
-			c.MaxDocumentDepth, storedDocumentDepth))
+			c.MaxDocumentDepth, corebase.StoredDocumentDepth))
 	}
 	if c.MaxPatternLength > matchedPatternLength {
 		errs = append(errs, fmt.Errorf("WithMaxPatternLength(%d): SQLite matches no pattern past %d characters of 4 bytes",

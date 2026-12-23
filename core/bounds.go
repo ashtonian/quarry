@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // Bounds are a field's inclusive value bounds, from its minlen, maxlen, min,
@@ -243,7 +245,7 @@ func numberTag(tag reflect.StructTag, name string) (string, error) {
 	if !ok {
 		return "", nil
 	}
-	canonical, err := parseDecimal(text)
+	canonical, err := corebase.ParseDecimal(text)
 	if err != nil {
 		err = fmt.Errorf("%s: %w", name, err)
 		return "", err

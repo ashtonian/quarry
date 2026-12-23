@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // ErrIntegerBeyondStorage is an integer above math.MaxInt64: a value an
@@ -134,8 +136,8 @@ func StorageValue(t TypeInfo, v any) (driver.Value, error) {
 		if err != nil {
 			return nil, err
 		}
-		if !nestedWithin(text, storedDocumentDepth) {
-			err = fmt.Errorf("%w: more than %d levels", ErrDocumentBeyondStorage, storedDocumentDepth)
+		if !nestedWithin(text, corebase.StoredDocumentDepth) {
+			err = fmt.Errorf("%w: more than %d levels", ErrDocumentBeyondStorage, corebase.StoredDocumentDepth)
 			return nil, err
 		}
 		storageValue := string(text)

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // Wire is how a field's values travel in JSON when that differs from its
@@ -39,7 +40,7 @@ func (f *Field) Quoted() bool {
 	if matched {
 		t = t.Elem()
 	}
-	if MarshalsJSON(t) || implementsOnValueOrPointer(t, textMarshalerType) {
+	if MarshalsJSON(t) || implementsOnValueOrPointer(t, corebase.TextMarshalerType) {
 		return false
 	}
 	kind := t.Kind()
@@ -140,7 +141,7 @@ func FromWire(w Wire, t FieldType, v any) (any, error) {
 func unquote(t FieldType, s string) (any, error) {
 	switch t {
 	case FieldTypeInt, FieldTypeFloat:
-		_, ok := scanNumber(s)
+		_, ok := corebase.ScanNumber(s)
 		if !ok {
 			err := fmt.Errorf("%q does not hold a JSON number", s)
 			return nil, err

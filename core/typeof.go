@@ -9,12 +9,13 @@ import (
 	"sync"
 	"time"
 	"uuid"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 var (
-	timeType          = reflect.TypeFor[time.Time]()
-	rawJSONType       = reflect.TypeFor[json.RawMessage]()
-	textMarshalerType = reflect.TypeFor[encoding.TextMarshaler]()
+	timeType    = reflect.TypeFor[time.Time]()       //nolint:gochecknoglobals // read-only
+	rawJSONType = reflect.TypeFor[json.RawMessage]() //nolint:gochecknoglobals // read-only
 )
 
 // IsUUIDType reports a UUID type: a named 16-byte array whose zero value
@@ -69,7 +70,7 @@ var byteArrayKinds sync.Map // reflect.Type -> byteArrayKind
 // zeroText is the text t's zero value marshals to, through the value's or
 // the pointer's MarshalText; ok is false when it has none or it fails.
 func zeroText(t reflect.Type) (string, bool) {
-	tm, ok := textMarshalerOf(reflect.Zero(t).Interface())
+	tm, ok := corebase.TextMarshalerOf(reflect.Zero(t).Interface())
 	if !ok {
 		return "", false
 	}
@@ -96,7 +97,7 @@ func UUIDText(v any) (text string, ok bool) {
 		text = s.String() // a UUID type's String is its canonical text
 		return text, true
 	}
-	tm, ok := textMarshalerOf(v)
+	tm, ok := corebase.TextMarshalerOf(v)
 	if !ok {
 		return "", false
 	}
@@ -217,7 +218,7 @@ func writesBase64(t reflect.Type) bool {
 	}
 	textUnmarshalerType := reflect.TypeFor[encoding.TextUnmarshaler]()
 	for _, encoded := range []reflect.Type{t, t.Elem()} {
-		if CustomJSON(encoded) || implementsOnValueOrPointer(encoded, textMarshalerType, textUnmarshalerType) {
+		if CustomJSON(encoded) || implementsOnValueOrPointer(encoded, corebase.TextMarshalerType, textUnmarshalerType) {
 			return false
 		}
 	}

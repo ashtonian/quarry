@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // Scalar is a value of a key type (IsKeyType) as CompareCanonical compares
@@ -210,7 +211,7 @@ func (s Scalar) CanonicalText(t TypeInfo) (string, error) {
 		return s.text, nil
 	case scalarDecimal:
 		if s.bits != 0 {
-			return "", errNonFiniteDecimal
+			return "", corebase.ErrNonFiniteDecimal
 		}
 		return s.text, nil
 	case scalarBool:
@@ -239,10 +240,10 @@ func (s Scalar) numberText(t TypeInfo) (string, error) {
 	}
 	f := s.float()
 	if t.NumberKind == reflect.Float32 {
-		numberText, err := floatDecimal(float64(float32(f)), 32)
+		numberText, err := corebase.FloatDecimal(float64(float32(f)), 32)
 		return numberText, err
 	}
-	numberText, err := floatDecimal(f, 64)
+	numberText, err := corebase.FloatDecimal(f, 64)
 	return numberText, err
 }
 

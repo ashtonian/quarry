@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // NormalizeJSON returns v as a generic JSON document: map[string]any, []any,
@@ -77,17 +79,17 @@ func jsonNumber(v any) (any, error) {
 		return number, err
 	}
 	s := string(n)
-	lit, ok := scanNumber(s)
+	lit, ok := corebase.ScanNumber(s)
 	if !ok {
-		err := errNotNumber(s)
+		err := corebase.NotNumberError(s)
 		return nil, err
 	}
-	x, r := lit.exactInteger()
+	x, r := exactInteger(lit)
 	switch r {
-	case integerExact:
+	case corebase.IntegerExact:
 		number := x.value()
 		return number, nil
-	case integerOverflow:
+	case corebase.IntegerOverflow:
 		// An integer by value, however it is written (1e20, 1.0e20).
 		err := fmt.Errorf("integer %s exceeds 64 bits", s)
 		return nil, err

@@ -8,17 +8,17 @@ import (
 	"math"
 	"reflect"
 	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 	"uuid"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
+	"github.com/ashtonian/quarry/internal/coretext"
 )
 
 // ErrInvalidText is the error request text is refused with when it holds
 // U+0000 or is not valid UTF-8.
-var ErrInvalidText = errors.New("invalid text")
+var ErrInvalidText = coretext.ErrInvalidText
 
 // CheckText refuses s when it holds U+0000 or is not valid UTF-8, wrapping
 // ErrInvalidText. PostgreSQL refuses both in text and jsonb parameters, and
@@ -27,15 +27,8 @@ var ErrInvalidText = errors.New("invalid text")
 // match differently on another. Request values are checked where they are
 // read; values the server stored are not.
 func CheckText(s string) error {
-	if strings.Contains(s, "\x00") {
-		err := fmt.Errorf("%w: it holds U+0000, which no backend compares as written", ErrInvalidText)
-		return err
-	}
-	if !utf8.ValidString(s) {
-		err := fmt.Errorf("%w: it is not valid UTF-8", ErrInvalidText)
-		return err
-	}
-	return nil
+	err := coretext.CheckText(s)
+	return err
 }
 
 // CheckValueText is CheckText for every string of a normalized request
@@ -580,7 +573,7 @@ func canonicalTimestamp(s string) bool {
 		return false
 	}
 	for i := range len(shape) {
-		if shape[i] == 'd' && !isDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
+		if shape[i] == 'd' && !corebase.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
 			return false
 		}
 	}
@@ -633,14 +626,14 @@ func rfc3339Text(s string) bool {
 		return false
 	}
 	for i := range len(shape) {
-		if shape[i] == 'd' && !isDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
+		if shape[i] == 'd' && !corebase.IsDigit(s[i]) || shape[i] != 'd' && s[i] != shape[i] {
 			return false
 		}
 	}
 	rest := s[len(shape):]
 	if rest[0] == '.' {
 		n := 1
-		for n < len(rest) && isDigit(rest[n]) {
+		for n < len(rest) && corebase.IsDigit(rest[n]) {
 			n++
 		}
 		if n == 1 || n > 10 {
@@ -652,14 +645,14 @@ func rfc3339Text(s string) bool {
 		return true
 	}
 	ok := len(rest) == 6 && (rest[0] == '+' || rest[0] == '-') && rest[3] == ':' &&
-		isDigit(rest[1]) && isDigit(rest[2]) && isDigit(rest[4]) && isDigit(rest[5]) &&
+		corebase.IsDigit(rest[1]) && corebase.IsDigit(rest[2]) && corebase.IsDigit(rest[4]) && corebase.IsDigit(rest[5]) &&
 		rest[1:3] <= "23" && rest[4:6] <= "59"
 	return ok
 }
 
 // text returns v as a string when it is one (including named string types),
 // or when it marshals to text (uuid.UUID, netip.Addr, …), its pointer's
-// MarshalText included (textMarshalerOf): a value read from a row is a
+// MarshalText included (corebase.TextMarshalerOf): a value read from a row is a
 // copy, which keeps no pointer method.
 func text(v any) (string, bool) {
 	switch t := v.(type) {
@@ -668,7 +661,7 @@ func text(v any) (string, bool) {
 	case json.Number: // a JSON number is not a string, whatever its Go kind
 		return "", false
 	}
-	tm, ok := textMarshalerOf(v)
+	tm, ok := corebase.TextMarshalerOf(v)
 	if ok {
 		b, err := tm.MarshalText()
 		if err != nil {

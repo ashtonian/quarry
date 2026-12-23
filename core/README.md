@@ -59,8 +59,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 | `bounds.go` | `Bounds` — the `minlen` / `maxlen` / `min` / `max` / `numeric` / `minitems` / `maxitems` tags, read and checked against the type a column holds a field's value as (`Check`) or a document member's (`CheckMember`); element counts take a list of any element encoding/json writes as an array |
 | `typeof.go` | `TypeOf` — a column's Go type → storage model; `MemberTypeOf` — a document member's; `IsUUIDType` / `UUIDText` |
 | `nullable.go` | `IsNullableType` — whether a field's type holds NULL, probed once per type; `NullWrapper` / `NullWrapperOf` — a nullable wrapper's value and `Valid` fields |
-| `number.go` | Exact integer / float normalization and comparison, `NonFinite` |
-| `number_literal.go` | The JSON number grammar (`scanNumber`), the one reader of number text; exact integer reading in any spelling |
+| `number.go` | Exact integer / float normalization and comparison, `NonFinite`; exact integer reading of a number literal in any spelling, over the one number grammar (`internal/corebase`) |
 | `wire.go` | `Wire`, `WireString`, `Field.Quoted` (encoding/json quotes the field), `Field.Wire` (its request form), `SchemaGenerator.MemberWire` (a document member's); `FromWire` / `ToWire` between the wire form and the canonical value |
 | `decimal.go` | `Decimal`, `IsDecimalType`, canonical decimal text (`DecimalText`, `ParseDecimal`), exact decimal order (`CompareDecimals`, `CompareDecimalText`) |
 | `search.go` | `FoldText` |
@@ -82,7 +81,7 @@ A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) 
 | `json_equal.go` | `JSONEqual` — document equality, numbers by value |
 | `json_fields.go` | `JSONFieldsOf` — encoding/json's member naming for document types, on the naming engine `internal/shapes` builds (`gowalker.WithJSONFields` with ties dropped); no row tag read, a member's rule tags read once with it |
 | `member_rules.go` | `MemberRules`, `WriteOperations` and the `default`, `default_on` and `required` tags of a document member, read once per type (`JSONFieldsOf`) |
-| `pointer.go` | RFC 6901 pointers |
+| `pointer.go` | RFC 6901 pointers: `ParsePointer`, `FormatPointer` and `EscapePointerToken`, forwards to `internal/coretext` |
 | `relation.go` | `RelationSchema`, its column and type check and the check that a pair table can be written (`CheckPairs`), `DeleteRule`, `KeyColumn`, `PairRows` and `PairTenant`, relation tag grammar and its typing from a struct (`SchemaGenerator.RelationTag`), `IsIdentifier` |
 | `key.go` | `Key`, `NormalizeKey`, `KeyValueError`, `KeyText`, `KeyTextOf`, `NormalizedKeyText` |
 | `compare.go` | `CompareCanonical`, `CanonicalText`, `CanonicalValue`, `CompareCanonicalTexts`, `TextOrdered`: a type's one order and canonical text |

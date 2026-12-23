@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -357,7 +358,7 @@ func TestNumberGrammar_EveryReaderRefusesGoLiterals(t *testing.T) {
 	} {
 		t.Run(s, func(t *testing.T) {
 			n := json.Number(s)
-			_, ok := scanNumber(s)
+			_, ok := corebase.ScanNumber(s)
 			assert.False(t, ok, "scanNumber")
 			_, err := NormalizeInt(n, reflect.Int64)
 			assert.Error(t, err, "NormalizeInt")
@@ -399,7 +400,7 @@ func TestNumberGrammar_JSONLiteralsKeepTheirValue(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.literal, func(t *testing.T) {
 			n := json.Number(tt.literal)
-			_, scanned := scanNumber(tt.literal)
+			_, scanned := corebase.ScanNumber(tt.literal)
 			assert.True(t, scanned)
 			got, err := NormalizeInt(n, reflect.Int64)
 			if tt.ok {

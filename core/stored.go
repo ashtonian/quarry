@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // maxValuerDepth bounds how many Valuers StoredValue reads in a chain, each
@@ -133,6 +134,6 @@ func valuerOf(v any) (driver.Valuer, bool) {
 	if !pointerTo.Implements(typeFor) {
 		return nil, false
 	}
-	valuer, ok = addressable(rv).Interface().(driver.Valuer)
+	valuer, ok = corebase.Addressable(rv).Interface().(driver.Valuer)
 	return valuer, ok
 }

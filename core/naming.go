@@ -1,6 +1,10 @@
 package core
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/ashtonian/quarry/internal/corebase"
+)
 
 // NamingConvention transforms an identifier string according to a convention.
 type NamingConvention func(string) string
@@ -22,7 +26,7 @@ func SnakeCase(s string) string {
 		if i > 0 {
 			prev := s[i-1]
 			switch {
-			case isLowerASCII(prev) || isDigit(prev):
+			case isLowerASCII(prev) || corebase.IsDigit(prev):
 				result = append(result, '_')
 			case isUpperASCII(prev) && i+1 < len(s) && isLowerASCII(s[i+1]) && !acronymPlural(s, i+1):
 				// The last capital of an acronym starts the next word.

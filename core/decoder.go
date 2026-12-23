@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
 )
 
@@ -105,7 +106,7 @@ type decoderProbe struct {
 func decoderRules() []decoderRule {
 	anyMembers := reflect.TypeFor[map[string]any]()
 	rawMembers := reflect.TypeFor[map[string]json.RawMessage]()
-	stored, storedValue := nestedArrays(storedDocumentDepth)
+	stored, storedValue := nestedArrays(corebase.StoredDocumentDepth)
 	tooDeep, _ := nestedArrays(requestDocumentDepth)
 	rules := []decoderRule{
 		{broken: "accepts a member named twice", probes: []decoderProbe{

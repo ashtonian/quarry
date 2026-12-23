@@ -1,37 +1,21 @@
 package core
 
 import (
-	"fmt"
 	"reflect"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/internal/corebase"
 )
 
-// maxDerefDepth bounds how many pointers and interfaces Deref follows, so
-// one that holds itself (p := new(any); *p = p) cannot loop.
-const maxDerefDepth = 32
-
 // Deref follows pointers and interfaces to the value they hold; it is nil
-// for a nil value, pointer or interface. More than maxDerefDepth of them
-// in a chain is an error.
+// for a nil value, pointer or interface. More than 32 of them in a chain,
+// as one that holds itself makes (p := new(any); *p = p), is an error.
 func Deref(v any) (any, error) {
 	if corebase.HeldAsIs(v) {
 		return v, nil
 	}
-	rv := reflect.ValueOf(v)
-	for depth := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; depth++ {
-		if rv.IsNil() {
-			return nil, nil
-		}
-		if depth == maxDerefDepth {
-			err := fmt.Errorf("dereferencing %s: more than %d pointers and interfaces", gowalker.TypeText(reflect.TypeOf(v)), maxDerefDepth)
-			return nil, err
-		}
-		rv = rv.Elem()
-	}
-	if !rv.IsValid() {
-		return nil, nil
+	rv, err := corebase.Follow(v)
+	if err != nil || !rv.IsValid() {
+		return nil, err
 	}
 	deref := rv.Interface()
 	return deref, nil

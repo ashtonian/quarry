@@ -7,6 +7,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -118,11 +119,46 @@ func TestDeref_RefusesASelfReference(t *testing.T) {
 		"NormalizeScalar": func() error { _, err := corevalue.NormalizeScalar(core.FieldTypeString, 0, self); return err },
 		"NormalizeStored": func() error { _, err := corevalue.NormalizeStored(core.FieldTypeFloat, 0, self); return err },
 		"DecimalText":     func() error { _, err := core.DecimalText(self); return err },
+		"StoredInteger":   func() error { err := corevalue.StoredInteger(self); return err },
+		"StorageValue of an int column": func() error {
+			_, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeInt}, self)
+			return err
+		},
+		"StorageValue of a string column": func() error {
+			_, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeString}, self)
+			return err
+		},
+		"StorageValue of a bool column": func() error {
+			_, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeBool}, self)
+			return err
+		},
+		"StorageValue of a document column": func() error {
+			_, err := corevalue.StorageValue(core.TypeInfo{Type: core.FieldTypeJSON}, self)
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.ErrorContains(t, read(), "more than 32 pointers and interfaces")
 		})
 	}
+}
+
+// A list that holds itself nests without end. An integer column's check
+// reads every element of a list, so it refuses one nested deeper than a
+// stored document instead of reading it forever; a list of lists a row can
+// hold is still read to its last element.
+func TestStoredInteger_RefusesAListThatHoldsItself(t *testing.T) {
+	self := make([]any, 1)
+	self[0] = self
+	ints := core.TypeInfo{Type: core.FieldTypeArray, Elem: core.FieldTypeInt}
+
+	require.ErrorIs(t, corevalue.StoredInteger(self), corevalue.ErrDocumentBeyondStorage)
+	_, err := corevalue.StorageValue(ints, self)
+	require.ErrorIs(t, err, corevalue.ErrDocumentBeyondStorage)
+
+	nested := [][]uint64{{1, 2}, {3, math.MaxUint64}}
+	require.ErrorIs(t, corevalue.StoredInteger(nested), corevalue.ErrIntegerBeyondStorage)
+	require.NoError(t, corevalue.StoredInteger([][]uint64{{1, 2}, {3, math.MaxInt64}}))
 }
 
 // A row's value reads as its column's stored value: a driver's spelling of

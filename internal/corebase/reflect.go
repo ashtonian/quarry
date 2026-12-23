@@ -3,9 +3,11 @@ package corebase
 import (
 	"encoding"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"time"
 
+	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/rowtype"
 )
 
@@ -31,6 +33,24 @@ func TextMarshalerOf(v any) (encoding.TextMarshaler, bool) {
 	}
 	tm, ok = Addressable(rv).Interface().(encoding.TextMarshaler)
 	return tm, ok
+}
+
+// Follow is the value v's pointers and interfaces lead to, and the zero
+// Value for a nil value, pointer or interface. More than MaxDerefDepth of
+// them in a chain is an error.
+func Follow(v any) (reflect.Value, error) {
+	rv := reflect.ValueOf(v)
+	for depth := 0; rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface; depth++ {
+		if rv.IsNil() {
+			return reflect.Value{}, nil
+		}
+		if depth == MaxDerefDepth {
+			err := fmt.Errorf("dereferencing %s: more than %d pointers and interfaces", gowalker.TypeText(reflect.TypeOf(v)), MaxDerefDepth)
+			return reflect.Value{}, err
+		}
+		rv = rv.Elem()
+	}
+	return rv, nil
 }
 
 // IsNumericKind reports a Go integer or float kind.

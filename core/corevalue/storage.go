@@ -30,33 +30,59 @@ var ErrIntegerBeyondStorage = errors.New("integer beyond the 64-bit signed range
 var ErrDocumentBeyondStorage = errors.New("document nested deeper than SQLite's JSON functions read")
 
 // StoredInteger is ErrIntegerBeyondStorage for v, or any element of v, a
-// list, that is an unsigned integer above math.MaxInt64; pointers are
-// followed and nil is nil.
+// list, that is an unsigned integer above math.MaxInt64; pointers and
+// interfaces are followed as core.Deref follows them, and nil is nil. A
+// value no row stores is an error before any integer is read: a chain
+// core.Deref refuses, and lists nested deeper than a stored document
+// (ErrDocumentBeyondStorage), as a list that holds itself is.
 func StoredInteger(v any) error {
-	rv := reflect.ValueOf(v)
-	for rv.Kind() == reflect.Pointer || rv.Kind() == reflect.Interface {
-		if rv.IsNil() {
-			return nil
-		}
-		rv = rv.Elem()
+	err := storedInteger(v, 0)
+	return err
+}
+
+// storedInteger is StoredInteger for v, an element nested lists deep.
+func storedInteger(v any, nested int) error {
+	rv, err := corebase.Follow(v)
+	if err != nil || !rv.IsValid() {
+		return err
 	}
 	kind := rv.Kind()
 	switch kind {
 	case reflect.Uint, reflect.Uint64, reflect.Uintptr:
 		rvUint := rv.Uint()
 		if rvUint > math.MaxInt64 {
-			err := fmt.Errorf("%w: %d", ErrIntegerBeyondStorage, rv.Uint())
+			err = fmt.Errorf("%w: %d", ErrIntegerBeyondStorage, rv.Uint())
 			return err
 		}
 	case reflect.Slice, reflect.Array:
+		if nested == corebase.StoredDocumentDepth {
+			err = errBeyondStorageDepth()
+			return err
+		}
 		for i := range rv.Len() {
-			err := StoredInteger(rv.Index(i).Interface())
+			err = storedInteger(rv.Index(i).Interface(), nested+1)
 			if err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// errBeyondStorageDepth is ErrDocumentBeyondStorage, naming the depth.
+func errBeyondStorageDepth() error {
+	err := fmt.Errorf("%w: more than %d levels", ErrDocumentBeyondStorage, corebase.StoredDocumentDepth)
+	return err
+}
+
+// chainBounded is the error core.Deref returns for v, a chain of more
+// pointers and interfaces than it follows, and nil for any other value.
+func chainBounded(v any) error {
+	if corebase.HeldAsIs(v) {
+		return nil
+	}
+	_, err := corebase.Follow(v)
+	return err
 }
 
 // StorageValue is v, a Go value of a column of type t, as a row stores it:
@@ -87,7 +113,8 @@ func StoredInteger(v any) error {
 //     named string as its string.
 //
 // An integer, or an integer array's element, above math.MaxInt64 is
-// ErrIntegerBeyondStorage.
+// ErrIntegerBeyondStorage. A chain of pointers and interfaces core.Deref
+// refuses is an error for a column of any type.
 func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 	if v == nil {
 		return nil, nil
@@ -138,11 +165,16 @@ func StorageValue(t core.TypeInfo, v any) (driver.Value, error) {
 			return nil, err
 		}
 		if !nestedWithin(text, corebase.StoredDocumentDepth) {
-			err = fmt.Errorf("%w: more than %d levels", ErrDocumentBeyondStorage, corebase.StoredDocumentDepth)
+			err = errBeyondStorageDepth()
 			return nil, err
 		}
 		storageValue := string(text)
 		return storageValue, nil
+	}
+	// The converter follows pointers and interfaces without a bound.
+	err := chainBounded(v)
+	if err != nil {
+		return nil, err
 	}
 	storageValue, err := driver.DefaultParameterConverter.ConvertValue(v)
 	return storageValue, err

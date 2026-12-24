@@ -20,7 +20,7 @@ import (
 
 // expandedRows scans rows of columns (every column the resource reads
 // when nil), each a *Partial of the resource's row type under mask
-// (Declaration.PartialRow), by its key's text, name of its normalized key:
+// (Declared.PartialRow), by its key's text, name of its normalized key:
 // the rows of the target of an expansion.
 func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask, name func(core.Key) (string, error)) (map[string]any, error) {
 	items, err := r.scanRowsOver(rows, columns, 0)
@@ -68,7 +68,7 @@ type expansion struct {
 // belongs-to whose foreign key holds another of the target's columns than
 // its key, which its rows are named by, and a target declared
 // UnverifiedKey, whose key may name several rows.
-func (r *Declaration) checkExpandable(name string, rel Relation, rs *core.RelationSchema, target *Declaration) error {
+func (r *Declared) checkExpandable(name string, rel Relation, rs *core.RelationSchema, target *Declared) error {
 	switch {
 	case !rel.expandable && rel.expandLimit != nil:
 		err := fmt.Errorf("quarry: %s: relation %q: ExpandLimit caps an expansion, and the relation is not Expandable", r.Table, name)

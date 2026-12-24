@@ -146,7 +146,7 @@ type bindings struct {
 // gives: a key generator exactly when d declares GeneratedKeys or
 // ClientOrGeneratedKeys, and a function for exactly the GeneratedDefault
 // columns.
-func (d *Declaration) bindWith(c bindConfig) (bindings, error) {
+func (d *Declared) bindWith(c bindConfig) (bindings, error) {
 	keys := d.writes.keys
 	generated := keys.generates()
 	switch {

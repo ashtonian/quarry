@@ -213,7 +213,7 @@ func rowDecodeOf(t reflect.Type, json, array bool, d filtersql.Dialect) (rowDeco
 // encoding/json cannot decode a member of its type
 // (jsonkeys.CheckDecodable). An sql.Scanner's column is decoded as a
 // document only under ScanJSON, which RowScanner refuses on it.
-func (r *Declaration) checkScannable() error {
+func (r *Declared) checkScannable() error {
 	for _, name := range r.read {
 		f := r.columnFields[name]
 		err := f.CheckWritable()
@@ -243,7 +243,7 @@ func (r *Declaration) checkScannable() error {
 // one of text, holds a document only a scan decodes: the column declares no
 // JSON type, which is decoded whatever holds it, and no driver reads text
 // into its field's type, a map, a slice or a struct (readsText).
-func (r *Declaration) heldAsText(name string) bool {
+func (r *Declared) heldAsText(name string) bool {
 	if r.sqlTypes[name].IsJSON() {
 		return false
 	}

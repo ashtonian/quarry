@@ -54,13 +54,13 @@ type RegistryEntry struct {
 // live as the resource: the registry holds its schemas, not copies, and
 // shares its document.
 func ResourceEntry(r *Core) RegistryEntry {
-	e := DeclarationEntry(&r.Declaration, r.doc)
+	e := DeclaredEntry(&r.Declared, r.doc)
 	return e
 }
 
-// DeclarationEntry is the entry of d's schemas under its table, its
+// DeclaredEntry is the entry of d's schemas under its table, its
 // document cached in doc.
-func DeclarationEntry(d *Declaration, doc *DocumentCache) RegistryEntry {
+func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 	e := RegistryEntry{
 		name: d.Table, filter: d.FilterSchema, patch: d.PatchSchema, create: d.createSchema, search: d.searchSchema, doc: doc,
 		writes: d.writes.document, mask: d.maskable, tenancy: d.tenancy(),
@@ -105,7 +105,7 @@ type documentWrites struct {
 	// members out resets them to it.
 	defaultedColumns map[string]core.WriteOperations
 	// members are the rules a typed document path's whole writes hold its
-	// members to, by the path and the write (Declaration.documentRules).
+	// members to, by the path and the write (Declared.documentRules).
 	members map[documentKey]*patch.DocumentValue
 	// maxRows is the most rows one multi-row write names (Limits.MaxRows),
 	// and maxPairs the most junction rows its membership changes name

@@ -232,7 +232,7 @@ func (r *Core) increments(calls []string) ([]string, error) {
 // allowed. The key and tenant columns are the composed update's identity
 // check's (backend.Resource.CheckUpdate), which refuses them alike from a
 // patch and from an option.
-func (r *Declaration) checkServerWrite(column, allowed string) error {
+func (r *Declared) checkServerWrite(column, allowed string) error {
 	if column == r.deleted {
 		err := fmt.Errorf("writes the deleted column %q", column)
 		return err

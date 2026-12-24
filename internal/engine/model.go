@@ -16,7 +16,7 @@ type Model struct {
 	// first name them.
 	members []*modelMember
 	// byDecl is each member by its definition's declaration.
-	byDecl map[*Declaration]*modelMember
+	byDecl map[*Declared]*modelMember
 }
 
 // modelMember is a definition in a model: the model's copy of its
@@ -24,7 +24,7 @@ type Model struct {
 // and the relations it owns.
 type modelMember struct {
 	def       *Definition
-	decl      *Declaration
+	decl      *Declared
 	node      *tenantNode
 	relations []memberRelation
 	doc       *DocumentCache
@@ -53,7 +53,7 @@ func Related(owner *Definition, name string, rel Relation) ModelRelation {
 
 // NewModel declares rels over their definitions and checks each.
 func NewModel(rels ...ModelRelation) (*Model, error) {
-	m := &Model{byDecl: map[*Declaration]*modelMember{}}
+	m := &Model{byDecl: map[*Declared]*modelMember{}}
 	for _, r := range rels {
 		if !declared(r.owner) {
 			err := fmt.Errorf("quarry: relation %q has no owner", r.name)
@@ -123,7 +123,7 @@ func (m *Model) pairInverses() error {
 
 // declarationOf is def's declaration, nil for a nil def, which the root
 // hands over for a nil AnyDefinition and a nil *Definition[T].
-func declarationOf(def *Definition) *Declaration {
+func declarationOf(def *Definition) *Declared {
 	if def == nil {
 		return nil
 	}
@@ -178,7 +178,7 @@ func (m *Model) Schema(def *Definition) *client.Schema {
 	if !ok {
 		return nil
 	}
-	e := DeclarationEntry(member.decl, member.doc)
+	e := DeclaredEntry(member.decl, member.doc)
 	doc := e.Document()
 	return doc
 }
@@ -203,7 +203,7 @@ type ModelBindOption interface {
 // and each named member's own, by its definition's declaration.
 type modelBindOptions struct {
 	every []BindOption
-	each  map[*Declaration][]BindOption
+	each  map[*Declared][]BindOption
 }
 
 func (opt BindOption) addToModel(o *modelBindOptions) { o.every = append(o.every, opt) }
@@ -216,7 +216,7 @@ type memberOptions struct {
 
 func (opt memberOptions) addToModel(o *modelBindOptions) {
 	if o.each == nil {
-		o.each = map[*Declaration][]BindOption{}
+		o.each = map[*Declared][]BindOption{}
 	}
 	d := declarationOf(opt.def)
 	o.each[d] = append(o.each[d], opt.opts...)
@@ -285,7 +285,7 @@ func (m *Model) Bind(p *Provider, opts ...ModelBindOption) (*Resources, error) {
 			}
 		}
 	}
-	rs := &Resources{members: bound, byDecl: make(map[*Declaration]any, len(m.members))}
+	rs := &Resources{members: bound, byDecl: make(map[*Declared]any, len(m.members))}
 	for i, member := range m.members {
 		c := bound[i]
 		c.Declare(c.Desc)
@@ -301,7 +301,7 @@ type Resources struct {
 	// byDecl are the bound resources, each the *Resource[T] of its
 	// member's Definition[T] (Definition.ResourceOf), by that
 	// definition's declaration.
-	byDecl map[*Declaration]any
+	byDecl map[*Declared]any
 }
 
 // BoundResource is the resource rs bound from def, as the root's

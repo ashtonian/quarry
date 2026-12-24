@@ -188,7 +188,7 @@ func (d *Definition[T]) definition() *engine.Definition {
 // revision included: it has no relation fields, which a Model declares
 // (Model.Schema). Changing it changes nothing d declares.
 func (d *Definition[T]) Schema() *client.Schema {
-	e := engine.DeclarationEntry(d.def.Decl, d.doc)
+	e := engine.DeclaredEntry(d.def.Decl, d.doc)
 	doc := e.Document()
 	return doc
 }

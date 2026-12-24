@@ -23,7 +23,7 @@ type Judge struct {
 }
 
 // JudgedRow is a JudgedRow as the core builds it, its rows of the
-// resource's type (Declaration.rowType).
+// resource's type (Declared.rowType).
 type JudgedRow struct {
 	Key             Key
 	Stored, Patched reflect.Value

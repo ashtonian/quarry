@@ -170,7 +170,7 @@ func (c *computedColumns) resolve(d filtersql.Dialect) ([]filter.ComputedColumn,
 
 // checkComputedPatches refuses a patch path, in either patch schema, that
 // writes a computed column.
-func (r *Declaration) checkComputedPatches() error {
+func (r *Declared) checkComputedPatches() error {
 	if r.readExprs == nil {
 		return nil
 	}
@@ -190,7 +190,7 @@ func (r *Declaration) checkComputedPatches() error {
 }
 
 // computed reports whether column is read through an expression.
-func (r *Declaration) computed(column string) bool {
+func (r *Declared) computed(column string) bool {
 	computed := r.readExprs.has(column)
 	return computed
 }

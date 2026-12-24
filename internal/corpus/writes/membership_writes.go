@@ -114,9 +114,9 @@ func (f memberFixture) update(t *testing.T, body string, target quarry.Target, o
 // array, and a merge patch otherwise.
 func (f memberFixture) parse(t *testing.T, body string) *patch.ParsedPatch {
 	t.Helper()
-	parse := f.items.ParseMergePatch
+	parse := f.items.Table().ParseMergePatch
 	if body[0] == '[' {
-		parse = f.items.ParsePatch
+		parse = f.items.Table().ParsePatch
 	}
 	parsed, err := parse([]byte(body))
 	require.NoError(t, err, body)
@@ -304,7 +304,7 @@ func membershipWritesStampOnlyTheRowsThatMove(t *testing.T, engine kit.Engine) {
 
 		t.Run("a filter target", func(t *testing.T) {
 			f := openStampedMembers(t, b, func() time.Time { return held })
-			matching, err := f.items.ParseFilter(`{"id":{"$in":["a","b","c"]}}`)
+			matching, err := f.items.Table().ParseFilter(`{"id":{"$in":["a","b","c"]}}`)
 			require.NoError(t, err)
 			res := f.update(t, `[{"op":"remove","path":"/tags","value":["red"]}]`, quarry.ByFilter(matching))
 			assert.Equal(t, []string{"a", "b"}, kit.SortedIDs(res.Changed, memberItemID))

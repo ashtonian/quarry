@@ -247,7 +247,7 @@ type byteWrite struct {
 func byteWrites() []byteWrite {
 	writes := []byteWrite{
 		{"a create", func(t *testing.T, f *byteFixture, row byteRow) {
-			req, err := f.r.ParseCreate(byteBody(t, row))
+			req, err := f.r.Table().ParseCreate(byteBody(t, row))
 			require.NoError(t, err)
 			f.create(t, req)
 		}},
@@ -264,28 +264,28 @@ func byteWrites() []byteWrite {
 		}},
 		{"a merge patch", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			p, err := f.r.ParseMergePatch(encodedJSON(t, row.members()))
+			p, err := f.r.Table().ParseMergePatch(encodedJSON(t, row.members()))
 			require.NoError(t, err)
 			f.update(t, p, row.ID)
 		}},
 		{"a JSON Patch", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			p, err := f.r.ParsePatch(byteReplaces(t, row))
+			p, err := f.r.Table().ParsePatch(byteReplaces(t, row))
 			require.NoError(t, err)
 			f.update(t, p, row.ID)
 		}},
 		{"a server's patch", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			p, err := f.r.ServerMergePatchMap(row.members())
+			p, err := f.r.Table().ServerMergePatchMap(row.members())
 			require.NoError(t, err)
 			f.update(t, p, row.ID)
 		}},
 		{"a batch update", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
 			f.seed(t, row.ID+" beside")
-			p, err := f.r.ParsePatch(byteReplaces(t, row))
+			p, err := f.r.Table().ParsePatch(byteReplaces(t, row))
 			require.NoError(t, err)
-			beside, err := f.r.ParseMergePatch([]byte(`{"seal":"/w=="}`))
+			beside, err := f.r.Table().ParseMergePatch([]byte(`{"seal":"/w=="}`))
 			require.NoError(t, err)
 			_, err = f.r.UpdateBatch(t.Context(), []quarry.RowUpdate{
 				{Key: quarry.Key{row.ID}, Patch: p}, {Key: quarry.Key{row.ID + " beside"}, Patch: beside},
@@ -294,7 +294,7 @@ func byteWrites() []byteWrite {
 		}},
 		{"an upsert", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			req, err := f.r.ParseCreate(byteBody(t, row))
+			req, err := f.r.Table().ParseCreate(byteBody(t, row))
 			require.NoError(t, err)
 			res, err := f.r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 			require.NoError(t, err)
@@ -302,14 +302,14 @@ func byteWrites() []byteWrite {
 		}},
 		{"a replace", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			req, err := f.r.ParseReplace(byteBody(t, row))
+			req, err := f.r.Table().ParseReplace(byteBody(t, row))
 			require.NoError(t, err)
 			_, err = f.r.Replace(t.Context(), req, quarry.Key{row.ID}, quarry.Scope{})
 			require.NoError(t, err)
 		}},
 		{"an update of what changed", func(t *testing.T, f *byteFixture, row byteRow) {
 			f.seed(t, row.ID)
-			p, err := f.r.ParseMergePatch(encodedJSON(t, row.members()))
+			p, err := f.r.Table().ParseMergePatch(encodedJSON(t, row.members()))
 			require.NoError(t, err)
 			res, err := f.r.Update(t.Context(), p, quarry.ByID(row.ID), quarry.Scope{}, quarry.SkipUnchanged())
 			require.NoError(t, err)
@@ -347,31 +347,31 @@ func byteColumnsRefuseWhatHoldsNoBytes(t *testing.T, engine kit.Engine) {
 
 		t.Run("null clears a nullable column", func(t *testing.T) {
 			f.seed(t, "cleared")
-			p, err := f.r.ParseMergePatch([]byte(`{"maybe":null,"digest":null,"wrapped":null,"doc":null,"binary":null,"note":null}`))
+			p, err := f.r.Table().ParseMergePatch([]byte(`{"maybe":null,"digest":null,"wrapped":null,"doc":null,"binary":null,"note":null}`))
 			require.NoError(t, err)
 			f.update(t, p, "cleared")
 			assert.Equal(t, map[string]string{"seal": blobText([]byte{1}), "declared": seeded["declared"], "token": seeded["token"]}, byteColumnTexts(t, b, f.db, "cleared"))
 		})
 		t.Run("null on a NOT NULL column", func(t *testing.T) {
-			p, err := f.r.ParseMergePatch([]byte(`{"seal":null}`))
+			p, err := f.r.Table().ParseMergePatch([]byte(`{"seal":null}`))
 			require.NoError(t, err)
 			_, err = f.r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 			require.Error(t, err)
 			assert.Equal(t, seeded, byteColumnTexts(t, b, f.db, "a"))
 		})
 		t.Run("null on a path without remove", func(t *testing.T) {
-			provider := f.r.Provider()
+			provider := f.r.Table().Provider()
 			locked, err := quarry.New[byteLocked](provider, "bc_uploads", quarry.ClientKeys())
 			require.NoError(t, err)
-			_, err = locked.ParseMergePatch([]byte(`{"seal":null}`))
+			_, err = locked.Table().ParseMergePatch([]byte(`{"seal":null}`))
 			kit.AssertCode(t, err, quarryerr.CodeOpNotAllowed)
 		})
 		t.Run("a replace holds the bytes it does not write", func(t *testing.T) {
 			f.seed(t, "held")
-			held, err := quarry.New[byteHeld](f.r.Provider(), "bc_uploads", quarry.ClientKeys())
+			held, err := quarry.New[byteHeld](f.r.Table().Provider(), "bc_uploads", quarry.ClientKeys())
 			require.NoError(t, err)
 			replace := func(body string) error {
-				req, err := held.ParseReplace([]byte(body))
+				req, err := held.Table().ParseReplace([]byte(body))
 				require.NoError(t, err)
 				_, err = held.Replace(t.Context(), req, quarry.Key{"held"}, quarry.Scope{})
 				return err
@@ -384,13 +384,13 @@ func byteColumnsRefuseWhatHoldsNoBytes(t *testing.T, engine kit.Engine) {
 		})
 		for _, value := range []string{`"!!"`, `"AP8"`, `"AP8_"`, `1234`, `true`, `[0,255]`, `{"a":1}`} {
 			t.Run("a value of "+value, func(t *testing.T) {
-				_, err := f.r.ParseMergePatch([]byte(`{"seal":` + value + `}`))
+				_, err := f.r.Table().ParseMergePatch([]byte(`{"seal":` + value + `}`))
 				kit.AssertCode(t, err, quarryerr.CodePatchValueInvalid)
-				_, err = f.r.ParsePatch([]byte(`[{"op":"replace","path":"/seal","value":` + value + `}]`))
+				_, err = f.r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/seal","value":` + value + `}]`))
 				kit.AssertCode(t, err, quarryerr.CodePatchValueInvalid)
-				_, err = f.r.ParseCreate([]byte(`{"id":"b","seal":` + value + `}`))
+				_, err = f.r.Table().ParseCreate([]byte(`{"id":"b","seal":` + value + `}`))
 				kit.AssertCode(t, err, quarryerr.CodePatchValueInvalid)
-				_, err = f.r.ParseReplace([]byte(`{"seal":` + value + `}`))
+				_, err = f.r.Table().ParseReplace([]byte(`{"seal":` + value + `}`))
 				kit.AssertCode(t, err, quarryerr.CodePatchValueInvalid)
 			})
 		}

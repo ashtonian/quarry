@@ -150,7 +150,7 @@ func wideRequest(b *testing.B, r *quarry.Resource[WideRow], fields string) *quar
 	if fields != "" {
 		q.Set(filter.ParamFields, fields)
 	}
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	if err != nil {
 		b.Fatal(err)
 	}

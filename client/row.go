@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// GetParams is one get request: what quarry's Resource.ParseGet reads from a
+// GetParams is one get request: what quarry's Table.ParseGet reads from a
 // query string, the includes, field mask and expansions of one row. Zero
 // members are left out, so the server applies its defaults.
 type GetParams struct {

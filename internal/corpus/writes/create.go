@@ -107,7 +107,7 @@ func createComposesTheRow(t *testing.T, engine kit.Engine) {
 		require.Len(t, stampedRes.Created, 1)
 		stamped(t, stampedRes.Created[0], kit.CreateClock, later)
 
-		server, err := f.Items.ServerCreateMap(map[string]any{"id": "d", "name": "four", "secret": "s"})
+		server, err := f.Items.Table().ServerCreateMap(map[string]any{"id": "d", "name": "four", "secret": "s"})
 		require.NoError(t, err)
 		whole, err := f.Items.ServerCreate(kit.CreatedItem{ID: "e", Name: "five", State: "closed", Rank: 3, Secret: new("x")})
 		require.NoError(t, err)
@@ -428,7 +428,7 @@ func createDefaultsReadTheWriteTime(t *testing.T, engine kit.Engine) {
 
 		var replaced quarry.UpdateResult[writeTimed]
 		reset := write(t, 1, func() error {
-			req, err := r.ParseReplace([]byte(`{"name":"renamed"}`))
+			req, err := r.Table().ParseReplace([]byte(`{"name":"renamed"}`))
 			if err != nil {
 				return err
 			}
@@ -528,7 +528,7 @@ func createReadsBackTheDatabasesDefaults(t *testing.T, engine kit.Engine) {
 		merged := quarrytest.ItemIDs(res.Updated, kit.CreatedDraftState)
 		assert.Equal(t, []string{"a:uno:published"}, merged, "a merge leaves the column as the database holds it")
 
-		rename, err := drafts.ParseMergePatch([]byte(`{"name":"dos"}`))
+		rename, err := drafts.Table().ParseMergePatch([]byte(`{"name":"dos"}`))
 		require.NoError(t, err)
 		updated, err := kit.ApplyUpdate(t, drafts, false, rename, quarry.ByID("b"), all)
 		require.NoError(t, err)
@@ -551,13 +551,13 @@ func createRefusesBeforeAnyStatement(t *testing.T, engine kit.Engine) {
 		f := openCreates(t, b.With(kit.Observing(recorder)), quarry.WriteLimits(quarry.Limits{MaxRows: 2}))
 		recorder.Take(t)
 		t1 := quarry.Scope{Tenant: "t1"}
-		_, err := f.Items.ParseCreateBatch([]byte(`[{"id":"a","name":"one"},{"id":"b","name":"two"},{"id":"c","name":"three"}]`))
+		_, err := f.Items.Table().ParseCreateBatch([]byte(`[{"id":"a","name":"one"},{"id":"b","name":"two"},{"id":"c","name":"three"}]`))
 		require.ErrorIs(t, err, quarry.ErrTooManyRows, "a body of more rows than MaxRows is refused as it is read")
 		// Three rows parsed apart, as a server may gather them.
 		parsedThree := func(t *testing.T) []*quarry.CreateRequest {
 			t.Helper()
 			rows := kit.Batch(t, f.Items, `[{"id":"a","name":"one"},{"id":"b","name":"two"}]`)
-			one, err := f.Items.ParseCreate([]byte(`{"id":"c","name":"three"}`))
+			one, err := f.Items.Table().ParseCreate([]byte(`{"id":"c","name":"three"}`))
 			require.NoError(t, err)
 			rows = append(rows, one)
 			return rows
@@ -656,7 +656,7 @@ func createWritesThePairs(t *testing.T, engine kit.Engine) {
 		created := writeStageNames(recorder.Take(t))
 		assert.Equal(t, []observe.StageName{observe.StageInsert, observe.StageRelations}, created, "one insert of the rows and one statement of their pairs")
 
-		get, err := f.Items.ParseGet(url.Values{filter.ParamInclude: {"tags"}})
+		get, err := f.Items.Table().ParseGet(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 		row, err := f.Items.Get(t.Context(), get, quarry.Key{"a"}, t1)
 		require.NoError(t, err)
@@ -878,7 +878,7 @@ func createStoresValuesAsAnUpdateDoes(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		assertSameDoc(t, want, got.Item, "a get of the created row")
 
-		parsed, err := docs.ParseMergePatch([]byte(`{` + members + `}`))
+		parsed, err := docs.Table().ParseMergePatch([]byte(`{` + members + `}`))
 		require.NoError(t, err)
 		_, err = docs.Update(ctx, parsed, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
@@ -921,7 +921,7 @@ func createPreservesJSONNull(t *testing.T, engine kit.Engine) {
 			{"id": "string", "raw": json.RawMessage(`"null"`)},
 			{"id": "array", "raw": json.RawMessage(`[null]`)},
 		} {
-			request, makeErr := withDefault.ServerCreateMap(values)
+			request, makeErr := withDefault.Table().ServerCreateMap(values)
 			require.NoError(t, makeErr)
 			requests = append(requests, request)
 		}

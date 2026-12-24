@@ -56,14 +56,14 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 		// is too.
 		totalOf := func(t *testing.T, r *quarry.Resource[quarrytest.Gadget], q url.Values) quarry.RowCount {
 			t.Helper()
-			req, err := r.ParseList(q)
+			req, err := r.Table().ParseList(q)
 			require.NoError(t, err)
 			page, err := r.List(t.Context(), req, scope, counted)
 			require.NoError(t, err)
 			require.NotNil(t, page.PageInfo.TotalCount)
 			assert.False(t, page.PageInfo.TotalCountEstimated)
 			total := quarry.RowCount{N: *page.PageInfo.TotalCount, AtLeast: page.PageInfo.TotalCountAtLeast}
-			count, err := r.Count(t.Context(), req, scope, counted)
+			count, err := r.Table().Count(t.Context(), req, scope, counted)
 			require.NoError(t, err)
 			assert.Equal(t, total, count, "Count of the list's request is its total")
 			return total
@@ -85,12 +85,12 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err)
 				assert.Equal(t, want, queried, "Query's count is a request's")
 
-				all, err := r.Count(t.Context(), nil, scope)
+				all, err := r.Table().Count(t.Context(), nil, scope)
 				require.NoError(t, err)
 				assert.Equal(t, quarry.RowCount{N: 3}, all, "a count of no request is the server's own")
-				req, err := r.ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}})
+				req, err := r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}})
 				require.NoError(t, err)
-				own, err := r.Count(t.Context(), req, scope, quarry.UpTo(4))
+				own, err := r.Table().Count(t.Context(), req, scope, quarry.UpTo(4))
 				require.NoError(t, err)
 				assert.Equal(t, quarry.RowCount{N: 3}, own, "UpTo replaces the resource's bound")
 			})
@@ -140,9 +140,9 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 		t.Run("the count's statement", func(t *testing.T) {
 			r := gadgets(t, quarry.TotalsUpTo(2))
 			for _, total := range []filter.Total{filter.TotalExact, filter.TotalEstimated} {
-				req, err := r.ParseList(url.Values{filter.ParamIncludeTotal: {string(total)}})
+				req, err := r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {string(total)}})
 				require.NoError(t, err)
-				plan, err := quarryplan.List(r, req, scope)
+				plan, err := quarryplan.List(r.Table(), req, scope)
 				require.NoError(t, err)
 				require.NotNil(t, plan.Count)
 				assert.Contains(t, plan.Count.SQL, "LIMIT 2", "a %s total's count", total)
@@ -150,7 +150,7 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 					assert.NotContains(t, plan.Estimate.SQL, "LIMIT", "the estimate plans the whole population")
 				}
 			}
-			whole, err := quarryplan.Count(r, nil, scope)
+			whole, err := quarryplan.Count(r.Table(), nil, scope)
 			require.NoError(t, err)
 			require.NotNil(t, whole.Count)
 			assert.NotContains(t, whole.Count.SQL, "LIMIT", "a count of no request reads every row")
@@ -159,8 +159,8 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 		t.Run("estimated alone", func(t *testing.T) {
 			r := gadgets(t, quarry.EstimatedTotalsOnly())
 			refusals := map[string]error{}
-			_, refusals["a list"] = r.ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}})
-			_, refusals["a total alone"] = r.ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}, filter.ParamPageSize: {"0"}})
+			_, refusals["a list"] = r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}})
+			_, refusals["a total alone"] = r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {string(filter.TotalExact)}, filter.ParamPageSize: {"0"}})
 			_, refusals["Query's count"] = r.Query().Count(t.Context(), scope)
 			for name, err := range refusals {
 				var pe *quarryerr.Error
@@ -169,7 +169,7 @@ func totalsBoundedByTheResource(t *testing.T, engine kit.Engine) {
 				assert.Equal(t, filter.ParamIncludeTotal, pe.Details[quarryerr.DetailParameter], name)
 			}
 			assert.Equal(t, quarry.RowCount{N: 3}, totalOf(t, r, url.Values{filter.ParamIncludeTotal: {string(filter.TotalEstimated)}}))
-			all, err := r.Count(t.Context(), nil, scope)
+			all, err := r.Table().Count(t.Context(), nil, scope)
 			require.NoError(t, err)
 			assert.Equal(t, quarry.RowCount{N: 3}, all, "a count of no request is the server's own")
 		})

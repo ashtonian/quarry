@@ -60,7 +60,7 @@ func BenchTypedUpdates(b *testing.B, rows *quarry.Resource[TypedRow]) {
 				`{"i8":%d,"f8":%v,"num":"%d.%03d","at":"2026-0%d-02T03:04:05.123456Z","day":"2026-0%d-%02d","u":"%s","flag":%t}`,
 				int64(9007199254740993)+id*int64(set+2), float64(id)/float64(set+7), id, set+2, set+2, set+2, i%28+1,
 				uuid.NewSHA1(uuid.NameSpaceURL, fmt.Appendf(nil, "%d/%d", set, id)), set == 0)
-			p, err := rows.ParseMergePatch(body)
+			p, err := rows.Table().ParseMergePatch(body)
 			if err != nil {
 				b.Fatal(err)
 			}

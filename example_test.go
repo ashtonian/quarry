@@ -29,7 +29,7 @@ func Example() {
 	}
 
 	// A list request: filter, sort and page size compile to SQL fragments.
-	lq, err := quarryplan.ListQuery(tp)
+	lq, err := quarryplan.ListQuery(tp.Table())
 	if err != nil {
 		panic(err)
 	}
@@ -46,7 +46,7 @@ func Example() {
 	fmt.Println(list.Args, list.FetchLimit)
 
 	// An update: a JSON Merge Patch compiles to one SET clause.
-	update, err := tp.ParseMergePatch([]byte(`{"status":"offline"}`))
+	update, err := tp.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		panic(err)
 	}
@@ -75,14 +75,14 @@ func ExampleNew_filter() {
 		return
 	}
 
-	result, err := tp.ParseFilter(`{"status":"active"}`)
+	result, err := tp.Table().ParseFilter(`{"status":"active"}`)
 	if err != nil {
 		fmt.Println("error:", err)
 		return
 	}
 
 	fmt.Println("filter conditions:", result.ConditionCount())
-	fmt.Println("filter schema:", tp.FilterSchema().Name)
+	fmt.Println("filter schema:", tp.Table().FilterSchema().Name)
 	// Output:
 	// filter conditions: 1
 	// filter schema: devices
@@ -149,13 +149,13 @@ func ExampleNew_facetedListPage() {
 	fmt.Println("category label:", schema.Filter.Fields["category"].Label)
 
 	// Query param parsing.
-	qp, _ := filter.NewQueryParamParser(tp.FilterSchema())
+	qp, _ := filter.NewQueryParamParser(tp.Table().FilterSchema())
 	ast, _ := qp.Parse(url.Values{"category": {"electronics"}, "price_gte": {"50"}})
 	fmt.Println("\n=== Query Params ===")
 	fmt.Println("parsed:", ast.Root != nil)
 
 	// List query with count + facets.
-	lq, _ := quarryplan.ListQuery(tp)
+	lq, _ := quarryplan.ListQuery(tp.Table())
 	result, _ := lq.Build(
 		filtersql.ListFilterAST(ast),
 		filtersql.ListSort("-created_at"),
@@ -215,11 +215,11 @@ func ExampleNew_conventions() {
 		return
 	}
 
-	fmt.Println("table:", tp.FilterSchema().Name)
-	fmt.Println("id SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["id"]))
-	fmt.Println("name SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.FilterSchema().Fields["name"]))
+	fmt.Println("table:", tp.Table().FilterSchema().Name)
+	fmt.Println("id SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.Table().FilterSchema().Fields["id"]))
+	fmt.Println("name SQL:", filtersql.FieldExpr(filtersql.Postgres(filtersql.PostgresConfig{}), tp.Table().FilterSchema().Fields["name"]))
 
-	name, _ := tp.PatchSchema().Path("/name")
+	name, _ := tp.Table().PatchSchema().Path("/name")
 	fmt.Println("patch name col:", name.SQLColumn)
 	// Output:
 	// table: device
@@ -244,12 +244,12 @@ type Device struct {
 func ExampleSkipUnchanged() {
 	devices := quarry.MustNew[Device](onPostgres, "devices", quarry.TenantColumn("tenant_id"))
 
-	parsed, err := devices.ParseMergePatch([]byte(`{"status":"offline"}`))
+	parsed, err := devices.Table().ParseMergePatch([]byte(`{"status":"offline"}`))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.Update(devices, parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"}, quarry.SkipUnchanged())
+	plan, err := quarryplan.Update(devices.Table(), parsed, quarry.ByID("d1"), quarry.Scope{Tenant: "t1"}, quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -305,12 +305,12 @@ func ExampleModel() {
 		`{"commands":{"$every":{"status":"done"}}}`,
 		`{"tags":{"$some":{"label":"red"}}}`,
 	} {
-		req, parseErr := devices.ParseList(url.Values{"filter": {f}})
+		req, parseErr := devices.Table().ParseList(url.Values{"filter": {f}})
 		if parseErr != nil {
 			fmt.Println(parseErr)
 			return
 		}
-		plan, buildErr := quarryplan.List(devices, req, quarry.Scope{Tenant: "t1"})
+		plan, buildErr := quarryplan.List(devices.Table(), req, quarry.Scope{Tenant: "t1"})
 		if buildErr != nil {
 			fmt.Println(buildErr)
 			return
@@ -346,12 +346,12 @@ func ExamplePrimaryKey() {
 		fmt.Println(err)
 		return
 	}
-	req, err := stock.ParseList(q)
+	req, err := stock.Table().ParseList(q)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	list, err := quarryplan.List(stock, req, quarry.Scope{})
+	list, err := quarryplan.List(stock.Table(), req, quarry.Scope{})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -359,7 +359,7 @@ func ExamplePrimaryKey() {
 	fmt.Println(list.Page.SQL)
 	fmt.Println(list.Page.Args)
 
-	parsed, err := stock.ParseMergePatch([]byte(`{"qty":7}`))
+	parsed, err := stock.Table().ParseMergePatch([]byte(`{"qty":7}`))
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -373,7 +373,7 @@ func ExamplePrimaryKey() {
 		{quarry.ByKey(quarry.Key{"w1", "a"}), nil},
 		{quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "a"}), []quarry.Key{{"w1", "a"}, {"w2", "a"}}},
 	} {
-		update, err := quarryplan.Update(stock, parsed, tc.target, quarry.Scope{})
+		update, err := quarryplan.Update(stock.Table(), parsed, tc.target, quarry.Scope{})
 		if err != nil {
 			fmt.Println(err)
 			return

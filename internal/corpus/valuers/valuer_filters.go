@@ -236,7 +236,7 @@ func filteredSeed() filteredRow {
 // listed is r's list for query, run in full: its rows and facets.
 func listed(t *testing.T, r *quarry.Resource[filteredRow], query url.Values) (*filter.Page[filteredRow], error) {
 	t.Helper()
-	req, err := r.ParseList(query)
+	req, err := r.Table().ParseList(query)
 	if err != nil {
 		return nil, err
 	}
@@ -312,7 +312,7 @@ func valuersFiltersOnMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 		t.Run("refused where the column holds the text its type writes", func(t *testing.T) {
 			for _, read := range filteredReads() {
 				t.Run(read.name, func(t *testing.T) {
-					req, err := undeclared.ParseList(read.query)
+					req, err := undeclared.Table().ParseList(read.query)
 					if read.list {
 						require.NoError(t, err, "the catalog decides a list's column")
 						_, err = undeclared.List(t.Context(), req, quarry.Scope{})
@@ -439,7 +439,7 @@ func valuersFiltersOnMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 					continue
 				}
 				t.Run(read.name, func(t *testing.T) {
-					req, err := r.ParseList(read.query)
+					req, err := r.Table().ParseList(read.query)
 					if !read.list {
 						refusedReading(t, err, read, typeOf(read.column))
 						return

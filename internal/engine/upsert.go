@@ -555,7 +555,7 @@ func (u *upsertRun) lockExisting(ctx context.Context, exec sqlexec.Executor, pos
 		if err != nil {
 			return nil, err
 		}
-		for i := range page.Rows.len() {
+		for i := range page.Rows.Len() {
 			item := page.Rows.at(i)
 			var id string
 			id, err = u.r.targetIdentity(upsert.target, item)
@@ -745,7 +745,7 @@ func (u *upsertRun) revive(ctx context.Context, exec sqlexec.Executor, positions
 // positions of their keys (byKey), as the write left them, and as outcome
 // unless it is outcomeAsIs, which keeps the position's.
 func (u *upsertRun) keep(rows RowSlice, byKey map[string]int, outcome upsertOutcome) error {
-	for i := range rows.len() {
+	for i := range rows.Len() {
 		row := rows.at(i)
 		id, err := u.r.rowKey(row)
 		if err != nil {

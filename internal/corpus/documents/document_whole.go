@@ -51,7 +51,7 @@ func createWhole(t *testing.T, r *quarry.Resource[wholeRow], bodies []string, op
 	t.Helper()
 	reqs := make([]*quarry.CreateRequest, len(bodies))
 	for i, body := range bodies {
-		req, err := r.ParseCreate([]byte(body))
+		req, err := r.Table().ParseCreate([]byte(body))
 		require.NoError(t, err)
 		reqs[i] = req
 	}
@@ -117,7 +117,7 @@ func skipUnchangedBatchesReplaceDocuments(t *testing.T, engine kit.Engine) {
 					require.NoError(t, err)
 					var rows []quarry.RowUpdate
 					for i, document := range tc.writes {
-						parsed, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/` + column.name + `","value":` + document + `}]`))
+						parsed, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/` + column.name + `","value":` + document + `}]`))
 						require.NoError(t, err)
 						rows = append(rows, quarry.RowUpdate{Key: quarry.Key{ids[i]}, Patch: parsed})
 					}

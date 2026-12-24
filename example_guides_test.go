@@ -66,7 +66,7 @@ func guideProviders() []guideProvider {
 // arguments.
 func showList[T any](resource func(*quarry.Provider) *quarry.Resource[T], opts ...filtersql.ListOption) {
 	for _, g := range guideProviders() {
-		lq, err := quarryplan.ListQuery(resource(g.provider))
+		lq, err := quarryplan.ListQuery(resource(g.provider).Table())
 		if err != nil {
 			fmt.Println("error:", err)
 			return
@@ -166,12 +166,12 @@ func ExampleScope_governed() {
 	}
 	governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{eq("tenant_id", "A"), eq("id", "b1")}}
 
-	req, err := documents.ParseListInput(quarry.ListInput{Filter: `{"notes":{"$some":{"body":"urgent"}}}`})
+	req, err := documents.Table().ParseListInput(quarry.ListInput{Filter: `{"notes":{"$some":{"body":"urgent"}}}`})
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.List(documents, req, quarry.Scope{Governance: governance})
+	plan, err := quarryplan.List(documents.Table(), req, quarry.Scope{Governance: governance})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -188,12 +188,12 @@ func ExampleScope_governed() {
 // already these is neither stamped nor counted.
 func ExampleSkipUnchanged_stamped() {
 	notes := noteResource(onPostgres)
-	parsed, err := notes.ParseMergePatch([]byte(`{"title":"Agenda","rank":2}`))
+	parsed, err := notes.Table().ParseMergePatch([]byte(`{"title":"Agenda","rank":2}`))
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-	plan, err := quarryplan.Update(notes, parsed, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"), quarry.Increment("version"), quarry.SkipUnchanged())
+	plan, err := quarryplan.Update(notes.Table(), parsed, quarry.ByID("n1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"), quarry.Increment("version"), quarry.SkipUnchanged())
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -260,7 +260,7 @@ func ExampleReadExpr() {
 		return "array(SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 	})
 	accounts := quarry.MustNew[Account](onPostgres, "accounts", quarry.TenantColumn("tenant_id"), groups)
-	fmt.Println(strings.Join(quarryplan.Columns(accounts), ", "))
+	fmt.Println(strings.Join(quarryplan.Columns(accounts.Table()), ", "))
 	_, err := quarry.New[Account](onSQLite, "accounts", quarry.TenantColumn("tenant_id"), groups)
 	fmt.Println(err)
 	// Output:
@@ -342,7 +342,7 @@ func Example_flatQueryParameters() {
 	if err != nil {
 		panic(err)
 	}
-	qp, err := filter.NewQueryParamParser(tp.FilterSchema())
+	qp, err := filter.NewQueryParamParser(tp.Table().FilterSchema())
 	if err != nil {
 		panic(err)
 	}
@@ -361,7 +361,7 @@ func Example_flatQueryParameters() {
 // Example_keysetPages: a sort plus a unique tie-breaker gives a total
 // order; the next page seeks past the last row's key instead of offsetting.
 func Example_keysetPages() {
-	lq, err := quarryplan.ListQuery(products(onPostgres))
+	lq, err := quarryplan.ListQuery(products(onPostgres).Table())
 	if err != nil {
 		panic(err)
 	}
@@ -399,7 +399,7 @@ func Example_keysetPages() {
 // facet counts and a search predicate, all over the same filter. The search
 // matches by substring: each field ILIKE the escaped query on PostgreSQL.
 func Example_countFacetsSearch() {
-	lq, err := quarryplan.ListQuery(products(onPostgres))
+	lq, err := quarryplan.ListQuery(products(onPostgres).Table())
 	if err != nil {
 		panic(err)
 	}
@@ -447,7 +447,7 @@ func Example_relations() {
 // in SQL.
 func Example_include() {
 	tp := products(onPostgres)
-	q, err := filtersql.BuildIncludeQuery(tp.FilterSchema().Fields["collections"], filtersql.Postgres(filtersql.PostgresConfig{}),
+	q, err := filtersql.BuildIncludeQuery(tp.Table().FilterSchema().Fields["collections"], filtersql.Postgres(filtersql.PostgresConfig{}),
 		[]core.Key{{"0190f3c2-0000-7000-8000-000000000011"}, {"0190f3c2-0000-7000-8000-000000000012"}})
 	if err != nil {
 		panic(err)
@@ -465,7 +465,7 @@ func Example_jsonDocuments() {
 	showFilter(products, `{"attrs":{"$contains":{"color":"red","dims":{"w":10}}}}`)
 	showFilter(products, `{"tags":{"$contains":["sale"]}}`)
 	undeclared := `{"attrs.color":"red"}`
-	_, err := products(onPostgres).ParseFilter(undeclared)
+	_, err := products(onPostgres).Table().ParseFilter(undeclared)
 	fmt.Println(undeclared)
 	fmt.Println(err)
 	// Output:
@@ -484,7 +484,7 @@ func Example_jsonDocuments() {
 func Example_patches() {
 	tp := products(onPostgres)
 	mergeBody := `{"name":"Cordless drill","stock":null,"attrs":{"color":"blue","legacy":null}}`
-	merge, err := tp.ParseMergePatch([]byte(mergeBody))
+	merge, err := tp.Table().ParseMergePatch([]byte(mergeBody))
 	if err != nil {
 		panic(err)
 	}
@@ -497,7 +497,7 @@ func Example_patches() {
 		fmt.Printf("%-8s SET %s %v\n", d.Name(), set.SetClause, set.Args)
 	}
 	opsBody := `[{"op":"array_append","path":"/tags","value":"clearance"},{"op":"replace","path":"/price","value":19.99}]`
-	ops, err := tp.ParsePatch([]byte(opsBody))
+	ops, err := tp.Table().ParsePatch([]byte(opsBody))
 	if err != nil {
 		panic(err)
 	}
@@ -508,7 +508,7 @@ func Example_patches() {
 	fmt.Println(opsBody)
 	fmt.Printf("%-8s SET %s %v\n", "postgres", set.SetClause, set.Args)
 	refusedBody := `[{"op":"add","path":"/reviews","value":["0190f3c2-0000-7000-8000-000000000002"]}]`
-	_, err = tp.ParsePatch([]byte(refusedBody))
+	_, err = tp.Table().ParsePatch([]byte(refusedBody))
 	fmt.Println(refusedBody)
 	fmt.Println(err)
 	// Output:
@@ -526,14 +526,14 @@ func Example_patches() {
 // the two together over it.
 func TestParseRequestFilter(t *testing.T) {
 	tp := products(onPostgres)
-	parsed, err := tp.ParseRequestFilter(url.Values{
+	parsed, err := tp.Table().ParseRequestFilter(url.Values{
 		"filter":    {`{"category":"tools"}`},
 		"price_gte": {"10"},
 		"sort":      {"-price"}, // a list parameter, not a filter
 		"debug":     {"true"},   // the endpoint's own parameter
 	}, filter.QueryParamAccept("debug"))
 	require.NoError(t, err)
-	lq, err := quarryplan.ListQuery(tp)
+	lq, err := quarryplan.ListQuery(tp.Table())
 	require.NoError(t, err)
 	res, err := lq.Build(filtersql.ListFilterAST(parsed.AST()))
 	require.NoError(t, err)
@@ -544,10 +544,10 @@ func TestParseRequestFilter(t *testing.T) {
 	strict, err := quarry.New[Product](onPostgres, "products", quarry.ParserOptions(core.WithMaxCost(25)))
 	require.NoError(t, err)
 	q := url.Values{"filter": {`{"name":{"$like":"a%"}}`}, "price_gte": {"10"}, "created_at_gte": {"2026-01-01T00:00:00Z"}}
-	_, err = strict.ParseRequestFilter(url.Values{"filter": q["filter"]})
+	_, err = strict.Table().ParseRequestFilter(url.Values{"filter": q["filter"]})
 	require.NoError(t, err)
-	_, err = strict.ParseRequestFilter(url.Values{"price_gte": q["price_gte"], "created_at_gte": q["created_at_gte"]})
+	_, err = strict.Table().ParseRequestFilter(url.Values{"price_gte": q["price_gte"], "created_at_gte": q["created_at_gte"]})
 	require.NoError(t, err)
-	_, err = strict.ParseRequestFilter(q)
+	_, err = strict.Table().ParseRequestFilter(q)
 	require.ErrorIs(t, err, quarryerr.CodeQueryTooExpensive, "combined cost")
 }

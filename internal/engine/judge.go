@@ -66,7 +66,7 @@ func (r *Core) judging(ctx context.Context, c UpdateConfig, options backend.Upda
 		return nil
 	}
 	judging := func(targets RowSlice) error {
-		none := targets.len() == 0
+		none := targets.Len() == 0
 		if none {
 			return nil
 		}
@@ -125,7 +125,7 @@ func (r *Core) judgedRows(targets RowSlice, options backend.UpdateOptions, patch
 	// An update has one patch for every row, a batch one for each.
 	composed := make(map[*patch.ParsedPatch]*patch.ComposedPatch)
 	reads := patch.RowReads{Column: r.readsColumn, Text: targets.rules.leavesText, Time: r.heldTime}
-	rows := make([]JudgedRow, targets.len())
+	rows := make([]JudgedRow, targets.Len())
 	for i := range rows {
 		stored := targets.at(i)
 		p, err := patchOf(stored)

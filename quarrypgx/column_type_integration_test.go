@@ -65,7 +65,7 @@ func TestColumnType_ReadsNetworkAndIntervalColumns(t *testing.T) {
 	}
 	list := func(t *testing.T, r *quarry.Resource[endpoint]) (*filter.Page[endpoint], error) {
 		t.Helper()
-		req, err := r.ParseList(url.Values{"sort": {"id"}})
+		req, err := r.Table().ParseList(url.Values{"sort": {"id"}})
 		require.NoError(t, err)
 		page, err := r.List(ctx, req, quarry.Scope{})
 		return page, err
@@ -88,7 +88,7 @@ func TestColumnType_ReadsNetworkAndIntervalColumns(t *testing.T) {
 	}
 
 	typed := quarry.MustNew[endpoint](onSetup, "endpoints", endpointTypes()...)
-	p, err := typed.ParseMergePatch([]byte(`{"addr":"192.168.1.1","allowed":["::2","10.2.0.0/24"]}`))
+	p, err := typed.Table().ParseMergePatch([]byte(`{"addr":"192.168.1.1","allowed":["::2","10.2.0.0/24"]}`))
 	require.NoError(t, err)
 	got, err := typed.Update(ctx, p, quarry.ByID(empty), quarry.Scope{})
 	require.NoError(t, err)

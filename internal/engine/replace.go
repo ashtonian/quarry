@@ -308,8 +308,8 @@ func (r *Core) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scop
 		return RowsUpdate{}, err
 	}
 	replaced := sink.result()
-	changed := replaced.Changed.len()
-	unchanged := replaced.Unchanged.len()
+	changed := replaced.Changed.Len()
+	unchanged := replaced.Unchanged.Len()
 	if changed == 0 && unchanged == 0 {
 		err = fmt.Errorf("quarry: %s: replace: %w", r.Table, ErrNotFound)
 		return RowsUpdate{}, err
@@ -422,7 +422,7 @@ func (r *Core) resetValue(ctx context.Context, ps *patch.PathSchema) (any, error
 // differs from the stored value (sameStoredValue): E2092, naming the first
 // in member order.
 func (r *Core) JudgeHeld(held []HeldMember, targets RowSlice) error {
-	for i := range targets.len() {
+	for i := range targets.Len() {
 		err := r.judgeRow(held, targets.at(i))
 		if err != nil {
 			return err

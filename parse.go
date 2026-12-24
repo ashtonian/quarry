@@ -21,8 +21,8 @@ import (
 // beyond the int64 every provider stores (corevalue.ErrIntegerBeyondStorage), is
 // ErrNoSuchKey naming the column; another number of texts than key columns
 // is the caller's ErrKeyInvalid.
-func (a *resourceAPI) ParseKey(texts ...string) (Key, error) {
-	key, err := engine.Of(a).ParseKey(texts...)
+func (t *Table) ParseKey(texts ...string) (Key, error) {
+	key, err := engine.Of(t).ParseKey(texts...)
 	return key, err
 }
 
@@ -231,8 +231,8 @@ func PageBounds(def, max int) ListParseOption {
 // expansions, and each owner carries at most its share over the page size,
 // at most the relation's ExpandLimit; a page too large to carry one row
 // per owner is E2067.
-func (a *resourceAPI) ParseListInput(in ListInput, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseListInput(engine.ListInput(in), opts...)
+func (t *Table) ParseListInput(in ListInput, opts ...ListParseOption) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseListInput(engine.ListInput(in), opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
@@ -247,8 +247,8 @@ func (a *resourceAPI) ParseListInput(in ListInput, opts ...ListParseOption) (*Li
 // advertises (core.WithSearchParam), and a request naming both is E2067.
 // Every other parameter that AcceptParams does not name is a field filter,
 // so a misspelt filter is E2071 and cannot widen a list.
-func (a *resourceAPI) ParseList(q url.Values, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseList(q, opts...)
+func (t *Table) ParseList(q url.Values, opts ...ListParseOption) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseList(q, opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
@@ -259,15 +259,15 @@ func (a *resourceAPI) ParseList(q url.Values, opts ...ListParseOption) (*ListReq
 // a page (cursor, sort, page_size, include_total, include, expand, fields,
 // fields[relation]) is E2067, never accepted and ignored. quarryplan.Facets
 // compiles the request.
-func (a *resourceAPI) ParseFacets(q url.Values) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseFacets(q)
+func (t *Table) ParseFacets(q url.Values) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseFacets(q)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
 
 // ParseFilter parses a filter query string.
-func (a *resourceAPI) ParseFilter(query string) (*filter.ParsedFilter, error) {
-	parsedFilter, err := engine.Of(a).ParseFilter(query)
+func (t *Table) ParseFilter(query string) (*filter.ParsedFilter, error) {
+	parsedFilter, err := engine.Of(t).ParseFilter(query)
 	return parsedFilter, err
 }
 
@@ -282,8 +282,8 @@ func (a *resourceAPI) ParseFilter(query string) (*filter.ParsedFilter, error) {
 // is E2067, as in ParseList. The search parameter the search schema
 // advertises (core.WithSearchParam) is a list parameter too. The parser's
 // own configuration bounds the flat parameters, whatever opts say.
-func (a *resourceAPI) ParseRequestFilter(q url.Values, opts ...filter.QueryParamOption) (*filter.ParsedFilter, error) {
-	parsedFilter, err := engine.Of(a).ParseRequestFilter(q, opts...)
+func (t *Table) ParseRequestFilter(q url.Values, opts ...filter.QueryParamOption) (*filter.ParsedFilter, error) {
+	parsedFilter, err := engine.Of(t).ParseRequestFilter(q, opts...)
 	return parsedFilter, err
 }
 
@@ -291,28 +291,28 @@ func (a *resourceAPI) ParseRequestFilter(q url.Values, opts ...filter.QueryParam
 // the JSON marshal/unmarshal roundtrip used by ParseFilter. Prefer this in
 // adapter and service code that constructs filters from typed values:
 //
-//	parsed, err := sessions.ParseFilterMap(map[string]any{"user_id": userID})
+//	parsed, err := sessions.Table().ParseFilterMap(map[string]any{"user_id": userID})
 //
 // instead of
 //
 //	body, _ := json.Marshal(map[string]any{"user_id": userID})
-//	parsed, err := sessions.ParseFilter(string(body))
-func (a *resourceAPI) ParseFilterMap(m map[string]any) (*filter.ParsedFilter, error) {
-	parsedFilter, err := engine.Of(a).ParseFilterMap(m)
+//	parsed, err := sessions.Table().ParseFilter(string(body))
+func (t *Table) ParseFilterMap(m map[string]any) (*filter.ParsedFilter, error) {
+	parsedFilter, err := engine.Of(t).ParseFilterMap(m)
 	return parsedFilter, err
 }
 
 // ParseSort parses a sort parameter string.
-func (a *resourceAPI) ParseSort(sortParam string) (*filter.SortResult, error) {
-	sortResult, err := engine.Of(a).ParseSort(sortParam)
+func (t *Table) ParseSort(sortParam string) (*filter.SortResult, error) {
+	sortResult, err := engine.Of(t).ParseSort(sortParam)
 	return sortResult, err
 }
 
 // ParseFilterWithCost applies a caller-selected cost budget for this call while
 // preserving the resource's schema, codec, clock and other parser limits. The
 // positive budget comes from server policy; request parsing uses ParseFilter.
-func (a *resourceAPI) ParseFilterWithCost(query string, maxCost int) (*filter.ParsedFilter, error) {
-	parsedFilter, err := engine.Of(a).ParseFilterWithCost(query, maxCost)
+func (t *Table) ParseFilterWithCost(query string, maxCost int) (*filter.ParsedFilter, error) {
+	parsedFilter, err := engine.Of(t).ParseFilterWithCost(query, maxCost)
 	return parsedFilter, err
 }
 
@@ -336,31 +336,31 @@ func (a *resourceAPI) ParseFilterWithCost(query string, maxCost int) (*filter.Pa
 // member, or a member of the wrong JSON type, is E2067, so a misspelt member
 // cannot widen a list. Flat field filters do not apply: a body has filter.
 // A read that fails is a *quarryerr.BodyReadError, not a request error.
-func (a *resourceAPI) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseListBody(body, opts...)
+func (t *Table) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseListBody(body, opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
 
 // ParseListPost validates the POST /query compatibility transport.
-func (a *resourceAPI) ParseListPost(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseListPost(query, contentType, body, opts...)
+func (t *Table) ParseListPost(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseListPost(query, contentType, body, opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
 
 // ParseListRequest validates a QUERY or POST list with ParseListBody.
 // Only AcceptParams may accompany the JSON document in the query string.
-func (a *resourceAPI) ParseListRequest(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
-	listRequest, err := engine.Of(a).ParseListRequest(query, contentType, body, opts...)
+func (t *Table) ParseListRequest(query url.Values, contentType string, body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
+	listRequest, err := engine.Of(t).ParseListRequest(query, contentType, body, opts...)
 	converted := (*ListRequest)(listRequest)
 	return converted, err
 }
 
 // Accepts reports whether the endpoint reads query parameter name itself
 // (AcceptParams), so ParseList leaves it alone.
-func (a *resourceAPI) Accepts(name string) bool {
-	accepts := engine.Of(a).Accepts(name)
+func (t *Table) Accepts(name string) bool {
+	accepts := engine.Of(t).Accepts(name)
 	return accepts
 }
 
@@ -424,8 +424,8 @@ func createRequests(reqs []*engine.CreateRequest) []*CreateRequest {
 // client.ItemPath refuses the value alike. A `null` member clears a
 // nullable field. A member left out takes its default at the create
 // (Default, GeneratedDefault), or NULL.
-func (a *resourceAPI) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest, error) {
-	createRequest, err := engine.Of(a).ParseCreate(body, opts...)
+func (t *Table) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequest, error) {
+	createRequest, err := engine.Of(t).ParseCreate(body, opts...)
 	converted := (*CreateRequest)(createRequest)
 	return converted, err
 }
@@ -435,8 +435,8 @@ func (a *resourceAPI) ParseCreate(body []byte, opts ...PatchOption) (*CreateRequ
 // element's error carrying its index. An array of more elements than the
 // resource's MaxRows (WriteLimits) is E2096, refused as the element past
 // the bound is read.
-func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*CreateRequest, error) {
-	createBatch, err := engine.Of(a).ParseCreateBatch(body, opts...)
+func (t *Table) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*CreateRequest, error) {
+	createBatch, err := engine.Of(t).ParseCreateBatch(body, opts...)
 	converted := createRequests(createBatch)
 	return converted, err
 }
@@ -447,8 +447,8 @@ func (a *resourceAPI) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*Cre
 // read no further than its limit (core.ParserConfig's PatchBodyLimit), and
 // a longer one is E2063; another media type is E2123. A read that fails is
 // a *quarryerr.BodyReadError.
-func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
-	createRequest, err := engine.Of(a).ParseCreateRequest(contentType, body, opts...)
+func (t *Table) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
+	createRequest, err := engine.Of(t).ParseCreateRequest(contentType, body, opts...)
 	converted := createRequests(createRequest)
 	return converted, err
 }
@@ -460,8 +460,8 @@ func (a *resourceAPI) ParseCreateRequest(contentType string, body io.Reader, opt
 // required member or a key column under ClientKeys left out is E2090, as
 // is part of the key under ClientOrGeneratedKeys, where values naming none
 // of the key take the KeyGenerator's, and a member no write sets E2091.
-func (a *resourceAPI) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
-	createRequest, err := engine.Of(a).ServerCreateMap(values)
+func (t *Table) ServerCreateMap(values map[string]any) (*CreateRequest, error) {
+	createRequest, err := engine.Of(t).ServerCreateMap(values)
 	converted := (*CreateRequest)(createRequest)
 	return converted, err
 }
@@ -525,8 +525,8 @@ func (req *GetRequest) FieldMembers() []string {
 // ParseGetInput validates a get request against its resource as
 // ParseListInput validates a list's: the includes, the field mask and the
 // expansions with their field masks, for a page of one row.
-func (a *resourceAPI) ParseGetInput(in GetInput) (*GetRequest, error) {
-	getRequest, err := engine.Of(a).ParseGetInput(engine.GetInput(in))
+func (t *Table) ParseGetInput(in GetInput) (*GetRequest, error) {
+	getRequest, err := engine.Of(t).ParseGetInput(engine.GetInput(in))
 	converted := (*GetRequest)(getRequest)
 	return converted, err
 }
@@ -538,8 +538,8 @@ func (a *resourceAPI) ParseGetInput(in GetInput) (*GetRequest, error) {
 // any other parameter, a list's (filter, sort, cursor, page_size…) or a
 // field filter, is E2067 naming it, as is one given twice. The parameters
 // AcceptParams names are the server's own, and read by it.
-func (a *resourceAPI) ParseGet(q url.Values) (*GetRequest, error) {
-	getRequest, err := engine.Of(a).ParseGet(q)
+func (t *Table) ParseGet(q url.Values) (*GetRequest, error) {
+	getRequest, err := engine.Of(t).ParseGet(q)
 	converted := (*GetRequest)(getRequest)
 	return converted, err
 }
@@ -608,8 +608,8 @@ func (req *ReplaceRequest) Members() (json.RawMessage, error) {
 // A writable member no response carries — a Writable relation T has no
 // field of, a patch column the resource does not read (ReadColumns) — is
 // not part of what the client read, so leaving it out keeps it as stored.
-func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest, error) {
-	replaceRequest, err := engine.Of(a).ParseReplace(body, opts...)
+func (t *Table) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest, error) {
+	replaceRequest, err := engine.Of(t).ParseReplace(body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)
 	return converted, err
 }
@@ -618,8 +618,8 @@ func (a *resourceAPI) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRe
 // ParseReplace validates it, read no further than its limit
 // (core.ParserConfig's PatchBodyLimit), a longer one E2063; another media
 // type is E2123. A read that fails is a *quarryerr.BodyReadError.
-func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
-	replaceRequest, err := engine.Of(a).ParseReplaceRequest(contentType, body, opts...)
+func (t *Table) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
+	replaceRequest, err := engine.Of(t).ParseReplaceRequest(contentType, body, opts...)
 	converted := (*ReplaceRequest)(replaceRequest)
 	return converted, err
 }
@@ -637,8 +637,8 @@ func (a *resourceAPI) ParseReplaceRequest(contentType string, body io.Reader, op
 // column of, or whose operations allow no replace, is E2091; one no field
 // has is E2076. A member only the server writes that values leave out
 // keeps its stored value, as a client's replace keeps it.
-func (a *resourceAPI) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
-	replaceRequest, err := engine.Of(a).ServerReplaceMap(values)
+func (t *Table) ServerReplaceMap(values map[string]any) (*ReplaceRequest, error) {
+	replaceRequest, err := engine.Of(t).ServerReplaceMap(values)
 	converted := (*ReplaceRequest)(replaceRequest)
 	return converted, err
 }
@@ -648,7 +648,7 @@ func (a *resourceAPI) ServerReplaceMap(values map[string]any) (*ReplaceRequest, 
 // ByKey's is, the text ParseKey reads back as the same key. An item URL
 // carries them, a path segment each. A key its columns cannot hold is
 // ErrKeyInvalid.
-func (a *resourceAPI) KeyTexts(key Key) ([]string, error) {
-	keyTexts, err := engine.Of(a).KeyTexts(key)
+func (t *Table) KeyTexts(key Key) ([]string, error) {
+	keyTexts, err := engine.Of(t).KeyTexts(key)
 	return keyTexts, err
 }

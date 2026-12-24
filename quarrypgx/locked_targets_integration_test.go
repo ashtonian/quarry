@@ -104,7 +104,7 @@ func newLockedTargets(t *testing.T, pause *pauseAt) lockedTargets {
 	paused := newProducts(provider(t, testContext(t), o.pool, quarrypgx.Observer(pause)))
 	d, e := c.ids["d"], c.ids["e"]
 	require.Less(t, d.String(), e.String(), "d's key orders before e's")
-	filter, err := paused.ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{d.String(), e.String()}}})
+	filter, err := paused.Table().ParseFilterMap(map[string]any{"id": map[string]any{"$in": []string{d.String(), e.String()}}})
 	require.NoError(t, err)
 	lt := lockedTargets{c: c, o: o, paused: paused, d: d, e: e, both: quarry.ByFilter(filter)}
 	return lt
@@ -117,7 +117,7 @@ func (lt lockedTargets) restoreThenLockBoth(t *testing.T, ctx context.Context) <
 	t.Helper()
 	_, err := lt.c.products.Restore(ctx, quarry.ByKey(quarry.Key{lt.d}), lt.c.scopeA)
 	require.NoError(t, err)
-	price, err := lt.o.products.ParseMergePatch([]byte(`{"price":2}`))
+	price, err := lt.o.products.Table().ParseMergePatch([]byte(`{"price":2}`))
 	require.NoError(t, err)
 	done := make(chan updated, 1)
 	go func() {
@@ -139,7 +139,7 @@ func TestLockedTargets_AnUpdateWritesTheRowsItsLockLocked(t *testing.T) {
 	ctx := testContext(t)
 	pause := newPauseAt(t, observe.StageOwner, false)
 	lt := newLockedTargets(t, pause)
-	price, err := lt.paused.ParseMergePatch([]byte(`{"price":1}`))
+	price, err := lt.paused.Table().ParseMergePatch([]byte(`{"price":1}`))
 	require.NoError(t, err)
 	first := make(chan updated, 1)
 	go func() {
@@ -166,7 +166,7 @@ func TestLockedTargets_AJudgedReplaceWritesNoRowItsJudgeDidNotRead(t *testing.T)
 	pause := newPauseAt(t, observe.StageCurrent, true)
 	lt := newLockedTargets(t, pause)
 	body := fmt.Sprintf(`{"id":%q,"name":"replaced","category":"toys","price":3,"sizes":["m"]}`, lt.d)
-	req, err := lt.paused.ParseReplace([]byte(body))
+	req, err := lt.paused.Table().ParseReplace([]byte(body))
 	require.NoError(t, err)
 	plan, err := quarryplan.Replace(ctx, lt.paused, req, quarry.Key{lt.d}, lt.c.scopeA)
 	require.NoError(t, err)

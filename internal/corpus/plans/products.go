@@ -58,7 +58,7 @@ func productsDB(t *testing.T, b kit.SQLBackend) (products *quarry.Resource[produ
 // productPage lists in under s through products.
 func productPage(t *testing.T, products *quarry.Resource[product], in quarry.ListInput, s quarry.Scope) *filter.Page[product] {
 	t.Helper()
-	req, err := products.ParseListInput(in)
+	req, err := products.Table().ParseListInput(in)
 	require.NoError(t, err)
 	page := kit.ListPage(t, products, req, s)
 	return page
@@ -210,7 +210,7 @@ func integrationEstimatedTotals(t *testing.T, engine kit.Engine) {
 			_, err := db.ExecContext(t.Context(), "ANALYZE products")
 			require.NoError(t, err)
 		}
-		req, err := products.ParseListInput(in)
+		req, err := products.Table().ParseListInput(in)
 		require.NoError(t, err)
 		for name, opts := range map[string][]quarry.ListOption{
 			"own snapshots": {quarry.ExactBelow(0)},

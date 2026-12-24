@@ -48,7 +48,7 @@ func searchedItems(t *testing.T, b kit.SQLBackend, rows [][]any, opts ...quarry.
 // requires the count to agree with the page.
 func searchIDs(t *testing.T, items *quarry.Resource[searchedItem], query string) []string {
 	t.Helper()
-	req, err := items.ParseList(url.Values{filter.ParamSearch: {query}, filter.ParamSort: {"id"}, filter.ParamPageSize: {"100"}, filter.ParamIncludeTotal: {"exact"}})
+	req, err := items.Table().ParseList(url.Values{filter.ParamSearch: {query}, filter.ParamSort: {"id"}, filter.ParamPageSize: {"100"}, filter.ParamIncludeTotal: {"exact"}})
 	require.NoError(t, err)
 	page, err := items.List(t.Context(), req, quarry.Scope{})
 	require.NoError(t, err, query)
@@ -286,9 +286,9 @@ func searchLanguage(t *testing.T, engine kit.Engine) {
 			p, _ := loadWidgets(t, b)
 			widgets, newErr := newWidgets(p, quarry.SearchLanguage("english"))
 			require.NoError(t, newErr)
-			facets, parseErr := widgets.ParseFacets(url.Values{filter.ParamSearch: {"gammas"}, filter.ParamFacets: {"name"}})
+			facets, parseErr := widgets.Table().ParseFacets(url.Values{filter.ParamSearch: {"gammas"}, filter.ParamFacets: {"name"}})
 			require.NoError(t, parseErr)
-			buckets, facetsErr := widgets.Facets(t.Context(), facets, quarry.Scope{Tenant: "t1"})
+			buckets, facetsErr := widgets.Table().Facets(t.Context(), facets, quarry.Scope{Tenant: "t1"})
 			require.NoError(t, facetsErr)
 			assert.Equal(t, map[string][]filter.FacetBucket{"name": {{Key: "gamma", Count: 1}}}, buckets)
 		})

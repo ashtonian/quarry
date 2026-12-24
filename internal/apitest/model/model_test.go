@@ -62,9 +62,9 @@ func TestModel_RelatesDefinitionsOfPackagesThatImportNeither(t *testing.T) {
 	assert.Contains(t, model.FilterSchema(devices).Fields, "tags", "a copy: changing it changes nothing the model declares")
 
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
-	_, err = quarry.Of(bound, devices).ParseList(url.Values{filter.ParamFilter: {`{"tags":{"$some":{"label":"x"}}}`}})
+	_, err = quarry.Of(bound, devices).Table().ParseList(url.Values{filter.ParamFilter: {`{"tags":{"$some":{"label":"x"}}}`}})
 	require.NoError(t, err)
-	_, err = quarry.Of(bound, tags).ParseList(url.Values{filter.ParamFilter: {`{"devices":{"$some":{"name":"x"}}}`}})
+	_, err = quarry.Of(bound, tags).Table().ParseList(url.Values{filter.ParamFilter: {`{"devices":{"$some":{"name":"x"}}}`}})
 	require.NoError(t, err)
 }
 
@@ -205,10 +205,10 @@ func TestModel_ADefinitionBelongsToSeveralModels(t *testing.T) {
 	taggedSet := quarrytest.BindModel(t, withTags, fixture.OnPostgres)
 	commanded := quarry.Of(commandedSet, devices)
 	tagged := quarry.Of(taggedSet, devices)
-	assert.Contains(t, commanded.FilterSchema().Fields, "commands")
-	assert.NotContains(t, commanded.FilterSchema().Fields, "tags")
-	assert.Contains(t, tagged.FilterSchema().Fields, "tags")
-	assert.NotContains(t, tagged.FilterSchema().Fields, "commands")
+	assert.Contains(t, commanded.Table().FilterSchema().Fields, "commands")
+	assert.NotContains(t, commanded.Table().FilterSchema().Fields, "tags")
+	assert.Contains(t, tagged.Table().FilterSchema().Fields, "tags")
+	assert.NotContains(t, tagged.Table().FilterSchema().Fields, "commands")
 
 	_, err := listArgs(t, commanded, "", "3000000000")
 	require.ErrorIs(t, err, quarry.ErrTenantInvalid, "devices reach commands' int32 tenant column in this model")

@@ -12,33 +12,46 @@ type IncludeRows struct {
 // SetInclude replaces a field's related IDs and truncated owners. Empty
 // projections are omitted. The page retains the supplied maps and slices.
 func (p *Page[T]) SetInclude(field string, rows IncludeRows) {
-	if len(rows.IDs) > 0 {
-		if p.Relations == nil {
-			p.Relations = map[string]map[string][]string{}
-		}
-		p.Relations[field] = rows.IDs
-	} else {
-		delete(p.Relations, field)
-	}
-	if len(rows.Truncated) > 0 {
-		if p.Truncated == nil {
-			p.Truncated = map[string][]string{}
-		}
-		p.Truncated[field] = rows.Truncated
-	} else {
-		delete(p.Truncated, field)
-	}
+	setInclude(&p.Relations, &p.Truncated, field, rows)
 }
 
 // SetExpanded replaces a field's expanded rows, by key text; no rows are
 // omitted. The page retains the supplied map.
 func (p *Page[T]) SetExpanded(field string, rows map[string]any) {
+	setExpanded(&p.Expanded, field, rows)
+}
+
+// setInclude is SetInclude on a page's Relations and Truncated, which
+// need no item type: the method is compiled for each item type, and this
+// once.
+func setInclude(relations *map[string]map[string][]string, truncated *map[string][]string, field string, rows IncludeRows) {
+	if len(rows.IDs) > 0 {
+		if *relations == nil {
+			*relations = map[string]map[string][]string{}
+		}
+		(*relations)[field] = rows.IDs
+	} else {
+		delete(*relations, field)
+	}
+	if len(rows.Truncated) > 0 {
+		if *truncated == nil {
+			*truncated = map[string][]string{}
+		}
+		(*truncated)[field] = rows.Truncated
+	} else {
+		delete(*truncated, field)
+	}
+}
+
+// setExpanded is SetExpanded on a page's Expanded, as setInclude is
+// SetInclude.
+func setExpanded(expanded *map[string]map[string]any, field string, rows map[string]any) {
 	if len(rows) == 0 {
-		delete(p.Expanded, field)
+		delete(*expanded, field)
 		return
 	}
-	if p.Expanded == nil {
-		p.Expanded = map[string]map[string]any{}
+	if *expanded == nil {
+		*expanded = map[string]map[string]any{}
 	}
-	p.Expanded[field] = rows
+	(*expanded)[field] = rows
 }

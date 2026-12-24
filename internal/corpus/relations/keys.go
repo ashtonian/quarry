@@ -205,23 +205,23 @@ func unverifiedKeyOnlyReads(t *testing.T, engine kit.Engine) {
 		items := quarry.MustNew[keyedItem](p, "uk_items", quarry.UnverifiedKey())
 		require.NoError(t, p.Check(t.Context()))
 
-		list, err := items.ParseList(url.Values{"at": {"x"}, filter.ParamIncludeTotal: {"exact"}})
+		list, err := items.Table().ParseList(url.Values{"at": {"x"}, filter.ParamIncludeTotal: {"exact"}})
 		require.NoError(t, err)
 		page, err := items.List(t.Context(), list, quarry.Scope{})
 		require.NoError(t, err)
 		require.NotNil(t, page.PageInfo.TotalCount)
 		assert.EqualValues(t, 2, *page.PageInfo.TotalCount)
 		assert.Equal(t, []keyedItem{{ID: "a", At: "x", Name: "one"}, {ID: "b", At: "x", Name: "two"}}, page.Items)
-		faceted, err := items.ParseFacets(url.Values{filter.ParamFacets: {"at"}})
+		faceted, err := items.Table().ParseFacets(url.Values{filter.ParamFacets: {"at"}})
 		require.NoError(t, err)
-		facets, err := items.Facets(t.Context(), faceted, quarry.Scope{})
+		facets, err := items.Table().Facets(t.Context(), faceted, quarry.Scope{})
 		require.NoError(t, err)
 		assert.Len(t, facets, 1)
 		row, err := items.Get(t.Context(), nil, quarry.Key{"c"}, quarry.Scope{})
 		require.NoError(t, err)
 		assert.Equal(t, "three", row.Item.Name)
 
-		patched, err := items.ParseMergePatch([]byte(`{"name":"changed"}`))
+		patched, err := items.Table().ParseMergePatch([]byte(`{"name":"changed"}`))
 		require.NoError(t, err)
 		created, err := items.ServerCreate(keyedItem{ID: "d", At: "y", Name: "four"})
 		require.NoError(t, err)
@@ -255,15 +255,15 @@ func unverifiedKeyOnlyReads(t *testing.T, engine kit.Engine) {
 				return err
 			},
 			"built create": func() error {
-				_, err := quarryplan.Create(t.Context(), items, []*quarry.CreateRequest{created}, quarry.Scope{})
+				_, err := quarryplan.Create(t.Context(), items.Table(), []*quarry.CreateRequest{created}, quarry.Scope{})
 				return err
 			},
 			"built update": func() error {
-				_, err := quarryplan.Update(items, patched, byA, quarry.Scope{})
+				_, err := quarryplan.Update(items.Table(), patched, byA, quarry.Scope{})
 				return err
 			},
 			"built delete": func() error {
-				_, err := quarryplan.Delete(items, byA, quarry.Scope{})
+				_, err := quarryplan.Delete(items.Table(), byA, quarry.Scope{})
 				return err
 			},
 		} {
@@ -307,11 +307,11 @@ func getRefusesARepeatedKey(t *testing.T, engine kit.Engine) {
 				_, err := items.Get(t.Context(), nil, quarry.Key{"b"}, quarry.Scope{})
 				require.ErrorIs(t, err, quarry.ErrKeyRepeated)
 				require.EqualError(t, err, refusal("key b"))
-				masked, err := items.ParseGet(url.Values{filter.ParamFields: {"name"}})
+				masked, err := items.Table().ParseGet(url.Values{filter.ParamFields: {"name"}})
 				require.NoError(t, err)
 				_, err = items.GetPartial(t.Context(), masked, quarry.Key{"b"}, quarry.Scope{})
 				require.EqualError(t, err, refusal("key b"))
-				found, err := items.Exists(t.Context(), quarry.Key{"b"}, quarry.Scope{})
+				found, err := items.Table().Exists(t.Context(), quarry.Key{"b"}, quarry.Scope{})
 				require.NoError(t, err)
 				assert.True(t, found)
 

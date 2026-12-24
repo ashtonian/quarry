@@ -132,9 +132,9 @@ func notNullNamesTheMember(t *testing.T, engine kit.Engine) {
 			})
 		}
 
-		clear, err := items.ParseMergePatch([]byte(`{"note":null}`))
+		clear, err := items.Table().ParseMergePatch([]byte(`{"note":null}`))
 		require.NoError(t, err)
-		rename, err := items.ParseMergePatch([]byte(`{"title":"renamed"}`))
+		rename, err := items.Table().ParseMergePatch([]byte(`{"title":"renamed"}`))
 		require.NoError(t, err)
 		t.Run("a patch that clears a member", func(t *testing.T) {
 			_, updateErr := items.Update(ctx, clear, quarry.ByID("r1"), scope)
@@ -149,7 +149,7 @@ func notNullNamesTheMember(t *testing.T, engine kit.Engine) {
 			assert.Equal(t, unchanged, stored(), "nothing of the batch is written")
 		})
 		t.Run("a replace that leaves a member out", func(t *testing.T) {
-			replace, parseErr := items.ParseReplace([]byte(`{"title":"replaced"}`))
+			replace, parseErr := items.Table().ParseReplace([]byte(`{"title":"replaced"}`))
 			require.NoError(t, parseErr)
 			_, replaceErr := items.Replace(ctx, replace, quarry.Key{"r1"}, scope)
 			assert.Equal(t, at(note, -1), withoutValueOf(t, replaceErr, "owner"))

@@ -84,16 +84,16 @@ func TestParserLimits_OneRule(t *testing.T) {
 	depthBound := func(t *testing.T, r *quarry.Resource[fixture.LimitedDoc], depth int) {
 		t.Helper()
 		// Cost and conditions grow with the depth; only depth is measured.
-		_, err := r.ParseFilterWithCost(nestedFilter(depth), 1<<20)
+		_, err := r.Table().ParseFilterWithCost(nestedFilter(depth), 1<<20)
 		require.NoError(t, err, "a filter %d deep", depth)
-		_, err = r.ParseFilterWithCost(nestedFilter(depth+1), 1<<20)
+		_, err = r.Table().ParseFilterWithCost(nestedFilter(depth+1), 1<<20)
 		require.ErrorContains(t, err, fmt.Sprintf("maximum %d", depth), "a filter %d deep", depth+1)
-		_, err = r.ParseMergePatch([]byte(nestedMergePatch(depth)))
+		_, err = r.Table().ParseMergePatch([]byte(nestedMergePatch(depth)))
 		require.NoError(t, err, "a merge patch %d deep", depth)
-		_, err = r.ParseMergePatch([]byte(nestedMergePatch(depth + 1)))
+		_, err = r.Table().ParseMergePatch([]byte(nestedMergePatch(depth + 1)))
 		require.ErrorContains(t, err, fmt.Sprintf("maximum is %d", depth), "a merge patch %d deep", depth+1)
 		pointer := "/doc" + strings.Repeat("/k", depth)
-		_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"` + pointer + `","value":1}]`))
+		_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"` + pointer + `","value":1}]`))
 		assert.ErrorContains(t, err, fmt.Sprintf("maximum is %d", depth), "a pointer of %d segments", depth+1)
 	}
 
@@ -104,33 +104,33 @@ func TestParserLimits_OneRule(t *testing.T) {
 	})
 	t.Run("conditions", func(t *testing.T) {
 		for _, r := range []*quarry.Resource[fixture.LimitedDoc]{resource(t), resource(t, core.WithMaxConditions(0))} {
-			_, err := r.ParseFilterWithCost(conditions(def.MaxConditions), 1<<20)
+			_, err := r.Table().ParseFilterWithCost(conditions(def.MaxConditions), 1<<20)
 			require.NoError(t, err)
-			_, err = r.ParseFilterWithCost(conditions(def.MaxConditions+1), 1<<20)
+			_, err = r.Table().ParseFilterWithCost(conditions(def.MaxConditions+1), 1<<20)
 			assert.ErrorContains(t, err, fmt.Sprintf("exceeds maximum %d", def.MaxConditions))
 		}
 	})
 	t.Run("cost", func(t *testing.T) {
 		for _, r := range []*quarry.Resource[fixture.LimitedDoc]{resource(t), resource(t, core.WithMaxCost(0))} {
-			_, err := r.ParseFilter(conditions(def.MaxConditions))
+			_, err := r.Table().ParseFilter(conditions(def.MaxConditions))
 			assert.ErrorContains(t, err, fmt.Sprintf("exceeds maximum %d", def.MaxCost))
 		}
 	})
 	t.Run("array size", func(t *testing.T) {
 		for _, r := range []*quarry.Resource[fixture.LimitedDoc]{resource(t), resource(t, core.WithMaxArraySize(0))} {
-			_, err := r.ParseFilter(inSet(def.MaxArraySize))
+			_, err := r.Table().ParseFilter(inSet(def.MaxArraySize))
 			require.NoError(t, err)
-			_, err = r.ParseFilter(inSet(def.MaxArraySize + 1))
+			_, err = r.Table().ParseFilter(inSet(def.MaxArraySize + 1))
 			assert.ErrorContains(t, err, fmt.Sprintf("exceeds maximum %d", def.MaxArraySize))
 		}
 	})
 	t.Run("document depth", func(t *testing.T) {
 		for _, r := range []*quarry.Resource[fixture.LimitedDoc]{resource(t), resource(t, core.WithMaxDocumentDepth(0))} {
 			atTheBound := `{"doc":{"k":` + strings.Repeat("[", def.MaxDocumentDepth-1) + strings.Repeat("]", def.MaxDocumentDepth-1) + `}}`
-			_, err := r.ParseMergePatch([]byte(atTheBound))
+			_, err := r.Table().ParseMergePatch([]byte(atTheBound))
 			require.NoError(t, err)
 			pastTheBound := `{"doc":{"k":` + strings.Repeat("[", def.MaxDocumentDepth) + strings.Repeat("]", def.MaxDocumentDepth) + `}}`
-			_, err = r.ParseMergePatch([]byte(pastTheBound))
+			_, err = r.Table().ParseMergePatch([]byte(pastTheBound))
 			require.ErrorContains(t, err, fmt.Sprintf("deeper than %d levels", def.MaxDocumentDepth))
 		}
 		_, err := quarry.New[fixture.LimitedDoc](fixture.OnSQLite, "limited", quarry.ParserOptions(core.WithMaxDocumentDepth(1001)))
@@ -138,9 +138,9 @@ func TestParserLimits_OneRule(t *testing.T) {
 	})
 	t.Run("pattern length", func(t *testing.T) {
 		for _, r := range []*quarry.Resource[fixture.LimitedDoc]{resource(t), resource(t, core.WithMaxPatternLength(0))} {
-			_, err := r.ParseFilter(`{"name":{"$like":"` + strings.Repeat("*", def.MaxPatternLength) + `"}}`)
+			_, err := r.Table().ParseFilter(`{"name":{"$like":"` + strings.Repeat("*", def.MaxPatternLength) + `"}}`)
 			require.NoError(t, err)
-			_, err = r.ParseFilter(`{"name":{"$like":"` + strings.Repeat("*", def.MaxPatternLength+1) + `"}}`)
+			_, err = r.Table().ParseFilter(`{"name":{"$like":"` + strings.Repeat("*", def.MaxPatternLength+1) + `"}}`)
 			require.ErrorContains(t, err, fmt.Sprintf("exceeds maximum %d", def.MaxPatternLength))
 		}
 		_, err := quarry.New[fixture.LimitedDoc](fixture.OnSQLite, "limited", quarry.ParserOptions(core.WithMaxPatternLength(12501)))
@@ -149,15 +149,15 @@ func TestParserLimits_OneRule(t *testing.T) {
 	t.Run("input size", func(t *testing.T) {
 		long := strings.Repeat("x", def.MaxInputSize)
 		filterBody, patchBody := `{"name":"`+long+`"}`, []byte(`{"name":"`+long+`"}`)
-		_, err := resource(t).ParseFilter(filterBody)
+		_, err := resource(t).Table().ParseFilter(filterBody)
 		require.ErrorContains(t, err, "exceeds maximum")
-		_, err = resource(t).ParseMergePatch(patchBody)
+		_, err = resource(t).Table().ParseMergePatch(patchBody)
 		require.ErrorContains(t, err, "exceeds maximum")
 		for _, size := range []int{0, -1} {
 			r := resource(t, core.WithMaxInputSize(size))
-			_, err = r.ParseFilter(filterBody)
+			_, err = r.Table().ParseFilter(filterBody)
 			require.NoError(t, err, "input size %d is unlimited", size)
-			_, err = r.ParseMergePatch(patchBody)
+			_, err = r.Table().ParseMergePatch(patchBody)
 			assert.NoError(t, err, "input size %d is unlimited", size)
 		}
 	})
@@ -189,8 +189,8 @@ func TestParserOptions_GeneratorOptionsAccumulate(t *testing.T) {
 		core.WithGeneratorOptions(core.WithFieldNameTag("bson")),
 	))
 	require.NoError(t, err)
-	require.Contains(t, r.FilterSchema().Fields, "name")
-	assert.Equal(t, "full_name", r.FilterSchema().Fields["name"].Column)
+	require.Contains(t, r.Table().FilterSchema().Fields, "name")
+	assert.Equal(t, "full_name", r.Table().FilterSchema().Fields["name"].Column)
 }
 
 // TestLimitsThreadThroughResource asserts every core.WithX limit passed
@@ -202,7 +202,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParseFilter(`{"status": "active", "name": "x", "count": 3}`)
+		_, err = tp.Table().ParseFilter(`{"status": "active", "name": "x", "count": 3}`)
 		if err == nil {
 			t.Fatal("3-condition filter accepted with WithMaxConditions(1)")
 		}
@@ -217,7 +217,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParseFilter(`{"status": "active"}`)
+		_, err = tp.Table().ParseFilter(`{"status": "active"}`)
 		if err == nil {
 			t.Fatal("20-byte filter accepted with WithMaxInputSize(4)")
 		}
@@ -228,7 +228,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"x"}]`))
+		_, err = tp.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"x"}]`))
 		if err == nil {
 			t.Fatal("41-byte patch accepted with WithMaxInputSize(4)")
 		}
@@ -239,7 +239,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParseMergePatch([]byte(`{"name": "renamed"}`))
+		_, err = tp.Table().ParseMergePatch([]byte(`{"name": "renamed"}`))
 		if err == nil {
 			t.Fatal("19-byte merge patch accepted with WithMaxInputSize(4)")
 		}
@@ -251,7 +251,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 			t.Fatal(err)
 		}
 		deep := `{"$or": [{"$and": [{"$or": [{"status": "active"}]}]}]}`
-		_, err = tp.ParseFilter(deep)
+		_, err = tp.Table().ParseFilter(deep)
 		if err == nil {
 			t.Fatal("depth-3 filter accepted with WithMaxDepth(1)")
 		}
@@ -262,7 +262,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParseFilter(`{"count": {"$in": [1, 2, 3]}}`)
+		_, err = tp.Table().ParseFilter(`{"count": {"$in": [1, 2, 3]}}`)
 		if err == nil {
 			t.Fatal("3-element $in accepted with WithMaxArraySize(2)")
 		}
@@ -273,7 +273,7 @@ func TestLimitsThreadThroughResource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = tp.ParseFilter(`{"name": {"$like": "%a%"}, "count": {"$gt": 1}}`)
+		_, err = tp.Table().ParseFilter(`{"name": {"$like": "%a%"}, "count": {"$gt": 1}}`)
 		if err == nil {
 			t.Fatal("multi-condition LIKE filter accepted with WithMaxCost(1)")
 		}
@@ -291,23 +291,23 @@ func TestWithJSONDecoder_ReadsEveryRequestDocument(t *testing.T) {
 		read func() error
 	}{
 		{"filter", func() error {
-			_, err := devices.ParseFilter(`{"status":"active"}`)
+			_, err := devices.Table().ParseFilter(`{"status":"active"}`)
 			return err
 		}},
 		{"list body", func() error {
-			_, err := devices.ParseListBody(strings.NewReader(`{"filter":{"status":"active"},"page_size":5}`))
+			_, err := devices.Table().ParseListBody(strings.NewReader(`{"filter":{"status":"active"},"page_size":5}`))
 			return err
 		}},
 		{"JSON Patch", func() error {
-			_, err := devices.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"x"}]`))
+			_, err := devices.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"x"}]`))
 			return err
 		}},
 		{"merge patch", func() error {
-			_, err := devices.ParseMergePatch([]byte(`{"name":"x"}`))
+			_, err := devices.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 			return err
 		}},
 		{"create", func() error {
-			_, err := devices.ParseCreate([]byte(`{"id":"d","name":"x","status":"active"}`))
+			_, err := devices.Table().ParseCreate([]byte(`{"id":"d","name":"x","status":"active"}`))
 			return err
 		}},
 	} {
@@ -345,7 +345,7 @@ func TestClockThreadsThroughResource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := tp.ParseFilter(`{"created_at": {"$gt": "now-7d"}}`)
+	parsed, err := tp.Table().ParseFilter(`{"created_at": {"$gt": "now-7d"}}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,15 +371,15 @@ func TestReadColumns_LimitWhatTheResourceReads(t *testing.T) {
 	r, err := quarry.New[account](fixture.OnSQLite, "accounts", quarry.TenantColumn("tenant_id"),
 		quarry.ReadColumns("updated_at", "email", "id", "tenant_id"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{`"accounts"."id"`, `"accounts"."tenant_id"`, `"accounts"."email"`, `"accounts"."updated_at"`}, quarryplan.Columns(r), "in T's field order")
+	assert.Equal(t, []string{`"accounts"."id"`, `"accounts"."tenant_id"`, `"accounts"."email"`, `"accounts"."updated_at"`}, quarryplan.Columns(r.Table()), "in T's field order")
 
-	plan, err := quarryplan.List(r, nil, quarry.Scope{Tenant: "t1"})
+	plan, err := quarryplan.List(r.Table(), nil, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at" FROM "accounts" `), plan.Page.SQL)
 
-	p, err := r.ParseMergePatch([]byte(`{"email":"a@example.com"}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"email":"a@example.com"}`))
 	require.NoError(t, err)
-	upd, err := quarryplan.Update(r, p, quarry.ByID("a1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
+	upd, err := quarryplan.Update(r.Table(), p, quarry.ByID("a1"), quarry.Scope{Tenant: "t1"}, quarry.StampSQL("updated_at", "NOW()"))
 	require.NoError(t, err)
 	assert.True(t, strings.HasSuffix(fixture.OwnerOf(t, upd).SQL, ` RETURNING "accounts"."id", "accounts"."tenant_id", "accounts"."email", "accounts"."updated_at"`), fixture.OwnerOf(t, upd).SQL)
 	assert.NotContains(t, fixture.OwnerOf(t, upd).SQL+plan.Page.SQL, "secret_hash")
@@ -451,7 +451,7 @@ func TestReadColumns_RefusesAFacetOnAnUnreadColumn(t *testing.T) {
 
 	r, err := quarry.New[apiKey](fixture.OnSQLite, "api_keys", fixture.MappedColumns(), quarry.ReadColumns("id", "status", "token", "attrs"))
 	require.NoError(t, err)
-	_, err = r.ParseList(url.Values{filter.ParamFacets: {"status,token,attrs.env"}})
+	_, err = r.Table().ParseList(url.Values{filter.ParamFacets: {"status,token,attrs.env"}})
 	assert.NoError(t, err, "facets on read columns")
 }
 
@@ -529,9 +529,9 @@ func TestReadColumns_RefusesAFieldOverAnUndeclaredColumn(t *testing.T) {
 func TestQueryOnlyColumns_FilterAndSearchUnreadColumns(t *testing.T) {
 	r, err := quarry.New[ticket](fixture.OnSQLite, "tickets", quarry.ReadColumns("id", "title"), quarry.QueryOnlyColumns("status", "body"))
 	require.NoError(t, err)
-	req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"status":{"$eq":"open"}}`}, filter.ParamSearch: {"pump"}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"status":{"$eq":"open"}}`}, filter.ParamSearch: {"pump"}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(r, req, quarry.Scope{})
+	plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(plan.Page.SQL, `SELECT "tickets"."id", "tickets"."title" FROM "tickets" `), plan.Page.SQL)
 	assert.Contains(t, plan.Fragment, `"tickets"."status"`)
@@ -599,7 +599,7 @@ func TestColumnType_Projection(t *testing.T) {
 		`CASE WHEN "sessions"."spans" IS NULL THEN NULL ELSE ARRAY(SELECT ` + pg.ReadColumn("a", core.SQLInterval) +
 			` FROM unnest("sessions"."spans") WITH ORDINALITY AS u(a, n) ORDER BY n) END AS "spans"`,
 		`"sessions"."count"`,
-	}, quarryplan.Columns(onPG))
+	}, quarryplan.Columns(onPG.Table()))
 	assert.NotContains(t, pg.ReadColumn(`"sessions"."every"`, core.SQLInterval), "::text AS",
 		"a text cast would follow the session's IntervalStyle")
 	onLite, err := sessionResource(t, fixture.OnSQLite)
@@ -607,11 +607,11 @@ func TestColumnType_Projection(t *testing.T) {
 	assert.Equal(t, []string{
 		`"sessions"."id"`, `"sessions"."addr"`, `"sessions"."net"`, `"sessions"."every"`,
 		`"sessions"."allowed"`, `"sessions"."nets"`, `"sessions"."spans"`, `"sessions"."count"`,
-	}, quarryplan.Columns(onLite))
+	}, quarryplan.Columns(onLite.Table()))
 
 	only, err := sessionResource(t, fixture.OnPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{`"sessions"."id"`, `abbrev("sessions"."addr") AS "addr"`}, quarryplan.Columns(only))
+	assert.Equal(t, []string{`"sessions"."id"`, `abbrev("sessions"."addr") AS "addr"`}, quarryplan.Columns(only.Table()))
 }
 
 // Every dialect's projection reads each column under the name ColumnNames
@@ -624,9 +624,9 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 	}{{fixture.OnPostgres, filtersql.Postgres(filtersql.PostgresConfig{})}, {fixture.OnSQLite, filtersql.SQLite()}} {
 		r, err := sessionResource(t, on.p)
 		require.NoError(t, err)
-		assert.Equal(t, names, quarryplan.ColumnNames(r))
+		assert.Equal(t, names, quarryplan.ColumnNames(r.Table()))
 		d := on.d
-		columns := quarryplan.Columns(r)
+		columns := quarryplan.Columns(r.Table())
 		require.Len(t, columns, len(names))
 		for i, column := range columns {
 			quoted := d.QuoteIdent(names[i])
@@ -636,27 +636,27 @@ func TestColumnType_ColumnNamesNameTheProjection(t *testing.T) {
 
 	only, err := sessionResource(t, fixture.OnPostgres, quarry.ReadColumns("id", "addr"))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"id", "addr"}, quarryplan.ColumnNames(only))
+	assert.Equal(t, []string{"id", "addr"}, quarryplan.ColumnNames(only.Table()))
 
 	r, err := sessionResource(t, fixture.OnPostgres)
 	require.NoError(t, err)
-	quarryplan.ColumnNames(r)[0] = "changed"
-	assert.Equal(t, "id", quarryplan.ColumnNames(r)[0], "the names are a copy")
+	quarryplan.ColumnNames(r.Table())[0] = "changed"
+	assert.Equal(t, "id", quarryplan.ColumnNames(r.Table())[0], "the names are a copy")
 }
 
 // A list's page and an update's RETURNING read the same projection.
 func TestColumnType_PlansReadTheProjection(t *testing.T) {
 	r, err := sessionResource(t, fixture.OnPostgres)
 	require.NoError(t, err)
-	req, err := r.ParseList(url.Values{})
+	req, err := r.Table().ParseList(url.Values{})
 	require.NoError(t, err)
-	list, err := quarryplan.List(r, req, quarry.Scope{})
+	list, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, list.Page.SQL, `SELECT "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 
-	p, err := r.ParseMergePatch([]byte(`{"addr":"10.0.0.1"}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"addr":"10.0.0.1"}`))
 	require.NoError(t, err)
-	upd, err := quarryplan.Update(r, p, quarry.ByID("s1"), quarry.Scope{})
+	upd, err := quarryplan.Update(r.Table(), p, quarry.ByID("s1"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, upd).SQL, ` RETURNING "sessions"."id", abbrev("sessions"."addr") AS "addr", `)
 }
@@ -734,9 +734,9 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 	// update builds body's merge patch for ByID("one") with each resource.
 	update := func(t *testing.T, r *quarry.Resource[columnStorageRow], body string) *quarryplan.UpdatePlan {
 		t.Helper()
-		p, err := r.ParseMergePatch([]byte(body))
+		p, err := r.Table().ParseMergePatch([]byte(body))
 		require.NoError(t, err)
-		plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(r.Table(), p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		return plan
 	}
@@ -748,9 +748,9 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 		{"items", `["one","two"]`, `["one","two"]`},
 	} {
 		t.Run(tt.field, func(t *testing.T) {
-			req, err := r.ParseList(url.Values{"filter": {`{"` + tt.field + `":{"$eq":` + tt.input + `}}`}})
+			req, err := r.Table().ParseList(url.Values{"filter": {`{"` + tt.field + `":{"$eq":` + tt.input + `}}`}})
 			require.NoError(t, err)
-			plan, err := quarryplan.List(r, req, quarry.Scope{})
+			plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.Args, tt.encoded)
 			assert.Contains(t, plan.Page.SQL, "::jsonb")
@@ -764,9 +764,9 @@ func TestColumnStorage_JSONFilterAndPatchBinding(t *testing.T) {
 	assert.Contains(t, fixture.OwnerOf(t, update(t, r, `{"native":["one","two"]}`)).Args, `{one,two}`)
 	assert.Contains(t, fixture.OwnerOf(t, update(t, lite, `{"native":["one","two"]}`)).Args, `["one","two"]`)
 
-	p, err := r.ParseServerMergePatch([]byte(`{"private_document":"hidden"}`))
+	p, err := r.Table().ParseServerMergePatch([]byte(`{"private_document":"hidden"}`))
 	require.NoError(t, err)
-	pg, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
+	pg, err := quarryplan.Update(r.Table(), p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, pg).Args, `"hidden"`)
 }
@@ -786,9 +786,9 @@ func TestColumnStorage_ResourceProfilesAreIndependent(t *testing.T) {
 	}{
 		{document, `"hello"`}, {text, "hello"}, {document, `"hello"`},
 	} {
-		p, err := tt.r.ParseMergePatch([]byte(`{"name":"hello"}`))
+		p, err := tt.r.Table().ParseMergePatch([]byte(`{"name":"hello"}`))
 		require.NoError(t, err)
-		plan, err := quarryplan.Update(tt.r, p, quarry.ByID("one"), quarry.Scope{})
+		plan, err := quarryplan.Update(tt.r.Table(), p, quarry.ByID("one"), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Contains(t, fixture.OwnerOf(t, plan).Args, tt.encoded)
 	}
@@ -819,9 +819,9 @@ func TestColumnStorage_DeclaredJSONControlsDriverValues(t *testing.T) {
 		for _, provider := range []*quarry.Provider{fixture.OnPostgres, fixture.OnSQLite} {
 			r, err := quarry.New[row](provider, "documents", opts...)
 			require.NoError(t, err)
-			p, err := r.ParseMergePatch([]byte(`{"amount":"200"}`))
+			p, err := r.Table().ParseMergePatch([]byte(`{"amount":"200"}`))
 			require.NoError(t, err)
-			plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
+			plan, err := quarryplan.Update(r.Table(), p, quarry.ByID("one"), quarry.Scope{})
 			require.NoError(t, err)
 			switch {
 			case declared:
@@ -845,9 +845,9 @@ func TestColumnStorage_AppliedJSONMatchesSQLDecode(t *testing.T) {
 	}
 	r, err := quarry.New[row](fixture.OnPostgres, "documents", quarry.ColumnType("data", core.SQLJSONB), quarry.ColumnType("dynamic", core.SQLJSONB))
 	require.NoError(t, err)
-	p, err := r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/data", HasValue: true, Value: map[string]any{"count": 0}}})
+	p, err := r.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/data", HasValue: true, Value: map[string]any{"count": 0}}})
 	require.NoError(t, err)
-	plan, err := quarryplan.Update(r, p, quarry.ByID("one"), quarry.Scope{})
+	plan, err := quarryplan.Update(r.Table(), p, quarry.ByID("one"), quarry.Scope{})
 	require.NoError(t, err)
 	var expected columnStorageTransform
 	raw, ok := fixture.OwnerOf(t, plan).Args[0].(string)
@@ -858,7 +858,7 @@ func TestColumnStorage_AppliedJSONMatchesSQLDecode(t *testing.T) {
 	assert.Equal(t, expected, applied.Data)
 	assert.Equal(t, 1, applied.Data.Count)
 
-	p, err = r.ParseMergePatch([]byte(`{"dynamic":{"count":9007199254740993}}`))
+	p, err = r.Table().ParseMergePatch([]byte(`{"dynamic":{"count":9007199254740993}}`))
 	require.NoError(t, err)
 	applied, err = r.ApplyValidatedPatch(p, applied)
 	require.NoError(t, err)
@@ -888,7 +888,7 @@ func TestColumnStorage_JSONCapabilitiesFollowStorage(t *testing.T) {
 	}
 	r, err := quarry.New[shaped](fixture.OnPostgres, "documents", quarry.ColumnType("body", core.SQLJSONB))
 	require.NoError(t, err)
-	assert.Equal(t, core.FieldTypeObject, r.FilterSchema().Fields["body"].DataType)
+	assert.Equal(t, core.FieldTypeObject, r.Table().FilterSchema().Fields["body"].DataType)
 }
 
 func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
@@ -914,28 +914,28 @@ func TestColumnStorage_JSONPredicatesAndPathsFollowPhysicalType(t *testing.T) {
 			}
 			r, err := quarry.New[row](fixture.OnPostgres, "documents", opts...)
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, r.FilterSchema().Fields["data"].Storage)
+			assert.Equal(t, tt.want, r.Table().FilterSchema().Fields["data"].Storage)
 			pathStorage := tt.want
 			if pathStorage == "" {
 				pathStorage = filter.StorageJSONB
 			}
-			assert.Equal(t, pathStorage, r.FilterSchema().Fields["data.key"].Path.Storage)
-			assert.Equal(t, pathStorage, r.SortSchema().Fields["data.key"].Path.Storage)
+			assert.Equal(t, pathStorage, r.Table().FilterSchema().Fields["data.key"].Path.Storage)
+			assert.Equal(t, pathStorage, r.Table().SortSchema().Fields["data.key"].Path.Storage)
 
 			for _, op := range []struct{ input, sql string }{
 				{`{"data":{"$eq":{"key":"value"}}}`, " = "},
 				{`{"data":{"$contains":{"key":"value"}}}`, " @> "},
 			} {
-				req, err := r.ParseList(url.Values{"filter": {op.input}})
+				req, err := r.Table().ParseList(url.Values{"filter": {op.input}})
 				require.NoError(t, err)
-				plan, err := quarryplan.List(r, req, quarry.Scope{})
+				plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Contains(t, plan.Page.SQL, tt.expr+op.sql+"$1::jsonb")
 			}
 
-			req, err := r.ParseList(url.Values{"filter": {`{"data.key":{"$eq":"value"}}`}, "sort": {"data.key"}})
+			req, err := r.Table().ParseList(url.Values{"filter": {`{"data.key":{"$eq":"value"}}`}, "sort": {"data.key"}})
 			require.NoError(t, err)
-			plan, err := quarryplan.List(r, req, quarry.Scope{})
+			plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 			require.NoError(t, err)
 			assert.Contains(t, plan.Page.SQL, "jsonb_typeof("+tt.expr+" -> 'key')")
 			assert.Contains(t, plan.Page.SQL, "ORDER BY ")
@@ -961,7 +961,7 @@ func TestColumnStorage_ConflictingDocumentStorageFailsConstruction(t *testing.T)
 		}
 		r, err := quarry.New[row](fixture.OnPostgres, "documents", opts...)
 		require.NoError(t, err)
-		assert.Equal(t, filter.StorageJSON, r.FilterSchema().Fields["data"].Storage)
-		assert.Equal(t, filter.StorageJSON, r.SortSchema().Fields["data.key"].Path.Storage)
+		assert.Equal(t, filter.StorageJSON, r.Table().FilterSchema().Fields["data"].Storage)
+		assert.Equal(t, filter.StorageJSON, r.Table().SortSchema().Fields["data.key"].Path.Storage)
 	}
 }

@@ -82,7 +82,7 @@ func Named(name string) ResourceOption {
 func Resource[T any](path string, res *quarry.Resource[T], routes []exchange.Route, opts ...ResourceOption) Part {
 	p := Part{kind: partResource, path: path, routes: routes, row: reflect.TypeFor[T]()}
 	if res != nil {
-		p.table = res.Table()
+		p.table = res.Table().Name()
 	}
 	for _, opt := range opts {
 		opt(&p)

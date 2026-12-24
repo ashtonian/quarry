@@ -50,7 +50,7 @@ func expandFieldsParam(relation string) string {
 }
 
 // ListParams is one list request of T's rows: what quarry's
-// Resource.ParseList reads from a query string. Zero members are left out,
+// Table.ParseList reads from a query string. Zero members are left out,
 // so the server applies its defaults.
 type ListParams[T any] struct {
 	Filter Cond[T]
@@ -229,7 +229,7 @@ func (w listWire) values() (url.Values, error) {
 }
 
 // Body encodes p as a list body: the JSON document a server reads from a
-// POST (quarry's Resource.ParseListBody), for a request too large for a URL.
+// POST (quarry's Table.ParseListBody), for a request too large for a URL.
 // Its members are the query parameters Values sets, with the filter as a
 // document and the name lists as arrays of the names the query lists
 // (wireNames), each of ExpandFields under its parameter's name

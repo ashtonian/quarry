@@ -60,7 +60,7 @@ func (c *catalog) observed(t *testing.T, maxConns int32, configure ...func(*pgxp
 // a resource's first request reads the catalog on a connection of its own.
 func (o observed) checked(t *testing.T, ctx context.Context) {
 	t.Helper()
-	err := o.products.Provider().Check(ctx)
+	err := o.products.Table().Provider().Check(ctx)
 	require.NoError(t, err)
 }
 
@@ -469,7 +469,7 @@ func TestBegin_SettlesPastTheCallersCancellation(t *testing.T) {
 			o.checked(t, ctx)
 			callerCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			tx, err := o.products.Provider().Begin(callerCtx)
+			tx, err := o.products.Table().Provider().Begin(callerCtx)
 			require.NoError(t, err)
 			// A failure before the settle leaves the transaction holding the
 			// connection the pool's Close waits for; a rollback after the
@@ -499,7 +499,7 @@ func TestTransact_CommitsPastTheCallersCancellation(t *testing.T) {
 	o.checked(t, ctx)
 	callerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	err := o.products.Provider().Transact(callerCtx, func(ctx context.Context, tx *quarry.Tx) error {
+	err := o.products.Table().Provider().Transact(callerCtx, func(ctx context.Context, tx *quarry.Tx) error {
 		scoped, err := o.products.In(tx)
 		if err != nil {
 			return err

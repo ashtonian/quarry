@@ -38,7 +38,7 @@ func TestRoutes_AnEmptyCreateMakesNothing(t *testing.T) {
 	res, err := create(`[]`, nil)
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, res.Status)
-	answer, ok := res.Body.(client.CreateAnswer[viewItem])
+	answer, ok := res.Body.(client.CreateAnswer[any])
 	require.True(t, ok, "a create's answer: %#v", res.Body)
 	assert.Empty(t, answer.Created)
 	assert.Empty(t, res.Header.Location)
@@ -146,7 +146,7 @@ func TestRoutes_ACreateReadsItsConflictParameters(t *testing.T) {
 	req := Request{Collection: "/conflict_items", Query: url.Values{"on_conflict": {"conflict_items_code"}, "resolution": {"merge"}}, Media: "application/json", Body: strings.NewReader(`[]`)}
 	res := served(t, full, http.MethodPost, "", req)
 	assert.Equal(t, http.StatusOK, res.Status)
-	answer, ok := res.Body.(client.CreateAnswer[conflictItem])
+	answer, ok := res.Body.(client.CreateAnswer[any])
 	require.True(t, ok, "a create's answer: %#v", res.Body)
 	assert.Equal(t, &client.CreateIndexes{}, answer.Indexes)
 	encoded, err := json.Marshal(answer)

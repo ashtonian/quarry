@@ -383,8 +383,8 @@ func (r *Core) composeUpdateOf(p *patch.ParsedPatch, keys []Key, targetFilter *f
 // current's order: the target rows a SkipUnchanged update matched and left
 // as they were.
 func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
-	written := make(map[string]struct{}, changed.len())
-	for i := range changed.len() {
+	written := make(map[string]struct{}, changed.Len())
+	for i := range changed.Len() {
 		k, err := r.rowKey(changed.at(i))
 		if err != nil {
 			return RowSlice{}, err
@@ -392,7 +392,7 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 		written[k] = struct{}{}
 	}
 	var out RowSlice
-	for i := range current.len() {
+	for i := range current.Len() {
 		row := current.at(i)
 		k, err := r.rowKey(row)
 		if err != nil {

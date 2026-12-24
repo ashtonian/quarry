@@ -39,7 +39,7 @@ func TestCivilDateNativeRowsAndCursor(t *testing.T) {
 				cursor := ""
 				var rows []datedRow
 				for range 3 {
-					request, err := resource.ParseList(url.Values{"sort": {"day,id"}, "page_size": {"1"}, "cursor": {cursor}})
+					request, err := resource.Table().ParseList(url.Values{"sort": {"day,id"}, "page_size": {"1"}, "cursor": {cursor}})
 					require.NoError(t, err)
 					page, err := resource.List(ctx, request, quarry.Scope{})
 					require.NoError(t, err)

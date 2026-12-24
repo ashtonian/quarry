@@ -134,7 +134,7 @@ func UpdateBatchResource(t *testing.T, p *quarry.Provider) *quarry.Resource[upda
 
 func UpdateBatchPatch(t *testing.T, r *quarry.Resource[updateBatchRow], raw string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseServerMergePatch([]byte(raw))
+	p, err := r.Table().ParseServerMergePatch([]byte(raw))
 	require.NoError(t, err)
 	return p
 }
@@ -203,10 +203,10 @@ func SkipUpdate(t *testing.T, r *quarry.Resource[Note], body string, target quar
 	if len(opts) == 0 {
 		opts = SkipOptions()
 	}
-	p, err := r.ParseMergePatch([]byte(body))
+	p, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
-	Checked(t, r.Provider())
-	plan, err := quarryplan.Update(r, p, target, quarry.Scope{Tenant: "t1"}, opts...)
+	Checked(t, r.Table().Provider())
+	plan, err := quarryplan.Update(r.Table(), p, target, quarry.Scope{Tenant: "t1"}, opts...)
 	require.NoError(t, err)
 	return plan
 }

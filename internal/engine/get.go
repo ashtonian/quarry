@@ -265,8 +265,8 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 	if err != nil {
 		return GetRead{}, err
 	}
-	read := GetRead{Target: target, Page: page, rowIDs: make([]string, page.Rows.len()), Mask: mask}
-	for i := range page.Rows.len() {
+	read := GetRead{Target: target, Page: page, rowIDs: make([]string, page.Rows.Len()), Mask: mask}
+	for i := range page.Rows.Len() {
 		var id string
 		id, err = r.rowKey(page.Rows.at(i))
 		if err != nil {
@@ -306,10 +306,10 @@ func (g GetRead) unrepeated(table string) error {
 	return err
 }
 
-// FirstRelated are the related keys of the page's first row, by relation,
+// firstRelated are the related keys of the page's first row, by relation,
 // and the relations whose keys were cut for it at their cap, in name
-// order (Row).
-func (g GetRead) FirstRelated() (relations map[string][]string, truncated []string) {
+// order (GotRow).
+func (g GetRead) firstRelated() (relations map[string][]string, truncated []string) {
 	owner := g.rowIDs[0]
 	for field, owners := range g.Page.Relations {
 		keys, named := owners[owner]
@@ -327,6 +327,37 @@ func (g GetRead) FirstRelated() (relations map[string][]string, truncated []stri
 		}
 	}
 	return relations, truncated
+}
+
+// GotRow is the row a get of one key read (GetOne), without its row type.
+type GotRow struct {
+	// Item is the row, a *T of the resource's row type T.
+	Item any
+	// Mask is the field mask a partial get read the row under; nil for
+	// every field.
+	Mask      *FieldMask
+	Relations map[string][]string
+	Truncated []string
+	Expanded  map[string]map[string]any
+}
+
+// GetOne reads the row of key under s, as quarry.Resource.Get does, or
+// GetPartial when partial: a key the scope reaches no row of is
+// ErrNotFound.
+func (r *Core) GetOne(ctx context.Context, req *GetRequest, key Key, s Scope, opts []GetOption, partial bool) (GotRow, error) {
+	read, err := r.Get(ctx, req, []Key{key}, s, opts, partial)
+	if err != nil {
+		return GotRow{}, err
+	}
+	rows := read.Page.Rows.Len()
+	if rows == 0 {
+		err = fmt.Errorf("quarry: %s: key %s: %w", r.Table, corevalue.KeyText(read.Target.Keys[0]), ErrNotFound)
+		return GotRow{}, err
+	}
+	relations, truncated := read.firstRelated()
+	item := read.Page.Rows.Row(0)
+	got := GotRow{Item: item, Mask: read.Mask, Relations: relations, Truncated: truncated, Expanded: read.Page.Expanded}
+	return got, nil
 }
 
 // keyTarget is a get's keys, or a delete's, as the database holds them,

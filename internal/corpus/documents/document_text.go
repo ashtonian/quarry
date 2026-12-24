@@ -130,9 +130,9 @@ func mergesWriteEachColumnType(t *testing.T, engine kit.Engine) {
 		}
 		parse := func(t *testing.T, body string) *patch.ParsedPatch {
 			t.Helper()
-			parser := r.ParseMergePatch
+			parser := r.Table().ParseMergePatch
 			if body[0] == '[' {
-				parser = r.ParsePatch
+				parser = r.Table().ParsePatch
 			}
 			parsed, err := parser([]byte(body))
 			require.NoError(t, err)
@@ -264,7 +264,7 @@ func documentsReadBackFromEachColumnType(t *testing.T, engine kit.Engine) {
 				assert.Equal(t, []typedRow{want}, made.Created, "the row a create returns")
 				holds(t, want)
 
-				merged, err := r.ParseMergePatch([]byte(`{"attrs":{"k":null,"n":{"z":[true]}},"list":[{"w":5,"unit":"in"}],"shape":{"w":6},"size":null}`))
+				merged, err := r.Table().ParseMergePatch([]byte(`{"attrs":{"k":null,"n":{"z":[true]}},"list":[{"w":5,"unit":"in"}],"shape":{"w":6},"size":null}`))
 				require.NoError(t, err)
 				want.Attrs, want.List, want.Shape.W, want.Size = map[string]any{"n": map[string]any{"x": "y", "z": []any{true}}}, []heldShape{{W: 5, Unit: "in"}}, 6, nil
 				updated, err := r.Update(ctx, merged, quarry.ByID("b"), quarry.Scope{}, quarry.SkipUnchanged())
@@ -274,7 +274,7 @@ func documentsReadBackFromEachColumnType(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err)
 				assert.Empty(t, updated.Changed, "the row holds the merged documents")
 
-				members, err := r.ParsePatch([]byte(`[{"op":"add","path":"/attrs/n/w","value":{"v":"1"}},{"op":"remove","path":"/attrs/n/z"}]`))
+				members, err := r.Table().ParsePatch([]byte(`[{"op":"add","path":"/attrs/n/w","value":{"v":"1"}},{"op":"remove","path":"/attrs/n/z"}]`))
 				require.NoError(t, err)
 				want.Attrs = map[string]any{"n": map[string]any{"x": "y", "w": map[string]any{"v": "1"}}}
 				updated, err = r.Update(ctx, members, quarry.ByID("b"), quarry.Scope{})
@@ -392,10 +392,10 @@ func createStoresTheTextAnUpdateDoes(t *testing.T, engine kit.Engine) {
 						made, err := r.Create(ctx, kit.Batch(t, r, `[{"id":"created",`+body+`},{"id":"updated","code":"1","mark":"1","bytes":"1"}]`), quarry.Scope{})
 						require.NoError(t, err)
 						require.Len(t, made.Created, 2)
-						parsed, err := r.ParseMergePatch([]byte(`{` + body + `}`))
+						parsed, err := r.Table().ParseMergePatch([]byte(`{` + body + `}`))
 						require.NoError(t, err)
 						if doc[0] == '{' {
-							parsed, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/code","value":` + quoted + `},{"op":"replace","path":"/mark","value":` + quoted +
+							parsed, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/code","value":` + quoted + `},{"op":"replace","path":"/mark","value":` + quoted +
 								`},{"op":"replace","path":"/bytes","value":` + quoted + `},{"op":"replace","path":"/doc","value":` + doc + `},{"op":"replace","path":"/label","value":` + quoted + `}]`))
 							require.NoError(t, err)
 						}

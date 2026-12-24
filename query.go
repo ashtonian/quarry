@@ -18,56 +18,89 @@ import (
 
 // Query is an immutable list expression bound to one resource.
 type Query[T any] struct {
+	// expr is never changed once a Query holds it: a method that refines
+	// the expression changes a copy (refined). Held by pointer, a Query is
+	// one word, so each of its methods, compiled again for every row type
+	// an application binds, copies a word rather than the list parameters.
+	expr *queryExpr[T]
+}
+
+// queryExpr is a Query's expression.
+type queryExpr[T any] struct {
 	resource *Resource[T]
 	params   client.ListParams[T]
 	takeZero bool
 }
 
+// refined is a copy of q's expression for a method to change; the zero
+// Query's is bound to no resource, which Request refuses.
+func refined[T any](q Query[T]) *queryExpr[T] {
+	if q.expr == nil {
+		empty := &queryExpr[T]{}
+		return empty
+	}
+	copied := *q.expr
+	expr := &copied
+	return expr
+}
+
 // Query starts a list with the resource's defaults.
 func (r *Resource[T]) Query() Query[T] {
-	q := Query[T]{resource: r}
+	q := Query[T]{expr: &queryExpr[T]{resource: r}}
 	return q
 }
 
 // Where requires every condition, in addition to the preceding conditions.
 func (q Query[T]) Where(conditions ...client.Cond[T]) Query[T] {
-	all := append([]client.Cond[T]{q.params.Filter}, conditions...)
-	q.params.Filter = client.And(all...)
-	return q
+	expr := refined(q)
+	all := append([]client.Cond[T]{expr.params.Filter}, conditions...)
+	expr.params.Filter = client.And(all...)
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // OrderBy appends sort keys in priority order.
 func (q Query[T]) OrderBy(orders ...client.Order[T]) Query[T] {
-	q.params.Sort = slices.Concat(q.params.Sort, orders)
-	return q
+	expr := refined(q)
+	// A new array: the queries refined from the same one share its sort.
+	sort := make(client.Sort[T], 0, len(expr.params.Sort)+len(orders))
+	sort = append(sort, expr.params.Sort...)
+	sort = append(sort, orders...)
+	expr.params.Sort = sort
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // Take sets the requested page size. Zero has the list parser's no-rows semantics.
 func (q Query[T]) Take(size int) Query[T] {
-	q.params.PageSize = size
-	q.takeZero = size == 0
-	return q
+	expr := refined(q)
+	expr.params.PageSize = size
+	expr.takeZero = size == 0
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // After continues from the given cursor.
 func (q Query[T]) After(cursor filter.Cursor) Query[T] {
-	q.params.Cursor = string(cursor)
-	return q
+	expr := refined(q)
+	expr.params.Cursor = string(cursor)
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // Request seals the expression through the same parser as a client request.
 func (q Query[T]) Request() (*ListRequest, error) {
-	if q.resource == nil {
+	if q.expr == nil || q.expr.resource == nil {
 		err := errors.New("quarry: query needs a resource")
 		return nil, err
 	}
-	p := q.params
-	p.NoRows = q.takeZero || p.NoRows
+	p := q.expr.params
+	p.NoRows = q.expr.takeZero || p.NoRows
 	values, err := p.Values()
 	if err != nil {
 		return nil, err
 	}
-	req, err := q.resource.ParseList(values)
+	req, err := q.expr.resource.table.ParseList(values)
 	return req, err
 }
 
@@ -77,7 +110,7 @@ func (q Query[T]) Page(ctx context.Context, scope Scope, opts ...ListOption) (*f
 	if err != nil {
 		return nil, err
 	}
-	page, err := q.resource.List(ctx, req, scope, opts...)
+	page, err := q.expr.resource.List(ctx, req, scope, opts...)
 	return page, err
 }
 
@@ -89,85 +122,126 @@ func (q Query[T]) First(ctx context.Context, scope Scope, opts ...ListOption) (T
 		return zero, false, err
 	}
 	engine.SetPageSize((*engine.ListRequest)(req), 1)
-	page, err := q.resource.List(ctx, req, scope, opts...)
-	if err != nil || len(page.Items) == 0 {
+	read, err := q.expr.resource.table.listRows(ctx, req, scope, opts)
+	if err != nil {
 		return zero, false, err
 	}
-	item := page.Items[0]
-	return item, true, nil
+	items := engine.TypedRows[T](read.Rows)
+	if len(items) == 0 {
+		return zero, false, nil
+	}
+	first := items[0]
+	return first, true, nil
 }
 
 // populationRequest preserves parser checks on any row-shaping options before
 // removing them for the totals-only request that the list route executes.
-func (q Query[T]) populationRequest(ctx context.Context, scope Scope, total client.Total, facets []string) (*ListRequest, error) {
-	q.params.IncludeTotal = total
-	q.params.Facets = facets
-	p := q.params
+// It is a function rather than a method so that only the row types whose
+// queries count or facet compile it, as a method would be for every one.
+func populationRequest[T any](ctx context.Context, q Query[T], scope Scope, total client.Total, facets []string) (*ListRequest, error) {
+	expr := refined(q)
+	expr.params.IncludeTotal = total
+	expr.params.Facets = facets
+	p := expr.params
 	shapesRows := p.PageSize != 0 || p.Cursor != "" || len(p.Sort) != 0 || len(p.Include) != 0 || len(p.Expand) != 0
 	if !shapesRows {
-		q.takeZero = true
+		expr.takeZero = true
 	}
-	req, err := q.Request()
+	population := Query[T]{expr: expr}
+	req, err := population.Request()
 	if err != nil || req.NoRows() {
 		return req, err
 	}
-	population, err := engine.Of(q.resource).Core.Population(ctx, (*engine.ListRequest)(req), engine.Scope(scope))
-	converted := (*ListRequest)(population)
-	return converted, err
+	req, err = expr.resource.table.population(ctx, req, scope)
+	return req, err
 }
 
 // Count returns the size of the scoped matching population, counted as a
 // request's exact total is: at most the resource's TotalsUpTo rows, a
 // count that stops there reporting AtLeast, and E2067 on a resource that
-// answers estimated totals alone (EstimatedTotalsOnly). Resource.Count
+// answers estimated totals alone (EstimatedTotalsOnly). Table.Count
 // counts a nil request's rows unbounded.
 func (q Query[T]) Count(ctx context.Context, scope Scope, opts ...ListOption) (RowCount, error) {
-	req, err := q.populationRequest(ctx, scope, client.TotalExact, nil)
+	req, err := populationRequest(ctx, q, scope, client.TotalExact, nil)
 	if err != nil {
 		return RowCount{}, err
 	}
-	page, err := q.resource.List(ctx, req, scope, opts...)
-	if err != nil {
-		return RowCount{}, err
-	}
-	if page.PageInfo.TotalCount == nil {
-		err = fmt.Errorf("quarry: %s: exact count missing from page", q.resource.Table())
-		return RowCount{}, err
-	}
-	total := RowCount{N: *page.PageInfo.TotalCount, AtLeast: page.PageInfo.TotalCountAtLeast}
-	return total, nil
+	total, err := q.expr.resource.table.listTotal(ctx, req, scope, opts)
+	return total, err
 }
 
 // All walks pages by cursor. Each iteration starts from the query's initial cursor.
 func (q Query[T]) All(ctx context.Context, scope Scope, opts ...ListOption) iter.Seq2[T, error] {
 	walk := func(yield func(T, error) bool) {
-		req, err := q.Request()
-		if err != nil {
-			var zero T
-			yield(zero, err)
-			return
-		}
-		for {
-			page, readErr := q.resource.List(ctx, req, scope, opts...)
-			if readErr != nil {
-				var zero T
-				yield(zero, readErr)
-				return
-			}
-			for _, item := range page.Items {
-				if !yield(item, nil) {
-					return
-				}
-			}
-			if !page.PageInfo.HasNextPage {
-				return
-			}
-			// The filter stays fixed. Time-dependent scope policies apply at each read.
-			now := engine.Of(q.resource).Core.Cfg.Now()
-			engine.ContinueList((*engine.ListRequest)(req), string(page.PageInfo.EndCursor), now)
-		}
+		walkQuery(ctx, q, scope, opts, yield)
 	}
 	return walk
+}
+
+// walkQuery is All's iteration. It is a function rather than All's own
+// closure: the compiler copies the closure into each wrapper of All it
+// inlines, and the walk is compiled once for each row type.
+func walkQuery[T any](ctx context.Context, q Query[T], scope Scope, opts []ListOption, yield func(T, error) bool) {
+	var zero T
+	req, err := q.Request()
+	if err != nil {
+		yield(zero, err)
+		return
+	}
+	table := q.expr.resource.table
+	for {
+		read, readErr := table.listRows(ctx, req, scope, opts)
+		if readErr != nil {
+			yield(zero, readErr)
+			return
+		}
+		for _, item := range engine.TypedRows[T](read.Rows) {
+			if !yield(item, nil) {
+				return
+			}
+		}
+		if !read.PageInfo.HasNextPage {
+			return
+		}
+		table.continueList(req, read.PageInfo.EndCursor)
+	}
+}
+
+// listRows reads the page of req under s, as List does, without its row
+// type.
+func (t *Table) listRows(ctx context.Context, req *ListRequest, s Scope, opts []ListOption) (engine.RowsPage, error) {
+	read, _, err := engine.Of(t).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, false)
+	return read, err
+}
+
+// continueList turns req into the request for the page after cursor, read
+// at the resource clock's time: the filter stays fixed, and time-dependent
+// scope policies apply at each read.
+func (t *Table) continueList(req *ListRequest, cursor filter.Cursor) {
+	now := engine.Of(t).Core.Cfg.Now()
+	engine.ContinueList((*engine.ListRequest)(req), string(cursor), now)
+}
+
+// population is req as the request for the population it matches, the
+// totals-only request a count or a facet reads.
+func (t *Table) population(ctx context.Context, req *ListRequest, s Scope) (*ListRequest, error) {
+	population, err := engine.Of(t).Core.Population(ctx, (*engine.ListRequest)(req), engine.Scope(s))
+	converted := (*ListRequest)(population)
+	return converted, err
+}
+
+// listTotal is the exact total of the list of req under s.
+func (t *Table) listTotal(ctx context.Context, req *ListRequest, s Scope, opts []ListOption) (RowCount, error) {
+	read, err := t.listRows(ctx, req, s, opts)
+	if err != nil {
+		return RowCount{}, err
+	}
+	if read.PageInfo.TotalCount == nil {
+		err = fmt.Errorf("quarry: %s: exact count missing from page", t.Name())
+		return RowCount{}, err
+	}
+	total := RowCount{N: *read.PageInfo.TotalCount, AtLeast: read.PageInfo.TotalCountAtLeast}
+	return total, nil
 }
 
 // Matching targets the rows satisfying q's filter. A page boundary is refused:
@@ -178,7 +252,7 @@ func Matching[T any](q Query[T]) Target {
 		target := engine.FailedTarget(err)
 		return target
 	}
-	if q.params.PageSize != 0 || q.takeZero || q.params.Cursor != "" {
+	if q.expr.params.PageSize != 0 || q.expr.takeZero || q.expr.params.Cursor != "" {
 		err = errors.New("quarry: a matching write target cannot specify a page size or cursor")
 		target := engine.FailedTarget(err)
 		return target
@@ -197,16 +271,18 @@ type Projection[T, U any] struct {
 // to its own field vocabulary before its list parser validates the mask.
 func (q Query[T]) Into[U any]() Projection[T, U] {
 	project := Projection[T, U]{query: q}
-	if q.resource == nil {
+	if q.expr == nil || q.expr.resource == nil {
 		project.err = fmt.Errorf("quarry: projection needs a resource")
 		return project
 	}
-	names, err := engine.Of(q.resource).Core.ProjectedFields(reflect.TypeFor[U]())
+	names, err := engine.Of(q.expr.resource.table).Core.ProjectedFields(reflect.TypeFor[U]())
 	if err != nil {
 		project.err = err
 		return project
 	}
-	project.query.params.Fields = append(project.query.params.Fields, names...)
+	expr := refined(q)
+	expr.params.Fields = slices.Concat(expr.params.Fields, names)
+	project.query = Query[T]{expr: expr}
 	return project
 }
 
@@ -219,7 +295,7 @@ func (p Projection[T, U]) Page(ctx context.Context, scope Scope, opts ...ListOpt
 	if err != nil {
 		return nil, err
 	}
-	page, err := p.query.resource.ListPartial(ctx, req, scope, opts...)
+	page, err := p.query.expr.resource.ListPartial(ctx, req, scope, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -244,24 +320,28 @@ func (p Projection[T, U]) Page(ctx context.Context, scope Scope, opts ...ListOpt
 
 // Include adds relations whose target keys the page carries.
 func (q Query[T]) Include(fields ...interface{ IncludeField() client.IncludeField[T] }) Query[T] {
-	names := slices.Clone(q.params.Include)
+	expr := refined(q)
+	names := slices.Clone(expr.params.Include)
 	for _, f := range fields {
 		name := string(f.IncludeField())
 		names = append(names, name)
 	}
-	q.params.Include = names
-	return q
+	expr.params.Include = names
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // Expand adds relations whose target rows the page carries.
 func (q Query[T]) Expand(fields ...interface{ ExpandField() client.ExpandField[T] }) Query[T] {
-	names := slices.Clone(q.params.Expand)
+	expr := refined(q)
+	names := slices.Clone(expr.params.Expand)
 	for _, f := range fields {
 		name := string(f.ExpandField())
 		names = append(names, name)
 	}
-	q.params.Expand = names
-	return q
+	expr.params.Expand = names
+	next := Query[T]{expr: expr}
+	return next
 }
 
 // Bucket is the count of rows grouped under a typed facet key.
@@ -276,15 +356,15 @@ func (q Query[T]) Facet[V any](ctx context.Context, scope Scope, field interface
 	FacetField() client.FacetField[T, V]
 }, opts ...ListOption) ([]Bucket[V], error) {
 	name := string(field.FacetField())
-	req, err := q.populationRequest(ctx, scope, "", []string{name})
+	req, err := populationRequest(ctx, q, scope, "", []string{name})
 	if err != nil {
 		return nil, err
 	}
-	page, err := q.resource.List(ctx, req, scope, opts...)
+	read, err := q.expr.resource.table.listRows(ctx, req, scope, opts)
 	if err != nil {
 		return nil, err
 	}
-	result := page.Facets[name]
+	result := read.Facets[name]
 	buckets := make([]Bucket[V], 0, len(result))
 	for _, raw := range result {
 		var key V

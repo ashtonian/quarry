@@ -31,34 +31,23 @@ import (
 // tenant, its predicates on one aliased row.
 func TestDeclaredRelations_SQL(t *testing.T) {
 	r := quarrytest.RelationResources(t, fixture.OnPostgres)
-	plan := relationPlan(t, r.Devices, `{"commands":{"$some":{"status":"pending","attempts":{"$gt":2}}}}`, quarrytest.RelationScopeT1())
+	plan := relationPlan(t, r.Devices.Table(), `{"commands":{"$some":{"status":"pending","attempts":{"$gt":2}}}}`, quarrytest.RelationScopeT1())
 	assert.Contains(t, plan.Page.SQL, `EXISTS (SELECT 1 FROM "commands" WHERE "commands"."device_id" = "devices"."id" AND "commands"."tenant_id" = $1 AND "commands"."deleted_at" IS NULL AND ("commands"."attempts" > $2 AND "commands"."status" = $3))`)
 
-	plan = relationPlan(t, r.Devices, `{"tags":{"$some":{"label":"red"}}}`, quarrytest.RelationScopeT1())
+	plan = relationPlan(t, r.Devices.Table(), `{"tags":{"$some":{"label":"red"}}}`, quarrytest.RelationScopeT1())
 	assert.Contains(t, plan.Page.SQL, `EXISTS (SELECT 1 FROM "device_tags" "rel1__" JOIN "tags" ON "tags"."id" = "rel1__"."tag_id" WHERE "rel1__"."device_id" = "devices"."id" AND "rel1__"."tenant_id" = $1 AND "tags"."tenant_id" = $2 AND "tags"."deleted_at" IS NULL AND "tags"."label" = $3)`)
 
-	assets := relationPlan(t, r.Assets, `{"parent":{"$is":{"name":"root"}}}`, quarry.Scope{Tenant: "t1"})
+	assets := relationPlan(t, r.Assets.Table(), `{"parent":{"$is":{"name":"root"}}}`, quarry.Scope{Tenant: "t1"})
 	assert.Contains(t, assets.Page.SQL, `EXISTS (SELECT 1 FROM "assets" "assets_rel1__" WHERE "assets_rel1__"."id" = "assets"."parent_id" AND "assets_rel1__"."tenant_id" = $1 AND "assets_rel1__"."name" = $2)`, "the target is aliased away from its owner")
 }
 
-func relationPlan(t *testing.T, r interface {
-	ParseList(url.Values, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-}, f string, s quarry.Scope) *quarryplan.ListPlan {
+func relationPlan(t *testing.T, table *quarry.Table, f string, s quarry.Scope) *quarryplan.ListPlan {
 	t.Helper()
-	req, err := r.ParseList(url.Values{filter.ParamFilter: {f}})
+	req, err := table.ParseList(url.Values{filter.ParamFilter: {f}})
 	require.NoError(t, err)
-	switch res := r.(type) {
-	case *quarry.Resource[quarrytest.RelDevice]:
-		plan, err := quarryplan.List(res, req, s)
-		require.NoError(t, err)
-		return plan
-	case *quarry.Resource[quarrytest.RelAsset]:
-		plan, err := quarryplan.List(res, req, s)
-		require.NoError(t, err)
-		return plan
-	}
-	t.Fatalf("unexpected resource %T", r)
-	return nil
+	plan, err := quarryplan.List(table, req, s)
+	require.NoError(t, err)
+	return plan
 }
 
 func TestDeclaredRelations_Refuse(t *testing.T) {
@@ -80,19 +69,19 @@ func TestDeclaredRelations_Refuse(t *testing.T) {
 		{"nine relation predicates", `{"$and":[` + strings.Repeat(`{"commands":{"$some":{}}},`, 8) + `{"commands":{"$some":{}}}]}`, quarryerr.CodeMaxConditions.String()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {tc.filter}})
+			_, err := r.Devices.Table().ParseList(url.Values{filter.ParamFilter: {tc.filter}})
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, tc.code, pe.Code, pe.Message)
 		})
 	}
 
-	_, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {`{"commands":{"$some":{"device":"d1"}}}`}})
+	_, err := r.Devices.Table().ParseList(url.Values{filter.ParamFilter: {`{"commands":{"$some":{"device":"d1"}}}`}})
 	require.NoError(t, err, "a key comparison two levels deep")
 
-	req, err := r.Devices.ParseList(url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}})
+	req, err := r.Devices.Table().ParseList(url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}})
 	require.NoError(t, err)
-	_, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
+	_, err = quarryplan.List(r.Devices.Table(), req, quarry.Scope{Tenant: "t1"})
 	assert.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired, "a policy-scoped relation needs the target's policy")
 }
 
@@ -160,8 +149,8 @@ func TestNewModel_RefusesADeleteRuleItCannotCarryOut(t *testing.T) {
 	)
 	require.NoError(t, err, "Orphan over a foreign key that holds no NULL, SetNull over one that holds NULL")
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
-	assert.Equal(t, core.DeleteCascade, quarry.Of(bound, devices).FilterSchema().Fields["commands"].Relation.OnDelete)
-	restricted := quarry.Of(bound, typesDef).FilterSchema().Fields["restricted"].Relation
+	assert.Equal(t, core.DeleteCascade, quarry.Of(bound, devices).Table().FilterSchema().Fields["commands"].Relation.OnDelete)
+	restricted := quarry.Of(bound, typesDef).Table().FilterSchema().Fields["restricted"].Relation
 	assert.Equal(t, core.DeleteRestrict, restricted.OnDelete, "the default")
 	assert.False(t, restricted.OnDeleteDeclared)
 }
@@ -231,13 +220,13 @@ func TestNewModel_HoldsABelongsToToItsForeignKey(t *testing.T) {
 	model, err := quarry.NewModel(quarry.Related(commands, "device", quarry.BelongsTo(devices, "device_id")), inverse(quarry.OnDelete(quarry.Cascade)))
 	require.NoError(t, err)
 	bound := quarrytest.BindModel(t, model, fixture.OnPostgres)
-	device := quarry.Of(bound, commands).FilterSchema().Fields["device"].Relation
+	device := quarry.Of(bound, commands).Table().FilterSchema().Fields["device"].Relation
 	assert.True(t, device.Inverse, "the has-many over its columns is its inverse")
 	assert.False(t, device.Unenforced)
 	alone, err := quarry.NewModel(quarry.Related(commands, "device", quarry.BelongsTo(devices, "device_id")))
 	require.NoError(t, err)
 	bound = quarrytest.BindModel(t, alone, fixture.OnPostgres)
-	assert.False(t, quarry.Of(bound, commands).FilterSchema().Fields["device"].Relation.Inverse, "no has-many")
+	assert.False(t, quarry.Of(bound, commands).Table().FilterSchema().Fields["device"].Relation.Inverse, "no has-many")
 }
 
 type hiddenRegionOwner struct {
@@ -357,7 +346,7 @@ func TestNewModel_PairsTheTenantOfAKey(t *testing.T) {
 		t.Helper()
 		model, err := quarry.NewModel(quarry.Related(sites, "rel", rel))
 		require.NoError(t, err)
-		field := quarry.Of(quarrytest.BindModel(t, model, fixture.OnPostgres), sites).FilterSchema().Fields["rel"]
+		field := quarry.Of(quarrytest.BindModel(t, model, fixture.OnPostgres), sites).Table().FilterSchema().Fields["rel"]
 		return field
 	}
 	whole := []string{"tenant_id", "parent_id"}
@@ -532,13 +521,13 @@ func TestDeclaredRelations_EveryEntryReachesOnlyVisibleRows(t *testing.T) {
 	r := quarrytest.RelationResources(t, fixture.OnPostgres)
 	s := quarrytest.RelationScopeT1()
 	s.Policy = &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{{Field: "commands", Operator: filter.OpEq, Value: "c4"}}}
-	plan, err := quarryplan.List(r.Devices, nil, s)
+	plan, err := quarryplan.List(r.Devices.Table(), nil, s)
 	require.NoError(t, err)
 	assert.Contains(t, plan.Page.SQL, `"commands"."deleted_at" IS NULL`, "the policy's key comparison is a relation predicate")
 
-	req, err := r.Devices.ParseList(url.Values{"commands": {"c1"}})
+	req, err := r.Devices.Table().ParseList(url.Values{"commands": {"c1"}})
 	require.NoError(t, err)
-	plan, err = quarryplan.List(r.Devices, req, s)
+	plan, err = quarryplan.List(r.Devices.Table(), req, s)
 	require.NoError(t, err)
 	assert.Equal(t, 2, strings.Count(plan.Page.SQL, `"commands"."deleted_at" IS NULL`), plan.Page.SQL)
 }
@@ -728,15 +717,15 @@ func TestRelated_CompositeTargetField(t *testing.T) {
 		`{"stock":{"$is_not":{"sku":"a"}}}`,
 		`{"stock":{"$null":true}}`,
 	} {
-		_, err := moves.ParseFilter(doc)
+		_, err := moves.Table().ParseFilter(doc)
 		require.NoError(t, err, doc)
 	}
 	for _, doc := range []string{`{"stock":{"$some":{"warehouse_id":1}}}`, `{"stock":{"$none":{}}}`, `{"stock":{"$null":false}}`} {
-		_, err := tags.ParseFilter(doc)
+		_, err := tags.Table().ParseFilter(doc)
 		require.NoError(t, err, doc)
 	}
 	for _, doc := range []string{`{"stock":"a"}`, `{"stock":{"$in":[[1,"a"]]}}`} {
-		_, err := tags.ParseFilter(doc)
+		_, err := tags.Table().ParseFilter(doc)
 		require.Error(t, err, doc)
 	}
 
@@ -759,12 +748,12 @@ func TestRelated_CompositeMembership(t *testing.T) {
 	bound := quarrytest.BindModel(t, model, fixture.OnSQLite)
 	tags := quarry.Of(bound, tagsDef)
 
-	parsed, err := tags.ParseMergePatch([]byte(`{"stock":[[1,"a"],[1,"a"],[2,"b"]]}`))
+	parsed, err := tags.Table().ParseMergePatch([]byte(`{"stock":[[1,"a"],[1,"a"],[2,"b"]]}`))
 	require.NoError(t, err)
 	assert.Equal(t, []any{core.Key{int64(1), "a"}, core.Key{int64(2), "b"}}, parsed.Operations[0].Value)
 
 	for _, body := range []string{`{"stock":[[1]]}`, `{"stock":[[1,"a","x"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
-		_, err := tags.ParseMergePatch([]byte(body))
+		_, err := tags.Table().ParseMergePatch([]byte(body))
 		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 
@@ -796,19 +785,19 @@ func TestRelationTag_CompositeTarget(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, doc := range []string{`{"stock":{"$null":true}}`, `{"stock":{"$null":false}}`, `{"stock":{"$exists":true}}`} {
-		_, err := tags.ParseFilter(doc)
+		_, err := tags.Table().ParseFilter(doc)
 		require.NoError(t, err, doc)
 	}
 	for _, doc := range []string{`{"stock":"a"}`, `{"stock":{"$in":[[1,"a"]]}}`, `{"stock":{"$some":{}}}`} {
-		_, err := tags.ParseFilter(doc)
+		_, err := tags.Table().ParseFilter(doc)
 		require.Error(t, err, doc)
 	}
 
-	parsed, err := tags.ParseMergePatch([]byte(`{"stock":[["1","a"],["1","a"],["2","b"]]}`))
+	parsed, err := tags.Table().ParseMergePatch([]byte(`{"stock":[["1","a"],["1","a"],["2","b"]]}`))
 	require.NoError(t, err)
 	assert.Equal(t, []any{core.Key{int64(1), "a"}, core.Key{int64(2), "b"}}, parsed.Operations[0].Value)
 	for _, body := range []string{`{"stock":[["1"]]}`, `{"stock":["1:a"]}`, `{"stock":[["one","a"]]}`} {
-		_, err := tags.ParseMergePatch([]byte(body))
+		_, err := tags.Table().ParseMergePatch([]byte(body))
 		fixture.RequireCode(t, err, quarryerr.CodePatchValueInvalid.String())
 	}
 
@@ -870,7 +859,7 @@ func TestRelated_CorrelatesThroughTheOwnersMappedField(t *testing.T) {
 	model := quarry.MustModel(quarry.Related(membersDef, "team", quarry.BelongsTo(teams, "team_id")))
 	bound := quarrytest.BindModel(t, model, fixture.OnSQLite)
 	members := quarry.Of(bound, membersDef)
-	assert.Equal(t, "(members.team_id)", members.FilterSchema().Fields["team"].RelatedBy[0].Expr)
+	assert.Equal(t, "(members.team_id)", members.Table().FilterSchema().Fields["team"].RelatedBy[0].Expr)
 }
 
 // A server reads the related keys of a has-many or many-to-many on the
@@ -889,13 +878,13 @@ func TestIncludeKeys_ReadsWhatAnIncludeGroups(t *testing.T) {
 	moves := quarry.Of(bound, movesDef)
 
 	stockKey := []quarry.Key{{int64(1), "a"}}
-	include := func(res quarryplan.Resource, keys []quarry.Key, relations ...string) error {
-		_, err := quarryplan.Get(res, nil, keys, quarry.Scope{}, quarry.IncludeKeys(10, relations...))
+	include := func(table *quarry.Table, keys []quarry.Key, relations ...string) error {
+		_, err := quarryplan.Get(table, nil, keys, quarry.Scope{}, quarry.IncludeKeys(10, relations...))
 		return err
 	}
 
-	require.NoError(t, include(stock, stockKey, "moves"), "a relation clients may not include")
-	require.ErrorContains(t, include(stock, stockKey, "by_sku"), `"by_sku" correlates on sku, and an include groups related keys by the owner's key (warehouse_id, sku)`)
-	require.ErrorContains(t, include(moves, []quarry.Key{{int64(1)}}, "stock"), `"stock" is a belongs-to`)
-	assert.ErrorContains(t, include(stock, stockKey, "moves", "nope"), `"nope" is no relation of the resource`)
+	require.NoError(t, include(stock.Table(), stockKey, "moves"), "a relation clients may not include")
+	require.ErrorContains(t, include(stock.Table(), stockKey, "by_sku"), `"by_sku" correlates on sku, and an include groups related keys by the owner's key (warehouse_id, sku)`)
+	require.ErrorContains(t, include(moves.Table(), []quarry.Key{{int64(1)}}, "stock"), `"stock" is a belongs-to`)
+	assert.ErrorContains(t, include(stock.Table(), stockKey, "moves", "nope"), `"nope" is no relation of the resource`)
 }

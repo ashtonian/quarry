@@ -36,7 +36,7 @@ type ResourceOption = engine.ResourceOption
 // (ReadExpr), is not read (ReadColumns) or is the soft-delete column.
 //
 // A key of several columns is a Key of a value per column (ByKey, ByKeys,
-// Resource.Key), and a relation to or from the resource pairs a column
+// Table.Key), and a relation to or from the resource pairs a column
 // with each of them in key order (HasMany, BelongsTo, Through). A key
 // column is of any scalar type (core.IsKeyType) but an interval: a string,
 // UUID, integer, float, decimal, boolean, date, time of day, timestamp or

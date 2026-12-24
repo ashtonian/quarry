@@ -37,11 +37,18 @@ func NewSchemaRegistry() *SchemaRegistry {
 // (quarry.Resource.WithPaths, In), a value for one request, is not
 // registered.
 func RegisterResource[T any](r *SchemaRegistry, res *quarry.Resource[T]) error {
-	err := registrable(res)
+	table := tableOf(res)
+	err := registerTable(r, table)
+	return err
+}
+
+// registerTable registers the resource of table as RegisterResource does.
+func registerTable(r *SchemaRegistry, table *quarry.Table) error {
+	err := registrable(table)
 	if err != nil {
 		return err
 	}
-	entry := engine.ResourceEntry(engine.Of(res).Core)
+	entry := engine.ResourceEntry(engine.Of(table).Core)
 	err = (*engine.SchemaRegistry)(r).Add(entry)
 	return err
 }
@@ -73,22 +80,35 @@ func RegisterResources(r *SchemaRegistry, rs *quarry.Resources) error {
 // tenant can be E2078, and any other 500/E2121. A resource it returns that
 // is neither res nor a view of it fails the request too.
 func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], view ViewFunc[T]) error {
-	err := registrable(res)
+	table := tableOf(res)
+	views := untypedViews(view)
+	err := registerViews(r, table, views.pick)
+	return err
+}
+
+// registerViews registers the resource of table as RegisterResourceViews
+// does, pick being the table of the view a request sees; nil is no
+// function.
+func registerViews(r *SchemaRegistry, table *quarry.Table, pick func(ctx context.Context) (*quarry.Table, error)) error {
+	err := registrable(table)
 	if err != nil {
 		return err
 	}
-	c := engine.Of(res).Core
-	if view == nil {
+	base := engine.Of(table)
+	c := base.Core
+	if pick == nil {
 		err = fmt.Errorf("quarry: %s: registering views without the function that picks a request's view", c.Table)
 		return err
 	}
 	entry := engine.ResourceEntry(c)
 	entry.View = func(ctx context.Context) (engine.RegistryEntry, error) {
-		v, viewErr := view(ctx)
+		v, viewErr := pick(ctx)
 		if viewErr != nil {
 			return engine.RegistryEntry{}, viewErr
 		}
-		if !v.IsViewOf(res) {
+		// A view function may return nil, which is no view of the resource.
+		isView := v != nil && engine.Of(v).IsViewOf(base)
+		if !isView {
 			viewErr = fmt.Errorf("the view function returned a resource that is neither %s nor a view of it", c.Table)
 			return engine.RegistryEntry{}, viewErr
 		}
@@ -100,12 +120,12 @@ func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], vi
 }
 
 // registrable refuses a resource the registry cannot register.
-func registrable[T any](res *quarry.Resource[T]) error {
-	if res == nil {
+func registrable(table *quarry.Table) error {
+	if table == nil {
 		err := errors.New("quarry: registering a nil resource")
 		return err
 	}
-	c := engine.Of(res).Core
+	c := engine.Of(table).Core
 	if c.View {
 		err := fmt.Errorf("quarry: %s: a view (WithPaths, In) is a value for one request and is not registered", c.Table)
 		return err

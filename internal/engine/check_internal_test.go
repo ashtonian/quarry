@@ -144,12 +144,12 @@ func TestCheck_AReadOutlivesTheCallerThatStartedIt(t *testing.T) {
 		starting, cancel := context.WithCancel(context.WithValue(t.Context(), traceKey{}, "trace-1"))
 		var started error
 		var starter sync.WaitGroup
-		starter.Go(func() { started = engine.Checked(starting, engine.Of(items).Core) })
+		starter.Go(func() { started = engine.Checked(starting, engine.Of(items.Table()).Core) })
 		synctest.Wait()
 		waited := make([]error, 2)
 		var waiters sync.WaitGroup
 		for i := range waited {
-			waiters.Go(func() { waited[i] = engine.Checked(t.Context(), engine.Of(items).Core) })
+			waiters.Go(func() { waited[i] = engine.Checked(t.Context(), engine.Of(items.Table()).Core) })
 		}
 		synctest.Wait()
 		cancel()
@@ -162,9 +162,9 @@ func TestCheck_AReadOutlivesTheCallerThatStartedIt(t *testing.T) {
 		}
 		assert.Equal(t, 1, reader.reads, "one query answers every waiter")
 		assert.Equal(t, "trace-1", trace, "the read keeps the starter's values")
-		require.NoError(t, engine.Checked(t.Context(), engine.Of(items).Core))
+		require.NoError(t, engine.Checked(t.Context(), engine.Of(items.Table()).Core))
 		assert.Equal(t, 1, reader.reads, "the verdict is cached")
-		assert.Equal(t, itemsCatalog(), engine.Typing(engine.ProviderOf(engine.Of(items).Core)), "the facts type the statements")
+		assert.Equal(t, itemsCatalog(), engine.Typing(engine.ProviderOf(engine.Of(items.Table()).Core)), "the facts type the statements")
 	})
 }
 
@@ -223,11 +223,11 @@ func TestCheck_APanicNoCallerTakesReachesTheNextCaller(t *testing.T) {
 		request func(ctx context.Context, items *quarry.Resource[checkedItem]) error
 	}{
 		{"the resource's check", "postgres", filtersql.Postgres(filtersql.PostgresConfig{}), 1, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
-			err := engine.Checked(ctx, engine.Of(items).Core)
+			err := engine.Checked(ctx, engine.Of(items.Table()).Core)
 			return err
 		}},
 		{"a lookup table's read", "cockroachdb", filtersql.Cockroach(filtersql.CockroachConfig{}), 2, func(ctx context.Context, items *quarry.Resource[checkedItem]) error {
-			err := engine.Ready(ctx, engine.Of(items).Core, lookingUp("grants"))
+			err := engine.Ready(ctx, engine.Of(items.Table()).Core, lookingUp("grants"))
 			return err
 		}},
 	}
@@ -238,7 +238,7 @@ func TestCheck_APanicNoCallerTakesReachesTheNextCaller(t *testing.T) {
 				observer := &panicsAtCheck{at: tt.at, release: make(chan struct{}), value: errObserverPanicked}
 				items := checkedItemsIn(t, sqlexec.Config{Name: tt.provider, Dialect: tt.dialect, Catalog: observedReader{}, Observer: observer})
 				if tt.at > 1 {
-					require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, engine.Scope{}))
+					require.NoError(t, engine.Ready(t.Context(), engine.Of(items.Table()).Core, engine.Scope{}))
 				}
 				starting, cancel := context.WithCancel(t.Context())
 				var started error
@@ -297,13 +297,13 @@ func TestCheck_APanickingReadReachesEveryWaiter(t *testing.T) {
 		var starter sync.WaitGroup
 		starter.Go(func() {
 			defer func() { raised = recover() }()
-			_ = engine.Checked(t.Context(), engine.Of(items).Core)
+			_ = engine.Checked(t.Context(), engine.Of(items.Table()).Core)
 		})
 		synctest.Wait()
 		waited := make([]error, 2)
 		var waiters sync.WaitGroup
 		for i := range waited {
-			waiters.Go(func() { waited[i] = engine.Checked(t.Context(), engine.Of(items).Core) })
+			waiters.Go(func() { waited[i] = engine.Checked(t.Context(), engine.Of(items.Table()).Core) })
 		}
 		synctest.Wait()
 		close(release)
@@ -326,12 +326,12 @@ func TestCheck_APanickingReadReachesEveryWaiter(t *testing.T) {
 			require.ErrorIs(t, err, errObserverPanicked)
 		}
 		assert.Equal(t, 1, reader.reads, "the waiters start no read of their own")
-		assert.Nil(t, engine.CheckVerdict(engine.Of(items).Core), "the panicked read answers no check")
-		assert.Empty(t, engine.Typing(engine.ProviderOf(engine.Of(items).Core)), "the panicked read types no statement")
+		assert.Nil(t, engine.CheckVerdict(engine.Of(items.Table()).Core), "the panicked read answers no check")
+		assert.Empty(t, engine.Typing(engine.ProviderOf(engine.Of(items.Table()).Core)), "the panicked read types no statement")
 
-		require.NoError(t, engine.Checked(t.Context(), engine.Of(items).Core))
+		require.NoError(t, engine.Checked(t.Context(), engine.Of(items.Table()).Core))
 		assert.Equal(t, 2, reader.reads, "nothing was cached: the next caller reads again")
-		assert.Equal(t, itemsCatalog(), engine.Typing(engine.ProviderOf(engine.Of(items).Core)))
+		assert.Equal(t, itemsCatalog(), engine.Typing(engine.ProviderOf(engine.Of(items.Table()).Core)))
 	})
 }
 
@@ -351,9 +351,9 @@ func TestCheck_ADeclarationDuringAReadIsReadAgain(t *testing.T) {
 		items := checkedItems(t, reader)
 		var err error
 		var wg sync.WaitGroup
-		wg.Go(func() { err = engine.Checked(t.Context(), engine.Of(items).Core) })
+		wg.Go(func() { err = engine.Checked(t.Context(), engine.Of(items.Table()).Core) })
 		synctest.Wait()
-		engine.Of(items).Core.Declare(engine.Of(items).Core.Desc)
+		engine.Of(items.Table()).Core.Declare(engine.Of(items.Table()).Core.Desc)
 		close(release)
 		wg.Wait()
 		require.NoError(t, err)
@@ -379,7 +379,7 @@ func TestCheck_AFailedReadReachesEveryWaiter(t *testing.T) {
 		errs := make([]error, 3)
 		var wg sync.WaitGroup
 		for i := range errs {
-			wg.Go(func() { errs[i] = engine.Checked(t.Context(), engine.Of(items).Core) })
+			wg.Go(func() { errs[i] = engine.Checked(t.Context(), engine.Of(items.Table()).Core) })
 			synctest.Wait()
 		}
 		close(release)
@@ -388,7 +388,7 @@ func TestCheck_AFailedReadReachesEveryWaiter(t *testing.T) {
 			require.ErrorIs(t, err, lost)
 		}
 		assert.Equal(t, 1, reader.reads, "one read for every waiter")
-		require.NoError(t, engine.Checked(t.Context(), engine.Of(items).Core))
+		require.NoError(t, engine.Checked(t.Context(), engine.Of(items.Table()).Core))
 		assert.Equal(t, 2, reader.reads)
 	})
 }
@@ -418,16 +418,18 @@ func TestCheck_ALookupTableIsReadOnDemandOnceAndKept(t *testing.T) {
 			return columns, nil
 		}}
 		items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), Catalog: reader})
-		require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, engine.Scope{}))
+		require.NoError(t, engine.Ready(t.Context(), engine.Of(items.Table()).Core, engine.Scope{}))
 		starting, cancel := context.WithCancel(context.WithValue(t.Context(), traceKey{}, "trace-1"))
 		var started error
 		var starter sync.WaitGroup
-		starter.Go(func() { started = engine.Ready(starting, engine.Of(items).Core, lookingUp("grants")) })
+		starter.Go(func() { started = engine.Ready(starting, engine.Of(items.Table()).Core, lookingUp("grants")) })
 		synctest.Wait()
 		waited := make([]error, 2)
 		var waiters sync.WaitGroup
 		for i := range waited {
-			waiters.Go(func() { waited[i] = engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("roles", "grants")) })
+			waiters.Go(func() {
+				waited[i] = engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("roles", "grants"))
+			})
 		}
 		synctest.Wait()
 		cancel()
@@ -441,11 +443,11 @@ func TestCheck_ALookupTableIsReadOnDemandOnceAndKept(t *testing.T) {
 		}
 		assert.Equal(t, [][]string{{"items"}, {"grants"}, {"roles"}}, reader.asked, "one read of each table no read had found")
 		assert.Equal(t, "trace-1", trace, "the read keeps the starter's values")
-		assert.Equal(t, heldCatalog("items", "grants", "roles"), engine.Typing(engine.ProviderOf(engine.Of(items).Core)), "the tables found type the statements")
+		assert.Equal(t, heldCatalog("items", "grants", "roles"), engine.Typing(engine.ProviderOf(engine.Of(items.Table()).Core)), "the tables found type the statements")
 
-		require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("grants", "roles")))
+		require.NoError(t, engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("grants", "roles")))
 		assert.Equal(t, 3, reader.reads, "the tables found are kept")
-		flights := engine.TableFlights(engine.Of(items).Core)
+		flights := engine.TableFlights(engine.Of(items.Table()).Core)
 		assert.Zero(t, flights, "no read is under way")
 	})
 }
@@ -465,24 +467,24 @@ func TestCheck_ALookupTableNotFoundIsReadAgain(t *testing.T) {
 		return columns, nil
 	}}
 	items := checkedItemsIn(t, sqlexec.Config{Name: "cockroachdb", Dialect: filtersql.Cockroach(filtersql.CockroachConfig{}), Catalog: reader})
-	require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, engine.Scope{}))
+	require.NoError(t, engine.Ready(t.Context(), engine.Of(items.Table()).Core, engine.Scope{}))
 
-	err := engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("grants"))
+	err := engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("grants"))
 	require.ErrorIs(t, err, lost)
-	err = engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("grants"))
+	err = engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("grants"))
 	require.NoError(t, err, "the failed read is read again")
-	err = engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("absent", "grants"))
+	err = engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("absent", "grants"))
 	require.ErrorIs(t, err, quarry.ErrTableNotFound)
 	require.EqualError(t, err, "quarry: items: table absent: the database has no such table")
-	err = engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("absent"))
+	err = engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("absent"))
 	require.ErrorIs(t, err, quarry.ErrTableNotFound, "the table not found is read again")
 	assert.Equal(t, [][]string{{"items"}, {"grants"}, {"grants"}, {"absent"}, {"absent"}}, reader.asked)
 
-	err = engine.ProviderOf(engine.Of(items).Core).Check(t.Context(), "absent", "roles")
+	err = engine.ProviderOf(engine.Of(items.Table()).Core).Check(t.Context(), "absent", "roles")
 	require.ErrorIs(t, err, quarry.ErrTableNotFound)
 	require.EqualError(t, err, "quarry: cockroachdb: table absent: the database has no such table")
-	assert.Equal(t, heldCatalog("items", "grants", "roles"), engine.Typing(engine.ProviderOf(engine.Of(items).Core)))
-	require.NoError(t, engine.ProviderOf(engine.Of(items).Core).Check(t.Context(), "grants", "roles"))
+	assert.Equal(t, heldCatalog("items", "grants", "roles"), engine.Typing(engine.ProviderOf(engine.Of(items.Table()).Core)))
+	require.NoError(t, engine.ProviderOf(engine.Of(items.Table()).Core).Check(t.Context(), "grants", "roles"))
 	assert.Equal(t, 6, reader.reads, "Check reads only the tables no read has found")
 }
 
@@ -494,7 +496,7 @@ func TestCheck_ALookupTableOnPostgreSQLIsNotRead(t *testing.T) {
 		return columns, nil
 	}}
 	items := checkedItems(t, reader)
-	require.NoError(t, engine.Ready(t.Context(), engine.Of(items).Core, lookingUp("grants", "absent")))
+	require.NoError(t, engine.Ready(t.Context(), engine.Of(items.Table()).Core, lookingUp("grants", "absent")))
 	assert.Equal(t, [][]string{{"items"}}, reader.asked)
 }
 
@@ -858,7 +860,7 @@ func TestCheck_ARefusalIsKeptForTheResourcesLife(t *testing.T) {
 	assert.True(t, ok, "%v", err)
 	err = p.Check(t.Context())
 	require.EqualError(t, err, want)
-	err = engine.Checked(t.Context(), engine.Of(items).Core)
+	err = engine.Checked(t.Context(), engine.Of(items.Table()).Core)
 	require.EqualError(t, err, want)
 	assert.Equal(t, 1, reader.reads, "the refusal's read is the only one")
 }

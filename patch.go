@@ -28,20 +28,20 @@ const (
 // PatchBodyLimit): MaxInputSize, the size the patch parsers hold a body to,
 // or 1 MiB when MaxInputSize is unlimited, and a longer one is E2063. A
 // read that fails is a *quarryerr.BodyReadError.
-func (a *resourceAPI) ParsePatchRequest(contentType string, body io.Reader, opts ...PatchOption) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ParsePatchRequest(contentType, body, opts...)
+func (t *Table) ParsePatchRequest(contentType string, body io.Reader, opts ...PatchOption) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ParsePatchRequest(contentType, body, opts...)
 	return parsedPatch, err
 }
 
 // ParsePatch validates and parses a JSON Patch document.
-func (a *resourceAPI) ParsePatch(body []byte, opts ...PatchOption) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ParsePatch(body, opts...)
+func (t *Table) ParsePatch(body []byte, opts ...PatchOption) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ParsePatch(body, opts...)
 	return parsedPatch, err
 }
 
 // ParseMergePatch validates and parses a JSON Merge Patch (RFC 7396) body.
-func (a *resourceAPI) ParseMergePatch(body []byte, opts ...PatchOption) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ParseMergePatch(body, opts...)
+func (t *Table) ParseMergePatch(body []byte, opts ...PatchOption) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ParseMergePatch(body, opts...)
 	return parsedPatch, err
 }
 
@@ -49,30 +49,30 @@ func (a *resourceAPI) ParseMergePatch(body []byte, opts ...PatchOption) (*patch.
 // elsewhere, or built in code — exactly as ParseMergePatch validates its
 // body: a nested map merges, any other value (a Go value of the path's type
 // included) replaces, nil removes. No JSON round trip.
-func (a *resourceAPI) MergePatchMap(m map[string]any, opts ...PatchOption) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).MergePatchMap(m, opts...)
+func (t *Table) MergePatchMap(m map[string]any, opts ...PatchOption) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).MergePatchMap(m, opts...)
 	return parsedPatch, err
 }
 
 // ServerMergePatchMap is MergePatchMap for a write the server makes, which
 // may also set the `quarry:"server"` fields (ParseServerMergePatch).
-func (a *resourceAPI) ServerMergePatchMap(m map[string]any) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ServerMergePatchMap(m)
+func (t *Table) ServerMergePatchMap(m map[string]any) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ServerMergePatchMap(m)
 	return parsedPatch, err
 }
 
 // ValidateOperations validates JSON Patch operations built in code against
 // the patch schema, as ParsePatch validates a body: paths, operations,
 // value types, limits. Use it instead of assembling a ParsedPatch by hand.
-func (a *resourceAPI) ValidateOperations(ops []patch.RawPatchOp, opts ...PatchOption) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ValidateOperations(ops, opts...)
+func (t *Table) ValidateOperations(ops []patch.RawPatchOp, opts ...PatchOption) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ValidateOperations(ops, opts...)
 	return parsedPatch, err
 }
 
 // ValidateServerOperations is ValidateOperations for a write the server
 // makes, against the server patch schema.
-func (a *resourceAPI) ValidateServerOperations(ops []patch.RawPatchOp) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ValidateServerOperations(ops)
+func (t *Table) ValidateServerOperations(ops []patch.RawPatchOp) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ValidateServerOperations(ops)
 	return parsedPatch, err
 }
 
@@ -81,8 +81,8 @@ func (a *resourceAPI) ValidateServerOperations(ops []patch.RawPatchOp) (*patch.P
 // sets, such as a rotated credential's fingerprint. Never pass it a request
 // body; ParseMergePatch is the request path. The result applies through the
 // same repositories, ApplyValidatedPatch included.
-func (a *resourceAPI) ParseServerMergePatch(body []byte) (*patch.ParsedPatch, error) {
-	parsedPatch, err := engine.Of(a).ParseServerMergePatch(body)
+func (t *Table) ParseServerMergePatch(body []byte) (*patch.ParsedPatch, error) {
+	parsedPatch, err := engine.Of(t).ParseServerMergePatch(body)
 	return parsedPatch, err
 }
 
@@ -91,7 +91,7 @@ func (a *resourceAPI) ParseServerMergePatch(body []byte) (*patch.ParsedPatch, er
 // resource did not parse, by hand or against another schema, is ErrForeign,
 // and one with findings (WithPatchFindings) ErrUnjudged.
 func (r *Resource[T]) ApplyValidatedPatch(parsed *patch.ParsedPatch, target T) (T, error) {
-	err := engine.Of(r).Core.OwnsPatch(parsed, "patch")
+	err := engine.Of(r.table).Core.OwnsPatch(parsed, "patch")
 	if err != nil {
 		var zero T
 		return zero, err
@@ -103,7 +103,7 @@ func (r *Resource[T]) ApplyValidatedPatch(parsed *patch.ParsedPatch, target T) (
 // ApplyPatch validates a JSON Patch document and applies it to a struct.
 func (r *Resource[T]) ApplyPatch(body []byte, target T, opts ...PatchOption) (T, error) {
 	var zero T
-	parsed, err := r.ParsePatch(body, opts...)
+	parsed, err := r.table.ParsePatch(body, opts...)
 	if err != nil {
 		return zero, err
 	}

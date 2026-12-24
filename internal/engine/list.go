@@ -956,7 +956,7 @@ func (r *Core) pageCapacity(limit int) int {
 // page read backward; and a prefix of rows, sharing their array, for one
 // read forward.
 func (r *Core) page(rows RowSlice, limit int, keyset filter.CursorPlan) (RowsPage, error) {
-	page, err := filter.NewPage(indices(rows.len()), limit, keyset, func(at int, column string) (any, error) {
+	page, err := filter.NewPage(indices(rows.Len()), limit, keyset, func(at int, column string) (any, error) {
 		columnValue, err := r.ColumnValue(rows.at(at), column)
 		return columnValue, err
 	})

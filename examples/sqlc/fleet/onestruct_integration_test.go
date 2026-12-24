@@ -35,7 +35,7 @@ func TestOneStruct_SqlcModelIsTheResourceType(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, created.Created, 1)
 
-	req, err := devices.ParseList(url.Values{"name_ilike": {"%boiler%"}})
+	req, err := devices.Table().ParseList(url.Values{"name_ilike": {"%boiler%"}})
 	require.NoError(t, err)
 	page, err := devices.List(t.Context(), req, acme)
 	require.NoError(t, err)

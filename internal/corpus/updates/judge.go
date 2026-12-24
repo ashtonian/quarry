@@ -88,9 +88,9 @@ func openJudged(t *testing.T, b kit.SQLBackend) (*quarry.Resource[judgedItem], *
 // with its broken constraints kept.
 func judgedPatch(t *testing.T, r *quarry.Resource[judgedItem], body string) *patch.ParsedPatch {
 	t.Helper()
-	parse := r.ParseMergePatch
+	parse := r.Table().ParseMergePatch
 	if strings.HasPrefix(body, "[") {
-		parse = r.ParsePatch
+		parse = r.Table().ParsePatch
 	}
 	parsed, err := parse([]byte(body), quarry.WithPatchFindings())
 	require.NoError(t, err, body)
@@ -116,10 +116,10 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 			}
 			return rows
 		}
-		replacement, err := r.ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
+		replacement, err := r.Table().ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
 		require.NoError(t, err)
 		live := []string{"j1", "j2", "j3", "j4", "j5"}
-		byFilter, err := r.ParseFilter(`{"name":"old"}`)
+		byFilter, err := r.Table().ParseFilter(`{"name":"old"}`)
 		require.NoError(t, err)
 		tests := []struct {
 			name    string
@@ -183,7 +183,7 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 		}
 
 		t.Run("a batch's later chunk is one", func(t *testing.T) {
-			plan, err := quarryplan.UpdateBatch(r, batch(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
+			plan, err := quarryplan.UpdateBatch(r.Table(), batch(), t1, quarry.WithLimits(quarry.Limits{MaxParameters: 16}))
 			require.NoError(t, err)
 			assert.Greater(t, len(plan.Chunks), 1)
 		})
@@ -207,7 +207,7 @@ func judgeRefusalWritesNothing(t *testing.T, engine kit.Engine) {
 
 		t.Run("in an application's transaction, which goes on", func(t *testing.T) {
 			judged := &kit.Judgments[judgedItem]{Err: errors.New("refused")}
-			err := r.Provider().Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
+			err := r.Table().Provider().Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
 				in, err := r.In(tx)
 				if err != nil {
 					return err
@@ -249,7 +249,7 @@ func (e *judgeRefused) Error() string {
 func judgeSeesTheRowsTheUpdateReturns(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		f := newStoredPatchFixture(t, b)
-		require.NoError(t, f.r.Provider().Check(t.Context()))
+		require.NoError(t, f.r.Table().Provider().Check(t.Context()))
 		for _, tc := range storedPatchCases(t) {
 			if tc.only != "" && tc.only != b.Engine {
 				continue
@@ -485,7 +485,7 @@ func judgeSendsNoStatementMore(t *testing.T, engine kit.Engine) {
 		r, _ := openJudged(t, b)
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
-		byFilter, err := r.ParseFilter(`{"id":{"$in":["j1","j2"]}}`)
+		byFilter, err := r.Table().ParseFilter(`{"id":{"$in":["j1","j2"]}}`)
 		require.NoError(t, err)
 		accept := quarry.Judge(func(context.Context, []quarry.JudgedRow[judgedItem]) error { return nil })
 		statements := func(t *testing.T, body string, target quarry.Target, opts ...quarry.UpdateOption) []string {
@@ -556,11 +556,11 @@ func judgeDecidesFindings(t *testing.T, engine kit.Engine) {
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
 		const body = `{"mode":"idle","name":"far too long","rank":12,"tags":[]}`
-		_, err := r.ParseMergePatch([]byte(body))
+		_, err := r.Table().ParseMergePatch([]byte(body))
 		assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), kit.CodeOf(t, err))
 		broken := judgedPatch(t, r, body)
 		batch := []quarry.RowUpdate{{Key: quarry.Key{"j1"}, Patch: judgedPatch(t, r, `{"name":"ok"}`)}, {Key: quarry.Key{"j2"}, Patch: broken}}
-		byFilter, err := r.ParseFilter(`{"name":"old"}`)
+		byFilter, err := r.Table().ParseFilter(`{"name":"old"}`)
 		require.NoError(t, err)
 		columns := []string{"id", "name", "mode", "rank", "version"}
 		before := b.TableRows(t, db, "jd_items", columns...)
@@ -579,11 +579,11 @@ func judgeDecidesFindings(t *testing.T, engine kit.Engine) {
 				return err
 			},
 			"quarryplan.Update": func() error {
-				_, err := quarryplan.Update(r, broken, quarry.ByID("j1"), t1)
+				_, err := quarryplan.Update(r.Table(), broken, quarry.ByID("j1"), t1)
 				return err
 			},
 			"quarryplan.UpdateBatch": func() error {
-				_, err := quarryplan.UpdateBatch(r, batch, t1)
+				_, err := quarryplan.UpdateBatch(r.Table(), batch, t1)
 				return err
 			},
 			"ApplyValidatedPatch": func() error {
@@ -595,19 +595,19 @@ func judgeDecidesFindings(t *testing.T, engine kit.Engine) {
 		}
 		for name, build := range map[string]func() error{
 			"quarryplan.Update": func() error {
-				_, err := quarryplan.Update(r, broken, quarry.ByID("j1"), t1, accept)
+				_, err := quarryplan.Update(r.Table(), broken, quarry.ByID("j1"), t1, accept)
 				return err
 			},
 			"quarryplan.UpdateBatch": func() error {
-				_, err := quarryplan.UpdateBatch(r, batch, t1, accept)
+				_, err := quarryplan.UpdateBatch(r.Table(), batch, t1, accept)
 				return err
 			},
 			"quarryplan.Restore": func() error {
-				_, err := quarryplan.Restore(r, quarry.ByID("j6"), t1, accept)
+				_, err := quarryplan.Restore(r.Table(), quarry.ByID("j6"), t1, accept)
 				return err
 			},
 			"quarryplan.Replace": func() error {
-				req, err := r.ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
+				req, err := r.Table().ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{},"seen":[]}`))
 				require.NoError(t, err)
 				_, err = quarryplan.Replace(ctx, r, req, quarry.Key{"j1"}, t1, accept)
 				return err
@@ -703,7 +703,7 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		require.NoError(t, p.Check(t.Context()))
 		ctx := t.Context()
-		on, err := r.ParseFilter(`{"mode":"on"}`)
+		on, err := r.Table().ParseFilter(`{"mode":"on"}`)
 		require.NoError(t, err)
 		stored := func() [][]any {
 			rows := b.TableRows(t, db, "jd_places", "id", "mode", "profile", "sites")
@@ -731,10 +731,10 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine kit.Engine) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
-				parse, batches := r.ParseMergePatch, true
+				parse, batches := r.Table().ParseMergePatch, true
 				if strings.HasPrefix(tt.body, "[") {
 					// A batch writes no document member the stored row decides.
-					parse, batches = r.ParsePatch, false
+					parse, batches = r.Table().ParsePatch, false
 				}
 				_, plain := parse([]byte(tt.body))
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), kit.CodeOf(t, plain))
@@ -792,9 +792,9 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine kit.Engine) {
 					assert.Equal(t, tt.row, accepted.Calls[0][seen].Stored, name)
 					assert.Equal(t, patched, accepted.Calls[0][seen].Patched, name)
 				}
-				_, err = quarryplan.Update(r, parsed, quarry.ByID(tt.row.ID), quarry.Scope{})
+				_, err = quarryplan.Update(r.Table(), parsed, quarry.ByID(tt.row.ID), quarry.Scope{})
 				require.ErrorIs(t, err, quarry.ErrUnjudged)
-				_, err = quarryplan.UpdateBatch(r, batch, quarry.Scope{})
+				_, err = quarryplan.UpdateBatch(r.Table(), batch, quarry.Scope{})
 				require.ErrorIs(t, err, quarry.ErrUnjudged)
 				_, err = r.ApplyValidatedPatch(parsed, tt.row)
 				require.ErrorIs(t, err, quarry.ErrUnjudged)
@@ -804,9 +804,9 @@ func judgeSeesTheDocumentItCannotAccept(t *testing.T, engine kit.Engine) {
 
 		t.Run("a body written whole is refused as ever", func(t *testing.T) {
 			const body = `{"id":"new","mode":"on","profile":{"name":"n","limit":"many"},"sites":{}}`
-			_, plain := r.ParseCreate([]byte(body))
+			_, plain := r.Table().ParseCreate([]byte(body))
 			require.Error(t, plain)
-			_, err := r.ParseCreate([]byte(body), quarry.WithPatchFindings())
+			_, err := r.Table().ParseCreate([]byte(body), quarry.WithPatchFindings())
 			require.EqualError(t, err, plain.Error())
 		})
 	})
@@ -850,7 +850,7 @@ func judgeSeesReplacesAndRestores(t *testing.T, engine kit.Engine) {
 		r, _ := openJudged(t, b)
 		ctx := t.Context()
 		t1 := quarry.Scope{Tenant: "t1"}
-		req, err := r.ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{"k":[1,{"a":null}]},"seen":[]}`))
+		req, err := r.Table().ParseReplace([]byte(`{"name":"new","mode":"off","rank":2,"tags":["b"],"attrs":{"k":[1,{"a":null}]},"seen":[]}`))
 		require.NoError(t, err)
 		judged := &kit.Judgments[judgedItem]{}
 		res, err := r.Replace(ctx, req, quarry.Key{"j1"}, t1, quarry.Judge(judged.Judge))

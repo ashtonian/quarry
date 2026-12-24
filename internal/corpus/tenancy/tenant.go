@@ -90,8 +90,8 @@ func runTenantKeyGraph(t *testing.T, b kit.SQLBackend) {
 		devices := quarry.Of(bound, devicesDef)
 
 		assert.Equal(t, []int{1}, tenantIDs(t, db, devices, `{"commands":{"$some":{"status":"sent"}}}`, "1"))
-		quarrytest.Checked(t, devices.Provider())
-		_, err := quarryplan.List(devices, nil, quarry.Scope{Tenant: "3000000000"})
+		quarrytest.Checked(t, devices.Table().Provider())
+		_, err := quarryplan.List(devices.Table(), nil, quarry.Scope{Tenant: "3000000000"})
 		assert.ErrorIs(t, err, quarry.ErrTenantInvalid, "commands.tenant_id cannot hold it")
 	})
 
@@ -125,10 +125,10 @@ type fixtureTable struct {
 // rows of quarryplan.List's page statement, whose first column is the id.
 func tenantIDs[T any](t *testing.T, db *sql.DB, r *quarry.Resource[T], filterJSON, tenant string) []int {
 	t.Helper()
-	req, err := r.ParseListInput(quarry.ListInput{Filter: filterJSON})
+	req, err := r.Table().ParseListInput(quarry.ListInput{Filter: filterJSON})
 	require.NoError(t, err)
-	quarrytest.Checked(t, r.Provider())
-	plan, err := quarryplan.List(r, req, quarry.Scope{Tenant: tenant})
+	quarrytest.Checked(t, r.Table().Provider())
+	plan, err := quarryplan.List(r.Table(), req, quarry.Scope{Tenant: tenant})
 	require.NoError(t, err)
 	iDs := quarrytest.ItemIDs(dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...), func(row []any) int {
 		n := int(kit.AsInt64(t, row[0]))
@@ -200,7 +200,7 @@ func runIntegerTenantKeys(t *testing.T, b kit.SQLBackend) {
 	devices := intTenantResources(t, provider)
 	list := func(tenant string, q url.Values) *filter.Page[intTenantDevice] {
 		t.Helper()
-		req, err := devices.ParseList(q)
+		req, err := devices.Table().ParseList(q)
 		require.NoError(t, err)
 		page := kit.ListPage(t, devices, req, quarry.Scope{Tenant: tenant})
 		return page
@@ -232,13 +232,13 @@ func runIntegerTenantKeys(t *testing.T, b kit.SQLBackend) {
 	})
 
 	t.Run("updates and membership writes stay in the tenant", func(t *testing.T) {
-		p, err := devices.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		p, err := devices.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		res, err := devices.Update(t.Context(), p, quarry.ByID(3), quarry.Scope{Tenant: "1"})
 		require.NoError(t, err)
 		assert.Zero(t, res, "device 3 is tenant 2's")
 
-		p, err = devices.ParseMergePatch([]byte(`{"tags":[20, 21]}`))
+		p, err = devices.Table().ParseMergePatch([]byte(`{"tags":[20, 21]}`))
 		require.NoError(t, err)
 		res, err = devices.Update(t.Context(), p, quarry.ByID(2), quarry.Scope{Tenant: "1"})
 		require.NoError(t, err)
@@ -292,7 +292,7 @@ func integerTenantKeysPairsHoldTheBoundKey(t *testing.T, engine kit.Engine) {
 			junction, quarry.Includable(), quarry.Writable())))
 		bound := quarrytest.BindModel(t, model, provider)
 		devices := quarry.Of(bound, devicesDef)
-		p, err := devices.ParseMergePatch([]byte(`{"commands":[7]}`))
+		p, err := devices.Table().ParseMergePatch([]byte(`{"commands":[7]}`))
 		require.NoError(t, err)
 		res, err := devices.Update(t.Context(), p, quarry.ByID(1), quarry.Scope{Tenant: "44"})
 		require.NoError(t, err)

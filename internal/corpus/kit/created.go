@@ -140,7 +140,7 @@ func BindCreatedItems[T any](t *testing.T, p *quarry.Provider, opts []quarry.Opt
 // Batch is body, a create batch, parsed by r.
 func Batch[T any](t *testing.T, r *quarry.Resource[T], body string) []*quarry.CreateRequest {
 	t.Helper()
-	rows, err := r.ParseCreateBatch([]byte(body))
+	rows, err := r.Table().ParseCreateBatch([]byte(body))
 	require.NoError(t, err)
 	return rows
 }

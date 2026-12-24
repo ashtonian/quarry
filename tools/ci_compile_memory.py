@@ -4,7 +4,7 @@
 The compiler writes a generic function once for each shape of type a package
 instantiates it with, and a method of a generic type twice, so what a compile
 takes grows with the row types a package declares quarry's resources for:
-about 330 functions and over 20 MiB each. A package declaring a few hundred
+about 245 functions and 15 MiB each. A package declaring a few hundred
 takes several GiB, which a runner building several packages at once does not
 have.
 

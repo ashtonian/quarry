@@ -56,7 +56,8 @@ func TypedRows[T any](rows RowSlice) []T {
 	return items
 }
 
-func (s RowSlice) len() int {
+// Len is the number of rows; 0 for the zero RowSlice.
+func (s RowSlice) Len() int {
 	if !s.V.IsValid() {
 		return 0
 	}
@@ -68,6 +69,23 @@ func (s RowSlice) len() int {
 func (s RowSlice) at(i int) reflect.Value {
 	row := s.V.Index(i)
 	return row
+}
+
+// Row is row i as a *T, the address of the slice's element, for a typed
+// entry point to assert.
+func (s RowSlice) Row(i int) any {
+	row := s.at(i).Addr().Interface()
+	return row
+}
+
+// Items are the rows, each a *T to its element of the slice's array, for
+// code that serves rows without T; never nil.
+func (s RowSlice) Items() []any {
+	items := make([]any, s.Len())
+	for i := range items {
+		items[i] = s.Row(i)
+	}
+	return items
 }
 
 // extend lengthens s, made by newRowSlice and never shortened, to a larger
@@ -100,7 +118,7 @@ func (s *RowSlice) push(row reflect.Value) {
 // for; s keeps its array, so it stays a slice when keep refuses every row.
 func (s *RowSlice) retain(keep func(row reflect.Value) (bool, error)) error {
 	kept := 0
-	for i := range s.len() {
+	for i := range s.Len() {
 		row := s.at(i)
 		ok, err := keep(row)
 		if err != nil {
@@ -122,7 +140,7 @@ func (s *RowSlice) retain(keep func(row reflect.Value) (bool, error)) error {
 
 // pushAll appends a copy of each of rows to s.
 func (s *RowSlice) pushAll(rows RowSlice) {
-	for i := range rows.len() {
+	for i := range rows.Len() {
 		s.push(rows.at(i))
 	}
 }

@@ -66,7 +66,7 @@ func Define[T any](table string, opts ...ResourceOption) (*Definition[T], error)
 	// applier reads only what Define fixed, so every resource bound from d
 	// shares it.
 	resourceOf := func(c *engine.Core) any {
-		r := &Resource[T]{resourceAPI: newResourceAPI(c), applier: applier}
+		r := &Resource[T]{table: newTable(c), applier: applier}
 		return r
 	}
 	d.def = &engine.Definition{Decl: decl, Root: d, ResourceOf: resourceOf}
@@ -127,7 +127,7 @@ func (d *Definition[T]) Table() string { return d.def.Decl.Table }
 
 // TenantColumnName is the column TenantColumn named; "" for a definition
 // without one. A resource bound from d reports the same
-// (Resource.TenantColumnName).
+// (Table.TenantColumnName).
 func (d *Definition[T]) TenantColumnName() string {
 	column := d.def.Decl.TenantColumnName()
 	return column

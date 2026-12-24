@@ -752,11 +752,11 @@ func newCreateSink(r *Core, c composedCreate) *createSink {
 }
 
 func (s *createSink) Inserted(first int, rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.created.len()-first)
+	items, err := s.r.scanRowsOver(rows, nil, s.created.Len()-first)
 	if err != nil {
 		return err
 	}
-	for j := range items.len() {
+	for j := range items.Len() {
 		item := items.at(j)
 		at := first + j
 		switch {
@@ -768,7 +768,7 @@ func (s *createSink) Inserted(first int, rows backend.Rows) error {
 		if err != nil {
 			return err
 		}
-		requested := s.created.len()
+		requested := s.created.Len()
 		if at >= requested || s.filled[at] {
 			err = fmt.Errorf("quarry: %s: the insert returned row %d twice or past its %d rows", s.r.Table, at, requested)
 			return err
@@ -827,8 +827,8 @@ func (s *createSink) Keys() ([]core.Key, error) {
 			return nil, err
 		}
 	}
-	positions := make([]int, 0, s.created.len())
-	keys := make([]Key, 0, s.created.len())
+	positions := make([]int, 0, s.created.Len())
+	keys := make([]Key, 0, s.created.Len())
 	for i, filled := range s.filled {
 		if !filled {
 			continue
@@ -844,7 +844,7 @@ func (s *createSink) Keys() ([]core.Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	aligned := make([]core.Key, s.created.len())
+	aligned := make([]core.Key, s.created.Len())
 	for j, at := range positions {
 		aligned[at] = owners[j]
 	}
@@ -855,12 +855,12 @@ func (s *createSink) RelationRows(n int64) { s.relations += n }
 
 // Reread replaces each inserted row by its key with the row read again.
 func (s *createSink) Reread(rows backend.Rows) error {
-	items, err := s.r.scanRowsOver(rows, nil, s.created.len())
+	items, err := s.r.scanRowsOver(rows, nil, s.created.Len())
 	if err != nil {
 		return err
 	}
-	byID := make(map[string]int, s.created.len())
-	for i := range s.created.len() {
+	byID := make(map[string]int, s.created.Len())
+	for i := range s.created.Len() {
 		if !s.filled[i] {
 			continue
 		}
@@ -871,7 +871,7 @@ func (s *createSink) Reread(rows backend.Rows) error {
 		}
 		byID[id] = i
 	}
-	for j := range items.len() {
+	for j := range items.Len() {
 		item := items.at(j)
 		var id string
 		id, err = s.r.rowKey(item)

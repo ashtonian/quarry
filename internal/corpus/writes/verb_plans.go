@@ -70,17 +70,17 @@ func buildGetDescribesWhatRuns(t *testing.T, engine kit.Engine) {
 		recorder.Take(t)
 		statements := &sentStatements{}
 		ctx := dbtest.OnStatement(t.Context(), statements.record)
-		req, err := r.ParseGet(url.Values{filter.ParamInclude: {"tags"}})
+		req, err := r.Table().ParseGet(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 
 		t.Run("a get of one key and its includes", func(t *testing.T) {
-			plan, err := quarryplan.Get(r, req, []quarry.Key{e1}, t1)
+			plan, err := quarryplan.Get(r.Table(), req, []quarry.Key{e1}, t1)
 			require.NoError(t, err)
 			row, err := r.Get(ctx, req, e1, t1)
 			require.NoError(t, err)
 			assert.Equal(t, map[string][]string{"tags": {"red"}}, row.Relations)
 			describesWhatRan(t, plan.Describe(), quarry.OperationGet, recorder.Take(t))
-			includes, err := quarryplan.IncludeQueries(r, plan, []quarry.Key{e1})
+			includes, err := quarryplan.IncludeQueries(r.Table(), plan, []quarry.Key{e1})
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
 			statements.ran(t, b, plan.Rows.SQL, includes[0].SQL)
@@ -88,7 +88,7 @@ func buildGetDescribesWhatRuns(t *testing.T, engine kit.Engine) {
 
 		t.Run("a get of many keys, a missing one and one named twice among them", func(t *testing.T) {
 			keys := []quarry.Key{{"e2"}, {"nope"}, e1, {"e2"}}
-			plan, err := quarryplan.Get(r, req, keys, t1)
+			plan, err := quarryplan.Get(r.Table(), req, keys, t1)
 			require.NoError(t, err)
 			assert.Equal(t, []quarry.Key{{"e2"}, {"nope"}, e1}, plan.Keys)
 			res, err := r.GetMany(ctx, req, keys, t1)
@@ -97,16 +97,16 @@ func buildGetDescribesWhatRuns(t *testing.T, engine kit.Engine) {
 			describesWhatRan(t, plan.Describe(), quarry.OperationGet, recorder.Take(t))
 			found, err := kit.RowKeys(r, res.Found)
 			require.NoError(t, err)
-			includes, err := quarryplan.IncludeQueries(r, plan, found)
+			includes, err := quarryplan.IncludeQueries(r.Table(), plan, found)
 			require.NoError(t, err)
 			require.Len(t, includes, 1)
 			statements.ran(t, b, plan.Rows.SQL, includes[0].SQL)
 		})
 
 		t.Run("an existence check", func(t *testing.T) {
-			plan, err := quarryplan.Exists(r, e1, t1)
+			plan, err := quarryplan.Exists(r.Table(), e1, t1)
 			require.NoError(t, err)
-			found, err := r.Exists(ctx, e1, t1)
+			found, err := r.Table().Exists(ctx, e1, t1)
 			require.NoError(t, err)
 			assert.True(t, found)
 			describesWhatRan(t, plan.Describe(), observe.OperationExists, recorder.Take(t))
@@ -114,12 +114,12 @@ func buildGetDescribesWhatRuns(t *testing.T, engine kit.Engine) {
 		})
 
 		t.Run("a get that locks its row", func(t *testing.T) {
-			plan, err := quarryplan.Get(r, nil, []quarry.Key{e1}, t1, quarry.ForUpdate())
+			plan, err := quarryplan.Get(r.Table(), nil, []quarry.Key{e1}, t1, quarry.ForUpdate())
 			require.NoError(t, err)
 			if b.PostgresFamily() {
 				assert.True(t, strings.HasSuffix(plan.Rows.SQL, " FOR UPDATE"), plan.Rows.SQL)
 			}
-			tx, err := r.Provider().Begin(ctx)
+			tx, err := r.Table().Provider().Begin(ctx)
 			require.NoError(t, err)
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
@@ -146,7 +146,7 @@ func buildReplaceDescribesWhatRuns(t *testing.T, engine kit.Engine) {
 		e1 := quarry.Key{"e1"}
 		parsed := func(t *testing.T, body string) *quarry.ReplaceRequest {
 			t.Helper()
-			req, err := r.ParseReplace([]byte(body))
+			req, err := r.Table().ParseReplace([]byte(body))
 			require.NoError(t, err)
 			return req
 		}

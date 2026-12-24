@@ -131,7 +131,7 @@ func tenancyVerbs() []tenancyVerb {
 	verbs := []tenancyVerb{
 		{name: "list", held: []string{"d1"}, every: []string{"d1", "d2"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				req, err := r.ParseListInput(quarry.ListInput{})
+				req, err := r.Table().ParseListInput(quarry.ListInput{})
 				require.NoError(t, err)
 				page, err := r.List(t.Context(), req, s)
 				if err != nil {
@@ -163,9 +163,9 @@ func tenancyVerbs() []tenancyVerb {
 			}},
 		{name: "facets", held: []string{"one"}, every: []string{"one", "two"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				req, err := r.ParseFacets(url.Values{filter.ParamFacets: {"name"}})
+				req, err := r.Table().ParseFacets(url.Values{filter.ParamFacets: {"name"}})
 				require.NoError(t, err)
-				facets, err := r.Facets(t.Context(), req, s)
+				facets, err := r.Table().Facets(t.Context(), req, s)
 				if err != nil {
 					return nil, err
 				}
@@ -178,7 +178,7 @@ func tenancyVerbs() []tenancyVerb {
 			}},
 		{name: "get", held: []string{"d1"}, every: []string{"d1", "d2"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				req, err := r.ParseGetInput(quarry.GetInput{})
+				req, err := r.Table().ParseGetInput(quarry.GetInput{})
 				require.NoError(t, err)
 				var ids []string
 				for _, id := range []string{"d1", "d2"} {
@@ -197,7 +197,7 @@ func tenancyVerbs() []tenancyVerb {
 		// tenant column, and none otherwise.
 		{name: "create", held: []string{"n1@a"}, every: []string{"n1@"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				row, err := r.ParseCreate([]byte(`{"id":"n1","name":"new"}`))
+				row, err := r.Table().ParseCreate([]byte(`{"id":"n1","name":"new"}`))
 				require.NoError(t, err)
 				res, err := r.Create(t.Context(), []*quarry.CreateRequest{row}, s)
 				if err != nil {
@@ -215,7 +215,7 @@ func tenancyVerbs() []tenancyVerb {
 			}},
 		{name: "update", held: []string{"d1"}, every: []string{"d1", "d2"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				p, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"renamed"}]`))
+				p, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"renamed"}]`))
 				require.NoError(t, err)
 				res, err := r.Update(t.Context(), p, keys, s)
 				if err != nil {
@@ -226,7 +226,7 @@ func tenancyVerbs() []tenancyVerb {
 			}},
 		{name: "replace", held: []string{"d1"}, every: []string{"d1", "d2"},
 			run: func(t *testing.T, r *quarry.Resource[tenancyDevice], s quarry.Scope) ([]string, error) {
-				req, err := r.ParseReplace([]byte(`{"name":"replaced"}`))
+				req, err := r.Table().ParseReplace([]byte(`{"name":"replaced"}`))
 				require.NoError(t, err)
 				var ids []string
 				for _, id := range []string{"d1", "d2"} {
@@ -421,9 +421,9 @@ func tenancyRequiredRefusesTheUndeclared(t *testing.T, engine kit.Engine) {
 func tenancyGlobalHoldsItsRelationsToTheTenant(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		f := openTenancy(t, b)
-		include, err := f.global.ParseListInput(quarry.ListInput{Include: []string{"logs"}})
+		include, err := f.global.Table().ParseListInput(quarry.ListInput{Include: []string{"logs"}})
 		require.NoError(t, err)
-		errorLogs, err := f.global.ParseListInput(quarry.ListInput{Filter: `{"logs":{"$some":{"level":"error"}}}`})
+		errorLogs, err := f.global.Table().ParseListInput(quarry.ListInput{Filter: `{"logs":{"$some":{"level":"error"}}}`})
 		require.NoError(t, err)
 		for _, tc := range []struct {
 			tenant   string

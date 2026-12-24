@@ -167,10 +167,10 @@ func listRelated[T any](t *testing.T, b kit.SQLBackend, r *quarry.Resource[T], f
 	if filterJSON != "" {
 		q.Set(filter.ParamFilter, filterJSON)
 	}
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
-	quarrytest.Checked(t, r.Provider())
-	plan, err := quarryplan.List(r, req, scope)
+	quarrytest.Checked(t, r.Table().Provider())
+	plan, err := quarryplan.List(r.Table(), req, scope)
 	require.NoError(t, err)
 	require.NotNil(t, plan.Count)
 	require.NotNil(t, plan.Facets)
@@ -178,7 +178,7 @@ func listRelated[T any](t *testing.T, b kit.SQLBackend, r *quarry.Resource[T], f
 
 	res := governedResult{includes: map[string]map[string][]string{}, facets: map[string]map[string]int64{}}
 	for _, item := range page.Items {
-		key, err := r.Key(item)
+		key, err := r.Table().Key(item)
 		require.NoError(t, err)
 		res.ids = append(res.ids, fmt.Sprint(key[0]))
 	}
@@ -402,9 +402,9 @@ func runListBodyTransport(t *testing.T, b kit.SQLBackend) {
 		require.NoError(t, err)
 		var req *quarry.ListRequest
 		if r.Method == http.MethodPost {
-			req, err = gizmos.ParseListPost(q, r.Header.Get("Content-Type"), r.Body)
+			req, err = gizmos.Table().ParseListPost(q, r.Header.Get("Content-Type"), r.Body)
 		} else {
-			req, err = gizmos.ParseList(q)
+			req, err = gizmos.Table().ParseList(q)
 		}
 		require.NoError(t, err)
 		page := kit.ListPage(t, gizmos, req, quarry.Scope{})
@@ -530,11 +530,11 @@ func runListPageBounds(t *testing.T, gizmos *quarry.Resource[gizmo], bounds quar
 		query.Set(filter.ParamPageSize, size)
 		body = `{"page_size":` + size + `}`
 	}
-	get, err := gizmos.ParseList(query, bounds)
+	get, err := gizmos.Table().ParseList(query, bounds)
 	require.NoError(t, err)
-	post, err := gizmos.ParseListPost(nil, "application/json", strings.NewReader(body), bounds)
+	post, err := gizmos.Table().ParseListPost(nil, "application/json", strings.NewReader(body), bounds)
 	require.NoError(t, err)
-	sent, err := gizmos.ParseListRequest(nil, "application/json", strings.NewReader(body), bounds)
+	sent, err := gizmos.Table().ParseListRequest(nil, "application/json", strings.NewReader(body), bounds)
 	require.NoError(t, err)
 	for parser, req := range map[string]*quarry.ListRequest{"ParseList": get, "ParseListPost": post, "ParseListRequest": sent} {
 		page := kit.ListPage(t, gizmos, req, quarry.Scope{})
@@ -550,7 +550,7 @@ func runListPageBounds(t *testing.T, gizmos *quarry.Resource[gizmo], bounds quar
 	} {
 		res := kit.ServeRoute(t, routes, path, req)
 		require.Equal(t, http.StatusOK, res.Status)
-		page, isPage := res.Body.(*filter.Page[gizmo])
+		page, isPage := res.Body.(*filter.Page[any])
 		require.True(t, isPage, "%T", res.Body)
 		assert.Len(t, page.Items, want, "the %s list route, page_size %q", req.Method, size)
 	}

@@ -170,7 +170,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 	of := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], stages []kit.ObservedStage, table string, op quarry.Operation) {
 		t.Helper()
 		for _, s := range stages {
-			assert.Equal(t, r.Provider().Name(), s.Provider, "stage %q", s.Name)
+			assert.Equal(t, r.Table().Provider().Name(), s.Provider, "stage %q", s.Name)
 			assert.Equal(t, table, s.Table, "stage %q", s.Name)
 			assert.Equal(t, op, s.Operation, "stage %q", s.Name)
 			assert.Equal(t, 1, s.Attempt, "stage %q", s.Name)
@@ -184,7 +184,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 	}
 	rename := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], id, body string) quarry.UpdateResult[quarrytest.ExecItem] {
 		t.Helper()
-		p, err := r.ParseMergePatch([]byte(body))
+		p, err := r.Table().ParseMergePatch([]byte(body))
 		require.NoError(t, err)
 		res, err := r.Update(t.Context(), p, quarry.ByID(id), kit.ExecScope(), quarry.Increment("version"))
 		require.NoError(t, err)
@@ -194,7 +194,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a list reports each statement, as its plan describes it, and the rows it read", func(t *testing.T) {
 		r, _, rec := open(t)
-		req, err := r.ParseList(listing)
+		req, err := r.Table().ParseList(listing)
 		require.NoError(t, err)
 		page, err := r.List(t.Context(), req, kit.ExecScope())
 		require.NoError(t, err)
@@ -211,7 +211,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		assert.Equal(t, "tags", include.Relation, "the include's relation is its own field")
 		assert.Equal(t, int64(1), include.Rows, "e1's one pair")
 		assert.Equal(t, int64(1), stageNamed(t, stages, "count").Rows)
-		plan, err := quarryplan.List(r, req, kit.ExecScope())
+		plan, err := quarryplan.List(r.Table(), req, kit.ExecScope())
 		require.NoError(t, err)
 		described := plan.Describe()
 		assert.Equal(t, quarry.OperationList, described.Operation)
@@ -239,7 +239,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a list in one snapshot reports the statements that begin and end it", func(t *testing.T) {
 		r, _, rec := open(t)
-		req, err := r.ParseList(listing)
+		req, err := r.Table().ParseList(listing)
 		require.NoError(t, err)
 		_, err = r.List(t.Context(), req, kit.ExecScope(), quarry.OneSnapshot())
 		require.NoError(t, err)
@@ -254,9 +254,9 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a count reports its count alone, and an existence check its key's page", func(t *testing.T) {
 		r, _, rec := open(t)
-		req, err := r.ParseList(listing)
+		req, err := r.Table().ParseList(listing)
 		require.NoError(t, err)
-		count, err := r.Count(t.Context(), req, kit.ExecScope())
+		count, err := r.Table().Count(t.Context(), req, kit.ExecScope())
 		require.NoError(t, err)
 		assert.Equal(t, quarry.RowCount{N: 2}, count)
 		stages := rec.Take(t)
@@ -264,14 +264,14 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		of(t, r, stages, "exec_items", observe.OperationCount)
 		succeeded(t, stages)
 
-		bounded, err := r.Count(t.Context(), req, kit.ExecScope(), quarry.UpTo(1))
+		bounded, err := r.Table().Count(t.Context(), req, kit.ExecScope(), quarry.UpTo(1))
 		require.NoError(t, err)
 		assert.Equal(t, quarry.RowCount{N: 1, AtLeast: true}, bounded)
 		stages = rec.Take(t)
 		assert.Equal(t, on([]string{"count"}, []string{"acquire", "count"}), kit.StageNames(stages))
 		of(t, r, stages, "exec_items", observe.OperationCount)
 
-		found, err := r.Exists(t.Context(), quarry.Key{"e1"}, kit.ExecScope())
+		found, err := r.Table().Exists(t.Context(), quarry.Key{"e1"}, kit.ExecScope())
 		require.NoError(t, err)
 		assert.True(t, found)
 		stages = rec.Take(t)
@@ -279,7 +279,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		of(t, r, stages, "exec_items", observe.OperationExists)
 		succeeded(t, stages)
 		assert.Equal(t, int64(1), stageNamed(t, stages, "page").Rows, "the key's row alone")
-		plan, err := quarryplan.Count(r, req, kit.ExecScope(), quarry.UpTo(1))
+		plan, err := quarryplan.Count(r.Table(), req, kit.ExecScope(), quarry.UpTo(1))
 		require.NoError(t, err)
 		described := plan.Describe()
 		assert.Equal(t, observe.OperationCount, described.Operation)
@@ -323,7 +323,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		r, _, rec := open(t)
 		var rows []quarry.RowUpdate
 		for _, id := range []string{"e1", "e2"} {
-			p, err := r.ParseMergePatch([]byte(`{"name":"batched"}`))
+			p, err := r.Table().ParseMergePatch([]byte(`{"name":"batched"}`))
 			require.NoError(t, err)
 			rows = append(rows, quarry.RowUpdate{Key: quarry.Key{id}, Patch: p})
 		}
@@ -405,7 +405,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 			}
 			t.Run(inj.name+", a one-snapshot list commits at its second attempt", func(t *testing.T) {
 				r, obs := open(t, 1)
-				req, err := r.ParseList(listing)
+				req, err := r.Table().ParseList(listing)
 				require.NoError(t, err)
 				page, err := r.List(t.Context(), req, kit.ExecScope(), quarry.OneSnapshot())
 				require.NoError(t, err)
@@ -430,12 +430,12 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 			})
 			t.Run(inj.name+", a request whose every attempt is aborted fails once its attempts run out", func(t *testing.T) {
 				r, obs := open(t, 0)
-				req, err := r.ParseList(listing)
+				req, err := r.Table().ParseList(listing)
 				require.NoError(t, err)
 				_, err = r.List(t.Context(), req, kit.ExecScope(), quarry.OneSnapshot())
 				require.ErrorIs(t, err, quarry.ErrSerialization)
 				listStages := obs.Take(t)
-				p, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+				p, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
 				_, err = r.Update(t.Context(), p, quarry.ByID("e1"), kit.ExecScope(), quarry.Increment("version"))
 				require.ErrorIs(t, err, quarry.ErrSerialization)
@@ -470,7 +470,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		for _, settle := range []string{"commit", "rollback"} {
 			t.Run(settle, func(t *testing.T) {
 				r, _, rec := open(t)
-				tx, err := r.Provider().Begin(t.Context())
+				tx, err := r.Table().Provider().Begin(t.Context())
 				require.NoError(t, err)
 				scoped, err := r.In(tx)
 				require.NoError(t, err)
@@ -500,7 +500,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 	t.Run("a failed stage reports its failure, and the savepoint's undo follows", func(t *testing.T) {
 		r, db, rec := open(t)
 		failing := execFailureOf(t, b, r, db)
-		tx, err := r.Provider().Begin(t.Context())
+		tx, err := r.Table().Provider().Begin(t.Context())
 		require.NoError(t, err)
 		defer func() { require.NoError(t, tx.Rollback(t.Context())) }()
 		rec.Take(t)
@@ -524,10 +524,10 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a failure in a batch ends the statements sent after it as not run", func(t *testing.T) {
 		r, db, rec := open(t)
-		missing := quarry.MustNew[execMissing](r.Provider(), "exec_missing", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
-		req, err := missing.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
+		missing := quarry.MustNew[execMissing](r.Table().Provider(), "exec_missing", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+		req, err := missing.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 		require.NoError(t, err)
-		droppedAfterCheck(t, b, r.Provider(), db)
+		droppedAfterCheck(t, b, r.Table().Provider(), db)
 		rec.Take(t)
 		_, err = missing.List(t.Context(), req, kit.ExecScope())
 		require.Error(t, err)
@@ -559,7 +559,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		{
 			name: "a list with its total",
 			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
-				req, err := panics.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
+				req, err := panics.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 				require.NoError(t, err)
 				_, _ = panics.List(t.Context(), req, quarry.Scope{})
 			},
@@ -569,7 +569,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		{
 			name: "a list in one snapshot",
 			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
-				req, err := panics.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
+				req, err := panics.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}})
 				require.NoError(t, err)
 				_, _ = panics.List(t.Context(), req, quarry.Scope{}, quarry.OneSnapshot())
 			},
@@ -585,7 +585,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		{
 			name: "an update",
 			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
-				renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
+				renaming, err := panics.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
 				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{})
 			},
@@ -595,7 +595,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		{
 			name: "an update that skips unchanged rows",
 			run: func(t *testing.T, panics *quarry.Resource[execPanicItem]) {
-				renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
+				renaming, err := panics.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 				require.NoError(t, err)
 				_, _ = panics.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}, quarry.SkipUnchanged())
 			},
@@ -611,9 +611,9 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 	for _, tc := range panicking {
 		t.Run("a panic in "+tc.name+" ends the stage it ran in as panicked and the later ones as not run", func(t *testing.T) {
 			r, db, rec := open(t)
-			panics := execPanics(r.Provider())
+			panics := execPanics(r.Table().Provider())
 			b.Load(t, db, execPanicTable(), [][]any{execPanicRow()})
-			require.NoError(t, r.Provider().Check(t.Context()))
+			require.NoError(t, r.Table().Provider().Check(t.Context()))
 			rec.Take(t)
 			assert.PanicsWithValue(t, execPanicked, func() { tc.run(t, panics) })
 			stages := rec.Take(t)
@@ -641,13 +641,13 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 			run  func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem])
 		}{
 			{"a list", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
-				req, err := r.ParseList(listing)
+				req, err := r.Table().ParseList(listing)
 				require.NoError(t, err)
 				_, err = r.List(t.Context(), req, kit.ExecScope())
 				require.NoError(t, err)
 			}},
 			{"a list in one snapshot", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
-				req, err := r.ParseList(listing)
+				req, err := r.Table().ParseList(listing)
 				require.NoError(t, err)
 				_, err = r.List(t.Context(), req, kit.ExecScope(), quarry.OneSnapshot())
 				require.NoError(t, err)
@@ -656,7 +656,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 				rename(t, r, "e1", `{"name":"renamed","tags":["blue"]}`)
 			}},
 			{"a transaction", func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem]) {
-				tx, err := r.Provider().Begin(t.Context())
+				tx, err := r.Table().Provider().Begin(t.Context())
 				require.NoError(t, err)
 				defer func() { _ = tx.Rollback(t.Context()) }()
 				scoped, err := r.In(tx)
@@ -697,7 +697,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 						// wait for it.
 						ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 						defer cancel()
-						p, err := r.ParseMergePatch([]byte(`{"name":"next"}`))
+						p, err := r.Table().ParseMergePatch([]byte(`{"name":"next"}`))
 						require.NoError(t, err)
 						_, err = r.Update(ctx, p, quarry.ByID("e2"), kit.ExecScope())
 						require.NoError(t, err, "the next request proceeds")
@@ -717,7 +717,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 		// of their own; the observer panics at each in turn.
 		counter := &kit.StageRecorder{}
 		counted, _ := kit.OpenExec(t, b.With(kit.Observing(counter)))
-		tx, err := counted.Provider().Begin(t.Context())
+		tx, err := counted.Table().Provider().Begin(t.Context())
 		require.NoError(t, err)
 		counter.Take(t)
 		write(t, counted, tx)
@@ -734,7 +734,7 @@ func runObserver(t *testing.T, b kit.SQLBackend) {
 					r, _ := kit.OpenExec(t, b.With(kit.Observing(obs), kit.OneConnection()))
 					before, err := r.Get(t.Context(), nil, quarry.Key{"e1"}, kit.ExecScope())
 					require.NoError(t, err)
-					tx, err := r.Provider().Begin(t.Context())
+					tx, err := r.Table().Provider().Begin(t.Context())
 					require.NoError(t, err)
 					defer func() { _ = tx.Rollback(t.Context()) }()
 					obs.arm(t)

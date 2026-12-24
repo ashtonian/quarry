@@ -27,7 +27,7 @@ import (
 // page and the total in a first batch, the labels in a second.
 func labelsList(t *testing.T, r *quarry.Resource[account]) *quarry.ListRequest {
 	t.Helper()
-	req, err := r.ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"labels"}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamSort: {"id"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"labels"}})
 	require.NoError(t, err)
 	return req
 }
@@ -88,7 +88,7 @@ func TestList_OneSnapshot(t *testing.T) {
 	inThe := func(begin func(ctx context.Context, p *quarry.Provider, pool *pgxpool.Pool) (*quarry.Tx, error)) func(*testing.T, context.Context, *quarry.Resource[account], *pgxpool.Pool) *quarry.Resource[account] {
 		fn := func(t *testing.T, ctx context.Context, r *quarry.Resource[account], pool *pgxpool.Pool) *quarry.Resource[account] {
 			t.Helper()
-			tx, err := begin(ctx, r.Provider(), pool)
+			tx, err := begin(ctx, r.Table().Provider(), pool)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
 			scoped, err := r.In(tx)
@@ -204,7 +204,7 @@ func TestList_OneSnapshotRefusedAtReadCommitted(t *testing.T) {
 		}},
 		{name: "begun by the provider", began: []string{"1 acquire", "1 begin"}, begin: func(t *testing.T, ctx context.Context, _ *ledger, r *quarry.Resource[account]) *quarry.Tx {
 			t.Helper()
-			tx, err := r.Provider().Begin(ctx)
+			tx, err := r.Table().Provider().Begin(ctx)
 			require.NoError(t, err)
 			return tx
 		}},

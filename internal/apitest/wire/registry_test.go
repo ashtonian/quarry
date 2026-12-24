@@ -127,10 +127,10 @@ func TestSchemaRegistry_StatesWhatAReplaceWritingNothingHolds(t *testing.T) {
 	assert.Empty(t, resp.Replace.Fields)
 	assert.Equal(t, []string{"id", "name"}, resp.Replace.Held)
 	for _, body := range []string{`{}`, `{"id":"a"}`, `{"id":"a","name":"b"}`} {
-		_, err := res.ParseReplace([]byte(body))
+		_, err := res.Table().ParseReplace([]byte(body))
 		require.NoError(t, err, body)
 	}
-	_, err := res.ParseReplace([]byte(`{"other":1}`))
+	_, err := res.Table().ParseReplace([]byte(`{"other":1}`))
 	require.Error(t, err, "a member the section neither writes, refuses nor holds")
 }
 
@@ -149,10 +149,10 @@ func TestSchemaRegistry_StatesWhatACreateWritingNothingRefuses(t *testing.T) {
 	require.NotNil(t, resp.Create)
 	assert.Empty(t, resp.Create.Fields)
 	assert.Equal(t, []string{"id", "note"}, resp.Create.Refused)
-	_, err := res.ParseCreate([]byte(`{}`))
+	_, err := res.Table().ParseCreate([]byte(`{}`))
 	require.NoError(t, err)
 	for _, member := range resp.Create.Refused {
-		_, err := res.ParseCreate([]byte(`{"` + member + `":1}`))
+		_, err := res.Table().ParseCreate([]byte(`{"` + member + `":1}`))
 		fixture.RequireFieldCode(t, err, quarryerr.CodeMemberNotWritable, member)
 	}
 }
@@ -317,9 +317,9 @@ func TestRegisterResourceViews_ServesTheRequestsView(t *testing.T) {
 	view, err := items.WithPaths(tier)
 	require.NoError(t, err)
 	q := url.Values{"filter": {`{"attrs.tier":{"$eq":"gold"}}`}, "sort": {"attrs.tier"}}
-	_, err = view.ParseList(q)
+	_, err = view.Table().ParseList(q)
 	require.NoError(t, err, "the view the document describes parses what the document lists")
-	_, err = items.ParseList(q)
+	_, err = items.Table().ParseList(q)
 	require.Error(t, err)
 
 	_, err = reg.SchemaForContext(t.Context(), "nope")
@@ -479,7 +479,7 @@ func registeredDocument[T any](t *testing.T, res *quarry.Resource[T]) *client.Sc
 	t.Helper()
 	reg := exchange.NewSchemaRegistry()
 	require.NoError(t, exchange.RegisterResource(reg, res))
-	doc := reg.SchemaFor(res.Table())
+	doc := reg.SchemaFor(res.Table().Name())
 	require.NotNil(t, doc)
 	return doc
 }
@@ -826,9 +826,9 @@ func TestSchemaDocument_ListsWhatTheParserAccepts(t *testing.T) {
 	require.NoError(t, exchange.RegisterResources(reg, bound))
 
 	parsers := map[string]func(string) error{
-		"doc_things": func(doc string) error { _, err := things.ParseFilter(doc); return err },
-		"doc_owners": func(doc string) error { _, err := owners.ParseFilter(doc); return err },
-		"doc_parts":  func(doc string) error { _, err := parts.ParseFilter(doc); return err },
+		"doc_things": func(doc string) error { _, err := things.Table().ParseFilter(doc); return err },
+		"doc_owners": func(doc string) error { _, err := owners.Table().ParseFilter(doc); return err },
+		"doc_parts":  func(doc string) error { _, err := parts.Table().ParseFilter(doc); return err },
 	}
 	// Every name any of the resources' fields has, as JSON or as a column.
 	candidates := []string{
@@ -969,15 +969,15 @@ func TestSchemaDocument_PublishesWhatAWholeWriteDoesWithAMemberLeftOut(t *testin
 	filled := map[string]string{"named": `"n"`, "status": `"s"`, "count": `1`, "due": `"2027-01-01"`, "home": `{"city":"c"}`, "note": `"x"`}
 	writes := map[string]func(document string) error{
 		"create": func(document string) error {
-			_, err := res.ParseCreate([]byte(`{"id":"a","doc":` + document + `}`))
+			_, err := res.Table().ParseCreate([]byte(`{"id":"a","doc":` + document + `}`))
 			return err
 		},
 		"replace": func(document string) error {
-			_, err := res.ParseReplace([]byte(`{"doc":` + document + `}`))
+			_, err := res.Table().ParseReplace([]byte(`{"doc":` + document + `}`))
 			return err
 		},
 		"patch": func(document string) error {
-			_, err := res.ParsePatch([]byte(`[{"op":"replace","path":"/doc","value":` + document + `}]`))
+			_, err := res.Table().ParsePatch([]byte(`[{"op":"replace","path":"/doc","value":` + document + `}]`))
 			return err
 		},
 	}
@@ -1035,22 +1035,22 @@ func TestSchemaDocument_PatchClearsNoFieldItRequires(t *testing.T) {
 	assert.Contains(t, tags.AllowedOps, "remove", "a relation's remove ends memberships")
 
 	for _, body := range []string{`{"note":null}`, `{"tags":null}`} {
-		_, err := res.ParseMergePatch([]byte(body))
+		_, err := res.Table().ParseMergePatch([]byte(body))
 		var refusal *quarryerr.Error
 		require.ErrorAs(t, err, &refusal, body)
 		assert.Equal(t, quarryerr.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/note"}]`, `[{"op":"replace","path":"/tags","value":null}]`} {
-		_, err := res.ParsePatch([]byte(body))
+		_, err := res.Table().ParsePatch([]byte(body))
 		var refusal *quarryerr.Error
 		require.ErrorAs(t, err, &refusal, body)
 		assert.Equal(t, quarryerr.CodeOpNotAllowed.String(), refusal.Code, body)
 	}
 	for _, body := range []string{`[{"op":"remove","path":"/tags","value":["t1"]}]`, `[{"op":"replace","path":"/tags","value":[]}]`} {
-		_, err := res.ParsePatch([]byte(body))
+		_, err := res.Table().ParsePatch([]byte(body))
 		require.NoError(t, err, body)
 	}
-	_, err := res.ParseReplace([]byte(`{"note":null,"tags":null}`))
+	_, err := res.Table().ParseReplace([]byte(`{"note":null,"tags":null}`))
 	assert.NoError(t, err, "a replace is no patch")
 }
 

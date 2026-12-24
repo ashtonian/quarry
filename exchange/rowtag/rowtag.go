@@ -37,9 +37,9 @@ func Version[T any](res *quarry.Resource[T]) (*VersionTagger[T], error) {
 		err := errors.New("rowtag: Version needs a resource")
 		return nil, err
 	}
-	column := res.VersionColumnName()
+	column := res.Table().VersionColumnName()
 	if column == "" {
-		err := fmt.Errorf("rowtag: %s keeps no version column (quarry.VersionColumn)", res.Table())
+		err := fmt.Errorf("rowtag: %s keeps no version column (quarry.VersionColumn)", res.Table().Name())
 		return nil, err
 	}
 	tagger := &VersionTagger[T]{res: res, column: column}
@@ -52,13 +52,13 @@ func (v *VersionTagger[T]) Reads() []quarry.GetOption { return nil }
 // Tag is row's version in decimal.
 func (v *VersionTagger[T]) Tag(row quarry.Row[T]) (string, error) {
 	item := reflect.ValueOf(row.Item)
-	value, err := engine.Of(v.res).Core.ColumnValue(item, v.column)
+	value, err := engine.Of(v.res.Table()).Core.ColumnValue(item, v.column)
 	if err != nil {
 		return "", err
 	}
 	tag, ok := decimal(value)
 	if !ok {
-		err = fmt.Errorf("rowtag: %s.%s holds %s, not an integer", v.res.Table(), v.column, gowalker.TypeText(reflect.TypeOf(value)))
+		err = fmt.Errorf("rowtag: %s.%s holds %s, not an integer", v.res.Table().Name(), v.column, gowalker.TypeText(reflect.TypeOf(value)))
 		return "", err
 	}
 	return tag, nil
@@ -157,10 +157,10 @@ func Digest[T any](res *quarry.Resource[T], opts ...DigestOption) (*DigestTagger
 		opt(&cfg)
 	}
 	if cfg.maxKeys < 1 {
-		err := fmt.Errorf("rowtag: %s: WithMaxKeys(%d) is below 1", res.Table(), cfg.maxKeys)
+		err := fmt.Errorf("rowtag: %s: WithMaxKeys(%d) is below 1", res.Table().Name(), cfg.maxKeys)
 		return nil, err
 	}
-	inner := engine.Of(res)
+	inner := engine.Of(res.Table())
 	relations := inner.WritableRelations()
 	err := inner.CheckIncludeKeys(relations...)
 	if err != nil {
@@ -184,13 +184,13 @@ const digestBytes = 16
 // Tag is the digest of row's state.
 func (d *DigestTagger[T]) Tag(row quarry.Row[T]) (string, error) {
 	item := reflect.ValueOf(row.Item)
-	state, err := engine.Of(d.res).Core.AppendState(nil, item, d.state)
+	state, err := engine.Of(d.res.Table()).Core.AppendState(nil, item, d.state)
 	if err != nil {
 		return "", err
 	}
 	for _, name := range d.relations {
 		if slices.Contains(row.Truncated, name) {
-			err = fmt.Errorf("rowtag: %s relates more %s than one tag reads: %w", d.res.Table(), name, exchange.ErrNoTag)
+			err = fmt.Errorf("rowtag: %s relates more %s than one tag reads: %w", d.res.Table().Name(), name, exchange.ErrNoTag)
 			return "", err
 		}
 		state = appendRelation(state, name, row.Relations[name])

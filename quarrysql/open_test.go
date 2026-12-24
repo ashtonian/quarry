@@ -38,7 +38,7 @@ func TestOpen_DefaultsRunInMemory(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), `INSERT INTO notes VALUES ('n1', 'first')`)
 	require.NoError(t, err)
 	notes := quarry.MustNew[note](opened.Provider(), "notes")
-	patch, err := notes.ParseMergePatch([]byte(`{"body":"edited"}`))
+	patch, err := notes.Table().ParseMergePatch([]byte(`{"body":"edited"}`))
 	require.NoError(t, err)
 	res, err := notes.Update(t.Context(), patch, quarry.ByID("n1"), quarry.Scope{})
 	require.NoError(t, err)

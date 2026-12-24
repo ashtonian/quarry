@@ -91,7 +91,7 @@ func TestResource_ParseKey(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r, err := quarry.New[keyTextRow](fixture.OnPostgres, "key_text_rows", quarry.PrimaryKey(tt.key...))
 			require.NoError(t, err)
-			got, err := r.ParseKey(tt.texts...)
+			got, err := r.Table().ParseKey(tt.texts...)
 			if tt.wantErr != "" {
 				want, not := quarry.ErrNoSuchKey, quarry.ErrKeyInvalid
 				if tt.callers {
@@ -114,14 +114,14 @@ func TestResource_ParseKey(t *testing.T) {
 func TestResource_ParseKeyTargetsAsByKey(t *testing.T) {
 	r, err := quarry.New[keyTextRow](fixture.OnPostgres, "key_text_rows", quarry.PrimaryKey("s", "i64"))
 	require.NoError(t, err)
-	p, err := r.ParseMergePatch([]byte(`{"qty":7}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
-	parsed, err := r.ParseKey("w1", "42")
+	parsed, err := r.Table().ParseKey("w1", "42")
 	require.NoError(t, err)
 
-	fromText, err := quarryplan.Update(r, p, quarry.ByKey(parsed), quarry.Scope{})
+	fromText, err := quarryplan.Update(r.Table(), p, quarry.ByKey(parsed), quarry.Scope{})
 	require.NoError(t, err)
-	fromValues, err := quarryplan.Update(r, p, quarry.ByKey(quarry.Key{"w1", 42}), quarry.Scope{})
+	fromValues, err := quarryplan.Update(r.Table(), p, quarry.ByKey(quarry.Key{"w1", 42}), quarry.Scope{})
 	require.NoError(t, err)
 	assert.Equal(t, fixture.OwnerOf(t, fromValues), fixture.OwnerOf(t, fromText))
 }
@@ -176,7 +176,7 @@ func TestKeyField_OperatorsFollowItsType(t *testing.T) {
 func keyOperators[T any](t *testing.T) []filter.FilterOperator {
 	r, err := quarry.New[T](fixture.OnSQLite, "keyed")
 	require.NoError(t, err)
-	key, ok := r.FilterSchema().RequestField("id")
+	key, ok := r.Table().FilterSchema().RequestField("id")
 	require.True(t, ok)
 	return key.AllowedOperators
 }
@@ -191,14 +191,14 @@ type inetKeyed struct {
 func TestKeyField_RefusesAnUnorderedTypesRange(t *testing.T) {
 	r, err := quarry.New[inetKeyed](fixture.OnSQLite, "inet_keyed")
 	require.NoError(t, err)
-	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
+	_, err = r.Table().ParseListInput(quarry.ListInput{Filter: `{"id":{"$gt":"10.0.0.9"}}`})
 	var pe *quarryerr.Error
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, quarryerr.CodeInvalidOperator.String(), pe.Code)
-	_, err = r.ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
+	_, err = r.Table().ParseListInput(quarry.ListInput{FieldFilters: map[string][]string{"id_gt": {"10.0.0.9"}}})
 	require.ErrorAs(t, err, &pe)
 	assert.Equal(t, quarryerr.CodeInvalidOperator.String(), pe.Code)
-	_, err = r.ParseListInput(quarry.ListInput{Filter: `{"id":{"$in":["10.0.0.9","10.0.0.10"]}}`})
+	_, err = r.Table().ParseListInput(quarry.ListInput{Filter: `{"id":{"$in":["10.0.0.9","10.0.0.10"]}}`})
 	require.NoError(t, err, "an inet key keeps equality and $in")
 }
 
@@ -248,15 +248,15 @@ func TestPrimaryKey_RefusesBadKeys(t *testing.T) {
 	require.NoError(t, err, "a timestamp is a key column")
 	r, err := quarry.New[fixture.StockRow](fixture.OnSQLite, "stock_rows", quarry.PrimaryKey("tenant_id", "sku"), quarry.TenantColumn("tenant_id"))
 	require.NoError(t, err, "the tenant column is a key column")
-	assert.Equal(t, []string{"tenant_id", "sku"}, r.PrimaryKeyColumns())
+	assert.Equal(t, []string{"tenant_id", "sku"}, r.Table().PrimaryKeyColumns())
 }
 
 func TestCompositeKey_ReadsAndDeclaresTheKey(t *testing.T) {
 	r := stockRows(t, fixture.OnSQLite)
-	assert.Equal(t, []string{"warehouse_id", "sku"}, r.PrimaryKeyColumns())
-	assert.Equal(t, []string{"warehouse_id", "sku"}, r.FilterSchema().PrimaryKey)
+	assert.Equal(t, []string{"warehouse_id", "sku"}, r.Table().PrimaryKeyColumns())
+	assert.Equal(t, []string{"warehouse_id", "sku"}, r.Table().FilterSchema().PrimaryKey)
 	for _, item := range []any{fixture.StockRow{WarehouseID: "w1", SKU: "a"}, &fixture.StockRow{WarehouseID: "w1", SKU: "a"}} {
-		key, err := r.Key(item)
+		key, err := r.Table().Key(item)
 		require.NoError(t, err)
 		assert.Equal(t, quarry.Key{"w1", "a"}, key)
 	}
@@ -272,16 +272,16 @@ func TestCompositeKey_ReadsAndDeclaresTheKey(t *testing.T) {
 // key of another length than the key's is ErrKeyInvalid, stating both.
 func TestCompositeKey_UpdateTargets(t *testing.T) {
 	r := stockRows(t, fixture.OnPostgres)
-	p, err := r.ParseMergePatch([]byte(`{"qty":7}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
 	scope := quarry.Scope{Tenant: "t1"}
 
-	plan, err := quarryplan.Update(r, p, quarry.ByKey(quarry.Key{"w1", "a"}), scope)
+	plan, err := quarryplan.Update(r.Table(), p, quarry.ByKey(quarry.Key{"w1", "a"}), scope)
 	require.NoError(t, err)
 	assert.Contains(t, fixture.OwnerOf(t, plan).SQL, `WHERE (("stock_rows"."tenant_id" = $2 AND "stock_rows"."deleted_at" IS NULL) AND ("stock_rows"."warehouse_id" = $3 AND "stock_rows"."sku" = $4))`)
 	assert.Equal(t, []any{"7", "t1", "w1", "a"}, fixture.OwnerOf(t, plan).Args)
 
-	plan, err = quarryplan.Update(r, p, quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"}), scope)
+	plan, err = quarryplan.Update(r.Table(), p, quarry.ByKeys(quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"}), scope)
 	require.NoError(t, err)
 	require.NotNil(t, plan.Lock, "several rows are locked in key order first")
 	owner := fixture.OwnerOf(t, plan, quarry.Key{"w1", "a"}, quarry.Key{"w2", "b"})
@@ -300,12 +300,12 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 		{"mistyped column", quarry.ByKey(quarry.Key{"w1", 5}), "key column sku: expected string"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := quarryplan.Update(r, p, tc.target, scope)
+			_, err := quarryplan.Update(r.Table(), p, tc.target, scope)
 			require.ErrorIs(t, err, quarry.ErrKeyInvalid)
 			assert.ErrorContains(t, err, tc.want)
 		})
 	}
-	_, err = quarryplan.Update(r, p, quarry.ByKeys(), scope)
+	_, err = quarryplan.Update(r.Table(), p, quarry.ByKeys(), scope)
 	assert.ErrorIs(t, err, quarry.ErrNoTarget)
 }
 
@@ -315,17 +315,17 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 func TestCompositeKey_BatchLocksRowsInKeyOrder(t *testing.T) {
 	scope := quarry.Scope{Tenant: "t1"}
 	r := stockRows(t, fixture.OnSQLite)
-	seven, err := r.ParseMergePatch([]byte(`{"qty":7}`))
+	seven, err := r.Table().ParseMergePatch([]byte(`{"qty":7}`))
 	require.NoError(t, err)
-	one, err := r.ParseMergePatch([]byte(`{"qty":1}`))
+	one, err := r.Table().ParseMergePatch([]byte(`{"qty":1}`))
 	require.NoError(t, err)
 	rows := []quarry.RowUpdate{{Key: quarry.Key{"w2", "a"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}
-	batch, err := quarryplan.UpdateBatch(r, rows, scope)
+	batch, err := quarryplan.UpdateBatch(r.Table(), rows, scope)
 	require.NoError(t, err)
 	require.Len(t, batch.Chunks, 1)
 	assert.Equal(t, []quarry.Key{{"w1", "b"}, {"w2", "a"}}, batch.Chunks[0].Keys, "rows lock in key order")
 	assert.Contains(t, batch.Chunks[0].Current.SQL, `ORDER BY "stock_rows"."warehouse_id" COLLATE BINARY, "stock_rows"."sku" COLLATE BINARY`)
 
-	_, err = quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{"w1", "b"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}, scope)
+	_, err = quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{{Key: quarry.Key{"w1", "b"}, Patch: one}, {Key: quarry.Key{"w1", "b"}, Patch: seven}}, scope)
 	assert.ErrorContains(t, err, "update batch row 1 key: duplicate key")
 }

@@ -99,7 +99,7 @@ func runReservedIdentifiers(t *testing.T, b kit.SQLBackend) {
 	loadReserved(t, b, db)
 	list := func(q url.Values) *filter.Page[reservedUser] {
 		t.Helper()
-		req, err := users.ParseList(q)
+		req, err := users.Table().ParseList(q)
 		require.NoError(t, err)
 		page := kit.ListPage(t, users, req, quarry.Scope{Tenant: "1"})
 		return page
@@ -165,7 +165,7 @@ func runReservedIdentifiers(t *testing.T, b kit.SQLBackend) {
 	})
 
 	t.Run("updates columns and memberships", func(t *testing.T) {
-		parsed, err := users.ParseMergePatch([]byte(`{"order":7,"group":"gamma"}`))
+		parsed, err := users.Table().ParseMergePatch([]byte(`{"order":7,"group":"gamma"}`))
 		require.NoError(t, err)
 		res, err := users.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{Tenant: "1"}, quarry.SkipUnchanged())
 		require.NoError(t, err)
@@ -177,7 +177,7 @@ func runReservedIdentifiers(t *testing.T, b kit.SQLBackend) {
 		assert.Empty(t, res.Changed, "the unchanged row is skipped")
 		require.Len(t, res.Unchanged, 1)
 
-		parsed, err = users.ParseMergePatch([]byte(`{"tables":[21]}`))
+		parsed, err = users.Table().ParseMergePatch([]byte(`{"tables":[21]}`))
 		require.NoError(t, err)
 		res, err = users.Update(t.Context(), parsed, quarry.ByID(int64(1)), quarry.Scope{Tenant: "1"})
 		require.NoError(t, err)
@@ -199,7 +199,7 @@ func runReservedIdentifiers(t *testing.T, b kit.SQLBackend) {
 			id  int64
 			raw string
 		}{{2, `{"order":5}`}, {3, `{"group":"delta"}`}} {
-			parsed, err := users.ParseMergePatch([]byte(u.raw))
+			parsed, err := users.Table().ParseMergePatch([]byte(u.raw))
 			require.NoError(t, err)
 			rows = append(rows, quarry.RowUpdate{Key: quarry.Key{u.id}, Patch: parsed})
 		}
@@ -232,7 +232,7 @@ func runReservedIdentifiers(t *testing.T, b kit.SQLBackend) {
 			{filter.ParamFilter: {`{"ordr":1}`}},
 			{filter.ParamSort: {"ordr"}},
 		} {
-			req, err := typo.ParseList(q)
+			req, err := typo.Table().ParseList(q)
 			require.NoError(t, err)
 			_, err = typo.List(t.Context(), req, quarry.Scope{})
 			assert.ErrorContains(t, err, "ordr", q.Encode())

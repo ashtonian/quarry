@@ -118,7 +118,7 @@ A column of a struct, map or list type that is a `driver.Valuer`, or whose point
 - A list of scalars keeps its operators and its facet, and the schema document lists them, since the [catalog check](operations.md#the-catalog-check) may find its column a native array, which holds the elements (`lib/pq`'s `StringArray` over `text[]`). Where it finds none, and always on SQLite, which has no arrays, unless the column is declared one (`core.SQLTextArray`), a condition on the elements (`$contains`, `$some`, `$none`, `$every`) is E2072 and the facet E2071 when the list is compiled, before any statement. The message names `quarry.ColumnType(column, core.SQLTextArray)` for text. SQL built for a dialect without the table's catalog (`quarryplan.List` before `Provider.Check`) refuses such a condition with `core.ErrCatalogUnchecked`.
 - The NULL tests read the column whole, on every such column. A struct whose storage tag declares a scalar (`storage:"scalar:string"`) is that scalar, the text `Value` writes, and takes its operators.
 
-[`Valuers_FiltersOnMembersOnlyAsJSON`](../internal/corpus/valuer_filters.go) holds each refusal, the declared columns that take the same requests, and the schema document of both, on every provider; [`Valuers_StorageTagsDeclareJSON`](../internal/corpus/valuer_storage.go) holds columns the storage tag declares JSON to the same.
+[`Valuers_FiltersOnMembersOnlyAsJSON`](../internal/corpus/valuers/valuer_filters.go) holds each refusal, the declared columns that take the same requests, and the schema document of both, on every provider; [`Valuers_StorageTagsDeclareJSON`](../internal/corpus/valuers/valuer_storage.go) holds columns the storage tag declares JSON to the same.
 
 ## JSON paths
 
@@ -355,7 +355,7 @@ var accounts = quarry.MustNew[Account](provider, "accounts",
 		case filtersql.KindSQLite:
 			return "SELECT json_group_array(group_id) FROM (SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 		}
-		return "", filter.ErrUnsupportedDialect
+		return "", filtersql.ErrUnsupportedDialect
 	}),
 )
 ```

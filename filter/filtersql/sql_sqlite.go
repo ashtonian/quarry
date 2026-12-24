@@ -777,7 +777,7 @@ func (sqliteDialect) languageSearch() bool { return false }
 func (d sqliteDialect) search(schema *filter.SearchSchema, query string, startIdx int) (*searchCondition, error) {
 	mode := schema.Mode()
 	if mode == filter.SearchModeLanguage {
-		err := fmt.Errorf("search language %q: SQLite searches by substring alone: %w", schema.Language, filter.ErrUnsupportedDialect)
+		err := fmt.Errorf("search language %q: SQLite searches by substring alone: %w", schema.Language, ErrUnsupportedDialect)
 		return nil, err
 	}
 	search := buildFoldSearch(schema, d, query, startIdx)

@@ -11,7 +11,7 @@ import (
 
 // CheckFacets refuses each facetable field of schema whose facet d does not
 // count as the other dialects do (Dialect.checkTermsFacet), naming the
-// field, wrapping filter.ErrUnsupportedDialect: a resource checks its schema
+// field, wrapping ErrUnsupportedDialect: a resource checks its schema
 // when it is built, so a provider's refusal comes before any request.
 // BuildFacetQuery refuses the same facets.
 func CheckFacets(schema *filter.ResourceSchema, d Dialect) error {

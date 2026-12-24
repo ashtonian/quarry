@@ -14,6 +14,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/quarrysql"
 )
@@ -32,15 +33,15 @@ func TestCorpus(t *testing.T) {
 }
 
 // corpusEngine is this provider as the corpus and its workload run it.
-func corpusEngine() corpus.Engine {
-	engine := corpus.Engine{Kind: corpus.SQLite, Open: openCorpusDB, CallerTx: callerTx}
+func corpusEngine() kit.Engine {
+	engine := kit.Engine{Kind: kit.SQLite, Open: openCorpusDB, CallerTx: callerTx}
 	return engine
 }
 
 // openCorpusDB opens a fresh in-memory SQLite database as v asks, or a
 // database file in WAL mode with a query_only reader for v.Reader, and the
 // parts of the provider on it (sqlexec.Config).
-func openCorpusDB(t testing.TB, v corpus.Variant) (sqlexec.Config, *sql.DB) {
+func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	t.Helper()
 	require.False(t, v.PostGIS || len(v.SessionParams) > 0, "SQLite has no PostGIS server or session parameters")
 	require.False(t, v.Hooked && v.Reader, "a hooked database is in memory, which no reader shares")

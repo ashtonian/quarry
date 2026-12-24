@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
@@ -102,7 +101,7 @@ func GroupIDsExpr(d filtersql.Dialect) (string, error) {
 	case filtersql.KindSQLite:
 		return SqliteGroupIDsExpr, nil
 	}
-	return "", filter.ErrUnsupportedDialect
+	return "", filtersql.ErrUnsupportedDialect
 }
 
 // ComputedDefinitions are the computed-column fixture: access groups, the

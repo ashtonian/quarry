@@ -5,14 +5,14 @@ package quarrypgx_test
 import (
 	"testing"
 
-	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus/plans"
 )
 
 // TestWorkload judges the corpus's workload on a schema of the PostgreSQL test server: each request's
 // answer, and on a SQL engine the hand-written statements' answer and every
 // statement's plan against its budget.
-func TestWorkload(t *testing.T) { corpus.RunWorkload(t, corpusEngine()) }
+func TestWorkload(t *testing.T) { plans.RunWorkload(t, corpusEngine()) }
 
 // BenchmarkWorkload times each request of the workload through quarry and,
 // on a SQL engine, through the hand-written statements.
-func BenchmarkWorkload(b *testing.B) { corpus.BenchWorkload(b, corpusEngine()) }
+func BenchmarkWorkload(b *testing.B) { plans.BenchWorkload(b, corpusEngine()) }

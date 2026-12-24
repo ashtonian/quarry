@@ -255,7 +255,7 @@ func ExampleReadExpr() {
 	groups := quarry.ReadExpr("group_ids", func(d filtersql.Dialect) (string, error) {
 		postgres := filtersql.KindOf(d) == filtersql.KindPostgres
 		if !postgres {
-			return "", filter.ErrUnsupportedDialect
+			return "", filtersql.ErrUnsupportedDialect
 		}
 		return "array(SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 	})

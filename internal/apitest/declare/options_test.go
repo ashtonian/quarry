@@ -493,6 +493,9 @@ type member struct {
 // an include returns the pairs outright, so each side's read set holds. The
 // model checks it with no provider.
 func TestReadColumns_RefusesARelationOverAnUnreadColumn(t *testing.T) {
+	type team struct {
+		ID string `json:"id" db:"id" quarry:"filter,sort"`
+	}
 	teams := quarry.MustDefine[team]("teams")
 	withheld := quarry.MustDefine[member]("members", quarry.ReadColumns("id"))
 	queryOnly := quarry.MustDefine[member]("members", quarry.ReadColumns("id"), quarry.QueryOnlyColumns("team_id"))

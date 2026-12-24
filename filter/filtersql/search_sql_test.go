@@ -75,7 +75,7 @@ func TestLanguageSearch_SQLiteRefusesIt(t *testing.T) {
 		Language: "english",
 	}
 	_, _, err := andSearch(schema, SQLite(), "TRUE", nil, 0, "drills")
-	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
+	require.ErrorIs(t, err, ErrUnsupportedDialect)
 	assert.False(t, SearchesLanguage(SQLite()))
 	assert.True(t, SearchesLanguage(Postgres(PostgresConfig{})))
 	assert.True(t, SearchesLanguage(Cockroach(CockroachConfig{})))

@@ -60,7 +60,7 @@ const (
 	SearchModeSubstring SearchMode = "substring"
 	// SearchModeLanguage matches stemmed words under a PostgreSQL text
 	// search configuration, to_tsvector @@ plainto_tsquery, on PostgreSQL
-	// and CockroachDB; SQLite has none (ErrUnsupportedDialect).
+	// and CockroachDB; SQLite has none (filtersql.ErrUnsupportedDialect).
 	SearchModeLanguage SearchMode = "language"
 )
 

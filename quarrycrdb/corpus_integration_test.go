@@ -18,6 +18,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corpus"
+	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/pgxconn/pgxtest"
 	"github.com/ashtonian/quarry/internal/sqlexec"
 	"github.com/ashtonian/quarry/quarrycrdb"
@@ -38,10 +39,10 @@ func TestCorpus(t *testing.T) {
 }
 
 // corpusEngine is this provider as the corpus and its workload run it.
-func corpusEngine() corpus.Engine {
+func corpusEngine() kit.Engine {
 	callerTx := pgxtest.CallerTx(quarrycrdb.Tx)
-	engine := corpus.Engine{
-		Kind: corpus.Cockroach, Open: openCorpusDB, CallerTx: callerTx, SimpleQuery: pgxtest.SimpleQuery,
+	engine := kit.Engine{
+		Kind: kit.Cockroach, Open: openCorpusDB, CallerTx: callerTx, SimpleQuery: pgxtest.SimpleQuery,
 		ReadCatalog: readCorpusCatalog,
 	}
 	return engine
@@ -117,7 +118,7 @@ func readOnlyPool(t testing.TB, config *pgxpool.Config) *pgxpool.Pool {
 // and the parts of the provider on it (sqlexec.Config) with v's settings. CockroachDB's
 // spatial functions are built in, so a PostGIS case runs on the same
 // server.
-func openCorpusDB(t testing.TB, v corpus.Variant) (sqlexec.Config, *sql.DB) {
+func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	t.Helper()
 	config := crdbtest.Database(t)
 	if v.QueryExecMode != "" {

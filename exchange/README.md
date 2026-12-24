@@ -172,9 +172,9 @@ make test-quarry-unit                                     # go test -tags=unit .
 go test -tags=integration -run 'TestCorpus/(SDKWire|Conditional|RowTags)' ./quarrysql   # every route on SQLite
 ```
 
-The unit tests need no database: `codes_test.go` raises every code of the catalog through a route or the store and holds it to its status; `etag_test.go`, `prefer_test.go` and `negotiate_test.go` hold the precondition, preference and `Accept` grammars to their RFCs; `params_test.go` holds each write route to the query parameters it reads. The routes themselves are recorded on SQLite, PostgreSQL and CockroachDB by the corpus (`internal/corpus/wire.go`, `testdata/sdk_wire.json`), which both SDKs replay, and replayed through the bare routes and quarryhttp in two encodings (`quarry/exchange/exchangetest`).
+The unit tests need no database: `codes_test.go` raises every code of the catalog through a route or the store and holds it to its status; `etag_test.go`, `prefer_test.go` and `negotiate_test.go` hold the precondition, preference and `Accept` grammars to their RFCs; `params_test.go` holds each write route to the query parameters it reads. The routes themselves are recorded on SQLite, PostgreSQL and CockroachDB by the corpus (`internal/corpus/wire/wire.go`, `testdata/sdk_wire.json`), which both SDKs replay, and replayed through the bare routes and quarryhttp in two encodings (`quarry/exchange/exchangetest`).
 
-On every engine, the corpus (`internal/corpus/conditional.go`) holds `Conditional` to:
+On every engine, the corpus (`internal/corpus/updates/conditional.go`) holds `Conditional` to:
 
 - one writer of many under one `If-Match`;
 - refusing a tag the row has left, whether another writer changed its columns or its memberships alone;

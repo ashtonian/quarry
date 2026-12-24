@@ -37,7 +37,7 @@ type ListQuery struct {
 // schema's Fields or its SystemFields; a schema without a key, or with a key
 // column that is repeated, computed, untyped, an interval
 // (core.ErrIntervalKey), of a type dialect does not order as the other
-// dialects do (CheckKeys, filter.ErrUnsupportedDialect) or no field, is an
+// dialects do (CheckKeys, ErrUnsupportedDialect) or no field, is an
 // error.
 func NewListQuery(filterSchema *filter.ResourceSchema, sortSchema *filter.SortSchema, dialect Dialect) (*ListQuery, error) {
 	if filterSchema == nil {
@@ -58,7 +58,7 @@ func NewListQuery(filterSchema *filter.ResourceSchema, sortSchema *filter.SortSc
 
 // CheckKeys refuses schema's key (PrimaryKey) when d does not order one of
 // its columns' values as the other dialects do (Dialect.checkKeyType),
-// naming the column and wrapping filter.ErrUnsupportedDialect, as well as a key
+// naming the column and wrapping ErrUnsupportedDialect, as well as a key
 // NewListQuery refuses for any dialect: a resource checks its key when it
 // is built, so a provider's refusal comes before any request. NewListQuery
 // refuses the same keys.

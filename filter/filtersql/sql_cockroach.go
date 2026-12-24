@@ -497,7 +497,7 @@ func crdbNaN(t core.FieldType) string {
 func (cockroachDialect) checkTermsFacet(f *filter.FieldSchema) error {
 	valueType := filter.FacetValueType(f)
 	if valueType == core.FieldTypeFloat && f.NumberKind == reflect.Float32 {
-		err := fmt.Errorf("float32 values have no key cockroachdb renders as the other providers do: %w", filter.ErrUnsupportedDialect)
+		err := fmt.Errorf("float32 values have no key cockroachdb renders as the other providers do: %w", ErrUnsupportedDialect)
 		return err
 	}
 	return nil
@@ -512,7 +512,7 @@ func (cockroachDialect) checkTermsFacet(f *filter.FieldSchema) error {
 // cursor's.
 func (cockroachDialect) checkKeyType(t core.FieldType) error {
 	if corevalue.IsNetworkType(t) {
-		err := fmt.Errorf("%s values have no key order cockroachdb renders as the other providers do: %w", t, filter.ErrUnsupportedDialect)
+		err := fmt.Errorf("%s values have no key order cockroachdb renders as the other providers do: %w", t, ErrUnsupportedDialect)
 		return err
 	}
 	return nil

@@ -239,8 +239,9 @@ func (r request) unread(status int, reason string, err error) error {
 }
 
 // sender is the client r goes through: a.http, with httpx's QUERY redirect
-// policy for a QUERY when the caller set none. net/http's own sends a QUERY
-// on after a 301 or 302 as a GET without its body, which lists every row.
+// policy for a QUERY when the caller set none. net/http's own, before Go
+// 1.28, sends a QUERY on after a 301 or 302 as a GET without its body, which
+// lists every row; from Go 1.28 it sends the QUERY on, to any origin.
 func (a *API) sender(r request) *http.Client {
 	if r.method != httpx.MethodQuery || a.http.CheckRedirect != nil {
 		return a.http

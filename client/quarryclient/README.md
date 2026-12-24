@@ -195,7 +195,7 @@ Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a 
 
 Each answers the page the GET does, and a cursor from one continues on another, so a walk may change transports between its pages. A QUERY that is refused, a 405 or 501 included, is the call's error: the client does not send it again as a POST.
 
-net/http follows a 301 or 302 to a QUERY with a GET that has no body, which would list every row. The client follows a QUERY's redirect by `httpx.CheckQueryRedirect` instead, whether the `*http.Client` was built by httpx or not: a 301, 302, 307 or 308 to the same origin gets the QUERY with its body, a 303 is read by GET, and a redirect to another origin is returned as the call's `*client.Error`. A `CheckRedirect` of the caller's own is kept; one that lets net/http drop the body makes the call a `*ResponseError`.
+Before Go 1.28, net/http follows a 301 or 302 to a QUERY with a GET that has no body, which would list every row; from Go 1.28 it sends the QUERY on with its body, to another origin too. The client follows a QUERY's redirect by `httpx.CheckQueryRedirect` instead, whether the `*http.Client` was built by httpx or not: a 301, 302, 307 or 308 to the same origin gets the QUERY with its body, a 303 is read by GET, and a redirect to another origin is returned as the call's `*client.Error`. A `CheckRedirect` of the caller's own is kept; one that lets net/http drop the body, as a build with a Go before 1.28 does after a 301 or 302, makes the call a `*ResponseError`.
 
 ## Errors
 
@@ -293,7 +293,7 @@ The module logs nothing and keeps no state beyond its configuration; a `Client` 
 - `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../../docs/http-errors.md#rfc-9457-problem-details)).
 - `*ResponseError`, "the body is not JSON" or a member missing: the URL reached something other than a quarry route. Check `BaseURL`, `SchemaPrefix` and the collection path; its `URL` is the one sent.
 - A 405 or 501 without a code on a long list alone: something on the way does not take QUERY. Set `list_body_method` to `POST`.
-- `*ResponseError`, "a 301 redirect was followed as a GET without the QUERY's body": the `*http.Client`'s `CheckRedirect` let net/http change the request. Point `BaseURL` at the address redirected to, or call `httpx.CheckQueryRedirect` in that policy.
+- `*ResponseError`, "a 301 redirect was followed as a GET without the QUERY's body": the `*http.Client`'s `CheckRedirect` let net/http change the request, which a build with a Go before 1.28 does after a 301 or 302. Point `BaseURL` at the address redirected to, or call `httpx.CheckQueryRedirect` in that policy.
 - `*ResponseError` wrapping `httpx.ErrResponseTooLarge`: lower the page size, narrow a field mask, or raise `max_response_bytes`.
 - `*SchemaResourceError`: the schema route answered another resource; set `WithSchemaName` to the registry name, or fix `SchemaPrefix`.
 - "a path has no \"..\" segment" (or `"."`, or their escape, `%2e`) from `NewAPI`, `NewClient` or `Do`: a proxy, router or browser would resolve the segment and send the request to another path (`items/../admin` is `/admin`). A dynamic segment that may be one cannot be sent below a path; `url.PathEscape` leaves dots as they are.

@@ -64,7 +64,7 @@ Each provider has its own capabilities as well as its own SQL. Read [choosing a 
 For lists:
 
 1. The list route decodes the query string (`exchange.ParseQuery`), or reads the body of a `POST` to `{collection}/query`, and `devices.Table().ParseList` (`ParseListPost`) validates the JSON and flat filters, sort, cursor, page size, total, facets and includes.
-2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`), sends the page, count and facet statements together — one `pgx.Batch` on PostgreSQL — scans the rows through the [row contract](#row-contract), builds the page with its cursors, then reads the includes for the page's keys through `Page.SetInclude`. The page carries `page_info.total_count`, `facets` and `_relations` as the request asked. A list for no rows (`page_size=0`) answers its facets and total alone, reading no page; on the server, `devices.Table().Facets(ctx, req, scope)` counts a facets request (`ParseFacets`) the same way.
+2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`), sends the page, count and facet statements together — one `pgx.Batch` on PostgreSQL — scans the rows through the [row contract](#row-contract), builds the page with its cursors, then reads the includes for the page's keys through `filter.SetInclude`. The page carries `page_info.total_count`, `facets` and `_relations` as the request asked. A list for no rows (`page_size=0`) answers its facets and total alone, reading no page; on the server, `devices.Table().Facets(ctx, req, scope)` counts a facets request (`ParseFacets`) the same way.
 
 Each statement reads its own snapshot, so a write that commits between them can make the total, a facet or an include disagree with the page. When they must describe exactly the page's rows, list with `devices.List(ctx, req, scope, quarry.OneSnapshot())`, which reads every part from one snapshot: a `REPEATABLE READ READ ONLY` transaction on PostgreSQL whose `BEGIN` and `COMMIT` ride in the list's own batches, and a read transaction on one connection on SQLite. In a transaction ([Transactions](#transactions)) it reads there when the transaction holds one snapshot for its life — any SQLite transaction, a PostgreSQL one at `REPEATABLE READ` or `SERIALIZABLE` — and is refused with `quarry.ErrSnapshotIsolation` at PostgreSQL's `READ COMMITTED`, which `Provider.Begin` gives, before any row returns. Give the request context a deadline.
 
@@ -162,19 +162,19 @@ The SDK binds every route `exchange.Routes` and `exchange.SchemaRoutes` build. `
 
 ```go
 var Products = struct {
-	Name  client.SortableText[Product]
-	Price client.SortableOrdered[Product, float64]
-	Tags  client.Relation[Product, Tag, string]
+	Name  *client.SortableText[Product]
+	Price *client.SortableOrdered[Product, float64]
+	Tags  *client.Relation[Product, Tag, string]
 }{client.NewSortableText[Product]("name"), client.NewSortableOrdered[Product, float64]("price"), client.NewRelation[Product, Tag, string]("tags")}
 
 q, err := client.ListParams[Product]{
 	Filter:   client.And(Products.Price.Lt(20), Products.Tags.In("sale")),
 	Sort:     client.Sort[Product]{Products.Name.Asc()},
 	PageSize: 25,
-}.Values()
+}.Untyped().Values()
 ```
 
-A handle builds conditions of its row, `client.Cond[Product]`; a relation's `Some` and `None` take conditions of its target's row (`Tag`), and an array's take conditions on its element. Server code builds its conditions with the same types, such as those `Resource.Query` takes, so it builds the value the Go client sends.
+A handle builds conditions of its row, `client.Cond[Product]`; a relation's `Some` and `None` take conditions of its target's row (`Tag`), and an array's take conditions on its element. Server code builds its conditions with the same types, such as those `Resource.Query` takes, so it builds the value the Go client sends. A catalog written by hand costs each row type its handle types' methods to compile, and one [quarrygen](../quarrygen/README.md) writes does not ([what a row type costs to compile](../client/README.md#what-a-row-type-costs-to-compile)).
 
 Patches are a struct of `client.Nullable` members with the `omitzero` option (a merge patch), or a `[]client.Operation` (a JSON Patch, which also adds and removes relation members). The client sends only what the grammar can express and leaves every other check to the server; its tests hold it to the same filter and patch corpora as the TypeScript SDK.
 

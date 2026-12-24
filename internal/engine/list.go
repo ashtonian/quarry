@@ -484,7 +484,7 @@ func (r *Core) parseListFilter(doc string, fields map[string][]string, now time.
 	return listFilter, nil
 }
 
-func (r *Declaration) searchable() bool {
+func (r *Declared) searchable() bool {
 	searchable := r.searchSchema != nil && len(r.searchSchema.Fields) > 0
 	return searchable
 }
@@ -492,7 +492,7 @@ func (r *Declaration) searchable() bool {
 // isListParam reports whether a query parameter is one of r's list
 // parameters: filter.Param*, or the search parameter its search schema
 // advertises.
-func (r *Declaration) isListParam(name string) bool {
+func (r *Declared) isListParam(name string) bool {
 	isListParam := filter.IsListParam(name) || (r.searchParam != "" && name == r.searchParam)
 	return isListParam
 }
@@ -538,7 +538,7 @@ func (r *Core) searchValue(q url.Values) (string, error) {
 // setSearchParam takes the query parameter the search schema advertises
 // (core.WithSearchParam; empty is filter.ParamSearch), which ParseList reads
 // as well as filter.ParamSearch.
-func (r *Declaration) setSearchParam() {
+func (r *Declared) setSearchParam() {
 	if r.searchSchema == nil {
 		return
 	}
@@ -556,7 +556,7 @@ func (r *Declaration) setSearchParam() {
 // is a list parameter or a flat filter on a request field of fs. ParseList
 // would read the one meaning and drop the other: a flat filter it skipped
 // would list every row its schema document says it narrows.
-func (r *Declaration) checkQueryParams(fs *filter.ResourceSchema) error {
+func (r *Declared) checkQueryParams(fs *filter.ResourceSchema) error {
 	p := r.searchParam
 	if p != "" && slices.Contains(r.accepted, p) {
 		err := fmt.Errorf("search parameter %q is a parameter the endpoint reads itself (AcceptParams %q)", p, p)
@@ -602,7 +602,7 @@ func (p ownParam) String() string {
 
 // ownParams are r's search parameter, when its search schema advertises one
 // other than filter.ParamSearch, and its AcceptParams names.
-func (r *Declaration) ownParams() []ownParam {
+func (r *Declared) ownParams() []ownParam {
 	params := make([]ownParam, 0, len(r.accepted)+1)
 	if r.searchParam != "" {
 		params = append(params, ownParam{name: r.searchParam})

@@ -53,7 +53,7 @@ const (
 )
 
 // tenancy is d's Tenancy.
-func (d *Declaration) tenancy() Tenancy {
+func (d *Declared) tenancy() Tenancy {
 	if d.tenant != "" {
 		return TenancyTenant
 	}
@@ -175,7 +175,7 @@ func (k keySource) bodyColumns(pk []string, tenant string) []string {
 // of a body that names none, and keeps them (optionalKey). No key field
 // is tagged required: a key column takes no writability tag
 // (checkWritableColumns), and the required tag needs one.
-func (r *Declaration) optionalKeyMembers(keys keySource) error {
+func (r *Declared) optionalKeyMembers(keys keySource) error {
 	source := keys.kind()
 	if source != KeySourceClientOrGenerated {
 		return nil
@@ -269,7 +269,7 @@ func DatabaseDefault(column string) ResourceOption {
 // database, in field order, each with the option that declares it so: under
 // DatabaseKeys the key columns but the tenant's, which the scope fills, and
 // each DatabaseDefault column.
-func (r *Declaration) filledColumns() []backend.FilledColumn {
+func (r *Declared) filledColumns() []backend.FilledColumn {
 	databaseKeys := r.writes.keys.kind() == KeySourceDatabase
 	var filled []backend.FilledColumn
 	for _, column := range r.columnOrder {
@@ -503,7 +503,7 @@ func (w writeDeclaration) lifecycleColumns() map[string]string {
 // declareWrites checks the write declarations of cfg against r: the
 // lifecycle columns, the key source, the defaults, the unique constraints,
 // the limits and the operations.
-func (r *Declaration) declareWrites(cfg resourceConfig) (writeDeclaration, error) {
+func (r *Declared) declareWrites(cfg resourceConfig) (writeDeclaration, error) {
 	w := writeDeclaration{createdAt: cfg.createdAt, updatedAt: cfg.updatedAt, version: cfg.version, keys: cfg.keys}
 	err := r.checkLifecycleColumns(w)
 	if err != nil {
@@ -539,7 +539,7 @@ func (r *Declaration) declareWrites(cfg resourceConfig) (writeDeclaration, error
 // (patch.DocumentRulesOf): a create schema path's on create, a patch
 // schema path's on replace and on patch. A path whose document holds no
 // rule on a write has none for it.
-func (r *Declaration) documentRules() (map[documentKey]*patch.DocumentValue, error) {
+func (r *Declared) documentRules() (map[documentKey]*patch.DocumentValue, error) {
 	rules := map[documentKey]*patch.DocumentValue{}
 	for _, section := range []struct {
 		schema *patch.PatchSchema
@@ -565,7 +565,7 @@ func (r *Declaration) documentRules() (map[documentKey]*patch.DocumentValue, err
 }
 
 // documentWrites is what the schema document states of w.
-func (r *Declaration) documentWrites(w writeDeclaration) *documentWrites {
+func (r *Declared) documentWrites(w writeDeclaration) *documentWrites {
 	doc := &documentWrites{
 		operations: w.operations, keySource: w.keys.kind(), defaultedColumns: map[string]core.WriteOperations{}, maxRows: w.limits.MaxRows, maxPairs: w.limits.MaxPairs,
 		uniques: slices.Clone(w.uniques), tenant: r.tenant,
@@ -590,7 +590,7 @@ func (r *Declaration) documentWrites(w writeDeclaration) *documentWrites {
 // itself: a key column, whose writability is its key source, the tenant
 // column, which the scope fills, the soft-delete column and a lifecycle
 // column.
-func (r *Declaration) checkWritableColumns(cfg resourceConfig) error {
+func (r *Declared) checkWritableColumns(cfg resourceConfig) error {
 	owners := map[string]string{}
 	for _, column := range cfg.pk {
 		owners[column] = "key column %q is tagged %s: its key source writes it (ClientKeys, GeneratedKeys, ClientOrGeneratedKeys, DatabaseKeys)"
@@ -638,7 +638,7 @@ func writability(caps core.Capabilities) core.Capability {
 // identity, soft-delete or computed column, share a column or hold the
 // wrong type, and a patch path, a customized schema's included, that
 // writes one or the soft-delete column.
-func (r *Declaration) checkLifecycleColumns(w writeDeclaration) error {
+func (r *Declared) checkLifecycleColumns(w writeDeclaration) error {
 	seen := map[string]string{}
 	for _, l := range []struct {
 		option, column string
@@ -693,7 +693,7 @@ func (r *Declaration) checkLifecycleColumns(w writeDeclaration) error {
 
 // checkDefaults checks each declared default against r and w, and gives a
 // value its member and its document form.
-func (r *Declaration) checkDefaults(decls []columnDefault, w writeDeclaration) (map[string]columnDefault, error) {
+func (r *Declared) checkDefaults(decls []columnDefault, w writeDeclaration) (map[string]columnDefault, error) {
 	if len(decls) == 0 {
 		return nil, nil
 	}
@@ -772,7 +772,7 @@ func (d columnDefault) scoped() (core.WriteOperations, error) {
 // GeneratedDefault, applies on (scoped), refusing one on a column no write
 // sets from a body or the server (written false), and one a body must
 // name on a write the default applies on.
-func (r *Declaration) checkWrittenDefault(d columnDefault, written bool) (core.WriteOperations, error) {
+func (r *Declared) checkWrittenDefault(d columnDefault, written bool) (core.WriteOperations, error) {
 	option := d.kind.option()
 	if !written {
 		err := fmt.Errorf("%s column %q is a field no write sets: tag it patch, create or server, or declare DatabaseDefault", option, d.column)
@@ -795,7 +795,7 @@ func (r *Declaration) checkWrittenDefault(d columnDefault, written bool) (core.W
 // defaultDocument holds d's value to what a server's create of its column,
 // member, takes, written whole as a create writes the default, and returns
 // its JSON.
-func (r *Declaration) defaultDocument(member string, d columnDefault) (json.RawMessage, error) {
+func (r *Declared) defaultDocument(member string, d columnDefault) (json.RawMessage, error) {
 	_, err := patch.ParseCreateMembers(map[string]any{member: d.value}, r.ServerPatchSchema, r.Cfg)
 	if err != nil {
 		err = fmt.Errorf("Default column %q: %w", d.column, err)
@@ -826,7 +826,7 @@ func (r *Declaration) defaultDocument(member string, d columnDefault) (json.RawM
 // serverMembers are the columns the server patch schema writes, each with
 // the member a body names it by: every field a client or the server
 // writes.
-func (r *Declaration) serverMembers() map[string]string {
+func (r *Declared) serverMembers() map[string]string {
 	members := map[string]string{}
 	for path, ps := range r.ServerPatchSchema.Paths() {
 		member, ok := pathMember(path)
@@ -843,7 +843,7 @@ func (r *Declaration) serverMembers() map[string]string {
 // named by its constraint's columns where the database reports no name
 // (SQLite), so no two constraints, the key included, name the same
 // columns, live or not.
-func (r *Declaration) checkUniques(decls []uniqueConstraint) ([]uniqueConstraint, error) {
+func (r *Declared) checkUniques(decls []uniqueConstraint) ([]uniqueConstraint, error) {
 	names := map[string]bool{}
 	covered := map[string]string{}
 	keyColumns := slices.Sorted(slices.Values(r.PK))

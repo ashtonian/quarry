@@ -26,13 +26,12 @@ const idsParam = "id[]"
 // left it, and its ETag. A key the scope reaches no row with is a
 // *client.Error matching client.CodeNotFound.
 func (c *Client[T, C, P]) Patch(ctx context.Context, key Key, patch P, opts ...WriteOption) (client.PatchAnswer[T], error) {
-	body, err := json.Marshal(patch)
+	var answer client.PatchAnswer[T]
+	err := c.collection.patchRow(ctx, key, mergePatch(patch), opts, &answer, &answer.ETag)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: encoding the merge patch: %w", c.collection, err)
 		return client.PatchAnswer[T]{}, err
 	}
-	patchRow, err := c.patchRow(ctx, key, body, jsonMediaType, opts)
-	return patchRow, err
+	return answer, nil
 }
 
 // PatchOps applies the JSON Patch (RFC 6902) document ops to the row key
@@ -42,13 +41,12 @@ func (c *Client[T, C, P]) Patch(ctx context.Context, key Key, patch P, opts ...W
 // patch. An operation's build error (client.Operation.Err) fails the call
 // before anything is sent.
 func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Operation, opts ...WriteOption) (client.PatchAnswer[T], error) {
-	body, err := encodeOps(ops)
+	var answer client.PatchAnswer[T]
+	err := c.collection.patchRow(ctx, key, jsonPatch(ops), opts, &answer, &answer.ETag)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: %w", c.collection, err)
 		return client.PatchAnswer[T]{}, err
 	}
-	patchOps, err := c.patchRow(ctx, key, body, jsonPatchMediaType, opts)
-	return patchOps, err
+	return answer, nil
 }
 
 // PatchMany applies the merge patch patch to the rows ids name: a PATCH of
@@ -58,61 +56,90 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // reports updated no row. The ids travel in the URL whatever
 // Config.MaxURLLength says: the route has no body form for them.
 func (c *Client[T, C, P]) PatchMany(ctx context.Context, ids []any, patch P) (client.PatchAnswer[T], error) {
-	body, err := json.Marshal(patch)
+	var answer client.PatchAnswer[T]
+	err := c.collection.patchRows(ctx, ids, mergePatch(patch), &answer, &answer.ETag)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: encoding the merge patch: %w", c.collection, err)
 		return client.PatchAnswer[T]{}, err
 	}
-	patchMany, err := c.patchRows(ctx, ids, body, jsonMediaType)
-	return patchMany, err
+	return answer, nil
 }
 
 // PatchManyOps applies the JSON Patch document ops to the rows ids name, as
 // PatchMany applies a merge patch.
 func (c *Client[T, C, P]) PatchManyOps(ctx context.Context, ids []any, ops []client.Operation) (client.PatchAnswer[T], error) {
-	body, err := encodeOps(ops)
+	var answer client.PatchAnswer[T]
+	err := c.collection.patchRows(ctx, ids, jsonPatch(ops), &answer, &answer.ETag)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: %w", c.collection, err)
 		return client.PatchAnswer[T]{}, err
 	}
-	patchManyOps, err := c.patchRows(ctx, ids, body, jsonPatchMediaType)
-	return patchManyOps, err
+	return answer, nil
 }
 
-// encodeOps is the JSON Patch document of ops: [] for none, which the
-// server reads as a patch that changes nothing.
-func encodeOps(ops []client.Operation) ([]byte, error) {
+// patchBody is a patch's body and its media type, or the error encoding
+// it.
+type patchBody struct {
+	data        []byte
+	contentType string
+	err         error
+}
+
+// mergePatch is the body of the merge patch patch, a client's P.
+func mergePatch(patch any) patchBody {
+	data, err := json.Marshal(patch)
+	if err != nil {
+		err = fmt.Errorf("encoding the merge patch: %w", err)
+	}
+	body := patchBody{data: data, contentType: jsonMediaType, err: err}
+	return body
+}
+
+// jsonPatch is the body of the JSON Patch document of ops: [] for none,
+// which the server reads as a patch that changes nothing.
+func jsonPatch(ops []client.Operation) patchBody {
 	if ops == nil {
 		ops = []client.Operation{}
 	}
-	body, err := json.Marshal(ops)
+	data, err := json.Marshal(ops)
 	if err != nil {
 		err = fmt.Errorf("encoding the JSON Patch document: %w", err)
-		return nil, err
 	}
-	return body, nil
+	body := patchBody{data: data, contentType: jsonPatchMediaType, err: err}
+	return body
 }
 
-func (c *Client[T, C, P]) patchRow(ctx context.Context, key Key, body []byte, contentType string, opts []WriteOption) (client.PatchAnswer[T], error) {
+// patchRow patches the row key names with body under opts into answer, a
+// *client.PatchAnswer of the caller's row type, and its entity-tag into
+// etag.
+func (c *Collection) patchRow(ctx context.Context, key Key, body patchBody, opts []WriteOption, answer any, etag *string) error {
+	if body.err != nil {
+		err := fmt.Errorf("resource: patching %s: %w", c.path, body.err)
+		return err
+	}
 	r, err := c.rowRequest(http.MethodPatch, key, "", opts)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: %w", c.collection, err)
-		return client.PatchAnswer[T]{}, err
+		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
+		return err
 	}
-	r.body = body
-	r.contentType = contentType
-	patchRow, err := c.patch(ctx, r)
-	return patchRow, err
+	r.body = body.data
+	r.contentType = body.contentType
+	err = c.patch(ctx, r, answer, etag)
+	return err
 }
 
-func (c *Client[T, C, P]) patchRows(ctx context.Context, ids []any, body []byte, contentType string) (client.PatchAnswer[T], error) {
+// patchRows patches the rows ids name with body, as patchRow patches one.
+func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, answer any, etag *string) error {
+	if body.err != nil {
+		err := fmt.Errorf("resource: patching %s: %w", c.path, body.err)
+		return err
+	}
 	q, err := idsQuery(ids)
 	if err != nil {
-		err = fmt.Errorf("resource: patching %s: %w", c.collection, err)
-		return client.PatchAnswer[T]{}, err
+		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
+		return err
 	}
-	patchRows, err := c.patch(ctx, request{method: http.MethodPatch, url: withQuery(c.url, q), body: body, contentType: contentType})
-	return patchRows, err
+	r := request{method: http.MethodPatch, url: withQuery(c.url, q), body: body.data, contentType: body.contentType}
+	err = c.patch(ctx, r, answer, etag)
+	return err
 }
 
 // idsQuery is the query naming the rows of a batch: an id[] parameter per
@@ -152,13 +179,12 @@ func idText(id any) (string, error) {
 }
 
 // patch sends r, a write that leaves its rows in place, and reads its
-// answer and the ETag a one-row write's answer sends.
-func (c *Client[T, C, P]) patch(ctx context.Context, r request) (client.PatchAnswer[T], error) {
-	var answer client.PatchAnswer[T]
-	header, err := c.api.call(ctx, r, &answer, patchShape)
+// answer into answer and the ETag a one-row write's answer sends into etag.
+func (c *Collection) patch(ctx context.Context, r request, answer any, etag *string) error {
+	header, err := c.api.call(ctx, r, answer, patchShape)
 	if err != nil {
-		return client.PatchAnswer[T]{}, err
+		return err
 	}
-	answer.ETag = header.Get("ETag")
-	return answer, nil
+	*etag = header.Get("ETag")
+	return nil
 }

@@ -120,7 +120,7 @@ func (r *Core) AppendState(dst []byte, rv reflect.Value, cfg StateConfig) ([]byt
 // stateColumns are the columns AppendState writes: those the resource
 // reads whose field encodes as a JSON member, in column order, without the
 // columns of quarry:"server" fields when omitServer is set.
-func (r *Declaration) stateColumns(omitServer bool) []string {
+func (r *Declared) stateColumns(omitServer bool) []string {
 	visible := make(map[string]bool, len(r.maskable))
 	for _, f := range r.maskable {
 		if f.member != "" && f.column != "" {

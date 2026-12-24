@@ -10,28 +10,57 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
-	"github.com/ashtonian/quarry/patch"
 )
 
-// Definition is a resource's declaration apart from any provider: its
-// table, the schemas T's struct tags declare and every ResourceOption. A
-// declaration needs no database and holds no dependency, so it can live in
-// the resource's package and be checked when the program starts, and a tool
-// that reads its schema document (Schema), such as a client generator,
-// opens none. Bind builds the resource on a provider, with the
-// dependencies the application chooses (BindOption). A definition declares
-// no relation: a Model declares relations over definitions, and binds them
-// together. A definition is immutable and safe for concurrent use: each
-// resource bound from it, on one provider or on several as tests bind
-// them, holds schemas and dependencies of its own.
+// Definition is a resource's declaration apart from any provider, typed by
+// its row type T: Bind builds the resource on a provider, with the
+// dependencies the application chooses (BindOption). Everything else about
+// what it declares names no T and is its Declaration: its table, the
+// schemas T's struct tags declare and every ResourceOption. A declaration
+// needs no database and holds no dependency, so it can live in the
+// resource's package and be checked when the program starts, and a tool
+// that reads its schema document (Declaration.Schema), such as a client
+// generator, opens none. A definition declares no relation: a Model
+// declares relations over definitions, and binds them together. A
+// definition is immutable and safe for concurrent use: each resource bound
+// from it, on one provider or on several as tests bind them, holds schemas
+// and dependencies of its own.
 type Definition[T any] struct {
-	// def is what a model and a relation read of d (AnyDefinition): its
+	decl *Declaration
+}
+
+// Declaration is everything a Definition declares that does not name its
+// row type, the same value on every call; nil for a nil d, which a model
+// refuses as an owner or a target.
+func (d *Definition[T]) Declaration() *Declaration {
+	if d == nil {
+		return nil
+	}
+	return d.decl
+}
+
+// Declaration is a definition apart from its row type: the table it
+// declares, its row's Go type, the columns its options name and its schema
+// documents. It is a relation's target and a Model's member
+// (AnyDefinition), so the declarations of several row types can be held
+// together, which their definitions cannot.
+//
+// A Declaration is not generic so that its methods compile once: Go
+// compiles a generic type's whole method set once for each type argument,
+// so a method on Definition that does not name T would cost every row type
+// a function that differs from the last in nothing.
+type Declaration struct {
+	// def is what a model and a relation read of the definition: its
 	// declaration, d itself and how a core bound from it becomes a
 	// *Resource[T].
 	def *engine.Definition
 	// doc caches the definition's schema document (Schema).
 	doc *engine.DocumentCache
 }
+
+// Declaration is d: a declaration is the definition of any row type its
+// Definition is (AnyDefinition).
+func (d *Declaration) Declaration() *Declaration { return d }
 
 // Define declares the resource for T stored in table: New without a
 // provider. It runs every check New runs that needs none: table and every
@@ -42,35 +71,34 @@ type Definition[T any] struct {
 // dependencies with effects (BindOption): Define refuses parser options
 // that set the clock, which is WithClock's.
 func Define[T any](table string, opts ...ResourceOption) (*Definition[T], error) {
-	decl, err := engine.Define(table, reflect.TypeFor[T](), generateSchemas[T], opts)
+	declaration, err := declare(table, reflect.TypeFor[T](), opts)
 	if err != nil {
 		return nil, err
 	}
-	decl.PartialRow = partialRowOf[T]
-	applier, err := patch.NewApplier[T](decl.Gen, decl.Cfg)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", table, err)
-		return nil, err
-	}
-	for _, schema := range []*patch.PatchSchema{decl.PatchSchema, decl.ServerPatchSchema} {
-		err = applier.CheckSchema(schema)
-		if err != nil {
-			err = fmt.Errorf("quarry: %s: %w", table, err)
-			return nil, err
-		}
-	}
-	decl.RowApplier = applier.Rows()
-	d := &Definition[T]{doc: engine.NewDocumentCache()}
-	// The one place a core becomes a *Resource[T]: Bind and a model's bound
-	// resources both call it, so each row type compiles it once. The
-	// applier reads only what Define fixed, so every resource bound from d
-	// shares it.
-	resourceOf := func(c *engine.Core) any {
-		r := &Resource[T]{table: newTable(c), applier: applier}
-		return r
-	}
-	d.def = &engine.Definition{Decl: decl, Root: d, ResourceOf: resourceOf}
+	// What a declaration holds of T: how a row is wrapped under a field
+	// mask, and the one place a core becomes a *Resource[T], which Bind and
+	// a model's bound resources both call.
+	declaration.def.Decl.PartialRow = partialRowOf[T]
+	declaration.def.ResourceOf = resourceOf[T]
+	d := &Definition[T]{decl: declaration}
 	return d, nil
+}
+
+// declare is Define apart from T, which rowType is.
+func declare(table string, rowType reflect.Type, opts []ResourceOption) (*Declaration, error) {
+	decl, err := engine.Define(table, rowType, opts)
+	if err != nil {
+		return nil, err
+	}
+	declaration := &Declaration{doc: engine.NewDocumentCache()}
+	declaration.def = &engine.Definition{Decl: decl, Root: declaration}
+	return declaration, nil
+}
+
+// resourceOf is the *Resource[T] of c.
+func resourceOf[T any](c *engine.Core) any {
+	r := &Resource[T]{table: newTable(c)}
+	return r
 }
 
 // MustDefine is Define for a declaration that cannot fail but for a
@@ -95,100 +123,99 @@ func MustDefine[T any](table string, opts ...ResourceOption) *Definition[T] {
 // cannot compare, a column type it stores as text no row scan decodes, and
 // stemmed search (SearchLanguage) on SQLite (ErrUnsupported).
 func (d *Definition[T]) Bind(p *Provider, opts ...BindOption) (*Resource[T], error) {
-	given, err := engine.NewBindConfig(opts)
+	bound, err := d.decl.bind(p, opts)
 	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", d.def.Decl.Table, err)
 		return nil, err
 	}
-	c, err := d.def.Decl.Bind((*engine.Provider)(p), given, d.def.Decl.FilterSchema.Clone(), engine.NewTenantNode(d.def.Decl.Table, d.def.Decl.TenantColumn))
+	r := bound.(*Resource[T])
+	return r, nil
+}
+
+// bind is Definition.Bind without its row type: the resource d declares on
+// p, as the *Resource[T] of d's row type.
+func (d *Declaration) bind(p *Provider, opts []BindOption) (any, error) {
+	decl := d.def.Decl
+	given, err := engine.NewBindConfig(opts)
+	if err != nil {
+		err = fmt.Errorf("quarry: %s: %w", decl.Table, err)
+		return nil, err
+	}
+	c, err := decl.Bind((*engine.Provider)(p), given, decl.FilterSchema.Clone(), engine.NewTenantNode(decl.Table, decl.TenantColumn))
 	if err != nil {
 		return nil, err
 	}
 	c.Declare(c.Desc)
 	bound := d.def.ResourceOf(c)
-	r := bound.(*Resource[T])
-	return r, nil
+	return bound, nil
 }
 
 // RowType identifies the Go row on handles generated from Schema.
-func (d *Definition[T]) RowType() reflect.Type {
-	row := reflect.TypeFor[T]()
+func (d *Declaration) RowType() reflect.Type {
+	row := d.def.Decl.RowType()
 	return row
 }
 
 // StructFields describes a row or document struct using the definition's field tags.
-func (d *Definition[T]) StructFields(t reflect.Type) (*core.StructFields, error) {
+func (d *Declaration) StructFields(t reflect.Type) (*core.StructFields, error) {
 	fields, err := d.def.Decl.Gen.StructFields(t)
 	return fields, err
 }
 
 // Table is the table the definition declares.
-func (d *Definition[T]) Table() string { return d.def.Decl.Table }
+func (d *Declaration) Table() string { return d.def.Decl.Table }
 
 // TenantColumnName is the column TenantColumn named; "" for a definition
 // without one. A resource bound from d reports the same
 // (Table.TenantColumnName).
-func (d *Definition[T]) TenantColumnName() string {
+func (d *Declaration) TenantColumnName() string {
 	column := d.def.Decl.TenantColumnName()
 	return column
 }
 
 // DeletedColumnName is the column DeletedColumn named; "" for a definition
 // whose deletes remove rows.
-func (d *Definition[T]) DeletedColumnName() string {
+func (d *Declaration) DeletedColumnName() string {
 	column := d.def.Decl.DeletedColumnName()
 	return column
 }
 
 // CreatedAtColumnName is the column CreatedAt named; "" for a definition
 // that keeps no creation stamp.
-func (d *Definition[T]) CreatedAtColumnName() string {
+func (d *Declaration) CreatedAtColumnName() string {
 	column := d.def.Decl.CreatedAtColumnName()
 	return column
 }
 
 // UpdatedAtColumnName is the column UpdatedAt named; "" for a definition
 // that keeps no update stamp.
-func (d *Definition[T]) UpdatedAtColumnName() string {
+func (d *Declaration) UpdatedAtColumnName() string {
 	column := d.def.Decl.UpdatedAtColumnName()
 	return column
 }
 
 // VersionColumnName is the column VersionColumn named; "" for a definition
 // that keeps no version.
-func (d *Definition[T]) VersionColumnName() string {
+func (d *Declaration) VersionColumnName() string {
 	column := d.def.Decl.VersionColumnName()
 	return column
 }
 
-// AnyDefinition is a *Definition[T] of any row type T: a relation's
-// target, a Model's member, and what For names. It is sealed: only a
-// Definition is one.
+// AnyDefinition is a definition of any row type: a *Definition[T], or its
+// Declaration. It is a relation's target, a Model's member, and what For
+// names. Only a Definition makes a Declaration, so only a definition is
+// one.
 type AnyDefinition interface {
-	// RowType identifies the row a model member describes.
-	RowType() reflect.Type
-	// Table is the table the definition declares.
-	Table() string
-	// definition is what the engine reads of the definition: nil for a
-	// nil *Definition[T], which a model refuses as an owner or a target.
-	definition() *engine.Definition
-}
-
-// definition is what a model and a relation read of d, nil for a nil d,
-// which a model refuses as an owner or a target.
-func (d *Definition[T]) definition() *engine.Definition {
-	if d == nil {
-		return nil
-	}
-	return d.def
+	// Declaration is the definition apart from its row type; nil for a nil
+	// definition, which a model refuses as an owner or a target.
+	Declaration() *Declaration
 }
 
 // Schema is the schema document of the resource d declares, as
 // exchange.RegisterResource serves it for a resource bound from d alone, its
 // revision included: it has no relation fields, which a Model declares
 // (Model.Schema). Changing it changes nothing d declares.
-func (d *Definition[T]) Schema() *client.Schema {
-	e := engine.DeclarationEntry(d.def.Decl, d.doc)
+func (d *Declaration) Schema() *client.Schema {
+	e := engine.DeclaredEntry(d.def.Decl, d.doc)
 	doc := e.Document()
 	return doc
 }
@@ -197,7 +224,7 @@ func (d *Definition[T]) Schema() *client.Schema {
 // alone parses requests by, with no provider: it has no relation fields,
 // which a Model declares (Model.FilterSchema). Changing it changes nothing
 // d declares.
-func (d *Definition[T]) FilterSchema() *filter.ResourceSchema {
+func (d *Declaration) FilterSchema() *filter.ResourceSchema {
 	schema := d.def.Decl.FilterSchema.Clone()
 	return schema
 }
@@ -208,8 +235,11 @@ func definitionOf(def AnyDefinition) *engine.Definition {
 	if def == nil {
 		return nil
 	}
-	definition := def.definition()
-	return definition
+	decl := def.Declaration()
+	if decl == nil {
+		return nil
+	}
+	return decl.def
 }
 
 // BindOption gives Bind what a resource needs from the application beside

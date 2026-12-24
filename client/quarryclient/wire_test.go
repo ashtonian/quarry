@@ -340,7 +340,7 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 	})
 
 	t.Run("schemas", func(t *testing.T) {
-		doc, err := items.Schema(ctx)
+		doc, err := items.Collection().Schema(ctx)
 		must(t, err)
 		checkJSON(t, string(wire.Exchanges["schema"].Response.Body), encode(t, doc))
 		checkDeep(t, []string{"id"}, doc.Key)
@@ -349,7 +349,7 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 		must(t, err)
 		checkJSON(t, string(wire.Exchanges["schemas"].Response.Body), encode(t, list))
 
-		_, err = newClient[wireItem, wireItemCreate, wireItemPatch](t, api, "gadgets").Schema(ctx)
+		_, err = newClient[wireItem, wireItemCreate, wireItemPatch](t, api, "gadgets").Collection().Schema(ctx)
 		checkErrorIs(t, err, client.CodeSchemaNotFound)
 		check(t, http.StatusNotFound, errorAs[*client.Error](t, err).Status)
 	})
@@ -363,7 +363,7 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 
 		// No member newer than the quarry/client release the module requires:
 		// the release check compiles this file against that release.
-		doc, err := viewed.Schema(ctx)
+		doc, err := viewed.Collection().Schema(ctx)
 		must(t, err)
 		checkJSON(t, string(wire.Exchanges["schema_view"].Response.Body), encode(t, doc))
 
@@ -391,16 +391,16 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 	t.Run("Do sends what the methods send", func(t *testing.T) {
 		stock := newClient[stockRow, stockRow, stockPatch](t, api, "wire_stock")
 		var patched client.PatchAnswer[stockRow]
-		must(t, stock.Do(ctx, http.MethodPatch, Key{"w1", "a/b"}, Call{Body: map[string]int{"qty": 3}}, &patched))
+		must(t, stock.Collection().Do(ctx, http.MethodPatch, Key{"w1", "a/b"}, Call{Body: map[string]int{"qty": 3}}, &patched))
 		checkJSON(t, string(wire.Exchanges["patch_composite_key"].Response.Body), encode(t, patched))
 
-		q, err := filtered.Values()
+		q, err := filtered.Untyped().Values()
 		must(t, err)
 		var page client.Page[json.RawMessage]
-		must(t, items.Do(ctx, http.MethodGet, nil, Call{Query: q}, &page))
+		must(t, items.Collection().Do(ctx, http.MethodGet, nil, Call{Query: q}, &page))
 		checkJSON(t, string(wire.Exchanges["list_total"].Response.Body), encode(t, page))
 
-		err = items.Do(ctx, http.MethodGet, nil, Call{Query: wire.Exchanges["error"].Request.Query}, &page)
+		err = items.Collection().Do(ctx, http.MethodGet, nil, Call{Query: wire.Exchanges["error"].Request.Query}, &page)
 		checkErrorIs(t, err, client.CodeUnknownField)
 
 		var doc client.Schema
@@ -433,7 +433,7 @@ type wireItems = *Client[wireItem, wireItemCreate, wireItemPatch]
 // given get's recorded answer: the three answer one page.
 func eachTransport(t *testing.T, srv *httptest.Server, served *replay, params client.ListParams[wireItem], get, body string, send func(t *testing.T, items wireItems, recorded string)) {
 	t.Helper()
-	q, err := params.Values()
+	q, err := params.Untyped().Values()
 	must(t, err)
 	length := len(srv.URL + "/wire_items?" + q.Encode())
 	for _, tt := range []struct {
@@ -585,9 +585,9 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	check(t, http.StatusPreconditionFailed, errorAs[*client.Error](t, err).Status)
 
 	minimal := http.Header{"Prefer": {"return=minimal"}}
-	must(t, items.Do(ctx, http.MethodPatch, Key{"f"}, Call{Header: minimal, Body: map[string]string{"name": "delta"}}, nil), "a 204 nobody reads")
+	must(t, items.Collection().Do(ctx, http.MethodPatch, Key{"f"}, Call{Header: minimal, Body: map[string]string{"name": "delta"}}, nil), "a 204 nobody reads")
 	strict := http.Header{"Prefer": {"handling=strict, respond-async"}}
-	err = items.Do(ctx, http.MethodPatch, Key{"f"}, Call{Header: strict, Body: map[string]string{"name": "echo"}}, nil)
+	err = items.Collection().Do(ctx, http.MethodPatch, Key{"f"}, Call{Header: strict, Body: map[string]string{"name": "echo"}}, nil)
 	checkErrorIs(t, err, client.CodePreferenceRefused)
 	check(t, http.StatusBadRequest, errorAs[*client.Error](t, err).Status)
 
@@ -609,7 +609,7 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	checkDeep(t, []stockRow{{WarehouseID: "w2", SKU: "a/b", Qty: 0}}, restored.Updated)
 
 	notes := newClient[wireNote, wireNoteCreate, wireNotePatch](t, api, "wire_notes")
-	doc, err := notes.Schema(ctx)
+	doc, err := notes.Collection().Schema(ctx)
 	must(t, err)
 	answers("schema_optional_key", doc)
 	check(t, "client_or_generated", doc.KeySource)

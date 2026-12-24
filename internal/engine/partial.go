@@ -64,7 +64,7 @@ func MarshalMasked(enc *jsontext.Encoder, item any, mask *FieldMask) error {
 
 // PartialItem is item, a *T read under mask, as the *Partial[T] of its row
 // (PartialRow), for code that serves a row without T.
-func (r *Declaration) PartialItem(item any, mask *FieldMask) any {
+func (r *Declared) PartialItem(item any, mask *FieldMask) any {
 	row := reflect.ValueOf(item).Elem()
 	partial := r.PartialRow(row, mask)
 	return partial
@@ -72,7 +72,7 @@ func (r *Declaration) PartialItem(item any, mask *FieldMask) any {
 
 // PartialItems are rows read under mask, each the *Partial[T] of its row
 // (PartialRow), for code that serves rows without T; never nil.
-func (r *Declaration) PartialItems(rows RowSlice, mask *FieldMask) []any {
+func (r *Declared) PartialItems(rows RowSlice, mask *FieldMask) []any {
 	items := make([]any, rows.Len())
 	for i := range items {
 		row := rows.at(i)

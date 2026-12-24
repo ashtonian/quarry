@@ -42,7 +42,7 @@ type keyColumns struct {
 	types []core.TypeInfo
 }
 
-func (r *Declaration) keyColumns() keyColumns {
+func (r *Declared) keyColumns() keyColumns {
 	kc := keyColumns{names: r.PK, types: make([]core.TypeInfo, len(r.PK))}
 	for i, column := range r.PK {
 		kc.types[i] = r.columnTypeInfo(column)
@@ -53,7 +53,7 @@ func (r *Declaration) keyColumns() keyColumns {
 // columnTypeInfo is column's type with the storage it declares (SQLType),
 // which reads a network value's canonical text, and a database enum's
 // labels, which order its values (core.TypeInfo.Enum).
-func (r *Declaration) columnTypeInfo(column string) core.TypeInfo {
+func (r *Declared) columnTypeInfo(column string) core.TypeInfo {
 	info := core.TypeOf(r.tableColumns[column])
 	t, ok := r.sqlTypes[column]
 	if ok {

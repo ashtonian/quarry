@@ -420,7 +420,7 @@ func (r *Core) ServerCreateMembers(rv reflect.Value) (map[string]any, error) {
 // leaveZeroKey removes the key's members from members, a ServerCreate's
 // of a row, when each holds its type's zero value, so the KeyGenerator
 // makes the key of a row that holds none (ClientOrGeneratedKeys).
-func (r *Declaration) leaveZeroKey(members map[string]any) {
+func (r *Declared) leaveZeroKey(members map[string]any) {
 	for _, member := range r.optionalKey {
 		value := members[member]
 		held := value != nil && !reflect.ValueOf(value).IsZero()
@@ -477,7 +477,7 @@ func (a *Resource) ServerCreateMap(values map[string]any) (*CreateRequest, error
 // memberValue is the value row, a reflect.Value of T, holds for member, a
 // create schema's path ps: its column's field, or a relation field's;
 // false for a relation T declares no field of (Related).
-func (r *Declaration) memberValue(rv reflect.Value, member string, ps *patch.PathSchema) (any, bool, error) {
+func (r *Declared) memberValue(rv reflect.Value, member string, ps *patch.PathSchema) (any, bool, error) {
 	if ps.SQLColumn != "" {
 		value, err := r.ColumnValue(rv, ps.SQLColumn)
 		held := err == nil

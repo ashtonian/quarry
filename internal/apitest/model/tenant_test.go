@@ -131,7 +131,7 @@ func TestTenantKey_EveryDepthBindsOneType(t *testing.T) {
 		_, err := quarry.NewModel(toCommands, quarry.Related(commands, "logs", quarry.HasMany(uuidLogs, "command_id", quarry.Indexed())))
 		require.Error(t, err)
 
-		assert.NotContains(t, commands.Schema().Filter.Fields, "logs", "the refused relation is not declared")
+		assert.NotContains(t, commands.Declaration().Schema().Filter.Fields, "logs", "the refused relation is not declared")
 		alone := quarry.MustModel(toCommands)
 		aloneSet := quarrytest.BindModel(t, alone, fixture.OnPostgres)
 		commandsAlone := quarry.Of(aloneSet, commands)
@@ -635,9 +635,9 @@ func TestSchema_StatesTheTenancy(t *testing.T) {
 		doc  *client.Schema
 		want quarry.Tenancy
 	}{
-		{"TenantColumn", quarrytest.Tenanted[quarrytest.GraphDevice[int]]("devices").Schema(), quarry.TenancyTenant},
-		{"Global", quarrytest.Global[quarrytest.UntenantedDevice]("devices").Schema(), quarry.TenancyGlobal},
-		{"neither", quarry.MustDefine[quarrytest.UntenantedDevice]("devices").Schema(), quarry.TenancyNone},
+		{"TenantColumn", quarrytest.Tenanted[quarrytest.GraphDevice[int]]("devices").Declaration().Schema(), quarry.TenancyTenant},
+		{"Global", quarrytest.Global[quarrytest.UntenantedDevice]("devices").Declaration().Schema(), quarry.TenancyGlobal},
+		{"neither", quarry.MustDefine[quarrytest.UntenantedDevice]("devices").Declaration().Schema(), quarry.TenancyNone},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

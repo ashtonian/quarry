@@ -15,7 +15,14 @@ import (
 // GeneratePatchSchema generates a PatchSchema from struct tags on type T:
 // a path for every field tagged `quarry:"patch"`.
 func GeneratePatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, error) {
-	patchSchema, err := generatePatchSchema(g, structType[T](), schemaFields{})
+	patchSchema, err := GeneratePatchSchemaFor(g, reflect.TypeFor[T]())
+	return patchSchema, err
+}
+
+// GeneratePatchSchemaFor is GeneratePatchSchema of t, a struct type or a
+// pointer to one, for a caller that holds the row type as a value.
+func GeneratePatchSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*PatchSchema, error) {
+	patchSchema, err := generatePatchSchema(g, structOf(t), schemaFields{})
 	return patchSchema, err
 }
 
@@ -27,7 +34,14 @@ func GeneratePatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, error) {
 // reach. A server field the field-name tag hides (`json:"-"`) is addressed
 // by its column.
 func GenerateServerPatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, error) {
-	serverPatchSchema, err := generatePatchSchema(g, structType[T](), schemaFields{create: true, server: true})
+	serverPatchSchema, err := GenerateServerPatchSchemaFor(g, reflect.TypeFor[T]())
+	return serverPatchSchema, err
+}
+
+// GenerateServerPatchSchemaFor is GenerateServerPatchSchema of t, as
+// GeneratePatchSchemaFor is GeneratePatchSchema.
+func GenerateServerPatchSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*PatchSchema, error) {
+	serverPatchSchema, err := generatePatchSchema(g, structOf(t), schemaFields{create: true, server: true})
 	return serverPatchSchema, err
 }
 
@@ -38,17 +52,23 @@ func GenerateServerPatchSchema[T any](g *core.SchemaGenerator) (*PatchSchema, er
 // the one GeneratePatchSchema or GenerateServerPatchSchema generates for
 // its field.
 func GenerateCreateSchema[T any](g *core.SchemaGenerator, keyColumns ...string) (*PatchSchema, error) {
+	createSchema, err := GenerateCreateSchemaFor(g, reflect.TypeFor[T](), keyColumns...)
+	return createSchema, err
+}
+
+// GenerateCreateSchemaFor is GenerateCreateSchema of t, as
+// GeneratePatchSchemaFor is GeneratePatchSchema.
+func GenerateCreateSchemaFor(g *core.SchemaGenerator, t reflect.Type, keyColumns ...string) (*PatchSchema, error) {
 	keys := make(map[string]bool, len(keyColumns))
 	for _, column := range keyColumns {
 		keys[column] = true
 	}
-	createSchema, err := generatePatchSchema(g, structType[T](), schemaFields{create: true, keys: keys})
+	createSchema, err := generatePatchSchema(g, structOf(t), schemaFields{create: true, keys: keys})
 	return createSchema, err
 }
 
-// structType is T, or the struct a pointer T points to.
-func structType[T any]() reflect.Type {
-	t := reflect.TypeFor[T]()
+// structOf is t, or the struct a pointer t points to.
+func structOf(t reflect.Type) reflect.Type {
 	kind := t.Kind()
 	if kind == reflect.Pointer {
 		t = t.Elem()

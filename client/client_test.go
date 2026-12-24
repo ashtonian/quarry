@@ -105,8 +105,8 @@ func TestCond_CarriesWhatTheGrammarCannotSay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checkErrorIs(t, tt.f.Err(), tt.want)
-			check(t, false, tt.f.IsZero())
+			checkErrorIs(t, Filter(tt.f).Err(), tt.want)
+			check(t, false, Filter(tt.f).IsZero())
 			_, err := json.Marshal(tt.f)
 			checkErrorIs(t, err, tt.want)
 		})
@@ -173,8 +173,8 @@ func TestMoment_EncodesAbsoluteAndServerRelativeTimes(t *testing.T) {
 func TestMoment_RefusesSubSecondRelativeTimes(t *testing.T) {
 	for _, m := range []Moment{Ago(1500 * time.Millisecond), FromNow(time.Nanosecond), Ago(time.Duration(-1 << 63))} {
 		f := NewTime[item]("t").Gt(m)
-		checkErrorIs(t, f.Err(), ErrSubSecond, "the filter carries it where it is built")
-		checkErrorIs(t, f.Err(), ErrOperand)
+		checkErrorIs(t, Filter(f).Err(), ErrSubSecond, "the filter carries it where it is built")
+		checkErrorIs(t, Filter(f).Err(), ErrOperand)
 		_, err := json.Marshal(f)
 		checkErrorIs(t, err, ErrSubSecond)
 		_, err = json.Marshal(m)
@@ -206,10 +206,10 @@ func TestCond_RefusesOperandsWithoutASpelling(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checkErrorIs(t, tt.f.Err(), ErrOperand)
-			_, err := ListParams[item]{Filter: tt.f}.Values()
+			checkErrorIs(t, Filter(tt.f).Err(), ErrOperand)
+			_, err := ListParams[item]{Filter: tt.f}.Untyped().Values()
 			checkErrorIs(t, err, ErrOperand)
-			_, err = ListParams[item]{Filter: tt.f}.Body()
+			_, err = ListParams[item]{Filter: tt.f}.Untyped().Body()
 			checkErrorIs(t, err, ErrOperand)
 		})
 	}
@@ -235,9 +235,9 @@ func (s stateful) MarshalJSON() ([]byte, error) {
 // and a list body.
 func encodings(t *testing.T, f Cond[item]) []string {
 	t.Helper()
-	q, err := ListParams[item]{Filter: f}.Values()
+	q, err := ListParams[item]{Filter: f}.Untyped().Values()
 	must(t, err)
-	body, err := ListParams[item]{Filter: f}.Body()
+	body, err := ListParams[item]{Filter: f}.Untyped().Body()
 	must(t, err)
 	forms := []string{encode(t, f), q.Encode(), string(body)}
 	return forms
@@ -316,7 +316,7 @@ func TestCond_EncodingIsFixedWhenBuilt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, mutate := tt.build()
-			must(t, f.Err())
+			must(t, Filter(f).Err())
 			before := encodings(t, f)
 			checkJSON(t, tt.want, before[0])
 			mutate()
@@ -347,16 +347,21 @@ func TestCond_SharedLeafStaysFixed(t *testing.T) {
 // before any encoding.
 func TestCond_MarshalerErrorIsVisibleWhenBuilt(t *testing.T) {
 	f := NewDocument[item, json.RawMessage]("props").Eq(json.RawMessage(`{"broken"`))
-	checkErrorIs(t, f.Err(), ErrOperand)
-	_, err := ListParams[item]{Filter: And(NewText[item]("name").Eq("a"), f)}.Values()
+	checkErrorIs(t, Filter(f).Err(), ErrOperand)
+	_, err := ListParams[item]{Filter: And(NewText[item]("name").Eq("a"), f)}.Untyped().Values()
 	checkErrorIs(t, err, ErrOperand)
 }
 
 func TestSort_SpellsTheSortParameter(t *testing.T) {
 	name, rank := NewSortableText[item]("name"), NewSortableOrdered[item, int]("rank")
 	created := NewSortableTime[item]("created")
-	check(t, "-rank,name,-created,id", Sort[item]{rank.Desc(), name.Asc(), created.Desc(), NewSortKey[item]("id").Asc()}.String())
-	check(t, "", Sort[item]{}.String())
+	sorted := ListParams[item]{Sort: Sort[item]{rank.Desc(), name.Asc(), created.Desc(), NewSortKey[item]("id").Asc()}}
+	q, err := sorted.Untyped().Values()
+	must(t, err)
+	check(t, "-rank,name,-created,id", q.Get("sort"))
+	q, err = ListParams[item]{Sort: Sort[item]{}}.Untyped().Values()
+	must(t, err)
+	check(t, false, q.Has("sort"))
 	check(t, `{"name":{"$like":"a%"}}`, encode(t, name.Like("a%")), "a sortable field keeps its filter operators")
 }
 
@@ -495,19 +500,19 @@ func TestPointer_EscapesMemberNames(t *testing.T) {
 }
 
 func TestListParams_LeavesZeroMembersOut(t *testing.T) {
-	q, err := ListParams[item]{Sort: Sort[item]{NewSortKey[item]("a").Desc()}, PageSize: 5}.Values()
+	q, err := ListParams[item]{Sort: Sort[item]{NewSortKey[item]("a").Desc()}, PageSize: 5}.Untyped().Values()
 	must(t, err)
 	check(t, "page_size=5&sort=-a", q.Encode())
 
-	_, err = ListParams[item]{Filter: Or[item]()}.Values()
+	_, err = ListParams[item]{Filter: Or[item]()}.Untyped().Values()
 	checkErrorIs(t, err, ErrEmptyOr)
 
 	// An empty mask is no mask: the relation's rows carry every member.
 	expand := ListParams[item]{Expand: []string{"parts"}, ExpandFields: map[string][]string{"parts": nil}}
-	q, err = expand.Values()
+	q, err = expand.Untyped().Values()
 	must(t, err)
 	check(t, "expand=parts", q.Encode())
-	body, err := expand.Body()
+	body, err := expand.Untyped().Body()
 	must(t, err)
 	checkJSON(t, `{"expand":["parts"]}`, string(body))
 }
@@ -561,8 +566,8 @@ func TestListParams_RefusesAListForNoRowsAsTheServerDoes(t *testing.T) {
 	for _, c := range corpus.Cases {
 		t.Run(c.Name, func(t *testing.T) {
 			p := c.params()
-			_, valuesErr := p.Values()
-			_, bodyErr := p.Body()
+			_, valuesErr := p.Untyped().Values()
+			_, bodyErr := p.Untyped().Body()
 			encodings := []struct {
 				transport string
 				err       error
@@ -597,10 +602,10 @@ func TestListParams_ANameListOfNothingIsNotSent(t *testing.T) {
 		NoRows: true, IncludeTotal: TotalExact,
 		Include: []string{""}, Fields: []string{}, Expand: []string{""}, ExpandFields: map[string][]string{"parts": {""}},
 	}
-	q, err := blank.Values()
+	q, err := blank.Untyped().Values()
 	must(t, err)
 	check(t, "include_total=exact&page_size=0", q.Encode())
-	body, err := blank.Body()
+	body, err := blank.Untyped().Body()
 	must(t, err)
 	checkJSON(t, `{"include_total":"exact","page_size":0}`, string(body))
 }
@@ -617,15 +622,15 @@ func TestListParams_ElementsListNamesAsTheQueryDoes(t *testing.T) {
 		Facets: []string{"name", "state"}, Include: []string{"tags", "owner"}, Fields: []string{"id", " name", "state"},
 		Expand: []string{"parts", "owner"}, ExpandFields: map[string][]string{"parts": {"id", "state"}},
 	}
-	joinedQuery, err := joined.Values()
+	joinedQuery, err := joined.Untyped().Values()
 	must(t, err)
-	splitQuery, err := split.Values()
+	splitQuery, err := split.Untyped().Values()
 	must(t, err)
 	check(t, splitQuery.Encode(), joinedQuery.Encode())
 
-	joinedBody, err := joined.Body()
+	joinedBody, err := joined.Untyped().Body()
 	must(t, err)
-	splitBody, err := split.Body()
+	splitBody, err := split.Untyped().Body()
 	must(t, err)
 	checkJSON(t, string(splitBody), string(joinedBody))
 	checkJSON(t, `{"facets":["name","state"],"include":["tags","owner"],"fields":["id"," name","state"],"expand":["parts","owner"],"fields[parts]":["id","state"]}`, string(joinedBody))

@@ -201,7 +201,7 @@ func WithViews[T any](view ViewFunc[T]) Option {
 // writes through the engine, whose results hold their rows as an
 // engine.RowSlice, and answers with each row a *T (engine.RowSlice.Items),
 // or the *quarry.Partial[T] of a row read under a field mask
-// (engine.Declaration.PartialItems).
+// (engine.Declared.PartialItems).
 type routes struct {
 	// table is the resource's table a request is served by: the one the
 	// routes were built for, or the view of it the request sees (inView).

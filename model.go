@@ -55,15 +55,15 @@ func MustModel(rels ...ModelRelation) *Model {
 	return converted
 }
 
-// Definitions are the model's definitions, in the order its relations
-// first name them.
-func (m *Model) Definitions() []AnyDefinition {
+// Declarations are the declarations of the model's definitions, in the
+// order its relations first name them.
+func (m *Model) Declarations() []*Declaration {
 	members := (*engine.Model)(m).Definitions()
-	defs := make([]AnyDefinition, len(members))
+	declarations := make([]*Declaration, len(members))
 	for i, member := range members {
-		defs[i] = member.Root.(AnyDefinition)
+		declarations[i] = member.Root.(*Declaration)
 	}
-	return defs
+	return declarations
 }
 
 // Schema is the schema document of def's resource as a resource bound from
@@ -119,10 +119,20 @@ type Resources = engine.Resources
 // Model.Bind returns beside an error: a wiring error, as one MustDefine
 // panics with.
 func Of[T any](rs *Resources, def *Definition[T]) *Resource[T] {
-	d := def.definition()
-	if d == nil {
+	bound := boundResource(rs, def.Declaration())
+	// rs holds each member under its own definition's declaration, which
+	// only a Definition[T] has.
+	r, _ := bound.(*Resource[T])
+	return r
+}
+
+// boundResource is Of without its row type: decl's resource among rs, as
+// the *Resource[T] of decl's row type.
+func boundResource(rs *Resources, decl *Declaration) any {
+	if decl == nil {
 		panic("quarry: Of names no definition")
 	}
+	d := decl.def
 	if rs == nil {
 		panic(fmt.Sprintf("quarry: Of(%s): nil Resources, which Model.Bind returns beside an error", d.Decl.Table))
 	}
@@ -130,8 +140,5 @@ func Of[T any](rs *Resources, def *Definition[T]) *Resource[T] {
 	if !ok {
 		panic(fmt.Sprintf("quarry: Of(%s): %v", d.Decl.Table, engine.ErrNotMember))
 	}
-	// rs holds each member under its own definition's declaration, which
-	// only a Definition[T] has.
-	r, _ := bound.(*Resource[T])
-	return r
+	return bound
 }

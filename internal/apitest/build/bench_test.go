@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
@@ -26,11 +27,11 @@ type benchWidget struct {
 	DeletedAt *time.Time `json:"deleted_at" db:"deleted_at"`
 }
 
-func benchWidgetResource(b *testing.B) *quarry.Resource[benchWidget] {
-	b.Helper()
+func benchWidgetResource(tb testing.TB) *quarry.Resource[benchWidget] {
+	tb.Helper()
 	r, err := quarry.New[benchWidget](fixture.OnPostgres, "widgets", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 	if err != nil {
-		b.Fatal(err)
+		tb.Fatal(err)
 	}
 	return r
 }
@@ -108,6 +109,26 @@ func BenchmarkParseList(b *testing.B) {
 	}
 	for b.Loop() {
 		_, err = r.Table().ParseList(q)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// widgetQuery is the list request a handler builds for a list of its own:
+// a query refined by a condition, a sort and a page size, then sealed.
+func widgetQuery(r *quarry.Resource[benchWidget], status client.Cond[benchWidget], ranked client.Order[benchWidget]) (*quarry.ListRequest, error) {
+	req, err := r.Query().Where(status).OrderBy(ranked).Take(25).Request()
+	return req, err
+}
+
+// BenchmarkQuery builds a typed query and seals it into a list request.
+func BenchmarkQuery(b *testing.B) {
+	r := benchWidgetResource(b)
+	status := client.NewField[benchWidget, string]("status").Eq("active")
+	ranked := client.NewSortKey[benchWidget]("rank").Desc()
+	for b.Loop() {
+		_, err := widgetQuery(r, status, ranked)
 		if err != nil {
 			b.Fatal(err)
 		}

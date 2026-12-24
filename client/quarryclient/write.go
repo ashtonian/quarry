@@ -57,19 +57,29 @@ func preconditions(opts []WriteOption) (http.Header, error) {
 // entity-tag. A key the scope reaches no row with is a *client.Error
 // matching client.CodeNotFound.
 func (c *Client[T, C, P]) Get(ctx context.Context, key Key, p client.GetParams) (client.Row[T], error) {
+	var row client.Row[T]
+	err := c.collection.get(ctx, key, p, &row, &row.ETag)
+	if err != nil {
+		return client.Row[T]{}, err
+	}
+	return row, nil
+}
+
+// get is Client.Get into row, a *client.Row of the caller's row type, and
+// its entity-tag into etag.
+func (c *Collection) get(ctx context.Context, key Key, p client.GetParams, row any, etag *string) error {
 	r, err := c.rowRequest(http.MethodGet, key, "", nil)
 	if err != nil {
-		err = fmt.Errorf("resource: getting a row of %s: %w", c.collection, err)
-		return client.Row[T]{}, err
+		err = fmt.Errorf("resource: getting a row of %s: %w", c.path, err)
+		return err
 	}
 	r.url = withQuery(r.url, p.Values())
-	var row client.Row[T]
-	header, err := c.api.call(ctx, r, &row, rowShape)
+	header, err := c.api.call(ctx, r, row, rowShape)
 	if err != nil {
-		return client.Row[T]{}, err
+		return err
 	}
-	row.ETag = header.Get("ETag")
-	return row, nil
+	*etag = header.Get("ETag")
+	return nil
 }
 
 // CreateOption configures a create (Create, CreateMany).
@@ -147,13 +157,12 @@ func createQuery(opts []CreateOption) (url.Values, error) {
 // constraint, unless OnConflict resolves it: the answer then holds the row
 // in Updated or Existing, its ETag, and no Location.
 func (c *Client[T, C, P]) Create(ctx context.Context, body C, opts ...CreateOption) (client.CreateAnswer[T], error) {
-	data, err := json.Marshal(body)
+	var answer client.CreateAnswer[T]
+	err := c.collection.create(ctx, body, "body", opts, &answer, &answer.ETag, &answer.Location)
 	if err != nil {
-		err = fmt.Errorf("resource: creating in %s: encoding the body: %w", c.collection, err)
 		return client.CreateAnswer[T]{}, err
 	}
-	answer, err := c.create(ctx, data, opts)
-	return answer, err
+	return answer, nil
 }
 
 // CreateMany writes the rows bodies describe, all or none: a POST of the
@@ -165,37 +174,44 @@ func (c *Client[T, C, P]) Create(ctx context.Context, body C, opts ...CreateOpti
 // Index.
 func (c *Client[T, C, P]) CreateMany(ctx context.Context, bodies []C, opts ...CreateOption) (client.CreateAnswer[T], error) {
 	if len(bodies) == 0 {
-		err := fmt.Errorf("resource: creating in %s: a batch create names at least one row", c.collection)
+		err := fmt.Errorf("resource: creating in %s: a batch create names at least one row", c.collection.path)
 		return client.CreateAnswer[T]{}, err
 	}
-	data, err := json.Marshal(bodies)
+	var answer client.CreateAnswer[T]
+	err := c.collection.create(ctx, bodies, "bodies", opts, &answer, &answer.ETag, &answer.Location)
 	if err != nil {
-		err = fmt.Errorf("resource: creating in %s: encoding the bodies: %w", c.collection, err)
 		return client.CreateAnswer[T]{}, err
 	}
-	answer, err := c.create(ctx, data, opts)
-	return answer, err
+	return answer, nil
 }
 
-func (c *Client[T, C, P]) create(ctx context.Context, data []byte, opts []CreateOption) (client.CreateAnswer[T], error) {
+// create posts sent, a create's body or bodies (what names which), under
+// opts, and reads the answer into answer, a *client.CreateAnswer of the
+// caller's row type, its entity-tag into etag and its Location into
+// location.
+func (c *Collection) create(ctx context.Context, sent any, what string, opts []CreateOption, answer any, etag, location *string) error {
+	data, err := json.Marshal(sent)
+	if err != nil {
+		err = fmt.Errorf("resource: creating in %s: encoding the %s: %w", c.path, what, err)
+		return err
+	}
 	query, err := createQuery(opts)
 	if err != nil {
-		err = fmt.Errorf("resource: creating in %s: %w", c.collection, err)
-		return client.CreateAnswer[T]{}, err
+		err = fmt.Errorf("resource: creating in %s: %w", c.path, err)
+		return err
 	}
 	answerShape := createShape
 	if query != nil {
 		answerShape = upsertShape
 	}
 	r := request{method: http.MethodPost, url: withQuery(c.url, query), body: data, contentType: jsonMediaType}
-	var answer client.CreateAnswer[T]
-	header, err := c.api.call(ctx, r, &answer, answerShape)
+	header, err := c.api.call(ctx, r, answer, answerShape)
 	if err != nil {
-		return client.CreateAnswer[T]{}, err
+		return err
 	}
-	answer.ETag = header.Get("ETag")
-	answer.Location = header.Get("Location")
-	return answer, nil
+	*etag = header.Get("ETag")
+	*location = header.Get("Location")
+	return nil
 }
 
 // Replace writes row whole over the row key names: a PUT of the row's path
@@ -205,33 +221,55 @@ func (c *Client[T, C, P]) create(ctx context.Context, data []byte, opts []Create
 // client.CodeStoredValueDiffers. The answer holds the row as the replace
 // left it, and its ETag.
 func (c *Client[T, C, P]) Replace(ctx context.Context, key Key, row T, opts ...WriteOption) (client.PatchAnswer[T], error) {
+	var answer client.PatchAnswer[T]
+	err := c.collection.replace(ctx, key, row, opts, &answer, &answer.ETag)
+	if err != nil {
+		return client.PatchAnswer[T]{}, err
+	}
+	return answer, nil
+}
+
+// replace is Client.Replace of row into answer, a *client.PatchAnswer of
+// the caller's row type, and its entity-tag into etag.
+func (c *Collection) replace(ctx context.Context, key Key, row any, opts []WriteOption, answer any, etag *string) error {
 	data, err := json.Marshal(row)
 	if err != nil {
-		err = fmt.Errorf("resource: replacing a row of %s: encoding the row: %w", c.collection, err)
-		return client.PatchAnswer[T]{}, err
+		err = fmt.Errorf("resource: replacing a row of %s: encoding the row: %w", c.path, err)
+		return err
 	}
 	r, err := c.rowRequest(http.MethodPut, key, "", opts)
 	if err != nil {
-		err = fmt.Errorf("resource: replacing a row of %s: %w", c.collection, err)
-		return client.PatchAnswer[T]{}, err
+		err = fmt.Errorf("resource: replacing a row of %s: %w", c.path, err)
+		return err
 	}
 	r.body = data
 	r.contentType = jsonMediaType
-	answer, err := c.patch(ctx, r)
-	return answer, err
+	err = c.patch(ctx, r, answer, etag)
+	return err
 }
 
 // Delete deletes the row key names: a DELETE of the row's path. The answer
 // holds the row as it was deleted; a resource with a deleted column keeps
 // it, soft-deleted, for Restore.
 func (c *Client[T, C, P]) Delete(ctx context.Context, key Key, opts ...WriteOption) (client.DeleteAnswer[T], error) {
-	r, err := c.rowRequest(http.MethodDelete, key, "", opts)
+	var answer client.DeleteAnswer[T]
+	err := c.collection.deleteRow(ctx, key, opts, &answer)
 	if err != nil {
-		err = fmt.Errorf("resource: deleting a row of %s: %w", c.collection, err)
 		return client.DeleteAnswer[T]{}, err
 	}
-	answer, err := c.delete(ctx, r)
-	return answer, err
+	return answer, nil
+}
+
+// deleteRow is Client.Delete into answer, a *client.DeleteAnswer of the
+// caller's row type.
+func (c *Collection) deleteRow(ctx context.Context, key Key, opts []WriteOption, answer any) error {
+	r, err := c.rowRequest(http.MethodDelete, key, "", opts)
+	if err != nil {
+		err = fmt.Errorf("resource: deleting a row of %s: %w", c.path, err)
+		return err
+	}
+	_, err = c.api.call(ctx, r, answer, deleteShape)
+	return err
 }
 
 // DeleteMany deletes the rows ids name: a DELETE of the collection with an
@@ -239,23 +277,24 @@ func (c *Client[T, C, P]) Delete(ctx context.Context, key Key, opts ...WriteOpti
 // Deleted holds the rows deleted and its Failed the ids the server reports
 // reached no row.
 func (c *Client[T, C, P]) DeleteMany(ctx context.Context, ids []any) (client.DeleteAnswer[T], error) {
-	q, err := idsQuery(ids)
-	if err != nil {
-		err = fmt.Errorf("resource: deleting rows of %s: %w", c.collection, err)
-		return client.DeleteAnswer[T]{}, err
-	}
-	r := request{method: http.MethodDelete, url: withQuery(c.url, q)}
-	answer, err := c.delete(ctx, r)
-	return answer, err
-}
-
-func (c *Client[T, C, P]) delete(ctx context.Context, r request) (client.DeleteAnswer[T], error) {
 	var answer client.DeleteAnswer[T]
-	_, err := c.api.call(ctx, r, &answer, deleteShape)
+	err := c.collection.deleteRows(ctx, ids, &answer)
 	if err != nil {
 		return client.DeleteAnswer[T]{}, err
 	}
 	return answer, nil
+}
+
+// deleteRows is Client.DeleteMany into answer, as deleteRow is Delete.
+func (c *Collection) deleteRows(ctx context.Context, ids []any, answer any) error {
+	q, err := idsQuery(ids)
+	if err != nil {
+		err = fmt.Errorf("resource: deleting rows of %s: %w", c.path, err)
+		return err
+	}
+	r := request{method: http.MethodDelete, url: withQuery(c.url, q)}
+	_, err = c.api.call(ctx, r, answer, deleteShape)
+	return err
 }
 
 // Restore brings back the soft-deleted row key names: a POST of the row's
@@ -263,18 +302,28 @@ func (c *Client[T, C, P]) delete(ctx context.Context, r request) (client.DeleteA
 // takes no precondition: a deleted row is outside every read, so no tag a
 // client holds names its state.
 func (c *Client[T, C, P]) Restore(ctx context.Context, key Key) (client.PatchAnswer[T], error) {
-	r, err := c.rowRequest(http.MethodPost, key, "restore", nil)
+	var answer client.PatchAnswer[T]
+	err := c.collection.restore(ctx, key, &answer, &answer.ETag)
 	if err != nil {
-		err = fmt.Errorf("resource: restoring a row of %s: %w", c.collection, err)
 		return client.PatchAnswer[T]{}, err
 	}
-	answer, err := c.patch(ctx, r)
-	return answer, err
+	return answer, nil
+}
+
+// restore is Client.Restore into answer, as replace is Replace.
+func (c *Collection) restore(ctx context.Context, key Key, answer any, etag *string) error {
+	r, err := c.rowRequest(http.MethodPost, key, "restore", nil)
+	if err != nil {
+		err = fmt.Errorf("resource: restoring a row of %s: %w", c.path, err)
+		return err
+	}
+	err = c.patch(ctx, r, answer, etag)
+	return err
 }
 
 // rowRequest is a request of method to the row key names, or to below below
 // it, under the preconditions opts set.
-func (c *Client[T, C, P]) rowRequest(method string, key Key, below string, opts []WriteOption) (request, error) {
+func (c *Collection) rowRequest(method string, key Key, below string, opts []WriteOption) (request, error) {
 	item, err := client.ItemPath(key...)
 	if err != nil {
 		return request{}, err

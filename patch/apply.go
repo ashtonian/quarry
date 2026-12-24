@@ -57,6 +57,8 @@ type Applier[T any] struct {
 // type argument, so Applier[T] keeps to converting from and to T, and a
 // program's patched types do not each compile the apply path again.
 type applier struct {
+	// typ is T, the type of the values it patches.
+	typ reflect.Type
 	// copyBudget bounds the bytes a patch's copies may add
 	// (ParserConfig.MaxPatchCopyBytes; 0 is unlimited).
 	copyBudget int64
@@ -102,6 +104,7 @@ func newApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.T
 	}
 	fields := patchFields(gen, walk)
 	a := &applier{
+		typ:          typ,
 		copyBudget:   cfg.MaxPatchCopyBytes,
 		gen:          gen,
 		fieldNameTag: gen.FieldNameTag(),

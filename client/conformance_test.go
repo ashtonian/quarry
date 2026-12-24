@@ -478,10 +478,10 @@ func buildClientRequests(t *testing.T) clientRequests {
 		Include:        []string{"tags"},
 		Fields:         []string{"id,name"},
 	}
-	q, err := params.Values()
+	q, err := params.Untyped().Values()
 	must(t, err)
 	r.List.Query = q
-	r.List.Body, err = params.Body()
+	r.List.Body, err = params.Untyped().Body()
 	must(t, err)
 
 	// Each Operation constructor, on quarry's tests' doc_entities (the array

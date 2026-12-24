@@ -119,6 +119,90 @@ func TestGeneratedCatalog(t *testing.T) {
 			}
 		})
 	}
+	// Go compiles a generic type's whole method set again for each row type
+	// that names it, so a catalog builds its conditions through client's
+	// functions of no row type and names a row only in the types that mark
+	// what is the row's.
+	t.Run("no handle type over a row type", func(t *testing.T) {
+		catalogs, globErr := filepath.Glob(filepath.Join(dir, "*", "catalog_gen.go"))
+		if globErr != nil {
+			t.Fatal(globErr)
+		}
+		if len(catalogs) != len(list) {
+			t.Fatalf("%d catalogs written for %d schemas", len(catalogs), len(list))
+		}
+		for _, path := range catalogs {
+			catalog := filepath.Base(filepath.Dir(path))
+			file, readErr := parser.ParseFile(fset, path, nil, 0)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			info := &types.Info{Instances: map[*ast.Ident]types.Instance{}}
+			_, checkErr := conf.Check("example.org/"+catalog, fset, []*ast.File{file}, info)
+			if checkErr != nil {
+				t.Fatalf("type checking %s: %v", catalog, checkErr)
+			}
+			for ident, instance := range info.Instances {
+				named := clientTypesOver(instance.Type, models)
+				for _, handle := range named {
+					methods := handle.NumMethods()
+					if methods > 1 {
+						t.Errorf("%s: %s names %s, whose %d methods compile again for the row type", catalog, ident.Name, handle, methods)
+					}
+				}
+			}
+		}
+	})
+}
+
+// clientTypesOver are the instantiated types of quarry/client that typ
+// names, as itself, its element or a parameter or result of its, with a
+// type of rows among their type arguments.
+func clientTypesOver(typ types.Type, rows *types.Package) []*types.Named {
+	switch of := typ.(type) {
+	case *types.Pointer:
+		elem := of.Elem()
+		named := clientTypesOver(elem, rows)
+		return named
+	case *types.Slice:
+		elem := of.Elem()
+		named := clientTypesOver(elem, rows)
+		return named
+	case *types.Signature:
+		var named []*types.Named
+		for _, tuple := range []*types.Tuple{of.Params(), of.Results()} {
+			for v := range tuple.Variables() {
+				inner := clientTypesOver(v.Type(), rows)
+				named = append(named, inner...)
+			}
+		}
+		return named
+	case *types.Named:
+		var named []*types.Named
+		overRow := false
+		for arg := range of.TypeArgs().Types() {
+			inner := clientTypesOver(arg, rows)
+			named = append(named, inner...)
+			argNamed, isNamed := arg.(*types.Named)
+			if !isNamed {
+				continue
+			}
+			argPkg := argNamed.Obj().Pkg()
+			if argPkg == rows {
+				overRow = true
+			}
+		}
+		pkg := of.Obj().Pkg()
+		if !overRow || pkg == nil {
+			return named
+		}
+		path := pkg.Path()
+		if path == clientPath {
+			named = append(named, of)
+		}
+		return named
+	}
+	return nil
 }
 
 type localRow struct {
@@ -133,7 +217,7 @@ func TestOwnPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	err = (Options{OwnPackage: true}).Write(dir, def)
+	err = (Options{OwnPackage: true}).Write(dir, def.Declaration())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +355,7 @@ func use(row %[4]sRow) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			opts := Options{OwnPackage: tt.own}
-			writeErr := opts.Write(dir, def)
+			writeErr := opts.Write(dir, def.Declaration())
 			if writeErr != nil {
 				t.Fatal(writeErr)
 			}

@@ -254,7 +254,7 @@ func TestWire_WalkFollowsTheDecodedCursors(t *testing.T) {
 	walk := ListParams[item]{Sort: Sort[item]{name.Asc()}, PageSize: wire.PageSize, Include: []string{"tags"}, Facets: []string{"name"}}
 	var pages []Page[wireItem]
 	for i, c := range wire.List {
-		q, err := walk.Values()
+		q, err := walk.Untyped().Values()
 		must(t, err)
 		checkDeep(t, c.Request.Query, q, "request", i)
 		var page Page[wireItem]
@@ -273,7 +273,7 @@ func TestWire_WalkFollowsTheDecodedCursors(t *testing.T) {
 	// The second page's start cursor fetches the page before it.
 	back := walk
 	back.Cursor = pages[1].PageInfo.StartCursor
-	q, err := back.Values()
+	q, err := back.Untyped().Values()
 	must(t, err)
 	checkDeep(t, wire.Exchanges["list_backward"].Request.Query, q)
 
@@ -318,7 +318,7 @@ func TestWire_RequestsAreTheRecordedOnes(t *testing.T) {
 		"list_total_at_least": {PageSize: 1, IncludeTotal: TotalExact},
 	}
 	for exchange, params := range queries {
-		q, err := params.Values()
+		q, err := params.Untyped().Values()
 		must(t, err)
 		checkDeep(t, call(exchange).Request.Query, q, exchange)
 	}
@@ -337,7 +337,7 @@ func TestWire_RequestsAreTheRecordedOnes(t *testing.T) {
 	must(t, json.Unmarshal(wire.List[0].Response.Body, &first))
 	next := ListParams[item]{Sort: Sort[item]{name.Asc()}, PageSize: wire.PageSize, Include: []string{"tags"}, Facets: []string{"name"}, Cursor: first.PageInfo.EndCursor}
 	for exchange, params := range map[string]ListParams[item]{"list": filtered, "list_masked": masked, "list_next": next, "list_expanded": expanded, "facets": facets} {
-		body, err := params.Body()
+		body, err := params.Untyped().Body()
 		must(t, err)
 		post, query := call(exchange+"_post").Request, call(exchange+"_query").Request
 		check(t, http.MethodPost, post.Method, exchange)

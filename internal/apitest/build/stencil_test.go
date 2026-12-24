@@ -19,7 +19,7 @@ import (
 
 // maxStencilsPerRowType bounds the functions the compiler stencils for each
 // row type an application binds and serves: every method in the method set
-// of *Resource[T], Query[T] and the other generic types they return, every
+// of *Resource[T], *Query[T] and the other generic types they return, every
 // function of T exchange exports (Routes, WithTagger, Conditional), and
 // every generic function those reach, is compiled again for each row type,
 // so their number sets what each row type costs to compile. Work that does
@@ -27,31 +27,53 @@ import (
 // route table, which are compiled once. The bound is the count, the same
 // on darwin/arm64, linux/amd64 and linux/arm64, so a change that adds to
 // it raises it here, deliberately.
-const maxStencilsPerRowType = 245
+const maxStencilsPerRowType = 152
+
+// maxHandleStencilsPerRowType bounds the same count for the catalog an
+// application writes by hand for a row type, one handle of every type
+// quarry/client has: each handle type's method set is compiled again for
+// each row type. A catalog quarrygen writes declares no handle type
+// (quarrygen's TestGeneratedCatalog).
+const maxHandleStencilsPerRowType = 359
 
 // One more row type costs the functions stenciled for it alone: the
-// difference between the archives of the probe packages that bind one and
+// difference between the archives of a probe's packages that bind one and
 // two row types (internal/stencilprobe).
 func TestStencilsPerRowType(t *testing.T) {
-	// The probes reach the test only through the go commands it runs, so it
-	// reads their sources: go test caches its result keyed on the files it
-	// reads, and quarry's own are in its binary.
-	for _, dir := range []string{"../../../internal/stencilprobe", "../../../internal/stencilprobe/one", "../../../internal/stencilprobe/two"} {
-		sources, err := filepath.Glob(filepath.Join(dir, "*.go"))
-		require.NoError(t, err)
-		require.NotEmpty(t, sources, dir)
-		for _, source := range sources {
-			_, err = os.ReadFile(source)
-			require.NoError(t, err)
-		}
+	probes := []struct {
+		name string
+		dir  string
+		max  int
+	}{
+		{name: "resource", dir: "../../../internal/stencilprobe", max: maxStencilsPerRowType},
+		{name: "handles", dir: "../../../internal/stencilprobe/handles", max: maxHandleStencilsPerRowType},
 	}
-	one := stencilsIn(t, "../../../internal/stencilprobe/one")
-	two := stencilsIn(t, "../../../internal/stencilprobe/two")
-	perType := len(two) - len(one)
-	if perType > maxStencilsPerRowType {
-		t.Logf("functions stenciled for each of two row types:\n%s", strings.Join(two, "\n"))
+	for _, probe := range probes {
+		t.Run(probe.name, func(t *testing.T) {
+			oneDir := filepath.Join(probe.dir, "one")
+			twoDir := filepath.Join(probe.dir, "two")
+			// The probes reach the test only through the go commands it
+			// runs, so it reads their sources: go test caches its result
+			// keyed on the files it reads, and quarry's own are in its
+			// binary.
+			for _, dir := range []string{probe.dir, oneDir, twoDir} {
+				sources, err := filepath.Glob(filepath.Join(dir, "*.go"))
+				require.NoError(t, err)
+				require.NotEmpty(t, sources, dir)
+				for _, source := range sources {
+					_, err = os.ReadFile(source)
+					require.NoError(t, err)
+				}
+			}
+			one := stencilsIn(t, oneDir)
+			two := stencilsIn(t, twoDir)
+			perType := len(two) - len(one)
+			if perType > probe.max {
+				t.Logf("functions stenciled for each of two row types:\n%s", strings.Join(two, "\n"))
+			}
+			assert.LessOrEqual(t, perType, probe.max, "functions stenciled per row type: %d for one row type, %d for two", len(one), len(two))
+		})
 	}
-	assert.LessOrEqual(t, perType, maxStencilsPerRowType, "functions stenciled per row type: %d for one row type, %d for two", len(one), len(two))
 }
 
 // stencilsIn are the instantiated quarry functions in pkg's compiled

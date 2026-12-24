@@ -15,13 +15,13 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-func (r *Declaration) columnType(name string) (reflect.Type, bool) {
+func (r *Declared) columnType(name string) (reflect.Type, bool) {
 	t, ok := r.tableColumns[name]
 	return t, ok
 }
 
 // columnWire is the wire form of the field holding column (core.Field.Wire).
-func (r *Declaration) columnWire(name string) core.Wire {
+func (r *Declared) columnWire(name string) core.Wire {
 	f, ok := r.columnFields[name]
 	if ok {
 		columnWire := f.Wire()
@@ -217,7 +217,7 @@ type relatedField struct {
 // declarations' types, and the tenant columns r and every resource
 // relating to it then reach, at any depth, against each other (owner and
 // to are their tenant nodes): one request binds one tenant to all of them.
-func (r *Declaration) relation(name string, rel Relation, target *Declaration, owner, to *tenantNode) (*relatedField, error) {
+func (r *Declared) relation(name string, rel Relation, target *Declared, owner, to *tenantNode) (*relatedField, error) {
 	if !core.IsIdentifier(name) {
 		err := fmt.Errorf("quarry: %s: relation name %q is not an identifier", r.Table, name)
 		return nil, err
@@ -414,7 +414,7 @@ func (r *Declaration) relation(name string, rel Relation, target *Declaration, o
 // addRelation declares d, a relation checked by relation, named name on r:
 // its membership paths, its field and its tenant edge, each added only
 // once the paths are.
-func (r *Declaration) addRelation(name string, d *relatedField) error {
+func (r *Declared) addRelation(name string, d *relatedField) error {
 	if d.membership != nil {
 		for _, schema := range []*patch.PatchSchema{r.PatchSchema, r.ServerPatchSchema, r.createSchema} {
 			err := schema.AddPath(core.FormatPointer(name), d.membership)
@@ -448,7 +448,7 @@ func relationOperators(kind core.RelationKind, width int) []filter.FilterOperato
 
 // correlationFields are the owner's fields for columns, in order
 // (correlationField).
-func (r *Declaration) correlationFields(columns []string) []*filter.FieldSchema {
+func (r *Declared) correlationFields(columns []string) []*filter.FieldSchema {
 	out := make([]*filter.FieldSchema, len(columns))
 	for i, c := range columns {
 		out[i] = r.correlationField(c)
@@ -458,7 +458,7 @@ func (r *Declaration) correlationFields(columns []string) []*filter.FieldSchema 
 
 // correlationField is the owner's field for column: its system field, a
 // filter field over the column, or one typed from T.
-func (r *Declaration) correlationField(column string) *filter.FieldSchema {
+func (r *Declared) correlationField(column string) *filter.FieldSchema {
 	fs := r.FilterSchema
 	systemField, ok := fs.SystemFields[column]
 	if ok {
@@ -484,7 +484,7 @@ func (r *Declaration) correlationField(column string) *filter.FieldSchema {
 // the type compares. target is nil for a pair table declared by tag, whose
 // target keys the field's element type declares (filter.GenerateSchema
 // refuses one that is no scalar).
-func (r *Declaration) checkRelationKeys(name string, rs *core.RelationSchema, target *Declaration) error {
+func (r *Declared) checkRelationKeys(name string, rs *core.RelationSchema, target *Declared) error {
 	type column struct {
 		table, name string
 		typ         reflect.Type
@@ -546,7 +546,7 @@ func keyKind(t core.FieldType) core.FieldType {
 
 // relationSchema checks rel's columns against r and its target t and
 // describes the correlation.
-func (r *Declaration) relationSchema(name string, rel Relation, t *Declaration) (*core.RelationSchema, error) {
+func (r *Declared) relationSchema(name string, rel Relation, t *Declared) (*core.RelationSchema, error) {
 	fail := func(format string, args ...any) error {
 		err := fmt.Errorf("quarry: %s: relation %q: %s", r.Table, name, fmt.Sprintf(format, args...))
 		return err
@@ -721,7 +721,7 @@ func (r *Declaration) relationSchema(name string, rel Relation, t *Declaration) 
 // reference pairs r's tenant column tenant too, with it: a key a foreign
 // key can reference. A constraint among the live rows alone (LiveUnique) is
 // a partial index, which no foreign key can reference.
-func (r *Declaration) holdsUnique(columns []string, tenant string) bool {
+func (r *Declared) holdsUnique(columns []string, tenant string) bool {
 	withTenant := append(slices.Clone(columns), tenant)
 	holds := func(unique []string) bool {
 		held := backend.SameColumns(columns, unique) || (tenant != "" && backend.SameColumns(withTenant, unique))
@@ -741,7 +741,7 @@ func (r *Declaration) holdsUnique(columns []string, tenant string) bool {
 // setNullColumns are the columns of foreignKey, r's, a SetNull rule sets to
 // NULL: those whose fields can hold it, but r's tenant column, since the
 // row stays its tenant's. It refuses a key that has none.
-func (r *Declaration) setNullColumns(foreignKey []string) ([]string, error) {
+func (r *Declared) setNullColumns(foreignKey []string) ([]string, error) {
 	var setNull []string
 	notNull := ""
 	for _, c := range foreignKey {

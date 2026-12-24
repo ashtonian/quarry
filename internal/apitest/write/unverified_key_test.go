@@ -46,7 +46,7 @@ func TestUnverifiedKey_DeclaresOnlyReads(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			doc := entries.Schema()
+			doc := entries.Declaration().Schema()
 			assert.Equal(t, tt.want, doc.Operations)
 		})
 	}

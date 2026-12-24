@@ -27,7 +27,7 @@ func TestQueryConformance(t *testing.T) {
 			raw, ok := wire[name]
 			require.True(t, ok)
 			values := url.Values{}
-			if !cond.IsZero() {
+			if !client.Filter(cond).IsZero() {
 				values.Set("filter", string(raw))
 			}
 			want, wireErr := res.Table().ParseList(values)
@@ -63,7 +63,7 @@ func TestQueryParserLimits(t *testing.T) {
 			require.ErrorAs(t, err, &parsed)
 			require.Equal(t, tt.code.String(), parsed.Code)
 			params := client.ListParams[confEntity]{Filter: tt.cond}
-			values, err := params.Values()
+			values, err := params.Untyped().Values()
 			require.NoError(t, err)
 			_, wireErr := r.Table().ParseList(values)
 			require.ErrorAs(t, wireErr, &parsed)

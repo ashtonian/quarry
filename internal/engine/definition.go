@@ -16,21 +16,21 @@ import (
 
 // Definition is what the engine needs of a root Definition[T].
 type Definition struct {
-	Decl *Declaration
-	// Root is the root's *Definition[T], which Model.Definitions hands back.
+	Decl *Declared
+	// Root is the root's *Declaration, which Model.Declarations hands back.
 	Root any
 	// ResourceOf is a core bound from the definition, as the root's
 	// *Resource[T].
 	ResourceOf func(*Core) any
 }
 
-// Declaration is everything of a resource that neither T nor a provider
+// Declared is everything of a resource that neither T nor a provider
 // decides at run time: the schemas, the columns and the options, checked by
 // define. A Definition holds one and never changes it; a Model holds a copy
 // of each member's, its relations added; bind copies one into each
 // resource it builds, schemas cloned, so what binding resolves per
 // provider (computed columns) changes its copy alone.
-type Declaration struct {
+type Declared struct {
 	// Cfg is shared by every parser, so limits, codec and clock apply
 	// consistently through the resource API; gen generated the schemas. A
 	// definition's has no clock: bind gives each resource a copy holding
@@ -61,7 +61,9 @@ type Declaration struct {
 	// and a route's page (PartialItems): the one function of T the core
 	// calls.
 	PartialRow func(row reflect.Value, mask *FieldMask) any
-	// RowApplier applies an update's patch to a row of T (judgedRows).
+	// RowApplier applies a patch to a row of T: an update's as the store
+	// leaves the row (judgedRows), and a parsed one to a value the
+	// application holds (quarry.Resource.ApplyValidatedPatch).
 	RowApplier patch.RowApplier
 	Table      string
 	// PK are the key columns, in key order, keyOption the option that
@@ -140,11 +142,6 @@ type Declaration struct {
 	writes writeDeclaration
 }
 
-// schemaGenerator generates the schemas T's struct tags declare, the
-// create schema holding the fields of createKeys, the key columns a create
-// body carries (ClientKeys, ClientOrGeneratedKeys).
-type schemaGenerator func(gen *core.SchemaGenerator, createKeys []string) (Schemas, error)
-
 // newResourceConfig is the configuration of a resource no option changes.
 func newResourceConfig() resourceConfig {
 	cfg := resourceConfig{
@@ -155,15 +152,14 @@ func newResourceConfig() resourceConfig {
 }
 
 // RowType is T, the resource's row type.
-func (r *Declaration) RowType() reflect.Type {
+func (r *Declared) RowType() reflect.Type {
 	return r.rowType
 }
 
-// Define is quarry.Define's declaration without what depends on T: rowType is T,
-// and generate generates the schemas T's struct tags declare. A refusal
-// names the resource's table once, here; the phases name what they
-// refuse within it.
-func Define(table string, rowType reflect.Type, generate schemaGenerator, opts []ResourceOption) (*Declaration, error) {
+// Define is quarry.Define's declaration without what depends on T: rowType
+// is T. A refusal names the resource's table once, here; the phases name
+// what they refuse within it.
+func Define(table string, rowType reflect.Type, opts []ResourceOption) (*Declared, error) {
 	cfg := newResourceConfig()
 	for _, opt := range opts {
 		opt(&cfg)
@@ -172,7 +168,7 @@ func Define(table string, rowType reflect.Type, generate schemaGenerator, opts [
 		err := fmt.Errorf("quarry: resource table %q is not a SQL identifier", table)
 		return nil, err
 	}
-	r, err := declareResource(table, rowType, generate, cfg)
+	r, err := declareResource(table, rowType, cfg)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: %w", table, err)
 		return nil, err
@@ -184,14 +180,15 @@ func Define(table string, rowType reflect.Type, generate schemaGenerator, opts [
 // before it resolved, and stops at the first refusal: the options, the
 // schemas T's struct tags generate, T's columns, the schemas as the
 // options shape them, the columns a request reads, how each column is
-// stored, what a request's fields name, and the writes.
-func declareResource(table string, rowType reflect.Type, generate schemaGenerator, cfg resourceConfig) (*Declaration, error) {
+// stored, what a request's fields name, the writes, and the applier of the
+// patch schemas' patches.
+func declareResource(table string, rowType reflect.Type, cfg resourceConfig) (*Declared, error) {
 	err := checkResourceConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	r := newDeclaration(table, rowType, cfg)
-	err = r.generateSchemas(cfg, generate)
+	err = r.generateSchemas(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +216,28 @@ func declareResource(table string, rowType reflect.Type, generate schemaGenerato
 	if err != nil {
 		return nil, err
 	}
+	err = r.declareApplier()
+	if err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+// declareApplier builds the applier of the resource's patches and holds
+// the patch schemas, as the options customized them, to what it can write.
+func (r *Declared) declareApplier() error {
+	applier, err := patch.NewRowApplier(r.Gen, r.Cfg, r.rowType)
+	if err != nil {
+		return err
+	}
+	for _, schema := range []*patch.PatchSchema{r.PatchSchema, r.ServerPatchSchema} {
+		err = applier.CheckSchema(schema)
+		if err != nil {
+			return err
+		}
+	}
+	r.RowApplier = applier
+	return nil
 }
 
 // checkResourceConfig refuses a value two options set, options that
@@ -253,7 +271,7 @@ func checkResourceConfig(cfg resourceConfig) error {
 
 // newDeclaration is the declaration of what cfg states outright, before
 // any phase resolves the rest.
-func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Declaration {
+func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Declared {
 	totals := listTotals{estimatedOnly: cfg.estimatedTotalsOnly}
 	if cfg.totalsUpTo != nil {
 		totals.upTo = *cfg.totalsUpTo
@@ -262,7 +280,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 	if !declared {
 		keyOption = "PrimaryKey(" + quotedList(cfg.pk) + ") (the default)"
 	}
-	r := &Declaration{
+	r := &Declared{
 		rowType:           rowType,
 		rowsType:          reflect.SliceOf(rowType),
 		Table:             table,
@@ -286,7 +304,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 // and refuses an option naming a column T lacks or a writability tag on a
 // column quarry writes itself. It returns the walk, whose fields a list's
 // mask names (resolveReads).
-func (r *Declaration) resolveColumns(cfg resourceConfig) (*core.StructFields, error) {
+func (r *Declared) resolveColumns(cfg resourceConfig) (*core.StructFields, error) {
 	walk, err := r.Gen.StructFields(r.rowType)
 	if err != nil {
 		return nil, err
@@ -335,7 +353,7 @@ func (r *Declaration) resolveColumns(cfg resourceConfig) (*core.StructFields, er
 // (search mode, CustomizeSchemas), adds the system fields and the key, and
 // resolves the column facts the schemas carry: the enums, the tenant
 // column's type and the documents' scalars.
-func (r *Declaration) resolveSchemas(cfg resourceConfig) error {
+func (r *Declared) resolveSchemas(cfg resourceConfig) error {
 	err := r.setSearchMode(cfg.search)
 	if err != nil {
 		return err
@@ -379,7 +397,7 @@ func (r *Declaration) resolveSchemas(cfg resourceConfig) error {
 // it reads through an expression (ReadExpr) and those it may only query by
 // (QueryOnlyColumns), what a request may learn of each, and the fields a
 // list's mask may name; walk is T's walk (resolveColumns).
-func (r *Declaration) resolveReads(cfg resourceConfig, walk *core.StructFields) error {
+func (r *Declared) resolveReads(cfg resourceConfig, walk *core.StructFields) error {
 	read, err := readColumns(cfg, r.tableColumns)
 	if err != nil {
 		return err
@@ -428,7 +446,7 @@ func (r *Declaration) resolveReads(cfg resourceConfig, walk *core.StructFields) 
 
 // resolveStorage resolves the database type each column is stored as
 // (sqlTypes) and refuses a read column no row scan can fill.
-func (r *Declaration) resolveStorage(cfg resourceConfig) error {
+func (r *Declared) resolveStorage(cfg resourceConfig) error {
 	var err error
 	r.sqlTypes, err = sqlTypes(cfg, r.tableColumns, r.Gen, r.columnFields)
 	if err != nil {
@@ -455,7 +473,7 @@ func (r *Declaration) resolveStorage(cfg resourceConfig) error {
 // relation of a relation tag that correlates on a column the resource
 // does not store, or groups related keys by other columns than its key;
 // then it gives each relation the fields it correlates by.
-func (r *Declaration) resolveQueryFields() error {
+func (r *Declared) resolveQueryFields() error {
 	err := r.checkUnreadColumns(r.FilterSchema.Fields, sortKeys(r.sortSchema), searchFields(r.searchSchema))
 	if err != nil {
 		return err
@@ -492,7 +510,7 @@ func (r *Declaration) resolveQueryFields() error {
 // what d declares, and the checks that need p. A model's relations reach
 // across its members' filter schemas, so a model clones them together and
 // hands each member its own (filter.CloneSchemas).
-func (d *Declaration) Bind(p *Provider, given bindConfig, filterSchema *filter.ResourceSchema, node *tenantNode) (*Core, error) {
+func (d *Declared) Bind(p *Provider, given bindConfig, filterSchema *filter.ResourceSchema, node *tenantNode) (*Core, error) {
 	if p == nil {
 		err := fmt.Errorf("quarry: %s: no provider", d.Table)
 		return nil, err
@@ -513,15 +531,15 @@ func (d *Declaration) Bind(p *Provider, given bindConfig, filterSchema *filter.R
 		decl.Cfg = &cfg
 	}
 	r := &Core{
-		Declaration: decl,
-		bindings:    bound,
-		expansions:  map[string]*expansion{},
-		tenantNode:  node,
-		doc:         NewDocumentCache(),
-		provider:    p,
-		dialect:     p.dialect,
-		exec:        p.db.Writer(),
-		reads:       p.db.Reader(),
+		Declared:   decl,
+		bindings:   bound,
+		expansions: map[string]*expansion{},
+		tenantNode: node,
+		doc:        NewDocumentCache(),
+		provider:   p,
+		dialect:    p.dialect,
+		exec:       p.db.Writer(),
+		reads:      p.db.Reader(),
 	}
 	err = r.checkSearchSupport()
 	if err != nil {
@@ -557,7 +575,7 @@ func (d *Declaration) Bind(p *Provider, given bindConfig, filterSchema *filter.R
 // filter schema's clone: what a model (its relations) or a bound resource
 // (bind's computed columns) changes and d never does. Everything else
 // define fixed is shared, read-only.
-func (d *Declaration) clone(filterSchema *filter.ResourceSchema) Declaration {
+func (d *Declared) clone(filterSchema *filter.ResourceSchema) Declared {
 	c := *d
 	c.FilterSchema = filterSchema
 	c.sortSchema = d.sortSchema.Clone()

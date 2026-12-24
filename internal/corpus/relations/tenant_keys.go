@@ -490,7 +490,7 @@ func tenantIsTheWholeKey(t *testing.T, engine kit.Engine) {
 			})
 		}
 
-		doc := def.Schema()
+		doc := def.Declaration().Schema()
 		assert.Equal(t, []string{"tenant_id"}, doc.Key)
 		assert.ElementsMatch(t, []string{"eq", "gt", "gte", "lt", "lte", "in"}, doc.Filter.Fields["tenant_id"].Operators)
 		assert.Contains(t, doc.Sort.Fields, "tenant_id")

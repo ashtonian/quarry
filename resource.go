@@ -1,9 +1,6 @@
 package quarry
 
 import (
-	"fmt"
-
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
@@ -18,8 +15,6 @@ import (
 // (Definition.Bind, or New); it is safe for concurrent use.
 type Resource[T any] struct {
 	table *Table
-	// applier applies either patch schema's patches to a T.
-	applier *patch.Applier[T]
 }
 
 // Table is everything about r that does not name its row type, the same
@@ -98,7 +93,7 @@ func (t *Table) PrimaryKeyColumns() []string {
 }
 
 // TenantColumnName is the column TenantColumn named; "" for a resource
-// without one (Definition.TenantColumnName).
+// without one (Declaration.TenantColumnName).
 func (t *Table) TenantColumnName() string {
 	tenantColumnName := engine.Of(t).TenantColumnName()
 	return tenantColumnName
@@ -149,7 +144,7 @@ func (r *Resource[T]) WithPaths(decls ...filter.PathDecl) (*Resource[T], error) 
 	if err != nil {
 		return nil, err
 	}
-	resource := &Resource[T]{table: newTable(view), applier: r.applier}
+	resource := &Resource[T]{table: newTable(view)}
 	return resource, nil
 }
 
@@ -167,47 +162,6 @@ func (r *Resource[T]) IsViewOf(base *Resource[T]) bool {
 	}
 	isView := engine.Of(r.table).IsViewOf(engine.Of(base.table))
 	return isView
-}
-
-// generateSchemas generates the filter, sort, search, patch and create
-// schemas T's struct tags declare, the create schema holding the fields of
-// createKeys too.
-func generateSchemas[T any](gen *core.SchemaGenerator, createKeys []string) (engine.Schemas, error) {
-	var (
-		s   engine.Schemas
-		err error
-	)
-	s.Filter, err = filter.GenerateFilterSchema[T](gen)
-	if err != nil {
-		err = fmt.Errorf("creating filter schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	s.Patch, err = patch.GeneratePatchSchema[T](gen)
-	if err != nil {
-		err = fmt.Errorf("creating patch schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	s.ServerPatch, err = patch.GenerateServerPatchSchema[T](gen)
-	if err != nil {
-		err = fmt.Errorf("creating server patch schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	s.Create, err = patch.GenerateCreateSchema[T](gen, createKeys...)
-	if err != nil {
-		err = fmt.Errorf("creating create schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	s.Sort, err = filter.GenerateSortSchema[T](gen)
-	if err != nil {
-		err = fmt.Errorf("generating sort schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	s.Search, err = filter.GenerateSearchSchema[T](gen)
-	if err != nil {
-		err = fmt.Errorf("creating search schema: %w", err)
-		return engine.Schemas{}, err
-	}
-	return s, nil
 }
 
 // FilterSchema returns a copy of the filter schema: changing it changes
@@ -272,7 +226,7 @@ func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
 	if err != nil {
 		return nil, err
 	}
-	resource := &Resource[T]{table: newTable(scoped), applier: r.applier}
+	resource := &Resource[T]{table: newTable(scoped)}
 	return resource, nil
 }
 

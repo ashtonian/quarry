@@ -33,9 +33,9 @@ func main() {
 	// The resource's catalog, usually generated from its schema document.
 	// Each handle builds conditions of a Device.
 	devices := struct {
-		Name     client.SortableText[Device]
-		Enabled  client.Field[Device, bool]
-		LastSeen client.SortableTime[Device]
+		Name     *client.SortableText[Device]
+		Enabled  *client.Field[Device, bool]
+		LastSeen *client.SortableTime[Device]
 	}{client.NewSortableText[Device]("name"), client.NewField[Device, bool]("enabled"), client.NewSortableTime[Device]("last_seen")}
 
 	// GET /devices?…: the list request.
@@ -43,7 +43,7 @@ func main() {
 		Filter:   client.And(devices.Name.Like("pump-%"), devices.Enabled.Eq(true), devices.LastSeen.Gte(client.Ago(24*time.Hour))),
 		Sort:     client.Sort[Device]{devices.LastSeen.Desc(), devices.Name.Asc()},
 		PageSize: 50,
-	}.Values()
+	}.Untyped().Values()
 	if err != nil {
 		panic(err)
 	}
@@ -98,6 +98,16 @@ Every handle carries the row type `T` of the resource it belongs to, the row as 
 
 `SortableField[T, V]`, `SortableOrdered[T, V]`, `SortableText[T]` and `SortableTime[T]` add `Asc` and `Desc`, an `Order[T]`; a sort-only field is a `SortKey[T]`. A `Sort[T]` is a list's order.
 
+A handle is held by pointer: the constructors return one (`NewText[T]` a `*Text[T]`), and a catalog's struct declares its fields so. A handle built where it is used does not reach the heap (`TestHandles_BuiltInPlaceAreNotAllocated`).
+
+### What a row type costs to compile
+
+Go compiles a generic type's whole method set again for each type argument, in every package that names the type, whether the methods are called or not. A handle type therefore costs each row type that has a field of it two compiled functions a method: `Text[T]` 28, `SortableOrdered[T, V]` 26 for each `V`. A catalog written by hand with one handle of every type costs a row type 359 functions (`TestStencilsPerRowType` in `internal/apitest/build` bounds it) and the compiler about 13 MiB of memory, in every package that names the catalog's type.
+
+- **A catalog [quarrygen](../quarrygen/README.md) writes costs none of this.** Its fields are types of its own, not generic, whose methods build each condition through the functions below: they compile once, in the catalog's package, and not again in each package that uses the catalog. Generate the catalogs of an application with many resources.
+- **The functions of no row type** build what the handles build: `Compare`, `CompareList`, `Nested`, `Near`, `AllOf`, `AnyOf` and `Negate` return a `Filter`, `Asc` and `Desc` an `Ordering`, and `ListQuery` is a list request of them. `Cond[T]` is a `Filter` and `Order[T]` an `Ordering` marked with a row type, each converting to the other for free: `client.Cond[Device](client.Compare("name", client.OpEq, "pump-1"))`. A catalog built on them names its row once, in the conversion.
+- **The handle types embed nothing.** Each declares every method it has, on a pointer: embedding one handle in another would compile the embedded type's methods a second time for each row type, and a value receiver doubles a method's functions. `TestHandles_ExtendTheirBases` holds each type to the methods of the types it extends.
+
 The value types are the caller's: an operand is encoded with encoding/json and its own `MarshalJSON`, so a date, an interval, a MAC address or a UUID is whatever type marshals the text the server reads (a `string` will do), an address a `netip.Addr` and a network a `netip.Prefix`.
 
 An element condition names no field: `tags.Some(client.Or(tag.Like("a%"), tag.Eq("b")))`, with `tag := tags.Element()`, encodes `{"tags":{"$some":{"$or":[{"$like":"a%"},{"$eq":"b"}]}}}`. Its row type is `ArrayElement[E]`, which only its array's `Some` and `None` take, so an element condition at the top of a filter, beside a field's or inside a relation, and a field's condition inside an array's `Some`, do not compile. The empty filter is any element: `tags.Some(client.Cond[client.ArrayElement[string]]{})`.
@@ -151,7 +161,7 @@ Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `versi
 
 ## Errors
 
-The client refuses what the grammar cannot express and a list for no rows the server refuses (`ListParams.NoRows`), which needs no schema; the server judges everything else (an operator a field does not allow, a value out of bounds, a distance past the Earth's circumference). A filter is refused where it is built: it carries its error (`Cond.Err`) from then on, and encoding it, `ListParams.Values` or `ListParams.Body` returns it. Operands are encoded when their condition is built, by encoding/json with their own `MarshalJSON` and tag options, so a built filter's wire value is fixed: changing a document, a slice, a pointer's target, raw JSON or the state a marshaler reads changes neither `ListParams.Values` nor `Body` afterwards, in a filter alone or shared by several, and a number keeps the text it was encoded with. A patch `Operation` is held to the same rule: its value is encoded when the operation is built (`Add`, `Replace`, `Test`, `Append`, an `Array`'s or a `Relation`'s methods), it carries `ErrOperand` for a value encoding/json refuses (`Operation.Err`), and marshaling a document holding it returns that error.
+The client refuses what the grammar cannot express and a list for no rows the server refuses (`ListParams.NoRows`), which needs no schema; the server judges everything else (an operator a field does not allow, a value out of bounds, a distance past the Earth's circumference). A filter is refused where it is built: it carries its error (`Filter.Err`, of the `Filter` a `Cond[T]` is) from then on, and encoding it, `ListQuery.Values` or `ListQuery.Body` returns it. Operands are encoded when their condition is built, by encoding/json with their own `MarshalJSON` and tag options, so a built filter's wire value is fixed: changing a document, a slice, a pointer's target, raw JSON or the state a marshaler reads changes neither `ListQuery.Values` nor `Body` afterwards, in a filter alone or shared by several, and a number keeps the text it was encoded with. A patch `Operation` is held to the same rule: its value is encoded when the operation is built (`Add`, `Replace`, `Test`, `Append`, an `Array`'s or a `Relation`'s methods), it carries `ErrOperand` for a value encoding/json refuses (`Operation.Err`), and marshaling a document holding it returns that error.
 
 | Sentinel or type | When |
 |----------|------|
@@ -175,7 +185,7 @@ A generator emits, per resource, from its schema document (`Schema`):
 - **A merge-patch struct** of `Nullable` members tagged `omitzero`, one per `patch.paths` entry; `Relation.Add`, `Remove` and `Replace` for membership paths (`relation: true`), with `Quoted` keys where `key` or `wire` says `string`.
 - **The key**: `ItemPath` takes a value per `key` column, in order.
 
-The routes are those `quarry/exchange` builds ([routes](../exchange/README.md#routes)): send `ListParams.Values` on a GET of the collection's path, or `ListParams.Body` as a POST to the collection's `/query` or a [QUERY](../docs/http-errors.md#http-query) of the collection's path when the URL would be too long; the facets as a list with `NoRows`; a one-row get (with `GetParams.Values`), replace, patch, delete or restore to the collection's path, a slash and `ItemPath`; a create to the collection's path. Decode a 2xx answer into its type and any other with `DecodeErrorResponse`, given the answer's `Content-Type` and URL. [`quarry/client/quarryclient`](quarryclient/README.md) does all of that over an httpx client, so a generated SDK binds each resource to a `quarryclient.Client` instead of sending requests itself ([its generator notes](quarryclient/README.md#for-generated-sdks)). The generated code then re-declares no wire type and imports no quarry server package.
+The routes are those `quarry/exchange` builds ([routes](../exchange/README.md#routes)): send `ListQuery.Values` (a list's `ListParams.Untyped` is its `ListQuery`) on a GET of the collection's path, or `ListQuery.Body` as a POST to the collection's `/query` or a [QUERY](../docs/http-errors.md#http-query) of the collection's path when the URL would be too long; the facets as a list with `NoRows`; a one-row get (with `GetParams.Values`), replace, patch, delete or restore to the collection's path, a slash and `ItemPath`; a create to the collection's path. Decode a 2xx answer into its type and any other with `DecodeErrorResponse`, given the answer's `Content-Type` and URL. [`quarry/client/quarryclient`](quarryclient/README.md) does all of that over an httpx client, so a generated SDK binds each resource to a `quarryclient.Client` instead of sending requests itself ([its generator notes](quarryclient/README.md#for-generated-sdks)). The generated code then re-declares no wire type and imports no quarry server package.
 
 The module releases with quarry, at quarry's version, as `quarry/client/quarryclient` does: a client and the server it was generated against share a release. What holds them together across releases is the wire, which both sides' tests pin to the exchanges quarry records, and the schema document's `version`: regenerate when it changes.
 
@@ -184,16 +194,19 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 ## API reference
 
 - `NewField[T, V]`, `NewOrdered[T, V]`, `NewText[T]`, `NewTime[T]`, `NewArray[T, E]`, `NewOrderedArray[T, E]`, `NewTextArray[T]`, `NewDocument[T, V]`, `NewElements[T, E, V]`, `NewRelation[T, R, K]`, `NewReference[T, R, K]`, `NewGeo[T]`, `NewSortKey[T]`, `NewSortable*` — catalog fields of `T` by name
-- `Cond[T]` — a condition on `T`'s rows; `And`, `Or`, `Not` combine conditions of one row; `Cond.IsZero`, `Cond.Err`, `Cond.MarshalJSON`
+- `Cond[T]` — a condition on `T`'s rows, a `Filter` marked with the row type; `And`, `Or`, `Not` combine conditions of one row; `Cond.MarshalJSON`
+- `Filter`, `Compare`, `CompareList`, `Nested`, `Near`, `AllOf`, `AnyOf`, `Negate` — a condition of no row type and the functions that build one; `Filter.IsZero`, `Filter.Err`, `Filter.MarshalJSON`
+- `FilterOp` — the operator `Compare`, `CompareList` and `Nested` take: `OpEq`, `OpNe`, `OpGt`, `OpGte`, `OpLt`, `OpLte`, `OpIn`, `OpNin`, `OpLike`, `OpILike`, `OpContains`, `OpHasKey`, `OpNull`, `OpNotNull`, `OpSome`, `OpNone`, `OpEvery`, `OpIs`, `OpIsNot`, `OpNear`, `OpWithin`, `OpIntersects`
 - `ArrayElement[E]` — the row type of an array element's conditions
 - `At`, `Now`, `Ago`, `FromNow` — timestamp operands
 - `Point`, `Box`, `Polygon` — geographic operands
-- `Order[T]`, `Sort[T]` — sort orders of `T`'s rows; `Sort.String` is the sort parameter
-- `ListParams[T]`, `ListParams.Values`, `ListParams.Body` — a list request of `T`'s rows, its query parameters and its JSON body
-- `ListParams.Body` — the same request as the body of a POST or a QUERY
+- `Order[T]`, `Sort[T]` — sort orders of `T`'s rows; `Ordering`, `Asc`, `Desc` — an order of no row type, which `Order[T]` marks; `Ordering.String` is its sort key
+- `ListParams[T]` — a list request of `T`'s rows; `ListParams.Untyped` is the request apart from its row type, a `ListQuery`
+- `ListQuery`, `ListQuery.Values`, `ListQuery.Body` — a list request of no row type, its query parameters, and the same request as the JSON body of a POST or a QUERY
 - `GetParams.Values` — a get's query parameters
 - `Nullable[T]`, `Null[T]`, `Set` — merge-patch members; `ErrAbsentMember`
 - `Operation` (`Err`), `Add`, `Remove`, `Replace`, `Move`, `Copy`, `Test`, `Append`, `Pointer` — JSON Patch
+- `AddMembers`, `ReplaceMembers`, `RemoveMembers` — a relation's membership operations by the relation's name, which a `Relation`'s `Add`, `Replace` and `Remove` build
 - `ItemPath`, `ErrKeyValue` — the path of one row, a segment per key value
 - `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand`, `ErrSubSecond` — what the grammar cannot express
 - `Page[T]`, `PageInfo`, `FacetBucket`, `FacetsAnswer`, `Row[T]`, `CreateAnswer[T]`, `CreateIndexes`, `PatchAnswer[T]`, `DeleteAnswer[T]`, `Failure` — the answers
@@ -232,7 +245,7 @@ The module's tests read quarry's recorded wire and corpora from `../testdata`, b
 - `wire_test.go` replays `testdata/sdk_wire.json`, the exchanges quarry records from its handlers on every engine (regenerated from quarry with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`): every answer decodes into its type, refusing a member the type does not hold, and encodes back to the recorded JSON; every request the client builds (the list parameters, the body of a POST and of a QUERY, a keyset walk following the decoded cursors, the item paths and patch bodies, a list through a request's view) is the recorded one; a schema document's revision is its `ETag`, a view's document has its own, and the conditional GET by the revision is answered 304 with no body; and the list parameter names are the server's.
 - `error_test.go` holds the `Code*` constants to the server's catalog (`testdata/error_codes.json`) and to quarry's core declarations, so a code the server adds fails until it is mirrored, and reads every answer of `testdata/error_bodies.json` (quarry's error body, RFC 9457 problems by media type and by their members, bodies in neither shape) as the file says: its code, message, quarry members, problem document and field errors. The TypeScript SDK replays the same file. It is written by hand: add a case when either client's reading of an error body changes.
 - `schema_test.go` round-trips every schema document quarry records: `testdata/schema_document.json` and the schemas the filter, patch, create and replace corpora are judged against, so a member the server adds fails to decode until the types hold it; reads a document's member rules at every depth; holds `ExpandPerItem`, given the rows of the page the server reads, to its verdict on every case of `testdata/expand_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitExpandConformance -update ./internal/engine/`), which the TypeScript client reads too; and refuses list bounds no server sends, decoded or built by hand.
-- `client_test.go` holds `ListParams.Values` and `Body` to the server's verdict on every case of `testdata/no_rows_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitNoRowsConformance ./internal/apitest/wire -update`): a list for no rows beside each parameter that shapes rows, with nothing to answer, and the lists it takes, each refusal with the server's code, message and parameter. The TypeScript client reads it too.
+- `client_test.go` holds `ListQuery.Values` and `Body` to the server's verdict on every case of `testdata/no_rows_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitNoRowsConformance ./internal/apitest/wire -update`): a list for no rows beside each parameter that shapes rows, with nothing to answer, and the lists it takes, each refusal with the server's code, message and parameter. The TypeScript client reads it too.
 - `conformance_test.go` classifies every case of `testdata/filter_conformance.json` and `testdata/patch_conformance.json`: the client builds it, refuses it itself, or cannot express it because its types rule it out. A new corpus case fails until it is classified, and a classification that names no corpus case fails too. A merge patch the client builds equals the corpus input.
 - `write_conformance_test.go` does the same for `testdata/create_conformance.json` and `testdata/replace_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitWriteConformance ./internal/apitest/wire -update`): each create body a generated create struct encodes, and each replace of the row type whole, equals the corpus input, so the server's verdict on it is the corpus's; a body the types cannot say is classified so.
 - `rowtype_test.go` type-checks snippets against the package with `go/types`: conditions of one row combined, a relation's and a reference's target conditions and an array's element conditions in its `Some` compile, and another row's condition beside them or as a list's filter, another row's sort key, a row's own condition in a relation, and an element condition anywhere but its array's `Some` and `None`, do not. It holds the compiler to the guarantee the row types give.
@@ -258,17 +271,17 @@ The client encodes values with encoding/json and query parameters with `net/url`
 | File | Responsibility |
 |------|----------------|
 | `doc.go` | Package overview |
-| `filter.go` | `Cond`, `And`, `Or`, `Not`, encoding, `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand` |
+| `filter.go` | `Filter` and the functions of no row type that build one (`Compare`, `CompareList`, `Nested`, `AllOf`, `AnyOf`, `Negate`), `FilterOp`, `Cond` (a `Filter` marked with a row type), `And`, `Or`, `Not`, encoding, `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand` |
 | `query_fields.go` | Typed facet and relation capabilities |
 | `conformance_filters.go` | `ConformanceFilters`, the typed expressions shared by the client and server corpus tests under the unit build tag |
-| `field.go` | `Field`, `Ordered`, `Text`, `Time`, `SortKey` and the sortable variants |
+| `field.go` | `Field`, `Ordered`, `Text`, `Time`, `SortKey` and the sortable variants: each a name with its whole method set on a pointer, embedding none of the others |
 | `moment.go` | `Moment` (`At`, `Now`, `Ago`, `FromNow`), `ErrSubSecond` |
 | `quoted.go` | `Quoted[T]`, `Quote`, `QuotedScalar`: values of `json:",string"` fields |
 | `array.go` | `Array`, `OrderedArray`, `TextArray` and their element conditions (`ArrayElement`) |
 | `document.go` | `Document`, `Elements`, `Relation`, `Reference` |
 | `geo.go` | `Geo`, `Point`, `Shape` (`Box`, `Polygon`) |
-| `sort.go` | `Order`, `Sort` |
-| `list.go` | `ListParams`, its encodings and the no-rows rule they refuse by |
+| `sort.go` | `Ordering`, `Asc`, `Desc`, and `Order` and `Sort`, an ordering and a list of them marked with a row type |
+| `list.go` | `ListParams`, a list request of a row type, and `ListQuery`, the request apart from it: its encodings and the no-rows rule they refuse by |
 | `patch.go` | `Nullable`, `ErrAbsentMember`, `Operation`, `Append`, `Pointer` |
 | `item.go` | `ItemPath`, `ErrKeyValue`: a row's path below its collection, a segment per key value |
 | `page.go` | `Page`, `PageInfo`, `FacetBucket`, `ExpandedRows`, `ExpandedRowsOf`: a list's answer |

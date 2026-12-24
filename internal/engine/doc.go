@@ -1,5 +1,5 @@
 // Package engine is everything of quarry's root package that does not
-// depend on a row type: declaring a resource (Define, Declaration) and
+// depend on a row type: declaring a resource (Define, Declared) and
 // binding it to a provider (Core); parsing and validating requests;
 // composing each request over the resource's descriptor
 // (internal/backend), running it on the SQL executor (internal/sqlexec)
@@ -24,6 +24,6 @@
 // The engine imports neither the root package nor any package that does.
 // The engine cannot name a generic root type, so the root package hands it
 // what needs T as values and funcs when it builds the engine value
-// (Declaration.Gen, Declaration.PartialRow, Definition.ResourceOf). It is
+// (Declared.Gen, Declared.PartialRow, Definition.ResourceOf). It is
 // internal so that only quarry's own packages build on it.
 package engine

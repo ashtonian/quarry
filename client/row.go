@@ -26,7 +26,7 @@ type GetParams struct {
 	ExpandFields map[string][]string
 }
 
-// Values encodes p as query parameters, each member as ListParams.Values
+// Values encodes p as query parameters, each member as ListQuery.Values
 // encodes it.
 func (p GetParams) Values() url.Values {
 	q := url.Values{}

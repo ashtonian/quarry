@@ -33,10 +33,10 @@ type Resource struct {
 // that parses, builds, checks, reads or writes without a T in hand: it
 // holds a result's rows as a RowSlice, which only quarry.Resource's typed
 // methods convert to T's. Its declaration is its own copy of the
-// definition's (Declaration.clone); the rest is what the provider and the
+// definition's (Declared.clone); the rest is what the provider and the
 // resource's relations decide. A view (WithPaths, In) is a copy of it.
 type Core struct {
-	Declaration
+	Declared
 
 	// expansions are the Expandable relations, by field name.
 	expansions map[string]*expansion
@@ -84,7 +84,7 @@ type Core struct {
 
 // setSearchMode sets the search schema's Language to the mode
 // SearchSubstring or SearchLanguage chose; nil keeps the generated one.
-func (r *Declaration) setSearchMode(mode *searchMode) error {
+func (r *Declared) setSearchMode(mode *searchMode) error {
 	if mode == nil {
 		return nil
 	}
@@ -98,7 +98,7 @@ func (r *Declaration) setSearchMode(mode *searchMode) error {
 
 // checkSearchLanguage refuses a Language that is no text search
 // configuration name.
-func (r *Declaration) checkSearchLanguage() error {
+func (r *Declared) checkSearchLanguage() error {
 	if r.searchSchema == nil {
 		return nil
 	}
@@ -131,7 +131,7 @@ func (r *Core) checkSearchSupport() error {
 
 // customizeSchemas runs fns over the generated schemas and keeps copies of
 // the result.
-func (r *Declaration) customizeSchemas(fns []func(Schemas) error) error {
+func (r *Declared) customizeSchemas(fns []func(Schemas) error) error {
 	if len(fns) == 0 {
 		return nil
 	}
@@ -465,7 +465,7 @@ func jsonMembers(gen *core.SchemaGenerator, walk *core.StructFields) (func(*core
 // computed expression names no column ("") and passes: its SQL is the
 // application's own. Any other name must be a column of T, so a field whose
 // SQL reads a column T does not declare (`db:"-"`) cannot bypass the read set.
-func (r *Declaration) admits(column string, need columnAccess) error {
+func (r *Declared) admits(column string, need columnAccess) error {
 	if column == "" {
 		return nil
 	}
@@ -491,7 +491,7 @@ func (r *Declaration) admits(column string, need columnAccess) error {
 // their columns must be read. A filter or search discloses its column's
 // values by inference, which a query-only column admits. Relations are
 // checked as NewModel checks them (checkRelation).
-func (r *Declaration) checkUnreadColumns(fields map[string]*filter.FieldSchema, keys map[string]*filter.SortFieldSchema, search []filter.SearchField) error {
+func (r *Declared) checkUnreadColumns(fields map[string]*filter.FieldSchema, keys map[string]*filter.SortFieldSchema, search []filter.SearchField) error {
 	for _, name := range slices.Sorted(maps.Keys(keys)) {
 		err := r.admits(keys[name].RowColumn(), columnRead)
 		if err != nil {
@@ -538,7 +538,7 @@ func (r *Declaration) checkUnreadColumns(fields map[string]*filter.FieldSchema, 
 // facets carry the correlation's values, so those columns must be read; a
 // filter by the relation discloses them by inference, which a query-only
 // column admits.
-func (r *Declaration) checkRelation(name string, rs *core.RelationSchema, target *Declaration, returnsValues bool) error {
+func (r *Declared) checkRelation(name string, rs *core.RelationSchema, target *Declared, returnsValues bool) error {
 	need := columnQueryOnly
 	if returnsValues {
 		need = columnRead
@@ -574,23 +574,23 @@ func (a *Resource) PrimaryKeyColumns() []string {
 
 // TenantColumnName is the column TenantColumn named, which holds each
 // row's tenant; "" for a resource without one (Global, or no tenancy).
-func (r *Declaration) TenantColumnName() string { return r.tenant }
+func (r *Declared) TenantColumnName() string { return r.tenant }
 
 // DeletedColumnName is the column DeletedColumn named, which a soft delete
 // stamps; "" for a resource whose deletes remove rows.
-func (r *Declaration) DeletedColumnName() string { return r.deleted }
+func (r *Declared) DeletedColumnName() string { return r.deleted }
 
 // CreatedAtColumnName is the column CreatedAt named, which a create stamps;
 // "" for a resource that keeps no creation stamp.
-func (r *Declaration) CreatedAtColumnName() string { return r.writes.createdAt }
+func (r *Declared) CreatedAtColumnName() string { return r.writes.createdAt }
 
 // UpdatedAtColumnName is the column UpdatedAt named, which every write of a
 // row stamps; "" for a resource that keeps no update stamp.
-func (r *Declaration) UpdatedAtColumnName() string { return r.writes.updatedAt }
+func (r *Declared) UpdatedAtColumnName() string { return r.writes.updatedAt }
 
 // VersionColumnName is the column VersionColumn named, which counts a
 // row's writes; "" for a resource that keeps no version.
-func (r *Declaration) VersionColumnName() string { return r.writes.version }
+func (r *Declared) VersionColumnName() string { return r.writes.version }
 
 // TenantColumnName is the column TenantColumn named.
 func (a *Resource) TenantColumnName() string {
@@ -704,7 +704,7 @@ func enumColumns(g *core.SchemaGenerator, fields map[string]*core.Field) (map[st
 // storedTypeInfo is the type of the values column holds: its field's
 // (columnTypeInfo), or the scalar its storage declares a document field's
 // column holds.
-func (r *Declaration) storedTypeInfo(column string) core.TypeInfo {
+func (r *Declared) storedTypeInfo(column string) core.TypeInfo {
 	info := r.columnTypeInfo(column)
 	scalar, ok := r.scalars[column]
 	if ok {
@@ -844,7 +844,7 @@ func (a *Resource) Key(item any) (Key, error) {
 }
 
 // KeyOf is row's key, row being a model value or a pointer to one (Key).
-func (r *Declaration) KeyOf(row reflect.Value) (Key, error) {
+func (r *Declared) KeyOf(row reflect.Value) (Key, error) {
 	key := make(Key, len(r.PK))
 	for i, column := range r.PK {
 		v, err := r.ColumnValue(row, column)
@@ -859,7 +859,7 @@ func (r *Declaration) KeyOf(row reflect.Value) (Key, error) {
 // ColumnValue is the value of column in rv, a T: its field's value as a
 // write binds it, row pointers resolved before the field's struct route is
 // read. A column the resource does not hold is an error.
-func (r *Declaration) ColumnValue(rv reflect.Value, column string) (any, error) {
+func (r *Declared) ColumnValue(rv reflect.Value, column string) (any, error) {
 	f, ok := r.columnFields[column]
 	if !ok {
 		err := fmt.Errorf("quarry: %s has no column %q", r.Table, column)
@@ -924,7 +924,7 @@ func checkDeletedColumn(cfg resourceConfig, t reflect.Type) error {
 // and the row's key, so such a write would move the row out of its tenant
 // or away from every relation correlated on its key; a tenant transfer is
 // not a patch.
-func (r *Declaration) checkIdentityPatches() error {
+func (r *Declared) checkIdentityPatches() error {
 	for _, schema := range []*patch.PatchSchema{r.PatchSchema, r.ServerPatchSchema} {
 		if schema == nil {
 			continue
@@ -943,7 +943,7 @@ func (r *Declaration) checkIdentityPatches() error {
 // checkTaggedPairs refuses a relation tag a request patches whose pair
 // table holds two of a pair's parts in one column
 // (core.RelationSchema.CheckPairs).
-func (r *Declaration) checkTaggedPairs() error {
+func (r *Declared) checkTaggedPairs() error {
 	for _, schema := range []*patch.PatchSchema{r.PatchSchema, r.ServerPatchSchema, r.createSchema} {
 		if schema == nil {
 			continue
@@ -968,7 +968,7 @@ func (r *Declaration) checkTaggedPairs() error {
 // create, or of the patch schema required on replace, that no body writes
 // (writesWhole): a body must name its member, and naming it is E2091, so
 // no create or replace could be written.
-func (r *Declaration) checkRequiredWrites() error {
+func (r *Declared) checkRequiredWrites() error {
 	for _, bodies := range []struct {
 		schema *patch.PatchSchema
 		op     core.WriteOperations
@@ -989,7 +989,7 @@ func (r *Declaration) checkRequiredWrites() error {
 
 // checkIdentityWrite refuses a write of column when it is the key or the
 // tenant column.
-func (r *Declaration) checkIdentityWrite(column string) error {
+func (r *Declared) checkIdentityWrite(column string) error {
 	switch {
 	case column == "":
 		return nil
@@ -1193,9 +1193,9 @@ func (r *Core) pathSchemas(decls []filter.PathDecl) (*filter.ResourceSchema, *fi
 
 // generateSchemas builds the parser configuration from the resource's
 // parser options, its table and the column types it declares, and from it
-// the schemas T's struct tags declare (generate), the create schema
-// holding the key columns a create body carries.
-func (r *Declaration) generateSchemas(rc resourceConfig, generate schemaGenerator) error {
+// the schemas T's struct tags declare, the create schema holding the key
+// columns a create body carries.
+func (r *Declared) generateSchemas(rc resourceConfig) error {
 	tableOptions := func(pc *core.ParserConfig) {
 		types := make(map[string]core.SQLType, len(rc.sqlTypes))
 		for _, declaration := range rc.sqlTypes {
@@ -1220,7 +1220,7 @@ func (r *Declaration) generateSchemas(rc resourceConfig, generate schemaGenerato
 	cfg = cfg.Effective()
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
 	createKeys := rc.keys.bodyColumns(rc.pk, rc.tenant)
-	s, err := generate(gen, createKeys)
+	s, err := tagSchemas(gen, r.rowType, createKeys)
 	if err != nil {
 		return err
 	}
@@ -1228,6 +1228,47 @@ func (r *Declaration) generateSchemas(rc resourceConfig, generate schemaGenerato
 	r.PatchSchema, r.ServerPatchSchema, r.createSchema = s.Patch, s.ServerPatch, s.Create
 	r.Cfg, r.Gen, r.decoder = cfg, gen, cfg.Decoder()
 	return nil
+}
+
+// tagSchemas generates the filter, sort, search, patch and create schemas
+// rowType's struct tags declare, the create schema holding the fields of
+// createKeys too.
+func tagSchemas(gen *core.SchemaGenerator, rowType reflect.Type, createKeys []string) (Schemas, error) {
+	var (
+		s   Schemas
+		err error
+	)
+	s.Filter, err = filter.GenerateFilterSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating filter schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Patch, err = patch.GeneratePatchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating patch schema: %w", err)
+		return Schemas{}, err
+	}
+	s.ServerPatch, err = patch.GenerateServerPatchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating server patch schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Create, err = patch.GenerateCreateSchemaFor(gen, rowType, createKeys...)
+	if err != nil {
+		err = fmt.Errorf("creating create schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Sort, err = filter.GenerateSortSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("generating sort schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Search, err = filter.GenerateSearchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating search schema: %w", err)
+		return Schemas{}, err
+	}
+	return s, nil
 }
 
 // FilterSchema returns a copy of the filter schema.

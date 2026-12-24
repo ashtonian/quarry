@@ -31,8 +31,8 @@ import (
 func TestDefinition_BindsResourcesOfTheirOwn(t *testing.T) {
 	def, err := quarry.Define[fixture.Issue]("tickets", fixture.IssueOptions()...)
 	require.NoError(t, err)
-	assert.Equal(t, "tickets", def.Table())
-	declared := def.Schema()
+	assert.Equal(t, "tickets", def.Declaration().Table())
+	declared := def.Declaration().Schema()
 
 	alone, err := def.Bind(fixture.OnPostgres)
 	require.NoError(t, err)
@@ -55,7 +55,7 @@ func TestDefinition_BindsResourcesOfTheirOwn(t *testing.T) {
 	assert.NotContains(t, alone.Table().FilterSchema().Fields, "parts", "a resource bound from the definition alone")
 	assert.NotContains(t, withoutParts.Table().FilterSchema().Fields, "parts", "the resource another model binds")
 	assert.NotContains(t, other.Schema(def).Filter.Fields, "parts", "another model's document")
-	assert.NotContains(t, def.Schema().Filter.Fields, "parts", "the definition")
+	assert.NotContains(t, def.Declaration().Schema().Filter.Fields, "parts", "the definition")
 
 	_, err = def.Bind(nil)
 	assert.ErrorContains(t, err, "quarry: tickets: no provider")
@@ -93,10 +93,10 @@ func TestDefinition_ReportsTheColumnOfEachRole(t *testing.T) {
 		{"VersionColumn", roleColumns.VersionColumnName, "version"},
 	} {
 		t.Run(tt.role, func(t *testing.T) {
-			for name, r := range map[string]roleColumns{"definition": declared, "resource": bound.Table()} {
+			for name, r := range map[string]roleColumns{"definition": declared.Declaration(), "resource": bound.Table()} {
 				assert.Equal(t, tt.want, tt.column(r), "%s declaring it", name)
 			}
-			for name, r := range map[string]roleColumns{"definition": bare, "resource": bareBound.Table()} {
+			for name, r := range map[string]roleColumns{"definition": bare.Declaration(), "resource": bareBound.Table()} {
 				assert.Empty(t, tt.column(r), "%s declaring none", name)
 			}
 			var r roleColumns = bound.Table()
@@ -318,7 +318,7 @@ func TestDefine_RefusesWriteDeclarations(t *testing.T) {
 // and replace bodies with their required members and constant defaults,
 // and the verbs that take each field.
 func TestSchema_StatesTheWrites(t *testing.T) {
-	doc := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open"), quarry.GeneratedDefault("note"))...).Schema()
+	doc := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open"), quarry.GeneratedDefault("note"))...).Declaration().Schema()
 	assert.Equal(t, []string{"list", "facets", "get", "create", "replace", "update", "delete", "restore"}, doc.Operations)
 	assert.Equal(t, "client", doc.KeySource)
 
@@ -332,11 +332,11 @@ func TestSchema_StatesTheWrites(t *testing.T) {
 	assert.ElementsMatch(t, []string{"title", "state", "note"}, slices.Collect(maps.Keys(doc.Replace.Fields)))
 	assert.JSONEq(t, `"open"`, string(doc.Replace.Fields["state"].Default))
 
-	onCreate := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open", quarry.DefaultOn(core.WriteCreate)))...).Schema()
+	onCreate := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open", quarry.DefaultOn(core.WriteCreate)))...).Declaration().Schema()
 	assert.JSONEq(t, `"open"`, string(onCreate.Create.Fields["state"].Default), "a default on create")
 	assert.Nil(t, onCreate.Replace.Fields["state"].Default, "is no replace's")
 	assert.True(t, onCreate.Replace.Fields["state"].Required, "which cannot reset a column that holds no NULL")
-	onReplace := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open", quarry.DefaultOn(core.WriteReplace)))...).Schema()
+	onReplace := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Default("state", "open", quarry.DefaultOn(core.WriteReplace)))...).Declaration().Schema()
 	assert.Nil(t, onReplace.Create.Fields["state"].Default, "a default on replace is no create's")
 	assert.JSONEq(t, `"open"`, string(onReplace.Replace.Fields["state"].Default))
 	assert.False(t, onReplace.Replace.Fields["state"].Required, "a replace resets the column to it")
@@ -347,9 +347,9 @@ func TestSchema_StatesTheWrites(t *testing.T) {
 	assert.Equal(t, every, fields["title"].Writable)
 	assert.Equal(t, []string{"create"}, fields["kind"].Writable)
 
-	generated := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.GeneratedKeys(), quarry.Operations(quarry.OperationList))...).Schema()
+	generated := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.GeneratedKeys(), quarry.Operations(quarry.OperationList))...).Declaration().Schema()
 	assert.Equal(t, []string{"list"}, generated.Operations)
-	discovered := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Operations())...).Schema()
+	discovered := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.Operations())...).Declaration().Schema()
 	assert.Empty(t, discovered.Operations, "Operations() names no verb")
 	encoded, err := json.Marshal(discovered)
 	require.NoError(t, err)
@@ -357,9 +357,9 @@ func TestSchema_StatesTheWrites(t *testing.T) {
 	assert.Equal(t, "generated", generated.KeySource)
 	assert.NotContains(t, generated.Create.Fields, "id", "a generated key is no member of a create body")
 	assert.Empty(t, generated.Filter.Fields["id"].Writable)
-	database := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.DatabaseKeys())...).Schema()
+	database := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.DatabaseKeys())...).Declaration().Schema()
 	assert.Equal(t, "database", database.KeySource)
-	either := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.ClientOrGeneratedKeys())...).Schema()
+	either := quarry.MustDefine[fixture.Issue]("tickets", fixture.IssueOptions(quarry.ClientOrGeneratedKeys())...).Declaration().Schema()
 	assert.Equal(t, "client_or_generated", either.KeySource)
 	require.Contains(t, either.Create.Fields, "id", "a create body may name the key")
 	assert.False(t, either.Create.Fields["id"].Required, "or leave it to the server")

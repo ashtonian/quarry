@@ -237,7 +237,7 @@ The list sorts by `qty` and ends its keyset on both key columns; the first updat
 
 ### Define and Bind
 
-`quarry.Define[T](table, opts...)` declares a resource without a provider and returns a `*quarry.Definition[T]`. It runs every check `New` runs that needs no database: the table and every column option are SQL identifiers and the columns are T's, T's struct tags and the schemas they generate, each option against the others, and the read set ([`ReadColumns`](../README.md#configuration)). A definition can therefore live in the resource's own package as a package-level `quarry.MustDefine` (which panics with `Define`'s error), fail the program at start, and serve its schema document (`Definition.Schema()`) to a tool that opens no database, such as a client generator. `Definition.Table()` is its table.
+`quarry.Define[T](table, opts...)` declares a resource without a provider and returns a `*quarry.Definition[T]`. It runs every check `New` runs that needs no database: the table and every column option are SQL identifiers and the columns are T's, T's struct tags and the schemas they generate, each option against the others, and the read set ([`ReadColumns`](../README.md#configuration)). A definition can therefore live in the resource's own package as a package-level `quarry.MustDefine` (which panics with `Define`'s error), fail the program at start, and serve its schema document to a tool that opens no database, such as a client generator. What a definition declares that does not name `T` is its `*quarry.Declaration`, which `Definition.Declaration()` returns: `Declaration.Schema()` is that document, and `Declaration.Table()` its table.
 
 A definition takes facts about the schema (`ResourceOption`) and holds no dependency, so a package-level one makes nothing else package-level. Where a declaration needs something with effects, it says so, and `Bind` is given it:
 
@@ -267,7 +267,7 @@ So options assembled from several places, such as generated ones and an applicat
 | `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ReadExpr`, `AcceptParams`, `ParserOptions`, `CustomizeSchemas`, `Unique`, `LiveUnique`, `Default`, `GeneratedDefault`, `DatabaseDefault` | Each adds to the ones before it; a column or constraint declared twice is refused |
 | A relation's options (`OnDelete`, `ExpandLimit`, `Includable` and the rest) | Refused by `NewModel`, naming the relation |
 
-A definition is immutable and safe for concurrent use. Each resource bound from it holds schemas and dependencies of its own, so two bindings of one definition, such as two tests', create rows with their own generators and stamp them with their own clocks, the relations a model declares on it reach neither the definition nor a resource bound from it outside that model, and a patch one resource parsed is `quarry.ErrForeign` to another: its paths were checked against that resource's relations. `Definition.Schema()` is the document `exchange.RegisterResource` serves for a resource bound from the definition alone, revision included, and `Definition.FilterSchema()` a copy of the filter schema it parses requests by; a model's document of it (`Model.Schema`) carries the relations the model declares. A definition with relations is bound through its model ([declare relations](relations.md#declare-relations)): `Model.Bind(provider, opts...)` gives every member the `BindOption`s among `opts`, and `quarry.For(def, opts...)` gives one member its own, such as the key generator only it declares.
+A definition is immutable and safe for concurrent use. Each resource bound from it holds schemas and dependencies of its own, so two bindings of one definition, such as two tests', create rows with their own generators and stamp them with their own clocks, the relations a model declares on it reach neither the definition nor a resource bound from it outside that model, and a patch one resource parsed is `quarry.ErrForeign` to another: its paths were checked against that resource's relations. `Declaration.Schema()` is the document `exchange.RegisterResource` serves for a resource bound from the definition alone, revision included, and `Declaration.FilterSchema()` a copy of the filter schema it parses requests by; a model's document of it (`Model.Schema`) carries the relations the model declares. A definition with relations is bound through its model ([declare relations](relations.md#declare-relations)): `Model.Bind(provider, opts...)` gives every member the `BindOption`s among `opts`, and `quarry.For(def, opts...)` gives one member its own, such as the key generator only it declares.
 
 ```go
 // package device: no dependency here
@@ -386,17 +386,17 @@ With the clock frozen at `t`, a create stamps `t` and three updates `t+1µs`, `t
 
 ### Role columns
 
-A definition and every resource bound from it name the column each scoping and lifecycle role is declared on, as its option named it, and `""` for a role the declaration leaves out; a declared column is a SQL identifier, never empty. A layer built on a resource, such as one that derives an ETag from the update stamp, reads a row's version, or decides whether deleted rows exist, reads them there rather than being configured with them again, so the two cannot disagree:
+A definition's declaration and the table of every resource bound from it name the column each scoping and lifecycle role is declared on, as its option named it, and `""` for a role the declaration leaves out; a declared column is a SQL identifier, never empty. A layer built on a resource, such as one that derives an ETag from the update stamp, reads a row's version, or decides whether deleted rows exist, reads them there rather than being configured with them again, so the two cannot disagree:
 
-| Option | `Definition[T]` and `Resource[T]` method |
+| Option | `Declaration` and `Table` method |
 |---|---|
-| `quarry.TenantColumn(column)` | `Definition.TenantColumnName` |
-| `quarry.DeletedColumn(column)` | `Definition.DeletedColumnName` |
-| `quarry.CreatedAt(column)` | `Definition.CreatedAtColumnName` |
-| `quarry.UpdatedAt(column)` | `Definition.UpdatedAtColumnName` |
-| `quarry.VersionColumn(column)` | `Definition.VersionColumnName` |
+| `quarry.TenantColumn(column)` | `TenantColumnName` |
+| `quarry.DeletedColumn(column)` | `DeletedColumnName` |
+| `quarry.CreatedAt(column)` | `CreatedAtColumnName` |
+| `quarry.UpdatedAt(column)` | `UpdatedAtColumnName` |
+| `quarry.VersionColumn(column)` | `VersionColumnName` |
 
-Each returns a string `Define` fixed and allocates nothing, so a request path may call it freely. The table is `Definition.Table`, and a resource's key columns are `Table.PrimaryKeyColumns`, a copy.
+Each returns a string `Define` fixed and allocates nothing, so a request path may call it freely. The table is `Declaration.Table`, and a resource's key columns are `Table.PrimaryKeyColumns`, a copy.
 
 ```go
 updated := devices.Table().UpdatedAtColumnName() // "updated_at"

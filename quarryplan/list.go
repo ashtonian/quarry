@@ -193,7 +193,7 @@ type ReadPlan interface {
 // statement reading its IDs for the owner keys (quarry.Table.Key) of
 // the rows plan read, a list's page or a get's rows, scoped as the read
 // was. Read each one's rows with query.Scan, then attach the result with
-// page.SetInclude(query.Field, rows). No keys need no statements; a nil
+// filter.SetInclude(page, query.Field, rows). No keys need no statements; a nil
 // plan is an error.
 func IncludeQueries(table *quarry.Table, plan ReadPlan, ownerKeys []quarry.Key) ([]filtersql.IncludeQuery, error) {
 	var read engine.ReadPlan

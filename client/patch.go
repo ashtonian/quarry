@@ -203,6 +203,39 @@ func Append(path string, element any) Operation {
 	return operation
 }
 
+// AddMembers adds the rows with keys to the relation named relation: a
+// Relation's Add, for a relation named at run time. keys is a slice of
+// the related rows' keys, and one of no keys, nil included, is the empty
+// list.
+func AddMembers(relation string, keys any) Operation {
+	operation := members(patchAdd, relation, keys)
+	return operation
+}
+
+// ReplaceMembers sets the relation named relation to exactly the rows
+// with keys, as AddMembers adds them: a Relation's Replace.
+func ReplaceMembers(relation string, keys any) Operation {
+	operation := members(patchReplace, relation, keys)
+	return operation
+}
+
+// RemoveMembers removes the rows with keys from the relation named
+// relation, as AddMembers adds them: a Relation's Remove.
+func RemoveMembers(relation string, keys any) Operation {
+	operation := members(patchRemove, relation, keys)
+	return operation
+}
+
+// members is the membership operation op on relation with keys, a slice:
+// no keys are [] rather than null.
+func members(op, relation string, keys any) Operation {
+	operation := valued(op, Pointer(relation), keys)
+	if operation.err == nil && string(operation.value) == "null" {
+		operation.value = json.RawMessage("[]")
+	}
+	return operation
+}
+
 // Err is the error the operation was built with: ErrOperand for a value
 // encoding/json refuses, nil otherwise.
 func (o Operation) Err() error { return o.err }

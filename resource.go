@@ -93,7 +93,7 @@ func (t *Table) PrimaryKeyColumns() []string {
 }
 
 // TenantColumnName is the column TenantColumn named; "" for a resource
-// without one (Definition.TenantColumnName).
+// without one (Declaration.TenantColumnName).
 func (t *Table) TenantColumnName() string {
 	tenantColumnName := engine.Of(t).TenantColumnName()
 	return tenantColumnName

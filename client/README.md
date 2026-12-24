@@ -33,9 +33,9 @@ func main() {
 	// The resource's catalog, usually generated from its schema document.
 	// Each handle builds conditions of a Device.
 	devices := struct {
-		Name     client.SortableText[Device]
-		Enabled  client.Field[Device, bool]
-		LastSeen client.SortableTime[Device]
+		Name     *client.SortableText[Device]
+		Enabled  *client.Field[Device, bool]
+		LastSeen *client.SortableTime[Device]
 	}{client.NewSortableText[Device]("name"), client.NewField[Device, bool]("enabled"), client.NewSortableTime[Device]("last_seen")}
 
 	// GET /devices?…: the list request.
@@ -43,7 +43,7 @@ func main() {
 		Filter:   client.And(devices.Name.Like("pump-%"), devices.Enabled.Eq(true), devices.LastSeen.Gte(client.Ago(24*time.Hour))),
 		Sort:     client.Sort[Device]{devices.LastSeen.Desc(), devices.Name.Asc()},
 		PageSize: 50,
-	}.Values()
+	}.Untyped().Values()
 	if err != nil {
 		panic(err)
 	}
@@ -97,6 +97,16 @@ Every handle carries the row type `T` of the resource it belongs to, the row as 
 | `Geo[T]` | geographic | `Near(point, meters)` (meters positive and finite), `Within(shape)`, `Intersects(shape)`, `Null`, `NotNull` |
 
 `SortableField[T, V]`, `SortableOrdered[T, V]`, `SortableText[T]` and `SortableTime[T]` add `Asc` and `Desc`, an `Order[T]`; a sort-only field is a `SortKey[T]`. A `Sort[T]` is a list's order.
+
+A handle is held by pointer: the constructors return one (`NewText[T]` a `*Text[T]`), and a catalog's struct declares its fields so. A handle built where it is used does not reach the heap (`TestHandles_BuiltInPlaceAreNotAllocated`).
+
+### What a row type costs to compile
+
+Go compiles a generic type's whole method set again for each type argument, in every package that names the type, whether the methods are called or not. A handle type therefore costs each row type that has a field of it two compiled functions a method: `Text[T]` 28, `SortableOrdered[T, V]` 26 for each `V`. A catalog written by hand with one handle of every type costs a row type 359 functions (`TestStencilsPerRowType` in `internal/apitest/build` bounds it) and the compiler about 13 MiB of memory, in every package that names the catalog's type.
+
+- **A catalog [quarrygen](../quarrygen/README.md) writes costs none of this.** Its fields are types of its own, not generic, whose methods build each condition through the functions below: they compile once, in the catalog's package, and not again in each package that uses the catalog. Generate the catalogs of an application with many resources.
+- **The functions of no row type** build what the handles build: `Compare`, `CompareList`, `Nested`, `Near`, `AllOf`, `AnyOf` and `Negate` return a `Filter`, `Asc` and `Desc` an `Ordering`, and `ListQuery` is a list request of them. `Cond[T]` is a `Filter` and `Order[T]` an `Ordering` marked with a row type, each converting to the other for free: `client.Cond[Device](client.Compare("name", client.OpEq, "pump-1"))`. A catalog built on them names its row once, in the conversion.
+- **The handle types embed nothing.** Each declares every method it has, on a pointer: embedding one handle in another would compile the embedded type's methods a second time for each row type, and a value receiver doubles a method's functions. `TestHandles_ExtendTheirBases` holds each type to the methods of the types it extends.
 
 The value types are the caller's: an operand is encoded with encoding/json and its own `MarshalJSON`, so a date, an interval, a MAC address or a UUID is whatever type marshals the text the server reads (a `string` will do), an address a `netip.Addr` and a network a `netip.Prefix`.
 
@@ -184,13 +194,14 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 ## API reference
 
 - `NewField[T, V]`, `NewOrdered[T, V]`, `NewText[T]`, `NewTime[T]`, `NewArray[T, E]`, `NewOrderedArray[T, E]`, `NewTextArray[T]`, `NewDocument[T, V]`, `NewElements[T, E, V]`, `NewRelation[T, R, K]`, `NewReference[T, R, K]`, `NewGeo[T]`, `NewSortKey[T]`, `NewSortable*` — catalog fields of `T` by name
-- `Cond[T]` — a condition on `T`'s rows; `And`, `Or`, `Not` combine conditions of one row; `Cond.IsZero`, `Cond.Err`, `Cond.MarshalJSON`
+- `Cond[T]` — a condition on `T`'s rows, a `Filter` marked with the row type; `And`, `Or`, `Not` combine conditions of one row; `Cond.MarshalJSON`
+- `Filter`, `FilterOp` (`OpEq` … `OpIntersects`), `Compare`, `CompareList`, `Nested`, `Near`, `AllOf`, `AnyOf`, `Negate` — a condition of no row type and the functions that build one; `Filter.IsZero`, `Filter.Err`, `Filter.MarshalJSON`
 - `ArrayElement[E]` — the row type of an array element's conditions
 - `At`, `Now`, `Ago`, `FromNow` — timestamp operands
 - `Point`, `Box`, `Polygon` — geographic operands
-- `Order[T]`, `Sort[T]` — sort orders of `T`'s rows; `Sort.String` is the sort parameter
-- `ListParams[T]`, `ListParams.Values`, `ListParams.Body` — a list request of `T`'s rows, its query parameters and its JSON body
-- `ListParams.Body` — the same request as the body of a POST or a QUERY
+- `Order[T]`, `Sort[T]` — sort orders of `T`'s rows; `Ordering`, `Asc`, `Desc` — an order of no row type, which `Order[T]` marks; `Ordering.String` is its sort key
+- `ListParams[T]` — a list request of `T`'s rows; `ListParams.Untyped` is the request apart from its row type, a `ListQuery`
+- `ListQuery`, `ListQuery.Values`, `ListQuery.Body` — a list request of no row type, its query parameters, and the same request as the JSON body of a POST or a QUERY
 - `GetParams.Values` — a get's query parameters
 - `Nullable[T]`, `Null[T]`, `Set` — merge-patch members; `ErrAbsentMember`
 - `Operation` (`Err`), `Add`, `Remove`, `Replace`, `Move`, `Copy`, `Test`, `Append`, `Pointer` — JSON Patch
@@ -258,17 +269,17 @@ The client encodes values with encoding/json and query parameters with `net/url`
 | File | Responsibility |
 |------|----------------|
 | `doc.go` | Package overview |
-| `filter.go` | `Cond`, `And`, `Or`, `Not`, encoding, `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand` |
+| `filter.go` | `Filter` and the functions of no row type that build one (`Compare`, `CompareList`, `Nested`, `AllOf`, `AnyOf`, `Negate`), `FilterOp`, `Cond` (a `Filter` marked with a row type), `And`, `Or`, `Not`, encoding, `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand` |
 | `query_fields.go` | Typed facet and relation capabilities |
 | `conformance_filters.go` | `ConformanceFilters`, the typed expressions shared by the client and server corpus tests under the unit build tag |
-| `field.go` | `Field`, `Ordered`, `Text`, `Time`, `SortKey` and the sortable variants |
+| `field.go` | `Field`, `Ordered`, `Text`, `Time`, `SortKey` and the sortable variants: each a name with its whole method set on a pointer, embedding none of the others |
 | `moment.go` | `Moment` (`At`, `Now`, `Ago`, `FromNow`), `ErrSubSecond` |
 | `quoted.go` | `Quoted[T]`, `Quote`, `QuotedScalar`: values of `json:",string"` fields |
 | `array.go` | `Array`, `OrderedArray`, `TextArray` and their element conditions (`ArrayElement`) |
 | `document.go` | `Document`, `Elements`, `Relation`, `Reference` |
 | `geo.go` | `Geo`, `Point`, `Shape` (`Box`, `Polygon`) |
-| `sort.go` | `Order`, `Sort` |
-| `list.go` | `ListParams`, its encodings and the no-rows rule they refuse by |
+| `sort.go` | `Ordering`, `Asc`, `Desc`, and `Order` and `Sort`, an ordering and a list of them marked with a row type |
+| `list.go` | `ListParams`, a list request of a row type, and `ListQuery`, the request apart from it: its encodings and the no-rows rule they refuse by |
 | `patch.go` | `Nullable`, `ErrAbsentMember`, `Operation`, `Append`, `Pointer` |
 | `item.go` | `ItemPath`, `ErrKeyValue`: a row's path below its collection, a segment per key value |
 | `page.go` | `Page`, `PageInfo`, `FacetBucket`, `ExpandedRows`, `ExpandedRowsOf`: a list's answer |

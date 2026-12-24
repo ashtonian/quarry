@@ -181,7 +181,7 @@ func TestClient_SchemaIsTheNamedResourcesDocument(t *testing.T) {
 // member set, member rules among them.
 const schemaDocumentPath = "../../testdata/schema_document.json"
 
-// Client.Schema reads the whole document quarry serves, the rules each
+// Collection.Schema reads the whole document quarry serves, the rules each
 // section holds a typed document's members to included, and keeps every
 // member of it.
 func TestClient_SchemaReadsTheMemberRules(t *testing.T) {
@@ -938,7 +938,7 @@ func TestAPI_ARequestThatCannotBeBuiltFailsWithoutItsQuery(t *testing.T) {
 	check(t, 0, len(rec.sent()), "requests sent")
 }
 
-// The list body a long URL becomes is the one client.ListParams.Body
+// The list body a long URL becomes is the one client.ListQuery.Body
 // encodes, naming what the query names, sent by the configured method: a
 // POST to {collection}/query unless the configuration says QUERY, which goes
 // to the collection. Facets are sent the same way, as a list for no rows.

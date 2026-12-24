@@ -141,7 +141,7 @@ jobs:
               "quarry-sqlc": ["examples/sqlc/sqlc.yaml", "examples/sqlc/sql/**", "examples/sqlc/internal/**"],
               "quarry-sdk": ["sdk/**", "testdata/**", "examples/server/README.md", "tools/check-quarry-sdk-*", "tools/check-pnpm*"],
               "modules": ["**"],
-              "lint": {"paths": [".lint-overlay.json", ".lint-toolchain.lock.json", "tools/lint-toolchain"], "go": ["./..."]}
+              "lint": {"paths": [".lint-overlay.json", ".lint-toolchain.lock.json", "tools/lint-toolchain", "tools/*.go"], "go": ["./..."]}
             }
           shared: |
             .github/**
@@ -587,6 +587,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # api-check compares each module with its last release, which it
+          # reads from the release's tag: every tag, and the history that
+          # says which of them main holds.
+          fetch-depth: 0
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
           go-version: stable

@@ -307,6 +307,7 @@ Include and Expand take generated relation handles. Facet takes a facetable hand
 | [`examples/sqlc`](examples/sqlc/README.md) | quarry and sqlc in one application: a tenant's devices quarry serves, and an audit trail sqlc's generated queries write in the same transaction and report on, on SQLite and PostgreSQL; a module of its own, run against this working tree |
 | [`filter/filtertest`](filter/filtertest/README.md) | The conformance fixture every filter backend runs: operators, paths, sets, memberships, policies |
 | [`internal/`](internal/README.md) | quarry's implementation, which no code outside the module imports: the engine the root package forwards to, the SQL planner, writer and executor, the providers' shared transport and the test corpora. [Its code map](internal/README.md#code-map) lists each package, and [the engine's](internal/README.md#engine-code-map) each file |
+| [`tools/ci_api_surface.go`](tools/ci_api_surface.go) | A program of its own, part of no package, that `make api-check` runs: the types of internal packages that a module's importable packages export, which the check holds to the module's last release with the packages themselves ([Compatibility](CONTRIBUTING.md#compatibility)) |
 
 Patch parsers collect independent invalid values in order. Each declared enum/bounds failure carries `*patch.ConstraintError` with `Constraint` and `Limit`; `errors.As` still finds the first `*quarryerr.Error`. See [the complete patch error contract](docs/patches.md#validation).
 

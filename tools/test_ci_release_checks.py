@@ -95,25 +95,29 @@ class ReleaseChecks(unittest.TestCase):
     def test_release_checks_follow_the_changed_modules(self):
         manifest = ["release-config-check", "quarry-release-check", "docs-check"]
         cases = {
-            ("internal/dialect/dialect.go",): ["quarry-release-check", "docs-check"],
+            # The API check reads the published modules' Go source and
+            # requirements, and nothing else of their trees.
+            ("internal/dialect/dialect.go",): ["quarry-release-check", "docs-check", "api-check"],
             ("sdk/ts/src/client.ts", "README.md"): ["quarry-release-check", "docs-check"],
-            ("quarrypgx/open.go", "internal/pgxconn/pool.go"): ["quarry-release-check", "docs-check"],
+            ("quarrypgx/open.go", "internal/pgxconn/pool.go"): ["quarry-release-check", "docs-check", "api-check"],
+            ("tools/ci_api_check.py", "tools/ci_api_surface.go"): ["api-check"],
             # client is a module of its own, which quarry and the resource
             # client require at the version they release at: their checks
             # archive it beside their own.
-            ("client/page.go",): ["quarry-release-check", "quarry-client-release-check", "quarryclient-release-check", "docs-check"],
+            ("client/page.go",): ["quarry-release-check", "quarry-client-release-check", "quarryclient-release-check", "docs-check",
+                                  "api-check"],
             ("tools/check-quarry-client-release.sh",): ["quarry-client-release-check"],
             # The resource client is a module of its own, nested in the
             # client's, requiring the client's release.
-            ("client/quarryclient/client.go",): ["quarryclient-release-check", "docs-check"],
+            ("client/quarryclient/client.go",): ["quarryclient-release-check", "docs-check", "api-check"],
             ("tools/check-quarryclient-release.sh",): ["quarryclient-release-check"],
             ("tools/check-quarry-release.sh",): ["quarry-release-check"],
             ("testdata/client_requests.json",): ["quarry-release-check", "docs-check"],
             # The examples' checks run in a job of their own (quarry-example).
             ("examples/server/server.go", "examples/sqlc/fleet/fleet.go"): ["docs-check"],
             # What a release writes a version into.
-            ("go.mod",): manifest,
-            ("internal/backend/release.go",): manifest,
+            ("go.mod",): [*manifest, "api-check"],
+            ("internal/backend/release.go",): [*manifest, "api-check"],
             ("sdk/ts/package.json",): manifest,
             ("examples/server/go.mod",): ["release-config-check", "docs-check"],
             ("release-please-config.json",): ["release-config-check"],
@@ -172,7 +176,11 @@ class ReleaseChecks(unittest.TestCase):
         # so the modules job does not run.
         paths = [".lint-overlay.json", ".lint-toolchain.lock.json", "tools/lint-toolchain"]
         self.assertCountEqual(ci.LINT_CONFIG, paths)
-        self.assertCountEqual(SCOPE_JOBS["lint"]["paths"], paths)
+        # And the Go programs in tools/, which make lint reads as files: no
+        # package pattern selects the job for one.
+        self.assertCountEqual(SCOPE_JOBS["lint"]["paths"], [*paths, "tools/*.go"])
+        self.assertTrue(selects(SCOPE_JOBS["lint"]["paths"], "tools/ci_api_surface.go"))
+        self.assertFalse(selects(SCOPE_JOBS["lint"]["paths"], "tools/ci_api_check.py"))
         for path in paths:
             with self.subTest(path=path):
                 self.assertTrue(ignored(path))
@@ -203,7 +211,8 @@ class ReleaseChecks(unittest.TestCase):
 class Plan(unittest.TestCase):
     def test_the_modules_job_runs_only_with_a_release_check(self):
         self.assertEqual(ci.plan(["test", "modules"], ["tools/bench-quarry.sh"]), (["test"], []))
-        self.assertEqual(ci.plan(["test", "modules"], ["list.go"]), (["test", "modules"], ["quarry-release-check", "docs-check"]))
+        checks = ["quarry-release-check", "docs-check", "api-check"]
+        self.assertEqual(ci.plan(["test", "modules"], ["list.go"]), (["test", "modules"], checks))
 
     def test_a_full_run_makes_every_check(self):
         jobs, checks = ci.plan(list(ci.JOBS), None)
@@ -230,14 +239,15 @@ class Plan(unittest.TestCase):
             self.assertEqual(json.loads(values["jobs"]), ["test", "modules"])
             # The configuration check is an action's step, not a make target;
             # acceptance still compares it.
-            self.assertEqual(values["checks"], "quarry-release-check quarryclient-release-check docs-check")
+            self.assertEqual(values["checks"], "quarry-release-check quarryclient-release-check docs-check api-check")
             self.assertEqual(values["config-check"], "true")
             self.assertEqual(json.loads(values["selections"])["modules"],
-                             ["release-config-check", "quarry-release-check", "quarryclient-release-check", "docs-check"])
+                             ["release-config-check", "quarry-release-check", "quarryclient-release-check", "docs-check",
+                              "api-check"])
             # The pull request's run, measured from the merge's first parent,
             # made only quarry's release check: it does not cover this push's.
             self.assertEqual(json.loads(values["parent-selections"]),
-                             {"test": [filters], "modules": ["quarry-release-check", "docs-check"]})
+                             {"test": [filters], "modules": ["quarry-release-check", "docs-check", "api-check"]})
             for full, listing in (("true", str(files)), ("false", "")):
                 with self.subTest(full=full, listing=listing):
                     self.assertIsNone(ci.changed_paths({"SCOPE_FULL": full, "SCOPE_FILES": listing}))
@@ -259,10 +269,10 @@ class Plan(unittest.TestCase):
                 ci.main()
             values = dict(line.split("=", 1) for line in output.read_text().splitlines())
             self.assertEqual(json.loads(values["tested-selections"]),
-                             {"modules": ["quarryclient-release-check", "docs-check"]})
+                             {"modules": ["quarryclient-release-check", "docs-check", "api-check"]})
             self.assertEqual(json.loads(values["tested-parent-selections"]),
                              {"test": [filters], "modules": ["quarry-release-check", "quarryclient-release-check",
-                                                             "docs-check"]})
+                                                             "docs-check", "api-check"]})
             self.assertEqual(values["parent-selections"], "")
 
     def test_without_a_parent_measurement_main_writes_no_parent_selections(self):
@@ -284,7 +294,7 @@ class Selections(unittest.TestCase):
 
     def test_the_modules_job_checks_its_release_checks(self):
         jobs, checks, chosen = ci.measure(["test", "modules"], ["client/quarryclient/client.go"], {"test": ["x"], "modules": "all"})
-        self.assertEqual(chosen, {"test": ["x"], "modules": ["quarryclient-release-check", "docs-check"]})
+        self.assertEqual(chosen, {"test": ["x"], "modules": ["quarryclient-release-check", "docs-check", "api-check"]})
 
 
 class Scope(unittest.TestCase):
@@ -323,7 +333,9 @@ class Scope(unittest.TestCase):
         # ./... pattern would select the job for the modules nested in it too.
         tracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z", "--", "*.go"]).decode().split("\0")[:-1]
         top = {PurePosixPath(p).parts[0] for p in tracked if len(PurePosixPath(p).parts) > 1}
-        apart = {"examples", "testdata", *(PurePosixPath(m).parts[0] for m in make_list("QUARRY_CLIENT_MODULES")), *cockroach}
+        # tools holds programs a check runs, and no package (test_ignored_paths_hold_no_workspace_code).
+        apart = {"examples", "testdata", "tools", *(PurePosixPath(m).parts[0] for m in make_list("QUARRY_CLIENT_MODULES")),
+                 *cockroach}
         self.assertEqual(SCOPE_JOBS["quarry-postgres"]["go"], ["."] + [f"./{d}/..." for d in sorted(top - apart)])
         for module in set(make_list("QUARRY_MODULES")) - set(cockroach) - {"."}:
             with self.subTest(module=module):
@@ -456,7 +468,15 @@ class Scope(unittest.TestCase):
         for module in sorted(workspace):
             with self.subTest(module=module):
                 self.assertFalse(ignored(str(PurePosixPath(module, "x.go"))))
-        self.assertEqual([p for p in tracked if p.startswith("tools/") and p.endswith(".go")], [])
+        # A Go file in tools/ is a program a check runs by its path, which no
+        # build of the workspace compiles, and make lint reads each.
+        programs = [p for p in tracked if p.startswith("tools/") and p.endswith(".go")]
+        self.assertEqual(sorted(programs), sorted(str(p.relative_to(ROOT)) for p in (ROOT / "tools").glob("*.go")))
+        for program in programs:
+            with self.subTest(program=program):
+                self.assertTrue((ROOT / program).read_text().startswith("//go:build ignore\n"))
+        self.assertIn("TOOL_PROGRAMS := $(wildcard tools/*.go)", MAKEFILE)
+        self.assertIn("for program in $(TOOL_PROGRAMS); do", MAKEFILE)
         self.assertTrue(ignored("sdk/ts/src/client.ts"))
         # quarry's tests read the guides, the README among them, and the corpora.
         for path in ("README.md", "docs/queries.md", "testdata/sdk_wire.json"):

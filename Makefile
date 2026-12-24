@@ -50,6 +50,10 @@ GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # with modarchive, which make exports to them.
 DOCCHECK := github.com/ashtonian/ci/doccheck@v0.1.0
 export MODARCHIVE := github.com/ashtonian/ci/modarchive@v0.2.0
+# apidiff compares a module's exported API with its last release's (api-check),
+# which make exports it to. golang.org/x/exp tags no release, so the pin is a
+# commit's pseudo-version.
+export APIDIFF := golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001
 # Empty: golangci-lint reports only the issues on lines changed since the merge
 # base with origin/main (.lint-overlay.json). 1: every issue.
 LINT_ALL ?=
@@ -109,9 +113,13 @@ scoped-over = $(if $(3),$(1) $(3),@echo "no covered packages in $(strip $(2))")
 # paths: ./ patterns as they are, and each import path's directory.
 lint-dirs = $(strip $(filter ./%,$(1)) $(if $(filter-out ./%,$(1)),$(shell go list -e -f '{{.Dir}}' $(filter-out ./%,$(1)))))
 LINT_TAGS := unit,integration
+# The Go programs a check runs by their path (go run). Each is build-ignored,
+# part of no package, so no package pattern reaches it and the analyzers take
+# it as a file.
+TOOL_PROGRAMS := $(wildcard tools/*.go)
 RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-release-check
 
-.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check
+.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check
 
 ## test: every module from the working tree (go.work), race detector on, and
 ## the TypeScript SDK. The unit targets take UNIT_TEST_COUNT; -count=1 where a
@@ -336,9 +344,10 @@ docs-check:
 ## lint: actionlint over the workflows (lint-workflows), gofmt over every
 ## tracked Go file, then go vet, go fix -diff, staticcheck and golangci-lint
 ## over every published module's covered packages, with both build tags in one
-## pass: no file requires either tag's absence. golangci-lint reports only new
-## issues unless LINT_ALL=1; gofmt and go fix report every one. make fix applies
-## gofmt's and go fix's.
+## pass: no file requires either tag's absence, and over each Go program in
+## tools/ (TOOL_PROGRAMS). golangci-lint reports only new issues unless
+## LINT_ALL=1; gofmt and go fix report every one. make fix applies gofmt's and
+## go fix's.
 ## LINT_JOBS bounds how many packages the go command builds at once while
 ## lint runs (go's -p), for a runner whose memory a full-width build exceeds.
 LINT_JOBS ?=
@@ -350,6 +359,10 @@ lint: lint-workflows
 	$(call scoped,$(GOFIX) -diff,$(MODULES),$(LINT_TAGS))
 	$(call scoped,$(STATICCHECK),$(MODULES),$(LINT_TAGS))
 	$(call scoped-over,$(GOLANGCI_LINT) --build-tags=$(LINT_TAGS),$(MODULES),$(call lint-dirs,$(call packages,$(MODULES),$(LINT_TAGS))))
+	@for program in $(TOOL_PROGRAMS); do \
+		echo "lint: $$program"; \
+		go vet "$$program" && $(GOFIX) -diff "$$program" && $(STATICCHECK) "$$program" && $(GOLANGCI_LINT) "$$program" || exit 1; \
+	done
 
 ## lint-workflows: actionlint over every workflow in .github/workflows.
 lint-workflows:
@@ -385,6 +398,15 @@ release-tools:
 release-config-check: release-tools
 	node $(RELEASE_PLEASE)/check-config.mjs
 
+## api-check: each published module's API, with the types of internal packages
+## it exports, against its last release, read from that release's tag
+## (apidiff). It lists a v0 module's incompatible changes and fails on any in
+## a module at v1 or above, where one is a new major version at a /vN module
+## path (CONTRIBUTING.md, Compatibility). It needs the repository's history
+## and tags.
+api-check:
+	python3 -B tools/ci_api_check.py
+
 ## release-pr-check: the open release PR's merge into main, as origin has both
 ## branches now: it is release-please's build on main's current head, its
 ## commits made by GitHub for release-please's account, releases something, and
@@ -406,4 +428,4 @@ release-merge: release-tools
 ## ci: what CI runs, but test-quarry-cockroach, test-quarry-cross-server and
 ## PostgreSQL 17. test's integration tests skip a database server whose DSN
 ## variable is unset.
-ci: test-ci lint test release-check release-config-check quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck
+ci: test-ci lint test release-check release-config-check api-check quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck

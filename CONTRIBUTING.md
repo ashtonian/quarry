@@ -39,15 +39,16 @@ Run every target from the repository root.
 | `make quarry-sqlc-generate` | Regenerates the sqlc example's committed query code from its `sqlc.yaml` and SQL with the pinned sqlc (`SQLC`) |
 | `make quarry-sqlc-generate-check` | Fails when the sqlc example's committed code differs from what the pinned sqlc generates (`sqlc diff`); `make quarry-sqlc-generate` fixes it |
 | `make docs-check` | Every module's Markdown, in the workspace or kept out of it, held to its code ([Documentation checks](#documentation-checks)) |
-| `make lint` | actionlint over every workflow (`make lint-workflows` alone), gofmt over every tracked Go file, then `go vet`, [`go fix -diff`](#gofmt-and-go-fix), staticcheck and golangci-lint ([new issues only](#lint)) over the workspace's modules, with both build tags in one pass |
+| `make lint` | actionlint over every workflow (`make lint-workflows` alone), gofmt over every tracked Go file, then `go vet`, [`go fix -diff`](#gofmt-and-go-fix), staticcheck and golangci-lint ([new issues only](#lint)) over the workspace's modules, with both build tags in one pass, and over each [Go program in `tools/`](#lint) |
 | `make fix` | Applies what `make lint`'s gofmt and `go fix -diff` report |
 | `make vulncheck` | [govulncheck](https://go.dev/doc/security/vuln/) over every workspace module, and over each example on its own `go.mod`, against the vulnerability database as it stands: it fails on a vulnerability the code calls, in a dependency or in the standard library of the Go that runs it, not on one in a package the code never reaches |
 | `make test-ci` | The CI configuration's self-tests (`tools/test_ci_*.py`): the change scope against the Makefile and the tracked tree, the workflows' gates, the Dependabot directories and `tools/db-up.sh` |
 | `make release-check` | Every module as a consumer gets it: the three module archive checks above. `RELEASE_CHECKS='quarry-release-check'` runs a subset |
 | `make release-config-check` | The release-please configuration against what a release needs of it: the tags, the linked group, and every version a release moves ([Releases](#releases)) |
+| `make api-check` | Each published module's API, with the types of internal packages it exports, against its last release, read from the release's tag: it lists a `v0` module's incompatible changes and fails on any in a module at `v1` or above ([Compatibility](#compatibility)). It needs the repository's history and tags |
 | `make release-pr-check` | The open release PR's merge into main, as `origin` has both now. It changes nothing ([Merging a release](#merging-a-release)) |
 | `make release-merge` | Merges the open release PR, after the same check ([Merging a release](#merging-a-release)) |
-| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
+| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, `api-check`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
 
 | Make variable | Default | Description |
 |---|---|---|
@@ -55,6 +56,7 @@ Run every target from the repository root.
 | `UNIT_TEST_COUNT` | empty | `go test`'s count flag for the unit targets: `test-quarry-unit`, `test-quarry-race` and `test-quarry-race-all`. Empty: a package replays its last passing result, shown `(cached)`, while its test binary and what its tests read are unchanged ([test cache](#test-cache)). `-count=1` reruns every test, as the nightly run does. Every other target passes `-count=1` itself |
 | `MODARCHIVE` | `github.com/ashtonian/ci/modarchive@v0.2.0` | The [modarchive](https://github.com/ashtonian/ci/tree/main/modarchive) release the module archive checks run, as `module@version`; make exports it to their scripts, which refuse to run without it. It versions each module by `.release-please-manifest.json` |
 | `DOCCHECK` | `github.com/ashtonian/ci/doccheck@v0.1.0` | The [doccheck](https://github.com/ashtonian/ci/tree/main/doccheck) release `make docs-check` runs, as `module@version` |
+| `APIDIFF` | `golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001` | The [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff) `make api-check` runs, as `module@version`; `golang.org/x/exp` tags no release, so the version is a commit's pseudo-version. make exports it to the check |
 | `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1` | The sqlc release the generate targets run |
 | `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
 | `LINT_JOBS` | empty | Empty: the go command builds as many packages at once as it has CPUs while `make lint` runs. A number: at most that many (go's `-p`). CI's lint job sets `1` in its environment, since compiling `internal/corpus` takes about 7 GB and two such compiles at once passed the runner's 16 Gi |
@@ -107,7 +109,7 @@ CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`
 | `quarry-example` | either example, or any file of quarry's they build against | `make quarry-example-check` and `make test-quarry-cross-server`, with both servers up |
 | `quarry-sqlc` | the sqlc example's `sqlc.yaml`, SQL or generated code | `make quarry-sqlc-generate-check` |
 | `quarry-sdk` | the SDK, the corpora or the SDK's check scripts | The SDK's checks on its Node.js floor, then its runtime tests and packed consumer on the newest LTS |
-| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, and go-ci-actions' `check-config` (`make release-config-check`) |
+| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, `make api-check` when a published module's Go source or requirements change, and go-ci-actions' `check-config` (`make release-config-check`) |
 | `lint` | any package, or the lint configuration | `make lint` on Go 1.27.0, the declared floor, so vet is also the floor's build check |
 | `quarry-benchmarks` | nightly | `tools/bench-quarry.sh`; the artifact `quarry-benchmarks-<commit>` holds each package's `benchmarks.txt`, `cpu.pprof` and `allocs.pprof` |
 | `vulncheck` | nightly | `make vulncheck`, whether main moved or not, since a vulnerability is published against code that has not changed |
@@ -189,6 +191,8 @@ The examples have no baseline: `make quarry-example-check` holds each to every i
 
 Staticcheck and golangci-lint run on Go 1.27.4 whatever toolchain vets: earlier 1.27 releases misorder generic methods in export data, and staticcheck's facts about methods are then misattributed ([golang/go#82106](https://github.com/golang/go/issues/82106)). actionlint's shellcheck and pyflakes passes are off, so the result does not depend on what a host installed.
 
+A Go file in `tools/` is a program a check runs by its path (`go run tools/ci_api_surface.go`), in whatever module the check stands in. It starts with `//go:build ignore`, so it is part of no package and no module's pattern reaches it; `make lint` hands each to `go vet`, `go fix -diff`, staticcheck and golangci-lint by its path. `tools/test_ci_release_checks.py` fails on a Go file there without that line, and CI's lint job runs when one changes.
+
 ### gofmt and go fix
 
 `make lint` fails on any tracked Go file `gofmt -l` lists, and on any rewrite `go fix -diff` proposes for the packages and tags it vets. Unlike golangci-lint's baseline, both judge all code, not only changed lines. Both tools come from Go 1.27.4, so a newer toolchain's fixers reach the code only when the Makefile's `GOFIX` moves to it.
@@ -213,6 +217,28 @@ Staticcheck and golangci-lint run on Go 1.27.4 whatever toolchain vets: earlier 
 quarry's seven modules and the TypeScript SDK release together at one version. quarry itself is tagged `vX.Y.Z`; every module below the root is tagged with its directory as the prefix, as Go expects: `quarrypgx/vX.Y.Z`, `client/quarryclient/vX.Y.Z`. Versions follow [semantic versioning](https://semver.org); while the modules are at `v0`, a minor version may change their API. Each module's `CHANGELOG.md` lists what changed.
 
 [release-please](https://github.com/googleapis/release-please) cuts the releases from [Conventional Commits](https://www.conventionalcommits.org) on main. It keeps one release pull request, which raises every version the release moves; merging it tags the modules, writes their changelogs, publishes a GitHub release per module and, through the SDK's publication, the npm package. `feat` raises the minor version and `fix` the patch; a breaking change (`feat(quarrypgx)!: …`) raises the minor version while the modules are at `v0`. The workflows run release-please through go-ci-actions' `release-please` action, whose [guide](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md) is the reference for how it reads history, every check it makes and every error it prints. The stock `release-please-action` cannot load its plugins and refuses this configuration.
+
+### Compatibility
+
+`make api-check` compares the API of every module an application can import with the module's last release. Those are the modules `.release-please-manifest.json` lists outside an `internal` directory. The last release is the highest release tag `HEAD` holds for the module, at a major version its module path can carry. The module is compared in the release's tree and in the working tree, each in its own workspace: a provider is compared as built on the quarry it released with and on the quarry of the change.
+
+- **At `v0`** a module promises no compatibility. The check lists its incompatible changes and passes: the list is what the next release breaks, which the commits that make those changes mark as breaking ([Commits](#commits)).
+- **From `v1`** the check fails on any incompatible change. Go gives a module one import path per major version, so the change is restored, or released as a new major version at a `/vN` module path.
+
+The comparison is [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff)'s, at the commit the Makefile pins (`APIDIFF`), of two sets of packages:
+
+- **Each package of the module an application can import**, one at a time: not a package under an `internal` directory, a command, or a package of a module nested in the module's directory. A package the working tree no longer has is an incompatible change.
+- **Each internal package with a type those packages export**, for the changes to those types alone. An application cannot import `internal/engine`, but it holds the package's types: `quarry.Target` is an alias of one. apidiff compares a type of another package by its name, so on its own it passes a change to such a type. `tools/ci_api_surface.go` lists the types the release's packages reach through an alias, a signature, a field, an embedded type, a method, a type argument or a type parameter's constraint, a type with no exported name among them. It stops at a type of a module outside this repository, which is that module's API.
+
+It reads declarations only. A change of behaviour, of an error's text, of the SQL a builder renders, of the HTTP contract or of the TypeScript SDK passes it. A type's identity is its package and name, so moving a type the API exports from one internal package to another is an incompatible change to the check.
+
+The check exits 1 when a module breaks the rule above and 2 when it cannot compare:
+
+- **`the checkout is shallow`**: the clone has no history to find the release tags in. CI's `modules` job checks out with `fetch-depth: 0`.
+- **`no release tag is reachable from HEAD`**: the clone has no tags, though the manifest records releases. Run `git fetch --tags origin`.
+- **`this check no longer reads its tools' output`**: apidiff exits 0 whatever it finds, so before comparing a module the check compares two trees of a module of its own, and requires exactly the changes between them: a removed package, function and internal package, and a change to each internal type the first tree exports, with none to a type of a module it requires. The message lists what it found beside what it expected. A pin of apidiff, or a Go release, whose output reads otherwise fails here; fix `tools/ci_api_check.py` with it.
+
+A clone whose tags are older than the manifest compares with an older release than the last, and the check says so in a line naming both versions. That line is expected on the release pull request, whose manifest names the release it makes; anywhere else, fetch the tags and run it again.
 
 ### Commits
 

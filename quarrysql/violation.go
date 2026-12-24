@@ -14,6 +14,7 @@ import (
 const (
 	constraintCheck      = 275
 	constraintForeignKey = 787
+	constraintTrigger    = 1811
 	constraintNotNull    = 1299
 	constraintPrimaryKey = 1555
 	constraintUnique     = 2067
@@ -59,9 +60,15 @@ func violation(err error) (backend.Violation, bool) {
 		return backend.Violation{}, false
 	}
 	if hasCode {
-		var ok bool
-		kind, ok = constraintKind(driver.Code())
-		if !ok {
+		messageKind := kind
+		codedKind, ok := constraintKind(driver.Code())
+		if ok {
+			kind = codedKind
+		} else if driver.Code() == constraintTrigger && messageKind == quarryerr.ConstraintReference {
+			// SQLite uses the trigger code for ON DELETE RESTRICT, while
+			// trigger RAISE errors keep the kind encoded in their message.
+			kind = messageKind
+		} else {
 			return backend.Violation{}, false
 		}
 	}

@@ -119,7 +119,7 @@ LINT_TAGS := unit,integration
 TOOL_PROGRAMS := $(wildcard tools/*.go)
 RELEASE_CHECKS := quarry-release-check quarry-client-release-check quarryclient-release-check
 
-.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check
+.PHONY: ci lint lint-workflows fix vulncheck test test-ci release-check release-tools release-config-check release-pr-check release-merge test-quarry-unit test-quarry-race test-quarry-race-all test-quarry-integration test-quarry-cockroach test-quarry-cross-server quarry-postgres-up quarry-postgres-down quarry-cockroach-up quarry-cockroach-down test-quarry-client quarry-release-check quarry-client-release-check quarryclient-release-check test-quarry-sdk quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-server-example-check quarry-sqlc-example-check quarry-sqlc-generate quarry-sqlc-generate-check quarry-openapi-client-check quarry-catalog-check docs-check api-check compile-memory
 
 ## test: every module from the working tree (go.work), race detector on, and
 ## the TypeScript SDK. The unit targets take UNIT_TEST_COUNT; -count=1 where a
@@ -407,6 +407,15 @@ release-config-check: release-tools
 api-check:
 	python3 -B tools/ci_api_check.py
 
+## compile-memory: the peak resident memory of every compile and link of the
+## published modules' packages and tests, each compiled afresh under both
+## build tags. It lists the largest and fails when one takes more than
+## COMPILE_MEMORY_LIMIT_MIB: a package past the bound is split
+## (CONTRIBUTING.md, Compile memory).
+COMPILE_MEMORY_LIMIT_MIB ?= 2048
+compile-memory:
+	python3 -B tools/ci_compile_memory.py --limit-mib=$(COMPILE_MEMORY_LIMIT_MIB) --tags=$(LINT_TAGS) $(foreach m,$(MODULES),$(call module-pattern,$(m)))
+
 ## release-pr-check: the open release PR's merge into main, as origin has both
 ## branches now: it is release-please's build on main's current head, its
 ## commits made by GitHub for release-please's account, releases something, and
@@ -428,4 +437,4 @@ release-merge: release-tools
 ## ci: what CI runs, but test-quarry-cockroach, test-quarry-cross-server and
 ## PostgreSQL 17. test's integration tests skip a database server whose DSN
 ## variable is unset.
-ci: test-ci lint test release-check release-config-check api-check quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck
+ci: test-ci lint test release-check release-config-check api-check compile-memory quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck

@@ -46,9 +46,10 @@ Run every target from the repository root.
 | `make release-check` | Every module as a consumer gets it: the three module archive checks above. `RELEASE_CHECKS='quarry-release-check'` runs a subset |
 | `make release-config-check` | The release-please configuration against what a release needs of it: the tags, the linked group, and every version a release moves ([Releases](#releases)) |
 | `make api-check` | Each published module's API, with the types of internal packages it exports, against its last release, read from the release's tag: it lists a `v0` module's incompatible changes and fails on any in a module at `v1` or above ([Compatibility](#compatibility)). It needs the repository's history and tags |
+| `make compile-memory` | The peak memory of every compile and link of the published modules' packages and tests, each compiled afresh: it lists the largest and fails when one takes more than `COMPILE_MEMORY_LIMIT_MIB` ([Compile memory](#compile-memory)) |
 | `make release-pr-check` | The open release PR's merge into main, as `origin` has both now. It changes nothing ([Merging a release](#merging-a-release)) |
 | `make release-merge` | Merges the open release PR, after the same check ([Merging a release](#merging-a-release)) |
-| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, `api-check`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
+| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, `api-check`, `compile-memory`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
 
 | Make variable | Default | Description |
 |---|---|---|
@@ -57,6 +58,7 @@ Run every target from the repository root.
 | `MODARCHIVE` | `github.com/ashtonian/ci/modarchive@v0.2.0` | The [modarchive](https://github.com/ashtonian/ci/tree/main/modarchive) release the module archive checks run, as `module@version`; make exports it to their scripts, which refuse to run without it. It versions each module by `.release-please-manifest.json` |
 | `DOCCHECK` | `github.com/ashtonian/ci/doccheck@v0.1.0` | The [doccheck](https://github.com/ashtonian/ci/tree/main/doccheck) release `make docs-check` runs, as `module@version` |
 | `APIDIFF` | `golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001` | The [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff) `make api-check` runs, as `module@version`; `golang.org/x/exp` tags no release, so the version is a commit's pseudo-version. make exports it to the check |
+| `COMPILE_MEMORY_LIMIT_MIB` | `2048` | The most resident memory, in MiB, one compile or link may take under `make compile-memory` ([Compile memory](#compile-memory)) |
 | `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1` | The sqlc release the generate targets run |
 | `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
 | `LINT_JOBS` | empty | Empty: the go command builds as many packages at once as it has CPUs while `make lint` runs. A number: at most that many (go's `-p`). CI's lint job sets `1` in its environment, since compiling `internal/corpus` takes about 7 GB and two such compiles at once passed the runner's 16 Gi |
@@ -109,7 +111,7 @@ CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`
 | `quarry-example` | either example, or any file of quarry's they build against | `make quarry-example-check` and `make test-quarry-cross-server`, with both servers up |
 | `quarry-sqlc` | the sqlc example's `sqlc.yaml`, SQL or generated code | `make quarry-sqlc-generate-check` |
 | `quarry-sdk` | the SDK, the corpora or the SDK's check scripts | The SDK's checks on its Node.js floor, then its runtime tests and packed consumer on the newest LTS |
-| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, `make api-check` when a published module's Go source or requirements change, and go-ci-actions' `check-config` (`make release-config-check`) |
+| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, `make api-check` and `make compile-memory` when a published module's Go source or requirements change, and go-ci-actions' `check-config` (`make release-config-check`) |
 | `lint` | any package, or the lint configuration | `make lint` on Go 1.27.0, the declared floor, so vet is also the floor's build check |
 | `quarry-benchmarks` | nightly | `tools/bench-quarry.sh`; the artifact `quarry-benchmarks-<commit>` holds each package's `benchmarks.txt`, `cpu.pprof` and `allocs.pprof` |
 | `vulncheck` | nightly | `make vulncheck`, whether main moved or not, since a vulnerability is published against code that has not changed |
@@ -211,6 +213,19 @@ A Go file in `tools/` is a program a check runs by its path (`go run tools/ci_ap
 | `make lint` stops on gofmt's `<file>:<line>:<col>: expected …` | gofmt cannot parse a tracked Go file, including one no build tag compiles | Fix the syntax; a deliberately malformed fixture belongs in a file without the `.go` extension |
 | `make lint` prints a diff and fails after `go vet` | A `go fix` fixer has a rewrite for that code | `make fix`, review the result, commit it |
 | A fixer's rewrite is wrong for the code | The fixer does not know a constraint the code has | Restructure the code so it states the constraint (in place of a loop `slices.Contains` would replace, `slices.ContainsFunc` compares a `[]byte` without copying it), or turn the fixer off in `GOFIX` and add it to the table above |
+
+### Compile memory
+
+`make compile-memory` builds the test binary of every package of the published modules under both build tags, each package compiled afresh, with `tools/ci_compile_memory.py` as the build's `-toolexec`: it runs each tool the go command starts and records the tool's peak resident memory. It prints the ten largest and fails when one takes more than `COMPILE_MEMORY_LIMIT_MIB`, 2048 MiB by default. CI's `modules` job runs it when a published module's Go source or requirements change. It keeps nothing: the measurements live in a temporary directory for the length of the run.
+
+The bound exists because a compile's memory follows what a package instantiates of quarry's generic API, not its size. The compiler writes a generic function once for each shape of type argument and a method of a generic type twice, about 330 functions for each row type a package declares a resource of, which costs the compile about 25 MiB a row type. A package declaring a few hundred of them takes several GiB, and the go command compiles as many packages at once as the host has CPUs, so a build can hold that many of the largest at once. So tests that declare many row types are spread over packages: the database corpus is a package for each topic under `internal/corpus`, and the root package's black-box tests a package for each under `internal/apitest`.
+
+| Failure | Cause | Fix |
+|---|---|---|
+| `compile <package>` over the limit | The package declares resources of too many row types | Move one topic's cases, with the row types only they use, into a package of their own. In the corpus that is a package beside the others exporting `Cases`, added to `allCases` in `internal/corpus/cases.go`; what two packages share goes in `internal/corpus/kit` |
+| `compile <package>_test` over the limit | The package's external tests do | Move one topic's tests into a package of their own, as the packages of `internal/apitest` are; what two share goes in `internal/apitest/fixture` |
+| `link <name>.test` over the limit | The test binary links every package its tests import, each resource's functions among them | Move the tests that import part of those packages into a test package of their own, so that each binary links a part |
+| `the build compiled nothing under the wrapper` | The go command ran no compile through `-toolexec` | Read the build's output above it; a go release that changes `-a` or `-toolexec` needs the tool changed |
 
 ## Releases
 

@@ -12,9 +12,11 @@
 // The cases live in the packages under this one, by what they exercise,
 // each listing its own (Cases), over the harness and the fixtures they
 // share (kit). They are packages of their own because the memory a compile
-// takes grows with the row types a package declares resources for. The
-// fixtures quarry's package tests (internal/apitest, exchange, filter and
-// the providers') also use live in internal/quarrytest.
+// takes grows with the row types a package declares resources for, and
+// make compile-memory holds every compile to a bound: a package that
+// outgrows it is split. The fixtures quarry's package tests
+// (internal/apitest, exchange, filter and the providers') also use live in
+// internal/quarrytest.
 package corpus
 
 import (

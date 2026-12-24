@@ -12,6 +12,46 @@ import (
 	"github.com/ashtonian/quarry/filter/filtersql"
 )
 
+// Example is the README's quick start: a query string parsed against a
+// schema generated from struct tags, and the WHERE filtersql builds from it
+// for a statement of the application's own.
+func Example() {
+	type Device struct {
+		ID     string  `json:"id"     db:"id"     quarry:"filter"`
+		Status string  `json:"status" db:"status" quarry:"filter" enum:"active,offline"`
+		Price  float64 `json:"price"  db:"price"  quarry:"filter"`
+	}
+	schema, err := filter.GenerateFilterSchema[Device](core.NewSchemaGenerator())
+	if err != nil {
+		panic(err)
+	}
+	parser, err := filter.NewQueryParamParser(schema)
+	if err != nil {
+		panic(err)
+	}
+
+	query, err := url.ParseQuery("status=active&price_gte=50")
+	if err != nil {
+		panic(err)
+	}
+	parsed, err := parser.Parse(query)
+	if err != nil {
+		panic(err)
+	}
+
+	dialect := filtersql.Postgres(filtersql.PostgresConfig{})
+	builder := filtersql.NewSQLBuilder(schema, dialect)
+	where, err := builder.Build(parsed)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println("SELECT id FROM devices WHERE " + where.Where)
+	fmt.Println(where.Args)
+	// Output:
+	// SELECT id FROM devices WHERE ("devices"."price" >= $1 AND "devices"."status" = $2)
+	// [50 active]
+}
+
 func ExampleNewQueryParamParser() {
 	schema := &filter.ResourceSchema{
 		Name: "items",

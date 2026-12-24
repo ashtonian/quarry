@@ -38,20 +38,35 @@ import (
 //	<!-- output of Example_jsonDocuments -->
 //	<!-- output of quarryplan.ExampleList -->
 //	<!-- output of quarrysql.Example_quickStart -->
+//	<!-- output of filter/filtersql.Example -->
 //
-// An example of the root package is named alone, and one of quarryplan or
-// of a provider module's package by its directory first: an example that
-// runs on a database is the provider's. The block is that example's Output under one elision rule:
-// "…" stands for any run of characters, line breaks included, and nothing
-// else is elided. The example's own Output comment is checked by go test,
-// so a change to what the compiler prints fails the example, then the
-// guide.
-var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(quarryplan|quarrysql|quarrypgx)\.)?(Example\w*) -->$`)
+// An example of the root package is named alone, and another package's by
+// its directory first, whichever document quotes it: quarryplan's, a provider
+// module's (an example that runs on a database is the provider's), and those
+// filter, filter/filtersql and patch open their READMEs with. The block is
+// that example's Output under one elision rule: "…" stands for any run of
+// characters, line breaks included, and nothing else is elided. The
+// example's own Output comment is checked by go test, so a change to what
+// the compiler prints fails the example, then the document.
+var exampleMarker = regexp.MustCompile(`^<!-- output of (?:(quarryplan|quarrysql|quarrypgx|filter/filtersql|filter|patch)\.)?(Example\w*) -->$`)
 
 // compilerOutput is a line only compiler output holds: SQL, bound
 // arguments' dialect labels, or a refused request's code.
 var compilerOutput = regexp.MustCompile(`\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|WHERE|SET)\b|^(postgres|sqlite)\b|\[E\d{4}\]`)
 
+// writtenByReader reports whether a block of lang holds what a reader types,
+// Go code or shell commands: it shows no output, whatever words it holds.
+func writtenByReader(lang string) bool {
+	switch lang {
+	case "go", "bash", "sh":
+		return true
+	}
+	return false
+}
+
+// The root README, the guides, and the READMEs of the packages an
+// application uses without a resource, each opening with its package's own
+// example.
 func TestGuideBlocksMatchTheirExamples(t *testing.T) {
 	read := map[string]map[string]string{}
 	examples := func(pkg string) (map[string]string, bool) {
@@ -68,16 +83,23 @@ func TestGuideBlocksMatchTheirExamples(t *testing.T) {
 	guides, err := filepath.Glob("../../../docs/*.md")
 	require.NoError(t, err)
 	require.NotEmpty(t, guides, "the guides are in the module's docs directory")
-	for _, guide := range append([]string{"../../../README.md"}, guides...) {
-		raw, err := os.ReadFile(guide)
-		require.NoError(t, err)
+	documents := []string{
+		"../../../README.md",
+		"../../../filter/README.md",
+		"../../../filter/filtersql/README.md",
+		"../../../patch/README.md",
+	}
+	documents = append(documents, guides...)
+	for _, document := range documents {
+		raw, readErr := os.ReadFile(document)
+		require.NoError(t, readErr)
 		for _, problem := range guideProblems(string(raw), examples) {
-			t.Errorf("%s:%s", guide, problem)
+			t.Errorf("%s:%s", document, problem)
 		}
 	}
 }
 
-// guideProblems are a guide's blocks that show compiler output without
+// guideProblems are a document's blocks that show compiler output without
 // naming an example, name an example its package lacks, or are not its
 // output. examples returns the Output of a package's examples by name ("" is
 // the root package), and false for a provider package whose module is not
@@ -86,7 +108,7 @@ func guideProblems(doc string, examples func(pkg string) (map[string]string, boo
 	var problems []string
 	for _, b := range fencedBlocks(doc) {
 		if b.example == "" {
-			if b.lang != "go" && compilerOutput.MatchString(b.body) {
+			if !writtenByReader(b.lang) && compilerOutput.MatchString(b.body) {
 				problems = append(problems, fmt.Sprintf("%d: a block showing compiler output names no example: precede it with <!-- output of ExampleName -->", b.line))
 			}
 			continue
@@ -120,6 +142,9 @@ func TestGuideProblems(t *testing.T) {
 		case "quarrysql":
 			provider := map[string]string{"Example_quickStart": "d1 switch"}
 			return provider, true
+		case "filter/filtersql":
+			builders := map[string]string{"Example": "WHERE (a = $1)"}
+			return builders, true
 		}
 		return nil, false
 	}
@@ -145,11 +170,14 @@ func TestGuideProblems(t *testing.T) {
 		{"a provider's example", "<!-- output of quarrysql.Example_quickStart -->\n```text\nd1 switch\n```\n", 0},
 		{"a provider's example it lacks", "<!-- output of quarrysql.Example_y -->\n```text\nd1 switch\n```\n", 1},
 		{"a provider module not beside this one", "<!-- output of quarrypgx.Example_y -->\n```text\nx\n```\n", 0},
+		{"a package's own example", "<!-- output of filter/filtersql.Example -->\n```text\nWHERE (a = $1)\n```\n", 0},
+		{"a package's own example it lacks", "<!-- output of filter/filtersql.Example_y -->\n```text\nWHERE (a = $1)\n```\n", 1},
 		{"a package the guides do not quote", "<!-- output of core.Example_x -->\n```text\nWHERE x\n```\n", 1},
 		{"compiler output with no marker", "```text\npostgres WHERE (a = $1)\n```\n", 1},
 		{"a marker a line away from its block", "<!-- output of Example_x -->\n\n```sql\nSELECT 1\n```\n", 1},
 		{"a refused request with no marker", "```text\n[E2071] field 'x' is not filterable\n```\n", 1},
 		{"Go code is not output", "```go\nq := `SELECT 1 WHERE x`\n```\n", 0},
+		{"shell commands are not output", "```bash\ngo test ./quarrysql/ # SQLite's UPDATE\n```\n", 0},
 		{"requests are not output", "```text\n{\"tags\":{\"$some\":{}}}\n```\n", 0},
 	}
 	for _, tt := range tests {

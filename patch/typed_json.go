@@ -308,6 +308,43 @@ func mergedIntoNothing(t reflect.Type, merge any) (any, error) {
 	return out, nil
 }
 
+// refusedByMember is why obj, a merge patch's object into a document of type
+// t that does not decode into it, is refused by a value whose type codes
+// itself, naming the member that holds it, which the type's own decoder
+// cannot; nil where none refuses it.
+func refusedByMember(t reflect.Type, obj map[string]any) error {
+	for _, name := range slices.Sorted(maps.Keys(obj)) {
+		value := obj[name]
+		declared := memberType(t, name)
+		if declared == nil || value == nil {
+			continue
+		}
+		var err error
+		nested, object := value.(map[string]any)
+		switch {
+		case codesItself(declared):
+			err = decodesItself(declared, value)
+		case object:
+			err = refusedByMember(declared, nested)
+		}
+		if err != nil {
+			err = fmt.Errorf("member %q: %w", name, err)
+			return err
+		}
+	}
+	return nil
+}
+
+// decodesItself is the refusal of value by t, a type that codes itself.
+func decodesItself(t reflect.Type, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	err = json.Unmarshal(data, reflect.New(t).Interface())
+	return err
+}
+
 // absentObject is a struct a merge patch's object merges into below its
 // field that the stored document may not hold: a pointer's target, a map's
 // entry, or a member its type leaves out when empty. Where the document
@@ -430,6 +467,10 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// encode to nothing (rowtype.Date's).
 		decoded, err := decodeTyped(t, obj)
 		if err != nil {
+			refused := refusedByMember(t, obj)
+			if refused != nil {
+				return nil, members, refused
+			}
 			return nil, members, err
 		}
 		textMarshaler := reflect.TypeFor[encoding.TextMarshaler]()

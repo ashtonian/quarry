@@ -380,15 +380,24 @@ func TestDeclaredJSONMergeReplacesCustomObjects(t *testing.T) {
 	type parent struct {
 		Items declaredItems `json:"items"`
 	}
-	for _, typ := range []reflect.Type{reflect.TypeFor[parent](), reflect.TypeFor[map[string]declaredItems](), reflect.TypeFor[map[string]any]()} {
-		parsed, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"items": declaredItems{"x"}}}, declaredJSONSchema(typ), nil)
+	for _, tt := range []struct {
+		typ   reflect.Type
+		value any
+		want  string
+	}{
+		{reflect.TypeFor[parent](), declaredItems{"x"}, `{"items":["x"]}`},
+		{reflect.TypeFor[map[string]declaredItems](), declaredItems{"x"}, `{"items":["x"]}`},
+		{reflect.TypeFor[map[string]any](), declaredItems{"x"}, `{"items":["x"]}`},
+		{reflect.TypeFor[map[string]any](), declaredObjectLabel("x"), `{"label":"x"}`},
+	} {
+		parsed, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"items": tt.value}}, declaredJSONSchema(tt.typ), nil)
 		require.NoError(t, err)
 		composed, err := patch.ComposePatch(parsed)
 		require.NoError(t, err)
 		written, err := composed.Apply(func(string) (any, bool) { return `{"items":{"items":["y"],"stale":1},"kept":1}`, true })
 		require.NoError(t, err)
 		require.Len(t, written.Values, 1)
-		assert.JSONEq(t, `{"items":{"items":["x"]},"kept":1}`, fmt.Sprint(written.Values[0]))
+		assert.JSONEq(t, `{"items":`+tt.want+`,"kept":1}`, fmt.Sprint(written.Values[0]))
 	}
 	parsed, err := patch.ParseMergePatchMap(map[string]any{"value": declaredItems{"x"}}, declaredJSONSchema(reflect.TypeFor[declaredItems]()), nil)
 	require.NoError(t, err)

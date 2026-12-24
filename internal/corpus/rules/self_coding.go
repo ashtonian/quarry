@@ -87,7 +87,15 @@ func typedMembersMergeReplacesAValueThatCodesItself(t *testing.T, engine kit.Eng
 		checkAbsentMerges[selfCoding](t, b, kit.RuleTable{Name: "tm_self_coding_field", Column: document, Opts: declared}, whole)
 
 		r, _ := kit.RuleRows[selfCodingHolder](t, b, kit.RuleTable{Name: "tm_self_coding_refused", Column: document})
-		_, err := r.Table().ParseMergePatch([]byte(`{"v":{"own":{"c":1}}}`))
-		assertRefused(t, err, `no member "c"`)
+		for _, tt := range []struct{ name, merge, refused string }{
+			{"a member", `{"v":{"own":{"c":1}}}`, `invalid value for path '/v': member "own": no member "c"`},
+			{"a map's entry", `{"v":{"by_key":{"k":{"c":1}}}}`, `invalid value for path '/v': member "by_key": member "k": no member "c"`},
+			{"a member of an object below", `{"v":{"under":{"own":{"c":1}}}}`, `invalid value for path '/v': member "under": member "own": no member "c"`},
+		} {
+			t.Run(tt.name+" its type refuses", func(t *testing.T) {
+				_, err := r.Table().ParseMergePatch([]byte(tt.merge))
+				assertRefused(t, err, tt.refused)
+			})
+		}
 	})
 }

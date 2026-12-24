@@ -56,8 +56,9 @@ type Declaration struct {
 	// type a result's rows are scanned into (RowSlice).
 	rowType  reflect.Type
 	rowsType reflect.Type
-	// PartialRow wraps a row of T as the *Partial[T] an expansion of the
-	// resource reads (partialRowOf): the one function of T the core
+	// PartialRow wraps a row of T as the *Partial[T] a read under a field
+	// mask holds without T (partialRowOf), an expansion of the resource
+	// and a route's page (PartialItems): the one function of T the core
 	// calls.
 	PartialRow func(row reflect.Value, mask *FieldMask) any
 	// RowApplier applies an update's patch to a row of T (judgedRows).
@@ -151,6 +152,11 @@ func newResourceConfig() resourceConfig {
 		maxExpandRows: DefaultMaxExpandRows, estimateThreshold: DefaultEstimateThreshold,
 	}
 	return cfg
+}
+
+// RowType is T, the resource's row type.
+func (r *Declaration) RowType() reflect.Type {
+	return r.rowType
 }
 
 // Define is quarry.Define's declaration without what depends on T: rowType is T,

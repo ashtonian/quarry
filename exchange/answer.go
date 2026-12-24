@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/client"
+	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/httpjson"
 )
 
@@ -106,17 +106,18 @@ func evaluated(req Request, h ResponseHeader, etag string, answer Response) Resp
 // still sent. A create of no rows, an empty batch, made nothing, which 201
 // would claim it did (RFC 9110 §15.3.2): it is 200 with {"created": []},
 // or 204 under return=minimal.
-func answerCreate[T any](req Request, res quarry.CreateResult[T], location, etag string) Response {
+func answerCreate(req Request, res engine.RowsCreate, location, etag string) Response {
 	h, p := answerHeader(req, true)
-	rows := len(res.Created) + len(res.Updated) + len(res.Existing)
+	created := res.Created.Len()
+	rows := created + res.Updated.Len() + res.Existing.Len()
 	if rows == 1 {
 		h.ETag = etag
 	}
-	if rows == 1 && len(res.Created) == 1 {
+	if rows == 1 && created == 1 {
 		h.Location = location
 	}
 	status := statusCreated
-	if len(res.Created) == 0 || len(res.Created) < rows {
+	if created == 0 || created < rows {
 		status = statusOK
 	}
 	if p.minimal {
@@ -126,13 +127,13 @@ func answerCreate[T any](req Request, res quarry.CreateResult[T], location, etag
 		minimal := Response{Status: status, Header: h}
 		return minimal
 	}
-	body := client.CreateAnswer[T]{Created: res.Created}
+	body := client.CreateAnswer[any]{Created: res.Created.Items()}
 	if res.Indexes != nil {
-		body.Updated, body.Existing = res.Updated, res.Existing
+		body.Updated, body.Existing = res.Updated.Items(), res.Existing.Items()
 		body.Indexes = &client.CreateIndexes{Created: res.Indexes.Created, Updated: res.Indexes.Updated, Existing: res.Indexes.Existing}
 	}
-	created := Response{Status: status, Header: h, Body: body}
-	return created
+	answer := Response{Status: status, Header: h, Body: body}
+	return answer
 }
 
 // answerUpdate answers a write that leaves its rows in place, a patch, a
@@ -141,9 +142,9 @@ func answerCreate[T any](req Request, res quarry.CreateResult[T], location, etag
 // the keys that matched none; and for one row its ETag, etag, when not "".
 // Under Prefer: return=minimal it is 204 with no body, the ETag still
 // sent.
-func answerUpdate[T any](req Request, res quarry.UpdateResult[T], failed []client.Failure, etag string) Response {
+func answerUpdate(req Request, res engine.RowsUpdate, failed []client.Failure, etag string) Response {
 	h, p := answerHeader(req, true)
-	rows := slices.Concat(res.Changed, res.Unchanged)
+	rows := slices.Concat(res.Changed.Items(), res.Unchanged.Items())
 	if len(rows) == 1 && len(failed) == 0 {
 		h.ETag = etag
 	}
@@ -151,7 +152,7 @@ func answerUpdate[T any](req Request, res quarry.UpdateResult[T], failed []clien
 		minimal := Response{Status: statusNoContent, Header: h}
 		return minimal
 	}
-	body := client.PatchAnswer[T]{Updated: rows, Failed: failed}
+	body := client.PatchAnswer[any]{Updated: rows, Failed: failed}
 	updated := Response{Status: statusOK, Header: h, Body: body}
 	return updated
 }
@@ -160,13 +161,13 @@ func answerUpdate[T any](req Request, res quarry.UpdateResult[T], failed []clien
 // (client.DeleteAnswer), the rows as they were and, for a batch, the keys
 // that matched none. A deleted row has no ETag. Under Prefer:
 // return=minimal it is 204 with no body.
-func answerDelete[T any](req Request, res quarry.DeleteResult[T], failed []client.Failure) Response {
+func answerDelete(req Request, res engine.RowsDelete, failed []client.Failure) Response {
 	h, p := answerHeader(req, true)
 	if p.minimal {
 		minimal := Response{Status: statusNoContent, Header: h}
 		return minimal
 	}
-	body := client.DeleteAnswer[T]{Deleted: res.Deleted, Failed: failed}
+	body := client.DeleteAnswer[any]{Deleted: res.Deleted.Items(), Failed: failed}
 	deleted := Response{Status: statusOK, Header: h, Body: body}
 	return deleted
 }

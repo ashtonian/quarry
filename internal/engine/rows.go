@@ -78,6 +78,16 @@ func (s RowSlice) Row(i int) any {
 	return row
 }
 
+// Items are the rows, each a *T to its element of the slice's array, for
+// code that serves rows without T; never nil.
+func (s RowSlice) Items() []any {
+	items := make([]any, s.Len())
+	for i := range items {
+		items[i] = s.Row(i)
+	}
+	return items
+}
+
 // extend lengthens s, made by newRowSlice and never shortened, to a larger
 // capacity, as append grows a slice: the rows it adds are zero, as a new
 // array's are.

@@ -550,7 +550,7 @@ func runListPageBounds(t *testing.T, gizmos *quarry.Resource[gizmo], bounds quar
 	} {
 		res := kit.ServeRoute(t, routes, path, req)
 		require.Equal(t, http.StatusOK, res.Status)
-		page, isPage := res.Body.(*filter.Page[gizmo])
+		page, isPage := res.Body.(*filter.Page[any])
 		require.True(t, isPage, "%T", res.Body)
 		assert.Len(t, page.Items, want, "the %s list route, page_size %q", req.Method, size)
 	}

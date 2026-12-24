@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
+	"reflect"
 	"slices"
 
 	"github.com/ashtonian/quarry/filter"
@@ -59,6 +60,25 @@ func MarshalMasked(enc *jsontext.Encoder, item any, mask *FieldMask) error {
 	}
 	err = enc.WriteValue(masked)
 	return err
+}
+
+// PartialItem is item, a *T read under mask, as the *Partial[T] of its row
+// (PartialRow), for code that serves a row without T.
+func (r *Declaration) PartialItem(item any, mask *FieldMask) any {
+	row := reflect.ValueOf(item).Elem()
+	partial := r.PartialRow(row, mask)
+	return partial
+}
+
+// PartialItems are rows read under mask, each the *Partial[T] of its row
+// (PartialRow), for code that serves rows without T; never nil.
+func (r *Declaration) PartialItems(rows RowSlice, mask *FieldMask) []any {
+	items := make([]any, rows.Len())
+	for i := range items {
+		row := rows.at(i)
+		items[i] = r.PartialRow(row, mask)
+	}
+	return items
 }
 
 // maskColumns are the columns a page under the mask fields reads, in the

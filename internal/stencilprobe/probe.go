@@ -24,6 +24,11 @@ func Use[T any](p *quarry.Provider, table string) []any {
 		quarry.Matching[T],
 		exchange.RegisterResource[T],
 		exchange.RegisterResourceViews[T],
+		exchange.Routes[T],
+		exchange.WithTagger[T],
+		exchange.WithViews[T],
+		exchange.Tag[T],
+		exchange.Conditional[T, quarry.UpdateResult[T]],
 	}
 	return held
 }

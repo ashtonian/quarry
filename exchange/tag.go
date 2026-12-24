@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/ashtonian/quarry"
+	"github.com/ashtonian/quarry/internal/engine"
 )
 
 // Tagger names a row's state: the ETag a route sends for it, compared with
@@ -43,6 +45,65 @@ func (f TagFunc[T]) Tag(row quarry.Row[T]) (string, error) {
 	return tag, err
 }
 
+// The routes, Tag and Conditional run without the row type, so that only
+// the conversion of a Tagger and of a write's resource is compiled for each
+// row type an application serves.
+
+// rowTagger is a Tagger without its row type (untypedTagger): the rows it
+// names are quarry.Row[any] whose Item is a *T.
+type rowTagger struct {
+	// rowType is the Tagger's T, and source the Tagger's own type, which
+	// Routes names when T is not its resource's.
+	rowType reflect.Type
+	source  reflect.Type
+	reads   func() []quarry.GetOption
+	tag     func(row quarry.Row[any]) (string, error)
+}
+
+// untypedTagger is tagger without its row type; nil for a nil tagger.
+func untypedTagger[T any](tagger Tagger[T]) *rowTagger {
+	if tagger == nil {
+		return nil
+	}
+	tag := func(row quarry.Row[any]) (string, error) {
+		item := row.Item.(*T)
+		typed := quarry.Row[T]{Item: *item, Relations: row.Relations, Truncated: row.Truncated, Expanded: row.Expanded}
+		named, err := tagger.Tag(typed)
+		return named, err
+	}
+	untyped := &rowTagger{rowType: reflect.TypeFor[T](), source: reflect.TypeOf(tagger), reads: tagger.Reads, tag: tag}
+	return untyped
+}
+
+// reading reports whether t reads beyond the row's columns, so that its
+// tag of the row a write leaves is read in the write's transaction; false
+// for a nil t, no tagger.
+func (t *rowTagger) reading() bool {
+	if t == nil {
+		return false
+	}
+	reads := t.reads()
+	reading := len(reads) > 0
+	return reading
+}
+
+// named is the entity-tag of row as t names it.
+func (t *rowTagger) named(row quarry.Row[any]) (string, error) {
+	tag, err := t.tag(row)
+	if err != nil {
+		err = fmt.Errorf("exchange: tagging a row: %w", err)
+		return "", err
+	}
+	etag, err := entityTag(tag)
+	return etag, err
+}
+
+// rowOf is got, a get's row, as the row a get answers and a tagger names.
+func rowOf(got engine.GotRow) quarry.Row[any] {
+	row := quarry.Row[any]{Item: got.Item, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	return row
+}
+
 // Tag is the ETag of item, a row in on scope wrote, as tagger names its
 // state: tagger's tag of item itself when it reads the columns alone, and
 // otherwise of the row read again on in, under scope, with what it reads;
@@ -54,41 +115,40 @@ func Tag[T any](ctx context.Context, in *quarry.Resource[T], scope quarry.Scope,
 	if tagger == nil {
 		return "", nil
 	}
-	reads := tagger.Reads()
+	etag, err := tagRow(ctx, engine.Of(in.Table()), scope, untypedTagger(tagger), &item)
+	return etag, err
+}
+
+// tagRow is Tag of item, a *T in wrote under scope.
+func tagRow(ctx context.Context, in *engine.Resource, scope quarry.Scope, tagger *rowTagger, item any) (string, error) {
+	if tagger == nil {
+		return "", nil
+	}
+	reads := tagger.reads()
 	if len(reads) == 0 {
-		tag, err := named(tagger, quarry.Row[T]{Item: item})
+		tag, err := tagger.named(quarry.Row[any]{Item: item})
 		if errors.Is(err, ErrNoTag) {
 			return "", nil
 		}
 		return tag, err
 	}
-	key, err := in.Table().Key(item)
+	key, err := in.Key(item)
 	if err != nil {
 		return "", err
 	}
-	row, err := in.Get(ctx, nil, key, scope, reads...)
+	got, err := in.Core.GetOne(ctx, nil, key, engine.Scope(scope), reads, false)
 	if errors.Is(err, quarry.ErrNotFound) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	tag, err := named(tagger, row)
+	row := rowOf(got)
+	tag, err := tagger.named(row)
 	if errors.Is(err, ErrNoTag) {
 		return "", nil
 	}
 	return tag, err
-}
-
-// named is the entity-tag of row as tagger names it.
-func named[T any](tagger Tagger[T], row quarry.Row[T]) (string, error) {
-	tag, err := tagger.Tag(row)
-	if err != nil {
-		err = fmt.Errorf("exchange: tagging a row: %w", err)
-		return "", err
-	}
-	etag, err := entityTag(tag)
-	return etag, err
 }
 
 // Conditional runs write, a one-row write of the row of key, under req's
@@ -110,56 +170,21 @@ func named[T any](tagger Tagger[T], row quarry.Row[T]) (string, error) {
 func Conditional[T, R any](ctx context.Context, res *quarry.Resource[T], key quarry.Key, scope quarry.Scope, req Request, tagger Tagger[T],
 	write func(ctx context.Context, in *quarry.Resource[T]) (R, error),
 ) (R, error) {
-	var none R
-	p, err := readPreconditions(req)
-	if err != nil {
-		return none, err
-	}
-	if !p.conditional() {
-		written, writeErr := tagging(ctx, res, tagger, write)
-		return written, writeErr
-	}
-	written, err := inTransaction(ctx, res, func(ctx context.Context, in *quarry.Resource[T]) (R, error) {
-		refused := compare(ctx, in, key, scope, tagger, req.Method, p)
-		if refused != nil {
-			return none, refused
-		}
-		out, writeErr := write(ctx, in)
-		return out, writeErr
-	})
-	if err != nil {
-		return none, err
-	}
-	return written, nil
-}
-
-// tagging runs write in a transaction of its own when tagger reads beyond
-// the row's columns, so Tag names the state write left, and on res
-// otherwise.
-func tagging[T, R any](ctx context.Context, res *quarry.Resource[T], tagger Tagger[T], write func(ctx context.Context, in *quarry.Resource[T]) (R, error)) (R, error) {
-	reading := tagger != nil && len(tagger.Reads()) > 0
-	if !reading {
-		written, err := write(ctx, res)
-		return written, err
-	}
-	written, err := inTransaction(ctx, res, write)
-	return written, err
-}
-
-// inTransaction runs fn with res bound to a transaction of its own
-// (quarry.Provider.Transact) and returns what fn returned, once the
-// transaction commits.
-func inTransaction[T, R any](ctx context.Context, res *quarry.Resource[T], fn func(ctx context.Context, in *quarry.Resource[T]) (R, error)) (R, error) {
 	var out R
 	run := func(ctx context.Context, tx *quarry.Tx) error {
-		in, err := res.In(tx)
-		if err != nil {
-			return err
+		in := res
+		if tx != nil {
+			scoped, bindErr := res.In(tx)
+			if bindErr != nil {
+				return bindErr
+			}
+			in = scoped
 		}
-		out, err = fn(ctx, in)
-		return err
+		written, writeErr := write(ctx, in)
+		out = written
+		return writeErr
 	}
-	err := res.Table().Provider().Transact(ctx, run)
+	err := conditional(ctx, res.Table(), key, scope, req, untypedTagger(tagger), run)
 	if err != nil {
 		var none R
 		return none, err
@@ -167,20 +192,81 @@ func inTransaction[T, R any](ctx context.Context, res *quarry.Resource[T], fn fu
 	return out, nil
 }
 
+// txWrite is a write that conditional and tagging run: in tx, the
+// transaction they opened for it, or on the resource as it is for a nil tx.
+// A transaction may run it more than once, so it keeps what its last run
+// wrote alone.
+type txWrite func(ctx context.Context, tx *quarry.Tx) error
+
+// conditional runs write, a one-row write of the row of key on table,
+// under req's preconditions, as Conditional does.
+func conditional(ctx context.Context, table *quarry.Table, key quarry.Key, scope quarry.Scope, req Request, tagger *rowTagger, write txWrite) error {
+	p, err := readPreconditions(req)
+	if err != nil {
+		return err
+	}
+	if !p.conditional() {
+		err = tagging(ctx, table, tagger, write)
+		return err
+	}
+	run := func(ctx context.Context, tx *quarry.Tx) error {
+		in, bindErr := bound(table, tx)
+		if bindErr != nil {
+			return bindErr
+		}
+		refused := compare(ctx, in, key, scope, tagger, req.Method, p)
+		if refused != nil {
+			return refused
+		}
+		writeErr := write(ctx, tx)
+		return writeErr
+	}
+	err = table.Provider().Transact(ctx, run)
+	return err
+}
+
+// tagging runs write in a transaction of its own when tagger reads beyond
+// the row's columns, so its tag names the state write left, and on table
+// as it is otherwise.
+func tagging(ctx context.Context, table *quarry.Table, tagger *rowTagger, write txWrite) error {
+	if !tagger.reading() {
+		err := write(ctx, nil)
+		return err
+	}
+	err := table.Provider().Transact(ctx, write)
+	return err
+}
+
+// bound is table's engine resource bound to tx, or as it is for a nil tx,
+// as quarry.Resource.In binds a resource.
+func bound(table *quarry.Table, tx *quarry.Tx) (*engine.Resource, error) {
+	res := engine.Of(table)
+	if tx == nil {
+		return res, nil
+	}
+	scoped, err := res.Core.In((*engine.Tx)(tx))
+	if err != nil {
+		return nil, err
+	}
+	in := &engine.Resource{Core: scoped}
+	return in, nil
+}
+
 // compare holds the row of key, read on in under scope with a lock, to p
 // for a request of method: the row must exist, and p hold for its tag.
-func compare[T any](ctx context.Context, in *quarry.Resource[T], key quarry.Key, scope quarry.Scope, tagger Tagger[T], method string, p preconditions) error {
+func compare(ctx context.Context, in *engine.Resource, key quarry.Key, scope quarry.Scope, tagger *rowTagger, method string, p preconditions) error {
 	opts := []quarry.GetOption{quarry.ForUpdate()}
 	if tagger != nil {
-		opts = append(opts, tagger.Reads()...)
+		opts = append(opts, tagger.reads()...)
 	}
-	row, err := in.Get(ctx, nil, key, scope, opts...)
+	got, err := in.Core.GetOne(ctx, nil, key, engine.Scope(scope), opts, false)
 	if err != nil {
 		return err
 	}
 	etag := ""
 	if tagger != nil {
-		etag, err = named(tagger, row)
+		row := rowOf(got)
+		etag, err = tagger.named(row)
 	}
 	if errors.Is(err, ErrNoTag) {
 		etag, err = "", nil

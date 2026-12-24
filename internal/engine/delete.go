@@ -112,23 +112,23 @@ func (a *Resource) BuildDelete(target Target, s Scope, opts ...DeleteOption) (*D
 	return plan, nil
 }
 
-// rowsDelete is a DeleteResult as the core builds it, its rows untyped.
-type rowsDelete struct {
+// RowsDelete is a DeleteResult as the core builds it, its rows untyped.
+type RowsDelete struct {
 	Deleted      RowSlice
 	Missing      []Key
 	RelationRows int64
 }
 
 // Delete is quarry.Resource.Delete's result, its rows untyped.
-func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []DeleteOption) (rowsDelete, error) {
+func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []DeleteOption) (RowsDelete, error) {
 	err := r.ready(ctx, s)
 	if err != nil {
-		return rowsDelete{}, err
+		return RowsDelete{}, err
 	}
 	cfg := newDeleteConfig(opts)
 	composed, err := r.composeDelete(target, s, cfg)
 	if err != nil {
-		return rowsDelete{}, err
+		return RowsDelete{}, err
 	}
 	var judge func(RowSlice) error
 	if cfg.requireAll && len(composed.keys.ids) > 0 {
@@ -139,7 +139,7 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	}
 	// A soft delete judges the targets as they stand, before it writes; a
 	// hard delete judges the rows it deleted, before it commits.
-	var res rowsDelete
+	var res RowsDelete
 	if composed.soft != nil {
 		sink := &updateSink{r: r, keys: len(composed.keys.ids)}
 		if judge != nil {
@@ -148,20 +148,20 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 		}
 		err = r.exec.Update(ctx, *composed.soft, sink)
 		if err != nil {
-			return rowsDelete{}, err
+			return RowsDelete{}, err
 		}
 		res.Deleted = sink.result().Changed
 	} else {
 		sink := &deleteSink{r: r, judge: judge}
 		err = r.exec.Delete(ctx, *composed.hard, sink)
 		if err != nil {
-			return rowsDelete{}, err
+			return RowsDelete{}, err
 		}
 		res.Deleted, res.RelationRows = sink.rows, sink.relations
 	}
 	res.Missing, err = r.missingKeys(target.keys, composed.keys, res.Deleted)
 	if err != nil {
-		return rowsDelete{}, err
+		return RowsDelete{}, err
 	}
 	return res, nil
 }

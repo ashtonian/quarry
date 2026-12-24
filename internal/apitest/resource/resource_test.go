@@ -1,6 +1,6 @@
 //go:build unit
 
-package declare_test
+package resource_test
 
 import (
 	"database/sql"
@@ -129,7 +129,7 @@ func TestNew_RefusesMisspeltTagKeys(t *testing.T) {
 		Name string `json:"name" db:"name" quarry:"filter" filter_op:"eq"`
 	}
 	_, err := quarry.New[row](fixture.OnSQLite, "rows")
-	require.ErrorContains(t, err, `field Name of declare_test.row has tag key "filter_op"; did you mean "filter_ops"?`)
+	require.ErrorContains(t, err, `field Name of resource_test.row has tag key "filter_op"; did you mean "filter_ops"?`)
 	_, err = quarry.New[row](fixture.OnSQLite, "rows", quarry.ParserOptions(core.WithGeneratorOptions(core.WithForeignTagKeys("filter_op"))))
 	require.NoError(t, err)
 }
@@ -168,10 +168,6 @@ func TestResource_RefusesAnotherResourcesPlan(t *testing.T) {
 	require.Error(t, err)
 	_, err = quarryplan.Page(r, nil, nil)
 	require.ErrorContains(t, err, "nil list plan")
-}
-
-type team struct {
-	ID string `json:"id" db:"id" quarry:"filter,sort"`
 }
 
 func TestResource_ParsingSchemas(t *testing.T) {
@@ -680,11 +676,11 @@ func TestNew_RefusesIdentityDeclarations(t *testing.T) {
 		{"a Scanner that writes nothing", func() error {
 			_, err := quarry.New[softDeleted](fixture.OnPostgres, "odds", quarry.DeletedColumn("scanned"))
 			return err
-		}, `quarry: odds: deleted column "scanned" is declare_test.scanOnly, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "scanned" is resource_test.scanOnly, which cannot hold NULL`},
 		{"a Scanner whose zero value writes a value", func() error {
 			_, err := quarry.New[softDeleted](fixture.OnPostgres, "odds", quarry.DeletedColumn("marked"))
 			return err
-		}, `quarry: odds: deleted column "marked" is declare_test.markedNull, which cannot hold NULL`},
+		}, `quarry: odds: deleted column "marked" is resource_test.markedNull, which cannot hold NULL`},
 		{"a nullable deleted column that is no timestamp", func() error {
 			_, err := quarry.New[softDeleted](fixture.OnPostgres, "odds", quarry.DeletedColumn("note"))
 			return err

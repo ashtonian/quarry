@@ -1,6 +1,6 @@
 //go:build unit
 
-package declare_test
+package model_test
 
 import (
 	"slices"

@@ -1,6 +1,6 @@
 //go:build unit
 
-package declare_test
+package model_test
 
 import (
 	"errors"
@@ -843,7 +843,7 @@ func TestRelationTag_CompositeTargetRefusals(t *testing.T) {
 	_, err := quarry.New[flat](fixture.OnSQLite, "cr_tags")
 	require.ErrorContains(t, err, "target key warehouse_id+sku has 2 columns; the field holds string, not a struct holding a field per column")
 	_, err = quarry.New[missing](fixture.OnSQLite, "cr_tags")
-	require.ErrorContains(t, err, "relation tag target column bin is no column of declare_test.crStockRef")
+	require.ErrorContains(t, err, "relation tag target column bin is no column of model_test.crStockRef")
 	_, err = quarry.New[compared](fixture.OnSQLite, "cr_tags")
 	require.ErrorContains(t, err, "relation target key warehouse_id+sku has 2 columns, which $eq cannot name")
 
@@ -861,6 +861,9 @@ func TestRelated_CorrelatesThroughTheOwnersMappedField(t *testing.T) {
 	type mappedMember struct {
 		ID     string `json:"id"      db:"id"      quarry:"filter,sort"`
 		TeamID string `json:"team_id" db:"team_id" quarry:"filter"`
+	}
+	type team struct {
+		ID string `json:"id" db:"id" quarry:"filter,sort"`
 	}
 	membersDef := quarry.MustDefine[mappedMember]("members", fixture.MappedColumns())
 	teams := quarry.MustDefine[team]("teams")

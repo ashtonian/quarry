@@ -29,7 +29,8 @@ func TestViolation_ClassifiesBySQLState(t *testing.T) {
 		table      string
 	}{
 		{name: "a unique", err: &pgconn.PgError{Code: "23505", ConstraintName: "items_sku"}, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_sku"},
-		{name: "a reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_fkey"},
+		{name: "a foreign key reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_fkey"},
+		{name: "a restricted reference", err: &pgconn.PgError{Code: "23001", ConstraintName: "items_owner_restrict"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_restrict"},
 		{name: "a check", err: &pgconn.PgError{Code: "23514", ConstraintName: "items_rank_check"}, violated: true, kind: quarryerr.ConstraintCheck, constraint: "items_rank_check"},
 		{
 			name:     "NOT NULL, the column and table in the error's fields",
@@ -48,7 +49,7 @@ func TestViolation_ClassifiesBySQLState(t *testing.T) {
 		},
 		{name: "NOT NULL naming no column", err: &pgconn.PgError{Code: "23502", Message: `NULL-Wert in Spalte »name« verletzt Not-Null-Constraint`}, violated: true, kind: quarryerr.ConstraintNotNull},
 		{name: "NOT NULL, a message cut short", err: &pgconn.PgError{Code: "23502", Message: `null value in column "na`}, violated: true, kind: quarryerr.ConstraintNotNull},
-		{name: "another class 23 failure", err: &pgconn.PgError{Code: "23001"}},
+		{name: "another class 23 failure", err: &pgconn.PgError{Code: "23002"}},
 		{name: "a syntax error", err: &pgconn.PgError{Code: "42601"}},
 		{name: "no server error", err: errors.New("connection reset")},
 	} {

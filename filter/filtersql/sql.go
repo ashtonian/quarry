@@ -246,11 +246,11 @@ type Dialect interface {
 
 	// checkTermsFacet refuses a terms facet on f whose keys the dialect
 	// cannot render as filtermem.FacetKeys gives them, wrapping
-	// filter.ErrUnsupportedDialect; nil for any facet it keys.
+	// ErrUnsupportedDialect; nil for any facet it keys.
 	checkTermsFacet(f *filter.FieldSchema) error
 	// checkKeyType refuses a key column of type t whose values the dialect
 	// cannot order in the keyset's order (filter.KeyValueOrder), wrapping
-	// filter.ErrUnsupportedDialect; nil for any key it orders.
+	// ErrUnsupportedDialect; nil for any key it orders.
 	checkKeyType(t core.FieldType) error
 	// networkOrder renders expr, an inet or cidr value of type t (a key
 	// column or a bound of one), as what orders it as corevalue.NetworkKey
@@ -361,6 +361,12 @@ func DecimalParam(placeholder string) DecimalOperand {
 	decimalParam := DecimalOperand{source: decimalFromParam, sql: placeholder}
 	return decimalParam
 }
+
+// ErrUnsupportedDialect is a declaration the dialect has no rendering for:
+// what a builder wraps for a key, a facet or a search the dialect cannot
+// render as the others do, and what application SQL, such as a computed
+// column's expression, returns for a dialect it does not serve.
+var ErrUnsupportedDialect = errors.New("unsupported SQL dialect")
 
 // ErrDecimalOperandInvalid is a DecimalOperand that names nothing to read:
 // the zero value, a DecimalMember of no path, or a DecimalColumn or

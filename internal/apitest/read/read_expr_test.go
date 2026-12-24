@@ -167,14 +167,14 @@ func TestReadExpr_RefusedDialect(t *testing.T) {
 	postgresOnly := func(d filtersql.Dialect) (string, error) {
 		ok := filtersql.KindOf(d) == filtersql.KindPostgres
 		if !ok {
-			return "", filter.ErrUnsupportedDialect
+			return "", filtersql.ErrUnsupportedDialect
 		}
 		return quarrytest.PgGroupIDsExpr, nil
 	}
 	refused, err := quarry.Define[quarrytest.ComputedAccount]("accounts", quarrytest.ComputedAccountOptions(postgresOnly)...)
 	require.NoError(t, err)
 	_, err = refused.Bind(fixture.OnSQLite)
-	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
+	require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect)
 	require.ErrorContains(t, err, `quarry: accounts: computed column "group_ids" for dialect sqlite`)
 	blank, err := quarry.Define[quarrytest.ComputedAccount]("accounts", quarrytest.ComputedAccountOptions(quarry.SQL(" "))...)
 	require.NoError(t, err)

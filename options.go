@@ -579,7 +579,7 @@ func Operations(ops ...Operation) ResourceOption {
 // text, naming the resource's own columns qualified by its table.
 // New calls it once, with its provider's dialect, so one
 // declaration serves whichever provider an application's configuration
-// opens; it returns an error, such as filter.ErrUnsupportedDialect, for a
+// opens; it returns an error, such as filtersql.ErrUnsupportedDialect, for a
 // dialect it cannot serve, and New fails.
 type ColumnExpr func(filtersql.Dialect) (string, error)
 

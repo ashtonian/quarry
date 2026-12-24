@@ -355,7 +355,7 @@ var accounts = quarry.MustNew[Account](provider, "accounts",
 		case filtersql.KindSQLite:
 			return "SELECT json_group_array(group_id) FROM (SELECT g.group_id FROM account_groups g WHERE g.account_id = accounts.id ORDER BY g.group_id)", nil
 		}
-		return "", filter.ErrUnsupportedDialect
+		return "", filtersql.ErrUnsupportedDialect
 	}),
 )
 ```

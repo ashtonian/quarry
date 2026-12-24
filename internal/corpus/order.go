@@ -74,9 +74,9 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filtersql.Dialect, cases [
 			if refusesNetworkKeys(d, c.Type) {
 				field := &filter.FieldSchema{ExternalName: "v", Table: table, Column: "v", DataType: c.Type.Type}
 				schema := &filter.ResourceSchema{Name: table, PrimaryKey: []string{"v"}, Fields: map[string]*filter.FieldSchema{"v": field}}
-				require.ErrorIs(t, filtersql.CheckKeys(schema, d), filter.ErrUnsupportedDialect)
+				require.ErrorIs(t, filtersql.CheckKeys(schema, d), filtersql.ErrUnsupportedDialect)
 				_, err := filtersql.NewListQuery(schema, nil, d)
-				require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
+				require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect)
 				return
 			}
 			_, err := db.ExecContext(ctx, "CREATE TABLE "+table+" (id INTEGER NOT NULL, v "+columnType(c)+")")
@@ -130,8 +130,8 @@ func runCanonicalOrderSQL(t *testing.T, db *sql.DB, d filtersql.Dialect, cases [
 				schema := &filter.ResourceSchema{Name: table, Fields: map[string]*filter.FieldSchema{"v": field}}
 				q, err := filtersql.BuildFacetQuery(schema, d, "1=1", nil, []filtersql.FacetRequest{{Field: "v", Limit: len(c.Values)}})
 				if refusesFloat32Terms(d, c.Type) {
-					require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
-					require.ErrorIs(t, filtersql.CheckFacets(schema, d), filter.ErrUnsupportedDialect)
+					require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect)
+					require.ErrorIs(t, filtersql.CheckFacets(schema, d), filtersql.ErrUnsupportedDialect)
 					return
 				}
 				require.NoError(t, err)

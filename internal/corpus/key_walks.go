@@ -10,7 +10,7 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
-	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/ordertest"
 	"github.com/ashtonian/quarry/rowtype"
 )
@@ -75,7 +75,7 @@ func requireNetworkKeyRefused[K any](t *testing.T, p *quarry.Provider, table str
 	t.Helper()
 	_, err := quarry.New[keyedRow[K]](p, table, quarry.PrimaryKey("key"))
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
-	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
+	require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect)
 }
 
 // parsedValues are c's values read from their canonical texts by parse.

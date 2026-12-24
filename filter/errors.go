@@ -1,8 +1,6 @@
 package filter
 
 import (
-	"errors"
-
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -21,10 +19,6 @@ func Codes() []quarryerr.Code {
 	}
 	return codes
 }
-
-// ErrUnsupportedDialect is what application SQL, such as a computed column's
-// expression, returns for a dialect it has no rendering for.
-var ErrUnsupportedDialect = errors.New("unsupported SQL dialect")
 
 // ErrRelationUnresolvable is a relation the server declared or wired so that
 // it cannot be evaluated: no target resource, or no key field there, for a

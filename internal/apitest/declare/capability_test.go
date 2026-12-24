@@ -104,7 +104,7 @@ type reading struct {
 func TestNew_RefusesFacetsTheDialectCannotKey(t *testing.T) {
 	_, err := quarry.New[reading](providertest.Compile(filtersql.Cockroach(filtersql.CockroachConfig{})), "readings")
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
-	require.ErrorIs(t, err, filter.ErrUnsupportedDialect)
+	require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect)
 	unsupported, ok := errors.AsType[*quarryerr.UnsupportedError](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, "cockroachdb", unsupported.Provider)

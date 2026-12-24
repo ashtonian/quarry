@@ -142,7 +142,7 @@ func numberKeys(t *testing.T, engine Engine) {
 			}
 			delete(want, name)
 			_, err := filtersql.BuildFacetQuery(schema, b.dialect, "1=1", nil, []filtersql.FacetRequest{{Field: name}})
-			require.ErrorIs(t, err, filter.ErrUnsupportedDialect, name)
+			require.ErrorIs(t, err, filtersql.ErrUnsupportedDialect, name)
 		}
 		got := facetCounts(t, db, b.dialect, schema, slices.Sorted(maps.Keys(want))...)
 		assert.Equal(t, want, got)

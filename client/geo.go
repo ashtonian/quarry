@@ -53,17 +53,17 @@ func (s Shape) MarshalJSON() ([]byte, error) {
 type Geo[T any] struct{ name string }
 
 // NewGeo returns T's geographic field named name.
-func NewGeo[T any](name string) Geo[T] {
-	geo := Geo[T]{name: name}
+func NewGeo[T any](name string) *Geo[T] {
+	geo := &Geo[T]{name: name}
 	return geo
 }
 
 // Name is the field's name in the grammar.
-func (g Geo[T]) Name() string { return g.name }
+func (g *Geo[T]) Name() string { return g.name }
 
 // Near matches rows within meters of p. A distance that is not a positive,
 // finite length is ErrOperand: the grammar's distances are positive.
-func (g Geo[T]) Near(p Point, meters float64) Cond[T] {
+func (g *Geo[T]) Near(p Point, meters float64) Cond[T] {
 	near := Cond[T](Near(g.name, p, meters))
 	return near
 }
@@ -83,25 +83,25 @@ func Near(field string, p Point, meters float64) Filter {
 }
 
 // Within matches rows inside s.
-func (g Geo[T]) Within(s Shape) Cond[T] {
+func (g *Geo[T]) Within(s Shape) Cond[T] {
 	within := Cond[T](Compare(g.name, OpWithin, s))
 	return within
 }
 
 // Intersects matches rows whose geometry intersects s.
-func (g Geo[T]) Intersects(s Shape) Cond[T] {
+func (g *Geo[T]) Intersects(s Shape) Cond[T] {
 	intersects := Cond[T](Compare(g.name, OpIntersects, s))
 	return intersects
 }
 
 // Null matches rows whose field is null.
-func (g Geo[T]) Null() Cond[T] {
+func (g *Geo[T]) Null() Cond[T] {
 	null := Cond[T](Compare(g.name, OpNull, true))
 	return null
 }
 
 // NotNull matches rows whose field is not null.
-func (g Geo[T]) NotNull() Cond[T] {
+func (g *Geo[T]) NotNull() Cond[T] {
 	null := Cond[T](Compare(g.name, OpNotNull, true))
 	return null
 }

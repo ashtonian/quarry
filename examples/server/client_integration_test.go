@@ -49,10 +49,10 @@ func linenShirt() newProduct {
 
 // productFields is the products' catalog, as a generator emits it.
 type productFields struct {
-	Name      client.SortableText[Product]
-	Category  client.Field[Product, string]
-	Price     client.SortableOrdered[Product, float64]
-	CreatedAt client.SortableTime[Product]
+	Name      *client.SortableText[Product]
+	Category  *client.Field[Product, string]
+	Price     *client.SortableOrdered[Product, float64]
+	CreatedAt *client.SortableTime[Product]
 }
 
 func productCatalog() productFields {

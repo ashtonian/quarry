@@ -28,10 +28,10 @@ type (
 // one for the device resource. Its handles build conditions of a Device, so
 // a list of devices takes no condition on a tag's fields but through Tags.
 var Devices = struct {
-	Name     client.SortableText[Device]
-	Enabled  client.Field[Device, bool]
-	LastSeen client.SortableTime[Device]
-	Tags     client.Relation[Device, Tag, string]
+	Name     *client.SortableText[Device]
+	Enabled  *client.Field[Device, bool]
+	LastSeen *client.SortableTime[Device]
+	Tags     *client.Relation[Device, Tag, string]
 }{
 	Name:     client.NewSortableText[Device]("name"),
 	Enabled:  client.NewField[Device, bool]("enabled"),
@@ -43,7 +43,7 @@ func Example() {
 	// The tag resource's catalog: its handles build conditions of a Tag,
 	// which a device's Tags relation takes.
 	tags := struct {
-		Label client.Text[Tag]
+		Label *client.Text[Tag]
 	}{client.NewText[Tag]("label")}
 
 	params := client.ListParams[Device]{

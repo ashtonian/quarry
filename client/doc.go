@@ -13,9 +13,9 @@
 // resource's field do not compile:
 //
 //	var Devices = struct {
-//		Name     client.SortableText[Device]
-//		Enabled  client.Field[Device, bool]
-//		LastSeen client.SortableTime[Device]
+//		Name     *client.SortableText[Device]
+//		Enabled  *client.Field[Device, bool]
+//		LastSeen *client.SortableTime[Device]
 //	}{client.NewSortableText[Device]("name"), client.NewField[Device, bool]("enabled"), client.NewSortableTime[Device]("last_seen")}
 //
 //	q, err := client.ListParams[Device]{

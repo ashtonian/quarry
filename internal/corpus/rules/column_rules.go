@@ -113,7 +113,7 @@ func (f crFixture) create(t *testing.T, reqs []*quarry.CreateRequest, opts ...qu
 // its body: a create, a batch, ServerCreateMap and an upsert's insert.
 func crCreatePaths() []crWrite {
 	parsed := func(t *testing.T, f crFixture, body string, opts ...quarry.CreateOption) error {
-		req, err := f.r.ParseCreate([]byte(body))
+		req, err := f.r.Table().ParseCreate([]byte(body))
 		if err != nil {
 			return err
 		}
@@ -126,7 +126,7 @@ func crCreatePaths() []crWrite {
 			return err
 		}},
 		{name: "batch create", write: func(t *testing.T, f crFixture, body string) error {
-			reqs, err := f.r.ParseCreateBatch([]byte("[" + body + "]"))
+			reqs, err := f.r.Table().ParseCreateBatch([]byte("[" + body + "]"))
 			if err != nil {
 				return err
 			}
@@ -136,7 +136,7 @@ func crCreatePaths() []crWrite {
 		{name: "ServerCreateMap", write: func(t *testing.T, f crFixture, body string) error {
 			var members map[string]any
 			require.NoError(t, json.Unmarshal([]byte(body), &members))
-			req, err := f.r.ServerCreateMap(members)
+			req, err := f.r.Table().ServerCreateMap(members)
 			if err != nil {
 				return err
 			}
@@ -159,7 +159,7 @@ type crWrite struct {
 
 // replaceA replaces row a with body.
 func (f crFixture) replaceA(t *testing.T, body string) error {
-	req, err := f.r.ParseReplace([]byte(body))
+	req, err := f.r.Table().ParseReplace([]byte(body))
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func columnRulesDefaultPerOperation(t *testing.T, engine kit.Engine) {
 		})
 		t.Run("body upsert", func(t *testing.T) {
 			f.seed(t)
-			req, err := f.r.ParseCreate([]byte(`{"id":"a","name":"n","owner":"o","kind":"s"}`))
+			req, err := f.r.Table().ParseCreate([]byte(`{"id":"a","name":"n","owner":"o","kind":"s"}`))
 			require.NoError(t, err)
 			require.NoError(t, f.create(t, []*quarry.CreateRequest{req}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting())))
 			assert.JSONEq(t, `{"id":"a","opened":"s","phase":"s","label":"s","batch":"s","name":"n","code":"s","ref":"s","owner":"o","kind":"s"}`,
@@ -234,11 +234,11 @@ func columnRulesDefaultPerOperation(t *testing.T, engine kit.Engine) {
 			parse      func() (*patch.ParsedPatch, error)
 		}{
 			{"merge patch", `{"id":"a","opened":"s","phase":"s","label":null,"batch":"s","name":"s","code":"s","ref":"s","owner":null,"kind":"s"}`, func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParseMergePatch([]byte(`{"label":null,"owner":null}`))
+				parsed, err := f.r.Table().ParseMergePatch([]byte(`{"label":null,"owner":null}`))
 				return parsed, err
 			}},
 			{"JSON Patch", `{"id":"a","opened":null,"phase":null,"label":"s","batch":null,"name":"s","code":"s","ref":"s","owner":"s","kind":"s"}`, func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParsePatch([]byte(`[{"op":"remove","path":"/opened"},{"op":"replace","path":"/phase","value":null},{"op":"remove","path":"/batch"}]`))
+				parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"remove","path":"/opened"},{"op":"replace","path":"/phase","value":null},{"op":"remove","path":"/batch"}]`))
 				return parsed, err
 			}},
 		} {
@@ -313,27 +313,27 @@ func columnRulesRequiredPerOperation(t *testing.T, engine kit.Engine) {
 			parse func() (*patch.ParsedPatch, error)
 		}{
 			{"a merge's null", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParseMergePatch([]byte(`{"ref":null}`))
+				parsed, err := f.r.Table().ParseMergePatch([]byte(`{"ref":null}`))
 				return parsed, err
 			}},
 			{"a remove", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParsePatch([]byte(`[{"op":"remove","path":"/ref"}]`))
+				parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"remove","path":"/ref"}]`))
 				return parsed, err
 			}},
 			{"a replace of null", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParsePatch([]byte(`[{"op":"replace","path":"/ref","value":null}]`))
+				parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/ref","value":null}]`))
 				return parsed, err
 			}},
 			{"an add of null", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParsePatch([]byte(`[{"op":"add","path":"/ref","value":null}]`))
+				parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"add","path":"/ref","value":null}]`))
 				return parsed, err
 			}},
 			{"a move from it", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ParsePatch([]byte(`[{"op":"move","from":"/ref","path":"/label"}]`))
+				parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"move","from":"/ref","path":"/label"}]`))
 				return parsed, err
 			}},
 			{"the server's null", func() (*patch.ParsedPatch, error) {
-				parsed, err := f.r.ServerMergePatchMap(map[string]any{"ref": nil})
+				parsed, err := f.r.Table().ServerMergePatchMap(map[string]any{"ref": nil})
 				return parsed, err
 			}},
 		} {
@@ -347,7 +347,7 @@ func columnRulesRequiredPerOperation(t *testing.T, engine kit.Engine) {
 		t.Run("patch of the others", func(t *testing.T) {
 			f.seed(t)
 			err := f.updateA(t, func() (*patch.ParsedPatch, error) {
-				parsed, parseErr := f.r.ParseMergePatch([]byte(`{"ref":"r","name":null,"code":null,"owner":null}`))
+				parsed, parseErr := f.r.Table().ParseMergePatch([]byte(`{"ref":"r","name":null,"code":null,"owner":null}`))
 				return parsed, parseErr
 			})
 			require.NoError(t, err)

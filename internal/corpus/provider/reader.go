@@ -40,8 +40,8 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		exec, _ := kit.OpenExec(t, b)
 		ctx := t.Context()
-		r := quarry.MustNew[readerItem](exec.Provider(), "exec_items", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
-		require.NoError(t, r.Provider().Check(ctx))
+		r := quarry.MustNew[readerItem](exec.Table().Provider(), "exec_items", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+		require.NoError(t, r.Table().Provider().Check(ctx))
 		scope := kit.ExecScope()
 		recorder.Take(t)
 		on := func(t *testing.T, reader bool, what string) {
@@ -53,16 +53,16 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 			}
 		}
 
-		listing, err := r.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}, filter.ParamSort: {"id"}})
+		listing, err := r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}, filter.ParamSort: {"id"}})
 		require.NoError(t, err)
 		page, err := r.List(ctx, listing, scope)
 		require.NoError(t, err)
 		require.NotEmpty(t, page.Items)
 		on(t, true, "a list")
 
-		facets, err := r.ParseFacets(url.Values{filter.ParamFacets: {"name"}})
+		facets, err := r.Table().ParseFacets(url.Values{filter.ParamFacets: {"name"}})
 		require.NoError(t, err)
-		_, err = r.Facets(ctx, facets, scope)
+		_, err = r.Table().Facets(ctx, facets, scope)
 		require.NoError(t, err)
 		on(t, true, "facets")
 
@@ -79,7 +79,7 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		on(t, false, "a list on the writer")
 
-		_, err = r.Facets(ctx, facets, scope, quarry.Primary())
+		_, err = r.Table().Facets(ctx, facets, scope, quarry.Primary())
 		require.NoError(t, err)
 		on(t, false, "facets on the writer")
 
@@ -101,7 +101,7 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		on(t, false, "typed facets on the writer")
 
-		rename, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		rename, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		_, err = r.Update(ctx, rename, quarry.ByKey(key), scope)
 		require.NoError(t, err, "an update runs on the writer")
@@ -112,12 +112,12 @@ func readerServesReadsOutsideATransaction(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, "renamed", row.Item.Name, "the writer serves the caller's own last write")
 		on(t, false, "a get on the writer")
 
-		counted, err := r.Facets(ctx, facets, scope, quarry.Primary())
+		counted, err := r.Table().Facets(ctx, facets, scope, quarry.Primary())
 		require.NoError(t, err)
 		assert.Contains(t, counted["name"], filter.FacetBucket{Key: "renamed", Count: 1}, "the writer counts the caller's own last write")
 		on(t, false, "facets on the writer after a write")
 
-		err = r.Provider().Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
+		err = r.Table().Provider().Transact(ctx, func(ctx context.Context, tx *quarry.Tx) error {
 			in, err := r.In(tx)
 			if err != nil {
 				return err

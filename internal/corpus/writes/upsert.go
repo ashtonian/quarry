@@ -97,7 +97,7 @@ func openUpserts(t *testing.T, b kit.SQLBackend, opts ...quarry.Option) upsertFi
 // rows are tenant's rows of up_devices, deleted ones included, by id.
 func (f upsertFixture) rows(t *testing.T, tenant string) map[string]upsertDevice {
 	t.Helper()
-	req, err := f.devices.ParseListInput(quarry.ListInput{PageSize: 100})
+	req, err := f.devices.Table().ParseListInput(quarry.ListInput{PageSize: 100})
 	require.NoError(t, err)
 	page := kit.ListPage(t, f.devices, req, quarry.Scope{Tenant: tenant, IncludeDeleted: true})
 	require.False(t, page.PageInfo.HasNextPage, "every row on one page")
@@ -269,7 +269,7 @@ func createOnConflictMerges(t *testing.T, engine kit.Engine) {
 		assert.Equal(t, []string{"d2"}, upsertedOf(res).Updated, "a row naming the existing row's key merges into it")
 		assert.Equal(t, "by serial", f.rows(t, "t1")["d2"].Name)
 
-		server, err := f.devices.ServerCreateMap(map[string]any{"id": "d2", "name": "by the server"})
+		server, err := f.devices.Table().ServerCreateMap(map[string]any{"id": "d2", "name": "by the server"})
 		require.NoError(t, err)
 		res, err = f.devices.Create(ctx, []*quarry.CreateRequest{server}, t1, mergeKey)
 		require.NoError(t, err)
@@ -554,7 +554,7 @@ func createOnConflictTakesAsManyStatements(t *testing.T, engine kit.Engine) {
 
 		updates := make([]quarry.RowUpdate, half)
 		for i := range half {
-			parsed, parseErr := f.devices.ParseMergePatch([]byte(`{"name":"batched"}`))
+			parsed, parseErr := f.devices.Table().ParseMergePatch([]byte(`{"name":"batched"}`))
 			require.NoError(t, parseErr)
 			updates[i] = quarry.RowUpdate{Key: quarry.Key{"t1", fmt.Sprintf("p%03d", i)}, Patch: parsed}
 		}

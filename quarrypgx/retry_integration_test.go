@@ -254,7 +254,7 @@ func TestOpen_TakesTheRetryPolicyFromItsConfig(t *testing.T) {
 	require.NoError(t, err)
 	fired := injectAborts(t, ctx, pool, "notes", atTheUpdate(), "40001", 1)
 	notes := quarry.MustNew[note](opened.Provider(), "notes")
-	edit, err := notes.ParseMergePatch([]byte(`{"body":"edited"}`))
+	edit, err := notes.Table().ParseMergePatch([]byte(`{"body":"edited"}`))
 	require.NoError(t, err)
 
 	res, err := notes.Update(ctx, edit, quarry.ByID("n1"), quarry.Scope{})

@@ -51,7 +51,7 @@ func (p *ReplacePlan[T]) Judge(targets []T) error {
 // provider's dialect's, typed as List's is by the catalog the provider's
 // checks have read.
 func Replace[T any](ctx context.Context, res *quarry.Resource[T], req *quarry.ReplaceRequest, key quarry.Key, s quarry.Scope, opts ...quarry.UpdateOption) (*ReplacePlan[T], error) {
-	c := engine.Of(res).Core
+	c := engine.Of(res.Table()).Core
 	inner := (*engine.ReplaceRequest)(req)
 	update, err := c.BuildReplace(ctx, inner, key, engine.Scope(s), opts)
 	if err != nil {

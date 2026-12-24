@@ -160,13 +160,13 @@ func (c expandCase) verdict(t *testing.T) expandCase {
 	if c.PageSize != 0 {
 		query.Set(filter.ParamPageSize, strconv.Itoa(c.PageSize))
 	}
-	plain, err := owners.ParseList(query, bounds...)
+	plain, err := owners.Table().ParseList(query, bounds...)
 	require.NoError(t, err, "%s: the list without its expansions", c.Name)
 	c.PageRows = plain.PageSize()
 	if len(c.Expand) > 0 {
 		query.Set(filter.ParamExpand, strings.Join(c.Expand, ","))
 	}
-	req, err := owners.ParseList(query, bounds...)
+	req, err := owners.Table().ParseList(query, bounds...)
 	if err != nil {
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%s: refused with a server fault, not an Error: %v", c.Name, err)

@@ -44,7 +44,7 @@ func civilDateSQL(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err)
 		}
 		resource := quarry.MustNew[quarrytest.CivilTask](provider, "tasks")
-		query, err := resource.ParseList(url.Values{"filter": {`{"due_on":{"$lte":"2026-10-26"}}`}, "sort": {"due_on,id"}})
+		query, err := resource.Table().ParseList(url.Values{"filter": {`{"due_on":{"$lte":"2026-10-26"}}`}, "sort": {"due_on,id"}})
 		require.NoError(t, err)
 		found := kit.ListPage(t, resource, query, quarry.Scope{}).Items
 		if backend.Engine == kit.SQLite {
@@ -58,7 +58,7 @@ func civilDateSQL(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"today","due_on":"2026-10-26"}`, string(wire))
 		for _, body := range []string{`{"due_on":"2028-02-29"}`, `{"due_on":null}`} {
-			patch, err := resource.ParseMergePatch([]byte(body))
+			patch, err := resource.Table().ParseMergePatch([]byte(body))
 			require.NoError(t, err)
 			res, err := kit.ApplyUpdate(t, resource, false, patch, quarry.ByID("today"), quarry.Scope{})
 			require.NoError(t, err)
@@ -117,7 +117,7 @@ func runDecimalSQL(t *testing.T, b kit.SQLBackend) {
 		assert.Equal(t, want, got, filterDoc)
 	}
 
-	p, err := resource.ParseMergePatch([]byte(`{"amount":"10.50","fee":"0.10"}`))
+	p, err := resource.Table().ParseMergePatch([]byte(`{"amount":"10.50","fee":"0.10"}`))
 	require.NoError(t, err)
 	res, err := kit.ApplyUpdate(t, resource, false, p, quarry.ByID("c"), quarry.Scope{})
 	require.NoError(t, err)
@@ -156,7 +156,7 @@ func decimalSQLPostgresIsExact(t *testing.T, engine kit.Engine) {
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
-		req, err := resource.ParseList(q)
+		req, err := resource.Table().ParseList(q)
 		require.NoError(t, err)
 		page := kit.ListPage(t, resource, req, quarry.Scope{})
 		walked = append(walked, quarrytest.ItemIDs(page.Items, ledgerLineID)...)
@@ -173,7 +173,7 @@ func ledgerLineID(l quarrytest.LedgerLine) string { return l.ID }
 // listLedger runs one list request and returns the matched ids, sorted.
 func listLedger(t *testing.T, resource *quarry.Resource[quarrytest.LedgerLine], q url.Values) string {
 	t.Helper()
-	req, err := resource.ParseList(q)
+	req, err := resource.Table().ParseList(q)
 	require.NoError(t, err)
 	ledger := strings.Join(kit.SortedIDs(kit.ListPage(t, resource, req, quarry.Scope{}).Items, ledgerLineID), "")
 	return ledger
@@ -193,16 +193,16 @@ func float32FilterAndPatchSQLiteParity(t *testing.T, engine kit.Engine) {
 	require.NoError(t, err)
 
 	// A request literal must select a value stored from the declared Go type.
-	parsed, err := p.ParseFilter(`{"ratio":0.1}`)
+	parsed, err := p.Table().ParseFilter(`{"ratio":0.1}`)
 	require.NoError(t, err)
-	where, err := filtersql.NewSQLBuilder(p.FilterSchema(), filtersql.SQLite()).Build(parsed.AST())
+	where, err := filtersql.NewSQLBuilder(p.Table().FilterSchema(), filtersql.SQLite()).Build(parsed.AST())
 	require.NoError(t, err)
 	var count int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM ratios WHERE "+where.Where, where.Args...).Scan(&count))
 	require.Equal(t, 1, count)
 
 	// SQL writes and in-memory application must keep the same precision.
-	change, err := p.ParseMergePatch([]byte(`{"ratio":0.2}`))
+	change, err := p.Table().ParseMergePatch([]byte(`{"ratio":0.2}`))
 	require.NoError(t, err)
 	got, err := p.ApplyValidatedPatch(change, row{ID: 1})
 	require.NoError(t, err)
@@ -248,7 +248,7 @@ func float32SetMembersMatchEquality(t *testing.T, engine kit.Engine) {
 			{filter: `{"v":{"$nin":[0.1]}}`, want: others},
 		} {
 			t.Run(tt.filter, func(t *testing.T) {
-				req, err := r.ParseList(url.Values{filter.ParamFilter: {tt.filter}})
+				req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {tt.filter}})
 				require.NoError(t, err)
 				page := kit.ListPage(t, r, req, quarry.Scope{})
 				assert.Equal(t, tt.want, kit.SortedIDs(page.Items, func(a amount) string { return a.ID }))
@@ -348,7 +348,7 @@ func runRowContract(t *testing.T, p *quarry.Provider) {
 
 func contractPage[T any](t *testing.T, r *quarry.Resource[T]) []T {
 	t.Helper()
-	req, err := r.ParseList(url.Values{})
+	req, err := r.Table().ParseList(url.Values{})
 	require.NoError(t, err)
 	page := kit.ListPage(t, r, req, quarry.Scope{})
 	require.Len(t, page.Items, 1)
@@ -386,10 +386,10 @@ func sqlTextValuesSQL(t *testing.T, engine kit.Engine) {
 
 		list := func(filterJSON, sort string) []quarrytest.NetworkEvent {
 			t.Helper()
-			query, err := resource.ParseList(url.Values{"filter": {filterJSON}, "sort": {sort}})
+			query, err := resource.Table().ParseList(url.Values{"filter": {filterJSON}, "sort": {sort}})
 			require.NoError(t, err)
-			quarrytest.Checked(t, resource.Provider())
-			plan, err := quarryplan.List(resource, query, quarry.Scope{})
+			quarrytest.Checked(t, resource.Table().Provider())
+			plan, err := quarryplan.List(resource.Table(), query, quarry.Scope{})
 			require.NoError(t, err)
 			resourceRows := quarrytest.ResourceRows(t, resource, plan.Page)
 			return resourceRows
@@ -461,11 +461,11 @@ func sqlTextValuesSQL(t *testing.T, engine kit.Engine) {
 		assert.JSONEq(t, `{"id":"c","at":"23:59:59.999999","retention":"P1DT-1H","actor_ip":"192.168.0.5/24","network":"192.168.0.0/24",
 			"device":null,"allowed_ips":null,"spans":null}`, string(wire))
 
-		patch, err := resource.ParseMergePatch([]byte(`{"at":"07:15:00.250000","retention":"PT90M","actor_ip":"::ffff:10.0.0.9",
+		patch, err := resource.Table().ParseMergePatch([]byte(`{"at":"07:15:00.250000","retention":"PT90M","actor_ip":"::ffff:10.0.0.9",
 			"network":"10.1.0.0/16","device":"0800.2b01.0205","allowed_ips":["2001:0db8:0:0:0:0:0:2"],"spans":["P1W","PT3600S"]}`))
 		require.NoError(t, err)
-		quarrytest.Checked(t, resource.Provider())
-		update, err := quarryplan.Update(resource, patch, quarry.ByID("b"), quarry.Scope{})
+		quarrytest.Checked(t, resource.Table().Provider())
+		update, err := quarryplan.Update(resource.Table(), patch, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
 		updated := kit.PlanOwnerRows(t, db, resource, update)
 		require.Len(t, updated, 1)
@@ -509,7 +509,7 @@ func setsMatchAsEqualityMatches(t *testing.T, engine kit.Engine) {
 		resource := quarry.MustNew[heldText](provider, "held_text")
 		ids := func(filterJSON string) []string {
 			t.Helper()
-			query, err := resource.ParseList(url.Values{"filter": {filterJSON}, "sort": {"id"}})
+			query, err := resource.Table().ParseList(url.Values{"filter": {filterJSON}, "sort": {"id"}})
 			require.NoError(t, err)
 			ids := quarrytest.ItemIDs(kit.ListPage(t, resource, query, quarry.Scope{}).Items, func(r heldText) string { return r.ID })
 			return ids
@@ -517,9 +517,9 @@ func setsMatchAsEqualityMatches(t *testing.T, engine kit.Engine) {
 		nums := quarry.MustNew[heldNum](provider, "held_text")
 		numIDs := func(filterJSON string) []string {
 			t.Helper()
-			f, err := nums.ParseFilter(filterJSON)
+			f, err := nums.Table().ParseFilter(filterJSON)
 			require.NoError(t, err)
-			got, err := b.FilterIDs(t, db, nums.FilterSchema())(t, f)
+			got, err := b.FilterIDs(t, db, nums.Table().FilterSchema())(t, f)
 			require.NoError(t, err)
 			slices.Sort(got)
 			return got
@@ -559,7 +559,7 @@ func setsMatchAsEqualityMatches(t *testing.T, engine kit.Engine) {
 			}
 		}
 
-		parsed, err := resource.ParseMergePatch([]byte(`{"day":"2026-01-04"}`))
+		parsed, err := resource.Table().ParseMergePatch([]byte(`{"day":"2026-01-04"}`))
 		require.NoError(t, err)
 		_, err = kit.ApplyUpdate(t, resource, false, parsed, quarry.ByID("b"), quarry.Scope{})
 		require.NoError(t, err)
@@ -614,9 +614,9 @@ func setsMatchAsEqualityMatchesUnderAffinity(t *testing.T, engine kit.Engine) {
 		r := quarry.MustNew[heldAffinity](provider, "held_affinity")
 		ids := func(filterJSON string) []string {
 			t.Helper()
-			f, err := r.ParseFilter(filterJSON)
+			f, err := r.Table().ParseFilter(filterJSON)
 			require.NoError(t, err)
-			got, err := b.FilterIDs(t, db, r.FilterSchema())(t, f)
+			got, err := b.FilterIDs(t, db, r.Table().FilterSchema())(t, f)
 			require.NoError(t, err)
 			slices.Sort(got)
 			return got
@@ -721,7 +721,7 @@ func runTimestamps(t *testing.T, b kit.SQLBackend, provider *quarry.Provider, db
 	selected := b.FilterIDs(t, db, schema)
 	for _, doc := range slices.Sorted(maps.Keys(filtertest.TimestampFilters)) {
 		t.Run("filter "+doc, func(t *testing.T) {
-			f, err := res.ParseFilter(doc)
+			f, err := res.Table().ParseFilter(doc)
 			require.NoError(t, err)
 			ids, err := selected(t, f)
 			require.NoError(t, err)
@@ -777,9 +777,9 @@ func typedDocumentSQLiteParity(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err)
 			var parsed *patch.ParsedPatch
 			if tc.merge {
-				parsed, err = p.ParseMergePatch([]byte(tc.body))
+				parsed, err = p.Table().ParseMergePatch([]byte(tc.body))
 			} else {
-				parsed, err = p.ParsePatch([]byte(tc.body))
+				parsed, err = p.Table().ParsePatch([]byte(tc.body))
 			}
 			require.NoError(t, err)
 			set, err := patch.BuildPatchSQL(parsed, filtersql.SQLite())
@@ -835,7 +835,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a patch stores the integer it was sent", func(t *testing.T) {
 		r, db := setup(t)
-		parsed, err := r.ParseMergePatch([]byte(`{"big": 9007199254740993}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"big": 9007199254740993}`))
 		require.NoError(t, err)
 		typed := kit.PatchDialectOn(t, b, db)
 		res, err := patch.BuildPatchSQL(parsed, typed, patch.WithTable("numeric_entities"))
@@ -859,7 +859,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 	r, db := setup(t)
 	ingresses := map[string]func() (*filter.FilterAST, error){
 		"json eq": func() (*filter.FilterAST, error) {
-			f, err := r.ParseFilter(`{"big": 9007199254740993}`)
+			f, err := r.Table().ParseFilter(`{"big": 9007199254740993}`)
 			if err != nil {
 				return nil, err
 			}
@@ -867,7 +867,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 			return ast, nil
 		},
 		"json in": func() (*filter.FilterAST, error) {
-			f, err := r.ParseFilter(`{"big": {"$in": [9007199254740993]}}`)
+			f, err := r.Table().ParseFilter(`{"big": {"$in": [9007199254740993]}}`)
 			if err != nil {
 				return nil, err
 			}
@@ -875,7 +875,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 			return ast, nil
 		},
 		"typed map": func() (*filter.FilterAST, error) {
-			f, err := r.ParseFilterMap(map[string]any{"big": map[string]any{"$in": []int64{9007199254740993}}})
+			f, err := r.Table().ParseFilterMap(map[string]any{"big": map[string]any{"$in": []int64{9007199254740993}}})
 			if err != nil {
 				return nil, err
 			}
@@ -883,7 +883,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 			return ast, nil
 		},
 		"query params": func() (*filter.FilterAST, error) {
-			qp, err := filter.NewQueryParamParser(r.FilterSchema())
+			qp, err := filter.NewQueryParamParser(r.Table().FilterSchema())
 			if err != nil {
 				return nil, err
 			}
@@ -895,7 +895,7 @@ func runExactIntegers(t *testing.T, b kit.SQLBackend) {
 		t.Run("a filter by "+name+" selects the exact row", func(t *testing.T) {
 			ast, err := parseFn()
 			require.NoError(t, err)
-			ids, err := b.FilterIDs(t, db, r.FilterSchema())(t, filter.NewParsedFilter(ast))
+			ids, err := b.FilterIDs(t, db, r.Table().FilterSchema())(t, filter.NewParsedFilter(ast))
 			require.NoError(t, err)
 			assert.Equal(t, []string{"2"}, ids)
 		})
@@ -934,7 +934,7 @@ func integersBeyondStorage(t *testing.T, engine kit.Engine) {
 			"in": `{"count": {"$in": [7, 9223372036854775808]}}`,
 		} {
 			t.Run(name, func(t *testing.T) {
-				req, err := r.ParseList(url.Values{filter.ParamFilter: {body}})
+				req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {body}})
 				require.NoError(t, err, "a uint64 holds the value")
 				_, err = r.List(t.Context(), req, quarry.Scope{})
 				kit.RequireParseCode(t, err, quarryerr.CodeValueTypeMismatch)
@@ -942,28 +942,28 @@ func integersBeyondStorage(t *testing.T, engine kit.Engine) {
 		}
 		t.Run("contains", func(t *testing.T) {
 			// An array's elements are read as JSON's portable integers.
-			_, err := r.ParseList(url.Values{filter.ParamFilter: {`{"counts": {"$contains": [9223372036854775808]}}`}})
+			_, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"counts": {"$contains": [9223372036854775808]}}`}})
 			kit.RequireParseCode(t, err, quarryerr.CodeValueTypeMismatch)
 		})
 		for name, write := range map[string]func() (*patch.ParsedPatch, error){
 			"write": func() (*patch.ParsedPatch, error) {
-				mergePatch, parseMergePatchErr := r.ParseMergePatch([]byte(`{"count": 9223372036854775808}`))
+				mergePatch, parseMergePatchErr := r.Table().ParseMergePatch([]byte(`{"count": 9223372036854775808}`))
 				return mergePatch, parseMergePatchErr
 			},
 			"array": func() (*patch.ParsedPatch, error) {
-				mergePatch, parseMergePatchErr := r.ParseMergePatch([]byte(`{"counts": [7, 9223372036854775808]}`))
+				mergePatch, parseMergePatchErr := r.Table().ParseMergePatch([]byte(`{"counts": [7, 9223372036854775808]}`))
 				return mergePatch, parseMergePatchErr
 			},
 			"append": func() (*patch.ParsedPatch, error) {
-				rPatch, parsePatchErr := r.ParsePatch([]byte(`[{"op":"array_append","path":"/counts","value":9223372036854775808}]`))
+				rPatch, parsePatchErr := r.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/counts","value":9223372036854775808}]`))
 				return rPatch, parsePatchErr
 			},
 			"add at the end": func() (*patch.ParsedPatch, error) {
-				rPatch, parsePatchErr := r.ParsePatch([]byte(`[{"op":"add","path":"/counts/-","value":9223372036854775808}]`))
+				rPatch, parsePatchErr := r.Table().ParsePatch([]byte(`[{"op":"add","path":"/counts/-","value":9223372036854775808}]`))
 				return rPatch, parsePatchErr
 			},
 			"add at the end of a replaced array": func() (*patch.ParsedPatch, error) {
-				rPatch, parsePatchErr := r.ParsePatch([]byte(`[{"op":"replace","path":"/counts","value":[8]},{"op":"add","path":"/counts/-","value":9223372036854775808}]`))
+				rPatch, parsePatchErr := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/counts","value":[8]},{"op":"add","path":"/counts/-","value":9223372036854775808}]`))
 				return rPatch, parsePatchErr
 			},
 		} {
@@ -972,7 +972,7 @@ func integersBeyondStorage(t *testing.T, engine kit.Engine) {
 				require.NoError(t, err, "a uint64 holds the value")
 				_, err = kit.ApplyUpdate(t, r, false, parsed, quarry.ByID(int64(1)), quarry.Scope{})
 				kit.RequireParseCode(t, err, quarryerr.CodePatchValueInvalid)
-				req, err := r.ParseList(url.Values{})
+				req, err := r.Table().ParseList(url.Values{})
 				require.NoError(t, err)
 				page := kit.ListPage(t, r, req, quarry.Scope{})
 				assert.Equal(t, []wideCount{{ID: 1, Count: 7, Counts: []uint64{7}}}, page.Items, "nothing is written")
@@ -982,7 +982,7 @@ func integersBeyondStorage(t *testing.T, engine kit.Engine) {
 			cursor := kit.MintCursor(t, false,
 				filter.CursorField{Name: "count", Value: uint64(math.MaxInt64) + 1, Direction: filter.SortAsc},
 				filter.CursorField{Name: "id", Value: int64(1), Direction: filter.SortAsc})
-			req, err := r.ParseListInput(quarry.ListInput{Sort: "count", Cursor: cursor})
+			req, err := r.Table().ParseListInput(quarry.ListInput{Sort: "count", Cursor: cursor})
 			require.NoError(t, err)
 			_, err = r.List(t.Context(), req, quarry.Scope{})
 			kit.RequireParseCode(t, err, quarryerr.CodeInvalidCursor)

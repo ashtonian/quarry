@@ -57,9 +57,9 @@ func issues(t *testing.T) *quarry.Resource[fixture.Issue] {
 // included and the total counted.
 func widgetList(t *testing.T, widgets *quarry.Resource[fixture.Widget]) *quarryplan.ListPlan {
 	t.Helper()
-	req, err := widgets.ParseList(url.Values{"include": {"tags"}, "include_total": {"exact"}})
+	req, err := widgets.Table().ParseList(url.Values{"include": {"tags"}, "include_total": {"exact"}})
 	require.NoError(t, err)
-	plan, err := quarryplan.List(widgets, req, tenantOne)
+	plan, err := quarryplan.List(widgets.Table(), req, tenantOne)
 	require.NoError(t, err)
 	return plan
 }
@@ -89,13 +89,13 @@ func TestListPlan_EditsReachTheEngine(t *testing.T) {
 
 	t.Run("Include", func(t *testing.T) {
 		plan := widgetList(t, widgets)
-		queries, err := quarryplan.IncludeQueries(widgets, plan, keys)
+		queries, err := quarryplan.IncludeQueries(widgets.Table(), plan, keys)
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		assert.Equal(t, "tags", queries[0].Field)
 
 		plan.Include = nil
-		queries, err = quarryplan.IncludeQueries(widgets, plan, keys)
+		queries, err = quarryplan.IncludeQueries(widgets.Table(), plan, keys)
 		require.NoError(t, err)
 		assert.Empty(t, queries)
 		_, included := stage(plan.Describe(), observe.StageInclude)
@@ -119,7 +119,7 @@ func TestListPlan_EditsReachTheEngine(t *testing.T) {
 	t.Run("a plan made by hand", func(t *testing.T) {
 		_, err := quarryplan.Page(widgets, rows, &quarryplan.ListPlan{Limit: 1})
 		require.ErrorContains(t, err, `quarry: widgets: list plan built for ""`)
-		_, err = quarryplan.IncludeQueries(widgets, &quarryplan.ListPlan{Include: []string{"tags"}}, keys)
+		_, err = quarryplan.IncludeQueries(widgets.Table(), &quarryplan.ListPlan{Include: []string{"tags"}}, keys)
 		require.ErrorContains(t, err, `quarry: widgets: list plan built for ""`)
 	})
 }
@@ -127,18 +127,18 @@ func TestListPlan_EditsReachTheEngine(t *testing.T) {
 // A get plan's Include and Rows are what the engine reads back.
 func TestGetPlan_EditsReachTheEngine(t *testing.T) {
 	widgets := fixture.Widgets(t)
-	req, err := widgets.ParseGet(url.Values{"include": {"tags"}})
+	req, err := widgets.Table().ParseGet(url.Values{"include": {"tags"}})
 	require.NoError(t, err)
 	keys := []quarry.Key{{"a"}}
-	plan, err := quarryplan.Get(widgets, req, keys, tenantOne)
+	plan, err := quarryplan.Get(widgets.Table(), req, keys, tenantOne)
 	require.NoError(t, err)
-	queries, err := quarryplan.IncludeQueries(widgets, plan, keys)
+	queries, err := quarryplan.IncludeQueries(widgets.Table(), plan, keys)
 	require.NoError(t, err)
 	require.Len(t, queries, 1)
 
 	plan.Include = nil
 	plan.Rows = marked()
-	queries, err = quarryplan.IncludeQueries(widgets, plan, keys)
+	queries, err = quarryplan.IncludeQueries(widgets.Table(), plan, keys)
 	require.NoError(t, err)
 	assert.Empty(t, queries)
 	described := plan.Describe()
@@ -151,9 +151,9 @@ func TestGetPlan_EditsReachTheEngine(t *testing.T) {
 // compiled owner the build's.
 func TestUpdatePlan_EditsReachTheEngine(t *testing.T) {
 	r := issues(t)
-	parsed, err := r.ParseMergePatch([]byte(`{"title":"retitled"}`))
+	parsed, err := r.Table().ParseMergePatch([]byte(`{"title":"retitled"}`))
 	require.NoError(t, err)
-	plan, err := quarryplan.Update(r, parsed, quarry.ByID("a"), tenantOne)
+	plan, err := quarryplan.Update(r.Table(), parsed, quarry.ByID("a"), tenantOne)
 	require.NoError(t, err)
 	_, owned := stage(plan.Describe(), observe.StageOwner)
 	require.True(t, owned)
@@ -173,7 +173,7 @@ func TestUpdatePlan_EditsReachTheEngine(t *testing.T) {
 // edit to Soft reaches the delete's description.
 func TestDeletePlan_SoftEditsReachTheEngine(t *testing.T) {
 	widgets := fixture.Widgets(t)
-	plan, err := quarryplan.Delete(widgets, quarry.ByID("a"), tenantOne)
+	plan, err := quarryplan.Delete(widgets.Table(), quarry.ByID("a"), tenantOne)
 	require.NoError(t, err)
 	require.NotNil(t, plan.Soft, "the widgets delete softly")
 	assert.Equal(t, observe.OperationDelete, plan.Describe().Operation)
@@ -193,7 +193,7 @@ func TestChunkedPlans_EditsReachTheEngine(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		row, err := widgets.ServerCreate(fixture.Widget{ID: "a", Name: "one"})
 		require.NoError(t, err)
-		plan, err := quarryplan.Create(t.Context(), widgets, []*quarry.CreateRequest{row}, tenantOne)
+		plan, err := quarryplan.Create(t.Context(), widgets.Table(), []*quarry.CreateRequest{row}, tenantOne)
 		require.NoError(t, err)
 		require.Len(t, plan.Inserts, 1)
 		inserted := plan.Inserts[0]
@@ -209,9 +209,9 @@ func TestChunkedPlans_EditsReachTheEngine(t *testing.T) {
 
 	t.Run("batch", func(t *testing.T) {
 		r := issues(t)
-		parsed, err := r.ParseMergePatch([]byte(`{"title":"retitled"}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"title":"retitled"}`))
 		require.NoError(t, err)
-		plan, err := quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, tenantOne)
+		plan, err := quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, tenantOne)
 		require.NoError(t, err)
 		require.Len(t, plan.Chunks, 1)
 

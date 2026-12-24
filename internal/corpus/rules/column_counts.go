@@ -150,7 +150,7 @@ type ccWrite struct {
 // ServerMergePatchMap, and a JSON Patch replace and add of the column.
 func ccWrites() []ccWrite {
 	created := func(t *testing.T, f ccFixture, body []byte, opts ...quarry.CreateOption) error {
-		req, err := f.r.ParseCreate(body)
+		req, err := f.r.Table().ParseCreate(body)
 		if err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func ccWrites() []ccWrite {
 	upsert := quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting())
 	jsonPatch := func(op string) func(t *testing.T, f ccFixture, lines string) error {
 		write := func(t *testing.T, f ccFixture, lines string) error {
-			parsed, err := f.r.ParsePatch([]byte(`[{"op":"` + op + `","path":"/lines","value":` + lines + `}]`))
+			parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"` + op + `","path":"/lines","value":` + lines + `}]`))
 			err = f.update(t, parsed, err)
 			return err
 		}
@@ -179,7 +179,7 @@ func ccWrites() []ccWrite {
 			return err
 		}},
 		{name: "batch create", id: "b", write: func(t *testing.T, f ccFixture, lines string) error {
-			reqs, err := f.r.ParseCreateBatch([]byte(`[{"id":"b","lines":` + lines + `}]`))
+			reqs, err := f.r.Table().ParseCreateBatch([]byte(`[{"id":"b","lines":` + lines + `}]`))
 			if err != nil {
 				return err
 			}
@@ -194,7 +194,7 @@ func ccWrites() []ccWrite {
 			return err
 		}},
 		{name: "ServerCreateMap", id: "b", write: func(t *testing.T, f ccFixture, lines string) error {
-			req, err := f.r.ServerCreateMap(f.members(t, `{"id":"b","lines":`+lines+`}`))
+			req, err := f.r.Table().ServerCreateMap(f.members(t, `{"id":"b","lines":`+lines+`}`))
 			err = server(t, f, req, err)
 			return err
 		}},
@@ -208,7 +208,7 @@ func ccWrites() []ccWrite {
 			return err
 		}},
 		{name: "replace", id: "a", write: func(t *testing.T, f ccFixture, lines string) error {
-			req, err := f.r.ParseReplace([]byte(`{"lines":` + lines + `}`))
+			req, err := f.r.Table().ParseReplace([]byte(`{"lines":` + lines + `}`))
 			if err != nil {
 				return err
 			}
@@ -235,12 +235,12 @@ func ccWrites() []ccWrite {
 			return err
 		}},
 		{name: "merge patch", id: "a", write: func(t *testing.T, f ccFixture, lines string) error {
-			parsed, err := f.r.ParseMergePatch([]byte(`{"lines":` + lines + `}`))
+			parsed, err := f.r.Table().ParseMergePatch([]byte(`{"lines":` + lines + `}`))
 			err = f.update(t, parsed, err)
 			return err
 		}},
 		{name: "ServerMergePatchMap", id: "a", write: func(t *testing.T, f ccFixture, lines string) error {
-			parsed, err := f.r.ServerMergePatchMap(map[string]any{"lines": f.row(t, `{"lines":`+lines+`}`).Lines})
+			parsed, err := f.r.Table().ServerMergePatchMap(map[string]any{"lines": f.row(t, `{"lines":`+lines+`}`).Lines})
 			err = f.update(t, parsed, err)
 			return err
 		}},
@@ -296,9 +296,9 @@ func columnRulesCountAListOfStructs(t *testing.T, engine kit.Engine) {
 				}
 				for _, body := range []string{`{"lines":` + violation.body + `}`, `[{"op":"replace","path":"/lines","value":` + violation.body + `}]`} {
 					t.Run("a finding of "+body, func(t *testing.T) {
-						parse := f.r.ParsePatch
+						parse := f.r.Table().ParsePatch
 						if strings.HasPrefix(body, "{") {
-							parse = f.r.ParseMergePatch
+							parse = f.r.Table().ParseMergePatch
 						}
 						parsed, err := parse([]byte(body), quarry.WithPatchFindings())
 						require.NoError(t, err)
@@ -315,7 +315,7 @@ func columnRulesCountAListOfStructs(t *testing.T, engine kit.Engine) {
 		t.Run("a JSON Patch remove of the column", func(t *testing.T) {
 			f.seed(t)
 			before := f.stored(t)
-			parsed, err := f.r.ParsePatch([]byte(`[{"op":"remove","path":"/lines"}]`))
+			parsed, err := f.r.Table().ParsePatch([]byte(`[{"op":"remove","path":"/lines"}]`))
 			err = f.update(t, parsed, err)
 			kit.AssertCode(t, err, quarryerr.CodeOpNotAllowed)
 			assert.Equal(t, before, f.stored(t), "nothing is written")
@@ -330,10 +330,10 @@ func columnRulesCountAListOfStructs(t *testing.T, engine kit.Engine) {
 		for _, op := range lineOps {
 			t.Run(op.name, func(t *testing.T) {
 				f.seed(t)
-				replaced, err := f.r.ParsePatch([]byte(`[{"op":"replace","path":"/lines","value":` + op.seed + `}]`))
+				replaced, err := f.r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/lines","value":` + op.seed + `}]`))
 				require.NoError(t, f.update(t, replaced, err))
 				before := f.stored(t)
-				parsed, err := f.r.ParsePatch([]byte(op.ops))
+				parsed, err := f.r.Table().ParsePatch([]byte(op.ops))
 				require.NoError(t, err, "the parser does not see the list a line joins or leaves")
 				err = f.update(t, parsed, nil)
 				kit.AssertCode(t, err, quarryerr.CodeOpNotSQLCompilable)

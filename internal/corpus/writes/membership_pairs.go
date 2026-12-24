@@ -148,7 +148,7 @@ func memberIDs(ids ...string) memberTarget {
 func memberFilter(filter string) memberTarget {
 	target := func(t *testing.T, f memberFixture) quarry.Target {
 		t.Helper()
-		parsed, err := f.items.ParseFilter(filter)
+		parsed, err := f.items.Table().ParseFilter(filter)
 		require.NoError(t, err, filter)
 		byFilter := quarry.ByFilter(parsed)
 		return byFilter

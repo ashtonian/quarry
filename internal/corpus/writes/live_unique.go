@@ -93,7 +93,7 @@ func (f badgeFixture) codes(t *testing.T) []string {
 // patch is body as a merge patch of lu_badges.
 func (f badgeFixture) patch(t *testing.T, body string) *patch.ParsedPatch {
 	t.Helper()
-	parsed, err := f.badges.ParseMergePatch([]byte(body))
+	parsed, err := f.badges.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	return parsed
 }

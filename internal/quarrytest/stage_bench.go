@@ -35,7 +35,7 @@ func BenchStageOwners(b *testing.B, p *quarry.Provider) *quarry.Resource[BenchOw
 func BenchStages(b *testing.B, owners *quarry.Resource[BenchOwner]) {
 	b.Helper()
 	ctx := b.Context()
-	req, err := owners.ParseList(url.Values{
+	req, err := owners.Table().ParseList(url.Values{
 		filter.ParamSort: {"id"}, filter.ParamPageSize: {strconv.Itoa(benchExpandPage)},
 		filter.ParamIncludeTotal: {"exact"}, filter.ParamExpand: {"children"},
 	})
@@ -44,7 +44,7 @@ func BenchStages(b *testing.B, owners *quarry.Resource[BenchOwner]) {
 	}
 	var renames [2]*patch.ParsedPatch
 	for i := range renames {
-		renames[i], err = owners.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"renamed ` + strconv.Itoa(i) + `"}]`))
+		renames[i], err = owners.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"renamed ` + strconv.Itoa(i) + `"}]`))
 		if err != nil {
 			b.Fatal(err)
 		}

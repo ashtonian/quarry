@@ -333,7 +333,7 @@ func memberRulesHoldNestedListsAndMaps(t *testing.T, engine kit.Engine) {
 		t.Run("a list's element in part", func(t *testing.T) {
 			r, db := kit.RuleRows[mrOrder](t, b, members)
 			w := kit.RuleWriter[mrOrder]{Backend: b, DB: db, Resource: r, Table: members}
-			parsed, err := r.ParsePatch([]byte(`[{"op":"add","path":"/v/lines/0","value":{"sku":"x"}}]`))
+			parsed, err := r.Table().ParsePatch([]byte(`[{"op":"add","path":"/v/lines/0","value":{"sku":"x"}}]`))
 			require.NoError(t, err)
 			applied, err := r.ApplyValidatedPatch(parsed, w.Decoded(t, seed))
 			require.NoError(t, err)
@@ -429,9 +429,9 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine kit.Engine) {
 			{"a judged update", []quarry.UpdateOption{quarry.Judge(judge.Judge)}},
 		}
 
-		filled, err := r.ParseMergePatch([]byte(`{"v":{"title":"x"}}`))
+		filled, err := r.Table().ParseMergePatch([]byte(`{"v":{"title":"x"}}`))
 		require.NoError(t, err)
-		partial, err := r.ParseMergePatch([]byte(`{"v":{"note":"x"}}`))
+		partial, err := r.Table().ParseMergePatch([]byte(`{"v":{"note":"x"}}`))
 		require.NoError(t, err)
 		for _, update := range updates {
 			t.Run(update.name+" into NULL fills the patch's defaults", func(t *testing.T) {
@@ -709,7 +709,7 @@ func memberRulesHoldConstraintsOnEveryPath(t *testing.T, engine kit.Engine) {
 				}
 				t.Run("ServerMergePatchMap of a Go value", func(t *testing.T) {
 					w.Reset(t, true)
-					_, err := r.ServerMergePatchMap(map[string]any{"v": w.Decoded(t, violation.body).V})
+					_, err := r.Table().ServerMergePatchMap(map[string]any{"v": w.Decoded(t, violation.body).V})
 					assertViolation(t, err, violation)
 				})
 				writes := []struct{ name, body string }{{"JSON Patch below the document", memberPatch(t, violation)}}

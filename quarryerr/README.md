@@ -5,7 +5,7 @@
 The errors quarry returns and the codes it names them by. A request quarry refuses for what the request itself says fails with an `*Error` under one of the catalog's codes, and what the store answers (a key no row has, a constraint) takes its code from `exchange.Coded`; an application matches the code with `errors.Is`, reads what the refusal is about from the `Error`, and refuses requests of its own the same way, so a transport answers both alike.
 
 ```go
-req, err := devices.ParseList(query)
+req, err := devices.Table().ParseList(query)
 if errors.Is(err, quarryerr.CodeUnknownField) {
 	// The request names a field the resource does not declare.
 }

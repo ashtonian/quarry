@@ -66,7 +66,7 @@ type documentWrite func(t *testing.T, r *quarry.Resource[uniqueDocument], body s
 
 func mergeDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string) error {
 	t.Helper()
-	parsed, err := r.ParseMergePatch([]byte(body))
+	parsed, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	_, err = r.Update(t.Context(), parsed, quarry.ByID("b"), quarry.Scope{})
 	return err
@@ -74,7 +74,7 @@ func mergeDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string
 
 func patchDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string) error {
 	t.Helper()
-	parsed, err := r.ParsePatch([]byte(body))
+	parsed, err := r.Table().ParsePatch([]byte(body))
 	require.NoError(t, err)
 	_, err = r.Update(t.Context(), parsed, quarry.ByID("b"), quarry.Scope{})
 	return err
@@ -82,7 +82,7 @@ func patchDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string
 
 func batchDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string) error {
 	t.Helper()
-	parsed, err := r.ParseMergePatch([]byte(body))
+	parsed, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: parsed}}, quarry.Scope{})
 	return err
@@ -90,7 +90,7 @@ func batchDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string
 
 func replaceDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body string) error {
 	t.Helper()
-	parsed, err := r.ParseReplace([]byte(body))
+	parsed, err := r.Table().ParseReplace([]byte(body))
 	require.NoError(t, err)
 	_, err = r.Replace(t.Context(), parsed, quarry.Key{"b"}, quarry.Scope{})
 	return err
@@ -110,7 +110,7 @@ func upsertDocument(t *testing.T, r *quarry.Resource[uniqueDocument], body strin
 
 func createDocumentWith(t *testing.T, r *quarry.Resource[uniqueDocument], body string, opts ...quarry.CreateOption) error {
 	t.Helper()
-	req, err := r.ParseCreate([]byte(body))
+	req, err := r.Table().ParseCreate([]byte(body))
 	require.NoError(t, err)
 	_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, opts...)
 	return err
@@ -209,7 +209,7 @@ func uniqueIntervalsCompareAsStored(t *testing.T, engine kit.Engine) {
 				_, err := db.ExecContext(t.Context(), "DELETE FROM un_spans")
 				require.NoError(t, err)
 				for i, body := range []string{`{"id":"a",` + tc.a + `}`, `{"id":"b",` + tc.b + `}`} {
-					req, err := r.ParseCreate([]byte(body))
+					req, err := r.Table().ParseCreate([]byte(body))
 					require.NoError(t, err)
 					_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 					if i == 1 && tc.refused {
@@ -285,7 +285,7 @@ func documentsStoreOneText(t *testing.T, engine kit.Engine) {
 			t.Helper()
 			reqs := make([]*quarry.CreateRequest, len(bodies))
 			for i, body := range bodies {
-				req, err := r.ParseCreate([]byte(body))
+				req, err := r.Table().ParseCreate([]byte(body))
 				require.NoError(t, err, body)
 				reqs[i] = req
 			}
@@ -294,9 +294,9 @@ func documentsStoreOneText(t *testing.T, engine kit.Engine) {
 		}
 		update := func(t *testing.T, body string, opts ...quarry.UpdateOption) int {
 			t.Helper()
-			parse := r.ParseMergePatch
+			parse := r.Table().ParseMergePatch
 			if body[0] == '[' {
-				parse = r.ParsePatch
+				parse = r.Table().ParsePatch
 			}
 			parsed, err := parse([]byte(body))
 			require.NoError(t, err, body)
@@ -307,7 +307,7 @@ func documentsStoreOneText(t *testing.T, engine kit.Engine) {
 		}
 		batch := func(t *testing.T, body string) {
 			t.Helper()
-			parsed, err := r.ParseMergePatch([]byte(body))
+			parsed, err := r.Table().ParseMergePatch([]byte(body))
 			require.NoError(t, err)
 			_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 			require.NoError(t, err)
@@ -346,7 +346,7 @@ func documentsStoreOneText(t *testing.T, engine kit.Engine) {
 				members[column] = json.RawMessage(`{"z":` + value + `,"a":true}`)
 				body, err := json.Marshal(members)
 				require.NoError(t, err)
-				parsed, err := r.ParseReplace(body)
+				parsed, err := r.Table().ParseReplace(body)
 				require.NoError(t, err)
 				_, err = r.Replace(t.Context(), parsed, quarry.Key{"a"}, quarry.Scope{})
 				require.NoError(t, err)
@@ -607,7 +607,7 @@ func valuersStoreTheirOwnText(t *testing.T, engine kit.Engine) {
 		update := func(t *testing.T, code string) int {
 			t.Helper()
 			quoted := strconv.Quote(code)
-			parsed, err := r.ParseMergePatch([]byte(`{"code":` + quoted + `,"mark":` + quoted + `}`))
+			parsed, err := r.Table().ParseMergePatch([]byte(`{"code":` + quoted + `,"mark":` + quoted + `}`))
 			require.NoError(t, err)
 			res, err := r.Update(t.Context(), parsed, quarry.ByID(code), quarry.Scope{}, quarry.SkipUnchanged())
 			require.NoError(t, err)
@@ -707,7 +707,7 @@ func skipUnchangedComparesWhatATypeWrites(t *testing.T, engine kit.Engine) {
 		}
 		parse := func(t *testing.T, column, value string) *patch.ParsedPatch {
 			t.Helper()
-			parsed, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/` + column + `","value":` + value + `}]`))
+			parsed, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/` + column + `","value":` + value + `}]`))
 			require.NoError(t, err)
 			return parsed
 		}
@@ -732,7 +732,7 @@ func skipUnchangedComparesWhatATypeWrites(t *testing.T, engine kit.Engine) {
 				return changed, err
 			}},
 			{name: "an upsert", merges: true, write: func(t *testing.T, column, value string) (int, error) {
-				req, err := r.ParseCreate([]byte(`{"id":"a","` + column + `":` + value + `}`))
+				req, err := r.Table().ParseCreate([]byte(`{"id":"a","` + column + `":` + value + `}`))
 				require.NoError(t, err)
 				res, err := r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 				changed := len(res.Updated)
@@ -832,7 +832,7 @@ func skipUnchangedMergesCompareDocuments(t *testing.T, engine kit.Engine) {
 			{`{"tags":{"a":3}}`, true},
 		} {
 			t.Run(tc.body, func(t *testing.T) {
-				parsed, err := r.ParseMergePatch([]byte(tc.body))
+				parsed, err := r.Table().ParseMergePatch([]byte(tc.body))
 				require.NoError(t, err)
 				composed, err := patch.ComposePatch(parsed)
 				require.NoError(t, err)
@@ -867,7 +867,7 @@ func valuersJSONMergesIntoOneText(t *testing.T, engine kit.Engine) {
 			_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 			require.NoError(t, err)
 		}
-		parsed, err := r.ParseMergePatch([]byte(`{"tags":{"a":2}}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"tags":{"a":2}}`))
 		require.NoError(t, err)
 		_, err = r.Update(t.Context(), parsed, quarry.ByID("b"), quarry.Scope{})
 		require.ErrorIs(t, err, quarry.ErrConflict)

@@ -25,7 +25,7 @@ import (
 // parsedFilter is f, a filter map, parsed by r.
 func parsedFilter[T any](t *testing.T, r *quarry.Resource[T], f map[string]any) *filter.ParsedFilter {
 	t.Helper()
-	parsed, err := r.ParseFilterMap(f)
+	parsed, err := r.Table().ParseFilterMap(f)
 	require.NoError(t, err)
 	return parsed
 }
@@ -273,21 +273,21 @@ func buildDeleteAndRestoreDescribeWhatRuns(t *testing.T, engine kit.Engine) {
 		i0 := quarry.ByKey(quarry.Key{"i0"})
 		recorder.Take(t)
 
-		soft, err := quarryplan.Delete(f.Items, i0, t1)
+		soft, err := quarryplan.Delete(f.Items.Table(), i0, t1)
 		require.NoError(t, err)
 		require.NotNil(t, soft.Soft)
 		_, err = f.Items.Delete(ctx, i0, t1)
 		require.NoError(t, err)
 		describesWhatRan(t, soft.Describe(), quarry.OperationDelete, recorder.Take(t))
 
-		restore, err := quarryplan.Restore(f.Items, i0, t1)
+		restore, err := quarryplan.Restore(f.Items.Table(), i0, t1)
 		require.NoError(t, err)
 		require.NotNil(t, restore.Current, "a restore reads its targets, so a live row is left unchanged")
 		_, err = f.Items.Restore(ctx, i0, t1)
 		require.NoError(t, err)
 		describesWhatRan(t, restore.Describe(), quarry.OperationRestore, recorder.Take(t))
 
-		hard, err := quarryplan.Delete(f.Items, i0, t1, quarry.Hard())
+		hard, err := quarryplan.Delete(f.Items.Table(), i0, t1, quarry.Hard())
 		require.NoError(t, err)
 		assert.Nil(t, hard.Soft)
 		var locked []quarry.Key

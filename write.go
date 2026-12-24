@@ -19,11 +19,11 @@ import (
 // KeyGenerator. A value its field does not take is refused as a body's
 // would be.
 func (r *Resource[T]) ServerCreate(row T) (*CreateRequest, error) {
-	members, err := engine.Of(r).Core.ServerCreateMembers(reflect.ValueOf(&row).Elem())
+	members, err := engine.Of(r.table).Core.ServerCreateMembers(reflect.ValueOf(&row).Elem())
 	if err != nil {
 		return nil, err
 	}
-	req, err := r.ServerCreateMap(members)
+	req, err := r.table.ServerCreateMap(members)
 	return req, err
 }
 
@@ -40,7 +40,7 @@ func (r *Resource[T]) ServerCreate(row T) (*CreateRequest, error) {
 // ParseReplace holds a client's null (E2064 where a value is stored).
 func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 	rv := reflect.ValueOf(&row).Elem()
-	req, err := engine.Of(r).Core.ServerReplace(rv)
+	req, err := engine.Of(r.table).Core.ServerReplace(rv)
 	converted := (*ReplaceRequest)(req)
 	return converted, err
 }
@@ -60,7 +60,7 @@ func (r *Resource[T]) ServerReplace(row T) (*ReplaceRequest, error) {
 // replace never creates a row. A conditional replace runs in the caller's
 // own transaction after a get with ForUpdate (Provider.Transact).
 func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
-	replaced, err := engine.Of(r).Core.Replace(ctx, (*engine.ReplaceRequest)(req), key, engine.Scope(s), opts)
+	replaced, err := engine.Of(r.table).Core.Replace(ctx, (*engine.ReplaceRequest)(req), key, engine.Scope(s), opts)
 	if err != nil {
 		return UpdateResult[T]{}, err
 	}
@@ -91,7 +91,7 @@ func (r *Resource[T]) Replace(ctx context.Context, req *ReplaceRequest, key Key,
 // with computed columns (ReadExpr), reads those rows again, so a column
 // over a relation's pairs reads them as the update left them.
 func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
-	updated, err := engine.Of(r).Core.Update(ctx, p, target, engine.Scope(s), opts)
+	updated, err := engine.Of(r.table).Core.Update(ctx, p, target, engine.Scope(s), opts)
 	if err != nil {
 		return UpdateResult[T]{}, err
 	}
@@ -110,7 +110,7 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 // chunk, and as Unchanged the locked rows a SkipUnchanged owner left as they
 // were.
 func (r *Resource[T]) UpdateBatch(ctx context.Context, rows []RowUpdate, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
-	updated, err := engine.Of(r).Core.UpdateBatch(ctx, engineRowUpdates(rows), engine.Scope(s), opts)
+	updated, err := engine.Of(r.table).Core.UpdateBatch(ctx, engineRowUpdates(rows), engine.Scope(s), opts)
 	if err != nil {
 		return UpdateResult[T]{}, err
 	}
@@ -180,7 +180,7 @@ type CreateResult[T any] struct {
 // may not relate skipped as a membership add skips it, and a resource with
 // computed columns (ReadExpr) reads its rows again.
 func (r *Resource[T]) Create(ctx context.Context, rows []*CreateRequest, s Scope, opts ...CreateOption) (CreateResult[T], error) {
-	created, err := engine.Of(r).Core.Create(ctx, engineCreateRequests(rows), engine.Scope(s), opts)
+	created, err := engine.Of(r.table).Core.Create(ctx, engineCreateRequests(rows), engine.Scope(s), opts)
 	if err != nil {
 		return CreateResult[T]{}, err
 	}
@@ -346,7 +346,7 @@ type DeleteResult[T any] struct {
 // deleted, unless RequireAll. The zero Target is ErrNoTarget, Governance
 // ErrWriteScope, and IncludeDeleted on a soft delete ErrWriteScope.
 func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts ...DeleteOption) (DeleteResult[T], error) {
-	deleted, err := engine.Of(r).Core.Delete(ctx, target, engine.Scope(s), opts)
+	deleted, err := engine.Of(r.table).Core.Delete(ctx, target, engine.Scope(s), opts)
 	if err != nil {
 		return DeleteResult[T]{}, err
 	}
@@ -368,7 +368,7 @@ func (r *Resource[T]) Delete(ctx context.Context, target Target, s Scope, opts .
 // Target is ErrNoTarget, and Governance ErrWriteScope. Neither split
 // holding a row means the target is not found.
 func (r *Resource[T]) Restore(ctx context.Context, target Target, s Scope, opts ...UpdateOption) (UpdateResult[T], error) {
-	restored, err := engine.Of(r).Core.Restore(ctx, target, engine.Scope(s), opts)
+	restored, err := engine.Of(r.table).Core.Restore(ctx, target, engine.Scope(s), opts)
 	if err != nil {
 		return UpdateResult[T]{}, err
 	}
@@ -381,7 +381,7 @@ func (r *Resource[T]) Restore(ctx context.Context, target Target, s Scope, opts 
 // with the patch and with the update's result, and changing one changes
 // nothing the update writes.
 type JudgedRow[T any] struct {
-	// Key is the row's key, as Resource.Key reads it.
+	// Key is the row's key, as Table.Key reads it.
 	Key Key
 	// Stored is the row as it stands.
 	Stored T

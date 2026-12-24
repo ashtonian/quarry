@@ -53,7 +53,7 @@ func ReadRows[T any](t *testing.T, b SQLBackend, r *quarry.Resource[T], table st
 // ReadAll is ReadRows with the read's error.
 func ReadAll[T any](t *testing.T, b SQLBackend, r *quarry.Resource[T], table string) ([]T, error) {
 	t.Helper()
-	query, err := quarryplan.QueryStatement(t.Context(), r, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r)) + ` FROM ` + b.Dialect.QuoteIdent(table) + ` ORDER BY "id"`})
+	query, err := quarryplan.QueryStatement(t.Context(), r, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r.Table())) + ` FROM ` + b.Dialect.QuoteIdent(table) + ` ORDER BY "id"`})
 	return query, err
 }
 
@@ -83,11 +83,11 @@ func NormalizeInts(t *testing.T, rows [][]any) [][]any {
 	return rows
 }
 
-// RowKeys are rows' keys (Resource.Key), in the rows' order.
+// RowKeys are rows' keys (Table.Key), in the rows' order.
 func RowKeys[T any](r *quarry.Resource[T], rows []T) ([]quarry.Key, error) {
 	keys := make([]quarry.Key, len(rows))
 	for i, row := range rows {
-		key, err := r.Key(row)
+		key, err := r.Table().Key(row)
 		if err != nil {
 			return nil, err
 		}

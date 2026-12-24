@@ -21,7 +21,7 @@ import (
 // update's own writes, so the caller's transaction holds no partial update.
 func TestUpdate_CancelledInTheCallersTransactionUndoesItsWrites(t *testing.T) {
 	items, db := taggedItems(t)
-	p, err := items.ParseMergePatch([]byte(`{"name":"renamed","tags":["red"]}`))
+	p, err := items.Table().ParseMergePatch([]byte(`{"name":"renamed","tags":["red"]}`))
 	require.NoError(t, err)
 
 	tx, err := db.BeginTx(t.Context(), nil)
@@ -71,7 +71,7 @@ func TestUpdate_RunsInItsOwnOrTheScopedTransaction(t *testing.T) {
 	require.NoError(t, tx.Rollback())
 	assert.Equal(t, "own", storedName(t, items), "a rolled-back transaction keeps nothing")
 
-	begun, err := items.Provider().Begin(t.Context())
+	begun, err := items.Table().Provider().Begin(t.Context())
 	require.NoError(t, err)
 	scoped, err = items.In(begun)
 	require.NoError(t, err)
@@ -84,7 +84,7 @@ func TestUpdate_RunsInItsOwnOrTheScopedTransaction(t *testing.T) {
 
 func TestUpdateBatch_EmptyRunsNothing(t *testing.T) {
 	items, _ := taggedItems(t)
-	require.NoError(t, items.Provider().Check(t.Context()), "checked, as main checks before serving, so the batch's own statements alone are sent")
+	require.NoError(t, items.Table().Provider().Check(t.Context()), "checked, as main checks before serving, so the batch's own statements alone are sent")
 	ctx := dbtest.OnStatement(t.Context(), func(_ context.Context, query string) {
 		t.Errorf("an empty batch sent %s", query)
 	})

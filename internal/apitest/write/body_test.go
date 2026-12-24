@@ -36,9 +36,9 @@ func limitedDocs(t *testing.T, opts ...core.Option) *quarry.Resource[fixture.Lim
 // application/json-patch+json.
 func TestParsePatchRequest_TheMediaTypeNamesTheGrammar(t *testing.T) {
 	docs := limitedDocs(t)
-	merge, err := docs.ParseMergePatch([]byte(`{"name":"a"}`))
+	merge, err := docs.Table().ParseMergePatch([]byte(`{"name":"a"}`))
 	require.NoError(t, err)
-	jsonPatch, err := docs.ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"a"}]`))
+	jsonPatch, err := docs.Table().ParsePatch([]byte(`[{"op":"replace","path":"/name","value":"a"}]`))
 	require.NoError(t, err)
 
 	for _, tt := range []struct {
@@ -50,18 +50,18 @@ func TestParsePatchRequest_TheMediaTypeNamesTheGrammar(t *testing.T) {
 		{"Application/JSON; charset=utf-8", `{"name":"a"}`, merge},
 		{quarry.MediaTypeJSONPatch, `[{"op":"replace","path":"/name","value":"a"}]`, jsonPatch},
 	} {
-		got, err := docs.ParsePatchRequest(tt.contentType, strings.NewReader(tt.body))
+		got, err := docs.Table().ParsePatchRequest(tt.contentType, strings.NewReader(tt.body))
 		require.NoError(t, err, tt.contentType)
 		assert.Equal(t, tt.want, got, tt.contentType)
 	}
 
-	_, err = docs.ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(`[{"op":"replace","path":"/name","value":"a"}]`))
+	_, err = docs.Table().ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(`[{"op":"replace","path":"/name","value":"a"}]`))
 	require.ErrorIs(t, err, quarryerr.CodeInvalidJSON, "a JSON Patch under the merge patch type is read as a merge patch")
 
 	for _, contentType := range []string{"", "text/plain", "application/x-www-form-urlencoded", "application/json-patch", "not a media type;;"} {
 		read := false
 		body := readerFunc(func(p []byte) (int, error) { read = true; return 0, io.EOF })
-		_, err := docs.ParsePatchRequest(contentType, body)
+		_, err := docs.Table().ParsePatchRequest(contentType, body)
 		require.ErrorIs(t, err, quarryerr.CodeUnsupportedMediaType, contentType)
 		pe, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok)
@@ -80,20 +80,20 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 	}
 
 	docs := limitedDocs(t, core.WithMaxInputSize(64))
-	_, err := docs.ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(body(64)))
+	_, err := docs.Table().ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(body(64)))
 	assert.NoError(t, err, "a body of exactly the limit")
 	r := &countingReader{r: strings.NewReader(body(64) + strings.Repeat(" ", 1<<20))}
-	_, err = docs.ParsePatchRequest(quarry.MediaTypeJSONPatch, r)
+	_, err = docs.Table().ParsePatchRequest(quarry.MediaTypeJSONPatch, r)
 	require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
 	assert.ErrorContains(t, err, "patch body exceeds maximum 64 bytes")
 	assert.Equal(t, 65, r.n, "read one byte past the limit and no further")
 
 	for _, size := range []int{0, -1} {
 		unlimited := limitedDocs(t, core.WithMaxInputSize(size))
-		_, err := unlimited.ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(body(1<<20)))
+		_, err := unlimited.Table().ParsePatchRequest(quarry.MediaTypeMergePatch, strings.NewReader(body(1<<20)))
 		require.NoError(t, err, "input size %d reads a body of 1 MiB", size)
 		r := &countingReader{r: strings.NewReader(body(4 << 20))}
-		_, err = unlimited.ParsePatchRequest(quarry.MediaTypeMergePatch, r)
+		_, err = unlimited.Table().ParsePatchRequest(quarry.MediaTypeMergePatch, r)
 		require.ErrorIs(t, err, quarryerr.CodeInputTooLarge, "input size %d", size)
 		require.ErrorContains(t, err, "patch body exceeds maximum 1048576 bytes")
 		assert.Equal(t, 1<<20+1, r.n, "input size %d reads one byte past 1 MiB and no further", size)
@@ -104,7 +104,7 @@ func TestParsePatchRequest_TheBodyIsBoundedByTheInputSize(t *testing.T) {
 // the request's fault nor the server's.
 func TestParsePatchRequest_AReadThatFails(t *testing.T) {
 	for _, cause := range []error{io.ErrUnexpectedEOF, errors.New("connection reset")} {
-		_, err := limitedDocs(t).ParsePatchRequest(quarry.MediaTypeMergePatch, io.MultiReader(strings.NewReader(`{"name":`), iotest.ErrReader(cause)))
+		_, err := limitedDocs(t).Table().ParsePatchRequest(quarry.MediaTypeMergePatch, io.MultiReader(strings.NewReader(`{"name":`), iotest.ErrReader(cause)))
 		require.ErrorIs(t, err, cause)
 		readErr, ok := errors.AsType[*quarryerr.BodyReadError](err)
 		require.True(t, ok, "%v", err)
@@ -127,11 +127,11 @@ func (f readerFunc) Read(p []byte) (int, error) {
 func TestRequestDocuments_RefuseDuplicateNamesAndInvalidUTF8(t *testing.T) {
 	r := fixture.Widgets(t)
 	listFilter := func(doc string) error {
-		_, err := r.ParseList(url.Values{"filter": {doc}})
+		_, err := r.Table().ParseList(url.Values{"filter": {doc}})
 		return err
 	}
-	mergePatch := func(doc string) error { _, err := r.ParseMergePatch([]byte(doc)); return err }
-	jsonPatch := func(doc string) error { _, err := r.ParsePatch([]byte(doc)); return err }
+	mergePatch := func(doc string) error { _, err := r.Table().ParseMergePatch([]byte(doc)); return err }
+	jsonPatch := func(doc string) error { _, err := r.Table().ParsePatch([]byte(doc)); return err }
 	for name, tc := range map[string]struct {
 		parse func(string) error
 		doc   string
@@ -183,7 +183,7 @@ type retryingJob struct {
 func TestStdlibJSON_ReadsDocumentsAsResponsesWriteThem(t *testing.T) {
 	r, err := quarry.New[retryingJob](fixture.OnSQLite, "jobs")
 	require.NoError(t, err)
-	p, err := r.ParseMergePatch([]byte(`{"policy":{"attempts":5}}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"policy":{"attempts":5}}`))
 	require.NoError(t, err)
 	got, err := r.ApplyValidatedPatch(p, retryingJob{ID: "j", Policy: retryPolicy{Attempts: 1, Backoff: 2 * time.Second}})
 	require.NoError(t, err)
@@ -219,7 +219,7 @@ func TestParseListBody_Refusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := res.ParseListBody(strings.NewReader(tt.body))
+			_, err := res.Table().ParseListBody(strings.NewReader(tt.body))
 			require.ErrorIs(t, err, tt.code)
 			if tt.param != "" {
 				pe, ok := errors.AsType[*quarryerr.Error](err)
@@ -248,13 +248,13 @@ func TestParseListBody_AFilterAtTheInputLimitBesideTheOtherMembers(t *testing.T)
 		t.Run(tt.name, func(t *testing.T) {
 			res := limitedWidgets(t, tt.opts...)
 			doc := nameFilter(tt.filterSize)
-			want, err := res.ParseList(url.Values{
+			want, err := res.Table().ParseList(url.Values{
 				filter.ParamFilter: {doc}, filter.ParamSort: {"-rank,name"}, filter.ParamCursor: {cursor},
 				filter.ParamPageSize: {"2"}, filter.ParamSearch: {"beta"},
 			})
 			require.NoError(t, err, "the filter fits the input limit")
 
-			got, err := res.ParseListBody(strings.NewReader(
+			got, err := res.Table().ParseListBody(strings.NewReader(
 				`{"filter":` + doc + `,"sort":"-rank,name","cursor":"` + cursor + `","page_size":2,"search":"beta"}`))
 			require.NoError(t, err)
 			assert.Equal(t, want, got)
@@ -280,11 +280,11 @@ func TestParseListBody_BodyLimit(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			res := limitedWidgets(t, tt.opts...)
 
-			_, err := res.ParseListBody(strings.NewReader(searchBody(tt.limit)))
+			_, err := res.Table().ParseListBody(strings.NewReader(searchBody(tt.limit)))
 			require.NoError(t, err, "a body at the limit")
 
 			body := &countingReader{r: strings.NewReader(searchBody(4 * tt.limit))}
-			_, err = res.ParseListBody(body)
+			_, err = res.Table().ParseListBody(body)
 			require.ErrorIs(t, err, quarryerr.CodeInputTooLarge)
 			require.ErrorContains(t, err, "list body exceeds")
 			assert.Equal(t, tt.limit+1, body.n, "read one byte past the limit and no further")
@@ -295,7 +295,7 @@ func TestParseListBody_BodyLimit(t *testing.T) {
 // An input size the headroom would carry past MaxInt still bounds the read
 // rather than wrapping its limit negative and reading nothing.
 func TestParseListBody_AnInputSizeAtMaxInt(t *testing.T) {
-	got, err := limitedWidgets(t, core.WithMaxInputSize(math.MaxInt)).ParseListBody(strings.NewReader(`{"sort":"-rank"}`))
+	got, err := limitedWidgets(t, core.WithMaxInputSize(math.MaxInt)).Table().ParseListBody(strings.NewReader(`{"sort":"-rank"}`))
 	require.NoError(t, err)
 	require.NotNil(t, got.Sort())
 }
@@ -307,9 +307,9 @@ func TestNew_RefusesANegativeListBodySize(t *testing.T) {
 
 func TestParseListBody_NullMembersAreAbsent(t *testing.T) {
 	res := fixture.Widgets(t)
-	got, err := res.ParseListBody(strings.NewReader(`{"filter":null,"sort":null,"page_size":null,"facets":null}`))
+	got, err := res.Table().ParseListBody(strings.NewReader(`{"filter":null,"sort":null,"page_size":null,"facets":null}`))
 	require.NoError(t, err)
-	want, err := res.ParseListInput(quarry.ListInput{})
+	want, err := res.Table().ParseListInput(quarry.ListInput{})
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
@@ -327,7 +327,7 @@ func TestParseListBody_ReadErrorsAreNotRequestErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cause := errors.New("connection reset")
-			_, err := limitedWidgets(t, tt.opts...).ParseListBody(iotest.ErrReader(cause))
+			_, err := limitedWidgets(t, tt.opts...).Table().ParseListBody(iotest.ErrReader(cause))
 			require.ErrorIs(t, err, cause)
 			require.ErrorContains(t, err, "widgets: reading list body")
 			_, isParse := errors.AsType[*quarryerr.Error](err)
@@ -344,10 +344,10 @@ func TestParseListBody_ReadErrorsAreNotRequestErrors(t *testing.T) {
 func TestParseListPost(t *testing.T) {
 	res, err := quarry.New[gadgetRow](fixture.OnSQLite, "gadgets", quarry.AcceptParams("tenant"), fixture.AtOneInstant())
 	require.NoError(t, err)
-	want, err := res.ParseListInput(quarry.ListInput{Sort: "-id"})
+	want, err := res.Table().ParseListInput(quarry.ListInput{Sort: "-id"})
 	require.NoError(t, err)
 
-	got, err := res.ParseListPost(url.Values{"tenant": {"t1"}}, "application/json; charset=utf-8", strings.NewReader(`{"sort":"-id"}`))
+	got, err := res.Table().ParseListPost(url.Values{"tenant": {"t1"}}, "application/json; charset=utf-8", strings.NewReader(`{"sort":"-id"}`))
 	require.NoError(t, err)
 	assert.Equal(t, want, got, "the endpoint's own parameter stays in the query")
 }
@@ -370,7 +370,7 @@ func TestParseListPost_Refusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := res.ParseListPost(tt.query, tt.contentType, strings.NewReader(`{}`))
+			_, err := res.Table().ParseListPost(tt.query, tt.contentType, strings.NewReader(`{}`))
 			require.ErrorIs(t, err, tt.code)
 			pe, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok)

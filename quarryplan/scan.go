@@ -65,7 +65,7 @@ func ScanJSON(columns ...string) ScanOption {
 // the stored digits. A ScanJSON column the resource does not read is an
 // error.
 func NewRowScanner[T any](res *quarry.Resource[T], opts ...ScanOption) (*RowScanner[T], error) {
-	c := engine.Of(res).Core
+	c := engine.Of(res.Table()).Core
 	rules, err := c.RowRules(opts...)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: %w", c.Table, err)
@@ -121,7 +121,7 @@ type KeyScanner[T any] struct {
 // returns (UpdatePlan.Lock, DeletePlan.Lock), whose rows' keys the plan's
 // later statements are rendered for (UpdatePlan.Owner, DeletePlan.Owner).
 func NewKeyScanner[T any](res *quarry.Resource[T]) (*KeyScanner[T], error) {
-	c := engine.Of(res).Core
+	c := engine.Of(res.Table()).Core
 	rules, err := c.RowRulesOver(c.PK)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: %w", c.Table, err)
@@ -132,7 +132,7 @@ func NewKeyScanner[T any](res *quarry.Resource[T]) (*KeyScanner[T], error) {
 }
 
 // Scan reads one row's key: each key column scanned as RowScanner scans a
-// row's key fields, then the row's key (quarry.Resource.Key).
+// row's key fields, then the row's key (quarry.Table.Key).
 func (s *KeyScanner[T]) Scan(scan func(dest ...any) error) (quarry.Key, error) {
 	item, err := s.rows.Scan(scan)
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *KeyScanner[T]) Scan(scan func(dest ...any) error) (quarry.Key, error) {
 // rows scanned through the row contract (RowScanner). A row that fails to
 // scan yields no rows at all.
 func QueryStatement[T any](ctx context.Context, res *quarry.Resource[T], st Statement) ([]T, error) {
-	rows, err := engine.Of(res).Core.QueryStatement(ctx, engine.Statement(st))
+	rows, err := engine.Of(res.Table()).Core.QueryStatement(ctx, engine.Statement(st))
 	if err != nil {
 		return nil, err
 	}

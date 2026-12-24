@@ -226,7 +226,7 @@ func bearerToken(header string) string {
 // role may not is E2084, before it reaches the database.
 func writePolicies(products *quarry.Resource[Product]) (map[role]*patch.PatchPolicyConstraints, error) {
 	var paths []string
-	for key := range products.PatchSchema().Paths() {
+	for key := range products.Table().PatchSchema().Paths() {
 		paths = append(paths, key)
 	}
 	pricing, err := patch.PatchPolicyFromWritableFields(paths, map[string]bool{"/price": true})

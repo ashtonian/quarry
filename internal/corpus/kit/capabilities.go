@@ -50,7 +50,7 @@ const (
 	EstimatedTotals Capability = "Estimated totals (`include_total=estimated`)"
 	// Counts is a list's total alone, which equals the list's, and a
 	// count bounded at n rows.
-	Counts         Capability = "Counts alone, bounded or not (`Resource.Count`, `quarry.UpTo`)"
+	Counts         Capability = "Counts alone, bounded or not (`Table.Count`, `quarry.UpTo`)"
 	Search         Capability = "Substring search (`search`)"
 	LanguageSearch Capability = "Stemmed full-text search (`SearchLanguage`)"
 	Facets         Capability = "Terms and range facets"
@@ -68,11 +68,11 @@ const (
 	GetMasks     Capability = "Field masks of a get (`Resource.GetPartial`)"
 	// Existence is whether a get would find a key's row, read without
 	// the row.
-	Existence Capability = "Existence by key, as a get finds the row (`Resource.Exists`)"
+	Existence Capability = "Existence by key, as a get finds the row (`Table.Exists`)"
 	// Creates is a created row's composition: its request's members, its
 	// defaults, its tenant and its stamps.
 	Creates       Capability = "Rows from a create body or the server's, with their defaults (`Resource.Create`)"
-	CreateBatches Capability = "Batches of rows, refused whole before any statement (`Resource.ParseCreateBatch`)"
+	CreateBatches Capability = "Batches of rows, refused whole before any statement (`Table.ParseCreateBatch`)"
 	GeneratedKeys Capability = "Keys a generator gives (`quarry.GeneratedKeys`)"
 	// NamedOrGeneratedKeys is a created row's key named by its request or
 	// given by the generator, one batch mixing both.

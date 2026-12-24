@@ -335,7 +335,7 @@ func insertChunksAtTheParameterBudget(t *testing.T, engine kit.Engine) {
 // the resource's, selects; keys, when given, are the keys it names.
 func deleteRequest(t *testing.T, s *kit.Seam, catalog core.Catalog, r *quarry.Resource[writeItem], f map[string]any, keys ...string) backend.DeleteRequest {
 	t.Helper()
-	parsed, err := r.ParseFilterMap(f)
+	parsed, err := r.Table().ParseFilterMap(f)
 	require.NoError(t, err)
 	req := backend.DeleteRequest{Resource: s.Descriptor(t, "write_items"), Where: parsed.AST(), Catalog: catalog, KeyConstraint: s.KeyConstraint(t, "write_items")}
 	for _, k := range keys {
@@ -413,9 +413,9 @@ func updateUniqueConflicts(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		s, r, _ := openWrites(t, b)
 		ctx := t.Context()
-		toA, err := r.ParseMergePatch([]byte(`{"sku":"a"}`))
+		toA, err := r.Table().ParseMergePatch([]byte(`{"sku":"a"}`))
 		require.NoError(t, err)
-		toC, err := r.ParseMergePatch([]byte(`{"sku":"c"}`))
+		toC, err := r.Table().ParseMergePatch([]byte(`{"sku":"c"}`))
 		require.NoError(t, err)
 		want := kit.Conflict{Table: "write_items", Kind: quarryerr.ConstraintUnique, Constraint: writeSKU, Columns: []string{"sku"}, Index: -1}
 		skus := func(t *testing.T) []string {
@@ -471,9 +471,9 @@ func updateShiftsAUniqueColumn(t *testing.T, b kit.SQLBackend, s *kit.Seam) {
 	}, Unique: []kit.SQLUnique{{Name: writeRank, Columns: []string{"rank"}}}}
 	b.Load(t, s.DB, table, [][]any{{"r1", int64(1), "one"}, {"r2", int64(2), "two"}})
 	require.NoError(t, s.Provider.Check(ctx))
-	renamed, err := ranks.ParseMergePatch([]byte(`{"name":"moved"}`))
+	renamed, err := ranks.Table().ParseMergePatch([]byte(`{"name":"moved"}`))
 	require.NoError(t, err)
-	all, err := ranks.ParseFilter(`{"name":{"$in":["one","two"]}}`)
+	all, err := ranks.Table().ParseFilter(`{"name":{"$in":["one","two"]}}`)
 	require.NoError(t, err)
 
 	_, err = ranks.Update(ctx, renamed, quarry.ByFilter(all), quarry.Scope{}, quarry.Increment("rank"))

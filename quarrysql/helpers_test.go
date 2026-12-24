@@ -42,7 +42,7 @@ func taggedItems(t *testing.T, opts ...Option) (*quarry.Resource[tagged], *sql.D
 // rename is a merge patch of row a's name.
 func rename(t *testing.T, items *quarry.Resource[tagged], name string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := items.ParseMergePatch([]byte(`{"name":"` + name + `"}`))
+	p, err := items.Table().ParseMergePatch([]byte(`{"name":"` + name + `"}`))
 	require.NoError(t, err)
 	return p
 }

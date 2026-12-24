@@ -251,7 +251,7 @@ func typedWritesDefaultWhatTheTypeWrites(t *testing.T, engine kit.Engine) {
 		whole := `{"name":"d","home":null,"nested":{"city":"","zip":""},"labels":null,"tags":null,"any":null}`
 
 		w.Reset(t, false)
-		req, err := r.ParseCreate([]byte(`{"id":"a"}`))
+		req, err := r.Table().ParseCreate([]byte(`{"id":"a"}`))
 		require.NoError(t, err)
 		_, err = r.Create(t.Context(), []*quarry.CreateRequest{req}, quarry.Scope{})
 		require.NoError(t, err)
@@ -259,7 +259,7 @@ func typedWritesDefaultWhatTheTypeWrites(t *testing.T, engine kit.Engine) {
 		assert.JSONEq(t, whole, created.Read, "a create")
 
 		w.Reset(t, true)
-		replace, err := r.ParseReplace([]byte(`{}`))
+		replace, err := r.Table().ParseReplace([]byte(`{}`))
 		require.NoError(t, err)
 		_, err = r.Replace(t.Context(), replace, quarry.Key{"a"}, quarry.Scope{})
 		require.NoError(t, err)
@@ -348,10 +348,10 @@ func checkNoValue[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable, nu
 // written. A merge patch and a JSON Patch add of null are refused alike.
 func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
-		type parser = func(*quarry.Resource[kit.RuleRow[ruleProfile]], []byte, ...quarry.PatchOption) (*patch.ParsedPatch, error)
+		type parser = func(*quarry.Table, []byte, ...quarry.PatchOption) (*patch.ParsedPatch, error)
 		update := func(parse parser, body string) func(t *testing.T, w kit.RuleWriter[ruleProfile], v string) error {
 			write := func(t *testing.T, w kit.RuleWriter[ruleProfile], v string) error {
-				parsed, err := parse(w.Resource, []byte(fmt.Sprintf(body, v)))
+				parsed, err := parse(w.Resource.Table(), []byte(fmt.Sprintf(body, v)))
 				if err != nil {
 					return err
 				}
@@ -361,8 +361,8 @@ func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine kit.Engin
 			return write
 		}
 		paths := append(kit.EveryPath[ruleProfile](),
-			kit.RulePath[ruleProfile]{Name: "merge patch", Seeded: true, Write: update((*quarry.Resource[kit.RuleRow[ruleProfile]]).ParseMergePatch, `{"v":%s}`)},
-			kit.RulePath[ruleProfile]{Name: "JSON Patch add", Seeded: true, Write: update((*quarry.Resource[kit.RuleRow[ruleProfile]]).ParsePatch, `[{"op":"add","path":"/v","value":%s}]`)},
+			kit.RulePath[ruleProfile]{Name: "merge patch", Seeded: true, Write: update((*quarry.Table).ParseMergePatch, `{"v":%s}`)},
+			kit.RulePath[ruleProfile]{Name: "JSON Patch add", Seeded: true, Write: update((*quarry.Table).ParsePatch, `[{"op":"add","path":"/v","value":%s}]`)},
 		)
 		table := kit.RuleTable{Name: "tw_null_document", Column: kit.Column[map[string]any]("v"),
 			Seed: `{"name":"s","home":null,"nested":{"city":"x","zip":"y"},"labels":null,"tags":null,"any":null}`}
@@ -433,7 +433,7 @@ func checkMergeIntoNull[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTab
 		replaceErr := kit.ReplaceRow(t, w, body)
 		require.NoError(t, replaceErr, "the replace")
 		whole := w.Held(t)
-		parsed, err := r.ParseMergePatch([]byte(`{"v":` + body + `}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"v":` + body + `}`))
 		require.NoError(t, err)
 		for _, update := range []struct {
 			name string

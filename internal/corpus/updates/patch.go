@@ -1022,7 +1022,7 @@ func patchOperations(t *testing.T, engine kit.Engine) {
 					kit.Column[string]("id"), kit.Column[string]("name"), kit.Column[*string]("note"), kit.Column[[]string]("tags"),
 				}}, [][]any{{seed.ID, seed.Name, seed.Note, seed.Tags}})
 				r := quarry.MustNew[patchedRow](p, "patched_rows")
-				parsed, err := r.ParsePatch([]byte(tc.body))
+				parsed, err := r.Table().ParsePatch([]byte(tc.body))
 				require.NoError(t, err)
 				_, err = r.Update(t.Context(), parsed, quarry.ByID("o1"), quarry.Scope{})
 				capability := kit.PatchOp(op)

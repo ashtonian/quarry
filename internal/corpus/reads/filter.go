@@ -127,10 +127,10 @@ func runElementCases(t *testing.T, b kit.SQLBackend, orders *quarry.Resource[qua
 	for _, tc := range slices.Concat(quarrytest.ElementCases(), elementRelationCases()) {
 		t.Run(tc.Name, func(t *testing.T) {
 			q := url.Values{filter.ParamFilter: {tc.Filter}}
-			req, err := orders.ParseList(q)
+			req, err := orders.Table().ParseList(q)
 			require.NoError(t, err)
-			quarrytest.Checked(t, orders.Provider())
-			plan, err := quarryplan.List(orders, req, quarry.Scope{})
+			quarrytest.Checked(t, orders.Table().Provider())
+			plan, err := quarryplan.List(orders.Table(), req, quarry.Scope{})
 			require.NoError(t, err)
 			got := kit.RowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
 			slices.Sort(got)
@@ -143,7 +143,7 @@ func runElementCases(t *testing.T, b kit.SQLBackend, orders *quarry.Resource[qua
 		`{"items":{"$some":"a"}}`,
 		`{"items":{"$is":{}}}`,
 	} {
-		_, err := orders.ParseList(url.Values{filter.ParamFilter: {bad}})
+		_, err := orders.Table().ParseList(url.Values{filter.ParamFilter: {bad}})
 		assert.Error(t, err, bad)
 	}
 }
@@ -828,7 +828,7 @@ func structAndBinaryFilters(t *testing.T, engine kit.Engine) {
 			{`{"token":{"$not_null":true}}`, []string{"a", "c"}},
 			{`{"token":{"$exists":true}}`, []string{"a", "c"}},
 		} {
-			req, err := r.ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamSort: {"id"}})
+			req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {tc.filter}, filter.ParamSort: {"id"}})
 			require.NoError(t, err, tc.filter)
 			page := kit.ListPage(t, r, req, quarry.Scope{})
 			assert.Equal(t, tc.want, quarrytest.ItemIDs(page.Items, func(d filteredDoc) string { return d.ID }), tc.filter)

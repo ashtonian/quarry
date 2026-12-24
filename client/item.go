@@ -24,7 +24,7 @@ var ErrKeyValue = errors.New("client: a key value no path segment carries")
 // and ItemPath reaches the item route exchange.Routes serve.
 //
 // Each value is written as the server reads its column's text
-// (quarry.Resource.ParseKey): a string as itself, an integer in decimal, a
+// (quarry.Table.ParseKey): a string as itself, an integer in decimal, a
 // float as its JSON number, a bool as true or false, a Quoted value as its
 // value, and a value with a MarshalText method (a UUID, a decimal, a
 // time.Time) as the text it marshals. A pointer is refused, nil or not:

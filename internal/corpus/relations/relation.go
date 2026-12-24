@@ -133,7 +133,7 @@ func runRelationAlgebra(t *testing.T, b kit.SQLBackend) {
 	seedRelDB(t, b, db)
 
 	quarrytest.Checked(t, provider)
-	lq, err := quarryplan.ListQuery(p)
+	lq, err := quarryplan.ListQuery(p.Table())
 	require.NoError(t, err)
 	// list lists tenant A's widgets doc admits, with their count and
 	// facets, through the list query's statements.
@@ -174,7 +174,7 @@ func runRelationAlgebra(t *testing.T, b kit.SQLBackend) {
 	})
 
 	t.Run("includes stay tenant-scoped and capped per owner", func(t *testing.T) {
-		field := p.FilterSchema().Fields["tags"]
+		field := p.Table().FilterSchema().Fields["tags"]
 		read := func(opts ...filtersql.IncludeQueryOption) map[string][]string {
 			iDs := b.IncludeOf(t, db, field, []core.Key{{"w1"}, {"w2"}, {"shared"}}, append(opts, filtersql.WithIncludeRelationScope(filtersql.RelationScope{Tenant: "A"}))...).IDs
 			return iDs
@@ -332,7 +332,7 @@ func runCompositeKeyRelations(t *testing.T, b kit.SQLBackend) {
 
 		// The include names each owner as corevalue.KeyText names its key.
 		for _, item := range stock.Items {
-			key, err := g.stock.Key(&item)
+			key, err := g.stock.Table().Key(&item)
 			require.NoError(t, err)
 			ids, ok := stock.Relations["tags"][corevalue.KeyText(key)]
 			if ok {
@@ -392,7 +392,7 @@ func runCompositeKeyRelations(t *testing.T, b kit.SQLBackend) {
 		assert.Equal(t, []string{"blue", "red"}, list(t, `{"stock":{"$null":false}}`))
 		assert.Equal(t, []string{"green"}, list(t, `{"stock":{"$null":true}}`))
 		for _, doc := range []string{`{"stock":"x"}`, `{"stock":{"$in":[[1,"a"]]}}`, `{"stock":{"$some":{}}}`} {
-			_, err := tags.ParseList(url.Values{filter.ParamFilter: {doc}})
+			_, err := tags.Table().ParseList(url.Values{filter.ParamFilter: {doc}})
 			require.Error(t, err, doc)
 		}
 
@@ -427,7 +427,7 @@ func runCompositeKeyRelations(t *testing.T, b kit.SQLBackend) {
 				assert.Equal(t, tt.want, crxPairs(t, b, db))
 			})
 		}
-		_, err := tags.ParseMergePatch([]byte(`{"stock":["1/a"]}`))
+		_, err := tags.Table().ParseMergePatch([]byte(`{"stock":["1/a"]}`))
 		assert.Error(t, err, "a key of several columns is an array of a value per column")
 	})
 
@@ -528,7 +528,7 @@ func crxList[T any](r *quarry.Resource[T], key func(T) string) func(t *testing.T
 
 func crxPage[T any](t *testing.T, r *quarry.Resource[T], q url.Values) *filter.Page[T] {
 	t.Helper()
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
 	page := kit.ListPage(t, r, req, quarry.Scope{})
 	return page
@@ -537,7 +537,7 @@ func crxPage[T any](t *testing.T, r *quarry.Resource[T], q url.Values) *filter.P
 // crxUpdate applies a merge patch to the target's rows.
 func crxUpdate[T any](t *testing.T, r *quarry.Resource[T], body string, target quarry.Target) {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(body))
+	p, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	crxApply(t, r, p, target)
 }
@@ -545,7 +545,7 @@ func crxUpdate[T any](t *testing.T, r *quarry.Resource[T], body string, target q
 // crxUpdatePatch applies a JSON Patch to the target's rows.
 func crxUpdatePatch[T any](t *testing.T, r *quarry.Resource[T], body string, target quarry.Target) {
 	t.Helper()
-	p, err := r.ParsePatch([]byte(body))
+	p, err := r.Table().ParsePatch([]byte(body))
 	require.NoError(t, err)
 	crxApply(t, r, p, target)
 }
@@ -660,10 +660,10 @@ func runRelationCases(t *testing.T, b kit.SQLBackend, r quarrytest.RelResources,
 // quarryplan.List's page statement.
 func relationList[T any](t *testing.T, r *quarry.Resource[T], db *sql.DB, q url.Values, s quarry.Scope) []string {
 	t.Helper()
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
-	quarrytest.Checked(t, r.Provider())
-	plan, err := quarryplan.List(r, req, s)
+	quarrytest.Checked(t, r.Table().Provider())
+	plan, err := quarryplan.List(r.Table(), req, s)
 	require.NoError(t, err)
 	iDs := kit.RowIDs(t, dbtest.QueryRows[[]any](t, db, plan.Page.SQL, plan.Page.Args...))
 	return iDs
@@ -674,20 +674,20 @@ func relationList[T any](t *testing.T, r *quarry.Resource[T], db *sql.DB, q url.
 // owner without them.
 func runRelationIncludes(t *testing.T, b kit.SQLBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
-	req, err := r.Devices.ParseList(url.Values{filter.ParamInclude: {"commands,tags,shared_types"}, filter.ParamPageSize: {"50"}})
+	req, err := r.Devices.Table().ParseList(url.Values{filter.ParamInclude: {"commands,tags,shared_types"}, filter.ParamPageSize: {"50"}})
 	require.NoError(t, err)
 	want := map[string]map[string][]string{
 		"commands":     {"d1": {"c1", "c2"}, "d2": {"c3"}}, // d3's is deleted, d4's another tenant's
 		"tags":         {"d1": {"red"}},                    // d2's tag is deleted, d3's another tenant's
 		"shared_types": {"d1": {"pt"}, "d2": {"t1x"}},      // t2x is t2's own type
 	}
-	_, err = r.Devices.ParseList(url.Values{filter.ParamInclude: {"type"}})
+	_, err = r.Devices.Table().ParseList(url.Values{filter.ParamInclude: {"type"}})
 	require.Error(t, err, "a belongs-to is not includable")
 
-	quarrytest.Checked(t, r.Devices.Provider())
-	plan, err := quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
+	quarrytest.Checked(t, r.Devices.Table().Provider())
+	plan, err := quarryplan.List(r.Devices.Table(), req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
-	queries, err := quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+	queries, err := quarryplan.IncludeQueries(r.Devices.Table(), plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 	require.NoError(t, err)
 	require.Len(t, queries, 3)
 	got := map[string]map[string][]string{}
@@ -704,24 +704,24 @@ func runRelationIncludes(t *testing.T, b kit.SQLBackend, r quarrytest.RelResourc
 	}
 	assert.Equal(t, want, got)
 
-	plan, err = quarryplan.List(r.Devices, req, quarry.Scope{Tenant: "t1"})
+	plan, err = quarryplan.List(r.Devices.Table(), req, quarry.Scope{Tenant: "t1"})
 	require.NoError(t, err)
-	_, err = quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}})
+	_, err = quarryplan.IncludeQueries(r.Devices.Table(), plan, []quarry.Key{{"d1"}})
 	assert.ErrorIs(t, err, filtersql.ErrRelatedPolicyRequired, "a policy-scoped include needs the target's policy")
 }
 
 // runRelationFacets counts t1's devices per visible related key.
 func runRelationFacets(t *testing.T, b kit.SQLBackend, r quarrytest.RelResources, db *sql.DB) {
 	t.Helper()
-	req, err := r.Devices.ParseList(url.Values{filter.ParamFacets: {"commands,tags,shared_types"}})
+	req, err := r.Devices.Table().ParseList(url.Values{filter.ParamFacets: {"commands,tags,shared_types"}})
 	require.NoError(t, err)
 	want := map[string]map[string]int64{
 		"commands":     {"c1": 1, "c2": 1, "c3": 1},
 		"tags":         {"red": 1},
 		"shared_types": {"pt": 1, "t1x": 1},
 	}
-	quarrytest.Checked(t, r.Devices.Provider())
-	plan, err := quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
+	quarrytest.Checked(t, r.Devices.Table().Provider())
+	plan, err := quarryplan.List(r.Devices.Table(), req, quarrytest.RelationScopeT1())
 	require.NoError(t, err)
 	require.NotNil(t, plan.Facets)
 	got := map[string]map[string]int64{}
@@ -757,11 +757,7 @@ func runRelationUnknownPolicy(t *testing.T, b kit.SQLBackend, r quarrytest.RelRe
 		}}
 		return scope
 	}
-	list := func(t *testing.T, owner interface {
-		quarryplan.Resource
-		Provider() *quarry.Provider
-		ParseList(url.Values, ...quarry.ListParseOption) (*quarry.ListRequest, error)
-	}, q url.Values, s quarry.Scope) *quarryplan.ListPlan {
+	list := func(t *testing.T, owner *quarry.Table, q url.Values, s quarry.Scope) *quarryplan.ListPlan {
 		t.Helper()
 		req, err := owner.ParseList(q)
 		require.NoError(t, err)
@@ -776,18 +772,18 @@ func runRelationUnknownPolicy(t *testing.T, b kit.SQLBackend, r quarrytest.RelRe
 	}
 
 	t.Run("relation filter", func(t *testing.T) {
-		plan := list(t, r.Devices, url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}}, unknown("device_types"))
+		plan := list(t, r.Devices.Table(), url.Values{filter.ParamFilter: {`{"type":{"$is":{}}}`}}, unknown("device_types"))
 		assert.Empty(t, ids(t, plan.Page.SQL, plan.Page.Args), plan.Page.SQL)
 	})
 	t.Run("include", func(t *testing.T) {
-		plan := list(t, r.Devices, url.Values{filter.ParamInclude: {"shared_types"}}, unknown("device_types"))
-		queries, err := quarryplan.IncludeQueries(r.Devices, plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
+		plan := list(t, r.Devices.Table(), url.Values{filter.ParamInclude: {"shared_types"}}, unknown("device_types"))
+		queries, err := quarryplan.IncludeQueries(r.Devices.Table(), plan, []quarry.Key{{"d1"}, {"d2"}, {"d3"}, {"d4"}})
 		require.NoError(t, err)
 		require.Len(t, queries, 1)
 		assert.Empty(t, dbtest.QueryRows[[]any](t, db, queries[0].SQL, queries[0].Args...), queries[0].SQL)
 	})
 	t.Run("facet", func(t *testing.T) {
-		plan := list(t, r.Devices, url.Values{filter.ParamFacets: {"shared_types"}}, unknown("device_types"))
+		plan := list(t, r.Devices.Table(), url.Values{filter.ParamFacets: {"shared_types"}}, unknown("device_types"))
 		require.NotNil(t, plan.Facets)
 		assert.Empty(t, dbtest.QueryRows[[]any](t, db, plan.Facets.SQL, plan.Facets.Args...), plan.Facets.SQL)
 	})
@@ -796,22 +792,22 @@ func runRelationUnknownPolicy(t *testing.T, b kit.SQLBackend, r quarrytest.RelRe
 	// parent through the policy, so the target is the owner's own table.
 	assetsDef := quarry.MustDefine[quarrytest.RelAsset]("assets", quarry.TenantColumn("tenant_id"))
 	assetsModel := quarry.MustModel(quarry.Related(assetsDef, "parent", quarry.BelongsTo(assetsDef, "parent_id", quarry.PolicyScoped(), quarry.Unenforced())))
-	boundAssets := quarrytest.BindModel(t, assetsModel, r.Assets.Provider())
+	boundAssets := quarrytest.BindModel(t, assetsModel, r.Assets.Table().Provider())
 	assets := quarry.Of(boundAssets, assetsDef)
 	t.Run("aliased relation filter", func(t *testing.T) {
-		all := list(t, assets, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}})
+		all := list(t, assets.Table(), url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{"assets": {}}})
 		assert.Equal(t, []string{"a2"}, ids(t, all.Page.SQL, all.Page.Args), "an empty policy admits every parent")
-		plan := list(t, assets, url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, unknown("assets"))
+		plan := list(t, assets.Table(), url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}}, unknown("assets"))
 		assert.Empty(t, ids(t, plan.Page.SQL, plan.Page.Args), plan.Page.SQL)
 	})
 	t.Run("raw SQL under an alias", func(t *testing.T) {
-		req, err := assets.ParseList(url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}})
+		req, err := assets.Table().ParseList(url.Values{filter.ParamFilter: {`{"parent":{"$is":{}}}`}})
 		require.NoError(t, err)
 		raw := quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"assets": {Constraints: []*filter.PolicyConstraint{{RawSQL: "assets.name = $1", RawArgs: []any{"root"}}}},
 		}}
-		quarrytest.Checked(t, assets.Provider())
-		_, err = quarryplan.List(assets, req, raw)
+		quarrytest.Checked(t, assets.Table().Provider())
+		_, err = quarryplan.List(assets.Table(), req, raw)
 		assert.ErrorContains(t, err, "raw SQL cannot be applied to the aliased relation table")
 	})
 }
@@ -827,9 +823,9 @@ func runRelationWrites(t *testing.T, b kit.SQLBackend, r quarrytest.RelResources
 		var p *patch.ParsedPatch
 		var err error
 		if merge {
-			p, err = r.Devices.ParseMergePatch([]byte(body))
+			p, err = r.Devices.Table().ParseMergePatch([]byte(body))
 		} else {
-			p, err = r.Devices.ParsePatch([]byte(body))
+			p, err = r.Devices.Table().ParsePatch([]byte(body))
 		}
 		require.NoError(t, err, body)
 		_, err = r.Devices.Update(t.Context(), p, quarry.ByID(id), quarrytest.RelationScopeT1())

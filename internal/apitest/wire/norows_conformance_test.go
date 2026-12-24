@@ -145,11 +145,11 @@ func TestEmitNoRowsConformance(t *testing.T) {
 		Cases []noRowsCase `json:"cases"`
 	}
 	for _, c := range noRowsInputs() {
-		_, err := entities.ParseListInput(c.input())
+		_, err := entities.Table().ParseListInput(c.input())
 		c.Error = noRowsVerdict(t, c.Name, err)
 		q, sendable := c.query()
 		if sendable {
-			_, err = entities.ParseList(q)
+			_, err = entities.Table().ParseList(q)
 			assert.Equal(t, c.Error, noRowsVerdict(t, c.Name, err), "%s: the GET a client sends", c.Name)
 		}
 		corpus.Cases = append(corpus.Cases, c)

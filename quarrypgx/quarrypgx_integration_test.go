@@ -189,7 +189,7 @@ func listRequest[T any](t *testing.T, r *quarry.Resource[T], query string) *quar
 	t.Helper()
 	q, err := url.ParseQuery(query)
 	require.NoError(t, err)
-	req, err := r.ParseList(q)
+	req, err := r.Table().ParseList(q)
 	require.NoError(t, err)
 	return req
 }
@@ -688,7 +688,7 @@ func TestList_StatementErrors(t *testing.T) {
 // mergePatch is body, a JSON Merge Patch, parsed by r.
 func mergePatch[T any](t *testing.T, r *quarry.Resource[T], body string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(body))
+	p, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	return p
 }
@@ -818,7 +818,7 @@ func TestUpdate_SkipUnchanged(t *testing.T) {
 			guarded := func(t *testing.T, ctx context.Context, c *catalog, r *quarry.Resource[versioned], body string, target quarry.Target) quarry.UpdateResult[versioned] {
 				t.Helper()
 				p := mergePatch(t, r, body)
-				plan, err := quarryplan.Update(r, p, target, c.scopeA, guardedOpts...)
+				plan, err := quarryplan.Update(r.Table(), p, target, c.scopeA, guardedOpts...)
 				require.NoError(t, err)
 				require.NotNil(t, plan.Current)
 				guarded := updateIn(t, ctx, c.pool, inTx, r, p, target, c.scopeA, guardedOpts...)

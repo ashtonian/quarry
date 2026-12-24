@@ -62,7 +62,7 @@ func Tag[T any](ctx context.Context, in *quarry.Resource[T], scope quarry.Scope,
 		}
 		return tag, err
 	}
-	key, err := in.Key(item)
+	key, err := in.Table().Key(item)
 	if err != nil {
 		return "", err
 	}
@@ -159,7 +159,7 @@ func inTransaction[T, R any](ctx context.Context, res *quarry.Resource[T], fn fu
 		out, err = fn(ctx, in)
 		return err
 	}
-	err := res.Provider().Transact(ctx, run)
+	err := res.Table().Provider().Transact(ctx, run)
 	if err != nil {
 		var none R
 		return none, err

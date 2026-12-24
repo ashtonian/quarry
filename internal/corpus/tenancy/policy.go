@@ -41,7 +41,7 @@ func runPolicyServerFields(t *testing.T, b kit.SQLBackend) {
 	b.Load(t, db, kit.SQLTable{Name: "documents", Key: []string{"id"}, Columns: []kit.SQLColumn{integer("id"), integer("owner_id"), text("region_code"), text("title"), integer("folder_id")}},
 		[][]any{{1, 7, "eu", "alpha", 1}, {2, 7, "us", "beta", 1}, {3, 8, "eu", "alpha", 2}, {4, 7, "eu", "gamma", 2}})
 	docs := quarrytest.ServerFieldDocuments(t, p)
-	req, err := docs.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamFacets: {"title"}})
+	req, err := docs.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamFacets: {"title"}})
 	require.NoError(t, err)
 	page := kit.ListPage(t, docs, req, quarrytest.OwnerEUPolicy())
 
@@ -142,7 +142,7 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 	noteID := func(n rawPolicyNote) string { return n.ID }
 	rename := func(t *testing.T, r *quarry.Resource[rawPolicyNote]) *patch.ParsedPatch {
 		t.Helper()
-		parsed, err := r.ParseMergePatch([]byte(`{"title":"changed"}`))
+		parsed, err := r.Table().ParseMergePatch([]byte(`{"title":"changed"}`))
 		require.NoError(t, err)
 		return parsed
 	}
@@ -193,7 +193,7 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 		var seen []string
 		for n := 0; ; n++ {
 			require.Less(t, n, 10, "walk did not terminate")
-			req, err := r.ParseList(q)
+			req, err := r.Table().ParseList(q)
 			require.NoError(t, err)
 			page := kit.ListPage(t, r, req, rawPolicyScope())
 			require.NotNil(t, page.PageInfo.TotalCount)
@@ -249,8 +249,8 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 				// it writes; its Owner statement holds the scope by itself
 				// too, run alone on a fresh database.
 				r, db = loadRawPolicy(t, b)
-				quarrytest.Checked(t, r.Provider())
-				plan, err := quarryplan.UpdateBatch(r, []quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope())
+				quarrytest.Checked(t, r.Table().Provider())
+				plan, err := quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{{Key: quarry.Key{tc.key}, Patch: rename(t, r)}}, rawPolicyScope())
 				require.NoError(t, err)
 				require.Len(t, plan.Chunks, 1)
 				owner := plan.Chunks[0].Owner
@@ -263,7 +263,7 @@ func runRawPolicy(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("relation filter under a raw related policy needs a visible related row", func(t *testing.T) {
 		r, _ := loadRawPolicy(t, b)
-		req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"labels":{"$some":{}}}`}, filter.ParamPageSize: {"50"}})
+		req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"labels":{"$some":{}}}`}, filter.ParamPageSize: {"50"}})
 		require.NoError(t, err)
 		page := kit.ListPage(t, r, req, quarry.Scope{Tenant: "t1", Related: map[string]*filter.PolicyConstraints{
 			"labels": {Constraints: []*filter.PolicyConstraint{{RawSQL: "labels.level = $1 OR labels.open = $2", RawArgs: []any{"high", true}}}},

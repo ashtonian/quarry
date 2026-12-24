@@ -80,12 +80,12 @@ func (f *Fleet) Register(ctx context.Context, scope quarry.Scope, actor string, 
 // scope does not reach is quarry.ErrNotFound. The patch is parsed before
 // the transaction begins, so a malformed one holds no connection.
 func (f *Fleet) Update(ctx context.Context, scope quarry.Scope, actor, id, contentType string, body io.Reader) (Device, error) {
-	parsed, err := f.devices.ParsePatchRequest(contentType, body)
+	parsed, err := f.devices.Table().ParsePatchRequest(contentType, body)
 	if err != nil {
 		err = fmt.Errorf("updating device %s: %w", id, err)
 		return Device{}, err
 	}
-	key, err := f.devices.ParseKey(id)
+	key, err := f.devices.Table().ParseKey(id)
 	if err != nil {
 		err = fmt.Errorf("updating device %s: %w", id, err)
 		return Device{}, err
@@ -123,7 +123,7 @@ func (f *Fleet) Update(ctx context.Context, scope quarry.Scope, actor, id, conte
 // filter, flat filters, sort, cursor, page size, facets and field mask
 // (filter.Param*), each read and refused as quarry reads them.
 func (f *Fleet) List(ctx context.Context, scope quarry.Scope, query url.Values) (*filter.Page[Device], error) {
-	req, err := f.devices.ParseList(query)
+	req, err := f.devices.Table().ParseList(query)
 	if err != nil {
 		err = fmt.Errorf("listing devices: %w", err)
 		return nil, err

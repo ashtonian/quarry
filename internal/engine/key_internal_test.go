@@ -26,7 +26,7 @@ func TestKeyColumns_CheckTargetsComparesWholeKeys(t *testing.T) {
 	}
 	r, err := quarry.New[stock](compiling(t, filtersql.SQLite()), "stock_rows", quarry.PrimaryKey("warehouse_id", "sku"))
 	require.NoError(t, err)
-	kc := engine.KeyColumnsOf(engine.Of(r).Core)
+	kc := engine.KeyColumnsOf(engine.Of(r.Table()).Core)
 	want := []quarry.Key{{"w2", "a"}, {"w1", "b"}}
 
 	require.NoError(t, engine.CheckTargets(kc, want, []quarry.Key{{"w2", "a"}, {"w1", "b"}}))

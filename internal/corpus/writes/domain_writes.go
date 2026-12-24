@@ -58,7 +58,7 @@ func writesKeepADomainsWholeValue(t *testing.T, engine kit.Engine) {
 					return reqs
 				}
 				patching := func(value string) *patch.ParsedPatch {
-					parsed, err := r.ParseMergePatch([]byte(`{"` + column.name + `":"` + value + `"}`))
+					parsed, err := r.Table().ParseMergePatch([]byte(`{"` + column.name + `":"` + value + `"}`))
 					require.NoError(t, err)
 					return parsed
 				}
@@ -137,7 +137,7 @@ func updatesBindADocumentsBytesAsText(t *testing.T, engine kit.Engine) {
 			held **packedDocument
 		}{{"doc", &want.Doc}, {"plain", &want.Plain}, {"held", &want.Held}} {
 			*column.held = &packedDocument{N: 1}
-			parsed, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/` + column.name + `","value":{"n":1}}]`))
+			parsed, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/` + column.name + `","value":{"n":1}}]`))
 			require.NoError(t, err)
 			_, err = r.Update(ctx, parsed, quarry.ByID("a"), quarry.Scope{})
 			require.NoError(t, err, column.name)

@@ -66,7 +66,7 @@ func relationWritesTablesNamedAsAliases(t *testing.T, engine kit.Engine) {
 				owners := quarry.Of(quarrytest.BindModel(t, model, p), ownersDef)
 				update := func(body string) {
 					t.Helper()
-					parsed, err := owners.ParsePatch([]byte(body))
+					parsed, err := owners.Table().ParsePatch([]byte(body))
 					require.NoError(t, err, body)
 					_, err = owners.Update(t.Context(), parsed, quarry.ByID("p"), quarry.Scope{})
 					require.NoError(t, err, body)
@@ -154,9 +154,9 @@ func relationWritesKeysBeyondStorage(t *testing.T, engine kit.Engine) {
 				var parsed *patch.ParsedPatch
 				var err error
 				if tt.merge {
-					parsed, err = owners.ParseMergePatch([]byte(tt.body))
+					parsed, err = owners.Table().ParseMergePatch([]byte(tt.body))
 				} else {
-					parsed, err = owners.ParsePatch([]byte(tt.body))
+					parsed, err = owners.Table().ParsePatch([]byte(tt.body))
 				}
 				require.NoError(t, err, "a uint64 holds the key")
 				_, err = owners.Update(t.Context(), parsed, quarry.ByID("p"), quarry.Scope{})

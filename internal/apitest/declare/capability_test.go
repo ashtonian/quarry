@@ -56,7 +56,7 @@ func TestNew_SearchModes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			notes, err := quarry.New[bareNote](tt.provider, "notes", tt.opts...)
 			require.NoError(t, err)
-			search := notes.SearchSchema()
+			search := notes.Table().SearchSchema()
 			assert.Equal(t, tt.mode, search.Mode())
 			assert.Equal(t, tt.language, search.Language)
 			reg := exchange.NewSchemaRegistry()

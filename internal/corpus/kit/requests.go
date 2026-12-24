@@ -39,7 +39,7 @@ func MustListQuery(t testing.TB, fs *filter.ResourceSchema, ss *filter.SortSchem
 // ListAll is a list of r's first page.
 func ListAll[T any](t *testing.T, r *quarry.Resource[T]) *quarry.ListRequest {
 	t.Helper()
-	req, err := r.ParseListInput(quarry.ListInput{})
+	req, err := r.Table().ParseListInput(quarry.ListInput{})
 	require.NoError(t, err)
 	return req
 }

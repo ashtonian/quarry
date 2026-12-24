@@ -23,7 +23,7 @@ func (a *Resource) Operations() []Operation {
 	return ops
 }
 
-// ListBodyLimit is the most bytes quarry.Resource.ParseListBody reads of
+// ListBodyLimit is the most bytes quarry.Table.ParseListBody reads of
 // a list body (core.ParserConfig.ListBodyLimit); a longer one is E2063.
 func (a *Resource) ListBodyLimit() int {
 	r := a.Core

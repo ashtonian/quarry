@@ -34,12 +34,12 @@ func TestError_IsByCode(t *testing.T) {
 	p, err := quarry.New[isEntity](fixture.OnSQLite, "is_entities")
 	require.NoError(t, err)
 
-	_, err = p.ParseFilter(`{"absent":1}`)
+	_, err = p.Table().ParseFilter(`{"absent":1}`)
 	wrapped := fmt.Errorf("list devices: %w", err)
 	require.ErrorIs(t, wrapped, quarryerr.CodeUnknownField)
 	require.NotErrorIs(t, wrapped, quarryerr.CodeInvalidOperator)
 
-	_, err = p.ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
+	_, err = p.Table().ParsePatch([]byte(`[{"op":"replace","path":"/nope","value":1}]`))
 	var pe *quarryerr.Error
 	require.ErrorAs(t, fmt.Errorf("update: %w", err), &pe)
 	require.ErrorIs(t, err, quarryerr.CodePatchFieldNotFound)
@@ -66,9 +66,9 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 	}
 	devices := quarry.MustNew[device](fixture.OnSQLite, "devices", quarry.TenantColumn("tenant_id"))
 	other := quarry.MustNew[device](fixture.OnSQLite, "devices", quarry.TenantColumn("tenant_id"))
-	rename, err := devices.ParseMergePatch([]byte(`{"name":"x"}`))
+	rename, err := devices.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
-	foreign, err := other.ParseMergePatch([]byte(`{"name":"x"}`))
+	foreign, err := other.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
 	tenant := quarry.Scope{Tenant: "1"}
 	reg := exchange.NewSchemaRegistry()
@@ -86,33 +86,45 @@ func TestRootSentinels_OnePrefixShape(t *testing.T) {
 		err  error
 		want error
 	}{
-		{"a list without a tenant", run(func() error { _, err := quarryplan.List(devices, nil, quarry.Scope{}); return err }), quarry.ErrTenantRequired},
+		{"a list without a tenant", run(func() error { _, err := quarryplan.List(devices.Table(), nil, quarry.Scope{}); return err }), quarry.ErrTenantRequired},
 		{"an update without a tenant", run(func() error {
-			_, err := quarryplan.Update(devices, rename, quarry.ByID("a"), quarry.Scope{})
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.ByID("a"), quarry.Scope{})
 			return err
 		}), quarry.ErrTenantRequired},
-		{"a tenant the column cannot hold", run(func() error { _, err := quarryplan.List(devices, nil, quarry.Scope{Tenant: "abc"}); return err }), quarry.ErrTenantInvalid},
-		{"no target", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.Target{}, tenant); return err }), quarry.ErrNoTarget},
-		{"a key of another type", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByID(7), tenant); return err }), quarry.ErrKeyInvalid},
-		{"one of several keys of another type", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByIDs("a", 7), tenant); return err }), quarry.ErrKeyInvalid},
-		{"a key holding U+0000", run(func() error { _, err := quarryplan.Update(devices, rename, quarry.ByID("a\x00b"), tenant); return err }), quarry.ErrKeyInvalid},
+		{"a tenant the column cannot hold", run(func() error { _, err := quarryplan.List(devices.Table(), nil, quarry.Scope{Tenant: "abc"}); return err }), quarry.ErrTenantInvalid},
+		{"no target", run(func() error {
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.Target{}, tenant)
+			return err
+		}), quarry.ErrNoTarget},
+		{"a key of another type", run(func() error { _, err := quarryplan.Update(devices.Table(), rename, quarry.ByID(7), tenant); return err }), quarry.ErrKeyInvalid},
+		{"one of several keys of another type", run(func() error {
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.ByIDs("a", 7), tenant)
+			return err
+		}), quarry.ErrKeyInvalid},
+		{"a key holding U+0000", run(func() error {
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.ByID("a\x00b"), tenant)
+			return err
+		}), quarry.ErrKeyInvalid},
 		{"a key of invalid UTF-8", run(func() error {
-			_, err := quarryplan.Update(devices, rename, quarry.ByIDs("a", "\xff"), tenant)
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.ByIDs("a", "\xff"), tenant)
 			return err
 		}), quarry.ErrKeyInvalid},
 		{"a batch key holding U+0000", run(func() error {
-			_, err := quarryplan.UpdateBatch(devices, []quarry.RowUpdate{{Key: quarry.Key{"a\x00"}, Patch: rename}}, tenant)
+			_, err := quarryplan.UpdateBatch(devices.Table(), []quarry.RowUpdate{{Key: quarry.Key{"a\x00"}, Patch: rename}}, tenant)
 			return err
 		}), quarry.ErrKeyInvalid},
 		{"a batch key of another type", run(func() error {
-			_, err := quarryplan.UpdateBatch(devices, []quarry.RowUpdate{{Key: quarry.Key{7}, Patch: rename}}, tenant)
+			_, err := quarryplan.UpdateBatch(devices.Table(), []quarry.RowUpdate{{Key: quarry.Key{7}, Patch: rename}}, tenant)
 			return err
 		}), quarry.ErrKeyInvalid},
 		{"a widening scope", run(func() error {
-			_, err := quarryplan.Update(devices, rename, quarry.ByID("a"), quarry.Scope{Tenant: "1", IncludeDeleted: true})
+			_, err := quarryplan.Update(devices.Table(), rename, quarry.ByID("a"), quarry.Scope{Tenant: "1", IncludeDeleted: true})
 			return err
 		}), quarry.ErrWriteScope},
-		{"another resource's patch", run(func() error { _, err := quarryplan.Update(devices, foreign, quarry.ByID("a"), tenant); return err }), quarry.ErrForeign},
+		{"another resource's patch", run(func() error {
+			_, err := quarryplan.Update(devices.Table(), foreign, quarry.ByID("a"), tenant)
+			return err
+		}), quarry.ErrForeign},
 		{"a taken name", exchange.RegisterResource(reg, other), exchange.ErrRegistered},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,18 +149,18 @@ func TestRootSentinels_NameWhatIsWrongForEachWrite(t *testing.T) {
 		Name string `json:"name" db:"name" quarry:"filter,patch"`
 	}
 	devices := quarry.MustNew[device](fixture.OnSQLite, "devices")
-	rename, err := devices.ParseMergePatch([]byte(`{"name":"x"}`))
+	rename, err := devices.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 	require.NoError(t, err)
 	const noTarget = "quarry: devices: the target names no key and no filter"
 
-	_, err = quarryplan.Update(devices, rename, quarry.Target{}, quarry.Scope{})
+	_, err = quarryplan.Update(devices.Table(), rename, quarry.Target{}, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrNoTarget)
 	require.EqualError(t, err, noTarget)
-	_, err = quarryplan.Delete(devices, quarry.Target{}, quarry.Scope{})
+	_, err = quarryplan.Delete(devices.Table(), quarry.Target{}, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrNoTarget)
 	require.EqualError(t, err, noTarget)
 
-	_, err = quarryplan.Restore(devices, quarry.ByID("a"), quarry.Scope{})
+	_, err = quarryplan.Restore(devices.Table(), quarry.ByID("a"), quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrUnsupported)
 	require.EqualError(t, err, "quarry: devices: restore: the resource declares no deleted column (DeletedColumn): not supported")
 }
@@ -288,7 +300,7 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 		{
 			name: "patch target type",
 			err: func(t *testing.T) error {
-				_, err := docs(t).ParsePatch([]byte(`[{"op":"replace","path":"/doc/nope","value":1}]`))
+				_, err := docs(t).Table().ParsePatch([]byte(`[{"op":"replace","path":"/doc/nope","value":1}]`))
 				return err
 			},
 			want: `struct { Kind string } has no member "nope"`,

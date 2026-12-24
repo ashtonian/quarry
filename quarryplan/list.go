@@ -125,8 +125,8 @@ func (p *ListPlan) engineRead() engine.ReadPlan {
 // relations (quarry.ListRequest.Expand) is refused:
 // quarry.Resource.List and quarry.Resource.ListPartial read an expansion's
 // rows, which List compiles no statement for.
-func List(res Resource, req *quarry.ListRequest, s quarry.Scope) (*ListPlan, error) {
-	inner, err := engine.Of(res).BuildList((*engine.ListRequest)(req), engine.Scope(s))
+func List(table *quarry.Table, req *quarry.ListRequest, s quarry.Scope) (*ListPlan, error) {
+	inner, err := engine.Of(table).BuildList((*engine.ListRequest)(req), engine.Scope(s))
 	if err != nil {
 		return nil, err
 	}
@@ -134,14 +134,14 @@ func List(res Resource, req *quarry.ListRequest, s quarry.Scope) (*ListPlan, err
 	return plan, nil
 }
 
-// Count compiles quarry.Resource.Count of req under s into the statements
+// Count compiles quarry.Table.Count of req under s into the statements
 // it runs: a plan for no rows (ListPlan.NoRows) whose Count is the count,
 // bounded by quarry.UpTo, or by the resource's quarry.TotalsUpTo for a
 // parsed request, and whose Estimate reads the planner's estimate for a
 // request for an estimated total, as List's does. Its Describe names
 // observe.OperationCount.
-func Count(res Resource, req *quarry.ListRequest, s quarry.Scope, opts ...quarry.CountOption) (*ListPlan, error) {
-	inner, err := engine.Of(res).BuildCount((*engine.ListRequest)(req), engine.Scope(s), opts...)
+func Count(table *quarry.Table, req *quarry.ListRequest, s quarry.Scope, opts ...quarry.CountOption) (*ListPlan, error) {
+	inner, err := engine.Of(table).BuildCount((*engine.ListRequest)(req), engine.Scope(s), opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -149,13 +149,13 @@ func Count(res Resource, req *quarry.ListRequest, s quarry.Scope, opts ...quarry
 	return plan, nil
 }
 
-// Facets compiles a facets request (quarry.Resource.ParseFacets) under
-// scope s into the facet statement quarry.Resource.Facets runs, the one
+// Facets compiles a facets request (quarry.Table.ParseFacets) under
+// scope s into the facet statement quarry.Table.Facets runs, the one
 // List compiles for a page asking for the same facets: the same filter,
 // search, tenant floor, soft-delete masking and policy. A request naming
 // no facets compiles to nil.
-func Facets(res Resource, req *quarry.ListRequest, s quarry.Scope) (*filter.FacetQuery, error) {
-	facetQuery, err := engine.Of(res).BuildFacets((*engine.ListRequest)(req), engine.Scope(s))
+func Facets(table *quarry.Table, req *quarry.ListRequest, s quarry.Scope) (*filter.FacetQuery, error) {
+	facetQuery, err := engine.Of(table).BuildFacets((*engine.ListRequest)(req), engine.Scope(s))
 	return facetQuery, err
 }
 
@@ -164,7 +164,7 @@ func Facets(res Resource, req *quarry.ListRequest, s quarry.Scope) (*filter.Face
 // seek, with has-next / has-previous and both cursors read from the rows'
 // columns.
 func Page[T any](res *quarry.Resource[T], items []T, plan *ListPlan) (*filter.Page[T], error) {
-	read, err := engine.Of(res).Core.PlanPage(engine.RowsOf(items), plan.enginePlan())
+	read, err := engine.Of(res.Table()).Core.PlanPage(engine.RowsOf(items), plan.enginePlan())
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func Page[T any](res *quarry.Resource[T], items []T, plan *ListPlan) (*filter.Pa
 
 // PagePointers is Page for rows scanned as pointers.
 func PagePointers[T any](res *quarry.Resource[T], items []*T, plan *ListPlan) (*filter.Page[*T], error) {
-	read, err := engine.Of(res).Core.PlanPage(engine.RowsOf(items), plan.enginePlan())
+	read, err := engine.Of(res.Table()).Core.PlanPage(engine.RowsOf(items), plan.enginePlan())
 	if err != nil {
 		return nil, err
 	}
@@ -190,16 +190,16 @@ type ReadPlan interface {
 }
 
 // IncludeQueries returns, for each relation field plan includes, the
-// statement reading its IDs for the owner keys (quarry.Resource.Key) of
+// statement reading its IDs for the owner keys (quarry.Table.Key) of
 // the rows plan read, a list's page or a get's rows, scoped as the read
 // was. Read each one's rows with query.Scan, then attach the result with
 // page.SetInclude(query.Field, rows). No keys need no statements; a nil
 // plan is an error.
-func IncludeQueries(res Resource, plan ReadPlan, ownerKeys []quarry.Key) ([]filtersql.IncludeQuery, error) {
+func IncludeQueries(table *quarry.Table, plan ReadPlan, ownerKeys []quarry.Key) ([]filtersql.IncludeQuery, error) {
 	var read engine.ReadPlan
 	if plan != nil {
 		read = plan.engineRead()
 	}
-	includeQueries, err := engine.Of(res).IncludeQueries(read, ownerKeys)
+	includeQueries, err := engine.Of(table).IncludeQueries(read, ownerKeys)
 	return includeQueries, err
 }

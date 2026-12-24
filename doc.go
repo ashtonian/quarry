@@ -42,13 +42,18 @@
 // scope reaches:
 //
 //	scope := quarry.Scope{Tenant: tenant}
-//	req, err := devices.ParseList(query)
+//	req, err := devices.Table().ParseList(query)
 //	page, err := devices.List(ctx, req, scope)
 //	row, err := devices.Get(ctx, nil, quarry.Key{id}, scope)
-//	create, err := devices.ParseCreate(newDevice)
+//	create, err := devices.Table().ParseCreate(newDevice)
 //	created, err := devices.Create(ctx, []*quarry.CreateRequest{create}, scope)
-//	change, err := devices.ParseMergePatch(body)
+//	change, err := devices.Table().ParseMergePatch(body)
 //	updated, err := devices.Update(ctx, change, quarry.ByID(id), scope)
+//
+// What a resource does that names no row type is its Table's
+// (Resource.Table): the parsers, the schemas, the key and role columns, and
+// Count, Exists and Facets. A Table is not generic, so it compiles once
+// however many row types an application declares.
 //
 // quarrysql's Example_configuredProvider is the whole program. Replace
 // writes a row whole, Delete and Restore remove and bring back rows, and a

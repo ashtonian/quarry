@@ -31,7 +31,7 @@ func expandRelations(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		p, _ := kit.LoadRelations(t, b)
 		r := quarrytest.RelationResources(t, p)
-		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands,type,tags"}, filter.ParamPageSize: {"50"}})
+		req, err := r.Devices.Table().ParseList(url.Values{filter.ParamExpand: {"commands,type,tags"}, filter.ParamPageSize: {"50"}})
 		require.NoError(t, err)
 		wantKeys := map[string]map[string][]string{
 			"commands": {"d1": {"c1", "c2"}, "d2": {"c3"}}, // d3's is deleted, d4's another tenant's
@@ -96,7 +96,7 @@ func expandRelations(t *testing.T, engine kit.Engine) {
 		t.Run("an expansion with an include", func(t *testing.T) {
 			// shared_types is a policy-scoped many-to-many; commands is both
 			// included and expanded, and named once.
-			both, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"shared_types,commands"}, filter.ParamInclude: {"commands,tags"}})
+			both, err := r.Devices.Table().ParseList(url.Values{filter.ParamExpand: {"shared_types,commands"}, filter.ParamInclude: {"commands,tags"}})
 			require.NoError(t, err)
 			got := kit.EncodedExpansion(t, kit.ListPage(t, r.Devices, both, quarrytest.RelationScopeT1()))
 			assert.Equal(t, map[string]map[string][]string{
@@ -116,12 +116,12 @@ func expandMasks(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		p, _ := kit.LoadRelations(t, b)
 		r := quarrytest.RelationResources(t, p)
-		query, err := r.Devices.ParseList(url.Values{
+		query, err := r.Devices.Table().ParseList(url.Values{
 			filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"status"},
 			filter.ExpandFieldsParam("type"): {"name,id"}, filter.ParamFields: {"name"},
 		})
 		require.NoError(t, err)
-		body, err := r.Devices.ParseListBody(strings.NewReader(
+		body, err := r.Devices.Table().ParseListBody(strings.NewReader(
 			`{"expand":["commands","type"],"fields[commands]":["status"],"fields[type]":["name","id"],"fields":["name"]}`))
 		require.NoError(t, err)
 		want := map[string]string{
@@ -166,7 +166,7 @@ func expandSelfRelations(t *testing.T, engine kit.Engine) {
 		b.Insert(t, db, kit.SQLTable{Name: "assets", Columns: []kit.SQLColumn{kit.Column[string]("id"), kit.Column[string]("tenant_id"), kit.Column[string]("name"), kit.Column[string]("parent_id")}},
 			[]any{"a4", "t1", "twig", "a1"}, []any{"x1", "t2", "foreign", "a1"})
 		r := quarrytest.RelationResources(t, p)
-		req, err := r.Assets.ParseList(url.Values{filter.ParamExpand: {"parent,children"}, filter.ExpandFieldsParam("children"): {"name"}, filter.ExpandFieldsParam("parent"): {"name"}})
+		req, err := r.Assets.Table().ParseList(url.Values{filter.ParamExpand: {"parent,children"}, filter.ExpandFieldsParam("children"): {"name"}, filter.ExpandFieldsParam("parent"): {"name"}})
 		require.NoError(t, err)
 		got := kit.EncodedExpansion(t, kit.ListPage(t, r.Assets, req, quarry.Scope{Tenant: "t1"}))
 		assert.Equal(t, map[string]map[string][]string{
@@ -189,7 +189,7 @@ func expandGoverned(t *testing.T, engine kit.Engine) {
 		b.Insert(t, db, kit.SQLTable{Name: "commands", Columns: []kit.SQLColumn{kit.Column[string]("id"), kit.Column[string]("tenant_id"), kit.Column[string]("device_id"), kit.Column[string]("status"), kit.Column[int64]("attempts"), kit.Column[string]("deleted_at")}},
 			[]any{"c8", "t2", "e1", "pending", 2, nil})
 		r := quarrytest.RelationResources(t, p)
-		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"id"}, filter.ExpandFieldsParam("type"): {"id"}})
+		req, err := r.Devices.Table().ParseList(url.Values{filter.ParamExpand: {"commands,type"}, filter.ExpandFieldsParam("commands"): {"id"}, filter.ExpandFieldsParam("type"): {"id"}})
 		require.NoError(t, err)
 		governance := &filter.PolicyConstraints{Or: []*filter.PolicyConstraints{quarrytest.GovEq("tenant_id", "t1"), quarrytest.GovEq("tenant_id", "t2")}}
 		scope := quarry.Scope{Governance: governance, Related: quarrytest.RelationScopeT1().Related}
@@ -213,7 +213,7 @@ func expandCaps(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		list := func(t *testing.T, owners *quarry.Resource[kit.ExpandOwner], q url.Values) kit.ExpandedPage {
 			t.Helper()
-			req, err := owners.ParseList(q)
+			req, err := owners.Table().ParseList(q)
 			require.NoError(t, err)
 			expansion := kit.EncodedExpansion(t, kit.ListPage(t, owners, req, quarry.Scope{}))
 			return expansion
@@ -245,12 +245,12 @@ func expandCaps(t *testing.T, engine kit.Engine) {
 				"tags":  `{"k1":{"id":"k1"}}`,
 			}, got)
 
-			_, err := owners.ParseList(url.Values{filter.ParamExpand: {"items,tags"}, filter.ParamPageSize: {"4"}})
+			_, err := owners.Table().ParseList(url.Values{filter.ParamExpand: {"items,tags"}, filter.ParamPageSize: {"4"}})
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe, "four owners take more than their share of three rows a relation")
 			assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 			assert.Equal(t, filter.ParamPageSize, pe.Details[quarryerr.DetailParameter])
-			_, err = owners.ParseList(url.Values{filter.ParamExpand: {"items"}, filter.ParamPageSize: {"6"}})
+			_, err = owners.Table().ParseList(url.Values{filter.ParamExpand: {"items"}, filter.ParamPageSize: {"6"}})
 			require.NoError(t, err, "one relation takes all six rows")
 		})
 	})

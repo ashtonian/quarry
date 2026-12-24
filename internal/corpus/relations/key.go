@@ -51,7 +51,7 @@ func testCompositeKeyPaging(t *testing.T, b kit.SQLBackend) {
 		if cursor != "" {
 			q.Set(filter.ParamCursor, cursor)
 		}
-		req, err := r.ParseList(q)
+		req, err := r.Table().ParseList(q)
 		require.NoError(t, err)
 		page := kit.ListPage(t, r, req, quarry.Scope{})
 		return page
@@ -135,7 +135,7 @@ func testCompositeKeyUpdates(t *testing.T, b kit.SQLBackend) {
 		provider, db := b.Open(t)
 		kit.CKStockDB(t, b, db)
 		r := kit.CKStockResource(t, provider)
-		setQty, err := r.ParseMergePatch([]byte(`{"qty":70}`))
+		setQty, err := r.Table().ParseMergePatch([]byte(`{"qty":70}`))
 		require.NoError(t, err)
 		return db, r, setQty
 	}
@@ -161,7 +161,7 @@ func testCompositeKeyUpdates(t *testing.T, b kit.SQLBackend) {
 	t.Run("batch", func(t *testing.T) {
 		db, r, setQty := open(t)
 		before := quantities(t, db)
-		other, err := r.ParseMergePatch([]byte(`{"qty":80}`))
+		other, err := r.Table().ParseMergePatch([]byte(`{"qty":80}`))
 		require.NoError(t, err)
 		res, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{
 			{Key: quarry.Key{"w3", "b"}, Patch: other},
@@ -209,7 +209,7 @@ func runValuerKeys(t *testing.T, b kit.SQLBackend) {
 		[][]any{{skuCode("ab"), 0}})
 	b.Create(t, db, kit.SQLTable{Name: "sku_tags", Key: []string{"sku_id", "tag_id"}, Columns: []kit.SQLColumn{kit.Column[string]("sku_id").Required(), kit.Column[string]("tag_id").Required()}})
 
-	parsed, err := items.ParsePatch([]byte(`[{"op":"replace","path":"/qty","value":7},{"op":"add","path":"/tags","value":["t1"]}]`))
+	parsed, err := items.Table().ParsePatch([]byte(`[{"op":"replace","path":"/qty","value":7},{"op":"add","path":"/tags","value":["t1"]}]`))
 	require.NoError(t, err)
 	res, err := items.Update(ctx, parsed, quarry.ByKey(quarry.Key{skuCode("ab")}), quarry.Scope{})
 	require.NoError(t, err)
@@ -309,7 +309,7 @@ func runUUIDKeyRanges(t *testing.T, b kit.SQLBackend) {
 			for i, k := range tc.want {
 				want[i] = keys[k]
 			}
-			req, err := r.ParseListInput(quarry.ListInput{Filter: tc.filter})
+			req, err := r.Table().ParseListInput(quarry.ListInput{Filter: tc.filter})
 			require.NoError(t, err)
 
 			var evaluated []uuid.UUID
@@ -326,8 +326,8 @@ func runUUIDKeyRanges(t *testing.T, b kit.SQLBackend) {
 			}
 			assert.Equal(t, want, evaluated, "filter.Evaluate")
 
-			quarrytest.Checked(t, r.Provider())
-			plan, err := quarryplan.List(r, req, quarry.Scope{})
+			quarrytest.Checked(t, r.Table().Provider())
+			plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 			require.NoError(t, err)
 			page := quarrytest.ResourceRows(t, r, plan.Page)
 			selected := quarrytest.ItemIDs(page, func(k uuidKeyed) uuid.UUID { return k.ID })
@@ -587,7 +587,7 @@ func testKeyTypes(t *testing.T, b kit.SQLBackend) {
 
 		// The include names each owner by its key's text (corevalue.KeyTextOf).
 		for _, item := range readings.Items {
-			key, err := g.readings.Key(&item)
+			key, err := g.readings.Table().Key(&item)
 			require.NoError(t, err)
 			text, err := corevalue.KeyTextOf([]core.TypeInfo{{Type: core.FieldTypeString}, {Type: core.FieldTypeTimestamp}}, key)
 			require.NoError(t, err)
@@ -695,12 +695,12 @@ func testKeyTypes(t *testing.T, b kit.SQLBackend) {
 	// their text, and timestamps by instant.
 	t.Run("batch lock order", func(t *testing.T) {
 		db, g := setup(t)
-		quarrytest.Checked(t, g.prices.Provider())
+		quarrytest.Checked(t, g.prices.Table().Provider())
 		rename := func(r quarry.Key) quarry.RowUpdate {
 			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.prices, `{"name":"n"}`)}
 			return update
 		}
-		prices, err := quarryplan.UpdateBatch(g.prices, []quarry.RowUpdate{
+		prices, err := quarryplan.UpdateBatch(g.prices.Table(), []quarry.RowUpdate{
 			rename(quarry.Key{"12345678901234567891"}), rename(quarry.Key{"2"}), rename(quarry.Key{"12345678901234567890"}), rename(quarry.Key{"1.50"}),
 		}, quarry.Scope{})
 
@@ -715,7 +715,7 @@ func testKeyTypes(t *testing.T, b kit.SQLBackend) {
 			update := quarry.RowUpdate{Key: r, Patch: ktPatch(t, g.readings, `{"value":0}`)}
 			return update
 		}
-		readings, err := quarryplan.UpdateBatch(g.readings, []quarry.RowUpdate{
+		readings, err := quarryplan.UpdateBatch(g.readings.Table(), []quarry.RowUpdate{
 			revalue(quarry.Key{"d2", ktT0}), revalue(quarry.Key{"d1", t1Elsewhere}), revalue(quarry.Key{"d1", ktT0}),
 		}, quarry.Scope{})
 
@@ -744,17 +744,17 @@ func testKeyTypes(t *testing.T, b kit.SQLBackend) {
 	})
 
 	// A plan of an update by keys, run by the application: its first
-	// statement's rows are scanned to their keys (KeyScanner, Resource.Key),
+	// statement's rows are scanned to their keys (KeyScanner, Table.Key),
 	// the timestamp keys at their instants and the decimals by value, and
 	// Owner reaches the rows of those keys alone.
 	t.Run("an update plan's owner reaches the keys its first statement locked", func(t *testing.T) {
 		db, g := setup(t)
-		quarrytest.Checked(t, g.readings.Provider())
-		readings, err := quarryplan.Update(g.readings, ktPatch(t, g.readings, `{"value":9}`), quarry.ByKeys(quarry.Key{"d1", t1Elsewhere}, quarry.Key{"d2", ktT0}), quarry.Scope{})
+		quarrytest.Checked(t, g.readings.Table().Provider())
+		readings, err := quarryplan.Update(g.readings.Table(), ktPatch(t, g.readings, `{"value":9}`), quarry.ByKeys(quarry.Key{"d1", t1Elsewhere}, quarry.Key{"d2", ktT0}), quarry.Scope{})
 		require.NoError(t, err)
 		written := kit.PlanOwnerRows(t, db, g.readings, readings)
 		assert.ElementsMatch(t, []string{"d1/" + ktText(ktT1), "d2/" + ktText(ktT0)}, quarrytest.ItemIDs(written, ktReadingKey))
-		prices, err := quarryplan.Update(g.prices, ktPatch(t, g.prices, `{"name":"x"}`), quarry.ByKeys(quarry.Key{"1.500"}, quarry.Key{"12345678901234567891"}), quarry.Scope{})
+		prices, err := quarryplan.Update(g.prices.Table(), ktPatch(t, g.prices, `{"name":"x"}`), quarry.ByKeys(quarry.Key{"1.500"}, quarry.Key{"12345678901234567891"}), quarry.Scope{})
 		require.NoError(t, err)
 		renamed := kit.PlanOwnerRows(t, db, g.prices, prices)
 		assert.ElementsMatch(t, []string{"1.5", "12345678901234567891"}, quarrytest.ItemIDs(renamed, ktPriceKey))
@@ -855,7 +855,7 @@ func crxTagKeyOf(t ktTag) string { return t.ID }
 // ktKeys lists the rows of r a scope admits, each as key names it.
 func ktKeys[T any](t *testing.T, r *quarry.Resource[T], scope quarry.Scope, key func(T) string) []string {
 	t.Helper()
-	req, err := r.ParseList(url.Values{})
+	req, err := r.Table().ParseList(url.Values{})
 	require.NoError(t, err)
 	var out []string
 	for _, item := range kit.ListPage(t, r, req, scope).Items {
@@ -873,7 +873,7 @@ func ktNames[T any](t *testing.T, r *quarry.Resource[T], name func(T) string) []
 
 func ktPatch[T any](t *testing.T, r *quarry.Resource[T], raw string) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(raw))
+	p, err := r.Table().ParseMergePatch([]byte(raw))
 	require.NoError(t, err)
 	return p
 }

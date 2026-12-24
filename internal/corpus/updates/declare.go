@@ -38,7 +38,7 @@ func lifecycleColumnsOnUpdate(t *testing.T, engine kit.Engine) {
 		r, err := def.Bind(provider, quarry.WithClock(clock))
 		require.NoError(t, err)
 		scope := quarry.Scope{Tenant: "t1"}
-		rename, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		rename, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		stamped := func(t *testing.T, g quarrytest.Gadget, version int64, want time.Time) {
 			t.Helper()
@@ -60,7 +60,7 @@ func lifecycleColumnsOnUpdate(t *testing.T, engine kit.Engine) {
 		require.Len(t, res.Unchanged, 1)
 		stamped(t, res.Unchanged[0], 1, at)
 
-		seven, err := r.ParseMergePatch([]byte(`{"rank":7}`))
+		seven, err := r.Table().ParseMergePatch([]byte(`{"rank":7}`))
 		require.NoError(t, err)
 		batch, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"g1"}, Patch: seven}, {Key: quarry.Key{"g2"}, Patch: seven}}, scope)
 		require.NoError(t, err)
@@ -95,9 +95,9 @@ func writeLimitsBoundUpdates(t *testing.T, engine kit.Engine) {
 		names := gadgetNames(t, b, db)
 		pairs := tagPairs(t, b, db)
 		live := byFilter(t, r, `{"rank":1}`)
-		rename, err := r.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		rename, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
-		retag, err := r.ParseMergePatch([]byte(`{"tags":["blue"]}`))
+		retag, err := r.Table().ParseMergePatch([]byte(`{"tags":["blue"]}`))
 		require.NoError(t, err)
 
 		for _, tc := range []struct {
@@ -151,7 +151,7 @@ func definitionBindsEachProvider(t *testing.T, engine kit.Engine) {
 		require.NoError(t, err)
 		second, err := def.Bind(secondProvider)
 		require.NoError(t, err)
-		rename, err := first.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		rename, err := first.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		_, err = first.Update(t.Context(), rename, quarry.ByID("g1"), quarry.Scope{Tenant: "t1"})
 		require.NoError(t, err)

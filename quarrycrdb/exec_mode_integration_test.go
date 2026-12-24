@@ -93,7 +93,7 @@ func listIDs(t *testing.T, r *quarry.Resource[person], query url.Values) []strin
 	values := maps.Clone(query)
 	var ids []string
 	for {
-		req, err := r.ParseList(values)
+		req, err := r.Table().ParseList(values)
 		require.NoError(t, err)
 		page, err := r.List(crdbtest.Context(t), req, quarry.Scope{})
 		require.NoError(t, err)
@@ -124,7 +124,7 @@ func countRows(t *testing.T, pool *pgxpool.Pool, stmt quarryplan.Statement) int 
 // mergePatch is body parsed as r's merge patch.
 func mergePatch[T any](t *testing.T, r *quarry.Resource[T], body string) *quarry.RowUpdate {
 	t.Helper()
-	parsed, err := r.ParseMergePatch([]byte(body))
+	parsed, err := r.Table().ParseMergePatch([]byte(body))
 	require.NoError(t, err)
 	update := &quarry.RowUpdate{Patch: parsed}
 	return update
@@ -145,7 +145,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 	t.Cleanup(pool.Close)
 	p, _ := crdbtest.ProviderOn(t, pool)
 	r := quarry.MustNew[person](p, "people")
-	req, err := r.ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
 	require.NoError(t, err)
 	tags := mergePatch(t, r, `{"tags":["Bob","x"]}`)
 	tags.Key = quarry.Key{"a"}
@@ -155,7 +155,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 		want  int
 	}{
 		"quarryplan.List": {func() ([]quarryplan.Statement, error) {
-			plan, err := quarryplan.List(r, req, quarry.Scope{})
+			plan, err := quarryplan.List(r.Table(), req, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -163,7 +163,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 			return statements, nil
 		}, 2},
 		"quarryplan.Update": {func() ([]quarryplan.Statement, error) {
-			plan, err := quarryplan.Update(r, tags.Patch, quarry.ByID("a"), quarry.Scope{})
+			plan, err := quarryplan.Update(r.Table(), tags.Patch, quarry.ByID("a"), quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -178,7 +178,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 			return statements, nil
 		}, 1},
 		"quarryplan.UpdateBatch": {func() ([]quarryplan.Statement, error) {
-			plan, err := quarryplan.UpdateBatch(r, []quarry.RowUpdate{*tags}, quarry.Scope{})
+			plan, err := quarryplan.UpdateBatch(r.Table(), []quarry.RowUpdate{*tags}, quarry.Scope{})
 			if err != nil {
 				return nil, err
 			}
@@ -188,7 +188,7 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 			return statements, nil
 		}, 1},
 		"ListQuery": {func() ([]quarryplan.Statement, error) {
-			_, err := quarryplan.ListQuery(r)
+			_, err := quarryplan.ListQuery(r.Table())
 			return nil, err
 		}, 0},
 	}
@@ -214,13 +214,13 @@ func TestBuilders_RefuseTablesNoCheckHasRead(t *testing.T) {
 	model := quarry.MustModel(quarry.Related(peopleDef, "handles", quarry.HasMany(quarry.MustDefine[handle]("handles"), "person_id", quarry.Indexed(), quarry.OnDelete(quarry.Orphan))))
 	bound := quarrytest.BindModel(t, model, p)
 	related := quarry.Of(bound, peopleDef)
-	relatedReq, err := related.ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
+	relatedReq, err := related.Table().ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
 	require.NoError(t, err)
-	_, err = quarryplan.List(related, relatedReq, quarry.Scope{})
+	_, err = quarryplan.List(related.Table(), relatedReq, quarry.Scope{})
 	require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
 	require.ErrorContains(t, err, "quarry: people: table handles: not yet read by a catalog check")
 	require.NoError(t, p.Check(crdbtest.Context(t)))
-	_, err = quarryplan.List(related, relatedReq, quarry.Scope{})
+	_, err = quarryplan.List(related.Table(), relatedReq, quarry.Scope{})
 	require.NoError(t, err)
 }
 
@@ -406,7 +406,7 @@ func TestEveryExecMode_CitextAndDomainColumns(t *testing.T) {
 			})
 			for name, opts := range map[string][]quarry.UpdateOption{"citext array append": nil, "citext array guarded append": {quarry.SkipUnchanged()}} {
 				t.Run(name, func(t *testing.T) {
-					appended, err := r.ParsePatch([]byte(`[{"op":"array_append","path":"/tags","value":"Y"},{"op":"array_append","path":"/tags","value":"z"}]`))
+					appended, err := r.Table().ParsePatch([]byte(`[{"op":"array_append","path":"/tags","value":"Y"},{"op":"array_append","path":"/tags","value":"z"}]`))
 					require.NoError(t, err)
 					res, err := r.Update(crdbtest.Context(t), appended, quarry.ByID("c"), quarry.Scope{}, opts...)
 					require.NoError(t, err)
@@ -427,13 +427,13 @@ func TestEveryExecMode_CitextAndDomainColumns(t *testing.T) {
 				b := quarry.MustNew[person](built, "people")
 				err := built.Check(crdbtest.Context(t))
 				require.NoError(t, err)
-				req, err := b.ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
+				req, err := b.Table().ParseList(url.Values{filter.ParamFilter: {`{"name":{"$in":["bob","CAROL"]}}`}})
 				require.NoError(t, err)
-				list, err := quarryplan.List(b, req, quarry.Scope{})
+				list, err := quarryplan.List(b.Table(), req, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Equal(t, 2, countRows(t, pool, list.Page), "a citext $in")
 				update := mergePatch(t, b, `{"code":"x1"}`)
-				plan, err := quarryplan.Update(b, update.Patch, quarry.ByID("a"), quarry.Scope{})
+				plan, err := quarryplan.Update(b.Table(), update.Patch, quarry.ByID("a"), quarry.Scope{})
 				require.NoError(t, err)
 				owner, err := plan.Owner(nil)
 				require.NoError(t, err)
@@ -475,7 +475,7 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 	}
 	p, _ := crdbtest.ProviderOn(t, pool)
 	r := quarry.MustNew[person](p, "people")
-	req, err := r.ParseList(url.Values{filter.ParamSort: {"id"}})
+	req, err := r.Table().ParseList(url.Values{filter.ParamSort: {"id"}})
 	require.NoError(t, err)
 	list := func(t *testing.T, scope quarry.Scope) ([]string, error) {
 		t.Helper()
@@ -531,15 +531,15 @@ func TestPolicyLookup_OnATableNoResourceNames(t *testing.T) {
 		built, _ := crdbtest.ProviderOn(t, pool)
 		builder := quarry.MustNew[person](built, "people")
 		require.NoError(t, built.Check(crdbtest.Context(t)))
-		builderReq, err := builder.ParseList(url.Values{filter.ParamSort: {"id"}})
+		builderReq, err := builder.Table().ParseList(url.Values{filter.ParamSort: {"id"}})
 		require.NoError(t, err)
 		scope := granted("grants", filter.WhereIn("handle", "BOB", "Carol"))
-		_, err = quarryplan.List(builder, builderReq, scope)
+		_, err = quarryplan.List(builder.Table(), builderReq, scope)
 		require.ErrorIs(t, err, quarry.ErrCatalogUnchecked)
 		require.ErrorContains(t, err, "table grants: not yet read by a catalog check: call Provider.Check, naming any table no resource names, before building statements")
 		assert.Equal(t, []string{"grants"}, scope.Policy.LookupTables())
 		require.NoError(t, built.Check(crdbtest.Context(t), scope.Policy.LookupTables()...))
-		plan, err := quarryplan.List(builder, builderReq, scope)
+		plan, err := quarryplan.List(builder.Table(), builderReq, scope)
 		require.NoError(t, err)
 		assert.Contains(t, plan.Page.SQL, "::CITEXT[]", "the set is typed by the table's catalog")
 		assert.Equal(t, 2, countRows(t, pool, plan.Page))

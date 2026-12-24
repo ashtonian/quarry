@@ -68,7 +68,7 @@ func nullableWrappersServerWrites(t *testing.T, engine kit.Engine) {
 			"ServerCreateMap": func(t *testing.T, row wrappedRow) {
 				members := row.members()
 				members["id"] = row.ID
-				req, err := r.ServerCreateMap(members)
+				req, err := r.Table().ServerCreateMap(members)
 				create(t, req, err)
 			},
 			"ServerReplace": func(t *testing.T, row wrappedRow) {
@@ -84,7 +84,7 @@ func nullableWrappersServerWrites(t *testing.T, engine kit.Engine) {
 				seed.ID = row.ID
 				req, err := r.ServerCreate(seed)
 				create(t, req, err)
-				p, err := r.ServerMergePatchMap(row.members())
+				p, err := r.Table().ServerMergePatchMap(row.members())
 				require.NoError(t, err)
 				_, err = r.Update(ctx, p, quarry.ByID(row.ID), quarry.Scope{})
 				require.NoError(t, err)
@@ -117,9 +117,9 @@ func nullableWrappersServerWrites(t *testing.T, engine kit.Engine) {
 				})
 			}
 		}
-		_, err = r.ServerMergePatchMap(map[string]any{"unit": sql.NullString{}})
+		_, err = r.Table().ServerMergePatchMap(map[string]any{"unit": sql.NullString{}})
 		kit.AssertCode(t, err, quarryerr.CodeOpNotAllowed)
-		_, err = r.ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/unit", Value: sql.NullString{}, HasValue: true}})
+		_, err = r.Table().ValidateOperations([]patch.RawPatchOp{{Op: "replace", Path: "/unit", Value: sql.NullString{}, HasValue: true}})
 		kit.AssertCode(t, err, quarryerr.CodeOpNotAllowed)
 	})
 }

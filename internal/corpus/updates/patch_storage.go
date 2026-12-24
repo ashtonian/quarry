@@ -594,7 +594,7 @@ func storedPatchFixtureOn(t *testing.T, b kit.SQLBackend, provider *quarry.Provi
 		f := rt.Field(i)
 		name := f.Tag.Get("db")
 		kind := core.TypeOf(f.Type)
-		declared, ok := quarryplan.ColumnSQLType(r, name)
+		declared, ok := quarryplan.ColumnSQLType(r.Table(), name)
 		if ok {
 			kind.SQLType = declared
 		}
@@ -811,9 +811,9 @@ func (f *storedPatchFixture) parse(t *testing.T, body string) *patch.ParsedPatch
 	var parsed *patch.ParsedPatch
 	var err error
 	if strings.HasPrefix(body, "[") {
-		parsed, err = f.r.ParsePatch([]byte(body))
+		parsed, err = f.r.Table().ParsePatch([]byte(body))
 	} else {
-		parsed, err = f.r.ParseMergePatch([]byte(body))
+		parsed, err = f.r.Table().ParseMergePatch([]byte(body))
 	}
 	require.NoError(t, err, body)
 	return parsed

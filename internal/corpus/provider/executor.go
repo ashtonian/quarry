@@ -66,7 +66,7 @@ type execFailure struct {
 // refuses, which fails the relations statement.
 func execFailureOf(t *testing.T, b kit.SQLBackend, r *quarry.Resource[quarrytest.ExecItem], db *sql.DB) execFailure {
 	t.Helper()
-	renaming, err := r.ParseMergePatch([]byte(`{"name":"renamed","tags":["forbidden"]}`))
+	renaming, err := r.Table().ParseMergePatch([]byte(`{"name":"renamed","tags":["forbidden"]}`))
 	require.NoError(t, err)
 	failure := execFailure{
 		run: func(t *testing.T, tx *quarry.Tx) error {
@@ -264,7 +264,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	}
 	parsed := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], body string) *patch.ParsedPatch {
 		t.Helper()
-		p, err := r.ParseMergePatch([]byte(body))
+		p, err := r.Table().ParseMergePatch([]byte(body))
 		require.NoError(t, err)
 		return p
 	}
@@ -279,7 +279,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	stored := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], db *sql.DB, id string) quarrytest.ExecItem {
 		t.Helper()
 		got := quarrytest.ResourceRows(t, r, quarryplan.Statement{
-			SQL:  `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r)) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
+			SQL:  `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(r.Table())) + ` FROM "exec_items" WHERE "exec_items"."id" = ` + d.Placeholder(1),
 			Args: []any{id},
 		})
 		require.Len(t, got, 1)
@@ -356,13 +356,13 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	t.Run("a statement that fails is named", func(t *testing.T) {
 		r, db := setup(t)
 		on := func(table string) *quarry.Resource[execMissing] {
-			resource := quarry.MustNew[execMissing](r.Provider(), table, quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+			resource := quarry.MustNew[execMissing](r.Table().Provider(), table, quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 			return resource
 		}
 		missing, orphans := on("exec_missing"), on("exec_items")
-		rename, err := missing.ParseMergePatch([]byte(`{"name":"x"}`))
+		rename, err := missing.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 		require.NoError(t, err)
-		include, err := orphans.ParseList(url.Values{filter.ParamInclude: {"tags"}})
+		include, err := orphans.Table().ParseList(url.Values{filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 		define := func(table string) *quarry.Definition[execMissing] {
 			def := quarry.MustDefine[execMissing](table, quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
@@ -370,12 +370,12 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		}
 		expandingDef := define("exec_items")
 		model := quarry.MustModel(quarry.Related(expandingDef, "missing", quarry.HasMany(define("exec_missing"), "name", quarry.Expandable(), quarry.OnDelete(quarry.Orphan))))
-		bound := quarrytest.BindModel(t, model, r.Provider())
+		bound := quarrytest.BindModel(t, model, r.Table().Provider())
 		expanding := quarry.Of(bound, expandingDef)
-		expand, err := expanding.ParseList(url.Values{filter.ParamExpand: {"missing"}})
+		expand, err := expanding.Table().ParseList(url.Values{filter.ParamExpand: {"missing"}})
 		require.NoError(t, err)
-		droppedAfterCheck(t, b, r.Provider(), db)
-		facets, err := missing.ParseFacets(url.Values{filter.ParamFacets: {"name"}})
+		droppedAfterCheck(t, b, r.Table().Provider(), db)
+		facets, err := missing.Table().ParseFacets(url.Values{filter.ParamFacets: {"name"}})
 		require.NoError(t, err)
 		lock := "owner"
 		if b.PostgresFamily() {
@@ -398,11 +398,11 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 				return err
 			}},
 			{"a facets request's count", "facets", func(ctx context.Context) error {
-				_, err := missing.Facets(ctx, facets, kit.ExecScope())
+				_, err := missing.Table().Facets(ctx, facets, kit.ExecScope())
 				return err
 			}},
 			{"a query", "query", func(ctx context.Context) error {
-				_, err := quarryplan.QueryStatement(ctx, missing, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(missing)) + ` FROM "exec_missing"`})
+				_, err := quarryplan.QueryStatement(ctx, missing, quarryplan.Statement{SQL: `SELECT ` + quarrytest.JoinColumns(quarryplan.Columns(missing.Table())) + ` FROM "exec_missing"`})
 				return err
 			}},
 			{"an update's owner", "owner", func(ctx context.Context) error {
@@ -453,10 +453,10 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	// new statements in a round trip ahead of running any of them.
 	t.Run("in the caller's transaction a statement the database refuses to prepare leaves it usable", func(t *testing.T) {
 		r, db := setup(t)
-		missing := quarry.MustNew[execMissing](r.Provider(), "exec_missing", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
-		rename, err := missing.ParseMergePatch([]byte(`{"name":"x"}`))
+		missing := quarry.MustNew[execMissing](r.Table().Provider(), "exec_missing", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+		rename, err := missing.Table().ParseMergePatch([]byte(`{"name":"x"}`))
 		require.NoError(t, err)
-		droppedAfterCheck(t, b, r.Provider(), db)
+		droppedAfterCheck(t, b, r.Table().Provider(), db)
 		callerTx(t, b, db, func(tx *quarry.Tx, x inTx) {
 			assert.Equal(t, []string{"e2"}, x.set("exec_items", "name", "e2", "by the application"))
 			scopedMissing, err := missing.In(tx)
@@ -500,7 +500,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				r, db := setup(t)
-				tx, err := r.Provider().Begin(t.Context())
+				tx, err := r.Table().Provider().Begin(t.Context())
 				require.NoError(t, err)
 				scoped, err := r.In(tx)
 				require.NoError(t, err)
@@ -526,7 +526,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 		t.Run("a failed update leaves it usable, and its commit keeps the rest", func(t *testing.T) {
 			r, db := setup(t)
 			failing := execFailureOf(t, b, r, db)
-			tx, err := r.Provider().Begin(t.Context())
+			tx, err := r.Table().Provider().Begin(t.Context())
 			require.NoError(t, err)
 			defer func() { require.NoError(t, tx.Rollback(t.Context())) }()
 			scoped, err := r.In(tx)
@@ -547,9 +547,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	// the transaction the provider settles after scanning can undo it.
 	t.Run("a row that fails to scan writes nothing", func(t *testing.T) {
 		r, db := setup(t)
-		execDocs := quarry.MustNew[execDoc](r.Provider(), "exec_docs")
+		execDocs := quarry.MustNew[execDoc](r.Table().Provider(), "exec_docs")
 		loadExecDocs(t, b, db)
-		renaming, err := execDocs.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		renaming, err := execDocs.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 
 		_, err = execDocs.Update(t.Context(), renaming, quarry.ByID("d1"), quarry.Scope{})
@@ -658,9 +658,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	// caller's transaction is still usable.
 	t.Run("a panic as a row is read settles the update on its way out", func(t *testing.T) {
 		r, db := setup(t)
-		panics := execPanics(r.Provider())
+		panics := execPanics(r.Table().Provider())
 		b.Load(t, db, execPanicTable(), [][]any{execPanicRow()})
-		renaming, err := panics.ParseMergePatch([]byte(`{"name":"renamed"}`))
+		renaming, err := panics.Table().ParseMergePatch([]byte(`{"name":"renamed"}`))
 		require.NoError(t, err)
 		updating := func(r *quarry.Resource[execPanicItem]) func() {
 			fn := func() { _, _ = r.Update(t.Context(), renaming, quarry.ByID("p1"), quarry.Scope{}) }
@@ -798,7 +798,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a page carries its total and its includes", func(t *testing.T) {
 		r, _ := setup(t)
-		req, err := r.ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}, filter.ParamSort: {"id"}})
+		req, err := r.Table().ParseList(url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}, filter.ParamSort: {"id"}})
 		require.NoError(t, err)
 		page := kit.ListPage(t, r, req, kit.ExecScope())
 		assert.Equal(t, []string{"e1", "e2"}, kit.SortedIDs(page.Items, execItemID))
@@ -809,7 +809,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 
 	t.Run("a page of no rows carries an empty items array and its total", func(t *testing.T) {
 		r, _ := setup(t)
-		req, err := r.ParseList(url.Values{"name": {"none"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}})
+		req, err := r.Table().ParseList(url.Values{"name": {"none"}, filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}})
 		require.NoError(t, err)
 		page := kit.ListPage(t, r, req, kit.ExecScope())
 		require.NotNil(t, page.Items)
@@ -826,9 +826,9 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 	// would have written e1.
 	t.Run("a value another resource parsed is refused before any statement", func(t *testing.T) {
 		r, db := setup(t)
-		elsewhere := quarry.MustNew[quarrytest.ExecItem](r.Provider(), "exec_items_elsewhere", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
+		elsewhere := quarry.MustNew[quarrytest.ExecItem](r.Table().Provider(), "exec_items_elsewhere", quarry.TenantColumn("tenant_id"), quarry.DeletedColumn("deleted_at"))
 		foreign := parsed(t, elsewhere, `{"name":"x"}`)
-		req, err := elsewhere.ParseList(url.Values{})
+		req, err := elsewhere.Table().ParseList(url.Values{})
 		require.NoError(t, err)
 		for _, run := range []struct {
 			kind string
@@ -847,7 +847,7 @@ func runExecutorContract(t *testing.T, b kit.SQLBackend) {
 				return err
 			}},
 			{"facets", func(ctx context.Context) error {
-				_, err := r.Facets(ctx, req, kit.ExecScope())
+				_, err := r.Table().Facets(ctx, req, kit.ExecScope())
 				return err
 			}},
 		} {

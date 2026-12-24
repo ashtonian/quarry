@@ -9,40 +9,52 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// Resource is one table's request grammar and identity on the provider it
-// runs on: its key, tenant and soft-delete columns, its page bounds, and the
-// filter, sort, search and patch schemas T's struct tags declare. It parses
-// list requests (ParseList) and patches (ParsePatch), and runs them under a
-// server-decided Scope on its provider's database: a page (List), facet
-// counts (Facets) and updates (Update, UpdateBatch). Its builds
-// (quarryplan.List, quarryplan.Update) compile the same statements for a
-// caller who wants the SQL. Build one per type at startup, on the
-// application's provider (Definition.Bind, or New); it is safe for
-// concurrent use.
+// Resource is one table on the provider it runs on, typed by its row type
+// T: it reads rows as T (Get, List, Query) and writes them from T (Create,
+// Replace, Update, UpdateBatch, Delete, Restore) under a server-decided
+// Scope. Everything about the resource that does not name T, its request
+// grammar, schemas, columns and the reads that return no row, is its Table.
+// Build one per type at startup, on the application's provider
+// (Definition.Bind, or New); it is safe for concurrent use.
 type Resource[T any] struct {
-	resourceAPI
+	table *Table
 	// applier applies either patch schema's patches to a T.
 	applier *patch.Applier[T]
+}
+
+// Table is everything about r that does not name its row type, the same
+// value on every call.
+func (r *Resource[T]) Table() *Table { return r.table }
+
+// Table is a resource apart from its row type: its request grammar and
+// identity on the provider it runs on. It holds the resource's key, tenant
+// and soft-delete columns, its page bounds, and the filter, sort, search
+// and patch schemas the row type's struct tags declare. It parses list
+// requests (ParseList) and patches (ParsePatch) for the resource's typed
+// reads and writes, and runs the reads that return no row under a Scope:
+// Count, Exists and Facets. Its builds (quarryplan.List, quarryplan.Update)
+// compile the same statements for a caller who wants the SQL.
+//
+// A Table is not generic so that its methods compile once. Go compiles a
+// generic type's whole method set once for each type argument, promoted
+// methods included, so a method on Resource that does not name T would cost
+// every row type a function that differs from the last in nothing.
+//
+// Resource.Table returns a resource's Table. It is safe for concurrent use,
+// and the tables of several row types can be held together, which their
+// resources cannot.
+type Table struct {
+	handle
 }
 
 // handle names the embedded field. Embedding engine.Handle directly would
 // promote an exported field named Handle that a caller could assign.
 type handle = engine.Handle[engine.Resource]
 
-// resourceAPI is Resource's methods that need no T: its parsers, builders
-// and descriptions, each a forward to the resource's engine value. Go
-// compiles every method in a generic type's method set once for each type
-// argument, promoted ones included, so Resource embeds this, whose methods
-// are those alone: each row type compiles a jump to each method here and
-// nothing of the engine's, which compile once (#545).
-type resourceAPI struct {
-	handle
-}
-
-// newResourceAPI wraps c, the core of a resource of any row type.
-func newResourceAPI(c *engine.Core) resourceAPI {
-	api := resourceAPI{handle: engine.Wrap(&engine.Resource{Core: c})}
-	return api
+// newTable wraps c, the core of a resource of any row type.
+func newTable(c *engine.Core) *Table {
+	table := &Table{handle: engine.Wrap(&engine.Resource{Core: c})}
+	return table
 }
 
 // New builds the resource for T stored in table on provider p, for p's
@@ -73,56 +85,56 @@ func MustNew[T any](p *Provider, table string, opts ...Option) *Resource[T] {
 	return r
 }
 
-// Table is the table the resource reads.
-func (a *resourceAPI) Table() string {
-	table := engine.Of(a).Table()
-	return table
+// Name is the table the resource reads.
+func (t *Table) Name() string {
+	name := engine.Of(t).Table()
+	return name
 }
 
 // PrimaryKeyColumns are the key columns, in key order.
-func (a *resourceAPI) PrimaryKeyColumns() []string {
-	primaryKeyColumns := engine.Of(a).PrimaryKeyColumns()
+func (t *Table) PrimaryKeyColumns() []string {
+	primaryKeyColumns := engine.Of(t).PrimaryKeyColumns()
 	return primaryKeyColumns
 }
 
 // TenantColumnName is the column TenantColumn named; "" for a resource
 // without one (Definition.TenantColumnName).
-func (a *resourceAPI) TenantColumnName() string {
-	tenantColumnName := engine.Of(a).TenantColumnName()
+func (t *Table) TenantColumnName() string {
+	tenantColumnName := engine.Of(t).TenantColumnName()
 	return tenantColumnName
 }
 
 // DeletedColumnName is the column DeletedColumn named; "" for a resource
 // whose deletes remove rows.
-func (a *resourceAPI) DeletedColumnName() string {
-	deletedColumnName := engine.Of(a).DeletedColumnName()
+func (t *Table) DeletedColumnName() string {
+	deletedColumnName := engine.Of(t).DeletedColumnName()
 	return deletedColumnName
 }
 
 // CreatedAtColumnName is the column CreatedAt named; "" for a resource
 // that keeps no creation stamp.
-func (a *resourceAPI) CreatedAtColumnName() string {
-	createdAtColumnName := engine.Of(a).CreatedAtColumnName()
+func (t *Table) CreatedAtColumnName() string {
+	createdAtColumnName := engine.Of(t).CreatedAtColumnName()
 	return createdAtColumnName
 }
 
 // UpdatedAtColumnName is the column UpdatedAt named; "" for a resource
 // that keeps no update stamp.
-func (a *resourceAPI) UpdatedAtColumnName() string {
-	updatedAtColumnName := engine.Of(a).UpdatedAtColumnName()
+func (t *Table) UpdatedAtColumnName() string {
+	updatedAtColumnName := engine.Of(t).UpdatedAtColumnName()
 	return updatedAtColumnName
 }
 
 // VersionColumnName is the column VersionColumn named; "" for a resource
 // that keeps no version.
-func (a *resourceAPI) VersionColumnName() string {
-	versionColumnName := engine.Of(a).VersionColumnName()
+func (t *Table) VersionColumnName() string {
+	versionColumnName := engine.Of(t).VersionColumnName()
 	return versionColumnName
 }
 
 // Key reads the row's key from a model value or a pointer to one.
-func (a *resourceAPI) Key(item any) (Key, error) {
-	key, err := engine.Of(a).Key(item)
+func (t *Table) Key(item any) (Key, error) {
+	key, err := engine.Of(t).Key(item)
 	return key, err
 }
 
@@ -133,11 +145,11 @@ func (a *resourceAPI) Key(item any) (Key, error) {
 // A path into a computed column (ReadExpr) is refused: it reads a stored
 // document. IsViewOf tells r's views from every other resource.
 func (r *Resource[T]) WithPaths(decls ...filter.PathDecl) (*Resource[T], error) {
-	view, err := engine.Of(r).Core.WithPaths(decls)
+	view, err := engine.Of(r.table).Core.WithPaths(decls)
 	if err != nil {
 		return nil, err
 	}
-	resource := &Resource[T]{resourceAPI: newResourceAPI(view), applier: r.applier}
+	resource := &Resource[T]{table: newTable(view), applier: r.applier}
 	return resource, nil
 }
 
@@ -153,7 +165,7 @@ func (r *Resource[T]) IsViewOf(base *Resource[T]) bool {
 	if r == nil || base == nil {
 		return false
 	}
-	isView := engine.Of(r).IsViewOf(engine.Of(base))
+	isView := engine.Of(r.table).IsViewOf(engine.Of(base.table))
 	return isView
 }
 
@@ -201,41 +213,41 @@ func generateSchemas[T any](gen *core.SchemaGenerator, createKeys []string) (eng
 // FilterSchema returns a copy of the filter schema: changing it changes
 // nothing the resource parses. Customize the schemas when the resource is
 // built (CustomizeSchemas).
-func (a *resourceAPI) FilterSchema() *filter.ResourceSchema {
-	schema := engine.Of(a).FilterSchema()
+func (t *Table) FilterSchema() *filter.ResourceSchema {
+	schema := engine.Of(t).FilterSchema()
 	return schema
 }
 
 // PatchSchema returns a copy of the patch schema; see FilterSchema.
-func (a *resourceAPI) PatchSchema() *patch.PatchSchema {
-	schema := engine.Of(a).PatchSchema()
+func (t *Table) PatchSchema() *patch.PatchSchema {
+	schema := engine.Of(t).PatchSchema()
 	return schema
 }
 
 // ServerPatchSchema returns a copy of the schema of the server's own writes:
 // the patch schema's paths and the `quarry:"server"` fields. Build a patch
 // against it only for a write the server makes, never from a request.
-func (a *resourceAPI) ServerPatchSchema() *patch.PatchSchema {
-	schema := engine.Of(a).ServerPatchSchema()
+func (t *Table) ServerPatchSchema() *patch.PatchSchema {
+	schema := engine.Of(t).ServerPatchSchema()
 	return schema
 }
 
 // SortSchema returns a copy of the sort schema; see FilterSchema.
-func (a *resourceAPI) SortSchema() *filter.SortSchema {
-	schema := engine.Of(a).SortSchema()
+func (t *Table) SortSchema() *filter.SortSchema {
+	schema := engine.Of(t).SortSchema()
 	return schema
 }
 
 // SearchSchema returns a copy of the search schema, nil when T has no
 // search fields; see FilterSchema.
-func (a *resourceAPI) SearchSchema() *filter.SearchSchema {
-	schema := engine.Of(a).SearchSchema()
+func (t *Table) SearchSchema() *filter.SearchSchema {
+	schema := engine.Of(t).SearchSchema()
 	return schema
 }
 
 // Provider is the provider the resource was built on (New).
-func (a *resourceAPI) Provider() *Provider {
-	provider := engine.Of(a).Provider()
+func (t *Table) Provider() *Provider {
+	provider := engine.Of(t).Provider()
 	converted := (*Provider)(provider)
 	return converted
 }
@@ -256,17 +268,17 @@ func (a *resourceAPI) Provider() *Provider {
 // provider, is ErrProviderMismatch; a wrapped transaction of the right kind
 // must be on r's database, which its driver cannot tell.
 func (r *Resource[T]) In(tx *Tx) (*Resource[T], error) {
-	scoped, err := engine.Of(r).Core.In((*engine.Tx)(tx))
+	scoped, err := engine.Of(r.table).Core.In((*engine.Tx)(tx))
 	if err != nil {
 		return nil, err
 	}
-	resource := &Resource[T]{resourceAPI: newResourceAPI(scoped), applier: r.applier}
+	resource := &Resource[T]{table: newTable(scoped), applier: r.applier}
 	return resource, nil
 }
 
 // Operations are the verbs the resource serves a client (Operations), in
 // the order its schema document lists them.
-func (a *resourceAPI) Operations() []Operation {
-	operations := engine.Of(a).Operations()
+func (t *Table) Operations() []Operation {
+	operations := engine.Of(t).Operations()
 	return operations
 }

@@ -206,7 +206,7 @@ function expandMasks(p: Projection): [string, readonly string[]][] {
 }
 
 // The same request as one JSON document, the body of a POST or a QUERY, which
-// the server reads with Resource.ParseListBody: the query parameters as members, the filter as a
+// the server reads with Table.ParseListBody: the query parameters as members, the filter as a
 // document and the name lists as arrays of the names the query lists
 // (wireNames); zero members are left out, and noRows is page_size 0.
 function buildListBody<T>(opts: ListOptions<T>, filter: Encoded<unknown> | undefined): Record<string, unknown> {
@@ -307,7 +307,7 @@ function isCompositeKey(key: ResourceKey): key is readonly [KeyValue, ...KeyValu
 }
 
 // keyText is a key value as the server reads its column's text (Go
-// Resource.ParseKey). A type check guards untyped callers, whose object
+// Table.ParseKey). A type check guards untyped callers, whose object
 // would otherwise travel as "[object Object]".
 function keyText(value: KeyValue): string {
   switch (typeof value) {
@@ -685,7 +685,7 @@ export interface ClientConfig {
   /** The method of a list past {@link ClientConfig.maxURLLength}: `"POST"`,
    *  the default, to `{collection}/query`, or `"QUERY"` (RFC 10008) to the
    *  collection itself. quarry's routes serve both (Go `exchange.Routes`);
-   *  a server of its own routes them with `Resource.ParseListPost`. A
+   *  a server of its own routes them with `Table.ParseListPost`. A
    *  browser sends a QUERY to another origin only when the server's CORS
    *  preflight answer allows the method, and a proxy on the way may refuse
    *  it: the call fails with that answer, and is not sent again as a POST.

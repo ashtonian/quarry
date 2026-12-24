@@ -74,7 +74,7 @@ func TestOpen_PoolRunsResources(t *testing.T) {
 	require.NoError(t, opened.Ping(t.Context()))
 
 	r := quarry.MustNew[account](opened.Provider(), "accounts")
-	p, err := r.ParseMergePatch([]byte(`{"balance":11}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"balance":11}`))
 	require.NoError(t, err)
 	res, err := r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 	require.NoError(t, err)
@@ -143,7 +143,7 @@ func TestOpen_OpensTheReadersPool(t *testing.T) {
 	require.NoError(t, opened.Ping(ctx))
 
 	r := quarry.MustNew[account](opened.Provider(), "accounts")
-	p, err := r.ParseMergePatch([]byte(`{"balance":11}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"balance":11}`))
 	require.NoError(t, err)
 	_, err = r.Update(ctx, p, quarry.ByID("a"), quarry.Scope{})
 	require.NoError(t, err, "the update runs on the writer")
@@ -314,7 +314,7 @@ func TestFollowerRead_RefusesWrites(t *testing.T) {
 			return err
 		}},
 		{"replace", func(ctx context.Context, t *testing.T, r *quarry.Resource[softAccount]) error {
-			req, err := r.ParseReplace([]byte(`{"id":"a","balance":5}`))
+			req, err := r.Table().ParseReplace([]byte(`{"id":"a","balance":5}`))
 			require.NoError(t, err)
 			_, err = r.Replace(ctx, req, quarry.Key{"a"}, quarry.Scope{})
 			return err
@@ -404,7 +404,7 @@ func awaitFollowerReadable(t *testing.T, ctx context.Context, l *ledger) {
 // createdAccount is a create of one account, c.
 func createdAccount(t *testing.T, r *quarry.Resource[softAccount]) []*quarry.CreateRequest {
 	t.Helper()
-	req, err := r.ParseCreate([]byte(`{"id":"c","balance":30}`))
+	req, err := r.Table().ParseCreate([]byte(`{"id":"c","balance":30}`))
 	require.NoError(t, err)
 	rows := []*quarry.CreateRequest{req}
 	return rows
@@ -413,7 +413,7 @@ func createdAccount(t *testing.T, r *quarry.Resource[softAccount]) []*quarry.Cre
 // softBalance is a patch of an account's balance.
 func softBalance(t *testing.T, r *quarry.Resource[softAccount]) *patch.ParsedPatch {
 	t.Helper()
-	p, err := r.ParseMergePatch([]byte(`{"balance":5}`))
+	p, err := r.Table().ParseMergePatch([]byte(`{"balance":5}`))
 	require.NoError(t, err)
 	return p
 }

@@ -89,7 +89,7 @@ func (w Walker[T]) Walk(t *testing.T, sortParam, cursor string, backward bool) (
 		if cursor != "" {
 			q.Set("cursor", cursor)
 		}
-		req, err := w.Resource.ParseList(q)
+		req, err := w.Resource.Table().ParseList(q)
 		require.NoError(t, err)
 		page := ListPage(t, w.Resource, req, quarry.Scope{})
 		var ids strings.Builder
@@ -163,7 +163,7 @@ type ListWalk[T any] struct {
 func ResourceWalk[T any](res *quarry.Resource[T], id func(T) int64) ListWalk[T] {
 	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
 		t.Helper()
-		req, err := res.ParseListInput(quarry.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
+		req, err := res.Table().ParseListInput(quarry.ListInput{Sort: sort, PageSize: limit, Cursor: cursor})
 		require.NoError(t, err)
 		page := ListPage(t, res, req, quarry.Scope{})
 		return page

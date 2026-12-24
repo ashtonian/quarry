@@ -30,7 +30,7 @@ func inTransactionsOfItsProvider(t *testing.T, engine kit.Engine) {
 			defer func() { require.NoError(t, tx.Rollback(t.Context())) }()
 			scoped, err := r.In(tx)
 			require.NoError(t, err)
-			assert.Same(t, p, scoped.Provider())
+			assert.Same(t, p, scoped.Table().Provider())
 		})
 
 		t.Run("the application's own", func(t *testing.T) {
@@ -39,7 +39,7 @@ func inTransactionsOfItsProvider(t *testing.T, engine kit.Engine) {
 			callerTx(t, b, db, func(tx *quarry.Tx, _ inTx) {
 				scoped, err := r.In(tx)
 				require.NoError(t, err)
-				assert.Same(t, p, scoped.Provider())
+				assert.Same(t, p, scoped.Table().Provider())
 			})
 		})
 
@@ -72,7 +72,7 @@ func oneSnapshotListsInTransactionsThatHoldOne(t *testing.T, engine kit.Engine) 
 		query := url.Values{filter.ParamIncludeTotal: {"exact"}, filter.ParamInclude: {"tags"}}
 		list := func(t *testing.T, r *quarry.Resource[quarrytest.ExecItem], refused bool) {
 			t.Helper()
-			req, err := r.ParseList(query)
+			req, err := r.Table().ParseList(query)
 			require.NoError(t, err)
 			plain, err := r.List(t.Context(), req, kit.ExecScope())
 			require.NoError(t, err)
@@ -100,7 +100,7 @@ func oneSnapshotListsInTransactionsThatHoldOne(t *testing.T, engine kit.Engine) 
 
 		t.Run("in a transaction the provider began", func(t *testing.T) {
 			r, _ := kit.OpenExec(t, b)
-			tx, err := r.Provider().Begin(t.Context())
+			tx, err := r.Table().Provider().Begin(t.Context())
 			require.NoError(t, err)
 			defer func() { require.NoError(t, tx.Rollback(t.Context())) }()
 			scoped, err := r.In(tx)

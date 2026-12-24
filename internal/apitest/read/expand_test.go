@@ -43,7 +43,7 @@ func TestParseList_Expand(t *testing.T) {
 		{"a mask given twice", url.Values{filter.ParamExpand: {"commands"}, filter.ExpandFieldsParam("commands"): {"id", "status"}}, quarryerr.CodeInvalidListParam.String(), quarryerr.DetailParameter, "fields[commands]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := r.Devices.ParseList(tc.query)
+			_, err := r.Devices.Table().ParseList(tc.query)
 			var pe *quarryerr.Error
 			require.ErrorAs(t, err, &pe)
 			assert.Equal(t, tc.code, pe.Code, pe.Message)
@@ -52,7 +52,7 @@ func TestParseList_Expand(t *testing.T) {
 	}
 
 	t.Run("an included relation expanded counts once", func(t *testing.T) {
-		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands,type"}, filter.ParamInclude: {"commands,tags"}, filter.ExpandFieldsParam("commands"): {" status ,status,"}})
+		req, err := r.Devices.Table().ParseList(url.Values{filter.ParamExpand: {"commands,type"}, filter.ParamInclude: {"commands,tags"}, filter.ExpandFieldsParam("commands"): {" status ,status,"}})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"commands", "type"}, req.Expand())
 		assert.Equal(t, []string{"commands", "tags"}, req.Include())
@@ -61,29 +61,29 @@ func TestParseList_Expand(t *testing.T) {
 	})
 
 	t.Run("a body names the same parameters", func(t *testing.T) {
-		req, err := r.Devices.ParseListBody(strings.NewReader(`{"expand":["commands","tags"],"fields[tags]":["label"]}`))
+		req, err := r.Devices.Table().ParseListBody(strings.NewReader(`{"expand":["commands","tags"],"fields[tags]":["label"]}`))
 		require.NoError(t, err)
 		assert.Equal(t, []string{"commands", "tags"}, req.Expand())
 		assert.Equal(t, []string{"label"}, req.ExpandFields("tags"))
-		_, err = r.Devices.ParseListBody(strings.NewReader(`{"expand":"commands"}`))
+		_, err = r.Devices.Table().ParseListBody(strings.NewReader(`{"expand":"commands"}`))
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe)
 		assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 	})
 
 	t.Run("a facets request takes no expansion", func(t *testing.T) {
-		_, err := r.Devices.ParseFacets(url.Values{filter.ParamFacets: {"commands"}, filter.ParamExpand: {"commands"}})
+		_, err := r.Devices.Table().ParseFacets(url.Values{filter.ParamFacets: {"commands"}, filter.ParamExpand: {"commands"}})
 		var pe *quarryerr.Error
 		require.ErrorAs(t, err, &pe)
 		assert.Equal(t, quarryerr.CodeInvalidListParam.String(), pe.Code)
 	})
 
 	t.Run("quarryplan.List compiles no expansion", func(t *testing.T) {
-		req, err := r.Devices.ParseList(url.Values{filter.ParamExpand: {"commands"}, filter.ParamFacets: {"commands"}})
+		req, err := r.Devices.Table().ParseList(url.Values{filter.ParamExpand: {"commands"}, filter.ParamFacets: {"commands"}})
 		require.NoError(t, err)
-		_, err = quarryplan.List(r.Devices, req, quarrytest.RelationScopeT1())
+		_, err = quarryplan.List(r.Devices.Table(), req, quarrytest.RelationScopeT1())
 		require.EqualError(t, err, "quarry: devices: quarryplan.List: the list request expands commands, whose rows List and ListPartial read")
-		facets, err := quarryplan.Facets(r.Devices, req, quarrytest.RelationScopeT1())
+		facets, err := quarryplan.Facets(r.Devices.Table(), req, quarrytest.RelationScopeT1())
 		require.NoError(t, err, "a facet reads no expansion")
 		assert.NotNil(t, facets)
 	})

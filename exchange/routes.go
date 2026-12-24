@@ -189,7 +189,7 @@ type routes[T any] struct {
 //
 //   - list: GET {collection}, or a list body on QUERY {collection}
 //     or POST {collection}/query. page_size=0 asks for the facets and the total alone,
-//     a total alone counted by quarry.Resource.Count; the facets
+//     a total alone counted by quarry.Table.Count; the facets
 //     parameter needs the facets operation.
 //   - get: GET {item}, one path segment per key column.
 //   - create: POST {collection}, an object or an array.
@@ -212,11 +212,11 @@ func Routes[T any](res *quarry.Resource[T], scopeOf ScopeFunc, opts ...Option) (
 	for _, opt := range opts {
 		opt(&o)
 	}
-	r := &routes[T]{res: res, scopeOf: scopeOf, require: o.require, patch: o.patch, update: o.update, listOptions: o.list, keyColumns: res.PrimaryKeyColumns()}
+	r := &routes[T]{res: res, scopeOf: scopeOf, require: o.require, patch: o.patch, update: o.update, listOptions: o.list, keyColumns: res.Table().PrimaryKeyColumns()}
 	if o.tagger != nil {
 		tagger, ok := o.tagger.(Tagger[T])
 		if !ok {
-			err := fmt.Errorf("exchange: %s: WithTagger: %s names rows of another type", res.Table(), gowalker.TypeText(reflect.TypeOf(o.tagger)))
+			err := fmt.Errorf("exchange: %s: WithTagger: %s names rows of another type", res.Table().Name(), gowalker.TypeText(reflect.TypeOf(o.tagger)))
 			return nil, err
 		}
 		r.tagger = tagger
@@ -224,18 +224,18 @@ func Routes[T any](res *quarry.Resource[T], scopeOf ScopeFunc, opts ...Option) (
 	if o.views != nil {
 		views, ok := o.views.(ViewFunc[T])
 		if !ok || views == nil {
-			err := fmt.Errorf("exchange: %s: WithViews: %s picks views of another type", res.Table(), gowalker.TypeText(reflect.TypeOf(o.views)))
+			err := fmt.Errorf("exchange: %s: WithViews: %s picks views of another type", res.Table().Name(), gowalker.TypeText(reflect.TypeOf(o.views)))
 			return nil, err
 		}
 		r.views = views
 	}
 	if r.require && r.tagger == nil {
-		err := fmt.Errorf("exchange: %s: RequirePreconditions needs a tagger (WithTagger)", res.Table())
+		err := fmt.Errorf("exchange: %s: RequirePreconditions needs a tagger (WithTagger)", res.Table().Name())
 		return nil, err
 	}
-	operations := res.Operations()
+	operations := res.Table().Operations()
 	if len(operations) == 0 {
-		err := fmt.Errorf("exchange: %s: the resource serves no operation (quarry.Operations names none)", res.Table())
+		err := fmt.Errorf("exchange: %s: the resource serves no operation (quarry.Operations names none)", res.Table().Name())
 		return nil, err
 	}
 	r.serves = make(map[quarry.Operation]bool)
@@ -243,23 +243,23 @@ func Routes[T any](res *quarry.Resource[T], scopeOf ScopeFunc, opts ...Option) (
 		r.serves[op] = true
 	}
 	if r.serves[quarry.OperationFacets] && !r.serves[quarry.OperationList] {
-		err := fmt.Errorf("exchange: %s: facets are served on the list route, and the resource serves no list", res.Table())
+		err := fmt.Errorf("exchange: %s: facets are served on the list route, and the resource serves no list", res.Table().Name())
 		return nil, err
 	}
 	if len(o.list) > 0 && !r.serves[quarry.OperationList] {
-		err := fmt.Errorf("exchange: %s: WithListOptions: the resource serves no list", res.Table())
+		err := fmt.Errorf("exchange: %s: WithListOptions: the resource serves no list", res.Table().Name())
 		return nil, err
 	}
 	if r.serves[quarry.OperationList] {
 		// A list that names nothing shows what the options make of one.
-		plain, err := res.ParseList(nil, o.list...)
+		plain, err := res.Table().ParseList(nil, o.list...)
 		if err != nil {
-			err = fmt.Errorf("exchange: a list of %s: %w", res.Table(), err)
+			err = fmt.Errorf("exchange: a list of %s: %w", res.Table().Name(), err)
 			return nil, err
 		}
 		r.pageSize = plain.PageSize()
 	}
-	item, err := itemPath(res.Table(), r.keyColumns)
+	item, err := itemPath(res.Table().Name(), r.keyColumns)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +292,7 @@ func itemPath(table string, columns []string) (string, error) {
 func (r *routes[T]) table(item string) []Route {
 	var table []Route
 	batch := len(r.keyColumns) == 1
-	inner := engine.Of(r.res)
+	inner := engine.Of(r.res.Table())
 	listBody := inner.ListBodyLimit()
 	writeBody := inner.WriteBodyLimit()
 	add := func(op quarry.Operation, method, path string, params []string, body int, write bool, serve handler[T]) {
@@ -384,11 +384,11 @@ func (r *routes[T]) inView(ctx context.Context) (*routes[T], error) {
 	}
 	view, err := r.views(ctx)
 	if err != nil {
-		err = fmt.Errorf("exchange: %s: picking the request's view: %w", r.res.Table(), err)
+		err = fmt.Errorf("exchange: %s: picking the request's view: %w", r.res.Table().Name(), err)
 		return nil, err
 	}
 	if !view.IsViewOf(r.res) {
-		err = fmt.Errorf("exchange: %s: the view function returned a resource that is neither %s nor a view of it", r.res.Table(), r.res.Table())
+		err = fmt.Errorf("exchange: %s: the view function returned a resource that is neither %s nor a view of it", r.res.Table().Name(), r.res.Table().Name())
 		return nil, err
 	}
 	in := *r
@@ -398,10 +398,10 @@ func (r *routes[T]) inView(ctx context.Context) (*routes[T], error) {
 }
 
 // key is the key of the row an item route names: its path parameters,
-// each its column's text (quarry.Resource.ParseKey). Text no key column
+// each its column's text (quarry.Table.ParseKey). Text no key column
 // holds names no row: E2101.
 func (r *routes[T]) key(req Request) (quarry.Key, error) {
-	key, err := r.res.ParseKey(req.Params...)
+	key, err := r.res.Table().ParseKey(req.Params...)
 	return key, err
 }
 
@@ -429,16 +429,16 @@ func (r *routes[T]) list(ctx context.Context, req Request, scope quarry.Scope) (
 		err error
 	)
 	if req.Method == "POST" || req.Method == "QUERY" {
-		lr, err = r.res.ParseListRequest(req.Query, req.Media, req.Body, r.listOptions...)
+		lr, err = r.res.Table().ParseListRequest(req.Query, req.Media, req.Body, r.listOptions...)
 	} else {
-		lr, err = r.res.ParseList(req.Query, r.listOptions...)
+		lr, err = r.res.Table().ParseList(req.Query, r.listOptions...)
 	}
 	if err != nil {
 		return Response{}, err
 	}
 	facets := lr.Facets()
 	if len(facets) > 0 && !r.serves[quarry.OperationFacets] {
-		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, r.res.Table()+" serves no facets", quarryerr.WithParameter(filter.ParamFacets))
+		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, r.res.Table().Name()+" serves no facets", quarryerr.WithParameter(filter.ParamFacets))
 		return Response{}, err
 	}
 	page, err := r.page(ctx, lr, scope)
@@ -469,9 +469,9 @@ func (r *routes[T]) page(ctx context.Context, lr *quarry.ListRequest, scope quar
 }
 
 // counted is the page of no rows a request for its total alone answers:
-// its total as quarry.Resource.Count counts it, as a list's would.
+// its total as quarry.Table.Count counts it, as a list's would.
 func (r *routes[T]) counted(ctx context.Context, lr *quarry.ListRequest, scope quarry.Scope) (*filter.Page[T], error) {
-	count, err := r.res.Count(ctx, lr, scope)
+	count, err := r.res.Table().Count(ctx, lr, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +487,7 @@ func (r *routes[T]) get(ctx context.Context, req Request, scope quarry.Scope) (R
 	if err != nil {
 		return Response{}, err
 	}
-	gr, err := r.res.ParseGet(req.Query)
+	gr, err := r.res.Table().ParseGet(req.Query)
 	if err != nil {
 		return Response{}, err
 	}
@@ -601,13 +601,13 @@ func (r *routes[T]) create(ctx context.Context, req Request, scope quarry.Scope)
 	if err != nil {
 		return Response{}, err
 	}
-	rows, err := r.res.ParseCreateRequest(req.Media, req.Body, opts...)
+	rows, err := r.res.Table().ParseCreateRequest(req.Media, req.Body, opts...)
 	if err != nil {
 		return Response{}, err
 	}
 	made, err := tagging(ctx, r.res, r.tagger, r.creating(rows, scope, createOpts))
 	if errors.Is(err, quarry.ErrConflictTarget) {
-		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.res.Table(), req.Query.Get(ParamOnConflict)),
+		err = quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s declares no unique constraint %q", r.res.Table().Name(), req.Query.Get(ParamOnConflict)),
 			quarryerr.WithParameter(ParamOnConflict), quarryerr.WithCause(err))
 	}
 	if err != nil {
@@ -666,7 +666,7 @@ func (r *routes[T]) createOptions(req Request) ([]quarry.CreateOption, error) {
 		resolution = quarry.SkipExisting()
 	case ResolutionMerge:
 		if !r.serves[quarry.OperationUpdate] {
-			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.res.Table()),
+			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.res.Table().Name()),
 				quarryerr.WithParameter(ParamResolution))
 			return nil, err
 		}
@@ -713,11 +713,11 @@ func (r *routes[T]) location(req Request, rows []T) (string, error) {
 	if len(rows) != 1 {
 		return "", nil
 	}
-	key, err := r.res.Key(rows[0])
+	key, err := r.res.Table().Key(rows[0])
 	if err != nil {
 		return "", err
 	}
-	texts, err := r.res.KeyTexts(key)
+	texts, err := r.res.Table().KeyTexts(key)
 	if err != nil {
 		return "", err
 	}
@@ -757,7 +757,7 @@ func (r *routes[T]) replace(ctx context.Context, req Request, scope quarry.Scope
 	if err != nil {
 		return Response{}, err
 	}
-	put, err := r.res.ParseReplaceRequest(req.Media, req.Body, opts...)
+	put, err := r.res.Table().ParseReplaceRequest(req.Media, req.Body, opts...)
 	if err != nil {
 		return Response{}, err
 	}
@@ -796,7 +796,7 @@ func (r *routes[T]) taggedUpdates(scope quarry.Scope, write func(ctx context.Con
 func (r *routes[T]) taggedUpdate(ctx context.Context, in *quarry.Resource[T], scope quarry.Scope, res quarry.UpdateResult[T]) (tagged[quarry.UpdateResult[T]], error) {
 	rows := slices.Concat(res.Changed, res.Unchanged)
 	if len(rows) == 0 {
-		err := fmt.Errorf("exchange: %s: %w", r.res.Table(), quarry.ErrNotFound)
+		err := fmt.Errorf("exchange: %s: %w", r.res.Table().Name(), quarry.ErrNotFound)
 		return tagged[quarry.UpdateResult[T]]{}, err
 	}
 	etag, err := Tag(ctx, in, scope, r.tagger, rows[0])
@@ -821,7 +821,7 @@ func (r *routes[T]) updateOne(ctx context.Context, req Request, scope quarry.Sco
 	if err != nil {
 		return Response{}, err
 	}
-	parsed, err := r.res.ParsePatchRequest(req.Media, req.Body, opts...)
+	parsed, err := r.res.Table().ParsePatchRequest(req.Media, req.Body, opts...)
 	if err != nil {
 		return Response{}, err
 	}
@@ -850,7 +850,7 @@ func (r *routes[T]) updateMany(ctx context.Context, req Request, scope quarry.Sc
 	if err != nil {
 		return Response{}, err
 	}
-	parsed, err := r.res.ParsePatchRequest(req.Media, req.Body, opts...)
+	parsed, err := r.res.Table().ParsePatchRequest(req.Media, req.Body, opts...)
 	if err != nil {
 		return Response{}, err
 	}
@@ -963,14 +963,14 @@ func (r *routes[T]) unrestorable(ctx context.Context, key quarry.Key, scope quar
 	// policy alone.
 	reaching := scope
 	reaching.IncludeDeleted = true
-	exists, err := r.res.Exists(ctx, key, reaching, quarry.Primary())
+	exists, err := r.res.Table().Exists(ctx, key, reaching, quarry.Primary())
 	if err != nil {
 		return err
 	}
 	if exists {
 		return refused
 	}
-	err = fmt.Errorf("exchange: %s: %w", r.res.Table(), quarry.ErrNotFound)
+	err = fmt.Errorf("exchange: %s: %w", r.res.Table().Name(), quarry.ErrNotFound)
 	return err
 }
 
@@ -979,7 +979,7 @@ func (r *routes[T]) unrestorable(ctx context.Context, key quarry.Key, scope quar
 type batchKeys struct {
 	ids  []string
 	keys []quarry.Key
-	// texts are the canonical texts (quarry.Resource.KeyTexts) of each id
+	// texts are the canonical texts (quarry.Table.KeyTexts) of each id
 	// a key column holds, by id.
 	texts map[string]string
 }
@@ -1008,7 +1008,7 @@ func (r *routes[T]) batch(req Request) (batchKeys, error) {
 	}
 	targets := batchKeys{ids: ids, texts: make(map[string]string, len(ids))}
 	for _, id := range ids {
-		key, err := r.res.ParseKey(id)
+		key, err := r.res.Table().ParseKey(id)
 		if errors.Is(err, quarry.ErrNoSuchKey) {
 			continue
 		}
@@ -1032,7 +1032,7 @@ const ParamIDs = "id[]"
 // keyText is key's canonical text, by which two spellings of one key are
 // told one.
 func (r *routes[T]) keyText(key quarry.Key) (string, error) {
-	texts, err := r.res.KeyTexts(key)
+	texts, err := r.res.Table().KeyTexts(key)
 	if err != nil {
 		return "", err
 	}
@@ -1045,7 +1045,7 @@ func (r *routes[T]) keyText(key quarry.Key) (string, error) {
 func (r *routes[T]) failures(targets batchKeys, rows []T) ([]client.Failure, error) {
 	matched := make(map[string]bool, len(rows))
 	for _, row := range rows {
-		key, err := r.res.Key(row)
+		key, err := r.res.Table().Key(row)
 		if err != nil {
 			return nil, err
 		}

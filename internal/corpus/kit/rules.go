@@ -33,9 +33,9 @@ func (w RuleWriter[V]) PatchRow(t *testing.T, body string) error {
 // Parse is body parsed as a JSON Patch, or as a merge patch where it is an
 // object.
 func (w RuleWriter[V]) Parse(body string, opts ...quarry.PatchOption) (*patch.ParsedPatch, error) {
-	parse := w.Resource.ParsePatch
+	parse := w.Resource.Table().ParsePatch
 	if strings.HasPrefix(body, "{") {
-		parse = w.Resource.ParseMergePatch
+		parse = w.Resource.Table().ParseMergePatch
 	}
 	parsed, err := parse([]byte(body), opts...)
 	return parsed, err
@@ -373,7 +373,7 @@ func (w RuleWriter[V]) serverCreate(t *testing.T, req *quarry.CreateRequest) *qu
 	require.NoError(t, err)
 	var in ruleInput[V]
 	require.NoError(t, json.Unmarshal(members, &in))
-	made, err := w.Resource.ServerCreateMap(map[string]any{"id": in.ID, "v": in.V})
+	made, err := w.Resource.Table().ServerCreateMap(map[string]any{"id": in.ID, "v": in.V})
 	require.NoError(t, err, "the members of a request ParseCreate made")
 	return made
 }
@@ -413,7 +413,7 @@ type ruleReplaceInput[V any] struct {
 // ReplaceRow replaces row a, the seeded row, with a body naming v: the
 // write every other path is held to.
 func ReplaceRow[V any](t *testing.T, w RuleWriter[V], v string) error {
-	req, err := w.Resource.ParseReplace([]byte(`{"v":` + v + `}`))
+	req, err := w.Resource.Table().ParseReplace([]byte(`{"v":` + v + `}`))
 	if err != nil {
 		return err
 	}
@@ -438,7 +438,7 @@ func replacePaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "ServerReplaceMap", Seeded: true, resets: true, Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			req, err := w.Resource.ServerReplaceMap(w.members(t, v))
+			req, err := w.Resource.Table().ServerReplaceMap(w.members(t, v))
 			if err != nil {
 				return err
 			}
@@ -446,7 +446,7 @@ func replacePaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "ServerReplaceMap of Members", Seeded: true, resets: true, Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			req, err := w.Resource.ParseReplace([]byte(`{"v":` + v + `}`))
+			req, err := w.Resource.Table().ParseReplace([]byte(`{"v":` + v + `}`))
 			if err != nil {
 				return err
 			}
@@ -454,13 +454,13 @@ func replacePaths[V any]() []RulePath[V] {
 			require.NoError(t, err)
 			var in ruleReplaceInput[V]
 			require.NoError(t, json.Unmarshal(members, &in))
-			made, err := w.Resource.ServerReplaceMap(map[string]any{"v": in.V})
+			made, err := w.Resource.Table().ServerReplaceMap(map[string]any{"v": in.V})
 			require.NoError(t, err, "the members of a request ParseReplace made")
 			_, err = w.Resource.Replace(t.Context(), made, quarry.Key{"a"}, quarry.Scope{})
 			return err
 		}},
 		{Name: "JSON Patch replace", Seeded: true, Keeps: true, Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			parsed, err := w.Resource.ParsePatch([]byte(`[{"op":"replace","path":"/v","value":` + v + `}]`))
+			parsed, err := w.Resource.Table().ParsePatch([]byte(`[{"op":"replace","path":"/v","value":` + v + `}]`))
 			if err != nil {
 				return err
 			}
@@ -481,7 +481,7 @@ func createPaths[V any]() []RulePath[V] {
 		return err
 	}
 	parsed := func(t *testing.T, w RuleWriter[V], body []byte, opts ...quarry.CreateOption) error {
-		req, err := w.Resource.ParseCreate(body)
+		req, err := w.Resource.Table().ParseCreate(body)
 		if err != nil {
 			return err
 		}
@@ -494,7 +494,7 @@ func createPaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "batch create", Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			reqs, err := w.Resource.ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
+			reqs, err := w.Resource.Table().ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
 			if err != nil {
 				return err
 			}
@@ -509,7 +509,7 @@ func createPaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "ServerCreateMap", Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			req, err := w.Resource.ServerCreateMap(w.members(t, v))
+			req, err := w.Resource.Table().ServerCreateMap(w.members(t, v))
 			if err != nil {
 				return err
 			}
@@ -517,7 +517,7 @@ func createPaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "ServerCreateMap of Members", Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			req, err := w.Resource.ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
+			req, err := w.Resource.Table().ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
 			if err != nil {
 				return err
 			}
@@ -525,7 +525,7 @@ func createPaths[V any]() []RulePath[V] {
 			return err
 		}},
 		{Name: "ServerCreateMap of batch Members", Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			reqs, err := w.Resource.ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
+			reqs, err := w.Resource.Table().ParseCreateBatch([]byte(`[{"id":"a","v":` + v + `}]`))
 			if err != nil {
 				return err
 			}
@@ -576,7 +576,7 @@ func UpsertPaths[V any]() []RulePath[V] {
 	}
 	paths := []RulePath[V]{
 		{Name: "body upsert", Seeded: true, Keeps: true, Write: func(t *testing.T, w RuleWriter[V], v string) error {
-			req, err := w.Resource.ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
+			req, err := w.Resource.Table().ParseCreate([]byte(`{"id":"a","v":` + v + `}`))
 			if err != nil {
 				return err
 			}

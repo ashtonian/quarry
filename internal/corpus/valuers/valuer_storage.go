@@ -164,7 +164,7 @@ func checkTaggedJSON[T any](t *testing.T, b kit.SQLBackend, provider *quarry.Pro
 	t.Helper()
 	r, err := quarry.New[T](provider, table, quarry.ClientKeys(), belowTaggedColumns())
 	require.NoError(t, err)
-	created, err := r.ParseCreate([]byte(`{"id":"a","point":{"x":1,"y":2},"place":{"x":1,"y":2},"tags":{"k":"v"},"pairs":{"k":"v"}}`))
+	created, err := r.Table().ParseCreate([]byte(`{"id":"a","point":{"x":1,"y":2},"place":{"x":1,"y":2},"tags":{"k":"v"},"pairs":{"k":"v"}}`))
 	require.NoError(t, err)
 	_, err = r.Create(t.Context(), []*quarry.CreateRequest{created}, quarry.Scope{})
 	require.NoError(t, err)
@@ -173,9 +173,9 @@ func checkTaggedJSON[T any](t *testing.T, b kit.SQLBackend, provider *quarry.Pro
 
 	update := func(t *testing.T, body string, merge bool) {
 		t.Helper()
-		parse := r.ParsePatch
+		parse := r.Table().ParsePatch
 		if merge {
-			parse = r.ParseMergePatch
+			parse = r.Table().ParseMergePatch
 		}
 		p, err := parse([]byte(body))
 		require.NoError(t, err, body)
@@ -214,7 +214,7 @@ func checkTaggedJSON[T any](t *testing.T, b kit.SQLBackend, provider *quarry.Pro
 			{url.Values{filter.ParamSort: {"-place.x"}}, 1},
 			{url.Values{filter.ParamFacets: {"point.x"}}, 1},
 		} {
-			req, err := r.ParseList(tc.query)
+			req, err := r.Table().ParseList(tc.query)
 			require.NoError(t, err, tc.query)
 			page, err := r.List(t.Context(), req, quarry.Scope{})
 			require.NoError(t, err, tc.query)
@@ -240,13 +240,13 @@ func checkTaggedJSON[T any](t *testing.T, b kit.SQLBackend, provider *quarry.Pro
 		}
 	})
 	t.Run("an upsert and a replace store the value's JSON", func(t *testing.T) {
-		upserted, err := r.ParseCreate([]byte(`{"id":"a","place":{"x":4,"y":4},"pairs":{"u":"v"}}`))
+		upserted, err := r.Table().ParseCreate([]byte(`{"id":"a","place":{"x":4,"y":4},"pairs":{"u":"v"}}`))
 		require.NoError(t, err)
 		_, err = r.Create(t.Context(), []*quarry.CreateRequest{upserted}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.MergeExisting()))
 		require.NoError(t, err)
 		assert.Equal(t, map[string]string{"point": `{"x":3,"y":7}`, "place": `{"x":4,"y":4}`, "tags": `{"n":"m"}`, "pairs": `{"u":"v"}`},
 			taggedTexts(t, b, db, table))
-		replaced, err := r.ParseReplace([]byte(`{"point":{"x":8,"y":8},"place":{"x":9,"y":9},"tags":{"t":"u"},"pairs":{"w":"x"}}`))
+		replaced, err := r.Table().ParseReplace([]byte(`{"point":{"x":8,"y":8},"place":{"x":9,"y":9},"tags":{"t":"u"},"pairs":{"w":"x"}}`))
 		require.NoError(t, err)
 		_, err = r.Replace(t.Context(), replaced, quarry.Key{"a"}, quarry.Scope{})
 		require.NoError(t, err)
@@ -280,9 +280,9 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 	members := map[string]string{"point": `{"x":5}`, "place": `{"x":5}`, "tags": `{"k":"v"}`, "pairs": `{"k":"v"}`}
 	for _, c := range taggedColumns() {
 		t.Run(c.column, func(t *testing.T) {
-			_, err := r.ParseMergePatch([]byte(`{"` + c.column + `":` + members[c.column] + `}`))
+			_, err := r.Table().ParseMergePatch([]byte(`{"` + c.column + `":` + members[c.column] + `}`))
 			refused(t, err, quarryerr.CodePatchValueInvalid, c)
-			_, err = r.ParsePatch([]byte(`[{"op":"replace","path":"/` + c.column + `/x","value":5}]`))
+			_, err = r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/` + c.column + `/x","value":5}]`))
 			refused(t, err, quarryerr.CodePatchValueInvalid, c)
 		})
 	}
@@ -296,7 +296,7 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 		{url.Values{filter.ParamFilter: {`{"tags":{"$has_key":"k"}}`}}, quarryerr.CodeInvalidOperator, taggedColumns()[2]},
 		{url.Values{filter.ParamFilter: {`{"pairs":{"$contains":{"k":"v"}}}`}}, quarryerr.CodeInvalidOperator, taggedColumns()[3]},
 	} {
-		_, err := r.ParseList(tc.query)
+		_, err := r.Table().ParseList(tc.query)
 		refused(t, err, tc.code, tc.c)
 	}
 }

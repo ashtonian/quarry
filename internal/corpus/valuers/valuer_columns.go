@@ -227,18 +227,18 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 		} {
 			t.Run("a merge patch into "+tc.column, func(t *testing.T) {
 				merge := []byte(`{"` + tc.column + `":` + tc.object + `}`)
-				_, err := r.ParseMergePatch(merge)
+				_, err := r.Table().ParseMergePatch(merge)
 				refused(t, err, "/"+tc.column, tc.column, tc.typeName)
-				_, err = r.ParseMergePatch(merge, quarry.WithPatchFindings())
+				_, err = r.Table().ParseMergePatch(merge, quarry.WithPatchFindings())
 				refused(t, err, "/"+tc.column, tc.column, tc.typeName)
-				_, err = r.MergePatchMap(map[string]any{tc.column: map[string]any{"k": "v"}})
+				_, err = r.Table().MergePatchMap(map[string]any{tc.column: map[string]any{"k": "v"}})
 				refused(t, err, "/"+tc.column, tc.column, tc.typeName)
-				_, err = r.ServerMergePatchMap(map[string]any{tc.column: map[string]any{"k": "v"}})
+				_, err = r.Table().ServerMergePatchMap(map[string]any{tc.column: map[string]any{"k": "v"}})
 				refused(t, err, "/"+tc.column, tc.column, tc.typeName)
 			})
 		}
 		t.Run("a merge patch's object for a list", func(t *testing.T) {
-			_, err := r.ParseMergePatch([]byte(`{"stops":{"k":"v"}}`))
+			_, err := r.Table().ParseMergePatch([]byte(`{"stops":{"k":"v"}}`))
 			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
@@ -258,15 +258,15 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 			} {
 				t.Run("a JSON Patch "+op.name+" of "+op.path, func(t *testing.T) {
 					body := []byte(`[{"op":"` + op.name + `","path":"` + op.path + `"` + op.rest + `}]`)
-					_, err := r.ParsePatch(body)
+					_, err := r.Table().ParsePatch(body)
 					refused(t, err, op.path, tc.column, tc.typeName)
-					_, err = r.ParsePatch(body, quarry.WithPatchFindings())
+					_, err = r.Table().ParsePatch(body, quarry.WithPatchFindings())
 					refused(t, err, op.path, tc.column, tc.typeName)
 				})
 			}
 		}
 		t.Run("a JSON Patch copy from below a column", func(t *testing.T) {
-			_, err := r.ParsePatch([]byte(`[{"op":"copy","from":"/place/x","path":"/shape/name"}]`))
+			_, err := r.Table().ParsePatch([]byte(`[{"op":"copy","from":"/place/x","path":"/shape/name"}]`))
 			refused(t, err, "/shape/name", "place", "kit.RulePointText")
 		})
 		for _, tc := range []struct{ column, typeName string }{{"lines", "kit.RowLines"}, {"words", "kit.RowWords"}} {
@@ -275,7 +275,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 				{"add", core.FormatPointer(tc.column, "-")},
 			} {
 				t.Run("an append to "+tc.column+" by "+op.name, func(t *testing.T) {
-					p, err := r.ParsePatch([]byte(`[{"op":"` + op.name + `","path":"` + op.path + `","value":"z"}]`))
+					p, err := r.Table().ParsePatch([]byte(`[{"op":"` + op.name + `","path":"` + op.path + `","value":"z"}]`))
 					require.NoError(t, err, "the catalog says what the column is")
 					_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 					refusedAs(t, "SQLTextArray", err, op.path, tc.column, tc.typeName)
@@ -283,7 +283,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 			}
 		}
 		t.Run("an element of a list of scalars", func(t *testing.T) {
-			p, err := r.ParsePatch([]byte(`[{"op":"replace","path":"/words/0","value":"q"}]`))
+			p, err := r.Table().ParsePatch([]byte(`[{"op":"replace","path":"/words/0","value":"q"}]`))
 			require.NoError(t, err)
 			_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
 			refusal, ok := errors.AsType[*quarryerr.Error](err)
@@ -294,9 +294,9 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 
 		update := func(t *testing.T, body string, merge bool) {
 			t.Helper()
-			parse := r.ParsePatch
+			parse := r.Table().ParsePatch
 			if merge {
-				parse = r.ParseMergePatch
+				parse = r.Table().ParseMergePatch
 			}
 			p, err := parse([]byte(body))
 			require.NoError(t, err, body)

@@ -119,7 +119,7 @@ A member a whole write leaves out, or sends as a `null` its type holds none of, 
 A server that decodes a body into a type of its own, to validate it and run its hooks before `ServerCreateMap` or `ServerReplaceMap`, loses which members the client left out: encoding/json leaves each at its zero value, and the type writes it unless it is tagged `omitempty` or `omitzero`, which would also turn an explicit zero into the default. So it parses the body first and decodes the request's `Members` instead ([creates](writes.md#reading-a-create-body), [replaces](writes.md#reading-a-replace-body)):
 
 ```go
-req, err := widgets.ParseCreate(body) // refuses what the create refuses, a missing required member included
+req, err := widgets.Table().ParseCreate(body) // refuses what the create refuses, a missing required member included
 if err != nil {
 	return err
 }
@@ -133,7 +133,7 @@ if err != nil {
 	return err
 }
 // validate in and run its hooks, then write what it holds
-made, err := widgets.ServerCreateMap(map[string]any{"id": in.ID, "profile": in.Profile})
+made, err := widgets.Table().ServerCreateMap(map[string]any{"id": in.ID, "profile": in.Profile})
 ```
 
 `Members` holds each document as the write stores it, its defaults filled at every depth: for `{"id":"b","profile":{"name":"n","owner":"o"}}`, a create of the `Profile` above, it is `{"id":"b","profile":{"limit":10,"mode":"auto","name":"n","owner":"o","status":"draft"}}`, where decoding the body would leave `status`, `limit` and `mode` empty. The Go value the type then holds writes the row the parsed request writes.
@@ -163,7 +163,7 @@ A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` 
 |---|---|---|
 | Lists | The keyset ends on the key column, unless the sort names it | The keyset ends on each key column the sort does not name, in key order and in the sort's direction, so pages are stable under every sort; a cursor minted under another key is refused (E2082) |
 | Requests | The key column is a request field, tagged or not, the `TenantColumn` of a table with one row per tenant included, taking `eq`, the ranges and `in` as its type does (`filter.KeyOperators`: no range on a boolean, network or [database enum](#database-enums) key) | Every key column is a request field, each taking its own type's, but the `TenantColumn`: the scope names the tenant, so a filter on it is refused (E2071) unless its field is tagged `quarry:"filter"` |
-| A row's key | `Resource.Key(item)` is a `quarry.Key` of one value | A `quarry.Key` of a value per column, in key order |
+| A row's key | `Table.Key(item)` is a `quarry.Key` of one value | A `quarry.Key` of a value per column, in key order |
 | Updates | `ByID(id)`, `ByIDs(ids...)`, or `ByKey` / `ByKeys` with one-value keys | `ByKey(k)`, `ByKeys(ks...)`; a key of another length than the key is `ErrKeyInvalid`, naming both lengths. One key compiles to the AND of its columns' equalities, a set of keys to the row value of the columns `IN` the set, bound as one parameter whatever its size |
 | Update batches | `RowUpdate.Key`: one-value keys | `RowUpdate.Key`: a value per column; rows lock in key order, column by column |
 | Relations | Each correlation is one column | Each correlation pairs a column with each key column, by position ([keys of several columns](relations.md#keys-of-several-columns)); a request names a related row by its key without the tenant column ([keys that hold the tenant](relations.md#keys-that-hold-the-tenant)) |
@@ -396,11 +396,11 @@ A definition and every resource bound from it name the column each scoping and l
 | `quarry.UpdatedAt(column)` | `Definition.UpdatedAtColumnName` |
 | `quarry.VersionColumn(column)` | `Definition.VersionColumnName` |
 
-Each returns a string `Define` fixed and allocates nothing, so a request path may call it freely. The table is `Definition.Table`, and a resource's key columns are `Resource.PrimaryKeyColumns`, a copy.
+Each returns a string `Define` fixed and allocates nothing, so a request path may call it freely. The table is `Definition.Table`, and a resource's key columns are `Table.PrimaryKeyColumns`, a copy.
 
 ```go
-updated := devices.UpdatedAtColumnName() // "updated_at"
-version := devices.VersionColumnName()   // "": Devices declares no VersionColumn
+updated := devices.Table().UpdatedAtColumnName() // "updated_at"
+version := devices.Table().VersionColumnName()   // "": Devices declares no VersionColumn
 ```
 
 ### Defaults
@@ -507,7 +507,7 @@ The limits follow one rule, which filters and patches read alike through `(*Pars
 | `WithMaxDepth(n)` | int | `5` | Filter boolean nesting, JSON filter document nesting, patch JSON Pointer segments and merge patch nesting, one bound for both. `0` is the default; negative is refused; the smallest depth is `1` |
 | `WithMaxCost(n)` | int | `50` | `0` is the default; negative is refused. Estimated filter cost: about 1 per indexed condition, 10 per unindexed one, more for documents, relations, unanchored patterns and `$or`; a `$in` / `$nin` set costs one condition whatever its size |
 | `WithMaxInputSize(n)` | int | `65536` | Filter / patch body bytes; `0` or less is unlimited, for filters and patches alike. A filter is bounded by it in a query string and in a POST list body alike. A request body is bounded however the parsers are: unlimited, a patch body read from a request is held to 1 MiB (`(*ParserConfig).PatchBodyLimit`), as a list body is (`ListBodyLimit`) |
-| `WithMaxListBodySize(n)` | int | `0`: derived, `MaxInputSize` + `16384` (`81920` at the default input size), or `1048576` when `MaxInputSize` is unlimited | Bytes of a QUERY or POST list body ([`Resource.ParseListBody`](http-errors.md#the-same-request-as-a-post-body)); a body over it is E2063, read no further. `0` derives it; negative is refused. A list body is always bounded, since nothing in front of a handler bounds a body as header limits bound a URL. The derived headroom holds the members beside the filter: a cursor (at most 4096 bytes), sort, search, name lists and the JSON around them. Set it explicitly to at least `MaxInputSize` plus that room, or a filter a GET carries is refused in a body. `(*ParserConfig).ListBodyLimit` returns the effective bound |
+| `WithMaxListBodySize(n)` | int | `0`: derived, `MaxInputSize` + `16384` (`81920` at the default input size), or `1048576` when `MaxInputSize` is unlimited | Bytes of a QUERY or POST list body ([`Table.ParseListBody`](http-errors.md#the-same-request-as-a-post-body)); a body over it is E2063, read no further. `0` derives it; negative is refused. A list body is always bounded, since nothing in front of a handler bounds a body as header limits bound a URL. The derived headroom holds the members beside the filter: a cursor (at most 4096 bytes), sort, search, name lists and the JSON around them. Set it explicitly to at least `MaxInputSize` plus that room, or a filter a GET carries is refused in a body. `(*ParserConfig).ListBodyLimit` returns the effective bound |
 | `WithMaxConditions(n)` | int | `20` | Filter leaf conditions. `0` is the default; negative is refused |
 | `WithMaxArraySize(n)` | int | `100` | `$in` / `$nin` members, array `$contains` elements, values in a JSON filter document. `0` is the default; negative is refused. A set or an array `$contains` list binds as one parameter whatever its size, so this alone bounds it; raise it with `WithMaxInputSize` for endpoints filtering by large sets |
 | `WithMaxDocumentDepth(n)` | int | `64` | How deeply, arrays and objects alike, the document a written value leaves at its field may nest: a create or replace body's member, a merge patch member, and a JSON Patch `add`, `replace`, `test` or `array_append` value, counted from the field (a value at `/attrs/a/b` starts two levels down, an appended element one); deeper is E2074 naming the path. `0` is the default; negative or above `1000` is refused: SQLite's JSON functions read no document nested more than 1,000 levels, and a stored one would fail every statement reading the column through them. PostgreSQL's and CockroachDB's jsonb set no fixed depth |
@@ -679,7 +679,7 @@ Builder options (`filtersql.List*`, `filtersql.With*`, `patch.With*`) are in [qu
 
 ## Per-call filter cost
 
-`Resource.ParseFilterWithCost(query, maxCost)` applies a positive server-selected budget to one filter parse. It preserves the Resource's schema, JSON decoder, clock and other limits without mutating shared configuration. Use `ParseFilter` and `ParseRequestFilter` for untrusted requests under the configured request budget; never accept a larger cost limit from request input. Stored filters can use a separately approved server-policy budget.
+`Table.ParseFilterWithCost(query, maxCost)` applies a positive server-selected budget to one filter parse. It preserves the Resource's schema, JSON decoder, clock and other limits without mutating shared configuration. Use `ParseFilter` and `ParseRequestFilter` for untrusted requests under the configured request budget; never accept a larger cost limit from request input. Stored filters can use a separately approved server-policy budget.
 
 ## Civil dates
 

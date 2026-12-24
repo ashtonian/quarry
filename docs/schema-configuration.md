@@ -155,6 +155,41 @@ The schema document publishes the members' rules in the section of each write ([
 
 A default the application may change later belongs where it is read: keep the member a pointer with `omitempty`, and resolve its default when reading. A `default` tag, by contrast, stores its value in each row.
 
+## Declaring fields in code
+
+A field's settings need not be struct tags. `quarry.Fields` takes declarations that [`quarryfield`](../quarryfield/quarryfield.go) builds, for a row type the application does not own, such as one sqlc or protobuf generates, or to have the compiler check each field a declaration names:
+
+```go
+var d Device
+quarry.MustDefine[Device]("devices",
+	quarry.TenantColumn("tenant_id"),
+	quarry.Fields(&d,
+		quarryfield.Of(&d.ID, quarryfield.Filter(), quarryfield.Sort()),
+		quarryfield.Of(&d.Name, quarryfield.Filter(), quarryfield.Patch(),
+			quarryfield.MaxLen(200), quarryfield.Required(core.WriteCreate|core.WriteReplace)),
+	),
+)
+```
+
+- **One model.** Each option says what one tag says, and the walk that reads tags reads both. The same declaration made either way gives byte-identical schema documents, OpenAPI documents and `quarrygen` catalogs, and is refused by the same rules.
+- **Declared once.** A setting comes from a field's tag or from code, never both: `Define` refuses `quarryfield.MaxLen` on a field whose tag has `maxlen`, and any capability option (`Filter`, `Patch`, …) on a field with a `quarry` tag, since that tag is the one list of its capabilities. Settings that do not overlap combine. A field is declared once, and an option given twice is refused. A refusal names the options that declared the field.
+- **The row.** `quarry.Fields` takes any value of the row type, and each `quarryfield.Of` points to one of its fields, a field an embedded struct promotes among them, so the compiler checks every name. The value is read for nothing but where its fields are. A pointer elsewhere is refused (a member of a named struct field is no field of the row), and so is a row of another type than the resource's. A field behind an embedded pointer needs the pointer set, such as `d := Device{Audit: &Audit{}}`.
+- **What stays in tags.** A field's name in requests and responses, and whether it is written at all (`json:"-"`), are what `encoding/json` reads, so only the `json` tag (or `core.WithFieldNameTag`'s) says them. A document's members declare their own `default`, `required` and bounds in their types' tags. A relation's composite target key is read from its element struct's `db` tags or the column convention.
+
+| Option | Tag |
+|---|---|
+| `Filter`, `Sort`, `Patch`, `Create`, `Server`, `Search`, `Facet`, `Include`, `Exclude` | `quarry` (`Exclude` is `"-"`) |
+| `FilterOps`, `PatchOps`, `SortDefault`, `Indexed`, `Label`, `Description` | `filter_ops`, `patch_ops`, `sort_default`, `indexed`, `label`, `description` |
+| `FacetTerms`, `FacetRanges` with `Between` and `AtLeast` | `facet` |
+| `Column` | `db` (`core.WithColumnTag`'s) |
+| `Enum`, `MinLen`, `MaxLen`, `Min`, `Max`, `Numeric`, `MinItems`, `MaxItems`, `Required` | `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems`, `maxitems`, `required` |
+| `Storage`, `EnumStorage`, `ScalarStorage` | `storage` |
+| `Geo`, `GeoSRID`, `GeoMembers` | `geo`, `geo_srid`, `geo_lat` and `geo_lon` |
+| `Relation` with a `Junction`, `RelationName` | `relation`, `relation_name` |
+| `Paths`, `Elements` with `Path` values | `paths`, `elements` |
+
+A `SchemaGenerator` used on its own takes the same row and declarations as `core.WithFields`.
+
 ## Keys
 
 A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` alone unless it names others. The columns must be unique together among the table's rows, and the schema must hold them so ([a key the schema holds unique](#a-key-the-schema-holds-unique)): columns two rows share page one of them out of every list and let an update by key change both. A key of several columns, such as a stock table's `("warehouse_id", "sku")`, serves wherever a one-column key does:
@@ -531,6 +566,7 @@ The limits follow one rule, which filters and patches read alike through `(*Pars
 | `WithColumnTag(tag)` | string | `"db"` | Tag holding column names |
 | `WithSortMaxFields(n)` | int | `3` | Sort fields a request may name |
 | `WithSearchParam(p)` | string | `"search"` | Query parameter a search schema advertises (`search.param` in the schema document), which a resource's `ParseList` reads beside `search`; the list body member stays `search`. `New` refuses a `p` that is another list parameter, an `AcceptParams` name or a flat filter on a field ([search parameter](http-errors.md#search-parameter)) |
+| `WithFields(row, fields...)` | `*T`, `...FieldDeclaration` | none | Fields of `T` [declared in code](#declaring-fields-in-code); calls accumulate, and `quarry.Fields` sets it for a resource |
 | `WithForeignTagKeys(keys...)` | `...string` | none | Tag keys another library reads, left alone though one is a character from a key quarry reads; calls accumulate |
 | `GeneratorOptions.DefaultFilterOps` | `map[FieldType][]string` | filter package defaults | Default operators per type; each must apply to the type (`filter.OperatorsFor`) |
 | `GeneratorOptions.DefaultPatchOps` | `map[FieldType][]string` | patch package defaults | Default patch operations per type |

@@ -1085,7 +1085,7 @@ func resourceColumns(gen *core.SchemaGenerator, walk *core.StructFields) ([]stri
 		}
 		prev, dup := byColumn[col]
 		if dup {
-			err = fmt.Errorf("fields %s and %s are both column %q", prev.GoName(), f.GoName(), col)
+			err = fmt.Errorf("fields %s and %s are both column %q", prev.Label(), f.GoName(), col)
 			return nil, nil, err
 		}
 		byColumn[col] = f
@@ -1219,6 +1219,10 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 	}
 	cfg = cfg.Effective()
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
+	err = gen.CheckDeclaredRows(r.rowType)
+	if err != nil {
+		return err
+	}
 	createKeys := rc.keys.bodyColumns(rc.pk, rc.tenant)
 	s, err := tagSchemas(gen, r.rowType, createKeys)
 	if err != nil {

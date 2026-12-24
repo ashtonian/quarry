@@ -71,7 +71,7 @@ func TestDefine_RefusesAValueSetTwice(t *testing.T) {
 
 	// Each call of these adds to what the ones before it declared.
 	additive := []string{
-		"ReadColumns", "QueryOnlyColumns", "ColumnType", "ReadExpr", "ParserOptions", "AcceptParams", "CustomizeSchemas",
+		"ReadColumns", "QueryOnlyColumns", "ColumnType", "ReadExpr", "ParserOptions", "Fields", "AcceptParams", "CustomizeSchemas",
 		"Unique", "LiveUnique", "Default", "GeneratedDefault", "DatabaseDefault",
 	}
 	assertEveryOption(t, "ResourceOption", covered, additive)

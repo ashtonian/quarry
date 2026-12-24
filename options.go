@@ -16,9 +16,22 @@ import (
 // replaces another. The key sources (ClientKeys and the rest) set one value
 // between them, and so do the search modes. Options that each add to a list
 // (ReadColumns, QueryOnlyColumns, ColumnType, ReadExpr, AcceptParams,
-// ParserOptions, CustomizeSchemas, Unique, LiveUnique and the defaults)
-// accumulate.
+// ParserOptions, Fields, CustomizeSchemas, Unique, LiveUnique and the
+// defaults) accumulate.
 type ResourceOption = engine.ResourceOption
+
+// Fields declares fields of the row type in code (package quarryfield), as
+// their struct tags would: a row type the application does not own, such as
+// one sqlc or protobuf generates, needs no quarry tag. row is any value of
+// the row type, and each declaration points to one of its fields, such as
+// quarryfield.Of(&row.Name, quarryfield.Filter()). Each setting of a field is
+// declared once, by its tag or here; Define refuses one declared twice, and
+// fields of another type than the row's.
+func Fields[T any](row *T, fields ...core.FieldDeclaration) ResourceOption {
+	generation := core.WithFields(row, fields...)
+	option := engine.ParserOptions(core.WithGeneratorOptions(generation))
+	return option
+}
 
 // PrimaryKey names the key's columns, in key order; the default is
 // core.DefaultPrimaryKey ("id") alone. The columns must be unique together

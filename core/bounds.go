@@ -156,7 +156,7 @@ func describeType(info TypeInfo) string {
 	return s
 }
 
-func readBounds(tag reflect.StructTag) (Bounds, error) {
+func readBounds(tag settings) (Bounds, error) {
 	var b Bounds
 	var err error
 	b.MinLen, err = lengthTag(tag, ConstraintMinLen)
@@ -203,7 +203,7 @@ func readBounds(tag reflect.StructTag) (Bounds, error) {
 	return b, nil
 }
 
-func lengthTag(tag reflect.StructTag, name string) (*int, error) {
+func lengthTag(tag settings, name string) (*int, error) {
 	text, ok := tag.Lookup(name)
 	if !ok {
 		return nil, nil
@@ -219,7 +219,7 @@ func lengthTag(tag reflect.StructTag, name string) (*int, error) {
 
 // numericTag reads the numeric tag: "12,2", or "12" for no digits after the
 // point, as numeric(12) declares.
-func numericTag(tag reflect.StructTag) (*Numeric, error) {
+func numericTag(tag settings) (*Numeric, error) {
 	text, ok := tag.Lookup(ConstraintNumeric)
 	if !ok {
 		return nil, nil
@@ -240,7 +240,7 @@ func numericTag(tag reflect.StructTag) (*Numeric, error) {
 	return numeric, nil
 }
 
-func numberTag(tag reflect.StructTag, name string) (string, error) {
+func numberTag(tag settings, name string) (string, error) {
 	text, ok := tag.Lookup(name)
 	if !ok {
 		return "", nil

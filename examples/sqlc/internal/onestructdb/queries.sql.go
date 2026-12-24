@@ -3,7 +3,7 @@
 //   sqlc v1.31.1
 // source: queries.sql
 
-package taggeddb
+package onestructdb
 
 import (
 	"context"
@@ -17,11 +17,11 @@ WHERE tenant_id = $1 AND id = $2
 
 type GetDeviceParams struct {
 	TenantID string `db:"tenant_id" json:"-"`
-	ID       string `db:"id" json:"id" quarry:"filter,sort"`
+	ID       string `db:"id" json:"id"`
 }
 
-// The one-struct alternative: sqlc's generated Device carries quarry's
-// tags through sqlc.yaml's overrides, and is the resource's type.
+// The one-struct alternative: sqlc's generated Device is the resource's
+// type, its fields declared in Go (fleet.DefineModel).
 func (q *Queries) GetDevice(ctx context.Context, arg GetDeviceParams) (Device, error) {
 	row := q.db.QueryRow(ctx, getDevice, arg.TenantID, arg.ID)
 	var i Device

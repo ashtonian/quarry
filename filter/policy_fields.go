@@ -85,7 +85,7 @@ func policyColumn(g *core.SchemaGenerator, table string, field *core.Field) (pol
 		c.field, err = policyFieldSchema(g, table, field, column)
 	}
 	if err != nil {
-		c.field, c.err = nil, fmt.Errorf("field %s: %w", field.GoName(), err)
+		c.field, c.err = nil, fmt.Errorf("field %s: %w", field.Label(), err)
 	}
 	return c, true
 }

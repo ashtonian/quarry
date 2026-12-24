@@ -95,7 +95,7 @@ func (s schemaFields) holds(g *core.SchemaGenerator, field *core.Field) (bool, e
 	}
 	column, ok, err := g.FieldColumn(field)
 	if err != nil {
-		err = fmt.Errorf("field %s: %w", field.GoName(), err)
+		err = fmt.Errorf("field %s: %w", field.Label(), err)
 		return false, err
 	}
 	held := ok && s.keys[column]
@@ -143,7 +143,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		// unread is refused rather than ignored.
 		err = field.CheckMemberRules()
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		var held bool
@@ -165,7 +165,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		}
 		err = jsonkeys.CheckDecodable(field.Type())
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		// So are the rules its document's members declare (rulesOf), which
@@ -173,7 +173,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		if tags.Relation == "" {
 			_, err = rulesOf(field.Type())
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		}
@@ -190,7 +190,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 
 		info, err := g.FieldType(field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		fieldType := info.Type
@@ -206,21 +206,21 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 				}
 				op := PatchOp(p)
 				if !IsValidOp(op) {
-					err = fmt.Errorf("field %s: unknown patch operation %q", field.GoName(), p)
+					err = fmt.Errorf("field %s: unknown patch operation %q", field.Label(), p)
 					return nil, err
 				}
 				if op == PatchOpRemove && !nullable && tags.Relation == "" {
 					v := field.Type()
 					if mustHoldElement(v, bounds) {
-						err = fmt.Errorf("field %s: patch operation remove empties the array, which minitems %d refuses", field.GoName(), *bounds.MinItems)
+						err = fmt.Errorf("field %s: patch operation remove empties the array, which minitems %d refuses", field.Label(), *bounds.MinItems)
 						return nil, err
 					}
-					err = fmt.Errorf("field %s: %w (core.IsNullableType: a pointer, slice, map or interface, or a type whose zero value writes NULL and scans NULL back, such as sql.NullString), got %s", field.GoName(), ErrRemoveNeedsNull, gowalker.TypeText(field.Type()))
+					err = fmt.Errorf("field %s: %w (core.IsNullableType: a pointer, slice, map or interface, or a type whose zero value writes NULL and scans NULL back, such as sql.NullString), got %s", field.Label(), ErrRemoveNeedsNull, gowalker.TypeText(field.Type()))
 					return nil, err
 				}
 				matched := op == PatchOpArrayAppend && isFixedArray(field.Type())
 				if matched {
-					err = fmt.Errorf("field %s: array_append cannot grow a fixed-size array (%s)", field.GoName(), gowalker.TypeText(field.Type()))
+					err = fmt.Errorf("field %s: array_append cannot grow a fixed-size array (%s)", field.Label(), gowalker.TypeText(field.Type()))
 					return nil, err
 				}
 				allowedOps = append(allowedOps, op)
@@ -228,7 +228,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		} else {
 			defaults, configured, err := defaultOpsFor(g, fieldType)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			v := field.Type()
@@ -257,7 +257,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 
 		sqlColumn, err := g.ColumnName(fieldName, tags.Column)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 
@@ -268,12 +268,12 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		}
 		if !bounds.IsZero() {
 			if tags.Relation != "" {
-				err = fmt.Errorf("field %s: minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation", field.GoName())
+				err = fmt.Errorf("field %s: minlen, maxlen, min, max, numeric, minitems and maxitems do not apply to a relation", field.Label())
 				return nil, err
 			}
 			err = bounds.Check(info, columnType(field.Type()))
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			if bounds.BoundsValues() {
@@ -293,19 +293,19 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		if tags.Relation != "" {
 			rel, err := g.RelationTag(walk, field)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			if len(rel.TargetColumns) == 1 {
 				err = checkRelationKeyType(field.Type())
 				if err != nil {
-					err = fmt.Errorf("field %s: %w", field.GoName(), err)
+					err = fmt.Errorf("field %s: %w", field.Label(), err)
 					return nil, err
 				}
 			} else {
 				membership, err = tagMembership(g, field, rel)
 				if err != nil {
-					err = fmt.Errorf("field %s: %w", field.GoName(), err)
+					err = fmt.Errorf("field %s: %w", field.Label(), err)
 					return nil, err
 				}
 			}
@@ -317,7 +317,7 @@ func generatePatchSchema(g *core.SchemaGenerator, t reflect.Type, fields schemaF
 		path := core.FormatPointer(fieldName)
 		_, duplicate := paths[path]
 		if duplicate {
-			fieldErr := fmt.Errorf("field %s: duplicate patch path %q", field.GoName(), path)
+			fieldErr := fmt.Errorf("field %s: duplicate patch path %q", field.Label(), path)
 			return nil, fieldErr
 		}
 		required := field.MemberRules().Required

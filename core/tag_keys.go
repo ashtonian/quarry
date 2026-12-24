@@ -7,11 +7,12 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 )
 
-// quarryTagKeys are the struct tag keys quarry reads on a walked field,
-// beside the generator's field-name and column tags: the quarry tag, the
-// keys readTags reads (textTags, boolTags), the constraints readConstraints
-// reads and the rule tags readRowRules reads.
-func quarryTagKeys() []string {
+// TagKeys are the struct tag keys quarry reads on a row's field, beside the
+// generator's field-name and column tags: the quarry tag, the annotations
+// (Tags), the constraints (enum and the bounds) and the rules (default,
+// default_on, required). A field declared in code (WithFields) is declared
+// by the same keys.
+func TagKeys() []string {
 	var t Tags
 	keys := []string{"quarry"}
 	for _, b := range boolTags(&t) {
@@ -67,7 +68,7 @@ func (m refusedTagKey) err() error {
 // keys sit one character from them, bson beside json.
 func refusedTagKeys(d gowalker.Declaration, k fieldsKey) []refusedTagKey {
 	var found []refusedTagKey
-	known := quarryTagKeys()
+	known := TagKeys()
 	retired := retiredTagKeys()
 	for key := range d.TagKeys() {
 		if key == k.name || key == k.column {

@@ -394,7 +394,7 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 		must(t, stock.Do(ctx, http.MethodPatch, Key{"w1", "a/b"}, Call{Body: map[string]int{"qty": 3}}, &patched))
 		checkJSON(t, string(wire.Exchanges["patch_composite_key"].Response.Body), encode(t, patched))
 
-		q, err := filtered.Values()
+		q, err := filtered.Untyped().Values()
 		must(t, err)
 		var page client.Page[json.RawMessage]
 		must(t, items.Do(ctx, http.MethodGet, nil, Call{Query: q}, &page))
@@ -433,7 +433,7 @@ type wireItems = *Client[wireItem, wireItemCreate, wireItemPatch]
 // given get's recorded answer: the three answer one page.
 func eachTransport(t *testing.T, srv *httptest.Server, served *replay, params client.ListParams[wireItem], get, body string, send func(t *testing.T, items wireItems, recorded string)) {
 	t.Helper()
-	q, err := params.Values()
+	q, err := params.Untyped().Values()
 	must(t, err)
 	length := len(srv.URL + "/wire_items?" + q.Encode())
 	for _, tt := range []struct {

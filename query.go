@@ -96,7 +96,7 @@ func (q Query[T]) Request() (*ListRequest, error) {
 	}
 	p := q.expr.params
 	p.NoRows = q.expr.takeZero || p.NoRows
-	values, err := p.Values()
+	values, err := p.Untyped().Values()
 	if err != nil {
 		return nil, err
 	}

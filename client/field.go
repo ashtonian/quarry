@@ -24,47 +24,37 @@ func (f Field[T, V]) Name() string { return f.name }
 
 // Eq matches rows whose field equals v.
 func (f Field[T, V]) Eq(v V) Cond[T] {
-	eq := condition[T](f.name, opEq, v)
+	eq := Cond[T](Compare(f.name, OpEq, v))
 	return eq
 }
 
 // Ne matches rows whose field differs from v.
 func (f Field[T, V]) Ne(v V) Cond[T] {
-	ne := condition[T](f.name, opNe, v)
+	ne := Cond[T](Compare(f.name, OpNe, v))
 	return ne
 }
 
 // In matches rows whose field is one of vs.
 func (f Field[T, V]) In(vs ...V) Cond[T] {
-	matched := condition[T](f.name, opIn, list(vs))
+	matched := Cond[T](CompareList(f.name, OpIn, vs))
 	return matched
 }
 
 // Nin matches rows whose field is none of vs.
 func (f Field[T, V]) Nin(vs ...V) Cond[T] {
-	nin := condition[T](f.name, opNin, list(vs))
+	nin := Cond[T](CompareList(f.name, OpNin, vs))
 	return nin
 }
 
 // Null matches rows whose field is null.
 func (f Field[T, V]) Null() Cond[T] {
-	null := isNull[T](f.name)
+	null := Cond[T](Compare(f.name, OpNull, true))
 	return null
 }
 
 // NotNull matches rows whose field is not null.
 func (f Field[T, V]) NotNull() Cond[T] {
-	null := notNull[T](f.name)
-	return null
-}
-
-func isNull[T any](name string) Cond[T] {
-	null := condition[T](name, opNull, true)
-	return null
-}
-
-func notNull[T any](name string) Cond[T] {
-	null := condition[T](name, opNotNull, true)
+	null := Cond[T](Compare(f.name, OpNotNull, true))
 	return null
 }
 
@@ -80,25 +70,25 @@ func NewOrdered[T, V any](name string) Ordered[T, V] {
 
 // Gt matches rows whose field is greater than v.
 func (f Ordered[T, V]) Gt(v V) Cond[T] {
-	gt := condition[T](f.name, opGt, v)
+	gt := Cond[T](Compare(f.name, OpGt, v))
 	return gt
 }
 
 // Gte matches rows whose field is at least v.
 func (f Ordered[T, V]) Gte(v V) Cond[T] {
-	gte := condition[T](f.name, opGte, v)
+	gte := Cond[T](Compare(f.name, OpGte, v))
 	return gte
 }
 
 // Lt matches rows whose field is less than v.
 func (f Ordered[T, V]) Lt(v V) Cond[T] {
-	lt := condition[T](f.name, opLt, v)
+	lt := Cond[T](Compare(f.name, OpLt, v))
 	return lt
 }
 
 // Lte matches rows whose field is at most v.
 func (f Ordered[T, V]) Lte(v V) Cond[T] {
-	lte := condition[T](f.name, opLte, v)
+	lte := Cond[T](Compare(f.name, OpLte, v))
 	return lte
 }
 
@@ -114,19 +104,19 @@ func NewText[T any](name string) Text[T] {
 // Like matches rows whose field matches the SQL LIKE pattern (% any run, _
 // one character, \ escapes).
 func (f Text[T]) Like(pattern string) Cond[T] {
-	like := condition[T](f.name, opLike, pattern)
+	like := Cond[T](Compare(f.name, OpLike, pattern))
 	return like
 }
 
 // ILike is Like, ignoring case.
 func (f Text[T]) ILike(pattern string) Cond[T] {
-	iLike := condition[T](f.name, opILike, pattern)
+	iLike := Cond[T](Compare(f.name, OpILike, pattern))
 	return iLike
 }
 
 // Contains matches rows whose field contains s.
 func (f Text[T]) Contains(s string) Cond[T] {
-	contains := condition[T](f.name, opContains, s)
+	contains := Cond[T](Compare(f.name, OpContains, s))
 	return contains
 }
 
@@ -152,13 +142,13 @@ func NewSortKey[T any](name string) SortKey[T] {
 
 // Asc sorts by the field, ascending.
 func (k SortKey[T]) Asc() Order[T] {
-	asc := Order[T]{field: k.key}
+	asc := Order[T](Asc(k.key))
 	return asc
 }
 
 // Desc sorts by the field, descending.
 func (k SortKey[T]) Desc() Order[T] {
-	desc := Order[T]{field: k.key, desc: true}
+	desc := Order[T](Desc(k.key))
 	return desc
 }
 

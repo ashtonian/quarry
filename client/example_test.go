@@ -56,7 +56,7 @@ func Example() {
 		Sort:     client.Sort[Device]{Devices.LastSeen.Desc(), Devices.Name.Asc()},
 		PageSize: 50,
 	}
-	q, err := params.Values()
+	q, err := params.Untyped().Values()
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -112,7 +112,7 @@ func ExamplePage() {
 	if page.PageInfo.HasNextPage {
 		params.Cursor = page.PageInfo.EndCursor
 	}
-	q, err := params.Values()
+	q, err := params.Untyped().Values()
 	if err != nil {
 		fmt.Println(err)
 		return

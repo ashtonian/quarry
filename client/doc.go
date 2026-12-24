@@ -21,7 +21,7 @@
 //	q, err := client.ListParams[Device]{
 //		Filter: client.And(Devices.Name.Like("pump-%"), Devices.LastSeen.Gte(client.Ago(24*time.Hour))),
 //		Sort:   client.Sort[Device]{Devices.LastSeen.Desc()},
-//	}.Values()
+//	}.Untyped().Values()
 //
 // The field types follow the operators each value type can declare; the
 // server still refuses an operator a field does not allow. An array

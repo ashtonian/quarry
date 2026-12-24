@@ -34,19 +34,19 @@ func (a Array[T, E]) Element() Field[ArrayElement[E], E] {
 // Contains matches rows whose array holds every one of es. Contains of
 // nothing matches every row whose array is not null.
 func (a Array[T, E]) Contains(es ...E) Cond[T] {
-	contains := condition[T](a.name, opContains, list(es))
+	contains := Cond[T](CompareList(a.name, OpContains, es))
 	return contains
 }
 
 // Null matches rows whose array is null.
 func (a Array[T, E]) Null() Cond[T] {
-	null := isNull[T](a.name)
+	null := Cond[T](Compare(a.name, OpNull, true))
 	return null
 }
 
 // NotNull matches rows whose array is not null.
 func (a Array[T, E]) NotNull() Cond[T] {
-	null := notNull[T](a.name)
+	null := Cond[T](Compare(a.name, OpNotNull, true))
 	return null
 }
 
@@ -61,14 +61,14 @@ func (a Array[T, E]) Append(e E) Operation {
 // holding for that one element. The empty filter matches rows with any
 // element.
 func (a Array[T, E]) Some(c Cond[ArrayElement[E]]) Cond[T] {
-	some := nested[T](a.name, opSome, c)
+	some := Cond[T](Nested(a.name, OpSome, Filter(c)))
 	return some
 }
 
 // None matches rows with no element c holds for. The empty filter matches
 // rows with no element.
 func (a Array[T, E]) None(c Cond[ArrayElement[E]]) Cond[T] {
-	none := nested[T](a.name, opNone, c)
+	none := Cond[T](Nested(a.name, OpNone, Filter(c)))
 	return none
 }
 
@@ -76,7 +76,7 @@ func (a Array[T, E]) None(c Cond[ArrayElement[E]]) Cond[T] {
 // unknown on fails it, as one c is false on does. A row with no element
 // matches. The empty filter is ErrEmptyEvery.
 func (a Array[T, E]) Every(c Cond[ArrayElement[E]]) Cond[T] {
-	quantified := every[T](a.name, c)
+	quantified := Cond[T](Nested(a.name, OpEvery, Filter(c)))
 	return quantified
 }
 

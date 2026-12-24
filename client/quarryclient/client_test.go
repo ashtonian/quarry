@@ -970,7 +970,7 @@ func TestClient_ALongListIsItsBodyByTheConfiguredMethod(t *testing.T) {
 		for method, want := range methods {
 			t.Run(name+" by "+strconv.Quote(method), func(t *testing.T) {
 				srv, rec := serve(t, answer(http.StatusOK, jsonMediaType, `{"items":[],"page_info":{"has_next_page":false},"facets":{"name":[{"key":"a","count":2}]}}`))
-				q, err := call.params.Values()
+				q, err := call.params.Untyped().Values()
 				must(t, err)
 				limit := len(srv.URL + "/devices?" + q.Encode())
 				for _, bound := range []int{0, limit, limit - 1} {
@@ -981,7 +981,7 @@ func TestClient_ALongListIsItsBodyByTheConfiguredMethod(t *testing.T) {
 				get := recorded{http.MethodGet, "/devices", q.Encode(), "", ""}
 				check(t, get, sent[0], "no bound")
 				check(t, get, sent[1], "a URL at the bound")
-				body, err := call.params.Body()
+				body, err := call.params.Untyped().Body()
 				must(t, err)
 				want.contentType, want.body = jsonMediaType, string(body)
 				check(t, want, sent[2], "a URL past the bound")

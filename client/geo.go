@@ -27,7 +27,10 @@ func Box(topLeft, bottomRight Point) Shape {
 
 // Polygon is the region inside points, in order; the server takes 3 to 100.
 func Polygon(points ...Point) Shape {
-	polygon := Shape{points: list(points)}
+	// A copy, never nil: the shape does not share the caller's backing
+	// array, and a polygon of no points still encodes as one.
+	copied := append(make([]Point, 0, len(points)), points...)
+	polygon := Shape{points: copied}
 	return polygon
 }
 
@@ -61,11 +64,18 @@ func (g Geo[T]) Name() string { return g.name }
 // Near matches rows within meters of p. A distance that is not a positive,
 // finite length is ErrOperand: the grammar's distances are positive.
 func (g Geo[T]) Near(p Point, meters float64) Cond[T] {
+	near := Cond[T](Near(g.name, p, meters))
+	return near
+}
+
+// Near is the condition that the geo field named field is within meters
+// of p, of no row type: what Geo.Near builds.
+func Near(field string, p Point, meters float64) Filter {
 	if !(meters > 0) || math.IsInf(meters, 1) {
-		near := Cond[T]{err: fmt.Errorf("%w: %s %s: distance %vm is not a positive length", ErrOperand, g.name, opNear, meters)}
-		return near
+		invalid := Filter{err: fmt.Errorf("%w: %s %s: distance %vm is not a positive length", ErrOperand, field, OpNear, meters)}
+		return invalid
 	}
-	near := condition[T](g.name, opNear, struct {
+	near := Compare(field, OpNear, struct {
 		Point
 		Distance string `json:"distance"`
 	}{p, strconv.FormatFloat(meters, 'f', -1, 64) + "m"})
@@ -74,24 +84,24 @@ func (g Geo[T]) Near(p Point, meters float64) Cond[T] {
 
 // Within matches rows inside s.
 func (g Geo[T]) Within(s Shape) Cond[T] {
-	within := condition[T](g.name, opWithin, s)
+	within := Cond[T](Compare(g.name, OpWithin, s))
 	return within
 }
 
 // Intersects matches rows whose geometry intersects s.
 func (g Geo[T]) Intersects(s Shape) Cond[T] {
-	intersects := condition[T](g.name, opIntersects, s)
+	intersects := Cond[T](Compare(g.name, OpIntersects, s))
 	return intersects
 }
 
 // Null matches rows whose field is null.
 func (g Geo[T]) Null() Cond[T] {
-	null := isNull[T](g.name)
+	null := Cond[T](Compare(g.name, OpNull, true))
 	return null
 }
 
 // NotNull matches rows whose field is not null.
 func (g Geo[T]) NotNull() Cond[T] {
-	null := notNull[T](g.name)
+	null := Cond[T](Compare(g.name, OpNotNull, true))
 	return null
 }

@@ -121,7 +121,7 @@ func (c *Client[T, C, P]) list[U any](ctx context.Context, p client.ListParams[T
 // safe to replay, which httpx's RetryTransport otherwise refuses a POST; a
 // QUERY is safe by its method.
 func (c *Client[T, C, P]) listRequest(p client.ListParams[T]) (request, error) {
-	q, err := p.Values()
+	q, err := p.Untyped().Values()
 	if err != nil {
 		return request{}, err
 	}
@@ -130,7 +130,7 @@ func (c *Client[T, C, P]) listRequest(p client.ListParams[T]) (request, error) {
 		return r, nil
 	}
 	// Body fails where Values does, and Values did not.
-	body, err := p.Body()
+	body, err := p.Untyped().Body()
 	if err != nil {
 		return request{}, err
 	}

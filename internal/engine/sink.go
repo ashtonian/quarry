@@ -68,7 +68,7 @@ func (s *listSink) Keys() ([]core.Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows := page.Rows.len()
+	rows := page.Rows.Len()
 	if (len(s.list.Include) == 0 && len(s.list.Expand) == 0) || rows == 0 {
 		return nil, nil
 	}
@@ -237,8 +237,8 @@ func (s *updateSink) Keys() (changed, unchanged []core.Key, err error) {
 	if err != nil || len(owners) == 0 {
 		return nil, nil, err
 	}
-	changed = owners[:s.changed.len()]
-	unchanged = owners[s.changed.len():]
+	changed = owners[:s.changed.Len()]
+	unchanged = owners[s.changed.Len():]
 	return changed, unchanged, nil
 }
 
@@ -295,8 +295,8 @@ func (s *updateSink) Touched(rows backend.Rows) error {
 	if err != nil {
 		return err
 	}
-	touched := make(map[string]int, items.len())
-	for i := range items.len() {
+	touched := make(map[string]int, items.Len())
+	for i := range items.Len() {
 		var id string
 		id, err = s.r.rowKey(items.at(i))
 		if err != nil {
@@ -304,7 +304,7 @@ func (s *updateSink) Touched(rows backend.Rows) error {
 		}
 		touched[id] = i
 	}
-	for i := range s.changed.len() {
+	for i := range s.changed.Len() {
 		row := s.changed.at(i)
 		var id string
 		id, err = s.r.rowKey(row)
@@ -400,7 +400,7 @@ func (s *batchSink) Changed(part int, rows backend.Rows) error {
 		return err
 	}
 	// A part writes at most the targets it read.
-	items, err := s.r.scanRowsOver(rows, nil, s.parts[part].targets.len())
+	items, err := s.r.scanRowsOver(rows, nil, s.parts[part].targets.Len())
 	s.parts[part].changed = items
 	return err
 }

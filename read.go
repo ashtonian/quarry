@@ -8,10 +8,8 @@ import (
 	jsonv2 "encoding/json/v2"
 	"fmt"
 	"reflect"
-	"slices"
 
 	"github.com/ashtonian/pkg/gowalker"
-	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
 )
@@ -66,14 +64,13 @@ type GetResult[T any] struct {
 // transaction it reads on the provider's reader when it was opened with
 // one, unless the get asks for the writer (Primary).
 func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope, opts ...GetOption) (Row[T], error) {
-	c := engine.Of(r.table).Core
-	read, err := c.Get(ctx, (*engine.GetRequest)(req), []Key{key}, engine.Scope(s), opts, false)
+	got, err := engine.Of(r.table).Core.GetOne(ctx, (*engine.GetRequest)(req), key, engine.Scope(s), opts, false)
 	if err != nil {
 		return Row[T]{}, err
 	}
-	items := engine.PageItems[T](read.Page)
-	row, err := oneRow(c.Table, read, items)
-	return row, err
+	item := got.Item.(*T)
+	row := Row[T]{Item: *item, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	return row, nil
 }
 
 // GetPartial reads the row as Get does under the request's field mask
@@ -82,14 +79,14 @@ func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope
 // (Partial). Without a mask it reads every column, and the item carries
 // every field.
 func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, s Scope, opts ...GetOption) (Row[Partial[T]], error) {
-	c := engine.Of(r.table).Core
-	read, err := c.Get(ctx, (*engine.GetRequest)(req), []Key{key}, engine.Scope(s), opts, true)
+	got, err := engine.Of(r.table).Core.GetOne(ctx, (*engine.GetRequest)(req), key, engine.Scope(s), opts, true)
 	if err != nil {
 		return Row[Partial[T]]{}, err
 	}
-	items := partialItems(engine.PageItems[T](read.Page), read.Mask)
-	row, err := oneRow(c.Table, read, items)
-	return row, err
+	item := got.Item.(*T)
+	partial := Partial[T]{Item: *item, mask: got.Mask}
+	row := Row[Partial[T]]{Item: partial, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	return row, nil
 }
 
 // GetMany reads the rows with keys under scope s, as Get reads one, in one
@@ -101,31 +98,41 @@ func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, 
 // missing once; a key several rows have fails the get with ErrKeyRepeated.
 // No keys read nothing.
 func (r *Resource[T]) GetMany(ctx context.Context, req *GetRequest, keys []Key, s Scope, opts ...GetOption) (GetResult[T], error) {
-	read, err := engine.Of(r.table).Core.Get(ctx, (*engine.GetRequest)(req), keys, engine.Scope(s), opts, false)
+	got, err := r.table.getMany(ctx, req, keys, s, opts)
 	if err != nil {
 		return GetResult[T]{}, err
 	}
-	found, missing := read.Split(keys)
 	res := GetResult[T]{
-		Found:     engine.TypedRows[T](found),
-		Missing:   missing,
-		Relations: read.Page.Relations,
-		Truncated: read.Page.Truncated,
-		Expanded:  read.Page.Expanded,
+		Found:     engine.TypedRows[T](got.found),
+		Missing:   got.missing,
+		Relations: got.page.Relations,
+		Truncated: got.page.Truncated,
+		Expanded:  got.page.Expanded,
 	}
 	return res, nil
 }
 
-// oneRow is the row a get of one key read, items being the page's items
-// as the get returns them: ErrNotFound when the page holds none.
-func oneRow[I any](table string, read engine.GetRead, items []I) (Row[I], error) {
-	if len(items) == 0 {
-		err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(read.Target.Keys[0]), ErrNotFound)
-		return Row[I]{}, err
+// The typed reads (Get, GetPartial, GetMany) are a call of an untyped read
+// (engine.Core.GetOne, getMany) and the conversion of its rows to the row
+// type: the read compiles once, and only the conversion for each row type
+// an application binds.
+
+// gotRows are the rows a get of several keys read, without their row type.
+type gotRows struct {
+	found   engine.RowSlice
+	missing []Key
+	page    *filter.Page[int]
+}
+
+// getMany reads the rows of keys under s, as GetMany does.
+func (t *Table) getMany(ctx context.Context, req *GetRequest, keys []Key, s Scope, opts []GetOption) (*gotRows, error) {
+	read, err := engine.Of(t).Core.Get(ctx, (*engine.GetRequest)(req), keys, engine.Scope(s), opts, false)
+	if err != nil {
+		return nil, err
 	}
-	relations, truncated := read.FirstRelated()
-	row := Row[I]{Item: items[0], Relations: relations, Truncated: truncated, Expanded: read.Page.Expanded}
-	return row, nil
+	found, missing := read.Split(keys)
+	got := &gotRows{found: found, missing: missing, page: read.Page.Page}
+	return got, nil
 }
 
 // An option names the reads it applies to by the interfaces it
@@ -231,7 +238,7 @@ func Primary() ReadOption {
 // Outside a transaction it reads on the provider's reader when it was opened
 // with one, unless the list asks for the writer (Primary).
 func (r *Resource[T]) List(ctx context.Context, req *ListRequest, s Scope, opts ...ListOption) (*filter.Page[T], error) {
-	read, _, err := engine.Of(r.table).Core.ListRows(ctx, (*engine.ListRequest)(req), engine.Scope(s), opts, false)
+	read, err := r.table.listRows(ctx, req, s, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -252,9 +259,9 @@ func (r *Resource[T]) ListPartial(ctx context.Context, req *ListRequest, s Scope
 	if err != nil {
 		return nil, err
 	}
-	page := engine.TypedPage[T](read)
-	partial := partialPage(page, mask)
-	return partial, nil
+	items := partialItems(engine.PageItems[T](read), mask)
+	page := engine.WithItems(read.Page, items)
+	return page, nil
 }
 
 // Facets composes a facets request (ParseFacets) under scope s, as
@@ -381,17 +388,14 @@ type Partial[T any] struct {
 // vocabulary (the field-name tag's): one the mask names, or any field when
 // the page was read without a mask.
 func (p Partial[T]) Has(field string) bool {
-	ok := p.mask == nil || p.mask.Names[field]
+	ok := p.mask.Carries(field)
 	return ok
 }
 
 // Fields are the fields the item carries, as the field mask named them;
 // nil for an item read without a mask, which carries every field.
 func (p Partial[T]) Fields() []string {
-	if p.mask == nil {
-		return nil
-	}
-	fields := slices.Clone(p.mask.Fields)
+	fields := p.mask.Carried()
 	return fields
 }
 
@@ -405,15 +409,7 @@ func (p Partial[T]) Fields() []string {
 // so an unmasked page costs what the List page's encoding does; an item
 // they reach by value encodes through MarshalJSON.
 func (p *Partial[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
-	if p.mask == nil {
-		err := jsonv2.MarshalEncode(enc, &p.Item)
-		return err
-	}
-	masked, err := p.mask.Members.Append(nil, &p.Item, enc.Options())
-	if err != nil {
-		return err
-	}
-	err = enc.WriteValue(masked)
+	err := engine.MarshalMasked(enc, &p.Item, p.mask)
 	return err
 }
 
@@ -423,14 +419,6 @@ func (p *Partial[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
 func (p Partial[T]) MarshalJSON() ([]byte, error) {
 	data, err := jsonv2.Marshal(&p, json.DefaultOptionsV1())
 	return data, err
-}
-
-// partialPage is page with each item carrying the fields of mask, every
-// field when mask is nil.
-func partialPage[T any](page *filter.Page[T], mask *engine.FieldMask) *filter.Page[Partial[T]] {
-	items := partialItems(page.Items, mask)
-	partial := engine.WithItems(page, items)
-	return partial
 }
 
 // partialItems are items, each carrying the fields of mask, every field
@@ -450,15 +438,22 @@ func partialItems[T any](items []T, mask *engine.FieldMask) []Partial[T] {
 // _expanded, each only when not empty. An Item that does not then encode as
 // a JSON object is an error.
 func (r *Row[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
-	if len(r.Relations) == 0 && len(r.Truncated) == 0 && len(r.Expanded) == 0 {
-		err := jsonv2.MarshalEncode(enc, &r.Item)
+	err := marshalRow(enc, &r.Item, r.Relations, r.Truncated, r.Expanded)
+	return err
+}
+
+// marshalRow is Row.MarshalJSONTo of the row of item, a *T, with what it
+// carries of its relations.
+func marshalRow(enc *jsontext.Encoder, item any, relations map[string][]string, truncated []string, expanded map[string]map[string]any) error {
+	if len(relations) == 0 && len(truncated) == 0 && len(expanded) == 0 {
+		err := jsonv2.MarshalEncode(enc, item)
 		return err
 	}
-	item, err := jsonv2.Marshal(&r.Item, enc.Options())
+	data, err := jsonv2.Marshal(item, enc.Options())
 	if err != nil {
 		return err
 	}
-	dec := jsontext.NewDecoder(bytes.NewReader(item))
+	dec := jsontext.NewDecoder(bytes.NewReader(data))
 	kind := dec.PeekKind()
 	if kind != '{' {
 		err = fmt.Errorf("quarry: a row carrying related keys encodes as a JSON object, and its item encodes as %v", kind)
@@ -468,15 +463,15 @@ func (r *Row[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowRelationsMember, r.Relations, len(r.Relations))
+	err = engine.WriteMember(enc, engine.RowRelationsMember, relations, len(relations))
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowTruncatedMember, r.Truncated, len(r.Truncated))
+	err = engine.WriteMember(enc, engine.RowTruncatedMember, truncated, len(truncated))
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowExpandedMember, r.Expanded, len(r.Expanded))
+	err = engine.WriteMember(enc, engine.RowExpandedMember, expanded, len(expanded))
 	if err != nil {
 		return err
 	}

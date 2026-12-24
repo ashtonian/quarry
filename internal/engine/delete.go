@@ -381,8 +381,8 @@ func (r *Core) missingKeys(given []Key, keys keyTarget, deleted RowSlice) ([]Key
 
 // rowIDs are the key identities of rows (rowKey).
 func (r *Core) rowIDs(rows RowSlice) (map[string]bool, error) {
-	ids := make(map[string]bool, rows.len())
-	for i := range rows.len() {
+	ids := make(map[string]bool, rows.Len())
+	for i := range rows.Len() {
 		id, err := r.rowKey(rows.at(i))
 		if err != nil {
 			return nil, err

@@ -1,6 +1,10 @@
 package engine
 
 import (
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"slices"
+
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/jsonmask"
 )
@@ -22,6 +26,39 @@ func NewFieldMask(fields, members []string) *FieldMask {
 		m.Names[name] = true
 	}
 	return m
+}
+
+// Carries reports whether an item read under m carries field: one m
+// names, or any field for a nil m, an item read without a mask.
+func (m *FieldMask) Carries(field string) bool {
+	carries := m == nil || m.Names[field]
+	return carries
+}
+
+// Carried are the fields an item read under m carries, as m names them, in
+// a slice of the caller's own; nil for a nil m, which carries every field.
+func (m *FieldMask) Carried() []string {
+	if m == nil {
+		return nil
+	}
+	fields := slices.Clone(m.Fields)
+	return fields
+}
+
+// MarshalMasked writes item, a *T, to enc as quarry.Partial.MarshalJSONTo
+// writes a row read under mask: item's encoding whole for a nil mask, and
+// otherwise the members of item's JSON object the mask's fields encode as.
+func MarshalMasked(enc *jsontext.Encoder, item any, mask *FieldMask) error {
+	if mask == nil {
+		err := jsonv2.MarshalEncode(enc, item)
+		return err
+	}
+	masked, err := mask.Members.Append(nil, item, enc.Options())
+	if err != nil {
+		return err
+	}
+	err = enc.WriteValue(masked)
+	return err
 }
 
 // maskColumns are the columns a page under the mask fields reads, in the

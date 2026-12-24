@@ -28,8 +28,8 @@ func (r *Core) expandedRows(rows backend.Rows, columns []string, mask *FieldMask
 		return nil, err
 	}
 	kc := r.keyColumns()
-	out := make(map[string]any, items.len())
-	for i := range items.len() {
+	out := make(map[string]any, items.Len())
+	for i := range items.Len() {
 		row := items.at(i)
 		var key Key
 		key, err = r.KeyOf(row)

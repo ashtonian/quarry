@@ -131,20 +131,8 @@ func (n *node) document() any {
 // empty filter. Nested Ands are flattened, so a filter built up in a loop
 // stays within the server's nesting depth.
 func And[T any](conds ...Cond[T]) Cond[T] {
-	var kept []*node
-	for _, c := range conds {
-		switch {
-		case c.err != nil:
-			return c
-		case c.n == nil:
-			continue
-		case c.n.op == opAnd:
-			kept = append(kept, c.n.children...)
-		default:
-			kept = append(kept, c.n)
-		}
-	}
-	and := logical[T](opAnd, kept)
+	combined := combine(opAnd, parts(conds))
+	and := Cond[T](combined)
 	return and
 }
 
@@ -152,8 +140,41 @@ func And[T any](conds ...Cond[T]) Cond[T] {
 // matches every row; an Or of no conditions is ErrEmptyOr. Nested Ors are
 // flattened, as And's are.
 func Or[T any](conds ...Cond[T]) Cond[T] {
-	if len(conds) == 0 {
-		invalid := Cond[T]{err: ErrEmptyOr}
+	combined := combine(opOr, parts(conds))
+	or := Cond[T](combined)
+	return or
+}
+
+// Not matches the rows c does not. Not of the empty filter is
+// ErrNegatedEmpty.
+func Not[T any](c Cond[T]) Cond[T] {
+	negated := Cond[T](negate(part(c)))
+	return negated
+}
+
+// part is a condition without its row type, which And, Or and Not combine:
+// a Cond's row type only keeps conditions of different rows apart, so the
+// combining compiles once rather than for each row type a program filters.
+type part struct {
+	n   *node
+	err error
+}
+
+// parts are conds without their row type.
+func parts[T any](conds []Cond[T]) []part {
+	untyped := make([]part, len(conds))
+	for i, c := range conds {
+		untyped[i] = part(c)
+	}
+	return untyped
+}
+
+// combine is And (opAnd) or Or (opOr) of conds: the first condition's
+// error, or the conditions under one logical node, nested ones of the same
+// operator flattened.
+func combine(op string, conds []part) part {
+	if op == opOr && len(conds) == 0 {
+		invalid := part{err: ErrEmptyOr}
 		return invalid
 	}
 	var kept []*node
@@ -162,44 +183,47 @@ func Or[T any](conds ...Cond[T]) Cond[T] {
 		switch {
 		case c.err != nil:
 			return c
-		case c.n == nil:
+		case c.n == nil && op == opOr:
 			matchesAll = true
-		case c.n.op == opOr:
+		case c.n == nil:
+			continue
+		case c.n.op == op:
 			kept = append(kept, c.n.children...)
 		default:
 			kept = append(kept, c.n)
 		}
 	}
 	if matchesAll {
-		return Cond[T]{}
+		return part{}
 	}
-	or := logical[T](opOr, kept)
-	return or
+	combined := logical(op, kept)
+	return combined
 }
 
-// Not matches the rows c does not. Not of the empty filter is
-// ErrNegatedEmpty.
-func Not[T any](c Cond[T]) Cond[T] {
+// negate is Not of c.
+func negate(c part) part {
 	switch {
 	case c.err != nil:
 		return c
 	case c.n == nil:
-		invalid := Cond[T]{err: ErrNegatedEmpty}
+		invalid := part{err: ErrNegatedEmpty}
 		return invalid
 	}
-	negated := Cond[T]{n: &node{op: opNot, children: []*node{c.n}}}
+	negated := part{n: &node{op: opNot, children: []*node{c.n}}}
 	return negated
 }
 
-func logical[T any](op string, children []*node) Cond[T] {
+// logical is op over children: the empty filter for none, the child alone
+// for one.
+func logical(op string, children []*node) part {
 	switch len(children) {
 	case 0:
-		return Cond[T]{}
+		return part{}
 	case 1:
-		only := Cond[T]{n: children[0]}
+		only := part{n: children[0]}
 		return only
 	}
-	combined := Cond[T]{n: &node{op: op, children: children}}
+	combined := part{n: &node{op: op, children: children}}
 	return combined
 }
 

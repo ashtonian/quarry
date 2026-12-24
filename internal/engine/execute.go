@@ -454,7 +454,7 @@ func (r *Core) scanRowsOver(rows backend.Rows, columns []string, capacity int) (
 			out = newRowSlice(r.rowsType, capacity, capacity)
 			out.rules = rules
 		}
-		allocated := out.len()
+		allocated := out.Len()
 		if scanned == allocated {
 			out.extend()
 		}
@@ -511,8 +511,8 @@ func (r *Core) lockedKeys(rows backend.Rows) ([]core.Key, error) {
 // (ownerKeys) as statements over the rows bind them; a row without a key
 // is refused (storedKey).
 func (r *Core) normalizedKeys(items RowSlice) ([]core.Key, error) {
-	keys := make([]Key, items.len())
-	for i := range items.len() {
+	keys := make([]Key, items.Len())
+	for i := range items.Len() {
 		k, err := r.storedKey(items.at(i))
 		if err != nil {
 			return nil, err
@@ -525,8 +525,8 @@ func (r *Core) normalizedKeys(items RowSlice) ([]core.Key, error) {
 
 // keys are the rows' keys (Key), in the rows' order.
 func (r *Core) keys(items RowSlice) ([]Key, error) {
-	keys := make([]Key, items.len())
-	for i := range items.len() {
+	keys := make([]Key, items.Len())
+	for i := range items.Len() {
 		k, err := r.KeyOf(items.at(i))
 		if err != nil {
 			return nil, err

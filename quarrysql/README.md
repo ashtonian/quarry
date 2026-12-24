@@ -1,10 +1,18 @@
 # quarry/quarrysql
 
-quarry's SQLite provider, a module of its own: `github.com/ashtonian/quarry/quarrysql`, which brings `modernc.org/sqlite` into the module graph of an application that requires it, and no other driver. `Open` opens a SQLite database from `Config` through modernc.org/sqlite, with the SQL functions quarry's SQLite plans call registered, and returns the provider on it (`Database`). `New` opens a `quarry.Provider` over a `*sql.DB` the application opened itself, on any SQLite driver that has the functions. Every resource built on the provider (`quarry.New(p, …)`) compiles its statements for `filtersql.SQLite` and runs its lists, facets, queries and updates on that database, scanning rows into the resource's type through its row contract (`quarryplan.RowScanner`). `Tx` wraps a transaction of the application's own for a resource to run in (`quarry.Resource.In`).
+quarry's SQLite provider, a module of its own: `github.com/ashtonian/quarry/quarrysql`, which brings `modernc.org/sqlite` into the module graph of an application that requires it, and no other driver.
+
+- `Open` opens a SQLite database from `Config` through modernc.org/sqlite, with the SQL functions quarry's SQLite plans call registered, and returns the provider on it (`Database`).
+- `New` opens a `quarry.Provider` over a `*sql.DB` the application opened itself, on any SQLite driver that has the functions.
+- `Tx` wraps a transaction of the application's own for a resource to run in (`quarry.Resource.In`).
+
+Every resource built on the provider (`quarry.New(p, …)`) compiles its statements for `filtersql.SQLite` and runs its lists, facets, queries and updates on that database, scanning rows into the resource's type through its row contract (`quarryplan.RowScanner`).
 
 The provider's API is the one every quarry provider has: [`quarrypgx`](../quarrypgx/README.md) is PostgreSQL's, and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another.
 
-SQLite has no exact decimal type: a `NUMERIC` column converts text past 64-bit integers to a double, and `json_extract` reads a JSON number as one. `filtersql.SQLite` therefore reads every decimal column and decimal path member through deterministic functions this package registers, so equality, sets, ranges, sorts, keyset seeks and facets on SQLite agree with PostgreSQL's `numeric` and with `filtermem.Evaluate` to `core.MaxDecimalDigits` (1000) digits. A numeric facet keys its values through them too, as canonical decimal text. SQLite has no geometry either: geo filters on a JSONB point call functions that decide them as PostGIS does, `$near` by the WGS 84 geodesic distance and `$within` / `$intersects` a box or polygon with its boundary, so SQLite, PostgreSQL with PostGIS and `filtermem.Evaluate` select the same rows ([functions](#functions)).
+SQLite has no exact decimal type: a `NUMERIC` column converts text past 64-bit integers to a double, and `json_extract` reads a JSON number as one. `filtersql.SQLite` therefore reads every decimal column and decimal path member through deterministic functions this package registers, so equality, sets, ranges, sorts, keyset seeks and facets on SQLite agree with PostgreSQL's `numeric` and with `filtermem.Evaluate` to `core.MaxDecimalDigits` (1000) digits. A numeric facet keys its values through them too, as canonical decimal text.
+
+SQLite has no geometry either: geo filters on a JSONB point call functions that decide them as PostGIS does, `$near` by the WGS 84 geodesic distance and `$within` / `$intersects` a box or polygon with its boundary, so SQLite, PostgreSQL with PostGIS and `filtermem.Evaluate` select the same rows ([functions](#functions)).
 
 ## Quick Start
 
@@ -50,34 +58,121 @@ flowchart LR
     res --> out["filter.Page[T] / quarry.UpdateResult[T]"]
 ```
 
-What runs, in what order, and what the result holds is the SQL executor's, `quarry/internal/sqlexec`, the same on both SQL providers ([`quarry` code map](../README.md#api-and-code-map)): a list's page, count and facets, then its includes; a create's inserts, then its pairs and its reread; an update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads; a batch's every `Current`, then every `Owner`. The resource composes each request and scans the rows it gets back. This package supplies what is `database/sql`'s: sending each step's statement, handing its rows back to the executor, and holding the transaction.
+What runs, in what order, and what the result holds is the SQL executor's, `quarry/internal/sqlexec`, the same on both SQL providers ([`quarry` code map](../README.md#api-and-code-map)):
+
+- A list's page, count and facets, then its includes.
+- A create's inserts, then its pairs and its reread.
+- An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads.
+- A batch's every `Current`, then every `Owner`.
+
+The resource composes each request and scans the rows it gets back. This package supplies what is `database/sql`'s: sending each step's statement, handing its rows back to the executor, and holding the transaction.
 
 **Statements.** The statements of one step run one after another on the provider's `*sql.DB` (each on a connection the pool hands out) or on the transaction's connection. A step's failure stops the rest and is reported as that step (`quarryerr.StatementError`). Each runs through `database/sql`'s `QueryContext` or `ExecContext`, never a `*sql.Stmt`: on a database opened through a `Connector`, `Open`'s included, the connection keeps the statement it prepared for the next run of the same SQL ([statement cache](#statement-cache)).
 
-**Lists.** A list's page, count and facets, and its includes and expansions once the page's keys are known, each read the database as they find it, so on a pool a write that commits between them can make the total, a facet, an include or an expansion disagree with the page; an expansion's keys and rows are one statement and agree with each other. `devices.List(ctx, req, scope, quarry.OneSnapshot())` reads every part on one connection in a read transaction (`BEGIN DEFERRED`), whose first read takes the snapshot the rest read, committed once every row has been read and rolled back when one fails, both past the caller's cancellation. In WAL mode a writer commits beside it, unseen; in rollback-journal mode the transaction holds the database's shared lock from its first read to its commit, so a writer's `COMMIT` waits for the whole list, up to the busy timeout, rather than for one statement. In a transaction the resource runs in (`In`) the list reads there: any SQLite transaction reads one snapshot. Held by `TestOnDisk_OneSnapshot`: in WAL mode another writer adds a row and a tag between the list's page and its total, which the total, the facets and the includes read without the option and none of them read with it.
+**Lists.** A list's page, count and facets, and its includes and expansions once the page's keys are known, each read the database as they find it. So on a pool a write that commits between them can make the total, a facet, an include or an expansion disagree with the page; an expansion's keys and rows are one statement and agree with each other.
 
-**Writes.** A write on the provider (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own, begun on a connection taken under the caller's context, so the wait for one keeps its deadline. The provider begins it (`BEGIN IMMEDIATE`) and settles it (`COMMIT`, `ROLLBACK`) itself, each without the context's cancellation, which could report a statement that took effect as failed. On a resource scoped to a transaction (`In`) it runs under a savepoint (`quarrysql_update`) of that transaction, released once it succeeds and rolled back to otherwise, so a failed write leaves the caller's transaction as it was and usable. Either way it settles only once every returned row has scanned: an error — a failed statement, a row that fails to scan, a cancellation — means nothing the write wrote is kept. Once every statement has run the write commits (or releases its savepoint) whatever its context does since, and reports success, so an error never hides an applied write. SQLite's commit always answers, so `quarry.ErrCommitUnknown` is `quarrypgx`'s alone. A panic while the write runs — a type's own `UnmarshalJSON` as a row is read — rolls the transaction or savepoint back on its way to the caller, so no transaction stays open on the connection. A statement can end the whole transaction itself (a trigger's `RAISE(ROLLBACK)`, `SQLITE_FULL`, an interrupt), leaving nothing to roll back: the write reports that statement's error alone, and its connection goes back to the pool outside any transaction, an in-memory database on it intact. A connection a failed `ROLLBACK` leaves inside a transaction is closed rather than returned holding the write lock. `Provider.Begin` begins and settles its transaction the same way, on a connection it holds until `Commit` or `Rollback`.
+- `devices.List(ctx, req, scope, quarry.OneSnapshot())` reads every part on one connection in a read transaction (`BEGIN DEFERRED`), whose first read takes the snapshot the rest read, committed once every row has been read and rolled back when one fails, both past the caller's cancellation.
+- In WAL mode a writer commits beside it, unseen.
+- In rollback-journal mode the transaction holds the database's shared lock from its first read to its commit, so a writer's `COMMIT` waits for the whole list, up to the busy timeout, rather than for one statement.
+- In a transaction the resource runs in (`In`) the list reads there: any SQLite transaction reads one snapshot.
 
-**Write transactions.** SQLite has no row lock: a write that reads before it writes (a `SkipUnchanged` plan's `Current`, a batch's preimages, a replace's held members, a delete's `lock`) holds its targets only while it holds the write lock from its read to its write, so no other writer commits between `Current` and `Owner`. The transactions the provider begins take the lock as they begin (`BEGIN IMMEDIATE`), whatever the connection string says; a `*sql.Tx` of the application's own takes it only on a connection that begins transactions `IMMEDIATE` ([transaction mode](#sqlite-configuration)).
+Held by `TestOnDisk_OneSnapshot`: in WAL mode another writer adds a row and a tag between the list's page and its total, which the total, the facets and the includes read without the option and none of them read with it.
+
+**Writes.** A write on the provider (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own, begun on a connection taken under the caller's context, so the wait for one keeps its deadline.
+
+- The provider begins it (`BEGIN IMMEDIATE`) and settles it (`COMMIT`, `ROLLBACK`) itself, each without the context's cancellation, which could report a statement that took effect as failed.
+- On a resource scoped to a transaction (`In`) it runs under a savepoint (`quarrysql_update`) of that transaction, released once it succeeds and rolled back to otherwise, so a failed write leaves the caller's transaction as it was and usable.
+- Either way it settles only once every returned row has scanned: an error — a failed statement, a row that fails to scan, a cancellation — means nothing the write wrote is kept.
+- Once every statement has run the write commits (or releases its savepoint) whatever its context does since, and reports success, so an error never hides an applied write.
+- SQLite's commit always answers, so `quarry.ErrCommitUnknown` is `quarrypgx`'s alone.
+
+When the write fails:
+
+- A panic while the write runs — a type's own `UnmarshalJSON` as a row is read — rolls the transaction or savepoint back on its way to the caller, so no transaction stays open on the connection.
+- A statement can end the whole transaction itself (a trigger's `RAISE(ROLLBACK)`, `SQLITE_FULL`, an interrupt), leaving nothing to roll back: the write reports that statement's error alone, and its connection goes back to the pool outside any transaction, an in-memory database on it intact.
+- A connection a failed `ROLLBACK` leaves inside a transaction is closed rather than returned holding the write lock.
+
+`Provider.Begin` begins and settles its transaction the same way, on a connection it holds until `Commit` or `Rollback`.
+
+**Write transactions.** SQLite has no row lock. A write that reads before it writes (a `SkipUnchanged` plan's `Current`, a batch's preimages, a replace's held members, a delete's `lock`) holds its targets only while it holds the write lock from its read to its write, so no other writer commits between `Current` and `Owner`.
+
+- The transactions the provider begins take the lock as they begin (`BEGIN IMMEDIATE`), whatever the connection string says.
+- A `*sql.Tx` of the application's own takes it only on a connection that begins transactions `IMMEDIATE` ([transaction mode](#sqlite-configuration)).
 
 **Rows.** A statement over a resource reads `quarryplan.Columns(res.Table())`, so every row holds `quarryplan.ColumnNames(res.Table())` in order, scanned with `rows.Scan`:
 
 - Each column lands in the field the resource compiled it from: the column tag `core.WithColumnTag` names (default `db`), else the column convention over the field's JSON name; embedded structs are promoted as encoding/json promotes them, and nil embedded pointers are allocated. A field of a column the resource does not read (`quarry.ReadColumns`) stays zero.
-- SQLite stores documents and arrays as JSON text: a document or array field (`core.TypeOf`) whose type is not an `sql.Scanner`, and any column declared JSON (`quarry.ColumnType`), is decoded into its field, its presence and member spelling checked: a row whose document fails either is not returned. The decode runs once `rows.Scan` has returned, so a type's own `UnmarshalJSON` runs outside it. SQL NULL leaves the field zero; a JSON `null` is refused for a field that cannot keep it (use `json.RawMessage`).
+- SQLite stores documents and arrays as JSON text: a document or array field (`core.TypeOf`) whose type is not an `sql.Scanner`, and any column declared JSON (`quarry.ColumnType`), is decoded into its field, its presence and member spelling checked: a row whose document fails either is not returned.
+  - The decode runs once `rows.Scan` has returned, so a type's own `UnmarshalJSON` runs outside it.
+  - SQL NULL leaves the field zero; a JSON `null` is refused for a field that cannot keep it (use `json.RawMessage`).
 - A timestamp is the canonical UTC text quarry writes (`corevalue.FormatTimestamp`), parsed into `time.Time` or `*time.Time`; a driver that reads a `DATETIME` column as a `time.Time` hands that over, converted to UTC as on every provider ([timestamps](../docs/schema-configuration.md#timestamps)).
 - Every other column, and any `sql.Scanner` field (quarry's value types, decimals, UUIDs, `sql.Null*`), is scanned by the driver; the timestamp a `sql.NullTime` or `sql.Null[time.Time]` holds is then put in UTC.
 
 A row that fails to scan fails its statement, and the call returns no rows; in a write it rolls the write back.
 
-**Catalog check.** SQLite declares no column type a resource could contradict, so the check ([the catalog check](../docs/operations.md#the-catalog-check)) reads which of the resources' tables are present, their columns' names and their unique indexes, one statement through `pragma_table_list`, `pragma_table_xinfo` (generated and hidden columns included) and `pragma_index_list` and `pragma_index_info` (the stage `catalog` of operation `check`), and their foreign keys and whether the connection enforces them, a second through `pragma_foreign_key_list` and `pragma_foreign_keys` (the stage `constraints`), the two sent together and bounded by `CatalogTimeout`. A table no schema holds is `quarry.ErrTableNotFound`, and a column the resource's statements name that its table lacks `quarry.ErrColumnNotFound`, the name compared as SQLite compares it, ignoring ASCII case; a key that does not hold every column of the primary key, or of a unique index over every row of `NOT NULL` columns, a declared `quarry.Unique` no unique index holds over its columns, and a has-many's `OnDelete` the foreign keys do not carry out, the default included, are `*quarryerr.DeclarationError`s. An `INTEGER PRIMARY KEY` has no index, so the key is read from the columns' own key flags (`pragma_table_xinfo`). A column a resource leaves to the database (`quarry.DatabaseDefault`, or a key column under `quarry.DatabaseKeys`) must have a `DEFAULT` (`dflt_value`), be generated, or be the rowid, an `INTEGER PRIMARY KEY` that has no index (one declared `DESC`, or a `WITHOUT ROWID` table's, has one and is no rowid); any other is a `*quarryerr.DeclarationError`. SQLite keeps no name of a foreign key either, so a refusal names it by its columns; and a connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one. SQLite keeps no name of an index a `UNIQUE` or `PRIMARY KEY` clause made, so any unique index over a declared constraint's columns holds it; one `CREATE UNIQUE INDEX` named must carry the declared name. A partial index can satisfy `quarry.LiveUnique` when its predicate checks the deleted column for NULL. It cannot satisfy `quarry.Unique`. An expression index satisfies neither. For an unqualified table, the check resolves its schema once and reads the index columns and predicate there, even if another schema has an index of the same name. Reading partial predicates adds one query per schema containing those indexes, under the same catalog deadline. A request in a transaction (`In`) whose resource is unchecked reads the catalog in that transaction, under its own context, when the transaction holds the pool's only connection (`max_open_conns` 1, the default), which a read on the pool would wait for; on a larger pool it reads on another connection, so a `DEFERRED` transaction's snapshot begins at its own first statement. On a pool of one the read is a deferred transaction's first, where it takes its snapshot: call `Provider.Check` before serving and no request reads the catalog. `SkipCatalogCheck` reads no catalog at all.
+**Catalog check.** SQLite declares no column type a resource could contradict, so the check ([the catalog check](../docs/operations.md#the-catalog-check)) reads, in two statements sent together and bounded by `CatalogTimeout`:
 
-**Constraint violations.** A write's violation is classified from the driver's error: the kind from the extended result code (`SQLITE_CONSTRAINT_UNIQUE` and `_PRIMARYKEY`, `_FOREIGNKEY`, `_CHECK`, `_NOTNULL`) where the driver reports one, as `modernc.org/sqlite` does, so a trigger's `RAISE` of the same text is no violation, and from SQLite's message otherwise; the columns, or the name of an index over an expression or of a check, from the message, without the code the driver appends. A unique violation is named by the declared `quarry.Unique` over its columns, or as the key, a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`. A `NOT NULL` violation (`quarryerr.ConstraintNotNull`) names the column SQLite reports as `table.column` in `Columns`, and in `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../docs/writes.md#a-member-without-a-value)).
+- Which of the resources' tables are present, their columns' names and their unique indexes, one statement through `pragma_table_list`, `pragma_table_xinfo` (generated and hidden columns included) and `pragma_index_list` and `pragma_index_info` (the stage `catalog` of operation `check`).
+- Their foreign keys and whether the connection enforces them, a second through `pragma_foreign_key_list` and `pragma_foreign_keys` (the stage `constraints`).
+
+What it refuses:
+
+- A table no schema holds is `quarry.ErrTableNotFound`.
+- A column the resource's statements name that its table lacks is `quarry.ErrColumnNotFound`, the name compared as SQLite compares it, ignoring ASCII case.
+- These are `*quarryerr.DeclarationError`s:
+  - A key that does not hold every column of the primary key, or of a unique index over every row of `NOT NULL` columns.
+  - A declared `quarry.Unique` no unique index holds over its columns.
+  - A has-many's `OnDelete` the foreign keys do not carry out, the default included.
+- A column a resource leaves to the database (`quarry.DatabaseDefault`, or a key column under `quarry.DatabaseKeys`) must have a `DEFAULT` (`dflt_value`), be generated, or be the rowid; any other is a `*quarryerr.DeclarationError`. The rowid is an `INTEGER PRIMARY KEY` that has no index (one declared `DESC`, or a `WITHOUT ROWID` table's, has one and is no rowid).
+
+How it reads keys, indexes and foreign keys:
+
+- An `INTEGER PRIMARY KEY` has no index, so the key is read from the columns' own key flags (`pragma_table_xinfo`).
+- SQLite keeps no name of an index a `UNIQUE` or `PRIMARY KEY` clause made, so any unique index over a declared constraint's columns holds it; one `CREATE UNIQUE INDEX` named must carry the declared name.
+- SQLite keeps no name of a foreign key either, so a refusal names it by its columns; and a connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
+- A partial index can satisfy `quarry.LiveUnique` when its predicate checks the deleted column for NULL. It cannot satisfy `quarry.Unique`. An expression index satisfies neither.
+- For an unqualified table, the check resolves its schema once and reads the index columns and predicate there, even if another schema has an index of the same name.
+- Reading partial predicates adds one query per schema containing those indexes, under the same catalog deadline.
+
+Where a request reads the catalog:
+
+- A request in a transaction (`In`) whose resource is unchecked reads the catalog in that transaction, under its own context, when the transaction holds the pool's only connection (`max_open_conns` 1, the default), which a read on the pool would wait for.
+- On a larger pool it reads on another connection, so a `DEFERRED` transaction's snapshot begins at its own first statement.
+- On a pool of one the read is a deferred transaction's first, where it takes its snapshot: call `Provider.Check` before serving and no request reads the catalog.
+- `SkipCatalogCheck` reads no catalog at all.
+
+**Constraint violations.** A write's violation is classified from the driver's error:
+
+- The kind from the extended result code (`SQLITE_CONSTRAINT_UNIQUE` and `_PRIMARYKEY`, `_FOREIGNKEY`, `_CHECK`, `_NOTNULL`) where the driver reports one, as `modernc.org/sqlite` does, so a trigger's `RAISE` of the same text is no violation, and from SQLite's message otherwise.
+- The columns, or the name of an index over an expression or of a check, from the message, without the code the driver appends.
+
+How a violation is named:
+
+- A unique violation is named by the declared `quarry.Unique` over its columns, or as the key, a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`.
+- A `NOT NULL` violation (`quarryerr.ConstraintNotNull`) names the column SQLite reports as `table.column` in `Columns`, and in `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../docs/writes.md#a-member-without-a-value)).
 
 ## Supported SQLite
 
-quarry's SQLite statements need **SQLite 3.47.0** or later (`MinSQLiteVersion`), with its JSON functions, which are built in unless a build omits them. The JSON functions decide the release. From 3.45.0 they compare a path's label with a member's name as decoded, so a member encoding/json wrote escaped (`"a<b"`) is the one `$."a<b"` names, where an older release finds none and `json_set` appends a second member. From 3.47.0 they read an escaped double quote inside a quoted label, where an older release ends the label there: `$."x\".y"` reads as the members `x\` and `y"`, and `json_set` creates them. The statements also use the `->` operator (3.38.0), which reads a document member's JSON text, row values (3.15.0: a keyset seek over several keys, `(a, b) > (?1, ?2)`, and a key set of several columns, `(a, b) IN (SELECT … FROM json_each(?1))`), `ON CONFLICT DO NOTHING` (3.24.0), window functions (3.25.0), `NULLS FIRST` / `NULLS LAST` (3.30.0), a materialized common table expression (`AS MATERIALIZED`, 3.35.0: an include's and an expansion's owners, read once each) and `unhex` (3.41.0: a decimal key of an owner's listed pairs, which JSON carries as its hex). An older SQLite refuses those when it prepares a statement; quarry has no fallback SQL for any of them.
+quarry's SQLite statements need **SQLite 3.47.0** or later (`MinSQLiteVersion`), with its JSON functions, which are built in unless a build omits them. The JSON functions decide the release:
 
-`New` enforces the minimum: it reads `sqlite_version()` once and refuses an older library with a `*VersionError` (`Have`, `Need`; `errors.As`): `quarrysql: SQLite 3.46.1 is older than 3.47.0, the oldest release quarry's plans run on`. Every connection of a `*sql.DB` comes from one driver, and so from one library, so the one check covers them all, and a statement never meets a library that misreads a member name: a JSON Patch writes any document member, `"` and `\` in its name included. `CheckVersion(version)` is the same check on a release string.
+- From 3.45.0 they compare a path's label with a member's name as decoded, so a member encoding/json wrote escaped (`"a<b"`) is the one `$."a<b"` names, where an older release finds none and `json_set` appends a second member.
+- From 3.47.0 they read an escaped double quote inside a quoted label, where an older release ends the label there: `$."x\".y"` reads as the members `x\` and `y"`, and `json_set` creates them.
+
+The statements also use:
+
+- The `->` operator (3.38.0), which reads a document member's JSON text.
+- Row values (3.15.0: a keyset seek over several keys, `(a, b) > (?1, ?2)`, and a key set of several columns, `(a, b) IN (SELECT … FROM json_each(?1))`).
+- `ON CONFLICT DO NOTHING` (3.24.0).
+- Window functions (3.25.0).
+- `NULLS FIRST` / `NULLS LAST` (3.30.0).
+- A materialized common table expression (`AS MATERIALIZED`, 3.35.0: an include's and an expansion's owners, read once each).
+- `unhex` (3.41.0: a decimal key of an owner's listed pairs, which JSON carries as its hex).
+
+An older SQLite refuses those when it prepares a statement; quarry has no fallback SQL for any of them.
+
+`New` enforces the minimum: it reads `sqlite_version()` once and refuses an older library with a `*VersionError` (`Have`, `Need`; `errors.As`): `quarrysql: SQLite 3.46.1 is older than 3.47.0, the oldest release quarry's plans run on`.
+
+Every connection of a `*sql.DB` comes from one driver, and so from one library, so the one check covers them all, and a statement never meets a library that misreads a member name: a JSON Patch writes any document member, `"` and `\` in its name included. `CheckVersion(version)` is the same check on a release string.
 
 | Driver | SQLite it runs |
 |---|---|
@@ -88,21 +183,43 @@ quarry's SQLite statements need **SQLite 3.47.0** or later (`MinSQLiteVersion`),
 
 ## Configuration
 
-`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. A setting left unset takes its default either way. Built in code that is a zero field, so `quarrysql.Config{DSN: "./app.db"}` opens with every default below and `quarrysql.Config{}` opens an in-memory database; loaded, config's validation refuses a zero that a source sets for a setting that must be positive. `busy_timeout` and `statement_cache_size`, whose defaults are not zero, take a negative value for none. `Open` checks every setting whichever way it was built, and refuses one out of range naming it (`quarrysql: max_open_conns: -1: must be at least 1`); its errors never quote the DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
+`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. A setting left unset takes its default either way:
+
+- Built in code that is a zero field, so `quarrysql.Config{DSN: "./app.db"}` opens with every default below and `quarrysql.Config{}` opens an in-memory database.
+- Loaded, config's validation refuses a zero that a source sets for a setting that must be positive.
+- `busy_timeout` and `statement_cache_size`, whose defaults are not zero, take a negative value for none.
+
+`Open` checks every setting whichever way it was built, and refuses one out of range naming it (`quarrysql: max_open_conns: -1: must be at least 1`); its errors never quote the DSN. `TestConfig_ZeroSettingsAreTheTagDefaults` holds the defaults `Open` fills in equal to the `default` tags configuration reads.
 
 | Setting | Type | Default | Description |
 |---|---|---|---|
-| `dsn` | string (sensitive) | `:memory:` | The database: a file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI, or `:memory:`, with any parameter of modernc.org/sqlite but the ones `Open` sets. Refused: a connection string of another database, a `sqlite://` URL (the driver would open it as a file name), an extended-length path (`\\?\`, which the driver splits at its `?`), and the parameters `_txlock`, `_busy_timeout`, `_timeout` and `_pragma=foreign_keys(…)` |
+| `dsn` | string (sensitive) | `:memory:` | The database: a file path (absolute, `./` or `../`, ending `.db`, `.sqlite` or `.sqlite3`), a `file:` URI, or `:memory:`, with any parameter of modernc.org/sqlite but the ones `Open` sets |
 | `max_open_conns` | int | `1` | Connections the database holds open, all kept idle and never recycled (an in-memory database lives only while a connection to it is open). An in-memory database without `cache=shared` is a database per connection: `Open` refuses more than 1 for one. A file database in WAL mode reads concurrently on more |
 | `busy_timeout` | duration | `5s` | How long a statement waits for another connection's write lock before failing with `SQLITE_BUSY` (`_busy_timeout`); `0` takes the default, and a negative value fails at once |
-| `settle_timeout` | duration | `10s` (`core.DefaultSettleTimeout`) | Bounds each statement that settles a write in a transaction the resource is scoped to (`RELEASE SAVEPOINT`, `ROLLBACK TO SAVEPOINT`), which runs past the caller's cancellation. The `COMMIT` or `ROLLBACK` of a transaction the provider begins itself takes no deadline, since an interrupted `COMMIT` could have taken effect; SQLite runs it in process, and its wait for a lock is the busy timeout's. Must be positive |
-| `catalog_timeout` | duration | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog that checks the resources' tables, unique constraints and has-many rules (`Provider.Check`, or a resource's first request), and is its only bound outside a transaction, since the read answers every request waiting on it; in a transaction the request's context bounds it too. Must be positive |
+| `settle_timeout` | duration | `10s` (`core.DefaultSettleTimeout`) | Bounds each statement that settles a write in a transaction the resource is scoped to (`RELEASE SAVEPOINT`, `ROLLBACK TO SAVEPOINT`), which runs past the caller's cancellation. Must be positive |
+| `catalog_timeout` | duration | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog that checks the resources' tables, unique constraints and has-many rules (`Provider.Check`, or a resource's first request). Must be positive |
 | `skip_catalog_check` | bool | `false` | Read no catalog, for a database whose schema the connection cannot inspect: no table, declared unique constraint, has-many's `OnDelete` or column left to the database (`DatabaseDefault`, `DatabaseKeys`) is checked, and `Provider.Check` returns nil (`SkipCatalogCheck`) |
-| `reader_max_open_conns` | int | `0` | Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on ([reader pool](#sqlite-configuration)), all kept idle and never recycled; `0` opens none, and every read runs on the database's own connections. Refused above 0 for an in-memory database, which no other pool shares as a file, and below 0 |
+| `reader_max_open_conns` | int | `0` | Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on ([reader pool](#sqlite-configuration)), all kept idle and never recycled; `0` opens none, and every read runs on the database's own connections |
 | `statement_cache_size` | int | `128` (`DefaultStatementCacheSize`) | Prepared statements each connection keeps for the next run of the same SQL, the writer's and the reader's alike, the least recently run finalized to keep another ([statement cache](#statement-cache)); `0` takes the default, and a negative value keeps none. A connection holds at most this many compiled programs |
 | `no_foreign_keys` | bool | `false` | Open connections that enforce no foreign key (`_pragma=foreign_keys(0)`), for a schema whose foreign keys the application does not want enforced. The catalog check then refuses every has-many whose `OnDelete` is not `Orphan`, since no rule would be carried out |
 
-`Open` puts `_busy_timeout` (from `busy_timeout`), `_txlock=immediate` and `_pragma=foreign_keys(1)` (`foreign_keys(0)` under `no_foreign_keys`) in the DSN, so every transaction on its database begins `IMMEDIATE` and every connection enforces the schema's foreign keys, the application's own on `DB()` included. The journal mode is the DSN's ([SQLite configuration](#sqlite-configuration)). With `reader_max_open_conns` above 0, `Open` opens a second pool on the same file, its [reader](#sqlite-configuration): its connections take the DSN's parameters and the busy timeout, `_txlock=deferred` and `_pragma=query_only(1)`, so they never take the write lock and refuse every write. `Open` opens each pool through a `Connector` of `statement_cache_size`, so `DB()`'s and `Reader()`'s connections, the application's own statements on them included, keep their statements too.
+More on four of those settings:
+
+- `dsn` refuses:
+  - A connection string of another database.
+  - A `sqlite://` URL (the driver would open it as a file name).
+  - An extended-length path (`\\?\`, which the driver splits at its `?`).
+  - The parameters `_txlock`, `_busy_timeout`, `_timeout` and `_pragma=foreign_keys(…)`.
+- `settle_timeout`: the `COMMIT` or `ROLLBACK` of a transaction the provider begins itself takes no deadline, since an interrupted `COMMIT` could have taken effect; SQLite runs it in process, and its wait for a lock is the busy timeout's.
+- `catalog_timeout` is the read's only bound outside a transaction, since the read answers every request waiting on it; in a transaction the request's context bounds it too.
+- `reader_max_open_conns` is refused above 0 for an in-memory database, which no other pool shares as a file, and below 0.
+
+What `Open` sets on the database:
+
+- `Open` puts `_busy_timeout` (from `busy_timeout`), `_txlock=immediate` and `_pragma=foreign_keys(1)` (`foreign_keys(0)` under `no_foreign_keys`) in the DSN, so every transaction on its database begins `IMMEDIATE` and every connection enforces the schema's foreign keys, the application's own on `DB()` included.
+- The journal mode is the DSN's ([SQLite configuration](#sqlite-configuration)).
+- With `reader_max_open_conns` above 0, `Open` opens a second pool on the same file, its [reader](#sqlite-configuration): its connections take the DSN's parameters and the busy timeout, `_txlock=deferred` and `_pragma=query_only(1)`, so they never take the write lock and refuse every write.
+- `Open` opens each pool through a `Connector` of `statement_cache_size`, so `DB()`'s and `Reader()`'s connections, the application's own statements on them included, keep their statements too.
 
 `New` takes these options:
 
@@ -110,10 +227,24 @@ quarry's SQLite statements need **SQLite 3.47.0** or later (`MinSQLiteVersion`),
 |---|---|---|---|
 | `SettleTimeout(d)` | `time.Duration` | `10s` (`core.DefaultSettleTimeout`) | As `settle_timeout` above. Must be positive. |
 | `CatalogTimeout(d)` | `time.Duration` | `5s` (`core.DefaultCatalogTimeout`) | As `catalog_timeout` above. Must be positive. |
-| `SkipCatalogCheck()` | — | the check reads the catalog | As `skip_catalog_check` above. A table the database lacks then fails the statements that name it (`no such table`) rather than the check, a declared unique constraint no index holds goes unnoticed until a write violates the index the database does hold, no has-many's `OnDelete` is held to the foreign keys, and a column left to the database that it does not fill stores NULL or fails its `NOT NULL`; violations are named alike either way. |
-| `Reader(db)` | `*sql.DB` | none: every read runs on `New`'s database | Runs the reads outside a transaction on `db`, a read-only pool of `New`'s database file ([reader pool](#sqlite-configuration)). `New` reads `db`'s SQLite version as its own and refuses a nil `db` and its own database, before any statement; a pool whose main database is not `New`'s file; and any beside a database in memory. `db` stays the caller's to close. |
-| `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). It is the application's declaration, so `Config` has no key for it. Leave it out in a single-tenant application, whose resources declare neither ([tenancy](../docs/schema-configuration.md#tenancy)). |
-| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every statement of a resource's requests and every one that begins or settles their transaction or savepoint ([observing stages](../docs/operations.md#observing-stages)). The `COMMIT` and `ROLLBACK` of a transaction the application began and wrapped (`Tx`) are the application's and are not reported; the requests run in it are. `o`'s methods must not panic; a typed nil pointer is an observer whose methods are called. |
+| `SkipCatalogCheck()` | — | the check reads the catalog | As `skip_catalog_check` above. |
+| `Reader(db)` | `*sql.DB` | none: every read runs on `New`'s database | Runs the reads outside a transaction on `db`, a read-only pool of `New`'s database file ([reader pool](#sqlite-configuration)). `db` stays the caller's to close. |
+| `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
+| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every statement of a resource's requests and every one that begins or settles their transaction or savepoint ([observing stages](../docs/operations.md#observing-stages)). |
+
+More on four of those options:
+
+- `SkipCatalogCheck()`:
+  - A table the database lacks then fails the statements that name it (`no such table`) rather than the check.
+  - A declared unique constraint no index holds goes unnoticed until a write violates the index the database does hold.
+  - No has-many's `OnDelete` is held to the foreign keys.
+  - A column left to the database that it does not fill stores NULL or fails its `NOT NULL`.
+  - Violations are named alike either way.
+- `Reader(db)`: `New` reads `db`'s SQLite version as its own and refuses a nil `db` and its own database, before any statement; a pool whose main database is not `New`'s file; and any beside a database in memory.
+- `RequireTenancy()`: it is the application's declaration, so `Config` has no key for it. Leave it out in a single-tenant application, whose resources declare neither ([tenancy](../docs/schema-configuration.md#tenancy)).
+- `Observer(o)`:
+  - The `COMMIT` and `ROLLBACK` of a transaction the application began and wrapped (`Tx`) are the application's and are not reported; the requests run in it are.
+  - `o`'s methods must not panic; a typed nil pointer is an observer whose methods are called.
 
 `Open` and `Choice` take the same options after `Config`, applied after the settle timeout, catalog timeout and catalog check `Config` sets. The connection, its pool limits, its journal mode, its transaction mode and its statement cache belong to the caller's `*sql.DB`, set as [SQLite configuration](#sqlite-configuration) lists: `New` has no option for the cache, since only the connector a `*sql.DB` is opened through reaches its connections (`NewConnector(dsn, size)`). The functions take no configuration: they are pure and deterministic.
 
@@ -139,15 +270,51 @@ sqlDB, err := sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_
 | Statement cache: `Open`'s `statement_cache_size`, `NewConnector(dsn, size)` | The default, `128` (`DefaultStatementCacheSize`) | `Open`: `128`; `sql.Open`: none | SQLite compiles every statement each time it runs | `TestConnector_*` (`statements_internal_test.go`), `TestOpen_KeepsTheStatementsOfBothPools` |
 | Foreign keys: `Open`'s `no_foreign_keys`, `_pragma=foreign_keys(1)` in the DSN | On | `Open`: on; SQLite: off | The schema's foreign keys are not enforced, so a has-many's `OnDelete` is not carried out, and the catalog check refuses every rule but `Orphan` | `TestOpen_EnforcesForeignKeys`, `TestCorpus/CatalogCheck_HoldsTheDeleteRules` |
 
-**Journal mode.** In SQLite's default rollback-journal mode a writer commits only once no reader holds the database: while a reader's transaction is open, a write's `COMMIT` waits up to the busy timeout and then fails (`quarry: devices: commit: database is locked (5)`), keeping nothing, and its connection is left outside any transaction for the next. In WAL mode readers and one writer run at once: a reader's transaction keeps the snapshot its first read took while the writer commits, without waiting. WAL is a property of the database file, set once and kept across a close and reopen. It keeps a `-wal` and a `-shm` file beside the database, and every process that opens the database shares the `-shm` file's memory, so they run on one host, never over a network filesystem. An in-memory database has no WAL. Held by `TestOnDisk_AWriterBesideAReader` (both modes, with a busy timeout of 0, so any wait fails) and `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` (the mode kept across a reopen).
+**Journal mode.** In SQLite's default rollback-journal mode a writer commits only once no reader holds the database. While a reader's transaction is open, a write's `COMMIT` waits up to the busy timeout and then fails (`quarry: devices: commit: database is locked (5)`), keeping nothing, and its connection is left outside any transaction for the next.
 
-**Busy timeout.** SQLite has one write lock per database. A transaction that finds it held waits up to its connection's busy timeout, then fails with `SQLITE_BUSY` (`database is locked (5)`): `quarry: devices: begin: database is locked (5)` for an update. `Open` sets it from `busy_timeout`; a database the application opens sets `_busy_timeout`, since modernc.org/sqlite's default, 0, fails at once (mattn/go-sqlite3's is 5000). Keep write transactions short: every other writer waits behind one. Held by `TestOnDisk_AWriterWaitsForTheWriteLockUpToTheBusyTimeout`: with no timeout the update fails at once, having written nothing; with one it writes once the other writer commits.
+- In WAL mode readers and one writer run at once: a reader's transaction keeps the snapshot its first read took while the writer commits, without waiting.
+- WAL is a property of the database file, set once and kept across a close and reopen.
+- It keeps a `-wal` and a `-shm` file beside the database, and every process that opens the database shares the `-shm` file's memory, so they run on one host, never over a network filesystem.
+- An in-memory database has no WAL.
 
-**Transaction mode.** A write that reads before it writes needs the write lock from its read to its write. The provider begins the transactions it settles itself — a write's own, and `Provider.Begin`'s — with `BEGIN IMMEDIATE`, which takes the lock as the transaction begins, whatever `_txlock` the DSN names. `database/sql` begins the application's own `*sql.Tx`, the one `Tx` wraps, in the DSN's mode: `_txlock=immediate` makes it a write transaction from its start (`Open` sets it). Begun `DEFERRED`, the drivers' default, it holds only a read snapshot once a write in it has read, and when another writer commits before the write writes, it fails at once, whatever the busy timeout, with `database is locked (517)` (`SQLITE_BUSY_SNAPSHOT`): the write keeps nothing, and the application rolls the transaction back and retries it. An update that writes without reading first (no `SkipUnchanged`, no batch) waits for the lock as any writer does. Held by `TestOnDisk_UpdatesHoldTheWriteLockFromTheirReadToTheirWrite` — an update skipping unchanged rows, a batch, and an update in `Provider.Begin`'s transaction, on a DSN without `_txlock`, and one in the application's transaction begun `IMMEDIATE`: another writer, with no busy timeout, fails at the update's write — and by `TestOnDisk_AnUpdateInADeferredTransactionFailsWhenAnotherWriterCommitsBetweenItsReadAndWrite`.
+Held by `TestOnDisk_AWriterBesideAReader` (both modes, with a busy timeout of 0, so any wait fails) and `TestOnDisk_AReopenKeepsRowsStoredResultsAndCursors` (the mode kept across a reopen).
+
+**Busy timeout.** SQLite has one write lock per database. A transaction that finds it held waits up to its connection's busy timeout, then fails with `SQLITE_BUSY` (`database is locked (5)`): `quarry: devices: begin: database is locked (5)` for an update. `Open` sets it from `busy_timeout`; a database the application opens sets `_busy_timeout`, since modernc.org/sqlite's default, 0, fails at once (mattn/go-sqlite3's is 5000). Keep write transactions short: every other writer waits behind one.
+
+Held by `TestOnDisk_AWriterWaitsForTheWriteLockUpToTheBusyTimeout`: with no timeout the update fails at once, having written nothing; with one it writes once the other writer commits.
+
+**Transaction mode.** A write that reads before it writes needs the write lock from its read to its write.
+
+- The provider begins the transactions it settles itself — a write's own, and `Provider.Begin`'s — with `BEGIN IMMEDIATE`, which takes the lock as the transaction begins, whatever `_txlock` the DSN names.
+- `database/sql` begins the application's own `*sql.Tx`, the one `Tx` wraps, in the DSN's mode: `_txlock=immediate` makes it a write transaction from its start (`Open` sets it).
+- Begun `DEFERRED`, the drivers' default, it holds only a read snapshot once a write in it has read. When another writer commits before the write writes, it fails at once, whatever the busy timeout, with `database is locked (517)` (`SQLITE_BUSY_SNAPSHOT`): the write keeps nothing, and the application rolls the transaction back and retries it.
+- An update that writes without reading first (no `SkipUnchanged`, no batch) waits for the lock as any writer does.
+
+Held by:
+
+- `TestOnDisk_UpdatesHoldTheWriteLockFromTheirReadToTheirWrite` — an update skipping unchanged rows, a batch, and an update in `Provider.Begin`'s transaction, on a DSN without `_txlock`, and one in the application's transaction begun `IMMEDIATE`: another writer, with no busy timeout, fails at the update's write.
+- `TestOnDisk_AnUpdateInADeferredTransactionFailsWhenAnotherWriterCommitsBetweenItsReadAndWrite`.
 
 **Connections.** Each connection to `:memory:` without `cache=shared` is a database of its own, so it takes one connection, and `Open` refuses more. A file database takes several: in WAL mode they read at once, and their writes take turns on the write lock. Every connection stays open (no lifetime or idle timeout): a connection is an in-process handle with nothing to refresh.
 
-**Reader pool.** A provider opened with a reader (`Reader`, or `reader_max_open_conns` through `Open`) runs every read outside a transaction on the reader's connections: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's deferred read transaction (`quarry.OneSnapshot`). Everything else runs on the database `New` was given: every write, every request in a transaction the resource runs in (`In`, `Provider.Transact`), the application's own statements (`quarryplan.QueryStatement`), the catalog check, and a read that asks for the writer with `quarry.Primary()`. The reader reads the same file, so it sees every write the database committed; unlike a replica's, its reads never miss one. In WAL mode its reads and the database's one writer run at once, neither waiting for the other, so a single writer connection (`max_open_conns` 1, which keeps every write transaction strictly ordered) serves beside several readers; in rollback-journal mode a reader's open transaction holds off the writer's `COMMIT`, as any reader's does, so a reader pool pays off in WAL mode alone. A database the application opens for `Reader` takes quarry's functions (`Register`), `_pragma=query_only(1)` so nothing writes on it, `_txlock=deferred` so a read transaction takes no write lock, and the busy timeout. A reader that keeps a transaction open holds back the WAL's checkpoint, so the `-wal` file grows until it ends: keep read transactions short. Every stage run on the reader reports `observe.Stage.Reader` ([observing stages](../docs/operations.md#observing-stages)).
+**Reader pool.** A provider opened with a reader (`Reader`, or `reader_max_open_conns` through `Open`) runs every read outside a transaction on the reader's connections: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's deferred read transaction (`quarry.OneSnapshot`).
+
+Everything else runs on the database `New` was given:
+
+- Every write.
+- Every request in a transaction the resource runs in (`In`, `Provider.Transact`).
+- The application's own statements (`quarryplan.QueryStatement`).
+- The catalog check.
+- A read that asks for the writer with `quarry.Primary()`.
+
+More on the reader:
+
+- The reader reads the same file, so it sees every write the database committed; unlike a replica's, its reads never miss one.
+- In WAL mode its reads and the database's one writer run at once, neither waiting for the other, so a single writer connection (`max_open_conns` 1, which keeps every write transaction strictly ordered) serves beside several readers.
+- In rollback-journal mode a reader's open transaction holds off the writer's `COMMIT`, as any reader's does, so a reader pool pays off in WAL mode alone.
+- A database the application opens for `Reader` takes quarry's functions (`Register`), `_pragma=query_only(1)` so nothing writes on it, `_txlock=deferred` so a read transaction takes no write lock, and the busy timeout.
+- A reader that keeps a transaction open holds back the WAL's checkpoint, so the `-wal` file grows until it ends: keep read transactions short.
+- Every stage run on the reader reports `observe.Stage.Reader` ([observing stages](../docs/operations.md#observing-stages)).
 
 **Backup.** Copy a live database with `VACUUM INTO` or SQLite's online backup API, not by copying its file: in WAL mode committed transactions sit in the `-wal` file until a checkpoint moves them into the database file. Either runs beside a writer in WAL mode and copies what is committed: the rows, and index entries that agree with quarry's functions. Open the copy as the original was opened, with the functions registered; it resumes the original's keyset cursors.
 
@@ -183,13 +350,25 @@ modernc.org/sqlite prepares, runs and finalizes a statement for every `QueryCont
 - A statement belongs to its connection: nothing is shared between connections, and closing a connection finalizes the statements it kept. `database/sql` hands a connection to one goroutine at a time, so a kept statement never runs on two at once.
 - A kept statement serves one run at a time. The same SQL run again on the connection while the first run's rows are open, such as a nested read in a transaction, gets a statement of its own, finalized when its rows close (`Busy`).
 - A statement evicted while its rows are open serves them and is finalized when they close. A run that fails, its statement's or its rows', finalizes the statement, and the next run of its SQL prepares it again.
-- Memory: each kept statement holds its compiled program, so a connection holds at most `size` of them. The corpus workload's 76 statements, lists, facets, includes and updates of a few joins and JSON paths each, held 1.5 MiB once kept (`DBStatusStmtUsed`), about 21 KiB a statement, so a connection whose cache is full of such statements holds about 2.6 MiB at the default 128. SQLite allocates it through modernc.org/sqlite's C heap, so it shows in the process's RSS and not in a Go heap profile. The connector prepares through the driver's `PrepareContext`, which modernc.org/sqlite (from v1.64.0) prepares with `SQLITE_PREPARE_PERSISTENT`: a kept statement takes none of its connection's lookaside memory, which stays free for the small allocations of the statements it runs.
+- Memory: each kept statement holds its compiled program, so a connection holds at most `size` of them.
+  - The corpus workload's 76 statements, lists, facets, includes and updates of a few joins and JSON paths each, held 1.5 MiB once kept (`DBStatusStmtUsed`), about 21 KiB a statement, so a connection whose cache is full of such statements holds about 2.6 MiB at the default 128.
+  - SQLite allocates it through modernc.org/sqlite's C heap, so it shows in the process's RSS and not in a Go heap profile.
+  - The connector prepares through the driver's `PrepareContext`, which modernc.org/sqlite (from v1.64.0) prepares with `SQLITE_PREPARE_PERSISTENT`: a kept statement takes none of its connection's lookaside memory, which stays free for the small allocations of the statements it runs.
 - With STAT4 statistics (after `ANALYZE`), SQLite estimates some plans from the values bound to their parameters, and compiles such a statement again when a run binds a value that could change its plan; the cache saves the first compile only.
 - Effect: on the corpus workload (`BenchmarkWorkload`, Linux arm64, eight interleaved rounds each way), SQLite's compiles took 30.5 µs of quarry's CPU per request without the cache and 4.1 µs with it, the second compiles STAT4 asks for being the rest, and the requests' geometric mean time fell 17.6%. Cases that read thousands of rows a request gain within noise.
 - `Statements()` (`Database`, across both pools; `Connector`) counts the runs since the connector was made: `Hits` ran a kept statement, `Misses` prepared one that was then kept, `Busy` prepared one of their own beside a running kept one, `Evictions` stopped keeping the least recently run. `Misses` and `Evictions` that keep rising together mean the statements a connection runs outnumber the size.
 - A connection the connector opens with a size above zero wraps the driver's own and forwards `database/sql`'s optional interfaces, column scanning (`driver.RowsColumnScanner`) included. The driver's interfaces beyond `database/sql`'s (`NewBackup`, `Serialize`, `FileControl`, `DBStatus`) are on the connection its `Unwrap() driver.Conn` returns; `sqlite.Limit` unwraps it itself. With size 0 the connections are the driver's own.
 
-Held by `TestConnector_*` (`statements_internal_test.go`, under `-race`): a run again on the kept statement and the close that finalizes it, the same SQL beside its open rows, an eviction while its rows are open, a failed insert and a failed select, sixteen goroutines on two connections of a file database, and the driver's interfaces through `Unwrap`; and by `TestOpen_KeepsTheStatementsOfBothPools`, the writer's and the reader's counted together. The corpus and the workload run with the cache on; `QUARRY_SQLITE_STATEMENT_CACHE_SIZE=0` runs this module's tests without it.
+Held by `TestConnector_*` (`statements_internal_test.go`, under `-race`):
+
+- A run again on the kept statement and the close that finalizes it.
+- The same SQL beside its open rows.
+- An eviction while its rows are open.
+- A failed insert and a failed select.
+- Sixteen goroutines on two connections of a file database.
+- The driver's interfaces through `Unwrap`.
+
+And by `TestOpen_KeepsTheStatementsOfBothPools`, the writer's and the reader's counted together. The corpus and the workload run with the cache on; `QUARRY_SQLITE_STATEMENT_CACHE_SIZE=0` runs this module's tests without it.
 
 ## External Dependencies
 
@@ -199,7 +378,7 @@ Held by `TestConnector_*` (`statements_internal_test.go`, under `-race`): a run 
 
 ## API Reference
 
-- `Open(ctx, cfg Config, opts ...Option) (*Database, error)`: registers the functions, opens `cfg.DSN` through a `Connector` with the settings above, a read-only pool of its file when `cfg.ReaderMaxOpenConns` is above 0, and the provider on them (`New` and `Reader`, configured by `cfg` and then `opts`) under `ctx`; a failure closes what it opened.
+- `Open(ctx, cfg Config, opts ...Option) (*Database, error)`: registers the functions, opens `cfg.DSN` through a `Connector` with the settings above, a read-only pool of its file when `cfg.ReaderMaxOpenConns` is above 0, and the provider on them (`New` and `Reader`, configured by `cfg` and then `opts`) under `ctx`. A failure closes what it opened.
 - `Database`: `Provider()` (the provider to build resources on), `DB()` (the `*sql.DB`, for the application's schema, its own statements and a transaction it shares with quarry), `Reader()` (the reader's `*sql.DB`, nil without one), `Statements()` (the statement cache's counters, both pools' summed), `Ping(ctx)` (a readiness probe of both), `Close()`.
 - `NewConnector(dsn string, size int) (*Connector, error)`: a `driver.Connector` for `sql.OpenDB` over the database `dsn` names in modernc.org/sqlite's syntax, with the functions registered (`Register`), each of whose connections keeps up to `size` statements ([statement cache](#statement-cache)); `0` keeps none, negative is refused. `Connector.Statements() StatementStats` counts `Hits`, `Misses`, `Busy` and `Evictions` across its connections. `DefaultStatementCacheSize` is `statement_cache_size`'s default.
 - `Choice(cfg Config, opts ...Option) quarryprovider.Choice`: this provider by its name, opened from `cfg` and `opts` (`Open`), for `quarryprovider.Open` to choose among the providers a binary links.
@@ -211,21 +390,45 @@ Held by `TestConnector_*` (`statements_internal_test.go`, under `-race`): a run 
 - `Register()`: registers the functions and the [`quarry_decimal` collation](#exact-decimals) with modernc.org/sqlite's `"sqlite"` driver, once per process; it returns its first result on every call. `RegisterOn(d *sqlite.Driver)`: registers them on a `sqlite.Driver` the caller constructs, which then carries them on its own connections only; package-level registrations, `Register`'s included, never reach a constructed driver. Register before the database opens its first connection: modernc.org/sqlite installs registered functions on each connection it opens afterwards.
 - `Functions()`: the table both install, as `Function{Name, NArgs, Call}`, for registering with another SQLite driver ([below](#another-sqlite-driver)). `Decimal(v)`, `DecimalKey(v)`, `DecimalFloat32(v)`, `NetworkKey(v)`, `IntervalKey(v)`, `GeoNear(…)`, `GeoInBox(…)`, `GeoCoveredBy(…)`, `Canonical(v, kind)`, `Fold(v)`: the functions over one SQLite value, and the constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc`, `CanonicalFunc` and `FoldFunc` their SQL names.
 
-The resource methods (`List`, `Facets`, `Get`, `quarryplan.QueryStatement`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`, `In`) are the root package's, run by the SQL executor. A statement's failure is a `*quarryerr.StatementError` naming it, wrapped once with the table: `quarry: devices: owner: …`, `… current: …`, `… conflict: …`, `… lock: …`, `… relations: …`, `… reread: …`, `… page: …`, `… count: …`, `… facets: …`, `… include tags: …`, `… query: …`, and the transaction's `begin`, `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback` and `commit`. `errors.As` reaches it and the driver's error under it; `quarrypgx` names its statements the same way.
+The resource methods (`List`, `Facets`, `Get`, `quarryplan.QueryStatement`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`, `In`) are the root package's, run by the SQL executor.
+
+A statement's failure is a `*quarryerr.StatementError` naming it, wrapped once with the table:
+
+- `quarry: devices: owner: …`, `… current: …`, `… conflict: …`, `… lock: …`, `… relations: …`, `… reread: …`, `… page: …`, `… count: …`, `… facets: …`, `… include tags: …`, `… query: …`.
+- The transaction's `begin`, `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback` and `commit`.
+
+`errors.As` reaches it and the driver's error under it; `quarrypgx` names its statements the same way.
 
 ## Functions
 
 **When a function fails**
-- A connection opened before `Register`, or a database whose driver never registered the functions: every statement on a decimal field or an int or float path, and every facet of a number, fails with SQLite's `no such function: parse_decimal` (or `parse_decimal_key`, `parse_decimal_float32`), every geo filter with `no such function: parse_geo_near` (or `parse_geo_in_box`, `parse_geo_covered_by`), every list of a resource keyed by an inet or cidr with `no such function: parse_network_key`, every interval filter with `no such function: parse_interval_key`, every search and `$ilike` filter with `no such function: quarry_fold`, every update of a resource that declares `UpdatedAt` with `no such function: quarry_stamp`, and an update that merges into a document, writes its members or appends to an array, or that skips unchanged rows (`SkipUnchanged`) and writes a column [compared by value](#change-comparison), with `no such function: parse_canonical`. quarry never falls back to a rounded comparison or key, a spherical distance, or a comparison of stored text.
+- A connection opened before `Register`, or a database whose driver never registered the functions. quarry never falls back to a rounded comparison or key, a spherical distance, or a comparison of stored text. These fail with SQLite's error:
+  - Every statement on a decimal field or an int or float path, and every facet of a number, with `no such function: parse_decimal` (or `parse_decimal_key`, `parse_decimal_float32`).
+  - Every geo filter with `no such function: parse_geo_near` (or `parse_geo_in_box`, `parse_geo_covered_by`).
+  - Every list of a resource keyed by an inet or cidr with `no such function: parse_network_key`.
+  - Every interval filter with `no such function: parse_interval_key`.
+  - Every search and `$ilike` filter with `no such function: quarry_fold`.
+  - Every update of a resource that declares `UpdatedAt` with `no such function: quarry_stamp`.
+  - An update that merges into a document, writes its members or appends to an array, or that skips unchanged rows (`SkipUnchanged`) and writes a column [compared by value](#change-comparison), with `no such function: parse_canonical`.
 - `Register` failing: `quarrysql: registering parse_decimal: a function named "parse_decimal" is already registered` means another package registered that name with modernc.org/sqlite first. The functions before the taken name in `Functions()` are registered and the rest, the collation last, are not, so fix the conflict rather than retrying: `Register` returns its first result on every call. `RegisterOn` fails the same way on a driver that already has a name, and is not memoized: call it once per driver.
 - A value that holds no decimal (a JSON boolean, a string with an exponent, text that is no number, a BLOB): NULL from `parse_decimal` and `parse_decimal_key`, so a filter treats it as missing, as `filter.PathValue` does.
 - `quarry_decimal_…: want a decimal, got … that holds none`, `… division by zero`, `… digits`: a table's [own expression](#exact-decimals) met a value it cannot compute, and the statement wrote nothing. Find rows stored before the CHECK with `SELECT … WHERE col IS NOT NULL AND parse_decimal(col) IS NOT col COLLATE BINARY`.
 - An interval column's value that holds no interval's ISO 8601 text (PostgreSQL's `1 mon`, a number, a BLOB, `infinity`): `parse_interval_key` is NULL, so no interval filter matches the row, `$ne` and `$nin` included, as for a NULL. Find such rows with `SELECT … WHERE col IS NOT NULL AND parse_interval_key(col) IS NULL` and store each value's canonical text (`rowtype.Interval`'s `String`).
-- `parse_network_key: invalid inet "…"` or `parse_network_key: want an inet or cidr value's text, got …`: a list of a resource keyed by an inet or cidr met a key another writer stored as something other than a network value's text, and failed. The function never reads such a key as NULL, which would order its row apart from PostgreSQL. Find the rows by the text the error quotes, or with `SELECT key FROM t WHERE typeof(key) <> 'text'`, and store each value's text.
-- A point member that holds no coordinate (missing, JSON `null`, a boolean, an object or array, text float8 rejects such as `1_0`, a value beyond float8's range): the point is NULL, so the geo filter is unknown and `$not` does not select the row. PostgreSQL refuses the query on any of these but a missing or null member; check the stored documents when the two disagree. A member holding `NaN` or `Infinity` is a coordinate on both, and its point is near, in and on nothing.
+- `parse_network_key: invalid inet "…"` or `parse_network_key: want an inet or cidr value's text, got …`: a list of a resource keyed by an inet or cidr met a key another writer stored as something other than a network value's text, and failed.
+  - The function never reads such a key as NULL, which would order its row apart from PostgreSQL.
+  - Find the rows by the text the error quotes, or with `SELECT key FROM t WHERE typeof(key) <> 'text'`, and store each value's text.
+- A point member that holds no coordinate (missing, JSON `null`, a boolean, an object or array, text float8 rejects such as `1_0`, a value beyond float8's range): the point is NULL, so the geo filter is unknown and `$not` does not select the row.
+  - PostgreSQL refuses the query on any of these but a missing or null member; check the stored documents when the two disagree.
+  - A member holding `NaN` or `Infinity` is a coordinate on both, and its point is near, in and on nothing.
 - `parse_canonical: want the comparison kind as text, got …` or `parse_canonical: no comparison kind "…"`: hand-written SQL called the function with a kind `filtersql.SQLite` never passes; the error comes on the first row.
-- `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patch.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8; nothing was written. A resource's update that skips unchanged rows of an untyped document usually fails first, reading its targets (`quarry: <table>: current: column <col>: …`). Find the rows with `SELECT … WHERE json_valid(col) = 0`, then repair the value, or write it with an update that does not skip unchanged rows, which replaces it. PostgreSQL fails the same statement with `invalid input syntax for type json`.
-- `parse_geo_near: geo: decode point: …`: the stored point is not JSON (`json()` in the plan reports malformed JSON first). `want the point's member names as text`, `want the point as JSON text`, `want a number for operand n`, `parse_geo_covered_by: want the polygon as a WKB blob` or `geo: want a little-endian one-ring polygon WKB`: hand-written SQL called a geo function with arguments `filtersql.SQLite` never binds. The operands are checked before the point, so the error comes on the first row, a NULL point's included. The dialect passes `json(column)`, the member names as text, numbers, and the polygon `geo.AppendPolygonWKB` writes.
+- `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patch.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8. Nothing was written.
+  - A resource's update that skips unchanged rows of an untyped document usually fails first, reading its targets (`quarry: <table>: current: column <col>: …`).
+  - Find the rows with `SELECT … WHERE json_valid(col) = 0`, then repair the value, or write it with an update that does not skip unchanged rows, which replaces it.
+  - PostgreSQL fails the same statement with `invalid input syntax for type json`.
+- `parse_geo_near: geo: decode point: …`: the stored point is not JSON (`json()` in the plan reports malformed JSON first).
+- `want the point's member names as text`, `want the point as JSON text`, `want a number for operand n`, `parse_geo_covered_by: want the polygon as a WKB blob` or `geo: want a little-endian one-ring polygon WKB`: hand-written SQL called a geo function with arguments `filtersql.SQLite` never binds.
+  - The operands are checked before the point, so the error comes on the first row, a NULL point's included.
+  - The dialect passes `json(column)`, the member names as text, numbers, and the polygon `geo.AppendPolygonWKB` writes.
 
 The constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc` and `CanonicalFunc` hold the SQL names below, as `filtersql.SQLite` calls them. A program that writes a schema's SQL without opening a database, such as a generator, takes the decimal functions' names and the collation's from [`filter`](../filter/README.md) (`filtersql.SQLiteDecimalFunc`, `filtersql.SQLiteDecimalCollation`), which links no driver.
 
@@ -234,8 +437,8 @@ The constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKey
 | `parse_decimal(x)` | `x`'s canonical decimal text (`core.DecimalText`): plain notation, no exponent, no leading or trailing zeros, `0` for either zero; NULL when `x` holds no decimal | facet terms, a decimal field's value as a statement reads it (`filtersql.FieldExpr`), whether an int or float path's member written with an exponent or more than 1000 characters is a number member |
 | `parse_decimal_key(x)` | a BLOB whose bytes order as `x`'s value, equal exactly where the values are; NULL exactly where `parse_decimal(x)` is | equality, `$ne`, `$in` / `$nin` against each member's key, ranges, `ORDER BY`, keyset seeks, range facets |
 | `parse_decimal_float32(x)` | the canonical decimal text of `x` rounded to float32 (an INTEGER, a REAL or TEXT holding a JSON number literal); NULL for anything else or a value beyond float32's range | facet terms of a `float32` field, whose REAL column holds the double of the float32 (`0.10000000149011612` for `0.1`) |
-| `parse_network_key(x)` | for `x` the text of an inet or cidr value, a BLOB whose bytes order as PostgreSQL orders the values (`corevalue.NetworkKey`): the family (IPv4 first; an IPv4-mapped IPv6 address is IPv6), the network address, the prefix length, then the address, so `10.0.0.0/8` comes before `10.0.0.0/16` and `9.255.0.0/16` before `10.0.0.0/7`; equal exactly where the values are; NULL for NULL; an error for anything else | `ORDER BY` and keyset seeks of a resource keyed by an inet or cidr column |
-| `parse_interval_key(x)` | for `x` an interval's ISO 8601 text, a 16-byte BLOB equal exactly where PostgreSQL holds the intervals equal, a month as 30 days and a day as 24 hours (`corevalue.IntervalKey`: `P1M`, `P30D` and `PT720H` share one), and ordered bytewise as PostgreSQL orders them: the whole days (months·30 + days + ⌊µs/86400e6⌋) as a big-endian int64 with its sign bit flipped, then the microseconds within the day; NULL for NULL and for anything that holds no interval's text | an interval's `$eq`, `$ne`, `$in` / `$nin` against each member's key, and an interval array's element conditions ([interval equality](../docs/schema-configuration.md#interval-equality)) |
+| `parse_network_key(x)` | for `x` the text of an inet or cidr value, a BLOB whose bytes order as PostgreSQL orders the values (`corevalue.NetworkKey`); equal exactly where the values are; NULL for NULL; an error for anything else | `ORDER BY` and keyset seeks of a resource keyed by an inet or cidr column |
+| `parse_interval_key(x)` | for `x` an interval's ISO 8601 text, a 16-byte BLOB (`corevalue.IntervalKey`) equal exactly where PostgreSQL holds the intervals equal and ordered bytewise as PostgreSQL orders them; NULL for NULL and for anything that holds no interval's text | an interval's `$eq`, `$ne`, `$in` / `$nin` against each member's key, and an interval array's element conditions ([interval equality](../docs/schema-configuration.md#interval-equality)) |
 
 `x` is read as:
 
@@ -248,6 +451,11 @@ The constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKey
 | anything else (NULL, a BLOB, JSON `null` / `true` / an object, other text) | none: NULL |
 
 The key is a sign byte (negative, zero, positive), then for a nonzero value `0.d₁…dₙ × 10^e` the exponent `e` biased to two big-endian bytes and the digits; a negative's exponent and digits are complemented and end with `0xFF`, so a greater magnitude orders lower.
+
+More on the other two keys:
+
+- `parse_network_key`'s bytes order by the family (IPv4 first; an IPv4-mapped IPv6 address is IPv6), the network address, the prefix length, then the address, so `10.0.0.0/8` comes before `10.0.0.0/16` and `9.255.0.0/16` before `10.0.0.0/7`.
+- `parse_interval_key`'s key is equal where PostgreSQL holds the intervals equal, a month as 30 days and a day as 24 hours: `P1M`, `P30D` and `PT720H` share one. Its bytes are the whole days (months·30 + days + ⌊µs/86400e6⌋) as a big-endian int64 with its sign bit flipped, then the microseconds within the day.
 
 ### Exact decimals
 
@@ -263,7 +471,11 @@ CREATE TABLE prices (
 CREATE INDEX prices_amount_key ON prices (parse_decimal_key(amount), id);
 ```
 
-`COLLATE quarry_decimal` (`DecimalCollation`) compares two TEXT values by the decimals they hold, in `parse_decimal_key`'s order and equal exactly where its keys are; text that holds no decimal sorts after every decimal, by its bytes. It gives the column's `UNIQUE`, `ORDER BY`, `min`, `max` and `DISTINCT` the values' order. The CHECK keeps one spelling per value (`10`, never `10.00` or `1e1`) and refuses text that holds no decimal and a BLOB. quarry's filters, sorts and seeks still go through `parse_decimal_key`, so they need the expression index: one on the column alone serves none of them ([index design](../docs/operations.md#index-and-query-design)).
+In that table:
+
+- `COLLATE quarry_decimal` (`DecimalCollation`) compares two TEXT values by the decimals they hold, in `parse_decimal_key`'s order and equal exactly where its keys are; text that holds no decimal sorts after every decimal, by its bytes. It gives the column's `UNIQUE`, `ORDER BY`, `min`, `max` and `DISTINCT` the values' order.
+- The CHECK keeps one spelling per value (`10`, never `10.00` or `1e1`) and refuses text that holds no decimal and a BLOB.
+- quarry's filters, sorts and seeks still go through `parse_decimal_key`, so they need the expression index: one on the column alone serves none of them ([index design](../docs/operations.md#index-and-query-design)).
 
 A comparison in a table's own expression takes the collation only against TEXT: against a column of INTEGER affinity, SQLite converts the decimal's text to a number first and loses its digits. Compare the keys instead: `CHECK (parse_decimal_key(amount) <= parse_decimal_key(quantity))`.
 
@@ -300,28 +512,48 @@ A database that declares the collation or the functions needs them on every conn
 
 | SQL | Returns | Used for |
 |---|---|---|
-| `parse_canonical(x, kind)` | The form two stored values of one value share, as text: the form `ComposedPatch.Apply` compares too and quarry [stores documents and arrays in](#stored-documents-and-arrays) (`internal/canonical`); NULL when `x` is; `x` itself when it is a scalar that holds no value of `kind`; an error when it is a document or array that holds no JSON value | The change predicate of an update that skips unchanged rows (`SkipUnchanged`, [skipping unchanged rows](../docs/patches.md#skipping-unchanged-rows)): `(col COLLATE BINARY IS NOT ? AND parse_canonical(col, kind) IS NOT parse_canonical(?, kind))`; the SET clause of a merge, member write or append: `col = parse_canonical(json_patch(…), 'document')` |
+| `parse_canonical(x, kind)` | The form two stored values of one value share, as text (`internal/canonical`). NULL when `x` is. `x` itself when it is a scalar that holds no value of `kind`. An error when it is a document or array that holds no JSON value | The change predicate of an update that skips unchanged rows (`SkipUnchanged`, [skipping unchanged rows](../docs/patches.md#skipping-unchanged-rows)): `(col COLLATE BINARY IS NOT ? AND parse_canonical(col, kind) IS NOT parse_canonical(?, kind))`; the SET clause of a merge, member write or append: `col = parse_canonical(json_patch(…), 'document')` |
+
+That form is the one `ComposedPatch.Apply` compares too and quarry [stores documents and arrays in](#stored-documents-and-arrays).
 
 `kind` is the column's comparison kind, as `filtersql.SQLite` passes it from the type the patch's path declares:
 
 | `kind` | Columns | Form of `x` |
 |---|---|---|
-| `document` | A JSON document, a column declared `json` or `jsonb`, a document whose members a patch writes | The document as `encoding/json` writes one: members sorted by name and unspaced, a duplicated member by its last value, `<`, `>`, `&`, U+2028 and U+2029 escaped, and each number in the one spelling of its value, every significant digit kept. An integer and a fraction are in plain notation (`100` for `1e2` and `100.0`, `0.001` for `1e-3`, `0` for `-0`); a fraction below `0.000001`, and an integer ending in more than 100 zeros, take an exponent (`1e-7`, `1e+400`), so the form of a short literal stays short |
+| `document` | A JSON document, a column declared `json` or `jsonb`, a document whose members a patch writes | The document as `encoding/json` writes one: members sorted by name and unspaced, a duplicated member by its last value, `<`, `>`, `&`, U+2028 and U+2029 escaped, and each number in the one spelling of its value, every significant digit kept |
 | `array:<type>`, `array` | A native array of elements of `<type>` (`array:uuid`, `array:float`), or of no scalar type | The array unspaced, each element in its type's canonical value (`corevalue.NormalizeStored`): a UUID in lower case, a timestamp at its instant, a float by its value, `-0` as `0`; an element that holds no value of its type as written; each element of `array` as a `document` |
 | `decimal` | A decimal | Its canonical decimal text, as `parse_decimal` reads `x` |
 | `uuid`, `timestamp`, `date`, `time`, `interval`, `inet`, `cidr`, `macaddr` | A column of that type | The canonical text of the value `x` holds (`corevalue.NormalizeStored`): `0190a5b4-…` for `{0190A5B4-…}`, `2026-01-01T00:00:00.000000000Z` for `2025-12-31T19:00:00-05:00`; an interval's fields, so `P30D` written over a stored `P1M` is a change, as PostgreSQL's stored text is, though a filter finds them equal |
 
-A scalar `x` holds no value of its kind when it is a BLOB (as `parse_decimal` reads one) or text that does not parse as the kind, such as a legacy midnight timestamp in a date column. Such an `x` is returned as it is, which no form of another value equals, so the predicate compares it as stored, as `Apply` does, and never reports a false "unchanged": the write stores quarry's text. A document or array `x` — text or a BLOB — that is not one JSON value, or not valid UTF-8, is an error, which fails the statement: no form decides whether a write changes it, PostgreSQL's cast to `jsonb` refuses a `text` column's alike, and `Apply` refuses it. Text, an integer, a float and a boolean column compare as stored, with no call.
+In a `document`'s form:
+
+- An integer and a fraction are in plain notation (`100` for `1e2` and `100.0`, `0.001` for `1e-3`, `0` for `-0`).
+- A fraction below `0.000001`, and an integer ending in more than 100 zeros, take an exponent (`1e-7`, `1e+400`), so the form of a short literal stays short.
+
+A scalar `x` holds no value of its kind when it is a BLOB (as `parse_decimal` reads one) or text that does not parse as the kind, such as a legacy midnight timestamp in a date column. Such an `x` is returned as it is, which no form of another value equals, so the predicate compares it as stored, as `Apply` does, and never reports a false "unchanged": the write stores quarry's text.
+
+A document or array `x` — text or a BLOB — that is not one JSON value, or not valid UTF-8, is an error, which fails the statement: no form decides whether a write changes it, PostgreSQL's cast to `jsonb` refuses a `text` column's alike, and `Apply` refuses it.
+
+Text, an integer, a float and a boolean column compare as stored, with no call.
 
 ### Stored documents and arrays
 
-SQLite holds a document or an array as JSON text and compares it as text, in a unique index too. Every write quarry makes of one, whether a create, an upsert, a replace, an update of one row or a batch, stores the one text of its value, the `parse_canonical` form above: a value written whole is put in it before it binds, and a merge, member write or append has it as the last step of the column's expression. Two rows that hold equal documents therefore hold one text, and a `UNIQUE` column refuses the second as a `jsonb` one does ([`UniqueDocuments_RefuseEqualValues`, `Documents_StoreOneText`](../internal/corpus/documents/document_unique.go)).
+SQLite holds a document or an array as JSON text and compares it as text, in a unique index too. Every write quarry makes of one, whether a create, an upsert, a replace, an update of one row or a batch, stores the one text of its value, the `parse_canonical` form above:
+
+- A value written whole is put in it before it binds.
+- A merge, member write or append has it as the last step of the column's expression.
+
+Two rows that hold equal documents therefore hold one text, and a `UNIQUE` column refuses the second as a `jsonb` one does ([`UniqueDocuments_RefuseEqualValues`, `Documents_StoreOneText`](../internal/corpus/documents/document_unique.go)).
 
 - A read returns a document's members in name order and its numbers by value: `1.50` is read back as `1.5` and `1e2` as `100`, where PostgreSQL's `jsonb` keeps the scale (`1.50`). No digit of a number's value is lost, whatever its length. Store a number whose trailing zeros matter as a string.
 - A float array's element is stored by its value too, `-0` as `0`, since PostgreSQL's `float8[]` holds the two equal. PostgreSQL and CockroachDB keep the sign and a read there returns it, so writing `-0` over `0` in an array changes the row there and not here ([skipping unchanged rows](../docs/patches.md#skipping-unchanged-rows)).
 - An append to a float array stores every element anew as the `float64` it is, as `float8[]` holds it and as a Go read returns it. Digits another writer stored past a `float64`'s are rounded then: `[0.1234567890123456789]` becomes `[0.12345678901234568,2]`. An integer array and a document keep every digit.
 - An interval, alone or in an array, keeps the units it was written in, since a read returns them. `P1M` and `P30D`, which PostgreSQL's unique index holds equal, are two texts, and a `UNIQUE` column here takes both ([unique constraints](../docs/schema-configuration.md#unique-constraints)).
-- A struct, map or list type that is a `driver.Valuer`, or whose pointer is, writes its own column value, JSON or not, and the column holds what it wrote: `1.10` stays `1.10`. Two columns are the exception ([types that write themselves](../docs/schema-configuration.md#types-that-write-themselves)): one declared JSON, by `quarry.ColumnType` or by the field's storage tag written out (`storage:"text"`, `"json"` or `"jsonb"`), holds the value's JSON text, and a list in a column declared a native array (`core.SQLTextArray`) its elements as JSON text. An update that skips unchanged rows compares it as stored. A merge patch into such a column, an operation below it, and a filter, sort or facet that reads inside it are refused before any statement, since the text need not be JSON, even where it is: SQLite would read JSON text as a document or an array. Declare the column JSON (`quarry.ColumnType(column, core.SQLJSONB)`, or `storage:"text"` on the field), or a list a native array (`core.SQLTextArray`), and quarry encodes every write, and merges, member writes and those filters reach it.
+- A struct, map or list type that is a `driver.Valuer`, or whose pointer is, writes its own column value, JSON or not, and the column holds what it wrote: `1.10` stays `1.10`.
+  - Two columns are the exception ([types that write themselves](../docs/schema-configuration.md#types-that-write-themselves)): one declared JSON, by `quarry.ColumnType` or by the field's storage tag written out (`storage:"text"`, `"json"` or `"jsonb"`), holds the value's JSON text, and a list in a column declared a native array (`core.SQLTextArray`) its elements as JSON text.
+  - An update that skips unchanged rows compares it as stored.
+  - A merge patch into such a column, an operation below it, and a filter, sort or facet that reads inside it are refused before any statement, since the text need not be JSON, even where it is: SQLite would read JSON text as a document or an array.
+  - Declare the column JSON (`quarry.ColumnType(column, core.SQLJSONB)`, or `storage:"text"` on the field), or a list a native array (`core.SQLTextArray`), and quarry encodes every write, and merges, member writes and those filters reach it.
 - A `quarry.DatabaseDefault` fills the column with the text its DDL spells: spell that default in the form above.
 - A row that an earlier release of quarry or another writer stored can hold another spelling, which a unique index holds apart from its equal. It reads and filters as the same document, an update that skips unchanged rows leaves it, and the next write of the column stores the one text. [Rewrite such rows](#rewriting-documents-and-arrays) before relying on a unique index over the column.
 
@@ -329,13 +561,17 @@ SQLite holds a document or an array as JSON text and compares it as text, in a u
 
 | SQL | Returns | Used for |
 |---|---|---|
-| `quarry_fold(x)` | `x`'s text, or a BLOB's bytes read as text, lower-cased by Unicode's simple mapping, one code point to one (`corevalue.FoldText`; `İ` to `i`, `Σ` to `σ`), each byte that is not UTF-8 kept; NULL for NULL; an INTEGER or REAL as it is | `$ilike`: `quarry_fold(<field>) LIKE ? ESCAPE '\'`, and substring search: `instr(quarry_fold(<field>), ?) > 0` for each searched field, the pattern or query folded in Go by the same mapping, so each finds on SQLite what it finds on PostgreSQL and CockroachDB, where SQLite's own `lower()` and `LIKE` fold ASCII letters alone ([search folds](../docs/capabilities.md#search-folds)) |
+| `quarry_fold(x)` | `x`'s text, or a BLOB's bytes read as text, lower-cased by Unicode's simple mapping, one code point to one (`corevalue.FoldText`; `İ` to `i`, `Σ` to `σ`), each byte that is not UTF-8 kept. NULL for NULL. An INTEGER or REAL as it is | `$ilike`: `quarry_fold(<field>) LIKE ? ESCAPE '\'`, and substring search: `instr(quarry_fold(<field>), ?) > 0` for each searched field |
+
+The pattern or query is folded in Go by the same mapping, so each finds on SQLite what it finds on PostgreSQL and CockroachDB, where SQLite's own `lower()` and `LIKE` fold ASCII letters alone ([search folds](../docs/capabilities.md#search-folds)).
 
 ### Update stamp
 
 | SQL | Returns | Used for |
 |---|---|---|
-| `quarry_stamp(at, stored, step)` | The later of `at`, the stamp's time, and `stored`, the stamp the row holds, plus `step` microseconds, as canonical text (`corevalue.StampAfter`); `at` for a NULL `stored`. A `stored` or `at` that is not RFC 3339 text, or a BLOB of it, and a `step` that is not a positive INTEGER, is an error, which fails the statement | `quarry.UpdatedAt` on every update, batch row, replace, soft delete and restore: `"updated_at" = quarry_stamp(?n, "updated_at", 1)`, so each write of a row stamps it later than the last under SQLite's write lock ([update stamps](../docs/schema-configuration.md#update-stamps)) |
+| `quarry_stamp(at, stored, step)` | The later of `at`, the stamp's time, and `stored`, the stamp the row holds, plus `step` microseconds, as canonical text (`corevalue.StampAfter`); `at` for a NULL `stored` | `quarry.UpdatedAt` on every update, batch row, replace, soft delete and restore: `"updated_at" = quarry_stamp(?n, "updated_at", 1)`, so each write of a row stamps it later than the last under SQLite's write lock ([update stamps](../docs/schema-configuration.md#update-stamps)) |
+
+A `stored` or `at` that is not RFC 3339 text, or a BLOB of it, and a `step` that is not a positive INTEGER, is an error, which fails the statement.
 
 The newer functions' names take quarry's prefix; the older functions keep `parse_`, the prefix expression indexes in existing databases name them by.
 
@@ -364,13 +600,19 @@ The newer functions' names take quarry's prefix; the older functions keep `parse
 
 A table that declares `COLLATE quarry_decimal` needs the collation too: register `CompareDecimals` under `DecimalCollation`, for UTF-8 text.
 
-Every interval filter calls `parse_interval_key`, every search and `$ilike` filter `quarry_fold`, and every update of a resource that declares `UpdatedAt` `quarry_stamp`. A program that registers each entry of `Functions()` gets them with the others; one that registers the functions by name must add them, or each interval filter fails with `no such function: parse_interval_key`, each search and `$ilike` filter with `no such function: quarry_fold` and each such update with `no such function: quarry_stamp`.
+Every interval filter calls `parse_interval_key`, every search and `$ilike` filter `quarry_fold`, and every update of a resource that declares `UpdatedAt` `quarry_stamp`. A program that registers each entry of `Functions()` gets them with the others. One that registers the functions by name must add them, or:
+
+- Each interval filter fails with `no such function: parse_interval_key`.
+- Each search and `$ilike` filter fails with `no such function: quarry_fold`.
+- Each such update fails with `no such function: quarry_stamp`.
 
 The functions need nothing from modernc.org/sqlite, but this package registers them with it and opens its databases through it, so a program on another driver that imports it links modernc.org/sqlite too.
 
 ## Versions
 
-quarry and its provider modules release together, at one version: require `quarry` and `quarry/quarrysql` at the same one, as `go get` of both `@latest` does, and as each release of this module requires its own release of quarry. The provider runs on quarry's internal contract, which no other module implements and which changes between releases, so a build that pairs this module with another release of quarry fails to compile at this module's `contract.go`, naming this module's release and then quarry's as `[major][minor][patch]` arrays:
+quarry and its provider modules release together, at one version: require `quarry` and `quarry/quarrysql` at the same one, as `go get` of both `@latest` does, and as each release of this module requires its own release of quarry.
+
+The provider runs on quarry's internal contract, which no other module implements and which changes between releases, so a build that pairs this module with another release of quarry fails to compile at this module's `contract.go`, naming this module's release and then quarry's as `[major][minor][patch]` arrays:
 
 ```text
 quarrysql/contract.go:21:84: cannot use [releaseMajor][releaseMinor][releasePatch]struct{}{} (value of type [0][18][0]struct{}) as [0][19][0]struct{} value in variable declaration
@@ -392,30 +634,82 @@ QUARRY_SQLITE_STATEMENT_CACHE_SIZE=0 go test -tags=integration -run '^$' -bench 
 
 The test databases (`MemoryDB`, `HookedMemoryDB`, `HookedFileDB`, `ReaderFileDB`) open through a `Connector` of `QUARRY_SQLITE_STATEMENT_CACHE_SIZE` statements, `DefaultStatementCacheSize` while it is unset, so one test binary times the workload with and without the cache for an A/B.
 
-`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. `TestCorpus` (`corpus_integration_test.go`) runs quarry's database corpus (`internal/corpus`) on SQLite through this package, as `quarrypgx`'s runs it on PostgreSQL: the executor contract (changed and unchanged rows, junction counts, rollback, savepoints, batches, pages, transactions), the row contract over every row shape, and the list, filter, patch, key, value, update, policy, relation and tenancy cases, the decimal and geo matrices among them (`TestCorpus/(DecimalMatrix|NumberKeys|GeoMatrix|FilterMatrix)$`). This package's own tests cover `Open`'s settings, the version check, transactions and savepoints, a connection wait under the caller's context, and the functions. The on-disk tests (`TestOnDisk_*`, `ondisk_integration_test.go`) run on a database file in the test's temporary directory and hold each setting of [SQLite configuration](#sqlite-configuration): a reopen, a reader beside a writer in each journal mode, the busy timeout, the write lock each update path takes, and backups. They coordinate the connections through channels, a statement hook (`HookedFileDB`, `dbtest.OnStatement`) and SQLite's own locks, never sleeps, so they are deterministic under `-race`. Of the functions, `TestDecimalKey_EqualExactlyWhereTextIsEqual` compares every pair of stored forms in SQL (INTEGER, REAL, TEXT in plain and exponent notation, a member's JSON string, either zero, BLOB, NULL and text that is no number), and each with the canonical text a filter binds: two keys are equal exactly where `parse_decimal`'s texts are, and NULL together; `TestDecimalKey_AgreesWithDecimal` holds `Decimal` and `DecimalKey`, called directly, to the same rule over Go values a driver hands them (zero of either sign, an integer and a REAL around 2^63, REALs that are not finite), and pins each one's text; `TestCanonical` calls `parse_canonical` in SQL over each kind's stored forms, a BLOB, NULL and the kinds it refuses. `internal/canonical` checks that two stored forms share a form exactly where they are one value, and that a form's form is itself; `TestCorpus/ComposedPatch_ApplyAgreesWithTheDatabase` checks that SQLite's change predicate reaches `Apply`'s verdict over values another writer stored in other forms. `internal/decimals` checks over generated literals that the key orders as `core.CompareDecimals` does; `internal/geo` checks the distance against GeographicLib's test set, and with PostGIS (`QUARRY_POSTGIS_DSN`) thousands of seeded distances and points on polygons' vertices and edges against PostGIS.
+`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules.
+
+`TestCorpus` (`corpus_integration_test.go`) runs quarry's database corpus (`internal/corpus`) on SQLite through this package, as `quarrypgx`'s runs it on PostgreSQL:
+
+- The executor contract (changed and unchanged rows, junction counts, rollback, savepoints, batches, pages, transactions).
+- The row contract over every row shape.
+- The list, filter, patch, key, value, update, policy, relation and tenancy cases, the decimal and geo matrices among them (`TestCorpus/(DecimalMatrix|NumberKeys|GeoMatrix|FilterMatrix)$`).
+
+This package's own tests cover `Open`'s settings, the version check, transactions and savepoints, a connection wait under the caller's context, and the functions.
+
+The on-disk tests (`TestOnDisk_*`, `ondisk_integration_test.go`) run on a database file in the test's temporary directory and hold each setting of [SQLite configuration](#sqlite-configuration): a reopen, a reader beside a writer in each journal mode, the busy timeout, the write lock each update path takes, and backups. They coordinate the connections through channels, a statement hook (`HookedFileDB`, `dbtest.OnStatement`) and SQLite's own locks, never sleeps, so they are deterministic under `-race`.
+
+Of the functions:
+
+- `TestDecimalKey_EqualExactlyWhereTextIsEqual` compares every pair of stored forms in SQL (INTEGER, REAL, TEXT in plain and exponent notation, a member's JSON string, either zero, BLOB, NULL and text that is no number), and each with the canonical text a filter binds. Two keys are equal exactly where `parse_decimal`'s texts are, and NULL together.
+- `TestDecimalKey_AgreesWithDecimal` holds `Decimal` and `DecimalKey`, called directly, to the same rule over Go values a driver hands them (zero of either sign, an integer and a REAL around 2^63, REALs that are not finite), and pins each one's text.
+- `TestCanonical` calls `parse_canonical` in SQL over each kind's stored forms, a BLOB, NULL and the kinds it refuses.
+- `internal/canonical` checks that two stored forms share a form exactly where they are one value, and that a form's form is itself.
+- `TestCorpus/ComposedPatch_ApplyAgreesWithTheDatabase` checks that SQLite's change predicate reaches `Apply`'s verdict over values another writer stored in other forms.
+- `internal/decimals` checks over generated literals that the key orders as `core.CompareDecimals` does.
+- `internal/geo` checks the distance against GeographicLib's test set, and with PostGIS (`QUARRY_POSTGIS_DSN`) thousands of seeded distances and points on polygons' vertices and edges against PostGIS.
 
 ## Operations
 
-- *Timeouts*: every statement of a list, and of a write up to its settle, takes the caller's context, as does a write's or `Provider.Begin`'s wait for a connection; give the request a deadline. The `BEGIN IMMEDIATE`, a one-snapshot list's `BEGIN DEFERRED`, and the settle run past the caller's cancellation: in a scoped transaction each settling statement is bounded by `SettleTimeout` (default `10s`); the `COMMIT` or `ROLLBACK` of a transaction the provider began takes no deadline, and the busy timeout bounds its wait for a lock.
+- *Timeouts*: every statement of a list, and of a write up to its settle, takes the caller's context, as does a write's or `Provider.Begin`'s wait for a connection; give the request a deadline. The `BEGIN IMMEDIATE`, a one-snapshot list's `BEGIN DEFERRED`, and the settle run past the caller's cancellation:
+  - In a scoped transaction each settling statement is bounded by `SettleTimeout` (default `10s`).
+  - The `COMMIT` or `ROLLBACK` of a transaction the provider began takes no deadline, and the busy timeout bounds its wait for a lock.
 - *Transactions*: a write holds a write transaction from its first statement (an update's `Current` or `Owner`, a delete's `lock`, a create's first `insert`) to its last; a batch holds one for every chunk. Keep batches bounded (`quarry.WriteLimits`, `quarry.WithLimits`) so the write lock is short. A one-snapshot list (`quarry.OneSnapshot`) holds a read transaction and a connection from its page to its last include; in rollback-journal mode every writer's `COMMIT` waits for it ([lists](#architecture)).
 - *Health*: `Database.Ping(ctx)` answers a readiness probe, pinging the reader too when one is open (`quarrysql: pinging the reader: …`). `Database.Close` closes both.
 - *Backups*: `VACUUM INTO` or the online backup API, beside the running service in WAL mode ([backup](#sqlite-configuration)); never a copy of the database file alone.
 - *Memory*: each connection of either pool keeps up to `statement_cache_size` prepared statements, each its compiled program, about 21 KiB for the corpus workload's statements, held in modernc.org/sqlite's C heap: RSS, not the Go heap ([statement cache](#statement-cache)).
-- *Observability*: the package emits no metrics or logs of its own. `Database.Statements()` (`Connector.Statements()` for a database opened through `NewConnector`) counts the statement cache's hits, misses, busy runs and evictions since it opened, for an application to export. `Observer` reports each statement as a stage, under its name and relation, whose `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`), with its parameters' types, the rows it read or changed and its error ([observing stages](../docs/operations.md#observing-stages)): every statement of a resource's requests (a create's `insert` and a delete's `lock` and `delete` among them), the catalog check's `catalog`, and the `begin` (taking a connection and its `BEGIN` together), `commit`, `rollback`, `savepoint`, `release savepoint` and `rollback to savepoint` that hold them, and the `begin`, `commit` and `rollback` of a transaction `Provider.Begin` began. The `COMMIT` and `ROLLBACK` of the application's own transaction (`Tx`) are its own, and are not reported. Without an observer a stage costs one nil check and no allocation. A missing function registration surfaces as the statement error under [functions](#functions).
-- *Cost*: one Go call per row for each decimal expression a statement evaluates, and for each number a facet keys. An update that skips unchanged rows makes two `parse_canonical` calls per row for each by-value column whose stored text differs from the written one, and none for a row that holds that text. A merge, a member write and an append make one more per row they write. A call is linear in its text: one pass over a document already in [the form quarry stores](#stored-documents-and-arrays), and a decode and re-encode of an array and of a document spelled otherwise, such as one a merge added a member to out of name order, or one whose strings hold escapes. On 4,096 rows of 250-byte documents a merge's one call costs about 1 µs a row, and 8 µs where it decodes (`BenchmarkWriteDocuments`). A key is one byte for zero; otherwise the value's significant digits plus three bytes, and one more for a negative, which ends with a terminator. A list of a resource keyed by an inet or cidr makes one `parse_network_key` call per row it orders or seeks over, each parsing the key's text, unless an index on the key serves it; the key is 10 bytes for an IPv4 value and 34 for an IPv6 one. An interval filter makes one `parse_interval_key` call per row it compares, each parsing the stored text, unless an index on the key serves it, and one per operand or set member; the key is 16 bytes. A geo filter is one call per row, which decodes the point's JSON text: a distance then iterates a handful of times (more near the antipode), a polygon test is linear in its points (at most 100).
-- *Indexes*: no index serves a geo filter, a search or an `$ilike` filter on SQLite; each reads every row its other predicates leave, calling `quarry_fold` once per row for each searched or matched field, so it costs O(rows × text). SQLite indexes an expression of deterministic functions. `CREATE INDEX … ON t (parse_decimal_key(amount), id)`, the key and then the keyset's tiebreaker, serves decimal equality, sets, ranges, sorts and keyset seeks. Beside it, `CREATE INDEX … ON t (parse_interval_key(retention))` serves an interval column's `$eq` and `$in`, which compare `parse_interval_key` of the column ([plan](../internal/corpus/plans/intervals.go)); an interval array is JSON text, which no index reads. A resource keyed by an inet or cidr column orders and seeks its pages by `parse_network_key(key)`, which the primary key's own index on the text does not hold: `CREATE INDEX … ON t (parse_network_key(key))` serves its pages, forwards and backwards, without a sort ([plan](../internal/corpus/plans/plans.go)); equality on the key still uses the primary key. An index on them needs the functions on every connection that writes the table, the `sqlite3` shell included, since its maintenance calls them. A [database enum](../docs/schema-configuration.md#database-enums) column holds its label as text and orders and seeks by its label's position, a `CASE` naming the labels in the tag's order from 0, which no index on the text holds: `CREATE INDEX … ON t (CASE level WHEN 'low' THEN 0 WHEN 'medium' THEN 1 WHEN 'high' THEN 2 END, id)`, the `CASE` as quarry writes it and then the keyset's tiebreaker, serves its sorts and keyset seeks without a sort ([plan](../internal/corpus/plans/plans.go)), and an enum key's pages take the `CASE` alone; equality and sets compare the text, which an index on the column serves. The `CASE` calls no function. Recreate the index when the tag's labels change, since the `CASE` changes with them. A text that is no label orders as NULL: `CHECK (level IN ('low', 'medium', 'high'))` keeps it out of the column.
-- *Stored results*: what `parse_canonical` returns for a document or an array is the text quarry stores, so a change in it is a breaking change, after which [stored rows are rewritten](#rewriting-documents-and-arrays). No index needs it: index the column, whose text is that form. What `parse_decimal`, `parse_decimal_key`, `parse_decimal_float32`, `parse_network_key` and `parse_interval_key` return for a stored value is a persisted format, held by every index on them; so are the order of `quarry_decimal`, held by every index on a column that declares it, and what the `quarry_decimal_*` functions return, held by stored generated columns and partial indexes; the bytes of `parse_decimal_key` are pinned by golden vectors in `internal/decimals`, those of `parse_network_key` in `core` (`network_key_test.go`), and those of `parse_interval_key` in `core` (`interval_key_test.go`). Any change in what one of them returns for a value already stored is a breaking change, whether it changes a key's bytes or which values have a result at all: 0.15.0 reads a BLOB as no decimal (NULL), where 0.14.0 read the decimal text a BLOB held. SQLite trusts a deterministic function to return what it returned when an index entry was written, so after such a release an index built before it answers equality, ranges, sorts and keyset seeks with other rows than a scan finds, without an error, until it is rebuilt: see [upgrading across a change in results](#upgrading-across-a-change-in-results).
+- *Observability*: the package emits no metrics or logs of its own.
+  - `Database.Statements()` (`Connector.Statements()` for a database opened through `NewConnector`) counts the statement cache's hits, misses, busy runs and evictions since it opened, for an application to export.
+  - `Observer` reports each statement as a stage, under its name and relation, whose `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`), with its parameters' types, the rows it read or changed and its error ([observing stages](../docs/operations.md#observing-stages)).
+  - It reports every statement of a resource's requests (a create's `insert` and a delete's `lock` and `delete` among them) and the catalog check's `catalog`. It reports the `begin` (taking a connection and its `BEGIN` together), `commit`, `rollback`, `savepoint`, `release savepoint` and `rollback to savepoint` that hold them, and the `begin`, `commit` and `rollback` of a transaction `Provider.Begin` began.
+  - The `COMMIT` and `ROLLBACK` of the application's own transaction (`Tx`) are its own, and are not reported.
+  - Without an observer a stage costs one nil check and no allocation.
+  - A missing function registration surfaces as the statement error under [functions](#functions).
+- *Cost*: one Go call per row for each decimal expression a statement evaluates, and for each number a facet keys.
+  - An update that skips unchanged rows makes two `parse_canonical` calls per row for each by-value column whose stored text differs from the written one, and none for a row that holds that text. A merge, a member write and an append make one more per row they write.
+  - A `parse_canonical` call is linear in its text. It is one pass over a document already in [the form quarry stores](#stored-documents-and-arrays), and a decode and re-encode of an array and of a document spelled otherwise, such as one a merge added a member to out of name order, or one whose strings hold escapes.
+  - On 4,096 rows of 250-byte documents a merge's one call costs about 1 µs a row, and 8 µs where it decodes (`BenchmarkWriteDocuments`).
+  - A decimal's key is one byte for zero; otherwise the value's significant digits plus three bytes, and one more for a negative, which ends with a terminator.
+  - A list of a resource keyed by an inet or cidr makes one `parse_network_key` call per row it orders or seeks over, each parsing the key's text, unless an index on the key serves it. The key is 10 bytes for an IPv4 value and 34 for an IPv6 one.
+  - An interval filter makes one `parse_interval_key` call per row it compares, each parsing the stored text, unless an index on the key serves it, and one per operand or set member. The key is 16 bytes.
+  - A geo filter is one call per row, which decodes the point's JSON text: a distance then iterates a handful of times (more near the antipode), a polygon test is linear in its points (at most 100).
+- *Indexes*: no index serves a geo filter, a search or an `$ilike` filter on SQLite; each reads every row its other predicates leave, calling `quarry_fold` once per row for each searched or matched field, so it costs O(rows × text). SQLite indexes an expression of deterministic functions.
+  - `CREATE INDEX … ON t (parse_decimal_key(amount), id)`, the key and then the keyset's tiebreaker, serves decimal equality, sets, ranges, sorts and keyset seeks.
+  - Beside it, `CREATE INDEX … ON t (parse_interval_key(retention))` serves an interval column's `$eq` and `$in`, which compare `parse_interval_key` of the column ([plan](../internal/corpus/plans/intervals.go)); an interval array is JSON text, which no index reads.
+  - A resource keyed by an inet or cidr column orders and seeks its pages by `parse_network_key(key)`, which the primary key's own index on the text does not hold. `CREATE INDEX … ON t (parse_network_key(key))` serves its pages, forwards and backwards, without a sort ([plan](../internal/corpus/plans/plans.go)); equality on the key still uses the primary key.
+  - An index on them needs the functions on every connection that writes the table, the `sqlite3` shell included, since its maintenance calls them.
+  - A [database enum](../docs/schema-configuration.md#database-enums) column holds its label as text and orders and seeks by its label's position, a `CASE` naming the labels in the tag's order from 0, which no index on the text holds.
+  - `CREATE INDEX … ON t (CASE level WHEN 'low' THEN 0 WHEN 'medium' THEN 1 WHEN 'high' THEN 2 END, id)` is the `CASE` as quarry writes it and then the keyset's tiebreaker. It serves the enum column's sorts and keyset seeks without a sort ([plan](../internal/corpus/plans/plans.go)), and an enum key's pages take the `CASE` alone. Equality and sets compare the text, which an index on the column serves.
+  - The `CASE` calls no function. Recreate the index when the tag's labels change, since the `CASE` changes with them.
+  - A text that is no label orders as NULL: `CHECK (level IN ('low', 'medium', 'high'))` keeps it out of the column.
+- *Stored results*: what `parse_canonical` returns for a document or an array is the text quarry stores, so a change in it is a breaking change, after which [stored rows are rewritten](#rewriting-documents-and-arrays). No index needs it: index the column, whose text is that form.
+  - What `parse_decimal`, `parse_decimal_key`, `parse_decimal_float32`, `parse_network_key` and `parse_interval_key` return for a stored value is a persisted format, held by every index on them.
+  - So are the order of `quarry_decimal`, held by every index on a column that declares it, and what the `quarry_decimal_*` functions return, held by stored generated columns and partial indexes.
+  - The bytes of `parse_decimal_key` are pinned by golden vectors in `internal/decimals`, those of `parse_network_key` in `core` (`network_key_test.go`), and those of `parse_interval_key` in `core` (`interval_key_test.go`).
+  - Any change in what one of them returns for a value already stored is a breaking change, whether it changes a key's bytes or which values have a result at all: 0.15.0 reads a BLOB as no decimal (NULL), where 0.14.0 read the decimal text a BLOB held.
+  - SQLite trusts a deterministic function to return what it returned when an index entry was written, so after such a release an index built before it answers equality, ranges, sorts and keyset seeks with other rows than a scan finds, without an error, until it is rebuilt. See [upgrading across a change in results](#upgrading-across-a-change-in-results).
 - *Troubleshooting*:
   - `quarrysql: SQLite 3.x.y is older than 3.47.0`: the driver links, or with mattn's `libsqlite3` tag loads, an older SQLite. Move to a driver release that bundles a newer one, or upgrade the system library; `SELECT sqlite_version()` shows what it runs.
   - `quarrysql: dsn: …`, `quarrysql: max_open_conns: …`, `quarrysql: settle_timeout: …`, `quarrysql: catalog_timeout: …`, `quarrysql: reader_max_open_conns: …`: `Open` refused that setting; the message says why, and never quotes the DSN.
-  - `quarrysql: reader: its main database is not the writer's file` or `quarrysql: reader: the writer's database is in memory, …`: the `*sql.DB` given to `Reader` opens another file than `New`'s, or `New`'s is in memory; open the reader on the writer's file path, or open no reader. Neither quotes a path: compare `SELECT file FROM pragma_database_list WHERE name = 'main'` on both. `quarrysql: reader: SQLite …` and `quarrysql: reader: reading …` are the version check's and the file read's, on the reader.
+  - `quarrysql: reader: its main database is not the writer's file` or `quarrysql: reader: the writer's database is in memory, …`: the `*sql.DB` given to `Reader` opens another file than `New`'s, or `New`'s is in memory; open the reader on the writer's file path, or open no reader. Neither quotes a path: compare `SELECT file FROM pragma_database_list WHERE name = 'main'` on both.
+  - `quarrysql: reader: SQLite …` and `quarrysql: reader: reading …` are the version check's and the file read's, on the reader.
   - A type assertion on `sql.Conn.Raw`'s connection that fails (`NewBackup`, `DBStatus`) on `Open`'s database: the connection is the statement cache's wrapper; take the driver's from its `Unwrap()` ([statement cache](#statement-cache)).
   - `Statements()` showing `Misses` and `Evictions` that keep rising together: the connections run more distinct statements than `statement_cache_size` keeps, and each compiles its SQL again; raise the size. Steady `Busy`: the same SQL runs nested on one connection (a read inside another's rows), each nested run compiled afresh.
   - `attempt to write a readonly database (8)` from the application's own statement on `Database.Reader()`: the reader is `query_only`; write on `DB()`.
   - A `-wal` file that keeps growing: a transaction stays open, often a read on the reader that is never ended, and the checkpoint cannot move past it; end it.
   - `quarry: items: table items: the database has no such table` (`quarry.ErrTableNotFound`): the catalog check found no schema holding the resource's table. Run the migrations, or fix the table's name (`main.items` names its schema); the next request reads again.
   - `quarry: items: table items: column version: the table has no such column` (`quarry.ErrColumnNotFound`): the table predates a column the resource declares, or the tag misnames it. `PRAGMA table_xinfo(items)` lists what the table has; add the column in a migration (`ALTER TABLE items ADD COLUMN …`), or fix the tag; the next request reads again.
-  - `quarry: owners: declares OnDelete(Restrict) of relation "kids" (the default), which table kids does not hold: …` (`*quarryerr.DeclarationError`): the has-many's rule is not what the related table's foreign keys do. `no foreign key of its references …`: add the foreign key in a migration, or declare `quarry.OnDelete(quarry.Orphan)` when the rows are meant to outlive their owner. `the connection enforces no foreign key`: the database was opened without `_pragma=foreign_keys(1)` (or with `no_foreign_keys`). `its foreign key (…) … ON DELETE X`: declare the rule the key carries out, or change the key's `ON DELETE`. `PRAGMA foreign_key_list(kids)` shows what the table holds.
+  - `quarry: owners: declares OnDelete(Restrict) of relation "kids" (the default), which table kids does not hold: …` (`*quarryerr.DeclarationError`): the has-many's rule is not what the related table's foreign keys do. `PRAGMA foreign_key_list(kids)` shows what the table holds. What follows the colon is one of the next three entries.
+  - `no foreign key of its references …`: add the foreign key in a migration, or declare `quarry.OnDelete(quarry.Orphan)` when the rows are meant to outlive their owner.
+  - `the connection enforces no foreign key`: the database was opened without `_pragma=foreign_keys(1)` (or with `no_foreign_keys`).
+  - `its foreign key (…) … ON DELETE X`: declare the rule the key carries out, or change the key's `ON DELETE`.
   - `quarry: items: declares PrimaryKey("id") (the default), which table items does not hold: …` (`*quarryerr.DeclarationError`): the key is neither the table's primary key nor held by a unique index of `NOT NULL` columns over every row. Declare the columns of an index the message lists with `quarry.PrimaryKey`, add the constraint in a migration, or declare `quarry.UnverifiedKey()` for a view, which only reads ([a key the schema holds unique](../docs/schema-configuration.md#a-key-the-schema-holds-unique)).
   - `quarry: items: declares Unique("items_sku", "sku"), which table items does not hold: …` (`*quarryerr.DeclarationError`): no unique index over the declared columns, or a `CREATE UNIQUE INDEX` of another name. `PRAGMA index_list(items)` and `PRAGMA index_info(<index>)` show what the table holds; make the migration and the declaration agree, and restart: the refusal holds for the resource's life.
   - `quarry: items: catalog: context deadline exceeded`: the read waited past `catalog_timeout` for a connection transactions held (outside a transaction, or in one on a pool of more than one); raise `max_open_conns` on a WAL database, or call `Provider.Check` before serving.
@@ -424,16 +718,21 @@ The test databases (`MemoryDB`, `HookedMemoryDB`, `HookedFileDB`, `ReaderFileDB`
   - `begin: database is locked (5)` / `SQLITE_BUSY`: another writer held the write lock past the busy timeout. Check the busy timeout (`busy_timeout`; `_busy_timeout` on a database the application opened, which modernc.org/sqlite leaves at 0), then what holds the lock: a long batch, or a transaction the application left open.
   - `commit: database is locked (5)`: the database is in rollback-journal mode and a reader's transaction held it past the busy timeout. Nothing was kept. Open it in WAL mode (`_journal_mode=WAL`).
   - `owner: database is locked (517)` (`SQLITE_BUSY_SNAPSHOT`): a write in the application's own transaction, begun `DEFERRED`, read and then lost the race to write to another writer, whatever the busy timeout. Begin the application's transactions `IMMEDIATE` (`_txlock=immediate`, as `Open` does) and retry after a rollback ([transaction mode](#sqlite-configuration)).
-  - A call that hangs where it should have panicked (a goroutine dump shows it in `(*sql.Rows).close`): the panic came from inside `rows.Scan` — an `sql.Scanner` field's own `Scan` — where `database/sql` holds the rows' lock without releasing it, so closing the rows as the panic unwinds waits forever and the connection is lost. Fix the scanner. A panic anywhere else, a document's `UnmarshalJSON` included, rolls the update back and frees the connection.
+  - A call that hangs where it should have panicked (a goroutine dump shows it in `(*sql.Rows).close`): the panic came from inside `rows.Scan` — an `sql.Scanner` field's own `Scan` — where `database/sql` holds the rows' lock without releasing it. So closing the rows as the panic unwinds waits forever and the connection is lost. Fix the scanner. A panic anywhere else, a document's `UnmarshalJSON` included, rolls the update back and frees the connection.
   - `no such savepoint: quarrysql_update`: the caller's transaction ended under the update (a `COMMIT` or `ROLLBACK` from another goroutine on the same `*sql.Tx`).
   - `quarry.ErrUpdateBatchTargets`: a batch named a key that is missing, deleted, another tenant's, outside the policy or at another revision; nothing was written.
   - `quarry.ErrProviderMismatch` from `In`: the transaction is another provider's (a `quarrypgx.Tx`); scope the resource to a transaction on its own provider.
-  - `no such column` means the table and the columns `T`'s fields compile to disagree. `JSON scan source must be string or []byte` means a document column holds a number or a blob: store JSON text. `timestamp text` errors mean a timestamp column holds text quarry did not write; write `corevalue.FormatTimestamp` or declare the column `DATETIME` for a driver that parses it. `no such function: parse_decimal` means `Register` ran after a database the application opened itself opened a connection, or not at all; `Open` registers first.
+  - `no such column` means the table and the columns `T`'s fields compile to disagree.
+  - `JSON scan source must be string or []byte` means a document column holds a number or a blob: store JSON text.
+  - `timestamp text` errors mean a timestamp column holds text quarry did not write; write `corevalue.FormatTimestamp` or declare the column `DATETIME` for a driver that parses it.
+  - `no such function: parse_decimal` means `Register` ran after a database the application opened itself opened a connection, or not at all; `Open` registers first.
   - A build that fails at `contract.go`: quarry and this module are at different releases ([versions](#versions)).
 
 ### Rewriting documents and arrays
 
-A document or an array stored by an earlier release or another writer can hold [another spelling than quarry stores](#stored-documents-and-arrays). Run these through the application's driver, on a connection with the functions registered, for each document column `doc` of a table `t`; for an array column pass its kind, such as `'array:uuid'`. Leave out a column whose type writes its own text (a `driver.Valuer`, the column declared neither a JSON type nor a native array), since text such as `1.10` would be rewritten as a number:
+A document or an array stored by an earlier release or another writer can hold [another spelling than quarry stores](#stored-documents-and-arrays).
+
+Run these through the application's driver, on a connection with the functions registered, for each document column `doc` of a table `t`; for an array column pass its kind, such as `'array:uuid'`. Leave out a column whose type writes its own text (a `driver.Valuer`, the column declared neither a JSON type nor a native array), since text such as `1.10` would be rewritten as a number:
 
 1. Find text that is not JSON, which `parse_canonical` refuses, and repair it: `SELECT … FROM t WHERE json_valid(doc) = 0`.
 2. Under a unique index, find the rows that hold one document and decide which to keep, since the rewrite of the second fails with `UNIQUE constraint failed`: `SELECT parse_canonical(doc, 'document'), count(*) FROM t WHERE doc IS NOT NULL GROUP BY 1 HAVING count(*) > 1`. An index of several columns groups by those too.
@@ -454,7 +753,15 @@ Converting before the upgrade, on the release that wrote the BLOBs, keeps the in
 
 ## Security
 
-SQL text comes from the resource's compiled plans, never from request strings, and every value is a bound argument. The tenant, policy and deleted-row visibility come only from the `quarry.Scope` the call is given; the provider adds no predicate. Relation statements are keyed by the rows the owner statement returned, never by the keys the request named, so a request cannot change memberships of rows its scope does not admit. A stored document's member names are checked against its Go type when it is decoded, so a row whose document does not match is never returned. The DSN is a secret (`sensitive`): `Open`'s errors never quote it. The functions read only their arguments and have no side effects. The decimal functions allocate at most the value's digits (bounded by `core.MaxDecimalDigits`); `parse_canonical` allocates in proportion to the stored text, and pads a document number's scale only within that bound. A decimal string member longer than 1000 characters is NULL before it is parsed. A polygon blob must hold exactly the points its header counts, at least four of them with the last repeating the first, and its points must be finite, before it is read.
+- SQL text comes from the resource's compiled plans, never from request strings, and every value is a bound argument.
+- The tenant, policy and deleted-row visibility come only from the `quarry.Scope` the call is given; the provider adds no predicate.
+- Relation statements are keyed by the rows the owner statement returned, never by the keys the request named, so a request cannot change memberships of rows its scope does not admit.
+- A stored document's member names are checked against its Go type when it is decoded, so a row whose document does not match is never returned.
+- The DSN is a secret (`sensitive`): `Open`'s errors never quote it.
+- The functions read only their arguments and have no side effects.
+- The decimal functions allocate at most the value's digits (bounded by `core.MaxDecimalDigits`); `parse_canonical` allocates in proportion to the stored text, and pads a document number's scale only within that bound.
+- A decimal string member longer than 1000 characters is NULL before it is parsed.
+- A polygon blob must hold exactly the points its header counts, at least four of them with the last repeating the first, and its points must be finite, before it is read.
 
 ## Code Map
 
@@ -462,7 +769,7 @@ SQL text comes from the resource's compiled plans, never from request strings, a
 |------|----------------|
 | [`open.go`](open.go) | `Config`, `Open`, `Database`, `Choice`: the database opened from configuration, its DSN checked and its connection limits set, and the reader's pool and DSN, both through a `Connector` |
 | [`statements.go`](statements.go) | `Connector`, `NewConnector`, `StatementStats`, `DefaultStatementCacheSize`: the connections that keep their prepared statements, a least-recently-run list per connection (`statementCache`), each statement's run from acquire to release, and the driver's interfaces behind `Unwrap` |
-| [`quarrysql.go`](quarrysql.go) | `New`, `Tx`, `Name`, `SettleTimeout`, `Observer`, `Reader` and its checks of the reader's file; the database and transactions the SQL executor's steps run on (`internal/sqlexec`'s `Conn`, `DB` and `Tx`): statements one after another, the write transactions the provider begins (`BEGIN IMMEDIATE`) on a connection taken under the caller's context and settles itself, a one-snapshot list's read transaction (`BEGIN DEFERRED`), the application's transaction (`Tx`), the savepoint in a scoped transaction (`sqlexec.UnderSavepoint`, which `pgxconn` takes too), and their settle, each statement a stage of the request's operation |
+| [`quarrysql.go`](quarrysql.go) | `New`, `Tx`, `Name`, `SettleTimeout`, `Observer`, `Reader` and its checks of the reader's file; the database and transactions the SQL executor's steps run on (`internal/sqlexec`'s `Conn`, `DB` and `Tx`), each statement a stage of the request's operation |
 | [`functions.go`](functions.go) | `Function` and the `Functions` table, `Register`, `RegisterOn`, `Decimal`, `DecimalKey`, `DecimalFloat32`, `IntervalKey`, `GeoNear`, `GeoInBox`, `GeoCoveredBy`, `Canonical`, `Fold` and the function names |
 | [`exact.go`](exact.go) | The [exact decimal](#exact-decimals) functions' names and argument checks, `DecimalCollation`, `CompareDecimals` |
 | [`catalog.go`](catalog.go) | The catalog the root package's check reads (`internal/sqlexec`'s `Catalog`): tables, columns, unique indexes and foreign keys from SQLite's pragma functions, and partial index predicates from the table schema's `sqlite_schema` |
@@ -479,10 +786,24 @@ SQL text comes from the resource's compiled plans, never from request strings, a
 | [`statements_internal_test.go`](statements_internal_test.go) | `TestConnector_*`: the statement cache's runs, nested runs, evictions, failures, closes and goroutines, its statements counted from prepare to finalize |
 | [`ondisk_integration_test.go`](ondisk_integration_test.go) | The on-disk tests that hold [SQLite configuration](#sqlite-configuration), and a one-snapshot list beside another writer |
 | [`partial_integration_test.go`](partial_integration_test.go) | A list under a field mask (`ListPartial`) selecting only the mask's columns and the page's own, in the statement text, and its partial items |
-| [`bench_test.go`](bench_test.go) | `BenchmarkListPartial`: a 100-row page of wide rows from an in-memory database through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/queries.md#field-mask)); `BenchmarkListExpand`: a page of owners with their children as keys, as a second list, and expanded, whole and under a mask; `BenchmarkStages`: a list and an update on a provider without an observer and on one observed by a counter, the cost of reporting stages |
+| [`bench_test.go`](bench_test.go) | `BenchmarkListPartial`, `BenchmarkListExpand` and `BenchmarkStages` |
 | [`connection_integration_test.go`](connection_integration_test.go) | A connection wait under the caller's context, and a connection left usable by a statement that ended its transaction |
 | [`drivers_test.go`](drivers_test.go) | The [supported SQLite](#supported-sqlite) check: the required driver's release and the constructs the minimum is for |
 | [`savepoint_internal_test.go`](savepoint_internal_test.go) | `TestOpenTx_SavepointStages`: the statements a write's savepoint in a transaction sends as the write succeeds, fails or panics, the database refuses a statement, or the observer panics at each of the savepoint's stages, held to the same cases as `pgxconn`'s (`providertest.SavepointStages`) |
 | [`violation_internal_test.go`](violation_internal_test.go) | The violations `modernc.org/sqlite`'s errors report, and SQLite's messages without a result code, classified |
 | [`export_test.go`](export_test.go) | `NewBackend`: the provider's `sqlexec.Config`, which the corpus opens the provider from and drives below the root package |
 | [`imports_test.go`](imports_test.go) | No HTTP stack linked (`net/http`) |
+
+More on two of those files:
+
+- `quarrysql.go`'s database and transactions:
+  - Statements one after another.
+  - The write transactions the provider begins (`BEGIN IMMEDIATE`) on a connection taken under the caller's context and settles itself.
+  - A one-snapshot list's read transaction (`BEGIN DEFERRED`).
+  - The application's transaction (`Tx`).
+  - The savepoint in a scoped transaction (`sqlexec.UnderSavepoint`, which `pgxconn` takes too).
+  - Their settle.
+- `bench_test.go`'s benchmarks:
+  - `BenchmarkListPartial`: a 100-row page of wide rows from an in-memory database through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/queries.md#field-mask)).
+  - `BenchmarkListExpand`: a page of owners with their children as keys, as a second list, and expanded, whole and under a mask.
+  - `BenchmarkStages`: a list and an update on a provider without an observer and on one observed by a counter, the cost of reporting stages.

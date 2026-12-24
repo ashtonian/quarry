@@ -99,7 +99,7 @@ func DecimalText(v any) (string, error) {
 	rvType := rv.Type()
 	if IsDecimalType(rvType) {
 		// IsDecimalType admits a type whose pointer has the method set.
-		d, ok := corebase.Addressable(rv).Interface().(Decimal)
+		d, ok := reflect.TypeAssert[Decimal](corebase.Addressable(rv))
 		if ok {
 			var decimalText string
 			decimalText, err = partsDecimal(d.Coefficient(), d.Exponent())

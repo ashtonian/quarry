@@ -7,7 +7,14 @@ on:
   # Dependabot pull request runs it (the scope job's gate). A dispatched run,
   # `gh workflow run ci.yml --ref <branch>`, checks a branch in full; GitHub
   # counts no dispatched run's checks toward a pull request's required check.
+  # With `-f go-version=go1.28rc1` it checks the branch on that Go release, as
+  # go-next.yml checks main on a release candidate.
   workflow_dispatch:
+    inputs:
+      go-version:
+        description: A Go release, as go.dev names it (go1.28rc1), for every Go job but lint to run on in place of the one the job names.
+        type: string
+        default: ''
   # `make release-merge` pushes the release PR's merge commit to
   # release-merge/<number> before main. This run checks that commit in full,
   # since its branch has no green run to measure from, and records it: its
@@ -20,12 +27,17 @@ on:
   # detector, and the benchmarks; nothing when main has not moved since the
   # last green nightly (scope decides). release-please.yml: every push to
   # main, once its release-please job has tagged what the push released.
+  # go-next.yml: every Go job but lint on Go's next release candidate.
   workflow_call:
     inputs:
       nightly:
         description: Rerun every unit test, every quarry unit test under the race detector.
         type: boolean
         default: false
+      go-version:
+        description: A Go release, as go.dev names it (go1.28rc1), for every Go job but lint to run on in place of the one the job names.
+        type: string
+        default: ''
       publishes:
         description: The push's run publishes a Quarry release once this passes, so no later push's run replaces it.
         type: boolean
@@ -268,7 +280,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: '1.27.x'
+          go-version: ${{ inputs.go-version || '1.27.x' }}
           cache-dependency-path: "**/go.sum"
       # Quarry's SQLite integration runs in quarry-postgres, beside PostgreSQL.
       # Pull requests race only the quarry tests that run code concurrently;
@@ -306,7 +318,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: '1.27.x'
+          go-version: ${{ inputs.go-version || '1.27.x' }}
           cache-dependency-path: "**/go.sum"
       - name: Quarry unit tests
         run: make test-quarry-unit
@@ -381,7 +393,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Quarry SQLite and PostgreSQL integration with race detection
         env:
@@ -414,7 +426,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Quarry CockroachDB integration with race detection
         env:
@@ -448,7 +460,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Install pinned lint toolchain
         uses: ashtonian/golangci-lint@8f1a6799fbde2aedd05723b48ea9de925e0aa5a0 # toolchain-v0.2.0
@@ -488,14 +500,15 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Regenerate the sqlc example with the pinned sqlc and fail on a difference
         run: make quarry-sqlc-generate-check
   quarry-sdk:
     needs: scope
     name: quarry TypeScript SDK and corpora (node 22.13.0 and lts/*)
-    if: contains(needs.scope.outputs.jobs, '"quarry-sdk"')
+    # No Go runs here, so a run on a Go release of the caller's leaves it out.
+    if: contains(needs.scope.outputs.jobs, '"quarry-sdk"') && !inputs.go-version
     permissions:
       contents: read
     runs-on: arc-quarry-light
@@ -546,7 +559,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Start CockroachDB
         run: make -s quarry-cockroach-up | sed -n "s/^export \([A-Z_]*\)='\(.*\)'$/\1=\2/p" >> "$GITHUB_ENV"
@@ -576,7 +589,7 @@ jobs:
           persist-credentials: false
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Known vulnerabilities the published modules and the programs outside the workspace call
         run: make vulncheck
@@ -599,7 +612,7 @@ jobs:
           fetch-depth: 0
       - uses: ashtonian/go-ci-actions@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
         with:
-          go-version: stable
+          go-version: ${{ inputs.go-version || 'stable' }}
           cache-dependency-path: "**/go.sum"
       - name: Release configuration against the files a release moves
         if: needs.scope.outputs.config-check == 'true'
@@ -619,7 +632,9 @@ jobs:
   lint:
     needs: scope
     name: lint (go 1.27.0 floor)
-    if: contains(needs.scope.outputs.jobs, '"lint"')
+    # The floor and the tools' Go are pinned (the Makefile), so a run on a Go
+    # release of the caller's leaves it out.
+    if: contains(needs.scope.outputs.jobs, '"lint"') && !inputs.go-version
     permissions:
       contents: read
       id-token: write
@@ -658,8 +673,10 @@ jobs:
     # cancelled by hand included, and its first step fails it unless the scope
     # passed and no other job failed or was cancelled. A skipped job passes: one
     # the scope left out, or test-darwin under MACOS_CI=off. On a staged
-    # release merge's push it is the check main requires of that commit.
-    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-merge/'))) }}
+    # release merge's push it is the check main requires of that commit. A
+    # run on a Go release of the caller's records nothing: a merge reuses
+    # only jobs that ran on the releases they name.
+    if: ${{ always() && !inputs.go-version && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release-merge/'))) }}
     # The scope is skipped in a run its gate does not admit, which is refused
     # on a runner of GitHub's.
     runs-on: ${{ needs.scope.result == 'skipped' && 'ubuntu-latest' || 'arc-quarry-light' }}

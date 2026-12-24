@@ -117,7 +117,7 @@ func (w NullWrapper) writesValue() (writes bool) {
 	}()
 	held := reflect.New(w.t)
 	held.Elem().Field(w.valid).SetBool(true)
-	valuer, _ := held.Interface().(driver.Valuer) // the wrapper is nullable: its pointer is a Valuer
+	valuer, _ := reflect.TypeAssert[driver.Valuer](held) // the wrapper is nullable: its pointer is a Valuer
 	value, err := valuer.Value()
 	writes = err != nil || value != nil
 	return writes

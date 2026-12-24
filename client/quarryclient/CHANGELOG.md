@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.39.0...client/quarryclient/v0.40.0) (2026-12-24)
+
+
+### Miscellaneous Chores
+
+* **client/quarryclient:** Synchronize quarry versions
+
 ## [0.39.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.38.0...client/quarryclient/v0.39.0) (2026-12-24)
 
 

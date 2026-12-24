@@ -17,8 +17,10 @@ import (
 // of *Client[T, C, P] and of the answer types its methods return is
 // compiled again for each row type, so their number sets what each
 // resource costs an SDK to compile. Work that does not need the row type
-// belongs to Collection, which is compiled once. The bound is the count,
-// so a change that adds to it raises it here, deliberately.
+// belongs to Collection, which is compiled once. The bound is the count on
+// Go 1.27, which CI's unit tests run on, so a change that adds to it raises
+// it here, deliberately. Go 1.28's compiler reuses an instantiation a package
+// the probe imports already compiled, so it counts fewer.
 const maxStencilsPerRowType = 74
 
 // One more resource costs the functions stenciled for its client alone: the
@@ -61,10 +63,10 @@ func TestStencilsPerRowType(t *testing.T) {
 // probe's own excluded, that carry type arguments.
 func stencilsIn(t *testing.T, pkg string) []string {
 	t.Helper()
-	archive := goOutput(t, "list", "-export", "-f", "{{.Export}}", pkg)
-	if archive == "" {
-		t.Fatalf("go list -export %s names no archive", pkg)
-	}
+	// Built here: the file go list -export names holds the package's export
+	// data alone from Go 1.28 on, none of its code.
+	archive := filepath.Join(t.TempDir(), "probe.a")
+	goOutput(t, "build", "-o", archive, pkg)
 	symbols := goOutput(t, "tool", "nm", archive)
 	const client = "github.com/ashtonian/quarry/client"
 	const probe = client + "/quarryclient/internal/stencilprobe"

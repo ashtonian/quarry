@@ -311,11 +311,11 @@ func sameRow(t *testing.T, want, got any, what string, except ...string) {
 		if slices.Contains(except, name) {
 			continue
 		}
-		text, isText := value.Interface().(string)
+		text, isText := reflect.TypeAssert[string](value)
 		isText = isText && f.Type.Kind() == reflect.Interface && json.Valid([]byte(text))
 		if isText {
 			// An untyped document the driver read from a text column as text.
-			gotText, _ := held.FieldByIndex(f.Index).Interface().(string)
+			gotText, _ := reflect.TypeAssert[string](held.FieldByIndex(f.Index))
 			assert.Equal(t, documentValue(t, text), documentValue(t, gotText), "%s: column %s", what, name)
 			continue
 		}

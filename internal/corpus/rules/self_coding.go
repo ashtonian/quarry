@@ -94,7 +94,7 @@ func typedMembersMergeReplacesAValueThatCodesItself(t *testing.T, engine kit.Eng
 		} {
 			t.Run(tt.name+" its type refuses", func(t *testing.T) {
 				_, err := r.Table().ParseMergePatch([]byte(tt.merge))
-				assertRefused(t, err, tt.refused)
+				assertRefused(t, err, mrRefusal{"/v", tt.refused})
 			})
 		}
 	})

@@ -300,7 +300,7 @@ func (p *Parser) validateOperation(raw RawPatchOp, at position, operation writeO
 	checker, memberErr := p.checkerOf(raw.Path, depth)
 	supplied := value
 	value, _, failures := checker.check(pathSchema, op, value, depth, false, operation)
-	if p.parse.refuses(pathSchema, op, failures) {
+	if refusesOutright(pathSchema, op, failures) {
 		err = operationFailures(failures, op, raw.Path, at)
 		return nil, nil, err
 	}
@@ -430,14 +430,9 @@ func movedAway(failures []stepFailure, path string) []stepFailure {
 }
 
 // operationFailures frames the failures of the operation at, an op of
-// path, as the parsers report them: a document's first member at fault
-// (memberError) alone, or else the first maxOperationFailures, the first of
-// them carrying how many there were.
+// path, as the parsers report them: the first maxOperationFailures, the
+// first of them carrying how many there were.
 func operationFailures(failures []stepFailure, op PatchOp, path string, at position) error {
-	_, isMember := errors.AsType[*memberError](failures[0].cause)
-	if isMember {
-		failures = failures[:1]
-	}
 	failures = boundFailures(failures)
 	errs := make([]error, len(failures))
 	for j, f := range failures {
@@ -447,7 +442,8 @@ func operationFailures(failures []stepFailure, op PatchOp, path string, at posit
 	return err
 }
 
-// operationFailure frames f, a failure of the operation at, an op of path.
+// operationFailure frames f, a failure of the operation at, an op of path,
+// by the pointer of what it is the failure of (stepFailure.at).
 func operationFailure(f stepFailure, op PatchOp, path string, at position) *quarryerr.Error {
 	if f.code == quarryerr.CodeOpNotAllowed && f.cause != nil {
 		failure := quarryerr.NewError(f.code, fmt.Sprintf("operation '%s' not allowed on path '%s'%s: %v", op, path, at.phrase(), f.cause),
@@ -459,7 +455,7 @@ func operationFailure(f stepFailure, op PatchOp, path string, at position) *quar
 			at.options(quarryerr.WithPath(path))...)
 		return failure
 	}
-	where := path + f.below
+	where := f.at(path)
 	failure := quarryerr.NewError(f.code, fmt.Sprintf("invalid value for path '%s'%s: %v", where, at.phrase(), f.cause),
 		f.options(at.options(quarryerr.WithPath(where))...)...)
 	return failure
@@ -493,15 +489,6 @@ func (e *operationErrors) refuse(err error) {
 }
 
 func (e *operationErrors) keep(findings []Finding) {
-	// A refused operation names one member of a document, alone, and none
-	// beside a broken constraint checked before it.
-	member := slices.IndexFunc(findings, func(f Finding) bool {
-		isMember := f.Member != ""
-		return isMember
-	})
-	if member >= 0 {
-		findings = findings[:max(member, 1)]
-	}
 	errs := make([]error, len(findings))
 	for i, f := range findings {
 		errs[i] = f.Err

@@ -168,7 +168,8 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 // whole where its column holds no object (mergedWhole), as the update that
 // meets such a column fails: the parse cannot tell whether it will, and a
 // merge into a stored document leaves the members it does not name as
-// they are.
+// they are. A Precondition carries one refusal, so it is the first of the
+// object's.
 func wholeRefusal(failure stepFailure, op PatchOp, path string) *quarryerr.Error {
 	failure.cause = fmt.Errorf("the field holds no document, so the merge writes its object whole: %w", failure.cause)
 	refusal := operationFailure(failure, op, path, position{})

@@ -152,21 +152,24 @@ func mrPaths[V any]() []mrPath[V] {
 
 // mrStored is what a write of body stores of v by its operation: the
 // document a read answers, by operation, "" for a Go value; or, where
-// refused names the operation, the E2077 message the write is refused with.
+// refused names the operation, the refusal the write is answered with.
 // A path named in paths stores, or is refused, as it says instead, and
 // the paths of an operation skip lists are not written.
 type mrStored struct {
 	body    string
 	stored  map[string]string
-	refused map[string]string
+	refused map[string]mrRefusal
 	paths   map[string]mrStored
 	skip    []string
 }
 
-// outcome is what body stores through the path name of operation, or the
-// message it is refused with, and whether it is refused. An upsert's body
-// is refused as a create's, and its update stores what a replace does.
-func (body mrStored) outcome(name, operation string) (string, bool) {
+// mrRefusal is an E2077: the path it names, and what its message holds.
+type mrRefusal struct{ path, reason string }
+
+// outcome is what body stores through the path name of operation, or its
+// refusal, nil where it stores. An upsert's body is refused as a create's,
+// and its update stores what a replace does.
+func (body mrStored) outcome(name, operation string) (string, *mrRefusal) {
 	own, named := body.paths[name]
 	if named {
 		body = own
@@ -176,13 +179,14 @@ func (body mrStored) outcome(name, operation string) (string, bool) {
 		operations = []string{"create", "replace"}
 	}
 	for _, op := range operations {
-		reason, refused := body.refused[op]
+		refusal, refused := body.refused[op]
 		if refused {
-			return reason, true
+			answer := &refusal
+			return "", answer
 		}
 	}
 	stored := body.stored[operations[len(operations)-1]]
-	return stored, false
+	return stored, nil
 }
 
 // checkMemberRules writes each body through each path and holds what it
@@ -203,8 +207,8 @@ func checkMemberRules[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable
 						before := w.Count(t)
 						err := path.Write(t, w, body.body)
 						want, refused := body.outcome(path.Name, path.operation)
-						if refused {
-							assertRefused(t, err, want)
+						if refused != nil {
+							assertRefused(t, err, *refused)
 							assert.Equal(t, before, w.Count(t), "nothing is written")
 							return
 						}
@@ -218,13 +222,15 @@ func checkMemberRules[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable
 	})
 }
 
-// assertRefused holds err to E2077 whose message holds reason.
-func assertRefused(t *testing.T, err error, reason string) {
+// assertRefused holds err to want: an E2077 at its path whose message holds
+// its reason.
+func assertRefused(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
 	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "a request's error: %v", err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
-	assert.Contains(t, refusal.Message, reason)
+	assert.Equal(t, want.path, refusal.Path, refusal.Message)
+	assert.Contains(t, refusal.Message, want.reason)
 }
 
 // memberRulesDefaultAndRequirePerOperation holds a document's members to
@@ -251,8 +257,8 @@ func memberRulesDefaultAndRequirePerOperation(t *testing.T, engine kit.Engine) {
 				"patch":   `{"name":"n","status":"set","limit":2,"mode":"manual","owner":"o","note":"x"}`,
 				"":        `{"name":"n","status":"set","limit":2,"mode":"manual","owner":"o","note":"x"}`,
 			}},
-			{body: `{"name":"n"}`, refused: map[string]string{
-				"create": `member "owner" is required on create`,
+			{body: `{"name":"n"}`, refused: map[string]mrRefusal{
+				"create": {"/v/owner", `member "owner" is required on create`},
 			}, stored: map[string]string{
 				"replace": `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
 				"patch":   `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
@@ -260,18 +266,18 @@ func memberRulesDefaultAndRequirePerOperation(t *testing.T, engine kit.Engine) {
 			}},
 			// A null a member holds none of is no value; a merge's deletes
 			// the member, which its type writes again.
-			{body: `{"name":"n","status":null,"owner":null}`, refused: map[string]string{
-				"create": `member "owner" is required on create`,
+			{body: `{"name":"n","status":null,"owner":null}`, refused: map[string]mrRefusal{
+				"create": {"/v/owner", `member "owner" is required on create`},
 			}, stored: map[string]string{
 				"replace": `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
 				"patch":   `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
 				"":        `{"name":"n","status":"","mode":"","owner":"","note":""}`,
 			}, paths: map[string]mrStored{
-				"merge into NULL": {refused: map[string]string{"patch": `deleting JSON member "owner"`}},
+				"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/owner", `deleting JSON member "owner"`}}},
 			}},
-			{body: `{"owner":"o"}`, refused: map[string]string{
-				"create":  `member "name" is required on create`,
-				"replace": `member "name" is required on replace`,
+			{body: `{"owner":"o"}`, refused: map[string]mrRefusal{
+				"create":  {"/v/name", `member "name" is required on create`},
+				"replace": {"/v/name", `member "name" is required on replace`},
 			}, stored: map[string]string{
 				"patch": `{"name":"","status":"","limit":10,"mode":"auto","owner":"o","note":""}`,
 				"":      `{"name":"","status":"","mode":"","owner":"o","note":""}`,
@@ -295,8 +301,9 @@ func memberRulesHoldNestedListsAndMaps(t *testing.T, engine kit.Engine) {
 		filled := `{"lines":[{"sku":"a","qty":1}],"by_key":{"k":{"sku":"b","qty":1}},"settings":{"theme":"light"},"ship":{"sku":"c","qty":3}}`
 		every := map[string]string{"create": filled, "replace": filled, "patch": filled, "": filled}
 		goValues := `{"lines":[{"sku":"a","qty":0}],"by_key":{"k":{"sku":"b","qty":0}},"settings":{"theme":""},"ship":{"sku":"c","qty":3}}`
-		refusedEverywhere := func(reason string) map[string]string {
-			refused := map[string]string{"create": reason, "replace": reason, "patch": reason}
+		refusedEverywhere := func(member string) map[string]mrRefusal {
+			refusal := mrRefusal{"/v" + member, `member "sku" at ` + member + ` is required on`}
+			refused := map[string]mrRefusal{"create": refusal, "replace": refusal, "patch": refusal}
 			return refused
 		}
 		table := kit.RuleTable{Name: "mr_order", Column: document, Seed: seed}
@@ -305,15 +312,15 @@ func memberRulesHoldNestedListsAndMaps(t *testing.T, engine kit.Engine) {
 				"create": filled, "replace": filled, "patch": filled, "": goValues,
 			}},
 			{body: filled, stored: every},
-			{body: `{"lines":[{"qty":2}]}`, refused: refusedEverywhere(`member "sku" at /lines/0/sku is required on`),
+			{body: `{"lines":[{"qty":2}]}`, refused: refusedEverywhere("/lines/0/sku"),
 				stored: map[string]string{"": `{"lines":[{"sku":"","qty":2}],"by_key":null,"settings":{"theme":""},"ship":null}`}},
 			// A merge's null deletes the entry.
-			{body: `{"by_key":{"k":null}}`, refused: refusedEverywhere(`member "sku" at /by_key/k/sku is required on`),
+			{body: `{"by_key":{"k":null}}`, refused: refusedEverywhere("/by_key/k/sku"),
 				stored: map[string]string{"": `{"lines":null,"by_key":{"k":{"sku":"","qty":0}},"settings":{"theme":""},"ship":null}`},
 				paths: map[string]mrStored{
 					"merge into NULL": {stored: map[string]string{"patch": `{"lines":null,"by_key":{},"settings":{"theme":"light"},"ship":null}`}},
 				}},
-			{body: `{"ship":{}}`, refused: refusedEverywhere(`member "sku" at /ship/sku is required on`),
+			{body: `{"ship":{}}`, refused: refusedEverywhere("/ship/sku"),
 				stored: map[string]string{"": `{"lines":null,"by_key":null,"settings":{"theme":""},"ship":{"sku":"","qty":0}}`}},
 		})
 
@@ -392,6 +399,7 @@ func checkPatchRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTab
 				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, refusal.member, refused.Path, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
 				parsed, err := w.Parse(refusal.operations, quarry.WithPatchFindings())
 				require.NoError(t, err)
@@ -443,7 +451,7 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine kit.Engine) {
 			t.Run(update.name+" into NULL refuses a required member left out", func(t *testing.T) {
 				w.Hold(t, kit.RuleStored{ID: "a"})
 				_, err := r.Update(t.Context(), partial, quarry.ByID("a"), quarry.Scope{}, update.opts...)
-				assertRefused(t, err, `member "title" is required on patch`)
+				assertRefused(t, err, mrRefusal{"/v/title", `member "title" is required on patch`})
 				assert.Equal(t, "null", w.Held(t).Read, "nothing is written")
 			})
 			t.Run(update.name+" into a stored document merges", func(t *testing.T) {
@@ -473,7 +481,7 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine kit.Engine) {
 			require.NoError(t, err)
 			assert.Equal(t, &mrSigned{Title: "x", Mode: "auto"}, applied.V)
 			_, err = r.ApplyValidatedPatch(partial, kit.RuleRow[*mrSigned]{ID: "a"})
-			assertRefused(t, err, `member "title" is required on patch`)
+			assertRefused(t, err, mrRefusal{"/v/title", `member "title" is required on patch`})
 			stored := &mrSigned{Title: "t", Mode: "m", Note: "n"}
 			applied, err = r.ApplyValidatedPatch(partial, kit.RuleRow[*mrSigned]{ID: "a", V: stored})
 			require.NoError(t, err)
@@ -501,7 +509,8 @@ type mrAbsent struct {
 // that, which an update batch does not.
 type mrAbsentMerge struct {
 	name, merge, stored string
-	want, refused       string
+	want                string
+	refused             *mrRefusal
 	decidedByRow        bool
 }
 
@@ -532,7 +541,7 @@ func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine kit.Engin
 		} {
 			named := fmt.Sprintf(object.merge, `{"title":"x"}`)
 			leftOut := fmt.Sprintf(object.merge, `{"note":"x"}`)
-			required := `member "title" at ` + object.pointer + `/title is required on patch`
+			required := &mrRefusal{"/v" + object.pointer + "/title", `member "title" at ` + object.pointer + `/title is required on patch`}
 			cases = append(cases,
 				mrAbsentMerge{name: object.name + " the document lacks, its required member named", merge: named, stored: lacking,
 					want: withMember(t, lacking, object.pointer, filled)},
@@ -550,7 +559,7 @@ func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine kit.Engin
 			mrAbsentMerge{name: "a pointer's target two levels down, the document lacking its parent", merge: `{"v":{"holder":{"signed":{"title":"x"}}}}`, stored: bare,
 				want: withMember(t, bare, "/holder", `{"signed":`+filled+`}`)},
 			mrAbsentMerge{name: "a pointer's target two levels down, the document lacking its parent, its required member left out", merge: `{"v":{"holder":{"signed":{"note":"x"}}}}`, stored: bare,
-				refused: `member "title" at /holder/signed/title is required on patch`, decidedByRow: true},
+				refused: &mrRefusal{"/v/holder/signed/title", `member "title" at /holder/signed/title is required on patch`}, decidedByRow: true},
 		)
 		document := kit.Column[map[string]any]("v")
 		declared := []quarry.Option{quarry.ColumnType("v", core.SQLJSONB)}
@@ -587,8 +596,8 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 						w.Hold(t, kit.RuleStored{ID: "a", Value: tt.stored})
 						before := w.Held(t)
 						_, err := r.Update(t.Context(), parsed, quarry.ByID("a"), quarry.Scope{}, update.opts...)
-						if tt.refused != "" {
-							assertRefused(t, err, tt.refused)
+						if tt.refused != nil {
+							assertRefused(t, err, *tt.refused)
 							assert.Equal(t, before, w.Held(t), "nothing is written")
 							return
 						}
@@ -598,8 +607,8 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 				}
 				t.Run("ApplyValidatedPatch", func(t *testing.T) {
 					applied, err := r.ApplyValidatedPatch(parsed, w.Decoded(t, tt.stored))
-					if tt.refused != "" {
-						assertRefused(t, err, tt.refused)
+					if tt.refused != nil {
+						assertRefused(t, err, *tt.refused)
 						return
 					}
 					require.NoError(t, err)
@@ -609,8 +618,8 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 					composed, err := patch.ComposePatch(parsed)
 					require.NoError(t, err)
 					rowWrite, err := composed.Apply(func(string) (any, bool) { return tt.stored, true })
-					if tt.refused != "" {
-						assertRefused(t, err, tt.refused)
+					if tt.refused != nil {
+						assertRefused(t, err, *tt.refused)
 						return
 					}
 					require.NoError(t, err)
@@ -780,17 +789,17 @@ func memberRulesNeedADateValue(t *testing.T, engine kit.Engine) {
 		document := kit.Column[map[string]any]("v")
 		seed := `{"name":"s","when":"2026-01-01","due":"2026-02-01"}`
 		dated := `{"name":"n","when":"2026-12-18","due":"2027-01-01"}`
-		needs := map[string]string{
-			"create": `member "when" needs a value`, "replace": `member "when" needs a value`, "patch": `member "when" needs a value`,
-		}
+		needed := mrRefusal{"/v/when", `member "when" needs a value`}
+		needs := map[string]mrRefusal{"create": needed, "replace": needed, "patch": needed}
+		goValue := mrRefusal{"/v", "invalid civil date"}
 		// A Go value holds a date's zero value, which neither encodes nor
 		// decodes from null; a merge decodes the null it sends.
 		checkMemberRules[mrDated](t, b, kit.RuleTable{Name: "mr_dated", Column: document, Seed: seed}, []mrStored{
 			{body: `{"name":"n","when":"2026-12-18"}`, stored: map[string]string{"create": dated, "replace": dated, "patch": dated},
-				refused: map[string]string{"": "invalid civil date"}},
-			{body: `{"name":"n"}`, refused: withGoValue(needs, "invalid civil date")},
+				refused: map[string]mrRefusal{"": goValue}},
+			{body: `{"name":"n"}`, refused: withGoValue(needs, goValue)},
 			{body: `{"name":"n","when":null}`, refused: needs, skip: []string{""},
-				paths: map[string]mrStored{"merge into NULL": {refused: map[string]string{"patch": "a civil date cannot be null"}}}},
+				paths: map[string]mrStored{"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v", "a civil date cannot be null"}}}}},
 		})
 		refused := kit.RuleTable{Name: "mr_dated_refused", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
 		checkMemberRefusals[mrDated](t, b, refused, []memberRefusal{
@@ -878,14 +887,14 @@ func memberRulesMergeLeavesWhatItDoesNotName(t *testing.T, engine kit.Engine) {
 					w.Reset(t, true)
 					before := w.Held(t)
 					err := w.PatchRow(t, tt.merge)
-					reason := `member "addr" at ` + tt.member + ` needs a value`
-					assertRefused(t, err, reason)
+					refusal := mrRefusal{"/v" + tt.member, `member "addr" at ` + tt.member + ` needs a value`}
+					assertRefused(t, err, refusal)
 					assert.Equal(t, before, w.Held(t), "nothing is written")
 					parsed, err := w.Parse(tt.merge, quarry.WithPatchFindings())
 					require.NoError(t, err)
 					assert.Empty(t, parsed.Findings(), "only the stored row tells whether the merge writes the object whole")
 					_, err = r.ApplyValidatedPatch(parsed, seeded)
-					assertRefused(t, err, reason)
+					assertRefused(t, err, refusal)
 				})
 			}
 		})
@@ -896,7 +905,7 @@ func memberRulesMergeLeavesWhatItDoesNotName(t *testing.T, engine kit.Engine) {
 			w := kit.RuleWriter[*mrStamped]{Backend: b, DB: db, Resource: r, Table: table}
 			w.Hold(t, kit.RuleStored{ID: "a"})
 			err := w.PatchRow(t, `{"v":{"name":"x"}}`)
-			assertRefused(t, err, `member "addr" needs a value`)
+			assertRefused(t, err, mrRefusal{"/v/addr", `member "addr" needs a value`})
 			assert.Equal(t, "NULL", w.Held(t).Text, "nothing is written")
 			whole := withMember(t, withMember(t, seed, "/name", `"x"`), "/extra", inner)
 			require.NoError(t, w.PatchRow(t, `{"v":`+whole+`}`))
@@ -960,10 +969,10 @@ func checkStoredMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 	})
 }
 
-// withGoValue is refused with a Go value's refusal, reason.
-func withGoValue(refused map[string]string, reason string) map[string]string {
+// withGoValue is refused with a Go value's refusal.
+func withGoValue(refused map[string]mrRefusal, refusal mrRefusal) map[string]mrRefusal {
 	all := maps.Clone(refused)
-	all[""] = reason
+	all[""] = refusal
 	return all
 }
 

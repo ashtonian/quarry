@@ -34,15 +34,18 @@ type Finding struct {
 	// Member is the path of a member of a typed document that the patch could
 	// leave as the document's type never writes it: missing, where the type
 	// always writes it, or empty, where the type leaves it out (omitempty,
-	// omitzero). For a JSON Patch it is Path itself, or the fixed-size array
-	// holding it where the operation would change the array's length; for a
-	// merge a path below Path.
+	// omitzero), or without a value the patch requires of it. For a JSON
+	// Patch it is Path itself, a path below it where the operation writes an
+	// object without the member, or the fixed-size array holding it where the
+	// operation would change the array's length; for a merge a path below
+	// Path.
 	// It is empty for any other finding. It is found without the stored row,
 	// which may hold the rest of the document. No judgment can accept it:
 	// what the store would hold is not what the type writes.
 	Member string
 	// Err is the refusal a parse without WithFindings returns for it
-	// (E2077).
+	// (E2077). Its Path is Member where that is set, and the path of the
+	// value that breaks the constraint otherwise.
 	Err *quarryerr.Error
 }
 
@@ -118,7 +121,18 @@ func (c parseConfig) refuses(ps *PathSchema, op PatchOp, failures []stepFailure)
 	if len(failures) == 0 {
 		return false
 	}
-	if !c.findings || op == PatchOpTest {
+	refused := !c.findings || refusesOutright(ps, op, failures)
+	return refused
+}
+
+// refusesOutright reports whether failures, those of op on the path ps,
+// refuse the patch under WithFindings too: one of them is no finding, or
+// the operation keeps none.
+func refusesOutright(ps *PathSchema, op PatchOp, failures []stepFailure) bool {
+	if len(failures) == 0 {
+		return false
+	}
+	if op == PatchOpTest {
 		return true
 	}
 	// A merge's null is a remove, checked for nullability before it is for

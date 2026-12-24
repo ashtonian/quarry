@@ -17,7 +17,7 @@ import (
 // Definition is what the engine needs of a root Definition[T].
 type Definition struct {
 	Decl *Declared
-	// Root is the root's *Definition[T], which Model.Definitions hands back.
+	// Root is the root's *Declaration, which Model.Declarations hands back.
 	Root any
 	// ResourceOf is a core bound from the definition, as the root's
 	// *Resource[T].

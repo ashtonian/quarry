@@ -24,9 +24,9 @@ func BindModel(tb testing.TB, m *quarry.Model, p *quarry.Provider, opts ...quarr
 	reg := engine.NewSchemaRegistry()
 	err = engine.RegisterResources(reg, bound)
 	require.NoError(tb, err)
-	for _, def := range m.Definitions() {
-		served := reg.SchemaFor(def.Table())
-		assert.Equal(tb, m.Schema(def), served, "%s: the model's document is the bound resource's", def.Table())
+	for _, decl := range m.Declarations() {
+		served := reg.SchemaFor(decl.Table())
+		assert.Equal(tb, m.Schema(decl), served, "%s: the model's document is the bound resource's", decl.Table())
 	}
 	return bound
 }

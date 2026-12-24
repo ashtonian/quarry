@@ -45,14 +45,14 @@ func TestModel_RelatesDefinitionsOfPackagesThatImportNeither(t *testing.T) {
 	)
 	require.NoError(t, err)
 	tables := []string{}
-	for _, def := range model.Definitions() {
-		tables = append(tables, def.Table())
+	for _, decl := range model.Declarations() {
+		tables = append(tables, decl.Table())
 	}
 	assert.Equal(t, []string{"devices", "tags"}, tables)
 	assert.Contains(t, model.Schema(devices).Filter.Fields, "tags")
 	assert.Contains(t, model.Schema(tags).Filter.Fields, "devices")
-	assert.NotContains(t, devices.Schema().Filter.Fields, "tags", "the definition alone")
-	own := devices.FilterSchema()
+	assert.NotContains(t, devices.Declaration().Schema().Filter.Fields, "tags", "the definition alone")
+	own := devices.Declaration().FilterSchema()
 	assert.NotContains(t, own.Fields, "tags", "the definition's own filter schema has no relation fields")
 	assert.Contains(t, own.Fields, "name")
 	filterSchema := model.FilterSchema(devices)
@@ -197,7 +197,7 @@ func TestModel_ADefinitionBelongsToSeveralModels(t *testing.T) {
 	assert.NotContains(t, withCommands.Schema(devices).Filter.Fields, "tags")
 	assert.Contains(t, withTags.Schema(devices).Filter.Fields, "tags")
 	assert.NotContains(t, withTags.Schema(devices).Filter.Fields, "commands")
-	declared := devices.Schema().Filter.Fields
+	declared := devices.Declaration().Schema().Filter.Fields
 	assert.NotContains(t, declared, "commands", "the definition")
 	assert.NotContains(t, declared, "tags", "the definition")
 

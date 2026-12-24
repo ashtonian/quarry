@@ -133,7 +133,7 @@ func TestOwnPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	err = (Options{OwnPackage: true}).Write(dir, def)
+	err = (Options{OwnPackage: true}).Write(dir, def.Declaration())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func use(row %[4]sRow) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			opts := Options{OwnPackage: tt.own}
-			writeErr := opts.Write(dir, def)
+			writeErr := opts.Write(dir, def.Declaration())
 			if writeErr != nil {
 				t.Fatal(writeErr)
 			}

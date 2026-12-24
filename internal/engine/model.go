@@ -122,7 +122,8 @@ func (m *Model) pairInverses() error {
 }
 
 // declarationOf is def's declaration, nil for a nil def, which the root
-// hands over for a nil AnyDefinition and a nil *Definition[T].
+// hands over for a nil AnyDefinition, a nil *Definition[T] and a nil
+// *Declaration.
 func declarationOf(def *Definition) *Declared {
 	if def == nil {
 		return nil

@@ -77,24 +77,33 @@ func (o Options) WriteModel(dir string, graph *quarry.Model, selected ...quarry.
 		err := fmt.Errorf("quarrygen: nil model")
 		return err
 	}
-	definitions := graph.Definitions()
-	members := make(map[quarry.AnyDefinition]model, len(definitions))
-	targets := make(map[string]model, len(definitions))
-	for _, def := range definitions {
-		doc := graph.Schema(def)
-		m, err := schemaModel(doc, def)
+	declarations := graph.Declarations()
+	members := make(map[*quarry.Declaration]model, len(declarations))
+	targets := make(map[string]model, len(declarations))
+	for _, decl := range declarations {
+		doc := graph.Schema(decl)
+		m, err := schemaModel(doc, decl)
 		if err != nil {
 			return err
 		}
-		members[def] = m
+		members[decl] = m
 		targets[m.schema.Resource] = m
 	}
-	if len(selected) == 0 {
-		selected = definitions
+	chosen := declarations
+	if len(selected) > 0 {
+		chosen = make([]*quarry.Declaration, 0, len(selected))
+		for _, def := range selected {
+			// A nil definition has no declaration, and belongs to no model.
+			var decl *quarry.Declaration
+			if def != nil {
+				decl = def.Declaration()
+			}
+			chosen = append(chosen, decl)
+		}
 	}
-	models := make([]model, 0, len(selected))
-	for _, def := range selected {
-		m, ok := members[def]
+	models := make([]model, 0, len(chosen))
+	for _, decl := range chosen {
+		m, ok := members[decl]
 		if !ok {
 			err := fmt.Errorf("quarrygen: selected definition does not belong to the model")
 			return err

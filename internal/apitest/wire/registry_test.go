@@ -718,7 +718,7 @@ func TestSchemaDocument_OffersFacetsOnlyWhereTheResourceServesThem(t *testing.T)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			doc := quarry.MustDefine[facetedRow]("faceted_rows", tc.opts...).Schema()
+			doc := quarry.MustDefine[facetedRow]("faceted_rows", tc.opts...).Declaration().Schema()
 			fields := doc.Filter.Fields
 			assert.Equal(t, tc.facets, fields["category"].Facetable, "a terms facet")
 			assert.Equal(t, tc.facets, fields["price"].Facetable, "a range facet")
@@ -772,7 +772,7 @@ func TestSchemaDocument_AlwaysStatesDeletedRows(t *testing.T) {
 		{name: "a resource with a deleted column", opts: []quarry.ResourceOption{quarry.DeletedColumn("deleted_at")}, want: true, json: `"deleted_rows":true`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			doc := quarry.MustDefine[row]("rows", tt.opts...).Schema()
+			doc := quarry.MustDefine[row]("rows", tt.opts...).Declaration().Schema()
 			assert.Equal(t, &tt.want, doc.List.DeletedRows)
 			encoded, err := json.Marshal(doc)
 			require.NoError(t, err)

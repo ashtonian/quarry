@@ -104,7 +104,8 @@ type requiredRow struct {
 func refusalsOf(err error) []*quarryerr.Error {
 	refusal, ok := err.(*quarryerr.Error) //nolint:errorlint // each joined error is read on its own
 	if ok {
-		return []*quarryerr.Error{refusal}
+		single := []*quarryerr.Error{refusal}
+		return single
 	}
 	joined, ok := err.(interface{ Unwrap() []error })
 	if !ok {

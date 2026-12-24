@@ -331,7 +331,8 @@ func ofOtherMembers(violations []stepFailure, refused []*memberError) []stepFail
 	others := slices.DeleteFunc(slices.Clone(violations), func(f stepFailure) bool {
 		repeated := slices.ContainsFunc(refused, func(m *memberError) bool {
 			within := f.below == m.below || strings.HasPrefix(f.below, m.below+"/")
-			return within && !m.container
+			repeats := within && !m.container
+			return repeats
 		})
 		return repeated
 	})

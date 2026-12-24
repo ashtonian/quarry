@@ -181,7 +181,8 @@ func (body mrStored) outcome(name, operation string) (string, *mrRefusal) {
 	for _, op := range operations {
 		refusal, refused := body.refused[op]
 		if refused {
-			return "", &refusal
+			answer := &refusal
+			return "", answer
 		}
 	}
 	stored := body.stored[operations[len(operations)-1]]

@@ -219,7 +219,7 @@ func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 		products := productsAt(t, srv, quarryclient.Config{})
 		ctx := t.Context()
 
-		doc, err := products.Schema(ctx)
+		doc, err := products.Collection().Schema(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, "products", doc.Resource)
 		assert.Equal(t, []string{"id"}, doc.Key)
@@ -239,7 +239,7 @@ func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 		assert.Empty(t, list.Schemas[1].Operations, "no route serves the suppliers")
 		gadgets, err := quarryclient.NewClient[Product, newProduct, productPatch](apiAt(t, srv, "/api", quarryclient.Config{}), "products", quarryclient.WithSchemaName("gadgets"))
 		require.NoError(t, err)
-		_, err = gadgets.Schema(ctx)
+		_, err = gadgets.Collection().Schema(ctx)
 		require.ErrorIs(t, err, client.CodeSchemaNotFound, "no resource is registered as gadgets")
 
 		// The application's own routes go through Do: the readiness probe,
@@ -247,7 +247,7 @@ func TestClient_ReadsSchemasAndCodedErrors(t *testing.T) {
 		var ready readyAnswer
 		require.NoError(t, apiAt(t, srv, "", quarryclient.Config{}).Do(ctx, http.MethodGet, quarryclient.Call{Path: "readyz"}, &ready))
 		assert.Equal(t, "ready", ready.Status)
-		err = products.Do(ctx, http.MethodPut, nil, quarryclient.Call{}, nil)
+		err = products.Collection().Do(ctx, http.MethodPut, nil, quarryclient.Call{}, nil)
 		refused, ok := errors.AsType[*client.Error](err)
 		require.True(t, ok, "%v is a *client.Error", err)
 		assert.Equal(t, http.StatusMethodNotAllowed, refused.Status)
@@ -335,7 +335,7 @@ func TestClient_AReplaceKeepsALabelsDigits(t *testing.T) {
 		var stored struct {
 			Labels json.RawMessage `json:"labels"`
 		}
-		err = products.Do(ctx, http.MethodGet, key, quarryclient.Call{}, &stored)
+		err = products.Collection().Do(ctx, http.MethodGet, key, quarryclient.Call{}, &stored)
 		require.NoError(t, err)
 		assert.Contains(t, string(stored.Labels), "9007199254740993")
 		assert.Contains(t, string(stored.Labels), "0.1234567890123456789")

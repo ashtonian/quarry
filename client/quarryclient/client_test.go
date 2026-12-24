@@ -155,19 +155,19 @@ func TestClient_SchemaIsTheNamedResourcesDocument(t *testing.T) {
 	})
 	api := newAPI(t, srv, Config{BaseURL: "/api", SchemaPrefix: "/meta/"})
 	orders := newClient[device, device, devicePatch](t, api, "tenants/t1/work-orders", WithSchemaName("work_orders"))
-	doc, err := orders.Schema(t.Context())
+	doc, err := orders.Collection().Schema(t.Context())
 	must(t, err)
 	check(t, "work_orders", doc.Resource)
 	check(t, "/api/meta/schemas/work_orders", rec.sent()[0].path)
 
 	devices := newClient[device, device, devicePatch](t, api, "/sites/s1/devices/")
-	_, err = devices.Schema(t.Context())
+	_, err = devices.Collection().Schema(t.Context())
 	refused := errorAs[*SchemaResourceError](t, err)
 	checkDeep(t, SchemaResourceError{Requested: "devices", Resource: "work_orders"}, *refused)
 	check(t, "/api/meta/schemas/devices", rec.sent()[1].path)
 
 	served.Store(`{"version":3,"resource":"work_orders"}`)
-	_, err = orders.Schema(t.Context())
+	_, err = orders.Collection().Schema(t.Context())
 	check(t, 3, errorAs[*client.SchemaVersionError](t, err).Version)
 	check(t, http.StatusOK, errorAs[*ResponseError](t, err).Status, "a version error is an answer the call cannot read")
 
@@ -189,7 +189,7 @@ func TestClient_SchemaReadsTheMemberRules(t *testing.T) {
 	srv, _ := serve(t, answer(http.StatusOK, jsonMediaType, recorded))
 	api := newAPI(t, srv, Config{BaseURL: "/api"})
 	entities := newClient[device, device, devicePatch](t, api, "doc_entities")
-	doc, err := entities.Schema(t.Context())
+	doc, err := entities.Collection().Schema(t.Context())
 	must(t, err)
 	encoded, err := json.Marshal(doc)
 	must(t, err)
@@ -444,22 +444,22 @@ func TestClient_RefusesWhatItCannotSend(t *testing.T) {
 	checkErrorIs(t, err, client.ErrKeyValue, "an empty id")
 	_, err = devices.PatchMany(ctx, []any{[]string{"w1", "a"}}, devicePatch{})
 	checkErrorIs(t, err, client.ErrKeyValue, "a key of several columns in id[]")
-	err = devices.Do(ctx, "", nil, Call{}, nil)
+	err = devices.Collection().Do(ctx, "", nil, Call{}, nil)
 	checkErrorHas(t, err, "names its HTTP method")
-	err = devices.Do(ctx, http.MethodGet, nil, Call{Path: "x?y=1"}, nil)
+	err = devices.Collection().Do(ctx, http.MethodGet, nil, Call{Path: "x?y=1"}, nil)
 	checkErrorHas(t, err, "query or fragment")
-	err = devices.Do(ctx, http.MethodGet, nil, Call{Path: "x\r\ny", Query: url.Values{"search": {"secret-text"}}}, nil)
+	err = devices.Collection().Do(ctx, http.MethodGet, nil, Call{Path: "x\r\ny", Query: url.Values{"search": {"secret-text"}}}, nil)
 	checkErrorHas(t, err, "control character")
 	msg := err.Error()
 	if strings.Contains(msg, "secret-text") {
 		t.Errorf("error %q holds the call's query", err)
 	}
-	err = devices.Do(ctx, http.MethodPost, nil, Call{Body: math.Inf(1)}, nil)
+	err = devices.Collection().Do(ctx, http.MethodPost, nil, Call{Body: math.Inf(1)}, nil)
 	checkErrorHas(t, err, "encoding the body")
-	err = devices.Do(ctx, http.MethodGet, Key{}, Call{}, nil)
+	err = devices.Collection().Do(ctx, http.MethodGet, Key{}, Call{}, nil)
 	checkErrorIs(t, err, client.ErrKeyValue, "Do with a key of no value")
 	for _, name := range []string{"Accept", "content-type"} {
-		err = devices.Do(ctx, http.MethodPut, Key{"d1"}, Call{Header: http.Header{name: {"text/plain"}}, Body: device{}}, nil)
+		err = devices.Collection().Do(ctx, http.MethodPut, Key{"d1"}, Call{Header: http.Header{name: {"text/plain"}}, Body: device{}}, nil)
 		checkErrorIs(t, err, ErrCallHeader, name)
 	}
 	_, err = devices.Get(ctx, Key{}, client.GetParams{})
@@ -511,8 +511,8 @@ func TestClient_DoSendsAPathBelowItsTargetOrRefusesIt(t *testing.T) {
 			devices := newClient[device, device, devicePatch](t, api, "devices")
 			call := Call{Path: c.Path}
 			belowBase := api.Do(t.Context(), http.MethodPost, call, nil)
-			belowCollection := devices.Do(t.Context(), http.MethodPost, nil, call, nil)
-			belowRow := devices.Do(t.Context(), http.MethodPost, Key{"d1"}, call, nil)
+			belowCollection := devices.Collection().Do(t.Context(), http.MethodPost, nil, call, nil)
+			belowRow := devices.Collection().Do(t.Context(), http.MethodPost, Key{"d1"}, call, nil)
 			sends := []struct {
 				target string
 				err    error
@@ -553,7 +553,7 @@ func TestClient_DoSendsTheCallsHeader(t *testing.T) {
 	})
 	devices := newClient[device, device, devicePatch](t, newAPI(t, srv, Config{}), "devices")
 	header := http.Header{"if-match": {`"t1"`}, "Prefer": {"return=minimal", "handling=strict"}}
-	must(t, devices.Do(t.Context(), http.MethodPut, Key{"d1"}, Call{Header: header, Body: device{ID: "d1"}}, nil))
+	must(t, devices.Collection().Do(t.Context(), http.MethodPut, Key{"d1"}, Call{Header: header, Body: device{ID: "d1"}}, nil))
 	sent := got.Load().(http.Header)
 	checkDeep(t, []string{`"t1"`}, sent.Values("If-Match"))
 	checkDeep(t, []string{"return=minimal", "handling=strict"}, sent.Values("Prefer"))
@@ -755,7 +755,7 @@ func TestClient_KeepsANumbersDigits(t *testing.T) {
 	must(t, err)
 	checkDeep(t, []labelled{want}, replaced.Updated)
 	var similar []labelled
-	err = devices.Do(ctx, http.MethodGet, Key{"d1"}, Call{Path: "similar"}, &similar)
+	err = devices.Collection().Do(ctx, http.MethodGet, Key{"d1"}, Call{Path: "similar"}, &similar)
 	must(t, err)
 	checkDeep(t, []labelled{want}, similar)
 	_, err = devices.Get(ctx, Key{"d2"}, client.GetParams{})
@@ -885,17 +885,17 @@ func TestClient_DoSendsTheApplicationsRoutes(t *testing.T) {
 	ctx := t.Context()
 
 	var created device
-	must(t, devices.Do(ctx, http.MethodPost, nil, Call{Body: device{Name: "lamp"}}, &created))
+	must(t, devices.Collection().Do(ctx, http.MethodPost, nil, Call{Body: device{Name: "lamp"}}, &created))
 	check(t, device{ID: "d9", Name: "lamp"}, created)
 
 	status.Store(http.StatusOK)
 	var got device
-	must(t, devices.Do(ctx, http.MethodGet, Key{"d 9"}, Call{Query: map[string][]string{"expand": {"labels"}}}, &got))
-	must(t, devices.Do(ctx, http.MethodPost, Key{"d9"}, Call{Path: "/archive/"}, nil), "a 2xx body nobody reads")
+	must(t, devices.Collection().Do(ctx, http.MethodGet, Key{"d 9"}, Call{Query: map[string][]string{"expand": {"labels"}}}, &got))
+	must(t, devices.Collection().Do(ctx, http.MethodPost, Key{"d9"}, Call{Path: "/archive/"}, nil), "a 2xx body nobody reads")
 
 	status.Store(http.StatusNoContent)
-	must(t, devices.Do(ctx, http.MethodDelete, Key{"w1", "a/b"}, Call{}, nil))
-	err := devices.Do(ctx, http.MethodDelete, Key{"d9"}, Call{}, &got)
+	must(t, devices.Collection().Do(ctx, http.MethodDelete, Key{"w1", "a/b"}, Call{}, nil))
+	err := devices.Collection().Do(ctx, http.MethodDelete, Key{"d9"}, Call{}, &got)
 	checkErrorHas(t, errorAs[*ResponseError](t, err), "the answer has no body")
 	must(t, api.Do(ctx, http.MethodGet, Call{Path: "status"}, nil))
 

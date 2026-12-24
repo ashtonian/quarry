@@ -37,6 +37,7 @@ func Cases() []kit.Case {
 		{Name: "TypedMembers_SpellNumbersAsTheTypeDoes", Covers: []kit.Capability{kit.DocumentMembers}, Run: typedMembersSpellNumbersAsTheTypeDoes},
 		{Name: "TypedMembers_FoldNamesInAValue", Covers: []kit.Capability{kit.DocumentMembers}, Run: typedMembersFoldNamesInAValue},
 		{Name: "TypedMembers_NameARemedyThatWorks", Covers: []kit.Capability{kit.DocumentMembers, kit.MergePatch}, Run: typedMembersNameARemedyThatWorks},
+		{Name: "TypedMembers_MergeReplacesAValueThatCodesItself", Covers: []kit.Capability{kit.MergePatch, kit.SkipUnchanged}, Run: typedMembersMergeReplacesAValueThatCodesItself},
 
 		{Name: "TypedWrites_StoreWhatTheTypeWrites", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces}, Run: typedWritesStoreWhatTheTypeWrites},
 		{Name: "TypedWrites_UpsertsWriteEachMemberWhole", Covers: []kit.Capability{kit.Upserts, kit.Replaces}, Run: typedWritesUpsertsWriteEachMemberWhole},

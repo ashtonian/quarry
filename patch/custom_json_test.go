@@ -37,14 +37,18 @@ func (*codedV2) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	return err
 }
 
-// A document of a type that writes itself is no object of its Go fields,
-// whichever encoding/json methods it writes itself through: an object merge
-// into it is refused, not merged into fields the stored document lacks.
-func TestMergePatch_ATypeThatWritesItselfIsNoObject(t *testing.T) {
+// An object a merge patch sends for a document whose type codes itself is
+// written whole, as the type writes it, whichever encoding/json methods it
+// codes itself through: it does not merge into fields the stored document
+// lacks.
+func TestMergePatch_ATypeThatCodesItselfIsReplaced(t *testing.T) {
 	for _, typ := range []reflect.Type{reflect.TypeFor[codedV1](), reflect.TypeFor[codedV2]()} {
 		t.Run(typ.Name(), func(t *testing.T) {
-			_, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"A": 3}}, declaredJSONSchema(typ), nil)
-			require.ErrorContains(t, err, "object merge into patch_test."+typ.Name()+", which codes itself as JSON, is not supported")
+			parsed, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"A": 3}}, declaredJSONSchema(typ), nil)
+			require.NoError(t, err)
+			require.Len(t, parsed.Operations, 1)
+			require.Equal(t, patch.PatchOpReplace, parsed.Operations[0].Op)
+			require.False(t, parsed.Operations[0].Merge)
 		})
 	}
 }

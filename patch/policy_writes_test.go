@@ -3,6 +3,7 @@
 package patch_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -129,6 +130,45 @@ func TestPolicy_JudgesWhatAnOperationWrites(t *testing.T) {
 			err := patch.ApplyPolicy(parseWrites(t, tc.merge, tc.body), tc.policy)
 			if tc.want == accepted {
 				assert.NoError(t, err)
+				return
+			}
+			requireCode(t, err, tc.want)
+		})
+	}
+}
+
+// A merge that replaces a member whole, as it does one whose type codes
+// itself, writes everything below it, named or not: policy judges it as it
+// does a JSON Patch add of the member.
+func TestPolicy_JudgesAMemberAMergeReplaces(t *testing.T) {
+	type holder struct {
+		Own   codedV1            `json:"own"`
+		ByKey map[string]codedV1 `json:"by_key"`
+		Note  string             `json:"note"`
+	}
+	schema := declaredJSONSchema(reflect.TypeFor[holder]())
+	const (
+		accepted  = ""
+		forbidden = "E2084"
+		refused   = "E2085"
+	)
+	constrained := mustPolicy(t, patch.ConstrainValues("/value/own/B", patch.ValueConstraint{AllowedValues: []any{"ok"}}))
+	for _, tc := range []struct {
+		name, body string
+		policy     *patch.PatchPolicyConstraints
+		want       string
+	}{
+		{"a forbidden member it leaves out", `{"value":{"own":{"A":1}}}`, mustPolicy(t, patch.ForbidPaths("/value/own/B")), forbidden},
+		{"a forbidden member of a map's entry", `{"value":{"by_key":{"k":{"A":1}}}}`, mustPolicy(t, patch.ForbidPaths("/value/by_key/k/B")), forbidden},
+		{"a constrained member it leaves out", `{"value":{"own":{"A":1}}}`, constrained, refused},
+		{"a sibling of it", `{"value":{"note":"x"}}`, mustPolicy(t, patch.ForbidPaths("/value/own/B")), accepted},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			parsed, err := patch.ParseMergePatch([]byte(tc.body), schema, nil)
+			require.NoError(t, err)
+			err = patch.ApplyPolicy(parsed, tc.policy)
+			if tc.want == accepted {
+				require.NoError(t, err)
 				return
 			}
 			requireCode(t, err, tc.want)

@@ -40,7 +40,10 @@
 // deep clone first (marshal and unmarshal through encoding/json).
 package jsonmerge
 
-import "maps"
+import (
+	"encoding/json"
+	"maps"
+)
 
 // Apply returns the result of merging patch into target per RFC 7396.
 // Both arguments are read-only — Apply does not mutate them; the package
@@ -86,4 +89,18 @@ func Apply(target, patch any) any {
 func asObject(v any) (map[string]any, bool) {
 	m, ok := v.(map[string]any)
 	return m, ok
+}
+
+// Wholes are the objects of a merge patch, below the document it merges
+// into, that SQL writes whole, each the JSON text to write by the object's
+// JSON Pointer.
+type Wholes struct {
+	// Absent are written where the document holds no object: the text is
+	// what a whole write of the object stores, rather than the patch's
+	// object merged into {}. Where the document holds one, the patch's
+	// object merges into it.
+	Absent map[string]json.RawMessage
+	// Replaced are written whatever the document holds, null members
+	// included.
+	Replaced map[string]json.RawMessage
 }

@@ -496,6 +496,11 @@ type PatchOperation struct {
 	// refused (Precondition.Err), as it writes the field where the column
 	// holds no document.
 	absent []absentObject
+	// replaced are, for a merge into a typed document, the objects below the
+	// field that the merge writes whole whatever the document holds there,
+	// each by its members' names below the field: one of a type that codes
+	// itself (codesItself), and one a Go value encodes to.
+	replaced [][]string
 	// emptiable are the maps and lists of the field's typed document, each
 	// by its members' names below the field, that the operation may leave
 	// empty and the document's type leaves out when they are empty: the

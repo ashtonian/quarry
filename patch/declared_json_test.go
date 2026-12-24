@@ -374,16 +374,22 @@ func TestDeclaredJSONMergeCustomMembers(t *testing.T) {
 	assert.JSONEq(t, `{"label":"encoded:x","w":9}`, string(raw), "merge retains only supplied members")
 }
 
-func TestDeclaredJSONMergeRejectsCustomObjects(t *testing.T) {
+// A Go value of a type that codes itself replaces the member it is sent for
+// whole, beside the members a merge leaves as they are.
+func TestDeclaredJSONMergeReplacesCustomObjects(t *testing.T) {
 	type parent struct {
 		Items declaredItems `json:"items"`
 	}
 	for _, typ := range []reflect.Type{reflect.TypeFor[parent](), reflect.TypeFor[map[string]declaredItems](), reflect.TypeFor[map[string]any]()} {
-		_, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"items": declaredItems{"x"}}}, declaredJSONSchema(typ), nil)
-		require.ErrorContains(t, err, "set it whole with JSON Patch add")
+		parsed, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"items": declaredItems{"x"}}}, declaredJSONSchema(typ), nil)
+		require.NoError(t, err)
+		composed, err := patch.ComposePatch(parsed)
+		require.NoError(t, err)
+		written, err := composed.Apply(func(string) (any, bool) { return `{"items":{"items":["y"],"stale":1},"kept":1}`, true })
+		require.NoError(t, err)
+		require.Len(t, written.Values, 1)
+		assert.JSONEq(t, `{"items":{"items":["x"]},"kept":1}`, fmt.Sprint(written.Values[0]))
 	}
-	_, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"one": declaredObjectLabel("x")}}, declaredJSONSchema(reflect.TypeFor[map[string]any]()), nil)
-	require.ErrorContains(t, err, "set it whole with JSON Patch add")
 	parsed, err := patch.ParseMergePatchMap(map[string]any{"value": declaredItems{"x"}}, declaredJSONSchema(reflect.TypeFor[declaredItems]()), nil)
 	require.NoError(t, err)
 	assert.False(t, parsed.Operations[0].Merge, "a top-level typed value replaces its complete encoded document")

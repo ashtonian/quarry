@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // Dialect is a filtersql.Dialect with the SQL a write renders: one method per
@@ -91,12 +92,8 @@ type Dialect interface {
 	// column doc, read as MemberDocument reads it, whatever JSON type, or
 	// text, the column is: patch members replace, nested objects merge,
 	// nulls delete, and a target that is not an object, NULL included,
-	// merges as {} (RFC 7396 §2). wholes names objects of patch below doc,
-	// each by its JSON Pointer (core.FormatPointer), that doc may not hold:
-	// where doc holds no object at one, the member is set to the JSON text
-	// wholes holds for it, which a whole write of the object stores,
-	// instead of the patch's object merged into {}.
-	MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error)
+	// merges as {} (RFC 7396 §2), but for the objects of patch wholes names.
+	MergePatch(doc string, patch map[string]any, wholes jsonmerge.Wholes, bind func(any) string) (string, error)
 
 	// ArrayAppend appends element, a value of the array's element type t,
 	// to the native array expression array, a NULL array as an empty one,

@@ -19,6 +19,7 @@ import (
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
 	"github.com/ashtonian/quarry/internal/geo"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // CockroachConfig configures the dialect Cockroach returns. Its zero value
@@ -1005,7 +1006,7 @@ func (d cockroachDialect) AssignedDocument(table, column, doc string, t core.Typ
 }
 
 // MergePatch is postgresDialect.MergePatch: CockroachDB reads the same SQL.
-func (d cockroachDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func (d cockroachDialect) MergePatch(doc string, patch map[string]any, wholes jsonmerge.Wholes, bind func(any) string) (string, error) {
 	mergePatch, err := pgMergePatch(d, doc, patch, wholes, bind)
 	return mergePatch, err
 }

@@ -950,11 +950,21 @@ func mergeField(op *PatchOperation, stored, value any) (any, error) {
 
 // mergeInto is merge, op's merge object as a decoded document, merged into
 // doc, its field's stored document, as the SQL update merges it: each
-// object below the field that doc holds none of and op writes whole there
+// object op writes whole (PatchOperation.replaced) is the merge's own, and
+// each below the field that doc holds none of and op writes whole there
 // (PatchOperation.absent) is that whole object, or the refusal of it.
 // Within an object written whole, the objects below it are its own.
 func mergeInto(op *PatchOperation, doc, merge any) (any, error) {
 	merged := jsonmerge.Apply(doc, merge)
+	for _, member := range op.replaced {
+		sent, _ := documentMember(merge, member)
+		// A copy: the merged document is the caller's to change.
+		whole, err := documentValue(sent)
+		if err != nil {
+			return nil, err
+		}
+		writeMember(merged, PatchOpReplace, member, whole)
+	}
 	var written [][]string
 	for _, absent := range op.absent {
 		within := slices.ContainsFunc(written, func(whole []string) bool {

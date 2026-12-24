@@ -15,6 +15,7 @@ import (
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -86,16 +87,16 @@ func (providerDialect) AssignedDocument(table, column, doc string, t core.TypeIn
 	return assigned
 }
 
-func (providerDialect) MergePatch(doc string, p map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func (providerDialect) MergePatch(doc string, p map[string]any, wholes jsonmerge.Wholes, bind func(any) string) (string, error) {
 	text, err := json.Marshal(p)
 	if err != nil {
 		return "", err
 	}
-	if len(wholes) == 0 {
+	if len(wholes.Absent) == 0 && len(wholes.Replaced) == 0 {
 		patch := "merge(" + doc + ", " + bind(string(text)) + ")"
 		return patch, nil
 	}
-	whole, err := json.Marshal(wholes)
+	whole, err := json.Marshal(wholes.Absent)
 	if err != nil {
 		return "", err
 	}

@@ -763,13 +763,18 @@ func (c *customDocument) UnmarshalJSON(data []byte) error {
 	return err
 }
 
-func TestTypedDocumentMergeFailsClosedForCustom(t *testing.T) {
+// A merge patch's object for a document whose type decodes itself replaces
+// it whole, as a JSON Patch replace does.
+func TestTypedDocumentMergeReplacesCustom(t *testing.T) {
 	schema := fixture.NewSchema("", 0, map[string]*patch.PathSchema{
 		"/doc": {GoType: reflect.TypeFor[customDocument](), AllowedOps: []patch.PatchOp{patch.PatchOpReplace}},
 	})
-	_, err := patch.ParseMergePatch([]byte(`{"doc":{"w":9}}`), schema, nil)
-	if err == nil {
-		t.Error("accepted a merge into a custom unmarshaler")
+	merged, err := patch.ParseMergePatch([]byte(`{"doc":{"w":9}}`), schema, nil)
+	if err != nil {
+		t.Fatalf("merge: %v", err)
+	}
+	if merged.Operations[0].Merge {
+		t.Error("merged into a document whose type decodes itself")
 	}
 	p := patch.NewParser(schema, nil)
 	_, err = p.Parse([]byte(`[{"op":"replace","path":"/doc","value":{"w":9}}]`))

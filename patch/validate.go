@@ -119,14 +119,15 @@ func newValueChecker(schema *PatchSchema, config *core.ParserConfig) valueChecke
 // add's or a replace's of such a member as the member's type writes it.
 //
 // merge marks an RFC 7396 member: an object merges into the document rather
-// than replacing it, and a null reports that the field is not nullable
+// than replacing it, but for one whose type codes itself (codesItself),
+// and a null reports that the field is not nullable
 // before that its remove is not allowed. operation is the write the value
 // serves: a create's null clears nothing stored, so it needs no remove.
 //
 // Clearing a field's stored value needs remove by every spelling: a
 // remove, a merge member's null, and a replace or an add of null at the
 // field itself. A patch clears no field it requires (clearsRequired).
-func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
+func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, mergeWholes, []stepFailure) {
 	notAllowed := []stepFailure{{code: quarryerr.CodeOpNotAllowed}}
 	required := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errRequiredOnPatch}}
 	// The object a merge merges is the map sent, not one a wrapper holds.
@@ -136,34 +137,35 @@ func (c valueChecker) check(ps *PathSchema, op PatchOp, value any, depth int, me
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
 			stepFailures := invalidValue(err)
-			return nil, nil, stepFailures
+			return nil, mergeWholes{}, stepFailures
 		}
 		if !ps.AllowsOp(op) {
-			return nil, nil, notAllowed
+			return nil, mergeWholes{}, notAllowed
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
-			return nil, nil, required
+			return nil, mergeWholes{}, required
 		}
 	} else {
 		if !ps.AllowsOp(op) {
-			return nil, nil, notAllowed
+			return nil, mergeWholes{}, notAllowed
 		}
 		err := checkNullability(ps, op, value, depth)
 		if err != nil {
 			stepFailures := invalidValue(err)
-			return nil, nil, stepFailures
+			return nil, mergeWholes{}, stepFailures
 		}
 		clears := operation != operationCreate && clearsStored(ps, op, value, depth)
 		if clears && !ps.AllowsOp(PatchOpRemove) {
 			clearing := []stepFailure{{code: quarryerr.CodeOpNotAllowed, cause: errClearNeedsRemove}}
-			return nil, nil, clearing
+			return nil, mergeWholes{}, clearing
 		}
 		if operation == operationPatch && clearsRequired(ps, op, value, depth) {
-			return nil, nil, required
+			return nil, mergeWholes{}, required
 		}
 	}
-	checked, absent, failures := c.checkValue(ps, op, value, depth, merge && object, operation)
-	return checked, absent, failures
+	merges := merge && object && !codesItself(ps.GoType)
+	checked, wholes, failures := c.checkValue(ps, op, value, depth, merges, operation)
+	return checked, wholes, failures
 }
 
 // errClearNeedsRemove is why a replace or an add of null at a field is
@@ -207,16 +209,16 @@ func invalidValue(err error) []stepFailure {
 }
 
 // checkValue is check once the operation is allowed and its clear nullable.
-func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, []absentObject, []stepFailure) {
+func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth int, merge bool, operation writeOperation) (any, mergeWholes, []stepFailure) {
 	var failures []stepFailure
-	var absent []absentObject
+	var wholes mergeWholes
 	relation := ps.Relation != nil
 	if relation {
 		var refused *stepFailure
 		value, refused = relationValue(op, value)
 		if refused != nil {
 			stepFailures := []stepFailure{*refused}
-			return nil, nil, stepFailures
+			return nil, mergeWholes{}, stepFailures
 		}
 	}
 	switch {
@@ -237,7 +239,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			err        error
 		)
 		if merge {
-			normalized, absent, members, err = normalizeMergeValue(ps, op, value)
+			normalized, wholes, members, err = normalizeMergeValue(ps, op, value)
 		} else {
 			value, members, err = c.writtenMember(op, value)
 			if err == nil {
@@ -254,20 +256,20 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 		}
 		if err != nil {
 			failures = append(failures, invalidValue(err)...)
-			return nil, nil, failures
+			return nil, mergeWholes{}, failures
 		}
 		if relation {
 			var tooMany *stepFailure
 			normalized, tooMany = c.relationValues(normalized)
 			if tooMany != nil {
 				stepFailures := []stepFailure{*tooMany}
-				return nil, nil, stepFailures
+				return nil, mergeWholes{}, stepFailures
 			}
 		} else {
 			tooDeep := c.documentDepth(ps, op, normalized, depth)
 			if tooDeep != nil {
 				failures = append(failures, *tooDeep)
-				return nil, nil, failures
+				return nil, mergeWholes{}, failures
 			}
 		}
 		checked := normalized
@@ -277,7 +279,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 			checked, err = normalizeValue(ps, PatchOpReplace, value, depth)
 			if err != nil {
 				stepFailures := invalidValue(err)
-				return nil, nil, stepFailures
+				return nil, mergeWholes{}, stepFailures
 			}
 		}
 		value = normalized
@@ -290,7 +292,7 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 	if err != nil {
 		failures = append(failures, splitFailures(err)...)
 	}
-	return value, absent, failures
+	return value, wholes, failures
 }
 
 // writtenMember is value as an add or a replace of c.member writes it

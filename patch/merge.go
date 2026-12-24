@@ -39,7 +39,8 @@ func ParseMergePatch(body []byte, schema *PatchSchema, config *core.ParserConfig
 // ParseMergePatchMap is ParseMergePatch for a merge patch already decoded,
 // or built by the server: a nested map merges into a document member, any
 // other value — a Go value of the path's type included (time.Time,
-// uuid.UUID, a struct) — replaces, and null removes or clears. Null is
+// uuid.UUID, a struct) — replaces, as a map does where the document's type
+// codes itself as JSON (core.CustomJSON), and null removes or clears. Null is
 // whatever encoding/json writes as null: nil, or a nil pointer, map or
 // slice. It avoids the JSON round trip of building a body only to parse it
 // again.
@@ -124,15 +125,17 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 	}
 	// RFC 7396: null removes the member, any other value replaces it, and
 	// only an object in the patch merges. A Go value normalizes to an object
-	// too (a struct) but replaces the member whole.
+	// too (a struct) but replaces the member whole, as an object does whose
+	// type codes itself (codesItself).
 	op := PatchOpReplace
 	written := columnValue(pathSchema, normalizeNilPointer(value), 1)
 	if written == nil && pathSchema.Relation == nil {
 		op = PatchOpRemove
 	}
-	_, merges := value.(map[string]any)
+	_, object := value.(map[string]any)
+	merges := object && !codesItself(pathSchema.GoType)
 	sent := value
-	value, absent, failures := checker.check(pathSchema, op, value, 1, true, operationPatch)
+	value, wholes, failures := checker.check(pathSchema, op, value, 1, true, operationPatch)
 	// A member has no index its client wrote: its path names it.
 	var named position
 	if cfg.refuses(pathSchema, op, failures) {
@@ -140,7 +143,7 @@ func validateMergeMember(schema *PatchSchema, checker valueChecker, key string, 
 		return nil, nil, err
 	}
 	findings := findingsOf(failures, index, op, path, named)
-	mergeMember := &PatchOperation{Op: op, Path: path, Value: value, Schema: pathSchema, Merge: merges, absent: absent}
+	mergeMember := &PatchOperation{Op: op, Path: path, Value: value, Schema: pathSchema, Merge: merges, absent: wholes.absent, replaced: wholes.replaced}
 	merged, object := value.(map[string]any)
 	if merges && object && pathSchema.GoType != nil {
 		mergeMember.emptiable = mergeEmptiable(pathSchema.GoType, merged, nil)

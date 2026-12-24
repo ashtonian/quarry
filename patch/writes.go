@@ -37,6 +37,9 @@ type write struct {
 	// schema is the path's schema when the write is at an operation's own
 	// path or source; nil below them, inside a document.
 	schema *PathSchema
+	// replaced are the objects of a merge's value written whole, each by its
+	// members' names below the path (PatchOperation.replaced).
+	replaced [][]string
 }
 
 // writes enumerates what op writes, as policy and the audit list read it: an
@@ -49,7 +52,7 @@ func (op *PatchOperation) writes() []write {
 	case op.Op == PatchOpTest:
 		return nil
 	case op.Merge:
-		writes := []write{{path: op.Path, value: op.Value, kind: writeMerge, schema: op.Schema}}
+		writes := []write{{path: op.Path, value: op.Value, kind: writeMerge, schema: op.Schema, replaced: op.replaced}}
 		return writes
 	case op.Op == PatchOpMove:
 		writes := []write{
@@ -91,8 +94,9 @@ func (op *PatchOperation) reads() []string {
 }
 
 // members expands a merge write into the writes of the members its object
-// names: an object member merges in turn, null clears, any other value
-// replaces whole. Members are in name order.
+// names: an object member merges in turn, but for one written whole
+// (write.replaced), null clears, any other value replaces whole. Members
+// are in name order.
 func (w write) members() []write {
 	obj, _ := w.value.(map[string]any)
 	out := make([]write, 0, len(obj))
@@ -103,6 +107,15 @@ func (w write) members() []write {
 			member.kind = writeClear
 		case map[string]any:
 			member.kind = writeMerge
+			for _, below := range w.replaced {
+				switch {
+				case below[0] != name:
+				case len(below) == 1:
+					member.kind = writeSet
+				default:
+					member.replaced = append(member.replaced, below[1:])
+				}
+			}
 		default:
 			member.kind = writeSet
 		}

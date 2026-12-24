@@ -498,9 +498,6 @@ func typedMembersNameARemedyThatWorks(t *testing.T, engine kit.Engine) {
 			{"a merge of an empty member the type leaves out", `{"v":{"limit":0}}`, `is omitted by rules.ruleProfile when it is empty; use null to delete it`, []memberWrite{
 				{"a null", `{"v":{"limit":null}}`, withoutMember(t, seed, "limit")},
 			}},
-			{"a merge into a type that codes itself", `{"v":{"custom":{"custom":"z"}}}`, "set it whole with JSON Patch add", []memberWrite{
-				{"a JSON Patch add", `[{"op":"add","path":"/v/custom","value":{"custom":"z"}}]`, withMember(t, seed, "/custom", `{"custom":"z"}`)},
-			}},
 			{"a JSON Patch removing a member the type writes again", `[{"op":"remove","path":"/v/name"}]`, "writes it again as its zero value; replace it instead", []memberWrite{
 				{"a replace", `[{"op":"replace","path":"/v/name","value":""}]`, withMember(t, seed, "/name", `""`)},
 			}},

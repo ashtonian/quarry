@@ -554,8 +554,8 @@ func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine kit.Engin
 		)
 		document := kit.Column[map[string]any]("v")
 		declared := []quarry.Option{quarry.ColumnType("v", core.SQLJSONB)}
-		checkAbsentMerges(t, b, kit.RuleTable{Name: "mr_absent", Column: document}, cases)
-		checkAbsentMerges(t, b, kit.RuleTable{Name: "mr_absent_declared", Column: document, Opts: declared}, cases)
+		checkAbsentMerges[mrAbsent](t, b, kit.RuleTable{Name: "mr_absent", Column: document}, cases)
+		checkAbsentMerges[mrAbsent](t, b, kit.RuleTable{Name: "mr_absent_declared", Column: document, Opts: declared}, cases)
 	})
 }
 
@@ -565,11 +565,11 @@ func memberRulesMergeIntoAbsentObjectFollowsPatch(t *testing.T, engine kit.Engin
 // ApplyValidatedPatch and ComposedPatch.Apply of the stored row agree. An
 // update batch refuses a merge only the stored row decides (E2070) and
 // writes the rest.
-func checkAbsentMerges(t *testing.T, b kit.SQLBackend, table kit.RuleTable, cases []mrAbsentMerge) {
+func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable, cases []mrAbsentMerge) {
 	t.Run(table.Name, func(t *testing.T) {
-		r, db := kit.RuleRows[mrAbsent](t, b, table)
-		w := kit.RuleWriter[mrAbsent]{Backend: b, DB: db, Resource: r, Table: table}
-		judge := &kit.Judgments[kit.RuleRow[mrAbsent]]{}
+		r, db := kit.RuleRows[V](t, b, table)
+		w := kit.RuleWriter[V]{Backend: b, DB: db, Resource: r, Table: table}
+		judge := &kit.Judgments[kit.RuleRow[V]]{}
 		updates := []struct {
 			name string
 			opts []quarry.UpdateOption

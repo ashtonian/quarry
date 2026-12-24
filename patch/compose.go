@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -204,12 +205,12 @@ type columnChange struct {
 	merge         map[string]any
 	mergeDocument func() (any, error)
 	whole         *columnChange
-	// wholes are the merge's objects below the field that the stored
-	// document may not hold, each written whole where it holds none, by
-	// its pointer below the field: the JSON text of each one's whole write
-	// (PatchOperation.absent), but for one that write refuses, which a
-	// precondition holds the row to.
-	wholes map[string]json.RawMessage
+	// wholes are the merge's objects below the field it writes whole, each
+	// the JSON text to write by its pointer below the field: those the
+	// stored document may not hold (PatchOperation.absent), but for one that
+	// write refuses, which a precondition holds the row to, and those that
+	// replace what it holds (PatchOperation.replaced).
+	wholes jsonmerge.Wholes
 	// appends are changeAppend's operations, each appending its element
 	// (PatchOperation.appended).
 	appends []*PatchOperation
@@ -389,7 +390,11 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if err != nil {
 			return nil, err
 		}
-		merged.wholes = wholes
+		replaced, err := replacedWholes(ops[0], obj)
+		if err != nil {
+			return nil, err
+		}
+		merged.wholes = jsonmerge.Wholes{Absent: wholes, Replaced: replaced}
 		if ops[0].mergedWhole != nil {
 			whole, err := f.setChange(col, ops, ops[0], ops[0].mergedWhole)
 			if err != nil {
@@ -490,6 +495,28 @@ func absentWholes(op *PatchOperation) (map[string]json.RawMessage, error) {
 		}
 		if wholes == nil {
 			wholes = make(map[string]json.RawMessage, len(op.absent))
+		}
+		wholes[pointer] = text
+	}
+	return wholes, nil
+}
+
+// replacedWholes are the JSON texts of the objects of merge, op's merge
+// object, that it writes whole whatever the stored document holds
+// (PatchOperation.replaced), each by its pointer below the field, nil where
+// it writes none.
+func replacedWholes(op *PatchOperation, merge map[string]any) (map[string]json.RawMessage, error) {
+	if len(op.replaced) == 0 {
+		return nil, nil
+	}
+	wholes := make(map[string]json.RawMessage, len(op.replaced))
+	for _, member := range op.replaced {
+		pointer := core.FormatPointer(member...)
+		object, _ := documentMember(merge, member)
+		text, err := json.Marshal(object)
+		if err != nil {
+			err = fmt.Errorf("patch: %s: encoding the object at %s written whole: %w", op.Path, pointer, err)
+			return nil, err
 		}
 		wholes[pointer] = text
 	}

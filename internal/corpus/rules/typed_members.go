@@ -103,9 +103,9 @@ type memberRefusal struct {
 }
 
 // checkMemberRefusals holds each refusal's operations, on the seeded row a,
-// to E2077 at parse, which names the operation's path, and under
-// WithPatchFindings to the same finding with the member at fault, and
-// nothing is written.
+// to E2077 at parse, at the path of the member at fault, and under
+// WithPatchFindings to the same finding with that member, and nothing is
+// written.
 func checkMemberRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable, refusals []memberRefusal) {
 	t.Run(table.Name, func(t *testing.T) {
 		r, db := kit.RuleRows[V](t, b, table)
@@ -118,6 +118,7 @@ func checkMemberRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTa
 				refused, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "a request's error: %v", err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
+				assert.Equal(t, refusal.member, refused.Path, refused.Message)
 				parsed, err := r.Table().ParsePatch([]byte(refusal.operations), quarry.WithPatchFindings())
 				require.NoError(t, err)
 				findings := parsed.Findings()

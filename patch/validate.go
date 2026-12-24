@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
@@ -70,8 +71,21 @@ type stepFailure struct {
 	details []quarryerr.ErrorOption // quarryerr.WithDetail entries
 	// below is the pointer, below the operation's path, of the member of
 	// its value whose constraint the failure is of; empty for the value
-	// itself.
+	// itself, and for a memberError, which holds its own.
 	below string
+}
+
+// at is the pointer of what f is the failure of, for an operation on path:
+// the member a document is left without (memberError.pointer), the one whose
+// constraint is broken, or the value itself.
+func (f stepFailure) at(path string) string {
+	member, isMember := errors.AsType[*memberError](f.cause)
+	if isMember {
+		pointer := member.pointer(path)
+		return pointer
+	}
+	pointer := path + f.below
+	return pointer
 }
 
 // options are the options framing f: at, which places the operation, then
@@ -285,7 +299,8 @@ func (c valueChecker) checkValue(ps *PathSchema, op PatchOp, value any, depth in
 		value = normalized
 		failures = append(failures, validate(ps, checked)...)
 		if op != PatchOpTest {
-			failures = append(failures, c.memberViolations(ps, normalized, depth)...)
+			violations := c.memberViolations(ps, normalized, depth)
+			failures = append(failures, ofOtherMembers(violations, members)...)
 		}
 	}
 	err := checkItems(ps, op, value, depth)
@@ -306,6 +321,21 @@ func (c valueChecker) writtenMember(op PatchOp, value any) (any, []*memberError,
 	}
 	written, members, err := c.member.written(op, value)
 	return written, members, err
+}
+
+// ofOtherMembers are violations but for those of a member the write is
+// refused for already, as one of refused, or of a member within it. They
+// judge a value the document never holds: the zero value its type writes
+// for a member left out, or one the type leaves out.
+func ofOtherMembers(violations []stepFailure, refused []*memberError) []stepFailure {
+	others := slices.DeleteFunc(slices.Clone(violations), func(f stepFailure) bool {
+		repeated := slices.ContainsFunc(refused, func(m *memberError) bool {
+			within := f.below == m.below || strings.HasPrefix(f.below, m.below+"/")
+			return within && !m.container
+		})
+		return repeated
+	})
+	return others
 }
 
 // memberViolations are the member constraints value, the normalized value

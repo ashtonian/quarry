@@ -4,6 +4,7 @@ package patch_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,7 +52,7 @@ func TestComposedPatch_ApplyHoldsAMergeIntoNullToThePatchsRules(t *testing.T) {
 	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
-	assert.Equal(t, "/doc", refusal.Path)
+	assert.Equal(t, "/doc/title", refusal.Path)
 	assert.Contains(t, refusal.Message, `the field holds no document, so the merge writes its object whole: member "title" is required on patch`)
 
 	write, err = composed.Apply(storedRow(map[string]any{"doc": `{"title":"s","mode":"x"}`}))
@@ -80,4 +81,111 @@ func TestParse_RefusesAMoveFromAMemberAPatchRequires(t *testing.T) {
 	require.ErrorContains(t, err, `the move to '/doc/note' removes it: member "title" is required on patch, so it cannot be removed`)
 	_, err = parser.Parse([]byte(`[{"op":"move","from":"/doc/note","path":"/doc/title"}]`))
 	require.NoError(t, err)
+}
+
+type requiredLine struct {
+	SKU  string `json:"sku" required:"create,replace,patch" minlen:"2"`
+	Kind string `json:"kind" enum:"a,b" default:"a"`
+}
+
+type requiredSpec struct {
+	Name  string                  `json:"name" required:"create,replace,patch" minlen:"1"`
+	Owner string                  `json:"owner" required:"create,replace,patch"`
+	Size  string                  `json:"size" enum:"small,large" default:"small"`
+	Lines []requiredLine          `json:"lines"`
+	ByKey map[string]requiredLine `json:"by_key"`
+}
+
+type requiredRow struct {
+	Spec requiredSpec `json:"spec" db:"spec" quarry:"patch"`
+}
+
+// refusalsOf are the refusals err joins, in order.
+func refusalsOf(err error) []*quarryerr.Error {
+	refusal, ok := err.(*quarryerr.Error) //nolint:errorlint // each joined error is read on its own
+	if ok {
+		return []*quarryerr.Error{refusal}
+	}
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return nil
+	}
+	var refusals []*quarryerr.Error
+	for _, e := range joined.Unwrap() {
+		refusals = append(refusals, refusalsOf(e)...)
+	}
+	return refusals
+}
+
+// A write that leaves a document without members it requires is refused for
+// each, at the member's own path, beside the constraints the members it
+// names break. A member is refused once: the zero value its type writes in
+// its place is not held to the member's constraint too.
+func TestParse_RefusesEachMemberADocumentIsLeftWithout(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[requiredRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
+	require.NoError(t, schema.AddPath("/spec/**", &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "spec"}))
+	create := func(body string, _ ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseCreateMembers(decoded(t, body).(map[string]any), schema, nil)
+		return parsed, err
+	}
+	operations := func(body string, opts ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.NewParser(schema, nil, opts...).Parse([]byte(body))
+		return parsed, err
+	}
+	merge := func(body string, opts ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseMergePatch([]byte(body), schema, nil, opts...)
+		return parsed, err
+	}
+	const spec = `{"name":"n","size":"huge","lines":[{},{"sku":"x"}],"by_key":{"a/b":null}}`
+	atSpec := []string{"/spec/by_key/a~1b/sku", "/spec/lines/0/sku", "/spec/owner", "/spec/lines/1/sku", "/spec/size"}
+	tests := []struct {
+		name, body string
+		parse      func(string, ...patch.ParseOption) (*patch.ParsedPatch, error)
+		paths      []string
+		findings   bool
+	}{
+		{"a create", `{"spec":{}}`, create, []string{"/spec/name", "/spec/owner"}, false},
+		{"a create of nested members", `{"spec":` + spec + `}`, create, atSpec, false},
+		{"a JSON Patch replace", `[{"op":"replace","path":"/spec","value":` + spec + `}]`, operations, atSpec, true},
+		{"a JSON Patch add of an element", `[{"op":"add","path":"/spec/lines/0","value":{"kind":"z"}}]`, operations, []string{"/spec/lines/0/sku", "/spec/lines/0/kind"}, true},
+		{"JSON Patch removes", `[{"op":"remove","path":"/spec/owner"},{"op":"remove","path":"/spec/name"}]`, operations, []string{"/spec/owner", "/spec/name"}, true},
+		{"a merge's nulls", `{"spec":{"owner":null,"name":null,"size":"huge"}}`, merge, []string{"/spec/name", "/spec/owner", "/spec/size"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.parse(tt.body)
+			var paths []string
+			for _, refusal := range refusalsOf(err) {
+				paths = append(paths, refusal.Path)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+				assert.Contains(t, refusal.Message, "invalid value for path '"+refusal.Path+"'")
+			}
+			assert.Equal(t, tt.paths, paths, "%v", err)
+			if !tt.findings {
+				return
+			}
+			parsed, err := tt.parse(tt.body, patch.WithFindings())
+			require.NoError(t, err)
+			var found []string
+			for _, finding := range parsed.Findings() {
+				found = append(found, finding.Err.Path)
+			}
+			assert.Equal(t, tt.paths, found)
+		})
+	}
+}
+
+// An operation reports the first members its document is left without and
+// how many there were, as it does any failures.
+func TestParse_BoundsTheMembersADocumentIsLeftWithout(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[requiredRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	lines := strings.Repeat(`{},`, 11) + `{}`
+	_, err = patch.NewParser(schema, nil).Parse([]byte(`[{"op":"replace","path":"/spec","value":{"name":"n","owner":"o","lines":[` + lines + `]}}]`))
+	refusals := refusalsOf(err)
+	require.Len(t, refusals, 10)
+	assert.Equal(t, "/spec/lines/0/sku", refusals[0].Path)
+	assert.Equal(t, 12, refusals[0].Details[patch.DetailFailureCount])
 }

@@ -208,8 +208,8 @@ func documentSchema(t *testing.T, opts ...core.GeneratorOption) *patch.PatchSche
 
 // Under WithFindings a merge that could leave a typed document as its type
 // never writes it keeps each member at fault as a finding, at the member's
-// own path and in a fixed order, and the object as the client sent it. The
-// first one's error is the only one a default parse reports.
+// own path and in a fixed order, and the object as the client sent it. A
+// default parse reports the same errors.
 func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 	tests := []struct {
 		name, merge string
@@ -239,13 +239,16 @@ func TestWithFindings_KeepsTheMembersADocumentIsLeftWithout(t *testing.T) {
 				assert.Equal(t, tt.value, op.Value)
 
 				var members []string
+				var errs []error
 				for _, f := range parsed.Findings() {
 					members = append(members, f.Member)
+					errs = append(errs, f.Err)
+					assert.Equal(t, f.Member, f.Err.Path)
 					assert.Equal(t, patch.Finding{Path: op.Path, Member: f.Member, Err: f.Err}, f)
 					assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), f.Err.Code)
 				}
 				assert.Equal(t, tt.members, members)
-				require.EqualError(t, refused, parsed.Findings()[0].Err.Error())
+				require.EqualError(t, refused, errors.Join(errs...).Error())
 			})
 		}
 	}

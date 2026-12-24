@@ -16,7 +16,7 @@ use (
 // module graph; the workspace's own copies answer for them. release-please moves
 // these pins with the group's version.
 replace (
-	github.com/ashtonian/quarry v0.38.0 => ./ // x-release-please-version
-	github.com/ashtonian/quarry/client v0.38.0 => ./client // x-release-please-version
-	github.com/ashtonian/quarry/internal/pgxconn v0.38.0 => ./internal/pgxconn // x-release-please-version
+	github.com/ashtonian/quarry v0.39.0 => ./ // x-release-please-version
+	github.com/ashtonian/quarry/client v0.39.0 => ./client // x-release-please-version
+	github.com/ashtonian/quarry/internal/pgxconn v0.39.0 => ./internal/pgxconn // x-release-please-version
 )

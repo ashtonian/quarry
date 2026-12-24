@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.39.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.38.0...client/quarryclient/v0.39.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* Client's Schema and Do move to the Collection it holds: c.Collection().Schema(ctx) and c.Collection().Do(ctx, method, key, call, out).
+* Cond[T]'s IsZero and Err, Order[T]'s and Sort[T]'s String, and ListParams[T]'s Values and Body move to the types of no row type: client.Filter(cond).IsZero() and .Err(), client.Ordering(order).String(), params.Untyped().Values() and params.Untyped().Body().
+* Resource[T]'s methods that name no row type move to Table, which Resource.Table returns: a call of res.ParseList(q) becomes one of res.Table().ParseList(q). The methods are Accepts, Count, Exists, Facets, Key, KeyTexts, MergePatchMap, Operations, every Parse method, FilterSchema, PatchSchema, ServerPatchSchema, SortSchema, SearchSchema, PrimaryKeyColumns, Provider, ServerCreateMap, ServerReplaceMap, ServerMergePatchMap, ValidateOperations, ValidateServerOperations and the role columns (TenantColumnName, DeletedColumnName, CreatedAtColumnName, UpdatedAtColumnName, VersionColumnName). Resource.Table returns the *Table where it returned the table's name, which is Table.Name. quarryplan.Resource is removed: List, Count, Facets, Get, Exists, Create, Update, UpdateBatch, Restore, Delete, IncludeQueries, Columns, ColumnNames, ColumnSQLType and ListQuery take the resource's Table.
+
+### Code Refactoring
+
+* build conditions, queries, clients and field handles on cores of no row type ([#68](https://github.com/ashtonian/quarry/issues/68)) ([245b2bc](https://github.com/ashtonian/quarry/commit/245b2bcbaec030f74ea6b8a359bdaacc0333c155)), refs [#13](https://github.com/ashtonian/quarry/issues/13)
+* thin the generic layer so each row type compiles little ([#62](https://github.com/ashtonian/quarry/issues/62)) ([469781e](https://github.com/ashtonian/quarry/commit/469781ec3c3eb09e455982c96372c08ac11eb4d7))
+
 ## [0.38.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.37.0...client/quarryclient/v0.38.0) (2026-12-23)
 
 

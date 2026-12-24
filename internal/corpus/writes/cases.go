@@ -1,0 +1,99 @@
+//go:build integration
+
+// Package writes holds the corpus's cases of writing rows: creates,
+// upserts, replaces and deletes, the constraints, references and domains
+// a write meets, relation and membership writes, and the statements each
+// verb's builders send.
+package writes
+
+import (
+	"github.com/ashtonian/quarry/internal/corpus/kit"
+)
+
+// Cases are the cases of the corpus this package holds, grouped by the file
+// that holds them.
+func Cases() []kit.Case {
+	cases := []kit.Case{
+		{Name: "Create_ComposesTheRow", Covers: []kit.Capability{kit.Creates, kit.Lifecycle, kit.Stamps, kit.Tenants}, Run: createComposesTheRow},
+		{Name: "Create_Conflicts", Covers: []kit.Capability{kit.UniqueConstraints}, Run: createConflicts},
+		{Name: "Create_GeneratesKeys", Covers: []kit.Capability{kit.GeneratedKeys}, Run: createGeneratesKeys},
+		{Name: "Create_NamesOrGeneratesKeys", Covers: []kit.Capability{kit.NamedOrGeneratedKeys, kit.CreateBatches, kit.Upserts}, Run: createNamesOrGeneratesKeys},
+		{Name: "Create_DefaultsReadTheWriteTime", Covers: []kit.Capability{kit.Creates, kit.Lifecycle}, Run: createDefaultsReadTheWriteTime},
+		{Name: "Create_BindsEachResourcesDependencies", Run: createBindsEachResourcesDependencies},
+		{Name: "Create_HoldsThePolicy", Covers: []kit.Capability{kit.CreatePolicies, kit.Memberships}, Run: createHoldsThePolicy},
+		{Name: "Create_InTheCallersTransaction", Covers: []kit.Capability{kit.ProviderTx, kit.CreateRelations}, Run: createInTheCallersTransaction},
+		{Name: "Create_RefusesBeforeAnyStatement", Covers: []kit.Capability{kit.CreateBatches, kit.WriteLimits}, Run: createRefusesBeforeAnyStatement},
+		{Name: "Create_RereadsComputedColumns", Covers: []kit.Capability{kit.ComputedColumns, kit.CreateRelations}, Run: createRereadsComputedColumns},
+		{Name: "Create_StoresValuesAsAnUpdateDoes", Covers: []kit.Capability{kit.Creates, kit.MergePatch}, Run: createStoresValuesAsAnUpdateDoes},
+		{Name: "Create_PreservesJSONNull", Covers: []kit.Capability{kit.Creates}, Run: createPreservesJSONNull},
+		{Name: "Create_StampsTheDatabaseEvaluates", Covers: []kit.Capability{kit.DatabaseStamps}, Run: createStampsTheDatabaseEvaluates},
+		{Name: "Create_TakesTheDatabasesKeys", Covers: []kit.Capability{kit.DatabaseFills, kit.CreateRelations}, Run: createTakesTheDatabasesKeys},
+		{Name: "Create_ReadsBackTheDatabasesDefaults", Covers: []kit.Capability{kit.DatabaseFills, kit.Upserts}, Run: createReadsBackTheDatabasesDefaults},
+		{Name: "Create_WritesThePairs", Covers: []kit.Capability{kit.CreateRelations, kit.CreateBatches}, Run: createWritesThePairs},
+
+		{Name: "CatalogCheck_HoldsTheDeleteRules", Covers: []kit.Capability{kit.DeleteRules}, Run: catalogHoldsTheDeleteRules},
+		{Name: "BuildDeleteAndRestore_DescribeWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Deletes, kit.HardDeletes, kit.Restores}, Run: buildDeleteAndRestoreDescribeWhatRuns},
+		{Name: "Delete_CarriesOutTheRules", Covers: []kit.Capability{kit.DeleteRules}, Run: deleteCarriesOutTheRules},
+		{Name: "Delete_HardRemovesThePairs", Covers: []kit.Capability{kit.HardDeletes, kit.SoftDeletes, kit.Tenants}, Run: deleteHardRemovesThePairs},
+		{Name: "Delete_HoldsItsBound", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.WriteLimits}, Run: deleteHoldsItsBound},
+		{Name: "Delete_SoftDeletes", Covers: []kit.Capability{kit.Deletes, kit.SoftDeletes, kit.Tenants}, Run: deleteSoftDeletes},
+		{Name: "Delete_StagesUnderItsOperation", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.Restores}, Run: deleteStagesUnderItsOperation},
+		{Name: "Restore_BringsRowsBack", Covers: []kit.Capability{kit.Restores, kit.SoftDeletes, kit.WriteLimits}, Run: restoreBringsRowsBack},
+
+		{Name: "Writes_KeepADomainsWholeValue", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: writesKeepADomainsWholeValue},
+		{Name: "Update_BindsADocumentsBytesAsText", Covers: []kit.Capability{kit.MergePatch}, Run: updatesBindADocumentsBytesAsText},
+
+		{Name: "CatalogCheck_MatchesALiveUniqueToItsPartialIndex", Covers: []kit.Capability{kit.LiveUniqueConstraints}, Run: catalogLiveUniques},
+		{Name: "LiveUnique_ConflictsWithLiveRowsAlone", Covers: []kit.Capability{kit.LiveUniqueConstraints, kit.SoftDeletes, kit.Restores}, Run: liveUniqueConflicts},
+		{Name: "LiveUnique_UpsertsConflictWithLiveRowsAlone", Covers: []kit.Capability{kit.LiveUniqueConstraints, kit.Upserts}, Run: liveUniqueUpserts},
+
+		{Name: "MembershipPairs_Bounded", Covers: []kit.Capability{kit.RelationWrites, kit.Creates}, Run: membershipPairsBounded},
+
+		{Name: "MembershipWrites_StampTheOwner", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions, kit.Stamps}, Run: membershipWritesStampTheOwner},
+		{Name: "MembershipWrites_LeaveWhatTheyDoNotMove", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions, kit.SkipUnchanged}, Run: membershipWritesLeaveWhatTheyDoNotMove},
+		{Name: "MembershipWrites_StampOnlyTheRowsThatMove", Covers: []kit.Capability{kit.RelationWrites, kit.Lifecycle, kit.Versions}, Run: membershipWritesStampOnlyTheRowsThatMove},
+
+		{Name: "CatalogCheck_HoldsTheReferences", Covers: []kit.Capability{kit.References}, Run: catalogHoldsTheReferences},
+		{Name: "References_HoldTheRowsTheyName", Covers: []kit.Capability{kit.References, kit.Tenants}, Run: referencesHoldTheRowsTheyName},
+		{Name: "References_RestrictTheRowsTheyName", Covers: []kit.Capability{kit.References, kit.DeleteRules}, Run: referencesRestrictTheRowsTheyName},
+		{Name: "References_PolicyScopedNamesAnyTenantsRow", Covers: []kit.Capability{kit.References}, Run: referencesPolicyScopedNamesAnyTenantsRow},
+		{Name: "References_UnenforcedWritesAnyRow", Covers: []kit.Capability{kit.References}, Run: referencesUnenforcedWritesAnyRow},
+		{Name: "References_ByAUniqueHoldingTheTenant", Covers: []kit.Capability{kit.References}, Run: referencesByAUniqueHoldingTheTenant},
+
+		{Name: "RelationWrites_KeysBeyondStorage", Covers: []kit.Capability{kit.RelationWrites}, Run: relationWritesKeysBeyondStorage},
+		{Name: "RelationWrites_TablesNamedAsAliases", Covers: []kit.Capability{kit.RelationWrites}, Run: relationWritesTablesNamedAsAliases},
+
+		{Name: "Replace_InTheCallersTransaction", Covers: []kit.Capability{kit.Replaces, kit.ProviderTx}, Run: replaceInTheCallersTransaction},
+
+		{Name: "Create_OnConflictSkips", Covers: []kit.Capability{kit.Upserts, kit.UniqueConstraints, kit.Tenants}, Run: createOnConflictSkips},
+		{Name: "Create_OnConflictMerges", Covers: []kit.Capability{kit.Upserts, kit.Stamps, kit.SkipUnchanged, kit.ReplaceHolds}, Run: createOnConflictMerges},
+		{Name: "Create_OnConflictHidesNoRow", Covers: []kit.Capability{kit.Upserts, kit.SoftDeletes, kit.Restores, kit.CreatePolicies}, Run: createOnConflictHidesNoRow},
+		{Name: "Create_OnConflictRefusesBeforeAnyStatement", Covers: []kit.Capability{kit.Upserts, kit.GeneratedKeys, kit.CreateBatches}, Run: createOnConflictRefusesBeforeAnyStatement},
+		{Name: "Create_OnConflictResolvesRaces", Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictResolvesRaces},
+		{Name: "Create_OnConflictInsertsInTheTargetsOrder", Only: []kit.Kind{kit.Postgres}, Covers: []kit.Capability{kit.Upserts}, Run: createOnConflictInsertsInTheTargetsOrder},
+		{Name: "Create_OnConflictTakesAsManyStatements", Covers: []kit.Capability{kit.Upserts, kit.Batches}, Run: createOnConflictTakesAsManyStatements},
+		{Name: "Create_OnConflictWritesThePairs", Covers: []kit.Capability{kit.Upserts, kit.DatabaseFills, kit.CreateRelations, kit.RelationWrites}, Run: createOnConflictWritesThePairs},
+
+		{Name: "BuildReplace_DescribesWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.ReplaceHolds, kit.SkipUnchanged}, Run: buildReplaceDescribesWhatRuns},
+		{Name: "Replace_ByTheServer", Covers: []kit.Capability{kit.Replaces}, Run: replacedBy(byReplace, replaceByTheServer)},
+		{Name: "Replace_ByTheServersMembers", Covers: []kit.Capability{kit.Replaces, kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceByTheServersMembers)},
+		{Name: "Replace_HoldsWhatItDoesNotWrite", Covers: []kit.Capability{kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceHoldsWhatItDoesNotWrite)},
+		{Name: "Replace_HoldsANullItCannotClear", Covers: []kit.Capability{kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceHoldsANullItCannotClear)},
+		{Name: "Replace_KeepsWhatNoResponseCarries", Covers: []kit.Capability{kit.Replaces}, Run: replacedBy(byReplace, replaceKeepsWhatNoResponseCarries)},
+		{Name: "Replace_LeavesWhatOnlyItsPatchesWrite", Covers: []kit.Capability{kit.ReplaceHolds}, Run: replacedBy(byReplace, replaceLeavesWhatOnlyItsPatchesWrite)},
+		{Name: "Replace_NeverCreates", Covers: []kit.Capability{kit.Replaces, kit.Tenants, kit.SoftDeletes}, Run: replacedBy(byReplace, replaceNeverCreates)},
+		{Name: "Replace_ResetsWhatTheBodyLeavesOut", Covers: []kit.Capability{kit.Replaces, kit.Lifecycle, kit.Stamps}, Run: replacedBy(byReplace, replaceResetsWhatTheBodyLeavesOut)},
+		{Name: "Replace_SkipsWhatItLeaves", Covers: []kit.Capability{kit.Replaces, kit.SkipUnchanged}, Run: replacedBy(byReplace, replaceSkipsWhatItLeaves)},
+		{Name: "ReplacePlan_ByTheServer", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces}, Run: replacedBy(byPlan, replaceByTheServer)},
+		{Name: "ReplacePlan_ByTheServersMembers", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.ReplaceHolds}, Run: replacedBy(byPlan, replaceByTheServersMembers)},
+		{Name: "ReplacePlan_HoldsWhatItDoesNotWrite", Covers: []kit.Capability{kit.SQLBuilders, kit.ReplaceHolds}, Run: replacedBy(byPlan, replaceHoldsWhatItDoesNotWrite)},
+		{Name: "ReplacePlan_HoldsANullItCannotClear", Covers: []kit.Capability{kit.SQLBuilders, kit.ReplaceHolds}, Run: replacedBy(byPlan, replaceHoldsANullItCannotClear)},
+		{Name: "ReplacePlan_KeepsWhatNoResponseCarries", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces}, Run: replacedBy(byPlan, replaceKeepsWhatNoResponseCarries)},
+		{Name: "ReplacePlan_LeavesWhatOnlyItsPatchesWrite", Covers: []kit.Capability{kit.SQLBuilders, kit.ReplaceHolds}, Run: replacedBy(byPlan, replaceLeavesWhatOnlyItsPatchesWrite)},
+		{Name: "ReplacePlan_NeverCreates", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.Tenants, kit.SoftDeletes}, Run: replacedBy(byPlan, replaceNeverCreates)},
+		{Name: "ReplacePlan_ResetsWhatTheBodyLeavesOut", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.Lifecycle, kit.Stamps}, Run: replacedBy(byPlan, replaceResetsWhatTheBodyLeavesOut)},
+		{Name: "ReplacePlan_SkipsWhatItLeaves", Covers: []kit.Capability{kit.SQLBuilders, kit.Replaces, kit.SkipUnchanged}, Run: replacedBy(byPlan, replaceSkipsWhatItLeaves)},
+		{Name: "BuildGet_DescribesWhatRuns", Covers: []kit.Capability{kit.SQLBuilders, kit.Gets, kit.GetRelations, kit.Existence, kit.LockingReads}, Run: buildGetDescribesWhatRuns},
+	}
+	return cases
+}

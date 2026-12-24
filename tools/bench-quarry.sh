@@ -11,7 +11,7 @@
 # Two lanes run. The unit lane is every package with benchmarks in its
 # unit-tagged test files. The integration lane is every package with
 # benchmarks in its integration-tagged test files: each provider's database
-# workload (BenchmarkWorkload, internal/corpus), which reads the
+# workload (BenchmarkWorkload, internal/corpus/plans), which reads the
 # databases the integration tests do, QUARRY_POSTGRES_DSN and
 # QUARRY_COCKROACH_DSN; with QUARRY_REQUIRE_PG=1 and QUARRY_REQUIRE_COCKROACH=1
 # a missing one fails instead of skipping its provider.

@@ -1,6 +1,6 @@
 // The client ⇔ server wire contract the tests replay. testdata/sdk_wire.json
 // records requests as the Go client builds them and the answers quarry's
-// handlers gave them on every engine (quarry/internal/corpus/wire.go).
+// handlers gave them on every engine (quarry/internal/corpus/wire/wire.go).
 // replay serves those answers only to a request equal to the recorded one,
 // so a test holds the SDK to the server's requests and shapes rather than
 // to its own types. Test code only: the build leaves *.testing.ts out.

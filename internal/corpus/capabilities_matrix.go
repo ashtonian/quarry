@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/internal/corpus/reads"
 	"github.com/ashtonian/quarry/internal/doctable"
 	"github.com/ashtonian/quarry/patch"
 )
@@ -25,15 +27,19 @@ import (
 // a flag it does not know, the package included.
 const matrixUpdate = "go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update"
 
+// corpusDir is the corpus's directory in the module, as the path of every
+// file of the corpus holds it, whatever the build trims from the path.
+const corpusDir = "/internal/corpus/"
+
 // kindTitle is the matrix's column heading for an engine of kind k: the
 // provider it is.
-func kindTitle(k Kind) string {
+func kindTitle(k kit.Kind) string {
 	switch k {
-	case SQLite:
+	case kit.SQLite:
 		return "SQLite"
-	case Postgres:
+	case kit.Postgres:
 		return "PostgreSQL"
-	case Cockroach:
+	case kit.Cockroach:
 		return "CockroachDB"
 	}
 	return ""
@@ -47,23 +53,23 @@ func kindTitle(k Kind) string {
 // case, fails until the guide is rewritten.
 // The corpus's TestCapabilityMatrix runs it, from the package's directory,
 // which the paths it reads are relative to; with -update it rewrites the
-// guide's tables instead of comparing them (updating).
+// guide's tables instead of comparing them (kit.Updating).
 func CheckCapabilityMatrix(t *testing.T) {
-	tables := capabilityTables()
-	cases := sqlCases()
-	rows := map[Capability]capabilityRow{}
+	tables := kit.CapabilityTables()
+	cases := allCases()
+	rows := map[kit.Capability]kit.CapabilityRow{}
 	for _, table := range tables {
-		for _, row := range table.rows {
-			_, twice := rows[row.capability]
-			require.False(t, twice, "capability %q is declared twice", row.capability)
-			rows[row.capability] = row
-			for k, s := range row.support {
-				assert.Contains(t, kinds(), k, "%q: no engine %q", row.capability, k)
-				assert.Contains(t, []Support{Implemented, Experimental, Unsupported}, s, "%q on %s", row.capability, k)
+		for _, row := range table.Rows {
+			_, twice := rows[row.Capability]
+			require.False(t, twice, "capability %q is declared twice", row.Capability)
+			rows[row.Capability] = row
+			for k, s := range row.Support {
+				assert.Contains(t, kit.Kinds(), k, "%q: no engine %q", row.Capability, k)
+				assert.Contains(t, []kit.Support{kit.Implemented, kit.Experimental, kit.Unsupported}, s, "%q on %s", row.Capability, k)
 			}
 		}
 	}
-	for _, k := range kinds() {
+	for _, k := range kit.Kinds() {
 		assert.NotEmpty(t, kindTitle(k), "the matrix has no column for %s", k)
 	}
 
@@ -76,28 +82,28 @@ func CheckCapabilityMatrix(t *testing.T) {
 		}) {
 			declared = append(declared, core.FieldType(s))
 		}
-		assert.Equal(t, declared, fieldTypes(), "fieldTypes are core's FieldType constants, in their order")
+		assert.Equal(t, declared, kit.FieldTypes(), "fieldTypes are core's FieldType constants, in their order")
 	})
 
 	t.Run("each JSON Patch operation is a row", func(t *testing.T) {
 		for _, op := range patch.Ops() {
-			assert.Contains(t, rows, patchOp(op))
+			assert.Contains(t, rows, kit.PatchOp(op))
 		}
 	})
 
 	t.Run("each case covers rows of the matrix", func(t *testing.T) {
 		for _, c := range cases {
-			for _, covered := range c.covers {
-				assert.Contains(t, rows, covered, "%s covers a capability the matrix does not declare", c.name)
+			for _, covered := range c.Covers {
+				assert.Contains(t, rows, covered, "%s covers a capability the matrix does not declare", c.Name)
 			}
 		}
 	})
 
 	t.Run("capabilities-search-folds", func(t *testing.T) {
 		header := []string{"Query", "SQLite, CockroachDB"}
-		for _, c := range searchCollations() {
-			name := "`" + c.name + "`"
-			if c.name == defaultCollation {
+		for _, c := range reads.SearchCollations() {
+			name := "`" + c.Name + "`"
+			if c.Name == reads.DefaultCollation {
 				name = "`en_US.utf8`, the database's default"
 			}
 			header = append(header, "PostgreSQL, "+name)
@@ -106,65 +112,67 @@ func CheckCapabilityMatrix(t *testing.T) {
 			File: "../../docs/capabilities.md", Name: "capabilities-search-folds", Update: matrixUpdate, Header: header,
 			Rows: func(_ *testing.T, _ doctable.Kept) [][]string {
 				var out [][]string
-				for _, c := range searchFoldCases() {
-					cells := []string{"`" + c.query + "`", searchFoldCell(c.ids)}
-					for _, collation := range searchCollations() {
-						cells = append(cells, searchFoldCell(c.idsOn(Postgres, collation.name)))
+				for _, c := range reads.SearchFoldCases() {
+					cells := []string{"`" + c.Query + "`", reads.SearchFoldCell(c.IDs)}
+					for _, collation := range reads.SearchCollations() {
+						cells = append(cells, reads.SearchFoldCell(c.IDsOn(kit.Postgres, collation.Name)))
 					}
 					out = append(out, cells)
 				}
 				return out
 			},
-		}, updating())
+		}, kit.Updating())
 	})
 
 	for _, table := range tables {
-		t.Run(table.name, func(t *testing.T) {
-			header := []string{table.header}
-			for _, k := range kinds() {
+		t.Run(table.Name, func(t *testing.T) {
+			header := []string{table.Header}
+			for _, k := range kit.Kinds() {
 				header = append(header, kindTitle(k))
 			}
 			doctable.Check(t, doctable.Table{
-				File: "../../docs/capabilities.md", Name: table.name, Update: matrixUpdate, Header: header,
+				File: "../../docs/capabilities.md", Name: table.Name, Update: matrixUpdate, Header: header,
 				Rows: func(t *testing.T, _ doctable.Kept) [][]string {
 					var out [][]string
-					for _, row := range table.rows {
-						cells := []string{string(row.capability)}
-						for _, k := range kinds() {
+					for _, row := range table.Rows {
+						cells := []string{string(row.Capability)}
+						for _, k := range kit.Kinds() {
 							cells = append(cells, matrixCell(t, row, k, cases))
 						}
 						out = append(out, cells)
 					}
 					return out
 				},
-			}, updating())
+			}, kit.Updating())
 		})
 	}
 }
 
 // matrixCell is what an engine of kind k does with row, then a link to each
 // case covering it there.
-func matrixCell(t *testing.T, row capabilityRow, k Kind, cases []sqlCase) string {
+func matrixCell(t *testing.T, row kit.CapabilityRow, k kit.Kind, cases []kit.Case) string {
 	t.Helper()
 	var links []string
 	for _, c := range cases {
-		if c.runsOn(k) && slices.Contains(c.covers, row.capability) {
-			links = append(links, "["+c.name+"](../internal/corpus/"+runFile(t, c)+")")
+		if c.RunsOn(k) && slices.Contains(c.Covers, row.Capability) {
+			links = append(links, "["+c.Name+"](.."+corpusDir+runFile(t, c)+")")
 		}
 	}
-	if !assert.NotEmpty(t, links, "no case covers %q on %s: name it in the covers of a case that runs there", row.capability, k) {
+	if !assert.NotEmpty(t, links, "no case covers %q on %s: name it in the covers of a case that runs there", row.Capability, k) {
 		return ""
 	}
-	cell := string(row.on(k)) + ": " + strings.Join(links, ", ")
+	cell := string(row.On(k)) + ": " + strings.Join(links, ", ")
 	return cell
 }
 
-// runFile is the name of the corpus file declaring c's run function.
-func runFile(t *testing.T, c sqlCase) string {
+// runFile is the corpus file declaring c's run function, as its path under
+// the corpus's directory.
+func runFile(t *testing.T, c kit.Case) string {
 	t.Helper()
-	fn := runtime.FuncForPC(reflect.ValueOf(c.run).Pointer())
-	require.NotNil(t, fn, c.name)
+	fn := runtime.FuncForPC(reflect.ValueOf(c.Run).Pointer())
+	require.NotNil(t, fn, c.Name)
 	file, _ := fn.FileLine(fn.Entry())
-	base := filepath.Base(file)
-	return base
+	_, under, found := strings.Cut(filepath.ToSlash(file), corpusDir)
+	require.True(t, found, "%s: %s is no file of the corpus", c.Name, file)
+	return under
 }

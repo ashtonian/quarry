@@ -73,14 +73,14 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 		if writable {
 			c.imports[clientPath] = "client"
 			if p.Relation {
-				err = c.memberships(h.typ, row, name, p)
+				err = c.memberships(h.typ, name, p)
 			} else {
 				elementSchema := client.FilterFieldSchema{DataType: p.Elem, Wire: p.Wire, NumberKind: p.NumberKind}
 				var element string
 				element, err = c.operand(elementSchema, nil)
 				if err == nil {
-					source := fmt.Sprintf("client.NewArray[%s,%s](%q)", row, element, name)
-					c.writeMethod(h.typ, source, method{"Append", "element " + element, "element", "client.Operation"})
+					source := fmt.Sprintf("client.Append(client.Pointer(%q), element)", name)
+					c.writeMethod(h.typ, source, method{"Append", "element " + element, "client.Operation"})
 				}
 			}
 			if err != nil {
@@ -91,9 +91,10 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 			_, sorted := m.schema.Sort.Fields[name]
 			if sorted {
 				c.imports[clientPath] = "client"
-				constructor := "client.NewSortKey"
+				order := "client.Order[" + row + "]"
 				for _, dir := range []string{"Asc", "Desc"} {
-					fmt.Fprintf(&c.Buffer, "func (%s) %s() client.Order[%s] { key := %s[%s](%q); order := key.%s(); return order }\n", h.typ, dir, row, constructor, row, name, dir)
+					source := fmt.Sprintf("%s(client.%s(%q))", order, dir, name)
+					c.writeMethod(h.typ, source, method{dir, "", order})
 				}
 			}
 		}
@@ -185,10 +186,23 @@ func (c *catalog) value(data, wire string, t reflect.Type) (string, error) {
 	return v, nil
 }
 
-type method struct{ name, args, pass, result string }
+type method struct{ name, args, result string }
 
+// writeMethod writes receiver's method m, whose result is the expression
+// source. A catalog's methods build through the client's functions of no
+// row type (client.Compare, client.Asc, client.Append) and convert what
+// those return, so a catalog instantiates none of the client's generic
+// handle types: Go compiles a generic type's whole method set again for
+// each row type, and the field types here are not generic.
 func (c *catalog) writeMethod(receiver, source string, m method) {
-	fmt.Fprintf(&c.Buffer, "func (%s) %s(%s) %s { field := %s; result := field.%s(%s); return result }\n", receiver, m.name, m.args, m.result, source, m.name, m.pass)
+	fmt.Fprintf(&c.Buffer, "func (%s) %s(%s) %s { result := %s; return result }\n", receiver, m.name, m.args, m.result, source)
+}
+
+// writeCondition writes receiver's method m, the condition of row that the
+// filter expression source builds.
+func (c *catalog) writeCondition(receiver, row, source string, m method) {
+	m.result = "client.Cond[" + row + "]"
+	fmt.Fprintf(&c.Buffer, "func (%s) %s(%s) %s { filter := %s; cond := %s(filter); return cond }\n", receiver, m.name, m.args, m.result, source, m.result)
 }
 
 func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, t reflect.Type, targets map[string]model) error {
@@ -197,10 +211,12 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		return nil
 	}
 	c.imports[clientPath] = "client"
-	var kind string
-	args := row
+	// v is the Go type of the field's operand, nested the row type of the
+	// conditions its quantifiers take, and array whether the field is a
+	// scalar array, whose contains takes a list.
 	v := ""
 	nested := ""
+	array := false
 	switch {
 	case f.Relation != nil:
 		key := "struct{}"
@@ -212,8 +228,6 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 			return err
 		}
 		v = key
-		kind = "Field"
-		args += "," + v
 		if f.Relation.Target != "" {
 			target := targets[f.Relation.Target]
 			if target.name == "" {
@@ -224,14 +238,8 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 			if err != nil {
 				return err
 			}
-			args = row + "," + nested + "," + v
-			kind = "Relation"
-			if f.Relation.Kind == "belongs_to" {
-				kind = "Reference"
-			}
 		}
 	case f.DataType == "geo":
-		kind = "Geo"
 	case f.DataType == "array":
 		var elemType reflect.Type
 		rowKind := kindOf(t)
@@ -247,8 +255,7 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		if err != nil {
 			return err
 		}
-		kind = "Array"
-		args += "," + v
+		array = true
 		nested = "client.ArrayElement[" + v + "]"
 		if len(elem.Operators) > 0 {
 			child := receiver + "_value"
@@ -266,8 +273,6 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		}
 		nested = receiver + "_element"
 		fmt.Fprintf(&c.Buffer, "type %s struct{}\n", nested)
-		kind = "Elements"
-		args += "," + nested + "," + v
 		reserved := map[string]bool{"Asc": true, "Desc": true, "FacetField": true, "IncludeField": true, "ExpandField": true}
 		for _, op := range f.Operators {
 			methodName := identifier(op)
@@ -305,52 +310,49 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		if err != nil {
 			return err
 		}
-		switch f.DataType {
-		case "json", "object", "bytes", "any":
-			kind = "Document"
-			args += "," + v
-		case "string":
-			kind = "Text"
-		default:
-			kind = "Ordered"
-			args += "," + v
-		}
 	}
-	source := fmt.Sprintf("client.New%s[%s](%q)", kind, args, name)
 	cond := "client.Cond[" + row + "]"
 	for _, op := range f.Operators {
-		m := method{identifier(op), "v " + v, "v", cond}
-		switch op {
-		case "exists":
-			fmt.Fprintf(&c.Buffer, "func (%s) Exists(v bool) %s { field := %s; if v {result:=field.NotNull();return result}; result:=field.Null();return result }\n", receiver, cond, source)
+		if op == "exists" {
+			fmt.Fprintf(&c.Buffer, "func (%s) Exists(v bool) %s { op := client.OpNull; if v { op = client.OpNotNull }; filter := client.Compare(%q, op, true); cond := %s(filter); return cond }\n", receiver, cond, name, cond)
 			continue
-		case "gt", "gte", "lt", "lte", "eq", "ne", "like", "contains":
-			if op == "contains" && kind == "Array" {
-				m.args = "v ..." + v
-				m.pass = "v..."
-			}
-		case "ilike":
+		}
+		m := method{name: identifier(op), args: "v " + v}
+		if op == "ilike" {
 			m.name = "ILike"
+		}
+		// The client names each operator's constant as its method.
+		operator := "client.Op" + m.name
+		source := fmt.Sprintf("client.Compare(%q, %s, v)", name, operator)
+		list := fmt.Sprintf("client.CompareList(%q, %s, v)", name, operator)
+		switch op {
+		case "gt", "gte", "lt", "lte", "eq", "ne", "like", "ilike":
+		case "contains":
+			if array {
+				m.args = "v ..." + v
+				source = list
+			}
 		case "in", "nin":
 			m.args = "v ..." + v
-			m.pass = "v..."
+			source = list
 		case "null", "not_null":
 			m.args = ""
-			m.pass = ""
+			source = fmt.Sprintf("client.Compare(%q, %s, true)", name, operator)
 		case "has_key":
 			m.args = "v string"
 		case "near":
 			m.args = "p client.Point, meters float64"
-			m.pass = "p,meters"
+			source = fmt.Sprintf("client.Near(%q, p, meters)", name)
 		case "within", "intersects":
 			m.args = "v client.Shape"
 		case "some", "none", "every", "is", "is_not":
 			m.args = "v client.Cond[" + nested + "]"
+			source = fmt.Sprintf("client.Nested(%q, %s, client.Filter(v))", name, operator)
 		default:
 			err := fmt.Errorf("%s: unknown operator %q", name, op)
 			return err
 		}
-		c.writeMethod(receiver, source, m)
+		c.writeCondition(receiver, row, source, m)
 		if op == "eq" || op == "like" || op == "ilike" {
 			fmt.Fprintf(&c.Buffer, "func (f %s) Optional%s(v *%s) %s {if v==nil {return %s{}}; result:=f.%s(*v);return result}\n", receiver, m.name, v, cond, cond, m.name)
 		}
@@ -421,7 +423,7 @@ func (c *catalog) operand(f client.FilterFieldSchema, t reflect.Type) (string, e
 	return v, err
 }
 
-func (c *catalog) memberships(receiver, row, name string, p client.PatchPathSchema) error {
+func (c *catalog) memberships(receiver, name string, p client.PatchPathSchema) error {
 	key := ""
 	if len(p.Key) > 0 {
 		base := strings.TrimPrefix(receiver, "field")
@@ -454,11 +456,11 @@ func (c *catalog) memberships(receiver, row, name string, p client.PatchPathSche
 			return err
 		}
 	}
-	source := fmt.Sprintf("client.NewRelation[%s,struct{},%s](%q)", row, key, name)
 	for _, op := range p.AllowedOps {
 		if op == "add" || op == "replace" || op == "remove" {
 			methodName := identifier(op)
-			membership := method{methodName, "keys ..." + key, "keys...", "client.Operation"}
+			source := fmt.Sprintf("client.%sMembers(%q, keys)", methodName, name)
+			membership := method{methodName, "keys ..." + key, "client.Operation"}
 			c.writeMethod(receiver, source, membership)
 		}
 	}

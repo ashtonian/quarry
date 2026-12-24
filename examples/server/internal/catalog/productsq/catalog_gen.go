@@ -7,9 +7,9 @@ import model "github.com/ashtonian/quarry/examples/server/internal/catalogmodel"
 type fieldCategory struct{}
 
 func (fieldCategory) Eq(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("category", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldCategory) OptionalEq(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -19,19 +19,19 @@ func (f fieldCategory) OptionalEq(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldCategory) Ne(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("category", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCategory) Contains(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.Contains(v)
-	return result
+	filter := client.Compare("category", client.OpContains, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCategory) Like(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.Like(v)
-	return result
+	filter := client.Compare("category", client.OpLike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldCategory) OptionalLike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -41,9 +41,9 @@ func (f fieldCategory) OptionalLike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldCategory) ILike(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.ILike(v)
-	return result
+	filter := client.Compare("category", client.OpILike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldCategory) OptionalILike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -53,23 +53,23 @@ func (f fieldCategory) OptionalILike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldCategory) In(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.In(v...)
-	return result
+	filter := client.CompareList("category", client.OpIn, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCategory) Nin(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("category")
-	result := field.Nin(v...)
-	return result
+	filter := client.CompareList("category", client.OpNin, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCategory) FacetField() client.FacetField[model.Product, string] { return "category" }
 
 type fieldCreatedAt struct{}
 
 func (fieldCreatedAt) Eq(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("created_at", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldCreatedAt) OptionalEq(v *client.Moment) client.Cond[model.Product] {
 	if v == nil {
@@ -79,47 +79,45 @@ func (f fieldCreatedAt) OptionalEq(v *client.Moment) client.Cond[model.Product] 
 	return result
 }
 func (fieldCreatedAt) Ne(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("created_at", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCreatedAt) Gt(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Gt(v)
-	return result
+	filter := client.Compare("created_at", client.OpGt, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCreatedAt) Gte(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Gte(v)
-	return result
+	filter := client.Compare("created_at", client.OpGte, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCreatedAt) Lt(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Lt(v)
-	return result
+	filter := client.Compare("created_at", client.OpLt, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCreatedAt) Lte(v client.Moment) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, client.Moment]("created_at")
-	result := field.Lte(v)
-	return result
+	filter := client.Compare("created_at", client.OpLte, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldCreatedAt) Asc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("created_at")
-	order := key.Asc()
-	return order
+	result := client.Order[model.Product](client.Asc("created_at"))
+	return result
 }
 func (fieldCreatedAt) Desc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("created_at")
-	order := key.Desc()
-	return order
+	result := client.Order[model.Product](client.Desc("created_at"))
+	return result
 }
 
 type fieldID struct{}
 
 func (fieldID) Eq(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("id", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldID) OptionalEq(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -129,19 +127,19 @@ func (f fieldID) OptionalEq(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldID) Ne(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("id", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldID) Contains(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.Contains(v)
-	return result
+	filter := client.Compare("id", client.OpContains, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldID) Like(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.Like(v)
-	return result
+	filter := client.Compare("id", client.OpLike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldID) OptionalLike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -151,9 +149,9 @@ func (f fieldID) OptionalLike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldID) ILike(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.ILike(v)
-	return result
+	filter := client.Compare("id", client.OpILike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldID) OptionalILike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -163,32 +161,30 @@ func (f fieldID) OptionalILike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldID) In(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.In(v...)
-	return result
+	filter := client.CompareList("id", client.OpIn, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldID) Nin(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("id")
-	result := field.Nin(v...)
-	return result
+	filter := client.CompareList("id", client.OpNin, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldID) Asc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("id")
-	order := key.Asc()
-	return order
+	result := client.Order[model.Product](client.Asc("id"))
+	return result
 }
 func (fieldID) Desc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("id")
-	order := key.Desc()
-	return order
+	result := client.Order[model.Product](client.Desc("id"))
+	return result
 }
 
 type fieldLabels struct{}
 
 func (fieldLabels) Eq(v map[string]any) client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("labels", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldLabels) OptionalEq(v *map[string]any) client.Cond[model.Product] {
 	if v == nil {
@@ -198,46 +194,46 @@ func (f fieldLabels) OptionalEq(v *map[string]any) client.Cond[model.Product] {
 	return result
 }
 func (fieldLabels) Ne(v map[string]any) client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("labels", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldLabels) Contains(v map[string]any) client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.Contains(v)
-	return result
+	filter := client.Compare("labels", client.OpContains, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldLabels) HasKey(v string) client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.HasKey(v)
-	return result
+	filter := client.Compare("labels", client.OpHasKey, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldLabels) Exists(v bool) client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
+	op := client.OpNull
 	if v {
-		result := field.NotNull()
-		return result
+		op = client.OpNotNull
 	}
-	result := field.Null()
-	return result
+	filter := client.Compare("labels", op, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldLabels) Null() client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.Null()
-	return result
+	filter := client.Compare("labels", client.OpNull, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldLabels) NotNull() client.Cond[model.Product] {
-	field := client.NewDocument[model.Product, map[string]any]("labels")
-	result := field.NotNull()
-	return result
+	filter := client.Compare("labels", client.OpNotNull, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 
 type fieldName struct{}
 
 func (fieldName) Eq(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("name")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("name", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldName) OptionalEq(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -247,9 +243,9 @@ func (f fieldName) OptionalEq(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldName) ILike(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("name")
-	result := field.ILike(v)
-	return result
+	filter := client.Compare("name", client.OpILike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldName) OptionalILike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -259,51 +255,47 @@ func (f fieldName) OptionalILike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldName) Contains(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("name")
-	result := field.Contains(v)
-	return result
+	filter := client.Compare("name", client.OpContains, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldName) Asc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("name")
-	order := key.Asc()
-	return order
+	result := client.Order[model.Product](client.Asc("name"))
+	return result
 }
 func (fieldName) Desc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("name")
-	order := key.Desc()
-	return order
+	result := client.Order[model.Product](client.Desc("name"))
+	return result
 }
 
 type fieldPrice struct{}
 
 func (fieldPrice) Gte(v float64) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, float64]("price")
-	result := field.Gte(v)
-	return result
+	filter := client.Compare("price", client.OpGte, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldPrice) Lte(v float64) client.Cond[model.Product] {
-	field := client.NewOrdered[model.Product, float64]("price")
-	result := field.Lte(v)
-	return result
+	filter := client.Compare("price", client.OpLte, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldPrice) FacetField() client.FacetField[model.Product, string] { return "price" }
 func (fieldPrice) Asc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("price")
-	order := key.Asc()
-	return order
+	result := client.Order[model.Product](client.Asc("price"))
+	return result
 }
 func (fieldPrice) Desc() client.Order[model.Product] {
-	key := client.NewSortKey[model.Product]("price")
-	order := key.Desc()
-	return order
+	result := client.Order[model.Product](client.Desc("price"))
+	return result
 }
 
 type fieldSupplier struct{}
 
 func (fieldSupplier) Eq(v string) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("supplier", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldSupplier) OptionalEq(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -313,56 +305,56 @@ func (f fieldSupplier) OptionalEq(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldSupplier) Ne(v string) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("supplier", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) In(v ...string) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.In(v...)
-	return result
+	filter := client.CompareList("supplier", client.OpIn, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) Nin(v ...string) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.Nin(v...)
-	return result
+	filter := client.CompareList("supplier", client.OpNin, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) Null() client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.Null()
-	return result
+	filter := client.Compare("supplier", client.OpNull, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) NotNull() client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.NotNull()
-	return result
+	filter := client.Compare("supplier", client.OpNotNull, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) Is(v client.Cond[model.Supplier]) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.Is(v)
-	return result
+	filter := client.Nested("supplier", client.OpIs, client.Filter(v))
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) IsNot(v client.Cond[model.Supplier]) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
-	result := field.IsNot(v)
-	return result
+	filter := client.Nested("supplier", client.OpIsNot, client.Filter(v))
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplier) Exists(v bool) client.Cond[model.Product] {
-	field := client.NewReference[model.Product, model.Supplier, string]("supplier")
+	op := client.OpNull
 	if v {
-		result := field.NotNull()
-		return result
+		op = client.OpNotNull
 	}
-	result := field.Null()
-	return result
+	filter := client.Compare("supplier", op, true)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 
 type fieldSupplierID struct{}
 
 func (fieldSupplierID) Eq(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.Eq(v)
-	return result
+	filter := client.Compare("supplier_id", client.OpEq, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldSupplierID) OptionalEq(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -372,19 +364,19 @@ func (f fieldSupplierID) OptionalEq(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldSupplierID) Ne(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.Ne(v)
-	return result
+	filter := client.Compare("supplier_id", client.OpNe, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplierID) Contains(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.Contains(v)
-	return result
+	filter := client.Compare("supplier_id", client.OpContains, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplierID) Like(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.Like(v)
-	return result
+	filter := client.Compare("supplier_id", client.OpLike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldSupplierID) OptionalLike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -394,9 +386,9 @@ func (f fieldSupplierID) OptionalLike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldSupplierID) ILike(v string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.ILike(v)
-	return result
+	filter := client.Compare("supplier_id", client.OpILike, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (f fieldSupplierID) OptionalILike(v *string) client.Cond[model.Product] {
 	if v == nil {
@@ -406,14 +398,14 @@ func (f fieldSupplierID) OptionalILike(v *string) client.Cond[model.Product] {
 	return result
 }
 func (fieldSupplierID) In(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.In(v...)
-	return result
+	filter := client.CompareList("supplier_id", client.OpIn, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplierID) Nin(v ...string) client.Cond[model.Product] {
-	field := client.NewText[model.Product]("supplier_id")
-	result := field.Nin(v...)
-	return result
+	filter := client.CompareList("supplier_id", client.OpNin, v)
+	cond := client.Cond[model.Product](filter)
+	return cond
 }
 func (fieldSupplierID) FacetField() client.FacetField[model.Product, string] { return "supplier_id" }
 

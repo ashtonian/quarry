@@ -2,12 +2,20 @@
 
 [SDK README](../README.md) · [Go client for generated SDKs](../../../client/README.md#for-generated-sdks) · [Integrations](../../../docs/integrations.md)
 
-A generator that emits a TypeScript SDK for a server built on quarry, from an OpenAPI document, the Go types or a schema of its own, keeps what is specific to that API: its types and a thin binding of each operation. It takes everything else from `@ashtonian/quarry`: the transport, the operations quarry defines, a request method for the server's own routes, the errors, cursor iteration and validation. The generated code then holds no second HTTP client, no second encoding of quarry's query grammar and no second error model, so nothing in it drifts from the server's contract, which this package is tested against.
+A generator that emits a TypeScript SDK for a server built on quarry, from an OpenAPI document, the Go types or a schema of its own, keeps what is specific to that API: its types and a thin binding of each operation. It takes everything else from `@ashtonian/quarry`: the transport, the operations quarry defines, a request method for the server's own routes, the errors, cursor iteration and validation.
+
+The generated code then holds no second HTTP client, no second encoding of quarry's query grammar and no second error model, so nothing in it drifts from the server's contract, which this package is tested against.
 
 ## What the generated SDK keeps
 
 - *Types*: a row type per resource (`T`), its key type (`K`: one value, or a tuple of a value per key column in key order), and the body and response types of the server's own routes: an action's input and answer.
-- *Capabilities*: a declaration per resource (`C`, a type extending `ResourceCapabilities`), emitted from its schema document: each filter field's value type and `operators`, the `sort.fields`, the `includable`, `facetable` and `expandable` fields, the `mask.fields`, for a relation its target's declaration, and the `create` and `replace` sections: each member a body writes with its value type and whether it is `required`, the members it `refused`, and those a replace `held`; under `key_source` `client_or_generated` the key's members are written and not required, so a create body may leave them out for the key the server makes. Passed as the handle's third type parameter, it makes a filter, sort, include, facet, mask, create body or replace body the server would refuse a compile error ([typed resources](../README.md#typed-resources)).
+- *Capabilities*: a declaration per resource (`C`, a type extending `ResourceCapabilities`), emitted from its schema document. Passed as the handle's third type parameter, it makes a filter, sort, include, facet, mask, create body or replace body the server would refuse a compile error ([typed resources](../README.md#typed-resources)). It holds:
+  - Each filter field's value type and `operators`.
+  - The `sort.fields`.
+  - The `includable`, `facetable` and `expandable` fields.
+  - The `mask.fields`.
+  - For a relation its target's declaration.
+  - The `create` and `replace` sections: each member a body writes with its value type and whether it is `required`, the members it `refused`, and those a replace `held`. Under `key_source` `client_or_generated` the key's members are written and not required, so a create body may leave them out for the key the server makes.
 - *A binding per operation*: one line per route, naming it and passing its types. A list, facet, get, create, replace, patch, delete or restore operation, or a batch of creates, patches or deletes, is the handle's own method; any other route is a `request` call.
 - *Its configuration surface*: whatever the SDK exposes for the base URL, headers, timeout and authentication maps onto `ClientConfig`.
 
@@ -85,11 +93,17 @@ export function devicesAPI(config: ClientConfig) {
 }
 ```
 
-`create` sends `POST /devices` with the body `Devices` declares, `{ name }` and optionally `labels`, `get` sends `GET /devices/{id}` and `reboot` sends `POST /devices/{id}/reboot`, each key value escaped into its own path segment as `patch` writes it. `get` resolves the row with its `etag`, which `replace`, `patch` and `remove` take as `ifMatch`. `reboot` answers 204, so it takes `response: "none"` and resolves `undefined`. Without it a 204 is a `ResponseError`, as it is for `list` and `patch`. A route that is not below a resource is `client.request(method, path, opts)`.
+`create` sends `POST /devices` with the body `Devices` declares, `{ name }` and optionally `labels`, `get` sends `GET /devices/{id}` and `reboot` sends `POST /devices/{id}/reboot`, each key value escaped into its own path segment as `patch` writes it. `get` resolves the row with its `etag`, which `replace`, `patch` and `remove` take as `ifMatch`.
+
+`reboot` answers 204, so it takes `response: "none"` and resolves `undefined`. Without it a 204 is a `ResponseError`, as it is for `list` and `patch`. A route that is not below a resource is `client.request(method, path, opts)`.
 
 `R` and `B`, the response and body types the binding passes to `request`, are never checked at run time: the binding states them, so a generator emits them from the same description as the server's handlers. A request never reads the schema, so `validateBeforeSend` changes nothing it sends; the handle's methods validate their bodies, keys and projections against the document under it.
 
-`Devices` types `list`, `listAll` and `facets`: `devices.list({ filter: { name: { $like: "edge-%" } }, sort: "-name" })` compiles, while a filter on `labels` with `$gt`, a sort by `labels` or the hand-written sort `"name,-id"` does not. Its `create` and `replace` sections type the bodies (`CreateInput<Devices, Device>`, `ReplaceInput<Devices, Device>`): `devices.create({ name: "edge-1" })` compiles, while a create naming `id` or leaving out `name` does not, and a `Device` a get read is a replace body, its `id` held. `Device` still types the items, rows and patches. A declaration states the document it was emitted from, so the generator emits it again when the server's grammar changes; `validateBeforeSend` checks each request against the document the server serves now.
+`Devices` types `list`, `listAll` and `facets`: `devices.list({ filter: { name: { $like: "edge-%" } }, sort: "-name" })` compiles, while a filter on `labels` with `$gt`, a sort by `labels` or the hand-written sort `"name,-id"` does not.
+
+Its `create` and `replace` sections type the bodies (`CreateInput<Devices, Device>`, `ReplaceInput<Devices, Device>`): `devices.create({ name: "edge-1" })` compiles, while a create naming `id` or leaving out `name` does not, and a `Device` a get read is a replace body, its `id` held. `Device` still types the items, rows and patches.
+
+A declaration states the document it was emitted from, so the generator emits it again when the server's grammar changes; `validateBeforeSend` checks each request against the document the server serves now.
 
 ## Authentication and retry
 
@@ -109,7 +123,14 @@ const client = createClient({ baseURL: "https://api.example.com/api", fetch: aut
 
 A server whose grammar differs per user or tenant (Go `exchange.RegisterResourceViews`) serves the schema document of the view the credentials pick, and the client caches the documents its requests see ([the schema cache](../README.md#the-schema-cache)). When the wrapper starts authenticating as another user or tenant, call `client.invalidateSchemas()` so the next validation reads that view's documents, or give each its own client.
 
-A retry wrapper is a `fetch` too. It decides which requests are safe to repeat: a GET is, a list over POST is, a write under `ifMatch` never lands twice (a repeat after it landed is 412 E2094), and a create is not unless the client gives its key (a repeat after it landed is 409 E2093) or its route takes an idempotency key, sent in the call's `headers`. It passes `init.signal` on to each attempt, so a retry stops when the call's signal or the client's `timeout` fires; that deadline covers the call, every attempt together.
+A retry wrapper is a `fetch` too. It decides which requests are safe to repeat:
+
+- A GET is.
+- A list over POST is.
+- A write under `ifMatch` never lands twice (a repeat after it landed is 412 E2094).
+- A create is not unless the client gives its key (a repeat after it landed is 409 E2093) or its route takes an idempotency key, sent in the call's `headers`.
+
+It passes `init.signal` on to each attempt, so a retry stops when the call's signal or the client's `timeout` fires; that deadline covers the call, every attempt together.
 
 ## Migrating a generated SDK
 

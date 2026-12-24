@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/ashtonian/quarry/exchange"
@@ -46,12 +45,6 @@ type nilMembersNested struct {
 	Tags []string `json:"tags"`
 }
 
-// admitsNull reports that a value of s may be null.
-func admitsNull(s *Schema) bool {
-	admits := slices.Contains(s.Type, "null") || slices.ContainsFunc(s.AnyOf, admitsNull)
-	return admits
-}
-
 // An answer's member may be null exactly where encoding/json writes null for
 // its nil, and every one may be null in a body, which reads null into it.
 func TestShapes_MayBeNullWhereEncodingJSONWritesNull(t *testing.T) {
@@ -59,10 +52,13 @@ func TestShapes_MayBeNullWhereEncodingJSONWritesNull(t *testing.T) {
 	require.NoError(t, err)
 	var written map[string]any
 	require.NoError(t, json.Unmarshal(data, &written))
-	answer, err := newShapes(false).of(reflect.TypeFor[nilMembers](), false)
+	b := newBuilder(Info{Title: "nil members", Version: "1"}, exchange.NewSchemaRegistry())
+	_, err = b.answers.of(reflect.TypeFor[nilMembers](), false)
 	require.NoError(t, err)
-	body, err := newShapes(true).of(reflect.TypeFor[nilMembers](), false)
+	_, err = b.creates.of(reflect.TypeFor[nilMembers](), false)
 	require.NoError(t, err)
+	components := b.doc.Components.Schemas
+	answer, body := components["NilMembers"], components["NilMembersCreate"]
 	require.Len(t, answer.Properties, reflect.TypeFor[nilMembers]().NumField())
 	for name, member := range answer.Properties {
 		value, isWritten := written[name]
@@ -75,7 +71,9 @@ func TestShapes_MayBeNullWhereEncodingJSONWritesNull(t *testing.T) {
 	assert.Equal(t, Types{"string"}, answer.Properties["pointer_empty"].Type)
 	assert.Equal(t, Types{"array"}, answer.Properties["slice_zero"].Type)
 	assert.Equal(t, Types{"object"}, answer.Properties["map_empty"].Type)
-	nested := answer.Properties["nested"].Properties
+	assert.Equal(t, RefTo("NilMembersNested"), answer.Properties["nested"])
+	assert.Equal(t, nullable(RefTo("NilMembersNestedCreate")), body.Properties["nested"])
+	nested := components["NilMembersNested"].Properties
 	assert.False(t, admitsNull(nested["note"]), "a nested member its options leave out")
 	assert.True(t, admitsNull(nested["tags"]), "a nested member they do not")
 }

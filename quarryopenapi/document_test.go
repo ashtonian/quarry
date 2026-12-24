@@ -389,7 +389,10 @@ func TestBuild_AMemberThatLeavesItsNilOutTakesNullInBodiesAlone(t *testing.T) {
 			schema := doc.Components.Schemas["Addressed"+tt.suffix]
 			require.NotNil(t, schema)
 			assert.JSONEq(t, tt.text, typesOf(t, schema.Properties["nick"]))
-			within := schema.Properties["address"]
+			held := schema.Properties["address"]
+			require.NotNil(t, held)
+			assert.Equal(t, "#/components/schemas/Address"+tt.suffix, held.Ref)
+			within := doc.Components.Schemas["Address"+tt.suffix]
 			require.NotNil(t, within)
 			assert.JSONEq(t, tt.text, typesOf(t, within.Properties["unit"]))
 			assert.JSONEq(t, tt.list, typesOf(t, within.Properties["lines"]))

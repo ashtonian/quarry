@@ -75,11 +75,12 @@ func (c *Client[T, C, P]) PatchManyOps(ctx context.Context, ids []any, ops []cli
 	return answer, nil
 }
 
-// patchBody is a patch's body and its media type, or the error encoding
-// it.
+// patchBody is a patch's body, its media type and its check against a schema
+// document, or the error encoding it.
 type patchBody struct {
 	data        []byte
 	contentType string
+	check       func(*client.Schema) error
 	err         error
 }
 
@@ -89,7 +90,11 @@ func mergePatch(patch any) patchBody {
 	if err != nil {
 		err = fmt.Errorf("encoding the merge patch: %w", err)
 	}
-	body := patchBody{data: data, contentType: jsonMediaType, err: err}
+	check := func(schema *client.Schema) error {
+		refused := schema.CheckMergePatch(json.RawMessage(data))
+		return refused
+	}
+	body := patchBody{data: data, contentType: jsonMediaType, check: check, err: err}
 	return body
 }
 
@@ -103,7 +108,11 @@ func jsonPatch(ops []client.Operation) patchBody {
 	if err != nil {
 		err = fmt.Errorf("encoding the JSON Patch document: %w", err)
 	}
-	body := patchBody{data: data, contentType: jsonPatchMediaType, err: err}
+	check := func(schema *client.Schema) error {
+		refused := schema.CheckJSONPatch(ops)
+		return refused
+	}
+	body := patchBody{data: data, contentType: jsonPatchMediaType, check: check, err: err}
 	return body
 }
 
@@ -116,6 +125,11 @@ func (c *Collection) patchRow(ctx context.Context, key Key, body patchBody, opts
 		return err
 	}
 	r, err := c.rowRequest(http.MethodPatch, key, "", opts)
+	if err != nil {
+		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
+		return err
+	}
+	err = c.checks.run(ctx, body.check)
 	if err != nil {
 		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
 		return err
@@ -133,6 +147,11 @@ func (c *Collection) patchRows(ctx context.Context, ids []any, body patchBody, a
 		return err
 	}
 	q, err := idsQuery(ids)
+	if err != nil {
+		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
+		return err
+	}
+	err = c.checks.run(ctx, body.check)
 	if err != nil {
 		err = fmt.Errorf("resource: patching %s: %w", c.path, err)
 		return err

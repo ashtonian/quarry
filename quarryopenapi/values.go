@@ -317,8 +317,13 @@ func geoSchema() *Schema {
 }
 
 // withoutNull is s, a schema nullable widened, refusing null again: its types
-// without "null". A schema of no type (any JSON) is returned as it is.
+// without "null", or the schema it made s or null. A schema of no type (any
+// JSON) is returned as it is.
 func withoutNull(s *Schema) *Schema {
+	if len(s.AnyOf) == 2 && slices.Equal(s.AnyOf[1].Type, Types{"null"}) {
+		value := s.AnyOf[0]
+		return value
+	}
 	at := slices.Index(s.Type, "null")
 	if at < 0 {
 		return s
@@ -332,7 +337,7 @@ func withoutNull(s *Schema) *Schema {
 // nullable is s admitting null too: its types with "null", or, for a
 // schema without one type (a reference, a union), s or null.
 func nullable(s *Schema) *Schema {
-	if s.boolean != nil || slices.Contains(s.Type, "null") {
+	if s.boolean != nil || admitsNull(s) {
 		return s
 	}
 	if len(s.Type) > 0 && len(s.AnyOf) == 0 && len(s.OneOf) == 0 {
@@ -347,6 +352,13 @@ func nullable(s *Schema) *Schema {
 	null := &Schema{Type: Types{"null"}}
 	either := &Schema{AnyOf: []*Schema{s, null}}
 	return either
+}
+
+// admitsNull reports that s names null among its types, or in one of its
+// alternatives.
+func admitsNull(s *Schema) bool {
+	admits := slices.Contains(s.Type, "null") || slices.ContainsFunc(s.AnyOf, admitsNull)
+	return admits
 }
 
 // slicesClone is a copy of s with room for one more element.

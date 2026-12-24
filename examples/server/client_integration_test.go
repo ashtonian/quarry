@@ -26,6 +26,7 @@ type productPatch struct {
 	Category client.Nullable[string]         `json:"category,omitzero"`
 	Price    client.Nullable[float64]        `json:"price,omitzero"`
 	Labels   client.Nullable[map[string]any] `json:"labels,omitzero"`
+	Parts    client.Nullable[[]newPart]      `json:"parts,omitzero"`
 }
 
 // newProduct is the products' create body, as a generator emits it from the
@@ -39,6 +40,15 @@ type newProduct struct {
 	Category   string                          `json:"category"`
 	Price      float64                         `json:"price"`
 	Labels     client.Nullable[map[string]any] `json:"labels,omitzero"`
+	Parts      client.Nullable[[]newPart]      `json:"parts,omitzero"`
+}
+
+// newPart is a part of a product as a create body gives it, its quantity a
+// Nullable so that a test may leave out what a create requires.
+type newPart struct {
+	SKU      string               `json:"sku"`
+	Quantity client.Nullable[int] `json:"quantity,omitzero"`
+	Parts    []newPart            `json:"parts,omitempty"`
 }
 
 // linenShirt is a product no seed holds.
@@ -308,6 +318,53 @@ func TestClient_ReadsAndWritesRows(t *testing.T) {
 		require.Len(t, back.Updated, 1)
 		assert.Nil(t, back.Updated[0].DeletedAt)
 		assert.InDelta(t, 32.0, back.Updated[0].Price, 0, "the row comes back as the delete left it")
+	})
+}
+
+// A client that checks its writes refuses a document's member at any depth
+// before it sends the write, with the code and path the server refuses it
+// with, and sends one the server takes.
+func TestClient_ChecksAPartsMembersAsTheServerDoes(t *testing.T) {
+	quantity := client.Set(2)
+	refused := []struct {
+		name  string
+		parts []newPart
+		path  string
+	}{
+		{"a member left out", []newPart{{SKU: "body"}}, "/parts/0/quantity"},
+		{"a member left out below its own type", []newPart{{SKU: "body", Quantity: quantity, Parts: []newPart{{SKU: "button"}}}}, "/parts/0/parts/0/quantity"},
+		{"a constraint broken below its own type", []newPart{{SKU: "body", Quantity: quantity, Parts: []newPart{{SKU: "button", Quantity: client.Set(0)}}}}, "/parts/0/parts/0/quantity"},
+	}
+	eachBackend(t, func(t *testing.T, b backend) {
+		ctx := t.Context()
+		srv := b.server(t)
+		unchecked := productsAt(t, srv, quarryclient.Config{})
+		checked, err := quarryclient.NewClient[Product, newProduct, productPatch](apiAt(t, srv, "/api", quarryclient.Config{}), "products", quarryclient.WithWriteChecks())
+		require.NoError(t, err)
+		shirt := linenShirt()
+		for _, tt := range refused {
+			shirt.Parts = client.Set(tt.parts)
+			_, err = checked.Create(ctx, shirt)
+			byClient, ok := errors.AsType[*client.Error](err)
+			require.True(t, ok, "%s: %v is a *client.Error", tt.name, err)
+			_, err = unchecked.Create(ctx, shirt)
+			byServer, ok := errors.AsType[*client.Error](err)
+			require.True(t, ok, "%s: %v is a *client.Error", tt.name, err)
+			assert.Zero(t, byClient.Status, "%s: the write is not sent", tt.name)
+			assert.Equal(t, http.StatusUnprocessableEntity, byServer.Status, tt.name)
+			assert.Equal(t, client.CodePatchValueInvalid, byServer.Code, tt.name)
+			assert.Equal(t, byServer.Code, byClient.Code, tt.name)
+			assert.Equal(t, tt.path, byServer.Path, tt.name)
+			assert.Equal(t, byServer.Path, byClient.Path, tt.name)
+		}
+
+		shirt.Parts = client.Set([]newPart{{SKU: "body", Quantity: quantity, Parts: []newPart{{SKU: "button", Quantity: quantity}}}})
+		made, err := checked.Create(ctx, shirt)
+		require.NoError(t, err)
+		require.Len(t, made.Created, 1)
+		require.Len(t, made.Created[0].Parts, 1)
+		require.Len(t, made.Created[0].Parts[0].Parts, 1)
+		assert.Equal(t, "button", made.Created[0].Parts[0].Parts[0].SKU)
 	})
 }
 

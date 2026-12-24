@@ -191,6 +191,7 @@ jobs:
             {
               "testdata/filter_conformance.json": ["./filter", "./client", "./internal/apitest/wire", "./quarrygen", "./quarryopenapi"],
               "testdata/patch_conformance.json": ["./client", "./internal/apitest/wire", "./quarrygen", "./quarryopenapi"],
+              "testdata/json_patch_conformance.json": ["./client", "./internal/apitest/wire"],
               "testdata/create_conformance.json": ["./client", "./internal/apitest/wire", "./quarryopenapi"],
               "testdata/replace_conformance.json": ["./client", "./internal/apitest/wire", "./quarryopenapi"],
               "testdata/sdk_wire.json": ["./client", "./client/quarryclient", "./internal/apitest/wire", "./quarrypgx", "./quarrysql"],

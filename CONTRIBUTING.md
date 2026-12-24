@@ -61,7 +61,6 @@ Run every target from the repository root.
 | `COMPILE_MEMORY_LIMIT_MIB` | `2048` | The most resident memory, in MiB, one compile or link may take under `make compile-memory` ([Compile memory](#compile-memory)) |
 | `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1` | The sqlc release the generate targets run |
 | `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
-| `LINT_JOBS` | empty | Empty: the go command builds as many packages at once as it has CPUs while `make lint` runs. A number: at most that many (go's `-p`). CI's lint job sets `1` in its environment, since compiling `internal/corpus` takes about 7 GB and two such compiles at once passed the runner's 16 Gi |
 | `LINT_TOOLCHAIN` | `$(CURDIR)/tools/lint-toolchain` | The launcher that verifies the pinned lint release and composes the lint configuration |
 | `RELEASE_CHECKS` | every module's release check | The checks `make release-check` runs |
 | `RELEASE_TOOLS` | `~/.cache/go-ci-actions` | The checkout of [go-ci-actions](https://github.com/ashtonian/go-ci-actions) the release targets run, at the commit `release-please.yml` pins. `make release-tools` fetches that one commit and installs its locked dependencies, so the directory holds one revision |

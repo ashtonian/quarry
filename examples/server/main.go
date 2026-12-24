@@ -535,10 +535,10 @@ func seedCreatedAt(i int) time.Time {
 // one product (its id, tenant, supplier, name, category, price, labels and
 // creation time).
 //
-// The tables hold what the resources' types read: on SQLite the labels as
-// JSON text and the creation and deletion times as quarry's timestamp text
-// (corevalue.FormatTimestamp), on PostgreSQL and CockroachDB jsonb and
-// timestamptz. A seeded product is at its first version, and live. A
+// The tables hold what the resources' types read: on SQLite the labels and
+// parts as JSON text and the creation and deletion times as quarry's
+// timestamp text (corevalue.FormatTimestamp), on PostgreSQL and CockroachDB
+// jsonb and timestamptz. A seeded product is at its first version, and live. A
 // product's supplier is one of its own tenant's, which the foreign key
 // over both columns holds. The indexes lead with the tenant, which every
 // statement quarry sends filters by: the default sort's, and the
@@ -570,6 +570,7 @@ func sqliteSeed() seedSchema {
 			category    TEXT NOT NULL,
 			price       REAL NOT NULL,
 			labels      TEXT NOT NULL DEFAULT '{}',
+			parts       TEXT,
 			created_at  TEXT NOT NULL,
 			version     INTEGER NOT NULL DEFAULT 1,
 			deleted_at  TEXT,
@@ -627,6 +628,7 @@ func pgxTables() []string {
 			category    text NOT NULL,
 			price       double precision NOT NULL,
 			labels      jsonb NOT NULL DEFAULT '{}',
+			parts       jsonb,
 			created_at  timestamptz NOT NULL,
 			version     bigint NOT NULL DEFAULT 1,
 			deleted_at  timestamptz,

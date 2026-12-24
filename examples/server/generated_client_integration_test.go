@@ -129,3 +129,35 @@ func TestGeneratedClient_ListsCreatesAndPatches(t *testing.T) {
 		assert.Equal(t, "E2101", string(missing.JSON404.Code))
 	})
 }
+
+// A type that holds itself is one generated type, its own member's: the
+// client creates a product whose part is made of parts and reads them back.
+func TestGeneratedClient_WritesAPartsOwnParts(t *testing.T) {
+	eachBackend(t, func(t *testing.T, b backend) {
+		c := generatedClient(t, b.server(t))
+		ctx := t.Context()
+		shirt := linenShirt()
+		buttons := []productsapi.PartCreate{{Sku: "button", Quantity: 6}}
+		parts := []productsapi.PartCreate{{Sku: "body", Quantity: 1, Parts: &buttons}}
+		var body productsapi.CreateProductJSONBody
+		require.NoError(t, body.FromProductCreate(productsapi.ProductCreate{
+			Id: shirt.ID, SupplierId: shirt.SupplierID, Name: shirt.Name,
+			Category: productsapi.ProductCreateCategory(shirt.Category), Price: shirt.Price, Parts: &parts,
+		}))
+		created, err := c.CreateProductWithResponse(ctx, nil, productsapi.CreateProductJSONRequestBody(body))
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, created.StatusCode(), string(created.Body))
+
+		got, err := c.GetProductWithResponse(ctx, shirt.ID, nil)
+		require.NoError(t, err)
+		require.NotNil(t, got.JSON200, string(got.Body))
+		require.NotNil(t, got.JSON200.Parts)
+		require.Len(t, *got.JSON200.Parts, 1)
+		held := (*got.JSON200.Parts)[0]
+		require.NotNil(t, held.Sku)
+		assert.Equal(t, "body", *held.Sku)
+		require.NotNil(t, held.Parts)
+		sku, quantity := "button", int64(6)
+		assert.Equal(t, []productsapi.Part{{Sku: &sku, Quantity: &quantity}}, *held.Parts)
+	})
+}

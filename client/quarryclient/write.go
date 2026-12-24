@@ -200,6 +200,14 @@ func (c *Collection) create(ctx context.Context, sent any, what string, opts []C
 		err = fmt.Errorf("resource: creating in %s: %w", c.path, err)
 		return err
 	}
+	err = c.checks.run(ctx, func(schema *client.Schema) error {
+		refused := schema.CheckCreate(json.RawMessage(data))
+		return refused
+	})
+	if err != nil {
+		err = fmt.Errorf("resource: creating in %s: %w", c.path, err)
+		return err
+	}
 	answerShape := createShape
 	if query != nil {
 		answerShape = upsertShape
@@ -238,6 +246,14 @@ func (c *Collection) replace(ctx context.Context, key Key, row any, opts []Write
 		return err
 	}
 	r, err := c.rowRequest(http.MethodPut, key, "", opts)
+	if err != nil {
+		err = fmt.Errorf("resource: replacing a row of %s: %w", c.path, err)
+		return err
+	}
+	err = c.checks.run(ctx, func(schema *client.Schema) error {
+		refused := schema.CheckReplace(json.RawMessage(data))
+		return refused
+	})
 	if err != nil {
 		err = fmt.Errorf("resource: replacing a row of %s: %w", c.path, err)
 		return err

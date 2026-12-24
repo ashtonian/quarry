@@ -1,0 +1,307 @@
+// The rules a typed document's members publish (`ValueSchema.members`,
+// `element` and `values`), held to the document a write gives a field, as
+// the Go parser holds them.
+
+import { compareDecimals, isDecimal } from "../core/decimal.js";
+import { Code } from "../core/codes.js";
+import type { SchemaValidationError } from "../core/errors.js";
+import { escapePointerToken } from "../core/json.js";
+import { isRecord } from "../core/problem.js";
+import type { BodyFieldSchema, ValueSchema } from "./types.js";
+import { constraintFailures, memberPlace, nullRefusal, refusal, subject, typeRefusal } from "./value.js";
+import type { Place } from "./value.js";
+
+/** The write a value is judged for. */
+export type Write = "create" | "replace" | "patch";
+
+// The most failures the server reports for one field (Go
+// patch.maxOperationFailures).
+const MAX_FIELD_FAILURES = 10;
+
+/**
+ * The member rules `value`, what `write` gives the field at `at`, breaks in
+ * the typed document the value schema `path` describes, each refusal at the
+ * member it is about (E2077): the members it leaves out that the write
+ * requires, then the constraints of those it holds. Empty for a value whose
+ * schema states no member rules.
+ *
+ * A merge patch's object merges into the stored document, so it is judged
+ * for the members it names alone; every other value is written whole. A
+ * member left out that has a default is the server's to fill.
+ *
+ * What the schema does not state is left to the server: a member the type
+ * does not have, and a member's own type, which its JSON may not show. A
+ * document that holds one is judged only for what it leaves out, as the
+ * server cannot read the rest of it either.
+ */
+export function documentFailures(at: Place, value: unknown, path: ValueSchema, write: Write): SchemaValidationError[] {
+  if (!holdsRules(path) || typeof value !== "object" || value === null) return [];
+  // The document as it is sent: toJSON called, undefined members gone.
+  const text = JSON.stringify(value) as string | undefined;
+  if (text === undefined) return [];
+  const sent: unknown = JSON.parse(text);
+  const check = new DocumentCheck(at, write);
+  const root: Level = { schema: path, above: undefined };
+  if (write === "patch" && isRecord(sent)) {
+    check.merge(sent, root, "");
+  } else {
+    check.whole(sent, root, "");
+  }
+  return check.failures().slice(0, MAX_FIELD_FAILURES);
+}
+
+function holdsRules(schema: ValueSchema): boolean {
+  return schema.members !== undefined || schema.element !== undefined || schema.values !== undefined;
+}
+
+// A value's schema within the document, and the value that holds it, which a
+// type that holds itself names its rules by (`repeats`).
+interface Level {
+  readonly schema: ValueSchema;
+  readonly above: Level | undefined;
+}
+
+function levelBelow(above: Level, schema: ValueSchema): Level {
+  if (schema.repeats === undefined) return { schema, above };
+  let level: Level | undefined = above;
+  for (let up = 1; up < schema.repeats; up++) level = level?.above;
+  return level ?? { schema, above };
+}
+
+// A member the document leaves out; unfilled where its zero value breaks its
+// constraints, which a holder its type leaves out when it is empty does not
+// write.
+interface Missing {
+  readonly error: SchemaValidationError;
+  readonly unfilled: boolean;
+}
+
+class DocumentCheck {
+  private missing: Missing[] = [];
+  private broken: SchemaValidationError[] = [];
+  private unreadable = false;
+  // The declared names of each struct's members by the names sent.
+  private readonly names = new Map<Record<string, BodyFieldSchema>, Map<string, string | undefined>>();
+
+  constructor(private readonly at: Place, private readonly write: Write) {}
+
+  /** The refusals, in the server's order: a constraint broken at or below a
+   *  member refused already is not reported again. */
+  failures(): SchemaValidationError[] {
+    const missing = this.missing.map((m) => m.error);
+    if (this.unreadable) return missing;
+    const refused = missing.map((error) => error.path ?? "");
+    const broken = this.broken.filter(({ path = "" }) => !refused.some((at) => path === at || path.startsWith(`${at}/`)));
+    return [...missing, ...broken];
+  }
+
+  /** Judges a value other than null written whole at `below`. */
+  whole(value: unknown, level: Level, below: string): void {
+    const { members, element, values } = level.schema;
+    if (element) {
+      if (!Array.isArray(value)) {
+        this.unreadable = true;
+        return;
+      }
+      value.forEach((item: unknown, i) => {
+        this.entry(item, element, level, `${below}/${String(i)}`);
+      });
+      return;
+    }
+    if (!members && !values) return;
+    if (!isRecord(value)) {
+      this.unreadable = true;
+      return;
+    }
+    if (members) {
+      this.object(value, members, level, below);
+      return;
+    }
+    if (!values) return;
+    for (const key of Object.keys(value).toSorted()) {
+      this.entry(value[key], values, level, `${below}/${escapePointerToken(key)}`);
+    }
+  }
+
+  // entry judges a list's element or a map's value. A null whose type holds
+  // none is an object of no members, but for an element of the field's own
+  // list, which its column takes or refuses.
+  private entry(value: unknown, schema: ValueSchema, holder: Level, below: string): void {
+    const level = levelBelow(holder, schema);
+    if (value !== null) {
+      this.whole(value, level, below);
+      return;
+    }
+    if (schema.nullable) return;
+    if (holder.above === undefined && holder.schema.element) {
+      this.unreadable = true;
+      return;
+    }
+    if (level.schema.members) this.whole({}, level, below);
+  }
+
+  private object(value: Record<string, unknown>, members: Record<string, BodyFieldSchema>, level: Level, below: string): void {
+    const given = new Map<string, unknown>();
+    for (const [name, member] of Object.entries(value)) {
+      const declared = this.declaredName(members, name);
+      if (declared === undefined) continue;
+      if (given.has(declared)) {
+        // Which of the two the type holds is its decoder's to say.
+        this.unreadable = true;
+        return;
+      }
+      given.set(declared, member);
+    }
+    const schemas = Object.entries(members).toSorted(([a], [b]) => (a < b ? -1 : 1));
+    for (const [name, schema] of schemas) {
+      if (given.has(name)) this.member(given.get(name), schema, level, `${below}/${escapePointerToken(name)}`);
+    }
+    for (const [name, schema] of schemas) {
+      if (!given.has(name)) this.leftOut(schema, `${below}/${escapePointerToken(name)}`);
+    }
+  }
+
+  private member(value: unknown, schema: BodyFieldSchema, holder: Level, below: string): void {
+    if (value !== null) {
+      this.heldWhenEmpty(value, schema, () => {
+        this.whole(value, levelBelow(holder, schema), below);
+      });
+      if (!emptyValue(value) || schema.refuses_empty) this.constraints(value, schema, below);
+      return;
+    }
+    if (schema.nullable) {
+      if (this.write === "patch" && requiredItself(schema)) this.refuseMissing(below, "is required on patch, so it cannot be null");
+      return;
+    }
+    if (!this.mustHoldElement(value, schema, below)) this.leftOut(schema, below);
+  }
+
+  /** Judges a merge patch's object at `below`: the members it names, a null
+   *  deleting one. */
+  merge(value: Record<string, unknown>, level: Level, below: string): void {
+    const { members, values } = level.schema;
+    for (const key of Object.keys(value).toSorted()) {
+      const at = `${below}/${escapePointerToken(key)}`;
+      const given = value[key];
+      if (members) {
+        const schema = Object.hasOwn(members, key) ? members[key] : undefined;
+        if (schema) {
+          this.mergedMember(given, schema, level, at);
+        } else if (this.declaredName(members, key) !== undefined) {
+          // A merge names a member as its type does.
+          this.unreadable = true;
+        }
+      } else if (values && given !== null) {
+        this.mergedValue(given, levelBelow(level, values), at);
+      } else if (!values) {
+        this.unreadable = true;
+      }
+    }
+  }
+
+  private mergedMember(value: unknown, schema: BodyFieldSchema, holder: Level, below: string): void {
+    if (value !== null) {
+      this.heldWhenEmpty(value, schema, () => {
+        this.mergedValue(value, levelBelow(holder, schema), below);
+      });
+      this.constraints(value, schema, below);
+      return;
+    }
+    if (requiredItself(schema)) {
+      this.refuseMissing(below, "is required on patch, so a merge cannot delete it");
+      return;
+    }
+    this.mustHoldElement(value, schema, below);
+  }
+
+  private mergedValue(value: unknown, level: Level, below: string): void {
+    if (isRecord(value) && holdsRules(level.schema)) {
+      this.merge(value, level, below);
+      return;
+    }
+    this.whole(value, level, below);
+  }
+
+  // leftOut refuses a member the write requires, at the members its refusal
+  // names. One with a default is the server's to fill.
+  private leftOut(schema: BodyFieldSchema, below: string): void {
+    if (!schema.required) return;
+    if (!schema.required_at) {
+      this.refuseMissing(below, `is required on ${this.write}`, schema.refuses_empty);
+      return;
+    }
+    for (const member of schema.required_at) this.refuseMissing(below + member, `is required on ${this.write}`, true);
+  }
+
+  private refuseMissing(below: string, why: string, unfilled = false): void {
+    const at = memberPlace(this.at, below);
+    this.missing.push({ error: refusal(at, Code.PatchValueInvalid, `${subject(at)} ${why}`), unfilled });
+  }
+
+  // mustHoldElement refuses a null for a list that must hold an element, and
+  // reports whether it did.
+  private mustHoldElement(value: unknown, schema: ValueSchema, below: string): boolean {
+    if ((schema.min_items ?? 0) === 0) return false;
+    const refused = nullRefusal(memberPlace(this.at, below), value, schema);
+    if (refused) this.broken.push(refused);
+    return refused !== undefined;
+  }
+
+  private constraints(value: unknown, schema: ValueSchema, below: string): void {
+    const at = memberPlace(this.at, below);
+    if (typeRefusal(at, value, schema)) {
+      this.unreadable = true;
+      return;
+    }
+    this.broken.push(...constraintFailures(at, value, schema));
+  }
+
+  // heldWhenEmpty judges an object with `judge`, but for the constraints of
+  // one the document may not hold: a struct held by value that may be left
+  // out, though empty it would break its members' constraints, is one its
+  // type leaves out when it is empty.
+  private heldWhenEmpty(value: unknown, schema: BodyFieldSchema, judge: () => void): void {
+    const missing = this.missing.length;
+    const broken = this.broken.length;
+    judge();
+    if (!isRecord(value) || schema.nullable || schema.required || schema.default !== undefined || !empty(value)) return;
+    this.broken = this.broken.slice(0, broken);
+    this.missing = this.missing.filter((m, i) => i < missing || !m.unfilled);
+  }
+
+  // declaredName is the member of a struct that takes the name sent, as Go's
+  // encoding/json matches one: exactly, else by simple case folding.
+  private declaredName(members: Record<string, BodyFieldSchema>, name: string): string | undefined {
+    if (Object.hasOwn(members, name)) return name;
+    let known = this.names.get(members);
+    if (!known) {
+      known = new Map();
+      this.names.set(members, known);
+    }
+    if (!known.has(name)) {
+      const folded = new RegExp(`^${name.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")}$`, "iu");
+      known.set(name, Object.keys(members).toSorted().find((declared) => folded.test(declared)));
+    }
+    return known.get(name);
+  }
+}
+
+// requiredItself reports a member its own tag requires, not one whose
+// members do.
+function requiredItself(schema: BodyFieldSchema): boolean {
+  return schema.required === true && schema.required_at === undefined;
+}
+
+// emptyValue reports a value a type may leave out of its document for being
+// empty: "", 0, in either wire form, or a list of no elements.
+function emptyValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length === 0;
+  return value === "" || (isDecimal(value) && compareDecimals(value, 0) === 0);
+}
+
+// empty reports a value that holds nothing: null, false, an emptyValue, or
+// an object of such values.
+function empty(value: unknown): boolean {
+  if (isRecord(value)) return Object.values(value).every(empty);
+  return value === null || value === false || emptyValue(value);
+}

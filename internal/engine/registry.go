@@ -522,12 +522,14 @@ func valueSchemaToResponse(p *patch.PathSchema) client.ValueSchema {
 	return resp
 }
 
-// documentToResponse sets v's Members, or its Element or Values, to the
-// rules doc publishes of the document v describes; nothing for a nil doc.
+// documentToResponse sets v's Members, its Element or Values, or its
+// Repeats, to the rules doc publishes of the document v describes; nothing
+// for a nil doc.
 func documentToResponse(v *client.ValueSchema, doc *patch.DocumentValue) {
 	if doc == nil {
 		return
 	}
+	v.Repeats = doc.Repeats
 	if doc.Members != nil {
 		v.Members = make(map[string]client.BodyFieldSchema, len(doc.Members))
 		for name, m := range doc.Members {
@@ -551,10 +553,14 @@ func documentToResponse(v *client.ValueSchema, doc *patch.DocumentValue) {
 }
 
 // memberToResponse is document member m as a body field: its value, its
-// constraints, whether it is required and its default.
+// constraints, whether it is required, where its refusal points and its
+// default.
 func memberToResponse(m patch.DocumentMember) client.BodyFieldSchema {
 	bounds := m.Bounds.Clone()
-	field := client.BodyFieldSchema{ValueSchema: documentValueToResponse(m.DocumentValue), Required: m.Required, Default: slices.Clone(m.Default)}
+	field := client.BodyFieldSchema{
+		ValueSchema: documentValueToResponse(m.DocumentValue), Required: m.Required, RequiredAt: slices.Clone(m.RequiredAt), RefusesEmpty: m.RefusesEmpty,
+		Default: slices.Clone(m.Default),
+	}
 	field.Wire = string(m.Wire)
 	field.EnumValues = slices.Clone(m.Enum)
 	field.MinLength, field.MaxLength, field.Minimum, field.Maximum = bounds.MinLen, bounds.MaxLen, bounds.Min, bounds.Max

@@ -157,8 +157,13 @@ export class SchemaValidationError extends Error {
    *  the server's error names it (`index`); for E2096 the first row past
    *  the bound. Undefined for a failure of no batch row. */
   readonly index: number | undefined;
+  /** The member of a patch or body the failure is about, by JSON Pointer,
+   *  as the server's error names it (`path`): `field` is the member of the
+   *  body, and this the one within its document ("/profile/home/city").
+   *  Undefined for a failure of no one member. */
+  readonly path: string | undefined;
 
-  constructor(field: string, code: string, detail: string, constraint?: ConstraintFailure, index?: number) {
+  constructor(field: string, code: string, detail: string, constraint?: ConstraintFailure, index?: number, path?: string) {
     const at = index === undefined ? "" : `, index: ${String(index)}`;
     super(`${code}: ${detail} (field: ${field}${at})`);
     this.name = "SchemaValidationError";
@@ -168,6 +173,7 @@ export class SchemaValidationError extends Error {
     this.constraint = constraint?.constraint;
     this.limit = constraint?.limit;
     this.index = index;
+    this.path = path;
   }
 }
 
@@ -181,7 +187,7 @@ export class SchemaValidationErrors extends SchemaValidationError {
     const constraint = first.constraint !== undefined && first.limit !== undefined
       ? { constraint: first.constraint, limit: first.limit }
       : undefined;
-    super(first.field, first.code, first.detail, constraint, first.index);
+    super(first.field, first.code, first.detail, constraint, first.index, first.path);
     this.name = "SchemaValidationErrors";
     this.errors = errors.slice();
     this.message = errors.map(error => error.message).join("\n");

@@ -152,6 +152,22 @@ A patch with findings is written by an update with a `Judge` and by nothing else
 
 RFC 6902's own append, an `add` at the end of a native array field (`/tags/-`), is that `array_append`. The schema allows it as it allows any path below a field, by a path for the elements (`/tags/*`, added with `AddPath` or in `quarry.CustomizeSchemas`), whose operations and validators it passes. It is then the array's `array_append` of its value, whatever operations the array's own path allows: the value normalizes as the array's element and the array's validators judge it, E2077 otherwise; it compiles to the same SQL, folds with the column's other operations as an `array_append` does, and starts a missing or null array empty, where RFC 6902 would fail an add to null, in SQL, in a [composed update](#composed-updates) and in `ApplyValidatedPatch` alike. An element no provider stores, an integer above int64 for a `[]uint64`, is E2077 naming the `add` ([integer storage](providers.md#integer-storage)). Any other write of a native array's element — an `add` at an index (`/tags/0`, `/tags/3`), a `replace` or `remove` of one — is E2070 in SQL and applies through `ApplyValidatedPatch`; so is an `add` at the end of an array inside a document (`/attrs/list/-`) or of a slice the field stores as a document (`[]decimal.Decimal`). An append to a list type that writes itself (`driver.Valuer`) in a column that is no native array, which holds the text `Value` writes, is E2077 when the update is composed, unless an earlier operation writes the list whole ([types that write themselves](schema-configuration.md#types-that-write-themselves)).
 
+### Checking a write before it is sent
+
+Both clients check a write against the resource's [schema document](http-errors.md#schema-routes) when asked to, and refuse it with the code, the path and the operation or batch row (`index`) the server would answer: the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../client/quarryclient/README.md#api-reference), and the TypeScript SDK with [`validateBeforeSend`](../sdk/ts/README.md#schema-discovery--validation). They hold a value to its field's type and constraints, and a typed document to its [member rules](schema-configuration.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
+
+A client judges what the schema document states and leaves the rest to the server, so it refuses nothing the server takes. Left to the server are:
+
+- a value inside a document that is not of its member's type, and a member the type does not have, which the server refuses at the field;
+- a merge patch's null of a member whose type writes it again when it is deleted, unless its `required` tag lists `patch`;
+- an empty value its type leaves out of the document, in a create or a replace, where it breaks the member's constraint, and the contents of an empty struct held by value;
+- the spelling of a timestamp, a time of day, an interval, an address, a UUID or bytes, and the value a JSON Patch `test` compares;
+- how deep a patch's path or a document nests (E2074).
+
+Defaults are the server's to apply: a client reads a member with a default as one that may be left out, and fills in nothing.
+
+`testdata/create_conformance.json`, `replace_conformance.json`, `patch_conformance.json` and `json_patch_conformance.json` hold bodies and patches with the server's verdict on each: its code, `errorIndex` and `errorPaths`, the path of every failure. The server's parser writes them, and both clients are held to them (the TypeScript SDK, which sends merge patches, to the first three). `clientJudges: false` marks a refusal the schema document does not state.
+
 ## SQL compilation
 
 `BuildPatchSQL(parsed, dialect, opts...)` folds each column's ordered operations into one expression, so repeated operations on a column compose instead of overwriting each other:

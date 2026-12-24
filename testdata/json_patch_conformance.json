@@ -1,0 +1,2561 @@
+{
+  "schema": {
+    "version": 2,
+    "resource": "conf_patches",
+    "revision": "bf9f8681146097be260db815c751574d",
+    "key": [
+      "id"
+    ],
+    "operations": [
+      "list",
+      "facets",
+      "get",
+      "create",
+      "replace",
+      "update",
+      "delete"
+    ],
+    "key_source": "client",
+    "tenancy": "none",
+    "filter": {
+      "fields": {
+        "id": {
+          "name": "id",
+          "data_type": "string",
+          "operators": [
+            "eq",
+            "gt",
+            "lt",
+            "gte",
+            "lte",
+            "in"
+          ],
+          "indexed": true,
+          "writable": [
+            "create"
+          ]
+        },
+        "quoted_tags": {
+          "name": "quoted_tags",
+          "data_type": "int",
+          "wire": "string",
+          "operators": [
+            "eq",
+            "ne",
+            "in",
+            "nin",
+            "null",
+            "not_null",
+            "some",
+            "none",
+            "every",
+            "exists"
+          ],
+          "writable": [
+            "create",
+            "replace",
+            "update"
+          ],
+          "number_kind": "int64",
+          "relation": {
+            "kind": "many_to_many",
+            "target": "conf_tags"
+          }
+        }
+      }
+    },
+    "patch": {
+      "paths": {
+        "/active": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "bool"
+        },
+        "/amount": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "decimal",
+          "minimum": "0.01",
+          "maximum": "999.99"
+        },
+        "/big": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "uint64"
+        },
+        "/codes": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove",
+            "array_append"
+          ],
+          "data_type": "array",
+          "nullable": true,
+          "max_length": 2,
+          "elem": "string"
+        },
+        "/count": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "number_kind": "int32"
+        },
+        "/currency": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "string",
+          "min_length": 3,
+          "max_length": 3
+        },
+        "/depots": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "json",
+          "nullable": true,
+          "values": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "/depots/**": {
+          "allowed_ops": [
+            "add",
+            "replace",
+            "remove",
+            "move",
+            "copy",
+            "test"
+          ],
+          "data_type": "any",
+          "nullable": true
+        },
+        "/fee": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2
+        },
+        "/labels": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "json",
+          "nullable": true
+        },
+        "/level": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "minimum": "1",
+          "maximum": "10",
+          "number_kind": "int32"
+        },
+        "/live": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "bool",
+          "wire": "string"
+        },
+        "/members": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string",
+          "relation": true
+        },
+        "/mode": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "string",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ]
+        },
+        "/modes": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove",
+            "array_append"
+          ],
+          "data_type": "array",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ],
+          "elem": "string"
+        },
+        "/name": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "string"
+        },
+        "/nick": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "string",
+          "nullable": true
+        },
+        "/opt": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "int",
+          "wire": "string",
+          "nullable": true,
+          "number_kind": "int64"
+        },
+        "/pinned": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "string",
+          "nullable": true
+        },
+        "/price": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "decimal"
+        },
+        "/profile": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "object",
+          "nullable": true,
+          "members": {
+            "by_key": {
+              "data_type": "json",
+              "nullable": true,
+              "values": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "contacts": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
+            "extra": {
+              "data_type": "object",
+              "members": {
+                "code": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            },
+            "fee": {
+              "data_type": "decimal",
+              "minimum": "0",
+              "maximum": "999.99",
+              "precision": 5,
+              "scale": 2
+            },
+            "home": {
+              "data_type": "object",
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              },
+              "required": true,
+              "required_at": [
+                "/city",
+                "/zip"
+              ]
+            },
+            "mode": {
+              "data_type": "string",
+              "enum_values": [
+                "auto",
+                "manual"
+              ],
+              "refuses_empty": true,
+              "default": "auto"
+            },
+            "name": {
+              "data_type": "string",
+              "max_length": 8
+            },
+            "next": {
+              "data_type": "object",
+              "nullable": true,
+              "repeats": 1
+            },
+            "serial": {
+              "data_type": "int",
+              "wire": "string",
+              "maximum": "9007199254740993",
+              "number_kind": "int64"
+            },
+            "stops": {
+              "data_type": "json",
+              "nullable": true,
+              "max_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "tags": {
+              "data_type": "array",
+              "enum_values": [
+                "a",
+                "b"
+              ],
+              "min_items": 1,
+              "elem": "string"
+            },
+            "team": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "repeats": 2
+              }
+            },
+            "work": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            }
+          }
+        },
+        "/profile/**": {
+          "allowed_ops": [
+            "add",
+            "replace",
+            "remove",
+            "move",
+            "copy",
+            "test"
+          ],
+          "data_type": "any",
+          "nullable": true
+        },
+        "/quota": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "wire": "string",
+          "minimum": "0",
+          "maximum": "9007199254740993",
+          "number_kind": "int64"
+        },
+        "/quoted_tags": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "array",
+          "wire": "string",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int64",
+          "relation": true
+        },
+        "/rate": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "float",
+          "minimum": "0",
+          "maximum": "0.1",
+          "number_kind": "float32"
+        },
+        "/ratio": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "float",
+          "number_kind": "float64"
+        },
+        "/scores": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove",
+            "array_append"
+          ],
+          "data_type": "array",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int16"
+        },
+        "/seen_at": {
+          "allowed_ops": [
+            "replace",
+            "remove"
+          ],
+          "data_type": "timestamp",
+          "nullable": true
+        },
+        "/serial": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "int64"
+        },
+        "/share": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "float",
+          "wire": "string",
+          "number_kind": "float32"
+        },
+        "/sites": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "json",
+          "nullable": true,
+          "max_items": 2,
+          "element": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "/sites/**": {
+          "allowed_ops": [
+            "add",
+            "replace",
+            "remove",
+            "move",
+            "copy",
+            "test"
+          ],
+          "data_type": "any",
+          "nullable": true
+        },
+        "/small": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "int",
+          "number_kind": "int8"
+        },
+        "/status": {
+          "allowed_ops": [
+            "replace"
+          ],
+          "data_type": "string",
+          "enum_values": [
+            "active",
+            "offline"
+          ]
+        },
+        "/stops": {
+          "allowed_ops": [
+            "replace",
+            "add"
+          ],
+          "data_type": "json",
+          "min_items": 1,
+          "max_items": 2
+        },
+        "/tags": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove",
+            "array_append"
+          ],
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string"
+        },
+        "/yards": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "remove"
+          ],
+          "data_type": "json",
+          "nullable": true,
+          "element": {
+            "data_type": "object",
+            "nullable": true,
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "/yards/**": {
+          "allowed_ops": [
+            "add",
+            "replace",
+            "remove",
+            "move",
+            "copy",
+            "test"
+          ],
+          "data_type": "any",
+          "nullable": true
+        },
+        "/zones": {
+          "allowed_ops": [
+            "replace",
+            "add",
+            "array_append"
+          ],
+          "data_type": "array",
+          "min_items": 1,
+          "max_items": 2,
+          "elem": "string"
+        }
+      },
+      "max_operations": 50,
+      "max_relation_values": 1000
+    },
+    "create": {
+      "fields": {
+        "active": {
+          "data_type": "bool"
+        },
+        "amount": {
+          "data_type": "decimal",
+          "minimum": "0.01",
+          "maximum": "999.99"
+        },
+        "big": {
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "uint64"
+        },
+        "codes": {
+          "data_type": "array",
+          "nullable": true,
+          "max_length": 2,
+          "elem": "string"
+        },
+        "count": {
+          "data_type": "int",
+          "number_kind": "int32"
+        },
+        "currency": {
+          "data_type": "string",
+          "min_length": 3,
+          "max_length": 3
+        },
+        "depots": {
+          "data_type": "json",
+          "nullable": true,
+          "values": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "fee": {
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2
+        },
+        "id": {
+          "data_type": "string",
+          "required": true
+        },
+        "labels": {
+          "data_type": "json",
+          "nullable": true
+        },
+        "level": {
+          "data_type": "int",
+          "minimum": "1",
+          "maximum": "10",
+          "number_kind": "int32"
+        },
+        "live": {
+          "data_type": "bool",
+          "wire": "string"
+        },
+        "members": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string",
+          "relation": true
+        },
+        "mode": {
+          "data_type": "string",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ]
+        },
+        "modes": {
+          "data_type": "array",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ],
+          "elem": "string"
+        },
+        "name": {
+          "data_type": "string"
+        },
+        "nick": {
+          "data_type": "string",
+          "nullable": true
+        },
+        "opt": {
+          "data_type": "int",
+          "wire": "string",
+          "nullable": true,
+          "number_kind": "int64"
+        },
+        "pinned": {
+          "data_type": "string",
+          "nullable": true
+        },
+        "price": {
+          "data_type": "decimal"
+        },
+        "profile": {
+          "data_type": "object",
+          "nullable": true,
+          "members": {
+            "by_key": {
+              "data_type": "json",
+              "nullable": true,
+              "values": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "contacts": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
+            "extra": {
+              "data_type": "object",
+              "members": {
+                "code": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            },
+            "fee": {
+              "data_type": "decimal",
+              "minimum": "0",
+              "maximum": "999.99",
+              "precision": 5,
+              "scale": 2
+            },
+            "home": {
+              "data_type": "object",
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              },
+              "required": true,
+              "required_at": [
+                "/city",
+                "/zip"
+              ]
+            },
+            "mode": {
+              "data_type": "string",
+              "enum_values": [
+                "auto",
+                "manual"
+              ],
+              "refuses_empty": true,
+              "default": "auto"
+            },
+            "name": {
+              "data_type": "string",
+              "max_length": 8,
+              "required": true
+            },
+            "next": {
+              "data_type": "object",
+              "nullable": true,
+              "repeats": 1
+            },
+            "serial": {
+              "data_type": "int",
+              "wire": "string",
+              "maximum": "9007199254740993",
+              "number_kind": "int64"
+            },
+            "stops": {
+              "data_type": "json",
+              "nullable": true,
+              "max_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "tags": {
+              "data_type": "array",
+              "enum_values": [
+                "a",
+                "b"
+              ],
+              "min_items": 1,
+              "elem": "string"
+            },
+            "team": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "repeats": 2
+              }
+            },
+            "work": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            }
+          }
+        },
+        "quota": {
+          "data_type": "int",
+          "wire": "string",
+          "minimum": "0",
+          "maximum": "9007199254740993",
+          "number_kind": "int64"
+        },
+        "quoted_tags": {
+          "data_type": "array",
+          "wire": "string",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int64",
+          "relation": true
+        },
+        "rate": {
+          "data_type": "float",
+          "minimum": "0",
+          "maximum": "0.1",
+          "number_kind": "float32"
+        },
+        "ratio": {
+          "data_type": "float",
+          "number_kind": "float64"
+        },
+        "scores": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int16"
+        },
+        "seen_at": {
+          "data_type": "timestamp",
+          "nullable": true
+        },
+        "serial": {
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "int64"
+        },
+        "share": {
+          "data_type": "float",
+          "wire": "string",
+          "number_kind": "float32"
+        },
+        "sites": {
+          "data_type": "json",
+          "nullable": true,
+          "max_items": 2,
+          "element": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "small": {
+          "data_type": "int",
+          "number_kind": "int8"
+        },
+        "status": {
+          "data_type": "string",
+          "enum_values": [
+            "active",
+            "offline"
+          ]
+        },
+        "stops": {
+          "data_type": "json",
+          "min_items": 1,
+          "max_items": 2
+        },
+        "tags": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string"
+        },
+        "yards": {
+          "data_type": "json",
+          "nullable": true,
+          "element": {
+            "data_type": "object",
+            "nullable": true,
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "zones": {
+          "data_type": "array",
+          "min_items": 1,
+          "max_items": 2,
+          "elem": "string"
+        }
+      },
+      "refused": [
+        "readonly"
+      ],
+      "max_relation_values": 1000
+    },
+    "replace": {
+      "fields": {
+        "active": {
+          "data_type": "bool",
+          "required": true
+        },
+        "amount": {
+          "data_type": "decimal",
+          "minimum": "0.01",
+          "maximum": "999.99",
+          "required": true
+        },
+        "big": {
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "uint64",
+          "required": true
+        },
+        "codes": {
+          "data_type": "array",
+          "nullable": true,
+          "max_length": 2,
+          "elem": "string"
+        },
+        "count": {
+          "data_type": "int",
+          "number_kind": "int32",
+          "required": true
+        },
+        "currency": {
+          "data_type": "string",
+          "min_length": 3,
+          "max_length": 3,
+          "required": true
+        },
+        "depots": {
+          "data_type": "json",
+          "nullable": true,
+          "values": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "fee": {
+          "data_type": "decimal",
+          "precision": 5,
+          "scale": 2,
+          "required": true
+        },
+        "labels": {
+          "data_type": "json",
+          "nullable": true
+        },
+        "level": {
+          "data_type": "int",
+          "minimum": "1",
+          "maximum": "10",
+          "number_kind": "int32",
+          "required": true
+        },
+        "live": {
+          "data_type": "bool",
+          "wire": "string",
+          "required": true
+        },
+        "members": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string",
+          "relation": true
+        },
+        "mode": {
+          "data_type": "string",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ]
+        },
+        "modes": {
+          "data_type": "array",
+          "nullable": true,
+          "enum_values": [
+            "auto",
+            "manual"
+          ],
+          "elem": "string"
+        },
+        "name": {
+          "data_type": "string",
+          "required": true
+        },
+        "nick": {
+          "data_type": "string",
+          "nullable": true
+        },
+        "opt": {
+          "data_type": "int",
+          "wire": "string",
+          "nullable": true,
+          "number_kind": "int64"
+        },
+        "pinned": {
+          "data_type": "string",
+          "nullable": true,
+          "required": true
+        },
+        "price": {
+          "data_type": "decimal",
+          "required": true
+        },
+        "profile": {
+          "data_type": "object",
+          "nullable": true,
+          "members": {
+            "by_key": {
+              "data_type": "json",
+              "nullable": true,
+              "values": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "contacts": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
+            "extra": {
+              "data_type": "object",
+              "members": {
+                "code": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            },
+            "fee": {
+              "data_type": "decimal",
+              "minimum": "0",
+              "maximum": "999.99",
+              "precision": 5,
+              "scale": 2
+            },
+            "home": {
+              "data_type": "object",
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              },
+              "required": true,
+              "required_at": [
+                "/city",
+                "/zip"
+              ]
+            },
+            "mode": {
+              "data_type": "string",
+              "enum_values": [
+                "auto",
+                "manual"
+              ],
+              "refuses_empty": true,
+              "default": "auto"
+            },
+            "name": {
+              "data_type": "string",
+              "max_length": 8,
+              "required": true
+            },
+            "next": {
+              "data_type": "object",
+              "nullable": true,
+              "repeats": 1
+            },
+            "serial": {
+              "data_type": "int",
+              "wire": "string",
+              "maximum": "9007199254740993",
+              "number_kind": "int64"
+            },
+            "stops": {
+              "data_type": "json",
+              "nullable": true,
+              "max_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "city": {
+                    "data_type": "string",
+                    "max_length": 8,
+                    "required": true
+                  },
+                  "floor": {
+                    "data_type": "int",
+                    "minimum": "0",
+                    "maximum": "99",
+                    "number_kind": "int32"
+                  },
+                  "zip": {
+                    "data_type": "string",
+                    "min_length": 2,
+                    "required": true,
+                    "refuses_empty": true
+                  }
+                }
+              }
+            },
+            "tags": {
+              "data_type": "array",
+              "enum_values": [
+                "a",
+                "b"
+              ],
+              "min_items": 1,
+              "elem": "string"
+            },
+            "team": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "object",
+                "repeats": 2
+              }
+            },
+            "work": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "city": {
+                  "data_type": "string",
+                  "max_length": 8,
+                  "required": true
+                },
+                "floor": {
+                  "data_type": "int",
+                  "minimum": "0",
+                  "maximum": "99",
+                  "number_kind": "int32"
+                },
+                "zip": {
+                  "data_type": "string",
+                  "min_length": 2,
+                  "required": true,
+                  "refuses_empty": true
+                }
+              }
+            }
+          }
+        },
+        "quota": {
+          "data_type": "int",
+          "wire": "string",
+          "minimum": "0",
+          "maximum": "9007199254740993",
+          "number_kind": "int64",
+          "required": true
+        },
+        "quoted_tags": {
+          "data_type": "array",
+          "wire": "string",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int64",
+          "relation": true
+        },
+        "rate": {
+          "data_type": "float",
+          "minimum": "0",
+          "maximum": "0.1",
+          "number_kind": "float32",
+          "required": true
+        },
+        "ratio": {
+          "data_type": "float",
+          "number_kind": "float64",
+          "required": true
+        },
+        "scores": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "int",
+          "number_kind": "int16"
+        },
+        "seen_at": {
+          "data_type": "timestamp",
+          "nullable": true
+        },
+        "serial": {
+          "data_type": "int",
+          "wire": "string",
+          "number_kind": "int64",
+          "required": true
+        },
+        "share": {
+          "data_type": "float",
+          "wire": "string",
+          "number_kind": "float32",
+          "required": true
+        },
+        "sites": {
+          "data_type": "json",
+          "nullable": true,
+          "max_items": 2,
+          "element": {
+            "data_type": "object",
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "small": {
+          "data_type": "int",
+          "number_kind": "int8",
+          "required": true
+        },
+        "status": {
+          "data_type": "string",
+          "enum_values": [
+            "active",
+            "offline"
+          ],
+          "required": true
+        },
+        "stops": {
+          "data_type": "json",
+          "min_items": 1,
+          "max_items": 2,
+          "required": true
+        },
+        "tags": {
+          "data_type": "array",
+          "nullable": true,
+          "elem": "string"
+        },
+        "yards": {
+          "data_type": "json",
+          "nullable": true,
+          "element": {
+            "data_type": "object",
+            "nullable": true,
+            "members": {
+              "city": {
+                "data_type": "string",
+                "max_length": 8,
+                "required": true
+              },
+              "floor": {
+                "data_type": "int",
+                "minimum": "0",
+                "maximum": "99",
+                "number_kind": "int32"
+              },
+              "zip": {
+                "data_type": "string",
+                "min_length": 2,
+                "required": true,
+                "refuses_empty": true
+              }
+            }
+          }
+        },
+        "zones": {
+          "data_type": "array",
+          "min_items": 1,
+          "max_items": 2,
+          "elem": "string",
+          "required": true
+        }
+      },
+      "max_relation_values": 1000,
+      "held": [
+        "id",
+        "readonly"
+      ]
+    },
+    "mask": {
+      "fields": [
+        "active",
+        "amount",
+        "big",
+        "codes",
+        "count",
+        "currency",
+        "depots",
+        "fee",
+        "id",
+        "labels",
+        "level",
+        "live",
+        "members",
+        "mode",
+        "modes",
+        "name",
+        "nick",
+        "opt",
+        "pinned",
+        "price",
+        "profile",
+        "quota",
+        "rate",
+        "ratio",
+        "readonly",
+        "scores",
+        "seen_at",
+        "serial",
+        "share",
+        "sites",
+        "small",
+        "status",
+        "stops",
+        "tags",
+        "yards",
+        "zones"
+      ]
+    },
+    "list": {
+      "default_page_size": 50,
+      "max_page_size": 1000,
+      "max_expand_rows": 500,
+      "deleted_rows": false,
+      "totals": [
+        "exact",
+        "estimated"
+      ]
+    },
+    "write": {
+      "max_rows": 500,
+      "max_pairs": 10000
+    }
+  },
+  "cases": [
+    {
+      "name": "no_operations",
+      "input": [],
+      "valid": true
+    },
+    {
+      "name": "replace_field",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/name",
+          "value": "a"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "remove_field",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/nick"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "null_clears_nullable",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/nick",
+          "value": null
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "append_element",
+      "input": [
+        {
+          "op": "array_append",
+          "path": "/codes",
+          "value": "ab"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_append_element_maxlen",
+      "input": [
+        {
+          "op": "array_append",
+          "path": "/codes",
+          "value": "abc"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/codes"
+      ]
+    },
+    {
+      "name": "relation_members",
+      "input": [
+        {
+          "op": "add",
+          "path": "/quoted_tags",
+          "value": [
+            "9007199254740993"
+          ]
+        },
+        {
+          "op": "remove",
+          "path": "/quoted_tags",
+          "value": [
+            "2"
+          ]
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_test_not_allowed",
+      "input": [
+        {
+          "op": "test",
+          "path": "/name",
+          "value": "a"
+        },
+        {
+          "op": "replace",
+          "path": "/name",
+          "value": "b"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2064",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/name"
+      ]
+    },
+    {
+      "name": "err_copy_not_allowed",
+      "input": [
+        {
+          "op": "copy",
+          "from": "/nick",
+          "path": "/name"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2064",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/name"
+      ]
+    },
+    {
+      "name": "err_move_source_unknown",
+      "input": [
+        {
+          "op": "move",
+          "from": "/nope",
+          "path": "/profile/note"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2076",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/nope"
+      ]
+    },
+    {
+      "name": "err_field_unknown",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/nope",
+          "value": 1
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2076",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/nope"
+      ]
+    },
+    {
+      "name": "err_whole_document",
+      "input": [
+        {
+          "op": "replace",
+          "path": "",
+          "value": {}
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2076",
+      "errorIndex": 0
+    },
+    {
+      "name": "err_op_not_allowed",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/pinned"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2064",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/pinned"
+      ]
+    },
+    {
+      "name": "err_required_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/pinned",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2064",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/pinned"
+      ]
+    },
+    {
+      "name": "err_not_nullable_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/name",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/name"
+      ]
+    },
+    {
+      "name": "err_type",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/count",
+          "value": "1"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/count"
+      ]
+    },
+    {
+      "name": "err_enum",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/status",
+          "value": "busy"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/status"
+      ]
+    },
+    {
+      "name": "err_append_element_type",
+      "input": [
+        {
+          "op": "array_append",
+          "path": "/scores",
+          "value": "a"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/scores"
+      ]
+    },
+    {
+      "name": "err_relation_not_a_list",
+      "input": [
+        {
+          "op": "add",
+          "path": "/quoted_tags",
+          "value": "1"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/quoted_tags"
+      ]
+    },
+    {
+      "name": "err_several_operations",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/name",
+          "value": "a"
+        },
+        {
+          "op": "replace",
+          "path": "/status",
+          "value": "busy"
+        },
+        {
+          "op": "remove",
+          "path": "/nope"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 1,
+      "errorPaths": [
+        "/status",
+        "/nope"
+      ]
+    },
+    {
+      "name": "document_written_whole",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile",
+          "value": {
+            "home": {
+              "city": "Oslo",
+              "zip": "01"
+            }
+          }
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_written_whole_member_left_out",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile",
+          "value": {
+            "home": {
+              "city": "Oslo"
+            }
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/zip"
+      ]
+    },
+    {
+      "name": "err_document_written_whole_object_left_out",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile",
+          "value": {
+            "mode": "off"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city",
+        "/profile/home/zip",
+        "/profile/mode"
+      ]
+    },
+    {
+      "name": "document_member",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/home/city",
+          "value": "Oslo"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "document_member_tested",
+      "input": [
+        {
+          "op": "test",
+          "path": "/profile/mode",
+          "value": "auto"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_member_maxlen",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/home/city",
+          "value": "Longyearbyen"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city"
+      ]
+    },
+    {
+      "name": "err_document_member_second_operation",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/note",
+          "value": "n"
+        },
+        {
+          "op": "replace",
+          "path": "/profile/mode",
+          "value": "off"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 1,
+      "errorPaths": [
+        "/profile/mode"
+      ]
+    },
+    {
+      "name": "err_document_member_required_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/home/city",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city"
+      ]
+    },
+    {
+      "name": "document_member_null_takes_the_default",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/mode",
+          "value": null
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_member_required_removed",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/profile/home/city"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city"
+      ]
+    },
+    {
+      "name": "err_document_member_required_moved",
+      "input": [
+        {
+          "op": "move",
+          "from": "/profile/home/city",
+          "path": "/profile/note"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city"
+      ]
+    },
+    {
+      "name": "document_member_removed",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/profile/next"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "document_object_member",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/work",
+          "value": {
+            "city": "Rome",
+            "zip": "02"
+          }
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_object_member_left_out",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/work",
+          "value": {
+            "zip": "1"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/work/city",
+        "/profile/work/zip"
+      ]
+    },
+    {
+      "name": "document_pointer_member_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/work",
+          "value": null
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_object_member_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/home",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/home/city",
+        "/profile/home/zip"
+      ]
+    },
+    {
+      "name": "document_list_element",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/stops/0",
+          "value": {
+            "city": "a",
+            "zip": "01"
+          }
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_list_element",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/stops/-",
+          "value": {
+            "zip": "01",
+            "floor": 100
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/stops/-/city",
+        "/profile/stops/-/floor"
+      ]
+    },
+    {
+      "name": "err_document_list_element_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/stops/0",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/stops/0/city",
+        "/profile/stops/0/zip"
+      ]
+    },
+    {
+      "name": "err_document_list_element_member",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/stops/1/floor",
+          "value": 100
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/stops/1/floor"
+      ]
+    },
+    {
+      "name": "err_document_scalar_list_element",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/tags/-",
+          "value": "c"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/tags/-"
+      ]
+    },
+    {
+      "name": "err_document_list_member_items_max",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/stops",
+          "value": [
+            {
+              "city": "a",
+              "zip": "01"
+            },
+            {
+              "city": "b",
+              "zip": "02"
+            },
+            {
+              "city": "c",
+              "zip": "03"
+            }
+          ]
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/stops"
+      ]
+    },
+    {
+      "name": "err_document_list_member_items_min",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/tags",
+          "value": []
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/tags"
+      ]
+    },
+    {
+      "name": "document_list_member_removed",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/profile/tags"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "document_map_entry",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/by_key/a~1b",
+          "value": {
+            "city": "a",
+            "zip": "01"
+          }
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_map_entry",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/by_key/a~1b",
+          "value": {
+            "city": "abcdefghi",
+            "zip": "01"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/by_key/a~1b/city"
+      ]
+    },
+    {
+      "name": "err_document_member_past_a_recurrence",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/next/next/mode",
+          "value": "off"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/next/next/mode"
+      ]
+    },
+    {
+      "name": "err_document_member_past_a_recurrence_in_a_list",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/team/0/mode",
+          "value": "off"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/team/0/mode"
+      ]
+    },
+    {
+      "name": "err_document_member_quoted_bound_past_2_53",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/serial",
+          "value": "9007199254740994"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/serial"
+      ]
+    },
+    {
+      "name": "err_document_field_list_element",
+      "input": [
+        {
+          "op": "add",
+          "path": "/sites/-",
+          "value": {
+            "zip": "01"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/sites/-/city"
+      ]
+    },
+    {
+      "name": "err_document_field_list_element_member",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/sites/0/city",
+          "value": "abcdefghi"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/sites/0/city"
+      ]
+    },
+    {
+      "name": "err_document_field_element_beside_a_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/yards",
+          "value": [
+            null,
+            {
+              "city": "abcdefghi",
+              "zip": "01"
+            }
+          ]
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/yards/1/city"
+      ]
+    },
+    {
+      "name": "err_document_field_map_entry",
+      "input": [
+        {
+          "op": "add",
+          "path": "/depots/a",
+          "value": {
+            "city": "a",
+            "zip": "1"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/depots/a/zip"
+      ]
+    },
+    {
+      "name": "document_field_map_entry_removed",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/depots/a"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_member_unknown",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/colour",
+          "value": "red"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/colour"
+      ],
+      "clientJudges": false
+    },
+    {
+      "name": "err_document_member_type",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/mode",
+          "value": 3
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/mode"
+      ],
+      "clientJudges": false
+    },
+    {
+      "name": "err_document_member_removed_type_writes_again",
+      "input": [
+        {
+          "op": "remove",
+          "path": "/profile/mode"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/mode"
+      ],
+      "clientJudges": false
+    },
+    {
+      "name": "err_pointer_syntax",
+      "input": [
+        {
+          "op": "replace",
+          "path": "name",
+          "value": "a"
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2075",
+      "errorIndex": 0,
+      "errorPaths": [
+        "name"
+      ],
+      "clientJudges": false
+    }
+  ]
+}

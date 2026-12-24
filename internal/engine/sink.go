@@ -139,12 +139,12 @@ func (s *listSink) result() (RowsPage, error) {
 	}
 	page.Facets = filter.FacetMap(s.facets)
 	for _, include := range s.includes {
-		page.SetInclude(include.field, include.rows)
+		filter.SetInclude(page.Page, include.field, include.rows)
 	}
 	for _, e := range s.expand {
 		rows := s.expanded[e.name]
 		agree(page.Page, e.name, rows)
-		page.SetExpanded(e.name, rows)
+		filter.SetExpanded(page.Page, e.name, rows)
 	}
 	return page, nil
 }

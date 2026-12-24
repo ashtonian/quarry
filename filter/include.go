@@ -9,21 +9,25 @@ type IncludeRows struct {
 	Truncated []string
 }
 
-// SetInclude replaces a field's related IDs and truncated owners. Empty
-// projections are omitted. The page retains the supplied maps and slices.
-func (p *Page[T]) SetInclude(field string, rows IncludeRows) {
+// SetInclude replaces a field's related IDs and truncated owners on p.
+// Empty projections are omitted. The page retains the supplied maps and
+// slices.
+//
+// It is a function, and SetExpanded is: a method of Page would be compiled
+// for every item type a program lists, and these only where they are
+// called.
+func SetInclude[T any](p *Page[T], field string, rows IncludeRows) {
 	setInclude(&p.Relations, &p.Truncated, field, rows)
 }
 
-// SetExpanded replaces a field's expanded rows, by key text; no rows are
-// omitted. The page retains the supplied map.
-func (p *Page[T]) SetExpanded(field string, rows map[string]any) {
+// SetExpanded replaces a field's expanded rows on p, by key text; no rows
+// are omitted. The page retains the supplied map.
+func SetExpanded[T any](p *Page[T], field string, rows map[string]any) {
 	setExpanded(&p.Expanded, field, rows)
 }
 
 // setInclude is SetInclude on a page's Relations and Truncated, which
-// need no item type: the method is compiled for each item type, and this
-// once.
+// need no item type.
 func setInclude(relations *map[string]map[string][]string, truncated *map[string][]string, field string, rows IncludeRows) {
 	if len(rows.IDs) > 0 {
 		if *relations == nil {

@@ -13,15 +13,15 @@ import (
 
 func TestPageSetInclude_ReplacesAndClearsOneField(t *testing.T) {
 	page := filter.Page[string]{}
-	page.SetInclude("tags", filter.IncludeRows{IDs: map[string][]string{"a": {"old"}}, Truncated: []string{"a"}})
-	page.SetInclude("children", filter.IncludeRows{IDs: map[string][]string{"a": {"child"}}, Truncated: []string{"a"}})
-	page.SetInclude("tags", filter.IncludeRows{IDs: map[string][]string{"b": {"new"}}})
+	filter.SetInclude(&page, "tags", filter.IncludeRows{IDs: map[string][]string{"a": {"old"}}, Truncated: []string{"a"}})
+	filter.SetInclude(&page, "children", filter.IncludeRows{IDs: map[string][]string{"a": {"child"}}, Truncated: []string{"a"}})
+	filter.SetInclude(&page, "tags", filter.IncludeRows{IDs: map[string][]string{"b": {"new"}}})
 	require.Equal(t, map[string]map[string][]string{"tags": {"b": {"new"}}, "children": {"a": {"child"}}}, page.Relations)
 	require.Equal(t, map[string][]string{"children": {"a"}}, page.Truncated)
-	page.SetInclude("tags", filter.IncludeRows{})
+	filter.SetInclude(&page, "tags", filter.IncludeRows{})
 	require.Equal(t, map[string]map[string][]string{"children": {"a": {"child"}}}, page.Relations)
 	require.Equal(t, map[string][]string{"children": {"a"}}, page.Truncated)
-	page.SetInclude("children", filter.IncludeRows{})
+	filter.SetInclude(&page, "children", filter.IncludeRows{})
 	body, err := json.Marshal(page)
 	require.NoError(t, err)
 	var wire map[string]json.RawMessage

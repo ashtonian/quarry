@@ -40,6 +40,10 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		)`,
 		`CREATE UNIQUE INDEX items_lower_name ON items (lower(name))`,
 		`CREATE TABLE codes (code TEXT PRIMARY KEY) WITHOUT ROWID`,
+		`CREATE TABLE restricted_owners (id INTEGER PRIMARY KEY)`,
+		`CREATE TABLE restricted_items (id INTEGER PRIMARY KEY, owner INTEGER REFERENCES restricted_owners (id) ON DELETE RESTRICT)`,
+		`INSERT INTO restricted_owners VALUES (1)`,
+		`INSERT INTO restricted_items VALUES (1, 1)`,
 		`INSERT INTO codes VALUES ('c')`,
 		`CREATE TRIGGER items_raise BEFORE INSERT ON items WHEN NEW.raised IS NOT NULL
 			BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: items.raised'); END`,
@@ -68,6 +72,7 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},
 		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "m < (10)"},
 		{name: "a foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: quarryerr.ConstraintReference},
+		{name: "a foreign key that restricts a delete", stmt: `DELETE FROM restricted_owners WHERE id = 1`, violated: true, kind: quarryerr.ConstraintReference},
 		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`, violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"required"}, table: "items"},
 		{name: "a trigger's RAISE of a unique violation's text", stmt: `INSERT INTO items (id, raised) VALUES (2, 'r')`},
 	} {

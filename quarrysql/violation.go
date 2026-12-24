@@ -16,6 +16,7 @@ const (
 	constraintForeignKey = 787
 	constraintNotNull    = 1299
 	constraintPrimaryKey = 1555
+	constraintTrigger    = 1811
 	constraintUnique     = 2067
 )
 
@@ -44,9 +45,11 @@ type coded interface {
 // reports. Its kind is the extended result code's where the driver
 // reports one (SQLITE_CONSTRAINT_UNIQUE and _PRIMARYKEY, _FOREIGNKEY,
 // _CHECK, _NOTNULL), so a trigger's RAISE of the same text is none, and
-// the message's otherwise; its columns and their table, or the
-// constraint's name, are the message's: the driver's own, without the
-// code it appends.
+// the message's otherwise. SQLite carries out ON DELETE RESTRICT as a
+// trigger, so a foreign key's message under SQLITE_CONSTRAINT_TRIGGER is a
+// reference's violation, a RAISE of that text included: nothing tells the
+// two apart. Its columns and their table, or the constraint's name, are the
+// message's: the driver's own, without the code it appends.
 func violation(err error) (backend.Violation, bool) {
 	msg := err.Error()
 	driver, hasCode := errors.AsType[coded](err)
@@ -59,10 +62,13 @@ func violation(err error) (backend.Violation, bool) {
 		return backend.Violation{}, false
 	}
 	if hasCode {
-		var ok bool
-		kind, ok = constraintKind(driver.Code())
-		if !ok {
+		codedKind, ok := constraintKind(driver.Code())
+		restricts := driver.Code() == constraintTrigger && kind == quarryerr.ConstraintReference
+		if !ok && !restricts {
 			return backend.Violation{}, false
+		}
+		if ok {
+			kind = codedKind
 		}
 	}
 	v := backend.Violation{Kind: kind, Err: err}

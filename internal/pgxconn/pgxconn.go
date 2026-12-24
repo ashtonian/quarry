@@ -44,6 +44,7 @@ const (
 	statementCompletionUnknown = "40003"
 	uniqueViolation            = "23505"
 	foreignKeyViolation        = "23503"
+	restrictViolation          = "23001"
 	checkViolation             = "23514"
 	notNullViolation           = "23502"
 )
@@ -605,7 +606,7 @@ func violation(err error) (backend.Violation, bool) {
 	switch pgErr.Code {
 	case uniqueViolation:
 		kind = quarryerr.ConstraintUnique
-	case foreignKeyViolation:
+	case foreignKeyViolation, restrictViolation:
 		kind = quarryerr.ConstraintReference
 	case checkViolation:
 		kind = quarryerr.ConstraintCheck

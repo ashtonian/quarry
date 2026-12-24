@@ -9,7 +9,7 @@ require (
 	github.com/ashtonian/pkg/gowalker v0.10.1
 	// quarry/client and this module release together at one version, which
 	// release-please writes here as it releases them.
-	github.com/ashtonian/quarry/client v0.38.0 // x-release-please-version
+	github.com/ashtonian/quarry/client v0.39.0 // x-release-please-version
 	github.com/evanphx/json-patch/v5 v5.9.11
 	github.com/google/uuid v1.6.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3

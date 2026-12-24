@@ -23,7 +23,15 @@ quarry validates requests, compiles them under the server's scope, and runs them
 
 ## Providers
 
-A provider is the database every resource built on it runs on: SQLite, PostgreSQL or CockroachDB, one API on each, chosen once at startup. They are alternatives for different runtime requirements — an embedded file or in-memory database, a server or a distributed cluster — never layered or run side by side, and nothing moves data between them ([choosing a provider](providers.md)). Each provider is a module of its own, released with quarry at one version, that owns its settings and how it opens: [`quarrysql`](../quarrysql/README.md) (`quarrysql.Config`, `quarrysql.Open`), [`quarrypgx`](../quarrypgx/README.md) (`quarrypgx.Config`, `quarrypgx.Open`) and [`quarrycrdb`](../quarrycrdb/README.md) (`quarrycrdb.Config`, `quarrycrdb.Open`). An application requires the module of each provider it runs on, so a binary carries only those drivers. One that runs on any of them, chosen by its configuration, links each and opens the one named through [`quarryprovider`](../quarryprovider/README.md):
+A provider is the database every resource built on it runs on: SQLite, PostgreSQL or CockroachDB, one API on each, chosen once at startup. They are alternatives for different runtime requirements — an embedded file or in-memory database, a server or a distributed cluster — never layered or run side by side, and nothing moves data between them ([choosing a provider](providers.md)).
+
+Each provider is a module of its own, released with quarry at one version, that owns its settings and how it opens:
+
+- [`quarrysql`](../quarrysql/README.md): `quarrysql.Config`, `quarrysql.Open`.
+- [`quarrypgx`](../quarrypgx/README.md): `quarrypgx.Config`, `quarrypgx.Open`.
+- [`quarrycrdb`](../quarrycrdb/README.md): `quarrycrdb.Config`, `quarrycrdb.Open`.
+
+An application requires the module of each provider it runs on, so a binary carries only those drivers. One that runs on any of them, chosen by its configuration, links each and opens the one named through [`quarryprovider`](../quarryprovider/README.md):
 
 ```go
 // settings loaded with github.com/ashtonian/pkg/config: the provider's name,
@@ -39,19 +47,63 @@ An application that opens its database itself hands it to the provider package i
 
 ### PostgreSQL
 
-[`quarrypgx`](../quarrypgx/README.md) is the PostgreSQL provider on a `*pgxpool.Pool`. The [example server](../examples/server/README.md) is the complete recipe on `net/http`, its resources declared once and served on PostgreSQL as on every provider; its walkthrough runs there in CI. Its options are the string collation (`quarrypgx.Collation`, `pg_c_utf8` by default, `filtersql.CollationC` on PostgreSQL 14–16), the largest `$in` set a jsonb path compares by containment (`quarrypgx.ContainmentMaxValues`), the settle timeout (`quarrypgx.SettleTimeout`), the bound on a read of the catalog (`quarrypgx.CatalogTimeout`), which `Provider.Check`, called in `main` once the resources are built, runs to hold each resource's declared column types to the schema ([the catalog check](operations.md#the-catalog-check)), and the retry policy (`quarrypgx.Retries`, `max_attempts`). By default a transaction PostgreSQL aborts (`40001` under `REPEATABLE READ` or `SERIALIZABLE`, or a deadlock's `40P01`) returns `quarry.ErrSerialization` at once; a policy of more than one attempt runs a write in a transaction of its own, a one-snapshot list and a `Provider.Transact` function again from its start, as `quarrycrdb` does by default ([retries](../quarrypgx/README.md#retries)).
+[`quarrypgx`](../quarrypgx/README.md) is the PostgreSQL provider on a `*pgxpool.Pool`. The [example server](../examples/server/README.md) is the complete recipe on `net/http`, its resources declared once and served on PostgreSQL as on every provider; its walkthrough runs there in CI.
 
-Every plan argument that carries a field's value is a `string`: its canonical text, but a float as the shortest text that reads back as the same float64 (a `float32`'s widened value), or for a set or an array one array literal of its elements' texts, each as the value alone binds, written as PostgreSQL writes an array (`{a,"b c","d\"e"}`), which PostgreSQL reads as the type of the column it is compared with or written to, or as the cast the statement gives it where no column types it (`::jsonb`, `::numeric`, `::double precision`). So every pgx `QueryExecMode` the pool's configuration selects — including `QueryExecModeExec` and the simple protocol — runs them, and the column's own input reads each value, whatever type the column has (a date or an integer a text column holds). Arguments the application writes with its own SQL (a policy's `RawArgs`, `quarryplan.QueryStatement`'s) bind as given. Interpolating values into SQL defeats parameterization; `pgx.NamedArgs` rewrites whole statements and is not a replacement for the plans' positional arguments.
+Its options:
+
+- The string collation (`quarrypgx.Collation`, `pg_c_utf8` by default, `filtersql.CollationC` on PostgreSQL 14–16).
+- The largest `$in` set a jsonb path compares by containment (`quarrypgx.ContainmentMaxValues`).
+- The settle timeout (`quarrypgx.SettleTimeout`).
+- The bound on a read of the catalog (`quarrypgx.CatalogTimeout`). `Provider.Check`, called in `main` once the resources are built, runs that read to hold each resource's declared column types to the schema ([the catalog check](operations.md#the-catalog-check)).
+- The retry policy (`quarrypgx.Retries`, `max_attempts`).
+
+By default a transaction PostgreSQL aborts (`40001` under `REPEATABLE READ` or `SERIALIZABLE`, or a deadlock's `40P01`) returns `quarry.ErrSerialization` at once. A policy of more than one attempt runs a write in a transaction of its own, a one-snapshot list and a `Provider.Transact` function again from its start, as `quarrycrdb` does by default ([retries](../quarrypgx/README.md#retries)).
+
+Every plan argument that carries a field's value is a `string`:
+
+- A value binds as its canonical text, but a float as the shortest text that reads back as the same float64 (a `float32`'s widened value).
+- A set or an array binds as one array literal of its elements' texts, each as the value alone binds, written as PostgreSQL writes an array (`{a,"b c","d\"e"}`).
+
+PostgreSQL reads it as the type of the column it is compared with or written to, or as the cast the statement gives it where no column types it (`::jsonb`, `::numeric`, `::double precision`). So every pgx `QueryExecMode` the pool's configuration selects — including `QueryExecModeExec` and the simple protocol — runs them, and the column's own input reads each value, whatever type the column has (a date or an integer a text column holds).
+
+Arguments the application writes with its own SQL (a policy's `RawArgs`, `quarryplan.QueryStatement`'s) bind as given. Interpolating values into SQL defeats parameterization; `pgx.NamedArgs` rewrites whole statements and is not a replacement for the plans' positional arguments.
 
 ### CockroachDB
 
-[`quarrycrdb`](../quarrycrdb/README.md) is the CockroachDB provider on a `*pgxpool.Pool`, over the pgx transport `quarrypgx` uses; the example server's handlers serve on it unchanged. Its options are the largest `$in` set a JSONB path compares by containment (`quarrycrdb.ContainmentMaxValues`), the settle timeout (`quarrycrdb.SettleTimeout`), the bound on a read of the catalog (`quarrycrdb.CatalogTimeout`, as on PostgreSQL) and the retry policy (`quarrycrdb.Retries`). CockroachDB runs every transaction `SERIALIZABLE` and aborts one it cannot order with `40001`: a write in a transaction of its own (a create, replace, update, delete or restore, or a batch) runs again from its start, up to `max_attempts` attempts with a jittered wait between them, and its result is the attempt that committed; a write in the application's transaction returns `quarry.ErrSerialization` at once, with the transaction aborted ([Transactions](#transactions)). `quarrycrdb.FollowerRead` begins a read-only transaction at a snapshot in the past that the nearest replica serves, for lists; a write in it is refused. Where CockroachDB answers differently from PostgreSQL, the dialect renders PostgreSQL's answer or refuses the request ([differences](../quarrycrdb/README.md#differences-from-postgresql)). Its plan arguments are PostgreSQL's: each field value a `string`, a set or an array one array literal.
+[`quarrycrdb`](../quarrycrdb/README.md) is the CockroachDB provider on a `*pgxpool.Pool`, over the pgx transport `quarrypgx` uses; the example server's handlers serve on it unchanged.
+
+Its options:
+
+- The largest `$in` set a JSONB path compares by containment (`quarrycrdb.ContainmentMaxValues`).
+- The settle timeout (`quarrycrdb.SettleTimeout`).
+- The bound on a read of the catalog (`quarrycrdb.CatalogTimeout`, as on PostgreSQL).
+- The retry policy (`quarrycrdb.Retries`).
+
+CockroachDB runs every transaction `SERIALIZABLE` and aborts one it cannot order with `40001`:
+
+- A write in a transaction of its own (a create, replace, update, delete or restore, or a batch) runs again from its start, up to `max_attempts` attempts with a jittered wait between them, and its result is the attempt that committed.
+- A write in the application's transaction returns `quarry.ErrSerialization` at once, with the transaction aborted ([Transactions](#transactions)).
+
+`quarrycrdb.FollowerRead` begins a read-only transaction at a snapshot in the past that the nearest replica serves, for lists; a write in it is refused. Where CockroachDB answers differently from PostgreSQL, the dialect renders PostgreSQL's answer or refuses the request ([differences](../quarrycrdb/README.md#differences-from-postgresql)). Its plan arguments are PostgreSQL's: each field value a `string`, a set or an array one array literal.
 
 ### SQLite
 
 [`quarrysql`](../quarrysql/README.md) is the SQLite provider on a `*sql.DB` of `modernc.org/sqlite`. The [example server](../examples/server/) runs on it by default: its [handlers](../examples/server/server.go) demonstrate combined and relation filters, list pages, schema discovery, facets, and merge patches under an authenticated tenant scope, and its tests execute the requests against SQLite and every other provider.
 
-SQLite has no row lock, so a write that reads before it writes holds its targets only while it holds the write lock from its read to its write. The provider begins the transactions it settles itself with `BEGIN IMMEDIATE`; `database/sql` begins the application's own in the mode the connection string names, and `quarrysql.Open` opens the database with `_txlock=immediate` and a busy timeout, so a second writer waits for the first rather than failing with `SQLITE_BUSY`, and with foreign keys enforced (`_pragma=foreign_keys(1)`), which carry out a has-many's `OnDelete` and which SQLite leaves off. A database opened by hand needs all three, and a file database WAL mode (`sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_busy_timeout=5000&_pragma=foreign_keys(1)")`), one connection for `:memory:`, which is a database per connection, and `quarrysql.Register()` before it opens one: SQLite plans compare decimals, bound an int or float path's number members and decide geo filters through the functions it registers ([`quarrysql` functions](../quarrysql/README.md#functions)). [SQLite configuration](../quarrysql/README.md#sqlite-configuration) covers the journal mode, the busy timeout, the transaction mode, foreign keys and backups, each with the test that holds it.
+SQLite has no row lock, so a write that reads before it writes holds its targets only while it holds the write lock from its read to its write.
+
+- The provider begins the transactions it settles itself with `BEGIN IMMEDIATE`.
+- `database/sql` begins the application's own in the mode the connection string names.
+
+`quarrysql.Open` opens the database with `_txlock=immediate` and a busy timeout, so a second writer waits for the first rather than failing with `SQLITE_BUSY`. It also opens it with foreign keys enforced (`_pragma=foreign_keys(1)`), which carry out a has-many's `OnDelete` and which SQLite leaves off.
+
+A database opened by hand needs all three. It also needs:
+
+- WAL mode for a file database (`sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_busy_timeout=5000&_pragma=foreign_keys(1)")`).
+- One connection for `:memory:`, which is a database per connection.
+- `quarrysql.Register()` before it opens one: SQLite plans compare decimals, bound an int or float path's number members and decide geo filters through the functions it registers ([`quarrysql` functions](../quarrysql/README.md#functions)).
+
+[SQLite configuration](../quarrysql/README.md#sqlite-configuration) covers the journal mode, the busy timeout, the transaction mode, foreign keys and backups, each with the test that holds it.
 
 For tests and development, `quarrysql.Open` on its default DSN, `:memory:`, opens SQLite in memory on one connection: no file and no server, and nothing outlives the process. Where reads must run beside a write, open a database file in WAL mode instead, on a memory-backed volume where it must not touch disk.
 
@@ -64,11 +116,35 @@ Each provider has its own capabilities as well as its own SQL. Read [choosing a 
 For lists:
 
 1. The list route decodes the query string (`exchange.ParseQuery`), or reads the body of a `POST` to `{collection}/query`, and `devices.Table().ParseList` (`ParseListPost`) validates the JSON and flat filters, sort, cursor, page size, total, facets and includes.
-2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`), sends the page, count and facet statements together — one `pgx.Batch` on PostgreSQL — scans the rows through the [row contract](#row-contract), builds the page with its cursors, then reads the includes for the page's keys through `filter.SetInclude`. The page carries `page_info.total_count`, `facets` and `_relations` as the request asked. A list for no rows (`page_size=0`) answers its facets and total alone, reading no page; on the server, `devices.Table().Facets(ctx, req, scope)` counts a facets request (`ParseFacets`) the same way.
+2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` runs it:
+   - It compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`).
+   - It sends the page, count and facet statements together — one `pgx.Batch` on PostgreSQL.
+   - It scans the rows through the [row contract](#row-contract) and builds the page with its cursors.
+   - It then reads the includes for the page's keys through `filter.SetInclude`.
 
-Each statement reads its own snapshot, so a write that commits between them can make the total, a facet or an include disagree with the page. When they must describe exactly the page's rows, list with `devices.List(ctx, req, scope, quarry.OneSnapshot())`, which reads every part from one snapshot: a `REPEATABLE READ READ ONLY` transaction on PostgreSQL whose `BEGIN` and `COMMIT` ride in the list's own batches, and a read transaction on one connection on SQLite. In a transaction ([Transactions](#transactions)) it reads there when the transaction holds one snapshot for its life — any SQLite transaction, a PostgreSQL one at `REPEATABLE READ` or `SERIALIZABLE` — and is refused with `quarry.ErrSnapshotIsolation` at PostgreSQL's `READ COMMITTED`, which `Provider.Begin` gives, before any row returns. Give the request context a deadline.
+   The page carries `page_info.total_count`, `facets` and `_relations` as the request asked. A list for no rows (`page_size=0`) answers its facets and total alone, reading no page; on the server, `devices.Table().Facets(ctx, req, scope)` counts a facets request (`ParseFacets`) the same way.
 
-For updates, the item route is `PATCH /api/devices/{id}`, a wildcard per key column in key order (`{warehouse_id}/{sku}` for a key of two). An item URL carries a path segment per key value, each escaped on its own (`/stock/w1/a%2Fb` for the key `("w1", "a/b")`), as `client.ItemPath(key...)` writes it, and the route reads each, unescaped, as its column's text (`devices.Table().ParseKey(texts...)`); a text its column cannot hold is `quarry.ErrNoSuchKey`, a row not found (404 E2101). The batch route reads each `id[]` the same way and targets the rows with `quarry.ByKeys(keys...)`. Then `devices.Table().ParsePatchRequest(contentType, body)` (the body bounded, its grammar named by its `Content-Type`: [reading a patch request](patches.md#reading-a-patch-request)) and `devices.Update(ctx, patch, quarry.ByKey(key), scope)` applies the scoped `UPDATE … RETURNING`. Its `quarry.UpdateResult` holds the target rows as the update left them: `Changed`, the rows whose columns it wrote, and `Unchanged`, the rows it left — every row of an empty or relation-only patch, and under `quarry.SkipUnchanged()` the rows the patch already described ([Skipping unchanged rows](patches.md#skipping-unchanged-rows)). Neither holding a row means not found. A patch that changes relations runs the owner statement and the membership changes for the rows it matched in one transaction (a savepoint in the resource's transaction, under `In`), and `RelationRows` counts the junction rows they deleted and inserted. `devices.UpdateBatch(ctx, rows, scope, limits)` applies a [varied batch](operations.md#varied-native-update-batches) in one transaction.
+Each statement reads its own snapshot, so a write that commits between them can make the total, a facet or an include disagree with the page. When they must describe exactly the page's rows, list with `devices.List(ctx, req, scope, quarry.OneSnapshot())`, which reads every part from one snapshot:
+
+- On PostgreSQL, a `REPEATABLE READ READ ONLY` transaction whose `BEGIN` and `COMMIT` ride in the list's own batches.
+- On SQLite, a read transaction on one connection.
+
+In a transaction ([Transactions](#transactions)) it reads there when the transaction holds one snapshot for its life — any SQLite transaction, a PostgreSQL one at `REPEATABLE READ` or `SERIALIZABLE`. It is refused with `quarry.ErrSnapshotIsolation` at PostgreSQL's `READ COMMITTED`, which `Provider.Begin` gives, before any row returns. Give the request context a deadline.
+
+For updates, the item route is `PATCH /api/devices/{id}`, a wildcard per key column in key order (`{warehouse_id}/{sku}` for a key of two).
+
+An item URL carries a path segment per key value, each escaped on its own (`/stock/w1/a%2Fb` for the key `("w1", "a/b")`), as `client.ItemPath(key...)` writes it. The route reads each, unescaped, as its column's text (`devices.Table().ParseKey(texts...)`). A text its column cannot hold is `quarry.ErrNoSuchKey`, a row not found (404 E2101). The batch route reads each `id[]` the same way and targets the rows with `quarry.ByKeys(keys...)`.
+
+Then `devices.Table().ParsePatchRequest(contentType, body)` reads the patch (the body bounded, its grammar named by its `Content-Type`: [reading a patch request](patches.md#reading-a-patch-request)), and `devices.Update(ctx, patch, quarry.ByKey(key), scope)` applies the scoped `UPDATE … RETURNING`.
+
+Its `quarry.UpdateResult` holds the target rows as the update left them:
+
+- `Changed`: the rows whose columns it wrote.
+- `Unchanged`: the rows it left — every row of an empty or relation-only patch, and under `quarry.SkipUnchanged()` the rows the patch already described ([Skipping unchanged rows](patches.md#skipping-unchanged-rows)).
+
+Neither holding a row means not found.
+
+A patch that changes relations runs the owner statement and the membership changes for the rows it matched in one transaction (a savepoint in the resource's transaction, under `In`), and `RelationRows` counts the junction rows they deleted and inserted. `devices.UpdateBatch(ctx, rows, scope, limits)` applies a [varied batch](operations.md#varied-native-update-batches) in one transaction.
 
 The other write routes read their body as the update route does, bounded by the resource's `PatchBodyLimit` (`WithMaxInputSize`: [parser options](schema-configuration.md#parser-and-generator-options)) and named by its `Content-Type`, and run under the same scope ([Writes](writes.md)):
 
@@ -77,29 +153,75 @@ The other write routes read their body as the update route does, bounded by the 
 - **Delete**, `DELETE /api/devices/{id}` or the batch's `id[]`: `devices.Delete(ctx, target, scope)`, which stamps the deleted column on a resource that declares `DeletedColumn` and removes the rows otherwise, with their pairs.
 - **Restore**, `POST /api/devices/{id}/restore`: `devices.Restore(ctx, quarry.ByKey(key), scope)`, which clears the deleted column.
 
-A failed statement is a `*quarryerr.StatementError` naming the resource's table and the statement (`page`, `owner`, `commit`, …) with the driver's error as its cause. A write's error means nothing it wrote is kept, except `quarry.ErrCommitUnknown`: the `COMMIT`'s outcome is unknown and it may have been applied, so read before retrying ([which commits](writes.md#transactions-run-again)). `quarry.ErrSerialization` is a transaction the database aborted to keep transactions serializable (PostgreSQL's and CockroachDB's `40001`, PostgreSQL's deadlock `40P01`): nothing was kept, and running the whole transaction again may succeed. A route returns each unanswered, and the binding answers the request for it: 500 E2129 for the unknown commit, 503 E2128 with `Retry-After` for the abort, and 500 E2130 for a statement that failed otherwise ([failures](../quarryhttp/README.md#failures)).
+A failed statement is a `*quarryerr.StatementError` naming the resource's table and the statement (`page`, `owner`, `commit`, …) with the driver's error as its cause.
+
+A write's error means nothing it wrote is kept, except `quarry.ErrCommitUnknown`: the `COMMIT`'s outcome is unknown and it may have been applied, so read before retrying ([which commits](writes.md#transactions-run-again)). `quarry.ErrSerialization` is a transaction the database aborted to keep transactions serializable (PostgreSQL's and CockroachDB's `40001`, PostgreSQL's deadlock `40P01`): nothing was kept, and running the whole transaction again may succeed.
+
+A route returns each unanswered, and the binding answers the request for it ([failures](../quarryhttp/README.md#failures)):
+
+- 500 E2129 for the unknown commit.
+- 503 E2128 with `Retry-After` for the abort.
+- 500 E2130 for a statement that failed otherwise.
 
 ### Another router
 
-`exchange.Routes` and `exchange.SchemaRoutes` hold the contract without an HTTP stack: each `exchange.Route` is a method, a path below where it is mounted (`{id}`, `{warehouse_id}/{sku}/restore`), its parameters' names in order, the most body bytes it reads, and `Serve`, a function from an `exchange.Request` to an `exchange.Response`. `quarryhttp`'s `Binding.Mount` registers them on any router with `ServeMux`'s `Handle(pattern, handler)` and pattern syntax. A binding for another router registers each route under that router's syntax and, per request, does what `quarryhttp` does:
+`exchange.Routes` and `exchange.SchemaRoutes` hold the contract without an HTTP stack. Each `exchange.Route` is:
 
-1. Read the request into `exchange.Request`: the method, the collection's path as the client spelled it, each path parameter unescaped on its own, the query through `exchange.ParseQuery` (refused whole as E2067, never partly dropped), the header fields, and the body, read to one byte past `Route.BodyLimit` so the route refuses a longer one, as JSON text with its JSON media type; an empty body keeps the media type its request names, so the route refuses it as that type rather than 415 E2123 ([body media types](http-errors.md#body-media-types)). Send a 415's `ResponseHeader.Accepted` as `All` yields it, with the types your encodings read as the route's added to `Media`.
-2. Call `route.Serve`. An answer with no error is sent; an error with no answer is one no route answers: the application answers its own (its scope function's 401 or 403), and `exchange.Failure(ctx, err)` answers the rest, returning the failure to report beside its answer; an answer and an error is a server failure the route answered without disclosing it, to send and report.
-3. Encode the body, as `encoding/json` writes it, or as it is for `exchange.JSONText`; one that does not encode is the application's failure to answer, with none of the response's header fields. Then send the `exchange.Response`: the contract's header fields (`ResponseHeader.All()`), the status and the body. A binding that offers several encodings picks the one `Accept` prefers with `exchange.Negotiate`. Another encoder of the same JSON is the binding's to offer, as `quarryhttp.WithJSONEncoder` is ([another JSON encoder](../quarryhttp/README.md#another-json-encoder)).
+- A method.
+- A path below where it is mounted (`{id}`, `{warehouse_id}/{sku}/restore`).
+- Its parameters' names in order.
+- The most body bytes it reads.
+- `Serve`, a function from an `exchange.Request` to an `exchange.Response`.
+
+`quarryhttp`'s `Binding.Mount` registers them on any router with `ServeMux`'s `Handle(pattern, handler)` and pattern syntax. A binding for another router registers each route under that router's syntax and, per request, does what `quarryhttp` does:
+
+1. Read the request into `exchange.Request`:
+   - The method.
+   - The collection's path as the client spelled it.
+   - Each path parameter unescaped on its own.
+   - The query through `exchange.ParseQuery` (refused whole as E2067, never partly dropped).
+   - The header fields.
+   - The body, read to one byte past `Route.BodyLimit` so the route refuses a longer one, as JSON text with its JSON media type. An empty body keeps the media type its request names, so the route refuses it as that type rather than 415 E2123 ([body media types](http-errors.md#body-media-types)).
+
+   Send a 415's `ResponseHeader.Accepted` as `All` yields it, with the types your encodings read as the route's added to `Media`.
+2. Call `route.Serve`:
+   - An answer with no error is sent.
+   - An error with no answer is one no route answers. The application answers its own (its scope function's 401 or 403), and `exchange.Failure(ctx, err)` answers the rest, returning the failure to report beside its answer.
+   - An answer and an error is a server failure the route answered without disclosing it, to send and report.
+3. Encode the body, as `encoding/json` writes it, or as it is for `exchange.JSONText`. One that does not encode is the application's failure to answer, with none of the response's header fields. Then send the `exchange.Response`: the contract's header fields (`ResponseHeader.All()`), the status and the body.
+   - A binding that offers several encodings picks the one `Accept` prefers with `exchange.Negotiate`.
+   - Another encoder of the same JSON is the binding's to offer, as `quarryhttp.WithJSONEncoder` is ([another JSON encoder](../quarryhttp/README.md#another-json-encoder)).
 
 `exchangetest.Check` replays the recorded exchanges of `testdata/sdk_wire.json` through the binding and compares each status, contract header field and decoded body with the recording; `exchangetest.Router` is the reference binding with no HTTP stack, and `exchangetest.Handler` adapts any `net/http` handler for it ([exchangetest](../exchange/exchangetest/README.md)).
 
 ### Another encoding
 
-JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose codec carries the JSON data model: `Encode` writes what `encoding/json` writes for a value, field masks and `json:"-"` included, and decoding into a `*json.RawMessage` gives the document's JSON text. A request body in the codec's media type is carried to JSON text before the route reads it, `application/merge-patch+<subtype>` and `application/json-patch+<subtype>` with it; an answer is written in the encoding the request's `Accept` prefers of those that carry it, JSON winning a tie, with `Vary: Accept`, so a client reads an answer by its `Content-Type` ([encodings](../quarryhttp/README.md#encodings)). `httpx/codec/msgpack` is one such codec, which the [example server](../examples/server/README.md) speaks. `exchangetest.Check` in the codec holds it to the contract: a codec that reflects over Go structs, or carries a number through `float64`, fails it.
+JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose codec carries the JSON data model: `Encode` writes what `encoding/json` writes for a value, field masks and `json:"-"` included, and decoding into a `*json.RawMessage` gives the document's JSON text.
+
+- A request body in the codec's media type is carried to JSON text before the route reads it, `application/merge-patch+<subtype>` and `application/json-patch+<subtype>` with it.
+- An answer is written in the encoding the request's `Accept` prefers of those that carry it, JSON winning a tie, with `Vary: Accept`, so a client reads an answer by its `Content-Type` ([encodings](../quarryhttp/README.md#encodings)).
+
+`httpx/codec/msgpack` is one such codec, which the [example server](../examples/server/README.md) speaks. `exchangetest.Check` in the codec holds it to the contract: a codec that reflects over Go structs, or carries a number through `float64`, fails it.
 
 ### Entity-tags
 
-`exchange.WithTagger(tagger)` names each row's state: a get and a one-row create, replace, patch or restore send it as the `ETag`, a get whose `If-None-Match` names it is 304, and a one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../exchange/README.md#conditional-requests)). `exchange.RequirePreconditions()` refuses such a write without `If-Match` (428 E2095).
+`exchange.WithTagger(tagger)` names each row's state:
+
+- A get and a one-row create, replace, patch or restore send it as the `ETag`.
+- A get whose `If-None-Match` names it is 304.
+- A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../exchange/README.md#conditional-requests)).
+
+`exchange.RequirePreconditions()` refuses such a write without `If-Match` (428 E2095).
+
+The taggers:
 
 - `rowtag.Version(res)` tags a row by its `quarry.VersionColumn`, which every write that changes the row or its memberships counts, reading nothing beside the row. A key deleted and created again starts again at 1, so where keys are reused tag with `rowtag.Digest`.
 - `rowtag.Digest(res, opts...)` tags a row by a digest of every column a get answers and of the keys each `Writable` many-to-many relation relates it to, read beside the row, and needs no column of its own. A row relating more than `rowtag.WithMaxKeys` keys of a relation has no tag. `rowtag.ExcludeServerFields()` leaves `quarry:"server"` fields out, for responses that leave them out too; behind exchange's routes, which send them, a change confined to them would answer 304 for a changed body.
-- A tagger of the application's own implements `exchange.Tagger[T]`: `Reads`, the get options a row is read with for the tag to name it (none for the columns alone), and `Tag(row)`, the same text for every read of one state and another for another state, or `exchange.ErrNoTag` when the read does not hold what the tag needs. `exchange.TagFunc[T]` adapts a function of the row's columns. An application that already tags its rows returns its own, so the tags its clients and caches hold stay valid.
+- A tagger of the application's own implements `exchange.Tagger[T]`:
+  - `Reads`: the get options a row is read with for the tag to name it (none for the columns alone).
+  - `Tag(row)`: the same text for every read of one state and another for another state, or `exchange.ErrNoTag` when the read does not hold what the tag needs.
+  - `exchange.TagFunc[T]` adapts a function of the row's columns.
+  - An application that already tags its rows returns its own, so the tags its clients and caches hold stay valid.
 
 ## Transactions
 
@@ -114,13 +236,41 @@ res, err := scoped.Update(ctx, patch, quarry.ByID(id), scope)
 err = tx.Commit(ctx)
 ```
 
-`In` returns a view of the resource for the transaction's life: it parses and builds as the resource does, and declares no relation. A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with one exception: on CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins, so roll the transaction back and run it again from its start; a write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../quarrycrdb/README.md#transactions-and-retries)). No provider runs a write in the application's transaction again itself; `Provider.Transact` runs the application's whole transaction again instead, under the provider's retry policy ([transactions run again](writes.md#transactions-run-again)). A transaction another provider began, or a wrapped one of another kind of provider, is `quarry.ErrProviderMismatch`; a wrapped transaction of the right kind must be on the provider's database, which a SQL driver cannot tell. `Provider.Begin` waits under the context for what the transaction runs on, so the wait keeps the context's deadline: a pool connection and its `BEGIN` on `quarrypgx` and `quarrycrdb`; a connection on `quarrysql`, which then begins `BEGIN IMMEDIATE` past the context's cancellation, the busy timeout bounding its wait for the write lock ([SQLite configuration](../quarrysql/README.md#sqlite-configuration)). On every provider the transaction, once begun, is not bound to the context's cancellation: it lasts until `Commit` or `Rollback`, so the handler that settles it decides what it keeps, and each statement in it runs under the context its own call is given. `Provider.Begin`'s `Commit` and `Rollback` settle as a write's own transaction does, past the cancellation of the context each is given, so a deadline that ends as the handler settles neither discards what it decided to keep nor leaves the outcome unknown: bounded by the settle timeout on `quarrypgx` and `quarrycrdb`, and without a deadline on `quarrysql`, whose busy timeout bounds the wait for a lock. The application's own transaction, wrapped, commits and rolls back under the context its call is given, through quarry's `Tx` as through the driver's.
+`In` returns a view of the resource for the transaction's life: it parses and builds as the resource does, and declares no relation.
+
+A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with one exception.
+
+On CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins. So roll the transaction back and run it again from its start. A write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../quarrycrdb/README.md#transactions-and-retries)).
+
+No provider runs a write in the application's transaction again itself. `Provider.Transact` runs the application's whole transaction again instead, under the provider's retry policy ([transactions run again](writes.md#transactions-run-again)).
+
+A transaction another provider began, or a wrapped one of another kind of provider, is `quarry.ErrProviderMismatch`. A wrapped transaction of the right kind must be on the provider's database, which a SQL driver cannot tell.
+
+`Provider.Begin` waits under the context for what the transaction runs on, so the wait keeps the context's deadline:
+
+- On `quarrypgx` and `quarrycrdb`, a pool connection and its `BEGIN`.
+- On `quarrysql`, a connection. It then begins `BEGIN IMMEDIATE` past the context's cancellation, the busy timeout bounding its wait for the write lock ([SQLite configuration](../quarrysql/README.md#sqlite-configuration)).
+
+On every provider the transaction, once begun, is not bound to the context's cancellation. It lasts until `Commit` or `Rollback`, so the handler that settles it decides what it keeps, and each statement in it runs under the context its own call is given.
+
+`Provider.Begin`'s `Commit` and `Rollback` settle as a write's own transaction does, past the cancellation of the context each is given. So a deadline that ends as the handler settles neither discards what it decided to keep nor leaves the outcome unknown. The settle is bounded by the settle timeout on `quarrypgx` and `quarrycrdb`, and is without a deadline on `quarrysql`, whose busy timeout bounds the wait for a lock.
+
+The application's own transaction, wrapped, commits and rolls back under the context its call is given, through quarry's `Tx` as through the driver's.
 
 Generated query code joins the same way. sqlc's `New(tx)` takes the `pgx.Tx` or `*sql.Tx` the application wrapped with `quarrypgx.Tx` or `quarrysql.Tx`, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.
 
 ## Row contract
 
-A row scans into the resource's type by column, never by position or by a driver's name mapping, which can disagree with the column a field compiles to: each column into the field the resource compiled it from, a stored document decoded with presence and key checks, a number in an `any` as a `json.Number` of its stored digits ([numbers in a stored document](schema-configuration.md#numbers-in-a-stored-document)), SQLite's JSON and timestamp text decoded; fields of columns `quarry.ReadColumns` leaves out stay zero, and a `quarry.ReadExpr` column scans its expression's value. A statement of the application's own over the table selects `quarryplan.Columns(devices.Table())`, in that order, and reads its rows through `quarryplan.QueryStatement(ctx, devices, quarryplan.Statement{SQL: …, Args: …})`; one it runs on its own driver scans each row through `quarryplan.NewRowScanner(devices)`.
+A row scans into the resource's type by column, never by position or by a driver's name mapping, which can disagree with the column a field compiles to:
+
+- Each column scans into the field the resource compiled it from.
+- A stored document is decoded with presence and key checks.
+- A number in an `any` is a `json.Number` of its stored digits ([numbers in a stored document](schema-configuration.md#numbers-in-a-stored-document)).
+- SQLite's JSON and timestamp text is decoded.
+- Fields of columns `quarry.ReadColumns` leaves out stay zero.
+- A `quarry.ReadExpr` column scans its expression's value.
+
+A statement of the application's own over the table selects `quarryplan.Columns(devices.Table())`, in that order, and reads its rows through `quarryplan.QueryStatement(ctx, devices, quarryplan.Statement{SQL: …, Args: …})`. One it runs on its own driver scans each row through `quarryplan.NewRowScanner(devices)`.
 
 ## TypeScript client
 
@@ -148,13 +298,34 @@ const page = await products.list({
 console.log(page.items);
 ```
 
-The client needs a server that implements the [HTTP contract](http-errors.md). It does not turn arbitrary endpoints into that contract. Schema validation is a convenience, never authorization: the Go server remains authoritative. Client patch validation covers the advertised path, value, enum, bounds, numeric-kind, relation and element metadata. Server authorization and runtime constraints remain authoritative; JavaScript validation does not replace backend execution contracts. JavaScript numbers cannot represent every Go integer exactly; keep that limitation in mind when designing numeric identifiers and payloads. A `NaN` or infinite number anywhere in a patch or filter, a JSON document's members included, is refused before sending (`NonFiniteNumberError`, naming the member), as Go's `encoding/json` refuses one, rather than sent as the `null` a merge patch reads as a removal.
+The client needs a server that implements the [HTTP contract](http-errors.md). It does not turn arbitrary endpoints into that contract.
+
+- Schema validation is a convenience, never authorization: the Go server remains authoritative.
+- Client patch validation covers the advertised path, value, enum, bounds, numeric-kind, relation and element metadata. Server authorization and runtime constraints remain authoritative; JavaScript validation does not replace backend execution contracts.
+- JavaScript numbers cannot represent every Go integer exactly; keep that limitation in mind when designing numeric identifiers and payloads.
+- A `NaN` or infinite number anywhere in a patch or filter, a JSON document's members included, is refused before sending (`NonFiniteNumberError`, naming the member), as Go's `encoding/json` refuses one, rather than sent as the `null` a merge patch reads as a removal.
 
 `patch(key, input)` takes a row's key: one value, or for a key of several columns a tuple of a value per column in key order, the handle typed `resource<Stock, [string, string]>("stock")` so a key of another arity does not compile. It sends `PATCH /stock/w1/a%2Fb`, the wire form the item routes read (`Table.ParseKey`). `patchMany`'s `id[]` holds one value per row, so it addresses only a key of one column.
 
-A row type types a filter by its members, any operator on any member. A handle given the resource's capabilities as well, `resource<Product, string, Products>("products")` with `Products` a `ResourceCapabilities` declaration emitted from the schema document, compiles only the operators each field declares, the sortable fields, the includable relations, the facetable fields, the field mask's names, and the create and replace bodies the document's `create` and `replace` sections state ([typed resources](../sdk/ts/README.md#typed-resources)). A refusal is an `ApiError` matched by its code against `Code`'s constants, as the Go client's errors are matched against `client.Code`. The declaration is a compile-time copy of the document; the server validates every request against the document it serves.
+A row type types a filter by its members, any operator on any member. A handle given the resource's capabilities as well is `resource<Product, string, Products>("products")`, with `Products` a `ResourceCapabilities` declaration emitted from the schema document. It compiles only ([typed resources](../sdk/ts/README.md#typed-resources)):
 
-The SDK binds every route `exchange.Routes` and `exchange.SchemaRoutes` build. `get` resolves the row with its `etag`, the answer's `ETag`, and `replace`, `patch` and `delete` take it back as `ifMatch`, so a write lands only on the state it was decided on (412 otherwise); `create` and `replace` bodies are validated against the document's `create` and `replace` sections under `validateBeforeSend`, held to the same corpora as the Go parsers ([reads and writes of a row](../sdk/ts/README.md#reads-and-writes-of-a-row)). A server's own routes, an action on a row among them, are reached with `request`, through the client's transport, payload encoder and error decoding: `client.request(method, path, opts)` sends to any path below `baseURL`, a handle's `request(method, { key, path, query, body })` to its collection or to a row's path, a segment per key value as `patch` writes it. The caller states the response and body types, and `response: "none"` reads a 204 as `undefined` ([other routes](../sdk/ts/README.md#other-routes)). A generated TypeScript SDK keeps its types and a binding per operation and takes the client, the resource methods, `request`, the errors, iteration and validation from the package: [generated SDKs](../sdk/ts/docs/generated-sdks.md). A generated Go SDK's split is in `quarry/client`'s README, [For generated SDKs](../client/README.md#for-generated-sdks).
+- The operators each field declares.
+- The sortable fields, the includable relations and the facetable fields.
+- The field mask's names.
+- The create and replace bodies the document's `create` and `replace` sections state.
+
+A refusal is an `ApiError` matched by its code against `Code`'s constants, as the Go client's errors are matched against `client.Code`. The declaration is a compile-time copy of the document; the server validates every request against the document it serves.
+
+The SDK binds every route `exchange.Routes` and `exchange.SchemaRoutes` build.
+
+- `get` resolves the row with its `etag`, the answer's `ETag`, and `replace`, `patch` and `delete` take it back as `ifMatch`, so a write lands only on the state it was decided on (412 otherwise).
+- `create` and `replace` bodies are validated against the document's `create` and `replace` sections under `validateBeforeSend`, held to the same corpora as the Go parsers ([reads and writes of a row](../sdk/ts/README.md#reads-and-writes-of-a-row)).
+- A server's own routes, an action on a row among them, are reached with `request`, through the client's transport, payload encoder and error decoding ([other routes](../sdk/ts/README.md#other-routes)):
+  - `client.request(method, path, opts)` sends to any path below `baseURL`.
+  - A handle's `request(method, { key, path, query, body })` sends to its collection or to a row's path, a segment per key value as `patch` writes it.
+  - The caller states the response and body types, and `response: "none"` reads a 204 as `undefined`.
+
+A generated TypeScript SDK keeps its types and a binding per operation and takes the client, the resource methods, `request`, the errors, iteration and validation from the package: [generated SDKs](../sdk/ts/docs/generated-sdks.md). A generated Go SDK's split is in `quarry/client`'s README, [For generated SDKs](../client/README.md#for-generated-sdks).
 
 ## Go client
 
@@ -178,9 +349,31 @@ A handle builds conditions of its row, `client.Cond[Product]`; a relation's `Som
 
 Patches are a struct of `client.Nullable` members with the `omitzero` option (a merge patch), or a `[]client.Operation` (a JSON Patch, which also adds and removes relation members). The client sends only what the grammar can express and leaves every other check to the server; its tests hold it to the same filter and patch corpora as the TypeScript SDK.
 
-The answers decode into the client's types, generic over the row type: `client.Page[Product]` for a list, `client.FacetsAnswer` for its facets, `client.Row[Product]` for a get, `client.CreateAnswer[Product]`, `client.PatchAnswer[Product]` and `client.DeleteAnswer[Product]` for the writes of one row or a batch, `client.Schema` for the schema document. A number of an untyped document is a `json.Number` in them, as it is [on the server](schema-configuration.md#numbers-in-a-stored-document). A refused request reads with `client.DecodeError(status, body)`, an `*client.Error` matched with `errors.As` whose code is an `errors.Is` target (`client.CodeUnknownField`). The client's tests decode every answer this package's handlers recorded on every engine (`testdata/sdk_wire.json`, regenerated with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`) and encode it back unchanged. The client README's [For generated SDKs](../client/README.md#for-generated-sdks) says what a generator emits per resource.
+The answers decode into the client's types, generic over the row type:
 
-[`quarry/client/quarryclient`](../client/quarryclient/README.md) sends those requests and decodes the answers (`go get github.com/ashtonian/quarry/client/quarryclient@latest`), over an `*http.Client` built with [`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md), which carries the credentials, retries and deadlines. A `quarryclient.Client[Product, ProductCreate, ProductPatch]` is one collection: `List` (a GET, or the same request as a JSON body once the URL passes `quarryclient.Config`'s `MaxURLLength`: a POST, or a QUERY by its `ListBodyMethod`), `Pages` (an iterator that follows the cursors), `ListInto` and `PagesInto` (the same lists with the items decoded into a projection of the row, such as a field mask's), `Facets`, `Get`, `Create`, `CreateMany`, `Replace`, `Patch`, `PatchOps`, `PatchMany`, `PatchManyOps`, `Delete`, `DeleteMany`, `Restore` and `Schema`, and `Do` for the routes the application serves beside quarry's, as the TypeScript client's `request` is. A write of one row takes `quarryclient.IfMatch(etag)`, the `ETag` its get or last write answered, and is refused with `client.CodePreconditionFailed` once another writer has changed the row. `quarryclient.Config` carries `pkg/config` tags, so the base URL and the bounds load with the application's settings. A refused request is the same `*client.Error`; a 2xx answer that is not quarry's is a `*quarryclient.ResponseError`. The example server's tests drive it on every provider.
+- `client.Page[Product]` for a list.
+- `client.FacetsAnswer` for its facets.
+- `client.Row[Product]` for a get.
+- `client.CreateAnswer[Product]`, `client.PatchAnswer[Product]` and `client.DeleteAnswer[Product]` for the writes of one row or a batch.
+- `client.Schema` for the schema document.
+
+A number of an untyped document is a `json.Number` in them, as it is [on the server](schema-configuration.md#numbers-in-a-stored-document). A refused request reads with `client.DecodeError(status, body)`, an `*client.Error` matched with `errors.As` whose code is an `errors.Is` target (`client.CodeUnknownField`).
+
+The client's tests decode every answer this package's handlers recorded on every engine (`testdata/sdk_wire.json`, regenerated with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`) and encode it back unchanged. The client README's [For generated SDKs](../client/README.md#for-generated-sdks) says what a generator emits per resource.
+
+[`quarry/client/quarryclient`](../client/quarryclient/README.md) sends those requests and decodes the answers (`go get github.com/ashtonian/quarry/client/quarryclient@latest`), over an `*http.Client` built with [`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md), which carries the credentials, retries and deadlines.
+
+A `quarryclient.Client[Product, ProductCreate, ProductPatch]` is one collection:
+
+- `List`: a GET, or the same request as a JSON body once the URL passes `quarryclient.Config`'s `MaxURLLength`: a POST, or a QUERY by its `ListBodyMethod`.
+- `Pages`: an iterator that follows the cursors.
+- `ListInto` and `PagesInto`: the same lists with the items decoded into a projection of the row, such as a field mask's.
+- `Facets`, `Get`, `Create`, `CreateMany`, `Replace`, `Patch`, `PatchOps`, `PatchMany`, `PatchManyOps`, `Delete`, `DeleteMany`, `Restore` and `Schema`.
+- `Do`: for the routes the application serves beside quarry's, as the TypeScript client's `request` is.
+
+A write of one row takes `quarryclient.IfMatch(etag)`, the `ETag` its get or last write answered, and is refused with `client.CodePreconditionFailed` once another writer has changed the row. `quarryclient.Config` carries `pkg/config` tags, so the base URL and the bounds load with the application's settings.
+
+A refused request is the same `*client.Error`; a 2xx answer that is not quarry's is a `*quarryclient.ResponseError`. The example server's tests drive it on every provider.
 
 ```go
 api, err := quarryclient.NewAPI(quarryclient.Config{BaseURL: "https://api.example.com/api"}, httpClient)

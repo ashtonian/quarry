@@ -150,42 +150,43 @@ func Includes(untyped filtersql.Dialect, req backend.ListRequest, owners []core.
 // ranked as an include of its relation ranks them at its per-owner cap,
 // each with the related row it names.
 type Expansion struct {
+	// Path is the expansion's (backend.Expansion.Path).
+	Path  string
 	Query filtersql.ExpandQuery
 	Statement
 }
 
-// Expansions are the statements of each expansion of req
-// (backend.ListRequest.Expand) for owners, the page's rows' keys
-// normalized (backend.ListSink.Keys), scoped as the list was
-// (filtersql.BuildExpandQuery), each reading its target's columns. No owners
-// need none.
-func Expansions(untyped filtersql.Dialect, req backend.ListRequest, owners []core.Key) ([]Expansion, error) {
-	if len(req.Expand) == 0 || len(owners) == 0 {
-		return nil, nil
+// ExpansionOf is the statement of req's expansion at i
+// (backend.ListRequest.Expand) for owners, the normalized keys of the rows
+// that own it: the page's rows' (backend.ListSink.Keys), or those its
+// parent read (backend.ListSink.ExpandedKeys). It is scoped as the list was
+// (filtersql.BuildExpandQuery) and reads its target's columns. No owners
+// need none, and the Expansion is then the zero value.
+func ExpansionOf(untyped filtersql.Dialect, req backend.ListRequest, i int, owners []core.Key) (Expansion, error) {
+	if len(owners) == 0 {
+		return Expansion{}, nil
 	}
-	d, err := Typed(untyped, req.Catalog, req.Resource)
+	e := req.Expand[i]
+	owner := req.Resource
+	if e.Parent >= 0 {
+		owner = req.Expand[e.Parent].Target
+	}
+	d, err := Typed(untyped, req.Catalog, owner)
 	if err != nil {
-		return nil, err
+		return Expansion{}, err
 	}
-	out := make([]Expansion, len(req.Expand))
-	for i, e := range req.Expand {
-		out[i], err = expansion(d, req, e, owners)
-		if err != nil {
-			return nil, err
-		}
+	scope := req.List.RelationScope()
+	// A list following its rows' tenants names the column on its own
+	// table; each owner's is its own.
+	if scope.RowTenant != "" {
+		scope.RowTenant = e.RowTenant
 	}
-	return out, nil
-}
-
-// expansion is the statement of req's expansion e for owners, compiled for
-// d (Expansions).
-func expansion(d filtersql.Dialect, req backend.ListRequest, e backend.Expansion, owners []core.Key) (Expansion, error) {
 	q, err := filtersql.BuildExpandQuery(e.Relation, d, owners, expandColumns(e.Target, e.Columns),
-		filtersql.WithIncludeRelationScope(req.List.RelationScope()), filtersql.WithIncludeOwner(req.Resource.Schema),
+		filtersql.WithIncludeRelationScope(scope), filtersql.WithIncludeOwner(owner.Schema),
 		filtersql.WithMaxIncludePerRelation(e.PerOwner))
 	if err != nil {
 		return Expansion{}, err
 	}
-	compiled := Expansion{Query: q, Statement: Statement{SQL: q.SQL, Args: q.Args}}
+	compiled := Expansion{Path: e.Path, Query: q, Statement: Statement{SQL: q.SQL, Args: q.Args}}
 	return compiled, nil
 }

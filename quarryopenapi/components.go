@@ -59,18 +59,20 @@ var sharedComponents = []string{ //nolint:gochecknoglobals // read-only
 // The members of quarry's answers (client.CreateAnswer, PatchAnswer,
 // DeleteAnswer, client.Failure, client.Error, filter.Page, quarry.Row).
 const (
-	memberItems     = "items"
-	memberPageInfo  = "page_info"
-	memberRelations = "_relations"
-	memberTruncated = "_truncated"
-	memberExpanded  = "_expanded"
-	memberFacets    = "facets"
-	memberCreated   = "created"
-	memberUpdated   = "updated"
-	memberExisting  = "existing"
-	memberIndexes   = "indexes"
-	memberDeleted   = "deleted"
-	memberFailed    = "failed"
+	memberItems         = "items"
+	memberPageInfo      = "page_info"
+	memberRelations     = "_relations"
+	memberTruncated     = "_truncated"
+	memberPathRelations = "_path_relations"
+	memberPathTruncated = "_path_truncated"
+	memberExpanded      = "_expanded"
+	memberFacets        = "facets"
+	memberCreated       = "created"
+	memberUpdated       = "updated"
+	memberExisting      = "existing"
+	memberIndexes       = "indexes"
+	memberDeleted       = "deleted"
+	memberFailed        = "failed"
 )
 
 // extensionQuarry is the extension a resource's read shape carries: what
@@ -285,6 +287,34 @@ func (r *resource) relations(expandable bool) []string {
 	return names
 }
 
+// paths are the paths of two relations or more r's lists and gets expand,
+// in order.
+func (r *resource) paths() []string {
+	if r.doc.List == nil {
+		return nil
+	}
+	paths := slices.Sorted(maps.Keys(r.doc.List.ExpandPaths))
+	return paths
+}
+
+// expandable are the names expand takes of r: its expandable relations,
+// then its paths.
+func (r *resource) expandable() []string {
+	names := slices.Concat(r.relations(true), r.paths())
+	return names
+}
+
+// targetOf is the resource the relation or path name of r's expansions
+// reaches.
+func (r *resource) targetOf(name string) string {
+	field, ok := r.doc.Filter.Fields[name]
+	if ok {
+		return field.Relation.Target
+	}
+	target := r.doc.List.ExpandPaths[name].Target
+	return target
+}
+
 // open reports that a view of r may declare fields r's document does not
 // (exchange.RegisterResourceViews): the names a request may give are then
 // not all known.
@@ -317,45 +347,21 @@ func texts() *Schema {
 // carries beside its items for what the request includes and expands:
 // _relations, each relation's keys, by owner on a page; _truncated, the
 // relations, or each relation's owners, cut at the per-owner cap; and
-// _expanded, each expanded relation's rows by key.
+// _expanded, each expanded relation's rows by key. A path's keys are by
+// owner, the rows the shorter path expands: on a page beside the relations',
+// on a row in _path_relations and _path_truncated.
 func (b *builder) relatedMembers(r *resource, owners bool) (map[string]*Schema, error) {
 	open := b.open(r)
-	keys := func(string) (*Schema, error) {
-		if !owners {
-			keyTexts := texts()
-			return keyTexts, nil
-		}
-		byOwner := &Schema{Type: Types{"object"}, AdditionalProperties: texts()}
-		return byOwner, nil
+	byOwner := func(string) (*Schema, error) {
+		owned := &Schema{Type: Types{"object"}, AdditionalProperties: texts()}
+		return owned, nil
 	}
-	relations, err := names(r.relations(false), keys, open)
-	if err != nil {
-		return nil, err
-	}
-	var truncated *Schema
-	if owners {
-		ownerTexts := func(string) (*Schema, error) {
-			owned := texts()
-			return owned, nil
-		}
-		truncated, err = names(r.relations(false), ownerTexts, open)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		named := make([]any, 0)
-		for _, name := range r.relations(false) {
-			named = append(named, name)
-		}
-		element := &Schema{Type: Types{"string"}}
-		if !open {
-			element.Enum = named
-		}
-		truncated = &Schema{Type: Types{"array"}, Items: element}
+	ownerTexts := func(string) (*Schema, error) {
+		owned := texts()
+		return owned, nil
 	}
 	rows := func(name string) (*Schema, error) {
-		target := r.doc.Filter.Fields[name].Relation.Target
-		targetResource, err := b.resource(target)
+		targetResource, err := b.resource(r.targetOf(name))
 		if err != nil {
 			return nil, err
 		}
@@ -366,12 +372,43 @@ func (b *builder) relatedMembers(r *resource, owners bool) (map[string]*Schema, 
 		byKey := &Schema{Type: Types{"object"}, AdditionalProperties: shape}
 		return byKey, nil
 	}
-	expanded, err := names(r.relations(true), rows, open)
+	expanded, err := names(r.expandable(), rows, open)
 	if err != nil {
 		return nil, err
 	}
-	members := map[string]*Schema{memberRelations: relations, memberTruncated: truncated, memberExpanded: expanded}
-	return members, nil
+	members := map[string]*Schema{memberExpanded: expanded}
+	if owners {
+		keyed := slices.Concat(r.relations(false), r.paths())
+		members[memberRelations], err = names(keyed, byOwner, open)
+		if err != nil {
+			return nil, err
+		}
+		members[memberTruncated], err = names(keyed, ownerTexts, open)
+		return members, err
+	}
+	members[memberRelations], err = names(r.relations(false), ownerTexts, open)
+	if err != nil {
+		return nil, err
+	}
+	named := make([]any, 0)
+	for _, name := range r.relations(false) {
+		named = append(named, name)
+	}
+	element := &Schema{Type: Types{"string"}}
+	if !open {
+		element.Enum = named
+	}
+	members[memberTruncated] = &Schema{Type: Types{"array"}, Items: element}
+	paths := r.paths()
+	if len(paths) == 0 {
+		return members, nil
+	}
+	members[memberPathRelations], err = names(paths, byOwner, open)
+	if err != nil {
+		return nil, err
+	}
+	members[memberPathTruncated], err = names(paths, ownerTexts, open)
+	return members, err
 }
 
 // rowSchema is a get's answer: r's read shape, with the related keys and
@@ -755,7 +792,7 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		filter.ParamPageSize:     {Type: Types{"integer"}, Minimum: number("0"), Description: "Rows per page, at most the resource's maximum; 0 for the facets or the total alone."},
 		filter.ParamIncludeTotal: includeTotal,
 		filter.ParamInclude:      nameEnum(r.relations(false), open),
-		filter.ParamExpand:       nameEnum(r.relations(true), open),
+		filter.ParamExpand:       nameEnum(r.expandable(), open),
 	}
 	offset := offsetSchema(r)
 	if offset != nil {
@@ -801,13 +838,13 @@ func (r *resource) facetable() []string {
 	return facetable
 }
 
-// expandFields are the field masks of r's expandable relations, by their
-// parameter (filter.ExpandFieldsParam): each an array of the target's
+// expandFields are the field masks of r's expandable relations and paths, by
+// their parameter (filter.ExpandFieldsParam): each an array of the target's
 // mask fields.
 func (b *builder) expandFields(r *resource) (map[string]*Schema, error) {
 	masks := make(map[string]*Schema)
-	for _, name := range r.relations(true) {
-		target, err := b.resource(r.doc.Filter.Fields[name].Relation.Target)
+	for _, name := range r.expandable() {
+		target, err := b.resource(r.targetOf(name))
 		if err != nil {
 			return nil, err
 		}

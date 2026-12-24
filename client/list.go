@@ -94,10 +94,12 @@ type ListParams[T any] struct {
 	Fields []string
 	// Expand names the relations whose rows the page returns beside its
 	// items (Page.Expanded), each declared expandable (the schema field's
-	// Expandable), one hop from the resource. Together with Include, at
-	// most three relations. The server caps the rows per item and per page:
-	// an item whose rows were cut is in Page.Truncated, and a page too
-	// large to carry one row per item is E2067 on page_size.
+	// Expandable), and the paths of relations where the resource offers
+	// them (ListSchema.ExpandPaths), as "commands.receipts". A path's rows,
+	// keys and truncated owners are under its name. Together with Include,
+	// at most three relations and paths. The server caps the rows per item
+	// and per page: an item whose rows were cut is in Page.Truncated, and a
+	// page too large to carry one row per item is E2067 on page_size.
 	Expand []string
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation: the members each of its rows returns, names of the target

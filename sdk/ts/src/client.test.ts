@@ -1638,7 +1638,7 @@ describe("validation before sending", () => {
       if (refusal) return json({ code: refusal.code, message: refusal.message, details: { parameter: refusal.parameter } }, 422);
       return json({ items: [], page_info: { has_next_page: false, has_prev_page: false } });
     });
-    const owners = client(server.fetch, true).resource<{ id: string }>("owners", { schema: "owners" });
+    const owners = client(server.fetch, true).resource<{ id: string }>("cap_owners");
     const listing = owners.list({ expand: c.expand, pageSize: c.page_size });
     const refusedName = refusal?.field !== undefined;
     if (refusal === undefined) {
@@ -2309,6 +2309,14 @@ describe("the reads and writes of a row", () => {
     expect(Object.keys(row.item)).toEqual(["id", "name", "labels", "unit/si~v"]);
 
     await expect(items.get("f")).rejects.toMatchObject(refusal("get_not_found"));
+  });
+
+  it("splits a row's paths off its members", async () => {
+    const paths = { _path_relations: { "parts.tags": { p1: ["red"] } }, _path_truncated: { "parts.tags": ["p1"] } };
+    const server = fakeServer(() => json({ id: "b", ...paths, _expanded: { "parts.tags": { red: {} } } }));
+    const items = client(server.fetch).resource<{ id: string }>("items");
+    await expect(items.get("b", { expand: ["parts.tags"] })).resolves.toStrictEqual({ item: { id: "b" }, ...paths, _expanded: { "parts.tags": { red: {} } } });
+    expect(server.calls[0]?.url.searchParams.get("expand")).toBe("parts.tags");
   });
 
   it("creates one row with its ETag and Location, and a batch with neither", async () => {

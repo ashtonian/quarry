@@ -98,6 +98,7 @@ export interface ExpandCase {
   list: ListSchema;
   page_bounds?: { default: number; max: number };
   relations: Record<string, number>;
+  belongs_to?: string[];
   expand: string[];
   page_size: number;
   page_rows: number;
@@ -113,9 +114,10 @@ export const expandCases = (JSON.parse(
 export function expandSchema(c: ExpandCase): ResourceSchema {
   const fields: Record<string, FilterFieldSchema> = { id: { name: "id", data_type: "string", operators: ["eq"] } };
   for (const [name, limit] of Object.entries(c.relations)) {
-    fields[name] = { name, data_type: "string", operators: ["eq"], relation: { kind: "has_many", target: "items" }, expandable: true, expand_limit: limit };
+    const kind = c.belongs_to?.includes(name) === true ? "belongs_to" : "has_many";
+    fields[name] = { name, data_type: "string", operators: ["eq"], relation: { kind, target: "items" }, expandable: true, expand_limit: limit };
   }
-  return { version: SCHEMA_VERSION, resource: "owners", list: c.list, filter: { fields } };
+  return { version: SCHEMA_VERSION, resource: "cap_owners", list: c.list, filter: { fields } };
 }
 
 export interface Call {

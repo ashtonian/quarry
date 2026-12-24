@@ -204,6 +204,21 @@ func MaxExpandRows(n int) ResourceOption {
 	return option
 }
 
+// DefaultExpandDepth is the relations of the longest path a list expands
+// unless ExpandDepth says otherwise: one, no path.
+const DefaultExpandDepth = engine.DefaultExpandDepth
+
+// ExpandDepth lets the resource's lists expand paths of up to n relations
+// (expand=commands.receipts is a path of two), from 1 to
+// filtersql.MaxIncludes. Every relation on a path is Expandable on the
+// resource the one before it reaches, and each relation of a path counts
+// against the relations a list includes and expands. The paths share
+// MaxExpandRows with the other expansions.
+func ExpandDepth(n int) ResourceOption {
+	option := engine.ExpandDepth(n)
+	return option
+}
+
 // ReadColumns limits the columns the resource reads — quarryplan.Columns, a
 // list's page, an update's RETURNING — to these columns of T; the default is
 // every column. Sensitive columns (hashes, secrets, tokens) then stay in the

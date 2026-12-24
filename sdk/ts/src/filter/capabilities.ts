@@ -108,8 +108,8 @@ export interface ReplaceCapabilities extends BodyCapabilities {
  * document's `filter.fields` and their `operators`); `sort`, `include`,
  * `facet`, `mask` and `expand` are unions of the sortable, includable,
  * facetable, maskable and expandable names (`sort.fields`, the `includable`
- * and `facetable` fields, `mask.fields`, the expandable relations), `never`
- * for none. `create` and `replace` are the document's sections of the same
+ * and `facetable` fields, `mask.fields`, the expandable relations and the
+ * `list.expand_paths`), `never` for none. `create` and `replace` are the document's sections of the same
  * names ({@link BodyCapabilities}, {@link ReplaceCapabilities}), from which
  * {@link CreateInput} and {@link ReplaceInput} type the bodies. A member a
  * declaration leaves out keeps this interface's `string`, which takes any
@@ -239,15 +239,18 @@ export type ListFacetField<X> = Declared<X> extends true ? Caps<X>["facet"] : st
 /** The names a list of X's field mask may hold: any name for a row type. */
 export type MaskField<X> = Declared<X> extends true ? Caps<X>["mask"] : string;
 
-/** The relations a list of X may expand (`expand`): any name for a row type. */
+/** The relations and paths a list of X may expand (`expand`): any name for a row type. */
 export type ExpandableField<X> = Declared<X> extends true ? Caps<X>["expand"] : string;
 
 // The names a mask of rows of the relation target N may hold: its declared
 // mask, any name for a relation declared without its target.
 type TargetMask<N> = [N] extends [never] ? string : N extends ResourceCapabilities ? N["mask"] : string;
 
-// The target X's filter declares for relation R.
-type RelationTarget<X, R> = R extends keyof Caps<X>["filter"] ? Caps<X>["filter"][R]["nested"] : never;
+// The target X's filter declares for relation R, or for a path's last
+// relation through the targets of those before it.
+type RelationTarget<X, R> = R extends `${infer First}.${infer Rest}`
+  ? RelationTarget<RelationTarget<X, First>, Rest>
+  : R extends keyof Caps<X>["filter"] ? Caps<X>["filter"][R]["nested"] : never;
 
 /**
  * The field mask of each expanded relation's rows (`fields[rel]`), by

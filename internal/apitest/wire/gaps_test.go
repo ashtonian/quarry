@@ -85,7 +85,6 @@ func gapRequests() []gapRequest {
 		{Label: "`GET ?sort=name&sort=id`", Method: "GET", Query: url.Values{"sort": {"name", "id"}}},
 		{Label: "`GET ?count_gte=1&count_gte=2`", Method: "GET", Query: url.Values{"count_gte": {"1", "2"}}},
 		{Label: "`GET ?search=a&search_language=french`", Method: "GET", Query: url.Values{"search": {"a"}, "search_language": {"french"}}},
-		{Label: "`GET ?expand=commands.receipts`", Method: "GET", Query: url.Values{"expand": {"commands.receipts"}}},
 		{Label: "`DELETE ?status=offline`", Method: "DELETE", Query: url.Values{"status": {"offline"}}},
 		jsonPatch("`PATCH` of a row with `move`", `[{"op":"move","from":"/spare","path":"/count"}]`),
 		jsonPatch("`PATCH` of a row with `copy`", `[{"op":"copy","from":"/spare","path":"/count"}]`),

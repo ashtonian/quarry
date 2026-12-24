@@ -26,16 +26,21 @@ export interface GetOptions<X> {
 /**
  * A row a get read (mirrors Go `client.Row`): its members in `item`, and
  * what the request includes and expands of it, as a page carries them of
- * its items, by relation rather than by owner.
+ * its items, by relation rather than by owner. A path's owners are rows the
+ * row expands, so its keys are by path and then owner.
  */
 export interface Row<T> {
-  /** The row's members alone, without `_relations`, `_truncated` or `_expanded`. */
+  /** The row's members alone, without the members below. */
   item: T;
   /** `include` and `expand` projections: relation field → related ids. */
   _relations?: Record<string, string[]>;
   /** The relations whose related ids were cut at the per-owner cap. */
   _truncated?: string[];
-  /** `expand` rows: relation field → related id → the row, under the relation's `fields[<relation>]` mask. */
+  /** Expanded paths' projections: path → owner id → related ids. */
+  _path_relations?: Record<string, Record<string, string[]>>;
+  /** Expanded paths' owners whose related ids were cut at the per-owner cap: path → owner ids. */
+  _path_truncated?: Record<string, string[]>;
+  /** `expand` rows: relation field or path → related id → the row, under its `fields[<relation>]` mask. */
   _expanded?: Record<string, Record<string, Record<string, unknown>>>;
   /** The answer's ETag field, which the body does not carry: the row's
    *  state, which a write of it names in `ifMatch`. Absent from routes that

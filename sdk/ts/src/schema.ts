@@ -141,6 +141,13 @@ export interface ListSchema {
    * E2067 on `page_size`.
    */
   max_expand_rows: number;
+  /** The most relations of a path `expand` names (`commands.receipts`), each
+   *  expandable on the resource the one before it reaches. Absent when the
+   *  resource expands relations alone. */
+  expand_depth?: number;
+  /** The paths of two relations or more a list expands, by path; a path of
+   *  one is a field of the document's `filter`. */
+  expand_paths?: Record<string, ExpandPath>;
   /**
    * Whether the resource keeps soft-deleted rows, which a list's
    * `include_deleted` takes; a list of one that keeps none is E2067 on
@@ -163,6 +170,15 @@ export interface ListSchema {
   /** The most rows a list's `offset` skips. Absent when the resource pages
    *  by cursor alone, where an `offset` is E2067. */
   max_offset?: number;
+}
+
+/** A path a list expands, as its last relation (mirrors Go
+ *  client.ExpandPathSchema). */
+export interface ExpandPath {
+  kind: "many_to_many" | "has_many" | "belongs_to";
+  target: string;
+  /** The most rows of it one owner carries. */
+  expand_limit: number;
 }
 
 /** Throws `RangeError` for list bounds no quarry server sends, under which a

@@ -104,7 +104,7 @@ What quarry does with each, where it differs:
 - `facets` counts the matched rows per term or per declared range of a field tagged `quarry:"filter,facet"`, or per related key of a `Facetable()` relation ([facet by related keys](relations.md#facet-by-related-keys)); no sum, average, minimum or maximum.
 - `fields` is checked (a name that is no field of the response is E2071). `ListPartial`, which the list route calls for a request with a mask, narrows the `SELECT` to the masked fields' columns and the key's and sort's; `List` reads every column, and the service drops the members the mask leaves out ([field mask](queries.md#field-mask)).
 - `include` returns related keys, not rows: each page row's visible related keys in `_relations`, at most `filtersql.MaxIncludes` (3) relations and 100 keys per owner (`filtersql.WithMaxIncludePerRelation`) ([include related keys](relations.md#include-related-keys)).
-- `expand` returns the rows of a relation declared `Expandable()` one hop from the page: the keys in `_relations` and each related row once in `_expanded`, by key, narrowed to its own mask `fields[relation]`, whose bracket names the relation where JSON:API's `fields[type]` names a type. An owner carries at most the relation's `ExpandLimit` (20 by default) and the page at most `MaxExpandRows` (500) related rows; the include and expansion relations together are at most `filtersql.MaxIncludes` ([expand related rows](relations.md#expand-related-rows)).
+- `expand` returns the rows of a relation declared `Expandable()` one hop from the page, or along a [path](relations.md#expand-paths) of them where the resource declares `ExpandDepth` (`commands.receipts`): the keys in `_relations` and each related row once in `_expanded`, by key, narrowed to its own mask `fields[relation]`, whose bracket names the relation where JSON:API's `fields[type]` names a type. An owner carries at most the relation's `ExpandLimit` (20 by default) and the page at most `MaxExpandRows` (500) related rows; the include and expansion relations together are at most `filtersql.MaxIncludes` ([expand related rows](relations.md#expand-related-rows)).
 
 ## Sorting
 
@@ -142,7 +142,7 @@ quarry filters by related rows through relations a model declares over definitio
 | A related key | `{"commands":"c1"}`, flat `commands=c1`, `$in`, `$ne`, `$nin` | `commands.id=eq.c1` on an `!inner` embed | `commands=c1` (`ModelMultipleChoiceFilter`) | `HasCommandsWith(command.ID(c1))` | `EXISTS (… AND c.id = @id)` |
 | OR across relations | `{"$or":[{"tags":"red"},{"commands":{"$some":{…}}}]}` | `or=(tags.not.is.null,commands.not.is.null)` over filtered empty embeds | A `method` | `Or(HasTagsWith(…), HasCommandsWith(…))` | `EXISTS (…) OR EXISTS (…)` |
 
-quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and 8 relation predicates per filter (E2089 beyond). A relation predicate's cost (8 indexed, 80 not) counts against `MaxCost`. Related rows come back as keys (`include`) or, one hop from the page and capped per owner and per page, as rows beside the page's own (`expand`); deeper rows are read through the target's own list.
+quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and 8 relation predicates per filter (E2089 beyond). A relation predicate's cost (8 indexed, 80 not) counts against `MaxCost`. Related rows come back as keys (`include`) or, capped per owner and per page, as rows beside the page's own (`expand`), one hop away or along a path of at most three relations.
 
 ## Patches
 
@@ -185,7 +185,7 @@ What quarry refuses that one of the others accepts. sqlc runs whatever SQL a que
 - **A null equality** (`{"f":null}`, E2073), where Django's `exact=None` is `IS NULL`.
 - **Repeated list parameters** (E2067) and repeated non-equality flat parameters (E2072), each of which another server might read as first or last.
 - **Search variants.** One search parameter per request, matched in the resource's mode: the whole query as one substring, not split into terms as DRF's is, or `plainto_tsquery` in the resource's language; no per-request mode or language, no phrase or web-search syntax, no DRF prefix (`^`, `=`, `$`, `@`).
-- **Nested rows and other aggregates.** `include` returns related keys, `expand` the related rows one hop away beside the page's rows rather than nested in each, `facets` counts; no rows two hops away, sums or averages.
+- **Nested rows and other aggregates.** `include` returns related keys, `expand` the related rows beside the page's rows rather than nested in each, `facets` counts; no sums or averages.
 - **Deletes by filter over HTTP, and patch operations SQL cannot run.** The delete routes name rows by key, one row or a batch's `id[]`; a delete by filter (`quarry.ByFilter`) is the server's own call. `move`, `copy`, `test` and writes of an array element other than an `add` at a native array's end apply to a Go value only (E2068 / E2070 in SQL).
 
 Each request below is one of those gaps as a client sends it, with the status and code quarry answers it with. `TestDocTables` sends each through a resource's routes, so a release that starts answering one fails until the request, and its gap above, leave this page.
@@ -208,7 +208,6 @@ Each request below is one of those gaps as a client sends it, with the status an
 | `GET ?sort=name&sort=id` | 422 E2067 |
 | `GET ?count_gte=1&count_gte=2` | 422 E2072 |
 | `GET ?search=a&search_language=french` | 422 E2071 |
-| `GET ?expand=commands.receipts` | 422 E2071 |
 | `DELETE ?status=offline` | 422 E2067 |
 | `PATCH` of a row with `move` | 422 E2070 |
 | `PATCH` of a row with `copy` | 422 E2070 |

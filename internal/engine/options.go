@@ -56,6 +56,7 @@ type resourceConfig struct {
 	global            bool
 	pageSize, maxPage int
 	maxExpandRows     int
+	expandDepth       int
 	// maxOffset is OffsetPaging's argument, nil without it.
 	maxOffset         *int
 	estimateThreshold int64
@@ -213,6 +214,19 @@ func MaxExpandRows(n int) ResourceOption {
 		c.maxExpandRows = n
 	}
 	return maxExpandRows
+}
+
+// DefaultExpandDepth is the relations of the longest path a list expands
+// unless ExpandDepth says otherwise: one, no path.
+const DefaultExpandDepth = 1
+
+// ExpandDepth lets the resource's lists expand paths of up to n relations.
+func ExpandDepth(n int) ResourceOption {
+	expandDepth := func(c *resourceConfig) {
+		c.set("the longest path a list expands", fmt.Sprintf("ExpandDepth(%d)", n))
+		c.expandDepth = n
+	}
+	return expandDepth
 }
 
 // ReadColumns limits the columns the resource reads.

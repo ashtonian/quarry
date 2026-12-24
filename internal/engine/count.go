@@ -202,6 +202,8 @@ func (s *countSink) Include(string, filter.IncludeRows) {}
 
 func (s *countSink) Expanded(string, backend.Rows) error { return errCountReadsNoRows }
 
+func (s *countSink) ExpandedKeys(string) []core.Key { return nil }
+
 func (s *countSink) Reset() { s.counted = RowCount{} }
 
 // existsSink keeps whether an existence check's page holds its row
@@ -232,5 +234,7 @@ func (s *existsSink) Expanded(string, backend.Rows) error {
 	err := fmt.Errorf("quarry: an existence check expands nothing")
 	return err
 }
+
+func (s *existsSink) ExpandedKeys(string) []core.Key { return nil }
 
 func (s *existsSink) Reset() { s.found = false }

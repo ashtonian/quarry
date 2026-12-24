@@ -1191,6 +1191,13 @@ type SchemaDocumentBodySchema struct {
 	Refused           *[]string                                 `json:"refused,omitempty"`
 }
 
+// SchemaDocumentExpandPathSchema defines model for SchemaDocument.ExpandPathSchema.
+type SchemaDocumentExpandPathSchema struct {
+	ExpandLimit *int64  `json:"expand_limit,omitempty"`
+	Kind        *string `json:"kind,omitempty"`
+	Target      *string `json:"target,omitempty"`
+}
+
 // SchemaDocumentFilterFieldSchema defines model for SchemaDocument.FilterFieldSchema.
 type SchemaDocumentFilterFieldSchema struct {
 	DataType    *string                                     `json:"data_type,omitempty"`
@@ -1229,13 +1236,15 @@ type SchemaDocumentGeoConfigSchema struct {
 
 // SchemaDocumentListSchema defines model for SchemaDocument.ListSchema.
 type SchemaDocumentListSchema struct {
-	DefaultPageSize *int64    `json:"default_page_size,omitempty"`
-	DeletedRows     *bool     `json:"deleted_rows,omitempty"`
-	MaxExpandRows   *int64    `json:"max_expand_rows,omitempty"`
-	MaxOffset       *int64    `json:"max_offset,omitempty"`
-	MaxPageSize     *int64    `json:"max_page_size,omitempty"`
-	Totals          *[]string `json:"totals"`
-	TotalsUpTo      *int64    `json:"totals_up_to,omitempty"`
+	DefaultPageSize *int64                                     `json:"default_page_size,omitempty"`
+	DeletedRows     *bool                                      `json:"deleted_rows,omitempty"`
+	ExpandDepth     *int64                                     `json:"expand_depth,omitempty"`
+	ExpandPaths     *map[string]SchemaDocumentExpandPathSchema `json:"expand_paths,omitempty"`
+	MaxExpandRows   *int64                                     `json:"max_expand_rows,omitempty"`
+	MaxOffset       *int64                                     `json:"max_offset,omitempty"`
+	MaxPageSize     *int64                                     `json:"max_page_size,omitempty"`
+	Totals          *[]string                                  `json:"totals"`
+	TotalsUpTo      *int64                                     `json:"totals_up_to,omitempty"`
 }
 
 // SchemaDocumentMaskSchema defines model for SchemaDocument.MaskSchema.

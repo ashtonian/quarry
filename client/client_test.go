@@ -651,6 +651,16 @@ func TestRow_SplitsTheItemFromItsOwnMembers(t *testing.T) {
 	must(t, err)
 	check(t, sent, string(encoded))
 
+	paths := `{"id":"d1","_path_relations":{"commands.receipts":{"c1":["r1"]}},"_path_truncated":{"commands.receipts":["c1"]}}`
+	var deep Row[json.RawMessage]
+	must(t, json.Unmarshal([]byte(paths), &deep))
+	check(t, `{"id":"d1"}`, string(deep.Item), "a path's members are the row's own")
+	checkDeep(t, map[string]map[string][]string{"commands.receipts": {"c1": {"r1"}}}, deep.PathRelations)
+	checkDeep(t, map[string][]string{"commands.receipts": {"c1"}}, deep.PathTruncated)
+	encoded, err = json.Marshal(deep)
+	must(t, err)
+	check(t, paths, string(encoded))
+
 	var bare Row[map[string]string]
 	must(t, json.Unmarshal([]byte(`{"id":"d1"}`), &bare))
 	encoded, err = json.Marshal(bare)

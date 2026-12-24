@@ -21,7 +21,7 @@ import { validateSort as validateSortImpl } from "./filter/validate.js";
 import { validateCreateBody, validateReplaceBody } from "./patch/body.js";
 import type { BodySchema, PatchSchema, ReplaceBodySchema } from "./patch/types.js";
 import { validatePatch } from "./patch/validate.js";
-import { checkListBounds, KEY_CONFLICT, type ResourceSchema } from "./schema.js";
+import { checkListBounds, type ExpandPath, KEY_CONFLICT, type ResourceSchema } from "./schema.js";
 
 export { SchemaValidationError };
 export { relatedTargets, validateFilter } from "./filter/validate.js";
@@ -50,6 +50,58 @@ function atRow(err: unknown, index: number): unknown {
   }
   const constraint = err.constraint !== undefined && err.limit !== undefined ? { constraint: err.constraint, limit: err.limit } : undefined;
   return new SchemaValidationError(err.field, err.code, err.detail, constraint, index);
+}
+
+// One expansion of a list, as expandPerItem shares a page's rows: its path,
+// the index of the path one relation shorter (-1 for a relation), whether it
+// is a belongs-to and its expand_limit.
+interface ExpandedPath {
+  path: string;
+  parent: number;
+  toOne: boolean;
+  limit: number | undefined;
+}
+
+// The most rows of relation each of its owners carries on a page of `page`
+// rows whose expansions, `paths`, each take `share` rows, at least `page` of
+// them, as the server shares them; undefined for a relation paths do not
+// hold or one the schema does not bound.
+function perOwner(paths: readonly ExpandedPath[], relation: string, page: number, share: number): number | undefined {
+  const toMany = paths.map(() => 0);
+  for (let i = paths.length - 1; i >= 0; i--) {
+    const { toOne = false, parent = -1 } = paths[i] ?? {};
+    const own = (toMany[i] ?? 0) + (toOne ? 0 : 1);
+    toMany[i] = own;
+    if (parent >= 0) {
+      toMany[parent] = Math.max(toMany[parent] ?? 0, own);
+    }
+  }
+  const carried: number[] = [];
+  for (const [i, expanded] of paths.entries()) {
+    const owners = expanded.parent >= 0 ? (carried[expanded.parent] ?? page) : page;
+    let most = Math.floor(share / owners);
+    if (!expanded.toOne) {
+      most = integerRoot(most, toMany[i] ?? 1);
+    }
+    most = Math.min(most, expanded.limit ?? most);
+    carried.push(expanded.toOne ? owners : owners * most);
+    if (expanded.path === relation) {
+      return expanded.limit === undefined ? undefined : most;
+    }
+  }
+  return undefined;
+}
+
+// The largest integer whose nth power is at most v; v and n are positive.
+function integerRoot(v: number, n: number): number {
+  if (n === 1) {
+    return v;
+  }
+  let root = 1;
+  while ((root + 1) ** n <= v) {
+    root++;
+  }
+  return root;
 }
 
 /** The names a list parameter (`facets`, `include`, `expand`, a `fields`
@@ -177,39 +229,43 @@ export class SchemaValidator {
     }
   }
 
-  /** Validate `expand` fields and the relations `fields[<relation>]`
-   *  masks name. Throws unless each expanded field is an expandable relation
-   *  field (E2071 / E2083) and each masked relation is expanded (E2067), as
-   *  the server; the masks' names are the targets' to check
-   *  (`validateExpandFields`). Expanded names are read as the server reads
-   *  them (`listNames`). A page too large to carry one row of each expansion
+  /** Validate `expand` names and the relations `fields[<relation>]`
+   *  masks name. Throws unless each expanded name is an expandable relation
+   *  or path (E2071 / E2083) and each masked one is expanded, as a name or a
+   *  shorter path one runs through (E2067), as the server; the masks' names
+   *  are the targets' to check (`validateExpandFields`). Expanded names are
+   *  read as the server reads them (`listNames`). A page too large to carry one row of each expansion
    *  per item (E2067 on `page_size`) is the server's to refuse: the endpoint
    *  may set its own page sizes, which the schema document does not state. */
   validateExpand(fields: readonly string[], masked: readonly string[] = []): void {
     const expanded = listNames(fields);
     this.checkExpanded(expanded);
+    const paths = this.expandedPaths(expanded);
     for (const relation of masked) {
-      if (!expanded.includes(relation)) {
+      if (!paths.some((p) => p.path === relation)) {
         const param = `fields[${relation}]`;
         throw new SchemaValidationError(param, Code.InvalidListParam, `${param} masks the rows of a relation the list does not expand`);
       }
     }
   }
 
-  /** Returns the most rows of `relation` each item of a page of
-   *  `pageSize` rows (0 for the default) carries when the list expands
-   *  `expand`: the relation's `expand_limit`, or the page's share of
-   *  `max_expand_rows` over its rows where that is smaller. Throws
-   *  {@link SchemaValidationError} for expansions the server refuses, in
-   *  its order: a name of no field (E2071) or of a field that is no
-   *  expandable relation (E2083), then a page too large to carry one row of
-   *  each expansion per item (E2067 on `page_size`). `pageSize` is read
-   *  under the resource's page sizes, the only ones the schema document
-   *  states. An endpoint may set its own: pass the rows of the page it
-   *  reads, and the answer is the server's there too. No request is held to
-   *  it. Undefined for a relation `expand` does not name or one the schema
-   *  does not bound, a schema without the bounds, or a negative page size,
-   *  which the server refuses on its own. */
+  /** Returns the most rows of `relation`, a relation or a path `expand`
+   *  names, each of its owners carries on a page of `pageSize` rows (0 for
+   *  the default): its `expand_limit`, or its share of `max_expand_rows`
+   *  where that is smaller. The rows are shared evenly among the paths named
+   *  and the shorter ones they run through; an owner is an item for a
+   *  relation, and for a path a row the path one relation shorter carries,
+   *  and a to-many relation splits its share with the to-many relations
+   *  after it. Throws {@link SchemaValidationError} for expansions the server
+   *  refuses, in its order: a first name of no field (E2071), any other that
+   *  is no expandable relation or path (E2083), then a page too large to
+   *  carry one row of each expansion per item (E2067 on `page_size`).
+   *  `pageSize` is read under the resource's page sizes, the only ones the
+   *  schema document states. An endpoint may set its own: pass the rows of
+   *  the page it reads, and the answer is the server's there too. No request
+   *  is held to it. Undefined for a relation `expand` does not name or one
+   *  the schema does not bound, a schema without the bounds, or a negative
+   *  page size, which the server refuses on its own. */
   expandPerItem(relation: string, expand: readonly string[], pageSize = 0): number | undefined {
     const expanded = listNames(expand);
     const page = this.pageRows(pageSize);
@@ -217,26 +273,75 @@ export class SchemaValidator {
       return undefined;
     }
     this.checkExpanded(expanded);
-    const perItem = this.expandShare(expanded.length, page);
-    const limit = this.filterField(relation)?.expand_limit;
-    if (limit === undefined || !expanded.includes(relation)) {
-      return undefined;
-    }
-    return Math.min(limit, perItem);
+    const paths = this.expandedPaths(expanded);
+    const share = this.expandShare(paths.length, page);
+    return perOwner(paths, relation, page, share);
   }
 
-  /** Throws unless each of `expanded` is an expandable relation field
-   *  (E2071 / E2083), as the server refuses its names. */
+  /** The most relations of a path `expand` names: one on a resource that
+   *  expands relations alone. */
+  private expandDepth(): number {
+    return Math.max(this.schema.list?.expand_depth ?? 1, 1);
+  }
+
+  /** The relations of the name `expand` holds: the whole name on a resource
+   *  that expands no path. */
+  private pathSegments(name: string): string[] {
+    return this.expandDepth() === 1 ? [name] : name.split(".");
+  }
+
+  private expandPath(path: string): ExpandPath | undefined {
+    const paths = this.schema.list?.expand_paths;
+    return paths && Object.hasOwn(paths, path) ? paths[path] : undefined;
+  }
+
+  /** Throws unless each of `expanded` is an expandable relation or path, as
+   *  the server refuses its names. */
   private checkExpanded(expanded: readonly string[]): void {
-    for (const field of expanded) {
-      const f = this.filterField(field);
-      if (!f) {
-        throw new SchemaValidationError(field, Code.UnknownField, `expand field '${field}' does not exist`);
+    for (const name of expanded) {
+      const segments = this.pathSegments(name);
+      const depth = this.expandDepth();
+      if (segments.length > depth) {
+        throw new SchemaValidationError(name, Code.InvalidRelation, `${this.schema.resource} expands paths of at most ${String(depth)} relations, got ${JSON.stringify(name)}`);
       }
-      if (!f.expandable) {
-        throw new SchemaValidationError(field, Code.InvalidRelation, `field '${field}' is not an expandable relation`);
+      const [first = ""] = segments;
+      const field = this.filterField(first);
+      if (!field) {
+        throw new SchemaValidationError(first, Code.UnknownField, `expand field '${first}' does not exist`);
+      }
+      for (let i = 0; i < segments.length; i++) {
+        const path = segments.slice(0, i + 1).join(".");
+        const expandable = i === 0 ? field.expandable : this.expandPath(path) !== undefined;
+        if (!expandable) {
+          throw new SchemaValidationError(path, Code.InvalidRelation, `field '${path}' is not an expandable relation`);
+        }
       }
     }
+  }
+
+  /** The expansions of `expanded`, which `checkExpanded` admitted: each path
+   *  and every shorter one it runs through, once, a parent before its
+   *  paths. */
+  private expandedPaths(expanded: readonly string[]): ExpandedPath[] {
+    const out: ExpandedPath[] = [];
+    for (let depth = 1; depth <= this.expandDepth(); depth++) {
+      for (const name of expanded) {
+        const segments = this.pathSegments(name);
+        const path = segments.slice(0, depth).join(".");
+        if (segments.length < depth || out.some((p) => p.path === path)) {
+          continue;
+        }
+        if (depth === 1) {
+          const field = this.filterField(path);
+          out.push({ path, parent: -1, toOne: field?.relation?.kind === "belongs_to", limit: field?.expand_limit });
+          continue;
+        }
+        const parent = segments.slice(0, depth - 1).join(".");
+        const last = this.expandPath(path);
+        out.push({ path, parent: out.findIndex((p) => p.path === parent), toOne: last?.kind === "belongs_to", limit: last?.expand_limit });
+      }
+    }
+    return out;
   }
 
   /** The rows of a page of `pageSize` under the resource's page sizes: the
@@ -250,20 +355,19 @@ export class SchemaValidator {
     return pageSize === 0 ? list.default_page_size : Math.min(pageSize, list.max_page_size);
   }
 
-  /** Each item's share of a page's expanded rows, one expansion of
-   *  `expansions` over `page` rows, as the server divides them. Throws the
-   *  server's E2067 on `page_size` for a page too large to carry one row
-   *  an item. Only for a schema with list bounds, which the constructor
-   *  holds to a positive page size. */
+  /** Each expansion's share of a page's expanded rows, of `expansions`
+   *  over `page` rows, as the server divides them. Throws the server's E2067
+   *  on `page_size` for a page too large to carry one row an item. Only for a
+   *  schema with list bounds, which the constructor holds to a positive page
+   *  size. */
   private expandShare(expansions: number, page: number): number {
     const rows = this.schema.list?.max_expand_rows ?? 0;
     const share = Math.floor(rows / expansions);
-    const perItem = Math.floor(share / page);
-    if (perItem === 0) {
+    if (share < page) {
       throw new SchemaValidationError("page_size", Code.InvalidListParam,
         `a page expanding ${String(expansions)} relations holds at most ${String(share)} rows, its share of the ${String(rows)} related rows a page expands; got page_size ${String(page)}`);
     }
-    return perItem;
+    return share;
   }
 
   /** Validate the mask `fields[<relation>]` of the rows an expansion of
@@ -274,10 +378,11 @@ export class SchemaValidator {
     this.checkMask(fields, (field) => `response field '${field}' of relation '${relation}' does not exist`);
   }
 
-  /** Returns the target resource of relation field `name`, or undefined
-   *  for no relation field or a relation naming no target resource. */
+  /** Returns the target resource of the relation field or expanded path
+   *  `name`, or undefined for neither or a relation naming no target
+   *  resource. */
   relationTarget(name: string): string | undefined {
-    return this.filterField(name)?.relation?.target;
+    return this.expandPath(name)?.target ?? this.filterField(name)?.relation?.target;
   }
 
   /** Validate `facets` fields. Throws unless each is a facetable field (E2071, as the server); names are read as the server reads them (`listNames`). */
@@ -375,12 +480,14 @@ export class SchemaValidator {
       .map(([k]) => k);
   }
 
-  /** Returns relation fields a list can `expand`; `relationTarget` names each one's target resource. */
+  /** Returns the relation fields and paths a list can `expand`;
+   *  `relationTarget` names each one's target resource. */
   expandableFields(): string[] {
     if (!this.schema.filter) return [];
-    return Object.entries(this.schema.filter.fields)
+    const relations = Object.entries(this.schema.filter.fields)
       .filter(([, f]) => f.expandable)
       .map(([k]) => k);
+    return [...relations, ...Object.keys(this.schema.list?.expand_paths ?? {}).sort()];
   }
 
   /** Returns field names included in full-text search. */

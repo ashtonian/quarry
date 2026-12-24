@@ -59,6 +59,13 @@ func TestGeneratedCatalog(t *testing.T) {
 	}
 	corpus.Schemas["conf_patches"] = patchCorpus.Schema
 	corpus.Schemas["schema_only"] = json.RawMessage(`{"version":2,"resource":"schema_only"}`)
+	// path_devices expands paths through its commands; flat_devices, the
+	// same relation, does not.
+	commands := `"filter":{"fields":{"commands":{"name":"commands","data_type":"array","expandable":true,"expand_limit":20,"relation":{"kind":"has_many","target":"path_commands"}}}}`
+	corpus.Schemas["path_devices"] = json.RawMessage(`{"version":2,"resource":"path_devices",` + commands +
+		`,"list":{"default_page_size":50,"max_page_size":200,"max_expand_rows":500,"expand_depth":2}}`)
+	corpus.Schemas["flat_devices"] = json.RawMessage(`{"version":2,"resource":"flat_devices",` + commands + `}`)
+	corpus.Schemas["path_commands"] = json.RawMessage(`{"version":2,"resource":"path_commands"}`)
 	var list []json.RawMessage
 	rows := map[string]string{"conf_tags": "example.org/f.ConfTags"}
 	for _, name := range slices.Sorted(maps.Keys(corpus.Schemas)) {
@@ -101,6 +108,9 @@ func TestGeneratedCatalog(t *testing.T) {
 		{"merge document", "conf_patchesq", `_ = Patch{Name: client.Set("new")}`, true},
 		{"relation outside merge", "conf_patchesq", `_ = Patch{Members: client.Set([]string{"x"})}`, false},
 		{"undeclared append", "conf_entitiesq", `Tags.Append("x")`, false},
+		{"path through a relation", "path_devicesq", `var _ client.ExpandField[pkg0.PathDevices] = Commands.Then(client.ExpandField[pkg0.PathCommands]("receipts"))`, true},
+		{"path through another row's relation", "path_devicesq", `_ = Commands.Then(client.ExpandField[pkg0.PathDevices]("receipts"))`, false},
+		{"path where the resource expands none", "flat_devicesq", `_ = Commands.Then(client.ExpandField[pkg0.PathCommands]("receipts"))`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(dir, tt.catalog, "catalog_gen.go")

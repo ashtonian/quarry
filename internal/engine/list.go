@@ -128,24 +128,24 @@ func (req *ListRequest) Include() []string {
 	return include
 }
 
-// Expand names the relations whose related rows the page carries.
+// Expand names the relations and paths whose related rows the page carries,
+// each path after the shorter ones it runs through.
 func (req *ListRequest) Expand() []string {
-	names := make([]string, len(req.expand))
+	paths := make([]string, len(req.expand))
 	for i, e := range req.expand {
-		names[i] = e.name
+		paths[i] = e.path
 	}
-	return names
+	return paths
 }
 
-// ExpandFields is the field mask of an expanded relation's rows.
-func (req *ListRequest) ExpandFields(relation string) []string {
-	for _, e := range req.expand {
-		if e.name == relation {
-			expandFields := slices.Clone(e.fields)
-			return expandFields
-		}
+// ExpandFields is the field mask of an expanded relation's or path's rows.
+func (req *ListRequest) ExpandFields(path string) []string {
+	i := expansionAt(req.expand, path)
+	if i < 0 {
+		return nil
 	}
-	return nil
+	expandFields := slices.Clone(req.expand[i].fields)
+	return expandFields
 }
 
 // expansions are the request's expansions; none for a nil request.
@@ -993,14 +993,18 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 	}
 	// An expanded relation's keys are its expansion's, at its own cap.
 	include := slices.DeleteFunc(slices.Clone(req.include), func(name string) bool {
-		del := slices.ContainsFunc(req.expand, func(e listExpansion) bool {
-			ok := e.name == name
-			return ok
-		})
-		return del
+		expanded := expansionAt(req.expand, name) >= 0
+		return expanded
 	})
+	expand := backendExpansions(req.expand)
+	if rowTenant {
+		err = r.followRowTenants(expand, req.expand)
+		if err != nil {
+			return backend.ListRequest{}, err
+		}
+	}
 	composed := backend.ListRequest{
-		Resource: r.Desc, List: list, Include: include, Expand: backendExpansions(req.expand),
+		Resource: r.Desc, List: list, Include: include, Expand: expand,
 		Catalog: r.provider.typing(), NoRows: req.noRows, EstimateThreshold: r.estimateThreshold,
 	}
 	return composed, nil

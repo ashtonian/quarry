@@ -733,7 +733,7 @@ func (b *builder) maskParameters(r *resource) ([]*Parameter, error) {
 	if len(included) > 0 || open {
 		params = append(params, commaList(filter.ParamInclude, "The relations whose related keys the answer carries in _relations.", nameEnum(included, open)))
 	}
-	expanded := r.relations(true)
+	expanded := r.expandable()
 	if len(expanded) > 0 || open {
 		params = append(params, commaList(filter.ParamExpand, "The relations whose related keys and rows the answer carries in _relations and _expanded.", nameEnum(expanded, open)))
 	}

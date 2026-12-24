@@ -64,7 +64,10 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 	e := RegistryEntry{
 		name: d.Table, filter: d.FilterSchema, patch: d.PatchSchema, create: d.createSchema, search: d.searchSchema, doc: doc,
 		writes: d.writes.document, mask: d.maskable, tenancy: d.tenancy(),
-		list: listBounds{pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, maxOffset: d.maxOffset, deletedRows: d.deleted != "", totals: d.totals},
+		list: listBounds{
+			pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, expandDepth: d.expandDepth,
+			maxOffset: d.maxOffset, deletedRows: d.deleted != "", totals: d.totals,
+		},
 	}
 	if d.sortSchema != nil && len(d.sortSchema.Fields) > 0 {
 		e.sort = d.sortSchema
@@ -76,12 +79,13 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 // its lists (client.ListSchema).
 type listBounds struct {
 	pageSize, maxPageSize, maxExpand int
+	expandDepth                      int
 	maxOffset                        int
 	deletedRows                      bool
 	totals                           listTotals
 }
 
-func (b listBounds) response() *client.ListSchema {
+func (b listBounds) response(schema *filter.ResourceSchema) *client.ListSchema {
 	offered := b.totals.offered()
 	totals := make([]client.Total, len(offered))
 	for i, total := range offered {
@@ -91,6 +95,10 @@ func (b listBounds) response() *client.ListSchema {
 		DefaultPageSize: b.pageSize, MaxPageSize: b.maxPageSize, MaxExpandRows: b.maxExpand,
 		DeletedRows: new(b.deletedRows), Totals: totals, TotalsUpTo: b.totals.upTo,
 		MaxOffset: b.maxOffset,
+	}
+	if b.expandDepth > 1 {
+		list.ExpandDepth = b.expandDepth
+		list.ExpandPaths = expandPathsToResponse(schema, b.expandDepth)
 	}
 	return list
 }
@@ -341,7 +349,7 @@ func (e RegistryEntry) response() *client.Schema {
 		Create:     e.createBody(),
 		Replace:    e.replaceBody(),
 		Mask:       &client.MaskSchema{Fields: maskFields},
-		List:       e.list.response(),
+		List:       e.list.response(e.filter),
 		Write:      &client.WriteSchema{MaxRows: e.writes.maxRows, MaxPairs: e.writes.maxPairs},
 		Unique:     e.uniqueResponses(),
 	}
@@ -450,16 +458,8 @@ func filterFieldToResponse(f *filter.FieldSchema, facets bool) client.FilterFiel
 			SRID:        f.GeoConfig.SRID,
 		}
 	}
-	rel := f.Relation
-	if rel != nil {
-		kind := string(rel.Kind)
-		if kind == "" {
-			kind = "many_to_many"
-		}
-		resp.Relation = &client.RelationSchema{Kind: kind}
-		if f.Related != nil {
-			resp.Relation.Target = f.Related.Name
-		}
+	if f.Relation != nil {
+		resp.Relation = relationToResponse(f)
 	}
 	if f.Elements != nil {
 		resp.Elements = filterFieldsToResponse(f.Elements.Fields, facets)
@@ -470,6 +470,49 @@ func filterFieldToResponse(f *filter.FieldSchema, facets bool) client.FilterFiel
 		resp.Element = &element
 	}
 	return resp
+}
+
+// relationToResponse is f, a relation field, as the document states it.
+func relationToResponse(f *filter.FieldSchema) *client.RelationSchema {
+	kind := string(f.Relation.Kind)
+	if kind == "" {
+		kind = "many_to_many"
+	}
+	relation := &client.RelationSchema{Kind: kind}
+	if f.Related != nil {
+		relation.Target = f.Related.Name
+	}
+	return relation
+}
+
+// expandPathsToResponse are the paths of two relations or more a list over
+// schema expands, of at most depth relations, by path; nil for a depth of
+// one.
+func expandPathsToResponse(schema *filter.ResourceSchema, depth int) map[string]client.ExpandPathSchema {
+	paths := make(map[string]client.ExpandPathSchema)
+	addExpandPaths(paths, "", schema, depth)
+	if len(paths) == 0 {
+		return nil
+	}
+	return paths
+}
+
+// addExpandPaths adds to paths those under prefix, the path reaching schema,
+// of at most depth more relations.
+func addExpandPaths(paths map[string]client.ExpandPathSchema, prefix string, schema *filter.ResourceSchema, depth int) {
+	for name, f := range schema.Fields {
+		if !f.Expandable {
+			continue
+		}
+		path := prefix + name
+		if prefix != "" {
+			relation := relationToResponse(f)
+			paths[path] = client.ExpandPathSchema{Kind: relation.Kind, Target: relation.Target, ExpandLimit: f.ExpandLimit}
+		}
+		if depth > 1 {
+			addExpandPaths(paths, path+pathSeparator, f.Related, depth-1)
+		}
+	}
 }
 
 // patchSchemaToResponse is the patch section of s: each path's operations

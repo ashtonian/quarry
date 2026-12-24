@@ -69,6 +69,15 @@ func (c *catalog) fields(m model, row string, targets map[string]model) ([]handl
 		if err != nil {
 			return nil, err
 		}
+		paths := m.schema.List != nil && m.schema.List.ExpandDepth > 1
+		if paths && f.Expandable && f.Relation != nil && f.Relation.Target != "" {
+			var target string
+			target, err = c.rowName(targets[f.Relation.Target])
+			if err != nil {
+				return nil, err
+			}
+			c.writePath(h.typ, row, target, name)
+		}
 		p, writable := writes[name]
 		if writable {
 			c.imports[clientPath] = "client"
@@ -358,6 +367,13 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 		}
 	}
 	return nil
+}
+
+// writePath writes receiver's Then, which names a path through relation, a
+// relation of row's, to next: a relation or path of the rows of its target.
+func (c *catalog) writePath(receiver, row, target, relation string) {
+	fmt.Fprintf(&c.Buffer, "func (%s) Then(next interface{ ExpandField() client.ExpandField[%s] }) client.ExpandField[%s] {rest := next.ExpandField(); path := client.ExpandField[%s](%q + string(rest)); return path}\n",
+		receiver, target, row, row, relation+".")
 }
 
 func (c *catalog) capabilities(receiver, row, name string, f client.FilterFieldSchema, t reflect.Type) error {

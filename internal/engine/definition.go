@@ -85,6 +85,9 @@ type Declared struct {
 	maxOffset int
 	// maxExpand is the most related rows a page expands (MaxExpandRows).
 	maxExpand int
+	// expandDepth is the most relations of a path a list expands
+	// (ExpandDepth).
+	expandDepth int
 	// estimateThreshold is the estimate below which an estimated total is
 	// counted (EstimateThreshold).
 	estimateThreshold int64
@@ -150,7 +153,7 @@ type Declared struct {
 func newResourceConfig() resourceConfig {
 	cfg := resourceConfig{
 		pk: []string{core.DefaultPrimaryKey}, pageSize: filtersql.DefaultListLimit, maxPage: filtersql.MaxListLimit,
-		maxExpandRows: DefaultMaxExpandRows, estimateThreshold: DefaultEstimateThreshold,
+		maxExpandRows: DefaultMaxExpandRows, expandDepth: DefaultExpandDepth, estimateThreshold: DefaultEstimateThreshold,
 	}
 	return cfg
 }
@@ -258,6 +261,12 @@ func checkResourceConfig(cfg resourceConfig) error {
 		err := fmt.Errorf("OffsetPaging(%d): the largest offset is positive, at most %d, or 0 for the default", *cfg.maxOffset, math.MaxInt32)
 		return err
 	}
+	// A path's relations each count against the relations a list includes
+	// and expands, so a longer one is unreachable.
+	if cfg.expandDepth < 1 || cfg.expandDepth > filtersql.MaxIncludes {
+		err := fmt.Errorf("ExpandDepth(%d): a path is 1 to %d relations, the most a list includes and expands", cfg.expandDepth, filtersql.MaxIncludes)
+		return err
+	}
 	if cfg.maxExpandRows <= 0 {
 		err := fmt.Errorf("MaxExpandRows %d is not positive", cfg.maxExpandRows)
 		return err
@@ -302,6 +311,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 		maxPageSize:       cfg.maxPage,
 		maxOffset:         cfg.offsetBound(),
 		maxExpand:         cfg.maxExpandRows,
+		expandDepth:       cfg.expandDepth,
 		estimateThreshold: cfg.estimateThreshold,
 		totals:            totals,
 		accepted:          slices.Clone(cfg.accepted),

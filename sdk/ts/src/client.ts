@@ -487,6 +487,10 @@ const rowShape: Shape = (doc) => {
   if (relations !== undefined && !isRecord(relations)) return "the row's _relations is not an object";
   const truncated = doc["_truncated"];
   if (truncated !== undefined && !Array.isArray(truncated)) return "the row's _truncated is not an array";
+  const pathRelations = doc["_path_relations"];
+  if (pathRelations !== undefined && !isRecord(pathRelations)) return "the row's _path_relations is not an object";
+  const pathTruncated = doc["_path_truncated"];
+  if (pathTruncated !== undefined && !isRecord(pathTruncated)) return "the row's _path_truncated is not an object";
   const expanded = doc["_expanded"];
   if (expanded !== undefined && !isRecord(expanded)) return "the row's _expanded is not an object";
   return undefined;
@@ -524,10 +528,12 @@ function created<T>(answer: CreateResult<T>, headers: Headers): CreateResult<T> 
 // request projects of it, with the answer's ETag. The members keep the
 // order the server sent them in.
 function readRow<T>(doc: Record<string, unknown>, headers: Headers): Row<T> {
-  const { _relations: relations, _truncated: truncated, _expanded: expanded, ...item } = doc;
+  const { _relations: relations, _truncated: truncated, _path_relations: pathRelations, _path_truncated: pathTruncated, _expanded: expanded, ...item } = doc;
   const row: Row<T> = { item: item as T };
   if (relations !== undefined) row._relations = relations as Record<string, string[]>;
   if (truncated !== undefined) row._truncated = truncated as string[];
+  if (pathRelations !== undefined) row._path_relations = pathRelations as Record<string, Record<string, string[]>>;
+  if (pathTruncated !== undefined) row._path_truncated = pathTruncated as Record<string, string[]>;
   if (expanded !== undefined) row._expanded = expanded as Record<string, Record<string, Record<string, unknown>>>;
   return tagged(row, headers);
 }

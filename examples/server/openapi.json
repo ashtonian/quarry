@@ -3736,6 +3736,23 @@
         },
         "type": "object"
       },
+      "SchemaDocument.ExpandPathSchema": {
+        "properties": {
+          "expand_limit": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "SchemaDocument.FilterFieldSchema": {
         "properties": {
           "data_type": {
@@ -3860,6 +3877,18 @@
           },
           "deleted_rows": {
             "type": "boolean"
+          },
+          "expand_depth": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
+          "expand_paths": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SchemaDocument.ExpandPathSchema"
+            },
+            "type": "object"
           },
           "max_expand_rows": {
             "format": "int64",

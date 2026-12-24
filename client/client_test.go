@@ -524,6 +524,7 @@ type noRowsCase struct {
 	NoRows       bool                `json:"no_rows"`
 	PageSize     int                 `json:"page_size"`
 	Cursor       string              `json:"cursor"`
+	Offset       int                 `json:"offset"`
 	Sort         string              `json:"sort"`
 	Include      []string            `json:"include"`
 	Fields       []string            `json:"fields"`
@@ -540,7 +541,7 @@ type noRowsCase struct {
 
 func (c noRowsCase) params() ListParams[item] {
 	p := ListParams[item]{
-		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor,
+		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor, Offset: c.Offset,
 		Include: c.Include, Fields: c.Fields, Expand: c.Expand, ExpandFields: c.ExpandFields,
 		Facets: c.Facets, IncludeTotal: c.IncludeTotal,
 	}

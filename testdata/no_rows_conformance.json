@@ -52,6 +52,17 @@
       }
     },
     {
+      "name": "no rows and an offset",
+      "no_rows": true,
+      "offset": 10,
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and offset shapes rows",
+        "parameter": "offset"
+      }
+    },
+    {
       "name": "no rows and a sort",
       "no_rows": true,
       "sort": "name",
@@ -130,6 +141,30 @@
         "code": "E2067",
         "message": "page_size=0 asks for no rows, and cursor shapes rows",
         "parameter": "cursor"
+      }
+    },
+    {
+      "name": "no rows, a cursor and an offset: the cursor first",
+      "no_rows": true,
+      "cursor": "c1",
+      "offset": 10,
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and cursor shapes rows",
+        "parameter": "cursor"
+      }
+    },
+    {
+      "name": "no rows, an offset and a sort: the offset first",
+      "no_rows": true,
+      "offset": 10,
+      "sort": "name",
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and offset shapes rows",
+        "parameter": "offset"
       }
     },
     {

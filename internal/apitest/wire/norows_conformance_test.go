@@ -33,6 +33,7 @@ type noRowsCase struct {
 	NoRows       bool                `json:"no_rows,omitempty"`
 	PageSize     int                 `json:"page_size,omitempty"`
 	Cursor       string              `json:"cursor,omitempty"`
+	Offset       int                 `json:"offset,omitempty"`
 	Sort         string              `json:"sort,omitempty"`
 	Include      []string            `json:"include,omitempty"`
 	Fields       []string            `json:"fields,omitempty"`
@@ -63,12 +64,15 @@ func noRowsInputs() []noRowsCase {
 		{Name: "no rows with nothing to answer", NoRows: true},
 		{Name: "no rows and a page size", NoRows: true, PageSize: 10, IncludeTotal: filter.TotalExact},
 		{Name: "no rows and a cursor", NoRows: true, Cursor: "c1", IncludeTotal: filter.TotalExact},
+		{Name: "no rows and an offset", NoRows: true, Offset: 10, IncludeTotal: filter.TotalExact},
 		{Name: "no rows and a sort", NoRows: true, Sort: "name", Facets: []string{"status"}},
 		{Name: "no rows and an include", NoRows: true, Include: []string{"parts"}, Facets: []string{"status"}},
 		{Name: "no rows and a field mask", NoRows: true, Fields: []string{"id"}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows and an expansion", NoRows: true, Expand: []string{"parts"}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows and an expanded relation's mask alone", NoRows: true, ExpandFields: map[string][]string{"parts": {"id"}}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows, a cursor and a sort: the cursor first", NoRows: true, Cursor: "c1", Sort: "name", IncludeTotal: filter.TotalExact},
+		{Name: "no rows, a cursor and an offset: the cursor first", NoRows: true, Cursor: "c1", Offset: 10, IncludeTotal: filter.TotalExact},
+		{Name: "no rows, an offset and a sort: the offset first", NoRows: true, Offset: 10, Sort: "name", IncludeTotal: filter.TotalExact},
 		{Name: "no rows, an include and a field mask: the include first", NoRows: true, Include: []string{"parts"}, Fields: []string{"id"}, Facets: []string{"status"}},
 		{Name: "no rows beside every parameter that shapes rows: the page size first", NoRows: true, PageSize: 10, Cursor: "c1", Sort: "name", Include: []string{"parts"}, Fields: []string{"id"}, Expand: []string{"parts"}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows, a sort and nothing to answer: the sort first", NoRows: true, Sort: "name"},
@@ -81,7 +85,7 @@ func noRowsInputs() []noRowsCase {
 // input is c as the server's ListInput holds it.
 func (c noRowsCase) input() quarry.ListInput {
 	in := quarry.ListInput{
-		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor, Sort: c.Sort,
+		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor, Offset: c.Offset, Sort: c.Sort,
 		Include: c.Include, Fields: c.Fields, Expand: c.Expand, ExpandFields: c.ExpandFields,
 		Facets: c.Facets, IncludeTotal: c.IncludeTotal,
 	}
@@ -102,6 +106,9 @@ func (c noRowsCase) query() (url.Values, bool) {
 		}
 	}
 	set(filter.ParamCursor, c.Cursor)
+	if c.Offset != 0 {
+		q.Set(filter.ParamOffset, strconv.Itoa(c.Offset))
+	}
 	set(filter.ParamSort, c.Sort)
 	set(filter.ParamInclude, strings.Join(c.Include, ","))
 	set(filter.ParamFields, strings.Join(c.Fields, ","))

@@ -64,7 +64,7 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 	e := RegistryEntry{
 		name: d.Table, filter: d.FilterSchema, patch: d.PatchSchema, create: d.createSchema, search: d.searchSchema, doc: doc,
 		writes: d.writes.document, mask: d.maskable, tenancy: d.tenancy(),
-		list: listBounds{pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, deletedRows: d.deleted != "", totals: d.totals},
+		list: listBounds{pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, maxOffset: d.maxOffset, deletedRows: d.deleted != "", totals: d.totals},
 	}
 	if d.sortSchema != nil && len(d.sortSchema.Fields) > 0 {
 		e.sort = d.sortSchema
@@ -76,6 +76,7 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 // its lists (client.ListSchema).
 type listBounds struct {
 	pageSize, maxPageSize, maxExpand int
+	maxOffset                        int
 	deletedRows                      bool
 	totals                           listTotals
 }
@@ -89,6 +90,7 @@ func (b listBounds) response() *client.ListSchema {
 	list := &client.ListSchema{
 		DefaultPageSize: b.pageSize, MaxPageSize: b.maxPageSize, MaxExpandRows: b.maxExpand,
 		DeletedRows: new(b.deletedRows), Totals: totals, TotalsUpTo: b.totals.upTo,
+		MaxOffset: b.maxOffset,
 	}
 	return list
 }

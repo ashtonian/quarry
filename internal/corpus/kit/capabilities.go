@@ -40,6 +40,7 @@ const (
 	Logical       Capability = "`$and`, `$or`, `$not`"
 	JSONPaths     Capability = "Declared JSON paths"
 	SortsAndPages Capability = "Sorts and keyset pages, both ways"
+	OffsetPages   Capability = "Offset paging (`quarry.OffsetPaging`)"
 	CompositeKeys Capability = "Composite primary keys"
 	NetworkKeys   Capability = "Primary keys of inet or cidr values"
 	IntervalKeys  Capability = "Primary keys of interval values"
@@ -216,6 +217,7 @@ func CapabilityTables() []CapabilityTable {
 			{Capability: Logical},
 			{Capability: JSONPaths},
 			{Capability: SortsAndPages},
+			{Capability: OffsetPages},
 			{Capability: CompositeKeys},
 			// CockroachDB orders an INET by its prefix length before its
 			// network (filtersql.Cockroach); no backend shares an

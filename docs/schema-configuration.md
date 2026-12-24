@@ -296,7 +296,7 @@ So options assembled from several places, such as generated ones and an applicat
 
 | Options | Given more than once |
 |---|---|
-| `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `MaxExpandRows`, `EstimateThreshold`, `EstimatedTotalsOnly`, `TotalsUpTo`, `CreatedAt`, `UpdatedAt`, `VersionColumn`, `WriteLimits`, `Operations` | Refused |
+| `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `MaxExpandRows`, `EstimateThreshold`, `EstimatedTotalsOnly`, `TotalsUpTo`, `OffsetPaging`, `CreatedAt`, `UpdatedAt`, `VersionColumn`, `WriteLimits`, `Operations` | Refused |
 | `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys` | Refused: one key source between them |
 | `SearchSubstring`, `SearchLanguage` | Refused: one search mode between them |
 | `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ReadExpr`, `AcceptParams`, `ParserOptions`, `CustomizeSchemas`, `Unique`, `LiveUnique`, `Default`, `GeneratedDefault`, `DatabaseDefault` | Each adds to the ones before it; a column or constraint declared twice is refused |

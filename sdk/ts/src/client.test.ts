@@ -383,6 +383,19 @@ describe("list transport", () => {
     expect(server.calls.every((c) => c.method === method)).toBe(true);
   });
 
+  it.each(["GET", "POST"] as const)("sends an offset with a %s walk's first page alone", async (method) => {
+    const server = fakeServer(() => {
+      const last = server.calls.length > 1;
+      return json({ items: [], page_info: { has_next_page: !last, has_prev_page: true, ...(last ? {} : { end_cursor: "c1" }) } });
+    });
+    const items = client(server.fetch).resource<WireItem>("items", { schema: "wire_items" });
+    const pages: unknown[] = [];
+    for await (const answered of items.listAll({ offset: 4 }, { method })) pages.push(answered);
+    expect(pages).toHaveLength(2);
+    const offsets = server.calls.map((c) => (method === "GET" ? c.url.searchParams.get(p("ParamOffset")) : (c.body as Record<string, unknown>)[p("ParamOffset")]));
+    expect(offsets).toEqual(method === "GET" ? ["4", null] : [4, undefined]);
+  });
+
   // Facets are a list for no rows, so they take the list's body form; a
   // patch's ids have none in the server contract.
   it.each([
@@ -406,6 +419,7 @@ describe("list transport", () => {
     no_rows?: boolean;
     page_size?: number;
     cursor?: string;
+    offset?: number;
     sort?: string;
     include?: string[];
     fields?: string[];
@@ -422,6 +436,7 @@ describe("list transport", () => {
     if (c.no_rows) opts.noRows = true;
     if (c.page_size) opts.pageSize = c.page_size;
     if (c.cursor) opts.cursor = c.cursor;
+    if (c.offset) opts.offset = c.offset;
     if (c.sort) opts.sort = c.sort;
     if (c.include) opts.include = c.include;
     if (c.fields) opts.fields = c.fields;
@@ -1501,6 +1516,34 @@ describe("validation before sending", () => {
     const v = await items.validator();
     expect(v.serves("facets")).toBe(true);
     expect(v.facetableFields()).toContain("name");
+  });
+
+  // The document states the most rows a list's offset skips (list.max_offset),
+  // absent for a resource that pages by cursor alone.
+  const offsetCases = [
+    { name: "within the bound", max: 100, opts: { offset: 100 }, refused: false },
+    { name: "past the bound", max: 100, opts: { offset: 101 }, refused: true },
+    { name: "negative", max: 100, opts: { offset: -1 }, refused: true },
+    { name: "a fraction", max: 100, opts: { offset: 1.5 }, refused: true },
+    { name: "beside a cursor", max: 100, opts: { offset: 1, cursor: "c1" }, refused: true },
+    { name: "on a resource that pages by cursor alone", max: undefined, opts: { offset: 1 }, refused: true },
+  ];
+  it.each(offsetCases)("checks offset against the document: $name", async (c) => {
+    const bounds = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500 };
+    const document: ResourceSchema = { ...schema, list: c.max === undefined ? bounds : { ...bounds, max_offset: c.max } };
+    const server = fakeServer((call) => {
+      if (call.url.pathname.includes("/schemas/")) return json(document);
+      return json(page(0));
+    });
+    const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
+    const listing = items.list(c.opts);
+    if (c.refused) {
+      await expect(listing).rejects.toMatchObject({ code: "E2067", field: "offset" });
+    } else {
+      await expect(listing).resolves.toBeDefined();
+    }
+    const sent = server.calls.filter((call) => !call.url.pathname.includes("/schemas/"));
+    expect(sent).toHaveLength(c.refused ? 0 : 1);
   });
 
   // The document states whether a list may ask for deleted rows

@@ -56,6 +56,8 @@ type resourceConfig struct {
 	global            bool
 	pageSize, maxPage int
 	maxExpandRows     int
+	// maxOffset is OffsetPaging's argument, nil without it.
+	maxOffset         *int
 	estimateThreshold int64
 	parserOpts        []core.Option
 	accepted          []string
@@ -175,6 +177,30 @@ func TotalsUpTo(n int64) ResourceOption {
 		c.totalsUpTo = &n
 	}
 	return totalsUpTo
+}
+
+// DefaultMaxOffset is the most rows a list of a resource that offers offset
+// paging skips, unless OffsetPaging says otherwise.
+const DefaultMaxOffset = 10_000
+
+// OffsetPaging lets the resource's list requests skip rows by offset.
+func OffsetPaging(maxOffset int) ResourceOption {
+	offsetPaging := func(c *resourceConfig) {
+		c.set("offset paging", fmt.Sprintf("OffsetPaging(%d)", maxOffset))
+		c.maxOffset = &maxOffset
+	}
+	return offsetPaging
+}
+
+// offsetBound is the most rows a list skips: 0 without offset paging.
+func (c *resourceConfig) offsetBound() int {
+	if c.maxOffset == nil {
+		return 0
+	}
+	if *c.maxOffset == 0 {
+		return DefaultMaxOffset
+	}
+	return *c.maxOffset
 }
 
 // DefaultMaxExpandRows is the most related rows one page of a list expands.

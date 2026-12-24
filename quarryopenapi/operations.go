@@ -614,6 +614,18 @@ func (b *builder) conflictParameters(r *resource) []*Parameter {
 	return params
 }
 
+const offsetDescription = "Rows to skip before the page, in the sort's order; not beside a cursor."
+
+// offsetSchema is offset's schema, up to the most rows r's lists skip
+// (ListSchema.MaxOffset); nil for a resource that pages by cursor alone.
+func offsetSchema(r *resource) *Schema {
+	if r.doc.List == nil || r.doc.List.MaxOffset == 0 {
+		return nil
+	}
+	schema := &Schema{Type: Types{"integer"}, Minimum: number("0"), Maximum: number(strconv.Itoa(r.doc.List.MaxOffset))}
+	return schema
+}
+
 // totalsSchema is include_total's schema: the totals r's lists answer
 // (ListSchema.Totals), or both for a document without list bounds.
 func totalsSchema(r *resource) *Schema {
@@ -678,6 +690,10 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 		&Parameter{Name: filter.ParamPageSize, In: "query", Description: "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.", Schema: pageSize},
 		&Parameter{Name: filter.ParamIncludeTotal, In: "query", Description: totalsDescription(r), Schema: totalsSchema(r)},
 	)
+	offset := offsetSchema(r)
+	if offset != nil {
+		params = append(params, &Parameter{Name: filter.ParamOffset, In: "query", Description: offsetDescription, Schema: offset})
+	}
 	if r.keepsDeletedRows() {
 		params = append(params, &Parameter{Name: filter.ParamIncludeDeleted, In: "query", Description: "Lists soft-deleted rows too.", Schema: &Schema{Type: Types{"boolean"}}})
 	}

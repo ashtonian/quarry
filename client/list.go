@@ -15,6 +15,7 @@ const (
 	paramFilter         = "filter"
 	paramSort           = "sort"
 	paramCursor         = "cursor"
+	paramOffset         = "offset"
 	paramPageSize       = "page_size"
 	paramIncludeTotal   = "include_total"
 	paramIncludeDeleted = "include_deleted"
@@ -60,6 +61,10 @@ type ListParams[T any] struct {
 	// fetches the page after it, its start_cursor the page before it.
 	// Empty fetches the first page.
 	Cursor string
+	// Offset skips that many rows, on a resource that offers offset paging,
+	// up to its ListSchema.MaxOffset; 0 skips none. It excludes Cursor: a
+	// walk goes on by the page's end_cursor alone.
+	Offset int
 	// PageSize is the number of rows per page; 0 is the server's default.
 	PageSize int
 	// NoRows asks for no rows, only the facets and the total
@@ -112,7 +117,7 @@ func (p ListParams[T]) Untyped() ListQuery {
 		orderings[i] = Ordering(order)
 	}
 	q := ListQuery{
-		Filter: Filter(p.Filter), Sort: orderings, Cursor: p.Cursor, PageSize: p.PageSize, NoRows: p.NoRows,
+		Filter: Filter(p.Filter), Sort: orderings, Cursor: p.Cursor, Offset: p.Offset, PageSize: p.PageSize, NoRows: p.NoRows,
 		IncludeTotal: p.IncludeTotal, IncludeDeleted: p.IncludeDeleted, Search: p.Search,
 		Facets: p.Facets, Include: p.Include, Fields: p.Fields, Expand: p.Expand, ExpandFields: p.ExpandFields,
 	}
@@ -128,6 +133,7 @@ type ListQuery struct {
 	Filter         Filter
 	Sort           []Ordering
 	Cursor         string
+	Offset         int
 	PageSize       int
 	NoRows         bool
 	IncludeTotal   Total
@@ -154,6 +160,7 @@ func (q ListQuery) checkNoRows() error {
 	}{
 		{paramPageSize, q.PageSize != 0},
 		{paramCursor, q.Cursor != ""},
+		{paramOffset, q.Offset != 0},
 		{paramSort, sortParam(q.Sort) != ""},
 		{paramInclude, wireNames(q.Include) != nil},
 		{paramFields, wireNames(q.Fields) != nil},
@@ -211,6 +218,9 @@ func (q ListQuery) Values() (url.Values, error) {
 	}
 	setNonEmpty(values, paramSort, sortParam(q.Sort))
 	setNonEmpty(values, paramCursor, q.Cursor)
+	if q.Offset != 0 {
+		values.Set(paramOffset, strconv.Itoa(q.Offset))
+	}
 	if q.PageSize != 0 {
 		values.Set(paramPageSize, strconv.Itoa(q.PageSize))
 	}
@@ -248,6 +258,7 @@ func (q ListQuery) Body() ([]byte, error) {
 		Filter         json.RawMessage `json:"filter,omitempty"`
 		Sort           string          `json:"sort,omitempty"`
 		Cursor         string          `json:"cursor,omitempty"`
+		Offset         int             `json:"offset,omitempty"`
 		PageSize       *int            `json:"page_size,omitempty"`
 		IncludeTotal   Total           `json:"include_total,omitempty"`
 		IncludeDeleted bool            `json:"include_deleted,omitempty"`
@@ -258,7 +269,7 @@ func (q ListQuery) Body() ([]byte, error) {
 		Expand         []string        `json:"expand,omitempty"`
 	}
 	b.Filter = filterDoc
-	b.Sort, b.Cursor = sortParam(q.Sort), q.Cursor
+	b.Sort, b.Cursor, b.Offset = sortParam(q.Sort), q.Cursor, q.Offset
 	if q.PageSize != 0 || q.NoRows {
 		size := q.PageSize
 		b.PageSize = &size

@@ -160,6 +160,9 @@ export interface ListSchema {
    *  this many is flagged `page_info.total_count_at_least`. Absent when a
    *  count reads every matching row. */
   totals_up_to?: number;
+  /** The most rows a list's `offset` skips. Absent when the resource pages
+   *  by cursor alone, where an `offset` is E2067. */
+  max_offset?: number;
 }
 
 /** Throws `RangeError` for list bounds no quarry server sends, under which a

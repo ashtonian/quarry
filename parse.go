@@ -63,6 +63,12 @@ func (req *ListRequest) Cursor() string {
 	return cursor
 }
 
+// Offset is the rows the page skips (OffsetPaging); 0 skips none.
+func (req *ListRequest) Offset() int {
+	offset := (*engine.ListRequest)(req).Offset()
+	return offset
+}
+
 // PageSize is the page size: the request's, clamped to the maximum, or the
 // default when it names none; 0 for a request for no rows (NoRows). Both are
 // the resource's, or the PageBounds' it was parsed under.
@@ -166,6 +172,11 @@ type ListInput struct {
 	// Sort is the sort grammar: comma-separated fields, '-' for descending.
 	Sort   string
 	Cursor string
+	// Offset skips that many rows of the list, in its sort's order, on a
+	// resource that offers offset paging (OffsetPaging), up to its bound; 0
+	// skips none. An offset on another resource, past the bound, negative or
+	// beside a Cursor is E2067.
+	Offset int
 	// PageSize zero takes the resource's default; a size above its maximum is
 	// clamped, and a negative one is E2067. PageBounds replaces the default
 	// and may lower the maximum.

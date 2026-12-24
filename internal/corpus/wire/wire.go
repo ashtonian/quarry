@@ -571,7 +571,7 @@ func buildSDKWire(t *testing.T, b kit.SQLBackend) ([]byte, []exchangetest.Exchan
 			"ParamPageSize": filter.ParamPageSize, "ParamIncludeTotal": filter.ParamIncludeTotal,
 			"ParamIncludeDeleted": filter.ParamIncludeDeleted, "ParamSearch": filter.ParamSearch,
 			"ParamFacets": filter.ParamFacets, "ParamFields": filter.ParamFields, "ParamInclude": filter.ParamInclude,
-			"ParamExpand": filter.ParamExpand,
+			"ParamExpand": filter.ParamExpand, "ParamOffset": filter.ParamOffset,
 		},
 		Totals:    []filter.Total{filter.TotalExact, filter.TotalEstimated},
 		PageInfo:  jsonMembers(reflect.TypeFor[filter.PageInfo]()),

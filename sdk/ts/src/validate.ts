@@ -394,6 +394,26 @@ export class SchemaValidator {
   }
 
   /**
+   * Refuses the `offset` a list's server would, as E2067: any on a resource
+   * that pages by cursor alone, one that is no non-negative integer, one
+   * beside a cursor and one past `list.max_offset`. A document without
+   * `list` says nothing of offset paging, and the server judges it.
+   */
+  validateOffset(offset: number, cursor?: string): void {
+    const list = this.schema.list;
+    if (list === undefined) return;
+    const max = list.max_offset;
+    let refusal: string | undefined;
+    if (max === undefined) refusal = "this resource does not offer offset paging: page by cursor";
+    else if (!Number.isInteger(offset) || offset < 0) refusal = `offset must be a non-negative integer, got ${String(offset)}`;
+    else if (cursor) refusal = "offset and cursor both say where the page starts; give one";
+    else if (offset > max) refusal = `offset must be at most ${String(max)}, got ${String(offset)}: page past it by cursor`;
+    if (refusal !== undefined) {
+      throw new SchemaValidationError("offset", Code.InvalidListParam, refusal);
+    }
+  }
+
+  /**
    * Returns whether the resource keeps soft-deleted rows, which a list's
    * `include_deleted` takes: the document's `list.deleted_rows`, undefined
    * for a document without it.

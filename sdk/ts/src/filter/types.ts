@@ -211,12 +211,16 @@ export interface ListOptions<X> {
   /** `cursor` — a `page_info` cursor from an earlier page: its `end_cursor`
    *  fetches the page after it, its `start_cursor` the page before it. */
   cursor?: string;
+  /** `offset` — rows to skip before the page, on a resource that offers
+   *  offset paging, up to its `list.max_offset`; 0 or unset skips none. It
+   *  excludes `cursor`: `listAll` skips once and walks on by cursor. */
+  offset?: number;
   /** `page_size`; 0 or unset is the server's default. */
   pageSize?: number;
   /** `page_size=0` — no rows, only the facets and the total, so the server
    *  reads no page. It needs `facets` or `includeTotal`, and a `pageSize`,
-   *  `cursor`, `sort`, `include`, `fields`, `expand` or `expandFields`
-   *  beside it shapes rows: the client throws the server's refusal of
+   *  `cursor`, `offset`, `sort`, `include`, `fields`, `expand` or
+   *  `expandFields` beside it shapes rows: the client throws the server's refusal of
    *  each before sending, a `SchemaValidationError` of E2067 naming the
    *  parameter, whatever `validateBeforeSend`. */
   noRows?: boolean;

@@ -757,6 +757,11 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		filter.ParamInclude:      nameEnum(r.relations(false), open),
 		filter.ParamExpand:       nameEnum(r.relations(true), open),
 	}
+	offset := offsetSchema(r)
+	if offset != nil {
+		offset.Description = offsetDescription
+		properties[filter.ParamOffset] = offset
+	}
 	if r.keepsDeletedRows() {
 		properties[filter.ParamIncludeDeleted] = &Schema{Type: Types{"boolean"}}
 	}

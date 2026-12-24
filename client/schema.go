@@ -242,6 +242,10 @@ type ListSchema struct {
 	// estimate (PageInfo.TotalCountEstimated) is unbounded. Zero when
 	// counts read every row.
 	TotalsUpTo int64 `json:"totals_up_to,omitempty"`
+	// MaxOffset is the most rows ListParams.Offset skips on a resource that
+	// offers offset paging; a larger offset is E2067 on offset. Zero when
+	// the resource pages by cursor alone, where any offset is.
+	MaxOffset int `json:"max_offset,omitempty"`
 }
 
 // check refuses bounds no quarry server sends, those of resource's document.

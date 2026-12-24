@@ -1232,6 +1232,7 @@ type SchemaDocumentListSchema struct {
 	DefaultPageSize *int64    `json:"default_page_size,omitempty"`
 	DeletedRows     *bool     `json:"deleted_rows,omitempty"`
 	MaxExpandRows   *int64    `json:"max_expand_rows,omitempty"`
+	MaxOffset       *int64    `json:"max_offset,omitempty"`
 	MaxPageSize     *int64    `json:"max_page_size,omitempty"`
 	Totals          *[]string `json:"totals"`
 	TotalsUpTo      *int64    `json:"totals_up_to,omitempty"`

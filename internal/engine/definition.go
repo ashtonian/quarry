@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -79,6 +80,9 @@ type Declared struct {
 	deleted     string
 	pageSize    int
 	maxPageSize int
+	// maxOffset is the most rows a list request skips (OffsetPaging), 0 for
+	// a resource that pages by cursor alone.
+	maxOffset int
 	// maxExpand is the most related rows a page expands (MaxExpandRows).
 	maxExpand int
 	// estimateThreshold is the estimate below which an estimated total is
@@ -250,6 +254,10 @@ func checkResourceConfig(cfg resourceConfig) error {
 		err := fmt.Errorf("page size %d must be positive and at most the maximum %d", cfg.pageSize, cfg.maxPage)
 		return err
 	}
+	if cfg.maxOffset != nil && (*cfg.maxOffset < 0 || *cfg.maxOffset > math.MaxInt32) {
+		err := fmt.Errorf("OffsetPaging(%d): the largest offset is positive, at most %d, or 0 for the default", *cfg.maxOffset, math.MaxInt32)
+		return err
+	}
 	if cfg.maxExpandRows <= 0 {
 		err := fmt.Errorf("MaxExpandRows %d is not positive", cfg.maxExpandRows)
 		return err
@@ -292,6 +300,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 		deleted:           cfg.deleted,
 		pageSize:          cfg.pageSize,
 		maxPageSize:       cfg.maxPage,
+		maxOffset:         cfg.offsetBound(),
 		maxExpand:         cfg.maxExpandRows,
 		estimateThreshold: cfg.estimateThreshold,
 		totals:            totals,

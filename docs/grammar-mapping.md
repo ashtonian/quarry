@@ -84,6 +84,7 @@ A list endpoint reads the `filter.Param*` parameters ([request parameters](http-
 | `filter` | — : a parameter per condition, with `or=(…)` and `and=(…)` for logic | — : a parameter per declared filter | predicates in Go: `Query().Where(…)` | — : the `WHERE` clause is fixed; an optional condition takes `(sqlc.narg('f')::text IS NULL OR f = sqlc.narg('f'))`, one per field and operator ([sqlc#3414](https://github.com/sqlc-dev/sqlc/issues/3414), open) |
 | `sort` | `order=f.desc,g`, with `nullsfirst` / `nullslast` | DRF's `OrderingFilter`: `ordering=-f,g`; django-filter's `OrderingFilter`, CSV, named by the attribute it is declared as | `Order(ent.Asc(user.FieldName))`, `Order(user.ByName(sql.OrderDesc()))` | — : `ORDER BY` is fixed; `CASE WHEN @asc::bool THEN f END ASC, CASE WHEN NOT @asc::bool THEN f END DESC` per sortable field ([sqlc#2061](https://github.com/sqlc-dev/sqlc/issues/2061), open) |
 | `cursor` | — : `limit` and `offset`, or a `Range` header | DRF's `CursorPagination` (`cursor_query_param`) | — : `Limit` and `Offset`; the entgql extension's Relay `after` / `before` | — : a keyset predicate written for one order, `(f, id) > (@f::bigint, @id::text)`, with its `ORDER BY` and `LIMIT` |
+| `offset` | `offset=n`, or the start of a `Range` | DRF's `LimitOffsetPagination` (`offset`), or `PageNumberPagination`, which names a page | `Offset(n)` | `OFFSET @skip` |
 | `page_size` | `limit=n`, or `Range: 0-19` with `Range-Unit: items` | DRF's `page_size_query_param` (off unless set), or `limit` under `LimitOffsetPagination` | `Limit(n)`; entgql `first` / `last` | `LIMIT @page_size` |
 | `include_total` | `Prefer: count=exact`, `planned` or `estimated`; the total follows the `/` of `Content-Range` | DRF's page-number and limit-offset pages carry `count` | `Count(ctx)`, a query of its own | a `count(*)` query of its own (`:one`), repeating the filter |
 | `include_deleted` | — | — | — | — : `deleted_at IS NULL` written into each query |
@@ -119,11 +120,11 @@ What quarry does with each, where it differs:
 
 ## Paging
 
-quarry pages by keyset only. `page_size` sets the page (the resource's default, 50 unless `quarry.PageSize` says otherwise; a size above its maximum, 1000 by default, is clamped; `page_size=0` asks for no rows, only the facets or the total the request names beside it ([totals](queries.md#totals)); a negative or non-integer size is E2067). Each page's `page_info` carries `start_cursor` and `end_cursor` toward the pages that exist, with `has_prev_page` and `has_next_page`, and `cursor` takes either one back. The next page seeks past the last row's key rather than counting rows, so with an index on the sort's columns it costs the same at any depth, and rows inserted or deleted before the cursor neither repeat nor skip a row. A cursor is opaque, capped at 4 KiB, and refused with E2082 under another sort, key or release generation ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)). There is no offset, page number or `Range`: `offset` and `limit` are E2071 like any unknown parameter.
+quarry pages by keyset. `page_size` sets the page (the resource's default, 50 unless `quarry.PageSize` says otherwise; a size above its maximum, 1000 by default, is clamped; `page_size=0` asks for no rows, only the facets or the total the request names beside it ([totals](queries.md#totals)); a negative or non-integer size is E2067). Each page's `page_info` carries `start_cursor` and `end_cursor` toward the pages that exist, with `has_prev_page` and `has_next_page`, and `cursor` takes either one back. The next page seeks past the last row's key rather than counting rows, so with an index on the sort's columns it costs the same at any depth, and rows inserted or deleted before the cursor neither repeat nor skip a row. A cursor is opaque, capped at 4 KiB, and refused with E2082 under another sort, key or release generation ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)). A resource that declares `quarry.OffsetPaging` also answers `offset`, up to a bound ([offset paging](queries.md#offset-paging)). There is no page number or `Range`, and `limit` is E2071 like any unknown parameter.
 
 | | quarry | PostgREST | DRF | ent | sqlc |
 |---|---|---|---|---|---|
-| Offset | — | `limit` / `offset`, `Range: 10-` | `LimitOffsetPagination`, `PageNumberPagination` | `Limit`, `Offset` | `LIMIT @page_size OFFSET @skip` |
+| Offset | `offset`, on a resource that declares `OffsetPaging`, up to its bound | `limit` / `offset`, `Range: 10-` | `LimitOffsetPagination`, `PageNumberPagination` | `Limit`, `Offset` | `LIMIT @page_size OFFSET @skip` |
 | Cursor | Keyset under any allowed sort, both directions | — | `CursorPagination`: an opaque cursor, forward and reverse only, needing a unique, unchanging ordering (`-created` by default) | entgql's Relay connections | — : a keyset predicate written for one order |
 | Page size | `page_size`, clamped to the maximum | `limit`, or the `Range` header; the server may return fewer | `page_size_query_param`, `max_page_size` | `Limit` | `LIMIT @page_size` |
 | Total | `include_total=exact` or `estimated` | `Prefer: count=exact`, `planned` or `estimated` in `Content-Range` | `count` on page-number and limit-offset pages | `Count` | A `count(*)` query of its own |
@@ -177,7 +178,7 @@ A quarry patch is RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or 
 
 What quarry refuses that one of the others accepts. sqlc runs whatever SQL a query holds, so a fixed query can do each of these; quarry refuses them as requests a client shapes:
 
-- **Offset paging.** `offset`, `limit` or a page number, each E2071 as an unknown parameter; a `Range` header is ignored. Keyset cursors only, so a client cannot jump to page N.
+- **Offset paging by default, `limit` and page numbers.** `limit` and `page` are E2071 as unknown parameters, and a `Range` header is ignored. `offset` is answered only by a resource that declares `quarry.OffsetPaging`, up to its bound ([offset paging](queries.md#offset-paging)), and a client computes it from a page number.
 - **Request-chosen NULL placement, sorts on related rows or counts, more than 3 sort fields** (by default): PostgREST's `nullsfirst` and to-one embed columns, ent's `ByPostsCount` and `OrderNullsFirst`. A server can still declare a count as a sortable [computed column](queries.md#computed-columns).
 - **Operators outside the table** (E2072): regular expressions (`match`, `imatch`, `regex`, `iregex`), `isdistinct`, contained-by (`cd`, `contained_by`), the range operators (`ov` on a range, `sl`, `sr`, `nxr`, `nxl`, `adj`), array length (`len`, `sqljson.LenEQ`) and Django's date-part transforms. PostgREST's `any` / `all` modifiers are `$or` / `$and` of the operator, and `has_keys` / `has_any_keys` `$and` / `$or` of `$has_key`.
 - **Undeclared fields and members** (E2071): PostgREST filters any column and any JSON key it can read, Django any key through a key lookup; quarry only the fields tagged `quarry:"filter"`, the key, and declared paths.
@@ -193,7 +194,6 @@ Each request below is one of those gaps as a client sends it, with the status an
 
 | Request | quarry's answer |
 |---|---|
-| `GET ?offset=10` | 422 E2071 |
 | `GET ?limit=10` | 422 E2071 |
 | `GET ?page=2` | 422 E2071 |
 | `GET ?sort=name.nullsfirst` | 422 E2079 |

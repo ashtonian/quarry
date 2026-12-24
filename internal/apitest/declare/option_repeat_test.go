@@ -51,6 +51,7 @@ func TestDefine_RefusesAValueSetTwice(t *testing.T) {
 		{[]string{"EstimatedTotalsOnly"}, quarry.EstimatedTotalsOnly(), quarry.EstimatedTotalsOnly(), `EstimatedTotalsOnly() and EstimatedTotalsOnly() both set the totals a request may ask for`},
 		{[]string{"TotalsUpTo"}, quarry.TotalsUpTo(100), quarry.TotalsUpTo(1000), `TotalsUpTo(100) and TotalsUpTo(1000) both set the bound of a total's count`},
 		{[]string{"MaxExpandRows"}, quarry.MaxExpandRows(5), quarry.MaxExpandRows(500), `MaxExpandRows(5) and MaxExpandRows(500) both set the most rows a page expands`},
+		{[]string{"OffsetPaging"}, quarry.OffsetPaging(5), quarry.OffsetPaging(500), `OffsetPaging(5) and OffsetPaging(500) both set offset paging`},
 		{[]string{"SearchSubstring", "SearchLanguage"}, quarry.SearchSubstring(), quarry.SearchLanguage("english"), `SearchSubstring() and SearchLanguage("english") both set the search mode`},
 		{[]string{"CreatedAt"}, quarry.CreatedAt("created_at"), quarry.CreatedAt("made_at"), `CreatedAt("created_at") and CreatedAt("made_at") both set the creation stamp's column`},
 		{[]string{"UpdatedAt"}, quarry.UpdatedAt("updated_at"), quarry.UpdatedAt("changed_at"), `UpdatedAt("updated_at") and UpdatedAt("changed_at") both set the update stamp's column`},

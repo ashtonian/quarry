@@ -71,7 +71,6 @@ func gapRequests() []gapRequest {
 		return req
 	}
 	requests := []gapRequest{
-		{Label: "`GET ?offset=10`", Method: "GET", Query: url.Values{"offset": {"10"}}},
 		{Label: "`GET ?limit=10`", Method: "GET", Query: url.Values{"limit": {"10"}}},
 		{Label: "`GET ?page=2`", Method: "GET", Query: url.Values{"page": {"2"}}},
 		{Label: "`GET ?sort=name.nullsfirst`", Method: "GET", Query: url.Values{"sort": {"name.nullsfirst"}}},

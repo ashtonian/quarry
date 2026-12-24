@@ -171,6 +171,22 @@ func TotalsUpTo(n int64) ResourceOption {
 	return option
 }
 
+// DefaultMaxOffset is the most rows a list of a resource that offers offset
+// paging skips, unless OffsetPaging says otherwise.
+const DefaultMaxOffset = engine.DefaultMaxOffset
+
+// OffsetPaging lets the resource's list requests skip rows by offset
+// (ListInput.Offset, the offset parameter) beside paging by cursor, up to
+// maxOffset rows, or DefaultMaxOffset when it is 0. The database reads and
+// discards the rows an offset skips, and rows written between two requests
+// shift the pages an offset names, so a list past the bound, and a walk that
+// must miss no row, pages by cursor. A resource that offers it has no field
+// filtered by the name offset.
+func OffsetPaging(maxOffset int) ResourceOption {
+	option := engine.OffsetPaging(maxOffset)
+	return option
+}
+
 // DefaultMaxExpandRows is the most related rows one page of a list
 // expands (MaxExpandRows).
 const DefaultMaxExpandRows = engine.DefaultMaxExpandRows

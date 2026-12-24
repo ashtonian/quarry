@@ -97,6 +97,7 @@ function checkRows<T>(opts: ListOptions<T>): void {
   const shaping: [string, boolean][] = [
     ["page_size", Boolean(opts.pageSize)],
     ["cursor", Boolean(opts.cursor)],
+    ["offset", Boolean(opts.offset)],
     ["sort", sort !== ""],
     ["include", sendsNames(opts.include)],
     ["fields", sendsNames(opts.fields)],
@@ -123,6 +124,9 @@ function buildListQuery<T>(opts: ListOptions<T>, filter: Encoded<unknown> | unde
   }
   if (opts.cursor) {
     params.set("cursor", opts.cursor);
+  }
+  if (opts.offset) {
+    params.set("offset", String(opts.offset));
   }
   if (opts.pageSize) {
     params.set("page_size", String(opts.pageSize));
@@ -215,6 +219,7 @@ function buildListBody<T>(opts: ListOptions<T>, filter: Encoded<unknown> | undef
   const sort = opts.sort === undefined ? "" : encodeSort(opts.sort);
   if (sort) body["sort"] = sort;
   if (opts.cursor) body["cursor"] = opts.cursor;
+  if (opts.offset) body["offset"] = opts.offset;
   if (opts.pageSize) body["page_size"] = opts.pageSize;
   if (opts.noRows) body["page_size"] = 0;
   if (opts.includeTotal) body["include_total"] = opts.includeTotal;
@@ -1263,7 +1268,7 @@ export function createClient(cfg: ClientConfig): Client {
   // validateRequest checks a list's or a facet request's members against
   // name's schema, related schemas included, in the order quarry's list
   // route parses them (quarry/list.go), so a request with several faults is
-  // refused with the server's first: include_total, include_deleted, search,
+  // refused with the server's first: offset, include_total, include_deleted, search,
   // the filter, sort, include, facets, the field mask, the expansions, then
   // whether the resource serves facets at all.
   async function validateRequest<T>(name: string, opts: ListOptions<T>, filter: Encoded<Record<string, unknown>> | undefined, reqOpts: RequestOptions | undefined, reads: SchemaReads): Promise<void> {
@@ -1271,6 +1276,9 @@ export function createClient(cfg: ClientConfig): Client {
     // A document that predates totals or deleted_rows says nothing of that
     // parameter: the server judges it. include_total is checked when it is
     // sent, as listQuery and listBody send it.
+    if (opts.offset) {
+      v.validateOffset(opts.offset, opts.cursor);
+    }
     const totals = v.answeredTotals();
     if (opts.includeTotal && totals !== undefined && !totals.includes(opts.includeTotal)) {
       throw new SchemaValidationError("include_total", Code.InvalidListParam, `include_total must be ${totals.join(" or ")} on this resource, got ${JSON.stringify(opts.includeTotal)}`);
@@ -1384,7 +1392,9 @@ export function createClient(cfg: ClientConfig): Client {
       async function* listAll(opts: Omit<ListOptions<C>, "cursor"> = {}, reqOpts?: ListRequestOptions): AsyncIterableIterator<ListResult<T>> {
         let cursor: string | undefined;
         for (;;) {
-          const { page, url } = await listPage(cursor === undefined ? opts : { ...opts, cursor }, reqOpts);
+          // A cursor says where its page starts, so the offset goes with the
+          // first page's request.
+          const { page, url } = await listPage(cursor === undefined ? opts : { ...opts, cursor, offset: 0 }, reqOpts);
           yield page;
           if (!page.page_info.has_next_page) return;
           const next = page.page_info.end_cursor;

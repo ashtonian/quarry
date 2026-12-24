@@ -27,7 +27,7 @@ import (
 // route table, which are compiled once. The bound is the count, the same
 // on darwin/arm64, linux/amd64 and linux/arm64, so a change that adds to
 // it raises it here, deliberately.
-const maxStencilsPerRowType = 152
+const maxStencilsPerRowType = 154
 
 // maxHandleStencilsPerRowType bounds the same count for the catalog an
 // application writes by hand for a row type, one handle of every type

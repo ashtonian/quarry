@@ -152,7 +152,7 @@ A collection's path is below `Config.BaseURL`: `NewClient(api, "devices")`, or `
 |---|---|---|
 | `Client.List` | `GET {collection}?{ListParams.Values}`; once that URL is longer than `Config.MaxURLLength`, `ListParams.Body` as `application/json` by `Config.ListBodyMethod`: `POST {collection}/query`, declared safe to replay (`httpx.WithReplaySafe`) since it reads as the GET does, or `QUERY {collection}`, safe by its method ([large lists](#large-lists)) | `client.Page[T]` |
 | `Client.ListInto[U]` | As `List` | `client.Page[U]`: the items decoded into `U`, a projection such as a field mask's |
-| `Client.Pages` | `List`, then `List` again with each page's `end_cursor` as the cursor while `has_next_page` is true | `iter.Seq2[client.Page[T], error]` |
+| `Client.Pages` | `List`, then `List` again with each page's `end_cursor` as the cursor, and no `Offset`, while `has_next_page` is true | `iter.Seq2[client.Page[T], error]` |
 | `Client.PagesInto[U]` | As `Pages` | `iter.Seq2[client.Page[U], error]` |
 | `Client.Facets` | `List` of `{facets, filter, search, include_deleted}` with `NoRows` (`page_size=0`), sent as `List` sends it | `client.FacetsAnswer` |
 | `Client.Get` | `GET {collection}/{client.ItemPath(key…)}?{GetParams.Values}` | `client.Row[T]`, its `ETag` from the answer's |

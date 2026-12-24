@@ -104,6 +104,9 @@ type CursorPlan struct {
 	Keys      []CursorKey
 	Reverse   bool
 	HasCursor bool
+	// Offset is the rows the page's query skips; above 0 the page has rows
+	// before it, as one after a cursor does.
+	Offset int
 }
 
 // Token mints the PageToken positioned at a row. get resolves a key's value
@@ -709,7 +712,7 @@ func NewPage[T any](items []T, limit int, plan CursorPlan, value func(item T, co
 		page.PageInfo.HasNextPage = true // the backward seek started from a later page
 	} else {
 		page.PageInfo.HasNextPage = hasMore
-		page.PageInfo.HasPrevPage = plan.HasCursor
+		page.PageInfo.HasPrevPage = plan.HasCursor || plan.Offset > 0
 	}
 	if page.PageInfo.HasNextPage {
 		last := items[len(items)-1]

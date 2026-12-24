@@ -320,38 +320,83 @@ func TestBuild_OffersIncludeDeletedWhereTheDocumentKeepsDeletedRows(t *testing.T
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			def := quarry.MustDefine[archivedRow]("archived_rows", tc.opts...)
-			res, err := def.Bind(providertest.Compile(filtersql.SQLite()))
-			require.NoError(t, err)
-			reg := exchange.NewSchemaRegistry()
-			require.NoError(t, exchange.RegisterResource(reg, res))
-			routes, err := exchange.Routes(res, func(context.Context, exchange.Request) (quarry.Scope, error) {
-				return quarry.Scope{}, nil
-			})
-			require.NoError(t, err)
-			doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "rows", Version: "1"}, reg, quarryopenapi.Resource("/rows", res, routes))
-			require.NoError(t, err)
-			requireValidOpenAPI(t, doc)
+			native, parameter, member := listDocuments(t, filter.ParamIncludeDeleted, tc.opts...)
+			assert.Equal(t, &tc.deleted, native.DeletedRows, "the native document's list.deleted_rows")
+			assert.Equal(t, tc.deleted, parameter != nil, "the list's include_deleted parameter")
+			assert.Equal(t, tc.deleted, member != nil, "the list body's include_deleted member")
+		})
+	}
+}
 
-			native := reg.SchemaFor("archived_rows")
-			require.NotNil(t, native)
-			require.NotNil(t, native.List)
-			assert.Equal(t, &tc.deleted, native.List.DeletedRows, "the native document's list.deleted_rows")
-			list := operation(doc, "GET", "/rows")
-			require.NotNil(t, list)
-			hasParameter := slices.ContainsFunc(list.Parameters, func(p *quarryopenapi.Parameter) bool {
-				named := p.In == "query" && p.Name == filter.ParamIncludeDeleted
-				return named
-			})
-			assert.Equal(t, tc.deleted, hasParameter, "the list's include_deleted parameter")
-			query := operation(doc, "POST", "/rows/query")
-			require.NotNil(t, query)
-			require.NotNil(t, query.RequestBody)
-			ref := query.RequestBody.Content["application/json"].Schema.Ref
-			body := doc.Components.Schemas[strings.TrimPrefix(ref, "#/components/schemas/")]
-			require.NotNil(t, body, "the list body component %s", ref)
-			_, hasMember := body.Properties[filter.ParamIncludeDeleted]
-			assert.Equal(t, tc.deleted, hasMember, "the list body's include_deleted member")
+// listDocuments defines archived_rows with opts and builds its documents:
+// the native list section, and the OpenAPI list's query parameter and list
+// body member of that name, each nil where the document has none.
+func listDocuments(t *testing.T, name string, opts ...quarry.ResourceOption) (*client.ListSchema, *quarryopenapi.Parameter, *quarryopenapi.Schema) {
+	t.Helper()
+	def := quarry.MustDefine[archivedRow]("archived_rows", opts...)
+	res, err := def.Bind(providertest.Compile(filtersql.SQLite()))
+	require.NoError(t, err)
+	reg := exchange.NewSchemaRegistry()
+	require.NoError(t, exchange.RegisterResource(reg, res))
+	routes, err := exchange.Routes(res, func(context.Context, exchange.Request) (quarry.Scope, error) {
+		return quarry.Scope{}, nil
+	})
+	require.NoError(t, err)
+	doc, err := quarryopenapi.Build(quarryopenapi.Info{Title: "rows", Version: "1"}, reg, quarryopenapi.Resource("/rows", res, routes))
+	require.NoError(t, err)
+	requireValidOpenAPI(t, doc)
+
+	native := reg.SchemaFor("archived_rows")
+	require.NotNil(t, native)
+	require.NotNil(t, native.List)
+	list := operation(doc, "GET", "/rows")
+	require.NotNil(t, list)
+	var parameter *quarryopenapi.Parameter
+	at := slices.IndexFunc(list.Parameters, func(p *quarryopenapi.Parameter) bool {
+		named := p.In == "query" && p.Name == name
+		return named
+	})
+	if at >= 0 {
+		parameter = list.Parameters[at]
+	}
+	query := operation(doc, "POST", "/rows/query")
+	require.NotNil(t, query)
+	require.NotNil(t, query.RequestBody)
+	ref := query.RequestBody.Content["application/json"].Schema.Ref
+	body := doc.Components.Schemas[strings.TrimPrefix(ref, "#/components/schemas/")]
+	require.NotNil(t, body, "the list body component %s", ref)
+	member := body.Properties[name]
+	return native.List, parameter, member
+}
+
+// The document offers offset, as a list parameter and a member of the list
+// body bounded as the native document's list.max_offset, exactly where the
+// resource offers offset paging.
+func TestBuild_OffersOffsetWhereTheResourcePagesByOffset(t *testing.T) {
+	cases := []struct {
+		name string
+		opts []quarry.ResourceOption
+		max  int
+	}{
+		{"the default bound", []quarry.ResourceOption{quarry.OffsetPaging(0)}, quarry.DefaultMaxOffset},
+		{"a bound of its own", []quarry.ResourceOption{quarry.OffsetPaging(500)}, 500},
+		{"cursors alone", nil, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			native, parameter, member := listDocuments(t, filter.ParamOffset, tc.opts...)
+			assert.Equal(t, tc.max, native.MaxOffset, "the native document's list.max_offset")
+			if tc.max == 0 {
+				assert.Nil(t, parameter)
+				assert.Nil(t, member)
+				return
+			}
+			bound := json.Number(strconv.Itoa(tc.max))
+			require.NotNil(t, parameter)
+			require.NotNil(t, parameter.Schema)
+			assert.Equal(t, &bound, parameter.Schema.Maximum)
+			require.NotNil(t, member)
+			assert.Equal(t, &bound, member.Maximum)
 		})
 	}
 }

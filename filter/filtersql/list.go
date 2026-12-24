@@ -173,6 +173,7 @@ type listConfig struct {
 	sortParam   string
 	sortResult  *filter.SortResult
 	cursor      string
+	offset      int
 	limit       int
 	maxLimit    int
 	policy      *filter.PolicyConstraints
@@ -213,6 +214,13 @@ func ListSortResult(sr *filter.SortResult) ListOption {
 // ListCursor sets the opaque cursor string.
 func ListCursor(cursor string) ListOption {
 	listOption := func(c *listConfig) { c.cursor = cursor }
+	return listOption
+}
+
+// ListOffset skips n rows of the list, in its sort's order, before the page.
+// It excludes a cursor: each says where the page starts.
+func ListOffset(n int) ListOption {
+	listOption := func(c *listConfig) { c.offset = n }
 	return listOption
 }
 
@@ -294,7 +302,7 @@ func ListStartParam(n int) ListOption {
 
 // ListResult contains the composed SQL fragments.
 type ListResult struct {
-	// Fragment is WHERE … ORDER BY … LIMIT n, appended to SELECT … FROM
+	// Fragment is WHERE … ORDER BY … LIMIT n [OFFSET m], appended to SELECT … FROM
 	// <table>, the schema's Name. On a dialect whose indexes order a sort
 	// key's classes apart from the walk, CockroachDB's NULLs and NaNs, it
 	// also selects the rows whose key is among the first page of each
@@ -309,7 +317,10 @@ type ListResult struct {
 	Args       []any
 	FetchLimit int
 	Limit      int
-	Sort       *filter.SortResult
+	// Offset is the rows the page skips (ListOffset), which Fragment does
+	// and Where and OrderBy alone do not.
+	Offset int
+	Sort   *filter.SortResult
 	// Cursor is the keyset plan for building the page from the fetched
 	// rows: pass it with Limit to filter.NewPage.
 	Cursor    filter.CursorPlan
@@ -346,6 +357,7 @@ type ComposedList struct {
 	// page.
 	token  *filter.PageToken
 	limit  int
+	offset int
 	search string
 	total  filter.Total
 	// countUpTo is the most rows the count reads (ListCountUpTo); 0 counts
@@ -381,7 +393,7 @@ func (c *ComposedList) Cursor() *filter.PageToken { return c.token }
 // Plan is the keyset plan that turns the fetched rows into a page
 // (filter.NewPage).
 func (c *ComposedList) Plan() filter.CursorPlan {
-	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil}
+	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset}
 	if c.token != nil {
 		plan.Reverse = c.token.Reverse
 	}
@@ -391,6 +403,9 @@ func (c *ComposedList) Plan() filter.CursorPlan {
 // Limit is the page size, clamped to the query's maximum: a page fetches
 // Limit+1 rows to tell whether another follows.
 func (c *ComposedList) Limit() int { return c.limit }
+
+// Offset is the rows the page skips; 0 skips none.
+func (c *ComposedList) Offset() int { return c.offset }
 
 // Search is the full-text search query, "" for none. It narrows the page,
 // the count and the facets and never orders them.
@@ -479,6 +494,15 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 		return nil, err
 	}
 
+	if cfg.offset < 0 {
+		err := fmt.Errorf("composing a list: offset %d is negative", cfg.offset)
+		return nil, err
+	}
+	if cfg.offset > 0 && cfg.cursor != "" {
+		err := fmt.Errorf("composing a list: a cursor and an offset both say where the page starts")
+		return nil, err
+	}
+
 	now := cfg.now
 	if now.IsZero() {
 		now = lq.filterConfig.Now()
@@ -535,7 +559,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	}
 
 	c := &ComposedList{
-		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit,
+		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
 		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
 		tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
 	}
@@ -638,7 +662,9 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// every placeholder is read and a segment reads the same arguments.
 	split := splitSort(d, lq.filterSchema.Name, keys, lq.keys)
 	if split != nil {
-		segments, err := split.in(matched, plan.Reverse, bounds, fetchLimit)
+		// The page is among the first offset+fetchLimit rows of the walk,
+		// so each segment reads that many.
+		segments, err := split.in(matched, plan.Reverse, bounds, c.offset+fetchLimit)
 		if err != nil {
 			return nil, err
 		}
@@ -648,6 +674,9 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 		parts = append(parts, orderBy)
 	}
 	parts = append(parts, fmt.Sprintf("LIMIT %d", fetchLimit))
+	if c.offset > 0 {
+		parts = append(parts, fmt.Sprintf("OFFSET %d", c.offset))
+	}
 
 	result := &ListResult{
 		Fragment:   strings.Join(parts, " "),
@@ -656,6 +685,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 		Args:       args,
 		FetchLimit: fetchLimit,
 		Limit:      c.limit,
+		Offset:     c.offset,
 		Sort:       c.sort,
 		Cursor:     plan,
 	}

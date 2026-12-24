@@ -3867,6 +3867,12 @@
             "minimum": -9223372036854776000,
             "type": "integer"
           },
+          "max_offset": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "max_page_size": {
             "format": "int64",
             "maximum": 9223372036854776000,

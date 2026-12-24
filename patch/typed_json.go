@@ -296,7 +296,8 @@ func mergedIntoNothing(t reflect.Type, merge any) (any, error) {
 	}
 	out := make(map[string]any, len(obj))
 	for name, value := range obj {
-		if jsonNil(reflect.ValueOf(value)) {
+		deleted := jsonNil(reflect.ValueOf(value))
+		if deleted {
 			continue
 		}
 		member, err := mergedIntoNothing(memberType(t, name), value)
@@ -522,7 +523,8 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			// fill or cut.
 			var n any
 			_, object := value.(map[string]any)
-			if object && !codesItself(field.Type()) {
+			merges := object && !codesItself(field.Type())
+			if merges {
 				var below []*memberError
 				n, below, err = m.member(field.Type(), value, present && !fieldOmits(field), append(slices.Clip(at), name))
 				members = append(members, membersOf(name, name, below)...)

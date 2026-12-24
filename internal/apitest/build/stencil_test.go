@@ -24,9 +24,11 @@ import (
 // every generic function those reach, is compiled again for each row type,
 // so their number sets what each row type costs to compile. Work that does
 // not need T belongs to the engine (internal/engine) and to exchange's
-// route table, which are compiled once. The bound is the count, the same
-// on darwin/arm64, linux/amd64 and linux/arm64, so a change that adds to
-// it raises it here, deliberately.
+// route table, which are compiled once. The bound is the count on Go 1.27,
+// which CI's unit tests run on, the same on darwin/arm64, linux/amd64 and
+// linux/arm64, so a change that adds to it raises it here, deliberately.
+// Go 1.28's compiler reuses an instantiation a package the probe imports
+// already compiled, so it counts fewer.
 const maxStencilsPerRowType = 152
 
 // maxHandleStencilsPerRowType bounds the same count for the catalog an
@@ -81,9 +83,10 @@ func TestStencilsPerRowType(t *testing.T) {
 // that carry type arguments.
 func stencilsIn(t *testing.T, pkg string) []string {
 	t.Helper()
-	listed := quarrytest.GoOutput(t, "list", "-export", "-f", "{{.Export}}", pkg)
-	archive := strings.TrimSpace(string(listed))
-	require.NotEmpty(t, archive, "go list -export %s names no archive", pkg)
+	// Built here: the file go list -export names holds the package's export
+	// data alone from Go 1.28 on, none of its code.
+	archive := filepath.Join(t.TempDir(), "probe.a")
+	quarrytest.GoOutput(t, "build", "-o", archive, pkg)
 	nm := exec.CommandContext(t.Context(), "go", "tool", "nm", archive)
 	symbols, err := nm.Output()
 	exitErr, exited := errors.AsType[*exec.ExitError](err)

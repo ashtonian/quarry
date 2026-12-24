@@ -252,7 +252,7 @@ The rules:
 9. **Run time comes first.** A compile saving is never paid for with an allocation or an indirect call on a request's path. A shell that must not allocate stays small enough for the compiler to inline, which `go build -gcflags=-m` shows, and a test holds it: `TestQuery_RefiningAllocatesNoQuery`, `TestHandles_BuiltInPlaceAreNotAllocated`, and the allocation budgets of `TestWorkload`.
 10. **The root does not reuse an engine struct's name** for a type that is not that struct's counterpart: `TestSurface_DeclaresWhatACallerReads` holds a root struct to the engine's of the same name.
 
-`TestStencilsPerRowType` holds the result. Each bound is the count itself, so a change that adds a method to a generic type fails it, and raises the bound in the same commit when the method is worth its cost to every row type:
+`TestStencilsPerRowType` holds the result. Each bound is the count itself on Go 1.27, which CI's unit tests run on, so a change that adds a method to a generic type fails it, and raises the bound in the same commit when the method is worth its cost to every row type:
 
 | What one more row type adds | Probe | Functions |
 |---|---|---|
@@ -260,7 +260,7 @@ The rules:
 | A catalog written by hand, one handle of every type | `internal/stencilprobe/handles` | 359 |
 | An SDK's client of a resource | `client/quarryclient/internal/stencilprobe` | 74 |
 
-When a count rises, the test logs the functions compiled for the probe's two row types; the methods that appear once for each are what the change added.
+When a count rises, the test logs the functions compiled for the probe's two row types; the methods that appear once for each are what the change added. Go 1.28's compiler reuses an instantiation a package the probe imports already compiled, so it counts fewer than each bound and the test passes there with room.
 
 ## Releases
 

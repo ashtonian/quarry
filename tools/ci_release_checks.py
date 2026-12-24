@@ -49,9 +49,13 @@ CHECKS = {
     # Each published module's exported API against its last release's, which
     # it reads from their Go source and requirements alone (ENDINGS).
     "api-check": (ROOT, "tools/ci_api_check.py", "tools/ci_api_surface.go"),
-    # The memory each compile and link of the published modules takes, which
-    # follows from the same files.
-    "compile-memory": (ROOT, "tools/ci_compile_memory.py"),
+    # The memory each compile and link of the published modules takes. It
+    # follows from every module's Go source, and names only its script: a
+    # forced build of everything takes about five minutes of a runner, one
+    # more row type moves a compile's peak a little, and the bound leaves
+    # room, so a change to the source leaves it to the runs at full scope,
+    # the nightly's among them.
+    "compile-memory": ("tools/ci_compile_memory.py",),
 }
 # Modules nested in another module's directory are not part of its archive,
 # and prose at the root is in quarry's but read by none of its tests.
@@ -61,12 +65,10 @@ NESTED = {
     "quarry-client-release-check": ("client/quarryclient/",),
     # The example modules are published at no version.
     "api-check": ("examples/server/", "examples/sqlc/"),
-    "compile-memory": ("examples/server/", "examples/sqlc/"),
 }
 # The files a check reads of its module trees, by how their names end, where
 # that is not every file.
-GO_SOURCE = (".go", "go.mod", "go.sum")
-ENDINGS = {"api-check": GO_SOURCE, "compile-memory": GO_SOURCE}
+ENDINGS = {"api-check": (".go", "go.mod", "go.sum")}
 # Modules a check archives from the working tree beside its own, since its
 # module requires them at the version they release with it: each tree, and
 # the modules nested in it, which that archive does not hold.

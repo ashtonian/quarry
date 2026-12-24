@@ -105,23 +105,21 @@ class WiringTest(unittest.TestCase):
         self.assertRegex(MAKEFILE, r"(?m)^COMPILE_MEMORY_LIMIT_MIB \?= 2048$")
         self.assertRegex(MAKEFILE, r"(?m)^ci: .*\bcompile-memory\b")
 
-    def test_the_modules_job_runs_it(self):
-        self.assertIn("compile-memory", ci.CHECKS)
-        self.assertEqual(ci.CHECKS["compile-memory"], (ci.ROOT, "tools/ci_compile_memory.py"))
+    def test_the_modules_job_runs_it_at_full_scope(self):
         self.assertIn('make "${checks[@]}"', job("modules"))
+        self.assertIn("compile-memory", ci.release_checks(None))
+        # A change to the build files, which no check names, runs every check.
+        self.assertIn("compile-memory", ci.release_checks(["Makefile"]))
+        self.assertEqual(ci.release_checks(["tools/ci_compile_memory.py"]), ["compile-memory"])
 
-    def test_it_runs_for_what_a_build_reads(self):
-        reads = ["list.go", "go.mod", "go.sum", "internal/corpus/kit/backend.go", "quarrypgx/open.go", "quarrysql/go.mod",
-                 "client/quarryclient/go.sum", "internal/apitest/declare/key_test.go", "tools/ci_compile_memory.py"]
-        skips = ["README.md", "docs/queries.md", "quarrypgx/README.md", "sdk/ts/src/client.ts",
-                 "testdata/client_requests.json", "examples/server/server.go", "examples/sqlc/go.mod",
-                 "tools/check-quarry-release.sh"]
-        for path in reads:
+    def test_a_change_to_the_source_leaves_it_to_the_full_runs(self):
+        source = ["list.go", "go.mod", "go.sum", "internal/corpus/kit/backend.go", "quarrypgx/open.go", "quarrysql/go.mod",
+                  "client/quarryclient/go.sum", "internal/apitest/declare/key_test.go"]
+        for path in source:
             with self.subTest(path=path):
-                self.assertTrue(ci.reads("compile-memory", path))
-        for path in skips:
-            with self.subTest(path=path):
-                self.assertFalse(ci.reads("compile-memory", path))
+                checks = ci.release_checks([path])
+                self.assertTrue(checks)
+                self.assertNotIn("compile-memory", checks)
 
 
 if __name__ == "__main__":

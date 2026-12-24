@@ -110,7 +110,7 @@ CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`
 | `quarry-example` | either example, or any file of quarry's they build against | `make quarry-example-check` and `make test-quarry-cross-server`, with both servers up |
 | `quarry-sqlc` | the sqlc example's `sqlc.yaml`, SQL or generated code | `make quarry-sqlc-generate-check` |
 | `quarry-sdk` | the SDK, the corpora or the SDK's check scripts | The SDK's checks on its Node.js floor, then its runtime tests and packed consumer on the newest LTS |
-| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, `make api-check` and `make compile-memory` when a published module's Go source or requirements change, and go-ci-actions' `check-config` (`make release-config-check`) |
+| `modules` | a module's tree, documentation or the release configuration | `make docs-check`, the module archive checks of the modules touched, `make api-check` when a published module's Go source or requirements change, `make compile-memory` when the run is of every job, and go-ci-actions' `check-config` (`make release-config-check`) |
 | `lint` | any package, or the lint configuration | `make lint` on Go 1.27.0, the declared floor, so vet is also the floor's build check |
 | `quarry-benchmarks` | nightly | `tools/bench-quarry.sh`; the artifact `quarry-benchmarks-<commit>` holds each package's `benchmarks.txt`, `cpu.pprof` and `allocs.pprof` |
 | `vulncheck` | nightly | `make vulncheck`, whether main moved or not, since a vulnerability is published against code that has not changed |
@@ -215,9 +215,11 @@ A Go file in `tools/` is a program a check runs by its path (`go run tools/ci_ap
 
 ### Compile memory
 
-`make compile-memory` builds the test binary of every package of the published modules under both build tags, each package compiled afresh, with `tools/ci_compile_memory.py` as the build's `-toolexec`: it runs each tool the go command starts and records the tool's peak resident memory. It prints the ten largest and fails when one takes more than `COMPILE_MEMORY_LIMIT_MIB`, 2048 MiB by default. CI's `modules` job runs it when a published module's Go source or requirements change. It keeps nothing: the measurements live in a temporary directory for the length of the run.
+`make compile-memory` builds the test binary of every package of the published modules under both build tags, each package compiled afresh, with `tools/ci_compile_memory.py` as the build's `-toolexec`: it runs each tool the go command starts and records the tool's peak resident memory. It prints the ten largest and fails when one takes more than `COMPILE_MEMORY_LIMIT_MIB`, 2048 MiB by default. It keeps nothing: the measurements live in a temporary directory for the length of the run.
 
 The bound exists because a compile's memory follows what a package instantiates of quarry's generic API, not its size. The compiler writes a generic function once for each shape of type argument and a method of a generic type twice, about 330 functions for each row type a package declares a resource of, which costs the compile about 25 MiB a row type. A package declaring a few hundred of them takes several GiB, and the go command compiles as many packages at once as the host has CPUs, so a build can hold that many of the largest at once. So tests that declare many row types are spread over packages: the database corpus is a package for each topic under `internal/corpus`, and the root package's black-box tests a package for each under `internal/apitest`.
+
+CI's `modules` job runs the check when the run is of [every job](#continuous-integration): the nightly, and whatever else the change scope runs whole, such as a change to the workflows, the Makefile or the CI scripts. A change to the source alone does not select it. The forced build takes about five minutes of a runner, one more row type moves a compile's peak a little, and the bound leaves room, so a package that passes the bound fails the next nightly, not its pull request. `make ci` runs the check; run `make compile-memory` before a pull request that adds row types to a package near the bound.
 
 | Failure | Cause | Fix |
 |---|---|---|

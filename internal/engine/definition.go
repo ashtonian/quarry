@@ -61,7 +61,9 @@ type Declared struct {
 	// and a route's page (PartialItems): the one function of T the core
 	// calls.
 	PartialRow func(row reflect.Value, mask *FieldMask) any
-	// RowApplier applies an update's patch to a row of T (judgedRows).
+	// RowApplier applies a patch to a row of T: an update's as the store
+	// leaves the row (judgedRows), and a parsed one to a value the
+	// application holds (quarry.Resource.ApplyValidatedPatch).
 	RowApplier patch.RowApplier
 	Table      string
 	// PK are the key columns, in key order, keyOption the option that
@@ -140,11 +142,6 @@ type Declared struct {
 	writes writeDeclaration
 }
 
-// schemaGenerator generates the schemas T's struct tags declare, the
-// create schema holding the fields of createKeys, the key columns a create
-// body carries (ClientKeys, ClientOrGeneratedKeys).
-type schemaGenerator func(gen *core.SchemaGenerator, createKeys []string) (Schemas, error)
-
 // newResourceConfig is the configuration of a resource no option changes.
 func newResourceConfig() resourceConfig {
 	cfg := resourceConfig{
@@ -159,11 +156,10 @@ func (r *Declared) RowType() reflect.Type {
 	return r.rowType
 }
 
-// Define is quarry.Define's declaration without what depends on T: rowType is T,
-// and generate generates the schemas T's struct tags declare. A refusal
-// names the resource's table once, here; the phases name what they
-// refuse within it.
-func Define(table string, rowType reflect.Type, generate schemaGenerator, opts []ResourceOption) (*Declared, error) {
+// Define is quarry.Define's declaration without what depends on T: rowType
+// is T. A refusal names the resource's table once, here; the phases name
+// what they refuse within it.
+func Define(table string, rowType reflect.Type, opts []ResourceOption) (*Declared, error) {
 	cfg := newResourceConfig()
 	for _, opt := range opts {
 		opt(&cfg)
@@ -172,7 +168,7 @@ func Define(table string, rowType reflect.Type, generate schemaGenerator, opts [
 		err := fmt.Errorf("quarry: resource table %q is not a SQL identifier", table)
 		return nil, err
 	}
-	r, err := declareResource(table, rowType, generate, cfg)
+	r, err := declareResource(table, rowType, cfg)
 	if err != nil {
 		err = fmt.Errorf("quarry: %s: %w", table, err)
 		return nil, err
@@ -184,14 +180,15 @@ func Define(table string, rowType reflect.Type, generate schemaGenerator, opts [
 // before it resolved, and stops at the first refusal: the options, the
 // schemas T's struct tags generate, T's columns, the schemas as the
 // options shape them, the columns a request reads, how each column is
-// stored, what a request's fields name, and the writes.
-func declareResource(table string, rowType reflect.Type, generate schemaGenerator, cfg resourceConfig) (*Declared, error) {
+// stored, what a request's fields name, the writes, and the applier of the
+// patch schemas' patches.
+func declareResource(table string, rowType reflect.Type, cfg resourceConfig) (*Declared, error) {
 	err := checkResourceConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	r := newDeclaration(table, rowType, cfg)
-	err = r.generateSchemas(cfg, generate)
+	err = r.generateSchemas(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +216,28 @@ func declareResource(table string, rowType reflect.Type, generate schemaGenerato
 	if err != nil {
 		return nil, err
 	}
+	err = r.declareApplier()
+	if err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+// declareApplier builds the applier of the resource's patches and holds
+// the patch schemas, as the options customized them, to what it can write.
+func (r *Declared) declareApplier() error {
+	applier, err := patch.NewRowApplier(r.Gen, r.Cfg, r.rowType)
+	if err != nil {
+		return err
+	}
+	for _, schema := range []*patch.PatchSchema{r.PatchSchema, r.ServerPatchSchema} {
+		err = applier.CheckSchema(schema)
+		if err != nil {
+			return err
+		}
+	}
+	r.RowApplier = applier
+	return nil
 }
 
 // checkResourceConfig refuses a value two options set, options that

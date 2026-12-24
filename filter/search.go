@@ -90,7 +90,13 @@ func (s *SearchSchema) Mode() SearchMode {
 // GenerateSearchSchema generates a SearchSchema from struct tags on type T.
 // It searches by substring; set Language for stemmed full text.
 func GenerateSearchSchema[T any](g *core.SchemaGenerator) (*SearchSchema, error) {
-	t := reflect.TypeFor[T]()
+	searchSchema, err := GenerateSearchSchemaFor(g, reflect.TypeFor[T]())
+	return searchSchema, err
+}
+
+// GenerateSearchSchemaFor is GenerateSearchSchema of t, as
+// GenerateFilterSchemaFor is GenerateFilterSchema.
+func GenerateSearchSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*SearchSchema, error) {
 	kind := t.Kind()
 	if kind == reflect.Pointer {
 		t = t.Elem()

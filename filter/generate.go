@@ -35,7 +35,13 @@ func rowColumn(g *core.SchemaGenerator, field *core.Field, name, expr string) (s
 
 // GenerateFilterSchema generates a ResourceSchema from struct tags on type T.
 func GenerateFilterSchema[T any](g *core.SchemaGenerator) (*ResourceSchema, error) {
-	t := reflect.TypeFor[T]()
+	filterSchema, err := GenerateFilterSchemaFor(g, reflect.TypeFor[T]())
+	return filterSchema, err
+}
+
+// GenerateFilterSchemaFor is GenerateFilterSchema of t, a struct type or a
+// pointer to one, for a caller that holds the row type as a value.
+func GenerateFilterSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*ResourceSchema, error) {
 	kind := t.Kind()
 	if kind == reflect.Pointer {
 		t = t.Elem()
@@ -301,7 +307,13 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 
 // GenerateSortSchema generates a SortSchema from struct tags on type T.
 func GenerateSortSchema[T any](g *core.SchemaGenerator) (*SortSchema, error) {
-	t := reflect.TypeFor[T]()
+	sortSchema, err := GenerateSortSchemaFor(g, reflect.TypeFor[T]())
+	return sortSchema, err
+}
+
+// GenerateSortSchemaFor is GenerateSortSchema of t, as
+// GenerateFilterSchemaFor is GenerateFilterSchema.
+func GenerateSortSchemaFor(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, error) {
 	kind := t.Kind()
 	if kind == reflect.Pointer {
 		t = t.Elem()

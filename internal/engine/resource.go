@@ -1193,9 +1193,9 @@ func (r *Core) pathSchemas(decls []filter.PathDecl) (*filter.ResourceSchema, *fi
 
 // generateSchemas builds the parser configuration from the resource's
 // parser options, its table and the column types it declares, and from it
-// the schemas T's struct tags declare (generate), the create schema
-// holding the key columns a create body carries.
-func (r *Declared) generateSchemas(rc resourceConfig, generate schemaGenerator) error {
+// the schemas T's struct tags declare, the create schema holding the key
+// columns a create body carries.
+func (r *Declared) generateSchemas(rc resourceConfig) error {
 	tableOptions := func(pc *core.ParserConfig) {
 		types := make(map[string]core.SQLType, len(rc.sqlTypes))
 		for _, declaration := range rc.sqlTypes {
@@ -1220,7 +1220,7 @@ func (r *Declared) generateSchemas(rc resourceConfig, generate schemaGenerator) 
 	cfg = cfg.Effective()
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
 	createKeys := rc.keys.bodyColumns(rc.pk, rc.tenant)
-	s, err := generate(gen, createKeys)
+	s, err := tagSchemas(gen, r.rowType, createKeys)
 	if err != nil {
 		return err
 	}
@@ -1228,6 +1228,47 @@ func (r *Declared) generateSchemas(rc resourceConfig, generate schemaGenerator) 
 	r.PatchSchema, r.ServerPatchSchema, r.createSchema = s.Patch, s.ServerPatch, s.Create
 	r.Cfg, r.Gen, r.decoder = cfg, gen, cfg.Decoder()
 	return nil
+}
+
+// tagSchemas generates the filter, sort, search, patch and create schemas
+// rowType's struct tags declare, the create schema holding the fields of
+// createKeys too.
+func tagSchemas(gen *core.SchemaGenerator, rowType reflect.Type, createKeys []string) (Schemas, error) {
+	var (
+		s   Schemas
+		err error
+	)
+	s.Filter, err = filter.GenerateFilterSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating filter schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Patch, err = patch.GeneratePatchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating patch schema: %w", err)
+		return Schemas{}, err
+	}
+	s.ServerPatch, err = patch.GenerateServerPatchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating server patch schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Create, err = patch.GenerateCreateSchemaFor(gen, rowType, createKeys...)
+	if err != nil {
+		err = fmt.Errorf("creating create schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Sort, err = filter.GenerateSortSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("generating sort schema: %w", err)
+		return Schemas{}, err
+	}
+	s.Search, err = filter.GenerateSearchSchemaFor(gen, rowType)
+	if err != nil {
+		err = fmt.Errorf("creating search schema: %w", err)
+		return Schemas{}, err
+	}
+	return s, nil
 }
 
 // FilterSchema returns a copy of the filter schema.

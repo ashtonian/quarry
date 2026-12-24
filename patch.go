@@ -2,6 +2,7 @@ package quarry
 
 import (
 	"io"
+	"reflect"
 
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/patch"
@@ -91,13 +92,18 @@ func (t *Table) ParseServerMergePatch(body []byte) (*patch.ParsedPatch, error) {
 // resource did not parse, by hand or against another schema, is ErrForeign,
 // and one with findings (WithPatchFindings) ErrUnjudged.
 func (r *Resource[T]) ApplyValidatedPatch(parsed *patch.ParsedPatch, target T) (T, error) {
-	err := engine.Of(r.table).Core.OwnsPatch(parsed, "patch")
+	var zero T
+	c := engine.Of(r.table).Core
+	err := c.OwnsPatch(parsed, "patch")
 	if err != nil {
-		var zero T
 		return zero, err
 	}
-	applyValidatedPatch, err := r.applier.Apply(parsed, target)
-	return applyValidatedPatch, err
+	out := target
+	err = c.RowApplier.ApplyParsed(parsed, reflect.ValueOf(&out).Elem())
+	if err != nil {
+		return zero, err
+	}
+	return out, nil
 }
 
 // ApplyPatch validates a JSON Patch document and applies it to a struct.

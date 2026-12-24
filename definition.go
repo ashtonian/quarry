@@ -10,7 +10,6 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/engine"
-	"github.com/ashtonian/quarry/patch"
 )
 
 // Definition is a resource's declaration apart from any provider, typed by
@@ -72,36 +71,34 @@ func (d *Declaration) Declaration() *Declaration { return d }
 // dependencies with effects (BindOption): Define refuses parser options
 // that set the clock, which is WithClock's.
 func Define[T any](table string, opts ...ResourceOption) (*Definition[T], error) {
-	decl, err := engine.Define(table, reflect.TypeFor[T](), generateSchemas[T], opts)
+	declaration, err := declare(table, reflect.TypeFor[T](), opts)
 	if err != nil {
 		return nil, err
 	}
-	decl.PartialRow = partialRowOf[T]
-	applier, err := patch.NewApplier[T](decl.Gen, decl.Cfg)
-	if err != nil {
-		err = fmt.Errorf("quarry: %s: %w", table, err)
-		return nil, err
-	}
-	for _, schema := range []*patch.PatchSchema{decl.PatchSchema, decl.ServerPatchSchema} {
-		err = applier.CheckSchema(schema)
-		if err != nil {
-			err = fmt.Errorf("quarry: %s: %w", table, err)
-			return nil, err
-		}
-	}
-	decl.RowApplier = applier.Rows()
-	// The one place a core becomes a *Resource[T]: Bind and a model's bound
-	// resources both call it, so each row type compiles it once. The
-	// applier reads only what Define fixed, so every resource bound from d
-	// shares it.
-	resourceOf := func(c *engine.Core) any {
-		r := &Resource[T]{table: newTable(c), applier: applier}
-		return r
-	}
-	declaration := &Declaration{doc: engine.NewDocumentCache()}
-	declaration.def = &engine.Definition{Decl: decl, Root: declaration, ResourceOf: resourceOf}
+	// What a declaration holds of T: how a row is wrapped under a field
+	// mask, and the one place a core becomes a *Resource[T], which Bind and
+	// a model's bound resources both call.
+	declaration.def.Decl.PartialRow = partialRowOf[T]
+	declaration.def.ResourceOf = resourceOf[T]
 	d := &Definition[T]{decl: declaration}
 	return d, nil
+}
+
+// declare is Define apart from T, which rowType is.
+func declare(table string, rowType reflect.Type, opts []ResourceOption) (*Declaration, error) {
+	decl, err := engine.Define(table, rowType, opts)
+	if err != nil {
+		return nil, err
+	}
+	declaration := &Declaration{doc: engine.NewDocumentCache()}
+	declaration.def = &engine.Definition{Decl: decl, Root: declaration}
+	return declaration, nil
+}
+
+// resourceOf is the *Resource[T] of c.
+func resourceOf[T any](c *engine.Core) any {
+	r := &Resource[T]{table: newTable(c)}
+	return r
 }
 
 // MustDefine is Define for a declaration that cannot fail but for a

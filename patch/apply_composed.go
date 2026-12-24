@@ -25,11 +25,45 @@ type RowReads struct {
 	Time func(column string, at time.Time) (time.Time, error)
 }
 
-// RowApplier applies composed patches to rows of an Applier's T held as
-// reflect.Values, for a caller that does not compile for T. It is safe for
-// concurrent use.
+// RowApplier applies patches to rows of an Applier's T held as
+// reflect.Values, for a caller that does not compile for T: a composed
+// patch as the store leaves the row (Apply), and a parsed one as
+// Applier.Apply applies it (ApplyParsed). It is safe for concurrent use.
 type RowApplier struct {
 	applier *applier
+}
+
+// NewRowApplier builds the RowApplier of rows of typ, as NewApplier builds
+// the Applier of T, for a caller that holds the row type as a value.
+func NewRowApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.Type) (RowApplier, error) {
+	a, err := newApplier(gen, cfg, typ)
+	if err != nil {
+		return RowApplier{}, err
+	}
+	rows := RowApplier{applier: a}
+	return rows, nil
+}
+
+// CheckSchema is Applier.CheckSchema.
+func (a RowApplier) CheckSchema(schema *PatchSchema) error {
+	err := a.applier.checkSchema(schema)
+	return err
+}
+
+// ApplyParsed is Applier.Apply over out, a settable copy of the target that
+// it patches: what out shares with the target, a pointer target's value or
+// an embedded parent, it copies before writing. An out of another type than
+// the applier's rows is an error.
+func (a RowApplier) ApplyParsed(parsed *ParsedPatch, out reflect.Value) error {
+	typ := out.Type()
+	if typ != a.applier.typ {
+		rows := gowalker.TypeText(a.applier.typ)
+		given := gowalker.TypeText(typ)
+		err := fmt.Errorf("patch: applying a patch of %s to a %s", rows, given)
+		return err
+	}
+	err := a.applier.apply(parsed, out)
+	return err
 }
 
 // Rows applies composed patches by a's rules to rows held as

@@ -14,6 +14,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/jsonmerge"
 )
 
 // ChangedCondition is column IS DISTINCT FROM expr and, where a type's
@@ -222,12 +223,12 @@ func pgAssignedDocument(catalog *core.Catalog, table, column, doc string, t core
 // whatever its column's type (MemberDocument), since no cast makes a json
 // or text column a jsonb function's argument, and the jsonb result assigns
 // back to a jsonb, json or text column.
-func (d postgresDialect) MergePatch(doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func (d postgresDialect) MergePatch(doc string, patch map[string]any, wholes jsonmerge.Wholes, bind func(any) string) (string, error) {
 	mergePatch, err := pgMergePatch(d, doc, patch, wholes, bind)
 	return mergePatch, err
 }
 
-func pgMergePatch(d postgresFamily, doc string, patch map[string]any, wholes map[string]json.RawMessage, bind func(any) string) (string, error) {
+func pgMergePatch(d postgresFamily, doc string, patch map[string]any, wholes jsonmerge.Wholes, bind func(any) string) (string, error) {
 	doc, err := d.MemberDocument(doc)
 	if err != nil {
 		return "", err
@@ -238,10 +239,10 @@ func pgMergePatch(d postgresFamily, doc string, patch map[string]any, wholes map
 }
 
 // pgMerge compiles one merge patch (postgresDialect.MergePatch): wholes
-// are the objects of the patch the document may not hold, by pointer, and
-// levels counts the levels that name their target, each alias its own.
+// are the objects of the patch written whole, by pointer, and levels counts
+// the levels that name their target, each alias its own.
 type pgMerge struct {
-	wholes map[string]json.RawMessage
+	wholes jsonmerge.Wholes
 	bind   func(any) string
 	levels int
 }
@@ -249,17 +250,19 @@ type pgMerge struct {
 // level compiles the merge of patch, the patch's object at at, into the
 // document target: the target when it is an object (else {}), minus the
 // deleted keys, joined with one bound jsonb object holding the scalar and
-// array members and one two-argument jsonb_build_object per nested object,
-// which, where wholes names it, is the nested merge where the target holds
-// an object there and its whole document where it holds none. A level with
-// nested objects names its target once in a scalar subquery, and each
+// array members and the objects written whole whatever the target holds
+// (jsonmerge.Wholes.Replaced), and one two-argument jsonb_build_object per
+// object that merges, which, where the target may hold none
+// (jsonmerge.Wholes.Absent), is the nested merge where the target holds an
+// object there and its whole document where it holds none. A level with
+// objects that merge names its target once in a scalar subquery, and each
 // nested level reads its own target from that name, so target is evaluated
 // once, the SQL and its arguments grow linearly with the patch, and no
 // call nears PostgreSQL's 100-argument limit however wide a level is.
 func (m *pgMerge) level(target string, patch map[string]any, at []string) (string, error) {
 	self := "COALESCE(jsonb_path_query_first(" + target + `, 'strict $ ? (@.type() == "object")'), '{}'::jsonb)`
 	alias := ""
-	if hasNestedObject(patch) {
+	if m.nests(patch, at) {
 		alias = fmt.Sprintf("_merge%d", m.levels)
 		m.levels++
 		self, target = alias+".doc", self
@@ -272,16 +275,21 @@ func (m *pgMerge) level(target string, patch map[string]any, at []string) (strin
 		case nil:
 			deleted = append(deleted, k)
 		case map[string]any:
+			below := append(slices.Clip(at), k)
+			replaced, whole := m.wholes.Replaced[core.FormatPointer(below...)]
+			if whole {
+				members[k] = replaced
+				continue
+			}
 			key := m.bind(k) + "::text"
 			member := "(" + self + " -> " + key + ")"
-			below := append(slices.Clip(at), k)
 			sub, err := m.level(member, v, below)
 			if err != nil {
 				return "", err
 			}
-			whole, absent := m.wholes[core.FormatPointer(below...)]
-			if absent {
-				sub = "(CASE WHEN COALESCE(jsonb_typeof(" + member + ") = 'object', FALSE) THEN " + sub + " ELSE " + m.bind(string(whole)) + "::jsonb END)"
+			absent, mayBeAbsent := m.wholes.Absent[core.FormatPointer(below...)]
+			if mayBeAbsent {
+				sub = "(CASE WHEN COALESCE(jsonb_typeof(" + member + ") = 'object', FALSE) THEN " + sub + " ELSE " + m.bind(string(absent)) + "::jsonb END)"
 			}
 			nested = append(nested, "jsonb_build_object("+key+", "+sub+")")
 		default:
@@ -318,10 +326,16 @@ func (m *pgMerge) level(target string, patch map[string]any, at []string) (strin
 	return merge, nil
 }
 
-func hasNestedObject(patch map[string]any) bool {
-	for _, v := range patch {
-		_, ok := v.(map[string]any)
-		if ok {
+// nests reports whether patch, the merge's object at at, holds an object
+// that merges.
+func (m *pgMerge) nests(patch map[string]any, at []string) bool {
+	for k, v := range patch {
+		_, object := v.(map[string]any)
+		if !object {
+			continue
+		}
+		_, replaced := m.wholes.Replaced[core.FormatPointer(append(slices.Clip(at), k)...)]
+		if !replaced {
 			return true
 		}
 	}

@@ -280,16 +280,11 @@ func TestWithFindings_RefusesWhatADocumentCannotHold(t *testing.T) {
 		{"a member in another case", `{"profile":{"email":null,"Name":"x"}}`, `[{"op":"remove","path":"/profile/Name"}]`},
 		{"a value of another type", `{"profile":{"name":null,"limit":"x"}}`, `[{"op":"remove","path":"/profile/name"},{"op":"replace","path":"/profile/limit","value":"x"}]`},
 		{"a key of another type", `{"profile":{"name":null,"seats":{"x":null}}}`, `[{"op":"remove","path":"/profile/seats/x"}]`},
-		{"an object of a type with its own JSON", `{"profile":{"own":{"Text":"x"}}}`, ""},
-		{"an object of a type with its own JSON, beside a removed member", `{"profile":{"email":null,"own":{"Text":"x"}}}`, ""},
 		{"text no database stores", `{"profile":{"name":null,"email":"a\u0000b"}}`, `[{"op":"remove","path":"/profile/name"},{"op":"replace","path":"/profile/email","value":"a\u0000b"}]`},
 		{"another operation", `{"nope":1,"profile":{"name":null,"email":null}}`, `[{"op":"remove","path":"/profile/name"},{"op":"remove","path":"/nope"}]`},
 	}
 	for _, tt := range tests {
 		for format, parse := range patchFormats() {
-			if format == "json patch" && tt.operations == "" {
-				continue
-			}
 			t.Run(tt.name+"/"+format, func(t *testing.T) {
 				_, refused := parse(schema, tt.merge, tt.operations)
 				require.Error(t, refused)

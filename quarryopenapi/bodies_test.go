@@ -187,12 +187,22 @@ func TestBodySchemas_StateTheMemberRulesOfTheirWrite(t *testing.T) {
 			b.doc.Components.Schemas["create"] = create
 			b.doc.Components.Schemas["replace"] = replace
 
-			profile := b.doc.Components.Schemas["RuledCreate"].Properties["profile"]
-			require.NotNil(t, profile)
+			// By the Go type a document's rules are its component's.
+			profileOf := func(body string) *Schema {
+				profile := b.doc.Components.Schemas[body].Properties["profile"]
+				require.NotNil(t, profile)
+				component, refers := componentOf(profile)
+				assert.Equal(t, row.t != nil, refers)
+				if refers {
+					profile = b.doc.Components.Schemas[component]
+				}
+				return profile
+			}
+			profile := profileOf("RuledCreate")
 			assert.Equal(t, []string{"name"}, profile.Required)
 			assert.JSONEq(t, `"auto"`, string(profile.Properties["mode"].Default), "a default on create")
 			assert.Equal(t, 8, *profile.Properties["name"].MaxLength)
-			replaced := b.doc.Components.Schemas["RuledReplace"].Properties["profile"]
+			replaced := profileOf("RuledReplace")
 			assert.Nil(t, replaced.Properties["mode"].Default, "is no replace's")
 
 			for _, tc := range []struct {

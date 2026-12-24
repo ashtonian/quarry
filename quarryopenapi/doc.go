@@ -6,8 +6,8 @@
 // exchange.SchemaRoutes) and the schema documents its registry holds, and
 // returns a Document: an operation per route, with its parameters, bodies,
 // answers and the problem codes each status answers, and a component per
-// resource for its row, filter, bodies and answer envelopes. The
-// application adds its own paths, servers, security and refusals before
+// resource for its row, filter, bodies and answer envelopes, and for each
+// type the rows' documents hold. The application adds its own paths, servers, security and refusals before
 // serving it with Handler, which answers GET and HEAD with an ETag of the
 // document's encoding.
 //

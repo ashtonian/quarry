@@ -409,6 +409,11 @@ func serveRun(t *testing.T, cfg dbSettings, args ...string) *running {
 			assert.NoError(t, json.Unmarshal(lines.Bytes(), &entry), lines.Text())
 			r.entries <- entry
 		}
+		err := lines.Err()
+		assert.NoError(t, err)
+		// Nothing reads the log from here on, so the server's next write
+		// fails instead of waiting for a reader.
+		_ = out.CloseWithError(err)
 	}()
 	opened := r.until(t, "database opened")
 	r.opened, _ = opened["provider"].(string)

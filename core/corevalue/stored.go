@@ -77,6 +77,6 @@ func valuerOf(v any) (driver.Valuer, bool) {
 	if !pointerTo.Implements(typeFor) {
 		return nil, false
 	}
-	valuer, ok = corebase.Addressable(rv).Interface().(driver.Valuer)
+	valuer, ok = reflect.TypeAssert[driver.Valuer](corebase.Addressable(rv))
 	return valuer, ok
 }

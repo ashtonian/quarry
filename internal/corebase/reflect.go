@@ -31,7 +31,7 @@ func TextMarshalerOf(v any) (encoding.TextMarshaler, bool) {
 	if matched {
 		return nil, false
 	}
-	tm, ok = Addressable(rv).Interface().(encoding.TextMarshaler)
+	tm, ok = reflect.TypeAssert[encoding.TextMarshaler](Addressable(rv))
 	return tm, ok
 }
 

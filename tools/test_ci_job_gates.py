@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = {path.name: path.read_text() for path in sorted((ROOT / ".github/workflows").glob("*.yml"))}
 ACTIONS = {str(path.relative_to(ROOT)): path.read_text() for path in sorted((ROOT / ".github/actions").glob("*/action.yml"))}
 CI = WORKFLOWS["ci.yml"]
+NEXT = WORKFLOWS["go-next.yml"]
 RELEASE = WORKFLOWS["release-please.yml"]
 RELEASE_PR = WORKFLOWS["release-pr.yml"]
 RELEASE_NOTES = WORKFLOWS["release-notes.yml"]
@@ -54,12 +55,12 @@ STOP_STEPS = {
 }
 
 
-def context(event, results, outputs=None, actor=OWNER, payload=None, ref=None):
+def context(event, results, outputs=None, actor=OWNER, payload=None, ref=None, inputs=None):
     outputs = outputs or {}
     return {
         "github": {"actor_id": actor, "event_name": event, "event": payload or {}, "repository": REPOSITORY, "ref": ref},
         "needs": {name: {"result": result, "outputs": outputs.get(name, {})} for name, result in results.items()},
-        "inputs": {},
+        "inputs": inputs or {},
         "vars": {},
     }
 
@@ -172,6 +173,73 @@ class Admission(unittest.TestCase):
 
     def test_both_workflows_admit_the_same_runs(self):
         self.assertEqual(gate(RELEASE_NOTES, "commits"), gate(CI, "scope"))
+
+
+class NextGo(unittest.TestCase):
+    """A run on a Go release its caller names (inputs.go-version): go-next.yml's
+    of Go's next release candidate, and a dispatch of ci.yml that names one."""
+    CANDIDATE = {"go-version": "go1.28rc1"}
+    EVERY = {"scope": {"jobs": json.dumps(jobs(CI))}}
+    # lint's Go is pinned, quarry-sdk runs none, and accepted records only
+    # the runs a merge may reuse.
+    LEFT_OUT = {"lint", "quarry-sdk", "accepted"}
+    # The jobs whose Go is theirs whatever the caller names: the scope reads
+    # the package graph and builds nothing.
+    OWN = {"scope": "'1.27.x'", "lint": "'1.27.0'"}
+
+    @staticmethod
+    def go_versions(name):
+        """The go-version of each Go setup in a ci.yml job."""
+        return re.findall(r"^          go-version: (.+)$", job(CI, name), re.M)
+
+    def test_it_runs_every_go_job_but_lint_and_records_nothing(self):
+        for event in ("schedule", "workflow_dispatch"):
+            with self.subTest(event=event):
+                run = simulate(CI, event, outputs=self.EVERY, inputs=self.CANDIDATE, ref=MAIN)
+                ran = {name for name, result in run.items() if result != "skipped"}
+                self.assertEqual(ran, set(jobs(CI)) - Admission.NIGHTLY - self.LEFT_OUT)
+        # Without the input the same dispatch runs and records them all.
+        run = simulate(CI, "workflow_dispatch", outputs=self.EVERY, ref=MAIN)
+        self.assertEqual({name for name, result in run.items() if result != "skipped"}, set(jobs(CI)) - Admission.NIGHTLY)
+
+    def test_each_job_sets_up_the_callers_go_in_place_of_its_own(self):
+        for name in jobs(CI):
+            versions = self.go_versions(name)
+            with self.subTest(job=name):
+                if name in self.OWN:
+                    self.assertEqual(versions, [self.OWN[name]])
+                    continue
+                if name in self.LEFT_OUT:
+                    self.assertEqual(versions, [])
+                    continue
+                self.assertEqual(len(versions), 1)
+                own = evaluate(versions[0], context("pull_request", {}))
+                self.assertIn(own, ("1.27.x", "stable"))
+                self.assertEqual(evaluate(versions[0], context("schedule", {}, inputs=self.CANDIDATE)), "go1.28rc1")
+
+    def test_both_callers_can_name_the_release(self):
+        # A dispatch's inputs and a call's are read alike, as inputs.go-version.
+        dispatched = CI.split("\n  workflow_dispatch:\n", 1)[1].split("\n  push:\n", 1)[0]
+        called = CI.split("\n  workflow_call:\n", 1)[1].split("\n    secrets:\n", 1)[0]
+        for inputs in (dispatched, called):
+            declared = inputs.split("\n      go-version:\n", 1)[1]
+            self.assertTrue(declared.split("\n        type: ", 1)[1].startswith("string\n        default: ''\n"))
+
+    def test_go_next_runs_ci_on_the_candidate_only_while_there_is_one(self):
+        self.assertEqual(gate(NEXT, "candidate"), f"github.actor_id == '{OWNER}'")
+        self.assertEqual(needs(NEXT, "ci"), ["candidate"])
+        ci = job(NEXT, "ci")
+        self.assertIn("    uses: ./.github/workflows/ci.yml\n", ci)
+        self.assertIn("      go-version: ${{ needs.candidate.outputs.version }}\n", ci)
+        # Not the nightly's run: its benchmarks would be recorded under the
+        # commit's name beside the stable release's.
+        self.assertNotIn("nightly:", ci)
+        for version, want in (("go1.28rc1", True), ("", False)):
+            with self.subTest(version=version):
+                found = {"candidate": {"version": version}}
+                for event in ("schedule", "workflow_dispatch"):
+                    self.assertIs(runs(NEXT, "ci", event, {}, outputs=found), want)
+        self.assertFalse(runs(NEXT, "candidate", "schedule", {}, actor="1"))
 
 
 class ReleaseGates(unittest.TestCase):

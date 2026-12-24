@@ -1617,7 +1617,7 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 			if matched {
 				return true
 			}
-			zero, ok := value.Interface().(interface{ IsZero() bool })
+			zero, ok := reflect.TypeAssert[interface{ IsZero() bool }](value)
 			isZero := ok && zero.IsZero()
 			return isZero
 		}
@@ -1625,7 +1625,7 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 		if pointerTo.Implements(zeroer) {
 			copy := reflect.New(value.Type())
 			copy.Elem().Set(value)
-			zero, ok := copy.Interface().(interface{ IsZero() bool })
+			zero, ok := reflect.TypeAssert[interface{ IsZero() bool }](copy)
 			matched := ok && zero.IsZero()
 			return matched
 		}

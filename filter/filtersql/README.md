@@ -134,7 +134,7 @@ Typed by a catalog (`WithCatalog`), it casts the parameters CockroachDB types ot
 
 Which renders need the catalog:
 
-- Each render that may need one of those casts (an array of text compared with a column's values, a value written whole, an append, two text key columns equated) over a table its catalog lacks, or with no catalog at all, returns an error wrapping `core.ErrCatalogUnchecked` rather than bind a parameter CockroachDB would type itself.
+- The renders that may need one of those casts are an array of text compared with a column's values, a value written whole, an append, and two text key columns equated. Over a table its catalog lacks, or with no catalog at all, each returns an error wrapping `core.ErrCatalogUnchecked` rather than bind a parameter CockroachDB would type itself.
 - Every render that needs no column's type, a scalar comparison or a set of numbers among them, needs no catalog.
 - Compiling for it outside a provider, read the tables' catalog with `quarrycrdb.ReadCatalog` and type the dialect with `WithCatalog`.
 

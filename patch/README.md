@@ -207,7 +207,8 @@ What the longer files hold:
   - The check covers operation, nullability, normalization, document depth (`documentDepth`, `core.ParserConfig.MaxDocumentDepth`), validators, a typed document's member constraints (`memberViolations`) and element counts.
   - Past the operation (`checkValue`), the check an appended element passes (`appendedElement`).
 - **`compose.go`**
-  - Each column's operations folded in first-touched order (the last whole write the base and later appends onto it, an add at a native array's end among them, a merge, member writes over the stored document with their RFC 6902 preconditions settled from the patch's own operations or left to the row, then the `omitempty` maps and lists they may empty, dropped where empty).
+  - Each column's operations folded in first-touched order: the last whole write the base and later appends onto it (an add at a native array's end among them), a merge, and member writes over the stored document. Then the `omitempty` maps and lists they may empty, dropped where empty.
+  - The member writes' RFC 6902 preconditions are settled from the patch's own operations or left to the row.
   - Server columns dropped, relation operations, the stamp and counters.
 - **`sql.go`**
   - Each column's SET expression, merge and append SQL.

@@ -10,7 +10,12 @@ What each provider runs of what a request can ask. Every cell says what the prov
 | experimental | The provider runs it under a contract that may still change. |
 | unsupported | The provider refuses it before anything runs, and the linked cases assert the refusal. |
 
-The matrix is rendered from the code. The corpus declares each row and the providers that do not implement it (`capabilities.go`), and each case the rows it executes; a case asserting a refusal asks that declaration whether to expect one, so a row cannot claim what a provider does not do. `TestCapabilityMatrix` holds every field type and JSON Patch operation to a row and renders the tables below, and `make docs-check` runs it: a row no case covers on a provider, a renamed row and a renamed or moved case each fail it until the tables are rewritten (`go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update`, in the quarry module).
+The matrix is rendered from the code.
+
+- The corpus declares each row and the providers that do not implement it (`capabilities.go`), and each case the rows it executes.
+- A case asserting a refusal asks that declaration whether to expect one, so a row cannot claim what a provider does not do.
+- `TestCapabilityMatrix` holds every field type and JSON Patch operation to a row and renders the tables below, and `make docs-check` runs it.
+- A row no case covers on a provider, a renamed row and a renamed or moved case each fail it until the tables are rewritten (`go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update`, in the quarry module).
 
 ## Filters by type
 
@@ -45,7 +50,11 @@ Each type's row is the operators it takes, as the [type capabilities](queries.md
 
 ## Lists
 
-A list's filters, sorts and pages ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)), its search and facets ([search and facets](queries.md#search-and-facets)), its includes and expansions ([relations](relations.md)) and its field mask ([field mask](queries.md#field-mask)). Every provider searches by substring alike on ASCII and Latin-1 text: a row whose searched field holds the query as one string, case folded, LIKE's metacharacters matching themselves. Stemmed full-text search (`quarry.SearchLanguage`) is PostgreSQL's and CockroachDB's alone; how each folds case outside Latin-1 is [below](#search-folds). How each provider holds a list to one snapshot, and what it refuses for one, and the facets CockroachDB refuses, are in [choosing a provider](providers.md#capabilities).
+A list's filters, sorts and pages ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)), its search and facets ([search and facets](queries.md#search-and-facets)), its includes and expansions ([relations](relations.md)) and its field mask ([field mask](queries.md#field-mask)).
+
+- Every provider searches by substring alike on ASCII and Latin-1 text: a row whose searched field holds the query as one string, case folded, LIKE's metacharacters matching themselves.
+- Stemmed full-text search (`quarry.SearchLanguage`) is PostgreSQL's and CockroachDB's alone. How each folds case outside Latin-1 is [below](#search-folds).
+- How each provider holds a list to one snapshot, and what it refuses for one, and the facets CockroachDB refuses, are in [choosing a provider](providers.md#capabilities).
 
 <!-- BEGIN rendered capabilities-lists: edit the code, then go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update -->
 
@@ -76,7 +85,16 @@ A list's filters, sorts and pages ([lists and keyset pagination](queries.md#list
 
 ### Search folds
 
-Substring search compares each character lower-cased, as `$ilike` does ([string operators](queries.md#type-capabilities)). SQLite's `quarry_fold` lower-cases by Unicode's simple mapping (`corevalue.FoldText`), one code point to one, and CockroachDB by its `lower()`, the same mapping, so they find the same rows for every query. PostgreSQL's `ILIKE` lower-cases by the searched column's collation, the database's default unless the column declares one: the corpus server's `en_US.utf8` and `pg_c_utf8` agree with Go on every row below; `"C"` lower-cases ASCII letters alone, so `éclair` does not find `Éclair`, and a database or column collated `"C"` loses the identity on Latin-1 text too; ICU lower-cases by Unicode's full, context-sensitive mapping, `İstanbul` to `i̇stanbul`, which `istanbul` does not find, and a final `Σ` to `ς`, so `οδος` finds `ΟΔΟΣ`. Each row is what a query finds among `İstanbul`, `istanbul`, `ΟΔΟΣ`, `οδος`, `STRAẞE`, `straße`, `ſtar`, `Kelvin` with the Kelvin sign (U+212A), `kelvin` and `Éclair`, a subtest of [SearchFolds](../internal/corpus/reads/search.go) on each provider and, on PostgreSQL, under each collation.
+Substring search compares each character lower-cased, as `$ilike` does ([string operators](queries.md#type-capabilities)). How each provider lower-cases:
+
+- SQLite's `quarry_fold` lower-cases by Unicode's simple mapping (`corevalue.FoldText`), one code point to one.
+- CockroachDB lower-cases by its `lower()`, the same mapping, so they find the same rows for every query.
+- PostgreSQL's `ILIKE` lower-cases by the searched column's collation, the database's default unless the column declares one:
+  - The corpus server's `en_US.utf8` and `pg_c_utf8` agree with Go on every row below.
+  - `"C"` lower-cases ASCII letters alone, so `éclair` does not find `Éclair`, and a database or column collated `"C"` loses the identity on Latin-1 text too.
+  - ICU lower-cases by Unicode's full, context-sensitive mapping, `İstanbul` to `i̇stanbul`, which `istanbul` does not find, and a final `Σ` to `ς`, so `οδος` finds `ΟΔΟΣ`.
+
+Each row is what a query finds among `İstanbul`, `istanbul`, `ΟΔΟΣ`, `οδος`, `STRAẞE`, `straße`, `ſtar`, `Kelvin` with the Kelvin sign (U+212A), `kelvin` and `Éclair`, a subtest of [SearchFolds](../internal/corpus/reads/search.go) on each provider and, on PostgreSQL, under each collation.
 
 <!-- BEGIN rendered capabilities-search-folds: edit the code, then go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update -->
 

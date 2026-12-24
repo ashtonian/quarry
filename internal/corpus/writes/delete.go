@@ -370,9 +370,11 @@ func describesWhatRan(t *testing.T, described quarryplan.Description, op quarry.
 }
 
 // The has-many fixture: dl_owners, whose rows dl_restricted's restrict
-// the delete of (the default), dl_cascaded's go with (Cascade), with
-// dl_grand's in turn, and dl_nulled's are set to NULL (SetNull); and
-// dl_nodes, a tree whose children go with their parent.
+// the delete of (the default) by a foreign key with no action, and
+// dl_prevented's by ON DELETE RESTRICT, which a database may report under
+// another code; dl_cascaded's go with it (Cascade), with dl_grand's in
+// turn, and dl_nulled's are set to NULL (SetNull); and dl_nodes, a tree
+// whose children go with their parent.
 
 type deleteOwner struct {
 	ID string `json:"id" db:"id" quarry:"filter,sort"`
@@ -422,9 +424,9 @@ func ownerTable(name string) kit.SQLTable {
 // deleteRules is a fresh has-many fixture: dl_owners a, whose r1
 // restricts its delete; b, the owner of cascaded c1 (whose grandchild is
 // g1) and c2, of nulled n1 and of orphaned o1, which no foreign key
-// references; and c, the owner of cascaded c3 (whose grandchild is g2) and
-// of nulled n2. dl_nodes: root, its child mid, mid's child leaf, and
-// other.
+// references; c, the owner of cascaded c3 (whose grandchild is g2) and
+// of nulled n2; and d, whose p1 prevents its delete. dl_nodes: root, its
+// child mid, mid's child leaf, and other.
 type deleteRules struct {
 	db     *sql.DB
 	owners *quarry.Resource[deleteOwner]
@@ -434,8 +436,9 @@ type deleteRules struct {
 func openDeleteRules(t *testing.T, b kit.SQLBackend) deleteRules {
 	t.Helper()
 	p, db := b.Open(t)
-	b.Load(t, db, ownerTable("dl_owners"), [][]any{{"a"}, {"b"}, {"c"}})
+	b.Load(t, db, ownerTable("dl_owners"), [][]any{{"a"}, {"b"}, {"c"}, {"d"}})
 	b.Load(t, db, childTable("dl_restricted", "owner_id", false, "dl_owners", "NO ACTION"), [][]any{{"r1", "a"}})
+	b.Load(t, db, childTable("dl_prevented", "owner_id", false, "dl_owners", "RESTRICT"), [][]any{{"p1", "d"}})
 	b.Load(t, db, childTable("dl_cascaded", "owner_id", false, "dl_owners", "CASCADE"), [][]any{{"c1", "b"}, {"c2", "b"}, {"c3", "c"}})
 	b.Load(t, db, childTable("dl_grand", "child_id", false, "dl_cascaded", "CASCADE"), [][]any{{"g1", "c1"}, {"g2", "c3"}})
 	b.Load(t, db, childTable("dl_nulled", "owner_id", true, "dl_owners", "SET NULL"), [][]any{{"n1", "b"}, {"n2", "c"}})
@@ -443,6 +446,7 @@ func openDeleteRules(t *testing.T, b kit.SQLBackend) deleteRules {
 	b.Load(t, db, childTable("dl_nodes", "parent_id", true, "dl_nodes", "CASCADE"), [][]any{{"root", nil}, {"mid", "root"}, {"leaf", "mid"}, {"other", nil}})
 	owners := quarry.MustDefine[deleteOwner]("dl_owners")
 	restricted := quarry.MustDefine[deleteChild]("dl_restricted")
+	prevented := quarry.MustDefine[deleteChild]("dl_prevented")
 	cascaded := quarry.MustDefine[deleteChild]("dl_cascaded")
 	grand := quarry.MustDefine[deleteGrandchild]("dl_grand")
 	nulled := quarry.MustDefine[deleteNullable]("dl_nulled")
@@ -450,6 +454,7 @@ func openDeleteRules(t *testing.T, b kit.SQLBackend) deleteRules {
 	nodes := quarry.MustDefine[deleteNode]("dl_nodes")
 	model, err := quarry.NewModel(
 		quarry.Related(owners, "restricted", quarry.HasMany(restricted, "owner_id")),
+		quarry.Related(owners, "prevented", quarry.HasMany(prevented, "owner_id")),
 		quarry.Related(owners, "cascaded", quarry.HasMany(cascaded, "owner_id", quarry.OnDelete(quarry.Cascade))),
 		quarry.Related(owners, "nulled", quarry.HasMany(nulled, "owner_id", quarry.OnDelete(quarry.SetNull))),
 		quarry.Related(owners, "orphaned", quarry.HasMany(orphaned, "owner_id", quarry.OnDelete(quarry.Orphan))),
@@ -506,13 +511,18 @@ func deleteCarriesOutTheRules(t *testing.T, engine kit.Engine) {
 		require.True(t, ok, "a restricted delete is a constraint violation: %v", err)
 		assert.Equal(t, quarryerr.ConstraintReference, violation.Kind)
 		assert.Equal(t, "dl_owners", violation.Table)
-		assert.Equal(t, []string{"a", "b", "c"}, f.ids(t, b, "dl_owners"), "nothing is deleted")
+		assert.Equal(t, []string{"a", "b", "c", "d"}, f.ids(t, b, "dl_owners"), "nothing is deleted")
 		assert.Equal(t, []string{"r1:a"}, f.links(t, b, "dl_restricted", "owner_id"))
+
+		_, err = f.owners.Delete(ctx, quarry.ByKey(quarry.Key{"d"}), quarry.Scope{})
+		assertReferenceRefused(t, err)
+		assert.Equal(t, []string{"a", "b", "c", "d"}, f.ids(t, b, "dl_owners"), "ON DELETE RESTRICT deletes nothing either")
+		assert.Equal(t, []string{"p1:d"}, f.links(t, b, "dl_prevented", "owner_id"))
 
 		res, err := f.owners.Delete(ctx, quarry.ByKeys(quarry.Key{"b"}, quarry.Key{"c"}), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Len(t, res.Deleted, 2)
-		assert.Equal(t, []string{"a"}, f.ids(t, b, "dl_owners"))
+		assert.Equal(t, []string{"a", "d"}, f.ids(t, b, "dl_owners"))
 		assert.Empty(t, f.links(t, b, "dl_cascaded", "owner_id"))
 		assert.Empty(t, f.links(t, b, "dl_grand", "child_id"), "a cascade carries on through its rows' own rules")
 		assert.Equal(t, []string{"n1:", "n2:"}, f.links(t, b, "dl_nulled", "owner_id"))

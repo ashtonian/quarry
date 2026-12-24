@@ -29,7 +29,7 @@ func TestViolation_ClassifiesBySQLState(t *testing.T) {
 		table      string
 	}{
 		{name: "a unique", err: &pgconn.PgError{Code: "23505", ConstraintName: "items_sku"}, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_sku"},
-		{name: "a foreign key reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_fkey"},
+		{name: "a reference", err: &pgconn.PgError{Code: "23503", ConstraintName: "items_owner_fkey"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_fkey"},
 		{name: "a restricted reference", err: &pgconn.PgError{Code: "23001", ConstraintName: "items_owner_restrict"}, violated: true, kind: quarryerr.ConstraintReference, constraint: "items_owner_restrict"},
 		{name: "a check", err: &pgconn.PgError{Code: "23514", ConstraintName: "items_rank_check"}, violated: true, kind: quarryerr.ConstraintCheck, constraint: "items_rank_check"},
 		{

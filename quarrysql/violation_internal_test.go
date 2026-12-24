@@ -71,8 +71,8 @@ func TestViolation_ClassifiesTheDriversErrors(t *testing.T) {
 		{name: "an index over an expression", stmt: `INSERT INTO items (id, name) VALUES (2, 'N')`, violated: true, kind: quarryerr.ConstraintUnique, constraint: "items_lower_name"},
 		{name: "a named check", stmt: `INSERT INTO items (id, n) VALUES (2, 0)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "positive"},
 		{name: "an unnamed check, its expression ending in parenthesised digits", stmt: `INSERT INTO items (id, m) VALUES (2, 10)`, violated: true, kind: quarryerr.ConstraintCheck, constraint: "m < (10)"},
-		{name: "an insert foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: quarryerr.ConstraintReference},
-		{name: "a restricted delete foreign key", stmt: `DELETE FROM restricted_owners WHERE id = 1`, violated: true, kind: quarryerr.ConstraintReference},
+		{name: "a foreign key", stmt: `INSERT INTO items (id, owner) VALUES (2, 9)`, violated: true, kind: quarryerr.ConstraintReference},
+		{name: "a foreign key that restricts a delete", stmt: `DELETE FROM restricted_owners WHERE id = 1`, violated: true, kind: quarryerr.ConstraintReference},
 		{name: "NOT NULL", stmt: `INSERT INTO items (id, required) VALUES (2, NULL)`, violated: true, kind: quarryerr.ConstraintNotNull, columns: []string{"required"}, table: "items"},
 		{name: "a trigger's RAISE of a unique violation's text", stmt: `INSERT INTO items (id, raised) VALUES (2, 'r')`},
 	} {

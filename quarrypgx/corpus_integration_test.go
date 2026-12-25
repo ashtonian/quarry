@@ -80,8 +80,7 @@ func openCorpusDB(t testing.TB, v kit.Variant) (sqlexec.Config, *sql.DB) {
 	require.NoError(t, err)
 	t.Cleanup(func() { pgxtest.ClosePool(t, pool) })
 	opts := []quarrypgx.Option{
-		quarrypgx.Collation(v.Collation), quarrypgx.ContainmentMaxValues(v.ContainmentMaxValues), quarrypgx.SettleTimeout(v.Settle),
-		quarrypgx.Observer(v.Observer),
+		quarrypgx.ContainmentMaxValues(v.ContainmentMaxValues), quarrypgx.SettleTimeout(v.Settle), quarrypgx.Observer(v.Observer),
 	}
 	if v.CatalogTimeout > 0 {
 		opts = append(opts, quarrypgx.CatalogTimeout(v.CatalogTimeout))

@@ -1271,7 +1271,6 @@ func TestListQuery_StringKeysOrderByCodePoint(t *testing.T) {
 		collate string
 	}{
 		{filtersql.Postgres(filtersql.PostgresConfig{}), `"probe"."name" COLLATE pg_c_utf8`},
-		{filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}), `"probe"."name" COLLATE "C"`},
 		{filtersql.SQLite(), `"probe"."name" COLLATE BINARY`},
 	} {
 		lq, err := filtersql.NewListQuery(schema, sorts, tc.dialect)

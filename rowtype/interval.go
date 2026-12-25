@@ -242,7 +242,7 @@ func intervalOf(months, days, micros fieldSum) (Interval, error) {
 	return iv, nil
 }
 
-// Check refuses the two field combinations PostgreSQL 17 reserves for
+// Check refuses the two field combinations PostgreSQL reserves for
 // infinite intervals: written, either would be read back as infinity.
 func (iv Interval) Check() error {
 	if iv == (Interval{math.MaxInt32, math.MaxInt32, math.MaxInt64}) || iv == (Interval{math.MinInt32, math.MinInt32, math.MinInt64}) {

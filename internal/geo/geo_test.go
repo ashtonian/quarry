@@ -163,7 +163,7 @@ func polygonWKB(points ...Point) []byte {
 }
 
 // Coordinate reads text as PostgreSQL's float8 input does; each want is
-// what PostgreSQL 18 answered, ok false where it refused the cast.
+// what PostgreSQL 19 answered, ok false where it refused the cast.
 func TestCoordinate(t *testing.T) {
 	tests := []struct {
 		member any
@@ -258,7 +258,7 @@ func TestReadPointJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Geodetic coerces latitudes as PostgreSQL 18 with PostGIS 3.7 coerced
+// Geodetic coerces latitudes as PostgreSQL 19 with PostGIS 3.7 coerced
 // ST_MakePoint(0, lat)::geography.
 func TestGeodetic(t *testing.T) {
 	for lat, want := range map[float64]float64{

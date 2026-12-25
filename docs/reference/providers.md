@@ -162,7 +162,7 @@ Where the providers differ in what a request returns — text order, timestamps,
 
 ## What every provider shares
 
-- **String ordering** uses PostgreSQL's `pg_c_utf8` collation (PostgreSQL 17+; `filtersql.CollationC` for 14–16), CockroachDB's byte order of a plain `STRING` and SQLite binary ordering, each the code-point order.
+- **String ordering** uses PostgreSQL's `pg_c_utf8` collation, CockroachDB's byte order of a plain `STRING` and SQLite binary ordering, each the code-point order.
 - **Unknown names.** A flat parameter naming no filterable field is refused (E2071) on every entry point unless the endpoint accepts it. So is a facet, include, expand or `fields` name that names no field it can serve.
 - **Field masks.** Under a `fields` mask `ListPartial` selects only the columns the mask names and the ones the page needs (its key and sort columns), and its items carry the masked fields alone. `List` reads every column the resource reads, and the service drops the members the mask leaves out ([field mask](../guides/response-fields.md#field-mask)).
 - **Documents** filter whole or by declared typed members (`{"attrs.color": "red"}`, [JSON paths](../guides/json-documents.md#json-paths)).
@@ -173,7 +173,7 @@ Where the providers differ in what a request returns — text order, timestamps,
 
 `filtersql.Postgres`, `filtersql.Cockroach` and `filtersql.SQLite` return the dialects, `filtersql.KindOf` tells one from another, and the set is sealed: `filtersql.Dialect` has unexported methods, so no type outside the module implements it of its own.
 
-- A resource compiles for its provider's dialect, which the provider package sets (`quarrypgx`'s from its `Collation` and `ContainmentMaxValues` options); the filter builders take one directly.
+- A resource compiles for its provider's dialect, which the provider package sets (`quarrypgx`'s from its `ContainmentMaxValues` option); the filter builders take one directly.
 - A type that embeds one of the three to override a method is not a dialect quarry supports, whatever it compiles to. The built-in methods call their own receiver's, so a statement quotes identifiers and binds values as the embedded dialect does whatever the outer type declares.
 - Application SQL that differs between databases switches on `filtersql.KindOf`, as the computed-column example above does.
 

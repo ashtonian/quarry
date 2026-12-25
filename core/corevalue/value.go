@@ -373,10 +373,10 @@ func plainString(v any) any {
 // NormalizeScalar refuses one (NonFinite), and a bool column's integer 0
 // or 1 is false or true, as SQLite stores a boolean. A request value is
 // finite; a stored one need not be, since a table written outside quarry
-// may hold NaN and both infinities (PostgreSQL's float8, and its numeric
-// from 14; SQLite stores a float's infinities, holds a float's NaN as
-// NULL, and has no decimal one). Rows Evaluate reads and the values a
-// cursor carries normalize through it.
+// may hold NaN and both infinities (PostgreSQL's float8 and numeric; SQLite
+// stores a float's infinities, holds a float's NaN as NULL, and has no
+// decimal one). Rows Evaluate reads and the values a cursor carries
+// normalize through it.
 func NormalizeStored(dt core.FieldType, kind reflect.Kind, v any) (any, error) {
 	held, err := core.Deref(v)
 	if err != nil {

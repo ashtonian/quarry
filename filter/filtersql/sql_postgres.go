@@ -24,10 +24,6 @@ import (
 // PostgresConfig configures the dialect Postgres returns. Its zero value
 // is each field's default.
 type PostgresConfig struct {
-	// Collation is the code-point collation string sorts, keyset seeks and
-	// string ranges compile under; the zero value is pg_c_utf8
-	// (PostgreSQL 17+).
-	Collation PostgresCollation
 	// ContainmentMaxValues bounds the `$in` sets a jsonb path compares by
 	// containment, which a GIN index serves member by member
 	// (Dialect.TwoValuedCondition): 0 is DefaultContainmentMaxValues, and
@@ -63,35 +59,6 @@ type postgresDialect struct {
 // A larger set joins its members as one unnested array, which a hash
 // serves in any plan.
 const DefaultContainmentMaxValues = 256
-
-// PostgresCollation is a PostgreSQL collation that orders strings by code
-// point — the order SQLite's BINARY, filtermem.Evaluate and cursor values
-// use — so the values are closed: CollationPgCUTF8 and CollationC. Another
-// integer converted to one names no collation, and SQL rendered with it
-// panics.
-type PostgresCollation uint8
-
-const (
-	// CollationPgCUTF8 is pg_c_utf8 (PostgreSQL 17+), the zero value:
-	// code-point order with Unicode case mapping, so ILIKE on a column
-	// declared with it still folds non-ASCII letters.
-	CollationPgCUTF8 PostgresCollation = iota
-	// CollationC is "C", for PostgreSQL 14–16: the same order (UTF-8 bytes
-	// sort as their code points), but a column declared with it folds only
-	// ASCII letters under ILIKE.
-	CollationC
-)
-
-// String is the collation's SQL name.
-func (c PostgresCollation) String() string {
-	switch c {
-	case CollationPgCUTF8:
-		return "pg_c_utf8"
-	case CollationC:
-		return `"C"`
-	}
-	panic("quarry: PostgresCollation(" + strconv.Itoa(int(c)) + ") is no collation")
-}
 
 // Condition renders one predicate; see Dialect.Condition.
 func (d postgresDialect) Condition(field *filter.FieldSchema, op filter.FilterOperator, value any, bind func(any) string) (string, error) {
@@ -901,8 +868,8 @@ func pgArrayOf(column, expr string) string {
 }
 
 // foldedLike is `$ilike`: ILIKE, which lower-cases each character as
-// filtermem.MatchLike does under the column's code-point collation
-// (pg_c_utf8), or ASCII letters alone under "C".
+// filtermem.MatchLike does on a column declared with pg_c_utf8, and ASCII
+// letters alone on one declared with "C".
 func (postgresDialect) foldedLike(expr, pattern string, bind func(any) string) string {
 	foldedLike := expr + " ILIKE " + bind(pattern) + ` ESCAPE '\'`
 	return foldedLike
@@ -984,11 +951,12 @@ func pgCodePointPair(d postgresFamily, column, operand string) (string, string) 
 	return codePointOrder, operand
 }
 
-// CodePointOrder applies the dialect's Collation. A column declared with the
-// same collation is indexed
-// in the order every keyset sort and string range filter compiles to.
-func (d postgresDialect) CodePointOrder(expr string) string {
-	codePointOrder := expr + " COLLATE " + d.config.Collation.String()
+// CodePointOrder applies pg_c_utf8, which orders strings by code point: the
+// order SQLite's BINARY, filtermem.Evaluate and cursor values use. A column
+// declared with it is indexed in the order every keyset sort and string
+// range filter compiles to.
+func (postgresDialect) CodePointOrder(expr string) string {
+	codePointOrder := expr + " COLLATE " + dialect.PostgresCollation
 	return codePointOrder
 }
 

@@ -4,7 +4,7 @@ How to use sqlc and quarry on one database: which queries each owns, how they sh
 
 sqlc generates type-checked Go from SQL written in advance. quarry builds the SQL a request asks for at run time, held to the schema and scope the server declares. One application uses both on one database: sqlc for the queries the application fixes, quarry for the ones its clients shape, and one transaction where a write needs both.
 
-The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.32.0, pgx v5.14.0 and PostgreSQL 18.
+The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.32.0, pgx v5.14.0 and PostgreSQL 19.
 
 ## Who owns which query
 
@@ -148,7 +148,7 @@ sqlc fixes each query when it generates the code. Its open requests for dynamic 
 
 **quarry:** a flat filter (`name=…`, `price_gte=…`) or the `filter` document, compiled to the conditions the request names and no others.
 
-**What the workaround costs at plan time.** pgx prepares and caches each statement by default, so PostgreSQL's plan cache applies. Measured on PostgreSQL 18.6, over 200,000 rows with an index on `name`:
+**What the workaround costs at plan time.** pgx prepares and caches each statement by default, so PostgreSQL's plan cache applies. Measured on PostgreSQL 19.0, over 200,000 rows with an index on `name`:
 
 - A custom plan, made for the arguments of one execution, folds the clause away and scans the index.
 - The generic plan PostgreSQL caches for reuse scans the table: `Seq Scan … Filter: (($1 IS NULL) OR (name = $1))`.

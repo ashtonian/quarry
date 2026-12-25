@@ -250,7 +250,7 @@ func runIntervalGrid(t *testing.T, b kit.SQLBackend, db *sql.DB, resource *quarr
 // $contains, which constrains no index by a parameter's = ANY or @> and
 // reads the table whole. The budgets judge each plan's structure — the
 // indexes it reads, no table read whole, no sort — and never its row
-// counts, which PostgreSQL 17 rounds.
+// counts, which EXPLAIN rounds per loop.
 func intervalPlans(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		provider, db := b.Open(t)

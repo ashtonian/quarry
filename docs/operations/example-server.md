@@ -41,7 +41,7 @@ HTTP and database deadlines bound active work.
   - An `auth.signing_key` that is not hex of at least 32 bytes.
   - A database that does not answer.
   - A SQLite older than 3.47.0.
-  - A PostgreSQL without the configured collation (`pg_c_utf8` before 17: set `db.postgres.collation` to `C`).
+  - A PostgreSQL database without `pg_c_utf8`: one not encoded UTF8, or on a server older than the provider runs on.
   - A CockroachDB older than the provider supports.
   - Resources the PostgreSQL or CockroachDB catalog contradicts (`*quarryerr.EnumMismatchError`).
   - A table without a column a resource names (`quarry.ErrColumnNotFound`, such as a `products` table from before `version` and `deleted_at`).

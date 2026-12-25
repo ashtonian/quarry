@@ -97,9 +97,8 @@ type Variant struct {
 	// Hooked, on SQLite, reports each statement the database runs to the
 	// hook dbtest.OnStatement puts in its context.
 	Hooked bool
-	// Collation configures the PostgreSQL provider's dialect, and
-	// ContainmentMaxValues the PostgreSQL and CockroachDB providers'.
-	Collation            filtersql.PostgresCollation
+	// ContainmentMaxValues configures the PostgreSQL and CockroachDB
+	// providers' dialects.
 	ContainmentMaxValues int
 	// PostGIS opens PostgreSQL on the QUARRY_POSTGIS_DSN server, PostGIS
 	// enabled.
@@ -329,14 +328,10 @@ func OnPostGIS() SQLBackendOption {
 	return backendOption
 }
 
-// Collation compiles PostgreSQL's code-point comparisons under c and
-// declares its text columns with c.
-func Collation(c filtersql.PostgresCollation) SQLBackendOption {
-	backendOption := On(Postgres, func(b *SQLBackend) {
-		b.Dialect = writing(filtersql.Postgres(filtersql.PostgresConfig{Collation: c}))
-		b.Variant.Collation = c
-		Storing(core.FieldTypeString, "TEXT COLLATE "+c.String())(b)
-	})
+// TextCollation declares PostgreSQL's text columns with collation, a
+// collation's SQL name: ILIKE folds by the column's.
+func TextCollation(collation string) SQLBackendOption {
+	backendOption := On(Postgres, Storing(core.FieldTypeString, "TEXT COLLATE "+collation))
 	return backendOption
 }
 

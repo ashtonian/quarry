@@ -26,6 +26,7 @@ import (
 	"github.com/ashtonian/quarry/filter/filtertest"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/internal/dbtest"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryplan"
 )
@@ -368,8 +369,8 @@ func foldMatrix(t *testing.T, engine kit.Engine) {
 			runFoldMatrix(t, b, true)
 			return
 		}
-		t.Run("pg_c_utf8", func(t *testing.T) { runFoldMatrix(t, b.With(kit.Collation(filtersql.CollationPgCUTF8)), true) })
-		t.Run("C", func(t *testing.T) { runFoldMatrix(t, b.With(kit.Collation(filtersql.CollationC)), false) })
+		t.Run("pg_c_utf8", func(t *testing.T) { runFoldMatrix(t, b.With(kit.TextCollation(dialect.PostgresCollation)), true) })
+		t.Run("C", func(t *testing.T) { runFoldMatrix(t, b.With(kit.TextCollation(cCollation)), false) })
 	})
 }
 
@@ -406,7 +407,7 @@ type hasKeyCase struct {
 }
 
 // hasKeyDocs are the shapes `$has_key` distinguishes, with jsonb `?`'s
-// answers for the keys "color" and "x" as PostgreSQL 18 gives them; a NULL
+// answers for the keys "color" and "x" as PostgreSQL gives them; a NULL
 // column (nil) is NULL.
 func hasKeyDocs() []hasKeyCase {
 	docs := []hasKeyCase{

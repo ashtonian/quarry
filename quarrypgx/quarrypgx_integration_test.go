@@ -22,7 +22,6 @@ import (
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/filter"
-	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/quarrypgx"
@@ -975,16 +974,13 @@ func TestProvider_BeginHoldsOperationsUntilCommit(t *testing.T) {
 	assert.Equal(t, "renamed", c.name(t, ctx, "a"))
 }
 
-// The provider opens under either code-point collation PostgreSQL 17+
-// has, and names itself postgres.
-func TestNew_OpensUnderEitherCollation(t *testing.T) {
+// The provider names itself postgres.
+func TestNew_NamesItselfPostgres(t *testing.T) {
 	c := &catalog{config: pgtest.PostgresPoolConfig(t)}
 	ctx := testContext(t)
 	pool := c.open(t, ctx, pgx.QueryExecModeCacheStatement)
-	for _, opts := range [][]quarrypgx.Option{nil, {quarrypgx.Collation(filtersql.CollationC)}, {quarrypgx.Collation(filtersql.CollationPgCUTF8)}} {
-		p := provider(t, ctx, pool, opts...)
-		assert.Equal(t, quarrypgx.Name, p.Name())
-	}
+	p := provider(t, ctx, pool)
+	assert.Equal(t, quarrypgx.Name, p.Name())
 }
 
 type credential struct {

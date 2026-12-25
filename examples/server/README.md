@@ -39,10 +39,10 @@ curl -X QUERY -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/js
   http://127.0.0.1:8080/api/products
 ```
 
-On PostgreSQL 17 or later, the database selected by the environment (the `db` and `auth` settings have no flags, so a DSN's password and the signing key stay out of the process list and shell history):
+On PostgreSQL 19, the database selected by the environment (the `db` and `auth` settings have no flags, so a DSN's password and the signing key stay out of the process list and shell history):
 
 ```bash
-docker run -d --name quarry-example-pg -e POSTGRES_PASSWORD=example -p 127.0.0.1:5432:5432 postgres:18
+docker run -d --name quarry-example-pg -e POSTGRES_PASSWORD=example -p 127.0.0.1:5432:5432 postgres:19
 QUARRY_SERVER_DB_PROVIDER=postgres \
 QUARRY_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable&statement_timeout=6s&idle_in_transaction_session_timeout=6s' \
 ./server --addr 127.0.0.1:8080
@@ -73,8 +73,6 @@ Startup creates the `suppliers` and `products` tables when they are missing, wit
 It checks the resources against the tables (`Provider.Check`), and then inserts the demonstration rows they do not hold. So a database that persists — PostgreSQL, CockroachDB, or SQLite at a file path such as `QUARRY_SERVER_DB_SQLITE_DSN=./products.db` — keeps the changes made to them across restarts.
 
 Startup alters no table it finds. A `products` table from before the `version`, `deleted_at` or `parts` column stops startup, before any row is written, with `quarry: products: table products: column parts: the table has no such column` for each it lacks (`quarry.ErrColumnNotFound`). Drop the table, or add the columns, and start again.
-
-On PostgreSQL 14 to 16 add `QUARRY_SERVER_DB_POSTGRES_COLLATION=C`.
 
 The seed holds two tenants. `acme` has ten products from three suppliers: `s01` in Germany (`p01`, `p03`, `p05`, `p09`), `s02` in France and `s03` in the United States. `globex` has three products, `p11` to `p13`, from a German and a Japanese supplier; no request of `acme`'s reaches them.
 
@@ -444,7 +442,6 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.postgres.settle_timeout` | `QUARRY_SERVER_DB_POSTGRES_SETTLE_TIMEOUT` | duration, positive | `10s` | Bound on each statement that settles an update's transaction, or a transaction the provider began (`Provider.Begin`, `Provider.Transact`): commit, rollback, savepoint release. PostgreSQL's `statement_timeout` never cuts a `COMMIT` short, so this alone bounds it |
 | `db.postgres.catalog_timeout` | `QUARRY_SERVER_DB_POSTGRES_CATALOG_TIMEOUT` | duration, positive | `5s` | Bound on the startup read of the catalog that checks the resources' declared column types, unique constraints and has-many rules, its wait for a connection included |
 | `db.postgres.skip_catalog_check` | `QUARRY_SERVER_DB_POSTGRES_SKIP_CATALOG_CHECK` | bool | `false` | Read no constraint, for a role that may not read `pg_index`, `pg_class` or `pg_constraint`: no declared unique constraint or has-many rule is checked |
-| `db.postgres.collation` | `QUARRY_SERVER_DB_POSTGRES_COLLATION` | string | `pg_c_utf8` | Code-point collation strings sort and compare under: `pg_c_utf8` (PostgreSQL 17+) or `C` (14 to 16) |
 | `db.postgres.containment_max_values` | `QUARRY_SERVER_DB_POSTGRES_CONTAINMENT_MAX_VALUES` | int | `0` | Largest `$in` set a jsonb path compares by containment; 0 is quarry's default, negative compares none |
 | `db.postgres.max_attempts` | `QUARRY_SERVER_DB_POSTGRES_MAX_ATTEMPTS` | int, at least 1 | `1` | Most times a write, one-snapshot list or `Transact` function PostgreSQL aborts (`40001`, `40P01`) runs, its first attempt included; `1` returns the abort, which the server answers `503` E2128 |
 | `db.postgres.retry_backoff` | `QUARRY_SERVER_DB_POSTGRES_RETRY_BACKOFF` | duration, positive | `10ms` | Bound on the random wait before a retried write's second attempt; each later bound doubles |

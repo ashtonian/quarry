@@ -78,7 +78,7 @@ The indexes quarry's statements need: for keyset pages and sorts, filters, sets 
   Every expansion on SQLite then reads each kept pair's related row by its primary key.
 - A statement's reads grow with the page's owners times the cap, not with the owners' relations: an owner with a million related rows costs what one with the cap does.
   - That holds only where an index orders each owner's pairs as the include orders them: a has-many's foreign key then the related key, a junction's owner columns then the target key, and a string key in code-point order.
-  - On PostgreSQL that is `COLLATE pg_c_utf8` (or `"C"`) on a text key column of the index, for example `CREATE INDEX commands_device ON commands (device_id, id COLLATE pg_c_utf8)`; a UUID or integer key orders natively, and SQLite's default `BINARY` collation is code-point order.
+  - On PostgreSQL that is `COLLATE pg_c_utf8` on a text key column of the index, for example `CREATE INDEX commands_device ON commands (device_id, id COLLATE pg_c_utf8)`; a UUID or integer key orders natively, and SQLite's default `BINARY` collation is code-point order.
   - Without such an index each owner's pairs are read in full and sorted.
   - `IncludeReads_StopAtTheCapPerOwner` holds that plan bound on PostgreSQL and SQLite.
   - CockroachDB's `IncludeReads_WorkBudget` holds it under custom and forced-generic plans with an indexed non-null foreign key, including a page with an owner of 2,000 pairs and ordinary pages of 50 and 200 owners. Its [read bounds and costs](../reference/cockroachdb.md#capped-relation-reads) describe the scan prefetch and visibility conditions: the cap bounds visible distinct rows, while rejecting candidates can require more index reads.

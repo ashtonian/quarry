@@ -10,7 +10,7 @@ Every resource built on the provider (`quarry.New`) compiles for `filtersql.Post
 
 The provider's API is the one every quarry provider has: [`quarrysql`](../quarrysql/README.md) is SQLite's, and [`quarryprovider`](../quarryprovider/README.md) opens whichever an application's configuration names among those its binary links (`Choice`). Providers are alternatives chosen at startup: quarry never moves data between them or runs one beside another.
 
-The default collation needs **PostgreSQL 17** or later; PostgreSQL 14 to 16 run with `collation` set to `C` ([configuration](#configuration)).
+The provider runs on **PostgreSQL 19**, in a database encoded UTF8 ([supported PostgreSQL](../docs/reference/postgresql.md#supported-postgresql)).
 
 ## Quick start
 
@@ -35,7 +35,7 @@ The complete recipe — the resources' declaration, an authenticated tenant scop
 
 ```go
 pool, err := pgxpool.NewWithConfig(ctx, poolConfig) // the application's pool, its limits set
-p, err := quarrypgx.New(ctx, pool)                   // checks the server has pg_c_utf8
+p, err := quarrypgx.New(ctx, pool)                   // checks the database has pg_c_utf8
 ```
 
 ## Where to start
@@ -57,7 +57,6 @@ p, err := quarrypgx.New(ctx, pool)                   // checks the server has pg
 | Let configuration choose the provider | `Choice`, `Name` | [`quarryprovider`](../quarryprovider/README.md) |
 | Read on a replica | `Reader`, `reader.dsn` | [Read replicas](../docs/reference/postgresql.md#read-replicas) |
 | Run an aborted transaction again | `Retries`, `DefaultMaxAttempts` | [Retries](../docs/reference/postgresql.md#retries) |
-| Run on PostgreSQL 14 to 16 | `Collation` | [Configuration](#configuration) |
 | Run behind a pooler, or in another pgx execution mode | The pool's `DefaultQueryExecMode` | [Execution modes](../docs/reference/postgresql.md#execution-modes) |
 | Bound the settles and the catalog reads | `SettleTimeout`, `CatalogTimeout`, `SkipCatalogCheck` | [Timeouts](../docs/operations/postgresql.md#timeouts), [the catalog check](../docs/operations/catalog-check.md) |
 | Refuse a resource that declares no tenancy | `RequireTenancy` | [Tenancy](../docs/guides/tenancy.md) |
@@ -84,7 +83,6 @@ The reader's, under `reader`, are its DSN and the same pool settings, its own: t
 | `settle_timeout` | duration | `10s` (`core.DefaultSettleTimeout`) | Bounds each statement that settles a write or a transaction the provider began, and the `ROLLBACK` of a one-snapshot list that failed; `SettleTimeout`, below. Must be positive |
 | `catalog_timeout` | duration | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog that checks the resources' declared column types or reads the lookup tables `Check` names, its wait for a connection included; `CatalogTimeout`, below. Must be positive |
 | `skip_catalog_check` | bool | `false` | Read no constraint from the catalog, for a role that may not read `pg_index`, `pg_class` or `pg_constraint`: no declared unique constraint or has-many's `OnDelete` is checked; `SkipCatalogCheck`, below |
-| `collation` | string | `pg_c_utf8` | `Collation`, below: `pg_c_utf8` (PostgreSQL 17+) or `C` (PostgreSQL 14 to 16) |
 | `containment_max_values` | int | `0` | `ContainmentMaxValues`, below |
 | `max_attempts` | int | `1` (`DefaultMaxAttempts`) | The most times a write or a one-snapshot list in a transaction of its own, or a `Provider.Transact` function, runs, its first attempt included; `1` never runs anything again ([retries](../docs/reference/postgresql.md#retries)). At least 1 |
 | `retry_backoff` | duration | `10ms` (`core.DefaultRetryBackoff`) | The bound on the random wait before a second attempt; each later bound doubles. Positive |
@@ -114,7 +112,6 @@ More on two of those settings:
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `Collation(c)` | `filtersql.PostgresCollation` | `filtersql.CollationPgCUTF8` | The code-point collation string sorts, keyset seeks and string ranges compile under: `pg_c_utf8` (PostgreSQL 17+) or `filtersql.CollationC` (`"C"`, PostgreSQL 14–16). `New` checks that the database compares strings under it. Index the sorted text columns with the same collation. |
 | `ContainmentMaxValues(n)` | int | `0` (`filtersql.DefaultContainmentMaxValues`, 256) | The largest `$in` set a jsonb path compares by containment, which `GIN (doc jsonb_path_ops)` serves; a negative value compares none so. |
 | `SettleTimeout(d)` | `time.Duration` | `10s` (`core.DefaultSettleTimeout`) | Bounds each statement that settles a write, the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`), and the `ROLLBACK` of a one-snapshot list (`quarry.OneSnapshot`) that failed with its transaction still open, each of which runs past the caller's cancellation. Must be positive. |
 | `CatalogTimeout(d)` | `time.Duration` | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog (`pg_attribute`, `pg_type`, `pg_enum`; `pg_index`, `pg_class`) that checks what the resources declare of their columns and unique constraints, `quarry.Provider.Check`'s or a resource's first request's, or reads the lookup tables `Check` names ([the catalog check](../docs/operations/catalog-check.md)). Must be positive. |
@@ -122,7 +119,7 @@ More on two of those settings:
 | `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
 | `Retries(p)` | `core.RetryPolicy` | `DefaultMaxAttempts` (1) attempt, `core.DefaultRetryBackoff` to `core.DefaultRetryBackoffMax` | How a write or a one-snapshot list in a transaction of its own, and an application's function run by `quarry.Provider.Transact`, runs again after `40001` or `40P01`, and a one-snapshot list after a `COMMIT` whose outcome is unknown too ([retries](../docs/reference/postgresql.md#retries)). |
 | `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every wait for a pool connection (`acquire`), every statement of a resource's requests and every one that begins or settles their transaction or savepoint, and each read of the catalog (`catalog` and `constraints`, of operation `check`) ([observe stages](../docs/operations/observability.md)). |
-| `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, a read replica's or a pooler's that routes to one ([read replicas](../docs/reference/postgresql.md#read-replicas)). `New` checks its server and collation as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
+| `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, a read replica's or a pooler's that routes to one ([read replicas](../docs/reference/postgresql.md#read-replicas)). `New` checks its server and database as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
 
 ### Option details
 
@@ -149,13 +146,13 @@ More on two of those settings:
   - The `COMMIT` and `ROLLBACK` of a transaction the application began and wrapped (`Tx`) are the application's and are not reported; the requests run in it are.
   - `o`'s methods must not panic; a typed nil pointer is an observer whose methods are called.
 
-`Open` and `Choice` take the same options after `Config`, applied after the collation, containment bound, settle timeout and catalog timeout `Config` sets, and the reader `reader.dsn` opens.
+`Open` and `Choice` take the same options after `Config`, applied after the containment bound, settle timeout and catalog timeout `Config` sets, and the reader `reader.dsn` opens.
 
 With `New`, the pool, its limits and its connections' settings (`MaxConns`, `MaxConnLifetime`, `MaxConnIdleTime`, `ConnConfig.ConnectTimeout`, `DefaultQueryExecMode`) belong to the application's `pgxpool.Config`; `Open` sets the limits from `Config` and leaves the rest at pgx's defaults and the DSN's.
 
 ## When it fails
 
-- **`Open` or `New` refuses to start.** A DSN of another database or one that sets the pool, a CockroachDB server, a collation the server lacks, or a setting out of range: the message names it ([PostgreSQL errors](../docs/operations/postgresql-errors.md#troubleshooting)).
+- **`Open` or `New` refuses to start.** A DSN of another database or one that sets the pool, a CockroachDB server, a database without `pg_c_utf8`, or a setting out of range: the message names it ([PostgreSQL errors](../docs/operations/postgresql-errors.md#troubleshooting)).
 - **A read misses a write the caller just made.** The reader is a replica behind the primary: read it with `quarry.Primary()` ([read replicas](../docs/reference/postgresql.md#read-replicas)).
 - **`quarry.ErrCommitUnknown`.** A `COMMIT` went unanswered, so the write may or may not have been applied ([failure modes](../docs/operations/postgresql-errors.md#failure-modes)).
 - **`quarry.ErrSerialization`.** PostgreSQL aborted the transaction (`40001`, `40P01`), which kept nothing. It is returned at once unless `max_attempts` allows another run ([retries](../docs/reference/postgresql.md#retries)).
@@ -198,13 +195,13 @@ With `New`, the pool, its limits and its connections' settings (`MaxConns`, `Max
 | `key_types_integration_test.go` | Keys of uuid, a uuid NOT NULL domain, enum, citext, varchar and int2 columns in every exec mode, and every statement sent replayed through database/sql |
 | `typed_values_integration_test.go` | Values of bigint, double precision, numeric, timestamptz, date, uuid and boolean columns, and a date and an integer text columns hold, in every exec mode, and every statement sent replayed through database/sql |
 | `json_integration_test.go` | Typed JSON lists/updates, nulls, projections and failure isolation in every execution mode |
-| `quarrypgx_integration_test.go` | Page walks, tenancy, every exec mode, snapshots, one-snapshot lists, updates (guarded ones, on the pool and in a transaction, with relations and rereads), rollback, `Provider.Begin` and `Tx`, both collations |
+| `quarrypgx_integration_test.go` | Page walks, tenancy, every exec mode, snapshots, one-snapshot lists, updates (guarded ones, on the pool and in a transaction, with relations and rereads), rollback, `Provider.Begin` and `Tx` |
 | `cancel_integration_test.go` | Concurrent relation replaces of one owner; `Current`'s locks held through an update's later sends; a list, an update and a `COMMIT` cancelled or past a deadline |
 | `civil_date_integration_test.go`, `column_type_integration_test.go`, `sql_text_values_integration_test.go` | Native date, network, interval and text values read back through the row contract and cursors |
 
 ### What the longer files hold
 
-- `quarrypgx.go`: what is PostgreSQL's own is the dialect and its collation's checks, of the name before any statement and of the server's support on the pool and the reader's (`checkCollation`), and what every pgx handle of the provider's shares (`transportConfig`).
+- `quarrypgx.go`: what is PostgreSQL's own is the dialect, the check that the pool's database and the reader's have its collation (`checkCollation`), and what every pgx handle of the provider's shares (`transportConfig`).
 - `retry_integration_test.go`: the aborts are `40001` and `40P01`, from triggers at the statement and at `COMMIT`.
 - `open_test.go`, `open_integration_test.go`: the pool `Open` opens is one with the configured limits, running a resource, and with the session parameters its DSN names (`statement_timeout`, `idle_in_transaction_session_timeout`); the reader's pool is one with its own limits, read-only, pinged and closed with it.
 - `bench_integration_test.go`:

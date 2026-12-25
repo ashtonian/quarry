@@ -245,7 +245,7 @@ func Cases() []Case {
 			// prefix length and the address, so 10.0.0.1/0 is among the
 			// /0 networks, 10.255.0.0/8 among the /8 ones, and the hosts
 			// 10.0.0.0 and 10.0.0.1 after 10.0.0.128/24, whose network
-			// they are in. Listed as PostgreSQL 18 orders them.
+			// they are in. Listed as PostgreSQL orders them.
 			Values: []Value{
 				{"0.0.0.0/0", []any{"0.0.0.0/0"}},
 				{"10.0.0.1/0", []any{"10.0.0.1/0"}},
@@ -288,7 +288,7 @@ func Cases() []Case {
 			SQLite: "TEXT", Postgres: "cidr", Cockroach: "inet",
 			// PostgreSQL's cidr order, inet's (corevalue.NetworkKey): a network
 			// before the longer prefixes within it. Listed as PostgreSQL
-			// 18 orders them.
+			// orders them.
 			Values: []Value{
 				{"0.0.0.0/0", []any{"0.0.0.0/0"}},
 				{"9.0.0.0/8", []any{"9.0.0.0/8"}},

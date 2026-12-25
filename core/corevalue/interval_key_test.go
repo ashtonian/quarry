@@ -55,7 +55,7 @@ func TestIntervalKey_BytesArePinned(t *testing.T) {
 func TestIntervalKey_RefusesTextNoIntervalValue(t *testing.T) {
 	for _, text := range []string{
 		"", "infinity", "-infinity", "1 mon", "P", "PT", "P1.5D", "-P1D",
-		// The fields PostgreSQL 17 reserves for an infinite interval.
+		// The fields PostgreSQL reserves for an infinite interval.
 		rowtype.Interval{Months: math.MaxInt32, Days: math.MaxInt32, Microseconds: math.MaxInt64}.String(),
 		rowtype.Interval{Months: math.MinInt32, Days: math.MinInt32, Microseconds: math.MinInt64}.String(),
 	} {

@@ -144,20 +144,6 @@ func TestReadExpr_UnderAColumnMapper(t *testing.T) {
 	}
 }
 
-// A resource compiles under its provider's dialect settings: on two
-// PostgreSQL providers one expression orders by each one's collation.
-func TestReadExpr_DialectSettingsApplyPerProvider(t *testing.T) {
-	email := "(" + quarrytest.PgEmailExpr + ")"
-	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC})} {
-		_, accounts, _, _ := quarrytest.NewComputedResources(t, providertest.Compile(d))
-		req, err := accounts.Table().ParseList(url.Values{filter.ParamSort: {"email"}})
-		require.NoError(t, err)
-		plan, err := quarryplan.List(accounts.Table(), req, quarry.Scope{Tenant: "t1"})
-		require.NoError(t, err)
-		assert.Contains(t, plan.Page.SQL, "ORDER BY "+d.CodePointOrder(email)+" ASC")
-	}
-}
-
 // A dialect an expression refuses fails Bind on a provider of that
 // dialect, naming the table, the column and the dialect; the definition
 // itself needs no dialect. On a provider of a dialect it serves, the

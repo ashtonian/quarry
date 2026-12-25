@@ -234,6 +234,12 @@ func hasSQLiteExtension(name string) bool {
 	return false
 }
 
+// PostgresCollation is the collation PostgreSQL compares strings by code
+// point under: pg_c_utf8, which a database encoded UTF8 has. Its case
+// mapping is Unicode's, so ILIKE on a column declared with it folds
+// non-ASCII letters.
+const PostgresCollation = "pg_c_utf8"
+
 // Postgres is PostgreSQL: $n placeholders.
 type Postgres struct{}
 

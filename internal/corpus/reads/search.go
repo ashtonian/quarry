@@ -14,10 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter"
-	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -157,19 +156,20 @@ type SearchCollation struct {
 }
 
 // The collations whose folds the fold cases state: the database's default
-// (the corpus server's en_US.utf8), the two quarry orders text by, and
+// (the corpus server's en_US.utf8), the one quarry orders text by, "C" and
 // ICU's root locale.
 const (
 	DefaultCollation = ""
+	cCollation       = `"C"`
 	icuCollation     = `"und-x-icu"`
 )
 
 func SearchCollations() []SearchCollation {
 	collations := []SearchCollation{
 		{Name: DefaultCollation, option: func(*kit.SQLBackend) {}},
-		{Name: filtersql.CollationPgCUTF8.String(), option: kit.Collation(filtersql.CollationPgCUTF8)},
-		{Name: filtersql.CollationC.String(), option: kit.Collation(filtersql.CollationC)},
-		{Name: icuCollation, option: kit.On(kit.Postgres, kit.Storing(core.FieldTypeString, "TEXT COLLATE "+icuCollation))},
+		{Name: dialect.PostgresCollation, option: kit.TextCollation(dialect.PostgresCollation)},
+		{Name: cCollation, option: kit.TextCollation(cCollation)},
+		{Name: icuCollation, option: kit.TextCollation(icuCollation)},
 	}
 	return collations
 }
@@ -199,7 +199,7 @@ func (c SearchFoldCase) IDsOn(k kit.Kind, collation string) []string {
 // alone; ICU lower-cases by Unicode's full, context-sensitive mapping, "İ"
 // to "i̇" (i and a combining dot) and a final "Σ" to "ς".
 func SearchFoldCases() []SearchFoldCase {
-	c := filtersql.CollationC.String()
+	c := cCollation
 	cases := []SearchFoldCase{
 		{Query: "istanbul", IDs: []string{"f1", "f2"}, under: map[string][]string{c: {"f2"}, icuCollation: {"f2"}}},
 		{Query: "İSTANBUL", IDs: []string{"f1", "f2"}, under: map[string][]string{c: {"f1"}, icuCollation: {"f1"}}},

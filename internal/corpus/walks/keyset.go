@@ -29,10 +29,9 @@ import (
 )
 
 // A column with a linguistic collation still walks in code-point order —
-// the order the cursor comparator uses — page after page, under
-// either code-point collation on PostgreSQL (pg_c_utf8, the default, and
-// "C" for PostgreSQL 14–16) and as a plain STRING on CockroachDB, and a
-// string range filter seeks in the same order.
+// the order the cursor comparator uses — page after page, under pg_c_utf8
+// on PostgreSQL and as a plain STRING on CockroachDB, and a string range
+// filter seeks in the same order.
 func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine kit.Engine) {
 	schema := &filter.ResourceSchema{Name: "probe", PrimaryKey: []string{"id"}, Fields: map[string]*filter.FieldSchema{
 		"name": {ExternalName: "name", Table: "probe", Column: "name", DataType: core.FieldTypeString, AllowedOperators: []filter.FilterOperator{filter.OpGt}},
@@ -41,66 +40,60 @@ func keysetWalkLinguisticCollationWalksByCodePoint(t *testing.T, engine kit.Engi
 		"name": {Table: "probe", Column: "name", DataType: core.FieldTypeString},
 		"id":   {Table: "probe", Column: "id", DataType: core.FieldTypeInt},
 	}}
-	dialects := map[string]filtersql.Dialect{
-		"pg_c_utf8": filtersql.Postgres(filtersql.PostgresConfig{}),
-		"C":         filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}),
-	}
-	linguistic := `TEXT NOT NULL COLLATE "en-US-x-icu"`
+	name, dialect, linguistic := "pg_c_utf8", filtersql.Postgres(filtersql.PostgresConfig{}), `TEXT NOT NULL COLLATE "en-US-x-icu"`
 	if engine.Kind == kit.Cockroach {
-		dialects, linguistic = map[string]filtersql.Dialect{"STRING": filtersql.Cockroach(filtersql.CockroachConfig{})}, `STRING NOT NULL COLLATE "en-US"`
+		name, dialect, linguistic = "STRING", filtersql.Cockroach(filtersql.CockroachConfig{}), `STRING NOT NULL COLLATE "en-US"`
 	}
-	for name, dialect := range dialects {
-		t.Run(name, func(t *testing.T) {
-			db := kit.SQLBackendOf(engine).DB(t)
-			_, err := db.ExecContext(t.Context(), `CREATE TABLE probe (id INT PRIMARY KEY, name `+linguistic+`)`)
-			require.NoError(t, err)
-			_, err = db.ExecContext(t.Context(), `INSERT INTO probe VALUES (1, 'b'), (2, 'B'), (3, 'a'), (4, 'A'), (5, 'é'), (6, 'z')`)
-			require.NoError(t, err)
-			lq, err := filtersql.NewListQuery(schema, sorts, dialect)
-			require.NoError(t, err)
+	t.Run(name, func(t *testing.T) {
+		db := kit.SQLBackendOf(engine).DB(t)
+		_, err := db.ExecContext(t.Context(), `CREATE TABLE probe (id INT PRIMARY KEY, name `+linguistic+`)`)
+		require.NoError(t, err)
+		_, err = db.ExecContext(t.Context(), `INSERT INTO probe VALUES (1, 'b'), (2, 'B'), (3, 'a'), (4, 'A'), (5, 'é'), (6, 'z')`)
+		require.NoError(t, err)
+		lq, err := filtersql.NewListQuery(schema, sorts, dialect)
+		require.NoError(t, err)
 
-			var walked []string
-			cursor := ""
-			for range 6 {
-				opts := []filtersql.ListOption{filtersql.ListSort("name"), filtersql.ListLimit(1)}
-				if cursor != "" {
-					opts = append(opts, filtersql.ListCursor(cursor))
-				}
-				q, err := lq.Build(opts...)
-				require.NoError(t, err)
-				rows := queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...)
-				page, err := filter.NewPage(rows, 1, q.Cursor, func(r namedRow, col string) (any, error) {
-					if col == "id" {
-						return r.id, nil
-					}
-					return r.name, nil
-				})
-				require.NoError(t, err)
-				for _, r := range page.Items {
-					walked = append(walked, r.name)
-				}
-				if !page.PageInfo.HasNextPage {
-					break
-				}
-				cursor = string(page.PageInfo.EndCursor)
+		var walked []string
+		cursor := ""
+		for range 6 {
+			opts := []filtersql.ListOption{filtersql.ListSort("name"), filtersql.ListLimit(1)}
+			if cursor != "" {
+				opts = append(opts, filtersql.ListCursor(cursor))
 			}
-			assert.Equal(t, []string{"A", "B", "a", "b", "z", "é"}, walked)
-			order, err := filter.NewKeyValueOrder(filter.CursorKey{Name: "name", Column: "name", DataType: core.FieldTypeString})
+			q, err := lq.Build(opts...)
 			require.NoError(t, err)
-			upper, err := order.Read("B")
+			rows := queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...)
+			page, err := filter.NewPage(rows, 1, q.Cursor, func(r namedRow, col string) (any, error) {
+				if col == "id" {
+					return r.id, nil
+				}
+				return r.name, nil
+			})
 			require.NoError(t, err)
-			lower, err := order.Read("a")
-			require.NoError(t, err)
-			compared, err := order.Compare(upper, lower)
-			require.NoError(t, err)
-			assert.Negative(t, compared, "the cursor comparator orders the same way")
+			for _, r := range page.Items {
+				walked = append(walked, r.name)
+			}
+			if !page.PageInfo.HasNextPage {
+				break
+			}
+			cursor = string(page.PageInfo.EndCursor)
+		}
+		assert.Equal(t, []string{"A", "B", "a", "b", "z", "é"}, walked)
+		order, err := filter.NewKeyValueOrder(filter.CursorKey{Name: "name", Column: "name", DataType: core.FieldTypeString})
+		require.NoError(t, err)
+		upper, err := order.Read("B")
+		require.NoError(t, err)
+		lower, err := order.Read("a")
+		require.NoError(t, err)
+		compared, err := order.Compare(upper, lower)
+		require.NoError(t, err)
+		assert.Negative(t, compared, "the cursor comparator orders the same way")
 
-			q, err := lq.Build(filtersql.ListFilter(`{"name":{"$gt":"b"}}`), filtersql.ListSort("name"))
-			require.NoError(t, err)
-			above := quarrytest.ItemIDs(queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...), func(r namedRow) string { return r.name })
-			assert.Equal(t, []string{"z", "é"}, above)
-		})
-	}
+		q, err := lq.Build(filtersql.ListFilter(`{"name":{"$gt":"b"}}`), filtersql.ListSort("name"))
+		require.NoError(t, err)
+		above := quarrytest.ItemIDs(queryNames(t, db, "SELECT id, name FROM probe "+q.Fragment, q.Args...), func(r namedRow) string { return r.name })
+		assert.Equal(t, []string{"z", "é"}, above)
+	})
 }
 
 type namedRow struct {

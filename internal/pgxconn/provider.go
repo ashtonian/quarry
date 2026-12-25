@@ -120,10 +120,6 @@ type Spec struct {
 	Product string
 	// Dialect is the dialect the provider's statements compile for.
 	Dialect filtersql.Dialect
-	// CheckOptions refuses an option of the provider's own before any
-	// statement is sent, after the timeouts are checked and before the
-	// retry policy is; nil for none.
-	CheckOptions func() error
 	// CheckServer refuses a server CheckServer admits that the provider
 	// cannot run on: product is the one CheckServer found, and label
 	// prefixes the refusal. It runs for the pool and the reader handle's;
@@ -155,12 +151,6 @@ func Assemble(ctx context.Context, pool *pgxpool.Pool, spec Spec, settings Setti
 	if err != nil {
 		err = fmt.Errorf("%s: %w", spec.Label, err)
 		return sqlexec.Config{}, err
-	}
-	if spec.CheckOptions != nil {
-		err = spec.CheckOptions()
-		if err != nil {
-			return sqlexec.Config{}, err
-		}
 	}
 	err = settings.Retry.Check()
 	if err != nil {

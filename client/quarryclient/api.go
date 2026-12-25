@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/pkg/httpx"
+	"github.com/ashtonian/pkg/httpx/retry"
 	"github.com/ashtonian/quarry/client"
 )
 
@@ -207,8 +208,8 @@ type request struct {
 	contentType string
 	// header holds the fields a Call adds beside Accept and Content-Type.
 	header http.Header
-	// replaySafe declares the request safe for httpx's RetryTransport to
-	// send again whatever its method (httpx.WithReplaySafe): a read sent
+	// replaySafe declares the request safe for httpx's retry.Transport to
+	// send again whatever its method (retry.WithReplaySafe): a read sent
 	// as a POST.
 	replaySafe bool
 }
@@ -280,7 +281,7 @@ func (a *API) call(ctx context.Context, r request, out any, shape shape) (http.H
 	}
 	reqCtx := ctx
 	if r.replaySafe {
-		reqCtx = httpx.WithReplaySafe(ctx)
+		reqCtx = retry.WithReplaySafe(ctx)
 	}
 	req, err := http.NewRequestWithContext(reqCtx, r.method, r.url, body)
 	if err != nil {

@@ -13,10 +13,10 @@ github.com/ashtonian/pkg/config/kongprovider v0.10.0 h1:bnaek8nyRY94g5iCwsYTBo1U
 github.com/ashtonian/pkg/config/kongprovider v0.10.0/go.mod h1:oSnOmx0/mGk/jQh/Rk7j4G6KlHdXVpoL7rOcMnaosuU=
 github.com/ashtonian/pkg/gowalker v0.11.1 h1:URjFlkv5BrBmQwIu9KUXdG4Vdx/u0uFHzU+K2UToLoA=
 github.com/ashtonian/pkg/gowalker v0.11.1/go.mod h1:xJM4ID4zwmfvussuRaLJMGn+3bUeNGLlETMCdOfmn0o=
-github.com/ashtonian/pkg/httpx v0.10.0 h1:uBvPgcnmzNJtFPK/OWCXebxFFhQoVJx0J7/4C0xhDSM=
-github.com/ashtonian/pkg/httpx v0.10.0/go.mod h1:oLFQmeD4ZqDFBITukwUdu4XKLHPdERFim+IPXrNtU9M=
-github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.0 h1:y7B4MK+YwHKX4CS91v8ShOVfYhP3rz4ST8ZoKIY/ZqM=
-github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.0/go.mod h1:D2UveiUMOwL8hqQXhGzAHpeLWrpTwiTo6up0kiLxKLY=
+github.com/ashtonian/pkg/httpx v0.11.0 h1:FJYGJ6M5R49CJspw82ENHJLoZEimqBevYx+Zr9J6Z18=
+github.com/ashtonian/pkg/httpx v0.11.0/go.mod h1:oLFQmeD4ZqDFBITukwUdu4XKLHPdERFim+IPXrNtU9M=
+github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1 h1:WH5mbGgZr6yXTi8g5/2yv1h0+mp9ENnfDPfAiuCOFY8=
+github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1/go.mod h1:xLWTogoA8pTVfTcu6HoINI5MPmHUb9Vaixv6+mGkU7o=
 github.com/bahlo/generic-list-go v0.2.0 h1:5sz/EEAK+ls5wF+NeqDpk5+iNdMDXrh3z3nPnH1Wvgk=
 github.com/bahlo/generic-list-go v0.2.0/go.mod h1:2KvAjgMlE5NNynlg/5iLrrCCZ2+5xWbdbCW3pNTGyYg=
 github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad h1:3swAvbzgfaI6nKuDDU7BiKfZRdF+h2ZwKgMHd8Ha4t8=

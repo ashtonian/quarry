@@ -125,7 +125,7 @@ A request can fail with no fault in it: the database aborts its transaction, its
 
 The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed. A `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
 
-`quarryclient` behind httpx's `RetryTransport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
+`quarryclient` behind httpx's `retry.Transport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
 
 ## RFC 9457 problem details
 

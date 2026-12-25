@@ -10,7 +10,7 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 
 | Call | Request | Answer |
 |---|---|---|
-| `Client.List` | `GET {collection}?{ListParams.Values}`; once that URL is longer than `quarryclient.Config.MaxURLLength`, `ListParams.Body` as `application/json` by `quarryclient.Config.ListBodyMethod`: `POST {collection}/query`, declared safe to replay (`httpx.WithReplaySafe`) since it reads as the GET does, or `QUERY {collection}`, safe by its method ([large lists](#large-lists)) | `client.Page[T]` |
+| `Client.List` | `GET {collection}?{ListParams.Values}`; once that URL is longer than `quarryclient.Config.MaxURLLength`, `ListParams.Body` as `application/json` by `quarryclient.Config.ListBodyMethod`: `POST {collection}/query`, declared safe to replay (`retry.WithReplaySafe`) since it reads as the GET does, or `QUERY {collection}`, safe by its method ([large lists](#large-lists)) | `client.Page[T]` |
 | `Client.ListInto[U]` | As `List` | `client.Page[U]`: the items decoded into `U`, a projection such as a field mask's |
 | `Client.Pages` | `List`, then `List` again with each page's `end_cursor` as the cursor, and no `Offset`, while `has_next_page` is true | `iter.Seq2[client.Page[T], error]` |
 | `Client.PagesInto[U]` | As `Pages` | `iter.Seq2[client.Page[U], error]` |
@@ -73,7 +73,7 @@ A number an `any` receives in an answer, a row's `map[string]any` among them, is
 Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a filter may hold. Past `quarryclient.Config.MaxURLLength` a list, a page of a walk or a facets request is its JSON body instead, by `quarryclient.Config.ListBodyMethod`:
 
 - `POST {collection}/query`, the default, passes what passes any POST.
-- `QUERY {collection}` is safe and idempotent by its method, so httpx's `RetryTransport` sends it again as it does a GET. Every proxy on the way must pass the method and its body, so try it on your deployment first ([HTTP QUERY](http-requests.md#http-query)).
+- `QUERY {collection}` is safe and idempotent by its method, so httpx's `retry.Transport` sends it again as it does a GET. Every proxy on the way must pass the method and its body, so try it on your deployment first ([HTTP QUERY](http-requests.md#http-query)).
 
 Each answers the page the GET does, and a cursor from one continues on another, so a walk may change transports between its pages. A QUERY that is refused, a 405 or 501 included, is the call's error: the client does not send it again as a POST.
 
@@ -97,7 +97,7 @@ A `CheckRedirect` of the caller's own is kept; one that lets net/http drop the b
 | `*client.SchemaVersionError` | A schema document in a format version `quarry/client` does not read, inside a `*ResponseError` | `errors.As` |
 | `client.ErrKeyValue`, the filter and operation errors | What `quarry/client` refuses to build (`client.Cond.Err`, `client.Operation.Err`, a key value with no path text); nothing is sent | `errors.Is` |
 | `ErrNoETag` | `IfMatch("")`: the row was read from routes that tag no rows; nothing is sent | `errors.Is` |
-| The transport's error | The `*http.Client` failed the request: a dial or TLS failure, the context's deadline, an httpx layer's error (`httpx.ErrCircuitOpen`, `httpx.ErrRateLimited`) | `errors.Is` |
+| The transport's error | The `*http.Client` failed the request: a dial or TLS failure, the context's deadline, an httpx layer's error (`breaker.ErrOpen`, `limit.ErrRateLimited`) | `errors.Is` |
 
 Every error names the call's method and URL without its query: the query holds filter and search text, and the URL errors of `net/http` that would repeat it are unwrapped to their cause.
 

@@ -6,7 +6,7 @@ What the Go client modules keep, retry and report, and what to do when a call fa
 
 The module logs nothing and keeps no state beyond its configuration and, under `WithWriteChecks`, one schema document per collection; a `Client` and an `API` are safe for concurrent use, as the `*http.Client` is.
 
-Retries are the transport's: httpx's `RetryTransport` retries the GETs, PUTs and DELETEs, a list's QUERY, and its POST to `{collection}/query`, which the client declares safe to replay. It sends a create, a patch and a restore once, as POST and PATCH, unless the caller's transport opts every request in (`httpx.WithRetryNonIdempotent`).
+Retries are the transport's: httpx's `retry.Transport` retries the GETs, PUTs and DELETEs, a list's QUERY, and its POST to `{collection}/query`, which the client declares safe to replay. It sends a create, a patch and a restore once, as POST and PATCH, unless the caller's transport opts every request in (`retry.WithNonIdempotent`).
 
 Metrics, logs and traces of each request come from the `*http.Client` (`httpx.WithMetrics` and `httpx.WithLogging` hooks).
 
@@ -14,9 +14,9 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 
 - `*client.Error` with a code: the server refused the request ([error codes](../reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
 - `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](http-binding.md#failures-no-route-answers)).
-  - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `RetryTransport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
+  - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `retry.Transport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
-  - A 504 E2127 is the server's own deadline, which `RetryTransport` retries as it does a 503.
+  - A 504 E2127 is the server's own deadline, which `retry.Transport` retries as it does a 503.
   - A 500 E2130 is a fault of the server; its log holds the cause.
 - `*client.Error` with a code and no `Status`: the client refused the request before sending it, under `WithWriteChecks` a write its schema document refuses. Its `Path` names the member; the server would answer the same code.
 - `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../guides/error-handling.md#rfc-9457-problem-details)).
@@ -28,7 +28,7 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 - "a path has no \"..\" segment" (or `"."`, or their escape, `%2e`) from `NewAPI`, `NewClient` or `Do`: a proxy, router or browser would resolve the segment and send the request to another path (`items/../admin` is `/admin`). A dynamic segment that may be one cannot be sent below a path; `url.PathEscape` leaves dots as they are.
 - "a path holds no control character" from `NewAPI`, `NewClient` or `Do`: the path text carries a raw byte below 0x20 or 0x7f, often a newline from configuration or input read with its line ending. Trim it, or escape a segment that holds one with `url.PathEscape`.
 - A `*ResponseError` from `Pages` about the cursor: the server's keyset pagination is broken; the walk stopped instead of repeating a page.
-- A context deadline or an httpx error (`httpx.ErrCircuitOpen`, `httpx.ErrRateLimited`): the transport stopped the request; see httpx's [failure handling](https://github.com/ashtonian/pkg/blob/main/httpx/README.md#failure-handling-and-failover).
+- A context deadline or an httpx error (`breaker.ErrOpen`, `limit.ErrRateLimited`): the transport stopped the request; see httpx's [failure handling](https://github.com/ashtonian/pkg/blob/main/httpx/docs/resilience.md#failure-handling-and-failover).
 
 ## When the client and the server disagree
 

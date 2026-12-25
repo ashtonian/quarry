@@ -31,6 +31,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
+	"github.com/ashtonian/pkg/httpx/auth"
+	"github.com/ashtonian/pkg/httpx/retry"
 	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/client/quarryclient"
 )
@@ -73,8 +75,8 @@ func run(ctx context.Context) error {
 	defer lifecycle.Close()
 	httpClient, err := httpx.NewClient(
 		httpx.WithLifecycle(&lifecycle),
-		httpx.WithAuth(cfg.BaseURL, httpx.NewBearerTokenProvider(os.Getenv("API_TOKEN"))),
-		httpx.WithRetry(httpx.WithMaxAttempts(3)),
+		httpx.WithAuth(cfg.BaseURL, auth.NewBearer(os.Getenv("API_TOKEN"))),
+		httpx.WithRetry(retry.WithMaxAttempts(3)),
 		httpx.WithTimeout(10*time.Second),
 	)
 	if err != nil {
@@ -243,7 +245,7 @@ Each of these, with the rest, is in [when a call fails](../../docs/operations/go
 ### Dependencies
 
 - [`github.com/ashtonian/quarry/client`](../README.md), at this module's version: the request builders and answer types. The two release together, and release-please moves the requirement as it releases them.
-- [`github.com/ashtonian/pkg/httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) v0.8.0: bounded body reads (`httpx.ReadAtMost`, `httpx.DrainAndClose`), the replay declaration of the list POST (`httpx.WithReplaySafe`), the redirects of a QUERY (`httpx.CheckQueryRedirect`), and the transports the caller builds its `*http.Client` with; through it `github.com/sony/gobreaker/v2` and `golang.org/x/time`.
+- [`github.com/ashtonian/pkg/httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) v0.11.0: bounded body reads (`httpx.ReadAtMost`, `httpx.DrainAndClose`), the replay declaration of the list POST (`retry.WithReplaySafe`, of its `retry` package), the redirects of a QUERY (`httpx.CheckQueryRedirect`), and the transports the caller builds its `*http.Client` with; through it `github.com/sony/gobreaker/v2` and `golang.org/x/time`.
 
 httpx is required at its released version, not the working tree: inside the repository's Go workspace the build uses the workspace's copy, and the release check builds the module against the released one, so a use of an httpx API not yet released fails there. The release check archives `quarry/client` from the working tree beside this module, as the two are released.
 

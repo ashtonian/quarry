@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/ashtonian/pkg/config v0.19.0
 	github.com/ashtonian/pkg/config/kongprovider v0.10.0
-	github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.0
+	github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1
 	github.com/ashtonian/quarry v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/client v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/client/quarryclient v0.40.0 // x-release-please-version
@@ -25,7 +25,7 @@ require (
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
-	github.com/ashtonian/pkg/httpx v0.10.0 // indirect
+	github.com/ashtonian/pkg/httpx v0.11.0 // indirect
 	github.com/ashtonian/quarry/internal/pgxconn v0.40.0 // indirect; x-release-please-version
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad // indirect

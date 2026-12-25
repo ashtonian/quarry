@@ -49,6 +49,7 @@ func Cases() []kit.Case {
 		{Name: "Get_RefusesAKeySeveralRowsHave", Run: getRefusesARepeatedKey},
 
 		{Name: "Membership_ColumnTypes", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: membershipColumnTypes},
+		{Name: "Membership_ProjectsText", Run: membershipProjectsText},
 
 		{Name: "CompositeKeyRelations", Covers: []kit.Capability{kit.CompositeKeys, kit.RelationWrites}, Run: compositeKeyRelations},
 		{Name: "DeclaredRelations", Covers: []kit.Capability{kit.RelationFilters}, Run: declaredRelations},

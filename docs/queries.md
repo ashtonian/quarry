@@ -627,7 +627,8 @@ More on three of those constraints:
   - A value in `WhereEq` or `WhereIn` compares its column as a field of the value's type does. A decimal compares by value, `1.5` selecting a stored `1.50` through `parse_decimal_key` on SQLite (a `NUMERIC` column on PostgreSQL), a timestamp at its instant whether stored as a time or as its text, a UUID in either case, a date by its day.
   - A condition with `Types` compares its column (or a `WhereKeyMember` condition's columns) as those types compare, whatever Go types hold the values.
   - The lookup a constraint tests projects one column (`Project`); `ProjectKey` projects a key of several columns, which only a `WhereKeyMember` condition tests.
-- `RawSQL`, `RawArgs`: only SQL evaluates it. The memory evaluator reads it as Unknown, and a target read under an alias (a relation back to its own table, a policy-scoped relation's include or facet) refuses it.
+  - `ProjectText` reads each projected column as its text, so a text column is tested against a UUID or integer key, which PostgreSQL compares with no text. The tested columns are strings and stay as they are, so their index still serves; any other is `ErrPolicyInvalid`.
+- `RawSQL`, `RawArgs`: only SQL evaluates it. The memory evaluator reads it as Unknown, and a target read under an alias (a relation back to its own table, a policy-scoped relation's include or facet) refuses it. A set of keys another table holds is a `Member`, which every target takes.
 
 `Negate` negates one constraint.
 

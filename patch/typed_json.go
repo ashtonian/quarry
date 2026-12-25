@@ -138,12 +138,10 @@ func writesItself(ps *PathSchema) bool {
 	return writes
 }
 
-// writtenTextError is why the database cannot reach inside the column ps,
-// which holds the text its type writes.
-func writtenTextError(ps *PathSchema) error {
-	err := fmt.Errorf("column %q holds the text its value writes for itself, which need not be JSON, so the database cannot reach inside it; write the field whole", ps.SQLColumn)
-	return err
-}
+// errWrittenText is why the database cannot reach inside a field whose
+// column holds the text its type writes, as a request's refusal says it:
+// with no column, which is the server author's to read.
+var errWrittenText = errors.New("the field is stored as the text its value writes for itself, which need not be JSON, so the database cannot reach inside it; write the field whole")
 
 // mergeIntoWrittenText refuses a merge patch's object for the column ps
 // where it holds the text its struct or map type writes (writesItself). An
@@ -157,8 +155,7 @@ func mergeIntoWrittenText(ps *PathSchema) error {
 	if kind != reflect.Struct && kind != reflect.Map {
 		return nil
 	}
-	err := writtenTextError(ps)
-	return err
+	return errWrittenText
 }
 
 // wholeWrites are the columns, by path, that the operations of a patch so
@@ -201,8 +198,7 @@ func (w wholeWrites) belowText(schema *PatchSchema, path string) error {
 	if !ok || !writesItself(column) {
 		return nil
 	}
-	refused := writtenTextError(column)
-	return refused
+	return errWrittenText
 }
 
 // mergeWritesWhole reports whether a merge patch's object into the field ps

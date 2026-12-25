@@ -260,7 +260,8 @@ func refusedReading(t *testing.T, err error, read filteredRead, typeName string)
 	if read.list {
 		held = "an array"
 	}
-	assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be %s", read.column, held))
+	assert.Contains(t, refusal.Message, "the field is stored as the text its value writes for itself, which need not be "+held)
+	assert.NotContains(t, refusal.Message, `column "`)
 	assert.NotContains(t, refusal.Message, typeName)
 	assert.NotContains(t, refusal.Message, "ColumnType")
 }

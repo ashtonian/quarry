@@ -7,7 +7,6 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -216,7 +215,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 			assert.Equal(t, path, refusal.Path)
-			assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be %s", column, held))
+			assert.Contains(t, refusal.Message, "the field is stored as the text its value writes for itself, which need not be "+held)
 			assert.Contains(t, refusal.Message, "whole")
 			assert.NotContains(t, refusal.Message, typeName)
 			assert.NotContains(t, refusal.Message, "ColumnType")

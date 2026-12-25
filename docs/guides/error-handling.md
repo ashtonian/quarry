@@ -82,7 +82,7 @@ A refusal's message is written for whoever sent the request, in the terms the sc
 
 - A value is named by its JSON kind (`a string`, `a number`, `a boolean`, `an object`, `an array`, `null`): `expected a boolean, got a string`.
 - A document's member is named by its name and its JSON Pointer, and a field's type by its `data_type`.
-- quarry's own text for a refused create, replace or patch names no Go type and holds no struct tag: a type's name is no part of the API, and a client can act on neither. The write corpora hold every refusal they produce to it (`quarrytest.AssertRequestTerms`).
+- quarry's own text for a refused create, replace or patch names no Go type and no SQL column, and holds no struct tag: none is part of the API, and a client can act on none of them. The write corpora hold every refusal they produce to it (`quarrytest.AssertRequestTerms`).
 - A Go value the server gives that its type does not write as JSON is refused in the type's own words (`invalid civil date "": expected YYYY-MM-DD`), without the type encoding/json's error names.
 - What only the server's author can change, such as a column to declare JSON, is named by this documentation and by the errors of schema generation, not by a request's message.
 

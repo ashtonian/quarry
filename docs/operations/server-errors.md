@@ -102,7 +102,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
 
 ## Sentinel errors
 
-`errors.go` holds every sentinel a caller branches on:
+`errors.go` holds every sentinel a caller branches on, and `exchange` one of its own:
 
 | Sentinel | Cause |
 |---|---|

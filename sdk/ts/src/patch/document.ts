@@ -1,6 +1,6 @@
 // The rules a typed document's members publish (`ValueSchema.members`,
-// `element` and `values`), held to the document a write gives a field, as
-// the Go parser holds them.
+// `element`, `values` and `exact_items`), held to the document a write gives
+// a field, as the Go parser holds them.
 
 import { compareDecimals, isDecimal } from "../core/decimal.js";
 import { Code } from "../core/codes.js";
@@ -18,12 +18,24 @@ export type Write = "create" | "replace" | "patch";
 // patch.maxOperationFailures).
 const MAX_FIELD_FAILURES = 10;
 
+/** What a typed document's rules find of a value a write gives a field. */
+export interface DocumentVerdict {
+  /** The refusals, at most the ten the server reports of one field. */
+  readonly failures: SchemaValidationError[];
+  /**
+   * Whether a fixed-size array in it has another length than its type's: the
+   * server refuses that before it holds the value to any constraint.
+   */
+  readonly resized: boolean;
+}
+
 /**
  * The member rules `value`, what `write` gives the field at `at`, breaks in
  * the typed document the value schema `path` describes, each refusal at the
  * member it is about (E2077): the members it leaves out that the write
- * requires, then the constraints of those it holds. Empty for a value whose
- * schema states no member rules.
+ * requires, then the fixed-size arrays of another length than their type's
+ * (`exact_items`), or else the constraints of the members it holds. No
+ * failures for a value whose schema states no member rules.
  *
  * A merge patch's object merges into the stored document, so it is judged
  * for the members it names alone; every other value is written whole. A
@@ -31,14 +43,14 @@ const MAX_FIELD_FAILURES = 10;
  *
  * What the schema does not state is left to the server: a member the type
  * does not have, and a member's own type, which its JSON may not show. A
- * document that holds one is judged only for what it leaves out, as the
- * server cannot read the rest of it either.
+ * document that holds one is judged only for what it leaves out and for its
+ * arrays' lengths, as the server cannot read the rest of it either.
  */
-export function documentFailures(at: Place, value: unknown, path: ValueSchema, write: Write): SchemaValidationError[] {
-  if (!holdsRules(path) || typeof value !== "object" || value === null) return [];
+export function judgeDocument(at: Place, value: unknown, path: ValueSchema, write: Write): DocumentVerdict {
+  if (!holdsRules(path) || typeof value !== "object" || value === null) return { failures: [], resized: false };
   // The document as it is sent: toJSON called, undefined members gone.
   const text = JSON.stringify(value) as string | undefined;
-  if (text === undefined) return [];
+  if (text === undefined) return { failures: [], resized: false };
   const sent: unknown = JSON.parse(text);
   const check = new DocumentCheck(at, write);
   const root: Level = { schema: path, above: undefined };
@@ -47,11 +59,11 @@ export function documentFailures(at: Place, value: unknown, path: ValueSchema, w
   } else {
     check.whole(sent, root, "");
   }
-  return check.failures().slice(0, MAX_FIELD_FAILURES);
+  return { failures: check.failures().slice(0, MAX_FIELD_FAILURES), resized: check.resizes() };
 }
 
 function holdsRules(schema: ValueSchema): boolean {
-  return schema.members !== undefined || schema.element !== undefined || schema.values !== undefined;
+  return schema.members !== undefined || schema.element !== undefined || schema.values !== undefined || schema.exact_items !== undefined;
 }
 
 // A value's schema within the document, and the value that holds it, which a
@@ -78,6 +90,8 @@ interface Missing {
 
 class DocumentCheck {
   private missing: Missing[] = [];
+  // The fixed-size arrays of another length than their type's.
+  private resized: SchemaValidationError[] = [];
   private broken: SchemaValidationError[] = [];
   private unreadable = false;
   // The declared names of each struct's members by the names sent.
@@ -85,19 +99,28 @@ class DocumentCheck {
 
   constructor(private readonly at: Place, private readonly write: Write) {}
 
-  /** The refusals, in the server's order: a constraint broken at or below a
-   *  member refused already is not reported again. */
+  /** The refusals, in the server's order: the members left out, then the
+   *  arrays of another length than their type's, or else the constraints
+   *  broken. One broken at or below a member refused already is not reported
+   *  again. */
   failures(): SchemaValidationError[] {
     const missing = this.missing.map((m) => m.error);
-    if (this.unreadable) return missing;
+    if (this.unreadable || this.resizes()) return [...missing, ...this.resized];
     const refused = missing.map((error) => error.path ?? "");
     const broken = this.broken.filter(({ path = "" }) => !refused.some((at) => path === at || path.startsWith(`${at}/`)));
     return [...missing, ...broken];
   }
 
+  /** Whether a fixed-size array in the document has another length than its
+   *  type's. */
+  resizes(): boolean {
+    return this.resized.length > 0;
+  }
+
   /** Judges a value other than null written whole at `below`. */
-  whole(value: unknown, level: Level, below: string): void {
+  whole(sent: unknown, level: Level, below: string): void {
     const { members, element, values } = level.schema;
+    const value = this.sized(sent, level.schema, below);
     if (element) {
       if (!Array.isArray(value)) {
         this.unreadable = true;
@@ -121,6 +144,17 @@ class DocumentCheck {
     for (const key of Object.keys(value).toSorted()) {
       this.entry(value[key], values, level, `${below}/${escapePointerToken(key)}`);
     }
+  }
+
+  // sized refuses a list of another length than the fixed-size array its
+  // schema describes, and is the value as the server reads it: no element
+  // past the array's length.
+  private sized(value: unknown, schema: ValueSchema, below: string): unknown {
+    const exact = schema.exact_items;
+    if (exact === undefined || !Array.isArray(value) || value.length === exact) return value;
+    const at = memberPlace(this.at, below);
+    this.resized.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold exactly ${String(exact)} elements, got ${String(value.length)}`));
+    return value.slice(0, exact);
   }
 
   // entry judges a list's element or a map's value. A null whose type holds

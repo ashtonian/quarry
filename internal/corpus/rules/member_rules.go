@@ -106,6 +106,15 @@ type mrPlainLine struct {
 	SKU string `json:"sku"`
 }
 
+// mrSized holds fixed-size arrays, which a write sends at their length: a
+// member, a list's element and a map's value.
+type mrSized struct {
+	Name  string            `json:"name"`
+	Pair  [2]int            `json:"pair"`
+	Cells [][2]int          `json:"cells,omitempty"`
+	ByKey map[string][2]int `json:"by_key,omitempty"`
+}
+
 // mrDated holds dates, whose zero value a document holds by no value.
 type mrDated struct {
 	Name string       `json:"name"`
@@ -893,6 +902,96 @@ func memberRulesRefuseWhatTheTypeDoesNotTake(t *testing.T, engine kit.Engine) {
 				before := w.Held(t)
 				err := w.PatchRow(t, tt.body)
 				assertNotTaken(t, err, tt.want)
+				_, judged := w.Parse(tt.body, quarry.WithPatchFindings())
+				require.Error(t, judged)
+				assert.Equal(t, err.Error(), judged.Error(), "it is no finding")
+				assert.Equal(t, before, w.Held(t), "nothing is written")
+			})
+		}
+	})
+}
+
+// memberRulesHoldAnArrayToItsLength refuses a fixed-size array of another
+// length than its type's, which a decode would cut or fill with zeros, at
+// the array and in the API's words: on every write that sets the document
+// whole from a body, a JSON Patch operation below it and a merge into it.
+// It is no finding, so a parse under WithPatchFindings refuses with the
+// same error, and nothing is written. An array of its length is stored as
+// sent.
+func memberRulesHoldAnArrayToItsLength(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"name":"s","pair":[1,2],"cells":[[3,4]],"by_key":{"k":[5,6]}}`
+		resized := func(path string, got int) mrRefusal {
+			refusal := mrRefusal{path, fmt.Sprintf("expected exactly 2 elements, got %d", got)}
+			return refusal
+		}
+		assertResized := func(t *testing.T, err error, want mrRefusal) {
+			t.Helper()
+			assertNotTaken(t, err, want)
+			assert.NotContains(t, err.Error(), "[2]int")
+		}
+
+		table := kit.RuleTable{Name: "mr_sized", Column: document, Seed: seed}
+		r, db := kit.RuleRows[mrSized](t, b, table)
+		w := kit.RuleWriter[mrSized]{Backend: b, DB: db, Resource: r, Table: table}
+		whole := []struct {
+			body string
+			want mrRefusal
+		}{
+			{`{"name":"n","pair":[1,2,3]}`, resized("/v/pair", 3)},
+			{`{"name":"n","pair":[1]}`, resized("/v/pair", 1)},
+			{`{"name":"n","pair":[1,2],"cells":[[1,2],[3]]}`, resized("/v/cells/1", 1)},
+			{`{"name":"n","pair":[1,2],"by_key":{"k":[1,2,3]}}`, resized("/v/by_key/k", 3)},
+		}
+		for _, tt := range whole {
+			t.Run(tt.body, func(t *testing.T) {
+				for _, path := range mrPaths[mrSized]() {
+					// A Go value holds an array at its length.
+					if path.operation == "" {
+						continue
+					}
+					t.Run(path.Name, func(t *testing.T) {
+						w.Reset(t, path.Seeded)
+						before := w.Count(t)
+						err := path.Write(t, w, tt.body)
+						assertResized(t, err, tt.want)
+						assert.Equal(t, before, w.Count(t), "nothing is written")
+					})
+				}
+			})
+		}
+		t.Run("an array of its length is stored as sent", func(t *testing.T) {
+			sent := `{"name":"n","pair":[7,8],"cells":[[1,2]],"by_key":{"k":[3,4]}}`
+			for _, path := range mrPaths[mrSized]() {
+				t.Run(path.Name, func(t *testing.T) {
+					w.Reset(t, path.Seeded)
+					require.NoError(t, path.Write(t, w, sent))
+					assert.JSONEq(t, sent, w.Held(t).Read)
+				})
+			}
+		})
+
+		members := kit.RuleTable{Name: "mr_sized_members", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		r, db = kit.RuleRows[mrSized](t, b, members)
+		w = kit.RuleWriter[mrSized]{Backend: b, DB: db, Resource: r, Table: members}
+		below := []struct {
+			name, body string
+			want       mrRefusal
+		}{
+			{"a replace of the array", `[{"op":"replace","path":"/v/pair","value":[1,2,3]}]`, resized("/v/pair", 3)},
+			{"an add of a list's element", `[{"op":"add","path":"/v/cells/-","value":[1]}]`, resized("/v/cells/-", 1)},
+			{"an add of a map's entry", `[{"op":"add","path":"/v/by_key/j","value":[1,2,3]}]`, resized("/v/by_key/j", 3)},
+			{"a merge of the array", `{"v":{"pair":[1]}}`, resized("/v/pair", 1)},
+			{"a merge of a list", `{"v":{"cells":[[1,2,3]]}}`, resized("/v/cells/0", 3)},
+			{"a merge of a map's entry", `{"v":{"by_key":{"k":[1]}}}`, resized("/v/by_key/k", 1)},
+		}
+		for _, tt := range below {
+			t.Run(tt.name, func(t *testing.T) {
+				w.Reset(t, true)
+				before := w.Held(t)
+				err := w.PatchRow(t, tt.body)
+				assertResized(t, err, tt.want)
 				_, judged := w.Parse(tt.body, quarry.WithPatchFindings())
 				require.Error(t, judged)
 				assert.Equal(t, err.Error(), judged.Error(), "it is no finding")

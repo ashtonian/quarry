@@ -171,12 +171,14 @@ type confPatchInput struct {
 }
 
 // confDocuments are the typed documents conf_writes and conf_patches hold,
-// as a body names them.
+// as a body names them, and their fixed-size array, which a request that
+// declares it a list sends at any length.
 type confDocuments struct {
 	Profile Nullable[confProfile]             `json:"profile,omitzero"`
 	Sites   Nullable[[]*confAddress]          `json:"sites,omitzero"`
 	Depots  Nullable[map[string]*confAddress] `json:"depots,omitzero"`
 	Yards   Nullable[[]*confAddress]          `json:"yards,omitzero"`
+	Corner  Nullable[[]int32]                 `json:"corner,omitzero"`
 }
 
 // confProfile and the types below it are the documents' types as a request
@@ -196,6 +198,9 @@ type confProfile struct {
 	Note     Nullable[string]                  `json:"note,omitzero"`
 	Next     Nullable[*confProfile]            `json:"next,omitzero"`
 	Team     Nullable[[]confProfile]           `json:"team,omitzero"`
+	Span     Nullable[[]int32]                 `json:"span,omitzero"`
+	Legs     Nullable[[][]int32]               `json:"legs,omitzero"`
+	Ends     Nullable[[]confContact]           `json:"ends,omitzero"`
 }
 
 type confAddress struct {
@@ -316,6 +321,9 @@ func patchBuilt() map[string]confPatchInput {
 		"relation_null_clears":            {Members: Null[[]string]()},
 		"relation_empty_clears":           {Members: Set([]string{})},
 		"quoted_relation_keys":            {QuotedTags: Set([]Quoted[int64]{Quote(int64(5)), Quote(int64(9007199254740993))})},
+		"fixed_array":                     {confDocuments: confDocuments{Corner: Set([]int32{1, 2})}},
+		"err_fixed_array_short":           {confDocuments: confDocuments{Corner: Set([]int32{1})}},
+		"err_fixed_array_long":            {confDocuments: confDocuments{Corner: Set([]int32{1, 2, 3})}},
 	}
 	return built
 }

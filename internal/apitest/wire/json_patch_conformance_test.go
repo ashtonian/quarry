@@ -100,11 +100,19 @@ func jsonPatchInputs() []writeInput {
 		{name: "err_document_field_element_beside_a_null", body: `[{"op":"replace","path":"/yards","value":[null,{"city":"abcdefghi","zip":"01"}]}]`},
 		{name: "err_document_field_map_entry", body: `[{"op":"add","path":"/depots/a","value":{"city":"a","zip":"1"}}]`},
 		{name: "document_field_map_entry_removed", body: `[{"op":"remove","path":"/depots/a"}]`},
+		{name: "document_fixed_array_member", body: `[{"op":"replace","path":"/profile/span","value":[1,2]}]`},
+		{name: "document_fixed_array_element", body: `[{"op":"replace","path":"/profile/span/1","value":5}]`},
+		{name: "err_document_fixed_array_member_short", body: `[{"op":"replace","path":"/profile/span","value":[1]}]`},
+		{name: "err_document_fixed_array_in_a_list", body: `[{"op":"add","path":"/profile/legs/-","value":[1,2,3]}]`},
+		{name: "err_document_fixed_array_in_an_object_member", body: `[{"op":"add","path":"/profile/next","value":{"home":{"city":"Oslo","zip":"01"},"span":[]}}]`},
+		{name: "fixed_array", body: `[{"op":"replace","path":"/corner","value":[1,2]}]`},
+		{name: "err_fixed_array_long", body: `[{"op":"replace","path":"/corner","value":[1,2,3]}]`},
 
 		unstated("err_document_member_unknown", `[{"op":"add","path":"/profile/colour","value":"red"}]`),
 		unstated("err_document_member_type", `[{"op":"replace","path":"/profile/mode","value":3}]`),
 		unstated("err_document_member_removed_type_writes_again", `[{"op":"remove","path":"/profile/mode"}]`),
 		unstated("err_document_list_member_replaced_with_null", `[{"op":"replace","path":"/profile/tags","value":null}]`),
+		unstated("err_document_fixed_array_element_added", `[{"op":"add","path":"/profile/span/0","value":5}]`),
 		unstated("err_pointer_syntax", `[{"op":"replace","path":"name","value":"a"}]`),
 	}
 	return inputs

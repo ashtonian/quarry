@@ -256,28 +256,106 @@ func (f *misfitFinder) value(t reflect.Type, v any, depth int, at []string) {
 	case list && rules.kind == reflect.Slice:
 		f.list(rules, items, depth, at)
 	case list && rules.kind == reflect.Array:
-		// The decoder reads no element past the array's length.
-		kept := min(len(items), held.Len())
-		f.list(rules, items[:kept], depth, at)
+		kept := f.length(rules, items, at)
+		f.list(rules, kept, depth, at)
 	default:
 		f.leaf(t, v, at)
 	}
 }
 
+// length judges items as the elements of a fixed-size array of the rules,
+// which a decode cuts or fills to its length, refusing neither, and is the
+// elements the decode reads: none past the array's length.
+func (f *misfitFinder) length(rules *documentRules, items []any, at []string) []any {
+	if len(items) != rules.length {
+		f.add(at, nil, arrayLengthReason(rules.length, len(items)))
+	}
+	kept := items[:min(len(items), rules.length)]
+	return kept
+}
+
+// lengths judges the fixed-size arrays within v alone, a document that
+// decodes into the rules' type: the one value a type does not take that
+// its decode does not refuse. It reads only the members that hold an array
+// (documentRules.sized), named as encoding/json matches a member and placed
+// as object places one.
+func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at []string) {
+	if rules == nil || !rules.sized || depth > maxDocumentDepth {
+		return
+	}
+	obj, object := v.(map[string]any)
+	items, list := v.([]any)
+	switch {
+	case object && rules.kind == reflect.Struct:
+		for _, name := range slices.Sorted(maps.Keys(obj)) {
+			member := rules.decoded(name)
+			if member != nil {
+				f.lengths(member.doc, obj[name], depth+1, append(slices.Clip(at), member.name))
+			}
+		}
+	case object && rules.kind == reflect.Map:
+		for _, name := range slices.Sorted(maps.Keys(obj)) {
+			f.lengths(rules.elem, obj[name], depth+1, append(slices.Clip(at), name))
+		}
+	case list && (rules.kind == reflect.Slice || rules.kind == reflect.Array):
+		if rules.kind == reflect.Array {
+			items = f.length(rules, items, at)
+		}
+		for i, item := range items {
+			f.lengths(rules.elem, item, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+		}
+	}
+}
+
+// holdsFixedArray reports whether a document of type t holds a fixed-size
+// array at any depth, decided once for the type with its rules (rulesOf).
+func holdsFixedArray(t reflect.Type) bool {
+	rules, err := rulesOf(t)
+	holds := err == nil && rules != nil && rules.sized
+	return holds
+}
+
+// checkArrayLengths refuses document, which decodes into t, for each
+// fixed-size array in it of another length than its type's: an unfitError
+// of every one, where the decode would store the array cut or filled.
+func checkArrayLengths(t reflect.Type, document any) error {
+	rules, err := rulesOf(t)
+	if err != nil {
+		return err
+	}
+	finder := &misfitFinder{}
+	finder.lengths(rules, document, 0, nil)
+	if len(finder.found) == 0 {
+		return nil
+	}
+	unfit := &unfitError{misfits: finder.found}
+	return unfit
+}
+
+// arrayLengthReason is why got elements are no value of a fixed-size array
+// of want.
+func arrayLengthReason(want, got int) string {
+	reason := fmt.Sprintf("expected exactly %d elements, got %d", want, got)
+	return reason
+}
+
 // object judges obj as a struct of the rules: each member by the field
-// encoding/json decodes it into.
+// encoding/json decodes it into, placed by the name its type declares, as a
+// member left out or one that breaks a constraint is, whatever case it was
+// sent in.
 func (f *misfitFinder) object(rules *documentRules, obj map[string]any, depth int, at []string) {
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		below := append(slices.Clip(at), name)
 		member := rules.decoded(name)
-		switch {
-		case member == nil || member.field.Hidden():
-			f.add(below, nil, unknownMemberReason(name))
-		case member.field.Quoted():
-			f.quoted(member, obj[name], below)
-		default:
-			f.value(member.t, obj[name], depth+1, below)
+		if member == nil || member.field.Hidden() {
+			f.add(append(slices.Clip(at), name), nil, unknownMemberReason(name))
+			continue
 		}
+		below := append(slices.Clip(at), member.name)
+		if member.field.Quoted() {
+			f.quoted(member, obj[name], below)
+			continue
+		}
+		f.value(member.t, obj[name], depth+1, below)
 	}
 }
 
@@ -369,9 +447,7 @@ func decodeRefusal(err error) string {
 // expectedJSON names the JSON value a Go value of type t decodes from.
 func expectedJSON(t reflect.Type) string {
 	t = derefType(t)
-	textUnmarshaler := reflect.TypeFor[encoding.TextUnmarshaler]()
-	readsText := t.Implements(textUnmarshaler) || reflect.PointerTo(t).Implements(textUnmarshaler)
-	if readsText {
+	if readsText(t) {
 		return "a string"
 	}
 	kind := t.Kind()
@@ -392,6 +468,14 @@ func expectedJSON(t reflect.Type) string {
 		return "an array"
 	}
 	return "another value"
+}
+
+// readsText reports a type encoding/json decodes from a JSON string through
+// its UnmarshalText, on the value or its pointer.
+func readsText(t reflect.Type) bool {
+	textUnmarshaler := reflect.TypeFor[encoding.TextUnmarshaler]()
+	reads := t.Implements(textUnmarshaler) || reflect.PointerTo(t).Implements(textUnmarshaler)
+	return reads
 }
 
 // sentJSON names the JSON value encoding/json reports it read

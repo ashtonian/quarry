@@ -14,12 +14,17 @@ const maxFieldFailures = 10
 // rules its schema publishes for its members (ValueSchema.Members, Element
 // and Values), as the server's parser does. What the schema does not state,
 // a member the type does not have or a member's own type, leaves the
-// document unreadable: it is judged only for what it leaves out, as the
+// document unreadable: it is judged only for what it leaves out and for the
+// fixed-size arrays of another length (ValueSchema.ExactItems), as the
 // server cannot read the rest of it either.
 type documentCheck struct {
-	at         string
-	write      string
-	missing    []missingMember
+	at      string
+	write   string
+	missing []missingMember
+	// resized are the fixed-size arrays of another length than their
+	// type's, which the server refuses before it holds the document to a
+	// constraint.
+	resized    []*Error
 	broken     []*Error
 	unreadable bool
 }
@@ -62,18 +67,26 @@ func (l *documentLevel) below(schema *ValueSchema) *documentLevel {
 }
 
 // refusals are the document's, in the server's order: the members it leaves
-// out, then the constraints it breaks, but for one at or below a member
-// refused already.
+// out, then the arrays of another length than their type's, or else the
+// constraints it breaks, but for one at or below a member refused already.
 func (c *documentCheck) refusals() []*Error {
-	refusals := make([]*Error, 0, len(c.missing)+len(c.broken))
+	refusals := make([]*Error, 0, len(c.missing)+len(c.resized)+len(c.broken))
 	for _, m := range c.missing {
 		refusals = append(refusals, m.refused)
 	}
-	if !c.unreadable {
+	refusals = append(refusals, c.resized...)
+	if c.readable() {
 		refusals = append(refusals, c.ofOtherMembers()...)
 	}
 	bounded := refusals[:min(len(refusals), maxFieldFailures)]
 	return bounded
+}
+
+// readable reports a document the server decodes into its type, and so
+// holds to its constraints.
+func (c *documentCheck) readable() bool {
+	readable := !c.unreadable && len(c.resized) == 0
+	return readable
 }
 
 func (c *documentCheck) ofOtherMembers() []*Error {
@@ -95,6 +108,7 @@ func (c *documentCheck) ofOtherMembers() []*Error {
 // holds.
 func (c *documentCheck) whole(value any, level *documentLevel, below string) {
 	schema := level.schema
+	value = c.sized(value, schema, below)
 	switch {
 	case schema.Element != nil:
 		items, ok := value.([]any)
@@ -125,6 +139,19 @@ func (c *documentCheck) whole(value any, level *documentLevel, below string) {
 			c.entry(object[key], schema.Values, level, below+Pointer(key))
 		}
 	}
+}
+
+// sized refuses value where it is a list of another length than the
+// fixed-size array schema describes, and is value as the server reads it:
+// no element past the array's length.
+func (c *documentCheck) sized(value any, schema *ValueSchema, below string) any {
+	items, isList := value.([]any)
+	if !isList || schema.ExactItems == nil || len(items) == *schema.ExactItems {
+		return value
+	}
+	c.resized = append(c.resized, invalidValue(c.at+below, "expected exactly %d elements, got %d", *schema.ExactItems, len(items)))
+	read := items[:min(len(items), *schema.ExactItems)]
+	return read
 }
 
 // entry judges a list's element or a map's value. A null whose type holds

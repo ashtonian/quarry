@@ -29,6 +29,7 @@ func Cases() []kit.Case {
 		{Name: "MemberRules_HoldConstraintsOnEveryPath", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesHoldConstraintsOnEveryPath},
 		{Name: "MemberRules_CountOnlyAListThatIsThere", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings, kit.PatchOp(patch.PatchOpRemove)}, Run: memberRulesCountOnlyAListThatIsThere},
 		{Name: "MemberRules_RefuseWhatTheTypeDoesNotTake", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesRefuseWhatTheTypeDoesNotTake},
+		{Name: "MemberRules_HoldAnArrayToItsLength", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesHoldAnArrayToItsLength},
 		{Name: "MemberRules_NeedADateValue", Covers: []kit.Capability{kit.Creates, kit.CreateBatches, kit.Upserts, kit.Replaces, kit.MergePatch, kit.DocumentMembers, kit.Findings}, Run: memberRulesNeedADateValue},
 		{Name: "MemberRules_MergeLeavesWhatItDoesNotName", Covers: []kit.Capability{kit.MergePatch, kit.Findings}, Run: memberRulesMergeLeavesWhatItDoesNotName},
 		{Name: "MemberRules_DefineRefusals", Run: memberRulesDefineRefusals},

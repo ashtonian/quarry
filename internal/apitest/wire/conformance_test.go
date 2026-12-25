@@ -884,6 +884,8 @@ type confPatch struct {
 	Sites   []confAddress          `json:"sites"   db:"sites"   quarry:"patch" maxitems:"2"`
 	Depots  map[string]confAddress `json:"depots"  db:"depots"  quarry:"patch"`
 	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
+	// Corner is a fixed-size array, which a write sends at its length.
+	Corner [2]int32 `json:"corner" db:"corner" quarry:"patch"`
 }
 
 // confProfile is a typed document with a member of each rule and shape:
@@ -893,7 +895,8 @@ type confPatch struct {
 // list the type leaves out when it is empty, exact numbers in both wire
 // forms, a list whose elements hold a required member that takes null, a
 // struct the type leaves out when it is empty, a member that holds no rule,
-// and the type itself, by pointer and in a list.
+// the type itself, by pointer and in a list, and a fixed-size array, alone,
+// in a list, and of structs whose members hold rules.
 type confProfile struct {
 	Name     string                 `json:"name"         required:"create,replace" maxlen:"8"`
 	Mode     string                 `json:"mode"         enum:"auto,manual" default:"auto"`
@@ -909,6 +912,9 @@ type confProfile struct {
 	Note     string                 `json:"note"`
 	Next     *confProfile           `json:"next,omitempty"`
 	Team     []confProfile          `json:"team,omitempty"`
+	Span     [2]int32               `json:"span"`
+	Legs     [][2]int32             `json:"legs,omitempty"`
+	Ends     [2]confContact         `json:"ends,omitzero"`
 }
 
 // confContact's email is required and takes null, which a create and a
@@ -1117,6 +1123,15 @@ func memberPatchInputs() []patchCase {
 		{Name: "err_document_member_past_a_recurrence_in_a_list", Input: profile(map[string]any{"team": []any{map[string]any{"home": address("a", "01"), "team": []any{map[string]any{"home": address("b", "02"), "mode": "off"}}}}})},
 		{Name: "err_document_member_type", Input: profile(map[string]any{"mode": 3}), ClientJudges: &no},
 		{Name: "err_document_member_unknown", Input: profile(map[string]any{"colour": "red"}), ClientJudges: &no},
+		{Name: "document_fixed_array", Input: profile(map[string]any{"span": []any{1, 2}, "legs": []any{[]any{3, 4}}})},
+		{Name: "err_document_fixed_array_short", Input: profile(map[string]any{"span": []any{1}})},
+		{Name: "err_document_fixed_array_long", Input: profile(map[string]any{"span": []any{1, 2, 3}})},
+		{Name: "err_document_fixed_array_in_a_list", Input: profile(map[string]any{"legs": []any{[]any{1, 2}, []any{3}}})},
+		{Name: "err_document_fixed_array_before_a_constraint", Input: profile(map[string]any{"mode": "off", "span": []any{}})},
+		{Name: "err_document_fixed_arrays_past_a_recurrence", Input: profile(map[string]any{"team": []any{map[string]any{"name": "b", "home": address("a", "01"), "span": []any{1}, "legs": []any{[]any{}}}}})},
+		{Name: "fixed_array", Input: map[string]any{"corner": []any{1, 2}}},
+		{Name: "err_fixed_array_short", Input: map[string]any{"corner": []any{1}}},
+		{Name: "err_fixed_array_long", Input: map[string]any{"corner": []any{1, 2, 3}}},
 		{Name: "document_list", Input: map[string]any{"sites": []any{address("a", "01")}}},
 		{Name: "err_document_list_elements", Input: map[string]any{"sites": []any{map[string]any{"zip": "01"}, address("abcdefghi", "01")}}},
 		{Name: "err_document_list_count_and_element", Input: map[string]any{"sites": []any{address("a", "01"), address("b", "02"), map[string]any{"zip": "03"}}}},

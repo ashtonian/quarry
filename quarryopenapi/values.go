@@ -108,6 +108,11 @@ func bodyValue(v client.ValueSchema) value {
 	if len(v.Key) > 0 {
 		val.elemSchema = compositeKey(v.Key)
 	}
+	if v.ExactItems != nil {
+		// A fixed-size array holds its length, whatever counts it is tagged
+		// with.
+		val.minItems, val.maxItems = v.ExactItems, v.ExactItems
+	}
 	return val
 }
 

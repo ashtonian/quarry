@@ -66,6 +66,10 @@ func createBuilt() map[string]any {
 		"list_of_structs_items_bounds":         confWriteCreate{ID: "w1", Name: "a", Stops: Set([]confLine{{SKU: "a", Qty: 1}, {SKU: "b", Qty: 2}})},
 		"err_list_of_structs_items_min":        confWriteCreate{ID: "w1", Name: "a", Stops: Set([]confLine{})},
 		"err_list_of_structs_items_max":        confWriteCreate{ID: "w1", Name: "a", Stops: Set([]confLine{{SKU: "a", Qty: 1}, {SKU: "b", Qty: 2}, {SKU: "c", Qty: 3}})},
+		"fixed_array":                          confWriteCreate{ID: "w1", Name: "a", confDocuments: confDocuments{Corner: Set([]int32{1, 2})}},
+		"fixed_array_null":                     confWriteCreate{ID: "w1", Name: "a", confDocuments: confDocuments{Corner: Null[[]int32]()}},
+		"err_fixed_array_short":                confWriteCreate{ID: "w1", Name: "a", confDocuments: confDocuments{Corner: Set([]int32{1})}},
+		"err_fixed_array_long":                 confWriteCreate{ID: "w1", Name: "a", confDocuments: confDocuments{Corner: Set([]int32{1, 2, 3})}},
 	}
 	return built
 }
@@ -87,24 +91,25 @@ func createDocuments(t *testing.T) map[string]any {
 
 func createInexpressible() map[string]string {
 	inexpressible := map[string]string{
-		"document_member_named_in_another_case":        "a body names a member as its struct tags it",
-		"err_document_member_decimal_scale":            "Fee's decimal text marshals as a JSON string",
-		"err_document_member_type":                     "Mode is a Nullable[string]",
-		"err_document_member_unknown":                  "the profile holds declared members only",
-		"err_document_list_member_element_null_scalar": "a []string holds no null",
-		"err_required_left_out":                        "Name is a string, always sent",
-		"err_key_left_out":                             "ID is a string, always sent",
-		"err_required_null":                            "Name is a string",
-		"err_server_member":                            "the create struct holds the members a create writes",
-		"err_read_only_member":                         "the create struct holds the members a create writes",
-		"err_append_only_member":                       "the create struct holds the members a create writes",
-		"err_unstored_member":                          "the create struct holds the members a create writes",
-		"err_unknown_member":                           "the create struct holds declared members only",
-		"err_int_type":                                 "Rank is a Nullable[int32]",
-		"err_relation_not_a_list":                      "Tags is a Nullable[[]string]",
-		"err_not_an_object":                            "a create body is a struct",
-		"err_batch_row_refused":                        "Name is a string, always sent",
-		"err_batch_element_not_an_object":              "a batch is a slice of create structs",
+		"document_member_named_in_another_case":          "a body names a member as its struct tags it",
+		"err_document_fixed_array_named_in_another_case": "a body names a member as its struct tags it",
+		"err_document_member_decimal_scale":              "Fee's decimal text marshals as a JSON string",
+		"err_document_member_type":                       "Mode is a Nullable[string]",
+		"err_document_member_unknown":                    "the profile holds declared members only",
+		"err_document_list_member_element_null_scalar":   "a []string holds no null",
+		"err_required_left_out":                          "Name is a string, always sent",
+		"err_key_left_out":                               "ID is a string, always sent",
+		"err_required_null":                              "Name is a string",
+		"err_server_member":                              "the create struct holds the members a create writes",
+		"err_read_only_member":                           "the create struct holds the members a create writes",
+		"err_append_only_member":                         "the create struct holds the members a create writes",
+		"err_unstored_member":                            "the create struct holds the members a create writes",
+		"err_unknown_member":                             "the create struct holds declared members only",
+		"err_int_type":                                   "Rank is a Nullable[int32]",
+		"err_relation_not_a_list":                        "Tags is a Nullable[[]string]",
+		"err_not_an_object":                              "a create body is a struct",
+		"err_batch_row_refused":                          "Name is a string, always sent",
+		"err_batch_element_not_an_object":                "a batch is a slice of create structs",
 	}
 	return inexpressible
 }
@@ -148,6 +153,10 @@ func replaceInexpressible(t *testing.T) map[string]string {
 		"err_unstored_member":                     "the row type holds the members the resource stores",
 		"err_unknown_member":                      "the row type holds declared members only",
 		"err_not_an_object":                       "a replace body is the row type",
+		"fixed_array":                             whole,
+		"fixed_array_null":                        whole,
+		"err_fixed_array_short":                   whole,
+		"err_fixed_array_long":                    whole,
 	}
 	for _, c := range readCases(t, replaceConformancePath) {
 		if writesDocument(c.Name) {

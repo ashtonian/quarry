@@ -1093,7 +1093,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		if matched {
 			// Decoding would drop the extra elements or zero-fill the
 			// missing ones while SQL stored what was sent.
-			unfit := misfitValue(fmt.Sprintf("expected exactly %d elements, got %d", t.Len(), len(items)))
+			unfit := misfitValue(arrayLengthReason(t.Len(), len(items)))
 			return nil, unfit
 		}
 		out := make([]any, len(items))

@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "46bafef04c41ef3e7521ec93aa20604d",
+    "revision": "2ecf4db4e34d71797d811023b0d65bb6",
     "key": [
       "id"
     ],
@@ -99,6 +99,16 @@
           "nullable": true,
           "max_length": 2,
           "elem": "string"
+        },
+        "/corner": {
+          "allowed_ops": [
+            "replace",
+            "add"
+          ],
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32"
         },
         "/count": {
           "allowed_ops": [
@@ -307,6 +317,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -352,6 +380,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -375,6 +413,12 @@
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -658,6 +702,12 @@
           "max_length": 2,
           "elem": "string"
         },
+        "corner": {
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32"
+        },
         "count": {
           "data_type": "int",
           "number_kind": "int32"
@@ -807,6 +857,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -852,6 +920,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -876,6 +954,12 @@
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -1103,6 +1187,13 @@
           "max_length": 2,
           "elem": "string"
         },
+        "corner": {
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32",
+          "required": true
+        },
         "count": {
           "data_type": "int",
           "number_kind": "int32",
@@ -1256,6 +1347,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -1301,6 +1410,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -1325,6 +1444,12 @@
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -1544,6 +1669,7 @@
         "amount",
         "big",
         "codes",
+        "corner",
         "count",
         "currency",
         "depots",
@@ -3110,6 +3236,157 @@
         "/profile/colour"
       ],
       "clientJudges": false
+    },
+    {
+      "name": "document_fixed_array",
+      "input": {
+        "profile": {
+          "legs": [
+            [
+              3,
+              4
+            ]
+          ],
+          "span": [
+            1,
+            2
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "err_document_fixed_array_short",
+      "input": {
+        "profile": {
+          "span": [
+            1
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/span"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_long",
+      "input": {
+        "profile": {
+          "span": [
+            1,
+            2,
+            3
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/span"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_in_a_list",
+      "input": {
+        "profile": {
+          "legs": [
+            [
+              1,
+              2
+            ],
+            [
+              3
+            ]
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/legs/1"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_before_a_constraint",
+      "input": {
+        "profile": {
+          "mode": "off",
+          "span": []
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/span"
+      ]
+    },
+    {
+      "name": "err_document_fixed_arrays_past_a_recurrence",
+      "input": {
+        "profile": {
+          "team": [
+            {
+              "home": {
+                "city": "a",
+                "zip": "01"
+              },
+              "legs": [
+                []
+              ],
+              "name": "b",
+              "span": [
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/team/0/legs/0",
+        "/profile/team/0/span"
+      ]
+    },
+    {
+      "name": "fixed_array",
+      "input": {
+        "corner": [
+          1,
+          2
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "err_fixed_array_short",
+      "input": {
+        "corner": [
+          1
+        ]
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/corner"
+      ]
+    },
+    {
+      "name": "err_fixed_array_long",
+      "input": {
+        "corner": [
+          1,
+          2,
+          3
+        ]
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/corner"
+      ]
     },
     {
       "name": "document_list",

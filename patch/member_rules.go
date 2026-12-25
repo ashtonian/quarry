@@ -42,6 +42,12 @@ type documentRules struct {
 	fills bool
 	// constrained reports a member with a constraint tag at any depth.
 	constrained bool
+	// length is how many elements a fixed-size array holds, and sized
+	// reports one at any depth, the type itself included: an array of
+	// another length decodes, cut or filled, so a write is held to it apart
+	// (checkArrayLengths).
+	length int
+	sized  bool
 }
 
 // memberRule is what a write holds one struct member to.
@@ -120,8 +126,10 @@ func rulesOf(t reflect.Type) (*documentRules, error) {
 }
 
 // holdsRules reports whether a document of t, its pointers stripped, can
-// hold members with rules: a struct, a map, or a list other than []byte,
-// that is no untyped document and does not decode itself.
+// hold members with rules: a struct, a map, or a list, that is no untyped
+// document and does not decode itself. A slice of bytes is base64 text, and
+// an array whose type reads text (a UUID's) is that text: neither is a
+// list.
 func holdsRules(t reflect.Type) bool {
 	if t == nil || untypedDocument(t) || core.CustomJSON(t) {
 		return false
@@ -130,8 +138,11 @@ func holdsRules(t reflect.Type) bool {
 	switch kind {
 	case reflect.Struct, reflect.Map:
 		return true
-	case reflect.Slice, reflect.Array:
+	case reflect.Slice:
 		holds := t.Elem().Kind() != reflect.Uint8
+		return holds
+	case reflect.Array:
+		holds := !readsText(t)
 		return holds
 	}
 	return false
@@ -158,6 +169,9 @@ func (b *rulesBuilder) of(t reflect.Type) (*documentRules, error) {
 	rules := &documentRules{kind: t.Kind()}
 	b.built[t] = rules
 	b.nodes = append(b.nodes, rules)
+	if rules.kind == reflect.Array {
+		rules.length = t.Len()
+	}
 	if rules.kind != reflect.Struct {
 		rules.elemType = t.Elem()
 		elem, err := b.of(t.Elem())
@@ -255,12 +269,13 @@ func rewritesNothing(f *core.Field) bool {
 	return omitted
 }
 
-// settle decides each compiled type's fills and constrained, which depend
-// on the types its members reach and so on each other through a type that
-// holds itself: both start from each struct's own members and spread until
-// nothing changes.
+// settle decides each compiled type's fills, constrained and sized, which
+// depend on the types its members reach and so on each other through a type
+// that holds itself: each starts from the type's own members, or from the
+// array it is, and spreads until nothing changes.
 func (b *rulesBuilder) settle() {
 	for _, rules := range b.nodes {
+		rules.sized = rules.kind == reflect.Array
 		for _, member := range rules.ordered {
 			own := member.rules.DefaultOn != 0 || member.rules.Required != 0 || member.unwritten
 			rules.fills = rules.fills || own
@@ -270,16 +285,18 @@ func (b *rulesBuilder) settle() {
 	for changed := true; changed; {
 		changed = false
 		for _, rules := range b.nodes {
-			fills, constrained := rules.fills, rules.constrained
+			fills, constrained, sized := rules.fills, rules.constrained, rules.sized
 			for _, member := range rules.ordered {
 				reached := member.doc != nil
 				rules.fills = rules.fills || (member.opens && reached && member.doc.fills)
 				rules.constrained = rules.constrained || (reached && member.doc.constrained)
+				rules.sized = rules.sized || (reached && member.doc.sized)
 			}
 			if rules.elem != nil {
 				rules.constrained = rules.constrained || rules.elem.constrained
+				rules.sized = rules.sized || rules.elem.sized
 			}
-			changed = changed || fills != rules.fills || constrained != rules.constrained
+			changed = changed || fills != rules.fills || constrained != rules.constrained || sized != rules.sized
 		}
 	}
 }

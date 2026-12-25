@@ -12,7 +12,7 @@ import (
 // DocumentValue is a value within a typed document as a whole write of one
 // operation holds it, as a schema document publishes it: its type, and
 // those of its members, elements or values that hold a rule on the
-// operation, or hold values that do.
+// operation, are a fixed-size array, or hold values that do or are.
 type DocumentValue struct {
 	// Type is the value's declared Go type, Info its type as a document
 	// member (core.MemberTypeOf), and Nullable whether it takes a JSON
@@ -22,6 +22,9 @@ type DocumentValue struct {
 	Type     reflect.Type
 	Info     core.TypeInfo
 	Nullable bool
+	// Length is how many elements a fixed-size array holds, which a write
+	// of it sends exactly; 0 for any other value.
+	Length int
 	// Members are a struct's members by JSON name.
 	Members map[string]DocumentMember
 	// Elem is a list's element, or a map's value.
@@ -88,11 +91,15 @@ type documentRulesWalk struct {
 }
 
 // holdsRule reports whether a value of rules, or one below it, holds a
-// member with a rule on the operation. Without one there is nothing to
-// publish, however the type holds itself.
+// member with a rule on the operation, or is a fixed-size array, whose
+// length a write is held to. Without one there is nothing to publish,
+// however the type holds itself.
 func (w documentRulesWalk) holdsRule(rules *documentRules, seen map[*documentRules]bool) (bool, error) {
 	if rules == nil || seen[rules] {
 		return false, nil
+	}
+	if rules.sized {
+		return true, nil
 	}
 	seen[rules] = true
 	for _, m := range rules.ordered {
@@ -113,10 +120,13 @@ func (w documentRulesWalk) holdsRule(rules *documentRules, seen map[*documentRul
 	return holds, err
 }
 
-// describe is the DocumentValue of a value of type t, without the rules
-// below it.
-func describe(t reflect.Type) DocumentValue {
+// describe is the DocumentValue of a value of type t, of rules, without the
+// rules below it.
+func describe(t reflect.Type, rules *documentRules) DocumentValue {
 	value := DocumentValue{Type: t, Info: core.MemberTypeOf(t), Nullable: holdsJSONNull(t)}
+	if rules != nil {
+		value.Length = rules.length
+	}
 	return value
 }
 
@@ -127,7 +137,7 @@ func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*Documen
 	if err != nil || !holds {
 		return nil, err
 	}
-	value := describe(t)
+	value := describe(t, rules)
 	level, repeated := w.onPath[rules]
 	if repeated {
 		value.Repeats = len(w.onPath) - level
@@ -161,10 +171,10 @@ func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*Documen
 }
 
 // member is m's DocumentMember, and whether it has anything to publish: a
-// default or a requirement on the operation, a constraint, or a value below
-// it that does.
+// default or a requirement on the operation, a constraint, a fixed-size
+// array's length, or a value below it that has one.
 func (w documentRulesWalk) member(m *memberRule) (DocumentMember, bool, error) {
-	member := DocumentMember{DocumentValue: describe(m.t), Wire: m.wire, Enum: m.field.Enum(), Bounds: m.field.Bounds()}
+	member := DocumentMember{DocumentValue: describe(m.t, m.doc), Wire: m.wire, Enum: m.field.Enum(), Bounds: m.field.Bounds()}
 	member.Nullable = member.Nullable && !m.refusesNull()
 	left, err := m.leftOut(w.op)
 	if err != nil {

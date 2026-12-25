@@ -48,10 +48,13 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 		"err_document_member_past_a_recurrence":           "a type below itself, a component by its Go type, which the corpus does not hold",
 		"err_document_member_past_a_recurrence_in_a_list": "a type below itself, a component by its Go type, which the corpus does not hold",
 		"err_document_member_unknown":                     "a member the type does not have, which the schema document does not name",
+		"err_document_fixed_array_past_a_recurrence":      "a type below itself, a component by its Go type, which the corpus does not hold",
+		"err_document_fixed_array_named_in_another_case":  "a member named in another case than the schema states it in",
 	}
 	wholeRespelled := map[string]string{
 		"document_member_named_in_another_case":  "encoding/json reads a member's name in any case",
 		"document_member_null_takes_the_default": "null for a member that holds none is the member left out",
+		"document_fixed_array_null_is_left_out":  "null for a member that holds none is the member left out",
 		"document_members_left_out_when_empty":   "an empty member its type leaves out is held to no constraint",
 		"document_object_left_out_when_empty":    "an empty struct its type leaves out is held to no requirement",
 	}

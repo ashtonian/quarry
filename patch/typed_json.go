@@ -17,17 +17,28 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// checkJSONMembers rejects members of data, a value encoded as JSON, that a
-// decode into t would silently discard, inside typed maps, arrays and
-// embedded structs too. A type with its own UnmarshalJSON owns what it
-// reads. The refusal is an unfitError, of each value t does not take.
+// checkJSONMembers rejects what a decode of data, a value encoded as JSON,
+// into t would silently lose: a member t declares none for, inside typed
+// maps, arrays and embedded structs too, and the elements of an array of
+// another length than its type's, which the decode cuts or fills. A type
+// with its own UnmarshalJSON owns what it reads. The refusal is an
+// unfitError, of each value t does not take.
 func checkJSONMembers(t reflect.Type, data []byte) error {
 	err := decodeStrict(data, reflect.New(t).Interface())
 	if err != nil {
 		unfit := newUnfitError(t, data, err)
 		return unfit
 	}
-	return nil
+	if !holdsFixedArray(t) {
+		return nil
+	}
+	var document any
+	err = decodeJSONDocument(data, &document)
+	if err != nil {
+		return err
+	}
+	err = checkArrayLengths(t, document)
+	return err
 }
 
 // memberError is the failure of an operation that would leave a member of a
@@ -474,9 +485,8 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			}
 			// An object merges into the member, checked as a merge, but for
 			// one whose type codes itself; any other value is the member
-			// written whole, as a whole write writes it, and an array still
-			// needs a fixed-size array's exact length, which decoding would
-			// fill or cut.
+			// written whole, as a whole write writes it, and a list's elements
+			// are held as a list column's are (normalizeTyped).
 			var n any
 			_, object := value.(map[string]any)
 			merges := object && !codesItself(field.Type())
@@ -949,7 +959,13 @@ func (r *documentResolver) list(rules *documentRules, items []any, depth int, at
 	defer delete(r.onPath, key)
 	out := items
 	changed := false
-	for i, item := range items {
+	read := items
+	if rules.kind == reflect.Array {
+		// An array holds no element past its length, and its write is
+		// refused for one (checkArrayLengths).
+		read = items[:min(len(items), rules.length)]
+	}
+	for i, item := range read {
 		null := jsonNil(reflect.ValueOf(item))
 		if depth == 0 && null {
 			continue
@@ -1027,6 +1043,10 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 	}
 	var document any
 	err = decodeJSONDocument(raw, &document)
+	if err != nil {
+		return nil, err
+	}
+	err = checkArrayLengths(t, document)
 	if err != nil {
 		return nil, err
 	}
@@ -1376,7 +1396,8 @@ func memberWrapper(t reflect.Type, options string) reflect.Type {
 
 // checkMemberFits decodes value as member name of parent inside a
 // one-member instance of parent, so the member's tag options apply as
-// encoding/json applies them.
+// encoding/json applies them. An array's element is decoded in a list of
+// its type: one element is no array of its length.
 func checkMemberFits(parent reflect.Type, name string, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
@@ -1386,6 +1407,7 @@ func checkMemberFits(parent reflect.Type, name string, value any) error {
 	matched := parent.Kind() == reflect.Slice || parent.Kind() == reflect.Array
 	if matched {
 		wrapped = slices.Concat([]byte("["), raw, []byte("]"))
+		parent = reflect.SliceOf(parent.Elem())
 	} else {
 		var key []byte
 		key, err = json.Marshal(name)
@@ -1520,11 +1542,6 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		input, ok := document.([]any)
 		if !ok {
 			return document, nil
-		}
-		matched = t.Kind() == reflect.Array && len(input) != t.Len()
-		if matched {
-			unfit := misfitValue(fmt.Sprintf("expected exactly %d elements, got %d", t.Len(), len(input)))
-			return nil, unfit
 		}
 		out := make([]any, len(input))
 		for i, member := range input {

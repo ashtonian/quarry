@@ -1,7 +1,7 @@
 {
   "version": 2,
   "resource": "doc_entities",
-  "revision": "d51950217b89145760f6f062cdcdc4a1",
+  "revision": "f86d497b714e48a44d70215d3d71df4e",
   "key": [
     "id"
   ],
@@ -381,6 +381,12 @@
             ],
             "default": "auto"
           },
+          "span": {
+            "data_type": "array",
+            "exact_items": 2,
+            "elem": "int",
+            "number_kind": "int32"
+          },
           "stops": {
             "data_type": "json",
             "nullable": true,
@@ -545,6 +551,12 @@
             "data_type": "string",
             "required": true
           },
+          "span": {
+            "data_type": "array",
+            "exact_items": 2,
+            "elem": "int",
+            "number_kind": "int32"
+          },
           "status": {
             "data_type": "string",
             "default": "draft"
@@ -694,6 +706,12 @@
           "name": {
             "data_type": "string",
             "required": true
+          },
+          "span": {
+            "data_type": "array",
+            "exact_items": 2,
+            "elem": "int",
+            "number_kind": "int32"
           },
           "stops": {
             "data_type": "json",

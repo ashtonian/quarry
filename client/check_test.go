@@ -161,6 +161,23 @@ func TestSchema_CheckNamesTheConstraint(t *testing.T) {
 	check(t, true, errors.Is(err, CodePatchValueInvalid))
 }
 
+// A fixed-size array of another length is a value its type does not take,
+// so its refusal says the length the document states and details no
+// constraint.
+func TestSchema_CheckHoldsAFixedSizeArrayToItsLength(t *testing.T) {
+	schema := createSchema(t)
+	body := json.RawMessage(`{"id":"w1","name":"a","profile":{"name":"a","home":{"city":"Oslo","zip":"01"},"span":[1,2,3]}}`)
+	err := schema.CheckCreate(body)
+	refused, ok := errors.AsType[*Error](err)
+	if !ok {
+		t.Fatalf("got %v, want an *Error", err)
+	}
+	check(t, "/profile/span", refused.Path)
+	check(t, `invalid value for path "/profile/span": expected exactly 2 elements, got 3`, refused.Message)
+	check(t, 0, len(refused.Details))
+	check(t, true, errors.Is(err, CodePatchValueInvalid))
+}
+
 // What a check cannot read, it does not judge.
 func TestSchema_CheckReturnsAnEncodingError(t *testing.T) {
 	schema := createSchema(t)

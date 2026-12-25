@@ -477,6 +477,10 @@ type ValueSchema struct {
 	// column of structs.
 	MinItems *int `json:"min_items,omitempty"`
 	MaxItems *int `json:"max_items,omitempty"`
+	// ExactItems is how many elements the value holds where its type is a
+	// fixed-size array: a write of it sends exactly that many, at a path or
+	// anywhere within a typed document.
+	ExactItems *int `json:"exact_items,omitempty"`
 	// Elem is an array path's element type.
 	Elem string `json:"elem,omitempty"`
 	// NumberKind is the Go kind of a number path or of its elements (int8
@@ -491,12 +495,14 @@ type ValueSchema struct {
 	Key []RelationKeySchema `json:"key,omitempty"`
 	// Members are a typed document's members that a whole write of the
 	// section holds to a rule, by JSON name: a default or a requirement on
-	// the section's write, a constraint (EnumValues and the bounds), or
-	// members below it that hold one. A member that holds none is not
-	// listed: it takes any value its type does.
+	// the section's write, a constraint (EnumValues and the bounds), a
+	// fixed-size array's count (ExactItems), or members below it that hold
+	// one. A member that holds none is not listed: it takes any value its
+	// type does.
 	Members map[string]BodyFieldSchema `json:"members,omitempty"`
 	// Element is each element's schema of a list whose elements hold
-	// members with rules, and Values each value's of such a map.
+	// members with rules or are fixed-size arrays, and Values each value's
+	// of such a map.
 	Element *ValueSchema `json:"element,omitempty"`
 	Values  *ValueSchema `json:"values,omitempty"`
 	// Repeats is set on a value of a type that holds itself, in place of its

@@ -4,12 +4,14 @@ package exchange
 
 import (
 	"errors"
+	"net/http"
 	"net/textproto"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -91,6 +93,51 @@ func TestPreferences_OfARoute(t *testing.T) {
 			p.apply(&h)
 			assert.Equal(t, []string{"Prefer"}, h.Vary)
 			assert.Equal(t, tt.applied, h.PreferenceApplied)
+		})
+	}
+}
+
+// Found holds a request's preferences as a get does: it names what it
+// applied on every answer, ignores a preference a read does not apply, and
+// under handling=strict refuses it before the preconditions are read.
+func TestFound_HoldsTheRequestsPreferences(t *testing.T) {
+	const etag = `"v1"`
+	row := map[string]any{"id": 1}
+	for _, tt := range []struct {
+		name    string
+		header  textproto.MIMEHeader
+		status  int
+		refused []string
+		applied string
+	}{
+		{"no preference", nil, statusOK, nil, ""},
+		{"strict alone", textproto.MIMEHeader{"Prefer": {"handling=strict"}}, statusOK, nil, "handling=strict"},
+		{"an unknown preference", textproto.MIMEHeader{"Prefer": {"respond-async"}}, statusOK, nil, ""},
+		{"an unknown preference, lenient", textproto.MIMEHeader{"Prefer": {"handling=lenient, respond-async"}}, statusOK, nil, "handling=lenient"},
+		{"an unknown preference, strict", textproto.MIMEHeader{"Prefer": {"handling=strict, respond-async"}}, http.StatusBadRequest,
+			[]string{"respond-async"}, "handling=strict"},
+		{"return on a read, strict", textproto.MIMEHeader{"Prefer": {"handling=strict, return=minimal"}}, http.StatusBadRequest,
+			[]string{"return=minimal"}, "handling=strict"},
+		{"refused before a precondition that holds", textproto.MIMEHeader{"Prefer": {"handling=strict, wait=5"}, "If-None-Match": {etag}},
+			http.StatusBadRequest, []string{"wait=5"}, "handling=strict"},
+		{"refused before a precondition that fails", textproto.MIMEHeader{"Prefer": {"handling=strict, wait=5"}, "If-Match": {`"v0"`}},
+			http.StatusBadRequest, []string{"wait=5"}, "handling=strict"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := Found(Request{Method: "GET", Header: tt.header}, row, etag)
+			assert.Equal(t, tt.status, res.Status)
+			assert.Equal(t, []string{"Prefer"}, res.Header.Vary)
+			assert.Equal(t, tt.applied, res.Header.PreferenceApplied)
+			if tt.refused == nil {
+				assert.Equal(t, etag, res.Header.ETag)
+				assert.Equal(t, row, res.Body)
+				return
+			}
+			problem, ok := res.Body.(client.Error)
+			require.True(t, ok, "%T", res.Body)
+			assert.Equal(t, client.Code(quarryerr.CodePreferenceRefused), problem.Code)
+			assert.Equal(t, tt.refused, problem.Details["tokens"])
+			assert.Empty(t, res.Header.ETag, "a refused request reads no row to tag")
 		})
 	}
 }

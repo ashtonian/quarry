@@ -778,8 +778,9 @@ func TestBuild_RefusesWhatItCannotDescribe(t *testing.T) {
 }
 
 // Handler serves the document with an ETag of its content, answers 304
-// while If-None-Match names it, 412 when If-Match names another, and
-// refuses a method other than GET and HEAD.
+// while If-None-Match names it, 412 when If-Match names another, refuses
+// under handling=strict a preference a read does not apply, and refuses a
+// method other than GET and HEAD.
 func TestHandler_ServesTheDocument(t *testing.T) {
 	doc := newDocAPI(t).build(t)
 	h, err := quarryopenapi.Handler(doc)
@@ -810,6 +811,14 @@ func TestHandler_ServesTheDocument(t *testing.T) {
 	assert.Equal(t, http.StatusPreconditionFailed, refused.Code)
 	problem := client.DecodeError(refused.Code, refused.Body.Bytes())
 	assert.Equal(t, client.Code(quarryerr.CodePreconditionFailed.String()), problem.Code)
+	lenient := serve(http.MethodGet, http.Header{"Prefer": {"respond-async"}})
+	assert.Equal(t, http.StatusOK, lenient.Code, "a preference no route applies is ignored without handling=strict")
+	strict := serve(http.MethodGet, http.Header{"Prefer": {"handling=strict, respond-async"}, "If-None-Match": {etag}})
+	assert.Equal(t, http.StatusBadRequest, strict.Code, "the preference is refused before the precondition is read")
+	assert.Equal(t, "handling=strict", strict.Header().Get("Preference-Applied"))
+	problem = client.DecodeError(strict.Code, strict.Body.Bytes())
+	assert.Equal(t, client.Code(quarryerr.CodePreferenceRefused.String()), problem.Code)
+	assert.Equal(t, []any{"respond-async"}, problem.Details["tokens"])
 	head := serve(http.MethodHead, nil)
 	assert.Equal(t, http.StatusOK, head.Code)
 	assert.Equal(t, etag, head.Header().Get("ETag"))

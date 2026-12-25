@@ -104,6 +104,7 @@ func jsonPatchInputs() []writeInput {
 		unstated("err_document_member_unknown", `[{"op":"add","path":"/profile/colour","value":"red"}]`),
 		unstated("err_document_member_type", `[{"op":"replace","path":"/profile/mode","value":3}]`),
 		unstated("err_document_member_removed_type_writes_again", `[{"op":"remove","path":"/profile/mode"}]`),
+		unstated("err_document_list_member_replaced_with_null", `[{"op":"replace","path":"/profile/tags","value":null}]`),
 		unstated("err_pointer_syntax", `[{"op":"replace","path":"name","value":"a"}]`),
 	}
 	return inputs

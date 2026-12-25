@@ -17,7 +17,8 @@ type DocumentValue struct {
 	// Type is the value's declared Go type, Info its type as a document
 	// member (core.MemberTypeOf), and Nullable whether it takes a JSON
 	// null: a pointer, a map, a slice, an interface or a type that writes
-	// null itself, but for a list that must hold an element.
+	// null itself, but for a struct member's list that must hold an element
+	// and that its type writes as null (memberRule.refusesNull).
 	Type     reflect.Type
 	Info     core.TypeInfo
 	Nullable bool
@@ -164,7 +165,7 @@ func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*Documen
 // it that does.
 func (w documentRulesWalk) member(m *memberRule) (DocumentMember, bool, error) {
 	member := DocumentMember{DocumentValue: describe(m.t), Wire: m.wire, Enum: m.field.Enum(), Bounds: m.field.Bounds()}
-	member.Nullable = member.Nullable && !mustHoldElement(m.t, m.items)
+	member.Nullable = member.Nullable && !m.refusesNull()
 	left, err := m.leftOut(w.op)
 	if err != nil {
 		return DocumentMember{}, false, err

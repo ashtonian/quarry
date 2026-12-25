@@ -216,8 +216,14 @@ func (c valueChecker) appendedElement(ps *PathSchema, value any) (any, []stepFai
 	return checked, failures
 }
 
-// invalidValue is the failure of a value err refuses: E2077.
+// invalidValue is the failure of a value err refuses, E2077: one for each
+// value of a document its type does not take (unfitError), at that value.
 func invalidValue(err error) []stepFailure {
+	unfit, located := unfitOf(err)
+	if located {
+		failures := unfit.failures()
+		return failures
+	}
 	failures := []stepFailure{{code: quarryerr.CodePatchValueInvalid, cause: err}}
 	return failures
 }

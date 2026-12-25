@@ -401,8 +401,8 @@ func (rules *documentRules) violations(value any, at []string, failures *[]stepF
 
 // check holds v, the value of member m at at as a write leaves it, to m's
 // constraints and its document's: a null holds no element, which a list
-// that must hold one refuses, as a column's clear is refused, and passes
-// every other.
+// that must hold one and that its type writes as null refuses
+// (refusesNull), and passes every other.
 func (m *memberRule) check(v any, at []string, failures *[]stepFailure) {
 	below := core.FormatPointer(at...)
 	if m.items.CountsItems() {
@@ -417,10 +417,21 @@ func (m *memberRule) check(v any, at []string, failures *[]stepFailure) {
 	m.doc.violations(v, at, failures)
 }
 
+// refusesNull reports whether m's element counts refuse a null of it: a
+// list that must hold an element (mustHoldElement) and that its type writes
+// as null. One its type leaves out when it is empty (rewritesNothing) is
+// left out instead, and a document without the list is one a create
+// writes: the counts bound a list that is there, and a required tag says
+// one must stay.
+func (m *memberRule) refusesNull() bool {
+	refuses := mustHoldElement(m.t, m.items) && !rewritesNothing(m.field)
+	return refuses
+}
+
 // checkItems holds v, m's list, to m's element counts.
 func (m *memberRule) checkItems(v any) error {
 	if v == nil {
-		if !mustHoldElement(m.t, m.items) {
+		if !m.refusesNull() {
 			return nil
 		}
 		err := itemCountFailure(m.items, 0)

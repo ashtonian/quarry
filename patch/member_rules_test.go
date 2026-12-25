@@ -4,6 +4,7 @@ package patch_test
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -189,4 +190,93 @@ func TestParse_BoundsTheMembersADocumentIsLeftWithout(t *testing.T) {
 	require.Len(t, refusals, 10)
 	assert.Equal(t, "/spec/lines/0/sku", refusals[0].Path)
 	assert.Equal(t, 12, refusals[0].Details[patch.DetailFailureCount])
+}
+
+// taggedProfile holds a list its type leaves out when it is empty, one it
+// always writes, and one a patch requires, each bound to hold an element.
+type taggedProfile struct {
+	Tags   []string `json:"tags,omitempty" minitems:"1"`
+	Zones  []string `json:"zones" minitems:"1"`
+	Owners []string `json:"owners,omitempty" minitems:"1" required:"patch"`
+}
+
+type taggedRow struct {
+	Profile taggedProfile `json:"profile" db:"profile" quarry:"patch"`
+	Labels  []string      `json:"labels" db:"labels" quarry:"patch" minitems:"1"`
+}
+
+// A null of a list its type leaves out when it is empty deletes the member,
+// whatever its minitems, as a remove of it does: the counts bound a list
+// that is there. It is refused where the type writes the member again,
+// where a patch requires it, and for a list column, which a clear leaves
+// holding an empty list. An empty list is refused by every spelling, and so
+// is a JSON Patch replace with null, which would store a null the type
+// never writes.
+func TestParse_ANullDeletesAListItsTypeLeavesOut(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[taggedRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
+	require.NoError(t, schema.AddPath("/profile/**", &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "profile"}))
+	create := func(body string, _ ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseCreateMembers(decoded(t, body).(map[string]any), schema, nil)
+		return parsed, err
+	}
+	operations := func(body string, opts ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.NewParser(schema, nil, opts...).Parse([]byte(body))
+		return parsed, err
+	}
+	merge := func(body string, opts ...patch.ParseOption) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseMergePatch([]byte(body), schema, nil, opts...)
+		return parsed, err
+	}
+	tests := []struct {
+		name, body string
+		parse      func(string, ...patch.ParseOption) (*patch.ParsedPatch, error)
+		// path and reason are the refusal's, empty for a write that is
+		// accepted with no finding.
+		path, reason string
+	}{
+		{"a merge's null of a list left out when empty", `{"profile":{"tags":null}}`, merge, "", ""},
+		{"a JSON Patch remove of it", `[{"op":"remove","path":"/profile/tags"}]`, operations, "", ""},
+		{"a create that sends it null", `{"profile":{"zones":["a"],"tags":null}}`, create, "", ""},
+		{"a create that leaves it out", `{"profile":{"zones":["a"]}}`, create, "", ""},
+		{"a JSON Patch replace of it with null", `[{"op":"replace","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
+		{"a JSON Patch add of null to it", `[{"op":"add","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
+		{"a merge's empty list", `{"profile":{"tags":[]}}`, merge, "/profile/tags", `JSON member "tags" is omitted`},
+		{"a JSON Patch replace with an empty list", `[{"op":"replace","path":"/profile/tags","value":[]}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
+		{"a merge's null of a list its type writes again", `{"profile":{"zones":null}}`, merge, "/profile/zones", `deleting JSON member "zones"`},
+		{"a create's null of a list its type writes", `{"profile":{"zones":null}}`, create, "/profile/zones", "0 elements is fewer than the minimum 1"},
+		{"a merge's null of a list a patch requires", `{"profile":{"owners":null}}`, merge, "/profile/owners", `member "owners" is required on patch, so a merge cannot delete it`},
+		{"a merge's null of a list column", `{"labels":null}`, merge, "/labels", "field cannot be cleared to an empty array (minitems 1)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.parse(tt.body)
+			if tt.path == "" {
+				require.NoError(t, err)
+				parsed, err := tt.parse(tt.body, patch.WithFindings())
+				require.NoError(t, err)
+				assert.Empty(t, parsed.Findings())
+				return
+			}
+			refusals := refusalsOf(err)
+			require.Len(t, refusals, 1, "%v", err)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusals[0].Code)
+			assert.Equal(t, tt.path, refusals[0].Path)
+			assert.Contains(t, refusals[0].Message, tt.reason)
+		})
+	}
+}
+
+// The schema document says a list its type leaves out when it is empty
+// takes a null, on every operation, and one its type writes does not.
+func TestDocumentRulesOf_AListLeftOutWhenEmptyTakesANull(t *testing.T) {
+	for _, op := range []core.WriteOperations{core.WriteCreate, core.WriteReplace, core.WritePatch} {
+		document, err := patch.DocumentRulesOf(reflect.TypeFor[taggedProfile](), op)
+		require.NoError(t, err)
+		require.NotNil(t, document)
+		assert.True(t, document.Members["tags"].Nullable, "tags on %s", op)
+		assert.False(t, document.Members["zones"].Nullable, "zones on %s", op)
+		assert.True(t, document.Members["owners"].Nullable, "owners on %s", op)
+	}
 }

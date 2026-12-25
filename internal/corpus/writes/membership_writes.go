@@ -18,9 +18,9 @@ import (
 )
 
 // The cases of a membership change as a write of the row that owns it
-// (#547): a row's memberships are part of what a read with the relation
-// answers, so an update whose relation operations add or remove a pair of
-// a row writes that row as a write of its columns does. It stamps
+// (ashtonian/pkg#547): a row's memberships are part of what a read with the
+// relation answers, so an update whose relation operations add or remove a
+// pair of a row writes that row as a write of its columns does. It stamps
 // UpdatedAt past the row's stamp, moves its version and the call's stamps
 // and counters, and reports it Changed; an update whose operations move no
 // pair of a row, and write none of its columns, leaves it.

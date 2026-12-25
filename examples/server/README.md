@@ -51,7 +51,7 @@ QUARRY_SERVER_DB_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgr
 On CockroachDB, one insecure node for a local trial:
 
 ```bash
-docker run -d --name quarry-example-crdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure
+docker run -d --name quarry-example-crdb -p 127.0.0.1:26257:26257 cockroachdb/cockroach:v26.4.3 start-single-node --insecure
 QUARRY_SERVER_DB_PROVIDER=cockroachdb \
 QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable&statement_timeout=6s&idle_in_transaction_session_timeout=6s' \
 ./server --addr 127.0.0.1:8080

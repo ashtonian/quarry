@@ -41,13 +41,15 @@ named AS (
 ),`
 
 // cockroachNames finds the named tables among every relation, read in one
-// pass of pg_class: CockroachDB answers to_regclass, a regclass's text and a
-// lookup of an index by its oid by walking every table, so a lookup per name
-// would cost the schema's size each. The schemas are searched in the order a
-// statement searches them, which current_schemas(true) gives with those
-// searched unasked (pg_catalog, pg_temp), and an index is named apart from
-// the tables. A name no schema of the database holds is left to
-// to_regclass: one qualified by its database, or of no table.
+// pass of pg_class. CockroachDB answers a lookup of an index by its oid by
+// walking every table, and a release with the regression v26.3.0 introduced
+// and v26.4.3 fixed answers to_regclass and a regclass's text the same way,
+// so there a lookup per name costs the schema's size each. The schemas are
+// searched in the order a statement searches them, which
+// current_schemas(true) gives with those searched unasked (pg_catalog,
+// pg_temp), and an index is named apart from the tables. A name no schema of
+// the database holds is left to to_regclass: one qualified by its database,
+// or of no table.
 const cockroachNames = `
 relations (oid, schema, name, kind, found) AS MATERIALIZED (
 	SELECT c.oid, s.nspname::text, c.relname::text, c.relkind::text,

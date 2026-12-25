@@ -63,7 +63,7 @@ Every failure is reported as the stage it is (`backend.StatementFailed`), marked
 
 - Over `pg_index` and `pg_class`, their unique indexes without a predicate or an expression, each index's name, key columns in order and whether it is the primary key.
 - Over `pg_constraint`, their foreign keys, each one's name, columns in order, the table it references (named as quarry names it where quarry names it), the columns it references and its `ON DELETE` action.
-- Each table found as quarry names it (each part of the name quoted on its own, `pgx.Identifier`, so `authz.grants` is schema-qualified and a bare name is found on the search path). It is found by `to_regclass` on PostgreSQL, and on CockroachDB, where that walks every table for each name, in one pass of `pg_class`.
+- Each table found as quarry names it (each part of the name quoted on its own, `pgx.Identifier`, so `authz.grants` is schema-qualified and a bare name is found on the search path). It is found by `to_regclass` on PostgreSQL, and on CockroachDB in one pass of `pg_class`: there `to_regclass` walks every table for each name on a release with the regression v26.3.0 introduced and v26.4.3 fixed.
 - Each column's type with the base type a domain, or a domain over a domain, is over.
 - An enum's labels in their order.
 - Whether the database fills the column when an insert leaves it out: a default of its own (`atthasdef`, a generation expression's included) or of a domain it is (`typdefault`), or an identity (`attidentity`).

@@ -212,7 +212,7 @@ jobs:
               "*.go": ["./internal/apitest/declare"],
               "*_test.go": ["./internal/apitest/wire"],
               "docs/**/*.md": ["./internal/apitest/wire"],
-              "docs/capabilities.md": ["./internal/corpus"],
+              "docs/reference/capabilities.md": ["./internal/corpus"],
               "filter/README.md": ["./internal/apitest/wire"],
               "filter/*_test.go": ["./internal/apitest/wire"],
               "filter/filtersql/README.md": ["./internal/apitest/wire"],

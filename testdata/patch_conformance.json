@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "b23798686872f333649e25ac9e14631d",
+    "revision": "46bafef04c41ef3e7521ec93aa20604d",
     "key": [
       "id"
     ],
@@ -405,6 +405,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -905,6 +906,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -1353,6 +1355,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -2883,17 +2886,13 @@
       ]
     },
     {
-      "name": "err_document_member_items_null",
+      "name": "document_member_items_null_deletes",
       "input": {
         "profile": {
           "tags": null
         }
       },
-      "valid": false,
-      "errorCode": "E2077",
-      "errorPaths": [
-        "/profile/tags"
-      ]
+      "valid": true
     },
     {
       "name": "err_document_member_array_enum",

@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_writes",
-    "revision": "9bdcfce452d772fb5b46f76ec9c56c48",
+    "revision": "431cd0283e7aabc7f6936e0a8039d0c5",
     "key": [
       "id"
     ],
@@ -251,6 +251,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -596,6 +597,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -914,6 +916,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"

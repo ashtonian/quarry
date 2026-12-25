@@ -761,6 +761,68 @@ func memberRulesHoldConstraintsOnEveryPath(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// memberRulesCountOnlyAListThatIsThere holds a list its type leaves out
+// when it is empty to its element counts only while it is there: a null
+// for it, in a whole write or a merge, leaves it out or deletes it, as a
+// JSON Patch remove does, and is no finding. A patch that sets the member
+// to an empty list, or a JSON Patch that sets it to null, is refused as
+// one the type never writes, a finding with its member under
+// WithPatchFindings: a merge's null or a remove says the same and is
+// accepted.
+func memberRulesCountOnlyAListThatIsThere(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"mode":"auto","tags":["a"],"lines":[{"level":1},{"level":2}]}`
+		without := `{"mode":"auto","tags":["a"]}`
+		table := kit.RuleTable{Name: "mr_bounded_left_out", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		r, db := kit.RuleRows[mrBounded](t, b, table)
+		w := kit.RuleWriter[mrBounded]{Backend: b, DB: db, Resource: r, Table: table}
+
+		t.Run("a whole write's null leaves it out", func(t *testing.T) {
+			for _, path := range mrPaths[mrBounded]() {
+				t.Run(path.Name, func(t *testing.T) {
+					w.Reset(t, path.Seeded)
+					require.NoError(t, path.Write(t, w, `{"mode":"auto","tags":["a"],"lines":null}`))
+					assert.JSONEq(t, without, w.Held(t).Read)
+				})
+			}
+		})
+		deletes := []struct{ name, body string }{
+			{"a merge's null deletes it", `{"v":{"lines":null}}`},
+			{"a JSON Patch remove deletes it", `[{"op":"remove","path":"/v/lines"}]`},
+		}
+		for _, tt := range deletes {
+			t.Run(tt.name, func(t *testing.T) {
+				w.Reset(t, true)
+				parsed, err := w.Parse(tt.body, quarry.WithPatchFindings())
+				require.NoError(t, err)
+				assert.Empty(t, parsed.Findings())
+				require.NoError(t, w.PatchRow(t, tt.body))
+				assert.JSONEq(t, without, w.Held(t).Read)
+			})
+		}
+		neverWritten := []struct{ name, body, reason string }{
+			{"a merge's empty list", `{"v":{"lines":[]}}`, "use null to delete it"},
+			{"a JSON Patch replace with an empty list", `[{"op":"replace","path":"/v/lines","value":[]}]`, "remove it instead"},
+			{"a JSON Patch replace with null", `[{"op":"replace","path":"/v/lines","value":null}]`, "remove it instead"},
+			{"a JSON Patch add of null", `[{"op":"add","path":"/v/lines","value":null}]`, "remove it instead"},
+		}
+		for _, tt := range neverWritten {
+			t.Run(tt.name, func(t *testing.T) {
+				w.Reset(t, true)
+				err := w.PatchRow(t, tt.body)
+				assertRefused(t, err, mrRefusal{"/v/lines", tt.reason})
+				parsed, err := w.Parse(tt.body, quarry.WithPatchFindings())
+				require.NoError(t, err)
+				findings := parsed.Findings()
+				require.Len(t, findings, 1)
+				assert.Equal(t, "/v/lines", findings[0].Member)
+				assert.JSONEq(t, seed, w.Held(t).Read, "nothing is written")
+			})
+		}
+	})
+}
+
 // memberRulesRefuseWhatTheTypeDoesNotTake refuses a member a document's
 // type does not declare, and a value its member's type does not take, at
 // the member and in the API's words, never the type's name: on every

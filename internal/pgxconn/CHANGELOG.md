@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.41.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.40.0...internal/pgxconn/v0.41.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* the Config of quarrysql, quarrypgx, quarrycrdb and quarryclient names its settings in the struct tag config:"..." where it had koanf:"...". Load them with github.com/ashtonian/pkg/config v0.19.0 or later: an earlier release does not read the tag.
+
+### Bug Fixes
+
+* hold fixed-size arrays to their type, name refusals in JSON terms, and tag settings for pkg/config v0.19 ([#85](https://github.com/ashtonian/quarry/issues/85)) ([d554da1](https://github.com/ashtonian/quarry/commit/d554da19b008cc917eeca9e3da4f4af8fc559f75))
+* refuse a typed document's members at their own paths in JSON's terms, and require pgx v5.14.0 and httpx v0.11.0 ([#88](https://github.com/ashtonian/quarry/issues/88)) ([9aca4f1](https://github.com/ashtonian/quarry/commit/9aca4f1e4c5ada496756331a7cfa18f581b0a797))
+
 ## [0.40.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.39.0...internal/pgxconn/v0.40.0) (2026-12-24)
 
 

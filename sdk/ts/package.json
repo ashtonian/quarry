@@ -35,7 +35,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:compat": "tsc6 --noEmit"
+    "check:compat": "tsc6 --noEmit",
+    "prepack": "node scripts/pack-readme.js stage",
+    "postpack": "node scripts/pack-readme.js restore"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -54,7 +56,8 @@
   "packageManager": "pnpm@12.30.1",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ashtonian/quarry.git"
+    "url": "git+https://github.com/ashtonian/quarry.git",
+    "directory": "sdk/ts"
   },
   "bugs": {
     "url": "https://github.com/ashtonian/quarry/issues"

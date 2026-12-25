@@ -119,7 +119,7 @@ A `SET NULL` that clears a column the rule keeps is refused with both, `… ON D
 To fix it, do one of:
 
 - Declare the rule the foreign key carries out.
-- Change the key's `ON DELETE` in a migration (`ON DELETE SET NULL (site_id)` for a key that clears the tenant column too, [on PostgreSQL 15 and later](../guides/relations.md#keys-that-hold-the-tenant)).
+- Change the key's `ON DELETE` in a migration (`ON DELETE SET NULL (site_id)` for a key that clears the tenant column too, [on PostgreSQL](../guides/relations.md#keys-that-hold-the-tenant)).
 - For rows meant to outlive their owner over a table with no foreign key, declare `quarry.OnDelete(quarry.Orphan)`.
 
 On SQLite open the database with foreign keys enforced (`quarrysql.Open` does; `_pragma=foreign_keys(1)` for `quarrysql.New`).

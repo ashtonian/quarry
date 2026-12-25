@@ -286,8 +286,8 @@ quarry: owners: relation "sites": pair table owner_sites's target (site_id) pair
 
 | Database | The foreign key of `SetNull` over `(tenant_id, site_id)` |
 |---|---|
-| PostgreSQL 15 and later | `ON DELETE SET NULL (site_id)` |
-| PostgreSQL 14, SQLite, CockroachDB | None: `SET NULL` takes no column list there, and clears the tenant column too. Declare `Restrict` or `Cascade`, or `Orphan` over a table with no such foreign key |
+| PostgreSQL | `ON DELETE SET NULL (site_id)` |
+| SQLite, CockroachDB | None: `SET NULL` takes no column list there, and clears the tenant column too. Declare `Restrict` or `Cascade`, or `Orphan` over a table with no such foreign key |
 
 A SQLite trigger that clears `site_id` before the delete does the same beside a `NO ACTION` foreign key, but the check reads no trigger, so it refuses `SetNull` there on purpose rather than vouch for what it cannot see. Declare `Restrict`, the rule that key carries out: the check passes, and the trigger clears the column before the key is checked.
 

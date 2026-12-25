@@ -57,7 +57,7 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
   - A row a cascade reaches loses its `Writable` pairs through the pair table's foreign key.
   - The `quarryerr.ConstraintError` of a refused delete names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.
 - `OnDelete` is a has-many's alone: a belongs-to's owner is the row holding the foreign key, and a hard delete removes a `Writable` many-to-many's pairs itself.
-- `SetNull` needs a foreign key column that holds NULL, the tenant column aside, and a foreign key that clears no other. One that pairs the tenant columns names the columns to clear, `ON DELETE SET NULL (site_id)`, which PostgreSQL 15 and later have, and PostgreSQL 14, SQLite and CockroachDB do not ([keys that hold the tenant](relations.md#keys-that-hold-the-tenant)).
+- `SetNull` needs a foreign key column that holds NULL, the tenant column aside, and a foreign key that clears no other. One that pairs the tenant columns names the columns to clear, `ON DELETE SET NULL (site_id)`, which PostgreSQL has, and SQLite and CockroachDB do not ([keys that hold the tenant](relations.md#keys-that-hold-the-tenant)).
 - A belongs-to restricts a hard delete of the row it names on its own, as its foreign key does, unless a has-many over the same columns declares the rule ([references](relations.md#references)).
 - A soft delete applies no rule: the row is still there.
 

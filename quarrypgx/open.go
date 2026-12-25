@@ -32,16 +32,16 @@ import (
 // Reader opens a reader handle's pool with limits of its own (Reader)
 // when its DSN is set. Open checks every setting.
 type Config struct {
-	DSN                    string `koanf:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
-	Collation              string `koanf:"collation" default:"pg_c_utf8" validate:"oneof=pg_c_utf8 C" desc:"Code-point collation string sorts and ranges compile under: pg_c_utf8 (PostgreSQL 17+) or C (PostgreSQL 14 to 16)"`
-	ContainmentMaxValues   int    `koanf:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
-	MaxAttempts            int    `koanf:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
-	pgxconn.ProviderConfig `koanf:",squash"`
-	pgxconn.PoolSettings   `koanf:",squash"`
+	DSN                    string `config:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
+	Collation              string `config:"collation" default:"pg_c_utf8" validate:"oneof=pg_c_utf8 C" desc:"Code-point collation string sorts and ranges compile under: pg_c_utf8 (PostgreSQL 17+) or C (PostgreSQL 14 to 16)"`
+	ContainmentMaxValues   int    `config:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
+	MaxAttempts            int    `config:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
+	pgxconn.ProviderConfig `config:",squash"`
+	pgxconn.PoolSettings   `config:",squash"`
 	// Reader is the pool of a read replica the reads outside a transaction
 	// run on (Reader): reader.dsn, and its own limits, reader.max_conns
 	// and the rest, set by assignment in code (cfg.Reader.DSN = …).
-	Reader pgxconn.ReaderSettings `koanf:"reader"`
+	Reader pgxconn.ReaderSettings `config:"reader"`
 }
 
 // Database is the provider Open opened and the pools under it: Provider,

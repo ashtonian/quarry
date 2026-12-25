@@ -22,11 +22,11 @@ import (
 // its default tag gives the loader, so a Config built in code needs only
 // BaseURL.
 type Config struct {
-	BaseURL          string `koanf:"base_url" validate:"required,url" desc:"The quarry server's API: an http or https origin and path prefix (https://api.example.com/api), with no query, fragment or credentials; every collection's path is below it"`
-	SchemaPrefix     string `koanf:"schema_prefix" desc:"Path below base_url of the schema routes ({prefix}/schemas/{name}, {prefix}/schemas); empty, they are beside the collections"`
-	MaxURLLength     int    `koanf:"max_url_length" default:"0" validate:"gte=0" desc:"Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by list_body_method. 0 sends every list as a GET"`
-	ListBodyMethod   string `koanf:"list_body_method" default:"POST" validate:"omitempty,oneof=POST QUERY" desc:"Method of a list past max_url_length: POST, to {collection}/query, or QUERY (RFC 10008), to the collection itself, which every proxy on the way must pass"`
-	MaxResponseBytes int64  `koanf:"max_response_bytes" default:"10485760" validate:"gte=0" desc:"Largest answer body a call reads, error bodies included; 0 is httpx.DefaultMaxResponseBytes (10 MiB)"`
+	BaseURL          string `config:"base_url" validate:"required,url" desc:"The quarry server's API: an http or https origin and path prefix (https://api.example.com/api), with no query, fragment or credentials; every collection's path is below it"`
+	SchemaPrefix     string `config:"schema_prefix" desc:"Path below base_url of the schema routes ({prefix}/schemas/{name}, {prefix}/schemas); empty, they are beside the collections"`
+	MaxURLLength     int    `config:"max_url_length" default:"0" validate:"gte=0" desc:"Longest list URL, in bytes, sent as a GET; a longer list is sent as a JSON body by list_body_method. 0 sends every list as a GET"`
+	ListBodyMethod   string `config:"list_body_method" default:"POST" validate:"omitempty,oneof=POST QUERY" desc:"Method of a list past max_url_length: POST, to {collection}/query, or QUERY (RFC 10008), to the collection itself, which every proxy on the way must pass"`
+	MaxResponseBytes int64  `config:"max_response_bytes" default:"10485760" validate:"gte=0" desc:"Largest answer body a call reads, error bodies included; 0 is httpx.DefaultMaxResponseBytes (10 MiB)"`
 }
 
 // API is a quarry server's API as a client reaches it: the base URL every

@@ -35,19 +35,19 @@ import (
 // up to StatementCacheSize of the statements it prepares for the next run
 // of the same SQL (Connector).
 type Config struct {
-	DSN              string        `koanf:"dsn" default:":memory:" validate:"required" sensitive:"true" desc:"SQLite database: a file path (absolute, ./ or ../, ending .db, .sqlite or .sqlite3), a file: URI or :memory:"`
-	MaxOpenConns     int           `koanf:"max_open_conns" default:"1" validate:"min=1" desc:"Connections the database holds open, all kept idle and never recycled; an in-memory database without cache=shared is one database per connection and needs 1"`
-	BusyTimeout      time.Duration `koanf:"busy_timeout" default:"5s" desc:"How long a statement waits for another connection's write lock before failing with SQLITE_BUSY; 0 takes the default and a negative value fails at once"`
-	SettleTimeout    time.Duration `koanf:"settle_timeout" default:"10s" validate:"gt=0" desc:"Bound on each statement that settles a write in a transaction the application holds (savepoint release and rollback)"`
-	CatalogTimeout   time.Duration `koanf:"catalog_timeout" default:"5s" validate:"gt=0" desc:"Bound on each read of the database's catalog that checks the tables, unique constraints and has-many rules the resources declare (Provider.Check, or a resource's first request), and its only bound: the read answers every request waiting on it"`
-	SkipCatalogCheck bool          `koanf:"skip_catalog_check" default:"false" desc:"Read no catalog, for a database whose schema the connection cannot inspect: no table, declared unique constraint or has-many rule is checked (SkipCatalogCheck)"`
-	NoForeignKeys    bool          `koanf:"no_foreign_keys" default:"false" desc:"Open connections that enforce no foreign key (PRAGMA foreign_keys off); the catalog check then refuses every has-many whose OnDelete is not Orphan"`
+	DSN              string        `config:"dsn" default:":memory:" validate:"required" sensitive:"true" desc:"SQLite database: a file path (absolute, ./ or ../, ending .db, .sqlite or .sqlite3), a file: URI or :memory:"`
+	MaxOpenConns     int           `config:"max_open_conns" default:"1" validate:"min=1" desc:"Connections the database holds open, all kept idle and never recycled; an in-memory database without cache=shared is one database per connection and needs 1"`
+	BusyTimeout      time.Duration `config:"busy_timeout" default:"5s" desc:"How long a statement waits for another connection's write lock before failing with SQLITE_BUSY; 0 takes the default and a negative value fails at once"`
+	SettleTimeout    time.Duration `config:"settle_timeout" default:"10s" validate:"gt=0" desc:"Bound on each statement that settles a write in a transaction the application holds (savepoint release and rollback)"`
+	CatalogTimeout   time.Duration `config:"catalog_timeout" default:"5s" validate:"gt=0" desc:"Bound on each read of the database's catalog that checks the tables, unique constraints and has-many rules the resources declare (Provider.Check, or a resource's first request), and its only bound: the read answers every request waiting on it"`
+	SkipCatalogCheck bool          `config:"skip_catalog_check" default:"false" desc:"Read no catalog, for a database whose schema the connection cannot inspect: no table, declared unique constraint or has-many rule is checked (SkipCatalogCheck)"`
+	NoForeignKeys    bool          `config:"no_foreign_keys" default:"false" desc:"Open connections that enforce no foreign key (PRAGMA foreign_keys off); the catalog check then refuses every has-many whose OnDelete is not Orphan"`
 	// ReaderMaxOpenConns sizes the read-only pool Open opens on the
 	// database's file for reads outside a transaction (Reader).
-	ReaderMaxOpenConns int `koanf:"reader_max_open_conns" default:"0" validate:"min=0" desc:"Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on, all kept idle and never recycled; 0 opens none and every read runs on the writer. Pays off on a file in WAL mode, where reads and the writer never wait for each other"`
+	ReaderMaxOpenConns int `config:"reader_max_open_conns" default:"0" validate:"min=0" desc:"Connections of a read-only pool on the database's file that lists, facets and gets outside a transaction read on, all kept idle and never recycled; 0 opens none and every read runs on the writer. Pays off on a file in WAL mode, where reads and the writer never wait for each other"`
 	// StatementCacheSize bounds the prepared statements each connection
 	// keeps, the writer's and the reader's (Connector).
-	StatementCacheSize int `koanf:"statement_cache_size" default:"128" desc:"Prepared statements each connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 takes the default and a negative value keeps none"`
+	StatementCacheSize int `config:"statement_cache_size" default:"128" desc:"Prepared statements each connection, the writer's and the reader's, keeps for the next run of the same SQL, the least recently run finalized to keep another; 0 takes the default and a negative value keeps none"`
 }
 
 // The defaults of the settings no exported constant holds, as their default

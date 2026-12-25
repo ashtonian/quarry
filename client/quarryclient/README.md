@@ -309,7 +309,7 @@ More on `WithWriteChecks`:
 
 ## Configuration
 
-`Config` carries the tags [`pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) reads, so an application loads it with the rest of its settings, from files, the environment and Kong flags ([`config/kongprovider`](https://github.com/ashtonian/pkg/blob/main/config/kongprovider/README.md)): `API quarryclient.Config \`koanf:"api"\`` in its settings struct is the `api.*` keys below. A zero member is its default, so a `Config` built in code needs only `BaseURL`.
+`Config` carries the `config` tags [`pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) reads (v0.19.0 or later), so an application loads it with the rest of its settings, from files, the environment and Kong flags ([`config/kongprovider`](https://github.com/ashtonian/pkg/blob/main/config/kongprovider/README.md)): `API quarryclient.Config \`config:"api"\`` in its settings struct is the `api.*` keys below. A zero member is its default, so a `Config` built in code needs only `BaseURL`.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

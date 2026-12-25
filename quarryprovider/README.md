@@ -17,11 +17,11 @@ The providers are alternatives with one API, for different runtime requirements 
 ```go
 type Settings struct {
 	DB struct {
-		Provider    string            `koanf:"provider"    default:"sqlite" validate:"oneof=sqlite postgres cockroachdb"`
-		SQLite      quarrysql.Config  `koanf:"sqlite"`
-		Postgres    quarrypgx.Config  `koanf:"postgres"`
-		CockroachDB quarrycrdb.Config `koanf:"cockroachdb"`
-	} `koanf:"db"`
+		Provider    string            `config:"provider"    default:"sqlite" validate:"oneof=sqlite postgres cockroachdb"`
+		SQLite      quarrysql.Config  `config:"sqlite"`
+		Postgres    quarrypgx.Config  `config:"postgres"`
+		CockroachDB quarrycrdb.Config `config:"cockroachdb"`
+	} `config:"db"`
 	// …
 }
 

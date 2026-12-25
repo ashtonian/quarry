@@ -183,7 +183,7 @@ Every connection of a `*sql.DB` comes from one driver, and so from one library, 
 
 ## Configuration
 
-`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (its `koanf` names and defaults) or built in code. A setting left unset takes its default either way:
+`Config` is what `Open` opens, loaded through [`github.com/ashtonian/pkg/config`](https://github.com/ashtonian/pkg/blob/main/config/README.md) (v0.19.0 or later; its `config` tag names and defaults) or built in code. A setting left unset takes its default either way:
 
 - Built in code that is a zero field, so `quarrysql.Config{DSN: "./app.db"}` opens with every default below and `quarrysql.Config{}` opens an in-memory database.
 - Loaded, config's validation refuses a zero that a source sets for a setting that must be positive.

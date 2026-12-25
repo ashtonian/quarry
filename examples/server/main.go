@@ -43,7 +43,9 @@ import (
 
 	"github.com/alecthomas/kong"
 	"github.com/ashtonian/pkg/config"
+	"github.com/ashtonian/pkg/config/inspect"
 	"github.com/ashtonian/pkg/config/kongprovider"
+	"github.com/ashtonian/pkg/config/reload"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -63,35 +65,35 @@ const (
 )
 
 type serverSettings struct {
-	LogLevel          string        `koanf:"log_level" default:"warn" validate:"oneof=trace debug info warn error" desc:"Minimum log level: trace, debug, info, warn or error; applied live on a reload"`
-	RequestTimeout    time.Duration `koanf:"request_timeout" default:"5s" validate:"gt=0" desc:"Deadline per request; its database work runs under it"`
-	Addr              string        `koanf:"addr" default:"127.0.0.1:8080" validate:"required" desc:"HTTP listen address"`
-	MetricsAddr       string        `koanf:"metrics_addr" default:"127.0.0.1:2112" validate:"required" desc:"Listen address of the Prometheus metrics endpoint (GET /metrics), apart from the API's"`
-	ShutdownGrace     time.Duration `koanf:"shutdown_grace" default:"10s" validate:"gt=0" desc:"Time to drain in-flight requests on shutdown"`
-	ReadHeaderTimeout time.Duration `koanf:"read_header_timeout" default:"5s" validate:"gt=0" desc:"HTTP header read deadline"`
-	ReadTimeout       time.Duration `koanf:"read_timeout" default:"10s" validate:"gt=0" desc:"HTTP request read deadline"`
-	WriteTimeout      time.Duration `koanf:"write_timeout" default:"10s" validate:"gt=0" desc:"HTTP response write deadline"`
-	IdleTimeout       time.Duration `koanf:"idle_timeout" default:"60s" validate:"gt=0" desc:"HTTP keep-alive idle deadline"`
+	LogLevel          string        `config:"log_level" default:"warn" validate:"oneof=trace debug info warn error" desc:"Minimum log level: trace, debug, info, warn or error; applied live on a reload"`
+	RequestTimeout    time.Duration `config:"request_timeout" default:"5s" validate:"gt=0" desc:"Deadline per request; its database work runs under it"`
+	Addr              string        `config:"addr" default:"127.0.0.1:8080" validate:"required" desc:"HTTP listen address"`
+	MetricsAddr       string        `config:"metrics_addr" default:"127.0.0.1:2112" validate:"required" desc:"Listen address of the Prometheus metrics endpoint (GET /metrics), apart from the API's"`
+	ShutdownGrace     time.Duration `config:"shutdown_grace" default:"10s" validate:"gt=0" desc:"Time to drain in-flight requests on shutdown"`
+	ReadHeaderTimeout time.Duration `config:"read_header_timeout" default:"5s" validate:"gt=0" desc:"HTTP header read deadline"`
+	ReadTimeout       time.Duration `config:"read_timeout" default:"10s" validate:"gt=0" desc:"HTTP request read deadline"`
+	WriteTimeout      time.Duration `config:"write_timeout" default:"10s" validate:"gt=0" desc:"HTTP response write deadline"`
+	IdleTimeout       time.Duration `config:"idle_timeout" default:"60s" validate:"gt=0" desc:"HTTP keep-alive idle deadline"`
 	// DB and Auth have no flags: the environment or the settings file sets
 	// them, so a DSN's password and the signing key stay out of the process
 	// list and shell history.
-	DB   dbSettings   `koanf:"db" kong:"-"`
-	Auth authSettings `koanf:"auth" kong:"-"`
+	DB   dbSettings   `config:"db" kong:"-"`
+	Auth authSettings `config:"auth" kong:"-"`
 }
 
 // dbSettings name the provider the server runs on, and set up each provider
 // it links; Open uses the named provider's settings alone.
 type dbSettings struct {
-	Provider  string            `koanf:"provider" default:"sqlite" validate:"oneof=sqlite postgres cockroachdb" desc:"Database quarry runs on: sqlite, postgres or cockroachdb"`
-	SQLite    quarrysql.Config  `koanf:"sqlite"`
-	Postgres  quarrypgx.Config  `koanf:"postgres"`
-	Cockroach quarrycrdb.Config `koanf:"cockroachdb"`
+	Provider  string            `config:"provider" default:"sqlite" validate:"oneof=sqlite postgres cockroachdb" desc:"Database quarry runs on: sqlite, postgres or cockroachdb"`
+	SQLite    quarrysql.Config  `config:"sqlite"`
+	Postgres  quarrypgx.Config  `config:"postgres"`
+	Cockroach quarrycrdb.Config `config:"cockroachdb"`
 }
 
 // authSettings verify the API's bearer tokens and sign those the token
 // command prints.
 type authSettings struct {
-	SigningKey string `koanf:"signing_key" sensitive:"true" validate:"omitempty,hexadecimal,min=64" desc:"HMAC-SHA256 key bearer tokens are signed and verified with, as hex: at least 32 bytes (64 digits); unset, every /api request is refused"`
+	SigningKey string `config:"signing_key" sensitive:"true" validate:"omitempty,hexadecimal,min=64" desc:"HMAC-SHA256 key bearer tokens are signed and verified with, as hex: at least 32 bytes (64 digits); unset, every /api request is refused"`
 }
 
 // cli is the command line: serve, which runs when no command is named, or
@@ -149,35 +151,37 @@ func parseCommandLine(args []string) (*cli, *kong.Context, error) {
 // loadSettings loads the serve command's settings from the environment, the
 // --config file when one is named, and the flags parsed gives, each above
 // the one before. The reloader re-reads the same sources on every reload: a
-// change to the file, or one of opts' triggers.
-func loadSettings(ctx context.Context, parsed *kong.Context, serve *serveCommand, opts ...config.ReloadOption) (*config.Reloader[serverSettings], error) {
-	sources := []config.Option{config.WithEnvPrefix(envPrefix), kongprovider.WithOverridesFromStruct(parsed, &serve.Settings)}
+// change to the file, or one of opts' triggers. log gets each load's
+// diagnostics and the reload events.
+func loadSettings(ctx context.Context, parsed *kong.Context, serve *serveCommand, log *slog.Logger, opts ...reload.Option) (*reload.Reloader[serverSettings], error) {
+	sources := []config.Option{config.WithEnvPrefix(envPrefix), kongprovider.WithOverridesFromStruct(parsed, &serve.Settings), config.WithLogger(log)}
 	if serve.ConfigFile != "" {
 		sources = append(sources, config.WithRequiredFile(serve.ConfigFile))
-		opts = append(opts, config.WithFileWatch(0))
+		opts = append(opts, reload.WithFileWatch(0))
 	}
-	settings, err := config.NewReloader[serverSettings](ctx, sources, opts...)
+	loader := config.NewLoader[serverSettings](sources...)
+	settings, err := reload.New(ctx, loader, log, opts...)
 	return settings, err
 }
 
 // levelApplier applies a reloaded log_level to level. The other settings
 // take a restart, and the reloader logs each change to them as waiting for
 // one.
-func levelApplier(level *slog.LevelVar, log *slog.Logger) config.ReloadOption {
-	applier := config.Applier[serverSettings]{
+func levelApplier(level *slog.LevelVar, log *slog.Logger) reload.Option {
+	applier := reload.Applier[serverSettings]{
 		Name:     "log_level",
 		Prefixes: []string{"log_level"},
-		Apply: func(ctx context.Context, ev config.ApplyEvent[serverSettings]) (config.ApplyResult, error) {
+		Apply: func(ctx context.Context, ev reload.ApplyEvent[serverSettings]) (reload.ApplyResult, error) {
 			l, err := parseLevel(ev.Desired.LogLevel)
 			if err != nil {
-				return config.ApplyResult{}, err
+				return reload.ApplyResult{}, err
 			}
 			level.Set(l)
 			logAlways(ctx, log, "log level changed", slog.String("log_level", levelName(l)))
-			return config.ApplyResult{}, nil
+			return reload.ApplyResult{}, nil
 		},
 	}
-	option := config.WithApplier(applier)
+	option := reload.WithApplier(applier)
 	return option
 }
 
@@ -188,7 +192,7 @@ func logStart(ctx context.Context, log *slog.Logger, level slog.Level, settings 
 		slog.String("service", serviceName),
 		slog.String("version", version()),
 		slog.String("log_level", levelName(level)),
-		slog.Any("config", config.RedactedTree(settings)),
+		slog.Any("config", inspect.RedactedTree(settings)),
 	)
 }
 
@@ -213,7 +217,7 @@ func run(ctx context.Context, stop context.CancelFunc, args []string, stdout io.
 	command := parsed.Command()
 	switch command {
 	case "token":
-		err = c.Token.run(ctx, stdout, now)
+		err = c.Token.run(ctx, stdout, log, now)
 		return err
 	case "serve":
 		err = c.Serve.run(ctx, stop, parsed, level, log, now)
@@ -225,8 +229,8 @@ func run(ctx context.Context, stop context.CancelFunc, args []string, stdout io.
 
 // run prints a token naming the command's tenant, user and role, signed
 // with the auth.signing_key the environment or the --config file sets.
-func (c *tokenCommand) run(ctx context.Context, stdout io.Writer, now func() time.Time) error {
-	sources := []config.Option{config.WithEnvPrefix(envPrefix)}
+func (c *tokenCommand) run(ctx context.Context, stdout io.Writer, log *slog.Logger, now func() time.Time) error {
+	sources := []config.Option{config.WithEnvPrefix(envPrefix), config.WithLogger(log)}
 	if c.ConfigFile != "" {
 		sources = append(sources, config.WithRequiredFile(c.ConfigFile))
 	}
@@ -254,8 +258,7 @@ func (c *tokenCommand) run(ctx context.Context, stdout io.Writer, now func() tim
 // flight. It calls stop once ctx has ended, so a second SIGINT or SIGTERM
 // ends the process at once rather than waiting out the drain.
 func (c *serveCommand) run(ctx context.Context, stop context.CancelFunc, parsed *kong.Context, level *slog.LevelVar, log *slog.Logger, now func() time.Time) (err error) {
-	settings, err := loadSettings(ctx, parsed, c,
-		config.WithSignalReload(syscall.SIGHUP), config.WithReloadLogger(log), levelApplier(level, log))
+	settings, err := loadSettings(ctx, parsed, c, log, reload.WithSignal(syscall.SIGHUP), levelApplier(level, log))
 	if err != nil {
 		return err
 	}

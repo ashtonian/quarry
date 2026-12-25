@@ -50,7 +50,7 @@ Everything pgx-specific is here, once.
   - Whether the database fills the column when an insert leaves it out: a default of its own (`atthasdef`, a generation expression's included) or of a domain it is (`typdefault`), or an identity (`attidentity`).
 - The two statements are the `catalog` and `constraints` stages of operation `check`, after their own `acquire`, bounded by the catalog timeout alone (`sqlexec.Config.CatalogTimeout`, which the executor sets on the read's context). One read answers every request waiting on it, so quarry runs it under the starting caller's context without its cancellation (`context.WithoutCancel`), keeping its values. A table the catalog lacks is absent from the result, for quarry to refuse.
 - `QueryCatalog` is the columns' statement and decoding sent on an application's pool, connection or transaction (`Querier`), reporting no stage and bounded by its context alone, which `quarrycrdb.ReadCatalog` exports.
-- `PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`koanf:",squash"`), so they are keys of each provider's configuration.
+- `PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`config:",squash"`), so they are keys of each provider's configuration.
   - `PoolConfig` reads a DSN into a `pgxpool.Config` with them, refusing a setting out of range or a DSN that sets them itself (`pool_*`), and never quoting the DSN.
   - `PoolDefaults` and `ProviderDefaults` put each zero setting at its default, which each provider's `Open` does before it checks them, so a `Config` built in code with its DSN alone opens as one configuration loads.
 - `Assemble` is what both providers' `New` open a provider from (`sqlexec.Config`, which `engine.NewProvider` takes):
@@ -58,7 +58,7 @@ Everything pgx-specific is here, once.
   - Then the server of the pool and of the reader's (`CheckServer` and `Spec.CheckServer`: PostgreSQL's collation, CockroachDB's product).
   - And the pool and the reader's as the provider runs them (`Spec.Transport`).
 - A provider supplies only what differs (`Spec`): its name, savepoint and `COMMIT` SQLSTATEs, its server product, its dialect and its own checks.
-- `ProviderConfig` is the configuration both providers' `Config` embed (`koanf:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
+- `ProviderConfig` is the configuration both providers' `Config` embed (`config:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
 - `Open` opens the pool and a provider on it, closing the pool if the provider refuses it, as both providers' `Open` returns it (`Database`: `Provider`, `Pool`, `Ping`, `Close`).
 - `CheckServer` reads the database product a pool's server runs (`ServerProduct`: `ProductPostgreSQL`, `ProductCockroachDB`) and refuses the other pgx provider's, naming the package that opens it, so each provider refuses the other's server when it opens.
 
@@ -66,7 +66,7 @@ It is a module of its own because it imports pgx, which quarry's root module mus
 
 ## Configuration
 
-None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed, their `koanf` keys, defaults and checks held here once and documented in each provider's `Config` table.
+None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed, their `config` tag keys, defaults and checks held here once and documented in each provider's `Config` table.
 
 | Input | Type | Set by | Description |
 |---|---|---|---|
@@ -103,7 +103,7 @@ More on `Config.CommitUnknown`: CockroachDB answers a `COMMIT` its `statement_ti
 - `Config{Provider, Savepoint, Retry, Columns, Constraints, SkipConstraints, CommitUnknown}` — how the provider runs its database; `Retry func(ctx, op, attempt Attempt) error` runs an attempt again with `op.Attempt` numbering each, while `Attempt func(op) (again bool, err error)` reports that its failure may run again.
 - `NewTx(tx pgx.Tx, savepoint) sqlexec.Tx` — the application's transaction on the pool as the executor's transaction: `Send`, `Transact` under the savepoint, `Snapshot` after its isolation check, `Commit`, `Rollback`; its connection stays the application's.
 - `Assemble(ctx, pool, Spec, Settings) (sqlexec.Config, error)` — the configuration a pgx provider is opened from, its refusals prefixed by `Spec.Label` (`quarrypgx: nil pool`, `quarrycrdb: settle timeout 0s: must be positive`, `quarrypgx: reader: …`). `Spec{Transport, Label, Product, Dialect, CheckOptions, CheckServer}` is what the provider is; `Settings` what its options set.
-- `ProviderConfig` — the shared `koanf` settings; `CheckConfig(prefix, ProviderConfig, maxAttempts) error` refuses one out of range by key (`quarrycrdb: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)`), `ProviderDefaults(ProviderConfig) ProviderConfig` puts each zero setting at its default, and `Settings.Configure(ProviderConfig, maxAttempts)` sets the options they configure. None is a method of `ProviderConfig`, so a provider's `Config` that embeds it gains no method.
+- `ProviderConfig` — the shared `config`-tagged settings; `CheckConfig(prefix, ProviderConfig, maxAttempts) error` refuses one out of range by key (`quarrycrdb: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)`), `ProviderDefaults(ProviderConfig) ProviderConfig` puts each zero setting at its default, and `Settings.Configure(ProviderConfig, maxAttempts)` sets the options they configure. None is a method of `ProviderConfig`, so a provider's `Config` that embeds it gains no method.
 - `PoolDefaults(PoolSettings) PoolSettings` — the settings with each zero at its default; `max_conn_lifetime_jitter`, whose default is not zero, takes a negative value for none.
 - `PoolConfig(dsn, PoolSettings, prefix) (*pgxpool.Config, error)` — the pool configuration for a DSN with the providers' settings, each refusal naming its key under `prefix` (`""` for the writer's, `ReaderPrefix`, `reader.`, for a reader's).
 - `ReaderSettings`, `ReaderPrefix` — a reader handle's DSN and pool settings, the `reader` key of both providers' `Config`.

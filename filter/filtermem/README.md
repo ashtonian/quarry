@@ -6,6 +6,11 @@ The reference evaluator of what [`filter`](../README.md) parses: a filter's thre
 - **The [evaluator example](example_test.go)**, a parsed filter deciding rows whose document column is decoded once, is compiled and output-checked in the unit suite.
 - **Configuration:** none. A filter's limits are the parser's (`core.ParserConfig`), applied before it is evaluated.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/filter/filtermem). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
+
 ## Evaluate a filter
 
 - **`Evaluate`** gives a filter's three-valued `Truth` (`True`, `False`, `Unknown`) on one row, as SQL gives it: the filter compiled, then evaluated.

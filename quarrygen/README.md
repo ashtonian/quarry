@@ -11,6 +11,11 @@ go run ./cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/mo
 
 From Go, an application-owned `main` calls `Write(dir, defs...)` with each definition's `Declaration()`. [Typed queries](../docs/guides/typed-queries.md) shows the generated catalog in use.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarrygen). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## Settings
 
 | Setting | Type | Default | Effect |

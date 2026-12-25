@@ -55,6 +55,7 @@ The first line is the JSON Patch's `SET` on PostgreSQL. The second is the merge 
 - **Reference:** [the SQL a patch compiles to](../docs/reference/patch-sql.md), [error codes](../docs/reference/error-codes.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/patch). Every exported name's rules are in its doc comment.
 - **The [patch example](example_test.go)** is compiled and output-checked in the unit suite.
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it does
 

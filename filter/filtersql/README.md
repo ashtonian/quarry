@@ -50,6 +50,7 @@ The first line is PostgreSQL's `WHERE` with its arguments, and the second counts
 - **Reference:** [providers and their dialects](../../docs/reference/providers.md), [SQL examples](../../docs/reference/sql-examples.md), [the filter grammar](../../docs/reference/filter-grammar.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/filter/filtersql). Every exported name's rules are in its doc comment.
 - **Examples:** the [builder examples](example_test.go), a filter compiled to a WHERE clause and a list query to its statement, are compiled and output-checked in the unit suite.
+- **Everything else:** the [documentation index](../../docs/README.md).
 
 ## What it builds
 

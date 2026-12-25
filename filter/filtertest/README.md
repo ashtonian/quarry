@@ -4,6 +4,11 @@ The filter conformance fixture. Each family of cases is an entity with a field o
 
 The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filtermem.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/filter/filtertest). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
+
 ## Run a backend against it
 
 A backend is one of two functions:

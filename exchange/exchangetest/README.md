@@ -19,6 +19,11 @@ Exchanges run on state like the recording's. The binding starts from the data th
 
 quarry runs `Check` over every recorded exchange of `testdata/sdk_wire.json` on SQLite, PostgreSQL and CockroachDB, through `Router`, quarryhttp in JSON with the default encoder and with another, and quarryhttp with `HexJSON` in both encodings.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/exchange/exchangetest). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
+
 ## What Check compares
 
 For each exchange, in order, in the encoding given:

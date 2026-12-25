@@ -30,6 +30,11 @@ Where to read more:
 - **[Handle errors](../docs/guides/error-handling.md#failures)** says how each failure that is no request error is answered.
 - **The [example](example_test.go)** is compiled and output-checked in the unit suite.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryerr). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## Codes
 
 - **`Code`** and its constants `Code*` (`CodeUnknownField` = E2071, …) are each code's one definition, with its default message. Its HTTP status is the contract's, `exchange.Status`.

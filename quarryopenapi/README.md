@@ -33,6 +33,7 @@ mux.Handle("GET /openapi.json", openAPI)
 - **The routes it reads:** [HTTP routes](../docs/reference/http-routes.md), built by [`exchange`](../exchange/README.md) and mounted by [`quarryhttp`](../quarryhttp/README.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryopenapi). Every exported name's rules are in its doc comment.
 - **A complete server:** the [server example](../docs/guides/example-server.md#openapi) serves its document, validates its exchanges against it and generates a Go client from it.
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it does
 

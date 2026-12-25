@@ -61,6 +61,7 @@ Put the request's deadline on its context (`r.WithContext`) before the binding's
 - **Operations:** [operate the HTTP binding](../docs/operations/http-binding.md): failures, what the reporter receives, troubleshooting, the cost of a request.
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryhttp). Every exported name's rules are in its doc comment.
 - **Beside it:** [`exchange`](../exchange/README.md), which builds the routes and decides what each answer says.
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it does
 

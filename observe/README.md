@@ -28,6 +28,11 @@ db, err := quarrysql.Open(ctx, cfg.SQLite, quarrysql.Observer(logObserver{logger
 - **[Observe stages](../docs/operations/observability.md)** lists the stages each provider runs for each operation, when a pipelined batch's stages overlap, and what a stage's failure holds.
 - **The [example server](../examples/server/metrics.go)** counts and times every stage with Prometheus.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/observe). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## What an observer must do
 
 `Observer` (`StageStart`, `StageEnd`) is told of each stage a provider runs, as it starts and once as it ends, whether it succeeds, fails or panics.

@@ -20,6 +20,7 @@ It is a module of its own because it imports pgx, which quarry's root module mus
 - **What an application sees:** the [PostgreSQL provider](../../docs/reference/postgresql.md) and [CockroachDB provider](../../docs/reference/cockroachdb.md) references, and their errors pages, [PostgreSQL errors](../../docs/operations/postgresql-errors.md) and [CockroachDB errors](../../docs/operations/cockroachdb-errors.md).
 - **The catalog read's rules:** [the catalog check](../../docs/operations/catalog-check.md).
 - **API reference:** `go doc -all .` from this module's directory. Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
 
 ## What it does
 

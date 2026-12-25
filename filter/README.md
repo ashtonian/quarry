@@ -62,6 +62,7 @@ The program is this package's `Example`, checked by its unit lane. A request nev
 - **Reference:** [the filter grammar and its operators](../docs/reference/filter-grammar.md), [HTTP request parameters](../docs/reference/http-requests.md), [error codes](../docs/reference/error-codes.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/filter). Every exported name's rules are in its doc comment.
 - **Examples,** compiled and output-checked in the unit suite: the [grammar examples](example_test.go), which parse a request and print the statement `filtersql` builds for it; the [SQL builder examples](filtersql/example_test.go); the [evaluator example](filtermem/example_test.go).
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it does
 

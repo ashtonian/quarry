@@ -13,6 +13,11 @@ byDigest, err := rowtag.Digest(res) // reads each Writable relation's keys too
 routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 ```
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/exchange/rowtag). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
+
 ## Choose a tagger
 
 | | `Version` | `Digest` |

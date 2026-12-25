@@ -28,6 +28,11 @@ page, err := devices.List(ctx, req, scope)
 
 `quarrypgx.Config`'s and `quarrycrdb.Config`'s DSNs have no default and no `validate` tag, so the settings load on SQLite with them unset; each provider's `Open` refuses its own empty.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryprovider). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## How it chooses
 
 Each provider is a module of its own that owns its settings and how it opens:

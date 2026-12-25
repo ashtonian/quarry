@@ -16,6 +16,7 @@ Of the three this package imports `rowtype` alone.
 - **Declare a resource:** [schema, tags, options and the value model](../docs/guides/declare-a-resource.md).
 - **Configure a parser or a generator:** a parser is configured by a `ParserConfig` built from `Option`s, and a schema generator by `GeneratorOption`s. Both are tabled with their defaults in [parser and generator options](../docs/reference/parser-options.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/core). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it holds
 

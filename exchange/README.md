@@ -55,6 +55,7 @@ The [server example](../examples/server) is a complete server built this way.
 - **Reference:** [HTTP routes](../docs/reference/http-routes.md), [conditional requests and preferences](../docs/reference/conditional-requests.md), [HTTP requests](../docs/reference/http-requests.md), [schema routes](../docs/reference/schema-routes.md), [error codes](../docs/reference/error-codes.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/exchange). Every exported name's rules are in its doc comment.
 - **Beside it:** [`quarryhttp`](../quarryhttp/README.md), the `net/http` binding; [`rowtag`](rowtag/README.md), two taggers; [`exchangetest`](exchangetest/README.md), which replays recorded exchanges through any binding; [`quarryopenapi`](../quarryopenapi/README.md), which describes the route table as an OpenAPI document.
+- **Everything else:** the [documentation index](../docs/README.md).
 
 ## What it does
 

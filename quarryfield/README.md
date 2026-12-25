@@ -16,6 +16,11 @@ A declaration is an argument to `quarry.Fields` with the row it points into, or 
 
 The package reads no environment or configuration, and imports only quarry's `core`, `filter` and `patch` packages.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryfield). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## Options
 
 `Of` declares the field a pointer names, with options. Each option stands for one tag:

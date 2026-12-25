@@ -15,6 +15,7 @@ order, err := corevalue.CompareCanonical(decimal, "1.50", "1.5") // 0: equal by 
 - **The [example](example_test.go)** is compiled and output-checked in the unit suite.
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/core/corevalue). Every rule is stated in its function's doc comment.
 - **Configuration:** none. The limits a request's values are held to are the parsers' (`core.ParserConfig`, [parser and generator options](../../docs/reference/parser-options.md)). The rules here take the column's type (a `core.TypeInfo`, or its `core.FieldType` where that alone decides) and the value.
+- **Everything else:** the [documentation index](../../docs/README.md).
 
 ## What it holds
 

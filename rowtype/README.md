@@ -16,6 +16,11 @@ day, err := rowtype.ParseDate("2026-03-01")
 - **[Value types](../docs/reference/value-types.md#civil-dates)** says how a resource declares each type's column, what each type's text admits and which filter operators it takes.
 - **The [example](example_test.go)** parses each type, and is compiled and output-checked in the unit suite.
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/rowtype). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## The types
 
 | Type | SQL type | Canonical text | Zero value |

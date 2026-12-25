@@ -35,6 +35,11 @@ if err != nil {
 page, err := quarryplan.Page(items, fetched, plan)
 ```
 
+## Where to start
+
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryplan). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
+
 ## What a plan is
 
 A plan composes a request as the resource's method composes it: the tenant floor (or governance), soft-delete masking and policy ANDed with the request's filter, the keyset, search, relations and the write's preconditions.

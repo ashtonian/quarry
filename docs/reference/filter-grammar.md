@@ -13,9 +13,9 @@ JSON filters (`{"status":"active","price":{"$gte":10}}`) and flat query paramete
 | Operator | JSON | Query parameter | Meaning |
 |----------|------|-----------------|---------|
 | `eq` / `ne` | `{"f": v}`, `{"f": {"$ne": v}}` | `f=v`, `f_ne=v` | Equality; on JSON fields a document comparison (key order and `1` vs `1.0` irrelevant) |
-| `gt` `gte` `lt` `lte` | `{"$gt": 10}` | `f_gt=10` | Ordering; strings by code point (`COLLATE pg_c_utf8` on PostgreSQL 17+ or `"C"` with `CollationC`, `BINARY` on SQLite), as keyset sorts are |
+| `gt` `gte` `lt` `lte` | `{"$gt": 10}` | `f_gt=10` | Ordering; strings by code point (`COLLATE pg_c_utf8` on PostgreSQL, `BINARY` on SQLite), as keyset sorts are |
 | `in` / `nin` | `{"$in": ["a","b"]}` | `f_in=a,b` | Membership; `[]` matches nothing / everything; the set binds as one parameter ([sets](#sets)) |
-| `like` / `ilike` | `{"$like": "a%"}` | `f_like=a%25` | `%` any run, `_` one character, `\` escapes; `ilike` compares characters lower-cased (ASCII letters only under PostgreSQL's `CollationC`) |
+| `like` / `ilike` | `{"$like": "a%"}` | `f_like=a%25` | `%` any run, `_` one character, `\` escapes; `ilike` compares characters lower-cased (ASCII letters only on a PostgreSQL column declared `COLLATE "C"`) |
 | `contains` | `{"$contains": x}` | `f_contains=x` | String: literal substring. JSON: jsonb `@>`. Array: holds every element |
 | `some` / `none` | `{"$some": {"$gte": 5, "$lt": 10}}` | — | Array: one element meets the condition / none does ([array elements](../guides/json-documents.md#array-elements)). Relation: a related row matches / none does ([relations](../guides/relations.md)) |
 | `null` / `not_null` / `exists` | `{"$null": true}`, `{"$not_null": true}` | `f_null=true`, `f_not_null=true` | IS NULL / IS NOT NULL; one capability — declaring any allows all three |
@@ -93,7 +93,7 @@ The operator contract is shared where supported, and the [capability matrix](cap
   - `$ilike` compares each character lower-cased, PostgreSQL's ILIKE under `pg_c_utf8`: `İ` matches `i`, while `ſ` is no `s`, `ς` no `σ` and `µ` (micro sign) no `μ`, which Unicode case folding would equate.
   - CockroachDB matches the same: its own ILIKE folds case as Unicode does, so quarry lower-cases both sides as PostgreSQL does instead.
   - SQLite matches the same through `quarry_fold`: its own LIKE lower-cases ASCII letters alone, so quarry compares `quarry_fold(<field>) LIKE ?` with the pattern lower-cased in Go by the same mapping (`corevalue.FoldText`).
-  - PostgreSQL columns under `CollationC` lower-case ASCII letters only.
+  - PostgreSQL columns declared `COLLATE "C"` lower-case ASCII letters only.
   - `$contains` is a literal substring.
   - `MatchLike` is the reference matcher.
 - A `$like` or `$ilike` pattern and a `$contains` substring are at most `MaxPatternLength` characters (default 1,024; an escape's `\` counts), E2073 naming the field beyond, from a JSON filter, flat parameters or a list body alike, so every provider and `filtermem.Evaluate` take the same patterns.

@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Each literal is the text PostgreSQL 17 and 18 write for the array of the
-// texts (array_out), which reads back as that array.
+// Each literal is the text PostgreSQL 19 writes for the array of the texts
+// (array_out), which reads back as that array.
 func TestPgArray(t *testing.T) {
 	tests := []struct {
 		name  string

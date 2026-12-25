@@ -37,6 +37,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/engine"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/internal/sqlexec"
@@ -75,16 +76,6 @@ type Option func(*config)
 type config struct {
 	pgxconn.Settings
 	dialect filtersql.PostgresConfig
-}
-
-// Collation is the code-point collation string sorts, keyset seeks and
-// string ranges compile under (filtersql.PostgresConfig.Collation): the
-// default, filtersql.CollationPgCUTF8, needs PostgreSQL 17;
-// filtersql.CollationC serves PostgreSQL 14 to 16. New refuses a collation
-// the server lacks.
-func Collation(c filtersql.PostgresCollation) Option {
-	collation := func(cfg *config) { cfg.dialect.Collation = c }
-	return collation
 }
 
 // ContainmentMaxValues bounds the `$in` sets a jsonb path compares by
@@ -196,10 +187,11 @@ func Reader(pool *pgxpool.Pool) Option {
 }
 
 // New opens the PostgreSQL provider over pool: it checks under ctx that the
-// server is PostgreSQL, not CockroachDB (quarrycrdb), and has the provider's
-// collation, so no string comparison meets one it lacks. pool is the
-// application's, and stays open and owned by it; the
-// provider runs every resource's statements on it.
+// server is PostgreSQL, not CockroachDB (quarrycrdb), and that its database
+// has pg_c_utf8, the collation string sorts, keyset seeks and string ranges
+// compile under, so no string comparison meets a database that lacks it.
+// pool is the application's, and stays open and owned by it; the provider
+// runs every resource's statements on it.
 func New(ctx context.Context, pool *pgxpool.Pool, opts ...Option) (*quarry.Provider, error) {
 	p, err := newBackend(ctx, pool, opts)
 	if err != nil {
@@ -222,47 +214,33 @@ func newBackend(ctx context.Context, pool *pgxpool.Pool, opts []Option) (sqlexec
 		opt(&cfg)
 	}
 	spec := pgxconn.Spec{
-		Transport:    transportConfig(),
-		Label:        "quarrypgx",
-		Product:      pgxconn.ProductPostgreSQL,
-		Dialect:      filtersql.Postgres(cfg.dialect),
-		CheckOptions: cfg.checkCollationName,
+		Transport: transportConfig(),
+		Label:     "quarrypgx",
+		Product:   pgxconn.ProductPostgreSQL,
+		Dialect:   filtersql.Postgres(cfg.dialect),
 		// A product quarry does not know is left to the collation check.
-		CheckServer: func(ctx context.Context, label string, pool *pgxpool.Pool, _ string) error {
-			err := checkCollation(ctx, label, pool, cfg.dialect.Collation)
-			return err
-		},
+		CheckServer: checkCollation,
 	}
 	sqlConfig, err := pgxconn.Assemble(ctx, pool, spec, cfg.Settings)
 	return sqlConfig, err
 }
 
-// checkCollationName refuses a collation the dialect has none of
-// (Collation).
-func (cfg config) checkCollationName() error {
-	c := cfg.dialect.Collation
-	if c == filtersql.CollationPgCUTF8 || c == filtersql.CollationC {
-		return nil
-	}
-	err := fmt.Errorf("quarrypgx: collation %d: no such collation", c)
-	return err
-}
-
-// checkCollation refuses a collation the database cannot compare its
-// strings under, by comparing two strings under it as the plans' SQL does:
-// pg_c_utf8 is missing before PostgreSQL 17 and in a database not encoded
-// UTF8 (undefined_object, 42704). Its refusals start with name.
-func checkCollation(ctx context.Context, name string, pool *pgxpool.Pool, c filtersql.PostgresCollation) error {
+// checkCollation refuses a database that cannot compare its strings under
+// pg_c_utf8, by comparing two under it as the plans' SQL does: a database
+// not encoded UTF8, or on a server older than PostgreSQL 17, has no such
+// collation (undefined_object, 42704). Its refusals start with name.
+func checkCollation(ctx context.Context, name string, pool *pgxpool.Pool, _ string) error {
 	const undefinedObject = "42704"
+	const collation = dialect.PostgresCollation
 	var ok bool
-	err := pool.QueryRow(ctx, "SELECT 'a' COLLATE "+c.String()+" < 'b'").Scan(&ok)
+	err := pool.QueryRow(ctx, "SELECT 'a' COLLATE "+collation+" < 'b'").Scan(&ok)
 	pgErr, answered := errors.AsType[*pgconn.PgError](err)
 	if answered && pgErr.Code == undefinedObject {
-		err = fmt.Errorf("%s: collation %s: %s; on PostgreSQL 14 to 16 open the provider with Collation(filtersql.CollationC)", name, c, pgErr.Message)
+		err = fmt.Errorf("%s: collation %s: %s; the provider runs on PostgreSQL 19, in a database encoded UTF8", name, collation, pgErr.Message)
 		return err
 	}
 	if err != nil {
-		err = fmt.Errorf("%s: checking collation %s: %w", name, c, err)
+		err = fmt.Errorf("%s: checking collation %s: %w", name, collation, err)
 		return err
 	}
 	return nil

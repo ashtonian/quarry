@@ -107,7 +107,7 @@ Where each thing is declared: the root package's files, then every package under
   - `WithJSONEncoder`: what writes JSON.
   - `WithErrorHandler` and `WithReporter`.
 - **`quarrypgx`**
-  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `Collation`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.
+  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.
   - It sends a request's statements in pgx batches, and runs a transaction PostgreSQL aborts once unless given a `core.RetryPolicy`.
 - **`quarrycrdb`**
   - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `FollowerRead`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.

@@ -80,10 +80,10 @@ The same spelling can select different rows. These are the differences a port ha
 - **Empty sets.** `$in: []` matches no row and `$nin: []` every row, NULL or not; the set binds as one parameter whatever its size ([sets](filter-grammar.md#sets)).
 - **Patterns and case.**
   - `$like` is case-sensitive on every backend (SQLite runs it as GLOB). `%` is any run, `_` one character, `\` escapes, and `*` is a literal asterisk, where PostgREST reads `*` as `%`.
-  - `$ilike` lower-cases each character as PostgreSQL's ILIKE does under `pg_c_utf8`, on CockroachDB (through `lower`) and SQLite (through `quarry_fold`) too, and ASCII letters only under `filtersql.CollationC`.
+  - `$ilike` lower-cases each character as PostgreSQL's ILIKE does under `pg_c_utf8`, on CockroachDB (through `lower`) and SQLite (through `quarry_fold`) too, and ASCII letters only on a PostgreSQL column declared `COLLATE "C"`.
   - `$contains` on a string is a literal, case-sensitive substring on every backend.
   - Django's `contains`, `startswith` and `endswith` act like their case-insensitive forms on SQLite, and its `iexact` and `icontains` do not fold non-ASCII letters there.
-- **String order.** Ranges, sorts and keyset seeks compare strings by code point (`pg_c_utf8` on PostgreSQL 17+, `"C"` with `filtersql.CollationC`, a plain `STRING` on CockroachDB, `BINARY` on SQLite), not by the database's default collation, so the database, `filtermem.Evaluate` and a cursor's seek order strings alike. PostgREST's operators are the SQL operators of its table, and Django's lookups compile to SQL, so both compare with the column's collation.
+- **String order.** Ranges, sorts and keyset seeks compare strings by code point (`pg_c_utf8` on PostgreSQL, a plain `STRING` on CockroachDB, `BINARY` on SQLite), not by the database's default collation, so the database, `filtermem.Evaluate` and a cursor's seek order strings alike. PostgREST's operators are the SQL operators of its table, and Django's lookups compile to SQL, so both compare with the column's collation.
 - **Numbers and decimals.** Values are type-checked before any SQL exists:
   - A float or int field takes a JSON number (`"1.5"` is E2073) unless it is tagged `json:",string"` ([quoted values](struct-tags.md#quoted-values)).
   - Integers stay exact (a float beyond ±2^53 is refused).

@@ -329,15 +329,7 @@ jobs:
         run: make test-quarry-client
   quarry-postgres:
     needs: scope
-    name: quarry integration (SQLite, PostgreSQL ${{ matrix.postgres }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - postgres: '17'
-            image: postgis/postgis:17-3.7@sha256:c4c424f996dad4a871e94ec161c8cebe9721e7654d5cef36a3d2b0b94be5d30a
-          - postgres: '18'
-            image: postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
+    name: quarry integration (SQLite, PostgreSQL)
     if: contains(needs.scope.outputs.jobs, '"quarry-postgres"')
     permissions:
       contents: read
@@ -348,7 +340,7 @@ jobs:
       PACKAGES: ${{ contains(needs.scope.outputs.wide-jobs, '"quarry-postgres"') && 'all' || needs.scope.outputs.go-args }}
     services:
       postgres:
-        image: ${{ matrix.image }}
+        image: postgis/postgis:19-3.7@sha256:be7283bbe397ca1462e9706e9d667be18792332f9e14bac07f7562f7731a5201
         env:
           POSTGRES_USER: quarry
           POSTGRES_PASSWORD: quarry
@@ -538,7 +530,7 @@ jobs:
     timeout-minutes: 60
     services:
       postgres:
-        image: postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
+        image: postgis/postgis:19-3.7@sha256:be7283bbe397ca1462e9706e9d667be18792332f9e14bac07f7562f7731a5201
         env:
           POSTGRES_USER: quarry
           POSTGRES_PASSWORD: quarry

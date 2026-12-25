@@ -209,12 +209,12 @@ A patch replaces a decimal with its canonical text, which the column parses; pat
 
 | Backend | Storage and precision |
 |---|---|
-| PostgreSQL | `numeric` holds every decimal exactly; a declared scale (`numeric(12,4)`) rounds what it stores, as PostgreSQL does, unless the field's `numeric:"12,4"` tag refuses it. Facet terms count by `trim_scale(value)::text` (PostgreSQL 13+), so `2` and `2.00` share a bucket |
+| PostgreSQL | `numeric` holds every decimal exactly; a declared scale (`numeric(12,4)`) rounds what it stores, as PostgreSQL does, unless the field's `numeric:"12,4"` tag refuses it. Facet terms count by `trim_scale(value)::text`, so `2` and `2.00` share a bucket |
 | SQLite | No decimal type, so quarry reads a decimal through two deterministic functions, `parse_decimal_key` and `parse_decimal`. Register them with [`quarrysql.Register`](sqlite-functions.md) before the database opens; a connection without them fails the statement (`no such function: parse_decimal`) rather than rounding |
 
 More on those backends:
 
-- From PostgreSQL 14 `numeric` also holds `NaN`, `Infinity` and `-Infinity`, which no request writes: they order, page and filter as `numeric` orders them, and no facet keys one ([non-finite numbers](../guides/lists.md#non-finite-numbers)).
+- `numeric` also holds `NaN`, `Infinity` and `-Infinity`, which no request writes: they order, page and filter as `numeric` orders them, and no facet keys one ([non-finite numbers](../guides/lists.md#non-finite-numbers)).
 - SQLite's two functions:
   - `parse_decimal_key`, a BLOB that orders as the value and is equal exactly where values are, for equality, sets, ranges, sorts, keyset seeks and range facets, so one expression index serves every filter and sort ([index design](../operations/indexes.md)).
   - `parse_decimal`, its canonical text, for facet terms and the value a statement reads.

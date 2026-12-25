@@ -137,7 +137,7 @@ Serve facets (`quarry.OperationFacets`) on a resource whose filtered population 
 
 A float or decimal column may hold values no request carries:
 
-- PostgreSQL's `float8` stores `NaN`, `Infinity` and `-Infinity`, and so does its `numeric` from PostgreSQL 14.
+- PostgreSQL's `float8` stores `NaN`, `Infinity` and `-Infinity`, and so does its `numeric`.
 - SQLite stores a float's infinities, turns a NaN it is given into NULL, and has no decimal NaN or infinity at all.
 
 They order as the database orders them, ascending: `-Infinity`, the finite values, `Infinity`, then on PostgreSQL `NaN`, every NaN equal, before NULL.

@@ -76,7 +76,7 @@ func comparisonDays(iv rowtype.Interval) (days, micros int64) {
 }
 
 // intervalScalar is v, an Interval or its ISO 8601 text, as the Scalar that
-// compares it: its IntervalKey. An Interval of the fields PostgreSQL 17
+// compares it: its IntervalKey. An Interval of the fields PostgreSQL
 // reserves for an infinite interval is refused, as its text is.
 func intervalScalar(v any) (Scalar, error) {
 	var iv rowtype.Interval

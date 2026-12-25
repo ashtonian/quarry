@@ -118,7 +118,7 @@ LEFT JOIN resolved ON resolved.of_type = cols.of_type`
 // (pg_get_expr), empty for an index over every row (scanConstraints keeps a
 // partial index only where it is over the rows a column holds NULL in,
 // backend.LiveColumn), its key columns that may hold NULL, a NOT NULL added
-// NOT VALID (PostgreSQL 18) being no promise of the rows stored before it,
+// NOT VALID being no promise of the rows stored before it,
 // and whether the index is valid. An index over an expression holds no
 // constraint a resource declares, and is left out.
 //
@@ -171,15 +171,14 @@ implicit (index, col) AS MATERIALIZED (
 ),`
 
 // postgresSetColumns are the columns an ON DELETE SET NULL or SET DEFAULT
-// names to set. PostgreSQL 14 has neither the clause nor
-// pg_constraint.confdelsetcols, so the row is read as JSON, where a missing
-// column is one that is null.
+// names to set (pg_constraint.confdelsetcols), none for an action that sets
+// every column of the key.
 const postgresSetColumns = `
 set_columns (con, ord, col) AS MATERIALIZED (
 	SELECT con.oid, k.ord, a.attname::text
 	FROM pg_catalog.pg_constraint AS con
-	CROSS JOIN LATERAL jsonb_array_elements_text(NULLIF(to_jsonb(con) -> 'confdelsetcols', 'null')) WITH ORDINALITY AS k (attnum, ord)
-	JOIN pg_catalog.pg_attribute AS a ON a.attrelid = con.conrelid AND a.attnum = k.attnum::int2
+	CROSS JOIN LATERAL unnest(con.confdelsetcols) WITH ORDINALITY AS k (attnum, ord)
+	JOIN pg_catalog.pg_attribute AS a ON a.attrelid = con.conrelid AND a.attnum = k.attnum
 	WHERE con.conrelid IN (SELECT named.rel FROM named) AND con.contype = 'f'
 ),`
 

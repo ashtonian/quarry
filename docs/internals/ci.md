@@ -62,7 +62,7 @@ When a job you expected is skipped, or ran unexpectedly, read the scope step's l
 | `scope` | anything | The self-tests (`make test-ci`), the runner labels, the [private references](documentation-checks.md#private-references) check and the change scope |
 | `test` | any package | `make test-quarry-unit`, `make test-quarry-race` and `make test-quarry-client` on the newest Go 1.27 patch; nightly, `make test-quarry-race-all` in place of the first two |
 | `test-darwin` | any package | The unit, SQLite integration and client tests on macOS, since modernc's SQLite is generated per platform. The repository variable `MACOS_CI=off` leaves the job out; `make test-quarry-unit test-quarry-integration test-quarry-client` on a Mac covers it then |
-| `quarry-postgres` | any package but the CockroachDB provider's and the client modules' | `make test-quarry-integration` beside PostgreSQL 17 and 18, each with both PgBouncer modes |
+| `quarry-postgres` | any package but the CockroachDB provider's and the client modules' | `make test-quarry-integration` beside PostgreSQL 19, with both PgBouncer modes |
 | `quarry-cockroach` | a package the CockroachDB provider depends on | `make test-quarry-cockroach` on the node `make quarry-cockroach-up` starts |
 | `quarry-example` | either example, or any file of quarry's they build against | `make quarry-example-check` and `make test-quarry-cross-server`, with both servers up |
 | `quarry-sqlc` | the sqlc example's `sqlc.yaml`, SQL or generated code | `make quarry-sqlc-generate-check` |
@@ -191,10 +191,10 @@ Dependabot stops rebasing a pull request once someone else has pushed to it, so 
 
 ### Database images
 
-Dependabot does not update the database images, which the Makefile and `ci.yml` pin by digest. To move one, read its tag's current digest from the registry, write it wherever the image is named, and run CI. `make test-ci` fails when two places name the same image at different digests.
+Dependabot does not update the database images, which the Makefile and `ci.yml` pin by digest. To move one, read its tag's current digest from the registry, write it wherever the image is named, and run CI. `make test-ci` fails when two places name the same image at different digests, or name two PostGIS images.
 
 ```bash
-docker buildx imagetools inspect postgis/postgis:18-3.7 --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect postgis/postgis:19-3.7 --format '{{.Manifest.Digest}}'
 ```
 
 ## CI on main

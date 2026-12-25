@@ -7,7 +7,7 @@ Every make target, grouped by what it checks, and the variables that change what
 | Command | What it runs |
 |---|---|
 | `make test` | Every module's tests from the working tree, race detector on, SQLite alone unless a server's DSN is set, and the TypeScript SDK's: `test-quarry-race-all`, `test-quarry-integration`, `test-quarry-client` and `test-quarry-sdk` |
-| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, `api-check`, `compile-memory`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach`, `test-quarry-cross-server` and PostgreSQL 17 |
+| `make ci` | `test-ci`, `lint`, `test`, `release-check`, `release-config-check`, `api-check`, `compile-memory`, the SDK's release and registry checks, `quarry-example-check`, `quarry-sqlc-generate-check`, `docs-check` and `vulncheck`. With both database servers up it covers what CI runs but `test-quarry-cockroach` and `test-quarry-cross-server` |
 
 ## Go tests
 
@@ -25,7 +25,7 @@ Every make target, grouped by what it checks, and the variables that change what
 
 | Command | What it runs |
 |---|---|
-| `make quarry-postgres-up` / `make quarry-postgres-down` | Start PostGIS on PostgreSQL 18 and a PgBouncer in transaction and one in statement pool mode in front of it, and print their exports / remove them ([the SQL test matrix](sql-matrix.md#postgresql-and-pgbouncer)) |
+| `make quarry-postgres-up` / `make quarry-postgres-down` | Start PostGIS on PostgreSQL 19 and a PgBouncer in transaction and one in statement pool mode in front of it, and print their exports / remove them ([the SQL test matrix](sql-matrix.md#postgresql-and-pgbouncer)) |
 | `make quarry-cockroach-up` / `make quarry-cockroach-down` | Start a single CockroachDB node and print its export / remove it ([the SQL test matrix](sql-matrix.md#cockroachdb)) |
 
 ## The TypeScript SDK

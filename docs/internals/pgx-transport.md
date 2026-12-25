@@ -81,7 +81,7 @@ The two statements are the `catalog` and `constraints` stages of operation `chec
 
 `Assemble` is what both providers' `New` open a provider from (`sqlexec.Config`, which `engine.NewProvider` takes):
 
-- The shared options (`Settings`) checked before any statement: a nil pool, a timeout that is not positive (`sqlexec.Config.Validate`), an option of the provider's own (`pgxconn.Spec.CheckOptions`: PostgreSQL's collation), the retry policy and the reader's pool.
+- The shared options (`Settings`) checked before any statement: a nil pool, a timeout that is not positive (`sqlexec.Config.Validate`), the retry policy and the reader's pool.
 - Then the server of the pool and of the reader's (`CheckServer` and `pgxconn.Spec.CheckServer`: PostgreSQL's collation, CockroachDB's product).
 - And the pool and the reader's as the provider runs them (`pgxconn.Spec.Transport`).
 

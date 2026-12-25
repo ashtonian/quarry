@@ -103,7 +103,7 @@ The example reads no settings of its own. Its configuration is what the applicat
 
 | Setting | Type | Default | Purpose |
 |---|---|---|---|
-| `NewPostgres` `pool` | `*pgxpool.Pool` | none, required | The pool quarry's provider and sqlc's queries share. Its `AfterConnect` must be `fleet.DecodeTimestamptzInUTC`, or `NewPostgres` returns `fleet.ErrLocalTimestamps`. The server must be PostgreSQL 17 or later, for the `pg_c_utf8` collation `quarrypgx.New` uses by default |
+| `NewPostgres` `pool` | `*pgxpool.Pool` | none, required | The pool quarry's provider and sqlc's queries share. Its `AfterConnect` must be `fleet.DecodeTimestamptzInUTC`, or `NewPostgres` returns `fleet.ErrLocalTimestamps`. The server must be PostgreSQL 19, its database encoded UTF8 ([supported PostgreSQL](../../docs/reference/postgresql.md#supported-postgresql)) |
 | `NewSQLite` `db` | `*sql.DB` | none, required | The database quarry's provider and sqlc's queries share, opened with the `sqlite` driver after `quarrysql.Register()` |
 | SQLite DSN `_txlock` | string | `deferred` (the driver's) | Set it to `immediate`, so a transaction the application begins takes SQLite's write lock at `BEGIN`, as quarry's own transactions do ([SQLite configuration](../../docs/operations/sqlite.md#database-settings)) |
 | SQLite DSN `_busy_timeout` | milliseconds | 0 (the driver's) | How long a writer waits for another connection's write lock before failing with `SQLITE_BUSY`. At 0 it fails at once. The tests use `5000` |
@@ -115,7 +115,7 @@ The example reads no settings of its own. Its configuration is what the applicat
 | `tenantColumn` | string | `tenant_id` | The column quarry holds each statement to the scope's tenant by. sqlc's queries name it themselves |
 | `sqlc.yaml` `timestamptz` override | `go_type` | `time.Time` | Makes a non-nullable `timestamptz` column `time.Time` in sqlc's PostgreSQL models, as quarry reads it, instead of `pgtype.Timestamptz` |
 | sqlc release | version | `v1.32.0` | The release `make quarry-sqlc-generate` and `make quarry-sqlc-generate-check` run (`SQLC` in the repository's `Makefile`) |
-| `QUARRY_POSTGRES_DSN` | environment, tests | unset | A PostgreSQL 17+ server the tests run every case on again, each test on a schema of its own that it drops after. Unset, the PostgreSQL subtests skip |
+| `QUARRY_POSTGRES_DSN` | environment, tests | unset | A PostgreSQL 19 server the tests run every case on again, each test on a schema of its own that it drops after. Unset, the PostgreSQL subtests skip |
 | `QUARRY_REQUIRE_PG` | environment, tests | unset | `1` fails the PostgreSQL subtests when `QUARRY_POSTGRES_DSN` is unset, instead of skipping them. CI sets it |
 
 ## When it fails
@@ -124,7 +124,7 @@ The example has no logs, metrics or health checks of its own: it returns errors,
 
 - **`fleet: the pool decodes timestamptz in time.Local`** (`fleet.ErrLocalTimestamps`): the pool was opened without `fleet.DecodeTimestamptzInUTC` as its `AfterConnect`. Set it on the `pgxpool.Config` before `NewWithConfig`. A host whose zone is UTC is refused too, since the next host may not be.
 - **`reading a timestamptz: …` from `NewPostgres`:** the server is unreachable or refused the credentials. Check the DSN and that the server answers.
-- **`opening quarry's PostgreSQL provider: quarrypgx: collation pg_c_utf8: …`:** the server is older than PostgreSQL 17, or its database's encoding is not UTF8. The example opens the provider with its default collation, so it needs PostgreSQL 17. An application on PostgreSQL 14 to 16 passes `quarrypgx.Collation(filtersql.CollationC)` to `quarrypgx.New`. `quarrypgx: the server is CockroachDB, not PostgreSQL` means the DSN reaches CockroachDB, which this example does not run on ([CockroachDB](../../docs/guides/sqlc.md#one-pool-one-transaction)).
+- **`opening quarry's PostgreSQL provider: quarrypgx: collation pg_c_utf8: …`:** the database's encoding is not UTF8, or the server is older than the PostgreSQL 19 the provider runs on. `quarrypgx: the server is CockroachDB, not PostgreSQL` means the DSN reaches CockroachDB, which this example does not run on ([CockroachDB](../../docs/guides/sqlc.md#one-pool-one-transaction)).
 - **`opening quarry's SQLite provider: quarrysql: SQLite 3.x.y is older than 3.47.0`:** the driver links an older SQLite. Move to a driver release that bundles a newer one.
 - **`registering device <id>: … quarry.ErrConflict`:** another device holds the key. The primary key is `id` alone, so a key another tenant's device holds conflicts too. Nothing was written, and no audit entry either: a write quarry refuses, a body that leaves out a required member included, records nothing.
 - **A `*pgconn.PgError` with code `23514`, or a `*sqlite.Error` with `SQLITE_CONSTRAINT_CHECK`, from `Register` or `Update`:** the database refused the audit entry: the actor is empty, or the action is not `registered` or `updated`. The device write in the same transaction was rolled back. Check the actor the caller passes.

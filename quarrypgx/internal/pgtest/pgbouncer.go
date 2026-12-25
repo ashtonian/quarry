@@ -36,10 +36,10 @@ type PgBouncerDatabase struct {
 
 // PgBouncer creates a database for the test on PostgresDSNEnv's server and
 // returns configs that reach it directly and through the PgBouncer dsnEnv
-// names. It is a database rather than the schema the other helpers give:
-// the schema reaches a connection as its search_path startup parameter,
-// which PgBouncer forwards only where it tracks it (PostgreSQL 18 and
-// later) and refuses elsewhere.
+// names. It is a database rather than the schema the other helpers give,
+// which reaches a connection as its search_path startup parameter: a
+// database's name isolates the test whether or not the PgBouncer is set to
+// track that parameter.
 func PgBouncer(t testing.TB, dsnEnv string) PgBouncerDatabase {
 	t.Helper()
 	dsn := os.Getenv(dsnEnv)

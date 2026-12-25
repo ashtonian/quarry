@@ -33,7 +33,7 @@ A family is its rows, its schema, its cases and a `Run*` function:
 | `$in` / `$nin` sets | `Records`, `PathRecords` | `Schema`, `PathSchema` with `SetConfig` | `SetCases`, `PathSetCases`, over `SetSizes` | `RunSets`, `RunPathSets` |
 | Geo | `GeoRecord`, `GeoRecords` | `GeoSchema` | `GeoCases` | `RunGeo` |
 | Quoted identifiers | `QuotedRecord`, `QuotedRecords` | `QuotedSchema` | `QuotedCases` | `RunQuoted` |
-| `$ilike` case | `FoldRecord`, `FoldRecords` | `FoldSchema` | `FoldCases`, which every backend answers alike; `FoldUnicodeCases`, which lower-case a non-ASCII letter of the value or the pattern, for every backend but PostgreSQL under `CollationC` | `RunFold`, the Unicode cases with `unicode` set |
+| `$ilike` case | `FoldRecord`, `FoldRecords` | `FoldSchema` | `FoldCases`, which every backend answers alike; `FoldUnicodeCases`, which lower-case a non-ASCII letter of the value or the pattern, for every backend but a PostgreSQL column declared `COLLATE "C"` | `RunFold`, the Unicode cases with `unicode` set |
 | Number keys | `NumberKeyRecord`, `NumberKeyRecords` | `NumberKeySchema` | `NumberKeyFacets` | the caller's facet and keyset tests |
 | Timestamps | `TimestampRecord`, `TimestampRecords` | `TimestampSchema` | `TimestampFilters`, `TimestampOrders`, `TimestampFacets` | the caller's filter, sort and facet tests |
 | Memberships | `Records` and the lookup tables `LookupTables` (`LookupTable`, `LookupColumn`) | `Schema` | `MembershipCases`, each a `MembershipCase` | `RunMembership`, for a SQL backend: `filtermem.Evaluate` holds a membership `Unknown` |

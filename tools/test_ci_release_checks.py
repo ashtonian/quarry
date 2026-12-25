@@ -407,10 +407,8 @@ class Scope(unittest.TestCase):
             with self.subTest(image=tag):
                 self.assertTrue(digest, "name the image's digest")
                 self.assertEqual(digests.setdefault(tag, digest), digest)
-        # Each leg runs the server its name says it does.
-        legs = re.findall(r"^          - postgres: '(\d+)'\n            image: postgis/postgis:(\d+)-", job("quarry-postgres"), re.M)
-        self.assertEqual(legs, [("17", "17"), ("18", "18")])
-        self.assertIn("        image: ${{ matrix.image }}\n", job("quarry-postgres"))
+        # PostgreSQL's jobs and the Makefile's server run one release.
+        self.assertEqual(len({tag for tag, _ in named if tag.startswith("postgis/postgis:")}), 1)
 
     def test_quarry_sqlc_regenerates_with_the_pinned_sqlc_when_its_inputs_change(self):
         # The regeneration is path-filtered to what sqlc reads and writes; the

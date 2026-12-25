@@ -51,7 +51,6 @@ An application that opens its database itself hands it to the provider package i
 
 Its options:
 
-- The string collation (`quarrypgx.Collation`, `pg_c_utf8` by default, `filtersql.CollationC` on PostgreSQL 14–16).
 - The largest `$in` set a jsonb path compares by containment (`quarrypgx.ContainmentMaxValues`).
 - The settle timeout (`quarrypgx.SettleTimeout`).
 - The bound on a read of the catalog (`quarrypgx.CatalogTimeout`). `Provider.Check`, called in `main` once the resources are built, runs that read to hold each resource's declared column types to the schema ([the catalog check](../operations/catalog-check.md)).

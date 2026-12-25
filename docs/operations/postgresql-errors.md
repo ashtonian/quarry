@@ -7,7 +7,7 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 - `quarrypgx: dsn: a sqlite connection string` or `quarrypgx: dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb` names a DSN of another database, and `quarrypgx: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb` a `postgres://` DSN that reaches a CockroachDB cluster: configure [`quarrycrdb`](../../quarrycrdb/README.md) for it.
 - `quarrypgx: dsn: not a PostgreSQL connection string pgx reads` is a malformed DSN (a port that is no number, an unclosed quote), which the error does not quote: check it by hand.
 - `quarrypgx: dsn: pool_max_conns: the pool is set by …`: remove the parameter and use the setting.
-- `quarrypgx: collation pg_c_utf8: …`: set `collation` to `C` on PostgreSQL 14 to 16, or upgrade to 17; a database whose encoding is not UTF8 lacks `pg_c_utf8` on any release.
+- `quarrypgx: collation pg_c_utf8: …`: the database lacks the collation. Check `SHOW server_encoding`, which must be `UTF8`, and `SHOW server_version`: the provider runs on PostgreSQL 19, and a release before 17 has no `pg_c_utf8`.
 - `quarrypgx: reading the server's version: failed to connect to …`: the server is unreachable within `connect_timeout`, or refused the credentials; `quarrypgx: reader: …` is the same of the reader's server (`reader.dsn`, `reader.connect_timeout`), and `quarrypgx: reader: the server is CockroachDB, …` a reader DSN that reaches a CockroachDB cluster.
 - `quarrypgx: reader.dsn: …` and `quarrypgx: reader.max_conns: …` name the reader's settings as the pool's are named.
 - A read that misses a write the caller just made is a replica behind the primary: read it with `quarry.Primary()` ([read replicas](../reference/postgresql.md#read-replicas)).
@@ -18,7 +18,7 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 - A `55P03` or a lock wait on an update is another transaction holding the target rows (`Current`, `Lock` and relation-only owners lock them); keep those transactions short.
 - `no such savepoint` / `25P01` on `quarrypgx_update`: the transaction the resource runs in ended under the update (a `COMMIT` or `ROLLBACK` from another goroutine on the same transaction).
 - A `42703` (undefined column) means the table and the columns `T`'s fields compile to (the column tag, else the column convention over the JSON name) disagree.
-- A `42804` `collations are not supported by type <name>` is a string field or key held in an enum column where quarry orders strings by code point (`COLLATE pg_c_utf8`, or `"C"`). It does so in a sort, a range comparison, a keyset, an include's owners or targets, the key order an update of several rows locks in.
+- A `42804` `collations are not supported by type <name>` is a string field or key held in an enum column where quarry orders strings by code point (`COLLATE pg_c_utf8`). It does so in a sort, a range comparison, a keyset, an include's owners or targets, the key order an update of several rows locks in.
 - Equality, `$in` and writes take an enum's labels; to order them, hold them in a text column with a `CHECK`, or a domain over text.
 - A list whose total, facets or includes disagree with its page under load is the per-statement snapshot; list with `quarry.OneSnapshot()`.
 - A `quarry.ErrSnapshotIsolation` is that list in a `READ COMMITTED` transaction: run it outside the transaction, or begin the transaction `REPEATABLE READ`.
@@ -35,9 +35,9 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - A pool configuration pgx refuses is `quarrypgx: opening the pool: …`, which the checks before it leave for a rule a later pgx adds; pgx opens connections lazily, so an unreachable server is `quarrypgx.New`'s.
   - Then whatever `New` refuses, with the pool closed.
 - `New`:
-  - A nil pool, a settle or catalog timeout that is not positive or a collation that is no `filtersql.PostgresCollation` is refused before any statement.
+  - A nil pool, or a settle or catalog timeout that is not positive, is refused before any statement.
   - A CockroachDB server, which answers PostgreSQL's protocol and would run the provider's SQL with other results, is `quarrypgx: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb`.
-  - A server without the collation is `quarrypgx: collation pg_c_utf8: …; on PostgreSQL 14 to 16 open the provider with Collation(filtersql.CollationC)`.
+  - A database without the collation is `quarrypgx: collation pg_c_utf8: …; the provider runs on PostgreSQL 19, in a database encoded UTF8`.
   - An unreachable one is `quarrypgx: reading the server's version: …`.
 
 ### Catalog check refusals

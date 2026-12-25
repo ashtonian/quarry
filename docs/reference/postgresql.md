@@ -6,6 +6,12 @@ How [`quarrypgx`](../../quarrypgx/README.md) runs a resource's requests on Postg
 - **Running it** is in [Operate quarry on PostgreSQL](../operations/postgresql.md), and its errors in [PostgreSQL errors](../operations/postgresql-errors.md).
 - **CockroachDB** runs over the same pgx transport: the [CockroachDB provider](cockroachdb.md).
 
+## Supported PostgreSQL
+
+The CI job `quarry-postgres` runs the integration tests and the corpus on PostgreSQL 19 with PostGIS 3.7, the release `make quarry-postgres-up` pins by digest, directly and through PgBouncer in transaction and in statement pool mode. No other release is tested.
+
+The database must be encoded UTF8. String sorts, keyset seeks and string ranges compile under its `pg_c_utf8` collation, which orders by code point, and `quarrypgx.New` refuses a database without it ([Open and New refusals](../operations/postgresql-errors.md#open-and-new-refusals)). Index a sorted text column under the same collation ([index and query design](../operations/indexes.md)).
+
 ## How a request runs
 
 ```mermaid
@@ -247,5 +253,4 @@ The estimate is never a count: show it as one ("about 1.2M"), and ask for `exact
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `PostgresConfig.Collation` (a resource's: `quarrypgx.Collation`) | `filtersql.PostgresCollation` | `CollationPgCUTF8` | Code-point collation for string sorts, keyset seeks and string ranges: `CollationPgCUTF8` (`pg_c_utf8`, PostgreSQL 17+) or `CollationC` (`"C"`, PostgreSQL 14–16). Both order by code point; index the sorted columns with the same collation |
 | `PostgresConfig.ContainmentMaxValues` (a resource's: `quarrypgx.ContainmentMaxValues`) | int | `0` (`DefaultContainmentMaxValues`, 256) | Largest `$in` set a jsonb path compares by containment, one GIN probe per member; a larger set joins its members unnested. Negative compares no set by containment (`$eq` still does) |

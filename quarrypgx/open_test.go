@@ -49,7 +49,6 @@ func TestOpen_RefusesNamingTheSetting(t *testing.T) {
 		{"CockroachDB", func(c *quarrypgx.Config) { c.DSN = "cockroach://root:" + secret + "@db:26257/app" }, "quarrypgx: dsn: a cockroachdb connection string; open CockroachDB with quarrycrdb"},
 		{"no PostgreSQL connection string", func(c *quarrypgx.Config) { c.DSN = "host=db port=notaport password=" + secret }, "quarrypgx: dsn: not a PostgreSQL connection string pgx reads"},
 		{"the DSN's pool size", func(c *quarrypgx.Config) { c.DSN = "postgres://app:" + secret + "@db/app?pool_max_conns=50" }, "quarrypgx: dsn: pool_max_conns: the pool is set by the max_conns, min_conns and other pool settings"},
-		{"another collation", func(c *quarrypgx.Config) { c.Collation = "en_US" }, `quarrypgx: collation: "en_US": want pg_c_utf8 or C`},
 		{"a negative connection limit", func(c *quarrypgx.Config) { c.MaxConns = -1 }, "quarrypgx: max_conns: -1: must be at least 1"},
 		{"more idle connections than the pool holds", func(c *quarrypgx.Config) { c.MinConns = 11 }, "quarrypgx: min_conns: 11: must be from 0 to max_conns (10)"},
 		{"a negative connection lifetime", func(c *quarrypgx.Config) { c.MaxConnLifetime = -time.Second }, "quarrypgx: max_conn_lifetime: -1s: must be positive"},

@@ -155,7 +155,7 @@ func TestUpdateBatchLocksInTheDialectsCodePointOrder(t *testing.T) {
 		Code string `db:"code"`
 		Name string `json:"name" db:"name" quarry:"patch"`
 	}
-	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.Postgres(filtersql.PostgresConfig{Collation: filtersql.CollationC}), filtersql.SQLite()} {
+	for _, d := range []filtersql.Dialect{filtersql.Postgres(filtersql.PostgresConfig{}), filtersql.SQLite()} {
 		r, err := quarry.New[row](providertest.Compile(d), "coded_rows", quarry.PrimaryKey("code"))
 		require.NoError(t, err)
 		p, err := r.Table().ParseMergePatch([]byte(`{"name":"new"}`))

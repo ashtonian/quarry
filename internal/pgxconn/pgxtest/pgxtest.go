@@ -284,11 +284,11 @@ func (s *Server) PoolConfig(t testing.TB) *pgxpool.Config {
 // Database creates a database for the test, dropped at cleanup with what it
 // holds, and returns the server's config on that database. It is a database
 // rather than the schema PoolConfig gives where a schema is not isolation
-// enough: for connections that cannot carry the search_path startup
-// parameter (PgBouncer forwards it only where it tracks it, PostgreSQL 18
-// and later, and refuses it elsewhere), and for tests that run beside others
-// on CockroachDB, whose schema changes version the database's descriptor
-// that the other tests' transactions read, which aborts them.
+// enough: for connections through a pooler, which carry the search_path
+// startup parameter only where the pooler is set to track it, and for tests
+// that run beside others on CockroachDB, whose schema changes version the
+// database's descriptor that the other tests' transactions read, which
+// aborts them.
 func (s *Server) Database(t testing.TB) *pgxpool.Config {
 	t.Helper()
 	s.RequireSet(t)

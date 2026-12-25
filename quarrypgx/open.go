@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/pgxconn"
 	"github.com/ashtonian/quarry/quarryprovider"
@@ -33,7 +32,6 @@ import (
 // when its DSN is set. Open checks every setting.
 type Config struct {
 	DSN                    string `config:"dsn" sensitive:"true" desc:"PostgreSQL connection string: a postgres:// URL or a keyword/value string; required when the application runs on PostgreSQL"`
-	Collation              string `config:"collation" default:"pg_c_utf8" validate:"oneof=pg_c_utf8 C" desc:"Code-point collation string sorts and ranges compile under: pg_c_utf8 (PostgreSQL 17+) or C (PostgreSQL 14 to 16)"`
 	ContainmentMaxValues   int    `config:"containment_max_values" default:"0" desc:"Largest $in set a jsonb path compares by containment; 0 is filtersql.DefaultContainmentMaxValues, negative compares none"`
 	MaxAttempts            int    `config:"max_attempts" default:"1" validate:"min=1" desc:"Most times a write or a one-snapshot list in a transaction of its own, or a Provider.Transact function, runs, its first attempt included: again after a serialization failure (40001) or a deadlock (40P01), and a list after a COMMIT whose outcome is unknown too; 1 never retries"`
 	pgxconn.ProviderConfig `config:",squash"`
@@ -86,10 +84,6 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // Open opened.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
-	collation, err := collationNamed(cfg.Collation)
-	if err != nil {
-		return nil, err
-	}
 	poolConfig, err := cfg.pool()
 	if err != nil {
 		return nil, err
@@ -102,7 +96,6 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 		}
 	}
 	configured := []Option{
-		Collation(collation),
 		ContainmentMaxValues(cfg.ContainmentMaxValues),
 		cfg.settings(),
 	}
@@ -122,17 +115,10 @@ func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	return opened, nil
 }
 
-// defaultCollation is the collation a Config that names none compiles
-// under, as its default tag gives it.
-const defaultCollation = "pg_c_utf8"
-
 // withDefaults is cfg with each zero setting at its default: the Config
 // github.com/ashtonian/pkg/config loads from the same settings. The DSNs
 // have none.
 func (cfg Config) withDefaults() Config {
-	if cfg.Collation == "" {
-		cfg.Collation = defaultCollation
-	}
 	if cfg.MaxAttempts == 0 {
 		cfg.MaxAttempts = DefaultMaxAttempts
 	}
@@ -147,18 +133,6 @@ func (cfg Config) withDefaults() Config {
 func (cfg Config) settings() Option {
 	option := func(c *config) { c.Configure(cfg.ProviderConfig, cfg.MaxAttempts) }
 	return option
-}
-
-// collationNamed is the collation Config.Collation names.
-func collationNamed(name string) (filtersql.PostgresCollation, error) {
-	switch name {
-	case defaultCollation:
-		return filtersql.CollationPgCUTF8, nil
-	case "C":
-		return filtersql.CollationC, nil
-	}
-	err := fmt.Errorf("quarrypgx: collation: %q: want pg_c_utf8 or C", name)
-	return 0, err
 }
 
 // pool is the pool configuration for cfg.DSN with cfg's limits. A DSN pgx

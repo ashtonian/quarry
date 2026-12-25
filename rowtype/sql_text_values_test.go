@@ -92,7 +92,7 @@ func TestLocalTimeTextOrder(t *testing.T) {
 
 func TestInterval(t *testing.T) {
 	const second = int64(time.Second / time.Microsecond)
-	// The canonical texts are PostgreSQL 18's under IntervalStyle iso_8601
+	// The canonical texts are PostgreSQL 19's under IntervalStyle iso_8601
 	// for the same field values.
 	for _, tt := range []struct {
 		value     rowtype.Interval

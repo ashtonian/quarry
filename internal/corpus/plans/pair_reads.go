@@ -165,8 +165,8 @@ func includeReadsStopAtTheCapPerOwner(t *testing.T, engine kit.Engine) {
 						// Each pair the expansion keeps, and each truncated
 						// owner's one past the cap, looks its related row up
 						// once by key, and a lookup reads that row alone.
-						// Loops are exact on every server version; rows per
-						// loop are rounded before PostgreSQL 18 (rowsRead).
+						// Loops are exact; rows are reported per loop,
+						// rounded (rowsRead).
 						plan := pgPlan(t, db, expand.SQL, expand.Args)
 						lookups := plan.relationLoops(tc.table)
 						pairsNamed := float64(rows + len(tc.want.Truncated))
@@ -725,10 +725,11 @@ type pgPlanNode struct {
 }
 
 // rowsRead are the rows the scans of alias under n read: those they
-// returned and those their filters removed, over every loop. Before
-// PostgreSQL 18, EXPLAIN rounds a node's rows per loop to an integer, so
-// the count can be off by up to half its loops: compare it only with a
-// bound that has that margin, and compare loops where it must be exact.
+// returned and those their filters removed, over every loop. EXPLAIN
+// reports a node's counts per loop, rounded, the rows it returned to two
+// decimal places, so the count can be off by a margin that grows with its
+// loops: compare it only with a bound that has that margin, and compare
+// loops where it must be exact.
 func (n pgPlanNode) rowsRead(alias string) float64 {
 	var read float64
 	if n.Alias == alias {
@@ -754,7 +755,7 @@ func (n pgPlanNode) relationRowsRead(relation string) float64 {
 }
 
 // relationLoops are the times every scan of the table relation under n
-// ran, an exact count on every server version.
+// ran, an exact count.
 func (n pgPlanNode) relationLoops(relation string) float64 {
 	var loops float64
 	if n.Relation == relation {

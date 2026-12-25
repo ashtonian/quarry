@@ -173,7 +173,7 @@ test-quarry-cross-server:
 # The PostgreSQL integration server: one PostGIS server serves both DSN
 # variables. postgis/postgis publishes amd64 images only, so arm64 hosts run
 # it emulated. CI's jobs run the same image.
-QUARRY_PG_IMAGE ?= postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
+QUARRY_PG_IMAGE ?= postgis/postgis:19-3.7@sha256:be7283bbe397ca1462e9706e9d667be18792332f9e14bac07f7562f7731a5201
 QUARRY_PG_NAME ?= quarry-postgres
 QUARRY_PG_PORT ?= 55432
 QUARRY_PG_READY_SECONDS ?= 180
@@ -429,7 +429,7 @@ release-pr-check: release-tools
 release-merge: release-tools
 	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" node $(RELEASE_PLEASE)/release-merge.mjs --repo $(GITHUB_REPO) $(if $(RELEASE_MERGE_DRY_RUN),--dry-run)
 
-## ci: what CI runs, but test-quarry-cockroach, test-quarry-cross-server and
-## PostgreSQL 17. test's integration tests skip a database server whose DSN
-## variable is unset.
+## ci: what CI runs, but test-quarry-cockroach and test-quarry-cross-server.
+## test's integration tests skip a database server whose DSN variable is
+## unset.
 ci: test-ci lint test release-check release-config-check api-check compile-memory quarry-sdk-release-check quarry-sdk-registry-check quarry-example-check quarry-sqlc-generate-check docs-check vulncheck

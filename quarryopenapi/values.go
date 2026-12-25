@@ -85,6 +85,9 @@ type value struct {
 	// precision and scale are the digits a decimal's column holds.
 	precision, scale   *int
 	minItems, maxItems *int
+	// fixed marks a fixed-size array, whose JSON is an array whatever its
+	// elements are.
+	fixed bool
 	// object is a document member's schema, from its Go type; nil for a
 	// document whose type the document does not know.
 	object *Schema
@@ -112,6 +115,7 @@ func bodyValue(v client.ValueSchema) value {
 		// A fixed-size array holds its length, whatever counts it is tagged
 		// with.
 		val.minItems, val.maxItems = v.ExactItems, v.ExactItems
+		val.fixed = true
 	}
 	return val
 }
@@ -222,6 +226,10 @@ func (v value) base(operand bool) *Schema {
 	case core.FieldTypeJSON:
 		if v.object != nil {
 			s := v.counted(v.object)
+			return s
+		}
+		if v.fixed {
+			s := v.counted(&Schema{Type: Types{"array"}})
 			return s
 		}
 	case core.FieldTypeGeo:

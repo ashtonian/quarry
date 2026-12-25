@@ -51,8 +51,8 @@ var jsonFields = gowalker.NewTypeCache( //nolint:gochecknoglobals // process-wid
 				continue
 			}
 			_, options, _ := strings.Cut(d.GoField.Tag.Get(JSONTagKey), ",")
-			enum, bounds, constraintsErr := readConstraints(d.GoField)
-			rules, rulesErr := readMemberRules(d.GoField)
+			enum, bounds, constraintsErr := readConstraints(d.GoField.Tag)
+			rules, rulesErr := readMemberRules(d.GoField.Type, d.GoField.Tag)
 			f := &Field{
 				goName: d.GoField.Name, typ: d.GoField.Type, route: d.Index, external: d.Field.Name(), tags: Tags{FieldNameOptions: options},
 				enum: enum, bounds: bounds, rules: rules, rulesErr: errors.Join(constraintsErr, rulesErr),

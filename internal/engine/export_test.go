@@ -201,9 +201,9 @@ func RequestedPageSize(req *ListRequest) int {
 	return req.pageSize
 }
 
-// ExpansionName is the relation e expands.
+// ExpansionName is the relation or path e expands.
 func ExpansionName(e listExpansion) string {
-	return e.name
+	return e.path
 }
 
 // ExpansionPerOwner is the most rows e reads for one listed row.

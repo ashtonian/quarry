@@ -64,7 +64,10 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 	e := RegistryEntry{
 		name: d.Table, filter: d.FilterSchema, patch: d.PatchSchema, create: d.createSchema, search: d.searchSchema, doc: doc,
 		writes: d.writes.document, mask: d.maskable, tenancy: d.tenancy(),
-		list: listBounds{pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, deletedRows: d.deleted != "", totals: d.totals},
+		list: listBounds{
+			pageSize: d.pageSize, maxPageSize: d.maxPageSize, maxExpand: d.maxExpand, expandDepth: d.expandDepth,
+			maxOffset: d.maxOffset, deletedRows: d.deleted != "", totals: d.totals, groups: d.groupBounds,
+		},
 	}
 	if d.sortSchema != nil && len(d.sortSchema.Fields) > 0 {
 		e.sort = d.sortSchema
@@ -76,11 +79,14 @@ func DeclaredEntry(d *Declared, doc *DocumentCache) RegistryEntry {
 // its lists (client.ListSchema).
 type listBounds struct {
 	pageSize, maxPageSize, maxExpand int
+	expandDepth                      int
+	maxOffset                        int
 	deletedRows                      bool
 	totals                           listTotals
+	groups                           filter.GroupingBounds
 }
 
-func (b listBounds) response() *client.ListSchema {
+func (b listBounds) response(schema *filter.ResourceSchema) *client.ListSchema {
 	offered := b.totals.offered()
 	totals := make([]client.Total, len(offered))
 	for i, total := range offered {
@@ -89,8 +95,27 @@ func (b listBounds) response() *client.ListSchema {
 	list := &client.ListSchema{
 		DefaultPageSize: b.pageSize, MaxPageSize: b.maxPageSize, MaxExpandRows: b.maxExpand,
 		DeletedRows: new(b.deletedRows), Totals: totals, TotalsUpTo: b.totals.upTo,
+		MaxOffset: b.maxOffset,
+	}
+	if groups(schema) {
+		list.MaxGroups = b.groups.Groups
+		list.MaxAggregates = b.groups.Aggregates
+	}
+	if b.expandDepth > 1 {
+		list.ExpandDepth = b.expandDepth
+		list.ExpandPaths = expandPathsToResponse(schema, b.expandDepth)
 	}
 	return list
+}
+
+// groups reports whether a field of schema is groupable or aggregatable.
+func groups(schema *filter.ResourceSchema) bool {
+	for _, f := range schema.RequestFields() {
+		if f.Groupable || f.Aggregates != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // documentWrites is what a resource's schema document states of its
@@ -326,7 +351,7 @@ func (e RegistryEntry) encoded() *builtDocument {
 func (e RegistryEntry) response() *client.Schema {
 	maskFields := slices.Sorted(maps.Keys(e.mask))
 	bodies := newBodyWrites(e.patch, e.create)
-	facets := servesFacets(e.writes.operations)
+	serves := servesList(e.writes.operations)
 	resp := &client.Schema{
 		Version:    client.SchemaVersion,
 		Resource:   e.name,
@@ -334,12 +359,12 @@ func (e RegistryEntry) response() *client.Schema {
 		Operations: textsOf(e.writes.operations),
 		KeySource:  string(e.writes.keySource),
 		Tenancy:    string(e.tenancy),
-		Filter:     filterSchemaToResponse(e.filter, bodies, facets),
+		Filter:     filterSchemaToResponse(e.filter, bodies, serves),
 		Patch:      patchSchemaToResponse(e.patch, e.writes.members),
 		Create:     e.createBody(),
 		Replace:    e.replaceBody(),
 		Mask:       &client.MaskSchema{Fields: maskFields},
-		List:       e.list.response(),
+		List:       e.list.response(e.filter),
 		Write:      &client.WriteSchema{MaxRows: e.writes.maxRows, MaxPairs: e.writes.maxPairs},
 		Unique:     e.uniqueResponses(),
 	}
@@ -392,25 +417,32 @@ func textsOf[S ~string](values []S) []string {
 	return carried
 }
 
-// servesFacets reports whether a document listing operations serves a
-// list's facets, as a client reads it: a document that lists none is
-// served by the application's own code, which quarry's routes leave every
-// verb to.
-func servesFacets(operations []Operation) bool {
-	served := len(operations) == 0 || slices.Contains(operations, OperationFacets)
-	return served
+// listReads are the reads beside a page a document's resource serves, as a
+// client reads it: a list's facets, and its groups and aggregates.
+type listReads struct{ facets, groups bool }
+
+// servesList is what a document listing operations serves: one that lists
+// none is served by the application's own code, which quarry's routes leave
+// every verb to.
+func servesList(operations []Operation) listReads {
+	all := len(operations) == 0
+	serves := listReads{
+		facets: all || slices.Contains(operations, OperationFacets),
+		groups: all || slices.Contains(operations, OperationList),
+	}
+	return serves
 }
 
 // filterSchemaToResponse lists the fields a request filter may name
 // (RequestFields): its filter fields and the key, so a client validating
 // against the document accepts what the parser accepts, each with the
-// verbs that take it from a client (writes). A field is facetable only
-// where the resource serves facets (facets), as the list route refuses
-// them elsewhere.
-func filterSchemaToResponse(s *filter.ResourceSchema, writes bodyWrites, facets bool) *client.FilterSchema {
+// verbs that take it from a client (writes). A field is facetable,
+// groupable or aggregatable only where the resource serves that read
+// (serves), as the routes refuse it elsewhere.
+func filterSchemaToResponse(s *filter.ResourceSchema, writes bodyWrites, serves listReads) *client.FilterSchema {
 	fields := make(map[string]client.FilterFieldSchema, len(s.Fields)+1)
 	for name, f := range s.RequestFields() {
-		field := filterFieldToResponse(f, facets)
+		field := filterFieldToResponse(f, serves)
 		field.Writable = textsOf(writes.of(f))
 		fields[name] = field
 	}
@@ -418,18 +450,18 @@ func filterSchemaToResponse(s *filter.ResourceSchema, writes bodyWrites, facets 
 	return schemaToResponse
 }
 
-func filterFieldsToResponse(in map[string]*filter.FieldSchema, facets bool) map[string]client.FilterFieldSchema {
+func filterFieldsToResponse(in map[string]*filter.FieldSchema, serves listReads) map[string]client.FilterFieldSchema {
 	fields := make(map[string]client.FilterFieldSchema, len(in))
 	for key, f := range in {
-		fields[key] = filterFieldToResponse(f, facets)
+		fields[key] = filterFieldToResponse(f, serves)
 	}
 	return fields
 }
 
-// filterFieldToResponse is f as the document lists it; facets reports
-// whether its resource serves facets, without which f is not facetable.
-func filterFieldToResponse(f *filter.FieldSchema, facets bool) client.FilterFieldSchema {
-	facetable := f.Facetable && facets
+// filterFieldToResponse is f as the document lists it; serves names the
+// reads its resource serves, without which f offers none of them.
+func filterFieldToResponse(f *filter.FieldSchema, serves listReads) client.FilterFieldSchema {
+	facetable := f.Facetable && serves.facets
 	resp := client.FilterFieldSchema{
 		Name: f.ExternalName, Label: f.Label, Description: f.Description,
 		DataType: string(f.DataType), Wire: string(f.Wire), Operators: textsOf(f.EffectiveOperators()), Indexed: f.Indexed,
@@ -442,32 +474,71 @@ func filterFieldToResponse(f *filter.FieldSchema, facets bool) client.FilterFiel
 	if f.NumberKind != reflect.Invalid {
 		resp.NumberKind = f.NumberKind.String()
 	}
+	if serves.groups {
+		resp.Groupable = f.Groupable
+		resp.Aggregates = textsOf(f.Aggregates)
+	}
 	if f.GeoConfig != nil {
 		resp.GeoConfig = &client.GeoConfigSchema{
 			StorageType: string(f.GeoConfig.StorageType),
 			SRID:        f.GeoConfig.SRID,
 		}
 	}
-	rel := f.Relation
-	if rel != nil {
-		kind := string(rel.Kind)
-		if kind == "" {
-			kind = "many_to_many"
-		}
-		resp.Relation = &client.RelationSchema{Kind: kind}
-		if f.Related != nil {
-			resp.Relation.Target = f.Related.Name
-		}
+	if f.Relation != nil {
+		resp.Relation = relationToResponse(f)
 	}
 	if f.Elements != nil {
-		resp.Elements = filterFieldsToResponse(f.Elements.Fields, facets)
+		resp.Elements = filterFieldsToResponse(f.Elements.Fields, serves)
 	}
 	resp.Elem = string(f.Elem)
 	if f.Element != nil {
-		element := filterFieldToResponse(f.Element, facets)
+		element := filterFieldToResponse(f.Element, serves)
 		resp.Element = &element
 	}
 	return resp
+}
+
+// relationToResponse is f, a relation field, as the document states it.
+func relationToResponse(f *filter.FieldSchema) *client.RelationSchema {
+	kind := string(f.Relation.Kind)
+	if kind == "" {
+		kind = "many_to_many"
+	}
+	relation := &client.RelationSchema{Kind: kind}
+	if f.Related != nil {
+		relation.Target = f.Related.Name
+	}
+	return relation
+}
+
+// expandPathsToResponse are the paths of two relations or more a list over
+// schema expands, of at most depth relations, by path; nil for a depth of
+// one.
+func expandPathsToResponse(schema *filter.ResourceSchema, depth int) map[string]client.ExpandPathSchema {
+	paths := make(map[string]client.ExpandPathSchema)
+	addExpandPaths(paths, "", schema, depth)
+	if len(paths) == 0 {
+		return nil
+	}
+	return paths
+}
+
+// addExpandPaths adds to paths those under prefix, the path reaching schema,
+// of at most depth more relations.
+func addExpandPaths(paths map[string]client.ExpandPathSchema, prefix string, schema *filter.ResourceSchema, depth int) {
+	for name, f := range schema.Fields {
+		if !f.Expandable {
+			continue
+		}
+		path := prefix + name
+		if prefix != "" {
+			relation := relationToResponse(f)
+			paths[path] = client.ExpandPathSchema{Kind: relation.Kind, Target: relation.Target, ExpandLimit: f.ExpandLimit}
+		}
+		if depth > 1 {
+			addExpandPaths(paths, path+pathSeparator, f.Related, depth-1)
+		}
+	}
 }
 
 // patchSchemaToResponse is the patch section of s: each path's operations

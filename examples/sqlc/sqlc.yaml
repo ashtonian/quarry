@@ -1,6 +1,6 @@
 # sqlc's configuration: the fixed queries' generated code for PostgreSQL
 # (pgx/v5) and SQLite (database/sql), and the one-struct alternative, whose
-# model carries quarry's tags. Regenerate with the pinned sqlc from the
+# model is also the resource's row type. Regenerate with the pinned sqlc from the
 # repository root: make quarry-sqlc-generate; CI fails on a difference
 # (make quarry-sqlc-generate-check).
 version: "2"
@@ -32,26 +32,17 @@ sql:
         out: internal/litedb
   - engine: postgresql
     schema: sql/postgres/schema.sql
-    queries: sql/tagged/queries.sql
+    queries: sql/onestruct/queries.sql
     gen:
       go:
-        package: taggeddb
-        out: internal/taggeddb
+        package: onestructdb
+        out: internal/onestructdb
         sql_package: pgx/v5
         emit_json_tags: true
         emit_db_tags: true
         overrides:
-          - column: devices.id
-            go_struct_tag: quarry:"filter,sort"
+          # What encoding/json writes is the json tag's: a column no response
+          # carries is hidden here. Everything quarry reads is declared in Go
+          # (fleet.DefineModel).
           - column: devices.tenant_id
             go_struct_tag: json:"-"
-          - column: devices.name
-            go_struct_tag: quarry:"filter,sort,patch" required:"create,replace" filter_ops:"eq,ilike,contains"
-          - column: devices.kind
-            go_struct_tag: quarry:"filter,facet,create" required:"create" enum:"sensor,gateway,camera" facet:"terms:10"
-          - column: devices.firmware
-            go_struct_tag: quarry:"filter,sort,patch" required:"create,replace"
-          - column: devices.online
-            go_struct_tag: quarry:"filter,facet,patch"
-          - column: devices.created_at
-            go_struct_tag: quarry:"filter,sort"

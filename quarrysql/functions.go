@@ -103,22 +103,32 @@ var functions = [...]Function{
 	exactOne(DecimalFloorFunc, decimals.Floor),
 	{DecimalFloatFunc, 1, decimalFloat},
 	{DecimalFitsFunc, 3, decimalFits},
+	{AverageFunc, 2, func(a []driver.Value) (driver.Value, error) {
+		average, err := Average(a[0], a[1])
+		return average, err
+	}},
+	{BucketFunc, 2, func(a []driver.Value) (driver.Value, error) {
+		bucket, err := Bucket(a[0], a[1])
+		return bucket, err
+	}},
 }
 
-// Functions returns the table of functions Register installs, for a SQLite
-// driver other than modernc.org/sqlite to register under the same names,
-// beside the collation (DecimalCollation). Each call returns a new slice.
+// Functions returns the table of scalar functions Register installs, for a
+// SQLite driver other than modernc.org/sqlite to register under the same
+// names, beside the aggregates (AggregateFunctions) and the collation
+// (DecimalCollation). Each call returns a new slice.
 func Functions() []Function {
 	values := slices.Clone(functions[:])
 	return values
 }
 
-// Register registers every function of [Functions], and the collation
-// [DecimalCollation], with modernc.org/sqlite, for every connection the
-// "sqlite" driver opens afterwards; connections already open lack them.
-// It registers once per process: later calls, from any goroutine or
-// package, return the first call's result. When a name is already taken,
-// what comes before it in [Functions], whose last is followed by the
+// Register registers every function of [Functions] and of
+// [AggregateFunctions], and the collation [DecimalCollation], with
+// modernc.org/sqlite, for every connection the "sqlite" driver opens
+// afterwards; connections already open lack them. It registers once per
+// process: later calls, from any goroutine or package, return the first
+// call's result. When a name is already taken, what comes before it, the
+// functions of [Functions], then those of [AggregateFunctions], then the
 // collation, is registered and the rest is not.
 func Register() error {
 	err := register()
@@ -126,31 +136,40 @@ func Register() error {
 }
 
 var register = sync.OnceValue(func() error {
-	err := registerAll(sqlite.RegisterDeterministicScalarFunction, sqlite.RegisterCollationUtf8)
+	err := registerAll(sqlite.RegisterDeterministicScalarFunction, sqlite.RegisterFunction, sqlite.RegisterCollationUtf8)
 	return err
 })
 
-// RegisterOn registers the functions and the collation on d alone, so they
+// RegisterOn registers the functions, the aggregates and the collation on d
+// alone, so they
 // reach only the connections d opens: a driver the caller constructs and
 // registers under a name of its own with sql.Register, or opens through a
 // connector. Call it once per driver, before d opens its first connection.
 // A name already taken on d stops it as one stops [Register].
 func RegisterOn(d *sqlite.Driver) error {
-	err := registerAll(d.RegisterDeterministicScalarFunction, d.RegisterCollationUtf8)
+	err := registerAll(d.RegisterDeterministicScalarFunction, d.RegisterFunction, d.RegisterCollationUtf8)
 	return err
 }
 
 type (
 	registerFunc      func(name string, nArgs int32, call func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error)) error
+	registerAggregate func(name string, impl *sqlite.FunctionImpl) error
 	registerCollation func(name string, compare func(left, right string) int) error
 )
 
-func registerAll(function registerFunc, collation registerCollation) error {
+func registerAll(function registerFunc, aggregate registerAggregate, collation registerCollation) error {
 	for _, fn := range functions {
 		err := function(fn.Name, int32(fn.NArgs), func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
 			v, err := fn.Call(args)
 			return v, err
 		})
+		if err != nil {
+			err = fmt.Errorf("quarrysql: registering %s: %w", fn.Name, err)
+			return err
+		}
+	}
+	for _, fn := range aggregateFunctions {
+		err := aggregate(fn.Name, fn.implementation())
 		if err != nil {
 			err = fmt.Errorf("quarrysql: registering %s: %w", fn.Name, err)
 			return err

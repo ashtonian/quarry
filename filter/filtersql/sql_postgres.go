@@ -1257,6 +1257,98 @@ func pgNumberKey(d postgresFamily, f *filter.FieldSchema) string {
 	return numberKey
 }
 
+// exactNumber casts an int to numeric, whose sums never overflow, and reads
+// a float through its shortest text at its precision, as numberKey does.
+// jsonb's numbers are numeric.
+func (d postgresDialect) exactNumber(f *filter.FieldSchema) string {
+	exactNumber := pgExactNumber(d, f)
+	return exactNumber
+}
+
+func pgExactNumber(d postgresFamily, f *filter.FieldSchema) string {
+	expr := FieldExpr(d, f)
+	switch {
+	case f.Path != nil:
+		return expr
+	case f.DataType == core.FieldTypeDecimal:
+		number := finiteKey("("+expr+")::text", expr)
+		return number
+	case f.DataType == core.FieldTypeInt:
+		number := "(" + expr + ")::numeric"
+		return number
+	}
+	text := "(" + expr + ")::float8::text"
+	if f.NumberKind == reflect.Float32 {
+		text = "(" + expr + ")::float4::text"
+	}
+	number := finiteKey(text, "("+text+")::numeric")
+	return number
+}
+
+// aggregateNumbers is numeric's sum, min or max, each exact.
+func (postgresDialect) aggregateNumbers(fn filter.AggregateFunc, expr string) string {
+	aggregate := pgAggregateNumbers(fn, expr)
+	return aggregate
+}
+
+func pgAggregateNumbers(fn filter.AggregateFunc, expr string) string {
+	aggregate := string(fn) + "(" + expr + ")"
+	return aggregate
+}
+
+// numberBucket is value less its remainder over width, mod keeping the
+// value's sign.
+func (postgresDialect) numberBucket(value, width string) string {
+	bucket := pgNumberBucket(value, width)
+	return bucket
+}
+
+func pgNumberBucket(value, width string) string {
+	step := "(" + width + "::text)::numeric"
+	bucket := "((" + value + ") - mod(mod((" + value + "), " + step + ") + " + step + ", " + step + "))"
+	return bucket
+}
+
+func (postgresDialect) averageOrder(sum, count string) string {
+	order := pgAverageOrder(sum, count)
+	return order
+}
+
+func pgAverageOrder(sum, count string) string {
+	order := "(" + sum + ")::float8 / NULLIF(" + count + ", 0)::float8"
+	return order
+}
+
+// timeBucket truncates the value's UTC wall time, which no session TimeZone
+// changes, and writes it as timestampKey does, or a date as its text.
+func (d postgresDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string {
+	bucket := pgTimeBucket(d, f, unit)
+	return bucket
+}
+
+func pgTimeBucket(d postgresFamily, f *filter.FieldSchema, unit filter.TimeUnit) string {
+	expr := FieldExpr(d, f)
+	var wall string
+	switch {
+	case f.Path != nil:
+		// A member is canonical text: its seconds place it in every bucket.
+		wall = "left(" + expr + ", 19)::timestamp"
+	case f.DataType == core.FieldTypeDate:
+		// An infinite date has no bucket: PostgreSQL formats its timestamp
+		// as NULL, and CockroachDB refuses the cast.
+		wall = "NULLIF(NULLIF((" + expr + ")::date, 'infinity'::date), '-infinity'::date)::timestamp"
+	default:
+		wall = "(" + expr + ") AT TIME ZONE 'UTC'"
+	}
+	truncated := "date_trunc('" + string(unit) + "', " + wall + ")"
+	if f.DataType == core.FieldTypeDate {
+		bucket := "to_char(" + truncated + ", 'YYYY-MM-DD')"
+		return bucket
+	}
+	bucket := "to_char(" + truncated + ", 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"000Z\"')"
+	return bucket
+}
+
 // finiteKey is key, or NULL where text, the number's output, is NaN or an
 // infinity, which no facet keys.
 func finiteKey(text, key string) string {

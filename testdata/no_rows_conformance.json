@@ -21,11 +21,25 @@
       "include_total": "estimated"
     },
     {
+      "name": "no rows with groups",
+      "no_rows": true,
+      "group_by": [
+        "status"
+      ]
+    },
+    {
+      "name": "no rows with an aggregate alone",
+      "no_rows": true,
+      "aggregate": [
+        "price:sum"
+      ]
+    },
+    {
       "name": "no rows with nothing to answer",
       "no_rows": true,
       "error": {
         "code": "E2067",
-        "message": "page_size=0 asks for no rows, and needs facets or include_total to answer anything",
+        "message": "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything",
         "parameter": "page_size"
       }
     },
@@ -49,6 +63,17 @@
         "code": "E2067",
         "message": "page_size=0 asks for no rows, and cursor shapes rows",
         "parameter": "cursor"
+      }
+    },
+    {
+      "name": "no rows and an offset",
+      "no_rows": true,
+      "offset": 10,
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and offset shapes rows",
+        "parameter": "offset"
       }
     },
     {
@@ -133,6 +158,30 @@
       }
     },
     {
+      "name": "no rows, a cursor and an offset: the cursor first",
+      "no_rows": true,
+      "cursor": "c1",
+      "offset": 10,
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and cursor shapes rows",
+        "parameter": "cursor"
+      }
+    },
+    {
+      "name": "no rows, an offset and a sort: the offset first",
+      "no_rows": true,
+      "offset": 10,
+      "sort": "name",
+      "include_total": "exact",
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and offset shapes rows",
+        "parameter": "offset"
+      }
+    },
+    {
       "name": "no rows, an include and a field mask: the include first",
       "no_rows": true,
       "include": [
@@ -180,6 +229,19 @@
         "code": "E2067",
         "message": "page_size=0 asks for no rows, and sort shapes rows",
         "parameter": "sort"
+      }
+    },
+    {
+      "name": "no rows, a page size and groups: the page size first",
+      "no_rows": true,
+      "page_size": 10,
+      "group_by": [
+        "status"
+      ],
+      "error": {
+        "code": "E2067",
+        "message": "page_size=0 asks for no rows, and page_size shapes rows",
+        "parameter": "page_size"
       }
     },
     {

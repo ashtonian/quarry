@@ -106,10 +106,27 @@ type Field struct {
 	// unwritable is CheckWritable's answer, decided when the walk is built
 	// (shapes.CheckWritable).
 	unwritable error
+	// declared names what code declared of the field (FieldDeclaration).
+	declared []string
 }
 
 // GoName returns the Go field name.
 func (f *Field) GoName() string { return f.goName }
+
+// Label is the field's name as a refusal gives it: its Go name and, when
+// code declared settings of it, what declared them.
+func (f *Field) Label() string {
+	label := fieldLabel(f.goName, f.declared)
+	return label
+}
+
+func fieldLabel(goName string, declared []string) string {
+	if len(declared) == 0 {
+		return goName
+	}
+	label := goName + " (declared with " + strings.Join(declared, ", ") + ")"
+	return label
+}
 
 // Type returns the field's declared type.
 func (f *Field) Type() reflect.Type { return f.typ }
@@ -259,7 +276,7 @@ type Tags struct {
 
 	Relation, RelationName string
 	FilterOps, PatchOps    string
-	Facet                  string
+	Facet, Aggregate       string
 	Paths, Elements        string
 	Storage                string
 	Geo, GeoSRID           string
@@ -270,7 +287,8 @@ type Tags struct {
 }
 
 // Capability is a value of a field's `quarry` tag. A document's `paths`
-// tag grants its members the same filter, sort and facet capabilities.
+// tag grants its members the same filter, sort, facet, group and aggregate
+// capabilities.
 //
 // Three values say how a field is written, at most one per field: patch (a
 // client writes it on every write), create (a client writes it when it
@@ -289,12 +307,18 @@ const (
 	CapabilityFacet   Capability = "facet"
 	CapabilityInclude Capability = "include"
 	CapabilityServer  Capability = "server"
+	// CapabilityGroup lets a list group its rows by the field.
+	CapabilityGroup Capability = "group"
+	// CapabilityAggregate lets a list aggregate the field's values, by the
+	// functions its aggregate tag names.
+	CapabilityAggregate Capability = "aggregate"
 )
 
 // Capabilities are the values of a field's `quarry` tag. Excluded is
 // `quarry:"-"`, which also keeps a document's declared paths out of sorts.
 type Capabilities struct {
 	Filter, Sort, Patch, Create, Search, Facet, Include, Server bool
+	Group, Aggregate                                            bool
 	Excluded                                                    bool
 }
 
@@ -313,6 +337,10 @@ func (c Capabilities) Has(capability Capability) bool {
 		return c.Search
 	case CapabilityFacet:
 		return c.Facet
+	case CapabilityGroup:
+		return c.Group
+	case CapabilityAggregate:
+		return c.Aggregate
 	case CapabilityInclude:
 		return c.Include
 	case CapabilityServer:
@@ -325,8 +353,8 @@ func (c Capabilities) Has(capability Capability) bool {
 // nothing; any other value must be a list of known capabilities, so a
 // misspelt one fails schema generation instead of silently turning a
 // capability off. A field is written one way (Capability): two of patch,
-// create and server fail it too, and so do facet and include without
-// filter, which would turn themselves off. required, which the required
+// create and server fail it too, and so do facet, group, aggregate and
+// include without filter, which would turn themselves off. required, which the required
 // tag declares, fails it naming the tag that says the same.
 func parseCapabilities(tag string) (Capabilities, error) {
 	var c Capabilities
@@ -356,6 +384,10 @@ func parseCapabilities(tag string) (Capabilities, error) {
 			c.Search = true
 		case CapabilityFacet:
 			c.Facet = true
+		case CapabilityGroup:
+			c.Group = true
+		case CapabilityAggregate:
+			c.Aggregate = true
 		case CapabilityInclude:
 			c.Include = true
 		case CapabilityServer:
@@ -380,9 +412,9 @@ func parseCapabilities(tag string) (Capabilities, error) {
 	return c, nil
 }
 
-// checkFilterDependents refuses facet or include without filter: a field
-// is faceted and included through the entry filter gives it in the filter
-// schema, so either alone would do nothing.
+// checkFilterDependents refuses facet, group, aggregate or include without
+// filter: a field takes each through the entry filter gives it in the filter
+// schema, so one alone would do nothing.
 func (c Capabilities) checkFilterDependents() error {
 	if c.Filter {
 		return nil
@@ -390,9 +422,9 @@ func (c Capabilities) checkFilterDependents() error {
 	for _, dependent := range []struct {
 		capability Capability
 		set        bool
-	}{{CapabilityFacet, c.Facet}, {CapabilityInclude, c.Include}} {
+	}{{CapabilityFacet, c.Facet}, {CapabilityGroup, c.Group}, {CapabilityAggregate, c.Aggregate}, {CapabilityInclude, c.Include}} {
 		if dependent.set {
-			err := fmt.Errorf("quarry tag capability %s needs filter: a field is faceted and included through its filter schema", dependent.capability)
+			err := fmt.Errorf("quarry tag capability %s needs filter: a field takes it through its filter schema", dependent.capability)
 			return err
 		}
 	}
@@ -474,7 +506,7 @@ var fieldCaches sync.Map //nolint:gochecknoglobals // process-wide cache of immu
 // and the key meant, and one quarry no longer reads is an error naming what
 // replaced it, unless GeneratorOptions.ForeignTagKeys names it.
 func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
-	s, err := StructFieldsOf(t, g.FieldNameTag(), g.ColumnTagKey())
+	s, err := g.walk(t)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +518,53 @@ func (g *SchemaGenerator) StructFields(t reflect.Type) (*StructFields, error) {
 	}
 	if len(errs) > 0 {
 		err = errors.Join(errs...)
+		return nil, err
+	}
+	return s, nil
+}
+
+// walk is t's walk as g reads it: the walk every generator of its tag keys
+// shares, or, for a type whose fields g declares in code, one of g's own.
+func (g *SchemaGenerator) walk(t reflect.Type) (*StructFields, error) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	declared, ok := g.declared[t]
+	if !ok {
+		shared, err := StructFieldsOf(t, g.FieldNameTag(), g.ColumnTagKey())
+		return shared, err
+	}
+	once, loaded := g.walks.Load(t)
+	if !loaded {
+		build := sync.OnceValues(func() (*StructFields, error) {
+			built, err := g.declaredWalk(t, declared)
+			return built, err
+		})
+		once, _ = g.walks.LoadOrStore(t, build)
+	}
+	built, _ := once.(func() (*StructFields, error)) // the only type stored
+	s, err := built()
+	return s, err
+}
+
+func (g *SchemaGenerator) declaredWalk(t reflect.Type, declared []declaredRow) (*StructFields, error) {
+	k := fieldsKey{g.FieldNameTag(), g.ColumnTagKey()}
+	engine, err := fieldEngine(k.name)
+	if err != nil {
+		return nil, err
+	}
+	schema, err := engine.CompileType(t)
+	if err != nil {
+		err = shapes.WalkError(t, err)
+		return nil, err
+	}
+	code, err := resolveDeclarations(schema, k, declared)
+	if err != nil {
+		return nil, err
+	}
+	s, err := buildStructFields(schema, k, code)
+	if err != nil {
+		err = shapes.WalkError(t, err)
 		return nil, err
 	}
 	return s, nil
@@ -524,7 +603,7 @@ func fieldsCache(k fieldsKey) (*gowalker.TypeCache[*StructFields], error) {
 		return nil, err
 	}
 	cache := gowalker.NewTypeCache(engine, func(s *gowalker.Schema) (*StructFields, error) {
-		structFields, buildStructFieldsErr := buildStructFields(s, k)
+		structFields, buildStructFieldsErr := buildStructFields(s, k, nil)
 		return structFields, buildStructFieldsErr
 	})
 	actual, _ := fieldCaches.LoadOrStore(k, cache)
@@ -565,10 +644,11 @@ func isStructType(t reflect.Type) bool {
 }
 
 // buildStructFields lists the named fields and the ones the field-name tag
-// hides, in declaration order, an embedded struct's in place of it.
-func buildStructFields(s *gowalker.Schema, k fieldsKey) (*StructFields, error) {
+// hides, in declaration order, an embedded struct's in place of it. code is
+// what code declares of them, by place among s's declarations.
+func buildStructFields(s *gowalker.Schema, k fieldsKey, code map[int]fieldCode) (*StructFields, error) {
 	out := &StructFields{typ: s.Type(), external: map[string]*Field{}, columnTagged: map[string]*Field{}, view: s.Root()}
-	for _, d := range s.Root().Declarations() {
+	for i, d := range s.Root().Declarations() {
 		sf := d.GoField
 		matched := sf.Anonymous && isStructType(sf.Type) && sf.Tag.Get(k.name) == "-"
 		if matched {
@@ -584,26 +664,32 @@ func buildStructFields(s *gowalker.Schema, k fieldsKey) (*StructFields, error) {
 			err := fmt.Errorf("field %s: %s:%q names the unexported embedded %s, which reflection cannot read; export the type or remove the name", sf.Name, k.name, sf.Tag.Get(k.name), gowalker.TypeText(sf.Type))
 			return nil, err
 		}
-		tags, err := readTags(sf, k)
+		var set settings = sf.Tag
+		declared, inCode := code[i]
+		if inCode {
+			set = declaredSettings{tag: sf.Tag, code: declared.values}
+		}
+		label := fieldLabel(sf.Name, declared.sources)
+		tags, err := readTags(set, k)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", sf.Name, err)
+			err = fmt.Errorf("field %s: %w", label, err)
 			return nil, err
 		}
-		enum, bounds, err := readConstraints(sf)
+		enum, bounds, err := readConstraints(set)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", sf.Name, err)
+			err = fmt.Errorf("field %s: %w", label, err)
 			return nil, err
 		}
-		dbEnum, err := databaseEnum(sf, tags, enum)
+		dbEnum, err := databaseEnum(sf.Type, set, tags, enum)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", sf.Name, err)
+			err = fmt.Errorf("field %s: %w", label, err)
 			return nil, err
 		}
 		out.refusedKeys = append(out.refusedKeys, refusedTagKeys(d, k)...)
-		rules, rulesErr := readRowRules(sf, tags.Quarry)
+		rules, rulesErr := readRowRules(sf.Type, set, tags.Quarry)
 		f := &Field{
 			goName: sf.Name, typ: sf.Type, route: d.Index, tags: tags, enum: enum, dbEnum: dbEnum, bounds: bounds,
-			rules: rules, rulesErr: rulesErr, unwritable: shapes.CheckWritable(d.Field),
+			rules: rules, rulesErr: rulesErr, unwritable: shapes.CheckWritable(d.Field), declared: declared.sources,
 		}
 		if d.State == gowalker.Named {
 			f.external = d.Field.Name()
@@ -637,7 +723,7 @@ type (
 )
 
 // textTags and boolTags pair each key readTags reads with its field of t.
-// quarryTagKeys lists their keys, so a key is listed as quarry's exactly when
+// TagKeys lists their keys, so a key is listed as quarry's exactly when
 // it is read.
 func textTags(t *Tags) []taggedText {
 	tags := []taggedText{
@@ -646,6 +732,7 @@ func textTags(t *Tags) []taggedText {
 		{"filter_ops", &t.FilterOps},
 		{"patch_ops", &t.PatchOps},
 		{"facet", &t.Facet},
+		{"aggregate", &t.Aggregate},
 		{"paths", &t.Paths},
 		{"elements", &t.Elements},
 		{"storage", &t.Storage},
@@ -667,8 +754,7 @@ func boolTags(t *Tags) []taggedBool {
 	return tags
 }
 
-func readTags(sf reflect.StructField, k fieldsKey) (Tags, error) {
-	tag := sf.Tag
+func readTags(tag settings, k fieldsKey) (Tags, error) {
 	caps, err := parseCapabilities(tag.Get("quarry"))
 	if err != nil {
 		return Tags{}, err
@@ -687,9 +773,9 @@ func readTags(sf reflect.StructField, k fieldsKey) (Tags, error) {
 	return t, nil
 }
 
-// readConstraints reads the enum and bounds tags of sf.
-func readConstraints(sf reflect.StructField) (enum []string, bounds Bounds, err error) {
-	text := sf.Tag.Get(ConstraintEnum)
+// readConstraints reads the enum and bounds settings of a field.
+func readConstraints(set settings) (enum []string, bounds Bounds, err error) {
+	text := set.Get(ConstraintEnum)
 	if text != "" {
 		enum, err = ParseEnumTag(text)
 		if err != nil {
@@ -697,25 +783,25 @@ func readConstraints(sf reflect.StructField) (enum []string, bounds Bounds, err 
 			return nil, Bounds{}, err
 		}
 	}
-	bounds, err = readBounds(sf.Tag)
+	bounds, err = readBounds(set)
 	if err != nil {
 		return nil, Bounds{}, err
 	}
 	return enum, bounds, nil
 }
 
-// databaseEnum is the database enum sf's storage tag declares its column
+// databaseEnum is the database enum a field of type t declares its column
 // (StorageEnum), of labels, its enum tag's values in their order; nil when
 // the tag declares none. On a relation field, a slice of target keys, it
 // declares the target key's one column. The column holds a string, and the
 // enum tag lists every label, so a value is one exactly when the enum
 // holds it.
-func databaseEnum(sf reflect.StructField, tags Tags, labels []string) (*Enum, error) {
+func databaseEnum(t reflect.Type, set settings, tags Tags, labels []string) (*Enum, error) {
 	if tags.Storage != StorageEnum {
 		return nil, nil
 	}
 	if tags.Relation != "" {
-		keys := sf.Type
+		keys := t
 		for keys.Kind() == reflect.Pointer {
 			keys = keys.Elem()
 		}
@@ -729,7 +815,7 @@ func databaseEnum(sf reflect.StructField, tags Tags, labels []string) (*Enum, er
 			return nil, err
 		}
 	}
-	info := TypeOf(sf.Type)
+	info := TypeOf(t)
 	if tags.Relation == "" && info.Type != FieldTypeString {
 		err := fmt.Errorf("storage:%q declares a database enum column, which holds a string, not %s", StorageEnum, info.Type)
 		return nil, err
@@ -740,7 +826,7 @@ func databaseEnum(sf reflect.StructField, tags Tags, labels []string) (*Enum, er
 	}
 	e, err := NewEnum(labels)
 	if err != nil {
-		err = fmt.Errorf("%s:%q: %w", ConstraintEnum, sf.Tag.Get(ConstraintEnum), err)
+		err = fmt.Errorf("%s:%q: %w", ConstraintEnum, set.Get(ConstraintEnum), err)
 		return nil, err
 	}
 	return e, nil
@@ -825,7 +911,7 @@ func EnumAllows(values []string, value string) bool {
 
 // boolTag reads a tag that is "true", "false" or absent, so a misspelt
 // value fails schema generation instead of reading as false.
-func boolTag(tag reflect.StructTag, key string) (bool, error) {
+func boolTag(tag settings, key string) (bool, error) {
 	v, ok := tag.Lookup(key)
 	switch {
 	case !ok || v == "false":

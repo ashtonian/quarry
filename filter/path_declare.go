@@ -40,7 +40,14 @@ type PathDecl struct {
 	// range), as a column's `facet` tag does. An array member's facet is
 	// terms, counting each row once per distinct element.
 	Facet *FacetSchema
-	Label string
+	// Group lets a list group by the path, as a column's group capability
+	// does. An array member is not grouped by.
+	Group bool
+	// Aggregates are the functions a list may apply to the path's values,
+	// as a column's aggregate capability does (AggregateFuncs of its type
+	// are all of them); count is always among them. Nil for none.
+	Aggregates []AggregateFunc
+	Label      string
 	// Enum is the member's allowlist, as a column's enum tag: a string
 	// member or an array of strings only.
 	Enum []string
@@ -174,13 +181,18 @@ func newPathField(doc *FieldSchema, segs []string, d PathDecl, kind reflect.Kind
 	if err != nil {
 		return nil, err
 	}
+	err = setPathGrouping(f, d)
+	if err != nil {
+		return nil, err
+	}
 	return f, nil
 }
 
 // parsePathsTag reads a `paths` tag: entries separated by ";", each
 // "member.path:type[:caps]" with caps joined by "+" from filter, sort,
-// facet (a terms facet) and indexed (filter is implied). A type "[]elem"
-// declares an array of elem.
+// facet (a terms facet), group, aggregate (every function the type takes)
+// and indexed (filter is implied). A type "[]elem" declares an array of
+// elem.
 func parsePathsTag(tag string) ([]PathDecl, error) {
 	var out []PathDecl
 	for entry := range strings.SplitSeq(tag, ";") {
@@ -207,6 +219,14 @@ func parsePathsTag(tag string) ([]PathDecl, error) {
 					d.Sort = true
 				case core.CapabilityFacet:
 					d.Facet = &FacetSchema{Type: FacetTerms}
+				case core.CapabilityGroup:
+					d.Group = true
+				case core.CapabilityAggregate:
+					d.Aggregates = AggregateFuncs(d.Type)
+					if d.Aggregates == nil {
+						err := fmt.Errorf("paths entry %q: %s values take no aggregate", entry, d.Type)
+						return nil, err
+					}
 				case "indexed":
 					d.Indexed = true
 				default:
@@ -273,6 +293,13 @@ func structPaths(g *core.SchemaGenerator, t reflect.Type, prefix []string, want 
 					fs = &FacetSchema{Type: FacetTerms}
 				}
 				d.Facet = fs
+			}
+			if want == core.CapabilityFilter {
+				err = d.grouping(tags)
+				if err != nil {
+					err = fmt.Errorf("member %s: %w", d.Path, err)
+					return nil, nil, err
+				}
 			}
 			if tags.FilterOps != "" {
 				ops, err := parseOpsTag(tags.FilterOps)
@@ -575,6 +602,45 @@ func (s *SortSchema) WithPaths(fields *ResourceSchema, decls ...PathDecl) (*Sort
 	}
 	sortSchema := &out
 	return sortSchema, nil
+}
+
+// grouping sets d's group and aggregates from a struct member's tags.
+func (d *PathDecl) grouping(tags core.Tags) error {
+	d.Group = tags.Quarry.Group
+	if !tags.Quarry.Aggregate {
+		if tags.Aggregate != "" {
+			err := fmt.Errorf("aggregate:%q on a member without the aggregate capability", tags.Aggregate)
+			return err
+		}
+		return nil
+	}
+	declared, err := parseAggregateTag(tags.Aggregate)
+	if err != nil {
+		err = fmt.Errorf("aggregate:%q: %w", tags.Aggregate, err)
+		return err
+	}
+	d.Aggregates, err = aggregatesOf(d.Type, declared)
+	return err
+}
+
+// setPathGrouping makes a path groupable and aggregatable as d declares.
+func setPathGrouping(f *FieldSchema, d PathDecl) error {
+	if d.Group {
+		err := CheckGroupable(f)
+		if err != nil {
+			return err
+		}
+		f.Groupable = true
+	}
+	if d.Aggregates == nil {
+		return nil
+	}
+	funcs, err := aggregatesOf(f.DataType, d.Aggregates)
+	if err != nil {
+		return err
+	}
+	f.Aggregates = funcs
+	return nil
 }
 
 // setPathFacet makes a path facetable with a copy of facet's

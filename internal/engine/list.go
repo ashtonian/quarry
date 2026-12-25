@@ -23,8 +23,11 @@ type ListRequest struct {
 	filter   *filter.ParsedFilter
 	sort     *filter.SortResult
 	cursor   string
+	offset   int
 	pageSize int
-	// noRows is a request for no rows, only its facets and total
+	// grouping is what the request groups and aggregates by, nil for none.
+	grouping *filter.Grouping
+	// noRows is a request for no rows, only its facets, groups and total
 	// (NoRows); pageSize stays the default the list composes with.
 	noRows bool
 	total  filter.Total
@@ -48,6 +51,13 @@ type ListRequest struct {
 	now time.Time
 	// schema is the filter schema of the resource that parsed the request.
 	schema *filter.ResourceSchema
+}
+
+// Grouping is what the request groups and aggregates the matched rows by
+// (group_by, aggregate, group_sort, group_limit); nil for nothing.
+func (req *ListRequest) Grouping() *filter.Grouping {
+	grouping := req.grouping.Clone()
+	return grouping
 }
 
 // Filter is the JSON filter parameter ANDed with the flat field parameters.
@@ -77,6 +87,9 @@ func (req *ListRequest) Sort() *filter.SortResult {
 // Cursor is the opaque cursor the request resumes after.
 func (req *ListRequest) Cursor() string { return req.cursor }
 
+// Offset is the rows the page skips; 0 skips none.
+func (req *ListRequest) Offset() int { return req.offset }
+
 // PageSize is the page size.
 func (req *ListRequest) PageSize() int {
 	if req.noRows {
@@ -95,9 +108,11 @@ func SetPageSize(req *ListRequest, size int) {
 }
 
 // ContinueList turns req into the request for the page after cursor, read
-// at now: the root's Query.All walks pages this way, its filter fixed.
+// at now: the root's Query.All walks pages this way, its filter fixed. The
+// cursor says where the page starts, so a first page's offset goes.
 func ContinueList(req *ListRequest, cursor string, now time.Time) {
 	req.cursor = cursor
+	req.offset = 0
 	req.now = now
 }
 
@@ -122,24 +137,24 @@ func (req *ListRequest) Include() []string {
 	return include
 }
 
-// Expand names the relations whose related rows the page carries.
+// Expand names the relations and paths whose related rows the page carries,
+// each path after the shorter ones it runs through.
 func (req *ListRequest) Expand() []string {
-	names := make([]string, len(req.expand))
+	paths := make([]string, len(req.expand))
 	for i, e := range req.expand {
-		names[i] = e.name
+		paths[i] = e.path
 	}
-	return names
+	return paths
 }
 
-// ExpandFields is the field mask of an expanded relation's rows.
-func (req *ListRequest) ExpandFields(relation string) []string {
-	for _, e := range req.expand {
-		if e.name == relation {
-			expandFields := slices.Clone(e.fields)
-			return expandFields
-		}
+// ExpandFields is the field mask of an expanded relation's or path's rows.
+func (req *ListRequest) ExpandFields(path string) []string {
+	i := expansionAt(req.expand, path)
+	if i < 0 {
+		return nil
 	}
-	return nil
+	expandFields := slices.Clone(req.expand[i].fields)
+	return expandFields
 }
 
 // expansions are the request's expansions; none for a nil request.
@@ -174,14 +189,20 @@ type ListInput struct {
 	// Sort is the sort grammar: comma-separated fields, '-' for descending.
 	Sort   string
 	Cursor string
+	// Offset skips that many rows of the list, in its sort's order, on a
+	// resource that offers offset paging (OffsetPaging), up to its bound; 0
+	// skips none. An offset on another resource, past the bound, negative or
+	// beside a Cursor is E2067.
+	Offset int
 	// PageSize zero takes the resource's default; a size above its maximum is
 	// clamped, and a negative one is E2067. PageBounds replaces the default
 	// and may lower the maximum.
 	PageSize int
-	// NoRows asks for no rows, only the facets and the total, and needs one
-	// of them (page_size=0 in a query or a body). A page size, cursor,
-	// sort, include, field mask or expansion shapes rows, so each is E2067
-	// beside it, as is NoRows without facets or a total.
+	// NoRows asks for no rows, only the facets, the groups and the total,
+	// and needs one of them (page_size=0 in a query or a body). A page
+	// size, cursor, sort, include, field mask or expansion shapes rows, so
+	// each is E2067 beside it, as is NoRows without facets, groups or a
+	// total.
 	NoRows bool
 	// IncludeTotal asks for the matched population's size, counted
 	// (filter.TotalExact) or estimated (filter.TotalEstimated); the zero
@@ -198,6 +219,14 @@ type ListInput struct {
 	Include []string
 	Fields  []string
 	Expand  []string
+	// GroupBy, Aggregate, GroupSort and GroupLimit group the matched rows
+	// and aggregate each group's (filter.ParseGrouping), over fields the
+	// resource declares groupable or aggregatable. GroupLimit 0 is the
+	// resource's bound (MaxGroups).
+	GroupBy    []string
+	Aggregate  []string
+	GroupSort  []string
+	GroupLimit int
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation (`fields[relation]`): names of the related resource's
 	// response fields, trimmed, empty and repeated ones dropped. Each
@@ -290,6 +319,10 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 		}
 		req.noRows = true
 	}
+	req.offset, err = r.parseOffset(in)
+	if err != nil {
+		return nil, err
+	}
 	if req.includeDeleted && r.deleted == "" {
 		err = listParamError(filter.ParamIncludeDeleted, r.Table+" has no deleted rows")
 		return nil, err
@@ -338,7 +371,59 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	if err != nil {
 		return nil, err
 	}
+	req.grouping, err = r.parseGrouping(in, req.filter)
+	if err != nil {
+		return nil, err
+	}
 	return req, nil
+}
+
+// parseGrouping reads in's grouping members against r's schema and bounds,
+// and refuses one that costs more than MaxCost beside the filter.
+func (r *Core) parseGrouping(in ListInput, filtered *filter.ParsedFilter) (*filter.Grouping, error) {
+	grouping, err := filter.ParseGrouping(r.FilterSchema, in.grouping(), r.groupBounds)
+	if err != nil || grouping == nil {
+		return nil, err
+	}
+	var root *filter.FilterNode
+	ast := filtered.AST()
+	if ast != nil {
+		root = ast.Root
+	}
+	err = filter.CheckGroupingCost(grouping, root, r.Cfg)
+	if err != nil {
+		return nil, err
+	}
+	return grouping, nil
+}
+
+// grouping is in's grouping members.
+func (in ListInput) grouping() filter.GroupingRequest {
+	request := filter.GroupingRequest{GroupBy: in.GroupBy, Aggregate: in.Aggregate, Sort: in.GroupSort, Limit: in.GroupLimit}
+	return request
+}
+
+// parseOffset is the rows in asks to skip: within the bound of a resource
+// that offers offset paging, and in place of a cursor.
+func (r *Core) parseOffset(in ListInput) (int, error) {
+	switch {
+	case in.Offset == 0:
+		return 0, nil
+	case r.maxOffset == 0:
+		err := listParamError(filter.ParamOffset, r.Table+" does not offer offset paging: page by cursor")
+		return 0, err
+	case in.Offset < 0:
+		err := listParamError(filter.ParamOffset, fmt.Sprintf("offset must not be negative, got %d", in.Offset))
+		return 0, err
+	case in.Cursor != "":
+		err := listParamError(filter.ParamOffset, "offset and cursor both say where the page starts; give one")
+		return 0, err
+	case in.Offset > r.maxOffset:
+		err := listParamError(filter.ParamOffset, fmt.Sprintf("offset must be at most %d, got %d: page past it by cursor", r.maxOffset, in.Offset))
+		err.Details[quarryerr.DetailLimit] = r.maxOffset
+		return 0, err
+	}
+	return in.Offset, nil
 }
 
 func (r *Core) facetName(name string) error {
@@ -374,7 +459,7 @@ func (a *Resource) ParseList(q url.Values, opts ...ListParseOption) (*ListReques
 }
 
 // checkNoRows refuses a request for no rows (ListInput.NoRows) that asks
-// for neither facets nor a total, or that names a parameter shaping rows.
+// for no facets, groups or total, or that names a parameter shaping rows.
 func checkNoRows(in ListInput) error {
 	shaping := []struct {
 		name  string
@@ -382,6 +467,7 @@ func checkNoRows(in ListInput) error {
 	}{
 		{filter.ParamPageSize, in.PageSize != 0},
 		{filter.ParamCursor, in.Cursor != ""},
+		{filter.ParamOffset, in.Offset != 0},
 		{filter.ParamSort, in.Sort != ""},
 		{filter.ParamInclude, len(in.Include) > 0},
 		{filter.ParamFields, len(in.Fields) > 0},
@@ -393,8 +479,9 @@ func checkNoRows(in ListInput) error {
 			return err
 		}
 	}
-	if len(in.Facets) == 0 && in.IncludeTotal == filter.TotalNone {
-		err := listParamError(filter.ParamPageSize, "page_size=0 asks for no rows, and needs facets or include_total to answer anything")
+	grouped := in.grouping().Requested()
+	if len(in.Facets) == 0 && !grouped && in.IncludeTotal == filter.TotalNone {
+		err := listParamError(filter.ParamPageSize, "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything")
 		return err
 	}
 	return nil
@@ -413,6 +500,10 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 		return ListInput{}, err
 	}
 	in := ListInput{
+		GroupBy:   splitNames(q.Get(filter.ParamGroupBy)),
+		Aggregate: splitNames(q.Get(filter.ParamAggregate)),
+		GroupSort: splitNames(q.Get(filter.ParamGroupSort)),
+
 		Filter:  q.Get(filter.ParamFilter),
 		Sort:    q.Get(filter.ParamSort),
 		Cursor:  q.Get(filter.ParamCursor),
@@ -421,6 +512,19 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 		Include: splitNames(q.Get(filter.ParamInclude)),
 		Fields:  splitNames(q.Get(filter.ParamFields)),
 		Expand:  splitNames(q.Get(filter.ParamExpand)),
+	}
+	in.Offset, err = r.offsetValue(q)
+	if err != nil {
+		return ListInput{}, err
+	}
+	rawLimit := q.Get(filter.ParamGroupLimit)
+	if rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n < 1 {
+			err = listParamError(filter.ParamGroupLimit, fmt.Sprintf("group_limit must be a positive integer, got %q", rawLimit))
+			return ListInput{}, err
+		}
+		in.GroupLimit = n
 	}
 	raw := q.Get(filter.ParamPageSize)
 	if raw != "" {
@@ -446,7 +550,8 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 			in.ExpandFields[relation] = splitNames(values[0])
 			continue
 		}
-		if len(values) == 0 || r.isListParam(key) || slices.Contains(r.accepted, key) {
+		offset := key == filter.ParamOffset && r.readsOffset()
+		if len(values) == 0 || offset || r.isListParam(key) || slices.Contains(r.accepted, key) {
 			continue
 		}
 		if in.FieldFilters == nil {
@@ -455,6 +560,29 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 		in.FieldFilters[key] = values
 	}
 	return in, nil
+}
+
+// readsOffset reports whether the query parameter offset is the list's: on a
+// resource that offers offset paging, and on any other unless a field filter
+// takes the name. A resource that reads it without offering it refuses an
+// offset in place of an unknown field, as a ListInput of one does.
+func (r *Core) readsOffset() bool {
+	reads := r.maxOffset > 0 || filter.CheckAcceptedParam(r.FilterSchema, filter.ParamOffset) == nil
+	return reads
+}
+
+// offsetValue reads the list's offset parameter.
+func (r *Core) offsetValue(q url.Values) (int, error) {
+	raw := q.Get(filter.ParamOffset)
+	if raw == "" || !r.readsOffset() {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		err = listParamError(filter.ParamOffset, fmt.Sprintf("offset must be a non-negative integer, got %q", raw))
+		return 0, err
+	}
+	return n, nil
 }
 
 // parseListFilter is the JSON filter ANDed with the field filters, strictly:
@@ -490,11 +618,20 @@ func (r *Declared) searchable() bool {
 }
 
 // isListParam reports whether a query parameter is one of r's list
-// parameters: filter.Param*, or the search parameter its search schema
+// parameters, which no flat filter reads: filter.Param*, offset where r
+// offers offset paging, or the search parameter its search schema
 // advertises.
 func (r *Declared) isListParam(name string) bool {
-	isListParam := filter.IsListParam(name) || (r.searchParam != "" && name == r.searchParam)
+	isListParam := r.takesListMember(name) || (r.searchParam != "" && name == r.searchParam)
 	return isListParam
+}
+
+// takesListMember reports whether name is one of the list parameters
+// ListInput has a member for, on r.
+func (r *Declared) takesListMember(name string) bool {
+	offset := name == filter.ParamOffset && r.maxOffset > 0
+	takes := filter.IsListParam(name) || offset
+	return takes
 }
 
 // listParamsOnce refuses a list parameter (isListParam) given more than
@@ -504,7 +641,8 @@ func (r *Declared) isListParam(name string) bool {
 func (r *Core) listParamsOnce(q url.Values) error {
 	for _, name := range slices.Sorted(maps.Keys(q)) {
 		n := len(q[name])
-		if n > 1 && r.isListParam(name) {
+		listParam := r.isListParam(name) || (name == filter.ParamOffset && r.readsOffset())
+		if n > 1 && listParam {
 			err := listParamError(name, fmt.Sprintf("%s is given %d times; a list parameter is given once", name, n))
 			return err
 		}
@@ -562,6 +700,10 @@ func (r *Declared) checkQueryParams(fs *filter.ResourceSchema) error {
 		err := fmt.Errorf("search parameter %q is a parameter the endpoint reads itself (AcceptParams %q)", p, p)
 		return err
 	}
+	if r.maxOffset > 0 && (p == filter.ParamOffset || slices.Contains(r.accepted, filter.ParamOffset)) {
+		err := fmt.Errorf("offset paging reads the parameter %q, which the search parameter or AcceptParams names too", filter.ParamOffset)
+		return err
+	}
 	for _, own := range r.ownParams() {
 		err := filter.CheckAcceptedParam(fs, own.name)
 		if err == nil {
@@ -583,32 +725,30 @@ func (r *Declared) checkQueryParams(fs *filter.ResourceSchema) error {
 }
 
 // An ownParam is a query parameter ParseList reads other than as a field
-// filter, named as what declares it.
+// filter and that filter.IsListParam does not name, described as what
+// declares it.
 type ownParam struct {
-	name string
-	// accepted is an AcceptParams name; otherwise it is the search
-	// parameter.
-	accepted bool
+	name, described string
 }
 
-func (p ownParam) String() string {
-	if p.accepted {
-		s := fmt.Sprintf("accepted parameter %q (AcceptParams)", p.name)
-		return s
-	}
-	s := fmt.Sprintf("search parameter %q", p.name)
-	return s
-}
+func (p ownParam) String() string { return p.described }
 
 // ownParams are r's search parameter, when its search schema advertises one
-// other than filter.ParamSearch, and its AcceptParams names.
+// other than filter.ParamSearch, its offset paging's and its AcceptParams
+// names.
 func (r *Declared) ownParams() []ownParam {
-	params := make([]ownParam, 0, len(r.accepted)+1)
+	params := make([]ownParam, 0, len(r.accepted)+2)
 	if r.searchParam != "" {
-		params = append(params, ownParam{name: r.searchParam})
+		described := fmt.Sprintf("search parameter %q", r.searchParam)
+		params = append(params, ownParam{name: r.searchParam, described: described})
+	}
+	if r.maxOffset > 0 {
+		described := fmt.Sprintf("offset paging's parameter %q", filter.ParamOffset)
+		params = append(params, ownParam{name: filter.ParamOffset, described: described})
 	}
 	for _, name := range r.accepted {
-		params = append(params, ownParam{name: name, accepted: true})
+		described := fmt.Sprintf("accepted parameter %q (AcceptParams)", name)
+		params = append(params, ownParam{name: name, described: described})
 	}
 	return params
 }
@@ -770,12 +910,15 @@ type ListPlan struct {
 	EstimateThreshold int64
 	// Facets counts the same population by the requested fields.
 	Facets *filter.FacetQuery
+	// Groups groups the same population as the request asks, nil when it
+	// asks for no grouping.
+	Groups *filtersql.GroupQuery
 	// Include names the relation fields to read once the page's keys are
 	// known (IncludeQueries).
 	Include []string
 	// NoRows is a plan for no rows (ListRequest.NoRows), as a count's is:
-	// Page, Fragment and Include are empty, and only Count, Estimate and
-	// Facets run.
+	// Page, Fragment and Include are empty, and only Count, Estimate,
+	// Facets and Groups run.
 	NoRows bool
 	// Keyset turns the fetched rows into a page (Page).
 	Keyset filter.CursorPlan
@@ -822,6 +965,7 @@ func (r *Core) listPlan(list backend.ListRequest) (*ListPlan, error) {
 		Estimate:          (*Statement)(compiled.Estimate),
 		EstimateThreshold: list.EstimateThreshold,
 		Facets:            compiled.Facets,
+		Groups:            compiled.Groups,
 		Include:           list.Include,
 		Keyset:            list.List.Plan(),
 		Limit:             list.List.Limit(),
@@ -887,6 +1031,7 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 		filtersql.ListPolicy(policy),
 		filtersql.ListNow(req.now),
 		filtersql.ListCursor(req.cursor),
+		filtersql.ListOffset(req.offset),
 		filtersql.ListSearch(req.search),
 		filtersql.ListWithTotal(req.total),
 		filtersql.ListRelationScope(relations),
@@ -899,6 +1044,9 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 	}
 	if len(req.facets) > 0 {
 		opts = append(opts, filtersql.ListFacets(req.facets...))
+	}
+	if req.grouping != nil {
+		opts = append(opts, filtersql.ListGroups(req.grouping))
 	}
 	if req.countUpTo > 0 && req.total != filter.TotalNone {
 		opts = append(opts, filtersql.ListCountUpTo(req.countUpTo))
@@ -913,14 +1061,18 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 	}
 	// An expanded relation's keys are its expansion's, at its own cap.
 	include := slices.DeleteFunc(slices.Clone(req.include), func(name string) bool {
-		del := slices.ContainsFunc(req.expand, func(e listExpansion) bool {
-			ok := e.name == name
-			return ok
-		})
-		return del
+		expanded := expansionAt(req.expand, name) >= 0
+		return expanded
 	})
+	expand := backendExpansions(req.expand)
+	if rowTenant {
+		err = r.followRowTenants(expand, req.expand)
+		if err != nil {
+			return backend.ListRequest{}, err
+		}
+	}
 	composed := backend.ListRequest{
-		Resource: r.Desc, List: list, Include: include, Expand: backendExpansions(req.expand),
+		Resource: r.Desc, List: list, Include: include, Expand: expand,
 		Catalog: r.provider.typing(), NoRows: req.noRows, EstimateThreshold: r.estimateThreshold,
 	}
 	return composed, nil
@@ -1034,7 +1186,7 @@ func facetParam(name string) bool {
 // ParseFacets reads a facets request's query parameters.
 func (a *Resource) ParseFacets(q url.Values) (*ListRequest, error) {
 	for _, name := range slices.Sorted(maps.Keys(q)) {
-		if filter.IsListParam(name) && !facetParam(name) {
+		if a.Core.takesListMember(name) && !facetParam(name) {
 			err := listParamError(name, fmt.Sprintf("a facets request takes no %s: it counts the filtered rows and has no page", name))
 			return nil, err
 		}
@@ -1086,6 +1238,9 @@ func (a *Resource) ParseRequestFilter(q url.Values, opts ...filter.QueryParamOpt
 	flatOpts := append(slices.Clone(opts), filter.QueryParamConfig(r.Cfg))
 	if r.searchParam != "" {
 		flatOpts = append(flatOpts, filter.QueryParamAccept(r.searchParam))
+	}
+	if r.maxOffset > 0 {
+		flatOpts = append(flatOpts, filter.QueryParamAccept(filter.ParamOffset))
 	}
 	qp, err := filter.NewQueryParamParser(r.FilterSchema, flatOpts...)
 	if err != nil {

@@ -230,7 +230,9 @@ func (c *Client[T, C, P]) PagesInto[U any](ctx context.Context, p client.ListPar
 				yield(client.Page[U]{}, r.unread(http.StatusOK, "page_info.end_cursor repeats the cursor the request sent, so the next page would be this one", nil))
 				return
 			}
-			walk.Cursor = next
+			// The cursor says where the next page starts, so the first
+			// request's offset goes.
+			walk.Cursor, walk.Offset = next, 0
 		}
 	}
 	return pages

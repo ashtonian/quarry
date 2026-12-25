@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"testing"
 )
 
@@ -92,6 +94,7 @@ type expandCase struct {
 	List       ListSchema      `json:"list"`
 	PageBounds json.RawMessage `json:"page_bounds"`
 	Relations  map[string]int  `json:"relations"`
+	BelongsTo  []string        `json:"belongs_to"`
 	Expand     []string        `json:"expand"`
 	PageSize   int             `json:"page_size"`
 	PageRows   int             `json:"page_rows"`
@@ -108,10 +111,14 @@ type expandCase struct {
 func (tc expandCase) schema() *Schema {
 	fields := map[string]FilterFieldSchema{"id": {Name: "id", DataType: "string"}}
 	for name, limit := range tc.Relations {
-		fields[name] = FilterFieldSchema{Name: name, Expandable: true, ExpandLimit: limit}
+		kind := "has_many"
+		if slices.Contains(tc.BelongsTo, name) {
+			kind = "belongs_to"
+		}
+		fields[name] = FilterFieldSchema{Name: name, Expandable: true, ExpandLimit: limit, Relation: &RelationSchema{Kind: kind}}
 	}
 	list := tc.List
-	schema := &Schema{Version: SchemaVersion, Resource: "owners", List: &list, Filter: &FilterSchema{Fields: fields}}
+	schema := &Schema{Version: SchemaVersion, Resource: "cap_owners", List: &list, Filter: &FilterSchema{Fields: fields}}
 	return schema
 }
 
@@ -155,7 +162,11 @@ func (tc expandCase) checkExpandPerItem(t *testing.T, pageSize int) {
 	t.Helper()
 	schema := tc.schema()
 	params := ListParams[item]{Expand: tc.Expand, PageSize: pageSize}
-	for relation := range tc.Relations {
+	asked := slices.Collect(maps.Keys(tc.Relations))
+	for path := range tc.List.ExpandPaths {
+		asked = append(asked, path)
+	}
+	for _, relation := range asked {
 		got, err := schema.ExpandPerItem(relation, params)
 		if tc.Error == nil {
 			must(t, err, relation)

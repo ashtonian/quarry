@@ -29,7 +29,7 @@ import (
 // linux/arm64, so a change that adds to it raises it here, deliberately.
 // Go 1.28's compiler reuses an instantiation a package the probe imports
 // already compiled, so it counts fewer.
-const maxStencilsPerRowType = 152
+const maxStencilsPerRowType = 154
 
 // maxHandleStencilsPerRowType bounds the same count for the catalog an
 // application writes by hand for a row type, one handle of every type

@@ -19,6 +19,10 @@ func Cases() []kit.Case {
 		{Name: "Expand_Caps", Covers: []kit.Capability{kit.Expansions}, Run: expandCaps},
 		{Name: "Expand_Governed", Covers: []kit.Capability{kit.Expansions}, Run: expandGoverned},
 		{Name: "Expand_Masks", Covers: []kit.Capability{kit.Expansions, kit.FieldMasks}, Run: expandMasks},
+		{Name: "Expand_Paths", Covers: []kit.Capability{kit.Expansions, kit.FieldMasks}, Run: expandPaths},
+		{Name: "Expand_PathsGoverned", Covers: []kit.Capability{kit.Expansions}, Run: expandPathsGoverned},
+		{Name: "Expand_PathsKeyedWithinTenant", Covers: []kit.Capability{kit.Expansions}, Run: expandPathsKeyedWithinTenant},
+		{Name: "Expand_PathsOfGets", Covers: []kit.Capability{kit.Expansions}, Run: expandPathsOfGets},
 		{Name: "Expand_Relations", Covers: []kit.Capability{kit.Expansions}, Run: expandRelations},
 		{Name: "Expand_SelfRelations", Covers: []kit.Capability{kit.Expansions}, Run: expandSelfRelations},
 

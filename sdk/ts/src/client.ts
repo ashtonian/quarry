@@ -88,7 +88,7 @@ function sendsNames(names: readonly string[] | undefined): names is readonly str
 // checkRows throws the server's refusal of a list for no rows before
 // anything is sent (Go quarry's checkNoRows, client.ListParams): beside a
 // member that shapes rows, the first in the server's order, then one
-// asking for neither facets nor a total. It needs no schema, so it holds
+// asking for no facets, groups or total. It needs no schema, so it holds
 // whatever validateBeforeSend; testdata/no_rows_conformance.json holds it
 // to the server's verdict.
 function checkRows<T>(opts: ListOptions<T>): void {
@@ -97,6 +97,7 @@ function checkRows<T>(opts: ListOptions<T>): void {
   const shaping: [string, boolean][] = [
     ["page_size", Boolean(opts.pageSize)],
     ["cursor", Boolean(opts.cursor)],
+    ["offset", Boolean(opts.offset)],
     ["sort", sort !== ""],
     ["include", sendsNames(opts.include)],
     ["fields", sendsNames(opts.fields)],
@@ -107,8 +108,9 @@ function checkRows<T>(opts: ListOptions<T>): void {
       throw new SchemaValidationError(param, Code.InvalidListParam, `page_size=0 asks for no rows, and ${param} shapes rows`);
     }
   }
-  if (!sendsNames(opts.facets) && !opts.includeTotal) {
-    throw new SchemaValidationError("page_size", Code.InvalidListParam, "page_size=0 asks for no rows, and needs facets or include_total to answer anything");
+  const grouped = sendsNames(opts.groupBy) || sendsNames(opts.aggregate) || sendsNames(opts.groupSort) || Boolean(opts.groupLimit);
+  if (!sendsNames(opts.facets) && !grouped && !opts.includeTotal) {
+    throw new SchemaValidationError("page_size", Code.InvalidListParam, "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything");
   }
 }
 
@@ -123,6 +125,9 @@ function buildListQuery<T>(opts: ListOptions<T>, filter: Encoded<unknown> | unde
   }
   if (opts.cursor) {
     params.set("cursor", opts.cursor);
+  }
+  if (opts.offset) {
+    params.set("offset", String(opts.offset));
   }
   if (opts.pageSize) {
     params.set("page_size", String(opts.pageSize));
@@ -142,10 +147,32 @@ function buildListQuery<T>(opts: ListOptions<T>, filter: Encoded<unknown> | unde
   if (sendsNames(opts.facets)) {
     params.set("facets", opts.facets.join(","));
   }
+  for (const [param, names] of groupingParams(opts)) {
+    params.set(param, names.join(","));
+  }
+  if (opts.groupLimit) {
+    params.set("group_limit", String(opts.groupLimit));
+  }
   for (const [param, names] of projectionParams(opts)) {
     params.set(param, names.join(","));
   }
   return query(params);
+}
+
+// groupingParams are a list's grouping name lists (Go filter.ParamGroupBy,
+// ParamAggregate and ParamGroupSort), those either transport sends.
+function groupingParams<T>(opts: ListOptions<T>): [string, readonly string[]][] {
+  const params: [string, readonly string[]][] = [];
+  if (sendsNames(opts.groupBy)) {
+    params.push(["group_by", opts.groupBy]);
+  }
+  if (sendsNames(opts.aggregate)) {
+    params.push(["aggregate", opts.aggregate]);
+  }
+  if (sendsNames(opts.groupSort)) {
+    params.push(["group_sort", opts.groupSort]);
+  }
+  return params;
 }
 
 // The projection a list or a get names of its rows: the relations it
@@ -215,12 +242,15 @@ function buildListBody<T>(opts: ListOptions<T>, filter: Encoded<unknown> | undef
   const sort = opts.sort === undefined ? "" : encodeSort(opts.sort);
   if (sort) body["sort"] = sort;
   if (opts.cursor) body["cursor"] = opts.cursor;
+  if (opts.offset) body["offset"] = opts.offset;
   if (opts.pageSize) body["page_size"] = opts.pageSize;
   if (opts.noRows) body["page_size"] = 0;
   if (opts.includeTotal) body["include_total"] = opts.includeTotal;
   if (opts.includeDeleted) body["include_deleted"] = true;
   if (opts.search) body["search"] = opts.search;
   if (sendsNames(opts.facets)) body["facets"] = wireNames(opts.facets);
+  for (const [param, names] of groupingParams(opts)) body[param] = wireNames(names);
+  if (opts.groupLimit) body["group_limit"] = opts.groupLimit;
   for (const [param, names] of projectionParams(opts)) body[param] = wireNames(names);
   return body;
 }
@@ -482,6 +512,10 @@ const rowShape: Shape = (doc) => {
   if (relations !== undefined && !isRecord(relations)) return "the row's _relations is not an object";
   const truncated = doc["_truncated"];
   if (truncated !== undefined && !Array.isArray(truncated)) return "the row's _truncated is not an array";
+  const pathRelations = doc["_path_relations"];
+  if (pathRelations !== undefined && !isRecord(pathRelations)) return "the row's _path_relations is not an object";
+  const pathTruncated = doc["_path_truncated"];
+  if (pathTruncated !== undefined && !isRecord(pathTruncated)) return "the row's _path_truncated is not an object";
   const expanded = doc["_expanded"];
   if (expanded !== undefined && !isRecord(expanded)) return "the row's _expanded is not an object";
   return undefined;
@@ -519,10 +553,12 @@ function created<T>(answer: CreateResult<T>, headers: Headers): CreateResult<T> 
 // request projects of it, with the answer's ETag. The members keep the
 // order the server sent them in.
 function readRow<T>(doc: Record<string, unknown>, headers: Headers): Row<T> {
-  const { _relations: relations, _truncated: truncated, _expanded: expanded, ...item } = doc;
+  const { _relations: relations, _truncated: truncated, _path_relations: pathRelations, _path_truncated: pathTruncated, _expanded: expanded, ...item } = doc;
   const row: Row<T> = { item: item as T };
   if (relations !== undefined) row._relations = relations as Record<string, string[]>;
   if (truncated !== undefined) row._truncated = truncated as string[];
+  if (pathRelations !== undefined) row._path_relations = pathRelations as Record<string, Record<string, string[]>>;
+  if (pathTruncated !== undefined) row._path_truncated = pathTruncated as Record<string, string[]>;
   if (expanded !== undefined) row._expanded = expanded as Record<string, Record<string, Record<string, unknown>>>;
   return tagged(row, headers);
 }
@@ -1263,14 +1299,17 @@ export function createClient(cfg: ClientConfig): Client {
   // validateRequest checks a list's or a facet request's members against
   // name's schema, related schemas included, in the order quarry's list
   // route parses them (quarry/list.go), so a request with several faults is
-  // refused with the server's first: include_total, include_deleted, search,
-  // the filter, sort, include, facets, the field mask, the expansions, then
-  // whether the resource serves facets at all.
+  // refused with the server's first: offset, include_total, include_deleted, search,
+  // the filter, sort, include, facets, the field mask, the expansions, the
+  // grouping, then whether the resource serves facets at all.
   async function validateRequest<T>(name: string, opts: ListOptions<T>, filter: Encoded<Record<string, unknown>> | undefined, reqOpts: RequestOptions | undefined, reads: SchemaReads): Promise<void> {
     const v = validatorFor(await fetchSchema(name, reqOpts, reads));
     // A document that predates totals or deleted_rows says nothing of that
     // parameter: the server judges it. include_total is checked when it is
     // sent, as listQuery and listBody send it.
+    if (opts.offset) {
+      v.validateOffset(opts.offset, opts.cursor);
+    }
     const totals = v.answeredTotals();
     if (opts.includeTotal && totals !== undefined && !totals.includes(opts.includeTotal)) {
       throw new SchemaValidationError("include_total", Code.InvalidListParam, `include_total must be ${totals.join(" or ")} on this resource, got ${JSON.stringify(opts.includeTotal)}`);
@@ -1307,6 +1346,9 @@ export function createClient(cfg: ClientConfig): Client {
           validatorFor(await fetchSchema(target, reqOpts)).validateExpandFields(relation, fields);
         }
       }));
+    }
+    if (groupingParams(opts).length > 0 || opts.groupLimit) {
+      v.validateGrouping(opts);
     }
     if (opts.facets) {
       v.validateFacetsServed(opts.facets);
@@ -1384,7 +1426,9 @@ export function createClient(cfg: ClientConfig): Client {
       async function* listAll(opts: Omit<ListOptions<C>, "cursor"> = {}, reqOpts?: ListRequestOptions): AsyncIterableIterator<ListResult<T>> {
         let cursor: string | undefined;
         for (;;) {
-          const { page, url } = await listPage(cursor === undefined ? opts : { ...opts, cursor }, reqOpts);
+          // A cursor says where its page starts, so the offset goes with the
+          // first page's request.
+          const { page, url } = await listPage(cursor === undefined ? opts : { ...opts, cursor, offset: 0 }, reqOpts);
           yield page;
           if (!page.page_info.has_next_page) return;
           const next = page.page_info.end_cursor;

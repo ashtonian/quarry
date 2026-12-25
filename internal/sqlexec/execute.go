@@ -18,10 +18,11 @@ import (
 // the steps below, and their rows go to the request's sink, which scans
 // them and builds the result.
 
-// List sends the page, count and facet statements together (a list for no
-// rows, the count and facets alone), then, once the
+// List sends the page, count, facet and group statements together (a list
+// for no rows, all but the page), then, once the
 // page's keys are known (backend.ListSink.Keys), the includes and the
-// expansions (sqlplan.Expansions) together. An estimated total sends the
+// expansions of its rows (sqlplan.ExpansionOf) together, then each longer
+// path's once the rows owning it are read. An estimated total sends the
 // estimate in the count's place, and the count with the includes only
 // when the estimate falls below the list's EstimateThreshold. Each
 // statement runs in its own snapshot unless the executor runs in a
@@ -52,6 +53,9 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 	if plan.Facets != nil {
 		first = append(first, facetStep(*plan.Facets, sink.Facets))
 	}
+	if plan.Groups != nil {
+		first = append(first, groupStep(plan.Groups, sink.Groups))
+	}
 	readsRelations := !req.NoRows && (len(req.Include) > 0 || len(req.Expand) > 0)
 	// A list without includes, expansions or an estimate ends with its
 	// first send. A one-snapshot list the provider reads again
@@ -79,12 +83,8 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 		if !readsRelations {
 			return then, nil
 		}
-		includeSteps, err := e.includeSteps(req, sink)
-		if err != nil {
-			return nil, err
-		}
-		then = append(then, includeSteps...)
-		return then, nil
+		last, err := e.readRelations(ctx, s, op, req, sink, then)
+		return last, err
 	}
 	if req.Snapshot {
 		snapshotErr := e.conn.Snapshot(ctx, op, e.settle, read)
@@ -94,44 +94,64 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 	return readThroughErr
 }
 
-// includeSteps are the include statements for the page's keys
-// (backend.ListSink.Keys), each handing its related keys to the sink, then
-// the expansions' (expand <field>), each handing the sink its related rows
-// and then their keys; none for a page without rows.
-func (e Executor) includeSteps(req backend.ListRequest, sink backend.ListSink) ([]Step, error) {
-	owners, err := sink.Keys()
+// readRelations reads what the page's relations need: its includes and the
+// expansions of its rows, sent with lead, then, a send for each further
+// level, the expansions of the rows those read. It returns the statements
+// of the last level for the caller to send, none for a page without rows.
+func (e Executor) readRelations(ctx context.Context, s Sender, op backend.Request, req backend.ListRequest, sink backend.ListSink, lead []Step) ([]Step, error) {
+	keys, err := sink.Keys()
 	if err != nil {
 		return nil, err
 	}
-	includes, err := sqlplan.Includes(e.dialect, req, owners)
+	includes, err := sqlplan.Includes(e.dialect, req, keys)
 	if err != nil {
 		return nil, err
 	}
-	expansions, err := sqlplan.Expansions(e.dialect, req, owners)
-	if err != nil {
-		return nil, err
-	}
-	steps := make([]Step, 0, len(includes)+len(expansions))
+	steps := lead
 	for _, q := range includes {
 		steps = append(steps, includeStep(q, sink))
 	}
-	for _, x := range expansions {
-		steps = append(steps, expandStep(x, sink))
+	// read is the number of expansions whose rows are read once steps are
+	// sent; a parent precedes its paths, so those of a level follow it.
+	read := 0
+	for {
+		end := read
+		for ; end < len(req.Expand) && req.Expand[end].Parent < read; end++ {
+			owners := keys
+			parent := req.Expand[end].Parent
+			if parent >= 0 {
+				owners = sink.ExpandedKeys(req.Expand[parent].Path)
+			}
+			x, err := sqlplan.ExpansionOf(e.dialect, req, end, owners)
+			if err != nil {
+				return nil, err
+			}
+			if x.SQL != "" {
+				steps = append(steps, expandStep(x, sink))
+			}
+		}
+		if end == len(req.Expand) {
+			return steps, nil
+		}
+		err = s.Send(ctx, op, steps...)
+		if err != nil {
+			return nil, err
+		}
+		steps, read = nil, end
 	}
-	return steps, nil
 }
 
 // expandStep reads x's related rows into the sink, and then the keys its
 // rows' pairs name.
 func expandStep(x sqlplan.Expansion, sink backend.ListSink) Step {
-	field := x.Query.Field
-	step := Step{Name: observe.StageExpand, Relation: field, SQL: x.SQL, Args: x.Args, Read: func(rows backend.Rows) error {
+	path := x.Path
+	step := Step{Name: observe.StageExpand, Relation: path, SQL: x.SQL, Args: x.Args, Read: func(rows backend.Rows) error {
 		pairs := x.Query.Pairs()
-		err := sink.Expanded(field, expandedRows{Rows: rows, pairs: pairs})
+		err := sink.Expanded(path, expandedRows{Rows: rows, pairs: pairs})
 		if err != nil {
 			return err
 		}
-		sink.Include(field, pairs.Include())
+		sink.Include(path, pairs.Include())
 		return nil
 	}}
 	return step
@@ -791,6 +811,19 @@ func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
 			return err
 		}
 		keep(estimate)
+		return nil
+	}}
+	return step
+}
+
+// groupStep runs q and hands its groups to keep.
+func groupStep(q *filtersql.GroupQuery, keep func(*filter.Groups)) Step {
+	step := Step{Name: observe.StageGroups, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
+		groups, err := q.Scan(rows)
+		if err != nil {
+			return err
+		}
+		keep(groups)
 		return nil
 	}}
 	return step

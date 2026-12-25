@@ -129,7 +129,7 @@ func (b *builder) list(op *Operation, r *resource, kind routeKind, route exchang
 		return nil
 	}
 	op.Summary = "List " + r.table
-	op.Description = "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone."
+	op.Description = "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone."
 	params, err := b.listParameters(r, route.PageSize)
 	if err != nil {
 		return err
@@ -614,6 +614,18 @@ func (b *builder) conflictParameters(r *resource) []*Parameter {
 	return params
 }
 
+const offsetDescription = "Rows to skip before the page, in the sort's order; not beside a cursor."
+
+// offsetSchema is offset's schema, up to the most rows r's lists skip
+// (ListSchema.MaxOffset); nil for a resource that pages by cursor alone.
+func offsetSchema(r *resource) *Schema {
+	if r.doc.List == nil || r.doc.List.MaxOffset == 0 {
+		return nil
+	}
+	schema := &Schema{Type: Types{"integer"}, Minimum: number("0"), Maximum: number(strconv.Itoa(r.doc.List.MaxOffset))}
+	return schema
+}
+
 // totalsSchema is include_total's schema: the totals r's lists answer
 // (ListSchema.Totals), or both for a document without list bounds.
 func totalsSchema(r *resource) *Schema {
@@ -675,9 +687,13 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 	}
 	params = append(params,
 		&Parameter{Name: filter.ParamCursor, In: "query", Description: "A page_info cursor: the page before or after.", Schema: &Schema{Type: Types{"string"}}},
-		&Parameter{Name: filter.ParamPageSize, In: "query", Description: "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.", Schema: pageSize},
+		&Parameter{Name: filter.ParamPageSize, In: "query", Description: "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.", Schema: pageSize},
 		&Parameter{Name: filter.ParamIncludeTotal, In: "query", Description: totalsDescription(r), Schema: totalsSchema(r)},
 	)
+	offset := offsetSchema(r)
+	if offset != nil {
+		params = append(params, &Parameter{Name: filter.ParamOffset, In: "query", Description: offsetDescription, Schema: offset})
+	}
 	if r.keepsDeletedRows() {
 		params = append(params, &Parameter{Name: filter.ParamIncludeDeleted, In: "query", Description: "Lists soft-deleted rows too.", Schema: &Schema{Type: Types{"boolean"}}})
 	}
@@ -695,6 +711,13 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
 		facets := commaList(filter.ParamFacets, "The fields whose counts the page carries in facets.", nameEnum(r.facetable(), b.open(r)))
 		params = append(params, facets)
+	}
+	for _, grouping := range b.groupingParameters(r) {
+		param := &Parameter{Name: grouping.name, In: "query", Description: grouping.description, Schema: grouping.schema}
+		if grouping.name != filter.ParamGroupLimit {
+			param = commaList(grouping.name, grouping.description, grouping.schema)
+		}
+		params = append(params, param)
 	}
 	masks, err := b.maskParameters(r)
 	if err != nil {
@@ -717,7 +740,7 @@ func (b *builder) maskParameters(r *resource) ([]*Parameter, error) {
 	if len(included) > 0 || open {
 		params = append(params, commaList(filter.ParamInclude, "The relations whose related keys the answer carries in _relations.", nameEnum(included, open)))
 	}
-	expanded := r.relations(true)
+	expanded := r.expandable()
 	if len(expanded) > 0 || open {
 		params = append(params, commaList(filter.ParamExpand, "The relations whose related keys and rows the answer carries in _relations and _expanded.", nameEnum(expanded, open)))
 	}

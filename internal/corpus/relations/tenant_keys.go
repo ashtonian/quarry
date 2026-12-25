@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -133,10 +134,12 @@ type tkGraph struct {
 	tags    *quarry.Resource[tkTag]
 }
 
-func tkResources(t *testing.T, p *quarry.Provider, rels tkRelations) tkGraph {
+// tkResources builds the tenant-keyed fixture's resources on p, the sites
+// under siteOptions beside their key and tenancy.
+func tkResources(t *testing.T, p *quarry.Provider, rels tkRelations, siteOptions ...quarry.ResourceOption) tkGraph {
 	t.Helper()
 	keyed := []quarry.ResourceOption{quarry.PrimaryKey("tenant_id", "id"), quarry.TenantColumn("tenant_id"), quarry.ClientKeys()}
-	sites := quarry.MustDefine[tkSite]("tk_sites", keyed...)
+	sites := quarry.MustDefine[tkSite]("tk_sites", slices.Concat(keyed, siteOptions)...)
 	devices := quarry.MustDefine[tkDevice]("tk_devices", keyed...)
 	tags := quarry.MustDefine[tkTag]("tk_tags", keyed...)
 	whole := rels.pairs

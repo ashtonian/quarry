@@ -323,6 +323,16 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 		})
 	})
 
+	t.Run("groups are a list for no rows", func(t *testing.T) {
+		grouped := client.ListParams[wireItem]{Filter: name.Ne("echo"), GroupBy: []string{"name"}, GroupSort: []string{"-name"}, GroupLimit: 2, NoRows: true}
+		eachTransport(t, srv, served, grouped, "groups", "groups", func(t *testing.T, items wireItems, recorded string) {
+			page, err := items.List(ctx, grouped)
+			must(t, err)
+			checkJSON(t, recorded, encode(t, page))
+			check(t, 2, len(page.Groups.Items))
+		})
+	})
+
 	t.Run("patches", func(t *testing.T) {
 		one, err := items.Patch(ctx, Key{"b"}, wireItemPatch{Labels: client.Set(map[string]string{"env": "prod"})})
 		must(t, err)

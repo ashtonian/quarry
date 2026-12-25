@@ -455,6 +455,40 @@ func TestReadColumns_RefusesAFacetOnAnUnreadColumn(t *testing.T) {
 	assert.NoError(t, err, "facets on read columns")
 }
 
+type usage struct {
+	ID    string         `json:"id"    db:"id"    quarry:"filter,sort"`
+	Plan  string         `json:"plan"  db:"plan"  quarry:"filter,group"`
+	Spend int64          `json:"spend" db:"spend" quarry:"filter,aggregate"`
+	Attrs map[string]any `json:"attrs" db:"attrs" quarry:"filter" paths:"env:string:group"`
+}
+
+// A group's keys and an aggregate answer with their column's values, so
+// neither may read a column the resource does not, whether or not requests
+// may filter by it.
+func TestReadColumns_RefusesAGroupOrAggregateOfAnUnreadColumn(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts []quarry.Option
+		want string
+	}{
+		{"a column's groups", []quarry.Option{quarry.ReadColumns("id", "spend", "attrs"), quarry.QueryOnlyColumns("plan")}, `group "plan": usages does not read column "plan"`},
+		{"a column's aggregates", []quarry.Option{quarry.ReadColumns("id", "plan", "attrs"), quarry.QueryOnlyColumns("spend")}, `aggregate "spend": usages does not read column "spend"`},
+		{"a document path's groups", []quarry.Option{quarry.ReadColumns("id", "plan", "spend"), quarry.QueryOnlyColumns("attrs")}, `group "attrs.env": usages does not read column "attrs"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := quarry.New[usage](fixture.OnSQLite, "usages", tc.opts...)
+			assert.ErrorContains(t, err, tc.want)
+		})
+	}
+
+	t.Run("a path declared later", func(t *testing.T) {
+		r, err := quarry.New[profile](fixture.OnSQLite, "profiles", quarry.ReadColumns("id"), quarry.QueryOnlyColumns("attrs"))
+		require.NoError(t, err)
+		_, err = r.WithPaths(filter.PathDecl{Path: "attrs.units", Type: core.FieldTypeInt, Aggregates: []filter.AggregateFunc{filter.AggregateSum}})
+		assert.ErrorContains(t, err, `aggregate "attrs.units": profiles does not read column "attrs"`)
+	})
+}
+
 type ticket struct {
 	ID     string `json:"id"     db:"id"     quarry:"filter,sort"`
 	Title  string `json:"title"  db:"title"  quarry:"filter,sort"`

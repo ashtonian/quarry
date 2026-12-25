@@ -11,12 +11,15 @@ import (
 )
 
 // The members a Row writes after its item's (Row.MarshalJSONTo), named as
-// a page names the same maps; Define refuses them as members of T's
+// a page names the same maps but for a path's, whose owners are rows the
+// row expands and not the row itself; Define refuses them as members of T's
 // (checkRowMembers).
 const (
-	RowRelationsMember = "_relations"
-	RowTruncatedMember = "_truncated"
-	RowExpandedMember  = "_expanded"
+	RowRelationsMember     = "_relations"
+	RowTruncatedMember     = "_truncated"
+	RowPathRelationsMember = "_path_relations"
+	RowPathTruncatedMember = "_path_truncated"
+	RowExpandedMember      = "_expanded"
 )
 
 // CopyMembers writes the object dec holds to enc but for its closing
@@ -78,7 +81,7 @@ func checkRowMembers(t reflect.Type) error {
 		err = fmt.Errorf("reading the JSON member names of %s: %w", gowalker.TypeText(t), err)
 		return err
 	}
-	for _, member := range []string{RowRelationsMember, RowTruncatedMember, RowExpandedMember} {
+	for _, member := range []string{RowRelationsMember, RowTruncatedMember, RowPathRelationsMember, RowPathTruncatedMember, RowExpandedMember} {
 		f, ok := encoded.External(member)
 		if ok {
 			err = fmt.Errorf("field %s encodes as member %q, which a get's row (Row) carries its related keys and rows in", f.GoName(), member)

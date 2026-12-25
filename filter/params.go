@@ -5,16 +5,24 @@ import "strings"
 // List request query parameters: the HTTP contract of a list endpoint built
 // on this package. HTTP handlers read them, the TypeScript SDK sends them,
 // and QueryParamParser skips them, so a flat
-// query-param filter never mistakes one for a field.
+// query-param filter never mistakes one for a field. ParamOffset is the
+// exception: it is a list parameter only where a resource offers offset
+// paging, so a field named offset stays filterable everywhere else, and
+// QueryParamParser skips it only when told to (QueryParamAccept).
 const (
 	ParamFilter         = "filter"          // JSON filter expression
 	ParamSort           = "sort"            // "-price,name"
 	ParamCursor         = "cursor"          // page_info cursor
+	ParamOffset         = "offset"          // rows skipped, on a resource with offset paging
 	ParamPageSize       = "page_size"       // items per page
 	ParamIncludeTotal   = "include_total"   // "exact" or "estimated": populate page_info.total_count
 	ParamIncludeDeleted = "include_deleted" // "true": include soft-deleted rows
 	ParamSearch         = "search"          // free-text search
 	ParamFacets         = "facets"          // comma-separated facet fields
+	ParamGroupBy        = "group_by"        // comma-separated group terms (Grouping)
+	ParamAggregate      = "aggregate"       // comma-separated field:function aggregates
+	ParamGroupSort      = "group_sort"      // "-count,price:sum"
+	ParamGroupLimit     = "group_limit"     // groups answered
 	ParamFields         = "fields"          // comma-separated response field mask
 	ParamInclude        = "include"         // comma-separated relation fields to project as _relations
 	ParamExpand         = "expand"          // comma-separated relation fields whose rows _expanded carries

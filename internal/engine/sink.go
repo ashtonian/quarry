@@ -28,11 +28,12 @@ type listSink struct {
 	// estimated is a total the planner estimated (Estimate).
 	estimated bool
 	facets    []filter.FacetResult
+	groups    *filter.Groups
 	includes  []pageInclude
-	// expand are the request's expansions, and expanded the rows each
-	// relation's Expanded scanned, by relation.
+	// expand are the request's expansions, and expanded what Expanded
+	// scanned of each, by path.
 	expand   []listExpansion
-	expanded map[string]map[string]any
+	expanded map[string]expandedSet
 	// built is the page, once Keys or result has built it from items
 	// (built.Page is then set).
 	built RowsPage
@@ -61,6 +62,8 @@ func (s *listSink) Estimate(n int64) { s.total, s.estimated, s.atLeast = &n, tru
 
 func (s *listSink) Facets(results []filter.FacetResult) { s.facets = results }
 
+func (s *listSink) Groups(groups *filter.Groups) { s.groups = groups }
+
 func (s *listSink) Reset() { *s = listSink{r: s.r, list: s.list, expand: s.expand} }
 
 func (s *listSink) Keys() ([]core.Key, error) {
@@ -81,16 +84,44 @@ func (s *listSink) Keys() ([]core.Key, error) {
 }
 
 func (s *listSink) Include(field string, rows filter.IncludeRows) {
+	i := expansionAt(s.expand, field)
+	if i >= 0 && s.expand[i].parent >= 0 {
+		parent := s.expand[s.expand[i].parent]
+		rows = ownersNamed(rows, s.expanded[parent.path].names)
+	}
 	s.includes = append(s.includes, pageInclude{field: field, rows: rows})
 }
 
-func (s *listSink) Expanded(field string, rows backend.Rows) error {
-	i := slices.IndexFunc(s.expand, func(e listExpansion) bool {
-		ok := e.name == field
-		return ok
-	})
+// ownersNamed is rows with each owner named as the page names the row: a
+// path's owners are the rows its parent read, which a statement names by
+// their whole keys and the page as their own expansion does.
+func ownersNamed(rows filter.IncludeRows, names map[string]string) filter.IncludeRows {
+	named := filter.IncludeRows{IDs: make(map[string][]string, len(rows.IDs))}
+	for owner, keys := range rows.IDs {
+		name, ok := names[owner]
+		if ok {
+			named.IDs[name] = keys
+		}
+	}
+	for _, owner := range rows.Truncated {
+		name, ok := names[owner]
+		if ok {
+			named.Truncated = append(named.Truncated, name)
+		}
+	}
+	slices.Sort(named.Truncated)
+	return named
+}
+
+func (s *listSink) ExpandedKeys(path string) []core.Key {
+	set := s.expanded[path]
+	return set.keys
+}
+
+func (s *listSink) Expanded(path string, rows backend.Rows) error {
+	i := expansionAt(s.expand, path)
 	if i < 0 {
-		err := fmt.Errorf("quarry: %s: related rows of %q, which the list does not expand", s.r.Table, field)
+		err := fmt.Errorf("quarry: %s: related rows of %q, which the list does not expand", s.r.Table, path)
 		return err
 	}
 	e := s.expand[i]
@@ -104,9 +135,9 @@ func (s *listSink) Expanded(field string, rows backend.Rows) error {
 		return err
 	}
 	if s.expanded == nil {
-		s.expanded = make(map[string]map[string]any, len(s.expand))
+		s.expanded = make(map[string]expandedSet, len(s.expand))
 	}
-	s.expanded[field] = read
+	s.expanded[path] = read
 	return nil
 }
 
@@ -125,7 +156,7 @@ func (s *listSink) page() (RowsPage, error) {
 }
 
 // result is the list's page with its total when the list counted, its
-// facet counts, its includes and its expansions' keys and rows, held to
+// facet counts, its groups, its includes and its expansions' keys and rows, held to
 // each other (agree).
 func (s *listSink) result() (RowsPage, error) {
 	page, err := s.page()
@@ -138,13 +169,18 @@ func (s *listSink) result() (RowsPage, error) {
 		page.PageInfo.TotalCountAtLeast = s.atLeast
 	}
 	page.Facets = filter.FacetMap(s.facets)
+	page.Groups = s.groups
 	for _, include := range s.includes {
 		filter.SetInclude(page.Page, include.field, include.rows)
 	}
+	// A path follows its parent, so the rows that own it are settled.
 	for _, e := range s.expand {
-		rows := s.expanded[e.name]
-		agree(page.Page, e.name, rows)
-		filter.SetExpanded(page.Page, e.name, rows)
+		rows := s.expanded[e.path].rows
+		if e.parent >= 0 {
+			disown(page.Page, e.path, s.expanded[s.expand[e.parent].path].rows)
+		}
+		agree(page.Page, e.path, rows)
+		filter.SetExpanded(page.Page, e.path, rows)
 	}
 	return page, nil
 }

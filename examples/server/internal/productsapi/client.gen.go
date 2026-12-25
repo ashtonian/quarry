@@ -1094,7 +1094,7 @@ type ProductListBody struct {
 	// IncludeTotal Counts the rows the list matches in page_info.total_count.
 	IncludeTotal *ProductListBodyIncludeTotal `json:"include_total,omitempty"`
 
-	// PageSize Rows per page, at most the resource's maximum; 0 for the facets or the total alone.
+	// PageSize Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.
 	PageSize *int `json:"page_size,omitempty"`
 
 	// Sort The sort fields, comma-separated, each descending after a "-".
@@ -1122,7 +1122,7 @@ type ProductMergePatch struct {
 // ProductMergePatchCategory defines model for ProductMergePatch.Category.
 type ProductMergePatchCategory string
 
-// ProductPage A page of products: its rows, the cursors either side, and what the request includes, expands and facets.
+// ProductPage A page of products: its rows, the cursors either side, and what the request includes, expands, facets and groups.
 type ProductPage struct {
 	UnderscoreExpanded  *map[string]any `json:"_expanded,omitempty"`
 	UnderscoreRelations *map[string]any `json:"_relations,omitempty"`
@@ -1232,8 +1232,16 @@ type SchemaDocumentBodySchema struct {
 	Refused           *[]string                                 `json:"refused,omitempty"`
 }
 
+// SchemaDocumentExpandPathSchema defines model for SchemaDocument.ExpandPathSchema.
+type SchemaDocumentExpandPathSchema struct {
+	ExpandLimit *int64  `json:"expand_limit,omitempty"`
+	Kind        *string `json:"kind,omitempty"`
+	Target      *string `json:"target,omitempty"`
+}
+
 // SchemaDocumentFilterFieldSchema defines model for SchemaDocument.FilterFieldSchema.
 type SchemaDocumentFilterFieldSchema struct {
+	Aggregates  *[]string                                   `json:"aggregates,omitempty"`
 	DataType    *string                                     `json:"data_type,omitempty"`
 	Description *string                                     `json:"description,omitempty"`
 	Elem        *string                                     `json:"elem,omitempty"`
@@ -1244,6 +1252,7 @@ type SchemaDocumentFilterFieldSchema struct {
 	Expandable  *bool                                       `json:"expandable,omitempty"`
 	Facetable   *bool                                       `json:"facetable,omitempty"`
 	GeoConfig   *SchemaDocumentGeoConfigSchema              `json:"geo_config,omitempty"`
+	Groupable   *bool                                       `json:"groupable,omitempty"`
 	Includable  *bool                                       `json:"includable,omitempty"`
 	Indexed     *bool                                       `json:"indexed,omitempty"`
 	Label       *string                                     `json:"label,omitempty"`
@@ -1270,12 +1279,17 @@ type SchemaDocumentGeoConfigSchema struct {
 
 // SchemaDocumentListSchema defines model for SchemaDocument.ListSchema.
 type SchemaDocumentListSchema struct {
-	DefaultPageSize *int64    `json:"default_page_size,omitempty"`
-	DeletedRows     *bool     `json:"deleted_rows,omitempty"`
-	MaxExpandRows   *int64    `json:"max_expand_rows,omitempty"`
-	MaxPageSize     *int64    `json:"max_page_size,omitempty"`
-	Totals          *[]string `json:"totals"`
-	TotalsUpTo      *int64    `json:"totals_up_to,omitempty"`
+	DefaultPageSize *int64                                     `json:"default_page_size,omitempty"`
+	DeletedRows     *bool                                      `json:"deleted_rows,omitempty"`
+	ExpandDepth     *int64                                     `json:"expand_depth,omitempty"`
+	ExpandPaths     *map[string]SchemaDocumentExpandPathSchema `json:"expand_paths,omitempty"`
+	MaxAggregates   *int64                                     `json:"max_aggregates,omitempty"`
+	MaxExpandRows   *int64                                     `json:"max_expand_rows,omitempty"`
+	MaxGroups       *int64                                     `json:"max_groups,omitempty"`
+	MaxOffset       *int64                                     `json:"max_offset,omitempty"`
+	MaxPageSize     *int64                                     `json:"max_page_size,omitempty"`
+	Totals          *[]string                                  `json:"totals"`
+	TotalsUpTo      *int64                                     `json:"totals_up_to,omitempty"`
 }
 
 // SchemaDocumentMaskSchema defines model for SchemaDocument.MaskSchema.
@@ -1938,7 +1952,7 @@ type ListProductParams struct {
 	// Cursor A page_info cursor: the page before or after.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
-	// PageSize Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.
+	// PageSize Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.
 	PageSize *int `form:"page_size,omitempty" json:"page_size,omitempty"`
 
 	// IncludeTotal Counts the rows the list matches in page_info.total_count.
@@ -4052,7 +4066,7 @@ type ClientInterface interface {
 
 	// ListProduct List products
 	//
-	// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.
+	// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.
 	//
 	// Corresponds with GET /api/products (the `ListProduct` operationId).
 	ListProduct(ctx context.Context, params *ListProductParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4239,7 +4253,7 @@ func (c *Client) DeleteManyProduct(ctx context.Context, params *DeleteManyProduc
 
 // ListProduct List products
 //
-// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.
+// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.
 //
 // Corresponds with GET /api/products (the `ListProduct` operationId).
 func (c *Client) ListProduct(ctx context.Context, params *ListProductParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6186,7 +6200,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListProductWithResponse List products
 	//
-	// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.
+	// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -8020,7 +8034,7 @@ func (c *ClientWithResponses) DeleteManyProductWithResponse(ctx context.Context,
 
 // ListProductWithResponse List products
 //
-// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.
+// A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.
 //
 // Returns a wrapper object for the known response body format(s).
 //

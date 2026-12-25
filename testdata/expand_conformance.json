@@ -542,6 +542,924 @@
         "message": "a page expanding 1 relations holds at most 500 rows, its share of the 500 related rows a page expands; got page_size 600",
         "parameter": "page_size"
       }
+    },
+    {
+      "name": "a path where the resource expands none",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2071",
+        "message": "expand field 'children.subs' does not exist",
+        "field": "children.subs"
+      }
+    },
+    {
+      "name": "a path splitting the share with the relation it runs through",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs"
+      ],
+      "page_size": 50,
+      "page_rows": 50,
+      "per_item": {
+        "children": 2,
+        "children.subs": 2
+      }
+    },
+    {
+      "name": "a path beside the shorter one it runs through",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs",
+        "children"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "per_item": {
+        "children": 5,
+        "children.subs": 4
+      }
+    },
+    {
+      "name": "a path beside a relation",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs",
+        "tags"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "per_item": {
+        "children": 4,
+        "children.subs": 4,
+        "tags": 16
+      }
+    },
+    {
+      "name": "a path through a belongs-to",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.owner"
+      ],
+      "page_size": 50,
+      "page_rows": 50,
+      "per_item": {
+        "children": 5,
+        "children.owner": 1
+      }
+    },
+    {
+      "name": "a path of three",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 3,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "children.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "children.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "children.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "parent.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "parent.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "tags.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "tags.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs.subs"
+      ],
+      "page_size": 4,
+      "page_rows": 4,
+      "per_item": {
+        "children": 3,
+        "children.subs": 3,
+        "children.subs.subs": 4
+      }
+    },
+    {
+      "name": "a page of one over a path of three",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 3,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "children.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "children.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "children.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "parent.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "parent.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.owner.children": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "tags.owner.parent": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 1
+          },
+          "tags.owner.tags": {
+            "kind": "has_many",
+            "target": "cap_items",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.subs.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs.subs"
+      ],
+      "page_size": 1,
+      "page_rows": 1,
+      "per_item": {
+        "children": 5,
+        "children.subs": 4,
+        "children.subs.subs": 4
+      }
+    },
+    {
+      "name": "a belongs-to before a to-many",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "boss.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "boss.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "boss": 20
+      },
+      "belongs_to": [
+        "boss"
+      ],
+      "expand": [
+        "boss.subs"
+      ],
+      "page_size": 50,
+      "page_rows": 50,
+      "per_item": {
+        "boss": 5,
+        "boss.subs": 4
+      }
+    },
+    {
+      "name": "two paths of one relation",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs",
+        "children.owner"
+      ],
+      "page_size": 20,
+      "page_rows": 20,
+      "per_item": {
+        "children": 2,
+        "children.owner": 4,
+        "children.subs": 4
+      }
+    },
+    {
+      "name": "a path of as many rows as items",
+      "list": {
+        "default_page_size": 1,
+        "max_page_size": 1000,
+        "max_expand_rows": 20,
+        "expand_depth": 2,
+        "expand_paths": {
+          "a.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "a.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "a": 20
+      },
+      "expand": [
+        "a.subs"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "per_item": {
+        "a": 1,
+        "a.subs": 1
+      }
+    },
+    {
+      "name": "fewer expanded rows than a path's items",
+      "list": {
+        "default_page_size": 1,
+        "max_page_size": 1000,
+        "max_expand_rows": 10,
+        "expand_depth": 2,
+        "expand_paths": {
+          "a.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "a.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "a": 20
+      },
+      "expand": [
+        "a.subs"
+      ],
+      "page_size": 6,
+      "page_rows": 6,
+      "error": {
+        "code": "E2067",
+        "message": "a page expanding 2 relations holds at most 5 rows, its share of the 10 related rows a page expands; got page_size 6",
+        "parameter": "page_size"
+      }
+    },
+    {
+      "name": "a path past the depth",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.subs.subs"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2083",
+        "message": "cap_owners expands paths of at most 2 relations, got \"children.subs.subs\"",
+        "field": "children.subs.subs"
+      }
+    },
+    {
+      "name": "a path of no relation",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.nope"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2083",
+        "message": "field 'children.nope' is not an expandable relation",
+        "field": "children.nope"
+      }
+    },
+    {
+      "name": "a path of a field that is no relation",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "children.id"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2083",
+        "message": "field 'children.id' is not an expandable relation",
+        "field": "children.id"
+      }
+    },
+    {
+      "name": "a path from a field of no name",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "nope.subs"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2071",
+        "message": "expand field 'nope' does not exist",
+        "field": "nope"
+      }
+    },
+    {
+      "name": "a path from a field that is no relation",
+      "list": {
+        "default_page_size": 50,
+        "max_page_size": 200,
+        "max_expand_rows": 500,
+        "expand_depth": 2,
+        "expand_paths": {
+          "children.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "children.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "parent.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "parent.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          },
+          "tags.owner": {
+            "kind": "belongs_to",
+            "target": "cap_owners",
+            "expand_limit": 20
+          },
+          "tags.subs": {
+            "kind": "has_many",
+            "target": "cap_subs",
+            "expand_limit": 4
+          }
+        }
+      },
+      "relations": {
+        "children": 20,
+        "parent": 1,
+        "tags": 20
+      },
+      "expand": [
+        "id.subs"
+      ],
+      "page_size": 10,
+      "page_rows": 10,
+      "error": {
+        "code": "E2083",
+        "message": "field 'id' is not an expandable relation",
+        "field": "id"
+      }
     }
   ]
 }

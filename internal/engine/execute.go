@@ -260,7 +260,7 @@ func (r *Core) includeKeys(list *backend.ListRequest, keys map[string]int) error
 			return err
 		}
 		expanded := slices.ContainsFunc(list.Expand, func(e backend.Expansion) bool {
-			ok := e.Relation.ExternalName == name
+			ok := e.Path == name
 			return ok
 		})
 		if expanded {
@@ -328,6 +328,11 @@ func (r *Core) list(ctx context.Context, reads sqlexec.Executor, list backend.Li
 		if err != nil {
 			return RowsPage{}, err
 		}
+	}
+	// A path's statement is typed by the tables of the resource owning its
+	// rows, which the checks above may have read since the list composed.
+	if len(expand) > 0 {
+		list.Catalog = r.provider.typing()
 	}
 	sink := &listSink{r: r, list: list, expand: expand}
 	err := reads.List(ctx, list, sink)

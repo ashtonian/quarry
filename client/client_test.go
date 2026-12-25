@@ -517,6 +517,19 @@ func TestListParams_LeavesZeroMembersOut(t *testing.T) {
 	checkJSON(t, `{"expand":["parts"]}`, string(body))
 }
 
+func TestListParams_EncodesAGrouping(t *testing.T) {
+	grouped := ListParams[item]{
+		GroupBy: []string{"status", "created_at:day"}, Aggregate: []string{"price:sum"},
+		GroupSort: []string{"-price:sum", "status"}, GroupLimit: 5,
+	}
+	q, err := grouped.Untyped().Values()
+	must(t, err)
+	check(t, "aggregate=price%3Asum&group_by=status%2Ccreated_at%3Aday&group_limit=5&group_sort=-price%3Asum%2Cstatus", q.Encode())
+	body, err := grouped.Untyped().Body()
+	must(t, err)
+	checkJSON(t, `{"group_by":["status","created_at:day"],"aggregate":["price:sum"],"group_sort":["-price:sum","status"],"group_limit":5}`, string(body))
+}
+
 // noRowsCase is a case of testdata/no_rows_conformance.json: a list's
 // parameters and the server's verdict on them.
 type noRowsCase struct {
@@ -524,12 +537,15 @@ type noRowsCase struct {
 	NoRows       bool                `json:"no_rows"`
 	PageSize     int                 `json:"page_size"`
 	Cursor       string              `json:"cursor"`
+	Offset       int                 `json:"offset"`
 	Sort         string              `json:"sort"`
 	Include      []string            `json:"include"`
 	Fields       []string            `json:"fields"`
 	Expand       []string            `json:"expand"`
 	ExpandFields map[string][]string `json:"expand_fields"`
 	Facets       []string            `json:"facets"`
+	GroupBy      []string            `json:"group_by"`
+	Aggregate    []string            `json:"aggregate"`
 	IncludeTotal Total               `json:"include_total"`
 	Error        *struct {
 		Code      Code   `json:"code"`
@@ -540,9 +556,9 @@ type noRowsCase struct {
 
 func (c noRowsCase) params() ListParams[item] {
 	p := ListParams[item]{
-		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor,
+		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor, Offset: c.Offset,
 		Include: c.Include, Fields: c.Fields, Expand: c.Expand, ExpandFields: c.ExpandFields,
-		Facets: c.Facets, IncludeTotal: c.IncludeTotal,
+		Facets: c.Facets, GroupBy: c.GroupBy, Aggregate: c.Aggregate, IncludeTotal: c.IncludeTotal,
 	}
 	if c.Sort != "" {
 		p.Sort = Sort[item]{NewSortKey[item](c.Sort).Asc()}
@@ -552,8 +568,8 @@ func (c noRowsCase) params() ListParams[item] {
 
 // Values and Body refuse a list for no rows as the server refuses it, on
 // every case of testdata/no_rows_conformance.json: beside a parameter that
-// shapes rows, the first in the server's order, and with neither facets
-// nor a total, each with the server's code, message and parameter; the
+// shapes rows, the first in the server's order, and with no facets, groups
+// or total, each with the server's code, message and parameter; the
 // lists it takes, they encode.
 func TestListParams_RefusesAListForNoRowsAsTheServerDoes(t *testing.T) {
 	var corpus struct {
@@ -649,6 +665,16 @@ func TestRow_SplitsTheItemFromItsOwnMembers(t *testing.T) {
 	encoded, err := json.Marshal(raw)
 	must(t, err)
 	check(t, sent, string(encoded))
+
+	paths := `{"id":"d1","_path_relations":{"commands.receipts":{"c1":["r1"]}},"_path_truncated":{"commands.receipts":["c1"]}}`
+	var deep Row[json.RawMessage]
+	must(t, json.Unmarshal([]byte(paths), &deep))
+	check(t, `{"id":"d1"}`, string(deep.Item), "a path's members are the row's own")
+	checkDeep(t, map[string]map[string][]string{"commands.receipts": {"c1": {"r1"}}}, deep.PathRelations)
+	checkDeep(t, map[string][]string{"commands.receipts": {"c1"}}, deep.PathTruncated)
+	encoded, err = json.Marshal(deep)
+	must(t, err)
+	check(t, paths, string(encoded))
 
 	var bare Row[map[string]string]
 	must(t, json.Unmarshal([]byte(`{"id":"d1"}`), &bare))

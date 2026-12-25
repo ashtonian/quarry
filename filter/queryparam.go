@@ -23,6 +23,7 @@ var reservedParams = map[string]bool{ //nolint:gochecknoglobals // read-only
 	ParamFilter: true, ParamSort: true, ParamCursor: true, ParamPageSize: true,
 	ParamIncludeTotal: true, ParamIncludeDeleted: true, ParamSearch: true,
 	ParamFacets: true, ParamFields: true, ParamInclude: true, ParamExpand: true,
+	ParamGroupBy: true, ParamAggregate: true, ParamGroupSort: true, ParamGroupLimit: true,
 }
 
 // IsListParam reports whether name is one of the list request parameters

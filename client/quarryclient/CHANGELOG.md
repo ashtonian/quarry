@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.41.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.40.0...client/quarryclient/v0.41.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* quarryclient requires github.com/ashtonian/pkg/httpx v0.11.0, so a caller that builds its *http.Client with httpx names each transport by its package: httpx.NewRetryTransport is retry.New, httpx.WithMaxAttempts is retry.WithMaxAttempts, httpx.WithReplaySafe is retry.WithReplaySafe, httpx.NewBearerTokenProvider is auth.NewBearer and httpx.ErrCircuitOpen is breaker.ErrOpen. The release notes of httpx v0.11.0 list every name.
+* the Config of quarrysql, quarrypgx, quarrycrdb and quarryclient names its settings in the struct tag config:"..." where it had koanf:"...". Load them with github.com/ashtonian/pkg/config v0.19.0 or later: an earlier release does not read the tag.
+* group_by, aggregate, group_sort and group_limit are list parameters of every resource. A flat query parameter of one of these names is no longer read as a field filter, and QueryParamAccept refuses them.
+
+### Features
+
+* declare fields in code, page by offset, expand paths and group rows ([#77](https://github.com/ashtonian/quarry/issues/77)) ([c1f12c9](https://github.com/ashtonian/quarry/commit/c1f12c9cc7108aa1fcc0fac44ddb33a0142c4414)), refs [#3](https://github.com/ashtonian/quarry/issues/3) [#4](https://github.com/ashtonian/quarry/issues/4) [#5](https://github.com/ashtonian/quarry/issues/5)
+* describe application types as components, and check documents before a write is sent ([#72](https://github.com/ashtonian/quarry/issues/72)) ([0ceff71](https://github.com/ashtonian/quarry/commit/0ceff712bdad52f99fd578263c7b47bad08fe098)), refs [#14](https://github.com/ashtonian/quarry/issues/14)
+
+
+### Bug Fixes
+
+* hold fixed-size arrays to their type, name refusals in JSON terms, and tag settings for pkg/config v0.19 ([#85](https://github.com/ashtonian/quarry/issues/85)) ([d554da1](https://github.com/ashtonian/quarry/commit/d554da19b008cc917eeca9e3da4f4af8fc559f75))
+
+
+### Miscellaneous Chores
+
+* refuse a typed document's members at their own paths in JSON's terms, and require pgx v5.14.0 and httpx v0.11.0 ([#88](https://github.com/ashtonian/quarry/issues/88)) ([9aca4f1](https://github.com/ashtonian/quarry/commit/9aca4f1e4c5ada496756331a7cfa18f581b0a797))
+
 ## [0.40.0](https://github.com/ashtonian/quarry/compare/client/quarryclient/v0.39.0...client/quarryclient/v0.40.0) (2026-12-24)
 
 

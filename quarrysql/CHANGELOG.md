@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.41.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.40.0...quarrysql/v0.41.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* the Config of quarrysql, quarrypgx, quarrycrdb and quarryclient names its settings in the struct tag config:"..." where it had koanf:"...". Load them with github.com/ashtonian/pkg/config v0.19.0 or later: an earlier release does not read the tag.
+* group_by, aggregate, group_sort and group_limit are list parameters of every resource. A flat query parameter of one of these names is no longer read as a field filter, and QueryParamAccept refuses them.
+
+### Features
+
+* declare fields in code, page by offset, expand paths and group rows ([#77](https://github.com/ashtonian/quarry/issues/77)) ([c1f12c9](https://github.com/ashtonian/quarry/commit/c1f12c9cc7108aa1fcc0fac44ddb33a0142c4414)), refs [#3](https://github.com/ashtonian/quarry/issues/3)
+
+
+### Bug Fixes
+
+* hold fixed-size arrays to their type, name refusals in JSON terms, and tag settings for pkg/config v0.19 ([#85](https://github.com/ashtonian/quarry/issues/85)) ([d554da1](https://github.com/ashtonian/quarry/commit/d554da19b008cc917eeca9e3da4f4af8fc559f75))
+
 ## [0.40.0](https://github.com/ashtonian/quarry/compare/quarrysql/v0.39.0...quarrysql/v0.40.0) (2026-12-24)
 
 

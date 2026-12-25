@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.41.0](https://github.com/ashtonian/quarry/compare/client/v0.40.0...client/v0.41.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* a whole write that names a typed document's members in another case than declared has its refusals in the order of the names declared, where they followed the names sent. A member sent under two names is refused with E2077 at the member's path, "/profile/name", once, where it was refused at the field in the decoder's words; neither value is judged, and the document is held to no constraint. The Go and TypeScript clients refuse such a write at that path before they send it, where they sent it.
+* a create, a replace, an upsert and a JSON Patch add or replace that leave out a fixed-size array of structs held by value inside a typed document, or send null for it or for a list element or map value of that type, are refused with E2077 at each member its elements require (/pair/0/sku), where they were accepted and stored with zero elements; and each element takes its members' defaults, where it was stored with their zero values.
+* a create, a replace, an upsert and a JSON Patch add or replace that give a fixed-size array inside a typed document another number of elements than its type holds are refused with E2077 at the array's path, where they were accepted and stored truncated or zero-filled; and the E2077 of a value a typed document's type does not take names each member on its path as the type declares it (/profile/span), where a whole write that sent the name in another case had it as sent (/profile/Span).
+* group_by, aggregate, group_sort and group_limit are list parameters of every resource. A flat query parameter of one of these names is no longer read as a field filter, and QueryParamAccept refuses them.
+
+### Features
+
+* declare fields in code, page by offset, expand paths and group rows ([#77](https://github.com/ashtonian/quarry/issues/77)) ([c1f12c9](https://github.com/ashtonian/quarry/commit/c1f12c9cc7108aa1fcc0fac44ddb33a0142c4414)), refs [#3](https://github.com/ashtonian/quarry/issues/3) [#4](https://github.com/ashtonian/quarry/issues/4) [#5](https://github.com/ashtonian/quarry/issues/5)
+* describe application types as components, and check documents before a write is sent ([#72](https://github.com/ashtonian/quarry/issues/72)) ([0ceff71](https://github.com/ashtonian/quarry/commit/0ceff712bdad52f99fd578263c7b47bad08fe098)), refs [#14](https://github.com/ashtonian/quarry/issues/14)
+
+
+### Bug Fixes
+
+* hold fixed-size arrays to their type, name refusals in JSON terms, and tag settings for pkg/config v0.19 ([#85](https://github.com/ashtonian/quarry/issues/85)) ([d554da1](https://github.com/ashtonian/quarry/commit/d554da19b008cc917eeca9e3da4f4af8fc559f75))
+* refuse a typed document's members at their own paths in JSON's terms, and require pgx v5.14.0 and httpx v0.11.0 ([#88](https://github.com/ashtonian/quarry/issues/88)) ([9aca4f1](https://github.com/ashtonian/quarry/commit/9aca4f1e4c5ada496756331a7cfa18f581b0a797))
+
 ## [0.40.0](https://github.com/ashtonian/quarry/compare/client/v0.39.0...client/v0.40.0) (2026-12-24)
 
 

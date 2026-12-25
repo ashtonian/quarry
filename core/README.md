@@ -59,7 +59,7 @@ Types:
 - `Enum` / `NewEnum` / `StorageEnum`: a database enum's labels in the order its type declares them, which order its values on every provider: `Labels`, `Position`, `Equal`. `TypeInfo.Enum` holds a field's, and a value that is no label is refused wherever one is read as the type: `corevalue.ScalarOf`, `corevalue.StoredScalarOf`, `corevalue.NormalizeKey`.
 - `IsValueType` / `CheckValueStorage` / `ImpliedSQLType` (the declarations a value type's column takes).
 - `TypeOf` (a column's type: a nullable wrapper is its value's).
-- `MemberTypeOf` (a document member's).
+- `MemberTypeOf` (a document member's type).
 - `NullWrapper` / `NullWrapperOf`: a struct of a value and a `Valid bool` whose zero value is NULL; a column of one is its value's type, so it may be a key or tenant column as a pointer may. A struct with any other field is no wrapper: pgtype.Timestamptz, with its InfinityModifier, stays an object. A wrapper's value is typed as itself: pgtype.UUID's bare `[16]byte` is binary, not a UUID.
 - `TypeInfo`:
   - `WritesItself`: whether the column holds what its document or list type's `driver.Valuer` writes, since it is neither declared a JSON type, by its column type or its storage tag, nor a native array, rather than the JSON or the elements quarry encodes.
@@ -136,7 +136,10 @@ Fields:
 - `Tags`.
 - `Capabilities` (`Has`).
 - `Capability` (the `Capability*` constants, `CapabilityFilter`, … — the `quarry` tag's values, which the `paths` tag's member capabilities share).
-- `Bounds` (`IsZero`, `BoundsValues`, `CountsItems`, `Check`, `CheckMember`: a field's or a document member's `minlen` / `maxlen` / `min` / `max` / `numeric` (a `Numeric`: `Precision`, `Scale`) / `minitems` / `maxitems`, the tags the `Constraint*` constants name) — one walk of a struct type shared by every schema.
+- `Bounds` (`IsZero`, `BoundsValues`, `CountsItems`, `Check`, `CheckMember`: a field's or a document member's `minlen` / `maxlen` / `min` / `max` / `numeric` (a `Numeric`: `Precision`, `Scale`) / `minitems` / `maxitems`, the tags the `Constraint*` constants name).
+
+Those are one walk of a struct type shared by every schema.
+
 - `ParseEnumTag` (an `enum` tag's values: comma-separated, or single-quoted to hold a comma, a leading or trailing space or an empty value).
 - Its inverse `FormatEnumTag` (the tag that lists values, quoting only those that need it, as `quarryerr.EnumMismatchError` writes the tag a database enum's labels make).
 - `EnumAllows` (whether a value is one of them, compared exactly: the one rule filter and patch both apply).
@@ -170,7 +173,7 @@ The declared-constraint names:
 
 A field walk (`StructFieldsOf`, `JSONFieldsOf`, `SchemaGenerator.StructFields`) is compiled once per struct type and tag pair and shared by every generator, resource and stored-document check in the process, so it is read-only. Types are finite and never unloaded, so the walk caches are unbounded: each holds one entry per type it has been asked for.
 
-A `*StructFields` and each `*Field` it yields are shared handles; what their methods return is either another shared handle or a value the caller owns:
+A `*StructFields` and each `*Field` it yields are shared handles; what their methods return is either another shared handle or a value the caller owns.
 
 - `Route`, `Enum` and `Bounds` allocate the caller a copy (`Enum` and `Bounds` only for a field that declares them).
 - `Tags` is a plain value with no references, so the copy `Field.Tags` returns is the caller's.

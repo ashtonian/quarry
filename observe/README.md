@@ -53,7 +53,7 @@ None. A provider takes its observer when it is opened: `quarrysql.Observer`, `qu
   - `Relation`, the relation field of an include or an expansion.
   - `Params`, the Go types of the values it binds, never the values.
   - `Statement()`, the name a failure of the stage carries.
-  - `DescribeStage` builds one from the values a statement binds, each by its type with struct tags left out, `"nil"` for a nil value or a nil pointer.
+- `DescribeStage` builds a `StageDescription` from the values a statement binds, each by its type with struct tags left out, `"nil"` for a nil value or a nil pointer.
 - `StatementName`: the name a failure of a stage carries (`quarryerr.StatementError.Statement`): its name, then its relation (`include tags`).
 - `StageEnd` (`Rows`, `Err`): how a stage ended. `Err` is the cause, never the `*quarryerr.StatementError` that names the stage.
 - `ErrStageNotRun`: a stage of a pipelined batch whose result was never read because another stage of it failed.

@@ -68,8 +68,7 @@ Failures:
 - `DeclarationError` (`Resource`, `Table`, `Declared`, `Database`: a key, unique constraint, relation or database-filled column a resource declares that its table's catalog contradicts).
 - `EnumMismatchError` (a column the resource and the catalog declare different enums of).
 - `BodyReadError` (`Table`, `Request`, `Err`: a request body that could not be read to its end, no `*Error`).
-
-The [error guide](../docs/http-errors.md) says how each is answered.
+- The [error guide](../docs/http-errors.md) says how each is answered.
 
 The field rule: `Details[DetailField]` names the one field an error is about, as the request named it:
 
@@ -106,11 +105,14 @@ The package's own test is its example. The catalog is held to `testdata/error_co
 
 - *Health*: nothing to probe; the package holds no state beyond the catalog, which is read-only after initialisation.
 - *Metrics and logs*: none of its own. Count refusals by `Error.Code`, a bounded set (`Codes`); never label a metric by `Message`, `Path` or a `Details` value, which the request chooses.
-- *Failure modes*:
-  - A client sees a code no handler matches: compare against `Codes()` and the [error guide](../docs/http-errors.md); a code outside the catalog is an application's own and vouches for nothing (`IsErrorUserFacing` is false).
-  - `errors.Is` is false against the code of an error known to carry it: something re-created the error instead of wrapping it with `%w`. `Error.Is` matches by code through `Unwrap` chains only.
-  - `errors.As` finds no `*Error` in a write's or a read's error: the store refused the request, not the parser. A constraint violation is a `*ConstraintError` under the `*StatementError` of the statement that failed (`errors.Is(err, quarryerr.ErrConflict)` for the key or a unique constraint), and a missing row is `quarry.ErrNotFound`.
-  - Pass the store's error to `exchange.Coded` for the code a client is answered with; a NOT NULL violation of a column no body of the write fills (`Member` empty) has none and is the server's failure.
+
+*Failure modes*:
+
+- A client sees a code no handler matches: compare against `Codes()` and the [error guide](../docs/http-errors.md); a code outside the catalog is an application's own and vouches for nothing (`IsErrorUserFacing` is false).
+- `errors.Is` is false against the code of an error known to carry it: something re-created the error instead of wrapping it with `%w`. `Error.Is` matches by code through `Unwrap` chains only.
+- `errors.As` finds no `*Error` in a write's or a read's error: the store refused the request, not the parser.
+  - A constraint violation is a `*ConstraintError` under the `*StatementError` of the statement that failed (`errors.Is(err, quarryerr.ErrConflict)` for the key or a unique constraint), and a missing row is `quarry.ErrNotFound`.
+  - Pass the error to `exchange.Coded` for the code a client is answered with; a NOT NULL violation of a column no body of the write fills (`Member` empty) has none and is the server's failure.
 
 ## Security
 

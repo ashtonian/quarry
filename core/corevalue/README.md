@@ -31,7 +31,7 @@ Order:
   - NULL last.
   - Numbers and decimals by value.
   - A float column's NaN after `+Inf` and equal to NaN, as PostgreSQL orders float8.
-  - A decimal column's `NaN` and infinity texts as it orders numeric.
+  - A decimal column's `NaN` and infinity texts as PostgreSQL orders numeric.
   - A float32 column's finite values at float32 precision.
   - Strings by code point.
   - A database enum's labels by their position (`core.TypeInfo.Enum`).
@@ -59,7 +59,7 @@ Scalars:
   - The zero `Scalar` is no value.
 - `ScalarOf` (a value of a column's type as its `Scalar`, read as `StoredValue` reads it; NULL, a value the type cannot hold and an unordered type are errors).
 - `StoredScalarOf`: a row's stored value as its `Scalar`, the `Scalar` `ScalarOf` reads from `StoredScalar`'s value, and false for NULL.
-  - A value a store holds in its canonical form is read without normalizing or boxing it, for a reader of every row: a string column's string, a UUID's or a timestamp's canonical text, a signed 64-bit int column's `int64`, a float64 column's `float64`, a decimal's text, a bool.
+  - A value a store holds in its canonical form is read without normalizing or boxing it, for a reader of every row. Such a value is a string column's string, a UUID's or a timestamp's canonical text, a signed 64-bit int column's `int64`, a float64 column's `float64`, a decimal's text, a bool.
   - Any other is normalized once and read from its canonical value, never parsed twice.
   - It is the one reading a filter, a sort key and a memory store's key share.
 - `CompareScalars`: two `Scalar`s of one type in `CompareCanonical`'s order. `CompareCanonical` orders a number by the one number order both share, read without its `Scalar`, and any other value as its `Scalar`; ok is false for two of different kinds.

@@ -31,7 +31,7 @@ Evaluation:
   - An operand its operator does not take.
   - A key set of no table, columns or keys.
   - A JSON array document's condition on a field that is no element path.
-- `CompileFilter` refuses an operand its field's type does not hold, a relation predicate and a geo operator on native storage, which only SQL evaluates.
+  - And an operand its field's type does not hold, a relation predicate and a geo operator on native storage, which only SQL evaluates.
 - `CompiledFilter` (the zero value selects every row; safe for concurrent use).
 - `Row` (a field's value in the canonical domain).
 - `RowFunc`.

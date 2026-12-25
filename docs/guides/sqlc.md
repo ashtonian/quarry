@@ -1,10 +1,10 @@
 # sqlc and quarry
 
-[Package overview](../README.md)
+[Package overview](../../README.md)
 
 sqlc generates type-checked Go from SQL written in advance. quarry builds the SQL a request asks for at run time, held to the schema and scope the server declares. One application uses both on one database: sqlc for the queries the application fixes, quarry for the ones its clients shape, and one transaction where a write needs both.
 
-The [sqlc example](../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.31.1, pgx v5.13.0 and PostgreSQL 18.
+The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.31.1, pgx v5.13.0 and PostgreSQL 18.
 
 ## Who owns which query
 
@@ -12,7 +12,7 @@ The [sqlc example](../examples/sqlc/README.md) is this page as a runnable module
 - **quarry owns what a client shapes:** lists with the client's filters, sorts, cursors, facets and field masks, and creates, patches, replaces and deletes held to the scope. Where sqlc would need a query per combination, quarry needs one resource.
 - **Each layer enforces only its own scope.** quarry holds every statement to the scope's tenant, live rows and policy. A sqlc query holds only what its SQL says. Name the tenant in its `WHERE` clause, add `deleted_at IS NULL` where the resource has a `quarry.DeletedColumn`, and refuse a scope without a tenant before calling it, as quarry does (`quarry.ErrTenantRequired`). Every fixed query in the example takes the tenant as its first parameter.
 
-The [grammar mapping](grammar-mapping.md) sets each quarry operator, list parameter, sort, page and patch form against the SQL a fixed sqlc query writes for it.
+The [grammar mapping](../reference/grammar-mapping.md) sets each quarry operator, list parameter, sort, page and patch form against the SQL a fixed sqlc query writes for it.
 
 ## One pool, one transaction
 
@@ -55,7 +55,7 @@ err = shared.Commit(ctx)
   - Its tests prove it in both directions: a `CHECK` that refuses the audit entry rolls back the device quarry created, and a device quarry refuses writes no entry.
 - **Commit through quarry's `Tx`.** On PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`: the connection failed, or the context `Commit` was given ended, while the database was committing. `tx.Commit` returns pgx's error alone. After `ErrCommitUnknown` the device and its entry may both be stored, so read the device back before registering it again. SQLite's commit never leaves its outcome unknown.
 - **Classify errors by code.** quarry returns its own errors (`quarry.ErrConflict`, `*quarryerr.StatementError`). sqlc returns the driver's: `*pgconn.PgError` with its SQLSTATE, or `*sqlite.Error` with its result code. Classify those with `errors.As` and the code, as the example's tests do for a `CHECK` violation (`23514`, `SQLITE_CONSTRAINT_CHECK`).
-- **CockroachDB.** In a transaction wrapped with `quarrycrdb.Tx`, a serialization failure can abort the whole transaction. Run it again from its start ([transactions](integrations.md#transactions)).
+- **CockroachDB.** In a transaction wrapped with `quarrycrdb.Tx`, a serialization failure can abort the whole transaction. Run it again from its start ([transactions](transactions.md)).
 
 ## Types
 
@@ -74,7 +74,7 @@ The cost is one mapping function per resource a fixed query returns rows of. The
 
 ### One struct
 
-sqlc's model is the resource's type. `emit_json_tags` and `emit_db_tags` give it the JSON names and columns quarry reads, and [`quarry.Fields`](schema-configuration.md#declaring-fields-in-code) declares the rest in Go, where the compiler checks each field it names:
+sqlc's model is the resource's type. `emit_json_tags` and `emit_db_tags` give it the JSON names and columns quarry reads, and [`quarry.Fields`](declare-a-resource.md#declaring-fields-in-code) declares the rest in Go, where the compiler checks each field it names:
 
 ```go
 var d onestructdb.Device
@@ -179,7 +179,7 @@ sqlc fixes each query when it generates the code. Its open requests for dynamic 
 
 **sqlc workaround:** `= ANY(@ids::text[])` on PostgreSQL. On SQLite and MySQL, `sqlc.slice` rewrites the statement's text on each call, one `?` per element, so each length of the list is a statement of its own to the driver's statement cache. An empty list becomes `IN (NULL)`, which matches no row, and `NOT IN (NULL)` matches none either.
 
-**quarry:** `$in`, which binds the set as one parameter whatever its size ([sets](queries.md#sets)).
+**quarry:** `$in`, which binds the set as one parameter whatever its size ([sets](../reference/filter-grammar.md#sets)).
 
 ### Totals and facets
 

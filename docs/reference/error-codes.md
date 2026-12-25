@@ -1,0 +1,75 @@
+# Error codes
+
+All known codes describe permanent failures and are listed below; retry and catalog classification belong to the consumer. `exchange.Status(code)` answers each code's status, the HTTP column below, so a handler that writes `client.Error` itself needs no table of its own; a code quarry does not define is 422. A code quarry no longer raises is retired, never given to another error: [`testdata/retired_error_codes.json`](../../testdata/retired_error_codes.json) lists each with the release that last raised it.
+
+<!-- BEGIN rendered error-codes: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| E2061 | 422 | Filter cost exceeds `MaxCost` |
+| E2062 | 422 | `$in` / `$nin` value is not an array |
+| E2063 | 422 | Filter or patch body exceeds `MaxInputSize` (for a patch body read from a request, 1 MiB when `MaxInputSize` is unlimited), or a POST list body exceeds `MaxListBodySize` |
+| E2064 | 422 | Patch operation not allowed on the path, or a null that clears a field whose operations allow no `remove`: a JSON Patch `replace` or `add` of null, a merge-patch null, or a replace body's null over a stored value; and a patch that removes or nulls a field `required` on `patch`, or moves from it |
+| E2065 | 422 | Sort values at a page boundary too large for a cursor |
+| E2066 | 422 | Too many patch operations |
+| E2067 | 422 | Malformed or unsupported list parameter (`include_total=exact` on a resource that answers estimated totals alone included), a list parameter given twice, a query string that does not decode, or a query parameter a write route does not read (any but a batch's `id[]` and a create's `on_conflict` and `resolution`); a create's `on_conflict` naming no declared unique constraint, or `resolution=merge` on a resource that serves no update |
+| E2068 | 422 | `test` cannot compile to SQL |
+| E2070 | 422 | Patch operation cannot compile to SQL (move, copy, a nested path SQL cannot address, a native array's element other than an `add` at its end, `array_append` on a document, or what the dialect refuses to write, test or compare) |
+| E2071 | 422 | Unknown filter field |
+| E2072 | 422 | Operator not allowed |
+| E2073 | 422 | Value does not fit the field |
+| E2074 | 422 | `MaxDepth` or `MaxDocumentDepth` exceeded |
+| E2075 | 422 | Invalid JSON Patch operation or pointer |
+| E2076 | 422 | Patch path not in the schema: a field the resource does not declare, or a path below one that no pattern allows |
+| E2077 | 422 | Patch value invalid. A member a typed document's type does not declare is one, at the member's path, in a value or below a path the schema allows: the schema holds the path, and it is the document that the type does not take |
+| E2078 | 404 | Schema not found |
+| E2079 | 422 | Sort field not allowed |
+| E2081 | 422 | Too many sort fields |
+| E2082 | 422 | Invalid cursor |
+| E2083 | 422 | Invalid relation |
+| E2084 | 422 | Patch path forbidden by policy |
+| E2085 | 422 | Patch value violates policy, or a created row the scope's policy does not admit (`Index`: the first) |
+| E2086 | 422 | Invalid JSON — a member named twice, invalid UTF-8 or data after the document included — or malformed `$and` / `$or` / `$not` |
+| E2087 | 422 | Value not in the enum |
+| E2088 | 422 | Array or document exceeds `MaxArraySize` |
+| E2089 | 422 | Too many filter conditions |
+| E2090 | 422 | A create body leaves out a member it must name: a field `required` on `create`, a key column under `ClientKeys`, or under `ClientOrGeneratedKeys` a key column when it names another; a replace body leaves out a member `required` on `replace`, or one whose field holds no NULL and declares no default on replace |
+| E2091 | 422 | A create body names a member a create does not take from a client: a server, read-only, tenant, lifecycle or computed field, or the key under `GeneratedKeys` or `DatabaseKeys`; a replace body names a member the resource stores no column of |
+| E2092 | 409 | A replace body carries a member the replace does not write (the key, the tenant, a lifecycle, `create`, `server`, computed or read-only field) with a value other than the stored one; nothing is written |
+| E2093 | 409 | A write the key or a declared `Unique` refuses: the value is held by another row; `details.key` or `details.constraint` names which, and `Index` the batch row (`quarry.ErrConflict`) |
+| E2094 | 412 | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists; nothing is written ([conditional requests](../../exchange/README.md#conditional-requests)) |
+| E2095 | 428 | A one-row replace, patch or delete without `If-Match` on routes built with `exchange.RequirePreconditions` |
+| E2096 | 422 | A create batch of more rows than its `MaxRows` (`WriteLimits`); also matches `quarry.ErrTooManyRows` |
+| E2097 | 422 | Two rows of a create batch share a key, or the values of a declared `Unique` (NULLs distinct); `details.rows` names both |
+| E2098 | 422 | An update, delete or restore that reaches more rows than its `MaxRows` (`WriteLimits`), or a create or update whose relation membership changes name more junction rows than its `MaxPairs` (`details.count` and `details.limit`, and `details.field` naming the relation whose changes pass it; a create's `index` names the row past it), refused before anything is written; also matches `quarry.ErrTooManyRows` |
+| E2099 | 409 | A reference refuses the write, the schema's foreign key's: a delete a has-many's `Restrict` or a belongs-to refuses, or a row naming a related row that does not exist or is another tenant's ([references](../guides/relations.md#references)); the constraint is not named |
+| E2100 | 422 | A check constraint refuses the row; the constraint is not named |
+| E2101 | 404 | The scope reaches no row with this key: none is stored, it is outside the scope, or no key column holds the text; in a batch, a `failed` entry |
+| E2102 | 400 | `Prefer: handling=strict` with a preference the route does not apply; `details.tokens` names them ([preferences](../../exchange/README.md#preferences)) |
+| E2103 | 422 | A create's `on_conflict` target of a tenant-scoped resource does not hold the tenant column, so another tenant's row could conflict; `details.constraint` names the target, the key's none ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
+| E2104 | 422 | A create's `on_conflict` target holds a column the server or the database fills (a generated or database key, part of a generated composite key under `ClientOrGeneratedKeys`, or a `DatabaseDefault` column). `details.constraint` names the unique constraint when the target is a named constraint ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
+| E2112 | 400 | Invalid geo coordinates or box |
+| E2113 | 400 | Invalid geo distance |
+| E2114 | 400 | Invalid geo polygon |
+| E2115 | 400 | Geo operator or shape not supported by the dialect |
+| E2116 | 400 | Invalid UUID |
+| E2117 | 422 | `move`, `copy` or `test` on a relation path, refused by `BuildPatchSQL` when a hand-built schema allows it; a generated schema allows none of them, so the parser refuses them as E2064 |
+| E2118 | 422 | Relation patch value is not a set of keys: an `add` or `remove` naming none, or a null key (a value that is not a list, or a key of the wrong type, is E2077) |
+| E2119 | 422 | Relation patch exceeds its maximum: more keys in one relation operation than `PatchSchema.MaxRelationValues`; `Details` holds `count` and `limit` |
+| E2120 | 500 | A schema discovery handler could not encode its document |
+| E2121 | 500 | A schema discovery handler's view function failed (`exchange.RegisterResourceViews`) |
+| E2122 | 500 | A scope names a tenant on a resource that declares neither `quarry.TenantColumn` nor `quarry.Global` (`quarry.ErrTenantUnbound`): the server's configuration, answered with the catalog message alone and the error going to the binding's reporter |
+| E2123 | 415 | A request body whose `Content-Type` names a media type its route does not read, or names none: a create's, a replace's or a list query's other than `application/json`, a patch's other than `application/merge-patch+json`, `application/json-patch+json` or `application/json`. `details.accept` lists the types the route reads, and the answer sends them as `Accept`, and as `Accept-Patch` to a `PATCH` or `Accept-Post` to a `POST` ([body media types](http-requests.md#body-media-types)) |
+| E2124 | 422 | A write leaves a member without a value where its column takes no NULL: a create's body leaves it out and no default fills it, or a body or a patch sets it to `null`. `details.field` and `path` name the member, and `index` the batch row where the provider can tell. A column no body of the write fills (a server field, the tenant, a lifecycle column) is the server's to fill, and stays the store's error |
+| E2125 | 400 | A request body the server did not receive whole: the client sent less than it declared, or left (`*quarryerr.BodyReadError`). A [failure](../guides/error-handling.md#failures), as E2126 to E2130 are: the binding's answer to an error no route answers, with the catalog message alone and the error going to its reporter |
+| E2126 | 499 | A request whose context was cancelled before it finished, as when its client left, which then reads no answer: the status is for the request log and an intermediary |
+| E2127 | 504 | A request that did not finish within its context's deadline |
+| E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
+| E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
+| E2130 | 500 | Any other failure of the server that no request is to blame for |
+
+<!-- END rendered error-codes -->
+
+`ErrorCode()` and `ErrorMessage()` support structural error introspection without a framework dependency; `errors.Is(err, quarryerr.CodeUnknownField)` holds through wrapping, and the original cause remains reachable.
+
+See [the TypeScript client](../../sdk/ts/README.md#errors) for `ApiError` and client-side schema-validation errors.

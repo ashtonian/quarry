@@ -129,7 +129,7 @@ A `Quoted[T]` travels as encoding/json writes a `json:",string"` field: its JSON
   - `Values` encodes them as a query string, `Body` as the JSON document the server's `ParseListBody` reads from a POST to the collection's `/query` or a QUERY of the collection, for a request too large for a URL.
   - The query joins a name list's elements by commas and the server splits them, so an element listing names apart by commas (`Expand: []string{"a,b"}`) is those names. `Body` sends them split, and `Schema.ExpandPerItem` checks them split, so every transport carries the same request and gets the same verdict.
   - `IncludeTotal` is a `Total`: `TotalExact` counts the matching rows, and `TotalEstimated` takes the server's estimate of a large population where it has one (PostgreSQL), which the page flags in `PageInfo.TotalCountEstimated`.
-  - `GroupBy`, `Aggregate`, `GroupSort` and `GroupLimit` ask for [groups and aggregates](../docs/queries.md#groups-and-aggregates), answered as `Page.Groups`: `Groups{Items []Group, Truncated bool}`, each `Group` its `Key` by term, its `Count` and its `Values` by aggregate, canonical text or nil.
+  - `GroupBy`, `Aggregate`, `GroupSort` and `GroupLimit` ask for [groups and aggregates](../docs/guides/groups-and-aggregates.md), answered as `Page.Groups`: `Groups{Items []Group, Truncated bool}`, each `Group` its `Key` by term, its `Count` and its `Values` by aggregate, canonical text or nil.
   - `NoRows` asks for no rows, only the facets, the groups or the total, as `page_size=0`.
   - `Values` and `Body` refuse a list for no rows as the server refuses it, returning the `*Error` it answers (E2067, its `Details` naming the `parameter`, no `Status`). They refuse one beside a `PageSize`, `Cursor`, `Offset`, `Sort`, `Include`, `Fields`, `Expand` or `ExpandFields`, each of which shapes rows, the first in that order, and then one with none of `Facets`, `GroupBy`, `Aggregate` and `IncludeTotal`, on `page_size`.
   - A name list whose names join to nothing (`[]string{""}`) is sent on neither transport, so it names nothing.
@@ -198,7 +198,7 @@ The schema document states both caps (`FilterFieldSchema.ExpandLimit`, `Schema.L
 
 ### Numbers in an answer
 
-A number an `any` receives, at any depth of a `map[string]any`, a `[]any`, an `any` or a struct's member of one of these, decodes as a `json.Number` of the digits sent, not a `float64`, which would round `9007199254740993` and `0.1234567890123456789`. So a row read, changed and sent back keeps the document's numbers, and it holds what the same row holds on [the server](../docs/schema-configuration.md#numbers-in-a-stored-document).
+A number an `any` receives, at any depth of a `map[string]any`, a `[]any`, an `any` or a struct's member of one of these, decodes as a `json.Number` of the digits sent, not a `float64`, which would round `9007199254740993` and `0.1234567890123456789`. So a row read, changed and sent back keeps the document's numbers, and it holds what the same row holds on [the server](../docs/reference/value-model.md#numbers-in-a-stored-document).
 
 A member whose Go type is a number is that number: declare a struct field of the type the application computes with, or read a `json.Number` with its `Int64` or `Float64`.
 
@@ -217,9 +217,9 @@ A struct that embeds an answer takes its methods, so encoding/json reads and wri
   - A problem not also in quarry's shape takes `Code` from its `code` extension, else its `Type` (none for `about:blank`), and `Message` from its `detail`, else its `title`.
 - Anything else (a proxy's page, an empty body, other JSON) leaves the `*Error` the status alone, with no `Code`.
 
-`DecodeError(status, body)` is `DecodeErrorResponse` of an answer whose `Content-Type` and URL are unknown: a problem is recognized by its members and its URIs stay as sent. The TypeScript SDK reads every body alike, and both replay [`testdata/error_bodies.json`](../testdata/error_bodies.json) ([RFC 9457 problem details](../docs/http-errors.md#rfc-9457-problem-details)).
+`DecodeError(status, body)` is `DecodeErrorResponse` of an answer whose `Content-Type` and URL are unknown: a problem is recognized by its members and its URIs stay as sent. The TypeScript SDK reads every body alike, and both replay [`testdata/error_bodies.json`](../testdata/error_bodies.json) ([RFC 9457 problem details](../docs/guides/error-handling.md#rfc-9457-problem-details)).
 
-Match the `*Error` with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error catalog](../docs/http-errors.md#error-codes)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant. A batch's `Failure.Code` from quarry's routes is `CodeNotFound` (E2101).
+Match the `*Error` with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error catalog](../docs/reference/error-codes.md)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant. A batch's `Failure.Code` from quarry's routes is `CodeNotFound` (E2101).
 
 Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `version` is not `SchemaVersion` with a `*SchemaVersionError`: the server raises the version when a member is removed, renamed or redefined, so a client that reads another version would misread it.
 
@@ -245,7 +245,7 @@ Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `versi
 - Each value's type and constraints and a typed document's member rules (E2077).
 - A batch past `Write.MaxRows` (E2096).
 
-A body is anything encoding/json encodes: a generated struct, a map, or a `json.RawMessage`. A refusal is an `*Error` with the server's `Code`, `Path`, `Index` and `Details` and no `Status`, or several joined, which `errors.AsType[*Error]` finds the first of and `Unwrap() []error` lists. A `nil` is not the server's acceptance: it validates every write itself, and [some refusals the document does not state](../docs/patches.md#checking-a-write-before-it-is-sent). No default is filled in. `quarryclient.WithWriteChecks` makes these checks for every write a `quarryclient.Client` sends.
+A body is anything encoding/json encodes: a generated struct, a map, or a `json.RawMessage`. A refusal is an `*Error` with the server's `Code`, `Path`, `Index` and `Details` and no `Status`, or several joined, which `errors.AsType[*Error]` finds the first of and `Unwrap() []error` lists. A `nil` is not the server's acceptance: it validates every write itself, and [some refusals the document does not state](../docs/guides/patch-validation.md#checking-a-write-before-it-is-sent). No default is filled in. `quarryclient.WithWriteChecks` makes these checks for every write a `quarryclient.Client` sends.
 
 ```go
 err := schema.CheckCreate(DeviceCreate{Name: ""})
@@ -299,7 +299,7 @@ A generator emits, per resource, from its schema document (`Schema`):
 
 The routes are those `quarry/exchange` builds ([routes](../exchange/README.md#routes)). Send:
 
-- `ListQuery.Values` (a list's `ListParams.Untyped` is its `ListQuery`) on a GET of the collection's path, or `ListQuery.Body` as a POST to the collection's `/query` or a [QUERY](../docs/http-errors.md#http-query) of the collection's path when the URL would be too long.
+- `ListQuery.Values` (a list's `ListParams.Untyped` is its `ListQuery`) on a GET of the collection's path, or `ListQuery.Body` as a POST to the collection's `/query` or a [QUERY](../docs/reference/http-requests.md#http-query) of the collection's path when the URL would be too long.
 - The facets as a list with `NoRows`.
 - A one-row get (with `GetParams.Values`), replace, patch, delete or restore to the collection's path, a slash and `ItemPath`.
 - A create to the collection's path.
@@ -407,12 +407,12 @@ This module imports nothing of quarry, which imports its wire types and its deco
 
 ## Operations
 
-The module builds requests and decodes answers, and sends nothing ([`quarry/client/quarryclient`](quarryclient/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error catalog](../docs/http-errors.md#error-codes)); `DecodeErrorResponse` reads it. When the client and a server disagree:
+The module builds requests and decodes answers, and sends nothing ([`quarry/client/quarryclient`](quarryclient/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error catalog](../docs/reference/error-codes.md)); `DecodeErrorResponse` reads it. When the client and a server disagree:
 
 - A request the server refuses that it should take: compare the request the client built with `testdata/sdk_wire.json`'s record of the same request.
 - An answer that fails to decode: a `*SchemaVersionError` means the server serves another schema document version (upgrade the client); a JSON type error names the member whose shape changed, so compare the answer with the recorded one.
 - An `*Error` with no `Code`: the body was neither quarry's nor a coded problem (a proxy, a load balancer, an application handler of its own, an `about:blank` problem without a `code` extension); its `Status` is the HTTP status, and `Problem`, when set, holds the document.
-- An `*Error` whose `Code` is a URI: the server answered a problem without a `code` extension, so its `Type` is the code. Branch on it, or have the server send quarry's code in the extension ([RFC 9457 problem details](../docs/http-errors.md#rfc-9457-problem-details)).
+- An `*Error` whose `Code` is a URI: the server answered a problem without a `code` extension, so its `Type` is the code. Branch on it, or have the server send quarry's code in the extension ([RFC 9457 problem details](../docs/guides/error-handling.md#rfc-9457-problem-details)).
 
 ## Security
 
@@ -455,7 +455,7 @@ The module builds requests and decodes answers, and sends nothing ([`quarry/clie
 
 ## References
 
-- [quarry](../README.md) · [Queries](../docs/queries.md) · [Patches](../docs/patches.md) · [HTTP contract and errors](../docs/http-errors.md) · [Client integration](../docs/integrations.md#go-client)
+- [quarry](../README.md) · [Queries](../docs/guides/lists.md) · [Patches](../docs/guides/patches.md) · [HTTP contract and errors](../docs/reference/http-requests.md) · [Client integration](../docs/guides/clients.md#go-client)
 
 ## License
 

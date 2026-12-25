@@ -23,7 +23,7 @@ err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, "quantity must be at l
 
 A request quarry parses is refused with an `*Error`. What the store refuses is not: a one-row read whose key names no row returns `quarry.ErrNotFound`, and a write the database refuses for a constraint returns a `*ConstraintError`. `exchange.Coded` gives each of those its code (E2101, E2093, E2099, E2100, E2124), which is how every transport answers them.
 
-The [error guide](../docs/http-errors.md) tables every code with its HTTP status and says how each failure that is no request error is answered. The focused [example](example_test.go) is compiled and output-checked in the unit suite.
+The [error guide](../docs/reference/http-requests.md) tables every code with its HTTP status and says how each failure that is no request error is answered. The focused [example](example_test.go) is compiled and output-checked in the unit suite.
 
 The package imports `internal/coretext` (JSON Pointer syntax and the text check `WithPath` reads a pointer by) and `quarry/observe` (`ErrStagePanicked`, which a `CatalogPanicError` matches), and nothing of quarry's type model (`quarry/core`): a program that only handles quarry's errors links none of it.
 
@@ -68,7 +68,7 @@ Failures:
 - `DeclarationError` (`Resource`, `Table`, `Declared`, `Database`: a key, unique constraint, relation or database-filled column a resource declares that its table's catalog contradicts).
 - `EnumMismatchError` (a column the resource and the catalog declare different enums of).
 - `BodyReadError` (`Table`, `Request`, `Err`: a request body that could not be read to its end, no `*Error`).
-- The [error guide](../docs/http-errors.md) says how each is answered.
+- The [error guide](../docs/reference/http-requests.md) says how each is answered.
 
 The field rule: `Details[DetailField]` names the one field an error is about, as the request named it:
 
@@ -108,7 +108,7 @@ The package's own test is its example. The catalog is held to `testdata/error_co
 
 *Failure modes*:
 
-- A client sees a code no handler matches: compare against `Codes()` and the [error guide](../docs/http-errors.md); a code outside the catalog is an application's own and vouches for nothing (`IsErrorUserFacing` is false).
+- A client sees a code no handler matches: compare against `Codes()` and the [error guide](../docs/reference/http-requests.md); a code outside the catalog is an application's own and vouches for nothing (`IsErrorUserFacing` is false).
 - `errors.Is` is false against the code of an error known to carry it: something re-created the error instead of wrapping it with `%w`. `Error.Is` matches by code through `Unwrap` chains only.
 - `errors.As` finds no `*Error` in a write's or a read's error: the store refused the request, not the parser.
   - A constraint violation is a `*ConstraintError` under the `*StatementError` of the statement that failed (`errors.Is(err, quarryerr.ErrConflict)` for the key or a unique constraint), and a missing row is `quarry.ErrNotFound`.

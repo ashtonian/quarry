@@ -74,7 +74,7 @@ What `WithReporter` reports:
 - Each failure the binding answered ([failures](#failures)), as an error matching its code (`errors.Is`) that wraps the cause.
 - A `Write` that fails once the status is sent.
 
-The limits a request is read under are the routes': each `exchange.Route` states its `BodyLimit` from the resource's (`core.WithMaxListBodySize`, `core.WithMaxInputSize`; [parser options](../docs/schema-configuration.md#parser-and-generator-options)).
+The limits a request is read under are the routes': each `exchange.Route` states its `BodyLimit` from the resource's (`core.WithMaxListBodySize`, `core.WithMaxInputSize`; [parser options](../docs/reference/parser-options.md)).
 
 ## Failures
 
@@ -114,7 +114,7 @@ JSON is always spoken. `WithCodec` adds another encoding, whose `Codec` carries 
 - **Requests.** A body whose `Content-Type` is a codec's media type is read whole, to one byte past the route's `BodyLimit` (E2063 past it, measured on the bytes that arrived), and carried to JSON text, which the route reads as it reads JSON. A body that does not decode is E2086.
   - A codec of type `application/x` also carries the patch media types: `application/merge-patch+x` is read as `application/merge-patch+json`, and `application/json-patch+x` as `application/json-patch+json`.
   - A body of any other type, JSON's among them, is passed to the route as it arrived, for the route to read in the type it names or to refuse (415 E2123); an empty body is passed with the type its request names.
-  - A 415's `Accept`, and its `Accept-Patch` or `Accept-Post`, list the route's types and then each codec's type that carries to one of them ([body media types](../docs/http-errors.md#body-media-types)).
+  - A 415's `Accept`, and its `Accept-Patch` or `Accept-Post`, list the route's types and then each codec's type that carries to one of them ([body media types](../docs/reference/http-requests.md#body-media-types)).
   - A codec body that could not be read to its end reaches the route as a body whose read fails, so the route reports it as it reports a JSON body's (`*quarryerr.BodyReadError`).
 - **Answers.** An answer is written in the encoding the request's `Accept` prefers (RFC 9110 §12.5.1): the most specific matching range sets each encoding's quality. Media parameters must match the response. More matching parameters win at equal type specificity. JSON wins a quality tie. When none match, QUERY pages return 406. Other answers fall back to JSON. QUERY always varies on `Accept`, as does every answer when codecs are enabled.
 - **Answers a codec refuses.** An encoding may hold fewer values than JSON, and an untyped document may hold any of JSON's.
@@ -137,11 +137,11 @@ Before deploying one:
 1. **Hold it to recorded answers.** No check at startup can tell that an encoder writes every type an application answers with as `encoding/json` does. Record exchanges of the application's own routes through the default encoder (`exchangetest.Record`), and replay them through a binding built with the new one (`exchangetest.Check`): [`json_library_integration_test.go`](../examples/server/json_library_integration_test.go) does so with `github.com/goccy/go-json`.
 2. **Measure it on the application's routes.** A get's row (`quarry.Row`) and a masked list's items (`quarry.Partial`) write themselves with `encoding/json`, whichever encoder calls them, so there a library that is faster on plain structs can be slower. An unmasked list's items are the application's own rows.
 
-A row's and a schema document's `ETag` stay as they are: a tag names a state, not the bytes of an answer ([rowtag](../exchange/rowtag/README.md)). A [QUERY](../docs/http-errors.md#http-query) page's tag hashes the bytes sent, so a change of encoder changes it, and an encoder that orders a map's members anew each time gives a page no tag that matches. Request bodies are read by the resource's decoder, a setting of its own ([another JSON library](../docs/schema-configuration.md#another-json-library)).
+A row's and a schema document's `ETag` stay as they are: a tag names a state, not the bytes of an answer ([rowtag](../exchange/rowtag/README.md)). A [QUERY](../docs/reference/http-requests.md#http-query) page's tag hashes the bytes sent, so a change of encoder changes it, and an encoder that orders a map's members anew each time gives a page no tag that matches. Request bodies are read by the resource's decoder, a setting of its own ([another JSON library](../docs/reference/value-model.md#another-json-library)).
 
 ## QUERY discovery
 
-`WithQueryDiscovery()` lets `Mount` register `OPTIONS` on [QUERY](../docs/http-errors.md#http-query) collections unless the route table supplies it. `Allow` lists the mounted collection methods, including HEAD for GET. ServeMux also lists them on 405. `Accept-Query` on OPTIONS, QUERY results and QUERY media refusals lists JSON and the enabled codecs. A codec needs a concrete media type.
+`WithQueryDiscovery()` lets `Mount` register `OPTIONS` on [QUERY](../docs/reference/http-requests.md#http-query) collections unless the route table supplies it. `Allow` lists the mounted collection methods, including HEAD for GET. ServeMux also lists them on 405. `Accept-Query` on OPTIONS, QUERY results and QUERY media refusals lists JSON and the enabled codecs. A codec needs a concrete media type.
 
 Leave discovery off when the application handles OPTIONS, including catch-all preflights. If you enable discovery, handle browser preflights in middleware before routing and authentication. The binding sets no CORS policy.
 
@@ -247,4 +247,4 @@ The tests are unit tests over `httptest`; they need no database. The binding is 
 
 ## References
 
-- [exchange](../exchange/README.md) · [Package overview](../README.md) · [HTTP and errors](../docs/http-errors.md) · RFC 9110 §12.5.1 (Accept)
+- [exchange](../exchange/README.md) · [Package overview](../README.md) · [HTTP and errors](../docs/reference/http-requests.md) · RFC 9110 §12.5.1 (Accept)

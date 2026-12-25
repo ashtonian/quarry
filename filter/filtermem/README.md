@@ -6,8 +6,8 @@ The reference evaluator of what [`filter`](../README.md) parses: a filter's thre
 
 | Guide | Contents |
 |---|---|
-| [Operators and what each means on every backend](../../docs/queries.md) | Consumer guide |
-| [Grammar rules for a backend](../../docs/queries.md#grammar-rules-for-a-backend) | Consumer guide |
+| [Operators and what each means on every backend](../../docs/guides/lists.md) | Consumer guide |
+| [Grammar rules for a backend](../../docs/guides/filter-outside-sql.md#grammar-rules-for-a-backend) | Consumer guide |
 
 The package has no configuration: a filter's limits are the parser's (`core.ParserConfig`), applied before it is evaluated.
 
@@ -91,7 +91,7 @@ filtermem evaluates rows the caller holds; it does no I/O, so it has no health c
 
 ## Security
 
-The evaluator reads values and runs no SQL. A membership and a raw-SQL predicate are `Unknown`, so a row is never admitted where its statement would refuse it; authorization that depends on one must run in SQL. A server policy merged into the filter (`filter.ApplyPolicyConstraints`) is evaluated with it. See [trust boundaries](../../docs/operations.md#trust-boundaries).
+The evaluator reads values and runs no SQL. A membership and a raw-SQL predicate are `Unknown`, so a row is never admitted where its statement would refuse it; authorization that depends on one must run in SQL. A server policy merged into the filter (`filter.ApplyPolicyConstraints`) is evaluated with it. See [trust boundaries](../../docs/operations/trust-boundaries.md).
 
 ## Dependencies
 

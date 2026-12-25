@@ -7,7 +7,7 @@
 // sent. quarrysql's tests run it on SQLite, quarrypgx's on PostgreSQL and
 // quarrycrdb's on CockroachDB (Run), so each provider and dialect is held
 // to the same cases. Each case names the capabilities it executes, which
-// docs/capabilities.md renders against each engine (TestCapabilityMatrix).
+// docs/reference/capabilities.md renders against each engine (TestCapabilityMatrix).
 //
 // The cases live in the packages under this one, by what they exercise,
 // each listing its own (Cases), over the harness and the fixtures they

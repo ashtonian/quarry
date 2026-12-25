@@ -236,4 +236,4 @@ The integration test renders the document of the routes `testdata/sdk_wire.json`
 
 ## References
 
-- [exchange](../exchange/README.md) · [quarryhttp](../quarryhttp/README.md) · [Package overview](../README.md) · [HTTP and errors](../docs/http-errors.md) · [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1) · [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)
+- [exchange](../exchange/README.md) · [quarryhttp](../quarryhttp/README.md) · [Package overview](../README.md) · [HTTP and errors](../docs/reference/http-requests.md) · [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1) · [JSON Schema 2020-12](https://json-schema.org/draft/2020-12)

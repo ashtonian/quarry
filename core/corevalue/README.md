@@ -13,11 +13,11 @@ decimal := core.TypeInfo{Type: core.FieldTypeDecimal}
 order, err := corevalue.CompareCanonical(decimal, "1.50", "1.5") // 0: equal by value
 ```
 
-The focused [example](example_test.go) is compiled and output-checked in the unit suite. The guides cover each rule where a request meets it: [values and types](../../docs/schema-configuration.md), [queries](../../docs/queries.md) and [patches](../../docs/patches.md).
+The focused [example](example_test.go) is compiled and output-checked in the unit suite. The guides cover each rule where a request meets it: [values and types](../../docs/guides/declare-a-resource.md), [queries](../../docs/guides/lists.md) and [patches](../../docs/guides/patches.md).
 
 ## Configuration
 
-None. The limits a request's values are held to are the parsers' (`core.ParserConfig`, [parser and generator options](../../docs/schema-configuration.md#parser-and-generator-options)); the rules here take the column's type (a `core.TypeInfo`, or its `core.FieldType` where that alone decides) and the value.
+None. The limits a request's values are held to are the parsers' (`core.ParserConfig`, [parser and generator options](../../docs/reference/parser-options.md)); the rules here take the column's type (a `core.TypeInfo`, or its `core.FieldType` where that alone decides) and the value.
 
 ## External Dependencies
 
@@ -102,7 +102,7 @@ Values:
   - Bytes as themselves, or those the base64 text a request holds them as encodes.
   - Anything else as its `driver.Value`.
   - An integer above int64 refused.
-- `StoredInteger` / `ErrIntegerBeyondStorage` (an integer above int64, alone, behind pointers or in a list, which no provider stores; a chain `core.Deref` refuses and lists nested more than 1,000 deep, as a list holding itself is, are errors too — [integer storage](../../docs/providers.md#integer-storage)).
+- `StoredInteger` / `ErrIntegerBeyondStorage` (an integer above int64, alone, behind pointers or in a list, which no provider stores; a chain `core.Deref` refuses and lists nested more than 1,000 deep, as a list holding itself is, are errors too — [integer storage](../../docs/reference/providers.md#integer-storage)).
 - `NormalizeJSON`.
 - `JSONEqual` (document equality as jsonb compares).
 - `CompareNumbers`, `IsNumber`.
@@ -139,9 +139,9 @@ go test -tags=unit -bench . -run '^$' ./core/corevalue/   # the keyset walk benc
 
 The package does no I/O, starts no goroutines and holds no state, so it has no health check, metrics or logs. Its failures are values:
 
-- *A request value refused*: `NormalizeScalar`, `NormalizeKey` and the other normalizers return a plain error that says what is wrong with the value (`300 overflows uint8`, `invalid civil date "…"`). The parsers answer it as the request's fault, a `*quarryerr.Error` under a code of the [error catalog](../../docs/http-errors.md#error-codes); this package imports no error type. `KeyValueError` gives the position of the key value `NormalizeKey` refused.
+- *A request value refused*: `NormalizeScalar`, `NormalizeKey` and the other normalizers return a plain error that says what is wrong with the value (`300 overflows uint8`, `invalid civil date "…"`). The parsers answer it as the request's fault, a `*quarryerr.Error` under a code of the [error catalog](../../docs/reference/error-codes.md); this package imports no error type. `KeyValueError` gives the position of the key value `NormalizeKey` refused.
 - *`ErrInvalidText`*: request text holds U+0000 or invalid UTF-8, which PostgreSQL refuses and SQLite compares differently. Check where the value entered the request: `CheckText` and `CheckValueText` are applied where request values are read, never to stored values.
-- *`ErrIntegerBeyondStorage`*: an integer above int64, which no provider stores, refused before any statement runs. A `uint64` field holds `0` to `math.MaxInt64` on every provider ([integer storage](../../docs/providers.md#integer-storage)).
+- *`ErrIntegerBeyondStorage`*: an integer above int64, which no provider stores, refused before any statement runs. A `uint64` field holds `0` to `math.MaxInt64` on every provider ([integer storage](../../docs/reference/providers.md#integer-storage)).
 - *`ErrDocumentBeyondStorage`*: `StorageValue` refuses a document, array or geo shape whose JSON nests more than 1,000 levels, the deepest SQLite's JSON functions read; patch's SQL builder reports it as the request's E2074 naming the path, before any statement runs. A request reaches it only through a parser configured past `(*core.ParserConfig).Validate` (a `patch.NewParser` given `MaxDocumentDepth` above 1,000), since `MaxDocumentDepth` refuses the value at parse first.
 - *Two values incomparable*: `CompareCanonical` returns an error for a value the type cannot hold, a float's NaN outside a float column or an unordered type (a `json` document, an array). The column's declared type and the value's disagree: check the resource's declaration against the table.
 

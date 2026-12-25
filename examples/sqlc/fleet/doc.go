@@ -9,5 +9,5 @@
 // are kept or neither is. Device is the application's own type, carrying
 // quarry's tags; sqlc's generated model stays inside the queries that
 // return it and is mapped to Device where a fixed query returns devices.
-// The guide is docs/sqlc.md in the quarry module.
+// The guide is docs/guides/sqlc.md in the quarry module.
 package fleet

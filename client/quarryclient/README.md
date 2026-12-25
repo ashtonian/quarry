@@ -211,7 +211,7 @@ A number an `any` receives in an answer, a row's `map[string]any` among them, is
 Proxies and load balancers cap URL length, commonly at 8 or 16 KB, below what a filter may hold. Past `Config.MaxURLLength` a list, a page of a walk or a facets request is its JSON body instead, by `Config.ListBodyMethod`:
 
 - `POST {collection}/query`, the default, passes what passes any POST.
-- `QUERY {collection}` is safe and idempotent by its method, so httpx's `RetryTransport` sends it again as it does a GET. Every proxy on the way must pass the method and its body, so try it on your deployment first ([HTTP QUERY](../../docs/http-errors.md#http-query)).
+- `QUERY {collection}` is safe and idempotent by its method, so httpx's `RetryTransport` sends it again as it does a GET. Every proxy on the way must pass the method and its body, so try it on your deployment first ([HTTP QUERY](../../docs/reference/http-requests.md#http-query)).
 
 Each answers the page the GET does, and a cursor from one continues on another, so a walk may change transports between its pages. A QUERY that is refused, a 405 or 501 included, is the call's error: the client does not send it again as a POST.
 
@@ -396,14 +396,14 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 
 When a call fails:
 
-- `*client.Error` with a code: the server refused the request ([error catalog](../../docs/http-errors.md#error-codes)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
+- `*client.Error` with a code: the server refused the request ([error catalog](../../docs/reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
 - `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](../../quarryhttp/README.md#failures)).
   - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `RetryTransport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
   - A 504 E2127 is the server's own deadline, which `RetryTransport` retries as it does a 503.
   - A 500 E2130 is a fault of the server; its log holds the cause.
 - `*client.Error` with a code and no `Status`: the client refused the request before sending it, under `WithWriteChecks` a write its schema document refuses. Its `Path` names the member; the server would answer the same code.
-- `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../../docs/http-errors.md#rfc-9457-problem-details)).
+- `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../../docs/guides/error-handling.md#rfc-9457-problem-details)).
 - `*ResponseError`, "the body is not JSON" or a member missing: the URL reached something other than a quarry route. Check `BaseURL`, `SchemaPrefix` and the collection path; its `URL` is the one sent.
 - A 405 or 501 without a code on a long list alone: something on the way does not take QUERY. Set `list_body_method` to `POST`.
 - `*ResponseError`, "a 301 redirect was followed as a GET without the QUERY's body": the `*http.Client`'s `CheckRedirect` let net/http change the request, which a build with a Go before 1.28 does after a 301 or 302. Point `BaseURL` at the address redirected to, or call `httpx.CheckQueryRedirect` in that policy.
@@ -441,7 +441,7 @@ When a call fails:
 
 ## References
 
-- [quarry/client](../README.md) · [httpx](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) · [HTTP contract and errors](../../docs/http-errors.md) · [Client integration](../../docs/integrations.md#go-client) · [TypeScript SDK server contract](../../sdk/ts/README.md#server-contract)
+- [quarry/client](../README.md) · [httpx](https://github.com/ashtonian/pkg/blob/main/httpx/README.md) · [HTTP contract and errors](../../docs/reference/http-requests.md) · [Client integration](../../docs/guides/clients.md#go-client) · [TypeScript SDK server contract](../../sdk/ts/README.md#server-contract)
 
 ## License
 

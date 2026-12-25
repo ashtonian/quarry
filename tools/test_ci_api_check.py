@@ -280,7 +280,7 @@ class Wiring(unittest.TestCase):
         reads = ["list.go", "go.mod", "go.sum", "internal/dialect/dialect.go", "quarrypgx/open.go", "quarrysql/go.mod",
                  "client/quarryclient/go.sum", "internal/pgxconn/pool.go", "tools/ci_api_check.py",
                  "tools/ci_api_surface.go"]
-        skips = ["README.md", "docs/queries.md", "quarrypgx/README.md", "sdk/ts/src/client.ts",
+        skips = ["README.md", "docs/guides/lists.md", "quarrypgx/README.md", "sdk/ts/src/client.ts",
                  "testdata/client_requests.json", "examples/server/server.go", "examples/sqlc/go.mod",
                  "tools/check-quarry-release.sh"]
         for path in reads:

@@ -1,0 +1,102 @@
+# Delete and restore rows
+
+## Deletes
+
+A delete serves `DELETE` on an item or on a collection's keys. `Delete` removes the rows a target names under the server's scope: by key (`ByID`, `ByIDs`, `ByKey`, `ByKeys`) or by filter (`ByFilter`), as an update's target names them.
+
+```go
+res, err := devices.Delete(ctx, quarry.ByIDs("d1", "d2"), quarry.Scope{Tenant: tenantID})
+if err != nil {
+	/* ErrTooManyRows is a filter matching more than MaxRows; a *ConstraintError of kind
+	   ConstraintReference a has-many row that restricts it. Nothing was kept, unless ErrCommitUnknown */
+}
+// res.Deleted: the rows deleted. res.Missing: the keys the scope reaches no row of.
+// res.RelationRows: the pairs a hard delete removed.
+```
+
+### Soft and hard
+
+- **Soft.** On a resource that declares `DeletedColumn`, a delete is an update:
+  - It stamps the deleted column with the resource clock's instant, read once for the call, and `UpdatedAt` with the later of that instant and a step past the row's stamp ([update stamps](lifecycle-columns.md#update-stamps)), and counts the version.
+  - A call's `Stamp` of `UpdatedAt`'s column replaces the clock's time for it, and `Stamp` or `StampSQL` of another column writes that column too.
+  - The row keeps its memberships and the rows that reference it, so a restore brings it back whole.
+  - `Deleted` holds the rows as the delete left them.
+- **Hard.** `quarry.Hard()`, or a resource without a deleted column, removes the rows. `Deleted` holds them as they stood. A hard delete writes no column, so a `Stamp` or `StampSQL` is refused.
+- **Purge.** A hard delete under `Scope.IncludeDeleted` reaches the target's soft-deleted rows as well as its live ones.
+
+A delete is held to the scope a list in the same scope reads: the tenant, live rows and `Scope.Policy`. A soft delete therefore finds a row deleted already missing, and `Scope.IncludeDeleted` on a soft delete is `quarry.ErrWriteScope`, as is `Scope.Governance` on any delete. A tenant-scoped resource needs `Scope.Tenant` (`ErrTenantRequired`).
+
+### Targets and missing keys
+
+- A key target's keys the scope reaches no row of are `Missing`, each once, as the call named it: another tenant's, one the policy refuses, one a soft delete finds deleted, or none. The rest are deleted.
+- `quarry.RequireAll()` refuses a delete with a missing key: `quarry.ErrNotFound`, naming the caller's index of the first, and nothing is deleted. A soft delete judges the targets under their lock before it writes, and a hard delete judges the rows it deleted before it commits.
+- A target naming more keys than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is `ErrTooManyRows` before anything runs. A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows` too, and nothing is deleted: a hard delete counts the target under its lock to one row past the bound before it deletes, and a soft delete counts it as an update does.
+- The zero `Target` is `quarry.ErrNoTarget`, and a filter another resource parsed `quarry.ErrForeign`.
+
+### Pairs and the rows that reference a row
+
+A hard delete removes the pairs of each `Writable` many-to-many first, in the same transaction, then the rows; `RelationRows` counts the pairs. The pairs of a many-to-many that is not `Writable` are the schema's: a pair table's foreign key decides.
+
+A has-many relation declares what a hard delete of its owner does to the related rows, its `OnDelete`:
+
+- **`quarry.Restrict`**, the default: a related row refuses the delete. It fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintReference`, its `Table` the resource's, under the `*quarryerr.StatementError` of the `delete` stage, and nothing is deleted.
+- **`quarry.Cascade`**: the related rows are deleted too, and their own has-many rules apply in turn, to any depth, a self-referencing tree included.
+- **`quarry.SetNull`**: the related rows stay, their foreign key columns set to NULL but the tenant column, which a row keeps.
+- **`quarry.Orphan`**: the related rows stay as they are, still naming the deleted owner: a relation the schema enforces no foreign key of, such as a history kept after its subject goes.
+
+```go
+quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnDelete(quarry.Cascade)))
+```
+
+- The providers leave each rule to the schema, which the [catalog check](../operations/catalog-check.md) holds to it, the default as a declared rule.
+  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), on a connection that enforces it; `Orphan` needs none the connection enforces.
+  - A has-many over a table with no such foreign key is therefore refused until it declares `OnDelete(quarry.Orphan)` or the migration adds the key, so a delete does the same on every provider.
+  - `quarrysql.Open` has every SQLite connection enforce foreign keys (`PRAGMA foreign_keys`), which SQLite leaves off; a database the application opens for `quarrysql.New` sets `_pragma=foreign_keys(1)` itself.
+  - A row a cascade reaches loses its `Writable` pairs through the pair table's foreign key.
+  - The `quarryerr.ConstraintError` of a refused delete names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.
+- `OnDelete` is a has-many's alone: a belongs-to's owner is the row holding the foreign key, and a hard delete removes a `Writable` many-to-many's pairs itself.
+- `SetNull` needs a foreign key column that holds NULL, the tenant column aside, and a foreign key that clears no other. One that pairs the tenant columns names the columns to clear, `ON DELETE SET NULL (site_id)`, which PostgreSQL 15 and later have, and PostgreSQL 14, SQLite and CockroachDB do not ([keys that hold the tenant](relations.md#keys-that-hold-the-tenant)).
+- A belongs-to restricts a hard delete of the row it names on its own, as its foreign key does, unless a has-many over the same columns declares the rule ([references](relations.md#references)).
+- A soft delete applies no rule: the row is still there.
+
+### Statements and transaction
+
+A delete runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed delete leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`.
+
+- A soft delete runs as an update ([resource updates](updates.md)): under `RequireAll` it reads the target's rows under their lock first (`current`); otherwise it locks a filter's or several keys' rows in key order (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
+- A hard delete on PostgreSQL and CockroachDB locks the target's rows in key order first (`lock`, `SELECT <key columns> … ORDER BY … FOR UPDATE`) when it targets a filter, several keys or rows with pairs. So two deletes over overlapping rows lock them in one order and a filter is counted before anything is deleted.
+  - SQLite's write transaction already holds every other writer off, so there it reads only a filter's keys, to count them.
+  - Then, for the rows `lock` returned and no other ([locked targets](updates.md#locked-targets)), one `DELETE` per `Writable` many-to-many removes the rows' pairs (`relations`), and one `DELETE … RETURNING` removes the rows that hold no pair (`delete`).
+  - A row a write that does not lock it pairs in between, from the relation's other side without a foreign key, is left with its pairs.
+  - A row that comes to match the target after `lock` ran is not the delete's: the owner row stays the lock unit of its memberships ([locking reads](write-concurrency.md#locking-reads)).
+  - No row from `lock` deletes nothing.
+
+### Building a delete's statements
+
+`quarryplan.Delete(res.Table(), target, scope, opts...)` composes the delete as `Delete` does and returns its `*quarryplan.DeletePlan` for an application that runs the statements itself, in one transaction:
+
+- A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
+- A hard delete is `Lock`, when set, which returns the key columns of the rows it locked, in key order; then `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. Both reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
+
+`Describe` lists the stages under `OperationDelete`. On CockroachDB `quarryplan.Delete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
+
+### Observing a delete
+
+A delete's stages run under `quarry.OperationDelete`: a soft delete's are its update's (`current` or `lock`, then `owner`), and a hard delete's `lock`, `relations` for each relation's pairs and `delete`, each with its `*quarryerr.StatementError` name ([observing stages](../operations/observability.md)).
+
+## Restores
+
+`Restore(ctx, target, scope, opts...)` brings a soft-deleted row back: the update that clears the deleted column, stamps `UpdatedAt` past the row's stamp ([update stamps](lifecycle-columns.md#update-stamps)) and counts the version, under the call's `UpdateOption`s (`Stamp`, `Increment`, `WithLimits`).
+
+```go
+res, err := devices.Restore(ctx, quarry.ByID(id), quarry.Scope{Tenant: tenantID})
+// res.Changed: the rows restored. res.Unchanged: target rows that were live already.
+```
+
+- It reaches the target's rows deleted or not, as `Scope.IncludeDeleted` would, and is held to the rest of the scope: the tenant and `Scope.Policy`, which judges each row as it stands. The rows its relations reach stay live rows.
+- A live target row is `Unchanged` and keeps its stamps and version, as under `SkipUnchanged`. A key the scope reaches no row of is in neither list.
+- A `ByFilter` target that matches more rows than `MaxRows` is `ErrTooManyRows`, and nothing is restored. The zero `Target` is `ErrNoTarget`, and `Scope.Governance` `ErrWriteScope`.
+- A resource without a deleted column refuses it (`quarry.ErrUnsupported`) and serves no restore route: its `Operations` list `restore` only with a `DeletedColumn`.
+- It runs in one transaction, or under a savepoint of the one the resource runs in, as an update under `SkipUnchanged`: `current` reads the target's rows under their lock, and `owner` writes those it restores. Its stages run under `quarry.OperationRestore`, and it needs no executor operation of its own.
+
+`quarryplan.Restore(res.Table(), target, scope, opts...)` composes the restore as `Restore` does and returns the `*quarryplan.UpdatePlan` it runs, for an application that runs the statements itself ([building an update](updates.md)): `Current`, then `Owner`, in one transaction. `Describe` lists its stages under `OperationRestore`. On CockroachDB it refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`). Its other refusals are `Restore`'s.

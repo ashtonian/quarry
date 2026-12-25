@@ -1,0 +1,39 @@
+# Query costs and limits
+
+Parser cost is a rejection heuristic, not a database execution-time estimate. The default `MaxCost` is 50; an indexed relation condition costs 8, an unindexed one 80.
+
+It prices a filter's conditions alone ([what totals and facets cost](../guides/lists.md#totals)):
+
+- A total reads every matching row unless `quarry.TotalsUpTo` bounds it.
+- `quarry.EstimatedTotalsOnly` refuses exact totals.
+- A facets request reads the matched population once and aggregates it once per facet, which nothing bounds.
+
+`indexed:"true"` describes an actual index you created; it does not create one or make a scan cheap. A filter on the resource's key costs as indexed without a tag, since a primary key is an index.
+
+Set limits deliberately for your endpoint. [Configuration](../guides/declare-a-resource.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
+
+## Server-side bounds
+
+A request's context bounds the client's wait, not the server's work. When it ends while a statement runs on PostgreSQL or CockroachDB, pgx, under its default context handling, returns at once and closes the connection. It sends the server a cancel request for the statement first, on a connection of its own, and the pool opens a new connection for the next call.
+
+The cancel request is best effort:
+
+- A server it never reaches, because the process was killed, the network failed, or a proxy did not pass it on, runs the statement on until it ends or next writes to the client.
+- So does one that refuses it (CockroachDB refuses cancel requests after too many unsuccessful ones).
+- A session left in an open transaction between statements keeps its locks until the server notices the connection is gone.
+
+A request with no deadline bounds nothing at all. Under load, each such statement holds a backend and its locks beside the new connection that replaced it.
+
+Bound the server's side too, with session parameters in the DSN. The providers pass every DSN parameter but the `pool_*` ones to pgx, which sends them as each connection starts (`statement_timeout=6s` in a URL's query, or a `statement_timeout=6s` keyword):
+
+- `statement_timeout`: how long a statement may run before the server cancels it, which fails it with SQLSTATE `57014`, a `*quarryerr.StatementError` naming the statement; nothing retries it. Set it at or just above the longest deadline the application gives a request, so the server ends what the client has given up on. It bounds each statement, not a transaction, and the two databases treat a `COMMIT` differently:
+  - PostgreSQL disables the timeout before it commits (`finish_xact_command` in `postgres.c`), so it never cuts a `COMMIT`'s commit work short: its deferred triggers and constraints, the commit record and a synchronous standby's acknowledgement run under the settle timeout alone.
+  - On PostgreSQL a cancel request that reaches the server during the deferred triggers fails the `COMMIT` with `57014` and rolls it back, which the PostgreSQL provider reports as a refused commit, nothing kept.
+  - One that reaches it while the commit waits for a synchronous standby commits locally and answers success with a `WARNING` (`canceling wait for synchronous replication`). pgx hands that only to a notice handler (`pgconn.Config.OnNotice`), so the write is reported applied, its replication unconfirmed.
+  - CockroachDB times a `COMMIT` as it times any statement (`execStmtInOpenState` in `conn_executor_exec.go`), and answers one its timer cuts short with `57014` (`query execution canceled due to statement timeout`) whether or not the commit took effect, as it answers a `COMMIT` its `transaction_timeout` cuts short.
+  - The CockroachDB provider reports a `COMMIT`'s `57014` as `quarry.ErrCommitUnknown`, CockroachDB's error under it, as it reports one the settle timeout cuts short: read the rows back before sending the write again.
+  - On CockroachDB whichever of `statement_timeout` and the settle timeout is shorter ends a slow `COMMIT`, so neither has to sit below the other.
+- `idle_in_transaction_session_timeout`: how long a session may sit in an open transaction between statements before the server ends the session, which rolls the transaction back and releases its locks; the transaction's next statement fails and the pool discards the connection. A write's own transaction sends its statements back to back; one the application holds (`Provider.Begin`, a wrapped `Tx`) waits on the handler between them, so set it above the longest such wait.
+- `client_connection_check_interval` (PostgreSQL 14 and later): how often a running statement checks that its client is still connected, so a statement whose client went away without a cancel request ends within that interval rather than at `statement_timeout`. CockroachDB has no such setting.
+
+CockroachDB takes `statement_timeout` and `idle_in_transaction_session_timeout` as connection URL parameters the same way, as session variables; its cluster settings `sql.defaults.statement_timeout` and `sql.defaults.idle_in_transaction_session_timeout` set the defaults a connection's own value overrides. PgBouncer refuses a startup parameter it does not track (`track_extra_parameters`) or ignore (`ignore_startup_parameters`), so behind it set them on the role instead (`ALTER ROLE app SET statement_timeout = '6s'`), which the server applies to each session the pooler opens. The [example server](../../examples/server/README.md#configuration) sets both bounds just above its request timeout.

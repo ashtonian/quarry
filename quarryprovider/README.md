@@ -12,7 +12,7 @@ Opens the one quarry provider an application's configuration names, among the pr
 
 This package imports no provider and no driver, so a binary carries only the drivers of the providers it passes: one that runs on SQLite alone requires `quarrysql` and never links pgx.
 
-The providers are alternatives with one API, for different runtime requirements ([choosing a provider](../docs/providers.md)): nothing here moves data between them, migrates from one to the other, or runs one beside another. An application that runs on one provider only needs no selector: it calls that provider's `Open`.
+The providers are alternatives with one API, for different runtime requirements ([choosing a provider](../docs/reference/providers.md)): nothing here moves data between them, migrates from one to the other, or runs one beside another. An application that runs on one provider only needs no selector: it calls that provider's `Open`.
 
 ```go
 type Settings struct {

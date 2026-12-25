@@ -48,7 +48,7 @@ flowchart LR
   - A CockroachDB older than the provider supports.
   - Resources the PostgreSQL or CockroachDB catalog contradicts (`*quarryerr.EnumMismatchError`).
   - A table without a column a resource names (`quarry.ErrColumnNotFound`, such as a `products` table from before `version` and `deleted_at`).
-  - A catalog read that times out or is denied ([the catalog check](../../docs/operations.md#the-catalog-check)).
+  - A catalog read that times out or is denied ([the catalog check](../../docs/operations/catalog-check.md)).
 - Without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request.
 - A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge.
 - Invalid requests return quarry E-codes.
@@ -112,7 +112,7 @@ curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   http://127.0.0.1:8080/api/products/query
 ```
 
-The second request sends the same list as a POST body. The equivalent [QUERY](../../docs/http-errors.md#http-query) goes to the collection directly.
+The second request sends the same list as a POST body. The equivalent [QUERY](../../docs/reference/http-requests.md#http-query) goes to the collection directly.
 
 ```sh
 curl -X QUERY -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -138,7 +138,7 @@ QUARRY_SERVER_DB_COCKROACHDB_DSN='postgresql://root@127.0.0.1:26257/defaultdb?ss
 ./server --addr 127.0.0.1:8080
 ```
 
-Each DSN bounds the server's side of a request just above `request_timeout` (`5s`) ([server-side bounds](../../docs/operations.md#server-side-bounds)):
+Each DSN bounds the server's side of a request just above `request_timeout` (`5s`) ([server-side bounds](../../docs/operations/limits.md#server-side-bounds)):
 
 - `statement_timeout` ends a statement the server is still running for a request the client has given up on.
 - `idle_in_transaction_session_timeout` ends a session left in an open transaction, releasing its locks.
@@ -426,7 +426,7 @@ The binding speaks JSON and MessagePack (`quarryhttp.WithCodec(msgpack.Codec)`, 
 
 | Route | SDK call | Served by |
 |---|---|---|
-| `GET /api/products` | `list` | `Table.ParseList`, then `Resource.List` under the principal's tenant: the page, with the count and facets when asked; under a `fields` mask `Resource.ListPartial` selects only the masked columns and the page's own, and each product carries the masked members ([field mask](../../docs/queries.md#field-mask)) |
+| `GET /api/products` | `list` | `Table.ParseList`, then `Resource.List` under the principal's tenant: the page, with the count and facets when asked; under a `fields` mask `Resource.ListPartial` selects only the masked columns and the page's own, and each product carries the masked members ([field mask](../../docs/guides/response-fields.md#field-mask)) |
 | `QUERY /api/products` | `list` with the `QUERY` method | `Table.ParseListRequest` with the GET scope and cursors. Send `If-None-Match` with the page ETag to revalidate |
 | `OPTIONS /api/products` | none | 204 with `Allow` and `Accept-Query` for JSON and MessagePack |
 | `POST /api/products/query` | `list` with the `POST` method | Same document and page as QUERY |
@@ -460,7 +460,7 @@ A batch's `id[]` holds one value per row, so `exchange.Routes` builds the batch 
 
 Suppliers have no route: they are registered for schema discovery, so a client reads the relation target's fields to build a `supplier` filter, and declare `quarry.Operations()`, so their document offers no verb.
 
-`E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([HTTP contract](../../docs/http-errors.md)).
+`E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([HTTP contract](../../docs/reference/http-requests.md)).
 
 ## OpenAPI
 
@@ -546,7 +546,7 @@ SIGINT or SIGTERM stops new requests and drains active requests for the configur
 
 The server serves Prometheus metrics on `GET /metrics` at `--metrics-addr` (`127.0.0.1:2112` by default), a listener of its own, so a scrape needs no token, is never in the request log, and stays off the address the API is published on. Every label takes its values from a bounded set; none names a tenant, user, key or request.
 
-- `quarry_example_stage_duration_seconds` (histogram): each stage the provider runs, timed by the observer it was opened with ([observing stages](../../docs/operations.md#observing-stages)). The buckets run from 100µs to 10s in half-decades. Its labels:
+- `quarry_example_stage_duration_seconds` (histogram): each stage the provider runs, timed by the observer it was opened with ([observing stages](../../docs/operations/observability.md)). The buckets run from 100µs to 10s in half-decades. Its labels:
   - `operation` is the request (`list`, `get`, `update`, `create`, `check`, …).
   - `stage` is the statement (`page`, `count`, `acquire`, `begin`, `commit`, …).
   - `pool` is `writer`, or `reader` for a stage on the provider's reader handle.
@@ -783,7 +783,7 @@ The unit checks hold each failure to its answer and its log entry:
 
 After one list on SQLite the metrics endpoint serves its `page` stage, timed on the metrics' clock, the pool's `go_sql_*` statistics, the statement cache's counts and both verdicts at zero. The integration checks serve the `acquire` stage and the `quarry_example_pgxpool_*` statistics after one list on PostgreSQL and CockroachDB, and `run` serves the stages of its requests on its metrics address.
 
-See [the module overview](../../README.md), [query guide](../../docs/queries.md) and [error contract](../../docs/http-errors.md).
+See [the module overview](../../README.md), [query guide](../../docs/guides/lists.md) and [error contract](../../docs/reference/http-requests.md).
 
 ## Key Files
 

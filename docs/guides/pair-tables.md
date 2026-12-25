@@ -1,6 +1,6 @@
 # Pair tables compared by key
 
-[Package overview](../README.md) · [Relations](relations.md)
+[Package overview](../../README.md) · [Relations](relations.md)
 
 A relation field is virtual (`db:"-"`): it is not a column but a way to filter rows by what they are related to. `relation:"<table>,<owner column>,<target column>[,<owner key>[,<tenant column>]]"` names the table that holds the pairs. Every relation predicate compiles to a correlated `EXISTS` / `NOT EXISTS`, so a row matches once however many related rows it has.
 
@@ -86,7 +86,7 @@ For a virtual relation hidden from the base row JSON, add `relation_name:"tag_id
    - A UUID or integer target orders as its column does. A text target orders by code point, so on PostgreSQL its index column takes the code-point collation (`CREATE INDEX widget_tags_widget ON widget_tags (widget_id, tag_id COLLATE pg_c_utf8)`, `"C"` where `quarrypgx` compiles under `C`).
    - Scope it with `WithIncludeRelationScope`: a `Tenant` for tenant-scoped junctions, or a `RowTenant` with `WithIncludeOwner(ownerSchema)` when the owners span tenants.
 4. Execute its SQL and read the rows with the query's `Scan`, which groups target IDs by owner and lists the owners whose IDs were cut at the cap in `Truncated`.
-   - A relation with a target table names each pair by the key of the row it joins, once an owner however many spellings of a case-insensitive key the pair table holds of it ([target keys compared case-insensitively](relations.md#target-keys-compared-case-insensitively)).
+   - A relation with a target table names each pair by the key of the row it joins, once an owner however many spellings of a case-insensitive key the pair table holds of it ([target keys compared case-insensitively](related-rows.md#target-keys-compared-case-insensitively)).
    - An owner is named by its key's text, `corevalue.KeyText`: a one-column key's value, a longer key's compact JSON array of its columns' texts (`["1","a"]`), which the statement writes for the row as Go writes it for the key.
 5. Attach the result to `filter.Page[T].Relations`, whose JSON name is `_relations`.
 
@@ -106,10 +106,10 @@ Run owner authorization/selection and every resulting statement in one transacti
 
 Every statement reads each table under an alias of its own (`DELETE FROM "<pair table>" AS "pairs__"`, the owner rows as `owner__`, the target rows as `target__`). So no table's name is a name the statement refers to, and a table may be named as any of those aliases.
 
-A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patch.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](writes.md#creates)).
+A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patch.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](creates.md)).
 
 Bind the trusted tenant with `patch.RenderRelationOpOptions.TenantValue`. An operation's values name a target by its key without the tenant column where the relation says which column that is (`core.RelationSchema.TargetKeyTenant`, which a model sets; [keys that hold the tenant](relations.md#keys-that-hold-the-tenant)). The statement completes each with `TenantValue`, and fails without one, `Unscoped` or not.
 
 Serialize conflicting replacements of the same owner (for example by locking the owner row in PostgreSQL) so concurrent replacements do not combine memberships. The package renders SQL; it does not open a transaction or acquire locks.
 
-See [declared relations](relations.md), [query options](queries.md#configuration), [patch compilation](patches.md#sql-compilation), and [integration responsibilities](integrations.md).
+See [declared relations](relations.md), [query options](lists.md#configuration), [patch compilation](../reference/patch-sql.md), and [integration responsibilities](integrate.md).

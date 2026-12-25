@@ -175,7 +175,7 @@ func TestUpdate_RollsBackThePatchWhenTheDatabaseRefusesItsAuditEntry(t *testing.
 
 // What a client shapes is quarry's: flat and JSON filters, a sort, keyset
 // pages and facets, each in one request where sqlc would need a query per
-// combination or the workarounds docs/sqlc.md maps.
+// combination or the workarounds docs/guides/sqlc.md maps.
 func TestList_ShapesWhatAClientAsksFor(t *testing.T) {
 	eachDatabase(t, func(t *testing.T, db database) {
 		fleet := db.open(t, clock)

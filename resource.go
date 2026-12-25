@@ -211,7 +211,7 @@ func (t *Table) Provider() *Provider {
 // (Create, Update, UpdateBatch, Replace, Delete, Restore) run in tx, so
 // several operations, on several resources, commit or roll back together,
 // with the application's own SQL in the same transaction (quarrysql.Tx,
-// quarrypgx.Tx; docs/sqlc.md). A write in tx runs under a savepoint: one
+// quarrypgx.Tx; docs/guides/sqlc.md). A write in tx runs under a savepoint: one
 // that fails leaves tx as it was and usable, but for an ErrSerialization on
 // CockroachDB once tx has read or written, when the database has aborted tx
 // whole and refused the rollback to the savepoint, which the error joins:

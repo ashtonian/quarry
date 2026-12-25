@@ -31,6 +31,14 @@ const matrixUpdate = "go test -tags=integration -run TestCapabilityMatrix ./inte
 // file of the corpus holds it, whatever the build trims from the path.
 const corpusDir = "/internal/corpus/"
 
+// matrixFile is the document the matrix renders into, from this package's
+// directory, and matrixToModule the module's root as that document's links
+// reach it.
+const (
+	matrixFile     = "../../docs/reference/capabilities.md"
+	matrixToModule = "../.."
+)
+
 // kindTitle is the matrix's column heading for an engine of kind k: the
 // provider it is.
 func kindTitle(k kit.Kind) string {
@@ -47,7 +55,7 @@ func kindTitle(k kit.Kind) string {
 
 // CheckCapabilityMatrix holds the matrix's declaration to the code it names
 // (every field type and JSON Patch operation is a row, and every case
-// covers declared rows), and renders it into docs/capabilities.md: each
+// covers declared rows), and renders it into docs/reference/capabilities.md: each
 // cell is what its engine does with the row and links every case covering
 // it there, so a row no case covers on an engine, and a renamed or moved
 // case, fails until the guide is rewritten.
@@ -109,7 +117,7 @@ func CheckCapabilityMatrix(t *testing.T) {
 			header = append(header, "PostgreSQL, "+name)
 		}
 		doctable.Check(t, doctable.Table{
-			File: "../../docs/capabilities.md", Name: "capabilities-search-folds", Update: matrixUpdate, Header: header,
+			File: matrixFile, Name: "capabilities-search-folds", Update: matrixUpdate, Header: header,
 			Rows: func(_ *testing.T, _ doctable.Kept) [][]string {
 				var out [][]string
 				for _, c := range reads.SearchFoldCases() {
@@ -131,7 +139,7 @@ func CheckCapabilityMatrix(t *testing.T) {
 				header = append(header, kindTitle(k))
 			}
 			doctable.Check(t, doctable.Table{
-				File: "../../docs/capabilities.md", Name: table.Name, Update: matrixUpdate, Header: header,
+				File: matrixFile, Name: table.Name, Update: matrixUpdate, Header: header,
 				Rows: func(t *testing.T, _ doctable.Kept) [][]string {
 					var out [][]string
 					for _, row := range table.Rows {
@@ -155,7 +163,7 @@ func matrixCell(t *testing.T, row kit.CapabilityRow, k kit.Kind, cases []kit.Cas
 	var links []string
 	for _, c := range cases {
 		if c.RunsOn(k) && slices.Contains(c.Covers, row.Capability) {
-			links = append(links, "["+c.Name+"](.."+corpusDir+runFile(t, c)+")")
+			links = append(links, "["+c.Name+"]("+matrixToModule+corpusDir+runFile(t, c)+")")
 		}
 	}
 	if !assert.NotEmpty(t, links, "no case covers %q on %s: name it in the covers of a case that runs there", row.Capability, k) {

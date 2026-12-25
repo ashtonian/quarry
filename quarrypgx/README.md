@@ -63,15 +63,15 @@ sequenceDiagram
 - `New(ctx, pool, opts...)` — the provider over a pool; `Collation`, `ContainmentMaxValues`, `SettleTimeout`, `CatalogTimeout`, `SkipCatalogCheck`, `RequireTenancy` and `Observer` configure it.
 - `Tx(tx)` — the application's own `pgx.Tx` as a `*quarry.Tx` for `Resource.In`.
 - Every call on a resource built on the provider: `List`, `Facets`, `Get`, `GetPartial`, `GetMany`, `quarryplan.QueryStatement`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`, and `Provider.Begin`.
-- `Provider.Check(ctx, tables...)` — the resources' declared column types and unique constraints against PostgreSQL's catalog, in one batch for every resource not yet checked (a statement of the columns, `catalog`, and one of the unique indexes, `constraints`), and the catalog of `tables`, a policy's lookup tables no resource names. A resource's first request checks it when `Check` has not ([the catalog check](../docs/operations.md#the-catalog-check)).
+- `Provider.Check(ctx, tables...)` — the resources' declared column types and unique constraints against PostgreSQL's catalog, in one batch for every resource not yet checked (a statement of the columns, `catalog`, and one of the unique indexes, `constraints`), and the catalog of `tables`, a policy's lookup tables no resource names. A resource's first request checks it when `Check` has not ([the catalog check](../docs/operations/catalog-check.md)).
 
 **Exit points**
 - Statements to the pool through `SendBatch`, and for a write through `Begin` (a transaction of its own) or `Exec` of a savepoint (in a transaction the resource runs in). Statement text and arguments come only from the resource's plans.
 - Rows scan through the resource's row contract (`quarryplan.RowScanner`): each column into the field the resource compiled it from — the column tag `core.WithColumnTag` names (default `db`), else the column convention over the field's JSON name, with embedded structs promoted as encoding/json promotes them and nil embedded pointers allocated.
   - Columns omitted by `quarry.ReadColumns` stay zero.
   - A `quarry.ReadExpr` column scans its expression's value under its column name.
-  - Declared JSON storage, the columns PostgreSQL types json or jsonb (`quarryplan.ScanJSON`, from the result's type OIDs) and, for a resource's own reads, a document pgx reads from no text in a column it types text use the checked JSON decoder described below ([json and text columns](../docs/schema-configuration.md#documents-in-json-and-text-columns)).
-  - A `timestamptz`, which pgx reads in the process's local zone, lands in UTC, in a nullable wrapper such as `sql.NullTime` and in an array too ([timestamps](../docs/schema-configuration.md#timestamps)).
+  - Declared JSON storage, the columns PostgreSQL types json or jsonb (`quarryplan.ScanJSON`, from the result's type OIDs) and, for a resource's own reads, a document pgx reads from no text in a column it types text use the checked JSON decoder described below ([json and text columns](../docs/reference/value-model.md#documents-in-json-and-text-columns)).
+  - A `timestamptz`, which pgx reads in the process's local zone, lands in UTC, in a nullable wrapper such as `sql.NullTime` and in an array too ([timestamps](../docs/reference/value-types.md#timestamps)).
 
 **Failure modes**
 - `Open`:
@@ -86,7 +86,7 @@ sequenceDiagram
 - A resource's first request reads the catalog on a pool connection of its own, inside a transaction too. On a pool whose last connection the application's transactions hold, that read waits for a connection for up to `catalog_timeout` and then fails at `acquire` (`quarry: <table>: acquire: context deadline exceeded`). Call `Provider.Check` at startup so no request has to read the catalog.
 - A declaration the schema contradicts, which `Provider.Check`, or the resource's first request, refuses:
   - A column PostgreSQL declares an enum (directly or through a domain) that the resource declares none of, an enum the resource declares of a column that is none, and an enum of other labels or another order: each a `*quarryerr.EnumMismatchError`, cached for the resource's life. For example `quarry: devices.level: enum labels (low, high) differ from the database's device_level (low, medium, high) in members or order`.
-  - A key that does not hold every column of the primary key, or of a valid unique index over every row of `NOT NULL` columns: a `*quarryerr.DeclarationError` naming the table's unique indexes ([a key the schema holds unique](../docs/schema-configuration.md#a-key-the-schema-holds-unique)), cached alike.
+  - A key that does not hold every column of the primary key, or of a valid unique index over every row of `NOT NULL` columns: a `*quarryerr.DeclarationError` naming the table's unique indexes ([a key the schema holds unique](../docs/guides/keys.md#a-key-the-schema-holds-unique)), cached alike.
   - A declared `quarry.Unique` no unique index of the table holds, under its name and over its columns, without a predicate or an expression: a `*quarryerr.DeclarationError`, cached alike. For example `quarry: gadgets: declares Unique("gadgets_sku_key", "sku"), which table gadgets does not hold: its unique index gadgets_sku_key is over (sku, name)`.
   - A table the catalog lacks is `quarry.ErrTableNotFound`, and a column the resource's statements name that its table lacks `quarry.ErrColumnNotFound` (`quarry: devices: table devices: column version: the table has no such column`, the name compared exactly, as statements quote it), neither cached.
 - A read of the catalog that fails is the `catalog` or `constraints` statement's, or its `acquire`'s, error below, and is read again by the next `Check` or request.
@@ -102,7 +102,7 @@ sequenceDiagram
 - A write a constraint refuses: a `*quarryerr.ConstraintError` under the statement's `*quarryerr.StatementError`. A statement of several rows reports no row (`Index` `-1`). Nothing the write wrote is kept, and a transaction it runs in stays usable. It is classified by SQLSTATE:
   - `23505` a unique constraint or the key (`quarryerr.ConstraintUnique`, matching `quarry.ErrConflict`), named by the declared `quarry.Unique` whose name PostgreSQL reports, or as the key by the key's constraint the catalog check read.
   - `23503` a foreign key (`quarryerr.ConstraintReference`) and `23514` a check (`quarryerr.ConstraintCheck`), named as PostgreSQL names them.
-  - `23502` a column that takes no `NULL` (`quarryerr.ConstraintNotNull`), its `Columns` the column PostgreSQL reports and its `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../docs/writes.md#a-member-without-a-value)).
+  - `23502` a column that takes no `NULL` (`quarryerr.ConstraintNotNull`), its `Columns` the column PostgreSQL reports and its `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../docs/guides/creates.md#a-member-without-a-value)).
 - Any failure inside a write (`Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`), a cancellation included: the transaction (or savepoint) rolls back everything the write wrote, and a transaction the resource runs in stays usable.
 - A `COMMIT` whose outcome is unknown is `quarry: devices: commit: commit outcome unknown: …`, which matches `quarry.ErrCommitUnknown` (`errors.Is`), and the update may have been applied. Read the rows back before retrying a write that is not idempotent. The cases:
   - The connection lost, or the settle timeout run out (or, for the application's transaction, `Tx`, the context of its `Commit` ended), while it was in flight.
@@ -168,7 +168,7 @@ The reader's, under `reader`, are its DSN and the same pool settings, its own: t
 
 More on two of those settings:
 
-- `dsn`: every other parameter is set on each connection the pool opens, the server-side bounds `statement_timeout` and `idle_in_transaction_session_timeout` among them ([server-side bounds](../docs/operations.md#server-side-bounds)). It has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
+- `dsn`: every other parameter is set on each connection the pool opens, the server-side bounds `statement_timeout` and `idle_in_transaction_session_timeout` among them ([server-side bounds](../docs/operations/limits.md#server-side-bounds)). It has no default and no `validate` tag, so an application that links this provider beside another loads its settings without one while configuration chooses the other; `Open` refuses it empty.
 - `max_attempts`: it runs again after a serialization failure (`40001`) or a deadlock (`40P01`), and a list after a `COMMIT` whose outcome is unknown too.
 
 `New` takes these options:
@@ -178,11 +178,11 @@ More on two of those settings:
 | `Collation(c)` | `filtersql.PostgresCollation` | `filtersql.CollationPgCUTF8` | The code-point collation string sorts, keyset seeks and string ranges compile under: `pg_c_utf8` (PostgreSQL 17+) or `filtersql.CollationC` (`"C"`, PostgreSQL 14–16). `New` checks that the database compares strings under it. Index the sorted text columns with the same collation. |
 | `ContainmentMaxValues(n)` | int | `0` (`filtersql.DefaultContainmentMaxValues`, 256) | The largest `$in` set a jsonb path compares by containment, which `GIN (doc jsonb_path_ops)` serves; a negative value compares none so. |
 | `SettleTimeout(d)` | `time.Duration` | `10s` (`core.DefaultSettleTimeout`) | Bounds each statement that settles a write, the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`), and the `ROLLBACK` of a one-snapshot list (`quarry.OneSnapshot`) that failed with its transaction still open, each of which runs past the caller's cancellation. Must be positive. |
-| `CatalogTimeout(d)` | `time.Duration` | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog (`pg_attribute`, `pg_type`, `pg_enum`; `pg_index`, `pg_class`) that checks what the resources declare of their columns and unique constraints, `quarry.Provider.Check`'s or a resource's first request's, or reads the lookup tables `Check` names ([the catalog check](../docs/operations.md#the-catalog-check)). Must be positive. |
+| `CatalogTimeout(d)` | `time.Duration` | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog (`pg_attribute`, `pg_type`, `pg_enum`; `pg_index`, `pg_class`) that checks what the resources declare of their columns and unique constraints, `quarry.Provider.Check`'s or a resource's first request's, or reads the lookup tables `Check` names ([the catalog check](../docs/operations/catalog-check.md)). Must be positive. |
 | `SkipCatalogCheck()` | — | the check reads the unique indexes and foreign keys | Reads no constraint from the catalog (the `constraints` statement is not sent), for a role that may not read the schema's indexes. |
 | `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
 | `Retries(p)` | `core.RetryPolicy` | `DefaultMaxAttempts` (1) attempt, `core.DefaultRetryBackoff` to `core.DefaultRetryBackoffMax` | How a write or a one-snapshot list in a transaction of its own, and an application's function run by `quarry.Provider.Transact`, runs again after `40001` or `40P01`, and a one-snapshot list after a `COMMIT` whose outcome is unknown too ([retries](#retries)). |
-| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every wait for a pool connection (`acquire`), every statement of a resource's requests and every one that begins or settles their transaction or savepoint, and each read of the catalog (`catalog` and `constraints`, of operation `check`) ([observing stages](../docs/operations.md#observing-stages)). |
+| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every wait for a pool connection (`acquire`), every statement of a resource's requests and every one that begins or settles their transaction or savepoint, and each read of the catalog (`catalog` and `constraints`, of operation `check`) ([observing stages](../docs/operations/observability.md)). |
 | `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, a read replica's or a pooler's that routes to one ([read replicas](#read-replicas)). `New` checks its server and collation as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
 
 More on six of those options:
@@ -199,7 +199,7 @@ More on six of those options:
   - It judges no declared unique constraint (`quarry.Unique`), so one the migrations do not hold goes unnoticed until a write violates the index the database does hold, nor any has-many's `OnDelete` against the foreign keys.
   - A violation of the key is not told from one of another unique index: its `*quarryerr.ConstraintError` has `Key` unset and the database's name of the key's constraint.
   - A violation of a declared constraint is still named by it.
-- `RequireTenancy()`: it is the application's declaration, so `Config` has no key for it. Leave it out in a single-tenant application, whose resources declare neither ([tenancy](../docs/schema-configuration.md#tenancy)).
+- `RequireTenancy()`: it is the application's declaration, so `Config` has no key for it. Leave it out in a single-tenant application, whose resources declare neither ([tenancy](../docs/guides/tenancy.md)).
 - `Retries(p)`:
   - `core.RetryPolicy.MaxAttempts` attempts at most, the first included.
   - Before each later one a random wait from zero to a bound that starts at `core.RetryPolicy.Backoff` and doubles up to `core.RetryPolicy.MaxBackoff` (full jitter).
@@ -297,7 +297,7 @@ A replica applies the primary's commits after they return, so a read on it may m
 
 A long read on a hot standby can be cancelled by the replay of a change its snapshot still needs: `canceling statement due to conflict with recovery` (SQLSTATE `40001`, which the error carries as `quarry.ErrSerialization`). Turn on `hot_standby_feedback` on the standby, or raise `max_standby_streaming_delay`, or read that request with `quarry.Primary()`.
 
-Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included, so the reader's pool saturation and failures are told apart from the writer's ([observing stages](../docs/operations.md#observing-stages)).
+Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included, so the reader's pool saturation and failures are told apart from the writer's ([observing stages](../docs/operations/observability.md)).
 
 `TestCorpus/Reader_ServesReadsOutsideATransaction` holds the split on a reader whose sessions refuse every write; `TestOpen_OpensTheReadersPool`, `Open`'s pools and their limits.
 
@@ -313,9 +313,9 @@ A present JSON `null` cannot be represented by a nil map, slice, pointer or inte
 
 ## Search
 
-A resource searches its `quarry:"search"` fields by substring unless it is built with `quarry.SearchLanguage` ([search and facets](../docs/queries.md#search-and-facets)).
+A resource searches its `quarry:"search"` fields by substring unless it is built with `quarry.SearchLanguage` ([search and facets](../docs/guides/search-and-facets.md)).
 
-- **Substring**, the default: each field compiles as `$ilike` compiles, `"products"."name" ILIKE $2 ESCAPE '\'` with the query escaped between `%` signs, the fields ORed. `ILIKE` lower-cases by the column's collation, the database's default unless the column declares one ([search folds](../docs/capabilities.md#search-folds)):
+- **Substring**, the default: each field compiles as `$ilike` compiles, `"products"."name" ILIKE $2 ESCAPE '\'` with the query escaped between `%` signs, the fields ORed. `ILIKE` lower-cases by the column's collation, the database's default unless the column declares one ([search folds](../docs/reference/capabilities.md#search-folds)):
   - Under `en_US.utf8` and `pg_c_utf8` it finds what every other provider finds.
   - Under `"C"` it folds ASCII letters alone, so `éclair` misses `Éclair`.
   - Under an ICU collation it folds by Unicode's full mapping.
@@ -336,7 +336,7 @@ A resource searches its `quarry:"search"` fields by substring unless it is built
 
 ## Estimated totals
 
-`include_total=estimated` ([totals](../docs/queries.md#totals)) sends `EXPLAIN (FORMAT JSON) SELECT 1 FROM <table> WHERE …`, the count's `WHERE` with its bound values, in the page's batch, in the count's place, and reads the top plan node's `Plan Rows`.
+`include_total=estimated` ([totals](../docs/guides/lists.md#totals)) sends `EXPLAIN (FORMAT JSON) SELECT 1 FROM <table> WHERE …`, the count's `WHERE` with its bound values, in the page's batch, in the count's place, and reads the top plan node's `Plan Rows`.
 
 - An estimate at or above the resource's `EstimateThreshold` (10,000 by default) is the page's `total_count`, flagged `total_count_estimated`.
 - Below it the count runs in the next batch, beside the includes when the list has any, and the total is exact.
@@ -386,9 +386,9 @@ Every write runs:
 
 A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
 
-For a resource with [computed columns](../docs/queries.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. The changed and the unchanged rows are read again apart, so each keeps its side of the split.
+For a resource with [computed columns](../docs/guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. The changed and the unchanged rows are read again apart, so each keeps its side of the split.
 
-A [`SkipUnchanged`](../docs/patches.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
+A [`SkipUnchanged`](../docs/guides/updates.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
 
 `UpdateBatch` runs in one transaction (a savepoint in a transaction the resource runs in): every chunk's `Current` in one batch, locking its targets in key order, each checked against its keys; then every `Owner` in a second batch. `Changed` are the rows the owners wrote, chunk by chunk; `Unchanged` the locked rows a `SkipUnchanged` owner left.
 
@@ -445,14 +445,14 @@ Here quarrypgx 0.18.0 meets quarry 0.19.0: move both to one release. Dependabot 
 - *Server-side bounds*: a request's deadline bounds the client, not the server.
   - The cancel request is best effort, and a server it never reaches runs the statement on, and keeps an idle transaction's locks, until it notices the connection is gone.
   - Set `statement_timeout`, `idle_in_transaction_session_timeout` and `client_connection_check_interval` in the DSN (`postgres://…?statement_timeout=6s`), which the pool sends as each connection starts, or on the role behind PgBouncer, so the server ends what the client gave up on: `statement_timeout` at or just above the longest request deadline.
-  - PostgreSQL disables `statement_timeout` before it commits, so a `COMMIT` is bounded by `SettleTimeout` alone ([server-side bounds](../docs/operations.md#server-side-bounds)).
+  - PostgreSQL disables `statement_timeout` before it commits, so a `COMMIT` is bounded by `SettleTimeout` alone ([server-side bounds](../docs/operations/limits.md#server-side-bounds)).
 - *Concurrent updates*:
   - Updates of one owner's relations serialize on the owner's row lock, taken by the owner statement before any membership change, so two replacements of one owner's set leave exactly one of them.
   - Every update of a target that can hold several rows (`ByIDs`, `ByKeys`, `ByFilter`) locks them in key order before it writes one. What locks them: `Current` when the plan has one, else `Lock` ahead of a plain `UPDATE`, which would otherwise lock rows in the order its plan reads them; a relation-only patch's owner; and every batch's `Current`.
   - Two updates over overlapping rows therefore cannot deadlock on each other, whatever order they name the keys in or their plans read the rows in.
   - A `40P01` that remains involves another writer of those rows that locks in its own order; PostgreSQL aborts one, and it is safe to run again, which a retry policy does ([retries](#retries)).
 - *Observability*: the package emits no metrics or logs of its own.
-  - `Observer` reports each statement as a stage under its name and relation, whose `Statement()` is the name its failure carries, with its parameters' types, the rows it read or changed and its error ([observing stages](../docs/operations.md#observing-stages)).
+  - `Observer` reports each statement as a stage under its name and relation, whose `Statement()` is the name its failure carries, with its parameters' types, the rows it read or changed and its error ([observing stages](../docs/operations/observability.md)).
   - The stages of a batch of several statements start as it is sent and end as each result is read, and its statements run under the request's context. A batch of one statement, and a `BEGIN`, `COMMIT` or `ROLLBACK` sent alone, run under their stage's, so a span the observer starts there is the parent of the tracer's.
   - A statement whose result was never read, because another statement of its batch failed or pgx refused the batch before sending it, ends with `observe.ErrStageNotRun`; a refused batch fails at the statement whose SQL pgx's refusal names (`pgx.ErrPreprocessingBatch.SQL()`).
   - The pool's wait for a connection is the `acquire` stage, and in no other: one for each batch a request sends outside a transaction, and one for the life of an update, a one-snapshot list or a `Provider.Begin` transaction, so pool saturation shows there.
@@ -506,7 +506,7 @@ QUARRY_POSTGRES_DSN=postgres://… QUARRY_PGBOUNCER_TRANSACTION_DSN=postgres://�
 
 `make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. `TestNew_RefusesACockroachDBServer` needs a CockroachDB server too (`QUARRY_COCKROACH_DSN`, `make quarry-cockroach-up`) and skips without it unless `QUARRY_REQUIRE_COCKROACH=1`; `make test-quarry-cross-server` runs it with quarrycrdb's counterpart, as CI's `quarry-example` job does with both servers up.
 
-`make quarry-postgres-up` starts the PostGIS server the integration suite uses, and a PgBouncer in transaction and one in statement pool mode in front of it, and prints the exports of all four variables ([verification](../docs/operations.md#verification)). Each PostgreSQL test's deadline is `QUARRY_TEST_TIMEOUT`, a Go duration (default `30s`); raise it on a contended host.
+`make quarry-postgres-up` starts the PostGIS server the integration suite uses, and a PgBouncer in transaction and one in statement pool mode in front of it, and prints the exports of all four variables ([verification](../docs/internals/verification.md)). Each PostgreSQL test's deadline is `QUARRY_TEST_TIMEOUT`, a Go duration (default `30s`); raise it on a contended host.
 
 A PgBouncer DSN names a PgBouncer that pools `QUARRY_POSTGRES_DSN`'s server and serves every database of it under its own name (a `*` entry in `[databases]`): each PgBouncer test creates a database of its own and connects to it both directly and through the PgBouncer, replacing the DSN's database. A PgBouncer test skips while its variable is unset, unless `QUARRY_REQUIRE_PGBOUNCER=1`, which CI's `quarry-postgres` job sets.
 
@@ -536,7 +536,7 @@ A PgBouncer DSN names a PgBouncer that pools `QUARRY_POSTGRES_DSN`'s server and 
 | `export_test.go` | `NewBackend`: the provider's `sqlexec.Config`, which the corpus opens the provider from and drives below the root package |
 | `imports_test.go` | No HTTP stack linked (`net/http`) |
 | `corpus_integration_test.go` | `TestCorpus`: quarry's database corpus (`internal/corpus`) on PostgreSQL, as `quarrysql`'s runs it on SQLite |
-| `workload_integration_test.go` | `TestWorkload` and `BenchmarkWorkload`: the corpus's database workload on PostgreSQL, its plans, custom and from the plan cache, and its requests' allocations held to their budgets ([database workload](../docs/operations.md#database-workload)) |
+| `workload_integration_test.go` | `TestWorkload` and `BenchmarkWorkload`: the corpus's database workload on PostgreSQL, its plans, custom and from the plan cache, and its requests' allocations held to their budgets ([database workload](../docs/internals/database-workload.md)) |
 | `new_test.go` | What `New` refuses before any statement, a retry policy out of range, a nil reader and one on its own pool included |
 | `retry_integration_test.go` | Writes and `Transact` functions PostgreSQL aborts: run once by default, run again to success under a policy, each attempt's stages numbered, stopped at the bound, a write in the application's transaction never run again, and `Open` taking the policy from `max_attempts` |
 | `open_test.go`, `open_integration_test.go` | `Config`'s defaults against the provider's, every refusal of `Open` naming its setting, the reader's included, `Choice`; a pool `Open` opens on the test server, and the reader's pool beside it |
@@ -561,7 +561,7 @@ More on eight of those files:
 - `retry_integration_test.go`: the aborts are `40001` and `40P01`, from triggers at the statement and at `COMMIT`.
 - `open_test.go`, `open_integration_test.go`: the pool `Open` opens is one with the configured limits, running a resource, and with the session parameters its DSN names (`statement_timeout`, `idle_in_transaction_session_timeout`); the reader's pool is one with its own limits, read-only, pinged and closed with it.
 - `bench_integration_test.go`:
-  - `BenchmarkListPartial`: a 100-row page of wide rows through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/queries.md#field-mask)).
+  - `BenchmarkListPartial`: a 100-row page of wide rows through `List` and `ListPartial`, whole and under a two-field mask, encoded ([field mask](../docs/guides/response-fields.md#field-mask)).
   - `BenchmarkListExpand`: a page of owners with their children as keys, as a second list, and expanded, whole and under a mask.
   - `BenchmarkStages`: a list and an update on a provider without an observer and on one observed by a counter, the cost of reporting stages.
   - `BenchmarkUpdateBatchTyped`: a batch of 100 merge patches over bigint, double precision, numeric, timestamptz, date, uuid and boolean columns, the cost of binding each value as its text.
@@ -575,5 +575,5 @@ More on eight of those files:
 
 ## References
 
-- [Package overview](../README.md) · [Integrations](../docs/integrations.md#postgresql) · [Transactions](../docs/integrations.md#transactions) · [Resource updates](../docs/patches.md#resource-updates)
+- [Package overview](../README.md) · [Integrations](../docs/guides/integrate.md#postgresql) · [Transactions](../docs/guides/transactions.md) · [Resource updates](../docs/guides/updates.md)
 - [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5) — batches, exec modes, tracers

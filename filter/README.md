@@ -59,12 +59,12 @@ The program is this package's `Example`, checked by its unit lane. A request nev
 
 | Guide | Contents |
 |---|---|
-| [Operators, list queries, examples, and every builder option](../docs/queries.md) | Consumer guide |
-| [Relation filters and includes](../docs/relations.md) | Consumer guide |
-| [Pair tables, include queries](../docs/pair-tables.md) | Consumer guide |
-| [HTTP parameters and errors](../docs/http-errors.md) | Consumer guide |
+| [Operators, list queries, examples, and every builder option](../docs/guides/lists.md) | Consumer guide |
+| [Relation filters and includes](../docs/guides/relations.md) | Consumer guide |
+| [Pair tables, include queries](../docs/guides/pair-tables.md) | Consumer guide |
+| [HTTP parameters and errors](../docs/reference/http-requests.md) | Consumer guide |
 
-Parsers read their limits from `core.ParserConfig`. The flat-parameter parser takes its own functional options (`QueryParamOption`), each tabled with its default in the query guide's [configuration](../docs/queries.md#configuration) beside the SQL builders' options.
+Parsers read their limits from `core.ParserConfig`. The flat-parameter parser takes its own functional options (`QueryParamOption`), each tabled with its default in the query guide's [configuration](../docs/guides/lists.md#configuration) beside the SQL builders' options.
 
 For `quarry.Resource`, start with the [runnable package example](../README.md#quick-start). More examples are compiled and output-checked in the unit suite:
 
@@ -86,7 +86,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
   - its type's;
   - a relation's without `$contains`;
   - a database enum's equality, sets and NULL tests alone;
-  - the NULL tests alone for a document whose column holds the text its `driver.Valuer` type writes, not declared JSON ([types that write themselves](../docs/queries.md#types-that-write-themselves)).
+  - the NULL tests alone for a document whose column holds the text its `driver.Valuer` type writes, not declared JSON ([types that write themselves](../docs/guides/json-documents.md#types-that-write-themselves)).
 - `CheckOperators` refuses a field operator the field does not take (`FieldOperators`). Generation and `quarry.New` run it over every field, system fields included.
 - `DefaultFilterOps`.
 - `ResourceSchema`:
@@ -128,7 +128,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 - `NewPage`, `Page[T]`, `CursorValueByTag`.
 - `Keyset`: a sort's keyset, ended by the tie-breakers it does not name, in key order (`Keyset(sort, keys...)`).
 - `CursorKey`, `CursorPlan`, `EncodeCursor`, `DecodeCursor`, `ValidateCursor`.
-- `PageToken`: a decoded cursor. It holds its `CursorField`s, one per keyset component, and whether it seeks backward. Each value is canonical, a float's NaN and infinities included since a page may end on one ([non-finite numbers](../docs/queries.md#non-finite-numbers)).
+- `PageToken`: a decoded cursor. It holds its `CursorField`s, one per keyset component, and whether it seeks backward. Each value is canonical, a float's NaN and infinities included since a page may end on one ([non-finite numbers](../docs/guides/lists.md#non-finite-numbers)).
 - `KeyValueOrder` / `NewKeyValueOrder`: one key compiled once (its column or path member, its value type, a scalar's or a codec's), which cursors and a backend that walks rows in Go read keys through.
   - A key whose type has no order, a document's or an array's, is refused. So is an interval key, which no list keys by (`core.ErrIntervalKey`).
   - `Read` reads a row's value straight into the `corevalue.Scalar` it compares as, a column's through `corevalue.StoredScalarOf`. So whatever the driver scanned reads as its type's value, a DATE's `time.Time` included, and a value held in its canonical form is neither normalized nor boxed.
@@ -176,7 +176,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 - `ApplyPolicyConstraints` normalizes values as request values, without request limits. Each Go value (an operand, a set's member, a key's position) is first read as the database holds it (`corevalue.StoredValue`), so a `driver.Valuer` stands for the value it writes. Relative-time tokens resolve at one reading of the wall clock.
 - `ApplyPolicyConstraintsAt` does so at an instant the caller read once, so several statements of one request admit the same rows.
 - `ResourceSchema.PolicyField` is what a constraint's `Field` names: a system field, or exactly one of a request field by name, a field without `filter` by external name, or any field by its column, hidden ones included. `ResourceSchema.PolicyFields` holds those requests never reach.
-- `ErrAmbiguousPolicyField`: a name that designates more than one field, whichever is declared first. A field a filter field could not type returns its own error instead ([policy fields](../docs/queries.md#policy-fields)).
+- `ErrAmbiguousPolicyField`: a name that designates more than one field, whichever is declared first. A field a filter field could not type returns its own error instead ([policy fields](../docs/guides/policies.md#policy-fields)).
 - `BuildBaseConstraints`: the tenant in the tenant column's type. Without one, nil or `""`, the floor is `UnknownConstraint` and admits no row.
 - `RepositoryScope`: a repository read's floor: the request tenant, and soft-delete masking.
 - `ComposeConstraints`: a repository read's tree on every backend, under a new root that modifies neither input. It holds a non-empty governance tree in place of the tenant floor, soft-delete masking, then authorization. A non-empty tree is one with a constraint at some depth (`PolicyConstraints.IsEmpty`).
@@ -217,7 +217,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 
 ### Rules for a backend that reads the tree itself
 
-Each one is the rule `filtersql`'s builders and `filtermem.Evaluate` apply ([grammar rules for a backend](../docs/queries.md#grammar-rules-for-a-backend)).
+Each one is the rule `filtersql`'s builders and `filtermem.Evaluate` apply ([grammar rules for a backend](../docs/guides/filter-outside-sql.md#grammar-rules-for-a-backend)).
 
 - `FilterOperator.IsNullTest`, `FilterOperator.IsGeo`.
 - `TypeTakes`: whether a data type takes an operator (`OperatorsFor` without its copy).
@@ -317,9 +317,9 @@ go test -tags=integration ./filter/...                  # the same on SQLite; Po
 
 filter parses requests; it builds no statement and runs none, so it holds no connection and has no health check, metrics or logs of its own. Its failures:
 
-- A `*quarryerr.Error` is the request's fault, with its code ([error catalog](../docs/http-errors.md#error-codes)). A filter's estimated cost is checked against `MaxCost` before SQL is built (E2061). [Query costs](../docs/operations.md#query-costs-and-limits) explains the estimate.
+- A `*quarryerr.Error` is the request's fault, with its code ([error catalog](../docs/reference/error-codes.md)). A filter's estimated cost is checked against `MaxCost` before SQL is built (E2061). [Query costs](../docs/operations/limits.md) explains the estimate.
 - An E2073 whose message reads `text of N characters exceeds maximum M` is `MaxPatternLength`: a `$like`, `$ilike` or `$contains` operand (naming the field) or a search term (naming the search parameter) longer than the bound. Raise it with `core.WithMaxPatternLength` if legitimate clients need longer patterns. It is at most 12,500, the longest SQLite matches.
-- `DecodeCursor` answers E2082 with one of two messages ([cursor generations](../docs/queries.md#lists-and-keyset-pagination)):
+- `DecodeCursor` answers E2082 with one of two messages ([cursor generations](../docs/guides/lists.md)):
   - `unsupported cursor version` is a well-formed cursor of another generation, minted by another release during a rolling deploy or held by a client across one. The client starts again from the first page, and the server has nothing to fix.
   - `invalid cursor data` is a malformed or altered token.
 - A sentinel error is the server's. Match them with `errors.Is`; none is the client's to fix. The SQL builders' sentinels are in [`filtersql`'s operations](filtersql/README.md#operations).
@@ -334,7 +334,7 @@ filter parses requests; it builds no statement and runs none, so it holds no con
 - A server policy (`ApplyPolicyConstraints`, `ComposeConstraints`) is ANDed with the request's filter, so a request narrows what the server admits and never widens it.
 - A cursor is a position, not a permission: authorization and tenant scope apply to every page.
 
-See [trust boundaries](../docs/operations.md#trust-boundaries).
+See [trust boundaries](../docs/operations/trust-boundaries.md).
 
 ## Dependencies
 
@@ -344,4 +344,4 @@ See [trust boundaries](../docs/operations.md#trust-boundaries).
 
 ## References
 
-[Package overview](../README.md) · [SQL builders](filtersql/README.md) · [Reference evaluator](filtermem/README.md) · [Integration recipes](../docs/integrations.md)
+[Package overview](../README.md) · [SQL builders](filtersql/README.md) · [Reference evaluator](filtermem/README.md) · [Integration recipes](../docs/guides/integrate.md)

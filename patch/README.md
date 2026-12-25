@@ -52,23 +52,23 @@ The first line is the JSON Patch's `SET` on PostgreSQL. The second is the merge 
 
 | Guide | Contents |
 |---|---|
-| [Validation, typed documents, SQL compilation, and options](../docs/patches.md) | Consumer guide |
-| [Relation membership writes](../docs/relations.md#change-membership) | Consumer guide |
-| [Junction statements and transaction requirements](../docs/pair-tables.md#update-membership) | Consumer guide |
-| [Error catalog](../docs/http-errors.md) | Consumer guide |
+| [Validation, typed documents, SQL compilation, and options](../docs/guides/patches.md) | Consumer guide |
+| [Relation membership writes](../docs/guides/related-rows.md#change-membership) | Consumer guide |
+| [Junction statements and transaction requirements](../docs/guides/pair-tables.md#update-membership) | Consumer guide |
+| [Error catalog](../docs/reference/http-requests.md) | Consumer guide |
 
 patch names no database: every piece of SQL whose form differs between databases is a method of the dialect it compiles for.
 
 - The write SQL is an internal contract (`internal/sqlwrite`) each dialect implements beside `filtersql.Dialect`.
 - `BuildPatchSQL`, `ComposedPatch.SQL`, `RenderPreconditions` and the relation renderers take a `filtersql.Dialect` and render through its write methods, and refuse a dialect that has none.
 - A new SQL provider is one type in `quarry/filter` that implements both.
-- The set is sealed: `filtersql.Dialect` has unexported methods, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/queries.md#configuration)).
+- The set is sealed: `filtersql.Dialect` has unexported methods, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/guides/lists.md#configuration)).
 
 What configures it:
 
 - Parsers read their limits from `core.ParserConfig`, `MaxDocumentDepth` among them. Every value a patch or a create or replace body writes leaves its field's document at most that many levels deep, arrays and objects alike (E2074), since SQLite's JSON functions read no document nested more than 1,000 levels.
-- SQL compilation takes `PatchSQLOption`s ([patch configuration](../docs/patches.md#configuration)).
-- A policy takes its `PolicyOption`s ([policy](../docs/patches.md#policy)).
+- SQL compilation takes `PatchSQLOption`s ([patch configuration](../docs/guides/patches.md#configuration)).
+- A policy takes its `PolicyOption`s ([policy](../docs/guides/policies.md#policy)).
 
 For `quarry.Resource`, start with the [runnable package example](../README.md#quick-start). The focused [patch example](example_test.go) is compiled and output-checked in the unit suite.
 
@@ -93,7 +93,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 - `ParsedPatch` (`AuditInfo`; `ParsedFor`: whether a parser validated it against a schema), `PatchOperation`, `RawPatchOp`.
 - `PatchOp`: its `PatchOp*` constants, one per RFC 6902 operation and `array_append`.
 - `ErrUnparsed`: for a `ParsedPatch` no parser produced.
-- Each patch parse takes `ParseOption`s. `WithFindings` keeps the declared constraints the patch breaks, and the document members it could leave as their type never writes them (`Finding.Member`), as `ParsedPatch.Findings` (`Finding`) rather than refuse it ([keeping broken constraints](../docs/patches.md#keeping-broken-constraints)).
+- Each patch parse takes `ParseOption`s. `WithFindings` keeps the declared constraints the patch breaks, and the document members it could leave as their type never writes them (`Finding.Member`), as `ParsedPatch.Findings` (`Finding`) rather than refuse it ([keeping broken constraints](../docs/guides/patch-validation.md#keeping-broken-constraints)).
 - `ErrUnjudged`: for a patch with findings given to anything that writes or applies it but a composition told they were judged (`WithFindingsJudged`).
 
 ### Applying to Go values
@@ -104,7 +104,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 
 ### Composed updates
 
-For any store ([composed updates](../docs/patches.md#composed-updates)).
+For any store ([composed updates](../docs/reference/patch-sql.md#composed-updates)).
 
 - `ComposePatch(p, opts...)` refuses every patch `BuildPatchSQL` refuses, with the same error. Its composition options:
   - `WithAutoTimestamp`, `WithAutoTimestampAt`, `WithAutoTimestampSQL`, `WithIncrement`, `WithSetTimestamp`, `WithSetNull`, `WithFindingsJudged`, `WithTimeFunc`.
@@ -256,7 +256,7 @@ go test -tags=integration -count=1 -run 'TestCorpus/ComposedPatch' ./quarrysql/ 
 
 patch validates operations and compiles them to SQL; it runs no statement and has no health check, metrics or logs of its own. Its failures:
 
-- A `*quarryerr.Error` is the request's fault. Joined failures name each member's JSON Pointer ([errors](../docs/http-errors.md#error-codes)).
+- A `*quarryerr.Error` is the request's fault. Joined failures name each member's JSON Pointer ([errors](../docs/reference/error-codes.md)).
   - An invalid operation or value (E2064–E2077).
   - A policy refusal (E2084, E2085).
   - A relation value it cannot take (E2118, E2119).
@@ -268,7 +268,7 @@ patch validates operations and compiles them to SQL; it runs no statement and ha
   - A stamp of a SQL expression. Compose with `WithAutoTimestamp` for a store that applies the patch itself.
   - A counter at `math.MaxInt64`.
   - A stored value that is not of its column's type: a document or array that is not JSON text or not valid UTF-8, or a counter that is not an integer. It means the store holds a value in a form other than `corevalue.StorageValue`'s.
-- What bounds a patch ([patch configuration](../docs/patches.md#configuration)):
+- What bounds a patch ([patch configuration](../docs/guides/patches.md#configuration)):
   - A patch is bounded by `MaxOperations` (`DefaultMaxOperations`).
   - A document's members (`ParseMembers`, `ParseCreateMembers`) by its schema alone.
   - A relation operation by `MaxRelationValues` (`DefaultMaxRelationValues`).
@@ -283,7 +283,7 @@ patch validates operations and compiles them to SQL; it runs no statement and ha
 - Policy (`ForbidPaths`, `ConstrainValues`, `ValidateWith`, and a request's validators through `ApplyPolicy`) judges every path an operation writes, a `move`'s source included. Forbid the system columns a client must not write, such as the tenant.
 - Membership writes pair an owner only with targets the request may relate.
 
-See [policy](../docs/patches.md#policy) and [trust boundaries](../docs/operations.md#trust-boundaries).
+See [policy](../docs/guides/policies.md#policy) and [trust boundaries](../docs/operations/trust-boundaries.md).
 
 ## Dependencies
 
@@ -293,4 +293,4 @@ See [policy](../docs/patches.md#policy) and [trust boundaries](../docs/operation
 
 ## References
 
-[Package overview](../README.md) · [Integration recipes](../docs/integrations.md)
+[Package overview](../README.md) · [Integration recipes](../docs/guides/integrate.md)

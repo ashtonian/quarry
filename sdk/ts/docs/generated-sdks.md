@@ -1,6 +1,6 @@
 # Generated SDKs
 
-[SDK README](../README.md) · [Go client for generated SDKs](../../../client/README.md#for-generated-sdks) · [Integrations](../../../docs/integrations.md)
+[SDK README](../README.md) · [Go client for generated SDKs](../../../client/README.md#for-generated-sdks) · [Integrations](../../../docs/guides/integrate.md)
 
 A generator that emits a TypeScript SDK for a server built on quarry, from an OpenAPI document, the Go types or a schema of its own, keeps what is specific to that API: its types and a thin binding of each operation. It takes everything else from `@ashtonian/quarry`: the transport, the operations quarry defines, a request method for the server's own routes, the errors, cursor iteration and validation.
 

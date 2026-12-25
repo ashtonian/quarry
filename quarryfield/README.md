@@ -14,7 +14,7 @@ quarry.MustDefine[Device]("devices",
 )
 ```
 
-[Declaring fields in code](../docs/schema-configuration.md#declaring-fields-in-code) holds the rules: what may be declared twice, what a declaration may point to and what stays in tags.
+[Declaring fields in code](../docs/guides/declare-a-resource.md#declaring-fields-in-code) holds the rules: what may be declared twice, what a declaration may point to and what stays in tags.
 
 ## Configuration
 

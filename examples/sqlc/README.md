@@ -4,7 +4,7 @@ quarry and [sqlc](https://sqlc.dev) in one application, on one database, in one 
 
 Registering a device creates it through quarry and records the registration through sqlc in the same transaction, and an update does the same with a patch: the device and its audit entry are kept together or not at all. The same code runs on PostgreSQL through [`quarrypgx`](../../quarrypgx/README.md) and pgx, and on SQLite through [`quarrysql`](../../quarrysql/README.md) and `database/sql`.
 
-It is the runnable form of the [sqlc guide](../../docs/sqlc.md): who owns which query, the shared transaction, the two ways of typing a resource, timestamps on each database, and keeping the generated code current. The guide explains each choice; this README says what the example runs and how to check it. The [grammar mapping](../../docs/grammar-mapping.md) sets each quarry operator against the SQL a fixed sqlc query writes for it.
+It is the runnable form of the [sqlc guide](../../docs/guides/sqlc.md): who owns which query, the shared transaction, the two ways of typing a resource, timestamps on each database, and keeping the generated code current. The guide explains each choice; this README says what the example runs and how to check it. The [grammar mapping](../../docs/reference/grammar-mapping.md) sets each quarry operator against the SQL a fixed sqlc query writes for it.
 
 ## Architecture
 
@@ -58,7 +58,7 @@ The `fleet` package is what an application's own package looks like when it comb
 - `Fleet.UnchangedDevices(ctx, scope)`: the devices no one has updated since they were registered. It is a join over the audit trail, which the resource does not model, so sqlc owns it. Its rows are mapped from sqlc's model to `fleet.Device`.
 - `fleet.ActionRegistered` and `fleet.ActionUpdated`: the actions the `CHECK` on `device_audit.action` allows.
 
-`internal/onestructdb` is the one-struct alternative ([One struct](../../docs/sqlc.md#one-struct)). There, sqlc's generated `Device` is the resource's type, its fields declared in Go by `fleet.DefineModel`. Only `TestOneStruct_SqlcModelIsTheResourceType` uses it.
+`internal/onestructdb` is the one-struct alternative ([One struct](../../docs/guides/sqlc.md#one-struct)). There, sqlc's generated `Device` is the resource's type, its fields declared in Go by `fleet.DefineModel`. Only `TestOneStruct_SqlcModelIsTheResourceType` uses it.
 
 An application wires its own package the same way. On PostgreSQL:
 
@@ -144,14 +144,14 @@ The example has no logs, metrics or health checks of its own: it returns errors,
 
 - **`fleet: the pool decodes timestamptz in time.Local`** (`fleet.ErrLocalTimestamps`): the pool was opened without `fleet.DecodeTimestamptzInUTC` as its `AfterConnect`. Set it on the `pgxpool.Config` before `NewWithConfig`. A host whose zone is UTC is refused too, since the next host may not be.
 - **`reading a timestamptz: …` from `NewPostgres`:** the server is unreachable or refused the credentials. Check the DSN and that the server answers.
-- **`opening quarry's PostgreSQL provider: quarrypgx: collation pg_c_utf8: …`:** the server is older than PostgreSQL 17, or its database's encoding is not UTF8. The example opens the provider with its default collation, so it needs PostgreSQL 17. An application on PostgreSQL 14 to 16 passes `quarrypgx.Collation(filtersql.CollationC)` to `quarrypgx.New`. `quarrypgx: the server is CockroachDB, not PostgreSQL` means the DSN reaches CockroachDB, which this example does not run on ([CockroachDB](../../docs/sqlc.md#one-pool-one-transaction)).
+- **`opening quarry's PostgreSQL provider: quarrypgx: collation pg_c_utf8: …`:** the server is older than PostgreSQL 17, or its database's encoding is not UTF8. The example opens the provider with its default collation, so it needs PostgreSQL 17. An application on PostgreSQL 14 to 16 passes `quarrypgx.Collation(filtersql.CollationC)` to `quarrypgx.New`. `quarrypgx: the server is CockroachDB, not PostgreSQL` means the DSN reaches CockroachDB, which this example does not run on ([CockroachDB](../../docs/guides/sqlc.md#one-pool-one-transaction)).
 - **`opening quarry's SQLite provider: quarrysql: SQLite 3.x.y is older than 3.47.0`:** the driver links an older SQLite. Move to a driver release that bundles a newer one.
 - **`registering device <id>: … quarry.ErrConflict`:** another device holds the key. The primary key is `id` alone, so a key another tenant's device holds conflicts too. Nothing was written, and no audit entry either.
 - **A `*pgconn.PgError` with code `23514`, or a `*sqlite.Error` with `SQLITE_CONSTRAINT_CHECK`, from `Register` or `Update`:** the database refused the audit entry: the actor is empty, or the action is not `registered` or `updated`. The device write in the same transaction was rolled back. Check the actor the caller passes.
 - **`updating device <id>: … quarry.ErrNotFound`:** no device of the scope's tenant has that key. The device may belong to another tenant.
 - **`… quarry.ErrCommitUnknown`** (PostgreSQL): the COMMIT went unanswered, through a dropped connection, a failover or a commit slower than the provider's settle timeout. The device and its entry may both be stored. Read the device back before sending the write again.
 - **`… quarry.ErrTenantRequired`:** the scope has no tenant. quarry refuses it for its statements, and the example refuses it before running a fixed query.
-- **A quarry list error, such as `E2061` (the filter's cost exceeds the resource's budget):** the client's query is refused before any SQL runs. The error's code and message say which parameter. See [the error contract](../../docs/http-errors.md).
+- **A quarry list error, such as `E2061` (the filter's cost exceeds the resource's budget):** the client's query is refused before any SQL runs. The error's code and message say which parameter. See [the error contract](../../docs/reference/http-requests.md).
 - **`make quarry-sqlc-generate-check` fails:** the committed code differs from what sqlc generates. Someone edited the SQL or `sqlc.yaml` without regenerating, or edited the generated code by hand. Run `make quarry-sqlc-generate` and commit the result. `cgo: C compiler … not found` means the host has no C compiler, which sqlc's PostgreSQL parser needs.
 - **The PostgreSQL subtests skip:** `QUARRY_POSTGRES_DSN` is unset. Start a server with `eval "$(make -s quarry-postgres-up)"`, or set `QUARRY_REQUIRE_PG=1` to make the omission fail.
 

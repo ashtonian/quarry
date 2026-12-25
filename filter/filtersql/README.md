@@ -47,12 +47,12 @@ The first line is PostgreSQL's `WHERE` with its arguments, and the second counts
 
 | Guide | Contents |
 |---|---|
-| [Operators, list queries, examples, and every builder option](../../docs/queries.md) | Consumer guide |
-| [Relation filters and includes](../../docs/relations.md) | Consumer guide |
-| [Pair tables, include queries](../../docs/pair-tables.md) | Consumer guide |
-| [Providers and their dialects](../../docs/providers.md) | Consumer guide |
+| [Operators, list queries, examples, and every builder option](../../docs/guides/lists.md) | Consumer guide |
+| [Relation filters and includes](../../docs/guides/relations.md) | Consumer guide |
+| [Pair tables, include queries](../../docs/guides/pair-tables.md) | Consumer guide |
+| [Providers and their dialects](../../docs/reference/providers.md) | Consumer guide |
 
-Each builder takes its own functional options (`ListOption`, `SQLBuilderOption`, `BuildFacetQueryOption`, `IncludeQueryOption`), every one tabled with its default in the query guide's [configuration](../../docs/queries.md#configuration).
+Each builder takes its own functional options (`ListOption`, `SQLBuilderOption`, `BuildFacetQueryOption`, `IncludeQueryOption`), every one tabled with its default in the query guide's [configuration](../../docs/guides/lists.md#configuration).
 
 For `quarry.Resource`, start with the [runnable package example](../../README.md#quick-start). The focused [builder examples](example_test.go), a filter compiled to a WHERE clause and a list query to its statement, are compiled and output-checked in the unit suite.
 
@@ -85,7 +85,7 @@ Every piece of SQL whose form differs between databases is a method. `Dialect`'s
 - `MarshalValue`: a composite value bound as the driver takes it, SQLite's the form a row stores it (`corevalue.StorageValue`).
 - `WithCatalog`: the dialect binding the parameters its database cannot type itself as a `core.Catalog`, the database's own catalog, declares their columns.
   - The SQL providers compile every request for it (`quarry.Provider.Check` reads the catalog).
-  - An application compiling for the CockroachDB dialect itself reads the catalog with `quarrycrdb.ReadCatalog`. It and the PostgreSQL dialect also write a document as the `json` or text the catalog declares its column ([json and text columns](../../docs/schema-configuration.md#documents-in-json-and-text-columns)).
+  - An application compiling for the CockroachDB dialect itself reads the catalog with `quarrycrdb.ReadCatalog`. It and the PostgreSQL dialect also write a document as the `json` or text the catalog declares its column ([json and text columns](../../docs/reference/value-model.md#documents-in-json-and-text-columns)).
   - SQLite's is the dialect itself.
 - `Typed`: whether the dialect binds a statement over the tables given as its database takes them in every execution mode.
   - A CockroachDB dialect does only once its catalog holds each table, refusing the others with `core.ErrCatalogUnchecked`.
@@ -98,7 +98,7 @@ Every piece of SQL whose form differs between databases is a method. `Dialect`'s
 - `StoredKeyValue`: a key value as the database holds it, a PostgreSQL timestamp at microseconds.
 - `StoresAsText`: the values the database stores as text a row scan decodes, a timestamp's canonical text or a document's or an array's JSON (`quarryplan.RowScanner`, which refuses a dialect that reports another type).
 
-An interval compares by value on every dialect, as PostgreSQL's `=` does, a month as 30 days and a day as 24 hours. It does so through the unexported `intervalOrder`, which renders both sides of an interval's equality, its sets and its key ([interval equality](../../docs/schema-configuration.md#interval-equality)):
+An interval compares by value on every dialect, as PostgreSQL's `=` does, a month as 30 days and a day as 24 hours. It does so through the unexported `intervalOrder`, which renders both sides of an interval's equality, its sets and its key ([interval equality](../../docs/reference/value-types.md#interval-equality)):
 
 - PostgreSQL's bare column against `$1::interval` and `$1::text[]::interval[]`.
 - CockroachDB's `DECIMAL`.
@@ -310,7 +310,7 @@ What the longer files hold:
   - The rows a pair table's insert reads without a target table.
 - **`aliases.go`**
   - The tables it reads are every table a filter or a policy may reach through relations, compared in any case, and on CockroachDB the catalog's tables.
-  - A CTE's name begins with `quarry__` ([table names](../../docs/providers.md#table-names)).
+  - A CTE's name begins with `quarry__` ([table names](../../docs/reference/providers.md#table-names)).
 - **`include.go`**
   - `include` relation projections: `ParseIncludes` / `ParseIncludeNames`, per-owner-capped `BuildIncludeQuery`, `IncludeQuery.Scan`.
   - `expand` rows: `BuildExpandQuery`, `ExpandPairs`.
@@ -339,7 +339,7 @@ go test -tags=integration ./filter/...                  # the conformance famili
 
 filtersql builds SQL with its arguments. It runs no statement, so it holds no connection and has no health check, metrics or logs of its own. Its failures:
 
-- A `*quarryerr.Error` is the request's fault, with its code ([error catalog](../../docs/http-errors.md#error-codes)): what the grammar refuses as it parses, a list refuses as it composes.
+- A `*quarryerr.Error` is the request's fault, with its code ([error catalog](../../docs/reference/error-codes.md)): what the grammar refuses as it parses, a list refuses as it composes.
 - SQLite's `LIKE or GLOB pattern too complex` from a list means a pattern reached it unbounded: a server policy's operand, or an AST built without the parser.
 - A sentinel error is the server's, raised by a builder. Match them with `errors.Is`; none is the client's to fix.
   - `ErrRelationTenantRequired`: a tenant-scoped relation table joined with no tenant, `RelationScope.Tenant` nil or an empty string. Bind one, or opt out with `RelationScope.Unscoped`.
@@ -358,7 +358,7 @@ filtersql builds SQL with its arguments. It runs no statement, so it holds no co
 - Tenant-scoped relations refuse to build without a tenant.
 - A cursor is a position, not a permission: authorization and tenant scope apply to every page.
 
-See [trust boundaries](../../docs/operations.md#trust-boundaries).
+See [trust boundaries](../../docs/operations/trust-boundaries.md).
 
 ## Dependencies
 
@@ -368,4 +368,4 @@ See [trust boundaries](../../docs/operations.md#trust-boundaries).
 
 ## References
 
-[Package overview](../../README.md) · [The grammar](../README.md) · [Integration recipes](../../docs/integrations.md)
+[Package overview](../../README.md) · [The grammar](../README.md) · [Integration recipes](../../docs/guides/integrate.md)

@@ -15,7 +15,7 @@ type Booking struct {
 day, err := rowtype.ParseDate("2026-03-01")
 ```
 
-The [schema guide](../docs/schema-configuration.md#civil-dates) says how a resource declares each type's column, what each type's text admits and which filter operators it takes. The focused [example](example_test.go) parses each type and is compiled and output-checked in the unit suite.
+The [schema guide](../docs/reference/value-types.md#civil-dates) says how a resource declares each type's column, what each type's text admits and which filter operators it takes. The focused [example](example_test.go) parses each type and is compiled and output-checked in the unit suite.
 
 The package imports no other package of quarry: `quarry/core` reads the six types to type a column by its Go type, and `quarry/core/corevalue` normalizes and compares their values.
 
@@ -34,7 +34,7 @@ Every type implements `fmt.Stringer`, `encoding.TextMarshaler` and `TextUnmarsha
 - `Date`: a Gregorian calendar date, independent of timezone or time of day; exactly `YYYY-MM-DD`. `ParseDate` validates one without reading it as an instant. `DateOf` is the date a `time.Time` holds as a driver scans a SQL DATE into one, midnight in its own location; a time of day is an error, never truncated. `Date.Time` is its midnight in UTC, or an error for a value that is no date. The zero value is invalid.
 - `LocalTime`: a time of day without a date or a timezone; `HH:MM:SS`, then `.` and one to six fractional digits without trailing zeros, whose text order is chronological. `ParseLocalTime` reads up to nine fractional digits when those past the sixth are zeros, and refuses an offset, `24:00:00` and a leap second. `LocalTimeOf` is a `time.Time`'s wall clock as written, its location not applied; a fraction finer than a microsecond is an error. The zero value is invalid.
 - `Interval` (`Months`, `Days`, `Microseconds`): a SQL INTERVAL as PostgreSQL holds one, three independent fields, so `1 mon`, `30 days` and `720:00:00` are three values a column stores and reads back as written.
-  - `==` compares the fields, while filters compare intervals as PostgreSQL does, by one total ([interval equality](../docs/schema-configuration.md#interval-equality)).
+  - `==` compares the fields, while filters compare intervals as PostgreSQL does, by one total ([interval equality](../docs/reference/value-types.md#interval-equality)).
   - Its text is the ISO 8601 duration PostgreSQL's `iso_8601` IntervalStyle writes (`P1Y2M3DT4H5M6.5S`, `P1DT-1H`, `PT0S`).
   - `ParseInterval` reads the designator format `P[nY][nM][nW][nD][T[nH][nM][nS]]`.
   - `Interval.Check` refuses the two field combinations PostgreSQL reserves for an infinite interval, which an `Interval` built from its fields can hold and no parser returns.
@@ -59,7 +59,7 @@ The unit tests cover each type's parser, canonical text, JSON and SQL forms and 
 - *Health*: nothing to probe; the package holds no state.
 - *Metrics and logs*: none.
 - *Failure modes*:
-  - A scan fails with `scanning <type> as …: unsupported source type`: the driver handed the type a Go value it does not read, which the error names. `<nil>` is a SQL NULL: declare the field as a pointer. For any other type, declare the column's SQL type so the provider binds and reads the type's text ([schema guide](../docs/schema-configuration.md)).
+  - A scan fails with `scanning <type> as …: unsupported source type`: the driver handed the type a Go value it does not read, which the error names. `<nil>` is a SQL NULL: declare the field as a pointer. For any other type, declare the column's SQL type so the provider binds and reads the type's text ([schema guide](../docs/guides/declare-a-resource.md)).
   - A scan into a `Date` fails with `SQL date contains a time of day` (the driver returned a `time.Time`) or `expected YYYY-MM-DD` (it returned text): the column holds a timestamp, not a date. `Date` never truncates one.
   - A request value is refused with a message that quotes it (`invalid civil date "…": expected YYYY-MM-DD`, `invalid ISO 8601 duration "…"`, `invalid inet "…"`): the text is no spelling the type's parser reads. A parser accepts more than the canonical spelling (a time's trailing fraction zeros, a hyphenated MAC address, an interval's weeks) and returns the canonical one.
   - A decode fails with `cannot be null; use *T`: the JSON held `null` for a non-pointer field. Declare the field as a pointer for a nullable column.

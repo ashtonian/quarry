@@ -25,7 +25,7 @@ func (o logObserver) StageEnd(ctx context.Context, s observe.Stage, end observe.
 db, err := quarrysql.Open(ctx, cfg.SQLite, quarrysql.Observer(logObserver{logger}))
 ```
 
-The [observing stages guide](../docs/operations.md#observing-stages) lists the stages each provider runs for each operation, when a pipelined batch's stages overlap, and what a stage's failure holds. The [example server](../examples/server/metrics.go) counts and times every stage with Prometheus.
+The [observing stages guide](../docs/operations/observability.md) lists the stages each provider runs for each operation, when a pipelined batch's stages overlap, and what a stage's failure holds. The [example server](../examples/server/metrics.go) counts and times every stage with Prometheus.
 
 The package depends on no other quarry package, so the provider contract (`internal/backend`), the providers and the root package share its types. The root package re-exports `Operation` and the eight operations a resource serves a client (`quarry.OperationList` … `quarry.OperationRestore`), which `quarry.Operations` takes; every other name is this package's.
 
@@ -47,7 +47,7 @@ None. A provider takes its observer when it is opened: `quarrysql.Observer`, `qu
   - A transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), or a follower read (`quarrycrdb.FollowerRead`), settles without the provider, so its commit and rollback are not reported.
 - `Stage`: `Provider` (`sqlite`, `postgres`, `cockroachdb`), `Table` (empty for a transaction's own begin, commit or rollback), `Operation`, `Attempt` (1, and 2 on for each retry under `core.RetryPolicy`), `Reader` (the stage ran on the provider's reader handle), and its `StageDescription`. No field holds a value the request binds.
 - `Operation`: the request a stage is part of. `OperationList`, `OperationFacets`, `OperationGet`, `OperationCreate`, `OperationReplace`, `OperationUpdate`, `OperationDelete` and `OperationRestore` are the verbs a resource serves a client; `OperationQuery`, `OperationUpdateBatch`, `OperationCount`, `OperationExists`, `OperationTransaction` and `OperationCheck` are requests only a stage reports.
-- `StageName`: a closed set, `StagePage` … `StageConstraints`. `StageAcquire` is the wait for a PostgreSQL pool connection; `StageEstimate`, `StageFacets`, `StageGroups`, `StageInclude`, `StageExpand`, `StageQuery`, `StageCount`, `StageCurrent`, `StageConflict`, `StageLock`, `StageOwner`, `StageRelations`, `StageTouch`, `StageReread`, `StageInsert`, `StageDelete`, `StageBegin`, `StageSnapshot`, `StageSavepoint`, `StageReleaseSavepoint`, `StageRollbackToSavepoint`, `StageRollback`, `StageCommit`, `StageCatalog` and `StageConstraints` are tabled per provider in the [guide](../docs/operations.md#observing-stages).
+- `StageName`: a closed set, `StagePage` … `StageConstraints`. `StageAcquire` is the wait for a PostgreSQL pool connection; `StageEstimate`, `StageFacets`, `StageGroups`, `StageInclude`, `StageExpand`, `StageQuery`, `StageCount`, `StageCurrent`, `StageConflict`, `StageLock`, `StageOwner`, `StageRelations`, `StageTouch`, `StageReread`, `StageInsert`, `StageDelete`, `StageBegin`, `StageSnapshot`, `StageSavepoint`, `StageReleaseSavepoint`, `StageRollbackToSavepoint`, `StageRollback`, `StageCommit`, `StageCatalog` and `StageConstraints` are tabled per provider in the [guide](../docs/operations/observability.md).
 - `StageDescription`:
   - `Name`.
   - `Relation`, the relation field of an include or an expansion.

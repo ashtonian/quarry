@@ -90,8 +90,8 @@ The client calls the routes Go `exchange.Routes` and `exchange.SchemaRoutes` bui
 | Client call | Request | Served in Go by |
 |---|---|---|
 | `list(opts)` | `GET /{resource}?filter=&sort=&cursor=&offset=&page_size=&include_total=&include_deleted=&search=&include=&facets=&group_by=&aggregate=&group_sort=&group_limit=&fields=&expand=&fields[<relation>]=` | The list route: `Table.ParseList`, then `Resource.List` (`Resource.ListPartial` under a `fields` mask) |
-| `list(opts, { method: "POST" })`, or a list URL past `maxURLLength` | `POST /{resource}/query` with `{"filter": {…}, "sort", "cursor", "offset", "page_size", "include_total", "include_deleted", "search", "include": […], "facets": […], "group_by": […], "aggregate": […], "group_sort": […], "group_limit", "fields": […], "expand": […], "fields[<relation>]": […]}` as `application/json` ([HTTP contract](../../docs/http-errors.md#the-same-request-as-a-post-body)) | The query route: `Table.ParseListPost`, then as the GET; each transport's cursors continue the others' |
-| `list(opts, { method: "QUERY" })`, or a list URL past `maxURLLength` with `listBodyMethod: "QUERY"` | `QUERY /{resource}` with the POST's body and media type ([HTTP contract](../../docs/http-errors.md#http-query)) | The list route's path: `Table.ParseListPost`, then as the GET |
+| `list(opts, { method: "POST" })`, or a list URL past `maxURLLength` | `POST /{resource}/query` with `{"filter": {…}, "sort", "cursor", "offset", "page_size", "include_total", "include_deleted", "search", "include": […], "facets": […], "group_by": […], "aggregate": […], "group_sort": […], "group_limit", "fields": […], "expand": […], "fields[<relation>]": […]}` as `application/json` ([HTTP contract](../../docs/reference/http-requests.md#the-same-request-as-a-post-body)) | The query route: `Table.ParseListPost`, then as the GET; each transport's cursors continue the others' |
+| `list(opts, { method: "QUERY" })`, or a list URL past `maxURLLength` with `listBodyMethod: "QUERY"` | `QUERY /{resource}` with the POST's body and media type ([HTTP contract](../../docs/reference/http-requests.md#http-query)) | The list route's path: `Table.ParseListPost`, then as the GET |
 | `listAll(opts)` | `list` repeated with `cursor = page_info.end_cursor` while `page_info.has_next_page`, an `offset` going with the first request alone, each page on the transport `list` would take; a next page without an `end_cursor`, or with the cursor just sent, is a `ResponseError` | The list route |
 | `get(key, opts)` | `GET /{resource}/{value}/…?include=&fields=&expand=&fields[<relation>]=`, the key as `patch` sends it → the row, its `_relations`, `_truncated`, `_path_relations`, `_path_truncated` and `_expanded` split off into `Row<T>`, and the answer's `ETag` | The item route: `Table.ParseKey`, `Table.ParseGet`, then `Resource.Get` (`GetPartial` under a mask); 304 for an `If-None-Match` naming the tag, a key that names no row 404 E2101, any other parameter E2067 |
 | `create(body)` | `POST /{resource}` with one row's body (`application/json`) → `{ created }`, with the answer's `ETag` and `Location` | The collection's create route: `Table.ParseCreateRequest`, then `Resource.Create`, answered 201; a key or unique value another row holds is 409 E2093, a reference that names no row 409 E2099 |
@@ -155,7 +155,7 @@ A document whose `list` bounds no page, a page size or `max_expand_rows` that is
 
 The client sends the query as written and matches nothing itself.
 
-`groupBy`, `aggregate`, `groupSort` and `groupLimit` ask for [groups and aggregates](../../docs/queries.md#groups-and-aggregates):
+`groupBy`, `aggregate`, `groupSort` and `groupLimit` ask for [groups and aggregates](../../docs/guides/groups-and-aggregates.md):
 
 - `list({ groupBy: ["region", "sold_at:month"], aggregate: ["price:sum"], groupSort: ["-price:sum"], noRows: true })` answers `groups`, `{ items: [{ key, count, values? }], truncated }`, each key and value canonical text or `null`.
 - A typed handle takes the names its declaration's `group` and `aggregate` list.
@@ -377,7 +377,7 @@ const page = await products.list({ filter: { price: { $lt: 20 } }, facets: ["cat
 
 A filter travels in the list URL, and the proxies, CDNs and load balancers in front of a server cap URL length, commonly at 8 or 16 KB. A filter by a large set of keys passes that cap long before the server's own limits.
 
-The same list request can instead travel as a JSON body, in a `POST` to the collection's `/query` or in a [`QUERY`](../../docs/http-errors.md#http-query) of the collection itself. Go `exchange.Routes` serves both beside the list route (`Table.ParseListPost`); `POST /{resource}` is the create route.
+The same list request can instead travel as a JSON body, in a `POST` to the collection's `/query` or in a [`QUERY`](../../docs/reference/http-requests.md#http-query) of the collection itself. Go `exchange.Routes` serves both beside the list route (`Table.ParseListPost`); `POST /{resource}` is the create route.
 
 The client sends every list as a `GET` until you opt in, because a server that does not route the body answers 404 or 405. Once the server routes it:
 
@@ -395,7 +395,7 @@ const viaPost = await products.list({ filter: { id: { $in: ids } } }, { method: 
 
 `QUERY` is safe and idempotent by its method, where a `POST` says nothing of being a read. It needs more of what lies between:
 
-- **Browsers.** A page at another origin than the API's sends a `QUERY` only once a preflight allows it: the server's answer must name `QUERY` in `Access-Control-Allow-Methods`, and `Content-Type` and any credential header (`Authorization`) in `Access-Control-Allow-Headers`. Otherwise the call rejects with the `TypeError` `fetch` throws ([an example policy](../../docs/http-errors.md#http-query)). The `POST` needs `Content-Type` allowed, for its JSON, but no method.
+- **Browsers.** A page at another origin than the API's sends a `QUERY` only once a preflight allows it: the server's answer must name `QUERY` in `Access-Control-Allow-Methods`, and `Content-Type` and any credential header (`Authorization`) in `Access-Control-Allow-Headers`. Otherwise the call rejects with the `TypeError` `fetch` throws ([an example policy](../../docs/reference/http-requests.md#http-query)). The `POST` needs `Content-Type` allowed, for its JSON, but no method.
 - **Proxies.** A proxy, gateway or CDN may refuse a method it does not know. Try it on your deployment first.
 
 A refused list is the call's error on every transport, a 405 or 501 of a `QUERY` included: the client does not send it again by another method.
@@ -450,7 +450,7 @@ A row the caller's scope does not reach, deleted or never written, is an `ApiErr
 
 A key or unique value another row holds is 409 E2093, two rows of the batch sharing one 422 E2097, a batch past the document's `write.max_rows` 422 E2096; a refusal of one row names it by `index`.
 
-`onConflict: { target, action }` makes either resolve a row that conflicts on `target` rather than fail ([resolving conflicts](../../docs/writes.md#resolving-conflicts)):
+`onConflict: { target, action }` makes either resolve a row that conflicts on `target` rather than fail ([resolving conflicts](../../docs/guides/creates.md#resolving-conflicts)):
 
 - `target` is a unique constraint the document lists in `unique` or `KEY_CONFLICT` (`"$key"`) for the key.
 - `action` is `"merge"` or `"skip"`:
@@ -499,7 +499,7 @@ Under `validateBeforeSend`, `create` and `createMany` validate each body against
 - Each value is held to its field's type, enum and bounds, and a list, a column of structs included, to its element counts (E2077).
 - A typed document is held to the rules its `members` state for the write, at any depth, through a list's `element` and a map's `values`, and through a type that holds itself.
   - Each member the write requires and the document leaves out, and each member that breaks its constraints, is E2077 on the field, its `path` the member's JSON Pointer; several throw `SchemaValidationErrors`.
-  - No default is filled in, and [what the document does not state](../../docs/patches.md#checking-a-write-before-it-is-sent), such as a member of the wrong type, is the server's to judge.
+  - No default is filled in, and [what the document does not state](../../docs/guides/patch-validation.md#checking-a-write-before-it-is-sent), such as a member of the wrong type, is the server's to judge.
 
 `onConflict` is validated against the document too (`validateConflict`): a target neither `KEY_CONFLICT` nor in `unique` is E2067 on `on_conflict`, and `merge` where `operations` lists no `update` E2067 on `resolution`. A key of another number of values than the document's `key` columns is `RangeError`, as for `patch`.
 
@@ -535,7 +535,7 @@ The body is the input as given; the server merges it into the stored document, l
 - On a field of the row it clears the field, which the server takes where the schema marks the path `nullable`, its `allowed_ops` list `remove` and it is not marked `required`, a field required on patch, whose `null` is E2064 (checked by `validateBeforeSend`).
 - Within a document it removes a member, and compiles only on a member the type says may be absent: one declared optional (`label?: string`, a Go member with `omitempty`) or an index-signature entry (`Record<string, V>`, a Go map's key).
 - A member the type always carries (`units: string`, even when typed `string | null`) is one the server's Go type writes back on every encode, so the server refuses its removal (E2077) and the type takes no `null` for it.
-- A merge into an optional member or a map entry the stored document lacks must carry every member that type requires, which only the server can judge (E2077) ([typed document behavior](../../docs/patches.md#typed-document-behavior)).
+- A merge into an optional member or a map entry the stored document lacks must carry every member that type requires, which only the server can judge (E2077) ([typed document behavior](../../docs/guides/typed-documents.md)).
 
 `patch` takes the row's key: one value for a key of one column, a tuple of a value per column, in key order, for a key of several (the schema document's `key`). The handle's second type parameter is the key's type (`ResourceKey`), one value (`KeyValue`) by default, so a key of another arity does not compile.
 
@@ -752,7 +752,7 @@ More on three of those errors:
   - An array passed to `create`.
   - A tuple in a batch's `id[]`.
 
-`validatePatch` reports every independent member/value failure in sorted member order. Declared rules set `constraint` to `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems` or `maxitems`, and `limit` to the schema bound text (comma-separated enum allowlist). Type failures leave both undefined. Single failures remain `SchemaValidationError`; the aggregate extends that class, so `instanceof SchemaValidationError` and its first field/code remain useful. [Go error contract](../../docs/patches.md#validation).
+`validatePatch` reports every independent member/value failure in sorted member order. Declared rules set `constraint` to `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems` or `maxitems`, and `limit` to the schema bound text (comma-separated enum allowlist). Type failures leave both undefined. Single failures remain `SchemaValidationError`; the aggregate extends that class, so `instanceof SchemaValidationError` and its first field/code remain useful. [Go error contract](../../docs/guides/patch-validation.md).
 
 `ApiError` reads two error bodies:
 
@@ -960,6 +960,6 @@ A `message` of `""` is a body that states none, which this client reads as the s
 ## References
 
 - [Go package](../../README.md)
-- [HTTP and error contract](../../docs/http-errors.md)
-- [Integration responsibilities and numeric limits](../../docs/integrations.md#typescript-client)
+- [HTTP and error contract](../../docs/reference/http-requests.md)
+- [Integration responsibilities and numeric limits](../../docs/guides/clients.md#typescript-client)
 - [Generated SDKs: what they keep and what they take from this package](docs/generated-sdks.md)

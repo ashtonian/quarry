@@ -29,4 +29,4 @@ Client SDKs for APIs built on `quarry`. Each speaks the server's wire contract �
 
 ## References
 
-[Package overview](../README.md) · [HTTP contract](../docs/http-errors.md) · [Client limitations](../docs/integrations.md#typescript-client)
+[Package overview](../README.md) · [HTTP contract](../docs/reference/http-requests.md) · [Client limitations](../docs/guides/clients.md#typescript-client)

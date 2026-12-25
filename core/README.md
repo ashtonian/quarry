@@ -14,10 +14,10 @@ Of the three this package imports `rowtype` alone.
 
 | Guide | Contents |
 |---|---|
-| [Schema, tags, options, and value model](../docs/schema-configuration.md) | Consumer guide |
-| [Concurrency and trust boundaries](../docs/operations.md) | Consumer guide |
+| [Schema, tags, options, and value model](../docs/guides/declare-a-resource.md) | Consumer guide |
+| [Concurrency and trust boundaries](../docs/README.md) | Consumer guide |
 
-A parser is configured by a `ParserConfig` built from `Option`s, and a schema generator by `GeneratorOption`s; both are tabled with their defaults in [parser and generator options](../docs/schema-configuration.md#parser-and-generator-options).
+A parser is configured by a `ParserConfig` built from `Option`s, and a schema generator by `GeneratorOption`s; both are tabled with their defaults in [parser and generator options](../docs/reference/parser-options.md).
 
 Start with the [runnable package example](../README.md#quick-start). The focused [core example](example_test.go) is compiled and output-checked in the unit suite.
 
@@ -33,7 +33,7 @@ Config:
 - `(*ParserConfig).Decoder`.
 - `(*ParserConfig).ListBodyLimit` (the bound a POST list body takes: `MaxListBodySize`, or one derived from `MaxInputSize`; nil-safe).
 - `(*ParserConfig).PatchBodyLimit` (the bound a patch body takes: `MaxInputSize`, or 1 MiB when it is unlimited; nil-safe).
-- The options `WithMaxDepth`, `WithMaxCost`, `WithMaxInputSize`, `WithMaxListBodySize`, `WithMaxConditions`, `WithMaxArraySize`, `WithMaxDocumentDepth`, `WithMaxPatternLength`, `WithMaxPatchCopyBytes`, `WithGeneratorOptions`, `WithJSONDecoder` ([options and defaults](../docs/schema-configuration.md)).
+- The options `WithMaxDepth`, `WithMaxCost`, `WithMaxInputSize`, `WithMaxListBodySize`, `WithMaxConditions`, `WithMaxArraySize`, `WithMaxDocumentDepth`, `WithMaxPatternLength`, `WithMaxPatchCopyBytes`, `WithGeneratorOptions`, `WithJSONDecoder` ([options and defaults](../docs/guides/declare-a-resource.md)).
 - No option sets `ParserConfig.Clock`: a parser used on its own sets the field, and a quarry resource's clock is `Bind`'s (`quarry.WithClock`).
 
 Generation:
@@ -161,7 +161,7 @@ Catalog:
 Request JSON:
 
 - `JSONDecoder`, `StdlibJSON`.
-- `CheckJSONDecoder` (refuses a decoder that accepts a repeated member, invalid UTF-8 or text after the value, that changes a number or a document, or that reads one nested without limit; [another JSON library](../docs/schema-configuration.md#another-json-library)).
+- `CheckJSONDecoder` (refuses a decoder that accepts a repeated member, invalid UTF-8 or text after the value, that changes a number or a document, or that reads one nested without limit; [another JSON library](../docs/reference/value-model.md#another-json-library)).
 
 Naming:
 
@@ -224,9 +224,9 @@ go test -tags=unit -race ./core/...    # as the nightly run does
 
 core does no I/O and starts no goroutines, so it has no health check, metrics or logs of its own. Its failures are values:
 
-- A value a field's declaration refuses (`Bounds.Check`, `EnumAllows`) is a plain error that says what is wrong with it, as one a value rule refuses is (`corevalue.NormalizeScalar`). The parsers (`filter`, `patch`) answer it as the request's fault, a `*quarryerr.Error` under a code of the [error catalog](../docs/http-errors.md#error-codes); core itself imports no error type.
+- A value a field's declaration refuses (`Bounds.Check`, `EnumAllows`) is a plain error that says what is wrong with it, as one a value rule refuses is (`corevalue.NormalizeScalar`). The parsers (`filter`, `patch`) answer it as the request's fault, a `*quarryerr.Error` under a code of the [error catalog](../docs/reference/error-codes.md); core itself imports no error type.
 - A plain error from schema generation or `(*ParserConfig).Validate` is the server's configuration, raised at startup by `New` or the generator, naming the field or option to fix.
-- Every request is bounded by the [parser limits](../docs/schema-configuration.md#parser-and-generator-options); one over a limit is refused with its code (E2061, E2063, E2074, E2088, E2089), never parsed in part.
+- Every request is bounded by the [parser limits](../docs/reference/parser-options.md); one over a limit is refused with its code (E2061, E2063, E2074, E2088, E2089), never parsed in part.
 
 ## Security
 
@@ -240,6 +240,6 @@ Struct tags, column mappers, naming conventions and `WithColumnTypes` are truste
 
 ## References
 
-[Package overview](../README.md) · [Integration recipes](../docs/integrations.md)
+[Package overview](../README.md) · [Integration recipes](../docs/guides/integrate.md)
 
-A row field declared with one of [`quarry/rowtype`](../rowtype/README.md)'s types has a field type of its own: `TypeOf` reads `rowtype.Date` as `FieldTypeDate`, distinct from timestamps, and `rowtype.LocalTime`, `rowtype.Interval`, `rowtype.Inet`, `rowtype.CIDR` and `rowtype.MACAddr` as `FieldTypeTime`, `FieldTypeInterval`, `FieldTypeInet`, `FieldTypeCIDR` and `FieldTypeMACAddr`. Use a pointer to the type for a nullable column. The schema guide covers resource declarations for [civil dates](../docs/schema-configuration.md#civil-dates) and lists each grammar and the filters each type offers for [time, interval and network values](../docs/schema-configuration.md#time-interval-and-network-values).
+A row field declared with one of [`quarry/rowtype`](../rowtype/README.md)'s types has a field type of its own: `TypeOf` reads `rowtype.Date` as `FieldTypeDate`, distinct from timestamps, and `rowtype.LocalTime`, `rowtype.Interval`, `rowtype.Inet`, `rowtype.CIDR` and `rowtype.MACAddr` as `FieldTypeTime`, `FieldTypeInterval`, `FieldTypeInet`, `FieldTypeCIDR` and `FieldTypeMACAddr`. Use a pointer to the type for a nullable column. The schema guide covers resource declarations for [civil dates](../docs/reference/value-types.md#civil-dates) and lists each grammar and the filters each type offers for [time, interval and network values](../docs/reference/value-types.md#time-interval-and-network-values).

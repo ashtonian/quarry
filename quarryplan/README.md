@@ -41,7 +41,7 @@ A plan composes a request as the resource's method composes it: the tenant floor
 
 Each function takes the resource first, after `ctx` where there is one: `quarryplan.List(items.Table(), req, s)` compiles what `items.List(ctx, req, s)` runs. A function that reads or returns rows of `T` (`Replace`, `Page`, `PagePointers`, `QueryStatement`, `NewRowScanner`, `NewKeyScanner`) takes a `*quarry.Resource[T]`; every other takes the resource's `*quarry.Table` (`Resource.Table`), which names no row type, so an application holds the tables of several row types together and hands any of them to these functions.
 
-The [queries guide](../docs/queries.md) covers the read plans ([lists](../docs/queries.md#lists-and-keyset-pagination), [gets](../docs/queries.md#building-a-gets-statements)), the [writes guide](../docs/writes.md) and the [patches guide](../docs/patches.md) the write plans and the order their statements run in, the [capabilities](../docs/capabilities.md) which provider compiles each, and the [observing stages guide](../docs/operations.md#observing-stages) `Describe`'s output.
+The [queries guide](../docs/guides/lists.md) covers the read plans ([lists](../docs/guides/lists.md), [gets](../docs/guides/gets.md#building-a-gets-statements)), the [writes guide](../docs/guides/creates.md) and the [patches guide](../docs/guides/patches.md) the write plans and the order their statements run in, the [capabilities](../docs/reference/capabilities.md) which provider compiles each, and the [observing stages guide](../docs/operations/observability.md) `Describe`'s output.
 
 ## Configuration
 

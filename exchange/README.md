@@ -70,15 +70,15 @@ The [server example](../examples/server) is a complete server built this way.
 | `POST` | `{collection}/{item}/restore` | restore | none | 200, `{"updated": [...]}` |
 
 - **Facets** are the list with `page_size=0`: `GET {collection}?page_size=0&facets=category` answers a page of no items with its `facets` (and its total under `include_total=exact` or `estimated`), filtered as the list is. The `facets` parameter needs the facets operation; a list without it that names facets is 422 E2067.
-- **Groups** ride the list too: `GET {collection}?group_by=region&aggregate=price:sum` answers `groups` beside the page, or alone with `page_size=0` ([groups and aggregates](../docs/queries.md#groups-and-aggregates)). They need the list operation alone.
+- **Groups** ride the list too: `GET {collection}?group_by=region&aggregate=price:sum` answers `groups` beside the page, or alone with `page_size=0` ([groups and aggregates](../docs/guides/groups-and-aggregates.md)). They need the list operation alone.
 - **A count** is the list with `page_size=0` and a total alone: `GET {collection}?page_size=0&include_total=exact` answers a page of no items whose `total_count` is `quarry.Table.Count`'s, the statement a list's total runs and no page, and `total_count_estimated` under `include_total=estimated` as a list's. A resource's `quarry.TotalsUpTo` bounds that count as a list's, flagging a total it stopped at `total_count_at_least`, and `quarry.EstimatedTotalsOnly` refuses `include_total=exact` with 422 E2067.
 - **A batch** names its rows by `id[]`, one key column's text each, so it is served only for a key of one column.
   - Any other query parameter is 422 E2067 (a filter meant to narrow it would otherwise widen it), as is a batch that names no `id[]`.
   - A batch that reaches more rows than the resource's `WriteLimits` `MaxRows` is 422 E2098, refused before any statement runs.
   - Each id that names no row the scope reaches is a `failed` entry, `{"id": "…", "code": "E2101", "error": "the scope reaches no row with key …"}`, and the rest are written.
 - **A create and a one-row write** (replace, update, delete, restore) refuse a query parameter (422 E2067), but a create's two below: each reads none, and one meant to narrow it would be ignored.
-- **A body in another media type**, or one whose request names none, is 415 E2123 on every route that reads a body, unread. `details.accept` lists the types the route reads, sent too as `Accept` and as `Accept-Patch` to a `PATCH` or `Accept-Post` to a `POST` or `Accept-Query` to a `QUERY` ([body media types](../docs/http-errors.md#body-media-types)).
-- **A create that resolves conflicts** names its target and resolution together, once each: `POST {collection}?on_conflict=<name|$key>&resolution=merge|skip` (`quarry.OnConflict` with `quarry.MergeExisting()` or `quarry.SkipExisting()`, [resolving conflicts](../docs/writes.md#resolving-conflicts)).
+- **A body in another media type**, or one whose request names none, is 415 E2123 on every route that reads a body, unread. `details.accept` lists the types the route reads, sent too as `Accept` and as `Accept-Patch` to a `PATCH` or `Accept-Post` to a `POST` or `Accept-Query` to a `QUERY` ([body media types](../docs/reference/http-requests.md#body-media-types)).
+- **A create that resolves conflicts** names its target and resolution together, once each: `POST {collection}?on_conflict=<name|$key>&resolution=merge|skip` (`quarry.OnConflict` with `quarry.MergeExisting()` or `quarry.SkipExisting()`, [resolving conflicts](../docs/guides/creates.md#resolving-conflicts)).
   - `on_conflict` is a unique constraint the schema document lists in `unique`, or `$key`.
   - A row that conflicts is merged into the existing row, as a merge patch of its members would be, or left as it stands.
   - The answer holds the rows `created`, those merged into that the merge changed (`updated`), those left as they stood (`existing`), and `indexes`, each one's position among the request's rows. It is 201 when every row was created and 200 otherwise; for one row it carries the row's `ETag`, and its `Location` only when the row was created.
@@ -120,7 +120,7 @@ schemas, err := exchange.SchemaRoutes(reg)
 - `SchemaForContext` and the schema routes serve that view's document, and `WithViews` with the same function parses the request's lists and patches in it.
 - The function runs on every discovery request, concurrently. Its parse error is answered as its problem and any other as 500 E2121, and a resource that is neither the registered one nor a view of it fails the request.
 
-Each document is built, hashed and encoded once, on its first request; a view built per request builds its document per request, so hold one view per set of declarations. [Schema discovery](../docs/schema-configuration.md#schema-discovery) covers the document itself.
+Each document is built, hashed and encoded once, on its first request; a view built per request builds its document per request, so hold one view per set of declarations. [Schema discovery](../docs/guides/schema-discovery.md) covers the document itself.
 
 ## Conditional requests
 
@@ -131,7 +131,7 @@ Each document is built, hashed and encoded once, on its first request; a view bu
   - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
   - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).
 - **Required preconditions.** `RequirePreconditions` refuses a one-row replace, patch or delete without `If-Match` as 428 E2095, so no client writes a row without naming the state it read.
-- **Collections.** [QUERY](../docs/http-errors.md#http-query) validates the encoded page after applying the current scope.
+- **Collections.** [QUERY](../docs/reference/http-requests.md#http-query) validates the encoded page after applying the current scope.
   - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
   - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`Table.Exists` on the writer, under `IncludeDeleted`), and only for a refused restore.
 - **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, never read as no condition.
@@ -156,7 +156,7 @@ Every route reads `Prefer` (RFC 7240 §2: several fields, comma lists, parameter
 | `WithTagger(t)` | `Tagger[T]` | none: no `ETag`, and `If-Match` naming a tag is 412 | Names each row's state for `ETag`, 304 and conditional writes. A tagger of another row type is refused |
 | `RequirePreconditions()` | — | off | A one-row replace, patch or delete without `If-Match` is 428 E2095. Refused without a tagger |
 | `WithPatchOptions(fn)` | `PatchOptionsFunc` | none | The options each create, replace and patch body is parsed with for its request: request-scoped validators and policies (`quarry.WithPatchConstraints`, `quarry.WithPatchValidators`), and `quarry.WithPatchFindings`, which needs a `quarry.Judge` in `WithUpdateOptions` |
-| `WithUpdateOptions(fn)` | `UpdateOptionsFunc` | none | The options each update, replace and restore runs with for its request, such as the application's judgment of the rows it would leave (`quarry.Judge`, [judging rows](../docs/patches.md#judging-rows)). A `quarryerr.Error` its function returns is answered as a problem, any other error returned to the application |
+| `WithUpdateOptions(fn)` | `UpdateOptionsFunc` | none | The options each update, replace and restore runs with for its request, such as the application's judgment of the rows it would leave (`quarry.Judge`, [judging rows](../docs/guides/updates.md#judging-rows)). A `quarryerr.Error` its function returns is answered as a problem, any other error returned to the application |
 | `WithListOptions(opts...)` | `...quarry.ListParseOption` | none: the resource's page sizes | The options every list is parsed with, over GET, QUERY and POST alike (`quarry.PageBounds(def, max)`). Refused when the bounds are none, or the resource serves no list |
 | `WithViews(fn)` | `ViewFunc[T]` | none: every request is served by the resource itself | Picks the view of the resource each request is parsed and run with, after its scope: the function the resource was registered with (`RegisterResourceViews`), so a request names what its schema document advertises (a tenant's declared fields). A function of another row type is refused |
 
@@ -202,7 +202,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
   - Its JSON is the document; code that wants the rows as Go values reads them from the resource.
 - `Request.EncodeQuery` selects a representation and returns `QueryResult{Media, Data}`. Send these bytes unchanged. An empty result means 406. With no encoder the binding gets the page and must use the default JSON encoding (including its final newline).
 - `ResponseHeader{ETag, Location, PreferenceApplied, CacheControl, RetryAfter, Vary, Accepted, AcceptQuery}` — the contract's header fields, each sent when set (`RetryAfter` is a 503 E2128's, in seconds); `All()` yields each field's HTTP name and value, `Vary` once per member. A binding sets every other field, `Content-Type` and `Content-Length` among them, so no route can send one.
-- `Accepted{Method, Media}` — what a 415 E2123 names: the media types the route reads a body in, sent as `Accept`, and as `Accept-Patch` when `Method` is `PATCH` or `Accept-Post` when it is `POST` or `Accept-Query` for `QUERY` ([body media types](../docs/http-errors.md#body-media-types)). A binding that carries another encoding to JSON adds the types it reads to `Media` before it sends them.
+- `Accepted{Method, Media}` — what a 415 E2123 names: the media types the route reads a body in, sent as `Accept`, and as `Accept-Patch` when `Method` is `PATCH` or `Accept-Post` when it is `POST` or `Accept-Query` for `QUERY` ([body media types](../docs/reference/http-requests.md#body-media-types)). A binding that carries another encoding to JSON adds the types it reads to `Media` before it sends them.
 - `JSONText` — a body that is JSON text already (`MarshalJSON`, `WriteTo`, `Len`): a binding's JSON writes it as it is, and another encoding reads it through `MarshalJSON`. `EncodedSchema` is one.
 - `Found(req Request, row any, etag string) Response` — the answer to a read of one row or document, under the request's preconditions and preferences as a get's: 200 with the row and its `ETag`, 304 when `If-None-Match` names the tag or is `*`, 412 E2094 when `If-Match` names neither. [`quarryopenapi`](../quarryopenapi/README.md)'s document route answers with it.
 - `Problem(err error) (Response, error)` — the problem answer of an error quarry codes (`exchange.Coded`): every store refusal, a parse error, a refused precondition or preference.
@@ -225,7 +225,7 @@ The body limits are the resource's: a list body's `core.WithMaxListBodySize`, a 
   - It discloses no more than the request names. E2101 is the same for a key no row has, a row outside the scope and text no key column holds, and a reference or check constraint is left unnamed. A column that takes no NULL and that no body of the write fills is the server's to fill, so it is not coded.
   - The coded error wraps `err`, so `errors.Is` and `errors.As` still find the store's error.
   - Any other error is not coded and stays the caller's; `Problem` and the routes answer through it.
-- `Status(code quarryerr.Code) int` — the HTTP status of a code. The [error catalog](../docs/http-errors.md#error-codes) lists each code's status.
+- `Status(code quarryerr.Code) int` — the HTTP status of a code. The [error catalog](../docs/reference/error-codes.md) lists each code's status.
   - 400 for a value the request cannot hold (a geometry, a UUID) or a preference refused under `handling=strict`.
   - 404 for a schema the registry lacks or a row the scope does not reach.
   - 409 for a write the stored rows refuse (a unique value, a reference, a held member).
@@ -282,7 +282,7 @@ On every engine, the corpus (`internal/corpus/updates/conditional.go`) holds `Co
 - **A request is 415 E2123**: its `Content-Type` names a type the route does not read, or none; the answer's `Accept` lists those it reads. A client of the bundled SDKs never sends one; check a proxy or client that rewrites or drops `Content-Type`.
 - **A request is 400 E2102**: the client sent `Prefer: handling=strict` with a preference the route does not apply, named in `details.tokens`.
 - **A 500 E2120 or E2121 from a schema route**: a document that does not encode (a `CustomizeSchemas` hook or a custom type) or a view function that failed; the binding's reporter receives the cause.
-- **A 500 E2122 from a resource's route**: `scopeOf` named a tenant and the resource declares neither `quarry.TenantColumn` nor `quarry.Global`; nothing ran, and the binding's reporter receives `quarry.ErrTenantUnbound` naming the table. Declare the resource's tenancy, or leave `Scope.Tenant` empty in a single-tenant server ([tenancy](../docs/schema-configuration.md#tenancy)). A provider opened with `RequireTenancy()` refuses such a resource at startup.
+- **A 500 E2122 from a resource's route**: `scopeOf` named a tenant and the resource declares neither `quarry.TenantColumn` nor `quarry.Global`; nothing ran, and the binding's reporter receives `quarry.ErrTenantUnbound` naming the table. Declare the resource's tenancy, or leave `Scope.Tenant` empty in a single-tenant server ([tenancy](../docs/guides/tenancy.md)). A provider opened with `RequireTenancy()` refuses such a resource at startup.
 
 ## Security
 
@@ -333,4 +333,4 @@ On every engine, the corpus (`internal/corpus/updates/conditional.go`) holds `Co
 
 ## References
 
-- [Package overview](../README.md) · [HTTP and errors](../docs/http-errors.md) · [quarryhttp](../quarryhttp/README.md) · RFC 9110 §8.8.3, §13 (entity-tags, conditional requests) · RFC 7240 (Prefer)
+- [Package overview](../README.md) · [HTTP and errors](../docs/reference/http-requests.md) · [quarryhttp](../quarryhttp/README.md) · RFC 9110 §8.8.3, §13 (entity-tags, conditional requests) · RFC 7240 (Prefer)

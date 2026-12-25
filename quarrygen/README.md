@@ -30,7 +30,7 @@ A generated Patch holds a nullable member for each merge-patch field. Writable r
 
 Where a resource offers expand paths (`list.expand_depth`), an expandable relation's handle composes one with `Then`, `Commands.Then(commandsq.Receipts)`, typed by the target's row.
 
-A groupable field's handle has `Group`, and `Bucket` over a number or a timestamp or date; a field has `Count`, `Sum`, `Avg`, `Min` and `Max` for the functions its schema lists ([groups and aggregates](../docs/queries.md#groups-and-aggregates)).
+A groupable field's handle has `Group`, and `Bucket` over a number or a timestamp or date; a field has `Count`, `Sum`, `Avg`, `Min` and `Max` for the functions its schema lists ([groups and aggregates](../docs/guides/groups-and-aggregates.md)).
 
 A range facet reports labels, and a numeric terms facet reports numeric keys of its declared kind.
 

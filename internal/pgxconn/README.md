@@ -41,7 +41,7 @@ Everything pgx-specific is here, once.
   - A `COMMIT` that may have taken is `quarry.ErrCommitUnknown` (`commitOutcome`), whether it was sent alone or ends a one-snapshot list's batch (`mark`).
   - A `COMMIT` that may have taken is one with `40003` (statement completion unknown, CockroachDB's ambiguous result), a SQLSTATE the provider names as leaving a `COMMIT`'s outcome unknown on its database (`Config.CommitUnknown`: CockroachDB's `57014`), a lost connection, a settle timeout or a `FATAL` while it was in flight.
   - A stage's end carries the cause, not the `*quarryerr.StatementError`, so an observer sees the outcome as the caller's error wraps it.
-- `DB.ReadCatalog` reads what the catalog declares of the tables the resources name, and of a policy's lookup tables, for `quarry.Provider.Check` and a resource's first request ([the catalog check](../../docs/operations.md#the-catalog-check)). It is one statement over `pg_attribute`, `pg_type` and `pg_enum` for every table at once (`Config.Columns`), and in the same batch one of their constraints (`Config.Constraints`, unless `Config.SkipConstraints`). It reads:
+- `DB.ReadCatalog` reads what the catalog declares of the tables the resources name, and of a policy's lookup tables, for `quarry.Provider.Check` and a resource's first request ([the catalog check](../../docs/operations/catalog-check.md)). It is one statement over `pg_attribute`, `pg_type` and `pg_enum` for every table at once (`Config.Columns`), and in the same batch one of their constraints (`Config.Constraints`, unless `Config.SkipConstraints`). It reads:
   - Over `pg_index` and `pg_class`, their unique indexes without a predicate or an expression, each index's name, key columns in order and whether it is the primary key.
   - Over `pg_constraint`, their foreign keys, each one's name, columns in order, the table it references (named as quarry names it where quarry names it), the columns it references and its `ON DELETE` action.
   - Each table found as quarry names it (each part of the name quoted on its own, `pgx.Identifier`, so `authz.grants` is schema-qualified and a bare name is found on the search path). It is found by `to_regclass` on PostgreSQL, and on CockroachDB, where that walks every table for each name, in one pass of `pg_class`.
@@ -130,7 +130,7 @@ go test -tags=unit ./...                                                       #
 QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./...       # pgxtest's fixture against PostgreSQL
 ```
 
-`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observing stages](../../docs/operations.md#observing-stages)).
+`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observing stages](../../docs/operations/observability.md)).
 
 ## Operations
 

@@ -173,13 +173,13 @@ test-quarry-cross-server:
 # The PostgreSQL integration server: one PostGIS server serves both DSN
 # variables. postgis/postgis publishes amd64 images only, so arm64 hosts run
 # it emulated. CI's jobs run the same image.
-QUARRY_PG_IMAGE ?= postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+QUARRY_PG_IMAGE ?= postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
 QUARRY_PG_NAME ?= quarry-postgres
 QUARRY_PG_PORT ?= 55432
 QUARRY_PG_READY_SECONDS ?= 180
 QUARRY_PG_DSN = postgres://quarry:quarry@127.0.0.1:$(QUARRY_PG_PORT)/quarry?sslmode=disable
 # PgBouncer in front of it in transaction and statement pool mode.
-QUARRY_PGBOUNCER_IMAGE ?= edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+QUARRY_PGBOUNCER_IMAGE ?= edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
 QUARRY_PGBOUNCER_TRANSACTION_PORT ?= 56432
 QUARRY_PGBOUNCER_STATEMENT_PORT ?= 56433
 QUARRY_PGBOUNCER_DSN = postgres://quarry:quarry@127.0.0.1:$(1)/quarry?sslmode=disable

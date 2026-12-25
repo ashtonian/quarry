@@ -258,7 +258,7 @@ func TestReadPointJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Geodetic coerces latitudes as PostgreSQL 18 with PostGIS 3.6 coerced
+// Geodetic coerces latitudes as PostgreSQL 18 with PostGIS 3.7 coerced
 // ST_MakePoint(0, lat)::geography.
 func TestGeodetic(t *testing.T) {
 	for lat, want := range map[float64]float64{

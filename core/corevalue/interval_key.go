@@ -41,6 +41,10 @@ const microsPerDay = int64(24 * time.Hour / time.Microsecond)
 // PostgreSQL compares the column itself and CockroachDB its DECIMAL cast,
 // the same total in seconds, and quarry's corpus holds every provider to
 // it. No sort, range, facet or key orders intervals (core.ErrIntervalKey).
+//
+// The key is a persisted format: an SQLite index on parse_interval_key
+// holds these bytes, so a change to the encoding needs such an index
+// rebuilt.
 func IntervalKey(text string) ([]byte, error) {
 	iv, err := rowtype.ParseInterval(text)
 	if err != nil {

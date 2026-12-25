@@ -33,7 +33,11 @@ var rawPlaceholderRe = regexp.MustCompile(`\$(\d+)`)
 // methods render filters, lists, facets and includes, and say what a row
 // scan decodes (StoresAsText). Each dialect also renders the SQL a write
 // needs, through methods only quarry's own packages consume, which is why
-// patch.BuildPatchSQL and the relation renderers take a Dialect. Nothing
+// patch.BuildPatchSQL and the relation renderers take a Dialect. Those
+// write methods are the internal write contract's (internal/sqlwrite),
+// exported because Go needs exported names to satisfy an interface
+// declared in another package: they are outside Dialect's contract and
+// carry no compatibility promise. Nothing
 // chooses SQL by which dialect it has, so a SQL provider is one type;
 // Postgres, Cockroach and SQLite return the three there are, and KindOf
 // tells one from another.
@@ -117,7 +121,8 @@ type Dialect interface {
 
 	// MarshalValue converts a value to the form the dialect binds for a
 	// column of type t: composite values (arrays, documents) as the
-	// database's driver takes them.
+	// database's driver takes them, and on SQLite every value as a row
+	// stores it (corevalue.StorageValue).
 	MarshalValue(value any, t core.TypeInfo) (any, error)
 
 	// WithCatalog is the dialect binding the parameters its database
@@ -128,7 +133,7 @@ type Dialect interface {
 	// statement compiled for the dialect without one binds as the database
 	// types it. CockroachDB's dialect casts what CockroachDB types otherwise,
 	// and it and PostgreSQL's write a document as the json or text its column
-	// holds; a dialect that needs no column's type is itself.
+	// holds; a dialect that needs no column's type, SQLite's, is itself.
 	WithCatalog(catalog core.Catalog) Dialect
 
 	// Typed reports whether the dialect binds the parameters of a
@@ -205,7 +210,8 @@ type Dialect interface {
 	// StoredKeyValue is a key column of type t's canonical value
 	// (corevalue.NormalizeScalar) as the database holds it, so two values the
 	// database holds equal have one: a timestamp at the database's
-	// precision.
+	// precision, microseconds on PostgreSQL and CockroachDB and nanoseconds
+	// on SQLite.
 	StoredKeyValue(t core.TypeInfo, v any) (any, error)
 	// readsAsNull reports a page boundary value v of a key of type t that
 	// the database reads as NULL, so the boundary seeks as a NULL one: a

@@ -11,9 +11,9 @@ import (
 )
 
 // TestMain registers -update, with which TestCapabilityMatrix rewrites the
-// capability matrix in docs/capabilities.md instead of comparing it.
+// capability matrix in docs/reference/capabilities.md instead of comparing it.
 func TestMain(m *testing.M) {
-	flag.Bool("update", false, "rewrite the capability matrix in docs/capabilities.md from the code")
+	flag.Bool("update", false, "rewrite the capability matrix in docs/reference/capabilities.md from the code")
 	flag.Parse()
 	os.Exit(m.Run())
 }

@@ -215,7 +215,7 @@ func SearchFoldCases() []SearchFoldCase {
 // Search folds as `$ilike` does on each engine: Go's and SQLite's
 // quarry_fold by Unicode's simple lower-case mapping, CockroachDB by Go's
 // lower(), PostgreSQL's ILIKE by the searched column's collation, which the
-// case declares with each of SearchCollations. docs/capabilities.md renders
+// case declares with each of SearchCollations. docs/reference/capabilities.md renders
 // what each finds.
 func searchFolds(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {

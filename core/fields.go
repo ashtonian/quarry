@@ -60,7 +60,9 @@ func (s *StructFields) Fields() iter.Seq[*Field] {
 	return fields
 }
 
-// External returns the field named name under the field-name tag.
+// External returns the field named name under the field-name tag: a map
+// read on the shared walk, as ColumnTagged is, so a lookup per request
+// allocates nothing.
 func (s *StructFields) External(name string) (*Field, bool) {
 	f, ok := s.external[name]
 	return f, ok
@@ -151,7 +153,8 @@ func (f *Field) External() string { return f.external }
 func (f *Field) Tags() Tags { return f.tags }
 
 // Enum returns the values the field's enum tag allows, nil when it has
-// none. Each call allocates the caller a copy.
+// none. Each call allocates the caller a copy, for a field that declares
+// one only.
 func (f *Field) Enum() []string {
 	enum := slices.Clone(f.enum)
 	return enum
@@ -206,7 +209,8 @@ func (f *Field) RelationName() string {
 func (f *Field) CheckWritable() error { return f.unwritable }
 
 // Value reads the field from v, a value of the walked struct type. A nil
-// embedded pointer on the route is an error: the field is not there.
+// embedded pointer on the route is an error: the field is not there. It
+// allocates nothing.
 func (f *Field) Value(v reflect.Value) (reflect.Value, error) {
 	if len(f.route) == 1 {
 		field := v.Field(f.route[0])
@@ -222,7 +226,8 @@ func (f *Field) Value(v reflect.Value) (reflect.Value, error) {
 
 // Settable returns the field of v, an addressable value of the walked
 // struct type, for writing: nil embedded pointers on the route are
-// allocated, as encoding/json allocates them when decoding.
+// allocated, as encoding/json allocates them when decoding. It allocates
+// nothing else.
 func (f *Field) Settable(v reflect.Value) (reflect.Value, error) {
 	settable, err := f.SettableThrough(v, allocateEmbedded)
 	return settable, err
@@ -232,7 +237,8 @@ func (f *Field) Settable(v reflect.Value) (reflect.Value, error) {
 // pointer on the route points at: parent receives the pointer before the
 // route follows it and must leave it non-nil. The pointer is settable
 // unless it is unexported. A writer that must not write through a parent
-// it shares points the pointer at a copy.
+// it shares points the pointer at a copy, as the patch applier points it
+// at a copy it owns.
 func (f *Field) SettableThrough(v reflect.Value, parent func(embedded reflect.Value) error) (reflect.Value, error) {
 	for i, x := range f.route {
 		matched := i > 0 && v.Kind() == reflect.Pointer
@@ -571,6 +577,10 @@ func (g *SchemaGenerator) declaredWalk(t reflect.Type, declared []declaredRow) (
 }
 
 // StructFieldsOf is SchemaGenerator.StructFields for explicit tag keys.
+// The walk is compiled once per struct type and tag pair, shared by every
+// generator, resource and stored-document check in the process, and so
+// read-only. Types are finite and never unloaded, so the walk caches have
+// no other bound: each holds one entry per type it has been asked for.
 func StructFieldsOf(t reflect.Type, nameTag, columnTag string) (*StructFields, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -893,7 +903,8 @@ func ParseEnumTag(tag string) ([]string, error) {
 // FormatEnumTag is the enum tag that lists values, which ParseEnumTag reads
 // back as values: a value is quoted when it is empty, holds a comma,
 // begins with a quote or has a space at either edge, and written plain
-// otherwise.
+// otherwise. quarryerr.EnumMismatchError writes the tag a database enum's
+// labels make the same way.
 func FormatEnumTag(values []string) string {
 	tag := coretext.FormatEnumTag(values)
 	return tag

@@ -30,6 +30,10 @@ const maxValuerDepth = 8
 // (sql.NullString, an application's own codec) stands for the value it
 // returns. Cursors, facets, memberships and relation keys read stored
 // values through this one rule.
+//
+// More than 32 pointers and interfaces in a chain, as a *any holding
+// itself makes, is an error (core.Deref), here and in every reader that
+// follows them through it.
 func StoredValue(v any) (value any, null bool, err error) {
 	if corebase.HeldAsIs(v) {
 		return v, false, nil

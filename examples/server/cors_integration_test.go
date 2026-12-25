@@ -13,7 +13,7 @@ import (
 )
 
 // allowOrigin answers the CORS preflights of pages at origin, and lets them
-// read next's answers: the policy ../../docs/http-errors.md gives for the
+// read next's answers: the policy ../../docs/reference/http-requests.md gives for the
 // list transports. It goes outside the API's authentication, as a browser
 // sends a preflight without credentials.
 func allowOrigin(origin string, next http.Handler) http.Handler {

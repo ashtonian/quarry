@@ -17,7 +17,8 @@ func WithColumnTypes(types map[string]SQLType) GeneratorOption {
 // The storage tags that say how a document field's column holds its JSON,
 // as jsonb, json or text: a filter reads a member of the last two through a
 // cast to jsonb. On a document that writes itself the tag declares the
-// column JSON (FieldType).
+// column JSON, so it holds the value's JSON (FieldType): SQLJSONB for
+// jsonb, SQLJSON for json and text.
 const (
 	StorageJSONB = "jsonb"
 	StorageJSON  = "json"

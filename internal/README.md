@@ -2,7 +2,7 @@
 
 The packages under `internal/` are quarry's implementation. No code outside the module imports them, so none has a README of its own: each is documented by its package comment (`go doc ./internal/<name>`), and this page maps them for a contributor. `pgxconn` is a module of its own, which the provider modules import, and has [its own README](pgxconn/README.md).
 
-The root package forwards to `engine` everything that does not depend on a row type; [its files](#engine-code-map) are mapped below. The [package overview](../README.md#api-and-code-map) maps the root package and the public packages.
+The root package forwards to `engine` everything that does not depend on a row type; [its files](#engine-code-map) are mapped below. The [package overview](../README.md#packages) lists the public packages, and its [code map](../README.md#code-map) the root package's files. Everything else is in the [documentation index](../docs/README.md).
 
 ## Code map
 
@@ -43,17 +43,19 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `ordertest/` | The canonical order of every scalar type that comparators, canonical text, filters, keysets, keys, policies, facets and both dialects' ORDER BY are held to |
 | `intervalgrid/` | A grid of mixed-sign intervals with PostgreSQL's exact comparison of them and the pairs CockroachDB's own `=` miscalls, which `corevalue.IntervalKey` and every provider's interval filters are held to |
 
-The compiler has no private sibling imports.
+## What each package holds
 
-More on fifteen of those packages follows.
+What a package above holds beyond its one line.
 
-`engine/`:
+### `engine/`
 
 - Each root type an application reads is declared in the root with its documentation. The engine's counterpart is an identical struct the root's converts to, a type the root's is defined over, or the target of a root alias (`TestSurface_DeclaresWhatACallerReads` holds the root to that).
 - A generic root type embeds a `Handle`, which only quarry's packages make (`Wrap`) or open (`Of`).
 - It imports neither the root package nor any package that does.
 
-`backend/` holds:
+### `backend/`
+
+It holds:
 
 - The errors the executor and the transports raise (`ErrCommitUnknown`, `ErrSerialization`, `ErrSnapshotIsolation`, and `StatementFailed`, which builds a `*quarryerr.StatementError`), so a transport raises them without importing the engine, which aliases the three sentinels.
 - The catalog a provider reads for the check (`CatalogReader`, `CatalogRead`: the columns of each table found, its unique indexes and foreign keys, and whether the connection enforces foreign keys, `TableConstraints`, `UniqueIndex`, `ForeignKey`).
@@ -73,7 +75,9 @@ More on fifteen of those packages follows.
   - `StageSpan`, an observed stage's state, the zero span reporting nothing.
 - The release of quarry the contract is part of (`ReleaseMajor`, `ReleaseMinor`, `ReleasePatch`), which each provider module's `contract.go` requires at compile time.
 
-`sqlplan/` compiles:
+### `sqlplan/`
+
+It compiles:
 
 - A list's page, fragment, count, facets and includes, and each expansion's statement, each owner's first pairs joined to the related rows.
 - An update's `Current`, `Conflict`, `Lock` and `Owner`, then its relation statements and rereads for its owners' keys.
@@ -83,11 +87,15 @@ More on fifteen of those packages follows.
 
 Each entry point compiles for the dialect the request's catalog types and refuses a resource whose tables that dialect cannot type (`Typed`: CockroachDB's before a read has found them, `ErrCatalogUnchecked`).
 
+### `sqlwrite/`
+
 `sqlwrite/` is internal so that no write method is part of `filtersql.Dialect`'s or `patch`'s exported contract. The contract (`Dialect`, `Of`):
 
 - A patch's SET expressions, change predicate and document member writes and tests.
 - A membership insert's rows without a target table.
 - An insert's rows and parameter budget, and whether `RETURNING` keeps their order.
+
+### `sqlexec/`
 
 `sqlexec/` sends each request's statements in their order and round trips:
 
@@ -110,7 +118,9 @@ It also holds:
 - The executor itself (`Executor`): `List`, `Facets`, `Query`, `Update`, `UpdateBatch`, `Insert`, `Delete`, `Atomic`, and `TxCatalog`, the catalog reader of a transaction the provider reads its catalog in. The commit and rollback of a transaction the provider began are reported as the `transaction` operation's stages.
 - `sqlexectest.NoDatabase`, a transport that sends nothing, for tests of what a resource compiles.
 
-`pgxconn/` holds, with the transport:
+### `pgxconn/`
+
+It holds, with the transport:
 
 - Its batches and the stages they report.
 - The acquire stage.
@@ -120,12 +130,16 @@ It also holds:
 - A provider's retry of its own transactions.
 - The pool configuration and the server's product.
 
-`providertest/` holds:
+### `providertest/`
+
+It holds:
 
 - A provider that compiles statements for a dialect and runs none (`Compile`; a statement it would send fails with `ErrNoDatabase`) and a transaction of it (`Tx`).
 - A provider whose database answers every statement with a verdict the test names (`Refusing`).
 - A configuration struct's tag defaults (`Defaults`).
 - The savepoint cases every transport's transaction is held to (`SavepointStages`).
+
+### `corpus/`
 
 `corpus/` covers the executor contract, lists, keysets, facets, filters, keys, values, updates, policies, relations, tenancy and reserved identifiers. It also covers SQLite's query plans, filter's builders run on the database, patch's SQL and its agreement with the applier and with `ComposedPatch.Apply` over the stored row, string literals and the geo measures against PostGIS.
 
@@ -133,16 +147,20 @@ More on the corpus:
 
 - The cases live in a package for each topic under `corpus/` (`documents`, `plans`, `provider`, `reads`, `relations`, `rules`, `tenancy`, `updates`, `valuers`, `values`, `walks`, `wire`, `writes`), each listing its own in `Cases` (`cases.go`), over `corpus/kit`.
 - `corpus/kit` holds the engine a provider's tests supply (`kit.Engine`), the backend a case opens on it (`kit.SQLBackend`), `kit.Case`, and the fixtures and assertions more than one topic shares.
-- A topic imports `kit` alone, and `corpus` holds `Run` and the list of every topic's cases (`cases.go`), so each topic compiles on its own, within the bound `make compile-memory` holds every compile to ([compile memory](../CONTRIBUTING.md#compile-memory)).
-- Its database workload (`plans.RunWorkload`, `plans.BenchWorkload`, which `TestWorkload` and `BenchmarkWorkload` run on every provider): a seeded catalog's requests answered against `testdata/workload.json` and hand-written SQL, every statement's plan held to a structural budget ([database workload](../docs/operations.md#database-workload)).
+- A topic imports `kit` alone, and `corpus` holds `Run` and the list of every topic's cases (`cases.go`), so each topic compiles on its own, within the bound `make compile-memory` holds every compile to ([compile memory](../docs/internals/compile-memory.md#compile-memory)).
+- Its database workload (`plans.RunWorkload`, `plans.BenchWorkload`, which `TestWorkload` and `BenchmarkWorkload` run on every provider): a seeded catalog's requests answered against `testdata/workload.json` and hand-written SQL, every statement's plan held to a structural budget ([database workload](../docs/internals/database-workload.md)).
 - The executor seam (`kit/seam.go`): the provider a provider's `sqlexec.Config` opens, with the descriptors its resources declared through `OnBind` and a `sqlexec.Database` opened from the same config, for the cases that drive `Insert` and `Delete` no verb sends yet.
 - The seam's write cases (`updates/writes.go`): inserts and deletes, their chunks, stages and conflicts, an update's unique conflicts, and the catalog's refusal of a unique constraint the schema lacks.
-- The capability matrix (`kit/capabilities.go`: each row and the engines that refuse it, each case naming the rows it covers, the cases asserting a refusal asking the declaration), which `TestCapabilityMatrix` renders into [the capability matrix](../docs/capabilities.md) through `corpus.CheckCapabilityMatrix`.
+- The capability matrix (`kit/capabilities.go`: each row and the engines that refuse it, each case naming the rows it covers, the cases asserting a refusal asking the declaration), which `TestCapabilityMatrix` renders into [the capability matrix](../docs/reference/capabilities.md) through `corpus.CheckCapabilityMatrix`.
 - The tests of the corpus's packages are external packages (`TestTestsAreExternal`), since a test file in a package of the corpus makes every load of that package with its tests (`go test`, `go vet`, staticcheck, golangci-lint) compile it twice at once.
+
+### `stencilprobe/`
 
 In `stencilprobe/`, the difference between `one`'s and `two`'s archives' instantiated quarry functions is what one more row type costs to compile, which `TestStencilsPerRowType` bounds. `stencilprobe/handles/` is the same probe of a catalog written by hand, one handle of every type `quarry/client` has. The SDK client's is in its module (`client/quarryclient/internal/stencilprobe`).
 
-The `apitest/` topics:
+### `apitest/`
+
+Its topics:
 
 - `declare`: definitions, options, enums, keys, the capability declarations.
 - `resource`: a bound resource's schemas, plans and builders, and the declarations `quarry.New` refuses.
@@ -154,9 +172,13 @@ The `apitest/` topics:
 
 The root directory keeps only its examples (`example_test.go`, `example_guides_test.go`) and its internal tests, and each topic compiles as a test binary of its own, within `make compile-memory`'s bound.
 
+### `coretext/`
+
 `coretext` imports the standard library only. `core` forwards to it (`ParsePointer`, `FormatPointer`, `EscapePointerToken`, `FormatEnumTag`) and so does `core/corevalue` (`CheckText`, `ErrInvalidText`), and `quarryerr` reads a path and describes an enum by it without the type model.
 
-`corebase` holds:
+### `corebase/`
+
+It holds:
 
 - The JSON number grammar (`ScanNumber`, the one reader of number text).
 - Decimal text arithmetic (`ParseDecimal`, `RenderDecimal`, `FloatDecimal`, the digit bound).
@@ -166,7 +188,9 @@ The root directory keeps only its examples (`example_test.go`, `example_guides_t
 
 Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of the model.
 
-`jsondoc` holds:
+### `jsondoc/`
+
+It holds:
 
 - `Document`: the document's text and an index of its values in fixed-size, pointer-free entries, a member found by binary search over its object's sorted members, decoded to Go values on demand.
 - The parser, which accepts and reads what encoding/json's Decoder does through a pooled parser of bounded retention.
@@ -175,7 +199,9 @@ Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of 
 
 `filtermem.Document` is an alias of `jsondoc`'s `Document`, so the type's fields and methods stay unexported and what the grammar and the evaluator need of one is a function that takes it (`filtermem`'s `TestDocument_AliasCarriesNothingExported` holds it to that).
 
-`filterbase` holds:
+### `filterbase/`
+
+It holds:
 
 - The LIKE pattern syntax of `$like` and `$ilike` (the check, the escape, the match and the translation to GLOB).
 - Quarry's own state on a field schema and on a JSON path (`Field`, `Path`), which `filter.FieldSchema` and `filter.JSONPath` embed unexported (`FieldState`, `PathState`) so that it is no part of their API, and which the module's packages read and set through `OfField` and `OfPath`.
@@ -183,7 +209,9 @@ Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of 
 - The errors of a refusal that names a field, a lookup or a relation, with the two sentinels `filter` exports as its own (`ErrPolicyInvalid`, `ErrRelationUnresolvable`).
 - The reading of a lookup's stored value, a path member's type, a distance and a tenant value.
 
-`filterkit/` holds:
+### `filterkit/`
+
+It holds:
 
 - The refusals of a filter no statement renders and no plan evaluates (`ErrNilNode`, `NoChildren`, `CheckOneChild`, `NoFieldSchema`, `NoElements`, `NotElementPath`, `UnsupportedOperator`, `CheckKeySet`), so both refuse one with the same error.
 - The reading of a `$in` list and a text operand (`MemberList`, `TextValue`).
@@ -200,7 +228,7 @@ Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of 
 | [`engine/bind.go`](engine/bind.go) | What `Bind` takes beside a definition: the binding options, the instant a write's `DefaultFunc` and `KeyGenerator` calls read from their context (`WriteTime`), `New`'s options split into a definition's and a binding's, and the check that holds the options to what the definition declares (`ErrBindOptionMissing`, `ErrBindOptionUndeclared`) |
 | [`engine/model.go`](engine/model.go) | A model's relations over definitions with no provider, checked as declared, each member's document and filter schema with its relations, and its binding: every member on one provider, with each member's own options (`For`), into complete `Resources` |
 | [`engine/resource.go`](engine/resource.go) | `Resource`, the engine value a `Resource[T]` holds, and `Core`, everything of a resource that does not depend on `T` |
-| [`engine/check.go`](engine/check.go) | `Provider.Check` and a resource's check on its first request ([the catalog check](../docs/operations.md#the-catalog-check)) |
+| [`engine/check.go`](engine/check.go) | `Provider.Check` and a resource's check on its first request ([the catalog check](../docs/operations/catalog-check.md)) |
 | [`engine/verdict.go`](engine/verdict.go) | The verdict a read of the catalog gives a resource's check, in pure functions of the two |
 | [`engine/state.go`](engine/state.go) | What a transport reads of a resource's declaration and rows (`Operations`, `ListBodyLimit`, `WriteBodyLimit`, `WritableRelations`, `KeyTexts`), and a row's state as one encoding, which a digest tag hashes (`AppendState` with its `StateConfig`) |
 | [`engine/declare.go`](engine/declare.go) | The write declaration and its checks: the timestamps, the tenancy (whose rows a resource holds, as the document names it), the key sources and generators, the defaults, the unique constraints, the write limits and the operations served |
@@ -237,7 +265,7 @@ Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of 
 | [`engine/errors.go`](engine/errors.go) | The sentinels the root's errors are, and the internal errors behind them |
 | [`engine/provider.go`](engine/provider.go) | `Provider` and `Tx`: `NewProvider` (refusing a provider with no dialect or no database) and `NewTx`, which quarry's provider packages call with the internal `sqlexec` types, and `Transact`'s run again after a serialization failure under the provider's retry policy |
 
-More on twenty of those files:
+### What the longer files hold
 
 - `engine/definition.go`:
   - `Define`'s phases, in order (the options, the generated schemas, T's columns, the shaped schemas, the reads, the storage, the query fields, the writes), each refusing within the resource whose table `Define` names once.

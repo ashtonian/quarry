@@ -70,7 +70,7 @@ type SearchSchema struct {
 	Fields []SearchField
 	// Language is the text search configuration of stemmed full-text
 	// search (SearchModeLanguage), such as "english"; empty searches by
-	// substring (SearchModeSubstring).
+	// substring (SearchModeSubstring). quarry.SearchLanguage sets it.
 	Language string
 	// Param is the query-string parameter the free-text search box binds
 	// to: GeneratorOptions.SearchParam, defaulting to ParamSearch — the
@@ -181,7 +181,8 @@ func generateSearchSchema(g *core.SchemaGenerator, t reflect.Type) (*SearchSchem
 // config's MaxPatternLength characters, which PostgreSQL and CockroachDB
 // match as an `$ilike` pattern. Either is E2073 naming the search's
 // parameter (schema's Param, else ParamSearch). A nil config is
-// core.DefaultConfig.
+// core.DefaultConfig. filtersql.ListQuery.Compose runs it, and a quarry
+// resource runs it when it parses a list request, before Compose does.
 func CheckSearchQuery(schema *SearchSchema, query string, config *core.ParserConfig) error {
 	err := corevalue.CheckText(query)
 	if err == nil {

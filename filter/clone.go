@@ -19,7 +19,8 @@ func (s *ResourceSchema) Clone() *ResourceSchema {
 // CloneSchemas deep-copies schemas as one graph, as Clone copies one: a
 // schema one of them reaches through a relation (FieldSchema.Related) that
 // is among schemas, or that two of them reach, is one copy, so the copies
-// relate to each other as schemas do. The result is in schemas' order.
+// relate to each other as schemas do, as a model's bound resources relate.
+// The result is in schemas' order.
 func CloneSchemas(schemas ...*ResourceSchema) []*ResourceSchema {
 	cloner := newSchemaCloner()
 	out := make([]*ResourceSchema, len(schemas))

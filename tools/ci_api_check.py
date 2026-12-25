@@ -473,7 +473,7 @@ def check(root, scratch, incompatible, out):
         if breaks(version, found):
             broken.append(module)
             print(f"{module}: {count}. A module at v{STABLE} or above keeps its API within its major version "
-                  "(CONTRIBUTING.md, Compatibility): restore it, or release the change as a new major version at a "
+                  "(docs/internals/releases.md, Compatibility): restore it, or release the change as a new major version at a "
                   "/vN module path.", file=out)
         else:
             print(f"{module}: {count}, which v0 allows", file=out)

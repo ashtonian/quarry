@@ -232,7 +232,8 @@ func Reader(db *sql.DB) Option {
 // under ctx and refuses a release older than MinSQLiteVersion with a
 // *VersionError, so no statement meets a library that misreads it. db is
 // the application's, and stays open and owned by it; the provider runs
-// every resource's statements on it.
+// every resource's statements on it. New refuses a nil db, and a settle
+// or catalog timeout that is not positive.
 func New(ctx context.Context, db *sql.DB, opts ...Option) (*quarry.Provider, error) {
 	provider, err := newProvider(ctx, db, MinSQLiteVersion, opts)
 	return provider, err

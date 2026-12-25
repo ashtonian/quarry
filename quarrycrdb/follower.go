@@ -33,8 +33,8 @@ const followerReadCapability = "writes in a follower read"
 // newest time CockroachDB expects every replica to serve, 4.2s ago
 // at the default settings; a positive staleness reads that long ago,
 // truncated to whole microseconds and 1µs at least, and one shorter than
-// the closed timestamp goes to the leaseholder.
-// Rows written since are not seen. Every write in it, from any of a
+// the closed timestamp goes to the leaseholder. A negative staleness is
+// refused. Rows written since are not seen. Every write in it, from any of a
 // resource's write verbs, is refused before anything is sent, with a
 // *quarryerr.UnsupportedError (quarry.ErrUnsupported); CockroachDB refuses any
 // write and locking read in it (25006). The transaction is not bound to

@@ -14,7 +14,8 @@ import (
 const MaxPathDepth = 8
 
 // MaxPathMemberLen bounds a path member's length in characters: a member
-// is written into the path's SQL and into the schema document.
+// is written into the path's SQL and into the schema document, and is 1
+// to 64 of [A-Za-z0-9_-].
 const MaxPathMemberLen = 64
 
 // PathDecl declares a typed member of a document field, for paths a struct
@@ -26,6 +27,7 @@ type PathDecl struct {
 	// of Elem.
 	Type core.FieldType
 	// Elem is an array member's element type, a scalar a path may hold.
+	// The paths tag spells an array path tags:[]string.
 	Elem core.FieldType
 	// Ops are the operators allowed on the path; nil means the type's
 	// defaults with the NULL tests (a path can always be absent). The

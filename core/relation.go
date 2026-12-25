@@ -24,9 +24,10 @@ const (
 	BelongsTo RelationKind = "belongs_to"
 )
 
-// DeleteRule is what deleting an owner does to the rows of its has-many
-// relation: what a foreign key's ON DELETE says of the rows referencing a
-// deleted one.
+// DeleteRule is what a hard delete of an owner does to the rows of its
+// has-many relation: what a foreign key's ON DELETE says of the rows
+// referencing a deleted one. A soft delete applies no rule, since the
+// owner's row is still there.
 type DeleteRule uint8
 
 const (
@@ -215,9 +216,9 @@ func (r *RelationSchema) RelatedTable() string {
 // column twice, a name that is no SQL identifier, or a TargetKeyTenant that
 // is no tenant column of the key or leaves nothing to name a row by; and
 // one whose key columns are not each typed by a scalar (SourceTypes,
-// TargetTypes). Every statement builder checks a relation before writing
-// it, since the names reach SQL verbatim and the types decide how it
-// compares the columns.
+// TargetTypes). The error names the lists or columns it refuses. Every
+// statement builder checks a relation before writing it, since the names
+// reach SQL verbatim and the types decide how it compares the columns.
 func (r *RelationSchema) Check() error {
 	err := r.checkColumns()
 	if err != nil {
@@ -342,8 +343,10 @@ func (r *RelationSchema) CheckPairs(ownerTenant string) error {
 // KeyColumn is one side of an equality of key columns a statement renders,
 // such as a junction's column and its target's key: the column as the
 // database's catalog declares it, Column of Table, and Expr, the SQL that
-// reads it there, through an alias or a subquery's projection of it. A
-// side no column holds, a bound value's, names no Table.
+// reads it there, through an alias or a subquery's projection of it. A SQL
+// dialect's EquatedKey (filtersql.Dialect) reads the column's type by
+// Table and Column. A side no column holds, a bound value's, names no
+// Table.
 type KeyColumn struct {
 	Table, Column string
 	Expr          string
@@ -398,7 +401,8 @@ type PairTenant struct {
 //
 // Every part must be a plain SQL identifier, or identifiers joined by `+`:
 // the values are emitted into SQL verbatim, so a malformed tag fails at
-// schema generation, not in a query.
+// schema generation, not in a query. The schema's columns are untyped:
+// SchemaGenerator.RelationTag types them from the struct.
 func ParseRelationTag(tag string) (*RelationSchema, error) {
 	parts := strings.Split(tag, ",")
 	for i := range parts {

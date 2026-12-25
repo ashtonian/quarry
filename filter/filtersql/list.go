@@ -61,7 +61,9 @@ func NewListQuery(filterSchema *filter.ResourceSchema, sortSchema *filter.SortSc
 // naming the column and wrapping ErrUnsupportedDialect, as well as a key
 // NewListQuery refuses for any dialect: a resource checks its key when it
 // is built, so a provider's refusal comes before any request. NewListQuery
-// refuses the same keys.
+// refuses the same keys. CockroachDB's dialect refuses an inet or cidr key,
+// which CockroachDB orders by family and prefix length before the network
+// address.
 func CheckKeys(schema *filter.ResourceSchema, d Dialect) error {
 	keys, err := listKeys(schema, nil)
 	if err != nil {
@@ -154,9 +156,11 @@ func (lq *ListQuery) WithFilterConfig(config *core.ParserConfig) *ListQuery {
 	return lq
 }
 
-// WithSearchSchema sets the full-text search schema. When set, a [ListSearch]
-// query composes a dialect-aware search predicate (postgres full-text via
-// to_tsvector/plainto_tsquery; LIKE fallback elsewhere) ANDed with the filter.
+// WithSearchSchema sets the search schema. When set, a [ListSearch] query
+// composes the dialect's search predicate, ANDed with the filter: each
+// field matched by substring as `$ilike` matches, or under a schema with a
+// Language the fields' text search vector (to_tsvector @@ plainto_tsquery)
+// on PostgreSQL and CockroachDB, which SQLite refuses (SearchesLanguage).
 // Search is WHERE-only — it never reorders results, so keyset (cursor)
 // pagination stays stable on the configured sort.
 func (lq *ListQuery) WithSearchSchema(schema *filter.SearchSchema) *ListQuery {

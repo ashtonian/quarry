@@ -20,7 +20,9 @@ import (
 //
 // A request without Accept takes the first offer. When no offer is
 // acceptable, or there is none, it reports false with index 0: answer 406, or
-// fall back to the first offer, as RFC 9110 allows either.
+// fall back to the first offer, as RFC 9110 allows either. quarryhttp
+// chooses an answer's encoding with it, and a handler of the application's
+// own can.
 func Negotiate(accept, offers []string) (int, bool) {
 	if len(accept) == 0 {
 		acceptable := len(offers) > 0

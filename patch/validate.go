@@ -52,8 +52,8 @@ const (
 )
 
 // DetailFailureCount is the Details key, on the first error of an
-// operation refused for more than maxOperationFailures reasons, of how many
-// there were: the parsers report the first maxOperationFailures.
+// operation refused for more than 10 reasons, of how many there were: the
+// parsers report the first 10 (maxOperationFailures).
 const DetailFailureCount = "failures"
 
 // maxOperationFailures bounds the failures reported for one operation. An

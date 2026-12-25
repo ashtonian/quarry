@@ -79,7 +79,10 @@ func writesNull(v driver.Valuer) bool {
 // database/sql's Null types, sql.Null[T], uuid.NullUUID,
 // decimal.NullDecimal and pgx's two-field pgtype types are. Its column
 // holds the value, NULL while Valid is false, so the column is typed as the
-// value's type (TypeOf).
+// value's type (TypeOf) and may be a key or tenant column, as a pointer's
+// may. A struct with any other field is no wrapper: pgtype.Timestamptz,
+// with its InfinityModifier, stays an object. The value is typed as
+// itself: pgtype.UUID's bare [16]byte is binary, not a UUID.
 type NullWrapper struct {
 	t            reflect.Type
 	value, valid int

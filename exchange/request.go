@@ -13,7 +13,7 @@ import (
 
 // Header is a request's header fields, read by name whatever its case:
 // every value of the fields of that name, in the order they arrived.
-// net/http's Header is one.
+// net/http's Header is one, and net/textproto's MIMEHeader.
 type Header interface {
 	Values(name string) []string
 }
@@ -42,7 +42,9 @@ type Request struct {
 	Body io.Reader
 	// EncodeQuery selects and encodes a QUERY result for its validator.
 	// A zero QueryResult refuses negotiation (406). Nil uses JSON and
-	// leaves the page in Response.Body for the binding to encode.
+	// leaves the page in Response.Body for the binding to encode as
+	// json.Encoder writes it, its final newline included: the page's ETag
+	// is computed over those bytes.
 	EncodeQuery func(page any) (QueryResult, error)
 }
 
@@ -68,6 +70,10 @@ func (r Request) header(name string) []string {
 // binding owns the bytes: it encodes Body in the encoding the client
 // accepts, and sets every other field, the Content-Type and Content-Length
 // among them.
+//
+// An answer that holds rows holds them without the row type, so that the
+// route table compiles once for every row type. Code that wants the rows
+// as Go values reads them from the resource.
 type Response struct {
 	Status int
 	Header ResponseHeader

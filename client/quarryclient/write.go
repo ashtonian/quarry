@@ -119,13 +119,13 @@ var ErrConflictTarget = errors.New("resource: OnConflict names a target and Merg
 // on_conflict and resolution. The answer then holds, beside the rows the
 // create made, the existing rows it merged into or left, and each row's
 // position among the bodies (client.CreateAnswer.Indexes). A target the
-// resource does not declare is client.CodeInvalidListParam; one that does
-// not hold the tenant column client.CodeConflictTargetUnscoped, and one
-// holding a column the server fills client.CodeConflictTargetFilled. A
-// row that conflicts with a row the caller's scope does not reach is
-// client.CodeConflict, as for a plain create. An empty target or another
-// resolution fails the call with ErrConflictTarget before anything is
-// sent.
+// resource does not declare, and Merge on a resource that serves no update,
+// is client.CodeInvalidListParam; a target that does not hold the tenant
+// column client.CodeConflictTargetUnscoped, and one holding a column the
+// server fills client.CodeConflictTargetFilled. A row that conflicts with a
+// row the caller's scope does not reach is client.CodeConflict, as for a
+// plain create. An empty target or another resolution fails the call with
+// ErrConflictTarget before anything is sent.
 func OnConflict(target string, resolution Resolution) CreateOption {
 	onConflict := func(o *createOptions) {
 		o.target = target

@@ -397,9 +397,8 @@ func (t *Table) Accepts(name string) bool {
 
 // CreateRequest is one row a create writes, validated against its
 // resource: the members its body names, each written whole and held to what
-// a replace of its field takes (type, enum, bounds, document schema,
-// PatchPolicy). Only
-// a resource's parsers make one (ParseCreate, ParseCreateBatch,
+// a replace of its field takes (type, enum, bounds, document schema, patch
+// policy). Only a resource's parsers make one (ParseCreate, ParseCreateBatch,
 // ParseCreateRequest, ServerCreate, ServerCreateMap), and only that
 // resource's creates write it (ErrForeign).
 type CreateRequest engine.CreateRequest

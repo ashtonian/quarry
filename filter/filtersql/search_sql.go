@@ -16,7 +16,9 @@ func searchFieldSQL(f filter.SearchField, d Dialect) string {
 }
 
 // SearchesLanguage reports whether d compiles stemmed full-text search
-// (filter.SearchModeLanguage); every dialect compiles substring search.
+// (filter.SearchModeLanguage): PostgreSQL's and CockroachDB's do, and
+// SQLite's refuses a schema with a Language (ErrUnsupportedDialect). Every
+// dialect compiles substring search.
 func SearchesLanguage(d Dialect) bool {
 	ok := d.languageSearch()
 	return ok

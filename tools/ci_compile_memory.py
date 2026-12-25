@@ -155,7 +155,7 @@ def main():
         return 2
     exceeding = check(found, options.limit_mib * MIB, sys.stdout)
     if exceeding:
-        print(f"compile-memory: {len(exceeding)} over {options.limit_mib} MiB; CONTRIBUTING.md, Compile memory, "
+        print(f"compile-memory: {len(exceeding)} over {options.limit_mib} MiB; docs/internals/compile-memory.md "
               "says what to split:", file=sys.stderr)
         for run in exceeding:
             print(described(run), file=sys.stderr)

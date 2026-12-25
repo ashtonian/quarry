@@ -81,7 +81,7 @@ OWNERS = json.loads(scope_input("go-owners"))
 
 class ReleaseChecks(unittest.TestCase):
     def test_archive_examples_remain_required_for_prose(self):
-        self.assertEqual(ci.release_checks(["docs/queries.md"]), ["quarry-release-check", "docs-check"])
+        self.assertEqual(ci.release_checks(["docs/guides/lists.md"]), ["quarry-release-check", "docs-check"])
         modules = job("modules")
         self.assertIn("contains(needs.scope.outputs.jobs, '\"modules\"')", modules)
         self.assertIn("needs.scope.outputs.checks", modules)
@@ -358,7 +358,7 @@ class Scope(unittest.TestCase):
         globs = SCOPE_JOBS["quarry-example"]
         for path in ("examples/server/README.md", "examples/server/go.sum", "examples/sqlc/fleet/fleet.go",
                      "examples/sqlc/sql/postgres/schema.sql", "list.go", "quarrypgx/open.go", "quarrycrdb/open.go",
-                     "internal/pgxconn/pool.go", "docs/queries.md", "go.mod", "client/page.go", "client/quarryclient/client.go",
+                     "internal/pgxconn/pool.go", "docs/guides/lists.md", "go.mod", "client/page.go", "client/quarryclient/client.go",
                      "tools/db-up.sh"):
             with self.subTest(path=path):
                 self.assertTrue(selects(globs, path))
@@ -482,7 +482,7 @@ class Scope(unittest.TestCase):
         self.assertIn("for program in $(TOOL_PROGRAMS); do", MAKEFILE)
         self.assertTrue(ignored("sdk/ts/src/client.ts"))
         # quarry's tests read the guides, the README among them, and the corpora.
-        for path in ("README.md", "docs/queries.md", "testdata/sdk_wire.json"):
+        for path in ("README.md", "docs/guides/lists.md", "testdata/sdk_wire.json"):
             with self.subTest(path=path):
                 self.assertFalse(ignored(path))
 

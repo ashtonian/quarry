@@ -6,7 +6,8 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// Codes returns the codes this package raises. It shares two with filter,
+// Codes returns the codes this package raises, each defined once, in
+// quarryerr. It shares two with filter,
 // since one limit bounds both: E2074 (quarryerr.CodeDepthExceeded) under
 // ParserConfig.MaxDepth, which bounds filter nesting and patch pointer
 // depth, and E2063 (quarryerr.CodeInputTooLarge) under MaxInputSize, which

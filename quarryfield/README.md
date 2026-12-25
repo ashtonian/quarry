@@ -55,7 +55,9 @@ go test -tags unit ./quarryfield ./internal/apitest/declare
 
 Declarations are resolved when `Define` generates a resource's schemas, at startup, and never on a request. A refused one is `Define`'s error, naming the field and the options that declared it.
 
-- **`… it points to no field of the row that quarry reads`.** The pointer is not to a field of the row given to `Fields`: it points into another value, to a member of a struct field or to an unexported field, or the field is behind an embedded pointer the row leaves nil.
+- **`… it points to no field of the row that quarry reads`.** The pointer is not to a field of the row given to `Fields`:
+  - It points into another value, to a member of a struct field or to an unexported field.
+  - Or the field is behind an embedded pointer the row leaves nil.
 - **`… is declared twice in code`.** Give one `Of` per field, with every option.
 - **`… both declare it; declare each setting once`.** The field's tag and an option give the same setting. Delete one.
 - **`fields of <type> are declared, but the row type is <type>`.** `Fields` was given a row of another type than `Define`.

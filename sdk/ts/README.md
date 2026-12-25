@@ -436,7 +436,9 @@ const { deleted, failed } = await products.deleteMany(["p15", "p99"]);
 console.log(item, etag, deleted, failed);
 ```
 
-`get(key, opts)` takes the projection a list takes of its items, `include`, `fields`, `expand` and `expandFields`, typed by the handle's declaration ([typed resources](#typed-resources)) and, under `validateBeforeSend`, validated as a list's. It resolves a `Row<T>`: the row's members in `item`, and `_relations`, `_truncated` and `_expanded` beside it, as a page carries them of its items, with an expanded path's keys and cut owners in `_path_relations` and `_path_truncated`. A row the caller's scope does not reach, deleted or never written, is an `ApiError` of 404 (E2101).
+`get(key, opts)` takes the projection a list takes of its items, `include`, `fields`, `expand` and `expandFields`, typed by the handle's declaration ([typed resources](#typed-resources)) and, under `validateBeforeSend`, validated as a list's. It resolves a `Row<T>`: the row's members in `item`, and `_relations`, `_truncated` and `_expanded` beside it, as a page carries them of its items, with an expanded path's keys and cut owners in `_path_relations` and `_path_truncated`.
+
+A row the caller's scope does not reach, deleted or never written, is an `ApiError` of 404 (E2101).
 
 `create(body)` sends one row:
 

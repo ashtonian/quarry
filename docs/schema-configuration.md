@@ -343,7 +343,10 @@ quarry.MustDefine[Device]("devices",
 
 - **One model.** Each option says what one tag says, and the walk that reads tags reads both. The same declaration made either way gives byte-identical schema documents, OpenAPI documents and `quarrygen` catalogs, and is refused by the same rules.
 - **Declared once.** A setting comes from a field's tag or from code, never both: `Define` refuses `quarryfield.MaxLen` on a field whose tag has `maxlen`, and any capability option (`Filter`, `Patch`, …) on a field with a `quarry` tag, since that tag is the one list of its capabilities. Settings that do not overlap combine. A field is declared once, and an option given twice is refused. A refusal names the options that declared the field.
-- **The row.** `quarry.Fields` takes any value of the row type, and each `quarryfield.Of` points to one of its fields, a field an embedded struct promotes among them, so the compiler checks every name. The value is read for nothing but where its fields are. A pointer elsewhere is refused (a member of a named struct field is no field of the row), and so is a row of another type than the resource's. A field behind an embedded pointer needs the pointer set, such as `d := Device{Audit: &Audit{}}`.
+- **The row.** `quarry.Fields` takes any value of the row type, and each `quarryfield.Of` points to one of its fields, a field an embedded struct promotes among them, so the compiler checks every name.
+  - The value is read for nothing but where its fields are.
+  - A pointer elsewhere is refused (a member of a named struct field is no field of the row), and so is a row of another type than the resource's.
+  - A field behind an embedded pointer needs the pointer set, such as `d := Device{Audit: &Audit{}}`.
 - **What stays in tags.** A field's name in requests and responses, and whether it is written at all (`json:"-"`), are what `encoding/json` reads, so only the `json` tag (or `core.WithFieldNameTag`'s) says them. A document's members declare their own `default`, `required` and bounds in their types' tags. A relation's composite target key is read from its element struct's `db` tags or the column convention.
 
 | Option | Tag |

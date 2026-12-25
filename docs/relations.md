@@ -453,7 +453,10 @@ A path expands every relation it runs through, so this request carries `commands
 **Bounds.** Paths and relations share the bounds of an expansion:
 
 - Each relation a path runs through counts once toward `filtersql.MaxIncludes` (3) with the includes: `commands.receipts` is two of the three.
-- `MaxExpandRows` is shared evenly among them. A path's owners are the rows the path before it carries, so what a to-many relation's share leaves each owner is split with the to-many relations after it: with `h` to-many relations from it to the end of its longest path, an owner carries at most the `h`th root of that, and never more than the relation's `ExpandLimit`. A belongs-to splits nothing. A page too large to carry one row per owner of every path is E2067 on `page_size`.
+- `MaxExpandRows` is shared evenly among them.
+  - A path's owners are the rows the path before it carries, so what a to-many relation's share leaves each owner is split with the to-many relations after it. With `h` to-many relations from it to the end of its longest path, an owner carries at most the `h`th root of that, and never more than the relation's `ExpandLimit`.
+  - A belongs-to splits nothing.
+  - A page too large to carry one row per owner of every path is E2067 on `page_size`.
 - At the default page of 50 rows, `commands.receipts` gives 250 rows to each of its two expansions: a device carries at most 2 commands (the square root of 250/50) and a command at most 2 receipts. `page_size=10` gives 5 of each.
 - Each owner's rows are the first in key order, and an owner cut there is named in `_truncated[<path>]`.
 

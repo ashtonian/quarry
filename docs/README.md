@@ -115,12 +115,21 @@ Running quarry in production.
 
 ## Internals
 
-For people changing quarry.
+For people changing quarry. [CONTRIBUTING](../CONTRIBUTING.md) is the development loop: set up, run the checks, land a change.
 
 | Page | Covers |
 | --- | --- |
 | [Architecture](internals/architecture.md) | How a request flows through the packages, entry and exit points |
 | [Code map](internals/code-map.md) | What each root file declares and what each package holds |
 | [The client and the wire](internals/wire.md) | How the Go client and the server are held to one wire format |
-| [Verification](internals/verification.md) | The test suites and what each proves |
+| [Verification](internals/verification.md) | Which commands run which tests, and what each test source proves |
 | [Database workload](internals/database-workload.md) | The plan and allocation budgets held against each engine |
+| [Make targets and variables](internals/make-targets.md) | Every make target and the variables that change what it runs |
+| [The SQL test matrix](internals/sql-matrix.md) | The database servers the tests run on, and how to start them |
+| [The test cache](internals/test-cache.md) | When `go test` replays a result, and what a unit test may read |
+| [Lint and formatting](internals/lint.md) | The pinned lint toolchain, gofmt and `go fix` |
+| [Documentation checks](internals/documentation-checks.md) | Where each kind of page lives and what `make docs-check` holds it to |
+| [Continuous integration](internals/ci.md) | The workflows, the change scope, each job, repository settings and dependency updates |
+| [Compile memory and generic code](internals/compile-memory.md) | The compile-memory limit and the rules that keep generic code cheap |
+| [Releases](internals/releases.md) | Compatibility, the release configuration and merging a release |
+| [SDK publication](internals/sdk-publication.md) | How the TypeScript SDK reaches npm |

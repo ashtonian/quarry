@@ -494,7 +494,7 @@ QUARRY_COCKROACH_DSN=postgresql://root@127.0.0.1:56257/quarry?sslmode=disable \
   go test -tags=integration -count=1 ./...                                              # TestCorpus, retries, one-snapshot lists, follower reads
 ```
 
-From the repository root ([CONTRIBUTING](../CONTRIBUTING.md#quarry-sql-matrix)):
+From the repository root ([CONTRIBUTING](../docs/internals/sql-matrix.md)):
 
 - `eval "$(make -s quarry-cockroach-up)"` starts a single insecure node, its memory bounded (`QUARRY_CRDB_MEMORY`, `4g`), and exports `QUARRY_COCKROACH_DSN`.
 - `make test-quarry-cockroach` runs these tests under the race detector, and `make quarry-cockroach-down` removes the node.

@@ -129,7 +129,7 @@ export async function registryDistTags(name, { registry = PUBLIC_REGISTRY, fetch
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(30_000),
   });
-  assert.ok(response.ok, `registry returned HTTP ${response.status} for ${url}; a first publication is the owner's (CONTRIBUTING.md, Quarry SDK publication)`);
+  assert.ok(response.ok, `registry returned HTTP ${response.status} for ${url}; a first publication is the owner's (docs/internals/sdk-publication.md)`);
   const tags = await response.json();
   assert.ok(tags !== null && typeof tags === 'object' && !Array.isArray(tags), `${url} returned no dist-tags`);
   assert.ok(typeof tags.latest === 'string', `${url} names no latest version`);

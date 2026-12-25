@@ -847,7 +847,7 @@ To verify an existing public release, run `bash tools/check-quarry-sdk-release.s
 - It then checks that the integrity pnpm locked matches the registry's own version document.
 - Its consumer program exercises this SDK's API, so an older release is checked with its tag's own script.
 
-`QUARRY_SDK_DIR` selects an alternate SDK source directory, including its compiler dependencies. See [the release procedure](../../CONTRIBUTING.md#quarry-sdk-publication) for publication and authentication setup.
+`QUARRY_SDK_DIR` selects an alternate SDK source directory, including its compiler dependencies. See [the release procedure](../../docs/internals/sdk-publication.md) for publication and authentication setup.
 
 Seven Go-emitted fixtures keep the client on the server's contract; each fails its Go test when stale:
 

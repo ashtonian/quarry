@@ -158,8 +158,9 @@ class DocumentCheck {
   }
 
   // entry judges a list's element or a map's value. A null whose type holds
-  // none is an object of no members, but for an element of the field's own
-  // list, which its column takes or refuses.
+  // none is its zero value: an object of no members, or a fixed-size
+  // array's elements, each such a null. An element of the field's own list
+  // is its column's to take or refuse.
   private entry(value: unknown, schema: ValueSchema, holder: Level, below: string): void {
     const level = levelBelow(holder, schema);
     if (value !== null) {
@@ -171,7 +172,13 @@ class DocumentCheck {
       this.unreadable = true;
       return;
     }
-    if (level.schema.members) this.whole({}, level, below);
+    const held = level.schema;
+    if (held.members) {
+      this.whole({}, level, below);
+      return;
+    }
+    if (held.exact_items === undefined || !held.element) return;
+    for (let i = 0; i < held.exact_items; i++) this.entry(null, held.element, level, `${below}/${String(i)}`);
   }
 
   private object(value: Record<string, unknown>, members: Record<string, BodyFieldSchema>, level: Level, below: string): void {

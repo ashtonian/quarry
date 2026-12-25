@@ -672,9 +672,10 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any) (map[string]a
 // takes its default for operation, else is refused where operation
 // requires it, else takes its zero value, which the decode gives it, but
 // for a struct held by value whose members' rules fill it, written as an
-// object that names no member (documentResolver.missing). A map entry, or
-// a list element within the document, sent as such a null takes its
-// element's zero value, a struct's as an object that names no member. The
+// object that names no member, and a fixed-size array of them, written as
+// its elements (documentResolver.missing). A map entry, or a list element
+// within the document, sent as such a null takes its element's zero value,
+// written so too. The
 // members refused come back as memberErrors, by their pointers below the
 // field. v is not changed: a document this resolves is a copy.
 func resolveDocument(t reflect.Type, operation writeOperation, v any) (any, []*memberError, error) {
@@ -872,9 +873,9 @@ func (r *documentResolver) member(m *memberRule, v any, depth int, at []string) 
 // it none, and whether it has one: its default for the write, which is
 // resolved as any value; else none, refused where the write requires m or
 // its type writes no zero value (memberRule.unwritten); else, for a struct
-// held by value whose members' rules fill it, an object that names no
-// member, resolved as any other; else none, so that the decode gives it
-// its zero value.
+// or a fixed-size array held by value whose members' rules fill it, its
+// zero value resolved (zero); else none, so that the decode gives it its
+// zero value.
 func (r *documentResolver) missing(m *memberRule, depth int, at []string) (any, bool, error) {
 	switch {
 	case m.rules.DefaultOn.Has(r.operation):
@@ -888,7 +889,7 @@ func (r *documentResolver) missing(m *memberRule, depth int, at []string) (any, 
 		r.fail(at, "needs a value: its type has no zero value a document holds")
 		return nil, false, nil
 	case m.opens && m.doc != nil && m.doc.fills:
-		resolved, _, err := r.object(m.doc, map[string]any{}, depth, at)
+		resolved, err := r.zero(m.t, m.doc, depth, at)
 		return resolved, true, err
 	}
 	return nil, false, nil
@@ -986,14 +987,28 @@ func (r *documentResolver) list(rules *documentRules, items []any, depth int, at
 }
 
 // zero is the document of t's zero value, of rules, which a map entry or a
-// list element within a document takes for a null t holds none of: for a
-// struct encoding/json decodes, an object that names no member, resolved
-// as any other; for any other type, its own JSON of its zero value.
+// list element within a document takes for a null t holds none of, and a
+// member left out whose rules fill it (missing): for a struct
+// encoding/json decodes, an object that names no member, resolved as any
+// other; for a fixed-size array whose elements' rules fill them, each
+// element's own; for any other type, its own JSON of its zero value.
 func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int, at []string) (any, error) {
 	kind := t.Kind()
 	if rules != nil && rules.kind == reflect.Struct && kind == reflect.Struct {
 		empty, _, err := r.object(rules, map[string]any{}, depth, at)
 		return empty, err
+	}
+	if rules != nil && rules.kind == reflect.Array && kind == reflect.Array && rules.fills {
+		elements := make([]any, rules.length)
+		for i := range elements {
+			element, err := r.zero(rules.elemType, rules.elem, depth+1, append(slices.Clip(at), strconv.Itoa(i)))
+			if err != nil {
+				err = fmt.Errorf("element %d: %w", i, err)
+				return nil, err
+			}
+			elements[i] = element
+		}
+		return elements, nil
 	}
 	data, err := encodeJSON(reflect.Zero(t).Interface())
 	if err != nil {

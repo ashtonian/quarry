@@ -895,8 +895,9 @@ type confPatch struct {
 // list the type leaves out when it is empty, exact numbers in both wire
 // forms, a list whose elements hold a required member that takes null, a
 // struct the type leaves out when it is empty, a member that holds no rule,
-// the type itself, by pointer and in a list, and a fixed-size array, alone,
-// in a list, and of structs whose members hold rules.
+// the type itself, by pointer and in a list, a fixed-size array, alone, in
+// a list, and of structs whose members hold rules, and a struct that holds
+// such arrays by value.
 type confProfile struct {
 	Name     string                 `json:"name"         required:"create,replace" maxlen:"8"`
 	Mode     string                 `json:"mode"         enum:"auto,manual" default:"auto"`
@@ -915,6 +916,16 @@ type confProfile struct {
 	Span     [2]int32               `json:"span"`
 	Legs     [][2]int32             `json:"legs,omitempty"`
 	Ends     [2]confContact         `json:"ends,omitzero"`
+	Relay    *confRelay             `json:"relay,omitempty"`
+}
+
+// confRelay holds fixed-size arrays of structs by value. A write that
+// leaves ends out, or sends a null for it or for an element of hops, writes
+// the array's elements, each an object that names no member, so it is
+// refused for their emails.
+type confRelay struct {
+	Ends [2]confContact   `json:"ends"`
+	Hops [][2]confContact `json:"hops,omitempty"`
 }
 
 // confContact's email is required and takes null, which a create and a
@@ -1129,6 +1140,8 @@ func memberPatchInputs() []patchCase {
 		{Name: "err_document_fixed_array_in_a_list", Input: profile(map[string]any{"legs": []any{[]any{1, 2}, []any{3}}})},
 		{Name: "err_document_fixed_array_before_a_constraint", Input: profile(map[string]any{"mode": "off", "span": []any{}})},
 		{Name: "err_document_fixed_arrays_past_a_recurrence", Input: profile(map[string]any{"team": []any{map[string]any{"name": "b", "home": address("a", "01"), "span": []any{1}, "legs": []any{[]any{}}}}})},
+		{Name: "err_document_fixed_array_in_a_list_null", Input: profile(map[string]any{"relay": map[string]any{"hops": []any{nil}}})},
+		{Name: "err_document_fixed_array_held_by_value_null_type_writes_again", Input: profile(map[string]any{"relay": map[string]any{"ends": nil}}), ClientJudges: &no},
 		{Name: "fixed_array", Input: map[string]any{"corner": []any{1, 2}}},
 		{Name: "err_fixed_array_short", Input: map[string]any{"corner": []any{1}}},
 		{Name: "err_fixed_array_long", Input: map[string]any{"corner": []any{1, 2, 3}}},

@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_writes",
-    "revision": "2c19f7c869f1bd2aeffa3b4149a74eda",
+    "revision": "175a97fe39d46659093fbb99700eb8d1",
     "key": [
       "id"
     ],
@@ -255,6 +255,57 @@
               "data_type": "object",
               "nullable": true,
               "repeats": 1
+            },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             },
             "serial": {
               "data_type": "int",
@@ -643,6 +694,57 @@
               "nullable": true,
               "repeats": 1
             },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "serial": {
               "data_type": "int",
               "wire": "string",
@@ -1002,6 +1104,57 @@
               "data_type": "object",
               "nullable": true,
               "repeats": 1
+            },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             },
             "serial": {
               "data_type": "int",
@@ -2911,6 +3064,118 @@
       "errorPaths": [
         "/profile/ends/0/email",
         "/profile/ends/1/email"
+      ]
+    },
+    {
+      "name": "document_fixed_array_held_by_value",
+      "input": {
+        "id": "w1",
+        "name": "a",
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "relay": {
+            "ends": [
+              {
+                "email": "a"
+              },
+              {
+                "email": "b"
+              }
+            ],
+            "hops": [
+              [
+                {
+                  "email": "c"
+                },
+                {
+                  "email": null
+                }
+              ]
+            ]
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "err_document_fixed_array_held_by_value_left_out",
+      "input": {
+        "id": "w1",
+        "name": "a",
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "relay": {}
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/relay/ends/0/email",
+        "/profile/relay/ends/1/email"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_held_by_value_null",
+      "input": {
+        "id": "w1",
+        "name": "a",
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "relay": {
+            "ends": null
+          }
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/relay/ends/0/email",
+        "/profile/relay/ends/1/email"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_in_a_list_null",
+      "input": {
+        "id": "w1",
+        "name": "a",
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "relay": {
+            "ends": [
+              {
+                "email": "a"
+              },
+              {
+                "email": "b"
+              }
+            ],
+            "hops": [
+              null
+            ]
+          }
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/relay/hops/0/0/email",
+        "/profile/relay/hops/0/1/email"
       ]
     },
     {

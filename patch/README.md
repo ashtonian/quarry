@@ -241,7 +241,7 @@ What the longer files hold:
   - `withinMember` and `withinElement` move a refusal below what holds its document, and `invalidValue` turns each into an operation's E2077 at the value.
 - **`member_rules.go`**
   - Defaults decoded and held to their members at `Define`.
-  - The members a whole write fills or requires.
+  - The members a whole write fills or requires, those of a struct or a fixed-size array held by value that it leaves out among them (`memberRule.opens`).
   - Each member's `enum`, bounds and element counts, held on every write that sets the member (`documentRules.violations`).
   - Whether a type holds a fixed-size array at any depth (`sized`), and each one's `length`.
 

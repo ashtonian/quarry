@@ -254,7 +254,7 @@ A member a whole write leaves out, or sends as a `null` its type holds none of:
 - Else, where the operation requires it, the write is refused with E2077 at the member's path (`/profile/address/city`; `Finding.Member` under `WithPatchFindings`), one for each such member.
 - Else it takes its zero value.
 
-A struct held by value that the write leaves out is written as an object that names no member, so its own members' defaults fill it and its required members are refused, unless its zero value is one its tags leave out (`omitzero`). So are a map's value and a list's element sent as `null`. A `null` a member holds, a pointer's, is its value.
+A struct held by value that the write leaves out is written as an object that names no member, so its own members' defaults fill it and its required members are refused, unless its zero value is one its tags leave out (`omitzero`). A fixed-size array held by value (`[2]Line`) is written as its elements, each as such a struct, so a member they require is refused at every element (`/pair/0/sku`, `/pair/1/sku`). So are a map's value and a list's element sent as `null`. A `null` a member holds, a pointer's, is its value.
 
 A patch never fills, nor requires, the members of a stored object it merges into: the merge writes the members it names and keeps the rest.
 
@@ -1135,9 +1135,9 @@ Each lists its value's type and constraints (`enum_values`, the bounds), and wha
 - `required` where the write refuses it:
   - By its `required` tag.
   - By a type that writes no zero value (`rowtype.Date`).
-  - By a struct held by value whose own members would be required.
+  - By a struct held by value whose own members would be required, or a fixed-size array of such structs.
   - By a zero value its constraints refuse (`min:"1"` on an `int`).
-- `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object its own members' rules fill.
+- `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object, or the fixed-size array of objects, its own members' rules fill.
 
 More on those sections:
 
@@ -1149,7 +1149,7 @@ More on those sections:
 
 Two members say what a refusal of a left-out or an empty member names:
 
-- `required_at` lists the members a write refuses in place of one it requires for their sake, a struct held by value, each as its JSON Pointer below it (`["/city", "/zip"]`); without it the refusal names the member itself.
+- `required_at` lists the members a write refuses in place of one it requires for their sake, each as its JSON Pointer below it: those of a struct held by value (`["/city", "/zip"]`), and those of a fixed-size array of structs at each element (`["/0/sku", "/1/sku"]`). Without it the refusal names the member itself.
 - `refuses_empty` marks a member whose type writes it when it is empty, so its constraints hold for `""`, `0` and an empty list too. Without it the member's `omitempty` or `omitzero` leaves an empty value out before a create or a replace judges it, and a client leaves one that breaks a constraint to the server.
 
 The clients read these rules to [check a write before it is sent](patches.md#checking-a-write-before-it-is-sent).

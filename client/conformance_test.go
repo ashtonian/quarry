@@ -201,6 +201,12 @@ type confProfile struct {
 	Span     Nullable[[]int32]                 `json:"span,omitzero"`
 	Legs     Nullable[[][]int32]               `json:"legs,omitzero"`
 	Ends     Nullable[[]confContact]           `json:"ends,omitzero"`
+	Relay    Nullable[confRelay]               `json:"relay,omitzero"`
+}
+
+type confRelay struct {
+	Ends Nullable[[]confContact]   `json:"ends,omitzero"`
+	Hops Nullable[[][]confContact] `json:"hops,omitzero"`
 }
 
 type confAddress struct {

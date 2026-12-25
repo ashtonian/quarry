@@ -37,8 +37,9 @@ type documentRules struct {
 	// fills reports a struct a whole write that leaves a member out gives
 	// more than encoding/json's zero value, or refuses: a member with a
 	// default, a required member, one whose zero value is written by no
-	// value (memberRule.unwritten) and one opened as an object whose own
-	// rules fill (memberRule.opens).
+	// value (memberRule.unwritten) and one opened as a document whose own
+	// rules fill (memberRule.opens). A fixed-size array fills where its
+	// elements, held by value, do.
 	fills bool
 	// constrained reports a member with a constraint tag at any depth.
 	constrained bool
@@ -73,9 +74,11 @@ type memberRule struct {
 	// value (zeroUnwritten), as rowtype.Date's: left out with no default it
 	// needs one.
 	unwritten bool
-	// opens marks a struct member held by value whose zero value its type
-	// writes: left out with no default, it is written as an object naming
-	// no member, which its own members' rules fill.
+	// opens marks a member held by value whose zero value its type writes
+	// as a document of members: a struct, or a fixed-size array. Left out
+	// with no default, a struct is written as an object naming no member
+	// and an array as its elements, each so, which their own members'
+	// rules fill.
 	opens bool
 }
 
@@ -237,7 +240,7 @@ func (b *rulesBuilder) member(f *core.Field) (*memberRule, error) {
 		}
 	}
 	member.unwritten = zeroUnwritten(f)
-	member.opens = t.Kind() == reflect.Struct && !rewritesNothing(f)
+	member.opens = opensWhole(t) && !rewritesNothing(f)
 	member.doc, err = b.of(t)
 	if err != nil {
 		return nil, err
@@ -259,6 +262,15 @@ func zeroUnwritten(f *core.Field) (unwritten bool) {
 	_, _, err := missingJSONMember(f, reflect.Zero(f.Type()))
 	unwritten = err != nil
 	return unwritten
+}
+
+// opensWhole reports a type whose zero value, held by value, encoding/json
+// writes as a document of members: a struct's object, or a fixed-size
+// array's elements.
+func opensWhole(t reflect.Type) bool {
+	kind := t.Kind()
+	opens := kind == reflect.Struct || kind == reflect.Array
+	return opens
 }
 
 // rewritesNothing reports whether encoding/json leaves struct member f out
@@ -295,6 +307,8 @@ func (b *rulesBuilder) settle() {
 			if rules.elem != nil {
 				rules.constrained = rules.constrained || rules.elem.constrained
 				rules.sized = rules.sized || rules.elem.sized
+				heldByValue := rules.kind == reflect.Array && opensWhole(rules.elemType)
+				rules.fills = rules.fills || (heldByValue && rules.elem.fills)
 			}
 			changed = changed || fills != rules.fills || constrained != rules.constrained || sized != rules.sized
 		}

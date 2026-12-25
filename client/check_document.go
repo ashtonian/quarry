@@ -155,15 +155,25 @@ func (c *documentCheck) sized(value any, schema *ValueSchema, below string) any 
 }
 
 // entry judges a list's element or a map's value. A null whose type holds
-// none is an object of no members.
+// none is its zero value: an object of no members, or a fixed-size array's
+// elements, each such a null.
 func (c *documentCheck) entry(value any, schema *ValueSchema, holder *documentLevel, below string) {
 	level := holder.below(schema)
 	if value != nil {
 		c.whole(value, level, below)
 		return
 	}
-	if !schema.Nullable && level.schema.Members != nil {
+	if schema.Nullable {
+		return
+	}
+	held := level.schema
+	switch {
+	case held.Members != nil:
 		c.object(map[string]any{}, level, below)
+	case held.ExactItems != nil && held.Element != nil:
+		for i := range *held.ExactItems {
+			c.entry(nil, held.Element, level, below+"/"+strconv.Itoa(i))
+		}
 	}
 }
 

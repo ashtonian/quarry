@@ -116,6 +116,17 @@ type mrSized struct {
 	ByKey map[string][2]int `json:"by_key,omitempty"`
 }
 
+// mrSlotted holds fixed-size arrays of structs by value, which a write
+// that leaves one out, or sends null for it, writes as its elements: one
+// whose elements' defaults fill it, one whose elements require a member,
+// and a list's element.
+type mrSlotted struct {
+	Name   string        `json:"name"`
+	Themes [2]mrSettings `json:"themes"`
+	Pair   [2]mrLine     `json:"pair"`
+	Cells  [][2]mrLine   `json:"cells,omitempty"`
+}
+
 // mrDated holds dates, whose zero value a document holds by no value.
 type mrDated struct {
 	Name string       `json:"name"`
@@ -1051,6 +1062,71 @@ func assertViolation(t *testing.T, err error, violation mrViolation) {
 	require.True(t, ok, "a constraint error: %v", err)
 	assert.Equal(t, violation.constraint, broken.Constraint)
 	assert.Equal(t, violation.limit, broken.Limit)
+}
+
+// memberRulesOpenAFixedSizeArrayLeftOut writes a fixed-size array of
+// structs held by value that a write leaves out, or sends as null, as its
+// elements, each an object that names no member: its elements' defaults
+// fill it, and it is refused for each member they require, at the member,
+// as a finding with its member under WithPatchFindings. A list's element
+// sent as null is so too. A Go value carries every element.
+func memberRulesOpenAFixedSizeArrayLeftOut(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"name":"s","themes":[{"theme":"s"},{"theme":"t"}],"pair":[{"sku":"s","qty":5},{"sku":"t","qty":6}]}`
+		const (
+			pair        = `[{"sku":"a"},{"sku":"b"}]`
+			filled      = `{"name":"n","themes":[{"theme":"light"},{"theme":"light"}],"pair":[{"sku":"a","qty":1},{"sku":"b","qty":1}]}`
+			goValues    = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"a","qty":0},{"sku":"b","qty":0}]}`
+			goZeroPair  = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"","qty":0},{"sku":"","qty":0}]}`
+			goZeroCells = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"a","qty":0},{"sku":"b","qty":0}],"cells":[[{"sku":"","qty":0},{"sku":"","qty":0}]]}`
+		)
+		stored := map[string]string{"create": filled, "replace": filled, "patch": filled, "": goValues}
+		refusedEverywhere := func(member string) map[string]mrRefusal {
+			refusal := mrRefusal{"/v" + member, `member "sku" at ` + member + ` is required on`}
+			refused := map[string]mrRefusal{"create": refusal, "replace": refusal, "patch": refusal}
+			return refused
+		}
+		// A merge's null deletes the member, which its type writes again.
+		deleted := func(member string) map[string]mrStored {
+			refusal := mrRefusal{"/v/" + member, `deleting member "` + member + `": it is written again as its zero value`}
+			paths := map[string]mrStored{"merge into NULL": {refused: map[string]mrRefusal{"patch": refusal}}}
+			return paths
+		}
+		table := kit.RuleTable{Name: "mr_slotted", Column: document, Seed: seed}
+		checkMemberRules[mrSlotted](t, b, table, []mrStored{
+			{body: `{"name":"n","pair":` + pair + `}`, stored: stored},
+			{body: `{"name":"n","themes":null,"pair":` + pair + `}`, stored: stored, paths: deleted("themes")},
+			{body: `{"name":"n"}`, refused: refusedEverywhere("/pair/0/sku"), stored: map[string]string{"": goZeroPair}},
+			{body: `{"name":"n","pair":null}`, refused: refusedEverywhere("/pair/0/sku"), stored: map[string]string{"": goZeroPair}, paths: deleted("pair")},
+			{body: `{"name":"n","pair":` + pair + `,"cells":[null]}`, refused: refusedEverywhere("/cells/0/0/sku"), stored: map[string]string{"": goZeroCells}},
+		})
+
+		members := kit.RuleTable{Name: "mr_slotted_members", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		checkMemberWrites[mrSlotted](t, b, members, []memberWrite{
+			{"the array sent as null", `[{"op":"replace","path":"/v/themes","value":null}]`,
+				withMember(t, seed, "/themes", `[{"theme":"light"},{"theme":"light"}]`)},
+			{"the array in part", `[{"op":"replace","path":"/v/pair","value":[{"sku":"x"},{"sku":"y","qty":2}]}]`,
+				withMember(t, seed, "/pair", `[{"sku":"x","qty":1},{"sku":"y","qty":2}]`)},
+		})
+		t.Run("a JSON Patch null of an array whose elements require a member", func(t *testing.T) {
+			r, db := kit.RuleRows[mrSlotted](t, b, members)
+			w := kit.RuleWriter[mrSlotted]{Backend: b, DB: db, Resource: r, Table: members}
+			w.Reset(t, true)
+			before := w.Held(t)
+			const operations = `[{"op":"replace","path":"/v/pair","value":null}]`
+			err := w.PatchRow(t, operations)
+			assertRefused(t, err, mrRefusal{"/v/pair/0/sku", `member "sku" at /0/sku is required on patch`})
+			parsed, err := r.Table().ParsePatch([]byte(operations), quarry.WithPatchFindings())
+			require.NoError(t, err)
+			var found []string
+			for _, finding := range parsed.Findings() {
+				found = append(found, finding.Member)
+			}
+			assert.Equal(t, []string{"/v/pair/0/sku", "/v/pair/1/sku"}, found)
+			assert.Equal(t, before, w.Held(t), "nothing is written")
+		})
+	})
 }
 
 // memberRulesNeedADateValue refuses a whole write that leaves out a member

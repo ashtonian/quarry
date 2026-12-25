@@ -105,6 +105,10 @@ func jsonPatchInputs() []writeInput {
 		{name: "err_document_fixed_array_member_short", body: `[{"op":"replace","path":"/profile/span","value":[1]}]`},
 		{name: "err_document_fixed_array_in_a_list", body: `[{"op":"add","path":"/profile/legs/-","value":[1,2,3]}]`},
 		{name: "err_document_fixed_array_in_an_object_member", body: `[{"op":"add","path":"/profile/next","value":{"home":{"city":"Oslo","zip":"01"},"span":[]}}]`},
+		{name: "document_fixed_array_held_by_value", body: `[{"op":"add","path":"/profile/relay","value":{"ends":[{"email":"a"},{"email":"b"}]}}]`},
+		{name: "err_document_fixed_array_held_by_value_left_out", body: `[{"op":"add","path":"/profile/relay","value":{}}]`},
+		{name: "err_document_fixed_array_held_by_value_null", body: `[{"op":"replace","path":"/profile/relay/ends","value":null}]`},
+		{name: "err_document_fixed_array_in_a_list_null", body: `[{"op":"add","path":"/profile/relay/hops/-","value":null}]`},
 		{name: "fixed_array", body: `[{"op":"replace","path":"/corner","value":[1,2]}]`},
 		{name: "err_fixed_array_long", body: `[{"op":"replace","path":"/corner","value":[1,2,3]}]`},
 

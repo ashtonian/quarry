@@ -43,20 +43,21 @@ type DocumentMember struct {
 	Wire core.Wire
 	// Default is the value a whole write of the operation that leaves the
 	// member out gives it beyond its type's zero value, as its type writes
-	// it, JSON: its default on the operation, or, for a struct held by
-	// value, the object its own members' rules fill. nil where there is
-	// none.
+	// it, JSON: its default on the operation, or, for a struct or a
+	// fixed-size array held by value, the document its own members' rules
+	// fill. nil where there is none.
 	Default json.RawMessage
 	// Required reports a member a whole write of the operation refuses to
 	// leave out: its required tag lists the operation, its type writes no
-	// zero value (rowtype.Date's), a struct held by value would be filled
-	// with a member that is required, or the zero value it would be
-	// written with breaks its constraints.
+	// zero value (rowtype.Date's), a struct or a fixed-size array held by
+	// value would be filled with a member that is required, or the zero
+	// value it would be written with breaks its constraints.
 	Required bool
 	// RequiredAt are the members the refusal of leaving it out names, by
-	// their pointers below it: its own members a struct held by value lacks
-	// or holds with a zero value their constraints refuse. nil where the
-	// refusal names the member itself.
+	// their pointers below it: its own members a struct held by value, or
+	// each element of a fixed-size array, lacks or holds with a zero value
+	// their constraints refuse. nil where the refusal names the member
+	// itself.
 	RequiredAt []string
 	// RefusesEmpty reports a member whose empty value, "", 0 or a list of no
 	// elements, breaks its constraints in a whole write. A member its type

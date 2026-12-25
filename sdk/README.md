@@ -10,7 +10,8 @@ Client SDKs for APIs built on `quarry`. Each speaks the server's wire contract â
 
 ## Invariants
 
-- Filter, sort and list-request validation agrees with the Go server on every case in `testdata/filter_conformance.json`, and patch validation on every case in `testdata/patch_conformance.json` (validity and E-code), each validated against the schema documents the corpus records the registry serving.
+- Filter, sort and list-request validation agrees with the Go server on every case in `testdata/filter_conformance.json`, and patch, create and replace validation on `testdata/patch_conformance.json`, `testdata/create_conformance.json` and `testdata/replace_conformance.json` (validity, E-code, and the path of every failure, a typed document's members among them). Each is validated against the schema documents the corpus records the registry serving.
+  - A case a corpus marks `clientJudges: false` is a refusal the schema document does not state, which the client leaves to the server.
 - The rows an expansion carries per item, and the refusal of a list's expansions, agree with the server on every case in `testdata/expand_conformance.json`, and the refusal of a list for no rows on every case in `testdata/no_rows_conformance.json`, as quarry's Go client does.
 - Every request the client sends equals one `testdata/sdk_wire.json` records as quarry's Go client builds it, and every answer it reads is one quarry's handlers gave that request:
   - Pages forward and backward, a total, a list that matches nothing (`items: []`).

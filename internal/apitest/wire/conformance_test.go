@@ -829,7 +829,7 @@ func ptrFalse() *bool {
 // confPatch's schema and its validity and error code recorded in
 // testdata/patch_conformance.json, with the registry's schema response the
 // TS validator reads. sdk/ts/src/patch/conformance.test.ts must agree on
-// every case the client can judge (tsApplicable).
+// every case a client can judge (clientJudges).
 //
 // Regenerate after an intentional change:
 //
@@ -877,6 +877,58 @@ type confPatch struct {
 	// Members is a writable relation: its patch value is the membership's
 	// target keys.
 	Members []string `json:"members" db:"-" quarry:"patch" relation:"conf_members,patch_id,member_id"`
+	// Profile, Sites, Depots and Yards are typed documents whose members
+	// have rules of their own: an object, a list, a map, and a list whose
+	// elements may be null.
+	Profile *confProfile           `json:"profile" db:"profile" quarry:"patch"`
+	Sites   []confAddress          `json:"sites"   db:"sites"   quarry:"patch" maxitems:"2"`
+	Depots  map[string]confAddress `json:"depots"  db:"depots"  quarry:"patch"`
+	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
+}
+
+// confProfile is a typed document with a member of each rule and shape:
+// one the row's writes require, an enum with a default, a struct held by
+// value, whose own members the write needs when it is left out, and one held
+// by pointer, which a null clears, a list and a map of structs, a constrained
+// list the type leaves out when it is empty, exact numbers in both wire
+// forms, a list whose elements hold a required member that takes null, a
+// struct the type leaves out when it is empty, a member that holds no rule,
+// and the type itself, by pointer and in a list.
+type confProfile struct {
+	Name     string                 `json:"name"         required:"create,replace" maxlen:"8"`
+	Mode     string                 `json:"mode"         enum:"auto,manual" default:"auto"`
+	Home     confAddress            `json:"home"`
+	Work     *confAddress           `json:"work"`
+	Stops    []confAddress          `json:"stops"        maxitems:"2"`
+	ByKey    map[string]confAddress `json:"by_key"`
+	Tags     []string               `json:"tags,omitempty" minitems:"1" enum:"a,b"`
+	Fee      decimal.Decimal        `json:"fee"          min:"0" max:"999.99" numeric:"5,2"`
+	Serial   int64                  `json:"serial,string" max:"9007199254740993"`
+	Contacts []confContact          `json:"contacts"`
+	Extra    confExtra              `json:"extra,omitzero"`
+	Note     string                 `json:"note"`
+	Next     *confProfile           `json:"next,omitempty"`
+	Team     []confProfile          `json:"team,omitempty"`
+}
+
+// confContact's email is required and takes null, which a create and a
+// replace accept as its value and a patch refuses; its kind is left out when
+// it is empty, so "" breaks no constraint of it.
+type confContact struct {
+	Email *string `json:"email"          required:"create,replace,patch"`
+	Kind  string  `json:"kind,omitempty" minlen:"2"`
+}
+
+type confExtra struct {
+	Code string `json:"code" minlen:"2"`
+}
+
+// confAddress' members are refused left out two ways: city by its required
+// tag, on every write, and zip, whose zero value is shorter than it may be.
+type confAddress struct {
+	City  string `json:"city"  required:"create,replace,patch" maxlen:"8"`
+	Zip   string `json:"zip"   minlen:"2"`
+	Floor int32  `json:"floor" min:"0" max:"99"`
 }
 
 // confTag is the target of confPatch's writable relation quoted_tags, a key
@@ -885,12 +937,17 @@ type confTag struct {
 	ID int64 `json:"id,string" db:"id"`
 }
 
+// patchCase is one merge patch and the parser's verdict on it: the first
+// error's code, and the path each error names, in the parser's order.
 type patchCase struct {
-	Name         string         `json:"name"`
-	Input        map[string]any `json:"input"`
-	Valid        bool           `json:"valid"`
-	ErrorCode    string         `json:"errorCode,omitempty"`
-	TSApplicable *bool          `json:"tsApplicable,omitempty"`
+	Name       string         `json:"name"`
+	Input      map[string]any `json:"input"`
+	Valid      bool           `json:"valid"`
+	ErrorCode  string         `json:"errorCode,omitempty"`
+	ErrorPaths []string       `json:"errorPaths,omitempty"`
+	// ClientJudges is false for a refusal the schema document does not state,
+	// which a client leaves to the server.
+	ClientJudges *bool `json:"clientJudges,omitempty"`
 }
 
 type patchCorpus struct {
@@ -942,7 +999,7 @@ func patchInputs() []patchCase {
 		{Name: "clear_array", Input: map[string]any{"tags": nil}},
 		{Name: "document_merge", Input: map[string]any{"labels": map[string]any{"a": 1, "old": nil}}},
 		{Name: "timestamp", Input: map[string]any{"seen_at": "2026-10-19T12:00:00Z"}},
-		{Name: "err_timestamp_format", Input: map[string]any{"seen_at": "yesterday"}, TSApplicable: &no},
+		{Name: "err_timestamp_format", Input: map[string]any{"seen_at": "yesterday"}, ClientJudges: &no},
 		{Name: "err_timestamp_type", Input: map[string]any{"seen_at": 5}},
 		{Name: "err_not_patchable", Input: map[string]any{"readonly": "x"}},
 		{Name: "err_unknown_field", Input: map[string]any{"colour": "red"}},
@@ -1011,6 +1068,63 @@ func patchInputs() []patchCase {
 		{Name: "operations_at_the_maximum", Input: map[string]any{"labels": nestedDocuments(49)}},
 		{Name: "err_too_many_operations", Input: map[string]any{"labels": nestedDocuments(50)}},
 	}
+	cases = append(cases, memberPatchInputs()...)
+	return cases
+}
+
+// memberPatchInputs are merge patches into typed documents, whose members'
+// rules a patch holds: the constraints of each member it writes, and, of an
+// object it writes whole, within a list, every rule on patch. An object
+// that merges may leave out what a stored document holds, so it is judged
+// for what it names alone.
+func memberPatchInputs() []patchCase {
+	no := false
+	address := func(city, zip string) map[string]any {
+		written := map[string]any{"city": city, "zip": zip}
+		return written
+	}
+	profile := func(members map[string]any) map[string]any {
+		input := map[string]any{"profile": members}
+		return input
+	}
+	cases := []patchCase{
+		{Name: "document_member", Input: profile(map[string]any{"mode": "manual", "home": map[string]any{"city": "Oslo"}})},
+		{Name: "document_member_a_merge_leaves_out", Input: profile(map[string]any{"home": map[string]any{"floor": 3}})},
+		{Name: "err_document_member_enum", Input: profile(map[string]any{"mode": "off"})},
+		{Name: "err_document_member_maxlen_nested", Input: profile(map[string]any{"home": map[string]any{"city": "Longyearbyen"}})},
+		{Name: "err_document_members_several", Input: profile(map[string]any{"mode": "off", "name": "abcdefghi", "home": map[string]any{"floor": 100}})},
+		{Name: "err_document_member_required_null", Input: profile(map[string]any{"home": map[string]any{"city": nil}})},
+		{Name: "document_member_null_deletes", Input: profile(map[string]any{"next": nil})},
+		{Name: "err_document_member_null_type_writes_again", Input: profile(map[string]any{"work": nil}), ClientJudges: &no},
+		{Name: "err_document_object_null_type_writes_again", Input: profile(map[string]any{"home": nil}), ClientJudges: &no},
+		{Name: "err_document_member_empty_with_a_default", Input: profile(map[string]any{"mode": ""})},
+		{Name: "err_document_list_member_null_required", Input: profile(map[string]any{"contacts": []any{map[string]any{"email": nil}}})},
+		{Name: "document_list_member_left_out_when_empty", Input: profile(map[string]any{"contacts": []any{map[string]any{"email": "a", "kind": ""}}})},
+		{Name: "err_document_member_items_max", Input: profile(map[string]any{"stops": []any{address("a", "01"), address("b", "02"), address("c", "03")}})},
+		{Name: "err_document_member_items_min", Input: profile(map[string]any{"tags": []any{}})},
+		{Name: "err_document_member_items_null", Input: profile(map[string]any{"tags": nil})},
+		{Name: "err_document_member_array_enum", Input: profile(map[string]any{"tags": []any{"a", "c"}})},
+		{Name: "document_member_decimal", Input: profile(map[string]any{"fee": "999.99"})},
+		{Name: "err_document_member_decimal_scale", Input: profile(map[string]any{"fee": "1.005"})},
+		{Name: "document_member_quoted_bound_past_2_53", Input: profile(map[string]any{"serial": "9007199254740993"})},
+		{Name: "err_document_member_quoted_bound_past_2_53", Input: profile(map[string]any{"serial": "9007199254740994"})},
+		{Name: "document_list_member_written_whole", Input: profile(map[string]any{"stops": []any{address("a", "01")}})},
+		{Name: "err_document_list_member_left_out", Input: profile(map[string]any{"stops": []any{address("a", "01"), map[string]any{"zip": "02"}}})},
+		{Name: "err_document_list_member_breaks_left_out", Input: profile(map[string]any{"stops": []any{map[string]any{"city": "a"}}})},
+		{Name: "document_map_entry_merges", Input: profile(map[string]any{"by_key": map[string]any{"a": map[string]any{"floor": 1}, "b": nil}})},
+		{Name: "err_document_map_entry_max", Input: profile(map[string]any{"by_key": map[string]any{"a/b": map[string]any{"floor": 100}}})},
+		{Name: "err_document_member_past_a_recurrence", Input: profile(map[string]any{"next": map[string]any{"next": map[string]any{"mode": "off"}}})},
+		{Name: "err_document_member_past_a_recurrence_in_a_list", Input: profile(map[string]any{"team": []any{map[string]any{"home": address("a", "01"), "team": []any{map[string]any{"home": address("b", "02"), "mode": "off"}}}}})},
+		{Name: "err_document_member_type", Input: profile(map[string]any{"mode": 3}), ClientJudges: &no},
+		{Name: "err_document_member_unknown", Input: profile(map[string]any{"colour": "red"}), ClientJudges: &no},
+		{Name: "document_list", Input: map[string]any{"sites": []any{address("a", "01")}}},
+		{Name: "err_document_list_elements", Input: map[string]any{"sites": []any{map[string]any{"zip": "01"}, address("abcdefghi", "01")}}},
+		{Name: "err_document_list_count_and_element", Input: map[string]any{"sites": []any{address("a", "01"), address("b", "02"), map[string]any{"zip": "03"}}}},
+		{Name: "err_document_list_element_null", Input: map[string]any{"sites": []any{nil}}, ClientJudges: &no},
+		{Name: "document_list_element_null_held", Input: map[string]any{"yards": []any{nil, address("a", "01")}}},
+		{Name: "err_document_list_element_beside_a_null", Input: map[string]any{"yards": []any{nil, address("abcdefghi", "01"), map[string]any{"zip": "01"}}}},
+		{Name: "err_document_map_member", Input: map[string]any{"depots": map[string]any{"a": map[string]any{"zip": "1"}}}},
+	}
 	return cases
 }
 
@@ -1030,11 +1144,10 @@ func buildPatchCorpus(t *testing.T) []byte {
 		require.NoError(t, err)
 		_, err = res.Table().ParseMergePatch(body)
 		c.Valid = err == nil
-		pe, ok := errors.AsType[*quarryerr.Error](err)
-		if ok {
-			c.ErrorCode = pe.Code
-		} else if err != nil {
-			t.Fatalf("case %s: not a parse error: %v", c.Name, err)
+		refusals := parseErrors(t, c.Name, err)
+		if len(refusals) > 0 {
+			c.ErrorCode = refusals[0].Code
+			c.ErrorPaths = pathsOf(refusals)
 		}
 		out.Cases = append(out.Cases, c)
 	}
@@ -1042,6 +1155,43 @@ func buildPatchCorpus(t *testing.T) []byte {
 	require.NoError(t, err)
 	data = append(data, '\n')
 	return data
+}
+
+// parseErrors are the coded errors a parse joined into err, in its order;
+// none for nil. An error of the parse that carries no code fails the test.
+func parseErrors(t *testing.T, name string, err error) []*quarryerr.Error {
+	t.Helper()
+	if err == nil {
+		return nil
+	}
+	coded, ok := err.(*quarryerr.Error) //nolint:errorlint // err itself: those it joins or wraps are read below
+	if ok {
+		single := []*quarryerr.Error{coded}
+		return single
+	}
+	joined, ok := err.(interface{ Unwrap() []error })
+	if ok {
+		var refusals []*quarryerr.Error
+		for _, child := range joined.Unwrap() {
+			refusals = append(refusals, parseErrors(t, name, child)...)
+		}
+		return refusals
+	}
+	inner := errors.Unwrap(err)
+	require.Error(t, inner, "case %s: not a parse error: %v", name, err)
+	refusals := parseErrors(t, name, inner)
+	return refusals
+}
+
+// pathsOf are the paths refusals name, in order; nil where none names one.
+func pathsOf(refusals []*quarryerr.Error) []string {
+	paths := make([]string, 0, len(refusals))
+	for _, refused := range refusals {
+		if refused.Path != "" {
+			paths = append(paths, refused.Path)
+		}
+	}
+	return paths
 }
 
 func TestEmitPatchConformance(t *testing.T) {

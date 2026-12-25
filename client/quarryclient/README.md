@@ -242,7 +242,7 @@ Every error names the call's method and URL without its query: the query holds f
 More on `*client.Error`:
 
 - The RFC 9457 problem document is the one a server whose envelope is one answers, with its `Problem` and `FieldErrors` and its code from the `code` extension. Relative problem URIs resolve against the URL that answered, without its query.
-- With no `Status`, `quarry/client` refused a list for no rows as the server would (`Facets` of no field, or `client.ListParams.NoRows` beside a parameter that shapes rows), with the server's code and parameter.
+- With no `Status`, `quarry/client` refused a write against the schema document (`WithWriteChecks`), or a list for no rows as the server would (`Facets` of no field, or `client.ListParams.NoRows` beside a parameter that shapes rows), with the server's code and parameter.
 
 The writes' codes:
 
@@ -282,7 +282,7 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 
 - `Config` — where the API is and how much of an answer a call reads
 - `API`, `NewAPI` — the server's API on an `*http.Client`; `API.Schemas`, `API.Do`
-- `Client[T, C, P]`, `NewClient`, `ClientOption`, `WithSchemaName` — one collection of `T`'s rows; `Client.List`, `Client.Pages`, `Client.Facets`
+- `Client[T, C, P]`, `NewClient`, `ClientOption`, `WithSchemaName`, `WithWriteChecks` — one collection of `T`'s rows; `Client.List`, `Client.Pages`, `Client.Facets`
 - `Collection`, `Client.Collection` — a client apart from its row types; `Collection.Schema`, `Collection.Do`
 - `Client.ListInto`, `Client.PagesInto` — a list of `T`'s rows, its conditions and sort `T`'s, with the items decoded into another type
 - `Client.Get` — one row, with its includes, mask and expansions (`client.GetParams`), and its `ETag`
@@ -300,6 +300,7 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 | Option | Default | Effect |
 |---|---|---|
 | `WithSchemaName(name)` | The collection path's last segment, unescaped | The registry name `Schema` asks the schema route for and checks the document against; one path segment |
+| `WithWriteChecks()` | Off | Checks each create, replace and patch against the resource's schema document before it is sent ([checking a write](../README.md#checking-a-write)), and returns the refusal without a request. The first write fetches the document (`Schema`), which writes at the same moment share and the `Client` keeps, one per collection; that fetch failing fails the write. A write the kept document refuses is checked once more against the document as the server then serves it, one fetch per refused write, and is sent where that fetch fails, since the server checks it again. `Collection.Do` is not checked |
 
 ## Configuration
 
@@ -373,6 +374,7 @@ From the repository root:
   - `Do`'s requests.
   - A call ending with its context.
   - The bound past which a list is a body, by each method, its retry behind httpx's `RetryTransport`, where a create is sent once.
+- `check_test.go` holds `WithWriteChecks` to its contract: every write method refuses before sending, writes at the same moment share one fetch, and a write the kept document refuses is judged by the server's current one, or sent where that cannot be read.
 - `stencil_test.go` bounds what one more resource costs an SDK to compile (`TestStencilsPerRowType`): the functions the compiler stencils for one more `Client[T, C, P]`, counted between the archives of `internal/stencilprobe`'s two packages. A method added to `Client` or to an answer type raises the count, and the bound is raised with it, deliberately. It runs in quarry's workspace, against the `quarry/client` beside this module, and skips elsewhere.
 - `../../examples/server/client_integration_test.go` drives the client against the example server on SQLite, PostgreSQL and CockroachDB:
   - Page walks and facets over the three transports, a cursor of each continued on the others.
@@ -381,7 +383,7 @@ From the repository root:
 
 ## Operations
 
-The module logs nothing and keeps no state beyond its configuration; a `Client` and an `API` are safe for concurrent use, as the `*http.Client` is.
+The module logs nothing and keeps no state beyond its configuration and, under `WithWriteChecks`, one schema document per collection; a `Client` and an `API` are safe for concurrent use, as the `*http.Client` is.
 
 Retries are the transport's: httpx's `RetryTransport` retries the GETs, PUTs and DELETEs, a list's QUERY, and its POST to `{collection}/query`, which the client declares safe to replay. It sends a create, a patch and a restore once, as POST and PATCH, unless the caller's transport opts every request in (`httpx.WithRetryNonIdempotent`).
 
@@ -395,6 +397,7 @@ When a call fails:
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
   - A 504 E2127 is the server's own deadline, which `RetryTransport` retries as it does a 503.
   - A 500 E2130 is a fault of the server; its log holds the cause.
+- `*client.Error` with a code and no `Status`: the client refused the request before sending it, under `WithWriteChecks` a write its schema document refuses. Its `Path` names the member; the server would answer the same code.
 - `*client.Error` without a code: the body was neither quarry's nor a coded problem. Its `Status` is the proxy's, load balancer's or handler's; check `BaseURL` and the route. A `Problem` on it is an `about:blank` problem without a `code` extension: the server's problem writer does not map quarry's codes ([RFC 9457 problem details](../../docs/http-errors.md#rfc-9457-problem-details)).
 - `*ResponseError`, "the body is not JSON" or a member missing: the URL reached something other than a quarry route. Check `BaseURL`, `SchemaPrefix` and the collection path; its `URL` is the one sent.
 - A 405 or 501 without a code on a long list alone: something on the way does not take QUERY. Set `list_body_method` to `POST`.
@@ -422,7 +425,8 @@ When a call fails:
 |------|----------------|
 | `doc.go` | Package overview |
 | `api.go` | `Config`, `API`, `NewAPI`, `Call`, `ErrCallHeader`, `API.Do`, `API.Schemas`: the base URL, its validation, sending a request and reading its answer within the bound |
-| `client.go` | `Client`, `NewClient`, `ClientOption`, `WithSchemaName`, `FacetParams`: lists, by URL or by body, and their projections (`ListInto`, `PagesInto`), the page walk, facets; `Collection`, a client apart from its row types, which builds and checks every request: the schema document, `Collection.Do` |
+| `check.go` | `WithWriteChecks`' schema document: fetched on the first write, shared, and fetched again for a write it refuses |
+| `client.go` | `Client`, `NewClient`, `ClientOption`, `WithSchemaName`, `WithWriteChecks`, `FacetParams`: lists, by URL or by body, and their projections (`ListInto`, `PagesInto`), the page walk, facets; `Collection`, a client apart from its row types, which builds and checks every request: the schema document, `Collection.Do` |
 | `write.go` | `Client.Get`, `Client.Create`, `Client.CreateMany`, `Client.Replace`, `Client.Delete`, `Client.DeleteMany`, `Client.Restore`, `WriteOption`, `IfMatch`, `ErrNoETag`, `CreateOption`, `OnConflict`, `KeyConflict`, `Resolution`, `ErrConflictTarget`: a row's reads and writes, their preconditions, a create's conflict handling and the header fields their answers carry |
 | `patch.go` | `Key`, `Client.Patch`, `Client.PatchOps`, `Client.PatchMany`, `Client.PatchManyOps`: a row's or a batch's merge patch or JSON Patch; the `id[]` query of a batch |
 | `shape.go` | The members each answer must hold before it decodes: a row, a page, a create, patch or delete answer, a facets answer, a schema list |

@@ -26,9 +26,20 @@ type Product struct {
 	Category   string         `json:"category"    db:"category"    quarry:"filter,facet,patch" required:"create,replace" facet:"terms:10" enum:"electronics,clothing,books,home" label:"Category"`
 	Price      float64        `json:"price"       db:"price"       quarry:"filter,sort,facet,patch" required:"create,replace" filter_ops:"gte,lte" facet:"range:0-50,50-100,100+" label:"Price"`
 	Labels     map[string]any `json:"labels"      db:"labels"      quarry:"filter,patch" indexed:"true"`
+	Parts      []Part         `json:"parts,omitempty" db:"parts" quarry:"patch"`
 	CreatedAt  time.Time      `json:"created_at"  db:"created_at"  quarry:"filter,sort" sort_default:"desc"`
 	Version    int64          `json:"version"     db:"version"`
 	DeletedAt  *time.Time     `json:"deleted_at"  db:"deleted_at"`
+}
+
+// Part is one part of a product, made of parts of its own: a typed
+// document, whose members' tags every write is held to at any depth, and
+// which the OpenAPI document describes as one component that refers to
+// itself.
+type Part struct {
+	SKU      string `json:"sku"             required:"create,replace" minlen:"1" maxlen:"32"`
+	Quantity int    `json:"quantity"        required:"create,replace" min:"1"`
+	Parts    []Part `json:"parts,omitempty"`
 }
 
 // Supplier is a tenant's supplier, which a product belongs to: a list

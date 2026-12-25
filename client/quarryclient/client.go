@@ -42,6 +42,9 @@ type Collection struct {
 	// schemaName is the resource's registry name, its schema document's
 	// resource.
 	schemaName string
+	// checks is the schema document writes are checked against, nil without
+	// WithWriteChecks.
+	checks *writeChecks
 }
 
 // Collection is the collection c is a client of, apart from its row types.
@@ -51,7 +54,8 @@ func (c *Client[T, C, P]) Collection() *Collection { return c.collection }
 type ClientOption func(*clientOptions)
 
 type clientOptions struct {
-	schemaName string
+	schemaName  string
+	writeChecks bool
 }
 
 // WithSchemaName names the resource's schema document: the server's
@@ -60,6 +64,19 @@ type clientOptions struct {
 // under its registry name.
 func WithSchemaName(name string) ClientOption {
 	clientOption := func(o *clientOptions) { o.schemaName = name }
+	return clientOption
+}
+
+// WithWriteChecks checks each body and patch against the resource's schema
+// document before it is sent (client.Schema.CheckCreate, CheckReplace,
+// CheckMergePatch and CheckJSONPatch), so a write the server would refuse
+// for what the document states fails without a request: the *client.Error
+// the server would answer, with no Status (errors.AsType). The document is
+// fetched on the first write and kept. A write it refuses is checked once
+// more against the document as the server now serves it, and is sent where
+// that cannot be fetched, since the server checks every write itself.
+func WithWriteChecks() ClientOption {
+	clientOption := func(o *clientOptions) { o.writeChecks = true }
 	return clientOption
 }
 
@@ -103,6 +120,9 @@ func newCollection(api *API, path string, opts []ClientOption) (*Collection, err
 		return nil, err
 	}
 	c := &Collection{api: api, path: below, url: joinURL(api.base, below), schemaName: name}
+	if o.writeChecks {
+		c.checks = newWriteChecks(c.Schema)
+	}
 	return c, nil
 }
 

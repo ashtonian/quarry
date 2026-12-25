@@ -210,6 +210,7 @@ const (
 	ProductJSONPatchPathCategory ProductJSONPatchPath = "/category"
 	ProductJSONPatchPathLabels   ProductJSONPatchPath = "/labels"
 	ProductJSONPatchPathName     ProductJSONPatchPath = "/name"
+	ProductJSONPatchPathParts    ProductJSONPatchPath = "/parts"
 	ProductJSONPatchPathPrice    ProductJSONPatchPath = "/price"
 )
 
@@ -221,6 +222,8 @@ func (e ProductJSONPatchPath) Valid() bool {
 	case ProductJSONPatchPathLabels:
 		return true
 	case ProductJSONPatchPathName:
+		return true
+	case ProductJSONPatchPathParts:
 		return true
 	case ProductJSONPatchPathPrice:
 		return true
@@ -258,6 +261,7 @@ const (
 	ProductListBodyFieldsId         ProductListBodyFields = "id"
 	ProductListBodyFieldsLabels     ProductListBodyFields = "labels"
 	ProductListBodyFieldsName       ProductListBodyFields = "name"
+	ProductListBodyFieldsParts      ProductListBodyFields = "parts"
 	ProductListBodyFieldsPrice      ProductListBodyFields = "price"
 	ProductListBodyFieldsSupplierId ProductListBodyFields = "supplier_id"
 	ProductListBodyFieldsVersion    ProductListBodyFields = "version"
@@ -277,6 +281,8 @@ func (e ProductListBodyFields) Valid() bool {
 	case ProductListBodyFieldsLabels:
 		return true
 	case ProductListBodyFieldsName:
+		return true
+	case ProductListBodyFieldsParts:
 		return true
 	case ProductListBodyFieldsPrice:
 		return true
@@ -558,6 +564,7 @@ const (
 	ListProductParamsFieldsId         ListProductParamsFields = "id"
 	ListProductParamsFieldsLabels     ListProductParamsFields = "labels"
 	ListProductParamsFieldsName       ListProductParamsFields = "name"
+	ListProductParamsFieldsParts      ListProductParamsFields = "parts"
 	ListProductParamsFieldsPrice      ListProductParamsFields = "price"
 	ListProductParamsFieldsSupplierId ListProductParamsFields = "supplier_id"
 	ListProductParamsFieldsVersion    ListProductParamsFields = "version"
@@ -577,6 +584,8 @@ func (e ListProductParamsFields) Valid() bool {
 	case ListProductParamsFieldsLabels:
 		return true
 	case ListProductParamsFieldsName:
+		return true
+	case ListProductParamsFieldsParts:
 		return true
 	case ListProductParamsFieldsPrice:
 		return true
@@ -630,6 +639,7 @@ const (
 	GetProductParamsFieldsId         GetProductParamsFields = "id"
 	GetProductParamsFieldsLabels     GetProductParamsFields = "labels"
 	GetProductParamsFieldsName       GetProductParamsFields = "name"
+	GetProductParamsFieldsParts      GetProductParamsFields = "parts"
 	GetProductParamsFieldsPrice      GetProductParamsFields = "price"
 	GetProductParamsFieldsSupplierId GetProductParamsFields = "supplier_id"
 	GetProductParamsFieldsVersion    GetProductParamsFields = "version"
@@ -649,6 +659,8 @@ func (e GetProductParamsFields) Valid() bool {
 	case GetProductParamsFieldsLabels:
 		return true
 	case GetProductParamsFieldsName:
+		return true
+	case GetProductParamsFieldsParts:
 		return true
 	case GetProductParamsFieldsPrice:
 		return true
@@ -719,6 +731,27 @@ type PageInfo struct {
 	TotalCountEstimated *bool `json:"total_count_estimated,omitempty"`
 }
 
+// Part defines model for Part.
+type Part struct {
+	Parts    *[]Part `json:"parts,omitempty"`
+	Quantity *int64  `json:"quantity,omitempty"`
+	Sku      *string `json:"sku,omitempty"`
+}
+
+// PartCreate defines model for PartCreate.
+type PartCreate struct {
+	Parts    *[]PartCreate `json:"parts"`
+	Quantity int64         `json:"quantity"`
+	Sku      string        `json:"sku"`
+}
+
+// PartReplace defines model for PartReplace.
+type PartReplace struct {
+	Parts    *[]PartReplace `json:"parts"`
+	Quantity int64          `json:"quantity"`
+	Sku      string         `json:"sku"`
+}
+
 // Problem A refused request: its code, a message for people, and where in the request the problem is.
 type Problem struct {
 	// Code What went wrong: one of Code's for quarry's own refusals, or the application's own code.
@@ -741,6 +774,7 @@ type Product struct {
 	Id         *string         `json:"id,omitempty"`
 	Labels     *map[string]any `json:"labels"`
 	Name       *string         `json:"name,omitempty"`
+	Parts      *[]Part         `json:"parts,omitempty"`
 	Price      *float64        `json:"price,omitempty"`
 	SupplierId *string         `json:"supplier_id,omitempty"`
 	Version    *int64          `json:"version,omitempty"`
@@ -752,6 +786,7 @@ type ProductCreate struct {
 	Id         string                `json:"id"`
 	Labels     *map[string]any       `json:"labels"`
 	Name       string                `json:"name"`
+	Parts      *[]PartCreate         `json:"parts"`
 	Price      float64               `json:"price"`
 	SupplierId string                `json:"supplier_id"`
 }
@@ -1080,6 +1115,7 @@ type ProductMergePatch struct {
 	Category *ProductMergePatchCategory `json:"category,omitempty"`
 	Labels   any                        `json:"labels,omitempty"`
 	Name     *string                    `json:"name,omitempty"`
+	Parts    any                        `json:"parts,omitempty"`
 	Price    *float64                   `json:"price,omitempty"`
 }
 
@@ -1108,6 +1144,7 @@ type ProductReplace struct {
 	Id         *string                `json:"id,omitempty"`
 	Labels     *map[string]any        `json:"labels"`
 	Name       string                 `json:"name"`
+	Parts      *[]PartReplace         `json:"parts"`
 	Price      float64                `json:"price"`
 	SupplierId *string                `json:"supplier_id,omitempty"`
 	Version    *int64                 `json:"version,omitempty"`
@@ -1127,6 +1164,7 @@ type ProductRow struct {
 	Id                  *string         `json:"id,omitempty"`
 	Labels              *map[string]any `json:"labels"`
 	Name                *string         `json:"name,omitempty"`
+	Parts               *[]Part         `json:"parts,omitempty"`
 	Price               *float64        `json:"price,omitempty"`
 	SupplierId          *string         `json:"supplier_id,omitempty"`
 	Version             *int64          `json:"version,omitempty"`
@@ -1161,27 +1199,30 @@ type SchemaDocument struct {
 
 // SchemaDocumentBodyFieldSchema defines model for SchemaDocument.BodyFieldSchema.
 type SchemaDocumentBodyFieldSchema struct {
-	DataType   *string                                   `json:"data_type,omitempty"`
-	Default    any                                       `json:"default,omitempty"`
-	Elem       *string                                   `json:"elem,omitempty"`
-	Element    *SchemaDocumentValueSchema                `json:"element,omitempty"`
-	EnumValues *[]string                                 `json:"enum_values,omitempty"`
-	Key        *[]SchemaDocumentRelationKeySchema        `json:"key,omitempty"`
-	MaxItems   *int64                                    `json:"max_items,omitempty"`
-	MaxLength  *int64                                    `json:"max_length,omitempty"`
-	Maximum    *string                                   `json:"maximum,omitempty"`
-	Members    *map[string]SchemaDocumentBodyFieldSchema `json:"members,omitempty"`
-	MinItems   *int64                                    `json:"min_items,omitempty"`
-	MinLength  *int64                                    `json:"min_length,omitempty"`
-	Minimum    *string                                   `json:"minimum,omitempty"`
-	Nullable   *bool                                     `json:"nullable,omitempty"`
-	NumberKind *string                                   `json:"number_kind,omitempty"`
-	Precision  *int64                                    `json:"precision,omitempty"`
-	Relation   *bool                                     `json:"relation,omitempty"`
-	Required   *bool                                     `json:"required,omitempty"`
-	Scale      *int64                                    `json:"scale,omitempty"`
-	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
-	Wire       *string                                   `json:"wire,omitempty"`
+	DataType     *string                                   `json:"data_type,omitempty"`
+	Default      any                                       `json:"default,omitempty"`
+	Elem         *string                                   `json:"elem,omitempty"`
+	Element      *SchemaDocumentValueSchema                `json:"element,omitempty"`
+	EnumValues   *[]string                                 `json:"enum_values,omitempty"`
+	Key          *[]SchemaDocumentRelationKeySchema        `json:"key,omitempty"`
+	MaxItems     *int64                                    `json:"max_items,omitempty"`
+	MaxLength    *int64                                    `json:"max_length,omitempty"`
+	Maximum      *string                                   `json:"maximum,omitempty"`
+	Members      *map[string]SchemaDocumentBodyFieldSchema `json:"members,omitempty"`
+	MinItems     *int64                                    `json:"min_items,omitempty"`
+	MinLength    *int64                                    `json:"min_length,omitempty"`
+	Minimum      *string                                   `json:"minimum,omitempty"`
+	Nullable     *bool                                     `json:"nullable,omitempty"`
+	NumberKind   *string                                   `json:"number_kind,omitempty"`
+	Precision    *int64                                    `json:"precision,omitempty"`
+	RefusesEmpty *bool                                     `json:"refuses_empty,omitempty"`
+	Relation     *bool                                     `json:"relation,omitempty"`
+	Repeats      *int64                                    `json:"repeats,omitempty"`
+	Required     *bool                                     `json:"required,omitempty"`
+	RequiredAt   *[]string                                 `json:"required_at,omitempty"`
+	Scale        *int64                                    `json:"scale,omitempty"`
+	Values       *SchemaDocumentValueSchema                `json:"values,omitempty"`
+	Wire         *string                                   `json:"wire,omitempty"`
 }
 
 // SchemaDocumentBodySchema defines model for SchemaDocument.BodySchema.
@@ -1261,6 +1302,7 @@ type SchemaDocumentPatchPathSchema struct {
 	NumberKind *string                                   `json:"number_kind,omitempty"`
 	Precision  *int64                                    `json:"precision,omitempty"`
 	Relation   *bool                                     `json:"relation,omitempty"`
+	Repeats    *int64                                    `json:"repeats,omitempty"`
 	Required   *bool                                     `json:"required,omitempty"`
 	Scale      *int64                                    `json:"scale,omitempty"`
 	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
@@ -1343,6 +1385,7 @@ type SchemaDocumentValueSchema struct {
 	NumberKind *string                                   `json:"number_kind,omitempty"`
 	Precision  *int64                                    `json:"precision,omitempty"`
 	Relation   *bool                                     `json:"relation,omitempty"`
+	Repeats    *int64                                    `json:"repeats,omitempty"`
 	Scale      *int64                                    `json:"scale,omitempty"`
 	Values     *SchemaDocumentValueSchema                `json:"values,omitempty"`
 	Wire       *string                                   `json:"wire,omitempty"`

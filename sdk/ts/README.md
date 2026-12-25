@@ -485,7 +485,9 @@ Under `validateBeforeSend`, `create` and `createMany` validate each body against
 - A member the body does not write is E2091.
 - A member no field has is E2076.
 - Each value is held to its field's type, enum and bounds, and a list, a column of structs included, to its element counts (E2077).
-- The members of a typed document within a value, and the rules its `members` state, are the server's to judge.
+- A typed document is held to the rules its `members` state for the write, at any depth, through a list's `element` and a map's `values`, and through a type that holds itself.
+  - Each member the write requires and the document leaves out, and each member that breaks its constraints, is E2077 on the field, its `path` the member's JSON Pointer; several throw `SchemaValidationErrors`.
+  - No default is filled in, and [what the document does not state](../../docs/patches.md#checking-a-write-before-it-is-sent), such as a member of the wrong type, is the server's to judge.
 
 `onConflict` is validated against the document too (`validateConflict`): a target neither `KEY_CONFLICT` nor in `unique` is E2067 on `on_conflict`, and `merge` where `operations` lists no `update` E2067 on `resolution`. A key of another number of values than the document's `key` columns is `RangeError`, as for `patch`.
 
@@ -615,7 +617,9 @@ The document also says how the resource's rows are written:
 - `key_source` (`KeySource`: `client`, `generated`, `client_or_generated` or `database`), where a created row's key comes from, the create body's key members optional under `client_or_generated`, where the server makes the key of a body that names none.
 - `tenancy` (`Tenancy`: `tenant`, `global` or `none`), whose rows the resource holds, the server refusing a tenant-scoped request to a `none` resource with E2122.
 - `create` and `replace` (`BodySchema`), the members of each body, each a `BodyFieldSchema` with its value's `ValueSchema`, `required` and constant `default`.
-- In `create`, `replace` and `patch`, a typed document's `members` (`ValueSchema.members`, through a list's `element` and a map's `values`). Each is a `BodyFieldSchema` saying what that section's write does with the member left out, `required` where it refuses to and `default` where it gives the member more than its zero value, with the member's constraints.
+- In `create`, `replace` and `patch`, a typed document's `members` (`ValueSchema.members`, through a list's `element` and a map's `values`).
+  - Each is a `BodyFieldSchema` saying what that section's write does with the member left out: `required` where it refuses to (`required_at` the members that refusal names, where they are not the member itself) and `default` where it gives the member more than its zero value.
+  - Each comes with the member's constraints, which hold an empty value where `refuses_empty` says so, and `repeats` in place of the rules of a type below itself.
 - In `patch`, a path a patch may not clear marked `required`, its `allowed_ops` without `remove`.
 - Each filter field's `writable`, the verbs (`WriteOperation`) that take it from a client.
 
@@ -635,7 +639,7 @@ Validation reads the JSON the request sends, encoded once and read by the transp
 
 A search on a resource whose schema has no search enabled is E2067, as the server answers. So are facets of a resource whose `operations` list no `facets` (`validateFacetsServed`), after the list's other checks, as exchange's list route refuses them once the list parses and as its OpenAPI document leaves them out; `facetableFields()` is then empty.
 
-A patch path is looked up as the server looks it up: its exact key, else the most specific `*` / `**` pattern that matches it.
+A patch path is looked up as the server looks it up: its exact key, else the most specific `*` / `**` pattern that matches it. A merge patch's typed document is held to the `patch` section's member rules as a [create's](#reads-and-writes-of-a-row) is to its own, a null deleting a member and a member it leaves out standing as stored.
 
 A filter's relation predicates (`$some`, `$none`, `$is`, `$is_not` on a field whose `relation.target` names another resource) validate against that resource's schema, which the client fetches the same way, two levels deep. A JSON array of objects' element filters validate against its `elements`, and a scalar array's element conditions (`{"$some": {"$gte": 5, "$lt": 10}}`, typed by `ElementCondition<E>`) against its `element`, as do its `$contains` members.
 
@@ -678,7 +682,7 @@ Go-emitted corpora pin client to server:
 - `testdata/patch_conformance.json` records them on merge patches.
 - `testdata/create_conformance.json` and `testdata/replace_conformance.json` record them on create bodies, create batches and replace bodies (with the batch row a refusal names).
 
-Each comes with the schema documents the registry serves; the client validates every input against those documents and must give the same answer.
+Each comes with the schema documents the registry serves; the client validates every input against those documents and must give the same answer, but for a refusal those documents do not state (`clientJudges: false`), which it leaves to the server.
 
 A schema document without a filter, patch or sort section validates as one with no fields, as the server answers: each name is E2071, E2076 or E2079 (E2078 is the schema route's 404 for a resource the server does not register, read as an `ApiError`).
 
@@ -716,7 +720,7 @@ Left to the server:
 | `UnencodableValueError` (a `RangeError`) | A payload holds a value `JSON.stringify` would write as `null` though it is not `null` ([above](#patching)); nothing was sent | `payload` (`"patch"`, `"filter"`, `"list body"`, `"create body"`, `"replace body"`, `"request body"`), `pointer` (the member's JSON Pointer within it, `""` for the payload itself), `value` |
 | `NonFiniteNumberError` (an `UnencodableValueError`) | The value is `NaN`, `Infinity` or `-Infinity` | as `UnencodableValueError`, `value` a number |
 | `SchemaResourceError` | The schema endpoint answered another resource's document than the registry name requested | `requested`, `resource` |
-| `SchemaValidationError` | Client-side validation failed: under `validateBeforeSend`, or, whatever it, a list for no rows the server refuses | `code` (the E-code the server would return), `field`, `detail`, optional `constraint` / `limit`, and `index`, the create batch row it is about, as the server's error names it |
+| `SchemaValidationError` | Client-side validation failed: under `validateBeforeSend`, or, whatever it, a list for no rows the server refuses | `code` (the E-code the server would return), `field`, `detail`, optional `constraint` / `limit`, `path`, the JSON Pointer of the member it is about, and `index`, the create batch row it is about, as the server's error names it |
 | `SchemaValidationErrors` | Multiple merge-patch members or values failed | `errors` (ordered individual failures); inherited `code`, `field`, `detail` and constraint metadata identify the first |
 | `SchemaVersionError` | The server's schema document is in a format version this client does not read | `resource`, `version` (as served), `supported` (`SCHEMA_VERSION`) |
 | `RangeError` | A schema document, fetched or passed to `new SchemaValidator`, whose `list` bounds no page: a page size or `max_expand_rows` that is not a positive integer, or a default page size past the maximum | `message` naming the resource and the three bounds |
@@ -839,8 +843,8 @@ Seven Go-emitted fixtures keep the client on the server's contract; each fails i
 |---|---|---|
 | `testdata/filter_conformance.json` — `{schemas, cases, sort, list}`: the schema documents of the corpus's resources, and filters, sort strings and list query strings with the server's verdict and E-code | `src/filter/conformance.test.ts`; `src/filter/capabilities.test.ts`, whose declarations must equal its schema documents' operators, sort fields, includable, facetable and expandable fields, `mask.fields` and relation targets | `go test -tags=unit -run TestEmitFilterConformance ./internal/apitest/wire -update` |
 | `testdata/schema_document.json` — the schema document quarry's registry builds with every member set, each section's typed document member rules and a path required on patch among them | `src/patch/member_rules.test.ts`, which reads it as a `ResourceSchema`; quarry/client and quarryclient read it too | `go test -tags=unit -run TestSchemaDocument_MatchesItsGoldenSnapshot ./internal/apitest/wire -update` |
-| `testdata/patch_conformance.json` — merge patches with the Go parser's verdict and E-code, and the schema document they are checked against | `src/patch/conformance.test.ts` | `go test -tags=unit -run TestEmitPatchConformance ./internal/apitest/wire -update` |
-| `testdata/create_conformance.json` and `testdata/replace_conformance.json` — create bodies and batches, and replace bodies, with the Go parsers' verdict, E-code and refused batch row (`errorIndex`), and the schema document whose `create`, `replace` and `write` sections they are checked against | `src/patch/body.conformance.test.ts` (`validateCreate`, `validateCreateMany`, `validateReplace`); quarry/client's `write_conformance_test.go` reads them too | `go test -tags=unit -run TestEmitWriteConformance ./internal/apitest/wire -update` |
+| `testdata/patch_conformance.json` — merge patches with the Go parser's verdict, E-code and the path of every failure (`errorPaths`), and the schema document they are checked against | `src/patch/conformance.test.ts` | `go test -tags=unit -run TestEmitPatchConformance ./internal/apitest/wire -update` |
+| `testdata/create_conformance.json` and `testdata/replace_conformance.json` — create bodies and batches, and replace bodies, with the Go parsers' verdict, E-code, refused batch row (`errorIndex`) and the path of every failure (`errorPaths`), and the schema document whose `create`, `replace` and `write` sections they are checked against | `src/patch/body.conformance.test.ts` (`validateCreate`, `validateCreateMany`, `validateReplace`); quarry/client's `write_conformance_test.go` and `check_test.go` read them too | `go test -tags=unit -run TestEmitWriteConformance ./internal/apitest/wire -update` |
 | `testdata/expand_conformance.json` — `{cases}`: a resource's list bounds and expandable relations, a list's expansions and page size, the endpoint's own page bounds where it has them, and the server's verdict on the GET a client sends of them (an element listing names apart by commas among them) | `src/validation.test.ts` (`expandPerItem`, `validateExpand`); `src/client.test.ts` (which lists `validateBeforeSend` sends); quarry/client's `TestSchema_ExpandPerItem` reads it too | `go test -tags=unit -run TestEmitExpandConformance ./internal/engine/ -update` |
 | `testdata/no_rows_conformance.json` — `{cases}`: a list's parameters as a client holds them, a list for no rows beside each parameter that shapes rows, with nothing to answer, and lists the server takes, with its verdict: the refusal's E-code, message and parameter | `src/client.test.ts`, which sends each over GET and POST and must refuse it before sending as the server does; quarry/client's `TestListParams_RefusesAListForNoRowsAsTheServerDoes` reads it too | `go test -tags=unit -run TestEmitNoRowsConformance ./internal/apitest/wire -update` |
 | `testdata/sdk_wire.json` — requests as quarry's Go client builds them (`quarry/client`'s tests hold each one equal, and `quarry/client/quarryclient`'s send each one) and the answers `exchange.Routes` and `exchange.SchemaRoutes` gave them through `quarryhttp` | `src/client.test.ts`, which sends each request and must equal the recorded one. `src/filter/capabilities.test.ts` sends the lists, expansions and facets through a typed handle and holds its declarations to the recorded documents. Both replay through `src/wire.testing.ts`, test code the build leaves out | `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update` |
@@ -927,6 +931,8 @@ A `message` of `""` is a body that states none, which this client reads as the s
 | `src/filter/types.ts` | Filter, list, page, facet and search schema wire types (`SearchSchema`, `SearchMode`) |
 | `src/filter/capabilities.ts` | `ResourceCapabilities`, `FieldCapability` and `WriteCapability`, the declarations of [typed resources](#typed-resources), and the filter, sort, include, facet, mask and expand types and the create and replace bodies (`CreateInput`, `ReplaceInput`) each `X` derives, row type or declaration |
 | `src/patch/validate.ts` | `validatePatch` — merge-patch semantics (null = remove) |
+| `src/patch/document.ts` | A typed document held to the member rules its section states, written whole or merged |
+| `src/patch/value.ts` | One value's type, constraints and element counts, and a relation's keys |
 | `src/patch/body.ts` | `validateCreateBody` / `validateReplaceBody`, a create or replace body judged as the Go parser judges it |
 | `src/patch/pattern.ts` | Patch path lookup: exact key, else the most specific `*` / `**` pattern, as `quarry/patch` resolves it |
 | `src/patch/types.ts` | Patch schema, result and input types: `PatchInput`, and the merge documents of JSON object fields (`MergeDocument`, `MergeValue`); `ValueSchema`, what a patch path's or a body member's value must be, and the create and replace bodies (`BodySchema`, `BodyFieldSchema`) |

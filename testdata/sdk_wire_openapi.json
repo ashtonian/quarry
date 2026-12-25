@@ -4371,11 +4371,26 @@
             "minimum": -9223372036854775808,
             "maximum": 9223372036854775807
           },
+          "refuses_empty": {
+            "type": "boolean"
+          },
           "relation": {
             "type": "boolean"
           },
+          "repeats": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "required": {
             "type": "boolean"
+          },
+          "required_at": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "scale": {
             "type": "integer",
@@ -4670,6 +4685,12 @@
           "relation": {
             "type": "boolean"
           },
+          "repeats": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "required": {
             "type": "boolean"
           },
@@ -4927,6 +4948,12 @@
           },
           "relation": {
             "type": "boolean"
+          },
+          "repeats": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
           },
           "scale": {
             "type": "integer",

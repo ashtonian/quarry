@@ -44,8 +44,8 @@ const (
 // member, a nullable member a patch may set but never clear, a
 // create-only and a server-only member, a read-only column, a writable
 // relation, a member the service fills, which no column stores, an
-// append-only array, which no body writes, and a nullable list of structs
-// with element counts.
+// append-only array, which no body writes, a nullable list of structs with
+// element counts, and typed documents whose members have rules of their own.
 type confWrite struct {
 	ID     string      `json:"id"     db:"id"`
 	Name   string      `json:"name"   db:"name"   quarry:"patch" required:"create,replace" maxlen:"8"`
@@ -60,19 +60,29 @@ type confWrite struct {
 	Score  float64     `json:"score"  db:"-"`
 	Log    []string    `json:"log"    db:"log"    quarry:"patch" patch_ops:"array_append"`
 	Stops  *[]confLine `json:"stops" db:"stops" quarry:"patch" minitems:"1" maxitems:"2"`
+
+	Profile *confProfile           `json:"profile" db:"profile" quarry:"patch"`
+	Sites   []confAddress          `json:"sites"   db:"sites"   quarry:"patch" maxitems:"2"`
+	Depots  map[string]confAddress `json:"depots"  db:"depots"  quarry:"patch"`
+	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
 }
 
 // confWriteMaxRows is the most rows a create batch of confWrite holds.
 const confWriteMaxRows = 3
 
 // writeCase is one body of a write corpus and the server's verdict on it:
-// the error's code, and the index of the batch row it refuses.
+// the first error's code, the index of the batch row it refuses, and the
+// path each error names, in the parser's order.
 type writeCase struct {
 	Name       string          `json:"name"`
 	Input      json.RawMessage `json:"input"`
 	Valid      bool            `json:"valid"`
 	ErrorCode  string          `json:"errorCode,omitempty"`
 	ErrorIndex *int            `json:"errorIndex,omitempty"`
+	ErrorPaths []string        `json:"errorPaths,omitempty"`
+	// ClientJudges is false for a refusal the schema document does not state,
+	// which a client leaves to the server.
+	ClientJudges *bool `json:"clientJudges,omitempty"`
 }
 
 type writeCorpus struct {
@@ -80,63 +90,135 @@ type writeCorpus struct {
 	Cases  []writeCase    `json:"cases"`
 }
 
-// writeInput is a case's name and body.
+// writeInput is a case's name and body, and whether the schema document
+// leaves its refusal unstated (writeCase.ClientJudges).
 type writeInput struct {
 	name, body string
+	unstated   bool
+}
+
+// memberInputs are bodies of the members row, each with a typed document
+// whose members a whole write holds to their rules on it: a create and a
+// replace write one alike.
+func memberInputs(row string) []writeInput {
+	document := func(name, members string) writeInput {
+		input := writeInput{name: name, body: `{` + row + `,` + members + `}`}
+		return input
+	}
+	unstated := func(name, members string) writeInput {
+		input := document(name, members)
+		input.unstated = true
+		return input
+	}
+	const home = `"home":{"city":"Oslo","zip":"01"}`
+	inputs := []writeInput{
+		document("document_with_every_member", `"profile":{"name":"a","mode":"manual","home":{"city":"Oslo","zip":"01","floor":3},"work":{"city":"Rome","zip":"02","floor":0},"stops":[{"city":"a","zip":"03","floor":1}],"by_key":{"k":{"city":"b","zip":"04","floor":2}},"tags":["a","b"],"fee":"1.50","serial":"7","note":"n","next":null}`),
+		document("document_members_left_out", `"profile":{"name":"a",`+home+`}`),
+		document("document_member_named_in_another_case", `"profile":{"Name":"a","HOME":{"City":"Oslo","zip":"01"}}`),
+		document("document_member_null_takes_the_default", `"profile":{"name":"a","mode":null,`+home+`}`),
+		document("document_null", `"profile":null`),
+		document("err_document_member_required_left_out", `"profile":{`+home+`}`),
+		document("err_document_member_required_null", `"profile":{"name":null,`+home+`}`),
+		document("err_document_object_left_out", `"profile":{"name":"a"}`),
+		document("err_document_object_null", `"profile":{"name":"a","home":null}`),
+		document("err_document_member_breaks_left_out", `"profile":{"name":"a","home":{"city":"Oslo"}}`),
+		document("err_document_member_enum", `"profile":{"name":"a","mode":"off",`+home+`}`),
+		document("err_document_member_maxlen_nested", `"profile":{"name":"a","home":{"city":"Longyearbyen","zip":"01"}}`),
+		document("err_document_member_int_max", `"profile":{"name":"a","home":{"city":"Oslo","zip":"01","floor":100}}`),
+		document("err_document_member_int_min", `"profile":{"name":"a","home":{"city":"Oslo","zip":"01","floor":-1}}`),
+		document("err_document_members_several", `"profile":{"mode":"off","home":{"zip":"01","floor":100}}`),
+		document("err_document_pointer_member", `"profile":{"name":"a",`+home+`,"work":{"zip":"1"}}`),
+		document("document_member_items_bounds", `"profile":{"name":"a",`+home+`,"stops":[{"city":"a","zip":"01"},{"city":"b","zip":"02"}]}`),
+		document("err_document_member_items_max", `"profile":{"name":"a",`+home+`,"stops":[{"city":"a","zip":"01"},{"city":"b","zip":"02"},{"city":"c","zip":"03"}]}`),
+		document("err_document_member_array_enum", `"profile":{"name":"a",`+home+`,"tags":["a","c"]}`),
+		document("err_document_member_decimal_max", `"profile":{"name":"a",`+home+`,"fee":"1000"}`),
+		document("err_document_member_decimal_scale", `"profile":{"name":"a",`+home+`,"fee":1.005}`),
+		document("document_member_quoted_bound_past_2_53", `"profile":{"name":"a",`+home+`,"serial":"9007199254740993"}`),
+		document("err_document_member_quoted_bound_past_2_53", `"profile":{"name":"a",`+home+`,"serial":"9007199254740994"}`),
+		document("err_document_list_member_left_out", `"profile":{"name":"a",`+home+`,"stops":[{"city":"a","zip":"01"},{"zip":"02"}]}`),
+		document("err_document_list_member_null", `"profile":{"name":"a",`+home+`,"stops":[null]}`),
+		document("err_document_map_value", `"profile":{"name":"a",`+home+`,"by_key":{"a/b":{"city":"abcdefghi","zip":"01"}}}`),
+		document("err_document_map_value_null", `"profile":{"name":"a",`+home+`,"by_key":{"k":null}}`),
+		document("document_past_a_recurrence", `"profile":{"name":"a",`+home+`,"next":{"name":"b",`+home+`,"next":{"name":"c",`+home+`}}}`),
+		document("err_document_member_past_a_recurrence", `"profile":{"name":"a",`+home+`,"next":{"name":"b",`+home+`,"next":{"mode":"off",`+home+`}}}`),
+		document("document_past_a_recurrence_in_a_list", `"profile":{"name":"a",`+home+`,"team":[{"name":"b",`+home+`,"team":[{"name":"c",`+home+`}]}]}`),
+		document("err_document_member_past_a_recurrence_in_a_list", `"profile":{"name":"a",`+home+`,"team":[{"name":"b",`+home+`,"team":[{"name":"c",`+home+`},{"mode":"off",`+home+`}]}]}`),
+		document("document_members_left_out_when_empty", `"profile":{"name":"a",`+home+`,"tags":[],"contacts":[{"email":"b","kind":""}],"extra":{"code":""}}`),
+		document("document_object_left_out_when_empty", `"profile":{"name":"a",`+home+`,"extra":{}}`),
+		document("err_document_object_left_out_when_empty", `"profile":{"name":"a",`+home+`,"extra":{"code":"x"}}`),
+		document("err_document_member_empty_with_a_default", `"profile":{"name":"a","mode":"",`+home+`}`),
+		document("document_member_required_takes_null", `"profile":{"name":"a",`+home+`,"contacts":[{"email":null}]}`),
+		document("err_document_member_required_nullable_left_out", `"profile":{"name":"a",`+home+`,"contacts":[{"kind":"ab"}]}`),
+		unstated("err_document_list_member_element_null_scalar", `"profile":{"name":"a",`+home+`,"tags":[null]}`),
+		unstated("err_document_list_element_null", `"sites":[null]`),
+		document("err_document_list_count_and_element", `"sites":[{"city":"a","zip":"01"},{"city":"b","zip":"02"},{"zip":"03"}]`),
+		unstated("err_document_member_type", `"profile":{"name":"a","mode":3,`+home+`}`),
+		unstated("err_document_member_unknown", `"profile":{"name":"a","colour":"red",`+home+`}`),
+		document("document_list", `"sites":[{"city":"a","zip":"01"}]`),
+		document("err_document_list_elements", `"sites":[{"zip":"01"},{"city":"abcdefghi","zip":"1"}]`),
+		document("document_list_element_null_held", `"yards":[null,{"city":"a","zip":"01"}]`),
+		document("err_document_list_element_beside_a_null", `"yards":[null,{"city":"abcdefghi","zip":"01"},{"zip":"01"}]`),
+		document("document_map", `"depots":{"a":{"city":"a","zip":"01"}}`),
+		document("err_document_map_members", `"depots":{"a":{"city":"a"},"b":{"zip":"01","floor":100}}`),
+	}
+	return inputs
 }
 
 func createInputs() []writeInput {
 	inputs := []writeInput{
-		{"required_members", `{"id":"w1","name":"a","rank":1}`},
-		{"every_member_written", `{"id":"w1","name":"a","status":"closed","rank":9,"note":"n","kind":"k","tags":["t1","t2"]}`},
-		{"null_clears_nullable", `{"id":"w1","name":"a","rank":1,"note":null}`},
-		{"null_of_a_member_that_takes_no_clear", `{"id":"w1","name":"a","pin":null}`},
-		{"left_out_takes_the_default", `{"id":"w1","name":"a"}`},
-		{"empty_relation", `{"id":"w1","name":"a","tags":[]}`},
-		{"err_required_left_out", `{"id":"w1","rank":1}`},
-		{"err_key_left_out", `{"name":"a","rank":1}`},
-		{"err_required_null", `{"id":"w1","name":null}`},
-		{"err_server_member", `{"id":"w1","name":"a","secret":"s"}`},
-		{"err_read_only_member", `{"id":"w1","name":"a","seen":1}`},
-		{"err_unstored_member", `{"id":"w1","name":"a","score":1}`},
-		{"err_unknown_member", `{"id":"w1","name":"a","colour":"red"}`},
-		{"err_append_only_member", `{"id":"w1","name":"a","log":["e"]}`},
-		{"err_enum", `{"id":"w1","name":"a","status":"busy"}`},
-		{"err_int_max", `{"id":"w1","name":"a","rank":10}`},
-		{"err_int_type", `{"id":"w1","name":"a","rank":"1"}`},
-		{"err_maxlen", `{"id":"w1","name":"abcdefghi"}`},
-		{"err_relation_not_a_list", `{"id":"w1","name":"a","tags":"t1"}`},
-		{"err_not_an_object", `"w1"`},
-		{"batch", `[{"id":"w1","name":"a"},{"id":"w2","name":"b","tags":["t1"]}]`},
-		{"batch_at_the_maximum", `[{"id":"w1","name":"a"},{"id":"w2","name":"b"},{"id":"w3","name":"c"}]`},
-		{"err_batch_past_the_maximum", `[{"id":"w1","name":"a"},{"id":"w2","name":"b"},{"id":"w3","name":"c"},{"id":"w4","name":"d"}]`},
-		{"err_batch_row_refused", `[{"id":"w1","name":"a"},{"id":"w2"}]`},
-		{"err_batch_element_not_an_object", `[{"id":"w1","name":"a"},"w2"]`},
-		{"list_of_structs_items_bounds", `{"id":"w1","name":"a","stops":[{"sku":"a","qty":1},{"sku":"b","qty":2}]}`},
-		{"err_list_of_structs_items_min", `{"id":"w1","name":"a","stops":[]}`},
-		{"err_list_of_structs_items_max", `{"id":"w1","name":"a","stops":[{"sku":"a","qty":1},{"sku":"b","qty":2},{"sku":"c","qty":3}]}`},
+		{name: "required_members", body: `{"id":"w1","name":"a","rank":1}`},
+		{name: "every_member_written", body: `{"id":"w1","name":"a","status":"closed","rank":9,"note":"n","kind":"k","tags":["t1","t2"]}`},
+		{name: "null_clears_nullable", body: `{"id":"w1","name":"a","rank":1,"note":null}`},
+		{name: "null_of_a_member_that_takes_no_clear", body: `{"id":"w1","name":"a","pin":null}`},
+		{name: "left_out_takes_the_default", body: `{"id":"w1","name":"a"}`},
+		{name: "empty_relation", body: `{"id":"w1","name":"a","tags":[]}`},
+		{name: "err_required_left_out", body: `{"id":"w1","rank":1}`},
+		{name: "err_key_left_out", body: `{"name":"a","rank":1}`},
+		{name: "err_required_null", body: `{"id":"w1","name":null}`},
+		{name: "err_server_member", body: `{"id":"w1","name":"a","secret":"s"}`},
+		{name: "err_read_only_member", body: `{"id":"w1","name":"a","seen":1}`},
+		{name: "err_unstored_member", body: `{"id":"w1","name":"a","score":1}`},
+		{name: "err_unknown_member", body: `{"id":"w1","name":"a","colour":"red"}`},
+		{name: "err_append_only_member", body: `{"id":"w1","name":"a","log":["e"]}`},
+		{name: "err_enum", body: `{"id":"w1","name":"a","status":"busy"}`},
+		{name: "err_int_max", body: `{"id":"w1","name":"a","rank":10}`},
+		{name: "err_int_type", body: `{"id":"w1","name":"a","rank":"1"}`},
+		{name: "err_maxlen", body: `{"id":"w1","name":"abcdefghi"}`},
+		{name: "err_relation_not_a_list", body: `{"id":"w1","name":"a","tags":"t1"}`},
+		{name: "err_not_an_object", body: `"w1"`},
+		{name: "batch", body: `[{"id":"w1","name":"a"},{"id":"w2","name":"b","tags":["t1"]}]`},
+		{name: "batch_at_the_maximum", body: `[{"id":"w1","name":"a"},{"id":"w2","name":"b"},{"id":"w3","name":"c"}]`},
+		{name: "err_batch_past_the_maximum", body: `[{"id":"w1","name":"a"},{"id":"w2","name":"b"},{"id":"w3","name":"c"},{"id":"w4","name":"d"}]`},
+		{name: "err_batch_row_refused", body: `[{"id":"w1","name":"a"},{"id":"w2"}]`},
+		{name: "err_batch_element_not_an_object", body: `[{"id":"w1","name":"a"},"w2"]`},
+		{name: "list_of_structs_items_bounds", body: `{"id":"w1","name":"a","stops":[{"sku":"a","qty":1},{"sku":"b","qty":2}]}`},
+		{name: "err_list_of_structs_items_min", body: `{"id":"w1","name":"a","stops":[]}`},
+		{name: "err_list_of_structs_items_max", body: `{"id":"w1","name":"a","stops":[{"sku":"a","qty":1},{"sku":"b","qty":2},{"sku":"c","qty":3}]}`},
+		{name: "err_batch_document_member", body: `[{"id":"w1","name":"a"},{"id":"w2","name":"b","sites":[{"zip":"01"}]}]`},
 	}
+	inputs = append(inputs, memberInputs(`"id":"w1","name":"a"`)...)
 	return inputs
 }
 
 func replaceInputs() []writeInput {
 	inputs := []writeInput{
-		{"the_row_as_read", `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"log":["e"],"stops":null}`},
-		{"writable_members_alone", `{"name":"a","status":"closed","rank":1,"note":"n","pin":"p","tags":[]}`},
-		{"left_out_writable_members_reset", `{"name":"a","rank":1,"pin":null}`},
-		{"null_relation_empties_it", `{"name":"a","rank":1,"pin":null,"tags":null}`},
-		{"err_required_left_out", `{"rank":1,"pin":null}`},
-		{"err_value_member_left_out", `{"name":"a","pin":null}`},
-		{"err_member_that_takes_no_clear_left_out", `{"name":"a","rank":1}`},
-		{"err_unstored_member", `{"name":"a","rank":1,"pin":null,"score":1}`},
-		{"err_unknown_member", `{"name":"a","rank":1,"pin":null,"colour":"red"}`},
-		{"err_enum", `{"id":"w1","name":"a","status":"busy","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
-		{"err_int_max", `{"id":"w1","name":"a","status":"open","rank":10,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
-		{"err_maxlen", `{"id":"w1","name":"abcdefghi","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
-		{"err_not_an_object", `["w1"]`},
-		{"err_list_of_structs_items_min", `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":[]}`},
-		{"err_list_of_structs_items_max", `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":[{"sku":"a","qty":1},{"sku":"b","qty":2},{"sku":"c","qty":3}]}`},
+		{name: "the_row_as_read", body: `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"log":["e"],"stops":null}`},
+		{name: "writable_members_alone", body: `{"name":"a","status":"closed","rank":1,"note":"n","pin":"p","tags":[]}`},
+		{name: "left_out_writable_members_reset", body: `{"name":"a","rank":1,"pin":null}`},
+		{name: "null_relation_empties_it", body: `{"name":"a","rank":1,"pin":null,"tags":null}`},
+		{name: "err_required_left_out", body: `{"rank":1,"pin":null}`},
+		{name: "err_value_member_left_out", body: `{"name":"a","pin":null}`},
+		{name: "err_member_that_takes_no_clear_left_out", body: `{"name":"a","rank":1}`},
+		{name: "err_unstored_member", body: `{"name":"a","rank":1,"pin":null,"score":1}`},
+		{name: "err_unknown_member", body: `{"name":"a","rank":1,"pin":null,"colour":"red"}`},
+		{name: "err_enum", body: `{"id":"w1","name":"a","status":"busy","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
+		{name: "err_int_max", body: `{"id":"w1","name":"a","status":"open","rank":10,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
+		{name: "err_maxlen", body: `{"id":"w1","name":"abcdefghi","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":null}`},
+		{name: "err_not_an_object", body: `["w1"]`},
+		{name: "err_list_of_structs_items_min", body: `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":[]}`},
+		{name: "err_list_of_structs_items_max", body: `{"id":"w1","name":"a","status":"open","rank":1,"note":null,"pin":null,"kind":"k","secret":null,"seen":0,"tags":["t1"],"stops":[{"sku":"a","qty":1},{"sku":"b","qty":2},{"sku":"c","qty":3}]}`},
 	}
+	inputs = append(inputs, memberInputs(`"name":"a","rank":1,"pin":null`)...)
 	return inputs
 }
 
@@ -160,12 +242,14 @@ func writeVerdict(t *testing.T, c writeInput, parse func(body []byte) error) wri
 	if err == nil {
 		return out
 	}
-	pe, ok := errors.AsType[*quarryerr.Error](err)
-	if !ok {
-		t.Fatalf("case %s: not a parse error: %v", c.name, err)
+	if c.unstated {
+		judges := false
+		out.ClientJudges = &judges
 	}
-	out.ErrorCode = pe.Code
-	out.ErrorIndex = pe.Index
+	refusals := parseErrors(t, c.name, err)
+	out.ErrorCode = refusals[0].Code
+	out.ErrorIndex = refusals[0].Index
+	out.ErrorPaths = pathsOf(refusals)
 	return out
 }
 

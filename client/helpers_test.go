@@ -53,6 +53,8 @@ const (
 	// corpora (write_conformance_test.go).
 	createConformancePath  = "../testdata/create_conformance.json"
 	replaceConformancePath = "../testdata/replace_conformance.json"
+	// jsonPatchConformancePath is quarry's JSON Patch corpus.
+	jsonPatchConformancePath = "../testdata/json_patch_conformance.json"
 )
 
 // readCorpus reads one of quarry's corpora. Outside the repository, where a

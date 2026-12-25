@@ -15,8 +15,9 @@ import (
 )
 
 // Part is what Build describes: one resource's routes (Resource), the
-// schema routes (Schemas), each as the application mounts them, or the
-// application's own refusals (Refusals).
+// schema routes (Schemas), each as the application mounts them, the
+// application's own refusals (Refusals), or the name of a type its documents
+// hold (TypeName).
 type Part struct {
 	kind partKind
 	// path is where the routes are mounted: the prefix a binding's Mount
@@ -29,6 +30,8 @@ type Part struct {
 	name  string
 	// refusals are the application's own, for a Refusals part.
 	refusals []Refusal
+	// document is the type a TypeName part names.
+	document reflect.Type
 }
 
 // partKind is what a Part describes.
@@ -38,6 +41,7 @@ const (
 	partResource partKind = iota + 1
 	partSchemas
 	partRefusals
+	partTypeName
 )
 
 // Refusal is a refusal an application answers itself on every route it
@@ -151,14 +155,17 @@ type builder struct {
 	// resources are the documents' resources by table: the parts' and the
 	// relations' targets.
 	resources map[string]*resource
-	// claimed are the component names in use, each by the table whose
-	// it is, "" for the components every document holds.
-	claimed      map[string]string
+	// claimed are the component names in use, each by whose it is.
+	claimed      map[string]componentOwner
 	operationIDs map[string]string
-	// shapes are the types of what answers write, and bodyShapes of what
-	// bodies send.
-	shapes, bodyShapes *shapes
-	filters            *filterSchemas
+	types        *typeNames
+	// answers describes the types of what answers write, and creates and
+	// replaces those of what a create's and a replace's bodies send.
+	answers, creates, replaces *shapes
+	// ruled are the components that state their write's member rules
+	// (withMemberRules).
+	ruled   map[string]bool
+	filters *filterSchemas
 	// schemasPath is where the schema routes are mounted, "" for none.
 	schemasPath string
 	// schemaRoutes reports that the schema routes are described.
@@ -195,11 +202,14 @@ func newBuilder(info Info, reg *exchange.SchemaRegistry) *builder {
 		Components: Components{Schemas: make(map[string]*Schema)},
 	}
 	b := &builder{
-		doc: doc, reg: reg, resources: make(map[string]*resource), shapes: newShapes(false), bodyShapes: newShapes(true),
-		claimed: make(map[string]string), operationIDs: make(map[string]string),
+		doc: doc, reg: reg, resources: make(map[string]*resource), claimed: make(map[string]componentOwner),
+		operationIDs: make(map[string]string), types: &typeNames{declared: make(map[reflect.Type]string)}, ruled: make(map[string]bool),
 	}
+	b.answers = newShapes(false, b.typeComponents(""), b.component)
+	b.creates = newShapes(true, b.typeComponents(suffixCreate), b.component)
+	b.replaces = newShapes(true, b.typeComponents(suffixReplace), b.component)
 	for _, name := range sharedComponents {
-		b.claimed[name] = ""
+		b.claimed[name] = componentOwner{}
 	}
 	open := make(map[string]bool)
 	for _, name := range reg.ResourceNames() {
@@ -232,13 +242,16 @@ func (b *builder) declare(p Part) error {
 		b.schemaRoutes = true
 		b.schemasPath = p.path
 		return nil
+	case partTypeName:
+		err := b.declareType(p.document, p.name)
+		return err
 	case partResource:
 		if p.table == "" {
 			err := errors.New("a Resource of a nil resource")
 			return err
 		}
 	default:
-		err := errors.New("a Part not made by Resource, Schemas or Refusals")
+		err := errors.New("a Part not made by Resource, Schemas, Refusals or TypeName")
 		return err
 	}
 	_, declared := b.resources[p.table]
@@ -261,29 +274,17 @@ func (b *builder) addResource(table, name string, row reflect.Type) (*resource, 
 		err := fmt.Errorf("%s: %q is no identifier to name its components", table, name)
 		return nil, err
 	}
-	for _, suffix := range resourceSuffixes {
-		component := name + suffix
-		other, taken := b.claimed[component]
-		if !taken {
-			continue
-		}
-		owner := "every document"
-		if other != "" {
-			owner = other
-		}
-		err := fmt.Errorf("%s's component %s is %s's too: name the resource with Named", table, component, owner)
+	err := b.claim(name, resourceSuffixes, componentOwner{table: table})
+	if err != nil {
 		return nil, err
 	}
 	served := b.reg.SchemaFor(table)
 	if served == nil {
-		err := fmt.Errorf("the registry holds no schema document of %s", table)
+		err = fmt.Errorf("the registry holds no schema document of %s", table)
 		return nil, err
 	}
 	r := &resource{table: table, name: name, doc: *served, row: row}
 	b.resources[table] = r
-	for _, suffix := range resourceSuffixes {
-		b.claimed[name+suffix] = table
-	}
 	return r, nil
 }
 
@@ -358,7 +359,7 @@ func exported(name string) string {
 // describe adds p's operations and the components they refer to.
 func (b *builder) describe(p Part) error {
 	switch p.kind {
-	case partRefusals:
+	case partRefusals, partTypeName:
 		return nil
 	case partSchemas:
 		err := b.describeSchemas(p)

@@ -424,5 +424,6 @@ type Patch struct {
 	Category client.Nullable[string]         `json:"category,omitzero"`
 	Labels   client.Nullable[map[string]any] `json:"labels,omitzero"`
 	Name     client.Nullable[string]         `json:"name,omitzero"`
+	Parts    client.Nullable[[]model.Part]   `json:"parts,omitzero"`
 	Price    client.Nullable[float64]        `json:"price,omitzero"`
 }

@@ -164,7 +164,8 @@ More on two of those answers:
   - `Filter` (`FilterSchema`, `FilterFieldSchema` with each field's `Writable` verbs, `RelationSchema`, `GeoConfigSchema`).
   - `Patch` (`PatchSchema`, `PatchPathSchema`, whose `Required` marks a field a patch may neither remove nor set to null, `ValueSchema`, `RelationKeySchema`).
   - `Create` and `Replace` (`BodySchema`, `BodyFieldSchema`: a member's `ValueSchema`, `Required` and constant `Default`, the `Refused` members and `MaxRelationValues`; `ReplaceSchema`'s `Held` members).
-  - In every section, a typed document's `ValueSchema` lists its `Members` that hold a rule on the section's write, each a `BodyFieldSchema` with its value's constraints, `Required` and `Default` as its type writes it, at any depth, through a list's `Element` and a map's `Values`.
+  - In every section, a typed document's `ValueSchema` lists its `Members` that hold a rule on the section's write, at any depth, through a list's `Element` and a map's `Values`, `Repeats` naming the value above that states a type's rules where the type recurs.
+  - Each member is a `BodyFieldSchema` with its value's constraints, `Required` and `Default` as its type writes it, `RequiredAt`, the members a refusal of it left out names, and `RefusesEmpty`, whether an empty value is held to its constraints.
   - `Sort` (`SortSchema`, `SortFieldSchema`).
   - `Search` (`SearchSchema`: the searched fields, the parameter and body member, and `Mode`, `substring` or `language` with its `Language`).
   - `Mask` (`MaskSchema`: the names a field mask may name).
@@ -224,6 +225,27 @@ Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `versi
 
 `GET schemas/{resource}` sends the revision as the `ETag`; a request with `If-None-Match: "<revision>"` is answered 304 with no body while the document is unchanged, which a cache sends to revalidate the document it holds.
 
+## Checking a write
+
+`Schema` checks a write as the server's parser does, against what the document states, so a caller holding a document refuses a write without a request:
+
+| Method | Checks |
+|---|---|
+| `CheckCreate(body)` | A create body, or a batch of them where `body` encodes as an array: a member the create requires (E2090), one it does not write (E2091) or the resource does not have (E2076), each value's type and constraints and a typed document's member rules (E2077), a batch past `Write.MaxRows` (E2096). A batch is refused for its first refused row, its `Index` |
+| `CheckReplace(body)` | A replace body, by the `Replace` section. A held member's value is the server's to compare |
+| `CheckMergePatch(patch)` | A merge patch: each path (E2076), its operations (E2064), its value and a typed document's member rules (E2077), the patch's `MaxOperations` |
+| `CheckJSONPatch(ops)` | A JSON Patch, each operation on its own, its `Index` on the refusal |
+
+A body is anything encoding/json encodes: a generated struct, a map, or a `json.RawMessage`. A refusal is an `*Error` with the server's `Code`, `Path`, `Index` and `Details` and no `Status`, or several joined, which `errors.AsType[*Error]` finds the first of and `Unwrap() []error` lists. A `nil` is not the server's acceptance: it validates every write itself, and [some refusals the document does not state](../docs/patches.md#checking-a-write-before-it-is-sent). No default is filled in. `quarryclient.WithWriteChecks` makes these checks for every write a `quarryclient.Client` sends.
+
+```go
+err := schema.CheckCreate(DeviceCreate{Name: ""})
+refused, ok := errors.AsType[*client.Error](err)
+if ok {
+	fmt.Println(refused.Code, refused.Path) // E2077 /name
+}
+```
+
 ## Errors
 
 The client refuses what the grammar cannot express and a list for no rows the server refuses (`ListParams.NoRows`), which needs no schema; the server judges everything else (an operator a field does not allow, a value out of bounds, a distance past the Earth's circumference). A filter is refused where it is built: it carries its error (`Filter.Err`, of the `Filter` a `Cond[T]` is) from then on, and encoding it, `ListQuery.Values` or `ListQuery.Body` returns it.
@@ -247,7 +269,7 @@ A patch `Operation` is held to the same rule: its value is encoded when the oper
 More on two of those errors:
 
 - `ErrKeyValue`: the key has no value, a value of a type with no text (a struct, nil), a pointer (nil or not, whatever it points to: pass the value), a non-finite float, or a value whose text is `""`, `.` or `..`, which URL parsing drops from a path.
-- `*Error` with no `Status`: the client refused, before anything was sent, a list for no rows (`ListParams.NoRows`) beside a parameter that shapes rows or asking for nothing, or a caller asked `Schema.ExpandPerItem` about expansions the server refuses.
+- `*Error` with no `Status`: the client refused, before anything was sent, a list for no rows (`ListParams.NoRows`) beside a parameter that shapes rows or asking for nothing, a caller asked `Schema.ExpandPerItem` about expansions the server refuses, or a [check of a write](#checking-a-write) refused it.
 
 ## For generated SDKs
 
@@ -304,7 +326,7 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 - `Unmarshal` — decodes as encoding/json does, a number an `any` receives as a `json.Number` of the digits sent; `ExactNumbers`, the `encoding/json/v2` unmarshalers it reads them with for a type
 - `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`, `Code` and its `Code*` constants — a refused request
 - `Problem`, `FieldError`, `ProblemMediaType` — an RFC 9457 problem document a refused request was answered with, and its `errors` entries
-- `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types — the schema document, which quarry's registry builds as these types too; `Schema.ExpandPerItem` — the rows an expansion carries per item under the resource's page sizes, or the E2067 a page too large is refused with
+- `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types — the schema document, which quarry's registry builds as these types too; `Schema.ExpandPerItem` — the rows an expansion carries per item under the resource's page sizes, or the E2067 a page too large is refused with; `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch` — a write checked as the server does ([checking a write](#checking-a-write))
 
 ## Configuration
 
@@ -350,6 +372,7 @@ The module's tests read quarry's recorded wire and corpora from `../testdata`, b
 - `client_test.go` holds `ListQuery.Values` and `Body` to the server's verdict on every case of `testdata/no_rows_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitNoRowsConformance ./internal/apitest/wire -update`). The cases are a list for no rows beside each parameter that shapes rows, with nothing to answer, and the lists it takes, each refusal with the server's code, message and parameter. The TypeScript client reads it too.
 - `conformance_test.go` classifies every case of `testdata/filter_conformance.json` and `testdata/patch_conformance.json`: the client builds it, refuses it itself, or cannot express it because its types rule it out. A new corpus case fails until it is classified, and a classification that names no corpus case fails too. A merge patch the client builds equals the corpus input.
 - `write_conformance_test.go` does the same for `testdata/create_conformance.json` and `testdata/replace_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitWriteConformance ./internal/apitest/wire -update`). Each create body a generated create struct encodes, and each replace of the row type whole, equals the corpus input, so the server's verdict on it is the corpus's; a body the types cannot say is classified so.
+- `check_test.go` holds `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch` to the server's verdict on every case of those corpora and of `testdata/json_patch_conformance.json` (regenerated with `go test -tags=unit -run TestEmitJSONPatchConformance ./internal/apitest/wire -update`): the first refusal's code and index, and the path of each. A case marked `clientJudges: false` is one the schema document does not state.
 - `rowtype_test.go` type-checks snippets against the package with `go/types`. It holds the compiler to the guarantee the row types give.
   - Conditions of one row combined, a relation's and a reference's target conditions and an array's element conditions in its `Some` compile.
   - Another row's condition beside them or as a list's filter, another row's sort key, a row's own condition in a relation, and an element condition anywhere but its array's `Some` and `None`, do not.
@@ -399,6 +422,10 @@ The module builds requests and decodes answers, and sends nothing ([`quarry/clie
 | `error.go` | `Code` and the `Code*` constants, `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`: a refused request |
 | `problem.go` | `Problem`, `FieldError`, `ProblemMediaType`: an RFC 9457 problem document, the rule that recognizes one and how it is read |
 | `schema.go` | `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types (`UniqueSchema` among them): the schema document; `Schema.ExpandPerItem` |
+| `check.go` | `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch`: a write's members and operations in the server's order |
+| `check_document.go` | A typed document held to its member rules, and the value a JSON Patch path names in one |
+| `check_value.go` | One value's type and constraints, its decimals exact, and a relation's keys |
+| `pattern.go` | A patch path resolved to its own rules or its most specific pattern's |
 | `../tools/check-quarry-client-release.sh` | The candidate archive in a fresh consumer: module graph, dependencies, tests and the quick start |
 
 ## References

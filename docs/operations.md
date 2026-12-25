@@ -756,7 +756,7 @@ Skipped backend tests are not a backend verification result:
 | [Filter conformance](../filter/filtertest/) | Shared operator/type behavior for backend implementers |
 | [Database corpus](../internal/corpus/) | Every database-backed case, run by `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` on their engine |
 | [Database workload](../internal/corpus/plans/workload.go) | A seeded catalog's list, facet, include and patch requests on every provider (`TestWorkload`, `BenchmarkWorkload`): answers against `testdata/workload.json` and hand-written SQL, every statement's plan against its structural budget, and each request's allocations against its allocation budget ([database workload](#database-workload)) |
-| [SDK fixtures](../testdata/) | Go-to-TypeScript schema/filter/page contracts; `sdk_wire.json`'s recorded exchanges, expanded lists included |
+| [SDK fixtures](../testdata/) | Go-to-TypeScript schema/filter/page contracts; the bodies and patches both clients check as the server does ([checking a write before it is sent](patches.md#checking-a-write-before-it-is-sent)); `sdk_wire.json`'s recorded exchanges, expanded lists included |
 
 More on five of those sources:
 

@@ -37,16 +37,37 @@ type bodyCorpus struct {
 // Every body of the create, replace and merge patch corpora the parser
 // accepts validates against the body's schema, and every body it refuses
 // for its shape fails to; beyondShape names those it refuses for what no
-// JSON Schema states, each of the shape its member takes.
+// JSON Schema states, each of the shape its member takes, and respelled
+// those it accepts for more than the member's one spelling the schema
+// states.
 func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
+	wholeBeyond := map[string]string{
+		"err_document_member_decimal_max":                 "a decimal's text past its declared maximum",
+		"err_document_member_decimal_scale":               "a decimal with more digits after the point than its scale",
+		"err_document_member_quoted_bound_past_2_53":      "an integer's text past its declared maximum",
+		"err_document_member_past_a_recurrence":           "a type below itself, a component by its Go type, which the corpus does not hold",
+		"err_document_member_past_a_recurrence_in_a_list": "a type below itself, a component by its Go type, which the corpus does not hold",
+		"err_document_member_unknown":                     "a member the type does not have, which the schema document does not name",
+	}
+	wholeRespelled := map[string]string{
+		"document_member_named_in_another_case":  "encoding/json reads a member's name in any case",
+		"document_member_null_takes_the_default": "null for a member that holds none is the member left out",
+		"document_members_left_out_when_empty":   "an empty member its type leaves out is held to no constraint",
+		"document_object_left_out_when_empty":    "an empty struct its type leaves out is held to no requirement",
+	}
 	tests := []struct {
 		name        string
 		corpus      string
 		body        func(b *builder, r *resource) (*Schema, error)
 		beyondShape map[string]string
+		respelled   map[string]string
+		// documents reports a body whose schema states the members of a
+		// typed document; a merge patch states one as any JSON, which the
+		// merge reaches into.
+		documents bool
 	}{
-		{name: "create", corpus: "create_conformance.json", body: (*builder).createBody},
-		{name: "replace", corpus: "replace_conformance.json", body: (*builder).replaceSchema},
+		{name: "create", corpus: "create_conformance.json", body: (*builder).createBody, beyondShape: wholeBeyond, respelled: wholeRespelled, documents: true},
+		{name: "replace", corpus: "replace_conformance.json", body: (*builder).replaceSchema, beyondShape: wholeBeyond, respelled: wholeRespelled, documents: true},
 		{
 			name: "merge patch", corpus: "patch_conformance.json", body: (*builder).mergePatchSchema,
 			beyondShape: map[string]string{
@@ -82,12 +103,19 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 					input, err := jsonschema.UnmarshalJSON(bytes.NewReader(c.Input))
 					require.NoError(t, err)
 					verdict := schema.Validate(input)
+					_, respelled := tt.respelled[c.Name]
+					if respelled {
+						assert.True(t, c.Valid, "the parser accepts %s", c.Input)
+						assert.Error(t, verdict, "the schema states one spelling")
+						return
+					}
 					if c.Valid {
 						assert.NoError(t, verdict, "the parser accepts %s", c.Input)
 						return
 					}
 					_, exempt := tt.beyondShape[c.Name]
-					if exempt {
+					inDocument := strings.HasPrefix(c.Name, "err_document_")
+					if exempt || inDocument && !tt.documents {
 						return
 					}
 					refused++
@@ -187,12 +215,22 @@ func TestBodySchemas_StateTheMemberRulesOfTheirWrite(t *testing.T) {
 			b.doc.Components.Schemas["create"] = create
 			b.doc.Components.Schemas["replace"] = replace
 
-			profile := b.doc.Components.Schemas["RuledCreate"].Properties["profile"]
-			require.NotNil(t, profile)
+			// By the Go type a document's rules are its component's.
+			profileOf := func(body string) *Schema {
+				profile := b.doc.Components.Schemas[body].Properties["profile"]
+				require.NotNil(t, profile)
+				component, refers := componentOf(profile)
+				assert.Equal(t, row.t != nil, refers)
+				if refers {
+					profile = b.doc.Components.Schemas[component]
+				}
+				return profile
+			}
+			profile := profileOf("RuledCreate")
 			assert.Equal(t, []string{"name"}, profile.Required)
 			assert.JSONEq(t, `"auto"`, string(profile.Properties["mode"].Default), "a default on create")
 			assert.Equal(t, 8, *profile.Properties["name"].MaxLength)
-			replaced := b.doc.Components.Schemas["RuledReplace"].Properties["profile"]
+			replaced := profileOf("RuledReplace")
 			assert.Nil(t, replaced.Properties["mode"].Default, "is no replace's")
 
 			for _, tc := range []struct {

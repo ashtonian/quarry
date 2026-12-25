@@ -80,8 +80,9 @@ type substringCase struct {
 	ids   []string
 }
 
-// substringCases are the queries #503's decision tabulates, on "cordless
-// drill" and "Éclair", and LIKE's metacharacters matching themselves.
+// substringCases are the queries ashtonian/pkg#503's decision tabulates, on
+// "cordless drill" and "Éclair", and LIKE's metacharacters matching
+// themselves.
 func substringCases() []substringCase {
 	cases := []substringCase{
 		{query: "cordless drill", ids: []string{"s1"}},

@@ -263,13 +263,13 @@ func tenancyVerbs() []tenancyVerb {
 	return verbs
 }
 
-// tenancyEachDeclarationAnswersEachScope holds #520's table cell by cell,
-// on every verb: a resource with a tenant column is held to the scope's
-// tenant and refuses a scope without one (ErrTenantRequired); a global
-// resource reaches every row under either scope; a resource that
+// tenancyEachDeclarationAnswersEachScope holds ashtonian/pkg#520's table
+// cell by cell, on every verb: a resource with a tenant column is held to
+// the scope's tenant and refuses a scope without one (ErrTenantRequired); a
+// global resource reaches every row under either scope; a resource that
 // declares neither reaches every row without a tenant and refuses one
-// (ErrTenantUnbound, coded E2122). A refusal runs no statement and
-// writes nothing.
+// (ErrTenantUnbound, coded E2122). A refusal runs no statement and writes
+// nothing.
 func tenancyEachDeclarationAnswersEachScope(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		a := quarry.Scope{Tenant: "a"}

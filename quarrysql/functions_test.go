@@ -256,7 +256,7 @@ func TestDecimalFloat32_IsTheScannedFloat32(t *testing.T) {
 }
 
 // The comparisons CAST(… AS NUMERIC) gets wrong past double precision
-// (pkg#144) order exactly through the key.
+// (ashtonian/pkg#144) order exactly through the key.
 func TestDecimalKeyOrdersExactly(t *testing.T) {
 	for _, expr := range []string{
 		"parse_decimal_key('12345678901234567.1') < parse_decimal_key('12345678901234567.2')",

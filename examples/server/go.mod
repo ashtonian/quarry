@@ -14,7 +14,7 @@ require (
 	github.com/ashtonian/quarry/quarrypgx v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/quarrysql v0.40.0 // x-release-please-version
 	github.com/goccy/go-json v0.12.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/pb33f/libopenapi v0.45.5
 	github.com/pb33f/libopenapi-validator v0.17.1
@@ -45,7 +45,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

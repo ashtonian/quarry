@@ -75,7 +75,8 @@ flowchart LR
 
 - Quarry and its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, each replaced by the working tree it sits in.
 - The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
-- Its tests import the Go client modules `quarry/client` and `quarry/client/quarryclient`, replaced the same way (with the released `httpx` they require).
+- The Go client module `quarry/client`, replaced the same way.
+- In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
 - The released `pkg/config` and Kong provider, and Kong.
 - pgx for the PostgreSQL and CockroachDB seed and their pools' statistics.
 - Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint.

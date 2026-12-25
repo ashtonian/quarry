@@ -232,7 +232,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Read back the column of each role | `Definition.Declaration` with its `Declaration.Schema`, `Declaration.UpdatedAtColumnName` and the other role columns | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare who writes each field | The `patch`, `create`, `server` and `required` tag words | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare created rows' keys | `ClientKeys`, `GeneratedKeys`, `DatabaseKeys` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
-| Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `Version` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
+| Declare lifecycle columns | `CreatedAt`, `UpdatedAt`, `VersionColumn` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare defaults | `Default`, `GeneratedDefault`, `DatabaseDefault` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare unique constraints | `Unique` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare row bounds | `WriteLimits` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
@@ -587,7 +587,7 @@ It holds `ErrTenantRequired`, `ErrTenantInvalid`, `ErrNoTarget`, `ErrUpdateBatch
 
 - Each is the engine's value, so `errors.Is` matches what the engine returns.
 - `ErrCommitUnknown`, `ErrSerialization` and `ErrSnapshotIsolation` are `internal/backend`'s, where the transports raise them.
-- The error types these come under (`quarryerr.StatementError`, `quarryerr.ConstraintError`, `quarryerr.DeclarationError`, `quarryerr.EnumMismatchError`, `quarryerr.CatalogPanicError`, `quarryerr.UnsupportedError`, `quarryerr.BodyReadError`) and the error catalog (`quarryerr.Code`, `quarryerr.Error`, `quarryerr.Codes`) are `core`'s.
+- The error types these come under (`quarryerr.StatementError`, `quarryerr.ConstraintError`, `quarryerr.DeclarationError`, `quarryerr.EnumMismatchError`, `quarryerr.CatalogPanicError`, `quarryerr.UnsupportedError`, `quarryerr.BodyReadError`) and the error catalog (`quarryerr.Code`, `quarryerr.Error`, `quarryerr.Codes`) are `quarryerr`'s.
 
 Patch parsers collect independent invalid values in order. Each declared enum/bounds failure carries `*patch.ConstraintError` with `Constraint` and `Limit`. `errors.As` still finds the first `*quarryerr.Error`. See [the complete patch error contract](docs/patches.md#validation).
 

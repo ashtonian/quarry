@@ -485,8 +485,6 @@ A key names its target row as the target's key column compares it. Under a case-
 
 A key no visible row has pairs nothing.
 
-A JSON Patch `add` of `["red","blue"]` to `/tags` on device `d1`:
-
 quarrysql's `Example_updateMembership` adds the tags red, blue (deleted) and green (another tenant's) to a device of tenant t1; the statement pairs the device with red alone:
 
 <!-- output of quarrysql.Example_updateMembership -->

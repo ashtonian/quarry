@@ -155,7 +155,7 @@ For any store ([composed updates](../docs/patches.md#composed-updates)).
 
 ### Errors
 
-- `Codes`: the `quarryerr.Code*` the package raises, each defined once, in `core`.
+- `Codes`: the `quarryerr.Code*` the package raises, each defined once, in `quarryerr`.
 - `ErrSQLColumnMissing`: a schema path with no column, the server's: not a `quarryerr.Error`.
 - `ErrRemoveNeedsNull` (`GeneratePatchSchema`): a field whose `patch_ops` name `remove` while its type holds no NULL.
 - `ConstraintError` (`Constraint`, `Limit`): a declared constraint's E2077 cause.

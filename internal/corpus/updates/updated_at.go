@@ -69,13 +69,13 @@ func assertStamped(t *testing.T, want time.Time, row stampedRow, what string) {
 	assert.True(t, want.Equal(*row.UpdatedAt), "%s: %s stamped %v, not %v", what, row.ID, row.UpdatedAt.UTC(), want)
 }
 
-// updatedAtStepsPastTheStoredStamp holds #519's rule on every verb that
-// writes a row: a create stamps the clock, and an update, a replace, a
-// soft delete and a restore stamp the later of the clock and a microsecond
-// past the stamp the row holds, a batch each row from its own. A frozen
-// clock still moves the stamp, a clock behind it steps past it, and a
-// clock ahead stamps itself. The row a write returns carries the stamp it
-// wrote, and every provider writes the same. A call's Stamp, and a
+// updatedAtStepsPastTheStoredStamp holds ashtonian/pkg#519's rule on every
+// verb that writes a row: a create stamps the clock, and an update, a
+// replace, a soft delete and a restore stamp the later of the clock and a
+// microsecond past the stamp the row holds, a batch each row from its own.
+// A frozen clock still moves the stamp, a clock behind it steps past it,
+// and a clock ahead stamps itself. The row a write returns carries the
+// stamp it wrote, and every provider writes the same. A call's Stamp, and a
 // StampSQL where the database evaluates one, stamps the column instead,
 // earlier than the stored stamp included.
 func updatedAtStepsPastTheStoredStamp(t *testing.T, engine kit.Engine) {
@@ -146,11 +146,11 @@ func updatedAtStepsPastTheStoredStamp(t *testing.T, engine kit.Engine) {
 
 // updatedAtOrdersWritersByTheRow: two writers that read their clocks in
 // one order and write the row in the other leave the later writer's stamp
-// the greater (#519). The writer whose clock read earlier writes second:
-// on PostgreSQL and CockroachDB its UPDATE waits for the row the first
-// holds locked in an open transaction and evaluates the stamp on the
-// version it then locks; SQLite holds every other writer off for a write
-// transaction's life, so it writes once the first commits.
+// the greater (ashtonian/pkg#519). The writer whose clock read earlier
+// writes second: on PostgreSQL and CockroachDB its UPDATE waits for the row
+// the first holds locked in an open transaction and evaluates the stamp on
+// the version it then locks; SQLite holds every other writer off for a
+// write transaction's life, so it writes once the first commits.
 func updatedAtOrdersWritersByTheRow(t *testing.T, engine kit.Engine) {
 	stampedAt := kit.StampedStart()
 	early := stampedAt.Add(3 * time.Second)
@@ -233,10 +233,10 @@ type stampDeclaration struct {
 	setup            []string
 }
 
-// updatedAtStepsByTheColumnsResolution holds #519's decision for a column
-// coarser than a microsecond: it steps by its resolution, which the
-// catalog check reads, through a domain too, since a microsecond step
-// rounds back to the stamp the row holds. On a TIMESTAMPTZ(3) column a
+// updatedAtStepsByTheColumnsResolution holds ashtonian/pkg#519's decision
+// for a column coarser than a microsecond: it steps by its resolution,
+// which the catalog check reads, through a domain too, since a microsecond
+// step rounds back to the stamp the row holds. On a TIMESTAMPTZ(3) column a
 // frozen clock stamps t, t+1ms and t+2ms, and a clock ahead stamps itself
 // as the column rounds it.
 func updatedAtStepsByTheColumnsResolution(t *testing.T, engine kit.Engine) {

@@ -24,7 +24,7 @@ import (
 // every method in a generic type's method set once for each type argument,
 // promoted ones included, so each row type compiles a call to each method
 // the root forwards and nothing of the core's own methods, which compile
-// once (#545).
+// once (ashtonian/pkg#545).
 type Resource struct {
 	Core *Core
 }

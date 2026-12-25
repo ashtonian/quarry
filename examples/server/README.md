@@ -12,92 +12,11 @@ Each request is held to the tenant its bearer token names, and each create, repl
 
 [`quarryprovider`](../../quarryprovider/README.md) opens the provider the `db` settings name, once at startup, among the three the binary links ([`quarrysql`](../../quarrysql/README.md) for SQLite, [`quarrypgx`](../../quarrypgx/README.md) for PostgreSQL, [`quarrycrdb`](../../quarrycrdb/README.md) for CockroachDB), and the resources run every request on it. The handlers, the resources and the answers are the same on each.
 
-The example serves every route the TypeScript SDK calls ([server contract](../../sdk/ts/README.md#server-contract)) and the Go resource client [`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends, a readiness probe, and the API's [OpenAPI 3.1 document](#openapi), from which a client in any language is generated.
+The example serves every route the TypeScript SDK calls ([server contract](../../sdk/ts/README.md#server-contract)) and the Go resource client [`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends, a readiness probe, and the API's [OpenAPI 3.1 document](../../docs/guides/example-server.md#openapi), from which a client in any language is generated.
 
 It is also the complete recipe for serving a quarry resource over `net/http`: shared resource definitions (`internal/catalogmodel`) and their provider binding (`catalog.go`), an authenticated tenant scope (`auth.go`), and the routes [`quarry/exchange`](../../exchange/README.md) builds from them, mounted by [`quarryhttp`](../../quarryhttp/README.md) behind the bearer token check, with the application's error handling (`server.go`). The example writes no handler of its own but the readiness probe. Its [walkthrough](#walkthrough) is the README's and the tests' alike: `TestWalkthrough` runs every step on every provider.
 
-## Architecture
-
-```mermaid
-flowchart LR
-    client["HTTP client"] -->|"Send a list, schema, read or write request with a bearer token"| server["examples/server [Service]<br/>Resource API on a quarry provider"]
-    server -->|"Return JSON or MessagePack, or a native error envelope"| client
-    server -->|"Parameterized SQL"| db[("SQLite (embedded), PostgreSQL or CockroachDB")]
-    scraper["Prometheus"] -->|"Scrape GET /metrics on the metrics address"| server
-```
-
-**Entry points:**
-
-- `main` reads the command line: `serve`, the command run when none is named, loads settings and runs the HTTP server; `token` prints a bearer token.
-- `openDB` opens the configured database through `quarryprovider.Open`, handing it `quarrysql.Choice`, `quarrypgx.Choice` and `quarrycrdb.Choice`, each with the metrics' stage observer. It builds the resources on its provider once (`newCatalog` binds the model `catalogmodel.Define` declares: suppliers, and products related to them), seeds them, and checks them against the database's catalog (`Provider.Check`) before anything is served.
-- `newServer` builds the products' routes (`exchange.Routes`, every verb the products serve: list, facets, get, create, replace, update, delete and restore, each one-row answer tagged with the product's version by `rowtag.Version`) and the schema routes (`exchange.SchemaRoutes`). It mounts them through a `quarryhttp.Binding`, each behind the bearer token check (`authenticate`).
-- `serve` binds the API's address and the metrics endpoint's (`--metrics-addr`), then serves both ([Metrics](#metrics)).
-
-**Exit points:** Parameterized SQL goes to SQLite, PostgreSQL or CockroachDB; JSON pages, schema documents, facets and native error envelopes go to the HTTP client, in MessagePack where its `Accept` prefers it; the stages, verdicts and pool statistics go to a Prometheus scrape of `GET /metrics`.
-
-**Failure modes:**
-
-- Startup fails on:
-  - Invalid settings.
-  - An API or metrics address already in use, before either listens.
-  - A database setting the chosen provider refuses (`quarrysql: <setting>: …`, `quarrypgx: <setting>: …`, `quarrycrdb: <setting>: …`, never quoting the DSN).
-  - An `auth.signing_key` that is not hex of at least 32 bytes.
-  - A database that does not answer.
-  - A SQLite older than 3.47.0.
-  - A PostgreSQL without the configured collation (`pg_c_utf8` before 17: set `db.postgres.collation` to `C`).
-  - A CockroachDB older than the provider supports.
-  - Resources the PostgreSQL or CockroachDB catalog contradicts (`*quarryerr.EnumMismatchError`).
-  - A table without a column a resource names (`quarry.ErrColumnNotFound`, such as a `products` table from before `version` and `deleted_at`).
-  - A catalog read that times out or is denied ([the catalog check](../../docs/operations/catalog-check.md)).
-- Without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request.
-- A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge.
-- Invalid requests return quarry E-codes.
-- A create, replace or patch writing a path its role may not is 422 `E2084`.
-- A create body that leaves out a required member is 422 `E2090`, and one naming a member quarry writes (`version`, `created_at`, `deleted_at`) 422 `E2091`.
-- A create of a key another product holds is 409 `E2093`, and one naming a supplier its tenant does not have 409 `E2099`, refused by the foreign key on SQLite, PostgreSQL and CockroachDB.
-- A replace that names another supplier, or another value of a member quarry writes, is 409 `E2092`.
-- A write whose `If-Match` names a state the product has left is 412 `E2094`, with nothing written.
-- A get, replace, patch, delete or restore of a missing product, another tenant's included, or of a key its columns cannot hold, is 404 `E2101`. A batch's missing keys, and those its column cannot hold, are its `failed` items, each `E2101`.
-- A batch patch or delete that names no `id[]` key, or a write given a query parameter its route does not read, is 422 `E2067`.
-- A batch create of more than 100 rows is 422 `E2096`, and a batch patch or delete of more than 100 keys 422 `E2098`.
-- A failure no request is to blame for is answered by the binding with quarry's code ([failures](../../docs/operations/http-binding.md#failures-no-route-answers)) and logged by the example's reporter (`report`):
-  - A request body the client did not finish sending is 400 `E2125`, logged at WARN.
-  - A request that outlives `--request-timeout` is 504 `E2127`, logged at WARN.
-  - A request whose client left is 499 `E2126`, which no client reads, logged at DEBUG.
-  - A request whose transaction the database aborted to keep transactions serializable (`quarry.ErrSerialization`: PostgreSQL's `40001` or deadlock `40P01`, or CockroachDB's `40001` once its retries are spent) is 503 `E2128` with `Retry-After: 1`, logged at WARN: nothing was kept, and it may be sent again.
-  - A write whose COMMIT went unanswered (`quarry.ErrCommitUnknown`) is 500 `E2129`, logged at ERROR: it may have been applied, so read before sending it again.
-  - Any other database failure is 500 `E2130`, logged at ERROR.
-- A database that stops answering makes `GET /readyz` 503 `E5003`, logged at WARN.
-- Response failures are observed by the handler.
-- An expired shutdown grace forces connections closed.
-
-**Dependencies:** The example is a module of its own. It imports:
-
-- Quarry and its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, each replaced by the working tree it sits in.
-- The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
-- The Go client module `quarry/client`, replaced the same way.
-- In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
-- The released `pkg/config` and Kong provider, and Kong.
-- pgx for the PostgreSQL and CockroachDB seed and their pools' statistics.
-- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint.
-
-Through the provider modules it links the pure-Go SQLite driver and pgx's pool. Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
-
-## Typed server queries
-
-The generator and the running server use the same product and supplier definitions. From this module, run `GOWORK=off go run ./cmd/generate` to refresh the sibling catalogs. The example CI job regenerates both catalogs into a temporary directory and diffs them against the tracked files.
-
-```go
-books := products.Query().Where(productsq.Category.Eq("books")).OrderBy(productsq.Price.Desc())
-type Summary struct {
-	Name string `json:"name"`
-}
-page, err := books.Take(2).Into[Summary]().Page(ctx, scope)
-```
-
-The integration test runs this projection, exact count, terms and range facets, and an update using the generated patch on each provider. Its supplier predicate uses the generated relation from the same model, for example `productsq.Supplier.Is(suppliersq.Country.Eq("DE"))`.
-
-## Quick Start
+## Quick start
 
 From this directory (`examples/server` in a repository checkout), a module outside the repository's Go workspace, so with `GOWORK=off`. Every `/api` route takes a bearer token, which the server signs with `auth.signing_key` and its `token` command prints:
 
@@ -158,6 +77,16 @@ Startup alters no table it finds. A `products` table from before the `version`, 
 On PostgreSQL 14 to 16 add `QUARRY_SERVER_DB_POSTGRES_COLLATION=C`.
 
 The seed holds two tenants. `acme` has ten products from three suppliers: `s01` in Germany (`p01`, `p03`, `p05`, `p09`), `s02` in France and `s03` in the United States. `globex` has three products, `p11` to `p13`, from a German and a Japanese supplier; no request of `acme`'s reaches them.
+
+## Where to start
+
+- **Try every route:** the [walkthrough](#walkthrough), a session of curl commands that the tests run as written.
+- **The routes it serves:** [routes](#routes).
+- **How it is built:** [how the example server is built](../../docs/guides/example-server.md): its parts, the path of a request, authentication and authorization, typed queries and the OpenAPI document.
+- **Operate it:** [operate the example server](../../docs/operations/example-server.md): troubleshooting, failure modes, logging and shutdown, metrics.
+- **Build your own:** [integrate quarry](../../docs/guides/integrate.md), the [HTTP routes](../../docs/reference/http-routes.md) and the [HTTP binding in production](../../docs/operations/http-binding.md).
+- **Call it:** the [TypeScript SDK](../../sdk/ts/README.md) and the [Go resource client](../../client/quarryclient/README.md).
+- **Everything else:** the [documentation index](../../docs/README.md).
 
 ## Walkthrough
 
@@ -442,7 +371,7 @@ The binding speaks JSON and MessagePack (`quarryhttp.WithCodec(msgpack.Codec)`, 
 | `POST /api/products/{id}/restore` | `restore` | `Resource.Restore(…, quarry.ByKey(key), …)`: the soft-deleted product live again as the delete left it, `{"updated": [product]}` and its `ETag`; a live product is answered as it is, and a key no product of the tenant holds, deleted or live, is 404 `E2101` |
 | `GET /api/schemas/{resource}` | `schema` | The document of `products` or `suppliers`, the relation's target, with its `ETag`, 304 for an `If-None-Match` that names it, or 404 `E2078` |
 | `GET /api/schemas` | `schemas` | `{"schemas": [...]}`, every registered resource's document |
-| `GET /openapi.json` | none: the API's description | `quarryopenapi.Handler` serving the document `quarryopenapi.Build` describes the routes above by ([OpenAPI](#openapi)), with no credential: `application/vnd.oai.openapi+json;version=3.1`, its `ETag`, and 304 for an `If-None-Match` that names it |
+| `GET /openapi.json` | none: the API's description | `quarryopenapi.Handler` serving the document `quarryopenapi.Build` describes the routes above by ([OpenAPI](../../docs/guides/example-server.md#openapi)), with no credential: `application/vnd.oai.openapi+json;version=3.1`, its `ETag`, and 304 for an `If-None-Match` that names it |
 | `GET /readyz` | none: the readiness probe | The opened provider's `Ping` (`quarryprovider.Database`), its reader's too when one is configured, under the request timeout, with no credential: 200 `{"status": "ready"}`, or 503 `E5003` while the database does not answer |
 
 More on two of those routes:
@@ -462,106 +391,6 @@ Suppliers have no route: they are registered for schema discovery, so a client r
 
 `E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([HTTP contract](../../docs/reference/http-requests.md)).
 
-## OpenAPI
-
-`GET /openapi.json` serves the routes as an OpenAPI 3.1 document, which [`quarryopenapi`](../../quarryopenapi/README.md) builds once at startup from the route tables the server mounts and the registry's schema documents (`openAPIDocument` in `server.go`). It describes:
-
-- The products' routes at `/api/products`.
-- The schema routes at `/api`.
-- The example's own refusal beside quarry's (`apiRefusals`: 401 `E4010` with its `WWW-Authenticate` challenge), which its authentication answers and no route table states.
-
-The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E2130`, 503 `E2128` with `Retry-After`, 504 `E2127`) are quarry's, and `quarryopenapi` states them itself. The example adds the bearer security scheme and requires it on every operation; the document is served without one, since it describes the API's shape, which every tenant shares. `openapi.json` in this directory is the document as served.
-
-`internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by `go generate ./internal/productsapi`): the client a language quarry has no SDK for gets from the document alone. Its integration test:
-
-- Lists, pages by the query string and by a body, filters by the JSON filter and the flat parameters, creates, merge-patches and gets a product on each database through it.
-- Writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../../docs/reference/openapi-document.md#application-types)).
-- Reads a 404's code from the generated problem type.
-
-The generated client uses POST for body lists. The 3.1 QUERY extension becomes a native operation through `UseOpenAPI32` for exchange validation. Both document versions are validated.
-
-- **The served document is the committed one.** `TestOpenAPI_TheDocumentIsRendered` compares what `GET /openapi.json` serves with `openapi.json`; after a change to the routes, regenerate it with `GOWORK=off go test -tags=integration -run TestOpenAPI_TheDocumentIsRendered . -update`, then the client with `GOWORK=off go generate ./internal/productsapi`. `make quarry-openapi-client-check` from the repository root regenerates the client into a temporary directory and fails on any difference.
-- **Every exchange of the integration tests validates.** Each test's server sends its HTTP client's traffic through a validator of the document it serves ([libopenapi-validator](https://github.com/pb33f/libopenapi-validator), independent of quarry): every answer, and every request the server accepted, sent as JSON.
-  - A query parameter or header the document does not declare fails, as does a body or answer its schema refuses.
-  - `TestOpenAPI_ValidationRefusesWhatTheDocumentDoesNot` shows the check is not vacuous: the same exchanges fail against a document that types an answer's member otherwise, or leaves out a parameter the server reads.
-- **quarry's recorded wire exchanges validate.** Every exchange of quarry's SDK wire fixture (`testdata/sdk_wire.json`), the one its SDKs are held to, validates against the document of the routes it was recorded through (`testdata/sdk_wire_openapi.json`), and a tampered copy of each does not.
-
-The document describes the JSON encoding alone: a MessagePack request or answer (`Accept: application/msgpack`) is the same data model in another encoding, which neither the document nor the validator covers.
-
-## Authentication and authorization
-
-The token is the example's own minimal scheme, there to show how an authenticated identity becomes quarry's `Scope`: the seam, not a product. A real service uses its own authentication, verifying its identity provider's credentials (OIDC tokens, mTLS, API keys) where `authenticate` verifies these, and keeps the rest.
-
-- **The token** is `v1.<claims>.<mac>`: the claims `{"tenant", "sub", "role", "exp"}` as base64url JSON, and the HMAC-SHA256 of `v1.<claims>` under `auth.signing_key`, compared in constant time (`hmac.Equal`). A token is at most 1 KiB; its claims are read strictly, an unknown claim refused; the tenant and user are 1 to 64 of `a-z`, `0-9`, `-` and `_`; it is refused from its `exp` on. `token` prints one, valid for `--ttl` (an hour by default).
-- **The tenant** is the token's alone, never the request's:
-  - `authenticate` puts the verified principal on the request's context, and every list, facet and patch runs under the `quarry.Scope{Tenant: …}` `scopeOf` reads from it, so no route runs without one.
-  - That scope is the tenant floor of both resources (`quarry.TenantColumn("tenant_id")`), the `supplier` relation's included, and a create's tenant column, which the scope fills and no body names.
-  - Another tenant's product is not found, for a read and every write alike, and no request names a tenant.
-- **The role** decides what a create, replace or patch body may write: `editor` every writable path, `pricing` `/price` alone.
-  - It decides through `quarry.WithPatchConstraints`, which `exchange.WithPatchOptions` hands each body, with a policy `patch.PatchPolicyFromWritableFields` builds from the resource's patch schema (`writePolicies`), so a path added to `Product` is forbidden to `pricing` until it is granted.
-  - A forbidden path is 422 `E2084`, refused before any statement runs, so `pricing` changes prices and neither creates nor replaces a product.
-  - A delete and a restore carry no body, and any role sends them.
-- **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
-
-The `token` command:
-
-| Flag | Type | Default | Purpose |
-|---|---|---|---|
-| `--tenant` | string, required | none | Tenant every request with the token is held to |
-| `--user` | string, required | none | The token's holder, which the request log names as `user_id` |
-| `--role` | `editor` or `pricing` | `editor` | What the holder's create, replace and patch bodies may write |
-| `--ttl` | duration, positive | `1h` | How long the token is valid |
-| `--config` | path | none | Settings file holding `auth.signing_key`, read beneath the environment |
-
-## Logging and shutdown
-
-The process writes JSON logs to stderr. Its first entry, `starting`, is written at any level: the service, its version, the effective log level and the settings, with secrets redacted (`db.sqlite.dsn`, `db.postgres.dsn` and `db.cockroachdb.dsn`, which may hold a password, and `auth.signing_key`). At the default level, `warn`, a healthy process writes nothing else. Each level below adds detail:
-
-| Level | Adds |
-|---|---|
-| `warn` | `auth.signing_key is unset: every /api request is refused`, at startup when the key is unset |
-| `info` | `database opened` with the `provider`, `listening` for each endpoint, `api` then `metrics` (its `endpoint`), with the address bound, one `request` entry per answered request, `shutting down` and `stopped` |
-| `debug` | On each `request` entry: `request_bytes`, `response_bytes`, `client_addr` and the `query_params` names; `request not authenticated` with why (`no bearer token`, `invalid bearer token: signature`, `expired bearer token`, …); a cancelled request's `request cancelled` |
-| `trace` | On each `request` entry: the request and response bodies, each capped at 4 KiB with a `…_truncated` flag; the `request` entries of schema discovery (`GET /api/schemas/{resource}`, `GET /api/schemas`), of the OpenAPI document (`GET /openapi.json`) and of the readiness probe (`GET /readyz`), which clients and orchestrators poll |
-
-More on the `info` entries:
-
-- `listening` is logged after binding both endpoints, so a port in use fails startup without either.
-- A `request` entry carries `method`, `route` template, `status`, `duration_seconds`, `request_id`, and for an authenticated request its `tenant`, `user_id` and `role`.
-
-What an entry carries:
-
-- Every entry logged while serving a request carries its `request_id`: the `X-Request-ID` header a proxy sent, when it is 1 to 128 letters, digits, `-`, `_` or `.`, or one the server mints. The answer carries it in `X-Request-ID` too.
-- Once the request's token verifies, every entry after carries its `tenant`, `user_id` and `role`, the request's own entry included.
-- No entry carries a token or the signing key.
-- The example's bodies hold no credentials or personal data; a service whose bodies do redacts them before they reach the trace entry.
-
-With `--config`, the settings file is watched, and SIGHUP reloads the settings too: a new `log_level` applies at once and logs `log level changed` at any level.
-
-Every other setting takes a restart: the reloader's `config reloaded` entry (at `info`) lists a change to one under `pending_restart`, and a reload that fails validation logs `config reload failed` at ERROR and keeps the settings it had. A flag or environment variable that sets `log_level` pins it, since those sources do not change.
-
-SIGINT or SIGTERM stops new requests and drains active requests for the configured grace period, the API's first and then the metrics endpoint's, so a scrape still reads the drain; a second signal during the drain ends the process at once. Connections close if that deadline expires; the database then closes (a PostgreSQL or CockroachDB pool waits for its connections to be released).
-
-## Metrics
-
-The server serves Prometheus metrics on `GET /metrics` at `--metrics-addr` (`127.0.0.1:2112` by default), a listener of its own, so a scrape needs no token, is never in the request log, and stays off the address the API is published on. Every label takes its values from a bounded set; none names a tenant, user, key or request.
-
-- `quarry_example_stage_duration_seconds` (histogram): each stage the provider runs, timed by the observer it was opened with ([observing stages](../../docs/operations/observability.md)). The buckets run from 100µs to 10s in half-decades. Its labels:
-  - `operation` is the request (`list`, `get`, `update`, `create`, `check`, …).
-  - `stage` is the statement (`page`, `count`, `acquire`, `begin`, `commit`, …).
-  - `pool` is `writer`, or `reader` for a stage on the provider's reader handle.
-  - `outcome` is `ok`, `error`, `not_run` (a statement of a PostgreSQL or CockroachDB batch whose result was never read because another failed) or `panicked`.
-- `quarry_example_transaction_verdicts_total` (counter): requests the database answered with `verdict="serialization_failure"` (`503` E2128) or `verdict="commit_unknown"` (`500` E2129), counted whether or not the client was still there to read the answer; both start at 0.
-- `quarry_example_pgxpool_*`, on PostgreSQL and CockroachDB: `pgxpool`'s statistics of the writer's pool (`pool="writer"`) and the reader's when one is configured (`pool="reader"`), read at each scrape. Gauges: `acquired_connections`, `idle_connections`, `constructing_connections`, `total_connections` and `max_connections` (`max_conns`). Counters: `acquires_total` and `acquire_seconds_total`; `empty_acquires_total` and `empty_acquire_wait_seconds_total`, the acquires that waited for a connection to be released or opened, none being idle; `canceled_acquires_total`, those whose context ended before a connection was free.
-- `go_sql_*`, on SQLite: `database/sql`'s statistics of the writer's pool (`db_name="writer"`) and the reader's when one is open (`db_name="reader"`), from the Prometheus client's `DBStatsCollector`: `go_sql_max_open_connections` (`max_open_conns`), `go_sql_open_connections`, `go_sql_in_use_connections`, `go_sql_idle_connections`, `go_sql_wait_count_total` and `go_sql_wait_duration_seconds_total` (requests that waited because every connection was in use), and the closed-connection counters.
-- `quarry_example_sqlite_statements_total` and `quarry_example_sqlite_statement_cache_evictions_total`, on SQLite: how the statement cache served the statements run on both pools' connections (`quarrysql.Database.Statements`), `cache="hit"`, `"miss"` or `"busy"`.
-- The Go runtime's `go_*`, the process's `process_*`, and `promhttp_metric_handler_errors_total`, the scrapes a collector failed. A collector that fails is left out of the scrape and logged as `serving metrics` at ERROR, and the rest are served; a scrape is bounded by `--request-timeout`.
-
-Pool saturation shows as follows:
-
-- **PostgreSQL and CockroachDB:** in the `acquire` stage alone, the wait for a pool's connection. Read `histogram_quantile(0.99, sum by (le, pool) (rate(quarry_example_stage_duration_seconds_bucket{stage="acquire"}[5m])))` against `--request-timeout`, with `quarry_example_pgxpool_acquired_connections` at `quarry_example_pgxpool_max_connections` and `rate(quarry_example_pgxpool_canceled_acquires_total[5m])` above zero, requests whose deadline passed waiting.
-- **SQLite:** there is no `acquire` stage. The wait for the pool's connection, one by default, is inside `begin` for a write or a one-snapshot list, and inside the statement's own stage for any other read; `rate(go_sql_wait_duration_seconds_total{db_name="writer"}[5m])` is that wait alone.
-
 ## Configuration
 
 `pkg/config` owns defaults, the settings file, environment decoding, validation and reloads; Kong supplies explicit command-line overrides. Each source sits above the one before: defaults, the `--config` file, the environment, then the flags given. An omitted flag preserves the environment value.
@@ -575,7 +404,7 @@ With no settings at all the server listens on `127.0.0.1:8080` over an in-memory
 | `--config` | none | path | none | Settings file, YAML (`.yaml`, `.yml`) or JSON (`.json`); it must exist when named. A change to it, or SIGHUP, reloads the settings, and `log_level` applies live |
 | `--log-level` | `QUARRY_SERVER_LOG_LEVEL` | string | `warn` | Minimum log level: `trace`, `debug`, `info`, `warn` or `error`; the `starting` and `log level changed` entries are written at any level |
 | `--addr` | `QUARRY_SERVER_ADDR` | string | `127.0.0.1:8080` | HTTP listen address |
-| `--metrics-addr` | `QUARRY_SERVER_METRICS_ADDR` | string | `127.0.0.1:2112` | Listen address of the Prometheus metrics endpoint (`GET /metrics`), a listener apart from the API's ([Metrics](#metrics)) |
+| `--metrics-addr` | `QUARRY_SERVER_METRICS_ADDR` | string | `127.0.0.1:2112` | Listen address of the Prometheus metrics endpoint (`GET /metrics`), a listener apart from the API's ([Metrics](../../docs/operations/example-server.md#metrics)) |
 | `--request-timeout` | `QUARRY_SERVER_REQUEST_TIMEOUT` | duration, positive | `5s` | Deadline on each request's context, which its database work runs under; a request that outlives it is 504 `E2127`, unless the database answered its transaction first. It bounds the client's wait: set the database's `statement_timeout` just above it in the DSN, as the [Quick Start](#quick-start)'s DSNs do |
 | `--shutdown-grace` | `QUARRY_SERVER_SHUTDOWN_GRACE` | duration, positive | `10s` | Drain active requests before forced connection closure |
 | `--read-header-timeout` | `QUARRY_SERVER_READ_HEADER_TIMEOUT` | duration, positive | `5s` | Bound header reads |
@@ -656,136 +485,28 @@ The database settings sit under `db`: the provider's name, then each provider's 
 
 More on `db.cockroachdb.dsn`: CockroachDB's `statement_timeout` bounds a `COMMIT` too, and a `COMMIT` it cuts short is answered `E2129` (the outcome unknown), as one `settle_timeout` cuts short is.
 
-## Request flow
+## When it fails
 
-```mermaid
-sequenceDiagram
-    participant C as HTTP client
-    participant H as examples/server
-    participant R as quarry.Resource
-    participant DB as SQLite, PostgreSQL or CockroachDB
-    C->>H: GET /api/products?…, QUERY /api/products or POST /api/products/query with a JSON body, and a bearer token
-    H->>H: authenticate: the token's principal (tenant, user, role), or 401 E4010
-    H->>R: exchange's list route: ParseList or ParseListRequest
-    H->>R: List(ctx, request, Scope{Tenant})
-    R->>DB: page, count and facet statements under the tenant floor, then include statements
-    DB-->>R: Rows, scanned through the resource's row contract
-    R-->>H: Page
-    H-->>C: JSON page
-```
+- **The server does not start.** Invalid settings, an address in use, a database that does not answer or that the chosen provider refuses, or a catalog the resources contradict: the error names which ([failure modes](../../docs/operations/example-server.md#failure-modes)).
+- **Every `/api` request is 401 `E4010`.** `auth.signing_key` is unset, or the token was signed with another key or has expired ([troubleshooting](../../docs/operations/example-server.md#troubleshooting)).
+- **504 `E2127`.** A request outlived `--request-timeout`: check the filter and sort against the indexed fields, then the pool's saturation ([metrics](../../docs/operations/example-server.md#metrics)).
+- **503 `E2128`.** The database aborted the transaction to keep transactions serializable; nothing was kept, and the request may be sent again.
+- **500 `E2129`.** A COMMIT went unanswered: the write may have been applied, so read before sending it again.
+- **`GET /readyz` is 503 `E5003`.** The database does not answer its ping.
 
-**Entry points:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` body on QUERY or POST; the scope comes from the verified token alone.
+What each log entry means and what to check is in [troubleshooting](../../docs/operations/example-server.md#troubleshooting).
 
-**Exit points:** Database rows become a typed page and cursor metadata.
-
-**Failure modes:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is E2063, read no further. Database execution and page construction errors reach the HTTP error boundary.
-
-**Dependencies:**
-
-- The request's context, carrying `--request-timeout`, flows to database execution.
-- The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.
-- An update runs in one transaction, on SQLite begun IMMEDIATE, as `quarrysql.Open` opens it, and is run again after a serialization failure or deadlock within `db.cockroachdb.max_attempts` on CockroachDB and `db.postgres.max_attempts`, 1 by default, on PostgreSQL.
-- A write of one product runs in one transaction that reads the row under its lock, holds it to the request's `If-Match`, writes it, and tags the answer with the version it left.
-- A patch answers every target row it matched: those it wrote and those it left as they were.
-
-## Security and operation
+## Security
 
 - The default listener is loopback, and the example serves no TLS: put it behind a proxy that terminates TLS before a bearer token crosses a network.
-- Every `/api` route is authenticated and tenant-scoped, and create, replace and patch bodies are held to the role's policy ([Authentication and authorization](#authentication-and-authorization)). The token scheme is an example, without revocation or key rotation, and a service replaces it with its identity provider's.
+- Every `/api` route is authenticated and tenant-scoped, and create, replace and patch bodies are held to the role's policy ([Authentication and authorization](../../docs/guides/example-server.md#authentication-and-authorization)). The token scheme is an example, without revocation or key rotation, and a service replaces it with its identity provider's.
 - With the default DSN the data is in memory and disappears when the process exits.
 - The secrets are the DSNs and `auth.signing_key`: set them in the environment or a settings file readable only by the service, never on the command line (they have no flags). They are redacted from the startup entry, the providers' errors name a DSN's setting without quoting it, and no entry carries a token.
 - Anyone holding the signing key mints tokens for any tenant.
 - `GET /openapi.json` needs no token: it holds no row, tenant or credential, but it lists every route, parameter, field and error code the API serves, so a service that must not publish its surface mounts it behind authentication.
 - The metrics endpoint needs no token either: it carries no row, tenant or credential, and only bounded labels, but it shows the API's load and failures, so it listens apart from the API, on loopback by default.
 
-JSON logs report startup at any level, request and response failures at WARN and ERROR, and, at `info`, the database opened, every request and the shutdown. To follow one request, filter the entries by its `request_id`, the `X-Request-ID` of its answer; to follow one tenant or user, by `tenant` or `user_id`.
-
-What to check:
-
-- Every `/api` request answering 401 with the server's own tokens: check that the server started with `auth.signing_key` set (the `auth.signing_key is unset` WARN), then that the token was minted with the same key and has not expired; the `request not authenticated` DEBUG entry says which.
-- `request deadline exceeded` (WARN) means a request's queries outlived `--request-timeout`:
-  - When ordinary requests log it, check the filter and sort in the entry's path against the indexed fields, then the timeout.
-  - A request waiting for a connection spends its deadline too, so check the pool's saturation ([Metrics](#metrics)).
-  - On PostgreSQL and CockroachDB, check the `acquire` stage of `quarry_example_stage_duration_seconds` and `quarry_example_pgxpool_canceled_acquires_total`. If the acquired connections sit at `quarry_example_pgxpool_max_connections`, raise `db.postgres.max_conns` or `db.cockroachdb.max_conns` (`reader.max_conns` for `pool="reader"`) or look in the same histogram for the stages holding connections.
-  - On SQLite, check `go_sql_wait_duration_seconds_total` and the `begin` stage. If the wait grows, keep writes short or open a reader (`db.sqlite.reader_max_open_conns`) on a file in WAL mode.
-- `request failed` (ERROR) is a server fault: its `error` names the table and the statement (`quarry: products: page: …`).
-- `transaction aborted to keep transactions serializable` (WARN, answered `503` E2128 with `Retry-After`; the entry has `client_left` when no client was there to read it) is a write the database aborted on every attempt it was given, nothing kept:
-  - On CockroachDB all `db.cockroachdb.max_attempts`, which points at hot rows or long transactions writing the same keys.
-  - On PostgreSQL `db.postgres.max_attempts`, 1 by default, so look for another writer locking the same rows out of key order, or sessions at `REPEATABLE READ` or `SERIALIZABLE`, and raise it there.
-- `commit outcome unknown` (ERROR, `500` E2129) is a `COMMIT` that went unanswered: the write may have been applied, so the client reads before sending it again.
-  - It is logged, and answered E2129, even when the request's deadline passed while the `COMMIT` settled, which it does for up to the provider's `settle_timeout`.
-  - When the client had already left, the entry has `client_left` and no one read the answer, so the client cannot know whether its write was kept: check the row before acting on a retry from it.
-- `database not ready` (WARN) is `GET /readyz` failing its ping: check that the database is up and reachable at the provider's DSN (`db.sqlite.dsn`, `db.postgres.dsn`, `db.cockroachdb.dsn`), then the pool's connections.
-- `serving metrics` (ERROR) is a collector that failed during a scrape: its metrics are missing from it, and its `error` names it.
-- A scrape of `--metrics-addr` that is refused means the endpoint listens on loopback by default: set it to an address the scraper reaches, and keep it off the network the API is published on, since it needs no token.
-
-HTTP and database deadlines bound active work.
-
-## Verification
-
-From this directory:
-
-```bash
-GOWORK=off go test -tags=unit ./...
-GOWORK=off go test -tags=integration -race ./...
-QUARRY_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
-QUARRY_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
-  GOWORK=off go test -tags=integration -race ./...
-```
-
-`make quarry-example-check` from the repository root runs both tags, after the query catalogs' and the generated OpenAPI client's checks ([OpenAPI](#openapi)), `go mod tidy -diff`, `go vet`, `go fix -diff`, staticcheck and golangci-lint with the repository's configuration over every issue.
-
-CI's `quarry-example` job runs it whenever quarry, the example or the lint toolchain's configuration changes, with PostgreSQL and CockroachDB servers and `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1`, so the walkthrough runs on all three providers. Locally, `eval "$(make -s quarry-postgres-up)"` and `eval "$(make -s quarry-cockroach-up)"` start the servers and export the variables.
-
-The integration checks run every case on in-memory SQLite and, when `QUARRY_POSTGRES_DSN` names a PostgreSQL 17+ server and `QUARRY_COCKROACH_DSN` a CockroachDB cluster, again on each, every test on a schema or database of its own that it drops after. Without a variable its subtests skip, and `QUARRY_REQUIRE_PG=1` or `QUARRY_REQUIRE_COCKROACH=1` fails them instead.
-
-`TestWalkthrough` runs the [walkthrough](#walkthrough) as this README writes it on each database:
-
-- The setup's server through `run`, the binary's entry point, on the database the environment names.
-- Its tokens through the `token` command.
-- Then each step's curl command, its variables substituted, held to the step's status and body.
-
-A setup line or a curl flag it does not run fails it, so the walkthrough cannot drift from what it runs.
-
-The unit checks cover:
-
-- Explicit flags over environment values, omitted-flag precedence, the settings file beneath both, rejection of an unbounded shutdown and of an unknown log level, a reload changing the log level live.
-- The startup entry at any level, the TRACE level's name, the request entry at each level with its request ID, schema discovery at trace.
-- Each endpoint's bound address logged after binding both, a port in use, the API's or the metrics', failing before either `listening` and releasing the other, the shutdown entry, and the request timeout on every request's context.
-- The database settings' defaults (in-memory SQLite), the environment selecting PostgreSQL, the refusal of an unknown provider, the database having no flags, the DSNs and the signing key redacted from the startup entry.
-- The tokens: one minted verifies to its principal. A token past its expiry, signed with another key, altered, of another version or format, holding an unknown claim or an invalid tenant, user or role, or longer than its bound is refused, as is a signing key that is short or not hex.
-
-The integration checks request every route of the Routes table, on each database, each request authenticated as `acme`'s editor. They send the same routes through the Go resource client with that credential: page walks over GET and POST, facets, merge patches and JSON Patches of a product and a batch, the schema routes, coded errors, the readiness probe through its `Do`, and its `Config` loaded through `pkg/config`. They also hold that:
-
-- A request with no token, an invalid one or an expired one is 401 `E4010` with its challenge, on every authenticated route, and `GET /readyz` needs none.
-- Another tenant reaches none of `acme`'s products, by list, facet, relation filter or patch.
-- The `pricing` role writes the price and nothing else.
-- The request entry names the tenant, user and role.
-
-The checks hold as well that:
-
-- `run` serves on the database the settings select (with none set, in-memory SQLite) to the holders of tokens its `token` command prints, and closes it after the drain.
-- The seed keeps a persisted database's changes and holds each row once.
-- The readiness probe follows the database's ping.
-- A list answers in MessagePack where `Accept` prefers it, and a list body and a merge patch sent in MessagePack read as their JSON, a document that does not decode 422 `E2086`.
-- A list under a field mask, over GET and POST, answers only the masked members of each product, with the unmasked list's cursors, total and facets, a cursor that continues the walk, `[]` for no match and 422 `E2071` for a name that is no field.
-
-The integration checks include an expired deadline (504 `E2127`, no ERROR entry) and a cancelled request (499 `E2126`, a DEBUG entry) on every route that reaches the database. On PostgreSQL they include a patch whose transaction a trigger aborts with `40001`: 503 `E2128` with `Retry-After`, a WARN entry and nothing kept, then the same route succeeding.
-
-The unit checks hold each failure to its answer and its log entry:
-
-- A serialization failure 503 `E2128` at WARN.
-- An unanswered COMMIT 500 `E2129` at ERROR.
-- Any other failure 500 `E2130` at ERROR.
-- A deadline 504 `E2127` and a body cut short 400 `E2125` at WARN.
-- A client that left 499 `E2126` at DEBUG.
-- No answer carrying the cause's text, every entry carrying it, and each of the first two counted once.
-
-After one list on SQLite the metrics endpoint serves its `page` stage, timed on the metrics' clock, the pool's `go_sql_*` statistics, the statement cache's counts and both verdicts at zero. The integration checks serve the `acquire` stage and the `quarry_example_pgxpool_*` statistics after one list on PostgreSQL and CockroachDB, and `run` serves the stages of its requests on its metrics address.
-
-See [the module overview](../../README.md), [query guide](../../docs/guides/lists.md) and [error contract](../../docs/reference/http-requests.md).
-
-## Key Files
+## Code map
 
 | File | Responsibility |
 |---|---|
@@ -834,3 +555,35 @@ More on five of those files:
   - Lists and facets by GET, POST and QUERY, a cursor of each continued on the others, and schemas.
   - Each read and write of a row through the typed methods (`Get`, `Create`, `CreateMany`, `Replace` and `Patch` under `IfMatch`, `Delete`, `DeleteMany`, `Restore`), the create body a type of its own (`newProduct`), each refusal matched by its code.
 - `backend_integration_test.go`: the databases are in-memory SQLite; PostgreSQL on a fresh schema when `QUARRY_POSTGRES_DSN` is set; CockroachDB on a fresh database when `QUARRY_COCKROACH_DSN` is set.
+
+### Dependencies
+
+The example is a module of its own. It imports:
+
+- Quarry and its provider modules `quarrysql`, `quarrypgx` and `quarrycrdb`, each replaced by the working tree it sits in.
+- The released `httpx/codec/msgpack`, the MessagePack codec its binding speaks.
+- The Go client module `quarry/client`, replaced the same way.
+- In its tests, the Go resource client module `quarry/client/quarryclient`, replaced the same way (with the released `httpx` it requires).
+- The released `pkg/config` and Kong provider, and Kong.
+- pgx for the PostgreSQL and CockroachDB seed and their pools' statistics.
+- Prometheus' Go client (`github.com/prometheus/client_golang`) for the metrics endpoint.
+
+Through the provider modules it links the pure-Go SQLite driver and pgx's pool. Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
+
+### Tests
+
+From this directory:
+
+```bash
+GOWORK=off go test -tags=unit ./...
+GOWORK=off go test -tags=integration -race ./...
+QUARRY_POSTGRES_DSN='postgres://postgres:example@127.0.0.1:5432/postgres?sslmode=disable' \
+QUARRY_COCKROACH_DSN='postgresql://root@127.0.0.1:26257/defaultdb?sslmode=disable' \
+  GOWORK=off go test -tags=integration -race ./...
+```
+
+`make quarry-example-check` from the repository root runs both tags, after the query catalogs' and the generated OpenAPI client's checks ([OpenAPI](../../docs/guides/example-server.md#openapi)), `go mod tidy -diff`, `go vet`, `go fix -diff`, staticcheck and golangci-lint with the repository's configuration over every issue.
+
+CI's `quarry-example` job runs it whenever quarry, the example or the lint toolchain's configuration changes, with PostgreSQL and CockroachDB servers and `QUARRY_REQUIRE_PG=1` and `QUARRY_REQUIRE_COCKROACH=1`, so the walkthrough runs on all three providers. Locally, `eval "$(make -s quarry-postgres-up)"` and `eval "$(make -s quarry-cockroach-up)"` start the servers and export the variables.
+
+What the tests hold is in [the example server's tests](../../docs/internals/verification.md#the-example-servers-tests).

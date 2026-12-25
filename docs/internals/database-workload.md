@@ -102,7 +102,7 @@ go test -tags=integration -run '^$' -bench BenchmarkWorkload -benchmem ./quarryc
   - Then run it in a container over the repository with the provider's directory as its working directory: `docker run --rm -v /tmp:/bin-dir:ro -v "$(git rev-parse --show-toplevel)":/src:ro -v /tmp/out:/out -w /src/quarrysql debian:trixie-slim /bin-dir/p.test -test.run '^$' -test.bench BenchmarkWorkload -test.benchmem -test.cpuprofile /out/cpu.pprof`.
   - Allocation counts do not depend on the OS, so an allocation profile read on macOS holds.
 - Allocation profiles carry no labels: `go tool pprof -sample_index=alloc_space -focus='plans\.BenchWorkload\.func' allocs.pprof` keeps the timed requests' allocations; `allocs/op` in `benchmarks.txt` is per request.
-- SQLite's workload runs through `quarrysql`'s statement cache, as `Open` does. `QUARRY_SQLITE_STATEMENT_CACHE_SIZE=0` runs it without, so one binary, run alternately with each setting, is the cache's A/B ([statement cache](../../quarrysql/README.md#statement-cache)).
+- SQLite's workload runs through `quarrysql`'s statement cache, as `Open` does. `QUARRY_SQLITE_STATEMENT_CACHE_SIZE=0` runs it without, so one binary, run alternately with each setting, is the cache's A/B ([statement cache](../operations/sqlite.md#statement-cache)).
   - SQLite's own costs read from the profile: `_sqlite3LockAndPrepare` is a statement's compile, under `Xsqlite3_prepare_v3` its first and under `_sqlite3Reprepare` its second with the values bound, and `_dbMallocRawFinish` an allocation the connection's lookaside could not serve.
   - Sum a frame over every node in focus, `go tool pprof -top -nodefraction=0 -tagfocus=path=quarry -focus=_sqlite3Reprepare cpu-*.pprof` (the `Showing nodes accounting for` total).
   - Divide by the requests the run made, the sum of the iterations `benchmarks.txt` reports: a run times each case for as long as it takes, so a faster side runs more of them.
@@ -123,7 +123,7 @@ go test -tags=integration -run '^$' -bench BenchmarkWorkload -benchmem ./quarryc
   - An allocation in every row read (a value decoded, boxed or copied per row, a set searched by text) is a defect in that code.
   - A cost the request rightly gained (a new facet, a wider page) takes a new budget, measured with and without `-race` as above.
 - **`names no allocation budget on <engine>`**: a case without `.allocating(…)`, or one without that engine's.
-- **`the cockroachdb engine reads plans through SimpleQuery`**: the provider's test wires no `SimpleQuery` ([`pgxtest.SimpleQuery`](../../internal/pgxconn/README.md#api)).
+- **`the cockroachdb engine reads plans through SimpleQuery`**: the provider's test wires no `SimpleQuery` ([`pgxtest.SimpleQuery`](../../internal/pgxconn/README.md#test-support)).
 
 ## Adding a case
 

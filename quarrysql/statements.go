@@ -50,7 +50,7 @@ type Connector struct {
 // NewConnector returns a Connector over the SQLite database dsn names, in
 // modernc.org/sqlite's syntax, each of whose connections keeps up to size
 // statements. With size 0 they keep none and are the driver's own
-// connections.
+// connections. A negative size is refused.
 func NewConnector(dsn string, size int) (*Connector, error) {
 	if size < 0 {
 		err := fmt.Errorf("quarrysql: statement cache size: %d: must not be negative", size)

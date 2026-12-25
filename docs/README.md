@@ -59,13 +59,24 @@ One task per page.
 | --- | --- |
 | [Server policies](guides/policies.md) | Fields and constraints a request cannot override, and policies on patches |
 
-### Serve and call
+### Serve
 
 | Page | Covers |
 | --- | --- |
 | [Serve over HTTP](guides/serve-over-http.md) | `net/http`, another router, another encoding, entity-tags |
 | [Handle errors](guides/error-handling.md) | How refusals and failures are answered, RFC 9457 problem details |
+| [How the example server is built](guides/example-server.md) | The parts of a complete server, the path of a request, its authentication, typed queries and OpenAPI document |
+
+### Call
+
+| Page | Covers |
+| --- | --- |
 | [TypeScript and Go clients](guides/clients.md) | Calling a quarry server from the SDK and from `quarry/client` |
+| [Query with the TypeScript SDK](guides/typescript-queries.md) | Filters and sorts, typed resources, facets, filters too long for a URL |
+| [Read and write rows with the TypeScript SDK](guides/typescript-rows.md) | Gets, creates, replaces, patches, deletes, `ifMatch`, a server's own routes |
+| [Validate requests with the TypeScript SDK](guides/typescript-validation.md) | Reading the schema document, refusing a request before it is sent, the schema cache |
+| [Generate a TypeScript SDK](guides/generate-a-typescript-sdk.md) | What a generated SDK keeps and what it takes from `@ashtonian/quarry` |
+| [Generate a Go SDK](guides/generate-a-go-sdk.md) | What a generator emits per resource, and how the SDK binds to `quarryclient` |
 | [Typed queries in Go](guides/typed-queries.md) | Building lists and writes from generated field handles |
 
 ### Integrate
@@ -79,15 +90,29 @@ One task per page.
 
 Looked up, not read through.
 
+### The Go API
+
 | Page | Covers |
 | --- | --- |
 | [Find the entry point](reference/entry-points.md) | The function to call for each need, with its guide |
 | [Options](reference/options.md) | Every option, its type and default, by what it configures |
 | [Struct tags](reference/struct-tags.md) | Every tag, fields and embedding, quoted values, document member rules |
 | [Parser and generator options](reference/parser-options.md) | Parser limits, the JSON decoder, the clock, schema generation |
+| [Capabilities](reference/capabilities.md) | What each provider does with each kind of request |
+
+### Requests and values
+
+| Page | Covers |
+| --- | --- |
 | [Filter grammar and operators](reference/filter-grammar.md) | The filter grammar and the operators each type takes |
 | [Value types](reference/value-types.md) | Dates, timestamps, bytes, intervals, network values, enums, decimals |
 | [Value model](reference/value-model.md) | How request documents decode, another JSON library, numbers in stored documents |
+| [Grammar mapping](reference/grammar-mapping.md) | quarry's grammar beside PostgREST, django-filter, ent and sqlc |
+
+### HTTP
+
+| Page | Covers |
+| --- | --- |
 | [HTTP routes](reference/http-routes.md) | Every route a resource serves: method, path, body, answer, and the rules they share |
 | [HTTP requests](reference/http-requests.md) | Request parameters, POST and QUERY bodies, row URLs, media types |
 | [Conditional requests and preferences](reference/conditional-requests.md) | Entity-tags, `If-Match`, `If-None-Match` and `Prefer` |
@@ -95,11 +120,28 @@ Looked up, not read through.
 | [Schema routes](reference/schema-routes.md) | The routes that serve schema documents |
 | [The OpenAPI document](reference/openapi-document.md) | What `quarryopenapi` describes, how types become components, where it says less than the server |
 | [Error codes](reference/error-codes.md) | Every code, its HTTP status and meaning |
-| [Capabilities](reference/capabilities.md) | What each provider does with each kind of request |
+
+### Providers and SQL
+
+| Page | Covers |
+| --- | --- |
 | [Providers](reference/providers.md) | SQLite, PostgreSQL and CockroachDB compared |
+| [SQLite provider](reference/sqlite.md) | Supported SQLite, how a request runs, constraint violations, stored documents and arrays |
+| [SQLite functions](reference/sqlite-functions.md) | The SQL functions quarry's SQLite statements call, exact decimals, another SQLite driver |
+| [PostgreSQL provider](reference/postgresql.md) | How a request runs, list consistency, retries, read replicas, execution modes, JSON storage, search, estimated totals |
+| [CockroachDB provider](reference/cockroachdb.md) | Transactions and retries, follower reads, the reader, every difference from PostgreSQL |
 | [How a patch compiles to SQL](reference/patch-sql.md) | The statements a patch becomes, composed updates |
 | [Request-to-SQL examples](reference/sql-examples.md) | Requests beside the SQL they compile to |
-| [Grammar mapping](reference/grammar-mapping.md) | quarry's grammar beside PostgREST, django-filter, ent and sqlc |
+
+### Clients
+
+| Page | Covers |
+| --- | --- |
+| [Go client field types](reference/go-client-fields.md) | The typed field handles of `quarry/client`, their filter methods, what a row type costs to compile |
+| [Go client requests and answers](reference/go-client-wire.md) | How `quarry/client` encodes requests and decodes answers, exact numbers, checking a write, what the client refuses |
+| [Go resource client](reference/go-resource-client.md) | The request each `quarryclient` call sends, lists too long for a URL, the errors a call returns |
+| [TypeScript SDK requests and answers](reference/typescript-sdk-requests.md) | Resource paths, list options, expansion, search, groups, the answers of a list and a patch |
+| [TypeScript SDK errors](reference/typescript-sdk-errors.md) | Every error the SDK throws, when, and its fields |
 
 ## Operations
 
@@ -118,6 +160,25 @@ Running quarry in production.
 | [Index and query design](operations/indexes.md) | The indexes quarry's statements need |
 | [Concurrency and ownership](operations/concurrency.md) | Sharing resources across goroutines, batches |
 
+### By provider
+
+| Page | Covers |
+| --- | --- |
+| [Operate quarry on SQLite](operations/sqlite.md) | Database settings, the reader pool, the statement cache, backup, indexes, rewriting stored values |
+| [SQLite errors](operations/sqlite-errors.md) | Messages and symptoms, a function that fails, statement names |
+| [Operate quarry on PostgreSQL](operations/postgresql.md) | Health, shutdown, timeouts, cancellation, server-side bounds, locks, observability |
+| [PostgreSQL errors](operations/postgresql-errors.md) | Messages and symptoms, and what each failure returns |
+| [Operate quarry on CockroachDB](operations/cockroachdb.md) | Health, shutdown, timeouts, server-side bounds, retries, observability |
+| [CockroachDB errors](operations/cockroachdb-errors.md) | Messages and symptoms, and what each failure returns |
+
+### By client and example
+
+| Page | Covers |
+| --- | --- |
+| [Operate the Go client](operations/go-client.md) | What the client retries and reports, a call that fails, a client and a server that disagree |
+| [Operate the TypeScript SDK](operations/typescript-sdk.md) | Troubleshooting, deadlines and retries, connections, memory, schema requests |
+| [Operate the example server](operations/example-server.md) | Troubleshooting, failure modes, logging and shutdown, metrics |
+
 ## Internals
 
 For people changing quarry. [CONTRIBUTING](../CONTRIBUTING.md) is the development loop: set up, run the checks, land a change.
@@ -126,7 +187,8 @@ For people changing quarry. [CONTRIBUTING](../CONTRIBUTING.md) is the developmen
 | --- | --- |
 | [Architecture](internals/architecture.md) | How a request flows through the packages, entry and exit points |
 | [Code map](internals/code-map.md) | What each root file declares and what each package holds |
-| [The client and the wire](internals/wire.md) | How the Go client and the server are held to one wire format |
+| [The client and the wire](internals/wire.md) | How the Go client and the server are held to one wire format, and what each client test file holds |
+| [The pgx transport](internals/pgx-transport.md) | How both pgx providers send statements: batches, stages, transactions, retries, failure classification, the catalog read |
 | [Verification](internals/verification.md) | Which commands run which tests, and what each test source proves |
 | [Database workload](internals/database-workload.md) | The plan and allocation budgets held against each engine |
 | [Make targets and variables](internals/make-targets.md) | Every make target and the variables that change what it runs |

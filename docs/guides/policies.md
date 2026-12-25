@@ -64,7 +64,7 @@ Underneath, `NewListQuery(filterSchema, sortSchema, dialect)` returns a `*ListQu
 | `Facets` | One `WITH quarry__base AS … UNION ALL` facet query (`ListFacets`); scan with `ScanFacetUnion` |
 | `Sort` | The parsed sort |
 
-On CockroachDB, for a sort no index orders as the walk does (a nullable, float or decimal key), `Fragment` also selects the rows whose key is among the first page of each segment an index does order ([sort indexes](../../quarrycrdb/README.md#differences-from-postgresql)). So the page reads a page of rows per segment rather than every row the filter selects.
+On CockroachDB, for a sort no index orders as the walk does (a nullable, float or decimal key), `Fragment` also selects the rows whose key is among the first page of each segment an index does order ([sort indexes](../reference/cockroachdb.md#differences-from-postgresql)). So the page reads a page of rows per segment rather than every row the filter selects.
 
 `NewPage(rows, res.Limit, res.Cursor, value)` truncates the fetched rows, restores presentation order after a backward seek, sets `has_next_page` / `has_prev_page`, and mints `start_cursor` / `end_cursor` (only toward pages that exist): a flag is set exactly when its cursor is.
 

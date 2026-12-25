@@ -25,14 +25,14 @@ openAPI, err := quarryopenapi.Handler(doc)
 mux.Handle("GET /openapi.json", openAPI)
 ```
 
-`productRoutes` and `schemaRoutes` are the tables the application mounts (`quarryhttp.Binding.Mount`) at the same paths, and `registry` holds every described resource's schema document and every relation target's. The [server example](../examples/server/README.md#openapi) serves its document this way, validates every exchange of its integration tests against it, and generates a Go client from it with oapi-codegen.
+`productRoutes` and `schemaRoutes` are the tables the application mounts (`quarryhttp.Binding.Mount`) at the same paths, and `registry` holds every described resource's schema document and every relation target's. The [server example](../docs/guides/example-server.md#openapi) serves its document this way, validates every exchange of its integration tests against it, and generates a Go client from it with oapi-codegen.
 
 ## Where to start
 
 - **Reference:** [the OpenAPI document](../docs/reference/openapi-document.md): what it describes, how application types are named, and where it says less than the server.
 - **The routes it reads:** [HTTP routes](../docs/reference/http-routes.md), built by [`exchange`](../exchange/README.md) and mounted by [`quarryhttp`](../quarryhttp/README.md).
 - **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryopenapi). Every exported name's rules are in its doc comment.
-- **A complete server:** the [server example](../examples/server/README.md#openapi) serves its document, validates its exchanges against it and generates a Go client from it.
+- **A complete server:** the [server example](../docs/guides/example-server.md#openapi) serves its document, validates its exchanges against it and generates a Go client from it.
 
 ## What it does
 
@@ -130,7 +130,7 @@ The unit tests:
 - Hold each kind of route's codes (`routes.go`) to what its routes answer.
 - Hold the body and filter schemas to quarry's conformance corpora: every body and filter the parsers accept validates, and every one they refuse for its shape does not.
 
-The integration test renders the document of the routes `testdata/sdk_wire.json` was recorded through to `testdata/sdk_wire_openapi.json`. The [server example](../examples/server/README.md#openapi):
+The integration test renders the document of the routes `testdata/sdk_wire.json` was recorded through to `testdata/sdk_wire_openapi.json`. The [server example](../docs/guides/example-server.md#openapi):
 
 - Replays every recorded exchange against that document with an independent validator (libopenapi-validator).
 - Validates each exchange of its own integration tests against the document it serves.

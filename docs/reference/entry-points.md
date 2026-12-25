@@ -73,7 +73,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Answer a request error | `exchange.Problem` (`exchange.Coded`, `exchange.Status`), sent with `quarryhttp`'s `Send` | [HTTP and errors](http-requests.md) |
 | Advertise capabilities to a UI/client | `exchange.NewSchemaRegistry`, `exchange.RegisterResource`, `exchange.SchemaRoutes`; each document's `revision` and `ETag` | [HTTP and errors](http-requests.md) |
 | Advertise a request's view (a tenant's custom fields) | `exchange.RegisterResourceViews(registry, res, view)`, `SchemaForContext`, `exchange.WithViews(view)`, `EncodedSchemaForContext` | [Schema discovery](../guides/schema-discovery.md) |
-| Describe the routes as an OpenAPI 3.1 document, for client generators, gateways and validators | `quarryopenapi.Build` (`Resource`, `Schemas`, `Refusals`), `quarryopenapi.Handler` | [quarryopenapi](../../quarryopenapi/README.md), [example](../../examples/server/README.md#openapi) |
+| Describe the routes as an OpenAPI 3.1 document, for client generators, gateways and validators | `quarryopenapi.Build` (`Resource`, `Schemas`, `Refusals`), `quarryopenapi.Handler` | [quarryopenapi](../../quarryopenapi/README.md), [example](../guides/example-server.md#openapi) |
 | Hold a binding for another router, or another encoding, to the contract | `exchangetest.Check`, `Record`, `Router`, `Handler`, `HexJSON` | [exchangetest](../../exchange/exchangetest/README.md) |
 
 With `exchange.WithViews(view)`, the resource's routes parse each request in its view. The schema routes serve the document of the view `view` picks for the request, encoded once per resource or view (`EncodedSchemaForContext`).
@@ -100,6 +100,6 @@ With `exchange.WithViews(view)`, the resource's routes parse each request in its
 |---|---|---|
 | Call the API from TypeScript | `createClient` in `sdk/ts` | [Client integration](../guides/clients.md#typescript-client) |
 | Call the API from Go: typed filters, sorts, list parameters, merge and JSON patches; the reads and writes of a row with their ETags; pages, answers, coded errors and schema documents decoded | `quarry/client`, a standard-library module of its own; `quarry/client/quarryclient` sends them over httpx | [Go client](../guides/clients.md#go-client) |
-| Generate an SDK for a quarry-based API: types and a thin binding per operation over the shared runtime | `createClient` and `request` in `sdk/ts`; `quarry/client` and `quarryclient.NewClient` in `quarry/client/quarryclient` | [Generated TypeScript SDKs](../../sdk/ts/docs/generated-sdks.md), [generated Go SDKs](../../client/README.md#for-generated-sdks) |
+| Generate an SDK for a quarry-based API: types and a thin binding per operation over the shared runtime | `createClient` and `request` in `sdk/ts`; `quarry/client` and `quarryclient.NewClient` in `quarry/client/quarryclient` | [Generated TypeScript SDKs](../guides/generate-a-typescript-sdk.md), [generated Go SDKs](../guides/generate-a-go-sdk.md#what-a-generator-emits) |
 
 Use this package when a resource API needs validated, user-controlled queries and writes. Keep hand-written SQL for workflows that require a different query model. The lower-level AST, schemas, and SQL fragments can be composed independently.

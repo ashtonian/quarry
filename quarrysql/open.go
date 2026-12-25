@@ -216,7 +216,7 @@ func ownedParams() []ownedParam {
 // of a form the driver does not open, a DSN that sets what a setting
 // owns, a reader of an in-memory database, and a setting out of its
 // range. A zero setting is its default (Config). Errors never quote the
-// DSN.
+// DSN. A failure closes what Open opened.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
 	dsns, err := cfg.dsn()

@@ -88,7 +88,7 @@ One encoding of that order, `corevalue.NetworkKey` (bytes that compare as the va
 | Provider | A network key's order |
 |---|---|
 | PostgreSQL | The column's own (`ORDER BY key`), so the primary key's index serves each page, forwards and backwards, with no sort |
-| SQLite | `parse_network_key(key)`, the key's `corevalue.NetworkKey`, which [`quarrysql`](../../quarrysql/README.md#functions) registers; an expression index on it serves the pages ([index design](../operations/indexes.md)) |
+| SQLite | `parse_network_key(key)`, the key's `corevalue.NetworkKey`, which [`quarrysql`](../reference/sqlite-functions.md) registers; an expression index on it serves the pages ([index design](../operations/indexes.md)) |
 | CockroachDB | Refused: CockroachDB orders an `INET` by its prefix length before its address (`10.0.0.0/8` before `9.255.0.0/16`, every /31 before every host), and has no `network()` to order by. `New` and `filtersql.NewListQuery` with the dialect fail with `filtersql.ErrUnsupportedDialect` (under `quarry.ErrUnsupported` from `New`) naming the column; key such a table by another column |
 
 A key normalizes by one rule wherever it binds, `corevalue.NormalizeKey`: a value per key column, each read as the database holds it (`corevalue.StoredValue`: a `driver.Valuer` stands for the value it writes) and normalized as its column's type.

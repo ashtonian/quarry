@@ -62,7 +62,7 @@ A `patch.ParsedPatch` assembled by hand would skip validation, so it is refused:
 
 ## JSON documents
 
-A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on PostgreSQL, JSON text on SQLite, [one text per value](../../quarrysql/README.md#stored-documents-and-arrays)); a struct field is too, once given `filter_ops`. Filtering one, whole or by its declared members, is in [queries](json-documents.md#json-documents) and [JSON paths](json-documents.md#json-paths). Patching one:
+A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on PostgreSQL, JSON text on SQLite, [one text per value](../reference/sqlite.md#stored-documents-and-arrays)); a struct field is too, once given `filter_ops`. Filtering one, whole or by its declared members, is in [queries](json-documents.md#json-documents) and [JSON paths](json-documents.md#json-paths). Patching one:
 
 - Updates:
   - A merge patch merges recursively in SQL on every dialect and in `ApplyValidatedPatch` — siblings survive, nested `null` deletes.
@@ -94,7 +94,7 @@ A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on Pos
 More on four of those options:
 
 - `WithTable(table)`:
-  - `AssignedParam` is what a dialect typed by its database's catalog (`filtersql.Dialect.WithCatalog`) casts where the database cannot type the parameter itself, as CockroachDB cannot a domain-typed or a `CITEXT[]` column's in some pgx execution modes ([CockroachDB's differences](../../quarrycrdb/README.md#differences-from-postgresql)).
+  - `AssignedParam` is what a dialect typed by its database's catalog (`filtersql.Dialect.WithCatalog`) casts where the database cannot type the parameter itself, as CockroachDB cannot a domain-typed or a `CITEXT[]` column's in some pgx execution modes ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
   - Without it each value binds as the database types it, and `filtersql.Cockroach`, which must be told each written column's type, refuses the write with `quarry.ErrCatalogUnchecked`, as it does a table its catalog lacks (`quarrycrdb.ReadCatalog`).
 - `WithCatalogColumns(columns)`: without it, a native array of a list type that writes itself must be declared (`quarry.ColumnType`).
 - `WithMonotonicTimestamp(col, at, step)`:

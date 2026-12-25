@@ -99,7 +99,7 @@ A request can fail with no fault in it: the database aborts its transaction, its
 
 The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed. A `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
 
-`quarryclient` behind httpx's `RetryTransport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../../client/quarryclient/README.md#operations)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
+`quarryclient` behind httpx's `RetryTransport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
 
 ## RFC 9457 problem details
 
@@ -116,8 +116,8 @@ Both clients read RFC 9457 problem documents (`application/problem+json`) as wel
 
 - A body is a problem when it is sent as `application/problem+json`, or when it is a JSON object whose `type` is an absolute URI or whose `title` is a string beside an integer HTTP `status`.
 - A problem not also in quarry's shape takes its code from the `code` extension, else from `type` (none for `about:blank`), and its message from `detail`, else `title`. The `errors` entries are its field errors.
-- The Go client keeps them as `client.Error`'s `Code`, `Message`, `Problem` and `FieldErrors` (`client.DecodeErrorResponse`, which `quarryclient` uses; [Go client errors](../../client/README.md#decoding)).
-- The TypeScript SDK keeps them as `ApiError`'s `code`, `message`, `problem` and `errors` ([client errors](../../sdk/ts/README.md#errors)).
+- The Go client keeps them as `client.Error`'s `Code`, `Message`, `Problem` and `FieldErrors` (`client.DecodeErrorResponse`, which `quarryclient` uses; [Go client errors](../reference/go-client-wire.md#decoding)).
+- The TypeScript SDK keeps them as `ApiError`'s `code`, `message`, `problem` and `errors` ([client errors](../reference/typescript-sdk-errors.md#the-errors-a-call-throws)).
 
 Both replay [`testdata/error_bodies.json`](../../testdata/error_bodies.json), which holds answers of each kind and what each reads as. httpx's `DecodeProblem`, accepting `application/json` problems, replays it too and recognises the same problems ([httpx problem details](https://github.com/ashtonian/pkg/blob/main/httpx/docs/requests.md#problem-details)).
 

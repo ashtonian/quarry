@@ -87,7 +87,7 @@ The SQL a write renders, a patch's, a membership change's and an insert's, is a 
 
 ### Names in a SQLite schema
 
-A SQLite table's own expressions (generated columns, CHECK constraints, indexes) call the functions and the collation `quarrysql` registers; [its README](../../quarrysql/README.md#exact-decimals) says what each does. A program that writes such a schema without opening a database takes their names from this package's constants, and links no driver:
+A SQLite table's own expressions (generated columns, CHECK constraints, indexes) call the functions and the collation `quarrysql` registers; [its README](../../docs/reference/sqlite-functions.md#exact-decimals) says what each does. A program that writes such a schema without opening a database takes their names from this package's constants, and links no driver:
 
 - `SQLiteDecimal*`: the exact-decimal functions (`SQLiteDecimalFunc` is `parse_decimal`, `SQLiteDecimalKeyFunc` is `parse_decimal_key`) and the collation `SQLiteDecimalCollation` (`quarry_decimal`).
 - `SQLiteSumFunc`, `SQLiteMinFunc`, `SQLiteMaxFunc`, `SQLiteAverageFunc`, `SQLiteBucketFunc`: the functions SQLite's group statements call.

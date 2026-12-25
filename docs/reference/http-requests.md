@@ -122,7 +122,7 @@ The query string on either body transport may carry only the parameters the endp
 - A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`. `ParseListPost` remains available.
 - A cursor from any list transport works on all three.
 - `POST {collection}` still creates rows.
-- `quarry/client` and the TypeScript SDK send every list and facets request as a `GET` until a client sets its URL bound (`MaxURLLength`, `maxURLLength`), past which the same request goes as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../../sdk/ts/README.md#large-filters)).
+- `quarry/client` and the TypeScript SDK send every list and facets request as a `GET` until a client sets its URL bound (`MaxURLLength`, `maxURLLength`), past which the same request goes as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../guides/typescript-queries.md#large-filters)).
 - A batch's `id[]` keys stay in the URL: the batch routes have no body form for them.
 
 ## HTTP QUERY

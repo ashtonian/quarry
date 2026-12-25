@@ -1,0 +1,247 @@
+# PostgreSQL provider
+
+How [`quarrypgx`](../../quarrypgx/README.md) runs a resource's requests on PostgreSQL: the batches and transactions each request takes, what a list's parts agree on, when a transaction runs again, where reads go with a replica, and how it binds values, searches and estimates totals. Read it to know what a request does to the database.
+
+- **Settings** are in [`quarrypgx`'s configuration](../../quarrypgx/README.md#configuration).
+- **Running it** is in [Operate quarry on PostgreSQL](../operations/postgresql.md), and its errors in [PostgreSQL errors](../operations/postgresql-errors.md).
+- **CockroachDB** runs over the same pgx transport: the [CockroachDB provider](cockroachdb.md).
+
+## How a request runs
+
+```mermaid
+sequenceDiagram
+    participant H as HTTP handler
+    participant R as quarry.Resource (on the provider)
+    participant E as SQL executor (quarry/internal/sqlexec)
+    participant P as quarrypgx provider
+    participant PG as PostgreSQL (pgx pool)
+    H->>R: ParseList(query), List(ctx, req, Scope)
+    R->>E: the composed list, with its sink
+    E->>P: Send: page, count, facets
+    P->>PG: one batch
+    PG-->>P: rows, total, facet rows (batch closed)
+    P-->>R: rows scanned through the row contract, into the sink
+    E->>R: the page's keys (sink)
+    E->>P: Send: one include read per relation, for the page's keys
+    P->>PG: one batch
+    PG-->>P: (owner, target) pairs
+    R-->>H: *filter.Page[T]: items, page_info, _relations, facets
+```
+
+### Statements and rows
+
+- Statements to the pool through `SendBatch`, and for a write through `Begin` (a transaction of its own) or `Exec` of a savepoint (in a transaction the resource runs in). Statement text and arguments come only from the resource's plans.
+- Rows scan through the resource's row contract (`quarryplan.RowScanner`): each column into the field the resource compiled it from — the column tag `core.WithColumnTag` names (default `db`), else the column convention over the field's JSON name, with embedded structs promoted as encoding/json promotes them and nil embedded pointers allocated.
+  - Columns omitted by `quarry.ReadColumns` stay zero.
+  - A `quarry.ReadExpr` column scans its expression's value under its column name.
+  - Declared JSON storage, the columns PostgreSQL types json or jsonb (`quarryplan.ScanJSON`, from the result's type OIDs) and, for a resource's own reads, a document pgx reads from no text in a column it types text use the checked JSON decoder described below ([json and text columns](value-model.md#documents-in-json-and-text-columns)).
+  - A `timestamptz`, which pgx reads in the process's local zone, lands in UTC, in a nullable wrapper such as `sql.NullTime` and in an array too ([timestamps](value-types.md#timestamps)).
+
+## List consistency
+
+The page, count (or estimate) and facet statements run in one batch, the includes and expansions in a second once the page's keys are known. On a pool each statement sees its own snapshot, so a write that commits between them can make the total, a facet, an include or an expansion disagree with the page; an expansion's keys and rows are one statement and agree with each other.
+
+`devices.List(ctx, req, scope, quarry.OneSnapshot())` reads every part from one snapshot. On the pool it reads in a `REPEATABLE READ READ ONLY` transaction whose `BEGIN` leads the first batch and whose `COMMIT` ends the last, so it costs no extra round trip (an empty page that asks for includes sends the `COMMIT` alone). The connection is held from the first batch to the last.
+
+A list whose batch fails — the first, the last or the only one — rolls its transaction back under the settle timeout before the connection returns to the pool; a connection whose rollback goes unconfirmed is discarded by the pool, which ends the transaction with the server's backend.
+
+A cancelled list ends its transaction either way pgx handles a cancellation:
+
+- Under pgx's default the connection closes, and the pool discards it.
+- Under `pgconn.CancelRequestContextWatcherHandler` the server cancels the statement (`57014`, which the error carries rather than `context.Canceled`), and the transaction is rolled back and the connection kept.
+
+In a transaction the resource runs in (`In`):
+
+- It reads there when the transaction is `REPEATABLE READ` or `SERIALIZABLE`, whose snapshot is the transaction's own.
+- At `READ COMMITTED`, which `Provider.Begin` and pgx's `Begin` give, it is refused with `quarry.ErrSnapshotIsolation` (`quarry: devices: snapshot: the transaction takes a snapshot per statement, not one for the list (READ COMMITTED)`) before any row is returned, and the transaction stays usable.
+
+The isolation check (`SELECT current_setting('transaction_isolation')`) leads the list's first batch. `TestList_OneSnapshot` holds it: a writer that deletes a row and adds a label between the list's total and its facets changes the facets and the includes without the option, and nothing with it.
+
+## How a write runs
+
+`Update` returns a `quarry.UpdateResult`:
+
+- `Changed`, the target rows whose columns the update wrote, stamped and counted.
+- `Unchanged`, the target rows it left — every row of a plan that assigns no column (an empty patch reads its targets, a relation-only patch locks them) and, under `SkipUnchanged`, the rows the patch already described.
+- `RelationRows`, the junction rows its membership changes deleted and inserted, zero when none changed.
+
+Emit a per-row event for `Changed` and a membership event when `RelationRows` is not zero. No row in either slice means not found.
+
+Every write runs:
+
+- In a transaction of its own on a pool or connection — `BEGIN`, its batches, then `COMMIT` once every returned row has scanned, so an update of columns alone is three round trips.
+- Under a savepoint (`quarrypgx_update`) in a transaction the resource runs in (`In`), so that transaction can still roll it back.
+
+A write changes the relation memberships of the rows the owner statement returned only (changed, then unchanged), never the requested keys.
+
+For a resource with [computed columns](../guides/response-fields.md#computed-columns) it then reads those rows again, in the batch that changes the memberships and after the changes, so a column over a relation's pairs returns them as the update left them rather than as the owner statement read them. The changed and the unchanged rows are read again apart, so each keeps its side of the split.
+
+A [`SkipUnchanged`](../guides/updates.md#skipping-unchanged-rows) plan sends `plan.Current` and then the guarded `UPDATE` in one batch of the update's transaction: `Current` locks every target first, the update writes only the rows it changes, and the rows `Current` read and the update did not return are exactly `Unchanged`.
+
+`UpdateBatch` runs in one transaction (a savepoint in a transaction the resource runs in): every chunk's `Current` in one batch, locking its targets in key order, each checked against its keys; then every `Owner` in a second batch. `Changed` are the rows the owners wrote, chunk by chunk; `Unchanged` the locked rows a `SkipUnchanged` owner left.
+
+What runs, in what order, and what the result holds is the SQL executor's (`quarry/internal/sqlexec`), shared with [`quarrysql`](../../quarrysql/README.md); the resource composes each request and scans the rows it gets back.
+
+What is pgx's — the batches the statements are pipelined in, the rows' JSON column types, the transaction or savepoint and how each is settled, and which failures are `quarry.ErrSerialization` or `quarry.ErrCommitUnknown` — is [`quarry/internal/pgxconn`](../../internal/pgxconn/README.md), shared with [`quarrycrdb`](../../quarrycrdb/README.md). This package holds PostgreSQL's dialect and settings, and the server and collation checks.
+
+## Retries
+
+PostgreSQL aborts a transaction it cannot order among concurrent ones with `40001` (`could not serialize access`), which only `REPEATABLE READ` and `SERIALIZABLE` raise, and one it chooses to break a deadlock with `40P01`, at a statement or at `COMMIT`. Either kept nothing, and quarry marks both `quarry.ErrSerialization`.
+
+Under `READ COMMITTED`, PostgreSQL's default, quarry's own writes lock the rows they target in key order and do not deadlock on each other ([operations](../operations/postgresql.md)). An abort that remains involves:
+
+- A writer that locks rows in its own order.
+- A trigger that raises one.
+- Sessions whose `default_transaction_isolation` (the DSN, the pool's `RuntimeParams`, the role's or the database's) is stricter, under which `40001` is routine.
+
+By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_attempts` 1) and returns the abort, so the caller decides: served through `quarryhttp`, it is answered `503` E2128 with `Retry-After` ([failures](../operations/http-binding.md#failures-no-route-answers)). Given a retry policy (`Retries`, or `max_attempts` above 1, with `retry_backoff` and `retry_backoff_max`) it runs the transaction again as [`quarrycrdb`](cockroachdb.md#transactions-and-retries) does by default, through the pgx transport they share:
+
+| Where it runs | With a retry policy | What is kept | Tested by |
+|---|---|---|---|
+| A write in a transaction of its own (`Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`, on a pool) | Run again from its `acquire`, on a connection and in a transaction of its own, after `40001` or `40P01` at any statement or at its `COMMIT`, up to `max_attempts`, after a jittered wait; never after a `COMMIT` whose outcome is unknown, as the write may have been applied | Nothing of an aborted attempt | [`TestRetries_RunAnAbortedWriteAgainToSuccess`, `TestRetries_StopAtTheirBound`, `TestOpen_TakesTheRetryPolicyFromItsConfig`](../../quarrypgx/retry_integration_test.go) |
+| A one-snapshot list on a pool (`List` with `quarry.OneSnapshot`) | Run again after an abort at any statement or its `COMMIT`, and after a `COMMIT` whose outcome is unknown, which leaves only its reads unconfirmed | Nothing: the list writes nothing, and the next attempt reads into an empty page | The transport's verdicts ([`TestDB_AttemptsReportWhetherEachMayRunAgain`](../../internal/pgxconn/again_test.go)); the retry on CockroachDB ([`TestList_OneSnapshotRetriesSerializationFailures`](../../quarrycrdb/snapshot_integration_test.go)) |
+| An application's function run by `quarry.Provider.Transact` | Run again whole, from its `begin`, in a new transaction | Nothing of an aborted run: the function must do nothing outside its transaction that another run would repeat | [`TestRetries_RunTheApplicationsTransactionWholeOrNotAtAll`](../../quarrypgx/retry_integration_test.go) |
+| A write in a transaction the application holds (`Tx`, `Provider.Begin`) | Returned at once as `quarry.ErrSerialization`; never run again | The application's transaction is the unit to roll back and run again | [`TestRetries_RunTheApplicationsTransactionWholeOrNotAtAll`](../../quarrypgx/retry_integration_test.go) |
+
+On the first row the result is the committed attempt's, and an observer sees each attempt's stages under its number. Once the attempts run out the error says how many ran (`quarrypgx: 3 attempts: …`).
+
+Without a policy, `TestRetries_ByDefaultAnAbortedTransactionRunsOnce` holds the default: one attempt of a write and of a `Transact` function, the abort returned, and the write sent again by the caller succeeding. The tests raise the aborts from triggers, the first few times each fires: a `BEFORE UPDATE` trigger at the statement, a deferred constraint trigger at `COMMIT`.
+
+Turn a policy on where aborts are expected: sessions at `REPEATABLE READ` or `SERIALIZABLE`, or tables other writers lock out of key order. Give each request a deadline that covers `max_attempts` attempts and their waits; a request whose context ends runs no further attempt (`quarrypgx: waiting to retry after attempt 2: …`). A write that exhausts its attempts is contended on the same rows: shorten the competing transactions, or make them lock in key order, before raising `max_attempts`.
+
+## Read replicas
+
+A provider opened with a reader (`Reader`, or `reader.dsn` through `Open`) runs every read outside a transaction on the reader's pool: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's `REPEATABLE READ READ ONLY` transaction (`quarry.OneSnapshot`), which a hot standby serves.
+
+Everything else runs on the pool `New` was given:
+
+- Every write.
+- Every request in a transaction the resource runs in (`In`, `Provider.Transact`).
+- The application's own statements (`quarryplan.QueryStatement`).
+- The catalog check.
+- A read that asks for the writer with `quarry.Primary()`.
+
+A write is therefore never sent to the reader, whose sessions may refuse every write (`default_transaction_read_only`), as a standby's do.
+
+A replica applies the primary's commits after they return, so a read on it may miss a write committed a moment before, the caller's own included. Read what must follow a write with `quarry.Primary()` (`devices.Get(ctx, req, key, scope, quarry.Primary())`), or in the write's transaction. The reader's lag is the replica's (`pg_stat_replication.replay_lag` on the primary); quarry neither measures nor bounds it.
+
+A long read on a hot standby can be cancelled by the replay of a change its snapshot still needs: `canceling statement due to conflict with recovery` (SQLSTATE `40001`, which the error carries as `quarry.ErrSerialization`). Turn on `hot_standby_feedback` on the standby, or raise `max_standby_streaming_delay`, or read that request with `quarry.Primary()`.
+
+Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included, so the reader's pool saturation and failures are told apart from the writer's ([observing stages](../operations/observability.md)).
+
+`TestCorpus/Reader_ServesReadsOutsideATransaction` holds the split on a reader whose sessions refuse every write; `TestOpen_OpensTheReadersPool`, `Open`'s pools and their limits.
+
+## Execution modes
+
+Every argument that carries a field's value, a `bytea` column's bytes aside, binds as a `string`:
+
+- Its canonical text, or for a set or an array one array literal of its elements' canonical text.
+- An array literal is written as PostgreSQL writes an array (`{a,"b c","d\"e"}`: an element quoted where it is empty, spells NULL or holds a delimiter, a brace, a quote, a backslash or white space).
+- The string is typed by the column it is compared with or written to, or by the cast the statement gives it where no column types it (`::jsonb` for a document, `::numeric` for a decimal path or a range facet's bound, `::double precision` for a geo coordinate).
+
+pgx sends a string in the text format, which every type reads, without trying the binary format first: a `[]string` bound to an array of another type (`bigint[]`, `uuid[]`) it would encode in binary, fail, and format the whole slice into the error it discards before sending the text.
+
+Under the simple protocol the literal is written into the statement untyped, so an update's change predicate (`SkipUnchanged`) compares a text array column's text with the literal's own, which is the column's when it holds those elements.
+
+So every pgx `QueryExecMode` runs them, and the column's own input reads each value as `$eq` and a write bind it in every mode:
+
+- A date or an integer a text column holds is found and written as its text.
+- A float as the shortest text that reads back as the same float64.
+- NaN and the infinities as `float8` spells them.
+- A timestamp at the microsecond PostgreSQL rounds its text to.
+
+Tested by:
+
+- `TestEveryExecMode` runs a list walk and an update in each.
+- `TestListPartial_WalksInEveryExecMode` runs a list under a field mask.
+- `TestTypedValues_EveryExecMode` runs an update writing a column of each type, a date into a text column among them, which `$eq` and `$in` then find as they find an integer a text column holds, and a walk over a float key whose cursors carry NaN and the infinities. It sends every statement again through database/sql.
+
+Sets and key sets:
+
+- A set (`$in`, `$nin`, a lookup's `WhereIn`) and a key set of one column bind their members' canonical text as one array, which `= ANY` types as the column's array.
+- A key set of several columns, an include's or an expansion's owners and a pair table's insert without a target table bind each key column as one array typed as the column (`COALESCE($n, ARRAY[(NULL::<table>).<column>])`). An enum's, a domain's or citext's array is among them, which pgx holds no codec for and sends as text: each key binds as its canonical text, which the column reads.
+
+`TestKeyTypes_EveryExecMode` runs:
+
+- Each relation kind's include and expansion, pair writes with and without a target table, and an update by keys of two columns writing their pairs, which a list includes, over uuid, uuid NOT NULL domain, citext, varchar and int2 keys in each mode.
+- The pair writes and an update by one key over enum keys, which a list or an include refuses to order (see Troubleshooting).
+- Every statement it sent again through database/sql (pgx's `stdlib`).
+
+A list under a field mask (`ListPartial`) selects the columns that mask needs, so each set of masked columns is a statement text of its own. Under the two caching modes each is one more prepared statement or description in the connection's cache, which pgx bounds by `StatementCacheCapacity` and `DescriptionCacheCapacity` (512 by default), evicting the least recently used.
+
+| `ConnConfig.DefaultQueryExecMode` | Use |
+|---|---|
+| `QueryExecModeCacheStatement` (default) | Recommended: prepared once per connection, binary protocol |
+| `QueryExecModeCacheDescribe` | Behind PgBouncer in transaction mode with statement caching off |
+| `QueryExecModeDescribeExec` | No cache; one extra round trip per statement |
+| `QueryExecModeExec`, `QueryExecModeSimpleProtocol` | Poolers or proxies that cannot prepare; text encoding |
+
+What each path needs of the connection, and so of a pooler between the provider and the server:
+
+| Path | Runs as | Needs | PgBouncer statement mode |
+|---|---|---|---|
+| `List`, `ListPartial`, `Facets`, `quarryplan.QueryStatement` | One batch, or two for a list with includes; no transaction | Nothing: each statement reads its own snapshot | Runs |
+| `List` with `quarry.OneSnapshot()` | `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` leading the first batch, `COMMIT` ending the last | One server connection for the transaction | Refused before anything is sent (`quarry.ErrUnsupported`) |
+| `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore` | `BEGIN`, its batches, `COMMIT` | One server connection for the transaction: an update's `Current` and a delete's `lock` hold every target through the later sends, which keeps an update's changed and unchanged split exact | Refused at `begin` |
+
+Use a direct connection or a pooler in transaction (or session) mode for the second and third rows; PgBouncer in transaction mode runs all three in every execution mode, prepared statements included. PgBouncer in statement mode holds a server connection only until the end of a batch, so neither path can run behind it, and nothing is written:
+
+- A write's `BEGIN` is refused by PgBouncer, which closes the client connection (`quarry: devices: begin: FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`); the pool discards it.
+- A one-snapshot list is refused by the provider before it sends anything, whether it would take one batch or two: `quarry: devices: the postgres provider does not support one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode`, which `errors.Is` matches to `quarry.ErrUnsupported`.
+  - It reads the mode PgBouncer 1.26 and later report to each connection at login (`pgbouncer.pool_mode`), so it detects statement mode only on 1.26 and later.
+  - An older PgBouncer reports none: a list of one batch, which holds its `BEGIN` and `COMMIT`, then runs in one snapshot.
+  - On an older PgBouncer a list with includes is refused by PgBouncer at its first batch's `BEGIN`, as an update is (`quarry: devices: begin: FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`, measured on PgBouncer 1.25.1 in every execution mode), and the pool discards the connection.
+
+`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.1 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
+
+`pgx.NamedArgs` rewrites whole statements and cannot compose with the plans' positional placeholders; it is not used.
+
+## JSON storage
+
+Declared JSON columns and inferred PostgreSQL JSON/JSONB results decode as typed Go values: a stored JSON string becomes a Go string, and JSON-encoded bytes become the decoded byte slice. Native text, bytea and array columns retain pgx's normal codecs.
+
+SQL NULL leaves the destination field zero. A present JSON document decodes into its field once the row's scan has returned, with custom JSON decoders called once, and its canonical map keys and recognized struct-member names are checked. pgx hands the column's bytes over without copying them first (`pgtype.BytesScanner`), and the scan holds them in a buffer it reuses from row to row.
+
+Lossy spellings such as `{"01":1}` into `map[int]int` are rejected. Custom JSON subtrees, interfaces and `json.RawMessage` retain their documented opaque representation.
+
+A present JSON `null` cannot be represented by a nil map, slice, pointer or interface without losing its distinction from SQL NULL; use `json.RawMessage` to retain that document. A row whose document fails to decode or its key check is not returned: the read fails with an error naming the column. Lists, empty-patch reads and update results use the same decoding boundary.
+
+## Search
+
+A resource searches its `quarry:"search"` fields by substring unless it is built with `quarry.SearchLanguage` ([search and facets](../guides/search-and-facets.md)).
+
+- **Substring**, the default: each field compiles as `$ilike` compiles, `"products"."name" ILIKE $2 ESCAPE '\'` with the query escaped between `%` signs, the fields ORed. `ILIKE` lower-cases by the column's collation, the database's default unless the column declares one ([search folds](capabilities.md#search-folds)):
+  - Under `en_US.utf8` and `pg_c_utf8` it finds what every other provider finds.
+  - Under `"C"` it folds ASCII letters alone, so `éclair` misses `Éclair`.
+  - Under an ICU collation it folds by Unicode's full mapping.
+
+  A trigram index on each searched field serves it, the fields' indexes combined for the OR (`BitmapOr` in the plan):
+
+  ```sql
+  CREATE EXTENSION IF NOT EXISTS pg_trgm;
+  CREATE INDEX products_name_trgm ON products USING gin (name gin_trgm_ops);
+  ```
+
+  Without one, a search reads every row its filter leaves.
+- **Stemmed full text**, `quarry.SearchLanguage("english")`: `to_tsvector('english', coalesce("products"."name", '') || ' ' || coalesce("products"."description", '')) @@ plainto_tsquery('english', $2)`, the fields in the order the struct declares them. One GIN index on that expression serves it, written as the statement writes it, with the configuration and the fields in that order:
+
+  ```sql
+  CREATE INDEX products_search ON products USING gin (to_tsvector('english', coalesce(name, '') || ' ' || coalesce(description, '')));
+  ```
+
+## Estimated totals
+
+`include_total=estimated` ([totals](../guides/lists.md#totals)) sends `EXPLAIN (FORMAT JSON) SELECT 1 FROM <table> WHERE …`, the count's `WHERE` with its bound values, in the page's batch, in the count's place, and reads the top plan node's `Plan Rows`.
+
+- An estimate at or above the resource's `EstimateThreshold` (10,000 by default) is the page's `total_count`, flagged `total_count_estimated`.
+- Below it the count runs in the next batch, beside the includes when the list has any, and the total is exact.
+
+`EXPLAIN` plans the statement without running it, so the estimate costs one planning, whatever the table holds. It runs wherever the count does: in every execution mode and behind PgBouncer in either pooling mode (`TestEveryExecMode`, `TestPgBouncer_StatementModeRefusesTransactions`), and, reading nothing, on a reader.
+
+The planner estimates from the table's statistics, which `ANALYZE` gathers and autovacuum refreshes once enough of the table has changed (`autovacuum_analyze_scale_factor`, 10% of its rows by default).
+
+- *After a bulk load*, run `ANALYZE <table>`: until then the estimate can be far off, and a table never analyzed is estimated from its size on disk alone.
+- *A stale estimate* is an estimated total that drifts from `SELECT COUNT(*)` over the same filter by more than the share of rows changed since the last analyze. Check `pg_stat_user_tables` (`last_analyze`, `last_autoanalyze`, `n_mod_since_analyze`) for the table, and analyze it, or lower its `autovacuum_analyze_scale_factor`, if it changes faster than autovacuum keeps up.
+- *Correlated conditions* (`category` and `brand`, where one implies the other) multiply their selectivities and underestimate; `CREATE STATISTICS … (dependencies) ON category, brand FROM products` and an `ANALYZE` correct that. A condition the planner has no statistics for (a JSON path, a function of a column, a relation's `EXISTS`) takes a default selectivity, so its estimate tells the order of magnitude at best.
+
+The estimate is never a count: show it as one ("about 1.2M"), and ask for `exact` where a client compares totals.

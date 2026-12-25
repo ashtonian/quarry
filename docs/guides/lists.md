@@ -87,7 +87,7 @@ A list body carries it as `"offset": 100`, `ListInput` and `client.ListParams` a
 
 The threshold is `quarry.EstimateThreshold(n)` on the resource, `quarry.DefaultEstimateThreshold` (10,000) by default; 0 answers every estimated total with the estimate, and a negative one is refused by `New`. `List(ctx, req, scope, quarry.ExactBelow(n))` overrides it for one list, a choice the server makes and no request can.
 
-- An estimate is only as good as the table's statistics: [estimated totals](../../quarrypgx/README.md#estimated-totals) covers `ANALYZE` and what a stale estimate looks like.
+- An estimate is only as good as the table's statistics: [estimated totals](../reference/postgresql.md#estimated-totals) covers `ANALYZE` and what a stale estimate looks like.
 - Under `OneSnapshot` the estimate and the count below the threshold run in the list's snapshot, as the count does.
 - The stage observer reports the estimate as `observe.StageEstimate` (`estimate`), and `quarryplan.ListPlan.Describe` describes it, and the count after it, whether the count runs or not.
 - Facets are always counted.
@@ -132,7 +132,7 @@ A float or decimal column may hold values no request carries:
 
 They order as the database orders them, ascending: `-Infinity`, the finite values, `Infinity`, then on PostgreSQL `NaN`, every NaN equal, before NULL.
 
-- On CockroachDB they order likewise, though it orders NaN first itself: quarry orders by `(x = 'NaN', x)` there, and ranges and seeks hold NaN above every number ([differences](../../quarrycrdb/README.md#differences-from-postgresql)).
+- On CockroachDB they order likewise, though it orders NaN first itself: quarry orders by `(x = 'NaN', x)` there, and ranges and seeks hold NaN above every number ([differences](../reference/cockroachdb.md#differences-from-postgresql)).
 - On SQLite a float's NaN row is a NULL row.
 
 A page may end on any of them: the cursor carries a float as it is and a decimal as the text `numeric` writes it (`NaN`, `Infinity`, `-Infinity`), and the next page, forwards or backwards, seeks from it in that order.

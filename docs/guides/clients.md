@@ -35,7 +35,7 @@ The client needs a server that implements the [HTTP contract](../reference/http-
 
 `patch(key, input)` takes a row's key: one value, or for a key of several columns a tuple of a value per column in key order, the handle typed `resource<Stock, [string, string]>("stock")` so a key of another arity does not compile. It sends `PATCH /stock/w1/a%2Fb`, the wire form the item routes read (`Table.ParseKey`). `patchMany`'s `id[]` holds one value per row, so it addresses only a key of one column.
 
-A row type types a filter by its members, any operator on any member. A handle given the resource's capabilities as well is `resource<Product, string, Products>("products")`, with `Products` a `ResourceCapabilities` declaration emitted from the schema document. It compiles only ([typed resources](../../sdk/ts/README.md#typed-resources)):
+A row type types a filter by its members, any operator on any member. A handle given the resource's capabilities as well is `resource<Product, string, Products>("products")`, with `Products` a `ResourceCapabilities` declaration emitted from the schema document. It compiles only ([typed resources](typescript-queries.md#typed-resources)):
 
 - The operators each field declares.
 - The sortable fields, the includable relations and the facetable fields.
@@ -47,13 +47,13 @@ A refusal is an `ApiError` matched by its code against `Code`'s constants, as th
 The SDK binds every route `exchange.Routes` and `exchange.SchemaRoutes` build.
 
 - `get` resolves the row with its `etag`, the answer's `ETag`, and `replace`, `patch` and `delete` take it back as `ifMatch`, so a write lands only on the state it was decided on (412 otherwise).
-- `create` and `replace` bodies are validated against the document's `create` and `replace` sections under `validateBeforeSend`, held to the same corpora as the Go parsers ([reads and writes of a row](../../sdk/ts/README.md#reads-and-writes-of-a-row)).
-- A server's own routes, an action on a row among them, are reached with `request`, through the client's transport, payload encoder and error decoding ([other routes](../../sdk/ts/README.md#other-routes)):
+- `create` and `replace` bodies are validated against the document's `create` and `replace` sections under `validateBeforeSend`, held to the same corpora as the Go parsers ([reads and writes of a row](typescript-rows.md#reads-and-writes-of-a-row)).
+- A server's own routes, an action on a row among them, are reached with `request`, through the client's transport, payload encoder and error decoding ([other routes](typescript-rows.md#other-routes)):
   - `client.request(method, path, opts)` sends to any path below `baseURL`.
   - A handle's `request(method, { key, path, query, body })` sends to its collection or to a row's path, a segment per key value as `patch` writes it.
   - The caller states the response and body types, and `response: "none"` reads a 204 as `undefined`.
 
-A generated TypeScript SDK keeps its types and a binding per operation and takes the client, the resource methods, `request`, the errors, iteration and validation from the package: [generated SDKs](../../sdk/ts/docs/generated-sdks.md). A generated Go SDK's split is in `quarry/client`'s README, [For generated SDKs](../../client/README.md#for-generated-sdks).
+A generated TypeScript SDK keeps its types and a binding per operation and takes the client, the resource methods, `request`, the errors, iteration and validation from the package: [generated SDKs](generate-a-typescript-sdk.md). A generated Go SDK's split is in `quarry/client`'s README, [For generated SDKs](generate-a-go-sdk.md#what-a-generator-emits).
 
 ## Go client
 
@@ -73,7 +73,7 @@ q, err := client.ListParams[Product]{
 }.Untyped().Values()
 ```
 
-A handle builds conditions of its row, `client.Cond[Product]`; a relation's `Some` and `None` take conditions of its target's row (`Tag`), and an array's take conditions on its element. Server code builds its conditions with the same types, such as those `Resource.Query` takes, so it builds the value the Go client sends. A catalog written by hand costs each row type its handle types' methods to compile, and one [quarrygen](../../quarrygen/README.md) writes does not ([what a row type costs to compile](../../client/README.md#what-a-row-type-costs-to-compile)).
+A handle builds conditions of its row, `client.Cond[Product]`; a relation's `Some` and `None` take conditions of its target's row (`Tag`), and an array's take conditions on its element. Server code builds its conditions with the same types, such as those `Resource.Query` takes, so it builds the value the Go client sends. A catalog written by hand costs each row type its handle types' methods to compile, and one [quarrygen](../../quarrygen/README.md) writes does not ([what a row type costs to compile](../reference/go-client-fields.md#what-a-row-type-costs-to-compile)).
 
 Patches are a struct of `client.Nullable` members with the `omitzero` option (a merge patch), or a `[]client.Operation` (a JSON Patch, which also adds and removes relation members). The client sends only what the grammar can express and leaves every other check to the server; its tests hold it to the same filter and patch corpora as the TypeScript SDK.
 
@@ -87,7 +87,7 @@ The answers decode into the client's types, generic over the row type:
 
 A number of an untyped document is a `json.Number` in them, as it is [on the server](../reference/value-model.md#numbers-in-a-stored-document). A refused request reads with `client.DecodeError(status, body)`, an `*client.Error` matched with `errors.As` whose code is an `errors.Is` target (`client.CodeUnknownField`).
 
-The client's tests decode every answer this package's handlers recorded on every engine (`testdata/sdk_wire.json`, regenerated with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`) and encode it back unchanged. The client README's [For generated SDKs](../../client/README.md#for-generated-sdks) says what a generator emits per resource.
+The client's tests decode every answer this package's handlers recorded on every engine (`testdata/sdk_wire.json`, regenerated with `go test -tags=integration -run 'TestCorpus/SDKWire' ./quarrysql -update`) and encode it back unchanged. The client README's [For generated SDKs](generate-a-go-sdk.md#what-a-generator-emits) says what a generator emits per resource.
 
 [`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends those requests and decodes the answers (`go get github.com/ashtonian/quarry/client/quarryclient@latest`), over an `*http.Client` built with [`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md), which carries the credentials, retries and deadlines.
 

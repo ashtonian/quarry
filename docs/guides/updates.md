@@ -178,7 +178,7 @@ if len(res.Changed)+len(res.Unchanged) == 0 {
 
 `Current` goes first because its lock holds every target while `Owner` compares them, so the two split one set of rows: the unchanged rows are exactly those the update compared and left. Run the other way, under READ COMMITTED a row another transaction changes or deletes between the two statements would read as it then stands, or not at all.
 
-- SQLite has no row lock; the transaction must hold the write lock from `Current` to `Owner` so no other writer commits between the two. The SQLite provider begins the transactions it settles itself with `BEGIN IMMEDIATE`, and an application's own transaction (`quarrysql.Tx`) needs a connection that begins transactions so, `_txlock=immediate` ([SQLite configuration](../../quarrysql/README.md#sqlite-configuration)).
+- SQLite has no row lock; the transaction must hold the write lock from `Current` to `Owner` so no other writer commits between the two. The SQLite provider begins the transactions it settles itself with `BEGIN IMMEDIATE`, and an application's own transaction (`quarrysql.Tx`) needs a connection that begins transactions so, `_txlock=immediate` ([SQLite configuration](../operations/sqlite.md#database-settings)).
 - The PostgreSQL provider sends `Current` in a batch of its own, then `Owner` for the rows it locked ([locked targets](#locked-targets)).
 - `Unchanged` is the rows `Current` read whose keys the rows `Owner` returned lack: a row the patch changed and moved out of a `ByFilter` target is in `Changed` alone.
 
@@ -215,7 +215,7 @@ More on six of those rows:
 - Any column:
   - On PostgreSQL every type quarry writes but a document and a decimal has one output text per value, so the text is the value.
   - The PostgreSQL equality types the placeholder as the column — an enum, a domain — since PostgreSQL types it at its first use and the WHERE precedes the SET clause.
-  - On SQLite a column of a type whose text spells one value more than one way — the rows that say "by value" — must also differ by value: `(col COLLATE BINARY IS NOT <value> AND parse_canonical(col, '<kind>') IS NOT parse_canonical(<value>, '<kind>'))`. That is the form [`parse_canonical`](../../quarrysql/README.md#change-comparison) gives two values of one value, which `ComposedPatch.Apply` compares too.
+  - On SQLite a column of a type whose text spells one value more than one way — the rows that say "by value" — must also differ by value: `(col COLLATE BINARY IS NOT <value> AND parse_canonical(col, '<kind>') IS NOT parse_canonical(<value>, '<kind>'))`. That is the form [`parse_canonical`](../reference/sqlite-functions.md#change-comparison) gives two values of one value, which `ComposedPatch.Apply` compares too.
 - Decimal:
   - On PostgreSQL quarry binds and reads a decimal in one canonical text (`1.50` binds as `1.5`), and a `numeric(p,s)` column stores scale `s` whatever text is bound, so value equality is the read's equality.
   - The one boundary there: a scale another writer stored in an unconstrained `numeric` column (`1.50` where quarry writes `1.5`) is not part of the value, and a patch of the same number leaves it.
@@ -229,7 +229,7 @@ More on six of those rows:
   - In jsonb's text key order, whitespace and duplicate keys do not count; a number's scale (`1.0` against `1`), which a read returns, does.
   - A PostgreSQL `json` or `text` column compares as a `jsonb` one: a document whose stored text differs only in whitespace or key order counts as unchanged, although a read returns that text.
   - A PostgreSQL `text` column holding text that is not JSON fails the update (`invalid input syntax for type json`).
-  - On SQLite a number's scale does not count, since SQLite stores none ([stored documents](../../quarrysql/README.md#stored-documents-and-arrays)): `1.0` written over `1` is unchanged here and a change on PostgreSQL.
+  - On SQLite a number's scale does not count, since SQLite stores none ([stored documents](../reference/sqlite.md#stored-documents-and-arrays)): `1.0` written over `1` is unchanged here and a change on PostgreSQL.
   - On SQLite a row another writer stored in another spelling is unchanged and keeps that spelling; an update that skips nothing stores the one text.
   - A stored document that is not JSON text, or not valid UTF-8, fails the SQLite update (`parse_canonical: document: decoding the stored document: …`).
 - What a type writes itself, on PostgreSQL:

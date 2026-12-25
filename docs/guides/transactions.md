@@ -15,7 +15,7 @@ err = tx.Commit(ctx)
 
 A write in it runs under a savepoint, so a failed write leaves the transaction as it was and usable, with one exception.
 
-On CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins. So roll the transaction back and run it again from its start. A write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../../quarrycrdb/README.md#transactions-and-retries)).
+On CockroachDB, `quarry.ErrSerialization` in a transaction that has read or written before the write means the database aborted the whole transaction, and refuses the rollback to the savepoint, which the error joins. So roll the transaction back and run it again from its start. A write that is the transaction's first statement leaves it usable there too ([`quarrycrdb` transactions](../reference/cockroachdb.md#transactions-and-retries)).
 
 No provider runs a write in the application's transaction again itself. `Provider.Transact` runs the application's whole transaction again instead, under the provider's retry policy ([transactions run again](write-concurrency.md#transactions-run-again)).
 
@@ -24,7 +24,7 @@ A transaction another provider began, or a wrapped one of another kind of provid
 `Provider.Begin` waits under the context for what the transaction runs on, so the wait keeps the context's deadline:
 
 - On `quarrypgx` and `quarrycrdb`, a pool connection and its `BEGIN`.
-- On `quarrysql`, a connection. It then begins `BEGIN IMMEDIATE` past the context's cancellation, the busy timeout bounding its wait for the write lock ([SQLite configuration](../../quarrysql/README.md#sqlite-configuration)).
+- On `quarrysql`, a connection. It then begins `BEGIN IMMEDIATE` past the context's cancellation, the busy timeout bounding its wait for the write lock ([SQLite configuration](../operations/sqlite.md#database-settings)).
 
 On every provider the transaction, once begun, is not bound to the context's cancellation. It lasts until `Commit` or `Rollback`, so the handler that settles it decides what it keeps, and each statement in it runs under the context its own call is given.
 

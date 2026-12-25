@@ -113,7 +113,7 @@ The operator contract is shared where supported, and the [capability matrix](cap
   - Boxes must not cross the antimeridian.
   - A JSONB point's `lat` and `lon` members are numbers, or strings holding numbers, as `(doc->>'lat')::float8` reads them (hexadecimal, `NaN` and `Infinity` included; a point holding NaN or an infinity matches nothing), and a duplicated member reads its last value.
   - A point that is not an object, or lacks a member or holds a null one, is NULL.
-  - SQLite decides every geo operator through `quarrysql`'s functions ([quarrysql](../../quarrysql/README.md#functions)); it and `filtermem.Evaluate` refuse native `geography` / `geometry` storage (E2115).
+  - SQLite decides every geo operator through `quarrysql`'s functions ([quarrysql](sqlite-functions.md)); it and `filtermem.Evaluate` refuse native `geography` / `geometry` storage (E2115).
   - A member holding anything else (a boolean, text float8 rejects, a number beyond its range) makes PostgreSQL refuse the query, where SQLite and `filtermem.Evaluate` read the point as NULL.
 - Relations compile to correlated `EXISTS` / `NOT EXISTS`: `$eq x` — some related row is x; `$ne x` — none is; `$null: true` — no related rows.
 

@@ -139,7 +139,7 @@ Add the column's `DEFAULT` in a migration.
 
 An index the migrations put over a document or array column refuses what its database finds equal, as one over an interval does, and the databases differ on two kinds of value:
 
-- **A document**: declare the column `jsonb`, which PostgreSQL and CockroachDB compare by value, as SQLite compares the [one text quarry stores](../../quarrysql/README.md#stored-documents-and-arrays) ([`UniqueDocuments_RefuseEqualValues`](../../internal/corpus/documents/document_unique.go)).
+- **A document**: declare the column `jsonb`, which PostgreSQL and CockroachDB compare by value, as SQLite compares the [one text quarry stores](../reference/sqlite.md#stored-documents-and-arrays) ([`UniqueDocuments_RefuseEqualValues`](../../internal/corpus/documents/document_unique.go)).
   - PostgreSQL puts no unique index over `json`.
   - Both compare a `text` column by its text, and one document has several there: a value written whole is stored as `encoding/json` writes it (`{"a":2,"b":1}`), what a merge or member write leaves as `jsonb` writes it (`{"a": 2, "b": 1}`), and either keeps a number's scale (`1.0` beside `1`).
   - A `UNIQUE` `text` column can therefore hold one document twice.

@@ -23,7 +23,7 @@ The module and its released dependencies resolve independently of the repository
 For those modules:
 
 - **The providers:** run the same commands from each provider's directory. Or run `make test-quarry-unit`, `make test-quarry-race` and `make test-quarry-integration` from the repository root for every quarry module but `quarrycrdb`, whose integration tests `make test-quarry-cockroach` runs.
-- **The examples** are modules outside the workspace that replace quarry with this working tree. `make quarry-example-check` tests both, or run each one's own checks ([server](../../examples/server/README.md#verification), [sqlc](../../examples/sqlc/README.md#build-run-and-test)).
+- **The examples** are modules outside the workspace that replace quarry with this working tree. `make quarry-example-check` tests both, or run each one's own checks ([server](../../examples/server/README.md#tests), [sqlc](../../examples/sqlc/README.md#tests)).
 - **The sqlc example's generated code:** `make quarry-sqlc-generate-check` checks it against its SQL.
 
 ### The quick race check
@@ -39,7 +39,7 @@ For those modules:
 
 Run `make test-quarry-sdk` from the repository root, which first checks the pinned pnpm. Or, from `sdk/ts`, run `pnpm install --frozen-lockfile`, `pnpm run check`, `pnpm run check:compat`, `pnpm run lint`, `pnpm test`, and `pnpm run build`.
 
-Regenerate shared fixtures only when the contract change is intentional; the [SDK guide](../../sdk/ts/README.md#testing) lists the commands.
+Regenerate shared fixtures only when the contract change is intentional; the [SDK guide](../../sdk/ts/README.md#tests) lists the commands.
 
 ## Where each engine's tests run
 
@@ -54,7 +54,7 @@ Skipped backend tests are not a backend verification result:
 
 - With `QUARRY_REQUIRE_PG=1` an unset variable fails each test that asks for its server instead, which is how CI's PostgreSQL jobs run.
 - `QUARRY_REQUIRE_PGBOUNCER=1` does the same for the PgBouncer variables.
-- `QUARRY_REQUIRE_COCKROACH=1` fails the CockroachDB tests when `QUARRY_COCKROACH_DSN` is unset, as CI's CockroachDB job runs them ([`quarrycrdb` tests](../../quarrycrdb/README.md#build-run-and-test)).
+- `QUARRY_REQUIRE_COCKROACH=1` fails the CockroachDB tests when `QUARRY_COCKROACH_DSN` is unset, as CI's CockroachDB job runs them ([`quarrycrdb` tests](../../quarrycrdb/README.md#tests)).
 
 ## Benchmarks and profiles
 
@@ -102,3 +102,77 @@ More on five of those sources:
   - An SDK's client of a resource ([`client/quarryclient/internal/stencilprobe`](../../client/quarryclient/internal/stencilprobe/), in [the module's own test](../../client/quarryclient/stencil_test.go), 74).
   - A generic method or helper that could run without `T` fails its bound until it moves to code of no row type or the bound is raised deliberately ([generic code](compile-memory.md#generic-code)).
 - **Database corpus:** executor contract, observed stages (on CockroachDB, each attempt of a retried one-snapshot list and update too), lists, keysets, facets, filters, keys, values, updates, policies, relations, expansions, tenancy, reserved identifiers, SQLite query plans, filter's builders on the database, patch SQL, string literals, PostGIS geo measures.
+
+## The example server's tests
+
+The integration checks run every case on in-memory SQLite and, when `QUARRY_POSTGRES_DSN` names a PostgreSQL 17+ server and `QUARRY_COCKROACH_DSN` a CockroachDB cluster, again on each, every test on a schema or database of its own that it drops after. Without a variable its subtests skip, and `QUARRY_REQUIRE_PG=1` or `QUARRY_REQUIRE_COCKROACH=1` fails them instead.
+
+`TestWalkthrough` runs the [walkthrough](../../examples/server/README.md#walkthrough) as this README writes it on each database:
+
+- The setup's server through `run`, the binary's entry point, on the database the environment names.
+- Its tokens through the `token` command.
+- Then each step's curl command, its variables substituted, held to the step's status and body.
+
+A setup line or a curl flag it does not run fails it, so the walkthrough cannot drift from what it runs.
+
+The unit checks cover:
+
+- Explicit flags over environment values, omitted-flag precedence, the settings file beneath both, rejection of an unbounded shutdown and of an unknown log level, a reload changing the log level live.
+- The startup entry at any level, the TRACE level's name, the request entry at each level with its request ID, schema discovery at trace.
+- Each endpoint's bound address logged after binding both, a port in use, the API's or the metrics', failing before either `listening` and releasing the other, the shutdown entry, and the request timeout on every request's context.
+- The database settings' defaults (in-memory SQLite), the environment selecting PostgreSQL, the refusal of an unknown provider, the database having no flags, the DSNs and the signing key redacted from the startup entry.
+- The tokens: one minted verifies to its principal. A token past its expiry, signed with another key, altered, of another version or format, holding an unknown claim or an invalid tenant, user or role, or longer than its bound is refused, as is a signing key that is short or not hex.
+
+The integration checks request every route of the Routes table, on each database, each request authenticated as `acme`'s editor. They send the same routes through the Go resource client with that credential: page walks over GET and POST, facets, merge patches and JSON Patches of a product and a batch, the schema routes, coded errors, the readiness probe through its `Do`, and its `Config` loaded through `pkg/config`. They also hold that:
+
+- A request with no token, an invalid one or an expired one is 401 `E4010` with its challenge, on every authenticated route, and `GET /readyz` needs none.
+- Another tenant reaches none of `acme`'s products, by list, facet, relation filter or patch.
+- The `pricing` role writes the price and nothing else.
+- The request entry names the tenant, user and role.
+
+The checks hold as well that:
+
+- `run` serves on the database the settings select (with none set, in-memory SQLite) to the holders of tokens its `token` command prints, and closes it after the drain.
+- The seed keeps a persisted database's changes and holds each row once.
+- The readiness probe follows the database's ping.
+- A list answers in MessagePack where `Accept` prefers it, and a list body and a merge patch sent in MessagePack read as their JSON, a document that does not decode 422 `E2086`.
+- A list under a field mask, over GET and POST, answers only the masked members of each product, with the unmasked list's cursors, total and facets, a cursor that continues the walk, `[]` for no match and 422 `E2071` for a name that is no field.
+
+The integration checks include an expired deadline (504 `E2127`, no ERROR entry) and a cancelled request (499 `E2126`, a DEBUG entry) on every route that reaches the database. On PostgreSQL they include a patch whose transaction a trigger aborts with `40001`: 503 `E2128` with `Retry-After`, a WARN entry and nothing kept, then the same route succeeding.
+
+The unit checks hold each failure to its answer and its log entry:
+
+- A serialization failure 503 `E2128` at WARN.
+- An unanswered COMMIT 500 `E2129` at ERROR.
+- Any other failure 500 `E2130` at ERROR.
+- A deadline 504 `E2127` and a body cut short 400 `E2125` at WARN.
+- A client that left 499 `E2126` at DEBUG.
+- No answer carrying the cause's text, every entry carrying it, and each of the first two counted once.
+
+After one list on SQLite the metrics endpoint serves its `page` stage, timed on the metrics' clock, the pool's `go_sql_*` statistics, the statement cache's counts and both verdicts at zero. The integration checks serve the `acquire` stage and the `quarry_example_pgxpool_*` statistics after one list on PostgreSQL and CockroachDB, and `run` serves the stages of its requests on its metrics address.
+
+## The TypeScript SDK's checks
+
+CI runs `make test-quarry-sdk`, the registry checks and the packed consumer on Node.js 22.13.0, exactly the `engines` floor, and on the newest LTS; that job fails when the floor leg's version and `engines.node` differ, so raise both together.
+
+`make test-quarry-sdk`, which CI and the release workflow run, starts with the repository's pnpm contract, `tools/check-pnpm.mjs`. It fails:
+
+- When the pnpm on `PATH` is not the pinned release (`npm install --global pnpm@X.Y.Z` installs it into the active Node.js).
+- When the repository's pnpm projects pin different releases.
+- When `pmOnFail: ignore` is missing.
+- When `pnpm-lock.yaml` has YAML document markers. pnpm keeps a leading `packageManagerDependencies` document once written, so delete it by hand (from the first `---` line through the second).
+
+Builds use TypeScript 7 through `@typescript/native`; typed ESLint uses the supported TypeScript 6 API through the `typescript` alias, Microsoft's `@typescript/typescript6` package, whose compiler command is `tsc6`. These are development dependencies; the published client has no runtime dependencies.
+
+The tarball includes compiled output and original library source for declaration-map navigation; test sources stay out. JavaScript maps include their source text.
+
+From the repository root, `make quarry-sdk-release-check` installs the built tarball in a fresh consumer and verifies both TypeScript compilers, runtime subpath imports and packaged sourcemaps.
+
+To verify an existing public release, run `bash tools/check-quarry-sdk-release.sh --registry X.Y.Z`:
+
+- It requires the SDK's development dependencies.
+- It installs that exact version from the public npm registry with a fresh pnpm store and cache, retrying for up to `QUARRY_SDK_REGISTRY_RETRY_SECONDS` (300) while the registry does not show the version yet.
+- It then checks that the integrity pnpm locked matches the registry's own version document.
+- Its consumer program exercises this SDK's API, so an older release is checked with its tag's own script.
+
+`QUARRY_SDK_DIR` selects an alternate SDK source directory, including its compiler dependencies. See [the release procedure](sdk-publication.md) for publication and authentication setup.

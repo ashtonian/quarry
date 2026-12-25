@@ -56,7 +56,7 @@ A member is addressed by object keys only.
 
 - PostgreSQL's `#>` and `jsonb_set` read a token that looks like an integer as an array index, so a member whose name reads as an index (`/attrs/0`, `/attrs/-`) is E2070 unless the field's Go type makes its parent an object (a struct or a map, `map[int]T` included).
 - A member of an array is E2070 always.
-- A member whose name holds `"` or `\` is written as any other. SQLite's JSON path quotes the label with its escapes, which every SQLite `quarrysql.New` opens a provider on reads as the member ([supported SQLite](../../quarrysql/README.md#supported-sqlite)), and PostgreSQL binds the names as text.
+- A member whose name holds `"` or `\` is written as any other. SQLite's JSON path quotes the label with its escapes, which every SQLite `quarrysql.New` opens a provider on reads as the member ([supported SQLite](sqlite.md#supported-sqlite)), and PostgreSQL binds the names as text.
 - A member below a type that codes itself as JSON is E2070, since only its decoder can judge the stored document. Such a type is a `core.CustomJSON`: `MarshalJSON` or `UnmarshalJSON`, or encoding/json/v2's `MarshalJSONTo` or `UnmarshalJSONFrom`, on the value or its pointer.
 
 Below any other declared Go type, `ParsePatch` holds the member to it, for SQL and `ApplyValidatedPatch` alike:
@@ -104,7 +104,7 @@ Values bind through the dialect's `MarshalValue(value, core.TypeInfo)` (`filters
 
 An integer above int64, which no provider stores ([integer storage](providers.md#integer-storage)), is E2077 naming the path before any statement runs. A hand-built `PathSchema` naming no Go type binds an array typed by its elements.
 
-SQLite's `MarshalValue` is `corevalue.StorageValue`, the form [composed updates](#composed-updates) read and write, with a document or an array in [the one text of its value](../../quarrysql/README.md#stored-documents-and-arrays), which the in-place writes above store through `parse_canonical`.
+SQLite's `MarshalValue` is `corevalue.StorageValue`, the form [composed updates](#composed-updates) read and write, with a document or an array in [the one text of its value](sqlite.md#stored-documents-and-arrays), which the in-place writes above store through `parse_canonical`.
 
 `quarry.ColumnType` / `core.WithColumnTypes` carries the physical storage profile into patch paths and binding.
 
@@ -172,7 +172,7 @@ A row's values are in the form a row stores them, `corevalue.StorageValue`'s:
 - A document, a geo shape or an array as its JSON text.
 - Anything else as its `driver.Value`.
 
-A SQLite column holds the same, a document or an array [respelled in the one text of its value](../../quarrysql/README.md#stored-documents-and-arrays); a store that compares documents as text, for a unique index say, keeps `quarrysql.Canonical(value, "document")` too.
+A SQLite column holds the same, a document or an array [respelled in the one text of its value](sqlite.md#stored-documents-and-arrays); a store that compares documents as text, for a unique index say, keeps `quarrysql.Canonical(value, "document")` too.
 
 `Columns` names the columns the SET clause assigns, in its order, and `RowWrite.Values` what each becomes, as the database writes it:
 

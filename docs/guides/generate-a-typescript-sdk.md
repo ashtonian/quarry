@@ -1,15 +1,15 @@
-# Generated SDKs
-
-[SDK README](../README.md) · [Go client for generated SDKs](../../../client/README.md#for-generated-sdks) · [Integrations](../../../docs/guides/integrate.md)
+# Generate a TypeScript SDK
 
 A generator that emits a TypeScript SDK for a server built on quarry, from an OpenAPI document, the Go types or a schema of its own, keeps what is specific to that API: its types and a thin binding of each operation. It takes everything else from `@ashtonian/quarry`: the transport, the operations quarry defines, a request method for the server's own routes, the errors, cursor iteration and validation.
 
 The generated code then holds no second HTTP client, no second encoding of quarry's query grammar and no second error model, so nothing in it drifts from the server's contract, which this package is tested against.
 
+A Go generator has its own page: [generate a Go SDK](generate-a-go-sdk.md).
+
 ## What the generated SDK keeps
 
 - *Types*: a row type per resource (`T`), its key type (`K`: one value, or a tuple of a value per key column in key order), and the body and response types of the server's own routes: an action's input and answer.
-- *Capabilities*: a declaration per resource (`C`, a type extending `ResourceCapabilities`), emitted from its schema document. Passed as the handle's third type parameter, it makes a filter, sort, include, facet, mask, create body or replace body the server would refuse a compile error ([typed resources](../README.md#typed-resources)). It holds:
+- *Capabilities*: a declaration per resource (`C`, a type extending `ResourceCapabilities`), emitted from its schema document. Passed as the handle's third type parameter, it makes a filter, sort, include, facet, mask, create body or replace body the server would refuse a compile error ([typed resources](typescript-queries.md#typed-resources)). It holds:
   - Each filter field's value type and `operators`.
   - The `sort.fields`.
   - The `includable`, `facetable` and `expandable` fields.
@@ -25,17 +25,17 @@ It keeps no fetch wrapper, URL joining, query-string encoding, key escaping, mer
 
 | Concern | From `@ashtonian/quarry` | Generated code it replaces |
 |---|---|---|
-| Transport: base URL, default headers, timeout, abort | `createClient(config)` ([configuration](../README.md#configuration)) | A fetch wrapper, URL joining, timeout and signal plumbing |
+| Transport: base URL, default headers, timeout, abort | `createClient(config)` ([configuration](../../sdk/ts/README.md#configuration)) | A fetch wrapper, URL joining, timeout and signal plumbing |
 | Authentication, retry | A wrapper passed as `fetch` ([below](#authentication-and-retry)) | Interceptors and per-call token handling |
-| List, facets, schema | A handle's `list`, `facets` and `schema` ([server contract](../README.md#server-contract)) | List functions; the encoding of filters, sorts and masks |
-| Get, create, replace, patch, delete, restore, and the batches | A handle's `get`, `create`, `createMany`, `replace`, `patch`, `patchMany`, `delete`, `deleteMany` and `restore`, with their `etag` and `ifMatch`, and the creates' `onConflict` ([reads and writes of a row](../README.md#reads-and-writes-of-a-row)) | A fetch call per operation; the encoding of `id[]`, key segments and `If-Match`, and the reading of `ETag` and `Location` |
-| Actions on a row, the server's own routes | `request` on a handle or on the client ([other routes](../README.md#other-routes)) | A fetch call per operation |
-| Filters and sorts | `filter`, `and`, `or`, `not`, `sort` and the typed `ListOptions` ([filtering](../README.md#filtering)), typed by the SDK's declarations ([typed resources](../README.md#typed-resources)) | Filter builders, and per-resource filter, sort and field-name types |
-| Errors | `ApiError`, which reads quarry's error body and RFC 9457 problems alike, matched by its `code` against `Code`'s constants; `ResponseError`, `UnencodableValueError` (and its `NonFiniteNumberError`) and the schema errors ([errors](../README.md#errors)) | Error classes and response decoding, and an error type per condition |
+| List, facets, schema | A handle's `list`, `facets` and `schema` ([server contract](../../sdk/ts/README.md#server-contract)) | List functions; the encoding of filters, sorts and masks |
+| Get, create, replace, patch, delete, restore, and the batches | A handle's `get`, `create`, `createMany`, `replace`, `patch`, `patchMany`, `delete`, `deleteMany` and `restore`, with their `etag` and `ifMatch`, and the creates' `onConflict` ([reads and writes of a row](typescript-rows.md#reads-and-writes-of-a-row)) | A fetch call per operation; the encoding of `id[]`, key segments and `If-Match`, and the reading of `ETag` and `Location` |
+| Actions on a row, the server's own routes | `request` on a handle or on the client ([other routes](typescript-rows.md#other-routes)) | A fetch call per operation |
+| Filters and sorts | `filter`, `and`, `or`, `not`, `sort` and the typed `ListOptions` ([filtering](typescript-queries.md#filtering)), typed by the SDK's declarations ([typed resources](typescript-queries.md#typed-resources)) | Filter builders, and per-resource filter, sort and field-name types |
+| Errors | `ApiError`, which reads quarry's error body and RFC 9457 problems alike, matched by its `code` against `Code`'s constants; `ResponseError`, `UnencodableValueError` (and its `NonFiniteNumberError`) and the schema errors ([errors](../reference/typescript-sdk-errors.md)) | Error classes and response decoding, and an error type per condition |
 | Iteration | `listAll`, a lazy async iterator over the pages by cursor | Cursor loops |
-| Validation | `validateBeforeSend`, `validator()` and `SchemaValidator`, which read the server's schema document ([schema discovery and validation](../README.md#schema-discovery--validation)) | Generated validators of filters, sorts, patches and create and replace bodies |
-| Merge-patch input | `PatchInput<T>`, `MergeDocument<T>` ([patching](../README.md#patching)) | Partial and nullable patch types |
-| Create and replace input | `CreateInput<C, T>` and `ReplaceInput<C, T>`, from the declaration's `create` and `replace` sections ([typed resources](../README.md#typed-resources)) | Per-resource create and replace input types |
+| Validation | `validateBeforeSend`, `validator()` and `SchemaValidator`, which read the server's schema document ([schema discovery and validation](typescript-validation.md)) | Generated validators of filters, sorts, patches and create and replace bodies |
+| Merge-patch input | `PatchInput<T>`, `MergeDocument<T>` ([patching](typescript-rows.md#patching)) | Partial and nullable patch types |
+| Create and replace input | `CreateInput<C, T>` and `ReplaceInput<C, T>`, from the declaration's `create` and `replace` sections ([typed resources](typescript-queries.md#typed-resources)) | Per-resource create and replace input types |
 
 ## A binding
 
@@ -121,7 +121,7 @@ const authenticated: typeof fetch = async (input, init) => {
 const client = createClient({ baseURL: "https://api.example.com/api", fetch: authenticated });
 ```
 
-A server whose grammar differs per user or tenant (Go `exchange.RegisterResourceViews`) serves the schema document of the view the credentials pick, and the client caches the documents its requests see ([the schema cache](../README.md#the-schema-cache)). When the wrapper starts authenticating as another user or tenant, call `client.invalidateSchemas()` so the next validation reads that view's documents, or give each its own client.
+A server whose grammar differs per user or tenant (Go `exchange.RegisterResourceViews`) serves the schema document of the view the credentials pick, and the client caches the documents its requests see ([the schema cache](typescript-validation.md#the-schema-cache)). When the wrapper starts authenticating as another user or tenant, call `client.invalidateSchemas()` so the next validation reads that view's documents, or give each its own client.
 
 A retry wrapper is a `fetch` too. It decides which requests are safe to repeat:
 
@@ -142,7 +142,3 @@ It passes `init.signal` on to each attempt, so a retry stops when the call's sig
 6. Catch `ApiError` where the SDK had its own error types: its `status`, `code` (quarry's E-code, or the problem's), `message`, `problem` and `errors` (the problem's field errors). Match a condition by its code against `Code`'s constants (`PreconditionFailed` for a stale `ifMatch`), rather than by an error class per condition: an application's own codes need no new class.
 7. Delete generated validators of filters, sorts, patches and create and replace bodies; turn on `validateBeforeSend` where a request should be checked against the server's schema before it is sent.
 8. Replace cursor loops with `listAll`.
-
-## A generated Go SDK
-
-A generated Go SDK builds on [`quarry/client`](../../../client/README.md), this package's Go counterpart for the requests and answers, and [`quarry/client/quarryclient`](../../../client/quarryclient/README.md), its counterpart for the client and `request`. What such an SDK keeps and what it takes from there is in those READMEs' [For generated SDKs](../../../client/README.md#for-generated-sdks) sections ([resource client](../../../client/quarryclient/README.md#for-generated-sdks)).

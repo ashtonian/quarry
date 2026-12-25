@@ -88,7 +88,7 @@ So:
 - A [sort](../guides/json-documents.md#json-paths) by a member resumes where its page ended.
 - A row patched in Go (`ApplyValidatedPatch`) holds the digits the update stores.
 
-It holds for every row quarry reads: `Get`, `List` and its projections, the rows a write answers with, `Resource.Query` and `quarryplan.RowScanner`. The [Go client](../../client/README.md#numbers-in-an-answer) decodes its answers the same way.
+It holds for every row quarry reads: `Get`, `List` and its projections, the rows a write answers with, `Resource.Query` and `quarryplan.RowScanner`. The [Go client](go-client-wire.md#numbers-in-an-answer) decodes its answers the same way.
 
 A `json.Number` is a string type: `n.Int64()` and `n.Float64()` read its number, `n.String()` its digits, and `encoding/json` writes it as a number. A member the application computes with is better declared, in a struct field of the type it has:
 
@@ -109,7 +109,7 @@ Every database keeps the number's value, and its own spelling of it. `1.50` and 
 
 - As `1.50` and `100` from PostgreSQL's `jsonb`.
 - As `1.50` and `1E+2` from CockroachDB.
-- As `1.5` and `100` from SQLite, which holds [one text per value](../../quarrysql/README.md#stored-documents-and-arrays).
+- As `1.5` and `100` from SQLite, which holds [one text per value](sqlite.md#stored-documents-and-arrays).
 
 PostgreSQL's `json` keeps the text that was stored. `Int64` refuses a spelling with a point or an exponent, whole number or not; `Float64` reads every one.
 

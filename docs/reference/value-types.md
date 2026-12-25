@@ -118,8 +118,8 @@ One encoding of the value, `corevalue.IntervalKey` — 16 bytes, the whole days 
 | Provider | An interval filter compares | Index that serves it |
 |---|---|---|
 | PostgreSQL | The column with its own `=`: `v = $1::interval`, `v = ANY($1::text[]::interval[])`, `tags @> $1::text[]::interval[]` | `INDEX (v)`; `GIN (tags)`; custom and generic plans alike |
-| CockroachDB | The value as a `DECIMAL` of seconds, which is exact: `(v)::DECIMAL = $1::INTERVAL::DECIMAL`, `= ANY($1::STRING[]::INTERVAL[]::DECIMAL[])`, `(tags)::DECIMAL[] @> …` — CockroachDB's own interval `=` disagrees with PostgreSQL's on fields of mixed signs | `INDEX ((v::DECIMAL))`; `INVERTED INDEX ((tags::DECIMAL[]))` ([quarrycrdb](../../quarrycrdb/README.md#intervals)) |
-| SQLite | `parse_interval_key(v) = parse_interval_key(?)`, the value's `corevalue.IntervalKey`, which [`quarrysql`](../../quarrysql/README.md#functions) registers | `INDEX (parse_interval_key(v))`; an array is JSON text, which no index reads |
+| CockroachDB | The value as a `DECIMAL` of seconds, which is exact: `(v)::DECIMAL = $1::INTERVAL::DECIMAL`, `= ANY($1::STRING[]::INTERVAL[]::DECIMAL[])`, `(tags)::DECIMAL[] @> …` — CockroachDB's own interval `=` disagrees with PostgreSQL's on fields of mixed signs | `INDEX ((v::DECIMAL))`; `INVERTED INDEX ((tags::DECIMAL[]))` ([quarrycrdb](cockroachdb.md#intervals)) |
+| SQLite | `parse_interval_key(v) = parse_interval_key(?)`, the value's `corevalue.IntervalKey`, which [`quarrysql`](sqlite-functions.md) registers | `INDEX (parse_interval_key(v))`; an array is JSON text, which no index reads |
 
 The key orders as the totals do, but no sort, range or key uses that order: an interval has no range operator, cannot be sorted, and is no key column ([keys](../guides/keys.md)).
 
@@ -197,7 +197,7 @@ A request writes a decimal as a JSON number or as a string in the JSON number gr
 
 Filters take the numeric operators (default `eq ne gt gte lt lte in nin`; the NULL tests when declared in `filter_ops`). Comparison is exact and by value on every backend, never by text:
 
-- SQL compares it as the dialect's exact decimal (`Dialect.DecimalValue` and `DecimalOrder` of a `filtersql.DecimalColumn`, `DecimalMember` or `DecimalParam` operand: `numeric` on PostgreSQL; on SQLite the functions [`quarrysql`](../../quarrysql/README.md#functions) registers).
+- SQL compares it as the dialect's exact decimal (`Dialect.DecimalValue` and `DecimalOrder` of a `filtersql.DecimalColumn`, `DecimalMember` or `DecimalParam` operand: `numeric` on PostgreSQL; on SQLite the functions [`quarrysql`](sqlite-functions.md) registers).
 - A memory backend compares with `core.CompareDecimals`.
 - A keyset cursor carries the canonical text.
 
@@ -208,7 +208,7 @@ A patch replaces a decimal with its canonical text, which the column parses; pat
 | Backend | Storage and precision |
 |---|---|
 | PostgreSQL | `numeric` holds every decimal exactly; a declared scale (`numeric(12,4)`) rounds what it stores, as PostgreSQL does, unless the field's `numeric:"12,4"` tag refuses it. Facet terms count by `trim_scale(value)::text` (PostgreSQL 13+), so `2` and `2.00` share a bucket |
-| SQLite | No decimal type, so quarry reads a decimal through two deterministic functions, `parse_decimal_key` and `parse_decimal`. Register them with [`quarrysql.Register`](../../quarrysql/README.md#functions) before the database opens; a connection without them fails the statement (`no such function: parse_decimal`) rather than rounding |
+| SQLite | No decimal type, so quarry reads a decimal through two deterministic functions, `parse_decimal_key` and `parse_decimal`. Register them with [`quarrysql.Register`](sqlite-functions.md) before the database opens; a connection without them fails the statement (`no such function: parse_decimal`) rather than rounding |
 
 More on those backends:
 
@@ -217,7 +217,7 @@ More on those backends:
   - `parse_decimal_key`, a BLOB that orders as the value and is equal exactly where values are, for equality, sets, ranges, sorts, keyset seeks and range facets, so one expression index serves every filter and sort ([index design](../operations/indexes.md)).
   - `parse_decimal`, its canonical text, for facet terms and the value a statement reads.
 - SQLite's decimal columns:
-  - Declare a decimal column `TEXT` to hold every decimal exactly, with [`COLLATE quarry_decimal` and a CHECK](../../quarrysql/README.md#exact-decimals) for its order, its uniqueness and its precision: quarry writes the canonical text, and reads a JSON number another writer stored (`10.50`, `1.05e1`) by value.
+  - Declare a decimal column `TEXT` to hold every decimal exactly, with [`COLLATE quarry_decimal` and a CHECK](sqlite-functions.md#exact-decimals) for its order, its uniqueness and its precision: quarry writes the canonical text, and reads a JSON number another writer stored (`10.50`, `1.05e1`) by value.
   - A `NUMERIC` or `REAL` column converts text to REAL beyond 64-bit integers, keeping 15 significant digits: quarry compares exactly what it holds, which the column has already rounded.
 - SQLite has no decimal NaN or infinity: `parse_decimal` reads that text, which only a table written outside quarry holds, as NULL, and a page ending on it seeks as a NULL boundary ([non-finite numbers](../guides/lists.md#non-finite-numbers)).
 

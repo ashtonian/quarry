@@ -54,7 +54,7 @@ From Go, an application-owned `main` calls `Write(dir, defs...)` with each defin
 
 A generated field is a type of the catalog's own and not one of the vocabulary's generic handle types. Its methods build each condition through the vocabulary's functions of no row type (`client.Compare`, `client.Nested`) and convert it to the row's `client.Cond`.
 
-A catalog therefore compiles once, in its own package, and costs a program none of the handle types' methods for its row, which a catalog written by hand pays in every package that uses it ([what a row type costs to compile](../client/README.md#what-a-row-type-costs-to-compile)). `TestGeneratedCatalog` holds a catalog to naming a row in no vocabulary type with more than one method.
+A catalog therefore compiles once, in its own package, and costs a program none of the handle types' methods for its row, which a catalog written by hand pays in every package that uses it ([what a row type costs to compile](../docs/reference/go-client-fields.md#what-a-row-type-costs-to-compile)). `TestGeneratedCatalog` holds a catalog to naming a row in no vocabulary type with more than one method.
 
 ## Run it
 

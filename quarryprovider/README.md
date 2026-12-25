@@ -77,7 +77,7 @@ Each provider's own type (`*quarrysql.Database`, `*quarrypgx.Database`, `*quarry
 
 - **`quarryprovider: provider: "mysql": this binary links postgres, sqlite`**: the configured name is no linked provider's. Check the setting, or require and pass the provider's module (`quarrycrdb.Choice` for `cockroachdb`). MySQL is not a provider.
 - **`quarryprovider: no provider to choose from`, `quarryprovider: choice 0: no name`, `quarryprovider: choice "sqlite": no Open`, `quarryprovider: choice "sqlite": given twice`**: `main` built its choices wrong; the configuration is not at fault.
-- **Any other error** is the chosen provider's `Open`, returned as it is: `quarrysql: …` ([quarrysql operations](../quarrysql/README.md#operations)), `quarrypgx: …` ([quarrypgx operations](../quarrypgx/README.md#operations)) or `quarrycrdb: …` ([quarrycrdb operations](../quarrycrdb/README.md#operations)).
+- **Any other error** is the chosen provider's `Open`, returned as it is: `quarrysql: …` ([quarrysql operations](../docs/operations/sqlite.md)), `quarrypgx: …` ([quarrypgx operations](../docs/operations/postgresql.md)) or `quarrycrdb: …` ([quarrycrdb operations](../docs/operations/cockroachdb.md)).
 
 ## Security
 

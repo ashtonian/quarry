@@ -265,8 +265,8 @@ Other array writes:
 
 Both clients check a write against the resource's [schema document](../reference/schema-routes.md) when asked to, and refuse it with the code, the path and the operation or batch row (`index`) the server would answer:
 
-- the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../../client/quarryclient/README.md#api-reference);
-- the TypeScript SDK with [`validateBeforeSend`](../../sdk/ts/README.md#schema-discovery--validation).
+- the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../../client/quarryclient/README.md#configuration);
+- the TypeScript SDK with [`validateBeforeSend`](typescript-validation.md#read-a-resources-schema).
 
 They hold a value to its field's type and constraints, and a typed document to its [member rules](../reference/struct-tags.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
 

@@ -170,7 +170,7 @@ A violation of a declared constraint is still named by it on every provider.
 What a read finds types the provider's statements too: the provider keeps the columns of every table its reads found, each table as its latest read found it, and compiles each request for the dialect they type (`filtersql.Dialect.WithCatalog`).
 
 - PostgreSQL types every parameter itself, and takes from the catalog only which columns hold a document as `json` or text ([json and text columns](../reference/value-model.md#documents-in-json-and-text-columns)).
-- On CockroachDB an array compared with a `CITEXT` column, and a value written to a domain-typed or a `CITEXT[]` column, are cast to the catalog's type, so every pgx execution mode runs them. A `CITEXT` key equated with a `STRING` one is read as a `STRING` ([CockroachDB's differences](../../quarrycrdb/README.md#differences-from-postgresql)).
+- On CockroachDB an array compared with a `CITEXT` column, and a value written to a domain-typed or a `CITEXT[]` column, are cast to the catalog's type, so every pgx execution mode runs them. A `CITEXT` key equated with a `STRING` one is read as a `STRING` ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 
 A request is checked before it is compiled, so it is always typed.
 
@@ -213,3 +213,36 @@ The verdict is the catalog as it was read. A schema change the resources must se
   - If the stack's panicking frame is the provider's observer, it panicked in the read's `acquire`, `catalog` or `constraints` stage: fix it ([observing stages](observability.md)).
   - Any other frame is a quarry defect to report with the stack.
   - Nothing was cached, so the next request reads again.
+
+## How the check reads SQLite's catalog
+
+SQLite declares no column type a resource could contradict, so the check ([the catalog check](catalog-check.md)) reads, in two statements sent together and bounded by `CatalogTimeout`:
+
+- Which of the resources' tables are present, their columns' names and their unique indexes, one statement through `pragma_table_list`, `pragma_table_xinfo` (generated and hidden columns included) and `pragma_index_list` and `pragma_index_info` (the stage `catalog` of operation `check`).
+- Their foreign keys and whether the connection enforces them, a second through `pragma_foreign_key_list` and `pragma_foreign_keys` (the stage `constraints`).
+
+What it refuses:
+
+- A table no schema holds is `quarry.ErrTableNotFound`.
+- A column the resource's statements name that its table lacks is `quarry.ErrColumnNotFound`, the name compared as SQLite compares it, ignoring ASCII case.
+- These are `*quarryerr.DeclarationError`s:
+  - A key that does not hold every column of the primary key, or of a unique index over every row of `NOT NULL` columns.
+  - A declared `quarry.Unique` no unique index holds over its columns.
+  - A has-many's `OnDelete` the foreign keys do not carry out, the default included.
+- A column a resource leaves to the database (`quarry.DatabaseDefault`, or a key column under `quarry.DatabaseKeys`) must have a `DEFAULT` (`dflt_value`), be generated, or be the rowid; any other is a `*quarryerr.DeclarationError`. The rowid is an `INTEGER PRIMARY KEY` that has no index (one declared `DESC`, or a `WITHOUT ROWID` table's, has one and is no rowid).
+
+How it reads keys, indexes and foreign keys:
+
+- An `INTEGER PRIMARY KEY` has no index, so the key is read from the columns' own key flags (`pragma_table_xinfo`).
+- SQLite keeps no name of an index a `UNIQUE` or `PRIMARY KEY` clause made, so any unique index over a declared constraint's columns holds it; one `CREATE UNIQUE INDEX` named must carry the declared name.
+- SQLite keeps no name of a foreign key either, so a refusal names it by its columns; and a connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
+- A partial index can satisfy `quarry.LiveUnique` when its predicate checks the deleted column for NULL. It cannot satisfy `quarry.Unique`. An expression index satisfies neither.
+- For an unqualified table, the check resolves its schema once and reads the index columns and predicate there, even if another schema has an index of the same name.
+- Reading partial predicates adds one query per schema containing those indexes, under the same catalog deadline.
+
+Where a request reads the catalog:
+
+- A request in a transaction (`In`) whose resource is unchecked reads the catalog in that transaction, under its own context, when the transaction holds the pool's only connection (`max_open_conns` 1, the default), which a read on the pool would wait for.
+- On a larger pool it reads on another connection, so a `DEFERRED` transaction's snapshot begins at its own first statement.
+- On a pool of one the read is a deferred transaction's first, where it takes its snapshot: call `Provider.Check` before serving and no request reads the catalog.
+- `SkipCatalogCheck` reads no catalog at all.

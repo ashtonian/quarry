@@ -17,7 +17,7 @@ quarry validates requests, compiles them under the server's scope, and runs them
 | A non-SQL store of its own | Parsed filters with `filtermem.Evaluate` ([evaluating outside SQL](filter-outside-sql.md)); typed patch application where supported |
 | A generated API | Generate tags/schemas once, then call the same public parser APIs |
 | A UI that builds filters dynamically | Schema registry plus the TypeScript validator/client |
-| A generated client SDK | Its types and a thin binding over the TypeScript SDK or `quarry/client` ([generated SDKs](../../sdk/ts/docs/generated-sdks.md)) |
+| A generated client SDK | Its types and a thin binding over the TypeScript SDK or `quarry/client` ([generated SDKs](generate-a-typescript-sdk.md)) |
 
 ## Providers
 
@@ -55,7 +55,7 @@ Its options:
 - The bound on a read of the catalog (`quarrypgx.CatalogTimeout`). `Provider.Check`, called in `main` once the resources are built, runs that read to hold each resource's declared column types to the schema ([the catalog check](../operations/catalog-check.md)).
 - The retry policy (`quarrypgx.Retries`, `max_attempts`).
 
-By default a transaction PostgreSQL aborts (`40001` under `REPEATABLE READ` or `SERIALIZABLE`, or a deadlock's `40P01`) returns `quarry.ErrSerialization` at once. A policy of more than one attempt runs a write in a transaction of its own, a one-snapshot list and a `Provider.Transact` function again from its start, as `quarrycrdb` does by default ([retries](../../quarrypgx/README.md#retries)).
+By default a transaction PostgreSQL aborts (`40001` under `REPEATABLE READ` or `SERIALIZABLE`, or a deadlock's `40P01`) returns `quarry.ErrSerialization` at once. A policy of more than one attempt runs a write in a transaction of its own, a one-snapshot list and a `Provider.Transact` function again from its start, as `quarrycrdb` does by default ([retries](../reference/postgresql.md#retries)).
 
 Every plan argument that carries a field's value is a `string`:
 
@@ -82,7 +82,7 @@ CockroachDB runs every transaction `SERIALIZABLE` and aborts one it cannot order
 - A write in a transaction of its own (a create, replace, update, delete or restore, or a batch) runs again from its start, up to `max_attempts` attempts with a jittered wait between them, and its result is the attempt that committed.
 - A write in the application's transaction returns `quarry.ErrSerialization` at once, with the transaction aborted ([Transactions](transactions.md)).
 
-`quarrycrdb.FollowerRead` begins a read-only transaction at a snapshot in the past that the nearest replica serves, for lists; a write in it is refused. Where CockroachDB answers differently from PostgreSQL, the dialect renders PostgreSQL's answer or refuses the request ([differences](../../quarrycrdb/README.md#differences-from-postgresql)). Its plan arguments are PostgreSQL's: each field value a `string`, a set or an array one array literal.
+`quarrycrdb.FollowerRead` begins a read-only transaction at a snapshot in the past that the nearest replica serves, for lists; a write in it is refused. Where CockroachDB answers differently from PostgreSQL, the dialect renders PostgreSQL's answer or refuses the request ([differences](../reference/cockroachdb.md#differences-from-postgresql)). Its plan arguments are PostgreSQL's: each field value a `string`, a set or an array one array literal.
 
 ### SQLite
 
@@ -99,9 +99,9 @@ A database opened by hand needs all three. It also needs:
 
 - WAL mode for a file database (`sql.Open("sqlite", "./app.db?_journal_mode=WAL&_txlock=immediate&_busy_timeout=5000&_pragma=foreign_keys(1)")`).
 - One connection for `:memory:`, which is a database per connection.
-- `quarrysql.Register()` before it opens one: SQLite plans compare decimals, bound an int or float path's number members and decide geo filters through the functions it registers ([`quarrysql` functions](../../quarrysql/README.md#functions)).
+- `quarrysql.Register()` before it opens one: SQLite plans compare decimals, bound an int or float path's number members and decide geo filters through the functions it registers ([`quarrysql` functions](../reference/sqlite-functions.md)).
 
-[SQLite configuration](../../quarrysql/README.md#sqlite-configuration) covers the journal mode, the busy timeout, the transaction mode, foreign keys and backups, each with the test that holds it.
+[SQLite configuration](../operations/sqlite.md#database-settings) covers the journal mode, the busy timeout, the transaction mode, foreign keys and backups, each with the test that holds it.
 
 For tests and development, `quarrysql.Open` on its default DSN, `:memory:`, opens SQLite in memory on one connection: no file and no server, and nothing outlives the process. Where reads must run beside a write, open a database file in WAL mode instead, on a memory-backed volume where it must not touch disk.
 

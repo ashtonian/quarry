@@ -72,4 +72,4 @@ All known codes describe permanent failures and are listed below; retry and cata
 
 `ErrorCode()` and `ErrorMessage()` support structural error introspection without a framework dependency; `errors.Is(err, quarryerr.CodeUnknownField)` holds through wrapping, and the original cause remains reachable.
 
-See [the TypeScript client](../../sdk/ts/README.md#errors) for `ApiError` and client-side schema-validation errors.
+See [the TypeScript client](typescript-sdk-errors.md#the-errors-a-call-throws) for `ApiError` and client-side schema-validation errors.

@@ -79,7 +79,7 @@ Every member is an object key: `tags.0` is the member named `0`, absent when `ta
 | Backend | Rendering |
 |---|---|
 | PostgreSQL | `CASE WHEN jsonb_typeof(doc -> 'a' -> 'b') = '<kind>' THEN (doc -> 'a' ->> 'b')[::numeric \| ::boolean] END`, one object key per `->`, which is NULL on an array or a scalar. `json` and `text` storage read as jsonb. Containment where it is exact, below |
-| SQLite | `CASE WHEN json_type(doc, '$."a"."b"') IN (…) THEN json_extract(doc, '$."a"."b"') END`; a number member's literal as written (`doc -> '$."a"."b"'`) also has at most 1000 characters and no exponent, or `parse_decimal` reads it ([`quarrysql`](../../quarrysql/README.md#functions)) |
+| SQLite | `CASE WHEN json_type(doc, '$."a"."b"') IN (…) THEN json_extract(doc, '$."a"."b"') END`; a number member's literal as written (`doc -> '$."a"."b"'`) also has at most 1000 characters and no exponent, or `parse_decimal` reads it ([`quarrysql`](../reference/sqlite-functions.md)) |
 | Go (`filtermem.Evaluate`) | `filter.PathValue(doc, field)` — the reference rule the SQL renderings are tested against row by row, and how `filtermem.Evaluate` reads a path |
 
 On PostgreSQL a number member's text (numeric output, plain notation) also has at most 1000 digits once its fraction's trailing zeros go.

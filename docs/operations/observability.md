@@ -109,7 +109,7 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 | Stage | SQLite | PostgreSQL |
 |---|---|---|
 | `page`, `count`, `facets`, `groups`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation | One statement each, a list's first four in one batch and its includes and expansions in a second |
-| `estimate` | None: an estimated total is counted (`count`) | `EXPLAIN (FORMAT JSON)` of the count's rows, in the first batch in the count's place; `count` follows in the second batch, with the includes and expansions, only for an estimate below the threshold ([estimated totals](../../quarrypgx/README.md#estimated-totals)). CockroachDB counts |
+| `estimate` | None: an estimated total is counted (`count`) | `EXPLAIN (FORMAT JSON)` of the count's rows, in the first batch in the count's place; `count` follows in the second batch, with the includes and expansions, only for an estimate below the threshold ([estimated totals](../reference/postgresql.md#estimated-totals)). CockroachDB counts |
 | `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](../guides/updates.md#locked-targets)) |
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
 | `insert` | A create's rows, as many a statement as its parameter budget holds (999 by default, `MaxParameters`), the statements sent in one transaction, or under a savepoint in one it runs in | One statement of every row, bound as one JSON document; where the database fills the keys and its `RETURNING` keeps no order (CockroachDB), one statement a row; in one transaction, or under a savepoint |
@@ -152,7 +152,7 @@ func (o stageTimer) StageEnd(ctx context.Context, s observe.Stage, end observe.S
 }
 ```
 
-[The example server](../../examples/server/README.md#metrics) wires such an observer, with its pools' statistics beside it, and serves them on `GET /metrics`: what to read for pool saturation on each provider is there.
+[The example server](example-server.md#metrics) wires such an observer, with its pools' statistics beside it, and serves them on `GET /metrics`: what to read for pool saturation on each provider is there.
 
 A plan describes itself for a log line or a trace attribute without its SQL or its values. `quarryplan.ListPlan.Describe`, `quarryplan.UpdatePlan.Describe`, `quarryplan.UpdateBatchPlan.Describe` and `quarryplan.DeletePlan.Describe` return a `quarryplan.Description`:
 

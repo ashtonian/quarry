@@ -85,7 +85,7 @@ More on a number's key:
 
 - A path member's number is its value exactly as written (`numeric` on PostgreSQL, `parse_decimal` of the member's literal on SQLite).
 - A float column's is its shortest form at the field's precision, a `float32` field's as a float32.
-- PostgreSQL's float text is that form while `extra_float_digits` is positive, its default; SQLite keys a float column through `parse_decimal` / `parse_decimal_float32` ([`quarrysql`](../../quarrysql/README.md#functions)).
+- PostgreSQL's float text is that form while `extra_float_digits` is positive, its default; SQLite keys a float column through `parse_decimal` / `parse_decimal_float32` ([`quarrysql`](sqlite-functions.md)).
 - A float's or a decimal's NaN or infinity has no bucket, nor has an infinite PostgreSQL timestamp.
 
 Ties on a count order by the values the keys name (`corevalue.CompareCanonicalTexts`): numbers by value, other types by code point, which their canonical texts order as. `filtermem.FacetKeys(value, field)` gives a value's keys, each distinct element of a list once, for a backend that counts in Go.

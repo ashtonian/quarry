@@ -4,7 +4,7 @@ How to use sqlc and quarry on one database: which queries each owns, how they sh
 
 sqlc generates type-checked Go from SQL written in advance. quarry builds the SQL a request asks for at run time, held to the schema and scope the server declares. One application uses both on one database: sqlc for the queries the application fixes, quarry for the ones its clients shape, and one transaction where a write needs both.
 
-The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.31.1, pgx v5.13.0 and PostgreSQL 18.
+The [sqlc example](../../examples/sqlc/README.md) is this page as a runnable module: a tenant's devices, which quarry serves, and an audit trail of who changed them, which sqlc writes and reports on. Its tests run on PostgreSQL and SQLite. This page was checked against sqlc v1.32.0, pgx v5.14.0 and PostgreSQL 18.
 
 ## Who owns which query
 
@@ -97,7 +97,7 @@ overrides:
     go_struct_tag: json:"-"
 ```
 
-An override's `json` tag replaces the one `emit_json_tags` writes: sqlc v1.31.1 generates `db:"tenant_id" json:"-"`, so the tenant stays out of the API.
+An override's `json` tag replaces the one `emit_json_tags` writes: sqlc v1.32.0 generates `db:"tenant_id" json:"-"`, so the tenant stays out of the API.
 
 This suits a small application whose tables are its API. It has two costs:
 
@@ -119,7 +119,7 @@ The example's `fleet.DefineModel` declares this form, and `TestOneStruct_SqlcMod
           go_type: time.Time
   ```
 
-  sqlc's documentation spells the type `pg_catalog.timestamptz`, but under sqlc v1.31.1 that name matches only a column declared `timestamp with time zone`. A column declared `timestamptz` takes the bare name. A `db_type` override applies only to non-nullable columns unless it sets `nullable: true`, so a nullable column takes a second override.
+  sqlc's documentation spells the type `pg_catalog.timestamptz`, but under sqlc v1.32.0 that name matches only a column declared `timestamp with time zone`. A column declared `timestamptz` takes the bare name. A `db_type` override applies only to non-nullable columns unless it sets `nullable: true`, so a nullable column takes a second override.
 - **Decode `timestamptz` in UTC on the pool.** quarry reads every timestamp in UTC on every provider. pgx decodes `timestamptz` in `time.Local`. On a host whose zone is not UTC, the same row encodes as `2026-11-30T09:00:00Z` through quarry and as `2026-11-30T03:00:00-06:00` through sqlc. Register pgx's codec with a UTC scan location on every connection the pool opens:
 
   ```go
@@ -209,4 +209,4 @@ The composition is the same with sqlc's `sqlite` engine and `quarrysql`:
 
 Pin sqlc and regenerate with the pinned release. Commit the generated code, and run `sqlc diff` in CI: it fails when the committed code differs from what the SQL and configuration generate, a hand edit to the generated code included.
 
-In the example, `make quarry-sqlc-generate` regenerates and `make quarry-sqlc-generate-check` checks. CI's `quarry-sqlc` job runs the check when the example's SQL, `sqlc.yaml` or generated code change. sqlc's PostgreSQL parser is cgo, so it needs a C compiler where it runs.
+In the example, `make quarry-sqlc-generate` regenerates and `make quarry-sqlc-generate-check` checks. CI's `quarry-sqlc` job runs the check when the example's SQL, `sqlc.yaml` or generated code change.

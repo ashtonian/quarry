@@ -15,9 +15,8 @@ MODULES := $(QUARRY_MODULES) $(QUARRY_CLIENT_MODULES)
 QUARRY_EXAMPLE := examples/server
 QUARRY_SQLC_EXAMPLE := examples/sqlc
 # sqlc generates the sqlc example's fixed queries; the committed code is
-# checked against this release (quarry-sqlc-generate-check). Its PostgreSQL
-# parser is cgo, so it builds with the host's C compiler.
-SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+# checked against this release (quarry-sqlc-generate-check).
+SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 # Staticcheck runs on Go 1.27.4 or later whatever toolchain vets. Earlier 1.27
 # releases write export data with a type's generic methods moved last, so its
 # facts for every method declared after a generic one belong to another method

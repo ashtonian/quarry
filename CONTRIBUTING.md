@@ -10,7 +10,7 @@ You need:
 - **Docker**, for the PostgreSQL, PgBouncer and CockroachDB servers the integration targets run against ([the SQL test matrix](docs/internals/sql-matrix.md)).
 - **Python 3**, for `make lint` (the lint toolchain's launcher) and `make test-ci`.
 - **Node.js 22.13 or later and pnpm 12**, for the TypeScript SDK's targets. Node.js 22.13 is the SDK's `engines` floor, and the pnpm release is the one `sdk/ts/package.json` pins in `packageManager`. `make test-quarry-sdk` starts with `tools/check-pnpm.mjs`, which refuses any other pnpm on `PATH` and names the command that installs the pinned one (`npm install --global pnpm@X.Y.Z`).
-- **A C compiler**, for `make quarry-sqlc-generate` and `make quarry-sqlc-generate-check`: sqlc's PostgreSQL parser is cgo.
+- **A C compiler** on every host but macOS, for the targets that test under the race detector (`make test`, the integration, client and example targets): Go's race detector needs one there.
 - **npm and the GitHub CLI**, for the release targets. Sign the CLI in with `gh auth login`, or set a `GITHUB_TOKEN`.
 
 ### The workspace

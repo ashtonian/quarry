@@ -114,7 +114,7 @@ The example reads no settings of its own. Its configuration is what the applicat
 | `maxPageSize` | int | 100 | The largest `page_size` a request may name (`device.go`) |
 | `tenantColumn` | string | `tenant_id` | The column quarry holds each statement to the scope's tenant by. sqlc's queries name it themselves |
 | `sqlc.yaml` `timestamptz` override | `go_type` | `time.Time` | Makes a non-nullable `timestamptz` column `time.Time` in sqlc's PostgreSQL models, as quarry reads it, instead of `pgtype.Timestamptz` |
-| sqlc release | version | `v1.31.1` | The release `make quarry-sqlc-generate` and `make quarry-sqlc-generate-check` run (`SQLC` in the repository's `Makefile`) |
+| sqlc release | version | `v1.32.0` | The release `make quarry-sqlc-generate` and `make quarry-sqlc-generate-check` run (`SQLC` in the repository's `Makefile`) |
 | `QUARRY_POSTGRES_DSN` | environment, tests | unset | A PostgreSQL 17+ server the tests run every case on again, each test on a schema of its own that it drops after. Unset, the PostgreSQL subtests skip |
 | `QUARRY_REQUIRE_PG` | environment, tests | unset | `1` fails the PostgreSQL subtests when `QUARRY_POSTGRES_DSN` is unset, instead of skipping them. CI sets it |
 
@@ -132,7 +132,7 @@ The example has no logs, metrics or health checks of its own: it returns errors,
 - **`… quarry.ErrCommitUnknown`** (PostgreSQL): the COMMIT went unanswered, through a dropped connection, a failover or a commit slower than the provider's settle timeout. The device and its entry may both be stored. Read the device back before sending the write again.
 - **`… quarry.ErrTenantRequired`:** the scope has no tenant. quarry refuses it for its statements, and the example refuses it before running a fixed query.
 - **A quarry list error, such as `E2061` (the filter's cost exceeds the resource's budget):** the client's query is refused before any SQL runs. The error's code and message say which parameter. See the [error codes](../../docs/reference/error-codes.md).
-- **`make quarry-sqlc-generate-check` fails:** the committed code differs from what sqlc generates. Someone edited the SQL or `sqlc.yaml` without regenerating, or edited the generated code by hand. Run `make quarry-sqlc-generate` and commit the result. `cgo: C compiler … not found` means the host has no C compiler, which sqlc's PostgreSQL parser needs.
+- **`make quarry-sqlc-generate-check` fails:** the committed code differs from what sqlc generates. Someone edited the SQL or `sqlc.yaml` without regenerating, or edited the generated code by hand. Run `make quarry-sqlc-generate` and commit the result.
 - **The PostgreSQL subtests skip:** `QUARRY_POSTGRES_DSN` is unset. Start a server with `eval "$(make -s quarry-postgres-up)"`, or set `QUARRY_REQUIRE_PG=1` to make the omission fail.
 
 ## Security
@@ -169,7 +169,7 @@ The example has no logs, metrics or health checks of its own: it returns errors,
 
 ### Dependencies
 
-The example is a module of its own, kept out of the workspace. It imports quarry, `quarrypgx` and `quarrysql`, each replaced by the working tree it sits in, pgx v5 for the pool and sqlc's PostgreSQL code, and the pure-Go SQLite driver (`modernc.org/sqlite`) for sqlc's SQLite code and the tests. sqlc itself is a build tool, not a dependency: the repository's `Makefile` runs the pinned release (`go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1`) to generate `internal/pgdb`, `internal/litedb` and `internal/onestructdb`, which are committed.
+The example is a module of its own, kept out of the workspace. It imports quarry, `quarrypgx` and `quarrysql`, each replaced by the working tree it sits in, pgx v5 for the pool and sqlc's PostgreSQL code, and the pure-Go SQLite driver (`modernc.org/sqlite`) for sqlc's SQLite code and the tests. sqlc itself is a build tool, not a dependency: the repository's `Makefile` runs the pinned release (`go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0`) to generate `internal/pgdb`, `internal/litedb` and `internal/onestructdb`, which are committed.
 
 ### Tests
 
@@ -191,7 +191,7 @@ make quarry-sqlc-generate-check        # fail when the committed code differs fr
 make quarry-postgres-down
 ```
 
-sqlc's PostgreSQL parser is cgo, so the two generate targets need a C compiler. After editing `sqlc.yaml` or anything under `sql/`, run `make quarry-sqlc-generate` and commit the generated code with the SQL.
+After editing `sqlc.yaml` or anything under `sql/`, run `make quarry-sqlc-generate` and commit the generated code with the SQL.
 
 In CI, the `quarry-example` job runs `make quarry-example-check`, which runs `quarry-sqlc-example-check`, with PostgreSQL started and `QUARRY_REQUIRE_PG=1`, on every change to quarry. The `quarry-sqlc` job runs `make quarry-sqlc-generate-check` when `sqlc.yaml`, the SQL or the generated code change.
 

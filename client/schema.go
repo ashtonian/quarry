@@ -604,6 +604,17 @@ type BodyFieldSchema struct {
 	// member's path), as is one whose type writes no zero value and that
 	// takes no default.
 	Required bool `json:"required,omitempty"`
+	// RequiredAt are the members the refusal of leaving out a required
+	// document member names (Error.Path), by JSON Pointer below it: those an
+	// object it holds would be written without, or with a zero value their
+	// constraints refuse. Absent where the refusal names the member itself,
+	// and on a body's own member.
+	RequiredAt []string `json:"required_at,omitempty"`
+	// RefusesEmpty reports a document member whose empty value, "", 0 or a
+	// list of no elements, breaks its constraints. Absent where they take it,
+	// and where its type leaves an empty member out of the document, whose
+	// constraints then hold nothing.
+	RefusesEmpty bool `json:"refuses_empty,omitempty"`
 	// Default is the value an absent member takes on the section's write,
 	// as its type writes it, when the resource or the document's type
 	// declares a constant one; empty otherwise.
@@ -617,7 +628,8 @@ type ValueSchema struct {
 	// Wire is "string" for a path whose value is a JSON string holding a
 	// bool, integer or float (Quoted).
 	Wire string `json:"wire,omitempty"`
-	// Nullable reports that the path takes null (remove, or clear).
+	// Nullable reports that the path takes null (remove, or clear), or the
+	// document member a JSON null.
 	Nullable   bool     `json:"nullable,omitempty"`
 	EnumValues []string `json:"enum_values,omitempty"`
 	// MinLength and MaxLength bound a string path, or each element of an
@@ -660,6 +672,10 @@ type ValueSchema struct {
 	// members with rules, and Values each value's of such a map.
 	Element *ValueSchema `json:"element,omitempty"`
 	Values  *ValueSchema `json:"values,omitempty"`
+	// Repeats is set on a value of a type that holds itself, in place of its
+	// Members, Element or Values: they are those of the value Repeats levels
+	// above it in the document, 1 for the value that holds it.
+	Repeats int `json:"repeats,omitempty"`
 }
 
 // RelationKeySchema is one target key column of a membership path: the type

@@ -2583,6 +2583,84 @@
         ],
         "type": "object"
       },
+      "Part": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "type": "array"
+          },
+          "quantity": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
+          "sku": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PartCreate": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartCreate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sku": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "sku"
+        ],
+        "type": "object"
+      },
+      "PartReplace": {
+        "properties": {
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartReplace"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "quantity": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sku": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "sku"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": false,
         "description": "A refused request: its code, a message for people, and where in the request the problem is.",
@@ -2645,6 +2723,12 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/Part"
+            },
+            "type": "array"
+          },
           "price": {
             "format": "double",
             "type": "number"
@@ -2704,6 +2788,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartCreate"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "price": {
             "format": "double",
@@ -3271,6 +3364,7 @@
                 "/category",
                 "/labels",
                 "/name",
+                "/parts",
                 "/price"
               ],
               "type": "string"
@@ -3321,6 +3415,7 @@
                 "id",
                 "labels",
                 "name",
+                "parts",
                 "price",
                 "supplier_id",
                 "version"
@@ -3378,6 +3473,7 @@
           "name": {
             "type": "string"
           },
+          "parts": {},
           "price": {
             "format": "double",
             "type": "number"
@@ -3479,6 +3575,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartReplace"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "price": {
             "format": "double",
@@ -3739,11 +3844,26 @@
             "minimum": -9223372036854776000,
             "type": "integer"
           },
+          "refuses_empty": {
+            "type": "boolean"
+          },
           "relation": {
             "type": "boolean"
           },
+          "repeats": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "required": {
             "type": "boolean"
+          },
+          "required_at": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "scale": {
             "format": "int64",
@@ -4094,6 +4214,12 @@
           "relation": {
             "type": "boolean"
           },
+          "repeats": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "required": {
             "type": "boolean"
           },
@@ -4351,6 +4477,12 @@
           },
           "relation": {
             "type": "boolean"
+          },
+          "repeats": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "scale": {
             "format": "int64",
@@ -5291,6 +5423,7 @@
                   "id",
                   "labels",
                   "name",
+                  "parts",
                   "price",
                   "supplier_id",
                   "version"
@@ -5988,6 +6121,7 @@
                   "id",
                   "labels",
                   "name",
+                  "parts",
                   "price",
                   "supplier_id",
                   "version"

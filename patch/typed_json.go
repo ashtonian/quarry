@@ -1232,9 +1232,15 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 		return nil, false, members, err
 	}
 	if len(members) > 0 {
-		// Refused for what it leaves out, which may not encode: a member of
-		// a type that writes no zero value.
-		return member, true, members, nil
+		// Refused for what it leaves out, and, as a whole write of the field
+		// is, for the constraints the rest breaks as its type writes it, zero
+		// values included. A member of a type that writes no zero value does
+		// not encode: what was sent is judged then.
+		encoded, kept, encodeErr := writtenMember(m.t, m.options(), member, present, m.declared)
+		if encodeErr != nil || !kept {
+			return member, true, members, nil
+		}
+		return encoded, true, members, nil
 	}
 	if present {
 		err = checkMemberFits(m.parent, m.name, member)
@@ -1617,7 +1623,7 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 			if matched {
 				return true
 			}
-			zero, ok := value.Interface().(interface{ IsZero() bool })
+			zero, ok := reflect.TypeAssert[interface{ IsZero() bool }](value)
 			isZero := ok && zero.IsZero()
 			return isZero
 		}
@@ -1625,7 +1631,7 @@ func jsonFieldOmitted(field *core.Field, value reflect.Value) bool {
 		if pointerTo.Implements(zeroer) {
 			copy := reflect.New(value.Type())
 			copy.Elem().Set(value)
-			zero, ok := copy.Interface().(interface{ IsZero() bool })
+			zero, ok := reflect.TypeAssert[interface{ IsZero() bool }](copy)
 			matched := ok && zero.IsZero()
 			return matched
 		}

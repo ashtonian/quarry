@@ -2,7 +2,9 @@ import { Code } from "../core/codes.js";
 import { SchemaValidationError, SchemaValidationErrors } from "../core/errors.js";
 import { isRecord } from "../core/problem.js";
 import type { BodySchema, ReplaceBodySchema } from "./types.js";
-import { nullRefusal, validateValue } from "./validate.js";
+import type { Write } from "./document.js";
+import { validateValue } from "./validate.js";
+import { fieldPlace, nullRefusal, refusal } from "./value.js";
 
 /**
  * Validate a create body against the schema document's `create` section as
@@ -15,7 +17,7 @@ import { nullRefusal, validateValue } from "./validate.js";
  * body.
  */
 export function validateCreateBody(body: unknown, schema: BodySchema): void {
-  validateBody(body, schema, new Set(), "a create");
+  validateBody(body, schema, new Set(), "create");
 }
 
 /**
@@ -27,46 +29,47 @@ export function validateCreateBody(body: unknown, schema: BodySchema): void {
  * one answer per body.
  */
 export function validateReplaceBody(body: unknown, schema: ReplaceBodySchema): void {
-  validateBody(body, schema, new Set(schema.held ?? []), "a replace");
+  validateBody(body, schema, new Set(schema.held ?? []), "replace");
 }
 
-function validateBody(body: unknown, schema: BodySchema, held: ReadonlySet<string>, verb: string): void {
+function validateBody(body: unknown, schema: BodySchema, held: ReadonlySet<string>, write: Write): void {
   if (!isRecord(body)) {
-    throw new SchemaValidationError("*", Code.InvalidJSON, `${verb} body is a JSON object`);
+    throw new SchemaValidationError("*", Code.InvalidJSON, `a ${write} body is a JSON object`);
   }
   const members = Object.keys(body).toSorted();
   const refused = new Set(schema.refused ?? []);
   const named = members.find((member) => refused.has(member));
   if (named !== undefined) {
-    throw new SchemaValidationError(named, Code.MemberNotWritable, `Member "${named}" is not written by ${verb}`);
+    throw refusal(fieldPlace(named), Code.MemberNotWritable, `Member "${named}" is not written by a ${write}`);
   }
   const failures = members.flatMap((member) => {
     if (held.has(member)) {
       return [];
     }
-    return validateMember(member, body[member], schema);
+    return validateMember(member, body[member], schema, write);
   });
   const first = failures[0];
   if (failures.length === 1 && first) throw first;
   if (failures.length > 1) throw new SchemaValidationErrors(failures);
   const missing = Object.keys(schema.fields).toSorted().find((member) => schema.fields[member]?.required && !Object.hasOwn(body, member));
   if (missing !== undefined) {
-    throw new SchemaValidationError(missing, Code.RequiredMember, `${verb} body must name member "${missing}"`);
+    throw refusal(fieldPlace(missing), Code.RequiredMember, `a ${write} body must name member "${missing}"`);
   }
 }
 
-function validateMember(member: string, value: unknown, schema: BodySchema): SchemaValidationError[] {
+function validateMember(member: string, value: unknown, schema: BodySchema, write: Write): SchemaValidationError[] {
+  const at = fieldPlace(member);
   const field = Object.hasOwn(schema.fields, member) ? schema.fields[member] : undefined;
   if (!field) {
-    return [new SchemaValidationError(member, Code.PatchFieldNotFound, `Member "${member}" is no field the body writes. Fields: ${Object.keys(schema.fields).toSorted().join(", ")}`)];
+    return [refusal(at, Code.PatchFieldNotFound, `Member "${member}" is no field the body writes. Fields: ${Object.keys(schema.fields).toSorted().join(", ")}`)];
   }
-  const refusedNull = nullRefusal(member, value, field);
+  const refusedNull = nullRefusal(at, value, field);
   if (refusedNull) {
     return [refusedNull];
   }
   if (value === null) {
     return [];
   }
-  const failures = validateValue(member, value, field, schema.max_relation_values);
+  const failures = validateValue(at, value, field, write, schema.max_relation_values);
   return failures;
 }

@@ -1,7 +1,7 @@
 {
   "version": 2,
   "resource": "doc_entities",
-  "revision": "d41b2d4bf3e3effe4ea6b6e69dd07703",
+  "revision": "d51950217b89145760f6f062cdcdc4a1",
   "key": [
     "id"
   ],
@@ -368,7 +368,10 @@
                 "default": "00000"
               }
             },
-            "required": true
+            "required": true,
+            "required_at": [
+              "/city"
+            ]
           },
           "mode": {
             "data_type": "string",

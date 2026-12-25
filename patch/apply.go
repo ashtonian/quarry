@@ -650,7 +650,7 @@ func assignValue(dst reflect.Value, v any) error {
 	}
 	text, vOK := v.(string)
 	if vOK {
-		tu, ok := dst.Addr().Interface().(encoding.TextUnmarshaler)
+		tu, ok := reflect.TypeAssert[encoding.TextUnmarshaler](dst.Addr())
 		if ok {
 			err := tu.UnmarshalText([]byte(text))
 			return err

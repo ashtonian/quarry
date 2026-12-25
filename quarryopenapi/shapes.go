@@ -22,49 +22,20 @@ type shapes struct {
 	// answer writes: a member may be null there though an answer would leave
 	// its nil out, since encoding/json reads null into any of them.
 	request bool
-	// walking are the struct types being described, so a type that holds
-	// itself is described as an object the second time instead of
-	// without end.
-	walking map[reflect.Type]bool
-	// components are the struct types described once each, as a component
-	// referred to wherever the type is used, itself included.
-	components *componentTypes
-}
-
-// componentTypes are the struct types a shapes describes as components:
-// name names the component of a type, false for a type described where it
-// is used, and add adds a component to the document.
-type componentTypes struct {
-	name      func(t reflect.Type) (string, bool)
-	add       func(name string, schema *Schema) (*Schema, error)
+	// name is the component a type is described as, once however many places
+	// hold it, itself included; false for a type described where it is used,
+	// which holds itself nowhere outside a component.
+	name func(t reflect.Type) (string, bool, error)
+	// add adds a component to the document.
+	add func(name string, schema *Schema) (*Schema, error)
+	// described are the types whose component is added, or being described.
 	described map[reflect.Type]bool
 }
 
-func newShapes(request bool) *shapes {
-	s := &shapes{request: request, walking: make(map[reflect.Type]bool)}
+func newShapes(request bool, name func(t reflect.Type) (string, bool, error), add func(name string, schema *Schema) (*Schema, error)) *shapes {
+	s := &shapes{request: request, name: name, add: add, described: make(map[reflect.Type]bool)}
 	return s
 }
-
-// newComponentShapes is newShapes, describing each struct type name names
-// as a component, added with add.
-func newComponentShapes(request bool, name func(t reflect.Type) (string, bool), add func(name string, schema *Schema) (*Schema, error)) *shapes {
-	s := newShapes(request)
-	s.components = &componentTypes{name: name, add: add, described: make(map[reflect.Type]bool)}
-	return s
-}
-
-// component is the name of the component t is described as, false for
-// none.
-func (s *shapes) component(t reflect.Type) (string, bool) {
-	if s.components == nil {
-		return "", false
-	}
-	name, named := s.components.name(t)
-	return name, named
-}
-
-// rawJSON is the type of a member holding any JSON.
-var rawJSON = reflect.TypeFor[json.RawMessage]() //nolint:gochecknoglobals // read-only
 
 // row is the schema of t, a row type, as an answer encodes it: an object
 // whose members are all optional, since a field mask leaves members out.
@@ -116,19 +87,61 @@ func (s *shapes) of(t reflect.Type, quoted bool) (*Schema, error) {
 		return anything, nil
 	}
 	switch kind {
-	case reflect.Slice, reflect.Array:
-		schema, err := s.sequence(t)
+	case reflect.Struct, reflect.Array:
+		schema, err := s.document(t)
 		return schema, err
-	case reflect.Map:
-		schema, err := s.mapping(t)
-		return schema, err
-	case reflect.Struct:
-		schema, err := s.object(t)
-		return schema, err
+	case reflect.Slice, reflect.Map:
+		schema, err := s.document(t)
+		if err != nil {
+			return nil, err
+		}
+		nilValue := nullable(schema)
+		return nilValue, nil
 	}
 	// An interface holds whatever JSON its value writes.
 	anything := &Schema{}
 	return anything, nil
+}
+
+// document is the schema of a struct's, a slice's, an array's or a map's
+// value, not nil: the reference to its component where t is described as
+// one, the component added on first use.
+func (s *shapes) document(t reflect.Type) (*Schema, error) {
+	name, named, err := s.name(t)
+	if err != nil {
+		err = fmt.Errorf("quarryopenapi: %w", err)
+		return nil, err
+	}
+	if !named {
+		schema, err := s.inline(t)
+		return schema, err
+	}
+	if s.described[t] {
+		ref := RefTo(name)
+		return ref, nil
+	}
+	s.described[t] = true
+	schema, err := s.inline(t)
+	if err != nil {
+		return nil, err
+	}
+	ref, err := s.add(name, schema)
+	return ref, err
+}
+
+// inline is document's schema itself.
+func (s *shapes) inline(t reflect.Type) (*Schema, error) {
+	kind := t.Kind()
+	switch kind {
+	case reflect.Struct:
+		schema, err := s.object(t)
+		return schema, err
+	case reflect.Map:
+		schema, err := s.mapping(t)
+		return schema, err
+	}
+	schema, err := s.sequence(t)
+	return schema, err
 }
 
 // leafType reports that a member of type ft is a scalar, typed by ft
@@ -142,18 +155,13 @@ func leafType(ft core.FieldType) bool {
 }
 
 // sequence is a slice's or an array's schema: a JSON array of its
-// elements, null for a nil slice, base64 text for bytes, and any JSON for
-// a json.RawMessage.
+// elements, or base64 text for bytes.
 func (s *shapes) sequence(t reflect.Type) (*Schema, error) {
-	if t == rawJSON {
-		anything := &Schema{}
-		return anything, nil
-	}
 	slice := t.Kind() == reflect.Slice
 	bytes := slice && t.Elem().Kind() == reflect.Uint8
 	if bytes {
-		nilBytes := nullable(base64Schema())
-		return nilBytes, nil
+		text := base64Schema()
+		return text, nil
 	}
 	items, err := s.of(t.Elem(), false)
 	if err != nil {
@@ -163,10 +171,8 @@ func (s *shapes) sequence(t reflect.Type) (*Schema, error) {
 	if !slice {
 		length := t.Len()
 		array.MinItems, array.MaxItems = &length, &length
-		return array, nil
 	}
-	nilSlice := nullable(array)
-	return nilSlice, nil
+	return array, nil
 }
 
 // base64Schema is the schema of bytes as encoding/json writes them: their
@@ -176,8 +182,7 @@ func base64Schema() *Schema {
 	return s
 }
 
-// mapping is a map's schema: an object whose members are its values, null
-// for a nil map.
+// mapping is a map's schema: an object whose members are its values.
 func (s *shapes) mapping(t reflect.Type) (*Schema, error) {
 	values, err := s.of(t.Elem(), false)
 	if err != nil {
@@ -187,25 +192,12 @@ func (s *shapes) mapping(t reflect.Type) (*Schema, error) {
 	if values.boolean == nil && !isEmptySchema(values) {
 		object.AdditionalProperties = values
 	}
-	nilMap := nullable(object)
-	return nilMap, nil
+	return object, nil
 }
 
 // object is a struct's schema: its members by their json names, each
-// optional; for a type described as a component, the reference to it, the
-// component added on first use.
+// optional.
 func (s *shapes) object(t reflect.Type) (*Schema, error) {
-	name, named := s.component(t)
-	if named && (s.walking[t] || s.components.described[t]) {
-		ref := RefTo(name)
-		return ref, nil
-	}
-	if s.walking[t] {
-		recursive := &Schema{Type: Types{"object"}}
-		return recursive, nil
-	}
-	s.walking[t] = true
-	defer delete(s.walking, t)
 	fields, err := core.JSONFieldsOf(t)
 	if err != nil {
 		err = fmt.Errorf("quarryopenapi: %s: %w", gowalker.TypeText(t), err)
@@ -223,12 +215,7 @@ func (s *shapes) object(t reflect.Type) (*Schema, error) {
 		}
 		object.Properties[f.External()] = member
 	}
-	if !named {
-		return object, nil
-	}
-	s.components.described[t] = true
-	ref, err := s.components.add(name, object)
-	return ref, err
+	return object, nil
 }
 
 // member is the schema of struct member f. An answer never writes null for a

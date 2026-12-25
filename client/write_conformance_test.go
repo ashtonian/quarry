@@ -11,6 +11,7 @@ package client
 // is classified.
 
 import (
+	"slices"
 	"testing"
 )
 
@@ -27,6 +28,7 @@ type confWriteCreate struct {
 	Kind   Nullable[string]     `json:"kind,omitzero"`
 	Tags   Nullable[[]string]   `json:"tags,omitzero"`
 	Stops  Nullable[[]confLine] `json:"stops,omitzero"`
+	confDocuments
 }
 
 // confWriteRow is conf_writes' row as a get answers it, which a replace
@@ -68,21 +70,41 @@ func createBuilt() map[string]any {
 	return built
 }
 
+// createDocuments are the create corpus's cases that write a typed
+// document, built as documentBuilt builds them: a batch as a slice.
+func createDocuments(t *testing.T) map[string]any {
+	t.Helper()
+	batch := "err_batch_document_member"
+	classified := append(slices.Concat(names(createBuilt()), names(createInexpressible())), batch)
+	built := map[string]any{
+		batch: []confWriteCreate{{ID: "w1", Name: "a"}, {ID: "w2", Name: "b", confDocuments: confDocuments{Sites: Set([]*confAddress{{Zip: Set("01")}})}}},
+	}
+	for name, body := range documentBuilt[confWriteCreate](t, createConformancePath, classified...) {
+		built[name] = body
+	}
+	return built
+}
+
 func createInexpressible() map[string]string {
 	inexpressible := map[string]string{
-		"err_required_left_out":           "Name is a string, always sent",
-		"err_key_left_out":                "ID is a string, always sent",
-		"err_required_null":               "Name is a string",
-		"err_server_member":               "the create struct holds the members a create writes",
-		"err_read_only_member":            "the create struct holds the members a create writes",
-		"err_append_only_member":          "the create struct holds the members a create writes",
-		"err_unstored_member":             "the create struct holds the members a create writes",
-		"err_unknown_member":              "the create struct holds declared members only",
-		"err_int_type":                    "Rank is a Nullable[int32]",
-		"err_relation_not_a_list":         "Tags is a Nullable[[]string]",
-		"err_not_an_object":               "a create body is a struct",
-		"err_batch_row_refused":           "Name is a string, always sent",
-		"err_batch_element_not_an_object": "a batch is a slice of create structs",
+		"document_member_named_in_another_case":        "a body names a member as its struct tags it",
+		"err_document_member_decimal_scale":            "Fee's decimal text marshals as a JSON string",
+		"err_document_member_type":                     "Mode is a Nullable[string]",
+		"err_document_member_unknown":                  "the profile holds declared members only",
+		"err_document_list_member_element_null_scalar": "a []string holds no null",
+		"err_required_left_out":                        "Name is a string, always sent",
+		"err_key_left_out":                             "ID is a string, always sent",
+		"err_required_null":                            "Name is a string",
+		"err_server_member":                            "the create struct holds the members a create writes",
+		"err_read_only_member":                         "the create struct holds the members a create writes",
+		"err_append_only_member":                       "the create struct holds the members a create writes",
+		"err_unstored_member":                          "the create struct holds the members a create writes",
+		"err_unknown_member":                           "the create struct holds declared members only",
+		"err_int_type":                                 "Rank is a Nullable[int32]",
+		"err_relation_not_a_list":                      "Tags is a Nullable[[]string]",
+		"err_not_an_object":                            "a create body is a struct",
+		"err_batch_row_refused":                        "Name is a string, always sent",
+		"err_batch_element_not_an_object":              "a batch is a slice of create structs",
 	}
 	return inexpressible
 }
@@ -113,7 +135,8 @@ func replaceBuilt() map[string]any {
 	return built
 }
 
-func replaceInexpressible() map[string]string {
+func replaceInexpressible(t *testing.T) map[string]string {
+	t.Helper()
 	whole := "a replace sends the row type whole, every member a get answers"
 	inexpressible := map[string]string{
 		"writable_members_alone":                  whole,
@@ -126,17 +149,23 @@ func replaceInexpressible() map[string]string {
 		"err_unknown_member":                      "the row type holds declared members only",
 		"err_not_an_object":                       "a replace body is the row type",
 	}
+	for _, c := range readCases(t, replaceConformancePath) {
+		if writesDocument(c.Name) {
+			inexpressible[c.Name] = whole
+		}
+	}
 	return inexpressible
 }
 
 func TestWriteConformance_EveryCaseIsClassified(t *testing.T) {
 	classify(t, createConformancePath, map[string][]string{
 		"createBuilt":         names(createBuilt()),
+		"createDocuments":     names(createDocuments(t)),
 		"createInexpressible": names(createInexpressible()),
 	})
 	classify(t, replaceConformancePath, map[string][]string{
 		"replaceBuilt":         names(replaceBuilt()),
-		"replaceInexpressible": names(replaceInexpressible()),
+		"replaceInexpressible": names(replaceInexpressible(t)),
 	})
 }
 
@@ -148,6 +177,7 @@ func TestWriteConformance_BodiesAreTheCorpusDocuments(t *testing.T) {
 		built map[string]any
 	}{
 		{createConformancePath, createBuilt()},
+		{createConformancePath, createDocuments(t)},
 		{replaceConformancePath, replaceBuilt()},
 	} {
 		for _, c := range readCases(t, tt.path) {

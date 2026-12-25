@@ -162,7 +162,7 @@ func rounded(v reflect.Value) reflect.Value {
 			return v
 		}
 		out := reflect.New(v.Type()).Elem()
-		number, ok := v.Interface().(json.Number)
+		number, ok := reflect.TypeAssert[json.Number](v)
 		if ok {
 			f, err := number.Float64()
 			if err == nil {

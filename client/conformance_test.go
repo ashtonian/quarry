@@ -26,6 +26,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -166,6 +167,74 @@ type confPatchInput struct {
 	// Quoted, as a Relation[Quoted[int64]] sends them.
 	QuotedTags Nullable[[]Quoted[int64]] `json:"quoted_tags,omitzero"`
 	Pinned     Nullable[string]          `json:"pinned,omitzero"`
+	confDocuments
+}
+
+// confDocuments are the typed documents conf_writes and conf_patches hold,
+// as a body names them.
+type confDocuments struct {
+	Profile Nullable[confProfile]             `json:"profile,omitzero"`
+	Sites   Nullable[[]*confAddress]          `json:"sites,omitzero"`
+	Depots  Nullable[map[string]*confAddress] `json:"depots,omitzero"`
+	Yards   Nullable[[]*confAddress]          `json:"yards,omitzero"`
+}
+
+// confProfile and the types below it are the documents' types as a request
+// declares them: a member it may leave out is Nullable.
+type confProfile struct {
+	Name     Nullable[string]                  `json:"name,omitzero"`
+	Mode     Nullable[string]                  `json:"mode,omitzero"`
+	Home     Nullable[confAddress]             `json:"home,omitzero"`
+	Work     Nullable[confAddress]             `json:"work,omitzero"`
+	Stops    Nullable[[]*confAddress]          `json:"stops,omitzero"`
+	ByKey    Nullable[map[string]*confAddress] `json:"by_key,omitzero"`
+	Tags     Nullable[[]string]                `json:"tags,omitzero"`
+	Fee      Nullable[decimalText]             `json:"fee,omitzero"`
+	Serial   Nullable[Quoted[int64]]           `json:"serial,omitzero"`
+	Contacts Nullable[[]confContact]           `json:"contacts,omitzero"`
+	Extra    Nullable[confExtra]               `json:"extra,omitzero"`
+	Note     Nullable[string]                  `json:"note,omitzero"`
+	Next     Nullable[*confProfile]            `json:"next,omitzero"`
+	Team     Nullable[[]confProfile]           `json:"team,omitzero"`
+}
+
+type confAddress struct {
+	City  Nullable[string] `json:"city,omitzero"`
+	Zip   Nullable[string] `json:"zip,omitzero"`
+	Floor Nullable[int32]  `json:"floor,omitzero"`
+}
+
+type confContact struct {
+	Email Nullable[string] `json:"email,omitzero"`
+	Kind  Nullable[string] `json:"kind,omitzero"`
+}
+
+type confExtra struct {
+	Code Nullable[string] `json:"code,omitzero"`
+}
+
+// documentBuilt are the cases of the corpus at path that write a typed
+// document, but for those classified already, each built as a B: the case's
+// input read into it, whose encoding the corpus tests hold to the input.
+func documentBuilt[B any](t *testing.T, path string, classified ...string) map[string]B {
+	t.Helper()
+	built := map[string]B{}
+	for _, c := range readCases(t, path) {
+		if slices.Contains(classified, c.Name) || !writesDocument(c.Name) {
+			continue
+		}
+		var body B
+		must(t, json.Unmarshal(c.Input, &body))
+		built[c.Name] = body
+	}
+	return built
+}
+
+// writesDocument reports a corpus case that writes a typed document, by its
+// name.
+func writesDocument(name string) bool {
+	writes := strings.HasPrefix(name, "document_") || strings.HasPrefix(name, "err_document_") || strings.HasPrefix(name, "err_batch_document_")
+	return writes
 }
 
 // nestedDocuments is a document of n empty documents: a merge patch of it
@@ -251,8 +320,19 @@ func patchBuilt() map[string]confPatchInput {
 	return built
 }
 
+// patchDocuments are the patch corpus's cases that write a typed document,
+// built as documentBuilt builds them.
+func patchDocuments(t *testing.T) map[string]confPatchInput {
+	t.Helper()
+	classified := slices.Concat(names(patchBuilt()), names(patchInexpressible()))
+	built := documentBuilt[confPatchInput](t, patchConformancePath, classified...)
+	return built
+}
+
 func patchInexpressible() map[string]string {
 	inexpressible := map[string]string{
+		"err_document_member_type":         "Mode is a Nullable[string]",
+		"err_document_member_unknown":      "the profile holds declared members only",
 		"err_string_type":                  "Name is a Nullable[string]",
 		"err_quoted_bare_number":           "Serial is a Nullable[Quoted[int64]]",
 		"err_quoted_past_int64":            "Serial is a Nullable[Quoted[int64]]",
@@ -350,6 +430,7 @@ func TestConformance_EveryCaseIsClassified(t *testing.T) {
 	})
 	classify(t, patchConformancePath, map[string][]string{
 		"patchBuilt":         names(patchBuilt()),
+		"patchDocuments":     names(patchDocuments(t)),
 		"patchInexpressible": names(patchInexpressible()),
 	})
 }
@@ -373,6 +454,7 @@ func TestConformance_RefusesWhatTheGrammarCannotSay(t *testing.T) {
 // input and the server's verdict is the corpus's.
 func TestConformance_MergePatchesAreTheCorpusDocuments(t *testing.T) {
 	built := patchBuilt()
+	maps.Copy(built, patchDocuments(t))
 	for _, c := range readCases(t, patchConformancePath) {
 		in, ok := built[c.Name]
 		if !ok {

@@ -84,6 +84,20 @@ export interface BodyFieldSchema extends ValueSchema {
    */
   required?: boolean;
   /**
+   * The members the refusal of leaving out a required document member names,
+   * by JSON Pointer below it: those an object it holds would be written
+   * without, or with a zero value their constraints refuse. Absent where the
+   * refusal names the member itself, and on a body's own member.
+   */
+  required_at?: string[];
+  /**
+   * A document member whose empty value, "", 0 or a list of no elements,
+   * breaks its constraints. Absent where they take it, and where its type
+   * leaves an empty member out of the document, whose constraints then hold
+   * nothing.
+   */
+  refuses_empty?: boolean;
+  /**
    * The value an absent member takes on the section's write, as its type
    * writes it. Absent when the member has none, or when the server
    * computes its default per row.
@@ -100,7 +114,7 @@ export interface ValueSchema {
    * (json:",string"); absent, values take the data type's own JSON form.
    */
   wire?: Wire;
-  /** The path accepts null (remove, or clear). */
+  /** The path accepts null (remove, or clear), or the document member a JSON null. */
   nullable?: boolean;
   /** The path's allowlist. */
   enum_values?: string[];
@@ -151,6 +165,12 @@ export interface ValueSchema {
   element?: ValueSchema;
   /** Each value's schema of a map whose values hold members with rules. */
   values?: ValueSchema;
+  /**
+   * Set on a value of a type that holds itself, in place of its `members`,
+   * `element` or `values`: they are those of the value `repeats` levels above
+   * it in the document, 1 for the value that holds it.
+   */
+  repeats?: number;
 }
 
 /** A target key column of a membership path (mirrors Go client.RelationKeySchema). */

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/ashtonian/quarry/core"
 )
@@ -14,9 +15,9 @@ import (
 // operation, or hold values that do.
 type DocumentValue struct {
 	// Type is the value's declared Go type, Info its type as a document
-	// member (core.MemberTypeOf), and Nullable whether it holds a JSON
+	// member (core.MemberTypeOf), and Nullable whether it takes a JSON
 	// null: a pointer, a map, a slice, an interface or a type that writes
-	// null itself.
+	// null itself, but for a list that must hold an element.
 	Type     reflect.Type
 	Info     core.TypeInfo
 	Nullable bool
@@ -24,6 +25,10 @@ type DocumentValue struct {
 	Members map[string]DocumentMember
 	// Elem is a list's element, or a map's value.
 	Elem *DocumentValue
+	// Repeats is, for a value of a type that holds itself, how many values
+	// above this one the value is whose Members or Elem are its own too; 0
+	// for a value whose rules are stated here.
+	Repeats int
 }
 
 // DocumentMember is one struct member of a DocumentValue: its value, and its
@@ -44,6 +49,16 @@ type DocumentMember struct {
 	// with a member that is required, or the zero value it would be
 	// written with breaks its constraints.
 	Required bool
+	// RequiredAt are the members the refusal of leaving it out names, by
+	// their pointers below it: its own members a struct held by value lacks
+	// or holds with a zero value their constraints refuse. nil where the
+	// refusal names the member itself.
+	RequiredAt []string
+	// RefusesEmpty reports a member whose empty value, "", 0 or a list of no
+	// elements, breaks its constraints in a whole write. A member its type
+	// leaves out when it is empty (omitempty, omitzero) is not one: the
+	// document holds nothing its constraints could refuse.
+	RefusesEmpty bool
 	// Enum and Bounds are its constraint tags.
 	Enum   []string
 	Bounds core.Bounds
@@ -51,24 +66,50 @@ type DocumentMember struct {
 
 // DocumentRulesOf is what a whole write of op holds a typed document of type
 // t to (DocumentValue), nil where it holds no rule on op. A type the walk
-// reaches again below itself is described to its first recurrence, whose
-// members' rules are its own. A type whose rules cannot be compiled is the
-// error Define gives for it (rulesOf).
+// reaches again below itself names the value that states its rules
+// (DocumentValue.Repeats). A type whose rules cannot be compiled is the error
+// Define gives for it (rulesOf).
 func DocumentRulesOf(t reflect.Type, op core.WriteOperations) (*DocumentValue, error) {
 	rules, err := rulesOf(t)
 	if err != nil {
 		return nil, err
 	}
-	walk := documentRulesWalk{op: op, onPath: map[*documentRules]bool{}}
+	walk := documentRulesWalk{op: op, onPath: map[*documentRules]int{}}
 	value, err := walk.value(rules, t)
 	return value, err
 }
 
 // documentRulesWalk builds the DocumentValues of op, onPath the rules of
-// the documents being described.
+// the documents being described, each at how many are above it.
 type documentRulesWalk struct {
 	op     core.WriteOperations
-	onPath map[*documentRules]bool
+	onPath map[*documentRules]int
+}
+
+// holdsRule reports whether a value of rules, or one below it, holds a
+// member with a rule on the operation. Without one there is nothing to
+// publish, however the type holds itself.
+func (w documentRulesWalk) holdsRule(rules *documentRules, seen map[*documentRules]bool) (bool, error) {
+	if rules == nil || seen[rules] {
+		return false, nil
+	}
+	seen[rules] = true
+	for _, m := range rules.ordered {
+		left, err := m.leftOut(w.op)
+		if err != nil {
+			err = fmt.Errorf("member %q: %w", m.name, err)
+			return false, err
+		}
+		if left.ruled() || m.constrained() {
+			return true, nil
+		}
+		below, err := w.holdsRule(m.doc, seen)
+		if err != nil || below {
+			return below, err
+		}
+	}
+	holds, err := w.holdsRule(rules.elem, seen)
+	return holds, err
 }
 
 // describe is the DocumentValue of a value of type t, without the rules
@@ -81,18 +122,24 @@ func describe(t reflect.Type) DocumentValue {
 // value is the DocumentValue of rules, a document of type t's, nil where
 // they hold nothing to publish.
 func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*DocumentValue, error) {
-	if rules == nil || w.onPath[rules] {
-		return nil, nil
+	holds, err := w.holdsRule(rules, map[*documentRules]bool{})
+	if err != nil || !holds {
+		return nil, err
 	}
-	w.onPath[rules] = true
-	defer delete(w.onPath, rules)
 	value := describe(t)
+	level, repeated := w.onPath[rules]
+	if repeated {
+		value.Repeats = len(w.onPath) - level
+		repeat := &value
+		return repeat, nil
+	}
+	w.onPath[rules] = len(w.onPath)
+	defer delete(w.onPath, rules)
 	if rules.kind != reflect.Struct {
-		elem, err := w.value(rules.elem, rules.elemType)
-		if err != nil || elem == nil {
+		value.Elem, err = w.value(rules.elem, rules.elemType)
+		if err != nil {
 			return nil, err
 		}
-		value.Elem = elem
 		withElem := &value
 		return withElem, nil
 	}
@@ -107,9 +154,6 @@ func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*Documen
 			members[m.name] = member
 		}
 	}
-	if len(members) == 0 {
-		return nil, nil
-	}
 	value.Members = members
 	withMembers := &value
 	return withMembers, nil
@@ -120,55 +164,123 @@ func (w documentRulesWalk) value(rules *documentRules, t reflect.Type) (*Documen
 // it that does.
 func (w documentRulesWalk) member(m *memberRule) (DocumentMember, bool, error) {
 	member := DocumentMember{DocumentValue: describe(m.t), Wire: m.wire, Enum: m.field.Enum(), Bounds: m.field.Bounds()}
-	var err error
-	member.Default, member.Required, err = m.leftOut(w.op)
+	member.Nullable = member.Nullable && !mustHoldElement(m.t, m.items)
+	left, err := m.leftOut(w.op)
 	if err != nil {
 		return DocumentMember{}, false, err
 	}
+	member.Default = left.value
+	member.Required = len(left.refusedAt) > 0
+	if member.Required && !slices.Equal(left.refusedAt, []string{""}) {
+		member.RequiredAt = left.refusedAt
+	}
+	member.RefusesEmpty = m.refusesEmpty()
 	below, err := w.value(m.doc, m.t)
 	if err != nil {
 		return DocumentMember{}, false, err
 	}
 	if below != nil {
-		member.Members, member.Elem = below.Members, below.Elem
+		member.Members, member.Elem, member.Repeats = below.Members, below.Elem, below.Repeats
 	}
-	published := member.Default != nil || member.Required || len(member.Enum) > 0 || !member.Bounds.IsZero() || below != nil
+	published := left.ruled() || m.constrained() || below != nil
 	return member, published, nil
 }
 
-// leftOut is what a whole write of op does with m where it leaves m out,
-// as resolveDocument and the constraint walk decide it: the value it gives
-// m beyond its type's zero value, as m's type writes it, JSON (nil for
-// none), or whether it refuses to.
-func (m *memberRule) leftOut(op core.WriteOperations) (json.RawMessage, bool, error) {
+// leftOutMember is what a whole write that leaves a member out does with it.
+type leftOutMember struct {
+	// value is the value the write gives it beyond its type's zero value, as
+	// its type writes it, JSON; nil for none.
+	value json.RawMessage
+	// refusedAt are the members the write refuses instead, by their pointers
+	// below it, "" for the member itself: those it leaves without a value,
+	// then those whose zero value breaks a constraint.
+	refusedAt []string
+}
+
+// ruled reports a member the write does not leave to its type's zero value.
+func (l leftOutMember) ruled() bool {
+	ruled := l.value != nil || len(l.refusedAt) > 0
+	return ruled
+}
+
+// leftOut is what a whole write of op does with m where it leaves m out, as
+// resolveDocument and the constraint walk decide it.
+func (m *memberRule) leftOut(op core.WriteOperations) (leftOutMember, error) {
 	r := newDocumentResolver(op)
-	value, present, err := r.missing(m, 1, []string{m.name})
+	r.root = m.name
+	value, present, err := r.missing(m, 1, nil)
 	if err != nil {
-		return nil, false, err
+		return leftOutMember{}, err
 	}
-	if len(r.failures) > 0 {
-		return nil, true, nil
+	refused := make([]stepFailure, 0, len(r.failures))
+	for _, failure := range r.failures {
+		refused = append(refused, stepFailure{cause: failure, below: failure.below})
 	}
 	written, kept, err := writtenMember(m.t, m.field.Tags().FieldNameOptions, value, present, false)
-	if err != nil {
-		return nil, false, err
+	if err != nil && len(refused) == 0 {
+		return leftOutMember{}, err
 	}
-	if !kept {
-		return nil, false, nil
+	if err == nil && kept {
+		// A document its type cannot encode without the members it lacks is
+		// refused for those alone.
+		var broken []stepFailure
+		m.check(written, nil, &broken)
+		refused = append(refused, ofOtherMembers(broken, r.failures)...)
 	}
-	var failures []stepFailure
-	m.check(written, nil, &failures)
-	if len(failures) > 0 {
-		return nil, true, nil
+	if len(refused) > 0 {
+		left := leftOutMember{refusedAt: pointersOf(refused)}
+		return left, nil
 	}
-	if !present {
-		return nil, false, nil
+	if !kept || !present {
+		return leftOutMember{}, nil
 	}
 	encoded, err := json.Marshal(written)
 	if err != nil {
 		err = fmt.Errorf("encoding the value of member %q left out: %w", m.name, err)
-		return nil, false, err
+		return leftOutMember{}, err
 	}
-	document := json.RawMessage(encoded)
-	return document, false, nil
+	left := leftOutMember{value: encoded}
+	return left, nil
+}
+
+// refusesEmpty is DocumentMember.RefusesEmpty: whether m's type writes its
+// empty value, which a pointer to one always does, and a constraint of m
+// refuses it.
+func (m *memberRule) refusesEmpty() bool {
+	pointer := m.t.Kind() == reflect.Pointer
+	if !pointer && rewritesNothing(m.field) {
+		return false
+	}
+	list := derefType(m.t).Kind() == reflect.Slice
+	err := m.checkItems([]any{})
+	if err != nil && list {
+		return true
+	}
+	var empty any
+	switch m.info.Type {
+	case core.FieldTypeString:
+		empty = ""
+	case core.FieldTypeInt, core.FieldTypeFloat, core.FieldTypeDecimal:
+		empty = json.Number("0")
+		if m.wire == core.WireString {
+			empty = "0"
+		}
+	default:
+		return false
+	}
+	var broken []stepFailure
+	m.checkValue(empty, m.t, "", &broken)
+	refuses := len(broken) > 0
+	return refuses
+}
+
+// pointersOf are the members failures are of, by their pointers, each once.
+func pointersOf(failures []stepFailure) []string {
+	var pointers []string
+	for _, failure := range failures {
+		if !slices.Contains(pointers, failure.below) {
+			pointers = append(pointers, failure.below)
+		}
+	}
+	return pointers
 }

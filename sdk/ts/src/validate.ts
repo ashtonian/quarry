@@ -49,7 +49,7 @@ function atRow(err: unknown, index: number): unknown {
     return err;
   }
   const constraint = err.constraint !== undefined && err.limit !== undefined ? { constraint: err.constraint, limit: err.limit } : undefined;
-  return new SchemaValidationError(err.field, err.code, err.detail, constraint, index);
+  return new SchemaValidationError(err.field, err.code, err.detail, constraint, index, err.path);
 }
 
 // One expansion of a list, as expandPerItem shares a page's rows: its path,

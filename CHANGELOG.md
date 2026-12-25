@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.40.0](https://github.com/ashtonian/quarry/compare/v0.39.0...v0.40.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* **patch:** the E2077 of a member a typed document is left without has the member's path (/profile/name) where it had the document's (/profile), Finding.Err included, and one operation is refused for every such member, up to ten, where it was refused for the first alone.
+
+### Bug Fixes
+
+* **patch:** refuse each member a document lacks, at the member's path ([#69](https://github.com/ashtonian/quarry/issues/69)) ([2a2c91f](https://github.com/ashtonian/quarry/commit/2a2c91f50b153980590032535a316d893c35f16b))
+
 ## [0.39.0](https://github.com/ashtonian/quarry/compare/v0.38.0...v0.39.0) (2026-12-24)
 
 

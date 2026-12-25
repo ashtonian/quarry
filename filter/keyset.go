@@ -218,7 +218,7 @@ func canonicalCursorValue(v any) (any, error) {
 		if pointerTo.Implements(textMarshalerType) {
 			pv := reflect.New(rv.Type())
 			pv.Elem().Set(rv)
-			p, ok := pv.Interface().(encoding.TextMarshaler)
+			p, ok := reflect.TypeAssert[encoding.TextMarshaler](pv)
 			if ok {
 				var cursorValue any
 				cursorValue, err = cursorTextValue(p)

@@ -661,8 +661,9 @@ func TestClient_ReplaysAQueryWithARefreshedToken(t *testing.T) {
 }
 
 // A redirect sends the QUERY on with its body, whichever client the API was
-// given, and a 303 reads the result it names by GET. net/http alone would
-// follow a 301 or 302 with a GET of the collection, every row of it.
+// given, and a 303 reads the result it names by GET. net/http alone, before
+// Go 1.28, would follow a 301 or 302 with a GET of the collection, every row
+// of it.
 func TestClient_FollowsAQuerysRedirect(t *testing.T) {
 	built, err := httpx.NewClient()
 	must(t, err)
@@ -699,7 +700,10 @@ func TestClient_FollowsAQuerysRedirect(t *testing.T) {
 
 // A redirect that cannot carry the QUERY is an error, never another list's
 // rows: one to another origin is the redirect's own status, and one the
-// caller's policy let net/http turn into a GET is a *ResponseError.
+// caller's policy let net/http turn into a GET is a *ResponseError. net/http
+// turns a 301's QUERY into that GET before Go 1.28 and sends it on with its
+// body from then, so what the moved collection was sent says which the call
+// answers with.
 func TestClient_RefusesARedirectThatLosesTheQuery(t *testing.T) {
 	elsewhere, reached := serve(t, answer(http.StatusOK, jsonMediaType, onePump))
 	away, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
@@ -710,7 +714,7 @@ func TestClient_RefusesARedirectThatLosesTheQuery(t *testing.T) {
 	check(t, http.StatusPermanentRedirect, errorAs[*client.Error](t, err).Status)
 	check(t, 0, len(reached.sent()), "requests to the other origin")
 
-	srv, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+	srv, rec := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/devices" {
 			http.Redirect(w, r, "/moved/devices", http.StatusMovedPermanently)
 			return
@@ -720,8 +724,50 @@ func TestClient_RefusesARedirectThatLosesTheQuery(t *testing.T) {
 	lenient := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
 	api, err := NewAPI(Config{BaseURL: srv.URL, MaxURLLength: 1, ListBodyMethod: httpx.MethodQuery}, lenient)
 	must(t, err)
-	_, err = newClient[device, device, devicePatch](t, api, "devices").List(t.Context(), client.ListParams[device]{Search: "pump"})
-	checkErrorHas(t, errorAs[*ResponseError](t, err), "301", "without the QUERY's body", "httpx.CheckQueryRedirect")
+	page, err := newClient[device, device, devicePatch](t, api, "devices").List(t.Context(), client.ListParams[device]{Search: "pump"})
+	sent := rec.sent()
+	check(t, 2, len(sent), "requests sent")
+	moved := sent[1]
+	if moved.method != httpx.MethodQuery {
+		check(t, recorded{method: http.MethodGet, path: "/moved/devices"}, moved)
+		checkErrorHas(t, errorAs[*ResponseError](t, err), "301", "without the QUERY's body", "httpx.CheckQueryRedirect")
+		return
+	}
+	must(t, err)
+	check(t, recorded{httpx.MethodQuery, "/moved/devices", "", jsonMediaType, `{"search":"pump"}`}, moved)
+	checkDeep(t, []device{{ID: "d1", Name: "pump"}}, page.Items)
+}
+
+// The redirect that lost a QUERY is the one net/http followed with another
+// method, at any point of the chain; a 303 asks for that, and a 307 or 308
+// keeps the QUERY.
+func TestDroppedQuery(t *testing.T) {
+	query := &http.Request{Method: httpx.MethodQuery}
+	// redirected is the request net/http sent with method after status
+	// answered from.
+	redirected := func(from *http.Request, status int, method string) *http.Request {
+		answered := &http.Response{StatusCode: status, Request: from}
+		next := &http.Request{Method: method, Response: answered}
+		return next
+	}
+	afterMoved := redirected(query, http.StatusMovedPermanently, http.MethodGet)
+	for name, tt := range map[string]struct {
+		last *http.Request
+		want int
+	}{
+		"no redirect":                      {query, 0},
+		"a 301 followed as a GET":          {afterMoved, http.StatusMovedPermanently},
+		"a 302 followed as a GET":          {redirected(query, http.StatusFound, http.MethodGet), http.StatusFound},
+		"a 303 followed as a GET":          {redirected(query, http.StatusSeeOther, http.MethodGet), 0},
+		"a 301 that kept the QUERY":        {redirected(query, http.StatusMovedPermanently, httpx.MethodQuery), 0},
+		"a 307 that kept the QUERY":        {redirected(query, http.StatusTemporaryRedirect, httpx.MethodQuery), 0},
+		"a 307 after the 301's GET":        {redirected(afterMoved, http.StatusTemporaryRedirect, http.MethodGet), http.StatusMovedPermanently},
+		"a redirect that names no request": {redirected(nil, http.StatusMovedPermanently, http.MethodGet), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			check(t, tt.want, droppedQuery(&http.Response{StatusCode: http.StatusOK, Request: tt.last}))
+		})
+	}
 }
 
 // A server or proxy that does not take QUERY is the call's error: nothing

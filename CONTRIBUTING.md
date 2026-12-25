@@ -88,7 +88,7 @@ Across checkouts the key matches because CI's setup step (go-ci-actions, `test-i
 
 ## Continuous integration
 
-`ci.yml` runs on pull requests, on dispatch, for every push to `main`, where the `release-please` workflow calls it once the push's releases are tagged ([CI on main](#ci-on-main)), and for a push to a `release-merge/<number>` branch, where `make release-merge` stages a release's merge commit ([Merging a release](#merging-a-release)). `release-notes.yml` checks a pull request's commit messages ([Commits](#commits)), `release-pr.yml` keeps the release pull request current, and `nightly.yml` runs everything once a day. `artifacts.yml`, on dispatch alone, stores and reads back an artifact from a runner, which checks the artifact storage by itself.
+`ci.yml` runs on pull requests, on dispatch, for every push to `main`, where the `release-please` workflow calls it once the push's releases are tagged ([CI on main](#ci-on-main)), and for a push to a `release-merge/<number>` branch, where `make release-merge` stages a release's merge commit ([Merging a release](#merging-a-release)). `release-notes.yml` checks a pull request's commit messages ([Commits](#commits)), `release-pr.yml` keeps the release pull request current, `nightly.yml` runs everything once a day, and `go-next.yml` runs the Go jobs on [Go's next release candidate](#gos-next-release) while there is one. `artifacts.yml`, on dispatch alone, stores and reads back an artifact from a runner, which checks the artifact storage by itself.
 
 GitHub Actions runs workflows here only for the repository owner: the repository's Actions policy refuses a run anyone else starts, and every workflow's jobs check the actor, themselves or through a job they need. Such a run ends in `startup_failure` with `Actor is not allowed to trigger Actions workflows`. A pull request a bot opens, such as Dependabot's or the release PR, therefore runs nothing by itself. The owner runs a Dependabot pull request's checks by pushing to it ([Dependency updates](#dependency-updates)), and `make release-merge` runs CI on the release PR's merge commit by pushing it to a staging branch ([Merging a release](#merging-a-release)). A dispatched run's checks never count toward a pull request's required check: GitHub counts only the checks of runs certain events start, such as `pull_request` and `push`, and `workflow_dispatch` is not one of them. A workflow that adds an event adds it to the policy first, or its runs end in `startup_failure` with `Event '<event>' is not allowed to trigger Actions workflows`.
 
@@ -123,6 +123,12 @@ A merge onto `main` reuses the passing jobs of the run that checked it (go-ci-ac
 A newer run of the same pull request cancels the older one. A run on `main` is never cancelled once it has started, since the next push is measured from the last green one.
 
 The nightly runs every suite and release check at full scope, every unit test rerun rather than replayed and every quarry unit test under the race detector. It is the [test cache](#test-cache)'s backstop. A scheduled run selects nothing when the last green one was on the same commit; `gh workflow run nightly.yml -R ashtonian/quarry` always runs everything. Its failure is a regression that scoping or the targeted race run let through, or a new toolchain release breaking a floating Go or Node.js version: reproduce it with the failing step's make target and fix it on a branch. A `govulncheck` failure names the advisory and the call path to it. The fix is the module bump its "Fixed in" line gives; a standard-library advisory clears once the Go release that fixes it is out. GitHub turns off a public repository's schedules after 60 days without activity; turn the workflow back on from the Actions tab.
+
+### Go's next release
+
+`go-next.yml` runs `ci.yml` once a day on the newest release candidate of Go's next release, while go.dev lists one (`tools/ci_go_next.py`); from a release until the next one's first candidate it runs nothing. Every Go job runs on the candidate in place of the release the job names. Four jobs are left out: `lint`, whose Go and tools are pinned; `quarry-sdk`, which runs no Go; the nightly's `quarry-benchmarks` and `vulncheck`; and `accepted`, since a merge reuses no job that ran on another Go. A scheduled run selects nothing when the last green one was on the same commit, so a later candidate is checked once `main` moves; `gh workflow run go-next.yml -R ashtonian/quarry` always runs everything.
+
+Its failure is something the candidate changed: a check `go vet` gained, a change to the compiler or the standard library that a test depends on, or a pinned tool that cannot read what the candidate writes. The jobs on the stable release fail the same way the day that release is out, so fix it before then. Reproduce it with `GOTOOLCHAIN=<candidate> make <target>`, the failing step's target on the candidate as go.dev names it (`go1.28rc1`), and check the fix's branch with `gh workflow run ci.yml -R ashtonian/quarry --ref <branch> -f go-version=<candidate>`, which runs the same jobs and records nothing for a merge. A defect in a dependency is fixed there, and the job stays red until quarry requires the fixed release.
 
 Every `ci.yml` run sets `GOPRIVATE` to `github.com/ashtonian/quarry`, so its jobs fetch quarry's own modules straight from their tags on GitHub, with `git` over anonymous HTTPS. A version requested before its tag existed stays not found in proxy.golang.org and sum.golang.org until their negative cache expires, and a push can require versions tagged moments before. `go.sum` and `go.work.sum` still hold their checksums, and every other module goes through the proxy and the checksum database. The release checks set `GOPRIVATE` empty and serve the candidates they build from a file proxy.
 
@@ -252,7 +258,7 @@ The rules:
 9. **Run time comes first.** A compile saving is never paid for with an allocation or an indirect call on a request's path. A shell that must not allocate stays small enough for the compiler to inline, which `go build -gcflags=-m` shows, and a test holds it: `TestQuery_RefiningAllocatesNoQuery`, `TestHandles_BuiltInPlaceAreNotAllocated`, and the allocation budgets of `TestWorkload`.
 10. **The root does not reuse an engine struct's name** for a type that is not that struct's counterpart: `TestSurface_DeclaresWhatACallerReads` holds a root struct to the engine's of the same name.
 
-`TestStencilsPerRowType` holds the result. Each bound is the count itself, so a change that adds a method to a generic type fails it, and raises the bound in the same commit when the method is worth its cost to every row type:
+`TestStencilsPerRowType` holds the result. Each bound is the count itself on Go 1.27, which CI's unit tests run on, so a change that adds a method to a generic type fails it, and raises the bound in the same commit when the method is worth its cost to every row type:
 
 | What one more row type adds | Probe | Functions |
 |---|---|---|
@@ -260,7 +266,7 @@ The rules:
 | A catalog written by hand, one handle of every type | `internal/stencilprobe/handles` | 359 |
 | An SDK's client of a resource | `client/quarryclient/internal/stencilprobe` | 74 |
 
-When a count rises, the test logs the functions compiled for the probe's two row types; the methods that appear once for each are what the change added.
+When a count rises, the test logs the functions compiled for the probe's two row types; the methods that appear once for each are what the change added. Go 1.28's compiler reuses an instantiation a package the probe imports already compiled, so it counts fewer than each bound and the test passes there with room.
 
 ## Releases
 
@@ -454,7 +460,7 @@ The `release-please` workflow publishes `@ashtonian/quarry` from a stable quarry
 | The version `latest` or its line's tag names | None: the step fails, since that version is published already |
 | A pre-release | None: the step fails, `publication is stable-only: X.Y.Z-… is a pre-release` |
 
-A registry that does not answer, or names no `latest`, fails the step and nothing is published; the first publication is the owner's ([First npm publication](#first-npm-publication)). Publication is stable-only: `sdk-release` refuses a pre-release tag, which `unpublished` reports with `publication is stable-only` and no dispatch to try, `Validate release selection` refuses a pre-release tag or GitHub release before the build, and the dist-tag decision refuses a pre-release version as well. Publications run one at a time, none cancelled, in the job-level concurrency group `quarry-sdk-publish` with `queue: max`, so each reads `latest` after the one before it has published.
+A registry that does not answer, or names no `latest`, fails the step and nothing is published; a name npm does not hold is registered first ([The npm package](#the-npm-package)). Publication is stable-only: `sdk-release` refuses a pre-release tag, which `unpublished` reports with `publication is stable-only` and no dispatch to try, `Validate release selection` refuses a pre-release tag or GitHub release before the build, and the dist-tag decision refuses a pre-release version as well. Publications run one at a time, none cancelled, in the job-level concurrency group `quarry-sdk-publish` with `queue: max`, so each reads `latest` after the one before it has published.
 
 npm scans packages before making them installable, so successful publication can precede availability by several minutes, and availability is not one fact. Each client resolves a version from its own form of the package metadata, which npm's CDN caches per form (`cache-control: public, max-age=300`, `vary: accept`): pnpm 12 reads the abbreviated document (`Accept: application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*`), npm 12 the full one (`Accept: application/json`), and the version document is not cached at all. A probe of one form says nothing about another, so readiness is the consumer's own installation. The `wait` step (`tools/check-quarry-sdk-registry.mjs wait`) runs the `pnpm add` the consumer check runs, from a new project, store and metadata cache each attempt, until it installs the exact version; then npm's version document must name the bytes pnpm locked, and those must be the retained package's. The consumer check (`tools/check-quarry-sdk-release.sh --registry X.Y.Z`) installs through the same code and retries as well, since a cached copy can still lag the one the wait read.
 
@@ -485,6 +491,8 @@ A release can end without a run that publishes it, and then a run on main fails 
 
 The guide to go-ci-actions' release tools lists [every state of a run and what it means](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-workflow-runs). Never change an existing tag or overwrite a published version: on an integrity mismatch, inspect the retained tarball and the registry version.
 
+A retained tarball is in the artifact storage, which `gh run download` does not read, and there is no command here that fetches it. It takes read access to the storage's S3 API, from whoever runs the storage, and the `s3://…` address in the summary of the run whose `publish` job retained it. The object is a ZIP holding `ashtonian-quarry-X.Y.Z.tgz`, `pack.json` and `source-commit.txt`; check it against the SHA-256 in the same summary. It is kept for at most 90 days. `gh workflow run release-please.yml -R ashtonian/quarry -f tag=vX.Y.Z` retains a new one.
+
 The registry steps log each retry as `@ashtonian/quarry@X.Y.Z: not installable from https://registry.npmjs.org/ yet (pnpm add exited with status 1 (ERR_PNPM_…)); retrying in N s`, with pnpm's own output above it.
 
 - **`… not installable from https://registry.npmjs.org/ within 900 s (N attempts; last: …); inspect npm processing/review status before retrying acceptance`** (the `wait` step): npm has not made the version installable. Check the package's page and the publisher's npm notifications for a held or rejected version. Once a fresh `pnpm add @ashtonian/quarry@X.Y.Z` installs it, rerun the failed jobs or dispatch the tag (`publish=false` accepts the existing version).
@@ -494,19 +502,29 @@ The registry steps log each retry as `@ashtonian/quarry@X.Y.Z: not installable f
 - **`TS2305: Module '"@ashtonian/quarry"' has no exported member …`** from `check-quarry-sdk-release.sh --registry` on an older release: the consumer program exercises the current SDK's API. Run that release tag's own `tools/check-quarry-sdk-release.sh` against its SDK instead.
 - **On authentication failure** in `Publish with npm trusted publishing`: the package's trusted publisher does not name repository `ashtonian/quarry`, workflow `release-please.yml` and environment `npm`, each exactly. Correct it in the package's npm settings, then rerun the failed jobs.
 
-### First npm publication
+### The npm package
 
-npm accepts a trusted publisher only for a package that exists, so the owner of the `@ashtonian` scope publishes one version of `@ashtonian/quarry` by hand. Until then each release's run on main ends red: `publish` retains the verified tarball, then fails at `Choose the dist-tag` with `registry returned HTTP 401 for …/dist-tags; a first publication is the owner's`, and `published` fails after it.
+`@ashtonian/quarry` holds two versions with no code, which registered its name: `0.0.0-placeholder`, published from the owner's account and deprecated, and `0.0.0-stage`, which npm added at that publication. Every other version is a release the `publish` job published through the trusted publisher, with provenance. The first is 0.39.0; the releases before it are not on npm.
 
-1. **Get a retained tarball.** It is in the artifact storage, which `gh run download` does not read, and there is no command here that fetches it. It takes read access to the storage's S3 API, from whoever runs the storage, and the `s3://…` address in the summary of the run whose `publish` job retained it. The object is a ZIP holding `ashtonian-quarry-X.Y.Z.tgz`, `pack.json` and `source-commit.txt`; check it against the SHA-256 in the same summary. It is kept for at most 90 days. `gh workflow run release-please.yml -R ashtonian/quarry -f tag=vX.Y.Z` retains a new one.
-2. **Publish those exact bytes** from the owner's npm account: `pnpm publish <tarball> --access public --registry=https://registry.npmjs.org/`.
-3. **Add the trusted publisher** on the package's npm settings page, or with npm 11.15 or later:
+npm accepts a trusted publisher only for a package that exists, so a name the registry does not hold, such as a renamed package's or a fork's, starts with one version published by hand. That version has no provenance, which only a workflow run can attest, so it is a placeholder and never a release. Until the name exists, each release's run on main ends red: `publish` retains the verified tarball, then fails at `Choose the dist-tag` with `registry returned HTTP 401 for …/dist-tags; a first publication is the owner's`, and `published` fails after it.
+
+1. **Publish a placeholder** from the account that owns the scope. It is a directory of two files: a README, and a `package.json` with the package's `name`, a pre-release `version` such as `0.0.0-placeholder`, its `repository` and a `deprecated` message, which the registry shows on the version from the start.
+
+   ```bash
+   npm publish <directory> --access public --tag latest --registry=https://registry.npmjs.org/
+   ```
+
+   `--tag latest` is required: the dist-tag step fails on a package that names no `latest`, and every stable release is above a pre-release `latest`.
+2. **Add the trusted publisher** on the package's npm settings page, or with npm 11.15 or later:
 
    ```bash
    npm trust github @ashtonian/quarry --repo ashtonian/quarry --file release-please.yml --env npm --allow-publish
    ```
 
-Which version goes up by hand sets the rest. In both cases that version has no provenance, which only a workflow run can attest.
+3. **Publish a release within two days**, or the new trusted publisher expires. The next release publishes itself. A release whose run has ended red is published by rerunning that run's failed jobs, which runs `publish` again at the release's commit:
 
-- **An earlier version, before this repository's first release.** Add the trusted publisher no more than two days before that release, which then publishes itself and ends green. The earlier version's package names the repository it was packed in.
-- **The first release, after its run has ended red.** Publish the tarball that run retained, then rerun its failed jobs with `gh run rerun <run-id> -R ashtonian/quarry --failed`: `publish` accepts the version npm holds with the same bytes, and `published` passes. That rerun publishes nothing, so it does not keep a new trusted publisher from expiring: add it no more than two days before the next release.
+   ```bash
+   gh run rerun <run-id> -R ashtonian/quarry --failed
+   ```
+
+Each of these `npm` commands changes the account's packages, so npm asks for the account's second factor. Run from a terminal, it prints an approval page's address, opens it on Enter and waits about five minutes for the approval; past that it fails with `404 Not Found - GET …/-/v1/done?authId=…` and has changed nothing. Run without a terminal, it fails at once with `EOTP`.

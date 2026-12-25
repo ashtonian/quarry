@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.39.0...internal/pgxconn/v0.40.0) (2026-12-24)
+
+
+### Miscellaneous Chores
+
+* **internal/pgxconn:** Synchronize quarry versions
+
 ## [0.39.0](https://github.com/ashtonian/quarry/compare/internal/pgxconn/v0.38.0...internal/pgxconn/v0.39.0) (2026-12-24)
 
 

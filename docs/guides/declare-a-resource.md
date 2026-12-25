@@ -9,7 +9,7 @@ Declare each resource once (`quarry.Define`, [definitions and writes](write-rule
 - The table and every column option are SQL identifiers and the columns are T's.
 - T's struct tags and the schemas they generate.
 - Each option against the others.
-- The read set ([`ReadColumns`](../../README.md#configuration)).
+- The read set ([`ReadColumns`](../reference/options.md)).
 
 A definition can therefore live in the resource's own package as a package-level `quarry.MustDefine` (which panics with `Define`'s error), fail the program at start, and serve its schema document to a tool that opens no database, such as a client generator.
 

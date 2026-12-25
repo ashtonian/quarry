@@ -83,3 +83,104 @@ The server's:
 - `ErrTenantInvalid`, for example `quarry: devices: Scope.Tenant is not a value of the tenant column's type: commands.tenant_id: 3000000000 overflows int32`: the server's tenant does not fit the named column, which the resource reaches through a relation (a bare column name is the resource's own). Check where the server reads the tenant. If the tenant is right, the named field is narrower than the tenant keys: widen it in Go and in the database. Nothing was sent to the database.
 - A `NewModel` error naming two tenant columns that "hold different types": one request would bind its tenant to a string or UUID column and an integer one. Give them one type (strings and UUIDs agree, as do integers of any width). The error names the resource that reaches both when it is not the one being related.
 - A pair table's tenant column binds the tenant as the type of the typed tenant columns its resource reaches ([Tenant key](../guides/relations.md#tenant-key)). A driver error comparing it means the database column is of another type.
+
+## Sentinel errors
+
+`errors.go` holds every sentinel a caller branches on:
+
+| Sentinel | Cause |
+|---|---|
+| `ErrNoSuchKey` | A key text no key column can hold, the request's |
+| `ErrTenantUnbound` | A tenant on a resource that declares no tenancy, coded 500 E2122 |
+| `ErrTenancyUndeclared` | A resource that declares no tenancy, bound on a provider that requires tenancy |
+| `ErrKeyInvalid` | A target key of another length than the key, or one a key column cannot hold, the server's |
+| `ErrKeyUnverified` | A write of a resource declared `UnverifiedKey` |
+| `ErrKeyRepeated` | A get of a key more than one row has |
+| `ErrNotFound` | A get's key the scope reaches no row for, the request's |
+| `ErrForeign` | A request value another resource parsed, or one built by hand |
+| `ErrUnjudged` | patch's: a patch with findings given to a write without `Judge` |
+| `ErrWriteScope` | A write's scope that reaches past the rows it writes: `Governance`, or `IncludeDeleted` on a create, an update or a soft delete |
+| `ErrTooManyRows` | A multi-row write that reaches more rows than its `Limits.MaxRows` |
+| `ErrConflictTarget` | An `OnConflict` target that names neither the key nor a declared `Unique` |
+| `ErrCommitUnknown` | The one update error after which its writes may have been applied; a one-snapshot list's, which wrote nothing, may be run again |
+| `ErrSerialization` | A transaction the database aborted for a concurrent one, which may be run again whole |
+| `ErrNoTransaction` | A get with `ForUpdate` outside a transaction |
+| `ErrBindOptionMissing` and `ErrBindOptionUndeclared` | A `Bind` not given a dependency its definition needs, or given one it does not declare |
+| `ErrUnsupported` | quarryerr's: an operation the provider does not support, under a `*quarryerr.UnsupportedError` naming the provider and the operation |
+| `ErrSnapshotIsolation` | A one-snapshot list in a transaction that takes a snapshot per statement |
+| `ErrTableNotFound` | A table the database's catalog lacks |
+| `ErrColumnNotFound` | A column a resource's statements name that its table lacks |
+| `ErrConflict` | quarryerr's: a write a unique constraint or the key refused, under a `*quarryerr.ConstraintError` |
+| `ErrCatalogUnchecked` | core's: a SQL builder called on CockroachDB before `Provider.Check` has read the resource's tables |
+
+It holds `ErrTenantRequired`, `ErrTenantInvalid`, `ErrNoTarget`, `ErrUpdateBatchTargets` and `ErrProviderMismatch` too, whose causes [Operations](overview.md) gives.
+
+- Each is the engine's value, so `errors.Is` matches what the engine returns.
+- `ErrCommitUnknown`, `ErrSerialization` and `ErrSnapshotIsolation` are `internal/backend`'s, where the transports raise them.
+- The error types these come under (`quarryerr.StatementError`, `quarryerr.ConstraintError`, `quarryerr.DeclarationError`, `quarryerr.EnumMismatchError`, `quarryerr.CatalogPanicError`, `quarryerr.UnsupportedError`, `quarryerr.BodyReadError`) and the error catalog (`quarryerr.Code`, `quarryerr.Error`, `quarryerr.Codes`) are `quarryerr`'s.
+
+Patch parsers collect independent invalid values in order. Each declared enum/bounds failure carries `*patch.ConstraintError` with `Constraint` and `Limit`. `errors.As` still finds the first `*quarryerr.Error`. See [the complete patch error contract](../guides/patch-validation.md).
+
+`quarryerr.Codes() []quarryerr.Code` exposes the application-independent error catalog, sorted, as [the error table](../reference/error-codes.md) lists it. Among its codes:
+
+- E2067 is a malformed list parameter.
+- E2078 is an unregistered resource answered 404.
+- E2120 is a schema document that could not be encoded.
+- E2121 is a view function that failed.
+
+`*quarryerr.Error` carries the string code, path/index context, cause and HTTP status. A `Code` is an `errors.Is` target. Consumers map catalog metadata into their own error conventions. [Error handling and complete catalog](../reference/error-codes.md)
+
+## Whose failure it is
+
+A provider's errors say whose fault a failure is.
+
+**A `*quarryerr.Error` is the request's**, and so are the store's refusals `exchange.Coded` codes (E2093, E2098–E2101). Answer its code's status (`exchange.Status`) with its body ([error catalog](../reference/error-codes.md)). `exchange.Problem` does, and every route of `exchange.Routes` answers through it.
+
+`ErrTenantUnbound` is coded too, as the server's failure: 500 E2122 with the catalog message alone. `exchange.Problem` answers it while returning the error beside the answer for the binding's reporter.
+
+**A sentinel error is the server's.** Match them with `errors.Is`. None is the client's to fix, so a server answers them as its own failures.
+
+| Sentinel | Cause |
+|---|---|
+| `ErrTenantRequired` | A tenant-scoped resource's plan built without `Scope.Tenant` |
+| `ErrTenantUnbound` | A `Scope.Tenant` on a resource that declares neither `TenantColumn` nor `Global` |
+| `ErrTenancyUndeclared` | A resource that declares neither, bound on a provider opened with `RequireTenancy` |
+| `ErrTenantInvalid` | A `Scope.Tenant` the tenant column cannot hold |
+| `ErrNoTarget` and `ErrKeyInvalid` | An update, a delete or a restore whose target names no key and no filter, or a key the key column cannot hold |
+| `ErrKeyUnverified` | A write of a resource declared `UnverifiedKey` |
+| `ErrKeyRepeated` | A get of a key more than one row has, where nothing holds the key unique |
+| `ErrWriteScope` | An update or a create built with `Governance` or `IncludeDeleted` |
+| `ErrForeign` | A request another resource parsed |
+| `ErrUnjudged` | A patch parsed with `WithPatchFindings` that breaks constraints, given to a write without `Judge` |
+| `ErrUpdateBatchTargets` | A batch whose locked rows did not match every key |
+| `ErrCommitUnknown` | A `COMMIT` whose outcome is unknown. An update's may have been applied, so read before retrying. A one-snapshot list's wrote nothing, so the list may be run again as it is |
+| `ErrSerialization` | A transaction the database aborted to keep transactions serializable. Nothing was kept, and the whole transaction may be run again |
+| `ErrProviderMismatch` | A transaction or relation target of another provider |
+| `exchange.ErrRegistered` | A schema name registered twice |
+| `ErrUnsupported` | An operation the provider, or the resource's declaration, does not support. A `*quarryerr.UnsupportedError` names the provider and the operation where the provider is what refuses it |
+| `ErrSnapshotIsolation` | A list that asks for one snapshot, `OneSnapshot`, in a transaction at `READ COMMITTED` |
+| `ErrNoTransaction` | A locking get, `ForUpdate`, outside a transaction |
+
+The sentinels of [filter](../../filter/README.md#operations) and [patch](../../patch/README.md#operations) are the server's too.
+
+`exchange.Failure`, which a `quarryhttp` binding answers every error no route answers by, reads each as an answer with its catalog message alone ([failures](../guides/error-handling.md#failures)):
+
+| Sentinel | Answer |
+|---|---|
+| `ErrCommitUnknown` | 500 E2129 |
+| `ErrSerialization` | 503 E2128 with `Retry-After` |
+| The rest | 500 E2130 |
+
+**Two sentinels are the request's**, and each answers 404:
+
+- `ErrNoSuchKey` is an item route's text that no key column can hold, which `ParseKey` read, so no row has that key.
+- `ErrNotFound` is a get whose scope reaches no row with the key, which it does not tell from a key no row has.
+
+**A `*quarryerr.StatementError` is a statement the database failed, or whose rows did not scan.** `Table` and `Statement` name it, for a log attribute or a metric label. The driver's error is its cause. `Statement` is one of:
+
+- `page`, `count`, `facets`, `include <field>`, `expand <field>`, `query`, `current`, `conflict`, `lock`, `owner`, `relations`, `touch`, `reread`, `insert`, `delete`.
+- The reads of the catalog: `catalog` and `constraints`.
+- The wait for a pool's connection: `acquire`.
+- `begin`, `snapshot`, `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback`, `commit`.
+
+`snapshot` is the check a one-snapshot list (`OneSnapshot`) makes that the transaction it runs in holds one snapshot.

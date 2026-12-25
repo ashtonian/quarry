@@ -86,3 +86,14 @@ More on five of those sources:
 - Database corpus: executor contract, observed stages (on CockroachDB, each attempt of a retried one-snapshot list and update too), lists, keysets, facets, filters, keys, values, updates, policies, relations, expansions, tenancy, reserved identifiers, SQLite query plans, filter's builders on the database, patch SQL, string literals, PostGIS geo measures.
 
 For the SDK, run `make test-quarry-sdk` from the repository root, which first checks the pinned pnpm, or run `pnpm install --frozen-lockfile`, `pnpm run check`, `pnpm run check:compat`, `pnpm run lint`, `pnpm test`, and `pnpm run build` from `sdk/ts`. Regenerate shared fixtures only when the contract change is intentional; the [SDK guide](../../sdk/ts/README.md#testing) lists the commands.
+
+## Verification
+
+```bash
+go test -tags=unit -race ./...
+go test -tags=integration -race ./...
+```
+
+Database setup, targeted examples, SDK checks, and benchmarks are in [Operations](verification.md). The module and its released dependencies resolve independently of the repository workspace. No local replacements are required.
+
+The [server example](../../examples/server/README.md) and the [sqlc example](../../examples/sqlc/README.md) are modules outside the workspace that replace quarry with this working tree. Run `make quarry-example-check` from the repository root, or each one's own checks ([server](../../examples/server/README.md#verification), [sqlc](../../examples/sqlc/README.md#build-run-and-test)).

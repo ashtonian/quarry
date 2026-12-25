@@ -58,7 +58,7 @@ flowchart LR
     res --> out["filter.Page[T] / quarry.UpdateResult[T]"]
 ```
 
-What runs, in what order, and what the result holds is the SQL executor's, `quarry/internal/sqlexec`, the same on both SQL providers ([`quarry` code map](../README.md#api-and-code-map)):
+What runs, in what order, and what the result holds is the SQL executor's, `quarry/internal/sqlexec`, the same on both SQL providers ([`quarry` code map](../docs/internals/code-map.md)):
 
 - A list's page, count and facets, then its includes.
 - A create's inserts, then its pairs and its reread.

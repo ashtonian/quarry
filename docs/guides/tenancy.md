@@ -29,3 +29,13 @@ A multi-tenant application makes the declaration mandatory by opening its provid
 p, err := quarrypgx.Open(ctx, cfg, quarrypgx.RequireTenancy())
 // quarry.New[Note](p, "notes") is refused: quarry: notes: declares neither TenantColumn nor Global, and the provider requires tenancy.
 ```
+
+A scope's tenant is never dropped. Each resource declares whose rows it holds, and the schema document states the declaration as `tenancy` ([tenancy](tenancy.md)). Each declaration answers each scope one way, on every verb and builder, before any statement runs:
+
+| Resource | Scope names a tenant | Scope names none |
+|---|---|---|
+| `TenantColumn(c)` (`tenant`) | Held to the tenant | `ErrTenantRequired`, unless `Scope.Governance` |
+| `Global()` (`global`) | Every row; the tenant binds where relations reach tenant columns | Every row |
+| Neither (`none`) | `ErrTenantUnbound` (500 E2122), unless `Scope.Governance` | Every row |
+
+A single-tenant application passes no tenant and declares neither. A multi-tenant one declares every resource, so one that leaves out `TenantColumn` fails its first scoped request instead of reaching every tenant's rows. Opened with `RequireTenancy()`, which each provider package has, its provider fails that resource at startup instead: `Bind`, `Model.Bind` and `New` refuse a resource that declares neither (`ErrTenancyUndeclared`).

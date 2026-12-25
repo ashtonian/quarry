@@ -66,6 +66,7 @@ One task per page.
 | [Serve over HTTP](guides/serve-over-http.md) | `net/http`, another router, another encoding, entity-tags |
 | [Handle errors](guides/error-handling.md) | How refusals and failures are answered, RFC 9457 problem details |
 | [TypeScript and Go clients](guides/clients.md) | Calling a quarry server from the SDK and from `quarry/client` |
+| [Typed queries in Go](guides/typed-queries.md) | Building lists and writes from generated field handles |
 
 ### Integrate
 
@@ -80,6 +81,7 @@ Looked up, not read through.
 
 | Page | Covers |
 | --- | --- |
+| [Find the entry point](reference/entry-points.md) | The function to call for each need, with its guide |
 | [Options](reference/options.md) | Every option, its type and default, by what it configures |
 | [Struct tags](reference/struct-tags.md) | Every tag, fields and embedding, quoted values, document member rules |
 | [Parser and generator options](reference/parser-options.md) | Parser limits, the JSON decoder, the clock, schema generation |
@@ -101,6 +103,8 @@ Running quarry in production.
 
 | Page | Covers |
 | --- | --- |
+| [Run quarry in production](operations/overview.md) | Logs and metrics, goroutines, stages, deadlines and pools |
+| [Failure modes](operations/failure-modes.md) | What fails at startup, on a request, on a write and when the database fails |
 | [Trust boundaries](operations/trust-boundaries.md) | What the server decides and what a caller can influence |
 | [Server errors](operations/server-errors.md) | Each server-side error, what causes it and what to do |
 | [The catalog check](operations/catalog-check.md) | What quarry verifies against the database's catalog at startup |
@@ -115,5 +119,8 @@ For people changing quarry.
 
 | Page | Covers |
 | --- | --- |
+| [Architecture](internals/architecture.md) | How a request flows through the packages, entry and exit points |
+| [Code map](internals/code-map.md) | What each root file declares and what each package holds |
+| [The client and the wire](internals/wire.md) | How the Go client and the server are held to one wire format |
 | [Verification](internals/verification.md) | The test suites and what each proves |
 | [Database workload](internals/database-workload.md) | The plan and allocation budgets held against each engine |

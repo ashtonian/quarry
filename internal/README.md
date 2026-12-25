@@ -2,7 +2,7 @@
 
 The packages under `internal/` are quarry's implementation. No code outside the module imports them, so none has a README of its own: each is documented by its package comment (`go doc ./internal/<name>`), and this page maps them for a contributor. `pgxconn` is a module of its own, which the provider modules import, and has [its own README](pgxconn/README.md).
 
-The root package forwards to `engine` everything that does not depend on a row type; [its files](#engine-code-map) are mapped below. The [package overview](../README.md#api-and-code-map) maps the root package and the public packages.
+The root package forwards to `engine` everything that does not depend on a row type; [its files](#engine-code-map) are mapped below. The [package overview](../README.md#packages) lists the public packages, and its [code map](../README.md#code-map) the root package's files.
 
 ## Code map
 

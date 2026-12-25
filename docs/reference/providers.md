@@ -176,3 +176,47 @@ A CTE hides a table of its name from all of the statement, raw SQL it carries in
 - One binary that runs on any of them, chosen by its configuration: link each provider's module and pass each `Choice` to `quarryprovider.Open` (the [server example](../../examples/server/README.md) links all three).
 
 Where the providers differ in what a request returns — text order, timestamps, empty facets, isolation — [backend semantics](filter-grammar.md#type-capabilities) and each provider's README say how, and why it is not a defect.
+
+## Providers and boundaries
+
+A resource runs on one provider: the database an application selects at startup, with one API on each. They are alternatives for different runtime requirements, never layered, nested or run side by side: nothing moves data between them. [Choosing a provider](providers.md) covers the requirement each serves and each one's capabilities.
+
+| Provider | Opened by |
+|---|---|
+| SQLite (`sqlite`) | The `quarrysql` module: `quarrysql.Open(ctx, quarrysql.Config)`, or `quarrysql.New(ctx, *sql.DB)` on modernc.org/sqlite with quarry's functions registered (`quarrysql.Register`) |
+| PostgreSQL (`postgres`) | The `quarrypgx` module: `quarrypgx.Open(ctx, quarrypgx.Config)`, or `quarrypgx.New(ctx, *pgxpool.Pool)` |
+| CockroachDB (`cockroachdb`) | The `quarrycrdb` module: `quarrycrdb.Open(ctx, quarrycrdb.Config)`, or `quarrycrdb.New(ctx, *pgxpool.Pool)` |
+| Go values | `ApplyValidatedPatch` |
+
+Important differences:
+
+- **SQLite**
+  - In-process, a file or `:memory:`.
+  - JSON text and JSON functions.
+  - Timestamps stored as canonical UTC text ([timestamps](value-types.md#timestamps)).
+  - Substring search and `$ilike` folding as the other providers fold (`quarry_fold`: [string operators](filter-grammar.md#type-capabilities)). No stemmed search.
+  - Geo predicates on JSONB points through `quarrysql`'s functions. No native geometry storage.
+  - One writer at a time.
+- **PostgreSQL**
+  - Native arrays/JSONB, stemmed full-text search (`quarry.SearchLanguage`), row locks.
+  - Geo predicates require PostGIS.
+  - Batches send a request's statements in one round trip.
+- **CockroachDB** ([differences](../../quarrycrdb/README.md#differences-from-postgresql))
+  - PostgreSQL's SQL on a distributed cluster, rendered to answer as PostgreSQL does where CockroachDB differs, or refused (`float32` terms facets, native geo storage).
+  - `SERIALIZABLE` transactions. A write in a transaction of its own is run again after a serialization failure. One in the application's returns `ErrSerialization` with the transaction aborted.
+  - Geo predicates in exact SQL, no spatial extension.
+  - Follower reads (`quarrycrdb.FollowerRead`).
+- **Go values**
+  - Supports allowed nested paths, `test`, `copy`, and `move`.
+  - Persist the result yourself.
+
+What every provider shares:
+
+- **String ordering** uses PostgreSQL's `pg_c_utf8` collation (PostgreSQL 17+; `filtersql.CollationC` for 14–16), CockroachDB's byte order of a plain `STRING` and SQLite binary ordering, each the code-point order.
+- **Unknown names.** A flat parameter naming no filterable field is refused (E2071) on every entry point unless the endpoint accepts it. So is a facet, include, expand or `fields` name that names no field it can serve.
+- **Field masks.** Under a `fields` mask `ListPartial` selects only the columns the mask names and the ones the page needs (its key and sort columns), and its items carry the masked fields alone. `List` reads every column the resource reads, and the service drops the members the mask leaves out ([field mask](../guides/response-fields.md#field-mask)).
+- **Documents** filter whole or by declared typed members (`{"attrs.color": "red"}`, [JSON paths](../guides/json-documents.md#json-paths)).
+- **Related rows** filter by their own attributes through declared relations (`{"commands": {"$some": {"status": "pending"}}}`, [Relations](../guides/relations.md)).
+- **Patches.** SQL patch compilation rejects unsupported operations rather than skipping them.
+
+[Backend details](filter-grammar.md#type-capabilities) · [Patch limits](../guides/patches.md)

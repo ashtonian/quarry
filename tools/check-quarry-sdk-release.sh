@@ -23,8 +23,20 @@ fi
 if [[ $registry == false && $# == 1 ]]; then
     package=$(cd -- "$(dirname -- "$1")" && pwd)/$(basename -- "$1")
 elif [[ $registry == false ]]; then
-    pnpm --dir "$sdk" pack --pack-destination "$scratch" > /dev/null
-    package="$scratch/ashtonian-quarry-$expected_version.tgz"
+    # Packed as the publication packs it. The output is one JSON document,
+    # which a lifecycle script that writes to stdout would break, and packing
+    # leaves the README as it found it (sdk/ts/scripts/pack-readme.js).
+    cp "$sdk/README.md" "$scratch/README.before"
+    pnpm --dir "$sdk" pack --json --pack-destination "$scratch" > "$scratch/pack.json"
+    package=$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).filename' "$scratch/pack.json")
+    if [[ ! -f $package || $(basename -- "$package") != "ashtonian-quarry-$expected_version.tgz" ]]; then
+        echo "quarry-sdk-release-check: pnpm pack reported $package, not ashtonian-quarry-$expected_version.tgz" >&2
+        exit 1
+    fi
+    if ! cmp -s "$sdk/README.md" "$scratch/README.before"; then
+        echo 'quarry-sdk-release-check: packing left sdk/ts/README.md changed' >&2
+        exit 1
+    fi
 fi
 # A fresh project, store and metadata cache. A registry version npm has not shown pnpm yet
 # is retried for up to QUARRY_SDK_REGISTRY_RETRY_SECONDS, and npm's version document must
@@ -165,5 +177,21 @@ for (const entry of fs.readdirSync(path.join(root, 'dist'), { recursive: true })
     assert.ok(source.startsWith(root + path.sep) && fs.existsSync(source), `missing packaged source in ${entry}`);
   }
 }
-console.log(`SDK ${pkg.version}: native and TypeScript 6 consumers, runtime subpaths and sourcemaps passed (${process.argv[3] === 'true' ? 'public registry' : 'tarball'}).`);
+// The README names nothing by relative path, which a registry's page cannot
+// resolve, and the repository's files at this version's tag
+// (sdk/ts/scripts/pack-readme.js).
+const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+const prose = readme.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1[^\n]*$/gm, '');
+const addresses = [...prose.matchAll(/\]\(\s*<?([^)\s<>]+)/g), ...prose.matchAll(/\b(?:href|src)="([^"]+)"/g)].map(found => found[1]);
+const tagged = /^https:\/\/(?:github\.com\/ashtonian\/quarry\/(?:blob|tree)|raw\.githubusercontent\.com\/ashtonian\/quarry)\/([^/#]+)/;
+let atTheTag = 0;
+for (const address of addresses) {
+  assert.match(address, /^(?:[a-z][a-z0-9+.-]*:|#)/i, `relative address in the packed README: ${address}`);
+  const ref = tagged.exec(address)?.[1];
+  if (ref === undefined) continue;
+  assert.equal(ref, `v${pkg.version}`, `the packed README names ${address}`);
+  atTheTag++;
+}
+assert.ok(atTheTag > 0, 'the packed README links none of the repository at its tag');
+console.log(`SDK ${pkg.version}: native and TypeScript 6 consumers, runtime subpaths, sourcemaps and README links passed (${process.argv[3] === 'true' ? 'public registry' : 'tarball'}).`);
 JS

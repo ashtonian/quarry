@@ -31,15 +31,22 @@ func answerHeader(req Request, write bool) (ResponseHeader, preferences) {
 
 // Found answers a read of one row or document, for a route of the
 // application's own (quarryopenapi's document route answers with it): 200
-// with row, a value whose JSON is
-// the row (a quarry.Row, a masked row), and its ETag when etag is not "";
-// 304 with no body when If-None-Match names etag or is "*"; and 412 E2094
-// when If-Match names neither etag nor "*", as RFC 9110 §13.2.2 evaluates
-// them for a row that exists. A malformed If-Match is E2067. The answer
-// reports the request's preferences as a get's does (Vary: Prefer,
-// Preference-Applied) but refuses none: handling=strict is not held here.
+// with row, a value whose JSON is the row (a quarry.Row, a masked row), and
+// its ETag when etag is not ""; 304 with no body when If-None-Match names
+// etag or is "*"; and 412 E2094 when If-Match names neither etag nor "*",
+// as RFC 9110 §13.2.2 evaluates them for a row that exists. A malformed
+// If-Match is E2067. The request's preferences are held as a get holds
+// them: every answer carries Vary: Prefer and Preference-Applied, and
+// under handling=strict a preference a read does not apply is 400 E2102,
+// refused before the preconditions are read.
 func Found(req Request, row any, etag string) Response {
-	h, _ := answerHeader(req, false)
+	h, p := answerHeader(req, false)
+	err := p.check()
+	if err != nil {
+		// check refuses with E2102 alone, which is coded.
+		refused, _ := problemFor(h, err)
+		return refused
+	}
 	h.ETag = etag
 	res := evaluated(req, h, etag, Response{Status: statusOK, Header: h, Body: row})
 	return res

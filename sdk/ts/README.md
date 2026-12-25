@@ -30,6 +30,8 @@ pnpm pack
 
 Install the resulting tarball in the consuming project with `npm install /path/to/tarball.tgz`, or use your workspace package setup. The import name is `@ashtonian/quarry` for both registry and local installations.
 
+The tarball's README names this repository's pages absolutely, at the tag of the package's version ([the packed README](../../docs/internals/sdk-publication.md#the-packed-readme)).
+
 ## Quick start
 
 ```typescript
@@ -179,6 +181,7 @@ Each of these, with the rest, is in [troubleshooting](../../docs/operations/type
 | `src/core/problem.ts` | RFC 9457 `Problem` and `FieldError`: recognition and normalization |
 | `src/core/wire.ts` | `Wire` and `fromWire`, a string-wire operand's value as Go's `core.FromWire` reads it; `trimSpace`, text trimmed as the server's `strings.TrimSpace` trims an include, expand or fields name and a search (U+0085 trimmed, U+FEFF kept, unlike `String.prototype.trim`) |
 | `src/core/types.ts` | Shared types: `ErrorBody`, `FieldType`, `KeyValue`, `ResourceKey`, `RequestOptions`, `ListRequestOptions`, `WriteRequestOptions` (a write's `ifMatch`), `SendOptions` and `ResourceSendOptions` (a `request`'s query, body and response), `ResourceOperation` and `WriteOperation` (the verbs a schema document names) |
+| `scripts/pack-readme.js` | The README a tarball carries: `prepack` names each relative link at the release's tag and `postpack` restores the file ([the packed README](../../docs/internals/sdk-publication.md#the-packed-readme)) |
 
 ### What each import holds
 

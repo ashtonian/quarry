@@ -307,7 +307,8 @@ The constraint tags (`enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minit
 
 More on the constraint tags:
 
-- A member a write leaves out, and one its type leaves out when empty, is not held; a `null` passes every constraint but a `minitems` above zero on a slice.
+- A member a write leaves out, and one its type leaves out when empty, is not held; a `null` passes every constraint but a `minitems` above zero on a slice its type writes as `null`.
+- A slice its type leaves out when empty (`omitempty`, `omitzero`) takes a `null` whatever its `minitems`. A whole write leaves the member out and a merge deletes it, as a JSON Patch `remove` does, since the counts bound a list that is there, and `required` keeps one that must stay.
 - A refusal is the E2077 a column's constraint gives, its path the member's (`/profile/mode`) and its cause a `*patch.ConstraintError`; under `WithPatchFindings` a patch keeps it as a finding of the constraint ([keeping broken constraints](patches.md#keeping-broken-constraints)).
 - An element added to a list below a document is held to its elements' constraints, but the list's element counts are left to the store.
 
@@ -1100,6 +1101,7 @@ Each lists its value's type and constraints (`enum_values`, the bounds), and wha
 More on those sections:
 
 - In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element.
+- A member's `nullable` says the write takes a `null` for it: its type holds one, and it is no list held to a `minitems` above zero that its type writes as `null`.
 - A member that holds no rule is not listed.
 - A type that holds itself is described once, and where it recurs below itself its value holds `repeats` instead of its rules. `repeats` is how many levels up the document (a member, an `element` or a `values` each one) the value stands that states them, so the rules hold at any depth.
 

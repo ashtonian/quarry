@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"bytes"
 	"encoding"
 	"encoding/json"
 	"fmt"
@@ -21,15 +20,12 @@ import (
 // checkJSONMembers rejects members of data, a value encoded as JSON, that a
 // decode into t would silently discard, inside typed maps, arrays and
 // embedded structs too. A type with its own UnmarshalJSON owns what it
-// reads.
+// reads. The refusal is an unfitError, of each value t does not take.
 func checkJSONMembers(t reflect.Type, data []byte) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	dec.UseNumber()
-	err := dec.Decode(reflect.New(t).Interface())
+	err := decodeStrict(data, reflect.New(t).Interface())
 	if err != nil {
-		err = fmt.Errorf("value does not fit %s: %w", gowalker.TypeText(t), err)
-		return err
+		unfit := newUnfitError(t, data, err)
+		return unfit
 	}
 	return nil
 }
@@ -309,43 +305,6 @@ func mergedIntoNothing(t reflect.Type, merge any) (any, error) {
 	return out, nil
 }
 
-// refusedByMember is why obj, a merge patch's object into a document of type
-// t that does not decode into it, is refused by a value whose type codes
-// itself, naming the member that holds it, which the type's own decoder
-// cannot; nil where none refuses it.
-func refusedByMember(t reflect.Type, obj map[string]any) error {
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		value := obj[name]
-		declared := memberType(t, name)
-		if declared == nil || value == nil {
-			continue
-		}
-		var err error
-		nested, object := value.(map[string]any)
-		switch {
-		case codesItself(declared):
-			err = decodesItself(declared, value)
-		case object:
-			err = refusedByMember(declared, nested)
-		}
-		if err != nil {
-			err = fmt.Errorf("member %q: %w", name, err)
-			return err
-		}
-	}
-	return nil
-}
-
-// decodesItself is the refusal of value by t, a type that codes itself.
-func decodesItself(t reflect.Type, value any) error {
-	data, err := json.Marshal(value)
-	if err != nil {
-		return err
-	}
-	err = json.Unmarshal(data, reflect.New(t).Interface())
-	return err
-}
-
 // absentObject is a struct a merge patch's object merges into below its
 // field that the stored document may not hold: a pointer's target, a map's
 // entry, or a member its type leaves out when empty. Where the document
@@ -436,7 +395,8 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			if canonicalize {
 				_, key, err := jsonkeys.CanonicalMapKey(t.Key(), name)
 				if err != nil {
-					return nil, members, err
+					unfit := unknownKey(t.Key(), name)
+					return nil, members, unfit
 				}
 				canonical = key
 				err = claimJSONMapKey(sources, name, canonical)
@@ -451,7 +411,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			n, nested, err := m.member(t.Elem(), value, false, append(slices.Clip(at), canonical))
 			members = append(members, membersOf(name, canonical, nested)...)
 			if err != nil {
-				err = fmt.Errorf("member %q: %w", name, err)
+				err = withinMember(name, canonical, err)
 				return nil, members, err
 			}
 			out[canonical] = n
@@ -468,10 +428,6 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		// encode to nothing (rowtype.Date's).
 		decoded, err := decodeTyped(t, obj)
 		if err != nil {
-			refused := refusedByMember(t, obj)
-			if refused != nil {
-				return nil, members, refused
-			}
 			return nil, members, err
 		}
 		textMarshaler := reflect.TypeFor[encoding.TextMarshaler]()
@@ -485,8 +441,8 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			value := obj[name]
 			field, ok := fields[name]
 			if !ok {
-				err = fmt.Errorf("unknown or noncanonical JSON member %q in %s", name, gowalker.TypeText(t))
-				return nil, members, err
+				unfit := misnamedMember(rules, name)
+				return nil, members, unfit
 			}
 			if value == nil {
 				switch {
@@ -537,7 +493,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				m.replaces(append(slices.Clip(at), name), n)
 			}
 			if err != nil {
-				err = fmt.Errorf("member %q: %w", name, err)
+				err = withinMember(name, name, err)
 				return nil, members, err
 			}
 			out[name] = n
@@ -1059,13 +1015,10 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 		return nil, err
 	}
 	decoded := reflect.New(t)
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	dec.UseNumber()
-	err = dec.Decode(decoded.Interface())
+	err = decodeStrict(raw, decoded.Interface())
 	if err != nil {
-		err = fmt.Errorf("value does not fit %s: %w", gowalker.TypeText(t), err)
-		return nil, err
+		unfit := newUnfitError(t, raw, err)
+		return nil, unfit
 	}
 	elem := decoded.Elem()
 	if jsonNil(elem) {
@@ -1143,16 +1096,17 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 		var rule *memberRule
 		switch {
 		case t.Kind() == reflect.Map:
-			err = checkMapKey(t, token)
-			if err != nil {
-				return nil, err
+			reason := refusedMapKey(t, token)
+			if reason != "" {
+				unfit := unknownMemberBelow(tokens[1:i+2], reason)
+				return nil, unfit
 			}
 			t = t.Elem()
 		case t.Kind() == reflect.Struct:
 			field = jsonMember(t, token)
 			if field == nil {
-				err = fmt.Errorf("%s has no member %q", gowalker.TypeText(t), token)
-				return nil, err
+				unfit := unknownMemberBelow(tokens[1:i+2], unknownMemberReason(token))
+				return nil, unfit
 			}
 			rule, err = memberRuleOf(t, token)
 			if err != nil {
@@ -1160,13 +1114,13 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 			}
 			t = field.Type()
 		case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8:
-			err = fmt.Errorf("%s encodes as a string, which has no members", gowalker.TypeText(t))
-			return nil, err
+			unfit := unknownMemberBelow(tokens[1:i+2], unknownMemberReason(token)+": it is below base64 text, which has no members")
+			return nil, unfit
 		case t.Kind() == reflect.Slice || t.Kind() == reflect.Array:
 			t = t.Elem()
 		default:
-			err = fmt.Errorf("%s has no members", gowalker.TypeText(t))
-			return nil, err
+			unfit := unknownMemberBelow(tokens[1:i+2], unknownMemberReason(token)+": it is below a value that has no members")
+			return nil, unfit
 		}
 		last := i == len(tokens)-2
 		if last {
@@ -1178,20 +1132,21 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 	return nil, nil
 }
 
-// checkMapKey refuses token as a key of map type t where encoding/json does
-// not decode it, or writes the key it decodes under another name: the
-// document would hold two names for one key.
-func checkMapKey(t reflect.Type, token string) error {
+// refusedMapKey is why token is no key of map type t that a path names:
+// encoding/json does not decode it, or writes the key it decodes under
+// another name, so the document would hold two names for one key. It is
+// empty for a key a path names.
+func refusedMapKey(t reflect.Type, token string) string {
 	_, canonical, err := jsonkeys.CanonicalMapKey(t.Key(), token)
 	if err != nil {
-		err = fmt.Errorf("member %q: %w", token, err)
-		return err
+		reason := unknownKeyReason(t.Key(), token)
+		return reason
 	}
 	if canonical != token {
-		err = fmt.Errorf("member %q is the %s key encoding/json writes as %q", token, gowalker.TypeText(t.Key()), canonical)
-		return err
+		reason := fmt.Sprintf("member %q is the key its map writes as %q", token, canonical)
+		return reason
 	}
-	return nil
+	return ""
 }
 
 // written is value, which an add or a replace writes whole as m, as m's
@@ -1237,6 +1192,11 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 		// values included. A member of a type that writes no zero value does
 		// not encode: what was sent is judged then.
 		encoded, kept, encodeErr := writtenMember(m.t, m.options(), member, present, m.declared)
+		_, unfit := unfitOf(encodeErr)
+		if unfit {
+			// What was sent does not decode, whatever it leaves out.
+			return nil, false, members, encodeErr
+		}
 		if encodeErr != nil || !kept {
 			return member, true, members, nil
 		}
@@ -1249,8 +1209,11 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 		}
 	}
 	written, present, err := writtenMember(m.t, m.options(), member, present, m.declared)
-	if err != nil {
+	_, unfit := unfitOf(err)
+	if err != nil && !unfit {
 		err = fmt.Errorf("member %q: %w", m.name, err)
+	}
+	if err != nil {
 		return nil, false, members, err
 	}
 	return written, present, members, nil
@@ -1389,6 +1352,11 @@ func writtenMember(t reflect.Type, options string, value any, present, declared 
 		wrapped["value"] = value
 	}
 	written, err := normalizeMergeReplacement(memberWrapper(t, options), wrapped, declared)
+	unfit, located := unfitOf(err)
+	if located {
+		member := unfit.inside()
+		return nil, false, member
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -1427,6 +1395,11 @@ func checkMemberFits(parent reflect.Type, name string, value any) error {
 		wrapped = slices.Concat([]byte("{"), key, []byte(":"), raw, []byte("}"))
 	}
 	err = checkJSONMembers(parent, wrapped)
+	unfit, located := unfitOf(err)
+	if located {
+		member := unfit.inside()
+		return member
+	}
 	if err != nil {
 		err = fmt.Errorf("member %q: %w", name, err)
 		return err
@@ -1498,7 +1471,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 			if !present {
 				member, present, err = missingJSONMember(field, fv)
 				if err != nil {
-					err = fmt.Errorf("member %q: %w", name, err)
+					err = withinMember(name, name, err)
 					return nil, err
 				}
 				if !present {
@@ -1507,7 +1480,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 			} else if !field.Quoted() {
 				member, err = canonicalJSONReplacement(fv, member)
 				if err != nil {
-					err = fmt.Errorf("member %q: %w", name, err)
+					err = withinMember(name, name, err)
 					return nil, err
 				}
 			}
@@ -1532,7 +1505,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 			}
 			member, err := canonicalJSONReplacement(value.MapIndex(key), input[name])
 			if err != nil {
-				err = fmt.Errorf("member %q: %w", name, err)
+				err = withinMember(name, canonical, err)
 				return nil, err
 			}
 			out[canonical] = member
@@ -1550,14 +1523,14 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		}
 		matched = t.Kind() == reflect.Array && len(input) != t.Len()
 		if matched {
-			err := fmt.Errorf("expected exactly %d elements for %s, got %d", t.Len(), gowalker.TypeText(t), len(input))
-			return nil, err
+			unfit := misfitValue(fmt.Sprintf("expected exactly %d elements, got %d", t.Len(), len(input)))
+			return nil, unfit
 		}
 		out := make([]any, len(input))
 		for i, member := range input {
 			normalized, err := canonicalJSONReplacement(value.Index(i), member)
 			if err != nil {
-				err = fmt.Errorf("element %d: %w", i, err)
+				err = withinElement(i, err)
 				return nil, err
 			}
 			out[i] = normalized

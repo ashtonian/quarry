@@ -439,8 +439,8 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2073 | 422 | Value does not fit the field |
 | E2074 | 422 | `MaxDepth` or `MaxDocumentDepth` exceeded |
 | E2075 | 422 | Invalid JSON Patch operation or pointer |
-| E2076 | 422 | Patch path not in the schema |
-| E2077 | 422 | Patch value invalid |
+| E2076 | 422 | Patch path not in the schema: a field the resource does not declare, or a path below one that no pattern allows |
+| E2077 | 422 | Patch value invalid. A member a typed document's type does not declare is one, at the member's path, in a value or below a path the schema allows: the schema holds the path, and it is the document that the type does not take |
 | E2078 | 404 | Schema not found |
 | E2079 | 422 | Sort field not allowed |
 | E2081 | 422 | Too many sort fields |

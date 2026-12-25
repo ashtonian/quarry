@@ -256,9 +256,10 @@ A value that breaks several has one for each, up to the first ten of one operati
 Everything else is refused with the error a parse without the option returns:
 
 - The grammar.
-- An unknown member.
+- An unknown path.
+- A member a typed document's type does not declare.
 - An operation the field does not allow.
-- A value of another type.
+- A value of another type, a document member's included.
 - A merge into a type with JSON methods of its own.
 - A relation's keys.
 - The [policy](#policy) and the request's validators.
@@ -900,7 +901,9 @@ For a document with required integer members `w` and `h`:
 | A patch that removes a member `required:"patch"`, or sets it to `null`: a JSON Patch `remove`, `replace` or `add` of `null`, a `move` from it, a merge's `null` | E2077, a finding with `Finding.Member` under `WithPatchFindings` |
 | Merge patch into a column that holds no document, whose merged object leaves out a member `required:"patch"` or breaks a member's constraint | E2077 from the update, at the path of the first such member (`/doc/title`), for a row whose column holds no document: the parse reads no row, and a row that holds one is merged into, as any merge |
 | A member's constraint tag (`enum`, bounds, element counts) broken by a whole write, a merge's member or a JSON Patch value below the column | E2077 at the member's path, its cause a `*patch.ConstraintError`, a finding of the constraint under `WithPatchFindings` |
-| Unknown member | E2077 rather than silently losing a field on Go decode |
+| A member the document's type does not declare, at any depth: in a whole write, a merge patch, or a JSON Patch value or path below the column | E2077 at the member's path (`/dims/depth`, `/lines/1/skuu`), `unknown member "depth"`, rather than silently losing it on Go decode. Each such member of a document is refused, up to the first ten of an operation, beside the members the write requires and leaves out; `WithPatchFindings` refuses alike, since it is no finding. A merge names a member as its type writes it: another case of the name is refused with the name the member has |
+| A value its member's type does not take: a string for a number, a number outside the type's range, a name that is no key of its map | E2077 at the member's path, saying what was expected in JSON's terms (`expected an integer, got a string`; `the number 300 is out of range`), or in the words of a type that decodes itself. No message names the Go type |
+| A `null` for a list the type leaves out when empty (`omitempty`, `omitzero`), whatever its `minitems` | A whole write leaves the member out and a merge deletes it, as a JSON Patch `remove` does: the element counts bound a list that is there. Refused (E2077) where the type writes the member again, where it is `required:"patch"`, and for an empty list (`[]`), which the type never writes |
 | Merge deletes required `h` with `null` | E2077 because Go serialization would recreate `h` |
 | Merge patch into an object below the column that the stored document does not hold, at any depth: a pointer's target, a map's entry, or a struct member its type leaves out when empty | Writes that object whole, as a whole write of it writes it, with the `patch` defaults, and merges the rest. Where the stored document holds the object, the merge merges into it |
 | Merge into such an object whose whole write leaves out a member `required:"patch"` or one whose type writes no zero value (`rowtype.Date`) with no default, or breaks a member's constraint | E2077 from the update, for a row whose document does not hold the object, at the path of the first such member. A row that holds it is merged into |
@@ -910,7 +913,7 @@ For a document with required integer members `w` and `h`:
 
 More on six of those inputs:
 
-- A JSON Patch `add` or `replace` of a member below the column: an empty value of a member the type leaves out when empty is E2077, since no value writes that document.
+- A JSON Patch `add` or `replace` of a member below the column: an empty value of a member the type leaves out when empty, a `null` included, is E2077, since no value writes that document: `remove` deletes the member.
 - A member's `default`, `default_on` and `required` tags: a patch applies its own where it writes the column, an object below it or an element, or merges into a column that holds no document or into an object below it that the stored document does not hold.
 - A merge patch into a column that holds no document, whose merged object leaves out a member `required:"patch"` or breaks a member's constraint: a judged update, `ComposedPatch.Apply` and `ApplyValidatedPatch` refuse alike. The row is held to it by a `patch.Precondition` with no member, so an update batch refuses such a merge (E2070).
 - A merge patch into an object below the column that the stored document does not hold:
@@ -949,7 +952,7 @@ Use whole-document replacement for shapes whose merge cannot be represented cons
 
 For declared JSON columns, replacement validates a fresh typed Go JSON decode before writing. Custom-codec subtrees retain their supplied JSON representation; ordinary typed objects still fill required members and honor field omission and `,string`. Integer/text map keys use their canonical JSON names, in a replacement and a merge alike, and colliding key forms are rejected. The stored result is one fresh decode of the actual SQL-bound JSON; validation never stores a custom decoder's transformed value by encoding it again.
 
-A non-SQL-NULL document that decodes to a nil map, slice, pointer or interface is rejected before assignment; use `json.RawMessage` when explicit JSON null must be preserved. Top-level typed nil values follow the same clear semantics as nil input. An undeclared typed document is decoded into its Go type with encoding/json's rules, whatever decoder read the request (`core.WithJSONDecoder`), and a member the type does not declare is E2077 rather than dropped.
+A non-SQL-NULL document that decodes to a nil map, slice, pointer or interface is rejected before assignment; use `json.RawMessage` when explicit JSON null must be preserved. Top-level typed nil values follow the same clear semantics as nil input. An undeclared typed document is decoded into its Go type with encoding/json's rules, whatever decoder read the request (`core.WithJSONDecoder`), and a member the type does not declare is E2077 at the member's path rather than dropped.
 
 Keep undeclared document codecs stable across round trips. Do not use top-level `omitempty` / `omitzero` as storage metadata; that enclosing-field omission metadata is not a complete storage schema.
 

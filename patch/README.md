@@ -186,6 +186,7 @@ For any store ([composed updates](../docs/patches.md#composed-updates)).
 | `policy.go` | Patch policy and value constraints, judged by what operations write (`writes.go`) |
 | `pattern.go` | Path patterns: token check, matching (`*` one token, `**` zero or more), specificity order |
 | `typed_json.go` | Document values held to the Go type of the member they write |
+| `unfit.go` | `unfitError`: the refusal of a document that does not decode into its Go type |
 | `member_rules.go` | A typed document's member rules, compiled once per Go type (`rulesOf`, `documentRules`, `memberRule`) |
 | `member_schema.go` | `DocumentRulesOf`: a typed document's member rules on one write as the schema document publishes them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
 | `writes.go` | The paths an operation writes and reads, and the members a written value holds |
@@ -231,6 +232,11 @@ What the longer files hold:
   - A JSON Patch member's path held to that type and its value written whole as that type writes it, or refused where no value of it writes the document the operation leaves (`typedMember`).
   - The `omitempty` maps and lists a remove or a merge may empty, which the update drops (`PatchOperation.emptiable`).
   - What a whole write's document leaves out, resolved for its operation by the members' defaults and required tags (`resolveDocument`, `documentResolver`).
+- **`unfit.go`**
+  - The refusal as each value in the document that the type does not take (`misfitsOf`): a member no field takes, a name that is no key of its map, a value of another JSON type.
+  - Each by its pointer below the document and in JSON's terms, never the type's name.
+  - encoding/json stays the judge, and the locator runs only once a decode has refused.
+  - `withinMember` and `withinElement` move a refusal below what holds its document, and `invalidValue` turns each into an operation's E2077 at the value.
 - **`member_rules.go`**
   - Defaults decoded and held to their members at `Define`.
   - The members a whole write fills or requires.

@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "bf9f8681146097be260db815c751574d",
+    "revision": "446e433dfc7a32298fb1da884d04e458",
     "key": [
       "id"
     ],
@@ -417,6 +417,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -953,6 +954,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -1401,6 +1403,7 @@
             },
             "tags": {
               "data_type": "array",
+              "nullable": true,
               "enum_values": [
                 "a",
                 "b"
@@ -2537,6 +2540,23 @@
       "errorIndex": 0,
       "errorPaths": [
         "/profile/mode"
+      ],
+      "clientJudges": false
+    },
+    {
+      "name": "err_document_list_member_replaced_with_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/tags",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/tags"
       ],
       "clientJudges": false
     },

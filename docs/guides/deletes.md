@@ -1,5 +1,7 @@
 # Delete and restore rows
 
+How a resource deletes rows and restores the ones it soft-deleted: `Delete` and `Restore`, the rows each targets, what happens to related rows, and the statements each runs.
+
 ## Deletes
 
 A delete serves `DELETE` on an item or on a collection's keys. `Delete` removes the rows a target names under the server's scope: by key (`ByID`, `ByIDs`, `ByKey`, `ByKeys`) or by filter (`ByFilter`), as an update's target names them.
@@ -63,7 +65,7 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 
 A delete runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed delete leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`.
 
-- A soft delete runs as an update ([resource updates](updates.md)): under `RequireAll` it reads the target's rows under their lock first (`current`); otherwise it locks a filter's or several keys' rows in key order (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
+- A soft delete runs as an update ([update rows](updates.md)): under `RequireAll` it reads the target's rows under their lock first (`current`); otherwise it locks a filter's or several keys' rows in key order (`lock`). Then one `UPDATE … RETURNING` writes the rows that statement locked (`owner`).
 - A hard delete on PostgreSQL and CockroachDB locks the target's rows in key order first (`lock`, `SELECT <key columns> … ORDER BY … FOR UPDATE`) when it targets a filter, several keys or rows with pairs. So two deletes over overlapping rows lock them in one order and a filter is counted before anything is deleted.
   - SQLite's write transaction already holds every other writer off, so there it reads only a filter's keys, to count them.
   - Then, for the rows `lock` returned and no other ([locked targets](updates.md#locked-targets)), one `DELETE` per `Writable` many-to-many removes the rows' pairs (`relations`), and one `DELETE … RETURNING` removes the rows that hold no pair (`delete`).
@@ -82,7 +84,7 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 
 ### Observing a delete
 
-A delete's stages run under `quarry.OperationDelete`: a soft delete's are its update's (`current` or `lock`, then `owner`), and a hard delete's `lock`, `relations` for each relation's pairs and `delete`, each with its `*quarryerr.StatementError` name ([observing stages](../operations/observability.md)).
+A delete's stages run under `quarry.OperationDelete`: a soft delete's are its update's (`current` or `lock`, then `owner`), and a hard delete's `lock`, `relations` for each relation's pairs and `delete`, each with its `*quarryerr.StatementError` name ([observe stages](../operations/observability.md)).
 
 ## Restores
 

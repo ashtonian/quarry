@@ -28,15 +28,20 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 
 ## Failure modes
 
-- `Open`:
+### Open and New refusals
+
+- `quarrypgx.Open`:
   - A setting out of its range, an empty DSN, one of another database (a `cockroach://`, `cockroachdb://` or `crdb://` URL is refused naming [`quarrycrdb`](../../quarrycrdb/README.md), CockroachDB's provider), one pgx does not read, and one that sets the pool's limits (`pool_*`) are refused before connecting. The refusal names the setting and never quotes the DSN: `quarrypgx: dsn: empty`, `quarrypgx: max_conns: 0: must be at least 1`.
-  - A pool configuration pgx refuses is `quarrypgx: opening the pool: …`, which the checks before it leave for a rule a later pgx adds; pgx opens connections lazily, so an unreachable server is `New`'s.
+  - A pool configuration pgx refuses is `quarrypgx: opening the pool: …`, which the checks before it leave for a rule a later pgx adds; pgx opens connections lazily, so an unreachable server is `quarrypgx.New`'s.
   - Then whatever `New` refuses, with the pool closed.
 - `New`:
   - A nil pool, a settle or catalog timeout that is not positive or a collation that is no `filtersql.PostgresCollation` is refused before any statement.
   - A CockroachDB server, which answers PostgreSQL's protocol and would run the provider's SQL with other results, is `quarrypgx: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb`.
   - A server without the collation is `quarrypgx: collation pg_c_utf8: …; on PostgreSQL 14 to 16 open the provider with Collation(filtersql.CollationC)`.
   - An unreachable one is `quarrypgx: reading the server's version: …`.
+
+### Catalog check refusals
+
 - A resource's first request reads the catalog on a pool connection of its own, inside a transaction too. On a pool whose last connection the application's transactions hold, that read waits for a connection for up to `catalog_timeout` and then fails at `acquire` (`quarry: <table>: acquire: context deadline exceeded`). Call `Provider.Check` at startup so no request has to read the catalog.
 - A declaration the schema contradicts, which `Provider.Check`, or the resource's first request, refuses:
   - A column PostgreSQL declares an enum (directly or through a domain) that the resource declares none of, an enum the resource declares of a column that is none, and an enum of other labels or another order: each a `*quarryerr.EnumMismatchError`, cached for the resource's life. For example `quarry: devices.level: enum labels (low, high) differ from the database's device_level (low, medium, high) in members or order`.
@@ -44,11 +49,10 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - A declared `quarry.Unique` no unique index of the table holds, under its name and over its columns, without a predicate or an expression: a `*quarryerr.DeclarationError`, cached alike. For example `quarry: gadgets: declares Unique("gadgets_sku_key", "sku"), which table gadgets does not hold: its unique index gadgets_sku_key is over (sku, name)`.
   - A table the catalog lacks is `quarry.ErrTableNotFound`, and a column the resource's statements name that its table lacks `quarry.ErrColumnNotFound` (`quarry: devices: table devices: column version: the table has no such column`, the name compared exactly, as statements quote it), neither cached.
 - A read of the catalog that fails is the `catalog` or `constraints` statement's, or its `acquire`'s, error below, and is read again by the next `Check` or request.
-- A statement error: a `*quarryerr.StatementError` naming the table and the statement (`quarry: devices: owner: …`); `errors.As` reaches it and the pgx/PostgreSQL error under it (`*pgconn.PgError`). In pgx's default mode a batch prepares every statement first, so a bad column fails there. The statement is one of:
-  - `page`, `count`, `facets`, `groups`, `include <field>`, `expand <field>`, `query`, `current`, `conflict`, `lock`, `owner`, `relations`, `reread`, a create's `insert`, a delete's `delete`.
-  - The wait for a pool's connection, `acquire`.
-  - The reads of the catalog, `catalog` and `constraints`.
-  - The transaction's `begin`, `snapshot` (a one-snapshot list's isolation check), `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback`, `commit`.
+
+### Statement and constraint failures
+
+- A statement error: a `*quarryerr.StatementError` naming the table and the statement (`quarry: devices: owner: …`); `errors.As` reaches it and the pgx/PostgreSQL error under it (`*pgconn.PgError`). In pgx's default mode a batch prepares every statement first, so a bad column fails there. The statement's name is the failed stage's ([stage names](observability.md#stage-names)).
 - Invalid or lossy stored JSON: the decoding or key-validation error, inside the statement's `quarryerr.StatementError` with the column it names.
   - No partial page or returned row slice is exposed, and a write whose returned row fails to scan is rolled back: a write's error means nothing it wrote is kept, unless it is `quarry.ErrCommitUnknown`.
   - A document's `json` or `text` column holding text that is not JSON also fails an update's change predicate (`SkipUnchanged`), which reads the column as `jsonb`, with `invalid input syntax for type json` (`22P02`), and so does a merge or member write into it. An update that writes the document whole without skipping unchanged rows replaces it.
@@ -58,6 +62,9 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
   - `23503` a foreign key (`quarryerr.ConstraintReference`) and `23514` a check (`quarryerr.ConstraintCheck`), named as PostgreSQL names them.
   - `23502` a column that takes no `NULL` (`quarryerr.ConstraintNotNull`), its `Columns` the column PostgreSQL reports and its `Member` the member a body of the write gives that column's value by, which `exchange.Coded` answers E2124 ([a member without a value](../guides/creates.md#a-member-without-a-value)).
 - Any failure inside a write (`Create`, `Replace`, `Update`, `UpdateBatch`, `Delete`, `Restore`), a cancellation included: the transaction (or savepoint) rolls back everything the write wrote, and a transaction the resource runs in stays usable.
+
+### Unknown commits and serialization
+
 - A `COMMIT` whose outcome is unknown is `quarry: devices: commit: commit outcome unknown: …`, which matches `quarry.ErrCommitUnknown` (`errors.Is`), and the update may have been applied. Read the rows back before retrying a write that is not idempotent. The cases:
   - The connection lost, or the settle timeout run out (or, for the application's transaction, `Tx`, the context of its `Commit` ended), while it was in flight.
   - A `FATAL` that ended the session.
@@ -67,6 +74,9 @@ Errors and symptoms of the PostgreSQL provider, each with its cause and what to 
 - A serialization failure (`40001`, under `REPEATABLE READ` or `SERIALIZABLE`) or a deadlock (`40P01`), at a statement or at `COMMIT`, also matches `quarry.ErrSerialization`: nothing was kept, and running the whole transaction again may succeed.
   - By default the provider runs nothing again itself (`max_attempts` 1).
   - Given a retry policy (`Retries`, `max_attempts` above 1) it runs a write or a one-snapshot list in a transaction of its own, and a `Provider.Transact` function, again from its start, and the last attempt's failure is `quarrypgx: 3 attempts: quarry: devices: …`, which still matches `quarry.ErrSerialization` ([retries](../reference/postgresql.md#retries)).
+
+### Panics and cancelled contexts
+
 - A panic while the update runs — a type's own `UnmarshalJSON` as a row is read: the rest of the batch is read, the transaction (or savepoint) rolls back, and the panic goes on to the caller, leaving the connection idle and a transaction the resource runs in usable.
 - A batch chunk whose targets are not exactly its keys: `quarry.ErrUpdateBatchTargets`, before any owner statement; the transaction rolls back.
 - Context cancelled or past its deadline: pgx's context error; nothing is retried.

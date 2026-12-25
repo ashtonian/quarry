@@ -1,5 +1,9 @@
 # Query costs and limits
 
+How a request's cost is bounded: the parser's cost heuristic, what totals and facets cost, and the limits and timeouts the server sets.
+
+## Parser cost
+
 Parser cost is a rejection heuristic, not a database execution-time estimate. The default `MaxCost` is 50; an indexed relation condition costs 8, an unindexed one 80.
 
 It prices a filter's conditions alone ([what totals and facets cost](../guides/lists.md#totals)):
@@ -10,7 +14,7 @@ It prices a filter's conditions alone ([what totals and facets cost](../guides/l
 
 `indexed:"true"` describes an actual index you created; it does not create one or make a scan cheap. A filter on the resource's key costs as indexed without a tag, since a primary key is an index.
 
-Set limits deliberately for your endpoint. [Configuration](../guides/declare-a-resource.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
+Set limits deliberately for your endpoint. [Parser and generator options](../reference/parser-options.md) covers nesting, input size, filter condition/array sizes, pattern and search term length, written document depth, and cumulative copied-source bytes. List limits default to 50 with a maximum of 1000; patch schemas default to 50 operations. Keep database deadlines and resource limits independently of parser limits.
 
 ## Server-side bounds
 

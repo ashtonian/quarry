@@ -1,10 +1,8 @@
 # Options
 
-[Package overview](../../README.md)
-
 Every option of the root package `quarry`, grouped by the call that takes it. The Option, Type and Summary columns are rendered from the code: the summary is the first sentence of the option's doc comment, and the option links to the whole comment. Default says what happens without the option, and Guide links to where it is explained in context.
 
-An option that sets one value is given once: `Define` refuses a second, and names both ([options given once](../guides/declare-a-resource.md#options-given-once)). Options of quarry's other packages are listed [below](#other-packages).
+An option that sets one value is given once: `Define` refuses a second, and names both ([options given once](../guides/declare-a-resource.md#options-given-once)). Options of quarry's other packages are listed [below](#transport-parser-and-provider-options).
 
 ## Declaring a resource
 
@@ -103,8 +101,8 @@ The list parsers (`ParseList`, `ParseListBody`, `ParseListInput`, `ParseListPost
 |---|---|---|---|---|
 | [`quarry.PageBounds(def, max)`](https://pkg.go.dev/github.com/ashtonian/quarry#PageBounds) | `ListParseOption` | the resource's `PageSize` | PageBounds gives the request being read a page of def rows when it names no size, and one of at most max when it does, a larger size being clamped as it is to the resource's own maximum. | [lists and keyset pagination](../guides/lists.md) |
 | [`quarry.WithPatchFindings()`](https://pkg.go.dev/github.com/ashtonian/quarry#WithPatchFindings) | `PatchOption` | off: a broken constraint refuses the body | WithPatchFindings keeps the declared constraints a patch breaks (an enum, a bound, an element count, a null for a column that holds none), and the members of a typed document it could leave as the document's type never writes them (patch.Finding.Member), as the patch's findings (patch.ParsedPatch.Findings) rather than refuse the body, so that the function of the update's Judge option is the one judge of the row it would leave. | [keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints) |
-| [`quarry.WithPatchConstraints(pc)`](https://pkg.go.dev/github.com/ashtonian/quarry#WithPatchConstraints) | `PatchOption` | none | WithPatchConstraints holds the parsed operations to pc: its forbidden paths, value constraints and validators. | [policy](../guides/policies.md#policy) |
-| [`quarry.WithPatchValidators(validators...)`](https://pkg.go.dev/github.com/ashtonian/quarry#WithPatchValidators) | `PatchOption` | none | WithPatchValidators holds every parsed operation to validators, after the policy's own (WithPatchConstraints): a request's checks, each closing over the application's identity of the caller. | [policy](../guides/policies.md#policy) |
+| [`quarry.WithPatchConstraints(pc)`](https://pkg.go.dev/github.com/ashtonian/quarry#WithPatchConstraints) | `PatchOption` | none | WithPatchConstraints holds the parsed operations to pc: its forbidden paths, value constraints and validators. | [policy](../guides/policies.md#patch-policies) |
+| [`quarry.WithPatchValidators(validators...)`](https://pkg.go.dev/github.com/ashtonian/quarry#WithPatchValidators) | `PatchOption` | none | WithPatchValidators holds every parsed operation to validators, after the policy's own (WithPatchConstraints): a request's checks, each closing over the application's identity of the caller. | [policy](../guides/policies.md#patch-policies) |
 
 <!-- END rendered options-parse -->
 
@@ -133,12 +131,12 @@ A `WriteOption` applies to every write: a create, an update and a delete. A `Cre
 
 | Option | Type | Default | Summary | Guide |
 |---|---|---|---|---|
-| [`quarry.Stamp(column, at)`](https://pkg.go.dev/github.com/ashtonian/quarry#Stamp) | `WriteOption` | none | Stamp sets column to at on every row the write writes: an update's rows whose columns or relation memberships it writes, and a soft delete's rows; a hard delete writes no column and refuses it. | [resource updates](../guides/updates.md) |
-| [`quarry.StampSQL(column, expr)`](https://pkg.go.dev/github.com/ashtonian/quarry#StampSQL) | `WriteOption` | none | StampSQL is Stamp with expr, trusted server SQL the database evaluates such as NOW(): the database's clock. | [resource updates](../guides/updates.md) |
+| [`quarry.Stamp(column, at)`](https://pkg.go.dev/github.com/ashtonian/quarry#Stamp) | `WriteOption` | none | Stamp sets column to at on every row the write writes: an update's rows whose columns or relation memberships it writes, and a soft delete's rows; a hard delete writes no column and refuses it. | [update rows](../guides/updates.md) |
+| [`quarry.StampSQL(column, expr)`](https://pkg.go.dev/github.com/ashtonian/quarry#StampSQL) | `WriteOption` | none | StampSQL is Stamp with expr, trusted server SQL the database evaluates such as NOW(): the database's clock. | [update rows](../guides/updates.md) |
 | [`quarry.WithLimits(l)`](https://pkg.go.dev/github.com/ashtonian/quarry#WithLimits) | `WriteOption` | the resource's `WriteLimits` | WithLimits bounds the call's write (Limits), overriding the resource's WriteLimits limit by limit: a limit it leaves zero takes the resource's. | [write limits](../guides/write-rules.md#write-limits) |
 | [`quarry.OnConflict(target, resolution)`](https://pkg.go.dev/github.com/ashtonian/quarry#OnConflict) | `CreateOption` | none: a conflict fails the create | OnConflict makes a create resolve a row that conflicts on target, the name of a unique constraint the resource declares (Unique) or KeyConflict, as resolution says, rather than fail. | [resolving conflicts](../guides/creates.md#resolving-conflicts) |
 | [`quarry.Judge(fn)`](https://pkg.go.dev/github.com/ashtonian/quarry#Judge) | `UpdateOption` | none | Judge holds the rows an update writes to fn before it writes any: every target row the scope admits, as it stands and as the patch would leave it, the ones the patch leaves unchanged included. | [judging rows](../guides/updates.md#judging-rows) |
-| [`quarry.Increment(column)`](https://pkg.go.dev/github.com/ashtonian/quarry#Increment) | `UpdateOption` | none | Increment sets column, an integer column, to one more than it holds on every row an update writes, its columns or its relation memberships: a counter the server moves, whatever the patch says. | [resource updates](../guides/updates.md) |
+| [`quarry.Increment(column)`](https://pkg.go.dev/github.com/ashtonian/quarry#Increment) | `UpdateOption` | none | Increment sets column, an integer column, to one more than it holds on every row an update writes, its columns or its relation memberships: a counter the server moves, whatever the patch says. | [update rows](../guides/updates.md) |
 | [`quarry.SkipUnchanged()`](https://pkg.go.dev/github.com/ashtonian/quarry#SkipUnchanged) | `UpdateOption` | off: every target row is written | SkipUnchanged updates only the target rows the patch's columns change: the UPDATE's WHERE also requires one of them to read back other than it does, so a row the patch leaves as it is keeps its stamps and its counters, and RETURNING reports only the rows that changed. | [skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows) |
 | [`quarry.Hard()`](https://pkg.go.dev/github.com/ashtonian/quarry#Hard) | `DeleteOption` | off: a resource with a `DeletedColumn` soft-deletes | Hard deletes the target's rows on a resource with a deleted column, whose delete otherwise soft-deletes them. | [soft and hard](../guides/deletes.md#soft-and-hard) |
 | [`quarry.RequireAll()`](https://pkg.go.dev/github.com/ashtonian/quarry#RequireAll) | `DeleteOption` | off: a key naming no row is reported `Missing`, and the rest are deleted | RequireAll refuses a delete of keys one of which names no row the scope reaches: ErrNotFound, and nothing is deleted. | [targets and missing keys](../guides/deletes.md#targets-and-missing-keys) |
@@ -162,7 +160,7 @@ More on `Limits.MaxPairs`:
 - The junction rows are a create batch's relation members over its rows, an update's target rows times its patch's relation keys summed over the operations.
 - A create or a key target past it is E2098 (`ErrTooManyRows`) before any statement runs; a filter target holds at most `MaxPairs` over its keys rows.
 
-## Other packages
+## Transport, parser and provider options
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -174,7 +172,7 @@ More on `Limits.MaxPairs`:
 | `quarrycrdb.Config` | struct | none: the DSN is required | The CockroachDB DSN, pool limits, containment bound, settle timeout, retry bound and follower-read staleness; [quarrycrdb settings](../../quarrycrdb/README.md#configuration) |
 | `quarrypgx.Collation(c)` | `quarrypgx.Option` | `filtersql.CollationPgCUTF8` | Code-point collation for string sorts and ranges, checked against the database when the provider opens; `filtersql.CollationC` on PostgreSQL 14–16 ([quarrypgx](../../quarrypgx/README.md#configuration)) |
 | `quarrysql.SettleTimeout(d)`, `quarrypgx.SettleTimeout(d)`, `quarrycrdb.SettleTimeout(d)` | provider `Option` | `core.DefaultSettleTimeout` (10s) | Bound on each statement that settles an update's transaction, and on PostgreSQL and CockroachDB the `COMMIT` and `ROLLBACK` of a transaction the provider began (`Provider.Begin`, `Provider.Transact`) and the `ROLLBACK` of a one-snapshot list that failed, each run past the request's cancellation |
-| `filtersql.List*` / builder options | functional options | bounded list defaults | [List, filter, facet, include options](../guides/lists.md#configuration) |
+| `filtersql.List*` / builder options | functional options | bounded list defaults | [List, filter, facet, include options](list-query.md#list-query-options) |
 | `patch.With*` | `patch.PatchSQLOption` | no timestamp column | [SQL patch options](../guides/patches.md#configuration) |
 | `patch.DefaultMaxOperations` | int | `50` | Operation limit of every `PatchSchema` (generated, or built with `patch.NewPatchSchema`) unless its `MaxOperations` is set; 0 is unlimited. It bounds a patch, never a create or a replace body. [Patch limits](../guides/patch-validation.md) |
 | `patch.DefaultMaxRelationValues` | int | `1000` | Keys one operation on a relation path may name, repeats counted once, unless the schema's `MaxRelationValues` is set; 0 is unlimited; beyond it E2119. Served as `max_relation_values`. [Patch limits](../guides/patch-validation.md) |

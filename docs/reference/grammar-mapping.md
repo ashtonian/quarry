@@ -1,7 +1,5 @@
 # Mapping from PostgREST, django-filter, ent and sqlc
 
-[Package overview](../../README.md)
-
 This page maps quarry's request grammar onto four tools a reader may already know: its filter operators, flat parameters, list parameters, sorting, keyset paging, relation predicates and patches. The four are different kinds of tool:
 
 - **PostgREST** serves a PostgreSQL schema over HTTP with a URL grammar of its own.
@@ -13,7 +11,7 @@ Every cell about another tool comes from the [sources](#sources) at the end: the
 
 - A sqlc cell is the SQL a fixed query carries, on PostgreSQL unless it names another engine, `@f` being sqlc's shorthand for the parameter `sqlc.arg(f)`. sqlc v1.31.1 generated code for each.
 - A dash means those sources show no counterpart, not that custom code (a PostgREST function, a django-filter `method`, an ent `sql.P` predicate) cannot build one.
-- The quarry side is the code's: [filter grammar](filter-grammar.md#filter-grammar), [HTTP contract](http-requests.md), [relations](../guides/relations.md) and [patches](../guides/patches.md) hold the full rules.
+- The quarry side is the code's: [filter grammar](filter-grammar.md#filter-grammar), [HTTP requests](http-requests.md), [relations](../guides/relations.md) and [patches](../guides/patches.md) hold the full rules.
 
 ## Filter operators
 
@@ -201,7 +199,7 @@ quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and
 
 ## Patches
 
-A quarry patch is one of two formats, validated against the resource's patch paths and compiled to an `UPDATE … RETURNING` scoped to the tenant, live rows and policy ([patches](../guides/patches.md), [resource updates](../guides/updates.md)):
+A quarry patch is one of two formats, validated against the resource's patch paths and compiled to an `UPDATE … RETURNING` scoped to the tenant, live rows and policy ([patches](../guides/patches.md), [update rows](../guides/updates.md)):
 
 - RFC 7396 JSON Merge Patch (`application/merge-patch+json`, or `application/json` as the SDK sends it).
 - RFC 6902 JSON Patch (`application/json-patch+json`) with the `array_append` extension.

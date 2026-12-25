@@ -36,6 +36,8 @@ const { deleted, failed } = await products.deleteMany(["p15", "p99"]);
 console.log(item, etag, deleted, failed);
 ```
 
+### Get and create rows
+
 `get(key, opts)` takes the projection a list takes of its items, `include`, `fields`, `expand` and `expandFields`, typed by the handle's declaration ([typed resources](typescript-queries.md#typed-resources)) and, under `validateBeforeSend`, validated as a list's. It resolves a `Row<T>`: the row's members in `item`, and `_relations`, `_truncated` and `_expanded` beside it, as a page carries them of its items, with an expanded path's keys and cut owners in `_path_relations` and `_path_truncated`.
 
 A row the caller's scope does not reach, deleted or never written, is an `ApiError` of 404 (E2101).
@@ -49,6 +51,8 @@ A row the caller's scope does not reach, deleted or never written, is an `ApiErr
 `createMany(bodies)` sends an array, written all or none, and its answer carries no `etag` or `location`, since no one row is its subject. An empty batch is `RangeError` too.
 
 A key or unique value another row holds is 409 E2093, two rows of the batch sharing one 422 E2097, a batch past the document's `write.max_rows` 422 E2096; a refusal of one row names it by `index`.
+
+### Resolve create conflicts
 
 `onConflict: { target, action }` makes either resolve a row that conflicts on `target` rather than fail ([resolving conflicts](creates.md#resolving-conflicts)):
 
@@ -71,6 +75,8 @@ const res = await devices.createMany(rows, { onConflict: { target: "devices_seri
 // res.created, res.updated, res.existing; res.indexes?.created …
 ```
 
+### Replace a row
+
 `replace(key, row)` writes the row whole: each member the replace writes takes `row`'s value, and one `row` leaves out its default, or NULL.
 
 - Its body type is `ReplaceInput<C, T>`, the declaration's `replace` section, or the row type `T` without one.
@@ -78,11 +84,15 @@ const res = await devices.createMany(rows, { onConflict: { target: "devices_seri
 - A member the replace does not write, the key or a create-only, server or read-only field (the document's `replace.held`), is compared with the stored value, and another value is 409 E2092.
 - A row read under a `fields` mask would reset every member the mask left out, so read it whole.
 
+### Delete and restore rows
+
 `delete(key)` resolves `{ deleted }`, the row as it stood; on a resource with a deleted column it is a soft delete, which `restore(key)` reverses.
 
 `deleteMany(ids)` names each row by one `id[]` value and refuses a tuple as `patchMany` does; each key that deleted no row is an item of `failed`, with its code (E2101).
 
 A restore takes no precondition: a deleted row is outside every read, so no tag a client holds names its state.
+
+### Conditional writes with ifMatch
 
 `ifMatch` is the tag a get or a write of the row answered, or an array of them, any of which may hold: `replace`, `patch` and `delete` send it as `If-Match`, the tags joined by `", "` as the server sent each.
 
@@ -90,6 +100,8 @@ A restore takes no precondition: a deleted row is outside every read, so no tag 
 - On routes built with `exchange.RequirePreconditions` a write without one is 428 (E2095).
 - An empty tag, an empty array, or `ifMatch` together with an `If-Match` in the call's `headers` is `RangeError` before sending.
 - Each `etag` is absent from routes that tag no rows.
+
+### Validation before sending
 
 Under `validateBeforeSend`, `create` and `createMany` validate each body against the document's `create` section and `replace` against its `replace` section, as the server parses them (`validateCreate`, `validateCreateMany`, `validateReplace` on `SchemaValidator`):
 
@@ -130,12 +142,16 @@ The input type, `PatchInput<T>` (shared by `patch` and `patchMany`), takes any s
 
 The body is the input as given; the server merges it into the stored document, leaving the members it does not name.
 
+### Removing values with null
+
 `null` follows the server's rules for removal:
 
 - On a field of the row it clears the field, which the server takes where the schema marks the path `nullable`, its `allowed_ops` list `remove` and it is not marked `required`, a field required on patch, whose `null` is E2064 (checked by `validateBeforeSend`).
 - Within a document it removes a member, and compiles only on a member the type says may be absent: one declared optional (`label?: string`, a Go member with `omitempty`) or an index-signature entry (`Record<string, V>`, a Go map's key).
 - A member the type always carries (`units: string`, even when typed `string | null`) is one the server's Go type writes back on every encode, so the server refuses its removal (E2077) and the type takes no `null` for it.
 - A merge into an optional member or a map entry the stored document lacks must carry every member that type requires, which only the server can judge (E2077) ([typed document behavior](typed-documents.md)).
+
+### Row keys for patches
 
 `patch` takes the row's key: one value for a key of one column, a tuple of a value per column, in key order, for a key of several (the schema document's `key`). The handle's second type parameter is the key's type (`ResourceKey`), one value (`KeyValue`) by default, so a key of another arity does not compile.
 
@@ -144,6 +160,8 @@ A key value is a string, a finite number, a bigint or a boolean, sent as its tex
 With `validateBeforeSend`, a key of another number of values than the schema's `key` columns throws `RangeError` before sending, since the server's item route has a segment per column and would not route it.
 
 `patchMany` names each row by one `id[]` value, which has no form for a key of several columns: a tuple throws `RangeError`, as does, with `validateBeforeSend`, any `patchMany` on a resource whose schema `key` has several columns, and the handle's type takes no tuple. Patch such rows one by one with `patch`.
+
+### Values JSON cannot carry
 
 `JSON.stringify` writes some values that are not `null` as `null`:
 
@@ -161,7 +179,7 @@ The client encodes every JSON payload it sends (a patch body, a list's or a face
 
 Explicit `null`, finite numbers and every other JSON value are sent as `JSON.stringify` writes them; an object member that is `undefined` is left out, as `JSON.stringify` leaves it. A caller that used `NaN` to clear a field sends `null` instead.
 
-## Other routes
+## Call a server's own routes
 
 quarry's routes are the handle's methods. A server serves its own routes beside them (an action on a row, a report), and `request` sends to them with the client's own transport: its base URL, headers, timeout and `fetch`, the payload encoder, and the error decoding of the resource methods.
 
@@ -182,6 +200,8 @@ await products.request<undefined>("PATCH", { key: "prod-123", body: { price: 30 
 const status = await client.request<{ status: string }>("GET", "status");
 ```
 
+### Request paths and bodies
+
 `client.request(method, path, opts?, reqOpts?)` sends to `path` below `baseURL`, slashes at either end ignored. A handle's `request(method, opts?, reqOpts?)` sends to its collection, or to the row `opts.key` names, with `opts.path` below either. The key is a path segment per key value, in key order, written, escaped and refused as `patch` does it (a key of no value, or a value spelt `""`, `"."` or `".."`, is `RangeError` before sending).
 
 A `path` is sent as given, so escape a dynamic segment of it with `encodeURIComponent`, which leaves `.` and `..` as they are. A path with any of these is `RangeError` before sending:
@@ -195,6 +215,8 @@ A `path` is sent as given, so escape a dynamic segment of it with `encodeURIComp
 URL parsing in the client, a proxy or the server's router resolves a dot segment, so `items/../admin` would reach `/admin`. Go's `quarryclient` refuses the same paths in `Call.Path`, and both hold to `testdata/request_paths.json`.
 
 Query parameters go in `opts.query`, a `URLSearchParams` or a record of strings. `opts.body` is the JSON body, sent as `application/json`; unset, the request has no body and no `Content-Type` (`null` is a body). `reqOpts` carries the call's `headers` and `signal`, as for every method, and the method is sent as given.
+
+### What a request resolves
 
 `R` is the response type and `B` the body's, both stated by the caller and checked by nothing at run time. A request never reads the schema, so `validateBeforeSend` changes nothing it sends; a handle's key type `K` still holds a key's arity at compile time. What a call resolves follows `opts.response`:
 

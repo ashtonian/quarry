@@ -1,5 +1,7 @@
 # Rules for writes
 
+The rules a resource declares once and every write obeys: who writes each field, which fields a create requires, where a created row's key comes from, defaults, unique constraints and the limits on a write's size.
+
 ## Who writes a field
 
 A field is written one way, named by one word of its `quarry` tag, and the schema document lists the verbs that take it from a client in the field's `writable` ([schema document](../reference/schema-routes.md)):
@@ -71,6 +73,8 @@ A default fills a member a create body leaves out, and a replace resets an absen
 | `quarry.GeneratedDefault(column, opts...)` | `fn(ctx)` of the `quarry.DefaultFunc` `Bind` is given (`WithDefaultFunc(column, fn)`), for each row a create fills or a replace resets, such as a value derived from the request's context, the write's instant (`quarry.WriteTime`) or a dependency; checked when the write runs | No `default` |
 | `quarry.DatabaseDefault(column)` | The database's default on create, read back with the row | No member: the resource never writes the column |
 
+### Defaults on create or replace
+
 `quarry.DefaultOn(ops...)` scopes a `Default` or a `GeneratedDefault` to the writes it lists, as a document member's `default_on` tag scopes its default:
 
 - `core.WriteCreate` fills the column where a create leaves its member out (a create body, a batch's row, `ServerCreateMap` and an upsert's insert).
@@ -86,6 +90,8 @@ quarry.GeneratedDefault("batch", quarry.DefaultOn(core.WriteReplace))  // a crea
 A patch writes no row whole, so it leaves no column out for a default to fill: a patch that clears a defaulted column stores NULL, and `Define` refuses `core.WritePatch`. It refuses too a `DefaultOn` that lists no write, and a second one on a default.
 
 For a column declared `core.SQLJSON` or `core.SQLJSONB`, `Define` checks a constant default with the same member spelling rules as the row scanner. For example, a `map[int]string` accepts `{"1":"one"}` and refuses `{"01":"one"}`. The schema publishes the literal document, so its keys must already be canonical.
+
+### Reading the write's time
 
 `quarry.WriteTime(ctx)` is the instant the write `ctx` belongs to read the resource clock at, and true; false for a context no write gave, such as a `DefaultFunc` an application calls itself.
 
@@ -108,7 +114,7 @@ samples, err := quarry.MustDefine[Sample]("samples", quarry.CreatedAt("created_a
 	Bind(provider, quarry.WithClock(clock.Now), quarry.WithDefaultFunc("submitted_at", submitted))
 ```
 
-Which columns take a default:
+### Which columns take a default
 
 - `Default` and `GeneratedDefault` take a field a writability word writes that is not required on a write the default applies on: a field `required:"create"` takes a default on replace alone (`DefaultOn(core.WriteReplace)`), and its create bodies always name it.
 - `DatabaseDefault` takes a column the resource never writes: a field with no writability word that is not the key (see `DatabaseKeys`), tenant, soft-delete, a lifecycle or a computed column.
@@ -137,6 +143,8 @@ Add the column's `DEFAULT` in a migration.
 - The key's columns, which the key holds unique already.
 - Two declarations of the same columns in any order.
 
+### Unique documents and intervals
+
 An index the migrations put over a document or array column refuses what its database finds equal, as one over an interval does, and the databases differ on two kinds of value:
 
 - **A document**: declare the column `jsonb`, which PostgreSQL and CockroachDB compare by value, as SQLite compares the [one text quarry stores](../reference/sqlite.md#stored-documents-and-arrays) ([`UniqueDocuments_RefuseEqualValues`](../../internal/corpus/documents/document_unique.go)).
@@ -144,6 +152,8 @@ An index the migrations put over a document or array column refuses what its dat
   - Both compare a `text` column by its text, and one document has several there: a value written whole is stored as `encoding/json` writes it (`{"a":2,"b":1}`), what a merge or member write leaves as `jsonb` writes it (`{"a": 2, "b": 1}`), and either keeps a number's scale (`1.0` beside `1`).
   - A `UNIQUE` `text` column can therefore hold one document twice.
 - **An interval**, alone or in an array: `P1M` and `P30D` are equal to every filter ([interval equality](../reference/value-types.md#interval-equality)) and to PostgreSQL's unique index, which refuses the second. SQLite's and CockroachDB's indexes compare the units stored, and take both ([`UniqueIntervals_CompareAsStored`](../../internal/corpus/documents/document_unique.go)).
+
+### Unique among live rows
 
 `quarry.LiveUnique(name, columns...)` declares a unique constraint that holds among the live rows alone, the usual shape on a soft-deleting table: a deleted row's values are free for another row to take. The table holds it as a unique index partial on the deleted column being NULL, such as `CREATE UNIQUE INDEX devices_serial_key ON devices (tenant_id, serial) WHERE deleted_at IS NULL`.
 
@@ -158,6 +168,8 @@ More on a `LiveUnique`:
 The catalog check takes a `LiveUnique` only where a unique index of its name and columns is partial on exactly the deleted column being NULL. The predicate is as the database renders it or, on SQLite, as the migration wrote it: bare or quoted, in parentheses or not, `IS NULL` or SQLite's `ISNULL`.
 
 It refuses one whose index holds over every row, or is partial on another column, and a plain `Unique` whose index is partial, saying which option the index needs; a partial index of any other predicate holds no constraint.
+
+### What a conflict returns
 
 A write that a unique constraint or the key refuses fails with `quarry.ErrConflict`, and nothing is written. `errors.As` finds a `*quarryerr.ConstraintError` under the `*quarryerr.StatementError` that names the stage:
 

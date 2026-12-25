@@ -1,5 +1,7 @@
 # Filter, include and expand related rows
 
+How a request filters rows by their related rows, asks for related keys (`include`) or the related rows themselves (`expand`), facets by them and changes membership, and how the server scopes every read of a related row.
+
 | Request | Means |
 |---|---|
 | `{"commands":{"$some":{"status":"pending","attempts":{"$gt":2}}}}` | some visible command is pending with more than two attempts — one command satisfies every predicate inside one `$some` |
@@ -17,12 +19,16 @@
 - A relation predicate costs the relation (8 indexed, 80 not) plus its nested filter's cost.
 - Flat parameters (`?commands=c1`) and policy constraints that name a relation take the same path.
 
+## The $every predicate
+
 `$every` (Prisma's `every`, OData's `all`) is `$none` of its filter's `IS NOT TRUE`: `NOT EXISTS (… AND (<filter>) IS NOT TRUE)`. That is the same correlated subquery and floor as `$none`, so a related row the tenant, the deleted column or the target's policy hides is neither counted nor a counterexample.
 
 - It is not `{"$none":{"$not":…}}`. A predicate on a NULL column is unknown, and so is its `$not`, so `$none` of a negation counts no command whose status is NULL. `{"commands":{"$none":{"$not":{"status":"done"}}}}` matches a device whose commands are done and NULL, which `$every` does not.
 - It counts as the `$none` it is: a level of nesting, one relation predicate, and `$none`'s cost.
 - It takes a filter of the target, never a key (`{"commands":{"$every":"c1"}}` is E2083, since "every command is c1" and "c1 is the only command" both read it), nor the empty filter (E2086), which every row satisfies.
 - The relation's own index still serves the correlation; `IS NOT TRUE` can keep an index on the filter's column from serving the condition inside it.
+
+## SQL for relation filters
 
 <!-- output of ExampleModel -->
 ```text
@@ -95,11 +101,15 @@ GET /devices?expand=commands,type&fields[commands]=status,attempts&page_size=20
 }
 ```
 
+### Field masks for expansions
+
 `fields[<relation>]` is the expanded rows' field mask: names of the target's response fields ([field mask](response-fields.md#field-mask)), E2071 naming the parameter for any other name, and E2067 for a relation the list does not expand.
 
 - The rows read the columns the mask names and the target's key, which names each row; a relation without a mask carries every field.
 - The list's own `fields` masks its items alone, and the two are given together: `fields=name&fields[commands]=status` on a query, `{"fields": ["name"], "fields[commands]": ["status"]}` in a body.
 - The bracket names a relation of the list's resource, not a type as JSON:API's sparse fieldsets (`fields[articles]`) do: two relations to one target take a mask each.
+
+### Expansion row limits
 
 Each expansion is bounded twice:
 
@@ -122,6 +132,8 @@ The schema document states both bounds: each expandable field's `expand_limit`, 
 - Those page sizes are the resource's, and the document does not state an endpoint's own, so no client can tell that a page is too large: neither client refuses one before it sends, and the server's E2067 is the answer.
 - `client.Schema.ExpandPerItem` in Go and `expandPerItem` in TypeScript compute the rows per owner for a caller that asks, under the resource's page sizes.
 - Given the rows of the page the endpoint reads, they agree with the server on every case of `testdata/expand_conformance.json` (`TestEmitExpandConformance`).
+
+### Reading expanded rows
 
 Go reads the rows with `quarry.ExpandedRows[Command](page, "commands")`: a `map[string]quarry.Partial[Command]` by the key text `_relations` names, each carrying the fields of the relation's mask (`Has`, `Fields`), from `List` and `ListPartial` alike. `quarryplan.List` refuses a request that expands: its plan holds no statement for the rows. `quarryplan.Facets` reads no expansion.
 
@@ -171,6 +183,8 @@ A path expands every relation it runs through, so this request carries `commands
 }
 ```
 
+### Row limits along paths
+
 **Bounds.** Paths and relations share the bounds of an expansion:
 
 - Each relation a path runs through counts once toward `filtersql.MaxIncludes` (3) with the includes: `commands.receipts` is two of the three.
@@ -180,6 +194,8 @@ A path expands every relation it runs through, so this request carries `commands
   - A page too large to carry one row per owner of every path is E2067 on `page_size`.
 - At the default page of 50 rows, `commands.receipts` gives 250 rows to each of its two expansions: a device carries at most 2 commands (the square root of 250/50) and a command at most 2 receipts. `page_size=10` gives 5 of each.
 - Each owner's rows are the first in key order, and an owner cut there is named in `_truncated[<path>]`.
+
+### Path reads and refusals
 
 **Reads.** Each path is one statement, run after the path before it, and every hop shows only the rows visible to the request, as the first does. Without `OneSnapshot()` a write between two statements can show in the later one; each path's keys and rows still come from one snapshot. No hop takes a filter, sort or limit of the request's.
 
@@ -233,13 +249,13 @@ Declare `Writable()` on a many-to-many and a patch changes its membership with t
 - `{"tags": []}` or `{"tags": null}` clears it.
 - A JSON Patch `add` / `remove` on `/tags` with a list of at least one key adds or removes keys.
 
-How keys are read:
+### How keys are read
 
 - A key is never null (E2118), and an integer key above int64 is E2077 on every provider before any pair changes ([integer storage](../reference/providers.md#integer-storage)). The parser decides each operation's value, so a membership change it accepts always renders.
 - Keys travel as the target's key does: a target key tagged `json:",string"` takes them as JSON strings (`{"tags":["5"]}`), as responses write it and the relation's filter shorthands take it, and the schema document marks the path `"wire": "string"` ([quoted values](../reference/struct-tags.md#quoted-values)).
 - A target key of several columns is an array of a value per column, in key order (`{"stock":[[1,"a"],[2,"b"]]}`), each value taking its column's type and wire form. The schema document lists the columns in the path's `key`.
 
-How the write runs:
+### How a membership write runs
 
 - `Update` runs the owner statement, then the membership statements for the keys it returned, in one transaction.
 - A change of a row's memberships is a write of the row ([membership writes](updates.md#membership-writes)):
@@ -263,6 +279,8 @@ pairs written: 1
 d1 red t1
 ```
 
+### Key binding and limits
+
 The owner keys and the target keys each bind as one array parameter, and keys of several columns as one row-value set (`(a, b) IN (SELECT …)`, [keys](keys.md)), so a statement's parameter count is the same for one key as for a thousand:
 
 - On PostgreSQL, `= ANY($n)`, each key the text a filter's `$eq` binds it as.
@@ -272,7 +290,7 @@ One operation names at most `PatchSchema.MaxRelationValues` keys (1000 by defaul
 
 A has-many is never written through its parent (that would insert or delete child rows); a belongs-to is written through its foreign-key column like any other column. A writable pair table's tenant comes from the owner or the target.
 
-See [pair tables](pair-tables.md), [query options](lists.md#configuration), [patch compilation](../reference/patch-sql.md), and [integration responsibilities](integrate.md).
+See [pair tables](pair-tables.md), [query options](../reference/list-query.md#list-query-options), [how a patch compiles to SQL](../reference/patch-sql.md), and [integrate quarry into an application](integrate.md).
 
 ## Relation scope
 
@@ -296,53 +314,3 @@ Every statement that reaches related rows takes one `filtersql.RelationScope` th
 | `Now` | `time.Time` | zero | The instant `Related`'s relative tokens resolve against, the request's (`quarryplan.List` sets it); zero is the list's own instant in `ListQuery.Build`, one wall-clock reading per statement in the other builders |
 
 The zero value scopes no tenant, nor does an empty `Tenant`: a relation declaring a tenant column fails closed.
-
-`SQLBuilderOption`s for `NewSQLBuilder`:
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `WithStartParam(n)` | int | `0` | First placeholder is `n+1` (e.g. after an UPDATE's SET arguments); negative is an error from `Build` |
-| `WithRelationScope(s)` | `RelationScope` | none | How the filter reaches related rows ([relation scope](#relation-scope)) |
-
-Facet, include, and flat-query options:
-
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `WithFacetRelationScope(s)` | `RelationScope` | none | How relation facets reach related rows; a `RowTenant` is projected beside the owner's keys. Each relation facet joins its junction on its own relation's owner key (`RelationSchema.OwnerKey`), each distinct key projected once |
-| `WithFacetFrom(from)` | string | the schema's table | The facets' base rows: an aliased table or a join whose columns the filter and the fields name. A relation facet still reads the owner's key as `Name.<pk>` |
-| `WithIncludeRelationScope(s)` | `RelationScope` | none | How the include reads related rows; a `RowTenant` joins the owner's table, which `WithIncludeOwner` names |
-| `WithIncludeOwner(owner)` | `*ResourceSchema` | none | The owner's schema, whose table a `RowTenant` reads |
-| `WithMaxIncludePerRelation(n)` | int | `100` | Targets per owner, distinct keys capped in SQL. The cap must leave room for the truncation sentinel |
-| `QueryParamAccept(names...)` | `...string` | none | Parameters the endpoint reads itself; left alone like the list parameters. `NewQueryParamParser` refuses a name that is a list parameter or a flat filter on a request field, suffix forms included (`filter.CheckAcceptedParam`): the parser would skip that filter |
-| `QueryParamFieldsOnly()` | — | off | Read every parameter as a field filter, for values that hold nothing else: the list parameters (`Param*`) are not skipped, so a field named like one is filtered on, and any other name that is no filterable field is E2071 |
-| `QueryParamConfig(cfg)` | `*core.ParserConfig` | `core.DefaultConfig()` | Limits and value configuration for flat filters |
-| `ListQuery.WithFilterConfig(cfg)` | `*core.ParserConfig` | default parser config | Configure JSON filter parsing before using the builder |
-| `ListQuery.WithSearchSchema(schema)` | `*SearchSchema` | nil | Supply searchable fields for `ListSearch`; `quarryplan.ListQuery` does this automatically |
-
-A relation that declares a `tenant_col` fails the build unless a tenant is bound or an unscoped option is given — junction rows of other tenants never match.
-
-A flat parameter that is neither a list parameter (`filter.Param*`), an accepted name nor a filterable field is E2071 on every entry point — `Table.ParseList` (`AcceptParams`), `Table.ParseRequestFilter` and `filter.NewQueryParamParser` (`QueryParamAccept`) — so a misspelt filter cannot return every row.
-
-`filtersql.Postgres`, `filtersql.Cockroach` and `filtersql.SQLite` return the dialects, `filtersql.KindOf` tells one from another, and the set is sealed: `filtersql.Dialect` has unexported methods, so no type outside the module implements it of its own.
-
-- A resource compiles for its provider's dialect, which the provider package sets (`quarrypgx`'s from its `Collation` and `ContainmentMaxValues` options); the filter builders take one directly.
-- A type that embeds one of the three to override a method is not a dialect quarry supports, whatever it compiles to. The built-in methods call their own receiver's, so a statement quotes identifiers and binds values as the embedded dialect does whatever the outer type declares.
-- Application SQL that differs between databases switches on `filtersql.KindOf`, as the computed-column example above does.
-
-Every dialect-specific choice is a method of the dialect, never a test of which dialect it is:
-
-- `filtersql.Dialect`'s for filters, lists, facets and includes, and `StoresAsText` for what a row scan decodes.
-- The SQL a write renders is a method of each dialect that `patch.BuildPatchSQL`, the relation renderers and the providers' inserts reach through the `filtersql.Dialect` they are given. That is an internal contract (`internal/sqlwrite`) rather than a part of `filtersql.Dialect`, and a dialect that does not implement it renders no write.
-- A type that embeds one of the three has `filtersql.Dialect`'s methods alone, so `patch.BuildPatchSQL` and the relation renderers refuse it.
-
-A new SQL provider is:
-
-- One type in `filter/filtersql` implementing `filtersql.Dialect` and that write contract, over a type of `internal/dialect` that gives its name, placeholders, identifier quoting and parameter limit.
-- A provider package that sends the statements the SQL executor (`internal/sqlexec`) compiles and holds its transactions.
-
-PostgreSQL dialect:
-
-| Field | Type | Default | Description |
-|---|---|---|---|
-| `PostgresConfig.Collation` (a resource's: `quarrypgx.Collation`) | `filtersql.PostgresCollation` | `CollationPgCUTF8` | Code-point collation for string sorts, keyset seeks and string ranges: `CollationPgCUTF8` (`pg_c_utf8`, PostgreSQL 17+) or `CollationC` (`"C"`, PostgreSQL 14–16). Both order by code point; index the sorted columns with the same collation |
-| `PostgresConfig.ContainmentMaxValues` (a resource's: `quarrypgx.ContainmentMaxValues`) | int | `0` (`DefaultContainmentMaxValues`, 256) | Largest `$in` set a jsonb path compares by containment, one GIN probe per member; a larger set joins its members unnested. Negative compares no set by containment (`$eq` still does) |

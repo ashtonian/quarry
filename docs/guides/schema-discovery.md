@@ -1,5 +1,7 @@
 # Schema discovery
 
+How a server publishes each resource's schema document for clients to discover: registering resources, what the document says of typed document members, revisions and caching, and a schema that differs per request.
+
 `exchange.NewSchemaRegistry` holds the schemas discovery serves, one entry per name.
 
 - Register each `Resource` with `exchange.RegisterResource(registry, resource)`: its filter schema (relations included), patch, sort and search schemas, under its table; `exchange.RegisterResources` registers every resource a model bound.
@@ -8,6 +10,8 @@
 - `FilterSchema`, `PatchSchema`, `SortSchema` and `SearchSchema` return copies of one name's schemas.
 - `ResourceNames` lists registrations.
 - The registry does not execute queries or install your resource handlers.
+
+## Typed document member rules
 
 Each `create`, `replace` and `patch` section describes a typed document's members by what a whole write of its own write does with them (`client.ValueSchema.Members`): every member that holds a rule on the write, or holds members that do, at any depth, through a list's `element` and a map's `values`.
 
@@ -43,6 +47,8 @@ The clients read these rules to [check a write before it is sent](patch-validati
 }}}}
 ```
 
+## Document revisions and caching
+
 Every document carries a `revision`: the first 128 bits of the SHA-256 of its JSON with the revision empty, in hex. A document's `resource` and `revision` are its identity, the key a client caches it by; the same schemas give the same revision on every replica that runs the same code, and any change to what the document says changes it.
 
 The registry builds, hashes and encodes each document once, on its first request: nothing changes a resource's schemas once it is bound.
@@ -50,6 +56,8 @@ The registry builds, hashes and encodes each document once, on its first request
 - `SchemaRegistry.EncodedSchemaForContext(ctx, name)` returns that encoding, a read-only `exchange.EncodedSchema` with its `Revision`, its `ETag` (the revision quoted) and its JSON (`Len`, `WriteTo`); it is what the schema routes write, so a discovery request costs the view function and one write.
 - `SchemaFor` and `SchemaForContext` build a document of the caller's own on each call and take its revision from the cache.
 - The cache holds one document per resource or view the application holds, so its size is bounded by them, never by requests.
+
+## Per-request views
 
 A resource whose grammar differs per request, such as a tenant's declared custom fields ([per-request paths](json-documents.md#json-paths)), is registered with `exchange.RegisterResourceViews(registry, resource, view)`, where `view`, an `exchange.ViewFunc[T]`, returns the view a request sees: the resource itself, or one of its `WithPaths` views.
 
@@ -77,6 +85,8 @@ err = binding.Mount(mux, "/api/items", routes) // each request parsed and run wi
 
 The function runs on every discovery request and every request of the resource's routes, concurrently, so it must be safe for concurrent use.
 
+## View caching and errors
+
 A view's document is cached with the view value:
 
 - A function that builds a view on every request, as above, builds, hashes and encodes its document on every request, as it parses.
@@ -86,9 +96,9 @@ A view's document is cached with the view value:
 The function's error fails the request:
 
 - A `*quarryerr.Error` is answered as it is (an unknown tenant as 404/E2078, say).
-- Any other is 500/E2121 from a schema route ([HTTP and errors](../reference/schema-routes.md)) and left to the application by the resource's routes, as a scope function's error is.
+- Any other is 500/E2121 from a schema route ([schema routes](../reference/schema-routes.md)) and left to the application by the resource's routes, as a scope function's error is.
 - A resource the function returns that is neither the registered one nor a view of it is an error too.
 
-`HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [HTTP and errors](../reference/schema-routes.md)).
+`HasViews(name)` reports a resource registered with views; the schema routes keep every answer for one out of shared caches (`Cache-Control: private, no-cache`, [schema routes](../reference/schema-routes.md#resources-with-views)).
 
-See [HTTP and errors](../reference/http-requests.md) for routing and [TypeScript integration](clients.md#typescript-client) for consuming the schema.
+See [schema routes](../reference/schema-routes.md) for mounting them and [validate requests with the TypeScript SDK](typescript-validation.md) for consuming the schema.

@@ -46,7 +46,12 @@ A file a test reads from outside its package, such as a corpus in `testdata`, is
 
 - **`go-ignore`** lists what no workspace Go code reads: this file, the changelogs, the release configuration, the lint toolchain's inputs, `tools/`, the SDK and the examples, whose own jobs read them.
 - **Every package** is reached by a module manifest, `go.work` or any other file no package owns.
-- **Every job** runs for a change to the workflows, the Makefile or the CI scripts; for a dispatch; for a staged release merge, whose branch has no green run to measure from; for the `full-ci` label on a pull request (it applies from the next push or run); and for a change the scope cannot measure.
+- **Every job** runs for:
+  - a change to the workflows, the Makefile or the CI scripts;
+  - a dispatch;
+  - a staged release merge, whose branch has no green run to measure from;
+  - the `full-ci` label on a pull request (it applies from the next push or run);
+  - a change the scope cannot measure.
 
 When a job you expected is skipped, or ran unexpectedly, read the scope step's log. Each job's line names the file or package that selected it, and `reason` and `go-reason` say what the change was measured from and why the Go scope widened.
 

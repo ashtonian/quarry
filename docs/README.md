@@ -23,7 +23,7 @@ One task per page.
 
 | Page | Covers |
 | --- | --- |
-| [List and page rows](guides/lists.md) | Lists, keyset and offset paging, totals, cursors |
+| [List and page rows](guides/lists.md) | Parsing and running a list, page sizes, offset paging, totals |
 | [Get, count and check rows](guides/gets.md) | One row by key, counts and existence |
 | [Choose response fields](guides/response-fields.md) | Field masks and computed columns |
 | [Query JSON documents](guides/json-documents.md) | Filtering and sorting by document members, paths and array elements |
@@ -71,7 +71,7 @@ One task per page.
 
 | Page | Covers |
 | --- | --- |
-| [TypeScript and Go clients](guides/clients.md) | Calling a quarry server from the SDK and from `quarry/client` |
+| [TypeScript and Go clients](guides/clients.md) | What each client is, what both leave to the server, and where each one's pages are |
 | [Query with the TypeScript SDK](guides/typescript-queries.md) | Filters and sorts, typed resources, facets, filters too long for a URL |
 | [Read and write rows with the TypeScript SDK](guides/typescript-rows.md) | Gets, creates, replaces, patches, deletes, `ifMatch`, a server's own routes |
 | [Validate requests with the TypeScript SDK](guides/typescript-validation.md) | Reading the schema document, refusing a request before it is sent, the schema cache |
@@ -98,7 +98,7 @@ Looked up, not read through.
 | [Options](reference/options.md) | Every option, its type and default, by what it configures |
 | [Struct tags](reference/struct-tags.md) | Every tag, fields and embedding, quoted values, document member rules |
 | [Parser and generator options](reference/parser-options.md) | Parser limits, the JSON decoder, the clock, schema generation |
-| [Capabilities](reference/capabilities.md) | What each provider does with each kind of request |
+| [Capability matrix](reference/capabilities.md) | What each provider does with each kind of request |
 
 ### Requests and values
 
@@ -107,7 +107,7 @@ Looked up, not read through.
 | [Filter grammar and operators](reference/filter-grammar.md) | The filter grammar and the operators each type takes |
 | [Value types](reference/value-types.md) | Dates, timestamps, bytes, intervals, network values, enums, decimals |
 | [Value model](reference/value-model.md) | How request documents decode, another JSON library, numbers in stored documents |
-| [Grammar mapping](reference/grammar-mapping.md) | quarry's grammar beside PostgREST, django-filter, ent and sqlc |
+| [Mapping from PostgREST, django-filter, ent and sqlc](reference/grammar-mapping.md) | quarry's grammar beside PostgREST, django-filter, ent and sqlc |
 
 ### HTTP
 
@@ -125,11 +125,12 @@ Looked up, not read through.
 
 | Page | Covers |
 | --- | --- |
-| [Providers](reference/providers.md) | SQLite, PostgreSQL and CockroachDB compared |
+| [Choosing a provider](reference/providers.md) | SQLite, PostgreSQL and CockroachDB compared |
 | [SQLite provider](reference/sqlite.md) | Supported SQLite, how a request runs, constraint violations, stored documents and arrays |
 | [SQLite functions](reference/sqlite-functions.md) | The SQL functions quarry's SQLite statements call, exact decimals, another SQLite driver |
 | [PostgreSQL provider](reference/postgresql.md) | How a request runs, list consistency, retries, read replicas, execution modes, JSON storage, search, estimated totals |
 | [CockroachDB provider](reference/cockroachdb.md) | Transactions and retries, follower reads, the reader, every difference from PostgreSQL |
+| [The list query builder](reference/list-query.md) | What `ListQuery.Build` returns, its options, pages and cursors, paging a statement of your own |
 | [How a patch compiles to SQL](reference/patch-sql.md) | The statements a patch becomes, composed updates |
 | [Request-to-SQL examples](reference/sql-examples.md) | Requests beside the SQL they compile to |
 

@@ -84,7 +84,7 @@ The seed holds two tenants. `acme` has ten products from three suppliers: `s01` 
 - **The routes it serves:** [routes](#routes).
 - **How it is built:** [how the example server is built](../../docs/guides/example-server.md): its parts, the path of a request, authentication and authorization, typed queries and the OpenAPI document.
 - **Operate it:** [operate the example server](../../docs/operations/example-server.md): troubleshooting, failure modes, logging and shutdown, metrics.
-- **Build your own:** [integrate quarry](../../docs/guides/integrate.md), the [HTTP routes](../../docs/reference/http-routes.md) and the [HTTP binding in production](../../docs/operations/http-binding.md).
+- **Build your own:** [integrate quarry](../../docs/guides/integrate.md), the [HTTP routes](../../docs/reference/http-routes.md) and the [Operate the HTTP binding](../../docs/operations/http-binding.md).
 - **Call it:** the [TypeScript SDK](../../sdk/ts/README.md) and the [Go resource client](../../client/quarryclient/README.md).
 - **Everything else:** the [documentation index](../../docs/README.md).
 
@@ -389,7 +389,7 @@ A batch's `id[]` holds one value per row, so `exchange.Routes` builds the batch 
 
 Suppliers have no route: they are registered for schema discovery, so a client reads the relation target's fields to build a `supplier` filter, and declare `quarry.Operations()`, so their document offers no verb.
 
-`E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([HTTP contract](../../docs/reference/http-requests.md)).
+`E4010` (no bearer token, or one that does not verify or has expired) and `E5003` (the database does not answer the readiness probe) are the example's own codes. Quarry's catalog holds the codes its routes and its binding answer, a failure no request is to blame for among them, and whether a request is authenticated, and whether the process is ready, is the application's to say. Every other code is quarry's ([error codes](../../docs/reference/error-codes.md)).
 
 ## Configuration
 
@@ -398,6 +398,8 @@ Suppliers have no route: they are registered for schema discovery, so a client r
 Environment variables use the `QUARRY_SERVER_` prefix. The file's keys are the settings' names below the prefix, lowercased, the `db` and `auth` settings nested under theirs: `log_level: debug`, `db: {provider: postgres}`.
 
 With no settings at all the server listens on `127.0.0.1:8080` over an in-memory SQLite database, and refuses every `/api` request until `auth.signing_key` is set.
+
+### Flags and their environment variables
 
 | Flag | Environment | Type | Default | Purpose |
 |---|---|---|---|---|
@@ -412,7 +414,9 @@ With no settings at all the server listens on `127.0.0.1:8080` over an in-memory
 | `--write-timeout` | `QUARRY_SERVER_WRITE_TIMEOUT` | duration, positive | `10s` | Bound response writes |
 | `--idle-timeout` | `QUARRY_SERVER_IDLE_TIMEOUT` | duration, positive | `60s` | Bound idle keep-alive connections |
 
-More on `--request-timeout`: when the database answered the request's transaction first, a commit whose outcome is unknown is still 500 `E2129`, and an abort to keep transactions serializable 503 `E2128`, since a COMMIT settles past the deadline (`settle_timeout`).
+Past `--request-timeout` the database's verdict still wins: when the database answered the request's transaction first, a commit whose outcome is unknown is still 500 `E2129`, and an abort to keep transactions serializable 503 `E2128`, since a COMMIT settles past the deadline (`settle_timeout`).
+
+### Authentication and database settings
 
 The authentication and database settings have no flags: set them in the environment or the settings file. Each takes a restart.
 
@@ -483,7 +487,7 @@ The database settings sit under `db`: the provider's name, then each provider's 
 | `db.cockroachdb.reader.health_check_period` | `QUARRY_SERVER_DB_COCKROACHDB_READER_HEALTH_CHECK_PERIOD` | duration, positive | `1m` | How often the reader's pool checks idle connections |
 | `db.cockroachdb.reader.connect_timeout` | `QUARRY_SERVER_DB_COCKROACHDB_READER_CONNECT_TIMEOUT` | duration, positive | `5s` | Bound on opening one of the reader's connections, TLS and authentication included |
 
-More on `db.cockroachdb.dsn`: CockroachDB's `statement_timeout` bounds a `COMMIT` too, and a `COMMIT` it cuts short is answered `E2129` (the outcome unknown), as one `settle_timeout` cuts short is.
+Under `db.cockroachdb.dsn`, CockroachDB's `statement_timeout` bounds a `COMMIT` too, and a `COMMIT` it cuts short is answered `E2129` (the outcome unknown), as one `settle_timeout` cuts short is.
 
 ## When it fails
 

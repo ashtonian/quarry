@@ -1,5 +1,7 @@
 # Keys
 
+How a resource's key is declared and how it appears in routes, requests, cursors and SQL, for a key of one column or of several. Also what the database must hold unique, and how keys of a network type compare.
+
 A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` alone unless it names others. The columns must be unique together among the table's rows, and the schema must hold them so ([a key the schema holds unique](#a-key-the-schema-holds-unique)): columns two rows share page one of them out of every list and let an update by key change both. A key of several columns, such as a stock table's `("warehouse_id", "sku")`, serves wherever a one-column key does:
 
 | Where | One column | Several columns |

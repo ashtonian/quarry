@@ -1,5 +1,7 @@
 # Filter grammar and operators
 
+The filter grammar: a filter's JSON and flat-parameter forms, every operator and the field types that take it, how values normalize, and where the databases differ.
+
 ## Choose an entry point
 
 Use `Table.ParseFilter` for a JSON filter or `ParseRequestFilter` for an HTTP request containing JSON and flat field parameters. Both return a parsed filter; pass its AST to `filtersql.ListFilterAST` to build a list without reparsing it. Use `filtersql.NewSQLBuilder` when you only need a WHERE clause.
@@ -22,6 +24,8 @@ JSON filters (`{"status":"active","price":{"$gte":10}}`) and flat query paramete
 
 A field's object value is an operator object when one of its keys is an operator or every key starts with `$`; any other object is a JSON document compared for equality. A misspelt operator (`{"meta":{"$contain":{…}}}`) is therefore E2072, never a document no row equals, and a document whose keys all start with `$` is written as the operand of `$eq` (`{"meta":{"$eq":{"$ref":"x"}}}`).
 
+### Which fields a filter names
+
 Both forms name the same fields (`ResourceSchema.RequestField`, enumerated by `RequestFields`, which the schema document lists):
 
 - The request fields (`quarry:"filter"`).
@@ -30,6 +34,8 @@ Both forms name the same fields (`ResourceSchema.RequestField`, enumerated by `R
 The tenant and soft-delete columns are system fields only a [server policy](../guides/policies.md#policy-fields) names, the tenant column of a key with other columns included (one that is the whole key is a request field, as any key is). A request reaches deleted rows through `include_deleted` alone, and a filter on either column is E2071 in both forms.
 
 Flat parameters ANDed together build one operator map per field, so two that set the same operator are E2072 naming both: `status=a&status=b` coalesces to `$in`, and `status_in=c` beside it would otherwise replace it. `status=a&status_in=c` keeps both predicates.
+
+### Operand normalization
 
 Values normalize before any SQL is built:
 
@@ -72,6 +78,8 @@ See the sections below and [relations](../guides/relations.md).
 | relation | the target ID type's operators, without contains | eq ne in nin null not_null | not a key |
 
 <!-- END rendered operators -->
+
+### Semantics and backend differences
 
 The operator contract is shared where supported, and the [capability matrix](capabilities.md#filters-by-type) links the corpus cases that run each type's filters on each provider. Backend differences and relation limits are explicit below:
 
@@ -116,6 +124,8 @@ The operator contract is shared where supported, and the [capability matrix](cap
   - SQLite decides every geo operator through `quarrysql`'s functions ([quarrysql](sqlite-functions.md)); it and `filtermem.Evaluate` refuse native `geography` / `geometry` storage (E2115).
   - A member holding anything else (a boolean, text float8 rejects, a number beyond its range) makes PostgreSQL refuse the query, where SQLite and `filtermem.Evaluate` read the point as NULL.
 - Relations compile to correlated `EXISTS` / `NOT EXISTS`: `$eq x` — some related row is x; `$ne x` — none is; `$null: true` — no related rows.
+
+### Canonical values and relative times
 
 Values normalize at parse (the AST carries canonical values):
 

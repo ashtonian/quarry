@@ -134,7 +134,7 @@ Next:
 | Share a transaction with your own SQL | [Transactions](docs/guides/transactions.md), [concurrent writes](docs/guides/write-concurrency.md), [sqlc](docs/guides/sqlc.md) |
 | Serve over HTTP and answer errors | [Serve over HTTP](docs/guides/serve-over-http.md), [handle errors](docs/guides/error-handling.md) |
 | Call the API from TypeScript or Go | [Clients](docs/guides/clients.md), [typed queries in Go](docs/guides/typed-queries.md) |
-| Run it in production | [Operations](docs/operations/overview.md) |
+| Run it in production | [Run quarry in production](docs/operations/overview.md) |
 
 [Find the entry point](docs/reference/entry-points.md) names the function for each need.
 

@@ -31,6 +31,8 @@ HTTP and database deadlines bound active work.
 
 ## Failure modes
 
+### Startup failures
+
 - Startup fails on:
   - Invalid settings.
   - An API or metrics address already in use, before either listens.
@@ -43,6 +45,9 @@ HTTP and database deadlines bound active work.
   - Resources the PostgreSQL or CockroachDB catalog contradicts (`*quarryerr.EnumMismatchError`).
   - A table without a column a resource names (`quarry.ErrColumnNotFound`, such as a `products` table from before `version` and `deleted_at`).
   - A catalog read that times out or is denied ([the catalog check](catalog-check.md)).
+
+### Rejected requests
+
 - Without `auth.signing_key` the server starts, logs a WARN, and refuses every `/api` request.
 - A request without a bearer token, or with one that does not verify or has expired, is 401 `E4010` with a `WWW-Authenticate: Bearer` challenge.
 - Invalid requests return quarry E-codes.
@@ -54,6 +59,9 @@ HTTP and database deadlines bound active work.
 - A get, replace, patch, delete or restore of a missing product, another tenant's included, or of a key its columns cannot hold, is 404 `E2101`. A batch's missing keys, and those its column cannot hold, are its `failed` items, each `E2101`.
 - A batch patch or delete that names no `id[]` key, or a write given a query parameter its route does not read, is 422 `E2067`.
 - A batch create of more than 100 rows is 422 `E2096`, and a batch patch or delete of more than 100 keys 422 `E2098`.
+
+### Server-side failures
+
 - A failure no request is to blame for is answered by the binding with quarry's code ([failures](http-binding.md#failures-no-route-answers)) and logged by the example's reporter (`report`):
   - A request body the client did not finish sending is 400 `E2125`, logged at WARN.
   - A request that outlives `--request-timeout` is 504 `E2127`, logged at WARN.
@@ -88,6 +96,8 @@ What an entry carries:
 - No entry carries a token or the signing key.
 - The example's bodies hold no credentials or personal data; a service whose bodies do redacts them before they reach the trace entry.
 
+### Settings reload and shutdown
+
 With `--config`, the settings file is watched, and SIGHUP reloads the settings too: a new `log_level` applies at once and logs `log level changed` at any level.
 
 Every other setting takes a restart: the reloader's `config reloaded` entry (at `info`) lists a change to one under `pending_restart`, and a reload that fails validation logs `config reload failed` at ERROR and keeps the settings it had. A flag or environment variable that sets `log_level` pins it, since those sources do not change.
@@ -98,7 +108,7 @@ SIGINT or SIGTERM stops new requests and drains active requests for the configur
 
 The server serves Prometheus metrics on `GET /metrics` at `--metrics-addr` (`127.0.0.1:2112` by default), a listener of its own, so a scrape needs no token, is never in the request log, and stays off the address the API is published on. Every label takes its values from a bounded set; none names a tenant, user, key or request.
 
-- `quarry_example_stage_duration_seconds` (histogram): each stage the provider runs, timed by the observer it was opened with ([observing stages](observability.md)). The buckets run from 100µs to 10s in half-decades. Its labels:
+- `quarry_example_stage_duration_seconds` (histogram): each stage the provider runs, timed by the observer it was opened with ([observe stages](observability.md)). The buckets run from 100µs to 10s in half-decades. Its labels:
   - `operation` is the request (`list`, `get`, `update`, `create`, `check`, …).
   - `stage` is the statement (`page`, `count`, `acquire`, `begin`, `commit`, …).
   - `pool` is `writer`, or `reader` for a stage on the provider's reader handle.

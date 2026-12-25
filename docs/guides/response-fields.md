@@ -1,5 +1,7 @@
 # Choose response fields
 
+How a request chooses the fields of each row it gets back (`fields`), and how a server adds columns to a resource's rows that its table does not hold.
+
 ## Field mask
 
 `fields` (`ListRequest.Fields()`) names the members each item of the page returns, by name under the field-name tag (`json` by default). `ParseList`, `ParseListInput` and `ParseListBody` refuse a name that is no field of the response with E2071 and `{"field": name}` in the details, as they refuse an unknown facet, so `?fields=nmae` fails instead of returning items without the member the client expects.

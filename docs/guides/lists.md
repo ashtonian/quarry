@@ -1,5 +1,7 @@
 # List and page rows
 
+How a list endpoint reads a request and answers a page: parsing the parameters, running the list under the server's scope, page sizes, offset paging, totals, and how non-finite numbers order. The SQL builder behind it is [the list query builder](../reference/list-query.md).
+
 A list endpoint declares its resource once, on the application's provider — `quarry.New[T](provider, table, PrimaryKey, TenantColumn, DeletedColumn, PageSize, AcceptParams, ParserOptions)` — and serves each request in two calls, `ParseList` and `List`, which runs the next two steps on the provider:
 
 1. `ParseList(url.Values)` reads every `filter.Param*` parameter into a `*ListRequest`:
@@ -30,6 +32,8 @@ A list endpoint declares its resource once, on the application's provider — `q
 
 Off HTTP — an RPC, a message, a saved view — build a `ListInput` (the JSON filter, `FieldFilters` keyed `field` or `field_<op>`, sort, cursor, offset, page size, flags and name lists) and call `ParseListInput`. `ParseList` is that call behind a query-string adapter, with the same limits and codes; a `ListInput` page size of zero is the default and a negative one E2067.
 
+## Endpoint page sizes
+
 An endpoint with page sizes of its own gives them where it reads the request, in every form of it:
 
 - `ParseList(query, quarry.PageBounds(25, 100))`, and the same option to `ParseListInput`, `ParseListBody`, `ParseListRequest` and `ParseListPost`.
@@ -42,6 +46,8 @@ In `PageBounds(def, max)`:
 - Of several `PageBounds` the least `def` and the least `max` hold, in any order.
 - Lists the server reads for itself keep the resource's sizes, and so does the schema document, which describes the resource rather than one endpoint.
 - Bounds that are no bounds (a default that is not positive, or above the maximum) fail the parse with a plain error, the server's.
+
+## What a list plan holds
 
 The `*quarryplan.ListPlan` holds:
 
@@ -92,6 +98,8 @@ The threshold is `quarry.EstimateThreshold(n)` on the resource, `quarry.DefaultE
 - The stage observer reports the estimate as `observe.StageEstimate` (`estimate`), and `quarryplan.ListPlan.Describe` describes it, and the count after it, whether the count runs or not.
 - Facets are always counted.
 
+### Bounding and refusing totals
+
 Two resource options govern the totals a request may ask for.
 
 `quarry.TotalsUpTo(n)` bounds the count behind every total at n rows, n at least 1: an exact total, and the count an estimated total runs in the estimate's place, below the threshold on PostgreSQL and always on SQLite and CockroachDB, which do not estimate.
@@ -109,6 +117,8 @@ Both hold every request the resource's parsers read: a list, a list for its tota
 - The OpenAPI document's `include_total` enum is `totals`, and its description states the bound ([quarryopenapi](../../quarryopenapi/README.md)).
 
 Without either option every total a request asks for is answered and counts every matching row.
+
+### Cost of totals and facets
 
 **What totals and facets cost.** `MaxCost` ([query costs](../operations/limits.md)) prices a filter's conditions alone. Neither a total nor a facet counts against it, and a list for no rows (`page_size=0`) asks for them without reading a page.
 
@@ -144,49 +154,3 @@ Filters compare them alike: `score > 5` holds for `Infinity` on both databases a
 
 - `filtermem.Evaluate` reads a row's NaN and infinities as PostgreSQL compares them (`corevalue.NormalizeStored`, `corevalue.CompareCanonical`) — so over a SQLite decimal column holding that text it answers as PostgreSQL would, where SQLite reads NULL.
 - A terms facet keys none of them (`corevalue.NonFinite`), and a filter value, set member, patch value or key holding one is still refused.
-
-## Cursor validation
-
-Schema-backed cursor keys validate type, numeric range, and nullability before SQL construction (E2082).
-
-- Manually constructed schemas need `CursorKey.NumberKind` / `SortFieldSchema.NumberKind` for numeric bounds.
-- A `ListQuery`'s key is always typed; a keyset composed by hand (`Keyset`, `ValidateCursor`) with a key that declares no type validates canonical non-null scalars only.
-- A decimal key carries its canonical text and orders by value on every backend ([decimals](../reference/value-types.md#decimals)).
-- Other pointer-receiver `driver.Valuer` / text-marshaler scalar keys can supply canonical values, but the package cannot infer a custom database scalar's ordering from its Go encoding. Declare such a column with the scalar it holds (`storage:"scalar:decimal"`), or choose keys with a known consistent SQL/Go representation.
-
-Cursors carry sort metadata, not authorization: reapply server policy on every page.
-
-[HTTP parameters](../reference/http-requests.md) · [Patching JSON documents](patches.md#json-documents) · [Relations](relations.md)
-
-## Configuration
-
-A `quarry.Resource` declares its primary key once with `quarry.PrimaryKey` (default `id`): one column or several, unique together ([keys](keys.md)).
-
-- Every list, including `quarryplan.ListQuery`, appends the key columns the sort does not name, in key order and in the sort's primary direction (`filter.Keyset(sort, keys...)`), so a uniform-direction walk keeps the row-value seek.
-- A hand-built filter schema declares `ResourceSchema.PrimaryKey` before constructing a `ListQuery`, naming typed columns of the sort schema, its `Fields` or its `SystemFields`.
-- `NewListQuery` returns an error for a schema without one, for a key column that is listed twice, is no field, declares no type or is computed, and for a nil schema, since a keyset that does not end on unique typed columns skips or repeats rows.
-- A cursor minted under another key fails `ValidateCursor` (E2082).
-- `GenerateFilterSchema` declares no key: the resource does.
-- The key is schema metadata, never a request option.
-
-`ListOption`s for `ListQuery.Build`:
-
-| Option | Type | Default | Description |
-|--------|------|---------|-------------|
-| `ListFilter(json)` | string | none | JSON filter, parsed with the query's config |
-| `ListFilterAST(ast)` | `*FilterAST` | none | A parsed filter (e.g. from `QueryParamParser`) |
-| `ListSort(param)` | string | schema default | `-price,name` |
-| `ListSortResult(sr)` | `*SortResult` | none | A parsed sort |
-| `ListCursor(c)` | string | none | Resume after a cursor |
-| `ListLimit(n)` | int | `50` (`DefaultListLimit`) | Page size |
-| `ListMaxLimit(n)` | int | `1000` (`MaxListLimit`) | Upper bound on `ListLimit` |
-| `ListWithTotal(t)` | `Total` | `TotalNone` | `TotalExact` builds `CountSQL`; `TotalEstimated` builds `EstimateSQL` beside it where the dialect estimates. Another value is an error from `Build` |
-| `ListCountUpTo(n)` | `int64` | 0, every row | `CountSQL` reads at most n of the matched rows (`ComposedList.CountUpTo`), so a population of n or more counts n, which `ComposedList.CountAtLeast` reports and `PageInfo.TotalCountAtLeast` carries. An n below 1, or no total, is an error from `Compose` |
-| `ListFacets(fields...)` | `...string` | none | Build the facet query |
-| `ListSearch(q)` | string | none | Search predicate in the schema's mode: substring, or stemmed full text when `SearchSchema.Language` is set (WHERE only, order unchanged); a query `CheckSearchQuery` refuses under the `ListQuery`'s filter config is the composition's error |
-| `ListPolicy(pc)` | `*PolicyConstraints` | none | Server-side constraints ANDed with the filter; each names a [policy field](policies.md#policy-fields) |
-| `ListNow(t)` | `time.Time` | one reading of the config's clock | The instant the `ListFilter` JSON, the policy and the related policies resolve relative tokens against: the request's |
-| `ListRelationScope(s)` | `RelationScope` | none | How the filter, count and facets reach related rows ([relation scope](related-rows.md#relation-scope)) |
-| `ListStartParam(n)` | int | `0` | Offset the main fragment after `n` earlier arguments; standalone count/facet statements keep independent numbering. Negative is an error from `Build` |
-
-`ListCountUpTo(n)` needs a total: under `TotalEstimated` it bounds `CountSQL` alone, and `EstimateSQL` plans the whole population.

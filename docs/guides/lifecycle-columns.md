@@ -1,5 +1,7 @@
 # Lifecycle and role columns
 
+The columns quarry writes for a resource by itself (creation and update stamps, the version, the soft-delete marker), and how a layer built on a resource reads which column plays each role.
+
 ## Lifecycle columns
 
 Quarry writes the lifecycle columns a resource declares, and no request or write option does:
@@ -23,7 +25,7 @@ An update batch writes them as an update does, and a row a `SkipUnchanged` updat
 - That two lifecycle options name.
 - Whose field has the wrong type, or whose field a writability word writes.
 
-A call's `Stamp`, `StampSQL` or `Increment` of a lifecycle column other than `UpdatedAt`'s stamp, or of the soft-delete column, is refused before anything runs, as one of the key or tenant is ([resource updates](updates.md)): `quarry: gadgets: increment: writes the UpdatedAt column "updated_at", which quarry writes`.
+A call's `Stamp`, `StampSQL` or `Increment` of a lifecycle column other than `UpdatedAt`'s stamp, or of the soft-delete column, is refused before anything runs, as one of the key or tenant is ([update rows](updates.md)): `quarry: gadgets: increment: writes the UpdatedAt column "updated_at", which quarry writes`.
 
 A counter column the application keeps without `VersionColumn` is an ordinary column: it moves only when a call increments it (`quarry.Increment("hits")`).
 

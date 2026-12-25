@@ -19,7 +19,7 @@ Every statement of a list, and of a write up to its settle, takes the caller's c
 
 - The settle, and the `COMMIT` or `ROLLBACK` of a transaction the provider began, run past the caller's cancellation, each statement bounded by `SettleTimeout` (default `10s`).
 - The application's transaction (`Tx`) settles under the context it gives.
-- Pool limits and lifetimes are `Config`'s, or with `New` the application's `pgxpool.Config`'s.
+- Pool limits and lifetimes are `Config`'s, or with `quarrypgx.New` the application's `pgxpool.Config`'s.
 
 ## Cancellation
 
@@ -44,7 +44,7 @@ A request's deadline bounds the client, not the server.
 
 The package emits no metrics or logs of its own.
 
-- `Observer` reports each statement as a stage under its name and relation, whose `Statement()` is the name its failure carries, with its parameters' types, the rows it read or changed and its error ([observing stages](observability.md)).
+- `Observer` reports each statement as a stage under its name and relation, whose `Statement()` is the name its failure carries, with its parameters' types, the rows it read or changed and its error ([observe stages](observability.md)).
 - The stages of a batch of several statements start as it is sent and end as each result is read, and its statements run under the request's context. A batch of one statement, and a `BEGIN`, `COMMIT` or `ROLLBACK` sent alone, run under their stage's, so a span the observer starts there is the parent of the tracer's.
 - A statement whose result was never read, because another statement of its batch failed or pgx refused the batch before sending it, ends with `observe.ErrStageNotRun`; a refused batch fails at the statement whose SQL pgx's refusal names (`pgx.ErrPreprocessingBatch.SQL()`).
 - The pool's wait for a connection is the `acquire` stage, and in no other: one for each batch a request sends outside a transaction, and one for the life of an update, a one-snapshot list or a `Provider.Begin` transaction, so pool saturation shows there.

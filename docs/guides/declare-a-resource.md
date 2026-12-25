@@ -1,6 +1,8 @@
 # Declare a resource
 
-Declare each resource once (`quarry.Define`, [definitions and writes](write-rules.md)) and bind one `quarry.Resource[T]` on the provider at startup (`Definition.Bind`, or `quarry.New` for both). Schema generation validates tags before requests arrive; explicit tags expose only the operations the endpoint supports. Customize schemas before serving requests, then treat them as immutable.
+How to declare a resource and bind it to a database: `quarry.Define` and `Bind`, fields declared in code instead of struct tags, and the operations a resource serves. Start here when adding a resource.
+
+Declare each resource once (`quarry.Define`, [rules for writes](write-rules.md)) and bind one `quarry.Resource[T]` on the provider at startup (`Definition.Bind`, or `quarry.New` for both). Schema generation validates tags before requests arrive; explicit tags expose only the operations the endpoint supports. Customize schemas before serving requests, then treat them as immutable.
 
 ## Define and Bind
 

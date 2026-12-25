@@ -7,7 +7,7 @@ What a SQLite database needs to serve quarry in production and how to run it: it
 
 ## Database settings
 
-What a SQLite database needs to serve quarry, whether `Open` opens it or the application opens it for `New`, and how to back it up. Each setting names the test that holds it: the on-disk tests (`ondisk_integration_test.go`) run in the integration lane on a database file in the test's temporary directory, `Open`'s refusals (`open_test.go`) in the unit lane.
+What a SQLite database needs to serve quarry, whether `quarrysql.Open` opens it or the application opens it for `quarrysql.New`, and how to back it up. Each setting names the test that holds it: the on-disk tests (`ondisk_integration_test.go`) run in the integration lane on a database file in the test's temporary directory, `Open`'s refusals (`open_test.go`) in the unit lane.
 
 ```go
 // Open: the journal mode in the DSN; the busy timeout, IMMEDIATE transactions and foreign keys are Open's.
@@ -81,7 +81,7 @@ More on the reader:
 - In rollback-journal mode a reader's open transaction holds off the writer's `COMMIT`, as any reader's does, so a reader pool pays off in WAL mode alone.
 - A database the application opens for `Reader` takes quarry's functions (`Register`), `_pragma=query_only(1)` so nothing writes on it, `_txlock=deferred` so a read transaction takes no write lock, and the busy timeout.
 - A reader that keeps a transaction open holds back the WAL's checkpoint, so the `-wal` file grows until it ends: keep read transactions short.
-- Every stage run on the reader reports `observe.Stage.Reader` ([observing stages](observability.md)).
+- Every stage run on the reader reports `observe.Stage.Reader` ([observe stages](observability.md)).
 
 ## Statement cache
 
@@ -159,7 +159,7 @@ A write holds a write transaction from its first statement (an update's `Current
 The package emits no metrics or logs of its own.
 
 - `quarrysql.Database.Statements()` (`Connector.Statements()` for a database opened through `NewConnector`) counts the statement cache's hits, misses, busy runs and evictions since it opened, for an application to export.
-- `Observer` reports each statement as a stage, under its name and relation, whose `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`), with its parameters' types, the rows it read or changed and its error ([observing stages](observability.md)).
+- `Observer` reports each statement as a stage, under its name and relation, whose `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`), with its parameters' types, the rows it read or changed and its error ([observe stages](observability.md)).
 - It reports every statement of a resource's requests (a create's `insert` and a delete's `lock` and `delete` among them) and the catalog check's `catalog`. It reports the `begin` (taking a connection and its `BEGIN` together), `commit`, `rollback`, `savepoint`, `release savepoint` and `rollback to savepoint` that hold them, and the `begin`, `commit` and `rollback` of a transaction `Provider.Begin` began.
 - The `COMMIT` and `ROLLBACK` of the application's own transaction (`Tx`) are its own, and are not reported.
 - Without an observer a stage costs one nil check and no allocation.

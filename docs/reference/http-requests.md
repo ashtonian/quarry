@@ -13,6 +13,8 @@ Where it is documented, called and served:
 - The [example server](../../examples/server/) serves them, and `exchangetest` holds another binding to them ([`quarry/exchange/exchangetest`](../../exchange/exchangetest/README.md)).
 - [`quarry/quarryopenapi`](../../quarryopenapi/README.md) describes the same tables as an OpenAPI 3.1 document, each status a route answers with the codes it may carry, for a client generated in a language quarry has no SDK for.
 
+## List parameters
+
 The list routes read the `filter.Param*` query parameters, the names the TypeScript SDK and `quarry/client` send, and `QueryParamParser` skips them. Every other parameter naming a filterable field is a flat filter (`status=active&price_gte=10`); `Table.ParseRequestFilter` ANDs those with the JSON `filter` parameter.
 
 | Parameter | Constant | Meaning |

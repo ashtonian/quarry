@@ -1,5 +1,7 @@
 # Architecture
 
+How a request flows through quarry's packages, and the calls an application enters and leaves by. For a contributor finding their way around.
+
 ```mermaid
 flowchart LR
     app["Application"] -->|"Open(config)"| selector["quarry/quarryprovider"]
@@ -24,7 +26,7 @@ flowchart LR
 - **Related resources:** a `Model` relates definitions and `Model.Bind` builds them together.
 - **Requests:** `ParseList`, `List`, `ListPartial`, `Facets`, `ParseGet`, `Get`, `GetPartial`, `GetMany`, `ParseCreateRequest`, `ServerCreate`, `Create`, `ParseReplaceRequest`, `ServerReplace`, `Replace`, `ParsePatchRequest`, `Update`, `UpdateBatch`, `Delete`, `Restore`, `quarryplan.QueryStatement` and the filter/patch methods serve requests.
 - **Transactions:** `In` runs a resource in a transaction (`Provider.Begin`, or the application's own through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`).
-- **HTTP:** `exchange.Routes` and `exchange.SchemaRoutes` build a resource's route table and the discovery routes, which a binding (`quarryhttp` on `net/http`) mounts ([HTTP contract](../reference/http-requests.md)).
+- **HTTP:** `exchange.Routes` and `exchange.SchemaRoutes` build a resource's route table and the discovery routes, which a binding (`quarryhttp` on `net/http`) mounts ([HTTP routes](../reference/http-routes.md)).
 
 ## Exit points
 

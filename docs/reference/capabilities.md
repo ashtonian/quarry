@@ -1,7 +1,5 @@
 # Capability matrix
 
-[Package overview](../../README.md) · [Choosing a provider](providers.md)
-
 What each provider runs of what a request can ask. Every cell says what the provider does and links each case of quarry's database corpus ([`internal/corpus`](../../internal/corpus/)) that executes it there; each provider's `TestCorpus` runs every case: [`quarrysql`](../../quarrysql/corpus_integration_test.go) on SQLite, [`quarrypgx`](../../quarrypgx/corpus_integration_test.go) on PostgreSQL and [`quarrycrdb`](../../quarrycrdb/corpus_integration_test.go) on CockroachDB. A case runs alone, in the provider's module, as `go test -tags=integration -run 'TestCorpus/<case>$' .`; the PostgreSQL and CockroachDB providers' need their servers ([operations](../README.md)).
 
 | A cell that says | Means |
@@ -187,7 +185,7 @@ A resource's restores ([restores](../guides/deletes.md#restores)): an update tha
 
 ## Updates
 
-A resource's updates ([resource updates](../guides/updates.md)). An update composes into one statement per row, which `move`, `copy`, `test` and a write of a native array's element other than an `add` at its end do not compile to, so every provider refuses them (E2070, E2068: [SQL compilation](patch-sql.md)).
+A resource's updates ([update rows](../guides/updates.md)). An update composes into one statement per row, which `move`, `copy`, `test` and a write of a native array's element other than an `add` at its end do not compile to, so every provider refuses them (E2070, E2068: [How a patch compiles to SQL](patch-sql.md)).
 
 <!-- BEGIN rendered capabilities-updates: edit the code, then go test -tags=integration -run TestCapabilityMatrix ./internal/corpus/ -update -->
 

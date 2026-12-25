@@ -42,7 +42,7 @@ A row field declared with one of `rowtype`'s types has a field type of its own:
 
 core does no I/O and starts no goroutines, so it has no health check, metrics or logs of its own. Its failures are values:
 
-- **A value a field's declaration refuses** (`Bounds.Check`, `EnumAllows`) is a plain error that says what is wrong with it, as one a value rule refuses is (`corevalue.NormalizeScalar`). The parsers (`filter`, `patch`) answer it as the request's fault, a `*quarryerr.Error` under a code of the [error catalog](../docs/reference/error-codes.md). core itself imports no error type.
+- **A value a field's declaration refuses** (`Bounds.Check`, `EnumAllows`) is a plain error that says what is wrong with it, as one a value rule refuses is (`corevalue.NormalizeScalar`). The parsers (`filter`, `patch`) answer it as the request's fault, a `*quarryerr.Error` under a code of the [error codes](../docs/reference/error-codes.md). core itself imports no error type.
 - **A plain error from schema generation or `(*ParserConfig).Validate`** is the server's configuration, raised at startup by `New` or the generator, naming the field or option to fix.
 - **A request over a limit** is refused with its code (E2061, E2063, E2074, E2088, E2089), never parsed in part. Every request is bounded by the [parser limits](../docs/reference/parser-options.md).
 

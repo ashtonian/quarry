@@ -1,5 +1,7 @@
 # The client and the wire
 
+How the client modules are kept apart from the server and held to its wire: the modules and their dependencies, the fixtures Go emits, and the tests of each client that replay them.
+
 [`quarry/client`](../../client/README.md) is a module of its own, `github.com/ashtonian/quarry/client`, that requires nothing:
 
 - A program that imports it lists that module alone in its module graph and links the standard library and that package (its release check fails on anything else).
@@ -97,12 +99,19 @@ Seven Go-emitted fixtures keep the client on the server's contract; each fails i
 More on two of those fixtures:
 
 - `testdata/expand_conformance.json`: the server's verdict is the rows of the page it reads, and the rows each expanded relation's items carry or the refusal with its E-code, message and field or parameter.
-- `testdata/sdk_wire.json` records:
-  - A keyset walk, a backward page, a total, a list that matches nothing (`items` `[]`).
-  - The same list over GET, POST and QUERY (a total, a field mask, a walk's second page, expansions, facets as a list for no rows).
-  - Creates, gets (masked, missing, not modified), replaces (one stale), patches (one of a row keyed by two columns, `/wire_stock/w1/a%2Fb`), deletes, a restore, a refused preference.
-  - The schema routes and their 404 and 304, a 422 parse error.
+- `testdata/sdk_wire.json` records these exchanges:
+  - **Lists:** a keyset walk forward and backward, exact, estimated and at-least totals, a field mask, expansions and a list that matches nothing (`items` `[]`), the same list over GET, POST and QUERY.
+  - **Facets and groups,** each as a list for no rows over GET, POST and QUERY.
+  - **Creates:** one row, several, a key conflict, a key the server makes when the body leaves it out, and upserts that create, update and find a row.
+  - **Gets:** whole, expanded, masked, missing and not modified.
+  - **Replaces and patches:** a replace and a stale one; a patch of one row, one answered 204, one of a row keyed by two columns (`/wire_stock/w1/a%2Fb`), and one of several rows with a key that updated none.
+  - **Deletes and a restore:** a delete of one row, of a row keyed by two columns and of several rows with a key that deleted none; a restore of a row keyed by two columns.
+  - **Refusals:** a 422 parse error and a refused preference.
+  - **The schema routes:** the listing, a document, its 404 and 304.
+  - **A request's view:** its schema document, with its own revision, and a list on the path it declares.
 - Of its requests, `src/client.test.ts` sends the typed gets, creates, replaces, patches, deletes and restore, their `If-Match` and the `etag` and `location` read from the recorded answers, and the same reads and writes through `request`, which holds its key segments, body and answers to the same records.
+
+### Hand-written fixtures
 
 `testdata/error_bodies.json` is written by hand rather than emitted, since no quarry route answers a problem document: `{cases}`, each a refused request's status, `Content-Type`, URL and body, and the `code`, `message`, quarry members, `problem` and field errors it reads as. `src/client.test.ts` reads each through a list's error path, and Go's `quarry/client` (`TestDecodeErrorResponse_ReadsTheErrorBodies`) through `DecodeErrorResponse`; httpx (`TestDecodeProblemReadsQuarrysErrorBodies`) reads each `problem` through `DecodeProblem` with `application/json` accepted.
 
@@ -112,19 +121,12 @@ A `message` of `""` is a body that states none, which this client reads as the s
 
 ## What every SDK is held to
 
-- Filter, sort and list-request validation agrees with the Go server on every case in `testdata/filter_conformance.json`, and patch, create and replace validation on `testdata/patch_conformance.json`, `testdata/create_conformance.json` and `testdata/replace_conformance.json` (validity, E-code, and the path of every failure, a typed document's members among them). Each is validated against the schema documents the corpus records the registry serving.
+An SDK's tests replay [the fixtures above](#the-typescript-sdks-fixtures), which hold it to these:
+
+- **Validation agrees with the Go server** on every case in the filter, patch, create and replace conformance fixtures: validity, E-code and the path of every failure, a typed document's members among them.
+  - Each case is validated against the schema documents the corpus records the registry serving.
   - A case a corpus marks `clientJudges: false` is a refusal the schema document does not state, which the client leaves to the server.
-- The rows an expansion carries per item, and the refusal of a list's expansions, agree with the server on every case in `testdata/expand_conformance.json`, and the refusal of a list for no rows on every case in `testdata/no_rows_conformance.json`, as quarry's Go client does.
-- Every request the client sends equals one `testdata/sdk_wire.json` records as quarry's Go client builds it, and every answer it reads is one quarry's handlers gave that request:
-  - Pages forward and backward, a total, a list that matches nothing (`items: []`).
-  - Lists over GET, POST and QUERY (a total, a field mask, a walk's second page, expansions, facets alone).
-  - Facet counts.
-  - A patch of one row and of several with a key that updated none.
-  - The schema documents.
-  - A request's view (its schema document, with its own revision, and a list on the path it declares).
-  - A 404 and a 422 error body.
-- A schema document is cached by its registry name and identified by its `revision`: fetched again with the same revision, it keeps the cached object and the validator built from it; a new revision replaces both.
-  - A cached document is fresh for `schemaMaxAge` and dropped by `invalidateSchemas`.
-  - Past `schemaMaxAge`, `schema()` and `validator()` wait for the document to be fetched again, while a validating call validates against the cached one as it is fetched again in the background, keeping it when that fetch fails.
-  - A validating call refused against a cached document is validated once more against the documents the server serves now, and sent for the server to decide when they cannot be fetched.
-- The fixtures are regenerated from Go (`-update`) and fail their Go tests when stale; Go tests also require the filter corpus to hold a valid and an invalid case for every operator and every filterable type.
+- **Expansions and lists for no rows agree with the server** on every case in `testdata/expand_conformance.json` and `testdata/no_rows_conformance.json`, as quarry's Go client does: the rows an expansion carries per item, and each refusal.
+- **Every request the client sends equals one `testdata/sdk_wire.json` records** as quarry's Go client builds it, and every answer it reads is one quarry's handlers gave that request.
+- **A schema document is cached by its registry name and identified by its `revision`.** [The schema cache](../guides/typescript-validation.md#the-schema-cache) states how long one is fresh, what a call does past that, and the second pass a request refused against a cached document gets.
+- **The fixtures are regenerated from Go** (`-update`) and fail their Go tests when stale. Go tests also require the filter corpus to hold a valid and an invalid case for every operator and every filterable type.

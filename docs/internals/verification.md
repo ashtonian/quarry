@@ -107,6 +107,8 @@ More on five of those sources:
 
 The integration checks run every case on in-memory SQLite and, when `QUARRY_POSTGRES_DSN` names a PostgreSQL 17+ server and `QUARRY_COCKROACH_DSN` a CockroachDB cluster, again on each, every test on a schema or database of its own that it drops after. Without a variable its subtests skip, and `QUARRY_REQUIRE_PG=1` or `QUARRY_REQUIRE_COCKROACH=1` fails them instead.
 
+### The walkthrough test
+
 `TestWalkthrough` runs the [walkthrough](../../examples/server/README.md#walkthrough) as this README writes it on each database:
 
 - The setup's server through `run`, the binary's entry point, on the database the environment names.
@@ -115,6 +117,8 @@ The integration checks run every case on in-memory SQLite and, when `QUARRY_POST
 
 A setup line or a curl flag it does not run fails it, so the walkthrough cannot drift from what it runs.
 
+### Configuration, logging and token checks
+
 The unit checks cover:
 
 - Explicit flags over environment values, omitted-flag precedence, the settings file beneath both, rejection of an unbounded shutdown and of an unknown log level, a reload changing the log level live.
@@ -122,6 +126,8 @@ The unit checks cover:
 - Each endpoint's bound address logged after binding both, a port in use, the API's or the metrics', failing before either `listening` and releasing the other, the shutdown entry, and the request timeout on every request's context.
 - The database settings' defaults (in-memory SQLite), the environment selecting PostgreSQL, the refusal of an unknown provider, the database having no flags, the DSNs and the signing key redacted from the startup entry.
 - The tokens: one minted verifies to its principal. A token past its expiry, signed with another key, altered, of another version or format, holding an unknown claim or an invalid tenant, user or role, or longer than its bound is refused, as is a signing key that is short or not hex.
+
+### Route and authorization checks
 
 The integration checks request every route of the Routes table, on each database, each request authenticated as `acme`'s editor. They send the same routes through the Go resource client with that credential: page walks over GET and POST, facets, merge patches and JSON Patches of a product and a batch, the schema routes, coded errors, the readiness probe through its `Do`, and its `Config` loaded through `pkg/config`. They also hold that:
 
@@ -137,6 +143,8 @@ The checks hold as well that:
 - The readiness probe follows the database's ping.
 - A list answers in MessagePack where `Accept` prefers it, and a list body and a merge patch sent in MessagePack read as their JSON, a document that does not decode 422 `E2086`.
 - A list under a field mask, over GET and POST, answers only the masked members of each product, with the unmasked list's cursors, total and facets, a cursor that continues the walk, `[]` for no match and 422 `E2071` for a name that is no field.
+
+### Failure and metrics checks
 
 The integration checks include an expired deadline (504 `E2127`, no ERROR entry) and a cancelled request (499 `E2126`, a DEBUG entry) on every route that reaches the database. On PostgreSQL they include a patch whose transaction a trigger aborts with `40001`: 503 `E2128` with `Retry-After`, a WARN entry and nothing kept, then the same route succeeding.
 
@@ -167,6 +175,8 @@ Builds use TypeScript 7 through `@typescript/native`; typed ESLint uses the supp
 The tarball includes compiled output and original library source for declaration-map navigation; test sources stay out. JavaScript maps include their source text.
 
 From the repository root, `make quarry-sdk-release-check` installs the built tarball in a fresh consumer and verifies both TypeScript compilers, runtime subpath imports and packaged sourcemaps.
+
+### Verifying a published release
 
 To verify an existing public release, run `bash tools/check-quarry-sdk-release.sh --registry X.Y.Z`:
 

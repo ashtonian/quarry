@@ -1,5 +1,7 @@
 # Code map
 
+Where each thing is declared: the root package's files, then every package under it. For a contributor looking for the code behind a behaviour.
+
 ## What each root file declares
 
 - **`definition.go`**

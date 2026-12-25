@@ -1,6 +1,6 @@
-# Pair tables compared by key
+# Pair tables
 
-[Package overview](../../README.md) · [Relations](relations.md)
+How to filter by, load and write a many-to-many relation whose pairs sit in a table of their own, using the lower-level builders (`filtersql`, `patch`) in an application that runs its own SQL. A relation declared in a model needs none of this ([declare relations](relations.md)).
 
 A relation field is virtual (`db:"-"`): it is not a column but a way to filter rows by what they are related to. `relation:"<table>,<owner column>,<target column>[,<owner key>[,<tenant column>]]"` names the table that holds the pairs. Every relation predicate compiles to a correlated `EXISTS` / `NOT EXISTS`, so a row matches once however many related rows it has.
 
@@ -112,4 +112,4 @@ Bind the trusted tenant with `patch.RenderRelationOpOptions.TenantValue`. An ope
 
 Serialize conflicting replacements of the same owner (for example by locking the owner row in PostgreSQL) so concurrent replacements do not combine memberships. The package renders SQL; it does not open a transaction or acquire locks.
 
-See [declared relations](relations.md), [query options](lists.md#configuration), [patch compilation](../reference/patch-sql.md), and [integration responsibilities](integrate.md).
+See [declare relations](relations.md), [query options](../reference/list-query.md#list-query-options), [how a patch compiles to SQL](../reference/patch-sql.md), and [integrate quarry into an application](integrate.md).

@@ -65,7 +65,7 @@ The first line is PostgreSQL's `WHERE` with its arguments, and the second counts
 | Scope relations to a tenant and to related policies | `RelationScope`, `VisibleRelated` | [Relations](../../docs/guides/relations.md), [tenancy](../../docs/guides/tenancy.md) |
 | Read a field's value expression | `FieldExpr` | [Query JSON documents](../../docs/guides/json-documents.md#json-paths) |
 
-**Configuration.** Each builder takes its own functional options (`ListOption`, `SQLBuilderOption`, `BuildFacetQueryOption`, `IncludeQueryOption`), every one tabled with its default in the list guide's [configuration](../../docs/guides/lists.md#configuration).
+**Configuration.** Each builder takes its own functional options (`ListOption`, `SQLBuilderOption`, `BuildFacetQueryOption`, `IncludeQueryOption`), every one tabled with its default in [the list query builder](../../docs/reference/list-query.md#list-query-options).
 
 ## Dialects
 

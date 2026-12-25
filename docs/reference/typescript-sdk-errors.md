@@ -34,7 +34,9 @@ More on three of those errors:
   - An array passed to `create`.
   - A tuple in a batch's `id[]`.
 
-`validatePatch` reports every independent member/value failure in sorted member order. Declared rules set `constraint` to `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems` or `maxitems`, and `limit` to the schema bound text (comma-separated enum allowlist). Type failures leave both undefined. Single failures remain `SchemaValidationError`; the aggregate extends that class, so `instanceof SchemaValidationError` and its first field/code remain useful. [Go error contract](../guides/patch-validation.md).
+`validatePatch` reports every independent member/value failure in sorted member order. Declared rules set `constraint` to `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems` or `maxitems`, and `limit` to the schema bound text (comma-separated enum allowlist). Type failures leave both undefined. Single failures remain `SchemaValidationError`; the aggregate extends that class, so `instanceof SchemaValidationError` and its first field/code remain useful. The Go side joins a patch's errors the same way ([joined patch errors](../guides/error-handling.md#joined-patch-errors)).
+
+### How error bodies are read
 
 `ApiError` reads two error bodies:
 
@@ -64,6 +66,8 @@ try {
 
 All of it is server-supplied text; treat it as untrusted.
 
+### Matching errors by code
+
 A condition is matched by its code, not by an error class per condition: `Code` names every code quarry answers, as Go's `client.Code` constants do, without their prefix (its `NotFound` is E2101, `Conflict` E2093, `PreconditionFailed` E2094, `ReferenceViolated` E2099), and its tests hold it to the server's catalog (`testdata/error_codes.json`). `ApiError.code` stays a `string`, since an application may answer codes of its own, and is `""` for an answer that carries none.
 
 ```typescript
@@ -75,6 +79,8 @@ try {
   else throw err;
 }
 ```
+
+### Validation codes
 
 Validation codes match the Go parser:
 

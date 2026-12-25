@@ -20,6 +20,8 @@ const inRange = filter<Product>().where("price", { $gte: 1 }).where("price", { $
 const notArchived = and<Product>(inRange, not<Product>({ category: "archive" }));
 ```
 
+### Builders and combinators
+
 `filter<T>()` builds a conjunction of field conditions:
 
 - It is immutable: each `where` returns a new builder, and copies its operand's plain data (objects, arrays, Dates), and `build()` returns a copy, so changing a value after passing it, or the expression `build()` returned, changes no builder.
@@ -31,6 +33,8 @@ const notArchived = and<Product>(inRange, not<Product>({ category: "archive" }))
 - Empty expressions match every row (`and()` is `{}`, an `or` holding one is `{}`).
 - Nested groups of the same kind flatten.
 - `or()` of nothing and `not({})`, which would match no row, throw `RangeError`.
+
+### Operator semantics
 
 Operator semantics are the server's:
 
@@ -130,6 +134,8 @@ products.create({ id: "p20", name: "Atlas", category: "toys", price: 12 }); // t
 products.replace("p20", { id: "p20", name: "Atlas", category: "books" }); // price is required
 ```
 
+### What a declaration types
+
 `client.resource<T, K, C>(path)` takes the declaration as `C`: it types the options of `list`, `listAll` and `get`, the fields and options of `facets`, and the bodies of `create`, `createMany` and `replace` (`CreateInput<C, T>`, `ReplaceInput<C, T>`), while `T` still types the items a page carries, the rows and the patches. Without `C` a handle is its row type's, and every untyped call compiles as it does without declarations.
 
 The type parameter `X` of `filter`, `sort`, `and`, `or`, `not`, `Filterable`, `FilterExpression`, `ListOptions`, `FacetOptions` and `SortField` is a row type or a declaration: a type that extends `ResourceCapabilities` is a declaration, any other type (`any` included) a row type.
@@ -147,11 +153,15 @@ The type parameter `X` of `filter`, `sort`, `and`, `or`, `not`, `Filterable`, `F
 
 Each of `sort`, `include`, `facet`, `mask` and `expand` is a union of names, `never` for none. A member a declaration leaves out keeps the base's `string`, which takes any name, and a declaration without `create` or `replace` creates any part of a row (`Partial<T>`) and replaces with the row type, so a declaration states all eight.
 
+### Declaring filter fields
+
 `filter` is a type literal (`{ … }`, not an interface, which has no index signature to extend the base's with) of `FieldCapability<V, Op, N>` by field name:
 
 - `V` the value its operands take.
 - `Op` the union of its operators.
 - `N` what its `$some`, `$none`, `$is` and `$is_not` filter. A relation's `N` is its target's declaration, a JSON array of documents' a type literal of `FieldCapability` by element path (the document's `elements`); without `N` those operators take what they take on a row type's member (`ElementCondition<E>` on a scalar array).
+
+### Declaring create and replace bodies
 
 `create` and `replace` are the document's sections of the same names:
 
@@ -159,6 +169,8 @@ Each of `sort`, `include`, `facet`, `mask` and `expand` is a union of names, `ne
 - `refused` is the union of the members a response carries that the body may not name (E2091), `never` for none, and the replace section's `held` those it compares with the stored value (E2092 for another), typed as `T` carries them.
 
 A create body then takes each required member, each other member of `fields` optionally (left out, it takes its default or NULL) and no refused one; a replace body the same, each held member optionally, so the row a get read replaces it when its members agree with the declaration. An object literal naming a member the section does not list does not compile, as it would be E2076.
+
+### Typed filters and sorts
 
 A typed filter takes:
 
@@ -172,6 +184,8 @@ A typed sort string is one term, `"price"` or `"-price"`, or the text of a `sort
 
 `ExpandableField<X>` and `ExpandFields<X>`, the types of `ListOptions.expand` and `ListOptions.expandFields`, are the relations a declaration expands and, by relation, the field mask of its expanded rows (`fields[rel]`), each name one its target's declaration masks; a relation's target is the `N` its filter field declares.
 
+### Generic code over declarations
+
 Code generic over `X` cannot tell whether `X` is a declaration, so the types it derives stay unresolved there. A `FilterExpression<X>` parameter still takes an object literal at each call, and `filter<X>().where(field, value)` takes a `field` of `K extends FilterField<X>` and a `value` of `FilterValue<X, K>`:
 
 ```typescript
@@ -181,6 +195,8 @@ function byField<X, K extends FilterField<X>>(field: K, value: FilterValue<X, K>
 ```
 
 A value typed from a row type, `T[K]` with `K extends keyof T & string`, is not a `FilterValue<T, K>` in generic code and does not compile as `where`'s operand: type it `FilterValue<T, K>`, as above.
+
+### Checking and regenerating declarations
 
 The declarations check object literals as TypeScript checks any: an operator object or document held in a variable of a wider type (`Record<string, unknown>`) is checked by that type alone.
 

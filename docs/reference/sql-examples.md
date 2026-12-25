@@ -1,5 +1,7 @@
 # Request-to-SQL examples
 
+The SQL quarry compiles for a set of example requests: operators, flat query parameters, keyset pages, counts, facets, search and patches.
+
 The examples compile against this resource ([source](../../example_guides_test.go)). Each block below is an example's output, which `go test` checks; `…` stands for text left out, long UUIDs and repeated predicates.
 
 ```go

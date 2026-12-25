@@ -43,7 +43,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `ordertest/` | The canonical order of every scalar type that comparators, canonical text, filters, keysets, keys, policies, facets and both dialects' ORDER BY are held to |
 | `intervalgrid/` | A grid of mixed-sign intervals with PostgreSQL's exact comparison of them and the pairs CockroachDB's own `=` miscalls, which `corevalue.IntervalKey` and every provider's interval filters are held to |
 
-## Package notes
+## What each package holds
 
 What a package above holds beyond its one line.
 

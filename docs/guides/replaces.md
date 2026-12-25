@@ -57,7 +57,7 @@ if err != nil {
   - `ServerReplaceMap` resets each member the body left out as `ParseReplace`'s request resets it, so the row written is the one `ParseReplace`'s request writes.
   - `ServerReplace` would write a member the body left out at its zero value.
 
-The parsers take `PatchOption`s, as `ParseMergePatch` does ([policy](policies.md#policy)). A request is its resource's: a replace of another resource's request is `quarry.ErrForeign`.
+The parsers take `PatchOption`s, as `ParseMergePatch` does ([policy](policies.md#patch-policies)). A request is its resource's: a replace of another resource's request is `quarry.ErrForeign`.
 
 ## How a replace runs
 

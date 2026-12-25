@@ -39,7 +39,7 @@ The answer types mirror the JSON the server writes, member for member, so each d
 | `Error` | a refused request (`DecodeErrorResponse`, `DecodeError`) | `Status`, `Code`, `Message`, `Path`, `Index` (a JSON Patch operation's position), `Details`; `Problem` (`Problem`: an RFC 9457 document's `Type`, `Title`, `Status`, `Detail`, `Instance` and `Extensions`) and `FieldErrors` (`FieldError`: `Pointer`, `Detail`, `Code` of each entry of its `errors` extension) |
 | `Schema`, `SchemaList` | the schema routes | the document's `Revision` (its identity with `Resource`, and the schema route's `ETag`), `Key`, the writes it states (`Operations`, `KeySource`), the `Filter`, `Patch`, `Create`, `Replace`, `Sort`, `Search`, `Mask`, `List` and `Write` sections, and `Unique` |
 
-More on three of those answers:
+### Row, create and schema answers
 
 - `Row[T]`: `PathRelations` holds an expanded path's keys by path, then by owner, and `PathTruncated` the owners cut, by path.
 - `CreateAnswer[T]`: a create that names a conflict target (`on_conflict`) also answers `Updated` (the existing rows its merge changed, as it left them), `Existing` (those it left as they stood) and `Indexes` (`CreateIndexes`: each part's positions among the request's rows); `Location` only for a row it created.
@@ -56,6 +56,8 @@ More on three of those answers:
   - `List` (`ListSchema`: the page sizes, `MaxExpandRows`, `DeletedRows`, whether a list may set `IncludeDeleted`, E2067 otherwise, nil from a server that predates the member, the `Totals` the resource answers and `TotalsUpTo`, the most rows a total's count reads).
   - `Write` (`WriteSchema`: `MaxRows` and `MaxPairs`).
   - `Unique` (`UniqueSchema`: each declared unique constraint's `Name` and `Fields`, a create's conflict targets).
+
+### Item types and expanded rows
 
 `T` is the type the items decode into: the row type, a narrower struct for a field mask (`ListParams.Fields`, `GetParams.Fields`), whose items hold the masked members only, or `json.RawMessage` to keep each item as sent. A list stays a list of the row's rows, typed by its conditions, whatever its items decode into: `quarryclient`'s `ListInto` and `PagesInto` decode a `ListParams[Row]`'s page into another type.
 
@@ -101,7 +103,7 @@ A struct that embeds an answer takes its methods, so encoding/json reads and wri
 
 `DecodeError(status, body)` is `DecodeErrorResponse` of an answer whose `Content-Type` and URL are unknown: a problem is recognized by its members and its URIs stay as sent. The TypeScript SDK reads every body alike, and both replay [`testdata/error_bodies.json`](../../testdata/error_bodies.json) ([RFC 9457 problem details](../guides/error-handling.md#rfc-9457-problem-details)).
 
-Match the `*Error` with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error catalog](error-codes.md)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant. A batch's `Failure.Code` from quarry's routes is `CodeNotFound` (E2101).
+Match the `*Error` with `errors.As`, and its code with `errors.Is`: a `Code` is an `errors.Is` target. The `Code*` constants are the codes quarry answers ([error codes](error-codes.md)), named as quarry's core package names them; an application answers codes of its own beside them, which arrive as a `Code` with no constant. A batch's `Failure.Code` from quarry's routes is `CodeNotFound` (E2101).
 
 Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `version` is not `SchemaVersion` with a `*SchemaVersionError`: the server raises the version when a member is removed, renamed or redefined, so a client that reads another version would misread it.
 

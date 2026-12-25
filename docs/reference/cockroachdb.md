@@ -53,6 +53,8 @@ An update keeps its guarantees at either level, so concurrent updates of one row
 
 Tested by [`TestUpdate_ReadCommittedKeepsEveryWrite`](../../quarrycrdb/isolation_integration_test.go), which also stamps the update's own `transaction_isolation` to show it is not raised.
 
+### Retrying serialization failures
+
 When CockroachDB cannot order a transaction among concurrent ones it aborts it with `40001` (`restart transaction`), at a statement or at `COMMIT`, and running the whole transaction again usually succeeds. Under `READ COMMITTED` it retries a conflicting statement itself, up to `max_retries_for_read_committed` times (100 by default), so `40001` reaches the provider rarely.
 
 quarry marks that failure `quarry.ErrSerialization`, on both pgx providers (PostgreSQL's `40001` and `40P01` too), and this provider retries on it alone, but for a one-snapshot list's `COMMIT` whose outcome is unknown, which it retries too.
@@ -104,23 +106,16 @@ Tested by [`TestFollowerRead_ReadsOneSnapshot`, `TestFollowerRead_RefusesWrites`
 
 ## Reader
 
-A provider opened with a reader (`Reader`, or `reader.dsn` through `Open`) runs every read outside a transaction on the reader's pool: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's read-only transaction (`quarry.OneSnapshot`). That transaction is run again under `Retries` on a serialization failure as on the pool.
+A provider opened with a reader (`Reader`, or `reader.dsn` through `quarrycrdb.Open`) runs every read outside a transaction on the reader's pool, and everything else on the pool `quarrycrdb.New` was given. [Reader handles](providers.md#reader-handles) lists which request goes where.
 
-Everything else runs on the pool `New` was given:
-
-- Every write.
-- Every request in a transaction the resource runs in (`In`, `Provider.Transact`).
-- The application's own statements (`quarryplan.QueryStatement`).
-- The catalog check.
-- A read that asks for the writer with `quarry.Primary()`.
-
-A write is therefore never sent to the reader, whose sessions may refuse every write (`default_transaction_read_only`).
+- A one-snapshot list's transaction (`quarry.OneSnapshot`) is read-only, and is run again under `Retries` on a serialization failure as on the pool.
+- A write is never sent to the reader, whose sessions may refuse every write (`default_transaction_read_only`).
 
 The reader is another cluster that serves this one's data for reads, such as a physical cluster replication standby opened for reads, or a gateway the application reads through.
 
 - It applies the primary's commits after they return, so a read there may miss a write committed a moment before, the caller's own included: read what must follow a write with `quarry.Primary()`, or in the write's transaction.
 - Reads of the cluster itself that may be a little stale need no reader: a [follower read](#follower-reads) is served by the replicas nearest the client.
-- Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observing stages](../operations/observability.md)).
+- Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observe stages](../operations/observability.md)).
 
 `TestCorpus/Reader_ServesReadsOutsideATransaction` holds the split on a reader whose sessions refuse every write; `TestOpen_OpensTheReadersPool`, `Open`'s pools and their limits.
 
@@ -163,7 +158,7 @@ The corpus (`internal/corpus`) runs every case on CockroachDB as on PostgreSQL (
 | Estimated totals | `EXPLAIN` has no JSON form, and its text plan carries no format promise | `include_total=estimated` counts exactly, and the page leaves `total_count_estimated` out ([totals](../guides/lists.md#totals)) |
 | Follower reads | `AS OF SYSTEM TIME` | `FollowerRead`; one-snapshot lists served in one, writes refused ([follower reads](#follower-reads)) |
 
-More on eleven of those areas:
+### Rendering rules by area
 
 - String order: a column of a linguistic collation (`STRING COLLATE de`) is read by code point too, so its index does not serve the sort: give a sorted column no collation ([`KeysetWalk_LinguisticCollationWalksByCodePoint`](../../internal/corpus/walks/keyset.go)).
 - Case-insensitive relation keys: `ABC` and `Abc` in a `CITEXT` junction spend one place on `abc`, as on PostgreSQL. A `STRING` junction still joins a `CITEXT` target byte for byte, and a junction with an explicit case-insensitive collation counts spellings as PostgreSQL's nondeterministic collation does.

@@ -1,5 +1,7 @@
 # Evaluate filters outside SQL
 
+How a backend that is not one of quarry's SQL providers evaluates a parsed filter: `filtermem.Evaluate` over rows in memory, and the grammar rules a backend of its own keeps to agree with quarry.
+
 A backend that holds rows in memory evaluates a parsed filter with `filtermem.Evaluate(ast.Root, row)`, the reference evaluator: it returns the row's `filtermem.Truth` (`True`, `False` or `Unknown`) under the rules the SQL dialects render, and the row is selected only on `True`. `filtertest` runs every conformance case on it beside SQLite and PostgreSQL.
 
 ```go

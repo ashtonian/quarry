@@ -1,5 +1,7 @@
 # Value types
 
+The row types quarry ships for values Go's standard types do not carry exactly: civil dates, timestamps, bytes, times, intervals, network values, database enums and decimals. Each section says how the type reads, compares and stores.
+
 ## Civil dates
 
 Use `rowtype.Date` (or `*rowtype.Date` for a nullable column) for SQL DATE values. It is a calendar value with exactly `YYYY-MM-DD` text, JSON, filter and cursor representations. It supports equality and ordering without converting the date to an instant. TIMESTAMPTZ fields continue to use `time.Time` and RFC3339 timestamps ([timestamps](#timestamps)).
@@ -110,7 +112,7 @@ An interval filter's `$eq`, `$ne`, `$in` and `$nin`, and an interval array's `$c
 
 - So `{"retention":"P30D"}` matches a row that stores `1 mon`, `30 days` or `720:00:00`, and `P1DT-1H` matches `PT23H`.
 - A column still stores and reads back the fields it was written with: `P30D` reads back as `P30D` and `P1M` as `P1M`.
-- A policy's allowed and denied values compare the same way, so denying `P1M` denies `P30D` and `PT720H` ([value constraints](../guides/policies.md#policy)).
+- A policy's allowed and denied values compare the same way, so denying `P1M` denies `P30D` and `PT720H` ([value constraints](../guides/policies.md#patch-policies)).
 - An update that skips unchanged rows compares what the row stores, so writing `P30D` over a stored `P1M` changes the row ([skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows)).
 
 One encoding of the value, `corevalue.IntervalKey` — 16 bytes, the whole days (months·30 + days + ⌊µs/86400e6⌋) as a big-endian int64 with its sign bit flipped, then the microseconds within the day — is the equality everywhere quarry holds it:

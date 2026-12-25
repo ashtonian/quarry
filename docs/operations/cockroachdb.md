@@ -37,6 +37,6 @@ At the defaults a write, a one-snapshot list or a `Provider.Transact` function r
 
 The package emits no metrics or logs of its own.
 
-- Open the provider with `Observer` for a stage per statement, per transaction settle and per pool wait ([observing stages](observability.md)): a retried attempt's stages carry its number (`observe.Stage.Attempt`), the aborted attempt's last one ending with `quarry.ErrSerialization`, and pool saturation shows in the `acquire` stage alone.
+- Open the provider with `Observer` for a stage per statement, per transaction settle and per pool wait ([observe stages](observability.md)): a retried attempt's stages carry its number (`observe.Stage.Attempt`), the aborted attempt's last one ending with `quarry.ErrSerialization`, and pool saturation shows in the `acquire` stage alone.
 - A pgx `QueryTracer` / `BatchTracer` on the pool sees a statement sent alone, and a batch of one, under its stage's context, so a span the observer starts is its parent; a batch of several runs under the request's.
 - Count `quarry.ErrSerialization` errors returned to handlers as the retries that ran out.

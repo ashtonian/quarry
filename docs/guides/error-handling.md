@@ -1,5 +1,7 @@
 # Handle errors
 
+How a server answers the errors quarry returns: which are the request's and which the server's, what an error body carries, how to match an error by its code, and how failures and retries are answered.
+
 Every route answers an error quarry codes (`exchange.Coded`) with its problem: its code's status (`exchange.Status`) and `client.Error`. That is a parse error anywhere in the error's chain, and every refusal of the store:
 
 - A key no row has (E2101).
@@ -11,6 +13,8 @@ Every route answers an error quarry codes (`exchange.Coded`) with its problem: i
 Any other error the route returns unanswered, for the binding to answer (`quarryhttp`'s `Fail`): the application's error handler (`quarryhttp.WithErrorHandler`) first, for the errors that are its own, such as its scope function's, and then the binding, as the failure it is ([failures](#failures)).
 
 An application's own handler answers an error the same way: `exchange.Problem(err)` returns the problem answer, or the error itself when quarry does not code it, to send through its binding (`quarryhttp`'s `Send`), and `Fail` answers either.
+
+## What a patch error names
 
 A patch error names what it is about, so a client binds it to a form field or an operation without reading the message:
 
@@ -25,6 +29,8 @@ PATCH /api/products/p01  {"category":"nope"}
 422 {"code":"E2077","message":"invalid value for path '/category': value \"nope\" is not one of: electronics, clothing, books, home","path":"/category","details":{"field":"category"}}
 ```
 
+## How error bodies are written
+
 A `*quarryerr.Error` marshalled by a server itself writes the same members. `quarryhttp` encodes the body before writing anything and sends it with its `Content-Length`; middleware that rewrites the body, such as compression, must drop that header, as it must for `http.ServeContent`.
 
 A `Details` entry an encoding cannot hold, such as a `NaN` from `strconv.ParseFloat`, is left out. The client still gets the status, code, message and the entries that encode, and the reporter (`quarryhttp.WithReporter`) receives an error matching `quarryhttp.ErrUnencodableDetails` that names each dropped entry and wraps its encoding error. The reporter also receives a `Write` that fails once the status is sent, on the same best-effort terms as the [schema routes](../reference/schema-routes.md). Without one, both are dropped.
@@ -32,6 +38,8 @@ A `Details` entry an encoding cannot hold, such as a `NaN` from `strconv.ParseFl
 `Send(w, r, exchange.Response{Status: status, Body: v})` answers a handler's own value the same way, in the encoding the request accepts: encoded whole before a header field is set or anything is written, then sent with its `Content-Length`, a failed `Write` going to the reporter.
 
 A value that cannot be encoded, and an answer with no HTTP status, are answered as a fault of the server ([failures](#failures): the error handler first, then 500 E2130). Nothing is written and the header is as the application left it, so that answer carries no `ETag` of a row the client does not receive. Streaming a `json.Encoder` into the `ResponseWriter` instead sends the status before the encoder can fail, so the client receives a 200 with a truncated body.
+
+## Request faults and server faults
 
 A `*quarryerr.Error` a route returns means the request is at fault, and nothing else is one, but for the three coded 500s: E2120 and E2121 from the [schema routes](../reference/schema-routes.md), and E2122, a scope naming a tenant on a resource that declares no tenancy (`quarry.ErrTenantUnbound`, [tenancy](tenancy.md)). Each is answered with the catalog message alone, and `exchange.Problem` returns the error beside the answer for the binding's reporter, since it is the server's and may name what a client should not learn.
 
@@ -49,6 +57,8 @@ What the server supplied and cannot build is a plain error wrapping a sentinel, 
 - A computed column's expression refusing the dialect.
 - A raw SQL fragment or a hand-built AST that does not build.
 
+## Integers no provider stores
+
 A request value no provider stores is the request's, refused before any statement runs:
 
 - An integer above the int64 every provider stores ([integer storage](../reference/providers.md#integer-storage)) is E2073 as a filter operand, alone, in a set or in an array's `$contains`, as a typed field whose Go kind cannot hold it is.
@@ -56,6 +66,8 @@ A request value no provider stores is the request's, refused before any statemen
 - A cursor bound beyond it is E2082, since quarry mints no such cursor.
 
 The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as `Scope.Tenant` the server's `quarry.ErrTenantInvalid`.
+
+## Reading a coded error
 
 `exchange.Coded(err)` returns the coded error a client is answered with: a `*quarryerr.Error` anywhere in the chain, or a store refusal coded as above, which wraps the store's error so `errors.Is` and `errors.As` still find it.
 
@@ -66,12 +78,16 @@ The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as 
 
 Where quarry's own text names a Go type it writes the type as `gowalker.TypeText` does, an unnamed struct type's fields without their tags, so no tag value (a `description`, a `label`, anything an application keeps there) reaches a message. The module's source is checked for any other way of printing a type. Text quarry wraps from encoding/json or a driver is that library's own and can still print such a type with its tags.
 
+## Joined patch errors
+
 Patch validation can return joined parse errors.
 
 - `errors.As` returns the first; applications needing all failures traverse the joined errors.
 - An operation reports at most its first 10 failures, and the first carries the total in `details.failures` (`patch.DetailFailureCount`) when there were more.
 - Declared enum/bounds failures expose `patch.ConstraintError{Constraint, Limit}` through each E2077's cause; [patch validation](patch-validation.md) defines the vocabulary and ordering.
 - The application still owns its HTTP envelope and any translation of these typed causes into client details.
+
+## Error codes and code tables
 
 `errors.Is(err, quarryerr.CodeUnknownField)` matches a specific code through wrapping. `quarryerr.Codes()` returns every `quarryerr.Code`, sorted; each provides its wire string and default message, and `exchange.Status(code)` its HTTP status, which exchange's routes answer.
 

@@ -1,5 +1,7 @@
 # Update rows
 
+How to apply a validated patch to rows: what `Update` returns, its targets and options, the columns it stamps, membership writes, skipping unchanged rows and judging rows before they are written. The statements behind an update come last, for an application that runs them itself.
+
 `Resource.Update(ctx, parsed, target, scope, opts...)` applies a validated patch on the resource's provider; `quarryplan.Update(res.Table(), parsed, target, scope, opts...)` returns the statements it runs, in the provider's dialect. The WHERE carries the target (`ByID`, `ByIDs`, `ByKey`, `ByKeys` or `ByFilter`), the tenant floor (`Scope.Tenant`, required on a tenant-scoped resource: `ErrTenantRequired`; normalized once to the [tenant key](relations.md#tenant-key), `ErrTenantInvalid` when a tenant column the resource reaches cannot hold it), live rows only, and `Scope.Policy`. Its placeholders continue after the SET clause's.
 
 ```go
@@ -17,63 +19,9 @@ if len(res.Changed)+len(res.Unchanged) == 0 { /* not found */ }
 // deleted and inserted.
 ```
 
-| Patch | `plan.Owner(locked)` | `plan.Writes` | `plan.Assigns` |
-|---|---|---|---|
-| Writes a column | `UPDATE … SET … WHERE … RETURNING <columns>` | true | true |
-| Changes relations only | `SELECT <columns> … WHERE …` plus the dialect's row lock (`FOR UPDATE` on PostgreSQL), so two replacements of one relation cannot interleave their delete and insert | true | false |
-| Empty | `SELECT <columns> … WHERE …` — a scoped read | false | false |
+## What Update returns
 
-The rows `Owner` returns are the rows the scope admits. Zero rows means the target is absent, deleted, another tenant's or outside the policy; answer that as not found.
-
-The plan's other statements:
-
-- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the update returns that operation's E2077, as `ApplyValidatedPatch` does, and writes no row, rather than skipping the row as not found.
-- Under `SkipUnchanged` the `UPDATE` returns only the rows it changed, and `plan.Current` tells an unchanged target from a missing one ([Skipping unchanged rows](#skipping-unchanged-rows)).
-- On PostgreSQL an `UPDATE` of a target that can hold several rows (`ByIDs`, `ByKeys`, `ByFilter`) that no `Current` guards is planned with `plan.Lock`, which locks the targets in key order before `Owner` and returns their key columns. An `UPDATE` locks rows in the order its plan reads them, so two updates of overlapping rows read in opposite orders would each hold a row the other waits for (`40P01`).
-- `Current` or `Lock`, whichever the plan has, decides the targets, and `Conflict` and `Owner` reach the rows it locked and no other ([locked targets](#locked-targets)).
-- Relation statements are rendered for the keys `Owner` returned, tenant-scoped as the update was, and run in its transaction.
-- `Owner` runs before them, so a [computed column](response-fields.md#computed-columns) over a relation's pairs reads the pairs as they were. When the patch changes a relation of a resource with a computed column, `Update` reads those rows' `Columns` again after the relation statements, held to the update's tenant.
-
-An application that runs the plan itself runs, in one transaction:
-
-1. `Current` or `Lock` when the plan has one, the keys (`Table.Key`) of the rows it returned being `locked` (`Lock` returns the key columns, in key order).
-2. `plan.Conflict(locked)` when `HasConflict` reports one (a row is that operation's E2077: roll back).
-3. `plan.Owner(locked)`, whose rows are the ones the update wrote when `plan.Assigns` reports an `UPDATE` and the targets it left otherwise, `Current`'s rows that `Owner` did not return being the ones `SkipUnchanged` left. `Conflict` and `Owner` are both nil when the first statement returned no row, as the update then writes nothing.
-4. When `HasRelations` reports any, `plan.Relations(owners)` for the keys (`Table.Key`) of those rows, changed then unchanged, each statement's affected rows the junction rows it deleted or inserted.
-5. `plan.Touch(owners)` for the unchanged rows whose memberships the relation statements moved, which the update wrote after all ([membership writes](#membership-writes)).
-6. `plan.Reread(owners)`, once for the changed rows and once for the unchanged, whose rows replace the ones read before.
-
-`Touch` and `Reread` are nil when there is nothing to run. Render each unchanged row's relation statements on their own, so their affected rows say whether its memberships moved. A filter target holding more rows than `plan.MaxRows` is refused before `Owner` runs; `MaxRows` is the call's `Limits.MaxRows`, or fewer when the patch's relation operations would pass `Limits.MaxPairs` over that many rows.
-
-## Locked targets
-
-An update's first statement, `Current` or `Lock`, decides its targets: it locks them, in key order on a dialect with row locks, and the statements after it reach those rows and no other.
-
-`plan.Conflict(locked)` and `plan.Owner(locked)` are rendered for the keys of the rows it returned. The condition that a row's key is one of them is ANDed into their WHERE, its set bound last as a parameter per key column (`= ANY($n)` on PostgreSQL, `json_each(?n)` on SQLite), so the statement's text does not depend on how many rows were locked.
-
-Under READ COMMITTED each statement reads its own snapshot:
-
-- Without the binding, a row that another transaction restores, or writes to match the target, after the first statement ran would be reached by `Owner`, which would lock it after rows of higher keys. Two such updates each hold a row the other waits for (`40P01`), and a judged replace ([replaces](replaces.md)) writes a row its judge never read.
-- With it, such a row is not the update's, as if it had committed just after the update's first statement.
-
-Plans without locked rows:
-
-- No locked row writes nothing, and `Owner(nil)` and `Conflict(nil)` are nil for a plan with a first statement.
-- A plan with neither, one key's unguarded update, is `Owner` alone: `Owner(nil)` is its statement, and keys given to it are refused.
-
-An application that runs the plan itself takes the keys from the first statement's rows:
-
-- `Lock` returns the key columns alone, in key order, which `quarryplan.NewKeyScanner(products)` scans, its `Scan` returning each row's `quarry.Key`.
-- `Current` returns the resource's `Columns`, scanned with `quarryplan.NewRowScanner(products)`, each row's key `products.Table().Key(row)`.
-
-The binding costs a round trip on PostgreSQL and CockroachDB: `Update` sends the first statement in a batch of its own and the rest in a second once its rows are known.
-
-- Every update with a first statement, a guarded update of keys (`SkipUnchanged`, a restore) and an update of several keys among them, sends two batches.
-- One key's unguarded update sends one.
-- A hard delete's `Lock` binds its pair removals and its `DELETE` alike ([deletes](deletes.md#deletes)).
-- An [update batch](../operations/concurrency.md#varied-native-update-batches) needs no binding: it fails unless its `Current` read every row it names, and each row's statement names its key.
-
-`products.Update(ctx, patch, target, scope, opts...)` does all of this on the resource's provider and returns a `quarry.UpdateResult`:
+`products.Update(ctx, patch, target, scope, opts...)` runs the update on the resource's provider and returns a `quarry.UpdateResult`:
 
 - `Changed` holds the target rows the update wrote: their columns, or their memberships ([membership writes](#membership-writes)).
 - `Unchanged` holds the rows it left: every row of an empty patch, every row of a relation-only patch whose memberships it moved none of, and under `SkipUnchanged` the rows the patch already described.
@@ -85,6 +33,8 @@ How it runs:
 - An error means nothing was written, unless it is `quarry.ErrCommitUnknown`: a COMMIT sent and never answered, which may have been applied ([server errors](../operations/server-errors.md)).
 - `Conflict` runs after `Current`, in `Owner`'s batch, before it: a conflicting update's write is rolled back with the rest, and the update returns the conflict's E2077 whatever `Owner` did.
 - A replace or add writes one junction row per matched owner and value: a `ByFilter` update over many rows writes as many pairs as its rows times the patch's values, so bound the target.
+
+## Targets and update options
 
 | Option / target | Effect |
 |---|---|
@@ -103,6 +53,8 @@ More on two of those rows:
 - `Stamp(column, at)`: a stamp of the resource's `UpdatedAt` column replaces its [update stamp](lifecycle-columns.md#update-stamps) for the call, an earlier time than the row's stamp included.
 
 The options are typed by the writes they apply to: `Stamp`, `StampSQL` and `WithLimits` are `WriteOption`s, which every write takes, and `Increment` and `SkipUnchanged` are `UpdateOption`s, which `Update`, `UpdateBatch`, `quarryplan.Update` and `quarryplan.UpdateBatch` take; a `CreateOption` or `DeleteOption` configures only its own verb. The compiler refuses an option a call does not take.
+
+## Lifecycle, key and stamp columns
 
 A resource's [lifecycle columns](lifecycle-columns.md#lifecycle-columns) need no option. Every update stamps its `UpdatedAt` column on each row it writes at the later of the resource clock's time (`quarry.WithClock`, given to `Bind`), read once for the whole update, and a step past the stamp the row holds ([update stamps](lifecycle-columns.md#update-stamps)).
 
@@ -176,6 +128,8 @@ if len(res.Changed)+len(res.Unchanged) == 0 {
 // res.Unchanged: matched, left as they were.
 ```
 
+### Why Current runs first
+
 `Current` goes first because its lock holds every target while `Owner` compares them, so the two split one set of rows: the unchanged rows are exactly those the update compared and left. Run the other way, under READ COMMITTED a row another transaction changes or deletes between the two statements would read as it then stands, or not at all.
 
 - SQLite has no row lock; the transaction must hold the write lock from `Current` to `Owner` so no other writer commits between the two. The SQLite provider begins the transactions it settles itself with `BEGIN IMMEDIATE`, and an application's own transaction (`quarrysql.Tx`) needs a connection that begins transactions so, `_txlock=immediate` ([SQLite configuration](../operations/sqlite.md#database-settings)).
@@ -184,6 +138,8 @@ if len(res.Changed)+len(res.Unchanged) == 0 {
 
 `ExampleSkipUnchanged` prints both statements and is checked by the unit lane.
 
+### Results by patch kind
+
 | Patch, under `SkipUnchanged` | `plan.Owner(locked)` | `plan.Current` | What changed |
 |---|---|---|---|
 | Assigns a column | `UPDATE … WHERE … AND <change predicate> AND <key> = ANY(<locked>) RETURNING <columns>`: the rows it changed of those `Current` locked | `SELECT <columns> … WHERE …` plus the row lock | `Changed`: Owner's rows; `Unchanged`: the matched rows it left; neither holds a row: not found |
@@ -191,6 +147,8 @@ if len(res.Changed)+len(res.Unchanged) == 0 {
 | Assigns nothing: empty, or server columns alone | `SELECT <columns> … WHERE …` | nil | `plan.Writes` is false and every target is `Unchanged`: nothing changes |
 
 A patch with columns and relations changes the memberships of every target row, changed and unchanged: `Update` renders the relation statements for the keys of both, in the same transaction. A row whose columns the patch leaves and whose memberships it moves is written all the same, with the option or without it ([membership writes](#membership-writes)).
+
+### How columns are compared
 
 "Unchanged" means the write would leave the column reading as it does: the stored value is compared with the value the update assigns — the expression the SET clause computes, so a merge that sets what a document already holds is unchanged and an append never is. A false "changed" costs a write; the comparisons are built never to report a false "unchanged".
 
@@ -210,7 +168,7 @@ A patch with columns and relations changes the memberships of every target row, 
 | A slice of decimals (`[]decimal.Decimal`) | A document, not a `numeric[]`: its elements are strings, so `["1.50"]` and `["1.5"]` differ | The same |
 | Cleared value | A slice or map field clears to empty, unchanged when already empty; others to NULL | The same |
 
-More on six of those rows:
+### Type-specific comparison rules
 
 - Any column:
   - On PostgreSQL every type quarry writes but a document and a decimal has one output text per value, so the text is the value.
@@ -238,7 +196,7 @@ More on six of those rows:
   - Declare the column JSON (`quarry.ColumnType(column, core.SQLJSONB)`) to compare it as a document ([`SkipUnchanged_ComparesWhatATypeWrites`](../../internal/corpus/documents/document_unique.go)).
 - Native array, on PostgreSQL: each element type quarry writes has one output text per value — a UUID in lower case, a timestamp in the session's zone, a date in its `DateStyle`, an inet without a host's `/32`, a macaddr with colons, an interval in its `IntervalStyle`. So the text compares each element by its value, the units of an interval and the sign of a float's zero included.
 
-Values at the edges of the comparison:
+### Values at the comparison's edges
 
 - A value the column rounds as it stores it — a timestamp finer than the column's precision, a decimal beyond a `numeric(p,s)` scale, where the field's `numeric` tag does not refuse it — is compared as the patch gave it. So sending it again counts as changed every time and writes what the column already holds.
 - A document in a PostgreSQL `json` or `text` column is read as `jsonb` wherever a patch compares it, merges into it or writes its members, as a `jsonb` one is. A merge's or member write's jsonb result is stored as jsonb's text, cast to the type the dialect's catalog declares the column ([json and text columns](../reference/value-model.md#documents-in-json-and-text-columns)).
@@ -248,7 +206,7 @@ Values at the edges of the comparison:
 - A document number outside `numeric`'s range fails a PostgreSQL update that compares it, stored or written, with `value overflows numeric format` (`22003`), as it fails a merge or member write into it. Such a number has more than 131072 digits before the point, or a display scale past 16383, such as `1e200000`; a `json` or `text` column holds it and a `jsonb` one cannot. SQLite and `Apply` compare it exactly, and an update that compares nothing writes it.
 - On SQLite, a column with no affinity (an untyped or `ANY` column) compares an integer and a real of one value as equal although a read reports their storage classes apart; scanned into the field's Go type they read the same.
 
-What the comparison costs:
+### Cost of the comparison
 
 - Each assigned expression runs up to twice in the WHERE for every target row and once more in the SET clause for the rows that change, so a merge costs up to three times what it does unguarded.
 - On SQLite the WHERE calls `parse_canonical` twice for each row whose by-value column's stored text differs from the written one, and not at all for a row that holds it.
@@ -273,6 +231,8 @@ judge := quarry.Judge(func(ctx context.Context, rows []quarry.JudgedRow[Product]
 res, err := products.Update(ctx, parsed, quarry.ByID(id), scope, judge)
 ```
 
+### Judge calls, costs and limits
+
 An error from `fn` stops the update, writes nothing to any row, and is returned as `fn` returned it, so `errors.As` and `==` find the application's own type. The option works on `Update` by any target, `UpdateBatch`, `Replace` and `Restore`; several `Judge`s run in the order given, and the first to refuse ends the update.
 
 - **What it is called with.** One call holds every target row the scope admits, the ones the patch leaves as they are included, in no set order. A filter's rows and a batch's come together; each batch row's `Patch` is its own. With no target row it is not called, and the update reports none, as without it.
@@ -287,3 +247,67 @@ An error from `fn` stops the update, writes nothing to any row, and is returned 
 - **The builds refuse it.** `quarryplan.Update`, `quarryplan.UpdateBatch`, `quarryplan.Replace` and `quarryplan.Restore` return statements for the caller to run, and nothing would call `fn`. A create takes no `UpdateOption`, so the merge of `MergeExisting` into an existing row is not judged.
 
 The routes take both options for each request: `exchange.WithPatchOptions` the parse's and `exchange.WithUpdateOptions` the update's ([exchange configuration](../../exchange/README.md#configuration)).
+
+## Statements in an update plan
+
+`quarryplan.Update` returns the plan `Update` runs, for an application that runs the statements in a transaction of its own.
+
+| Patch | `plan.Owner(locked)` | `plan.Writes` | `plan.Assigns` |
+|---|---|---|---|
+| Writes a column | `UPDATE … SET … WHERE … RETURNING <columns>` | true | true |
+| Changes relations only | `SELECT <columns> … WHERE …` plus the dialect's row lock (`FOR UPDATE` on PostgreSQL), so two replacements of one relation cannot interleave their delete and insert | true | false |
+| Empty | `SELECT <columns> … WHERE …` — a scoped read | false | false |
+
+The rows `Owner` returns are the rows the scope admits. Zero rows means the target is absent, deleted, another tenant's or outside the policy; answer that as not found.
+
+The plan's other statements:
+
+- A patch that writes members of a JSON document ([document members](../reference/patch-sql.md#document-members)) ANDs its `Precondition` into `Owner`'s WHERE and is planned with `Current` and `Conflict`. When a target row's stored document fails an operation's precondition, the update returns that operation's E2077, as `ApplyValidatedPatch` does, and writes no row, rather than skipping the row as not found.
+- Under `SkipUnchanged` the `UPDATE` returns only the rows it changed, and `plan.Current` tells an unchanged target from a missing one ([Skipping unchanged rows](#skipping-unchanged-rows)).
+- On PostgreSQL an `UPDATE` of a target that can hold several rows (`ByIDs`, `ByKeys`, `ByFilter`) that no `Current` guards is planned with `plan.Lock`, which locks the targets in key order before `Owner` and returns their key columns. An `UPDATE` locks rows in the order its plan reads them, so two updates of overlapping rows read in opposite orders would each hold a row the other waits for (`40P01`).
+- `Current` or `Lock`, whichever the plan has, decides the targets, and `Conflict` and `Owner` reach the rows it locked and no other ([locked targets](#locked-targets)).
+- Relation statements are rendered for the keys `Owner` returned, tenant-scoped as the update was, and run in its transaction.
+- `Owner` runs before them, so a [computed column](response-fields.md#computed-columns) over a relation's pairs reads the pairs as they were. When the patch changes a relation of a resource with a computed column, `Update` reads those rows' `Columns` again after the relation statements, held to the update's tenant.
+
+## Running the plan yourself
+
+An application that runs the plan itself runs, in one transaction:
+
+1. `Current` or `Lock` when the plan has one, the keys (`Table.Key`) of the rows it returned being `locked` (`Lock` returns the key columns, in key order).
+2. `plan.Conflict(locked)` when `HasConflict` reports one (a row is that operation's E2077: roll back).
+3. `plan.Owner(locked)`, whose rows are the ones the update wrote when `plan.Assigns` reports an `UPDATE` and the targets it left otherwise, `Current`'s rows that `Owner` did not return being the ones `SkipUnchanged` left. `Conflict` and `Owner` are both nil when the first statement returned no row, as the update then writes nothing.
+4. When `HasRelations` reports any, `plan.Relations(owners)` for the keys (`Table.Key`) of those rows, changed then unchanged, each statement's affected rows the junction rows it deleted or inserted.
+5. `plan.Touch(owners)` for the unchanged rows whose memberships the relation statements moved, which the update wrote after all ([membership writes](#membership-writes)).
+6. `plan.Reread(owners)`, once for the changed rows and once for the unchanged, whose rows replace the ones read before.
+
+`Touch` and `Reread` are nil when there is nothing to run. Render each unchanged row's relation statements on their own, so their affected rows say whether its memberships moved. A filter target holding more rows than `plan.MaxRows` is refused before `Owner` runs; `MaxRows` is the call's `Limits.MaxRows`, or fewer when the patch's relation operations would pass `Limits.MaxPairs` over that many rows.
+
+## Locked targets
+
+An update's first statement, `Current` or `Lock`, decides its targets: it locks them, in key order on a dialect with row locks, and the statements after it reach those rows and no other.
+
+`plan.Conflict(locked)` and `plan.Owner(locked)` are rendered for the keys of the rows it returned. The condition that a row's key is one of them is ANDed into their WHERE, its set bound last as a parameter per key column (`= ANY($n)` on PostgreSQL, `json_each(?n)` on SQLite), so the statement's text does not depend on how many rows were locked.
+
+### Snapshots, keys and round trips
+
+Under READ COMMITTED each statement reads its own snapshot:
+
+- Without the binding, a row that another transaction restores, or writes to match the target, after the first statement ran would be reached by `Owner`, which would lock it after rows of higher keys. Two such updates each hold a row the other waits for (`40P01`), and a judged replace ([replaces](replaces.md)) writes a row its judge never read.
+- With it, such a row is not the update's, as if it had committed just after the update's first statement.
+
+Plans without locked rows:
+
+- No locked row writes nothing, and `Owner(nil)` and `Conflict(nil)` are nil for a plan with a first statement.
+- A plan with neither, one key's unguarded update, is `Owner` alone: `Owner(nil)` is its statement, and keys given to it are refused.
+
+An application that runs the plan itself takes the keys from the first statement's rows:
+
+- `Lock` returns the key columns alone, in key order, which `quarryplan.NewKeyScanner(products)` scans, its `Scan` returning each row's `quarry.Key`.
+- `Current` returns the resource's `Columns`, scanned with `quarryplan.NewRowScanner(products)`, each row's key `products.Table().Key(row)`.
+
+The binding costs a round trip on PostgreSQL and CockroachDB: `Update` sends the first statement in a batch of its own and the rest in a second once its rows are known.
+
+- Every update with a first statement, a guarded update of keys (`SkipUnchanged`, a restore) and an update of several keys among them, sends two batches.
+- One key's unguarded update sends one.
+- A hard delete's `Lock` binds its pair removals and its `DELETE` alike ([deletes](deletes.md#deletes)).
+- An [update batch](../operations/concurrency.md#varied-native-update-batches) needs no binding: it fails unless its `Current` read every row it names, and each row's statement names its key.

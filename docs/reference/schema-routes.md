@@ -1,5 +1,7 @@
 # Schema routes
 
+The schema routes and the document they serve: how to mount them, what the document says of a resource's reads and writes, revisions and ETags, and resources whose schema differs per request.
+
 `exchange.SchemaRoutes(registry)` builds the schema discovery routes, `GET schemas/{resource}` and `GET schemas`, which a binding mounts where the API sits. They sit apart from every collection, so no schema path is an item path. With `quarryhttp`, one `WithReporter` hook receives, with the request, whatever an answer could not carry:
 
 ```go
@@ -19,6 +21,8 @@ schemas, err := exchange.SchemaRoutes(registry)
 err = binding.Mount(mux, "/api", schemas) // GET /api/schemas/{resource}, GET /api/schemas
 ```
 
+## What the document says about reads
+
 The schema document advertises what each resource reads:
 
 - Its filterable fields and their operators, its patch paths and its sort fields.
@@ -34,7 +38,9 @@ The schema document advertises what each resource reads:
   - How they are matched (`search.mode`: `substring`, or `language` with its text search configuration in `search.language`; [search and facets](../guides/search-and-facets.md)).
   - The query parameter a `GET` takes the search in (`search.param`) and the body member a `POST` takes it in (`search.member`, always `search`; [search parameter](http-requests.md#search-parameter)).
 
-It states how the resource's rows are written ([definitions and writes](../guides/write-rules.md)):
+## What the document says about writes
+
+It states how the resource's rows are written ([rules for writes](../guides/write-rules.md)):
 
 - `operations`: the verbs the server serves a client (`quarry.Operations`), so a client or admin interface offers only those. A field is `facetable` only on a resource whose `operations` include `facets` or list none, as the list route refuses facets elsewhere (E2067).
 - `key_source`: where a created row's key comes from (`client`, `generated`, `client_or_generated` or `database`).
@@ -55,6 +61,8 @@ It states how the resource's rows are written ([definitions and writes](../guide
 
 A member a body names that its section neither writes, refuses nor holds is E2076. `create`, `replace` and `writable` describe the declaration, whichever verbs `operations` serves.
 
+## Filter fields and format version
+
 Its filter fields are exactly the names a request filter may name (`ResourceSchema.RequestFields`): the `quarry:"filter"` fields and the key, tagged or not, never the tenant or soft-delete column. Each lists the operators the parser takes on it, so a field that declares one NULL test (`null`, `not_null`, `exists`) lists all three.
 
 A client validating against the document accepts what the server accepts; [`testdata/schema_document.json`](../../testdata/schema_document.json) is one with every member set. In Go it is a `client.Schema` on both sides: the registry's accessors and a definition's `Schema` return the type a Go client decodes it into.
@@ -63,10 +71,14 @@ It is a versioned format: `version` is `client.SchemaVersion`, which stays the s
 
 `GET schemas/{resource}` answers 404 E2078 for a resource the registry lacks. Registration and discovery are separate from the resource's own routes; the [example server](../../examples/server/server.go) shows both.
 
+## Revisions and ETags
+
 Each document carries its `revision`, a hash of its content ([schema discovery](../guides/schema-discovery.md)): a client caches the document by its `resource` and `revision`.
 
 - `GET schemas/{resource}` sends the revision, quoted, as the answer's `ETag`, and answers a request whose `If-None-Match` names it (`*`, or a tag equal by weak comparison, so `W/"…"` too) 304 with the `ETag` and no body.
 - The list route carries each document's revision and no `ETag`.
+
+## Resources with views
 
 For a resource registered with views (`exchange.RegisterResourceViews`), every answer of `GET schemas/{resource}` (the document, the 304 and the view function's error) carries `Cache-Control: private, no-cache`, and so does the list route's when any resource has views.
 
@@ -81,6 +93,8 @@ The answers for a resource registered without views carry no `Cache-Control`, wh
 A resource registered with `exchange.RegisterResourceViews` is served, on both routes, as the request sees it: the document of the view its view function returns for the request's context (`exchange.SchemaRegistry.SchemaForContext`), with that view's revision. So a tenant's declared fields are discoverable and a client that cached another view's document sees a new revision. Serve the resource's own routes with the same function (`exchange.WithViews`), so each request is parsed in the view its document describes.
 
 A view function's `*quarryerr.Error` is answered as its problem. Any other error is answered 500 E2121 with the catalog message only. The error, wrapped and matching `quarryerr.CodeSchemaViewFailed` through `errors.Is`, goes to the binding's reporter alone, since it is the application's and may name what a client should not see. A failing view fails the whole list route.
+
+## Encoding and write failures
 
 Each document is encoded once, when the registry builds it, and answered as that JSON text (`exchange.JSONText`): in JSON the binding writes it as it is, with its `Content-Length`; in another encoding the binding encodes it whole before writing any of it.
 

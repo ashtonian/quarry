@@ -1,5 +1,7 @@
 # Trust boundaries
 
+Who is responsible for each input and component: what quarry validates, and what the application authenticates, authorizes and bounds.
+
 | Input or component | Responsibility |
 |---|---|
 | Filter and patch values | Parsed against exposed fields/operators and passed as bound arguments |

@@ -1,5 +1,9 @@
 # Typed documents in patches
 
+How a whole write and a merge patch treat a JSON column whose Go type is a struct: which inputs are written and which are refused, what each refusal suggests instead, and how the document is decoded.
+
+## What each input does
+
 For a document with required integer members `w` and `h`:
 
 | Input | Behavior |
@@ -23,7 +27,7 @@ For a document with required integer members `w` and `h`:
 | Merge patch object, or a JSON Patch operation below the column, for a struct or map type that writes itself (`driver.Valuer`, or its pointer is) in a column not declared JSON | E2077 when the patch parses, `WithPatchFindings` included: the column holds whatever text `Value` writes, which need not be JSON |
 | Merge patch into a map keyed by an integer or by a type with text methods (`map[int]T`, `map[netip.Addr]T`) | Each member names the key encoding/json decodes it to (`"01"` is key 1, `"0:0:0:0:0:0:0:1"` is `::1`) and is stored under the name encoding/json writes for it; a name no key decodes from, or two names of one key, is E2077 |
 
-More on eight of those inputs:
+### Rules for individual inputs
 
 - A JSON Patch `add` or `replace` of a member below the column: an empty value of a member the type leaves out when empty, a `null` included, is E2077, since no value writes that document: `remove` deletes the member.
 - A member's `default`, `default_on` and `required` tags: a patch applies its own where it writes the column, an object below it or an element, or merges into a column that holds no document or into an object below it that the stored document does not hold.
@@ -43,6 +47,8 @@ More on eight of those inputs:
   - The message names `quarry.ColumnType(column, core.SQLJSONB)` and, for a column of text or json, `storage:"text"` and `storage:"json"`, under which the column holds the type's JSON and takes both.
   - An operation after one that writes the column whole applies to the value written ([types that write themselves](../reference/struct-tags.md#types-that-write-themselves)).
 
+## Values of self-encoding types
+
 An object sent for a value whose type codes itself as JSON (`core.CustomJSON`, either encoding/json version's methods), the field itself, a member at any depth or a map's entry, replaces that value whole, as a JSON Patch `add` of it does:
 
 - The client sends the complete value.
@@ -52,12 +58,14 @@ An object sent for a value whose type codes itself as JSON (`core.CustomJSON`, e
 - The document around it still merges, and policy judges the value as written whole, so a forbidden or constrained path below it applies whether or not the object names it.
 - A Go value of such a type (`MergePatchMap`) does the same, as does any Go value but a `map[string]any`.
 
-Other merges:
+## Raw JSON and map merges
 
 - A `json.RawMessage`, at the top level or as a member of a declared or undeclared document, merges as a generic document.
 - A struct's embedded fields merge as the fields encoding/json promotes; a name it resolves by depth is refused.
 - A merge that deletes keys of a map the type leaves out when it is empty (`omitempty`), at any depth, drops the map where it leaves it empty, in the same statement, on every provider, in `ComposedPatch.Apply` and in `ApplyValidatedPatch`. So `{"profile":{"labels":{"a":null}}}` of the last label stores the profile without `labels`, and into a profile without labels stores none, where RFC 7396 alone would leave `{}`.
 - A map the type writes as `{}` when empty keeps it.
+
+## What a refusal suggests
 
 Each refusal names what makes the change on its own path:
 
@@ -67,11 +75,15 @@ Each refusal names what makes the change on its own path:
 
 Use whole-document replacement for shapes whose merge cannot be represented consistently.
 
+## How documents are decoded
+
 For declared JSON columns, replacement validates a fresh typed Go JSON decode before writing. Custom-codec subtrees retain their supplied JSON representation; ordinary typed objects still fill required members and honor field omission and `,string`. Integer/text map keys use their canonical JSON names, in a replacement and a merge alike, and colliding key forms are rejected. The stored result is one fresh decode of the actual SQL-bound JSON; validation never stores a custom decoder's transformed value by encoding it again.
 
 A non-SQL-NULL document that decodes to a nil map, slice, pointer or interface is rejected before assignment; use `json.RawMessage` when explicit JSON null must be preserved. Top-level typed nil values follow the same clear semantics as nil input. An undeclared typed document is decoded into its Go type with encoding/json's rules, whatever decoder read the request (`core.WithJSONDecoder`), and a member the type does not declare is E2077 at the member's path rather than dropped.
 
 Keep undeclared document codecs stable across round trips. Do not use top-level `omitempty` / `omitzero` as storage metadata; that enclosing-field omission metadata is not a complete storage schema.
+
+## Fields omitted from JSON
 
 A top-level schema field exists for every operation even when its current JSON encoding omits it through `omitempty` or `omitzero`:
 
@@ -79,6 +91,8 @@ A top-level schema field exists for every operation even when its current JSON e
 - Test, copy and move read the value it holds, written as the field's tag writes it without the omit option (`""`, `null`, `"0"` for a `,string` zero).
 
 Nested JSON Pointers keep strict existence rules. A nil pointer target is an application error.
+
+## Applying a patch in Go
 
 `ApplyValidatedPatch` writes a copy of the value it is given, never the value or anything it points to. Before it writes a field promoted from an embedded pointer, the copy gets its own copy of that parent, allocated when the pointer is nil, as encoding/json allocates it; later writes through the same parent land in that copy. The caller's row, and any pointer it kept to an embedded parent, keep their values whether the patch succeeds or fails part-way.
 

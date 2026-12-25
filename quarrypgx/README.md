@@ -121,10 +121,10 @@ More on two of those settings:
 | `SkipCatalogCheck()` | — | the check reads the unique indexes and foreign keys | Reads no constraint from the catalog (the `constraints` statement is not sent), for a role that may not read the schema's indexes. |
 | `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
 | `Retries(p)` | `core.RetryPolicy` | `DefaultMaxAttempts` (1) attempt, `core.DefaultRetryBackoff` to `core.DefaultRetryBackoffMax` | How a write or a one-snapshot list in a transaction of its own, and an application's function run by `quarry.Provider.Transact`, runs again after `40001` or `40P01`, and a one-snapshot list after a `COMMIT` whose outcome is unknown too ([retries](../docs/reference/postgresql.md#retries)). |
-| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every wait for a pool connection (`acquire`), every statement of a resource's requests and every one that begins or settles their transaction or savepoint, and each read of the catalog (`catalog` and `constraints`, of operation `check`) ([observing stages](../docs/operations/observability.md)). |
+| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every wait for a pool connection (`acquire`), every statement of a resource's requests and every one that begins or settles their transaction or savepoint, and each read of the catalog (`catalog` and `constraints`, of operation `check`) ([observe stages](../docs/operations/observability.md)). |
 | `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, a read replica's or a pooler's that routes to one ([read replicas](../docs/reference/postgresql.md#read-replicas)). `New` checks its server and collation as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
 
-More on six of those options:
+### Option details
 
 - `SettleTimeout(d)`:
   - The statements that settle a write are `COMMIT`, `ROLLBACK`, `RELEASE SAVEPOINT` and `ROLLBACK TO SAVEPOINT`.

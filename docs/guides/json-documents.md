@@ -1,5 +1,7 @@
 # Query JSON documents
 
+How a request filters, sorts and facets by JSON columns: operators over a whole document, typed paths into it, and conditions on the elements of an array.
+
 ## JSON documents
 
 A `map[string]any` or `json.RawMessage` field is a JSON document (`jsonb` on PostgreSQL, JSON text on SQLite); a struct field is too, once given `filter_ops`. The document's own operators compare, contain and test it as a whole; its members filter, sort and facet once declared as [JSON paths](#json-paths). A row's document holds its numbers as stored, a `json.Number` in an `any` ([numbers in a stored document](../reference/value-model.md#numbers-in-a-stored-document)):
@@ -58,6 +60,8 @@ More on a request's view:
 - `view.IsViewOf(resource)` reports whether a resource is another or a view of it, so code that keeps state for one resource can refuse any other, one over the same table included.
 - The schema routes serve each request its view's document, with its own revision, when the resource is registered with `exchange.RegisterResourceViews` and the function that picks the view ([schema discovery](schema-discovery.md)).
 
+### Path types and absent values
+
 Members are identifiers of 1 to `filter.MaxPathMemberLen` (64) characters of `[A-Za-z0-9_-]`, at most `filter.MaxPathDepth` (8) deep, typed string, int, float, decimal, bool, timestamp or uuid, or an array of one of those (`tags:[]string`, or a struct member of slice type). Operators default to the type's column defaults plus the NULL tests.
 
 A path's value is the member when it has the declared JSON kind:
@@ -75,6 +79,8 @@ A path's value is the member when it has the declared JSON kind:
 Anything else is **absent**: a missing key, JSON null, another kind, a JSON number beyond the digit bound, a timestamp with another offset, a non-object on the way, a NULL column. Absent is SQL NULL on every backend, so the NULL rules above apply: `$ne` / `$nin` / `$not` never match it and `$null: true` does.
 
 Every member is an object key: `tags.0` is the member named `0`, absent when `tags` is an array, and a member named `null` is one like any other.
+
+### How each backend renders paths
 
 | Backend | Rendering |
 |---|---|
@@ -96,6 +102,8 @@ An array path of strings, bools or numbers takes `$contains` by containment on t
 
 `SQLResult.Where` is therefore a selection predicate for a WHERE, ON or FILTER clause, not a value to negate or project.
 
+### Path facets, sorts and cursors
+
 A facetable path counts like a column: terms over its values, ranges over its numbers (`facet:"range:0-5,5+"` on a struct member, `PathDecl.Facet` per request); an absent member is in no bucket. An array path counts terms only, each row once per distinct element.
 
 A path sort key orders like a nullable column (an array path is no sort key): an absent member is NULL, greatest (`NULLS LAST` ascending, `NULLS FIRST` descending), text members by code point.
@@ -110,6 +118,8 @@ A cursor reads the member from the document's row column with the same value rul
 
 `filter.KeyValueOrder` is that rule for any key, compiled once per key: `Read` reads a row's value, `Value` the value a cursor carries, and `Compare` orders two, which a memory backend uses to order rows, exactly as PostgreSQL does.
 
+### Indexing and column storage
+
 Indexing a path:
 
 - The rendered expression is immutable, so an expression index on `filtersql.FieldExpr(dialect, field)` serves it.
@@ -120,11 +130,11 @@ A document column's storage is its `storage` tag: `jsonb` (default), `json`, `te
 
 Run `filtertest.RunPaths(t, schema, backend)` to prove a backend's paths. A merge patch into a typed document member reads back through its path on every backend; a merge into an object the stored document does not hold, such as a nil pointer struct's, writes it whole with the patch's defaults ([typed document behavior](typed-documents.md)).
 
-### Array elements
+## Array elements
 
 `$some` holds when one element of an array meets its condition, `$none` when none does, and `$every` when none fails it: an element the condition is unknown on fails it, as one it is false on does, and an array with no element matches. None of them is ever Unknown: an array that is NULL, empty, or (in a document) not an array has no elements. `$every` takes no empty condition (E2086), which every element meets.
 
-#### Arrays of scalars
+### Arrays of scalars
 
 An array column (`[]string`, `[]int64`, …) or an array path (`paths:"tags:[]string"`, a struct member of slice type) takes a condition on one element: the element type's operators but the NULL tests, combined by `$and` / `$or` / `$not`, every comparison holding for the same element. `{}` holds for any element of the type.
 
@@ -165,7 +175,7 @@ How each backend reads the elements:
 
 An array path is no sort key, and its facets are terms only; schema generation refuses either.
 
-#### Arrays of objects
+### Arrays of objects
 
 A JSON array of objects filters by its elements: every predicate inside one `$some` holds for one element, `$none` holds when no element satisfies them, and `$every` when no element fails them. An element without a member the condition compares, an object lacking it or an element that is no object, is one the condition is unknown on, so it fails `$every` and is no element `$none` of the condition's `$not` counts.
 

@@ -54,7 +54,7 @@ None of its own to load. The settle and catalog timeouts, the savepoint's name a
 | `PoolSettings` (`PoolDefaults`, `PoolConfig`) | struct, embedded in each provider's `Config` | `max_conns` (`10`), `min_conns` (`0`), `max_conn_lifetime` (`1h`), `max_conn_lifetime_jitter` (`5m`), `max_conn_idle_time` (`30m`), `health_check_period` (`1m`), `connect_timeout` (`5s`) | The pool's settings, each refused out of range by its configuration key |
 | `ReaderSettings` (`PoolConfig` with `ReaderPrefix`) | struct, the `reader` key of each provider's `Config` | `dsn` (none), and `PoolSettings`' defaults | A reader handle's pool: its DSN (sensitive; empty opens none) and its own pool settings, each refused by its key under `reader.` |
 
-More on `Config.CommitUnknown`: CockroachDB answers a `COMMIT` its `statement_timeout` or `transaction_timeout` cut short with `57014` whether or not the commit took, where PostgreSQL's `57014` at `COMMIT` is a cancel during the deferred triggers, which rolled the transaction back.
+`Config.CommitUnknown` exists because CockroachDB answers a `COMMIT` its `statement_timeout` or `transaction_timeout` cut short with `57014` whether or not the commit took, where PostgreSQL's `57014` at `COMMIT` is a cancel during the deferred triggers, which rolled the transaction back.
 
 ## When it fails
 
@@ -123,4 +123,4 @@ go test -tags=unit ./...                                                       #
 QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./...       # pgxtest's fixture against PostgreSQL
 ```
 
-`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observing stages](../../docs/operations/observability.md)).
+`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observe stages](../../docs/operations/observability.md)).

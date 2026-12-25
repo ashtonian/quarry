@@ -1,5 +1,9 @@
 # Struct tags
 
+Every struct tag quarry reads and the rules of each, how fields are walked through embedding, how a field's Go type decides its data type and storage, and the tags of a typed document's members.
+
+## The tags
+
 | Tag | Example | Used by | Meaning |
 |-----|---------|---------|---------|
 | `quarry` | `"filter,sort,patch,facet,group,aggregate,search,include"` | all | Subsystems the field joins; `"-"` excludes it. Any other value fails schema generation |
@@ -30,7 +34,7 @@
 | `label`, `description` | `"Name"` | schema response | The field's documentation, as JSON Schema's `title` and `description`: the schema document's `label` and `description` |
 | `json:",string"` | `json:"id,string"` | filter, patch | A bool, integer or float column travels as a JSON string holding its value, as encoding/json writes it ([quoted values](#quoted-values)) |
 
-More on eleven of those tags:
+## Rules for individual tags
 
 - `quarry`:
   - `patch` makes a client write the field in a create, replace and update, `create` in a create alone, and `server` the server alone (`ParseServerMergePatch`): one of the three at most ([who writes a field](../guides/write-rules.md#who-writes-a-field)).
@@ -63,6 +67,8 @@ More on eleven of those tags:
   - Written out on a struct, map or list type that writes itself (`driver.Valuer`), `jsonb`, `json` and `text` declare that the column holds the value's JSON, as `quarry.ColumnType` to a JSON type does ([types that write themselves](#types-that-write-themselves)); a column `ColumnType` declares JSON takes no other of them.
   - `scalar:<type>` marks a struct the database holds as that scalar — `string`, `int`, `float`, `decimal`, `bool`, `timestamp` or `uuid` — which filters and sorts as one (no paths).
   - A struct sort key (a `driver.Valuer` or `encoding.TextMarshaler`) must declare it, or generation fails naming the field and this tag. Undeclared, the database would order the column by its own rules, PostgreSQL a text column by its collation, while a cursor compares the value by code point.
+
+## Misspelled and removed keys
 
 Schema generation refuses a key on a walked field, hidden fields included, that quarry does not read but that misspells one of the keys above:
 
@@ -97,12 +103,16 @@ Schema generation refuses the shapes encoding/json resolves silently:
 - an unexported embedded struct named by the field-name tag;
 - two fields with one column, hidden fields included, at one depth or two.
 
+### Unexported embedded pointers
+
 A field promoted through an unexported embedded pointer is promoted for names, filters and sorts, but nothing fills it. A row scan fills a fresh row, where the pointer is nil, a patch writes a copy, where the caller's row shares it, and reflection can neither allocate that pointer nor point it at a copy.
 
 - So `New` refuses a column it reads whose field is promoted that way, a computed column (`ReadExpr`) included, naming the column, the field and the embedded type.
 - Schema generation refuses `quarry:"patch"` or `quarry:"server"` on such a field ([typed document behavior](../guides/typed-documents.md)).
 - Export the embedded type, or embed it by value: reflection sets the fields an unexported struct embedded by value promotes, as encoding/json does.
 - A column left out of `ReadColumns` is never scanned, so a resource can keep such a field as long as it neither reads nor patches it.
+
+## Stored document member names
 
 A stored document's members are named as encoding/json names them, by the `json` tag alone (`core.JSONFieldsOf`):
 
@@ -114,6 +124,8 @@ A stored document's members are named as encoding/json names them, by the `json`
 - A name two of its fields claim at one depth belongs to neither.
 
 A document type with a tag reflect cannot read whole is refused, as a row type is.
+
+### Document checks and refusals
 
 Reading a row checks each JSON column's member names against its Go type in one pass, each name as decoding reads it, invalid UTF-8 replaced by U+FFFD. It refuses:
 
@@ -129,6 +141,8 @@ A document type holding, at any depth (through pointers, slices, arrays and map 
 - The error names the column or field, the document type, the member's field and the embedded type.
 - A type with its own JSON methods, or one that decodes itself from a JSON string through `UnmarshalText`, is not looked into.
 - The column of an `sql.Scanner`, which decodes the driver's value itself, is refused only when `quarryplan.ScanJSON` names it (`quarryplan.RowScanner`).
+
+## Data types from Go types
 
 A field's data type comes from its Go type (`core.TypeOf`):
 
@@ -147,6 +161,8 @@ A nullable wrapper is its value's type, NULL while `Valid` is false: an `sql.Nul
 - The rule takes exactly those two fields, so `pgtype.Timestamptz`, which adds `InfinityModifier`, stays an `object`.
 - It types the value field as itself, so `pgtype.UUID`'s bare `[16]byte` is `any`, not a `uuid`.
 - Inside a document (an `object` member, a `json` slice's element) a wrapper is the struct encoding/json writes (`core.MemberTypeOf`).
+
+## Declared storage types
 
 Declare physical storage with `quarry.ColumnType(column, core.SQLJSON)` / `core.SQLJSONB`, or `core.WithColumnTypes(map[string]core.SQLType{...})` for a lower-level parser.
 
@@ -242,6 +258,8 @@ The operations are the writes that set a document, or an object within one, whol
   - A merge patch where the column holds no document, which writes the merged object whole.
   - A merge patch into an object below the column that the stored document does not hold, at any depth (a pointer's target, a map's entry, or a struct member its type leaves out when empty), which writes that object whole the same way ([typed document behavior](../guides/typed-documents.md)).
 
+### Members a write leaves out
+
 A member a whole write leaves out, or sends as a `null` its type holds none of:
 
 - Takes its default for the write's operation.
@@ -257,6 +275,8 @@ A patch never fills, nor requires, the members of a stored object it merges into
 - On a patch, a member it requires can neither be removed nor set to `null`, a `null` it holds included: a JSON Patch `remove`, a `replace` or `add` of `null`, a `move` from it, and a merge's `null` are E2077.
 
 `ServerCreate` and `ServerReplace` take a Go value, which carries every member, so no default applies to it and a required member's zero value is stored.
+
+### Decoding bodies in your server
 
 A server that decodes a body into a type of its own, to validate it and run its hooks before `ServerCreateMap` or `ServerReplaceMap`, loses which members the client left out:
 
@@ -287,12 +307,16 @@ made, err := widgets.Table().ServerCreateMap(map[string]any{"id": in.ID, "profil
 
 A replace goes the same way through `ParseReplace` and `ServerReplaceMap` of the members `Members` names: a member the body left out is absent from `Members`, and `ServerReplaceMap` resets it as the parsed request does, to its default on replace or NULL. `ServerReplace` takes the row type whole, so it would write such a member at its zero value.
 
+### Writing default values
+
 `default` is the member's value as its document holds it:
 
 - A member whose kind is string, behind any pointers (`rowtype.Date` and other named strings included), takes the tag's text as written.
 - Any other member reads it as JSON (`default:"10"`, `default:"true"`, `default:"{\"k\":\"v\"}"`).
 
 A member whose type writes no zero value, such as `rowtype.Date`, which encodes no empty date, needs a value: a whole write that leaves it out with no default is refused as a required one is (`member "due" needs a value`), not with the encoder's error. Give it a default, or make it a pointer.
+
+### Member constraints
 
 The constraint tags (`enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems`, `maxitems`) hold a member on every write that sets it, at any depth, in a list's elements and a map's values:
 
@@ -308,6 +332,8 @@ More on the constraint tags:
 - An element added to a list below a document is held to its elements' constraints, but the list's element counts are left to the store.
 
 The schema document publishes the members' rules in the section of each write ([schema discovery](../guides/schema-discovery.md)), and a `quarryopenapi` create or replace body states its own.
+
+### What Define refuses
 
 `Define` refuses, naming the document type and the member:
 

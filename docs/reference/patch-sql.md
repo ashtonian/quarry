@@ -1,5 +1,9 @@
 # How a patch compiles to SQL
 
+How a validated patch becomes SQL: what each operation compiles to, how members of a JSON document are addressed and guarded, how values bind, relation operations, and applying the same update to a row in memory. For whoever calls `patch.BuildPatchSQL` or reads an update's statement.
+
+## What each operation compiles to
+
 `BuildPatchSQL(parsed, dialect, opts...)` folds each column's ordered operations into one expression, so repeated operations on a column compose instead of overwriting each other:
 
 | Operations on a column | SQL |
@@ -38,6 +42,8 @@ An operation below a JSON document field (`/attrs/color` under a `/attrs/*` or `
 | merge, whose object written whole where the column holds no document is refused ([typed document behavior](../guides/typed-documents.md)) | the document is an object; the precondition names no member, and its `Err` is that refusal |
 | merge into an object below the column, a pointer's target, a map's entry or a member left out when empty, whose whole write is refused | the stored document holds an object there; the precondition's `Member` names it, and its `Err` is that refusal |
 
+### When preconditions are checked
+
 What the patch's own earlier operations decide is settled at compile time: a `remove` of a member the patch added holds, a second `remove` of one member fails, and after a whole-field `replace` the rest apply to its value in Go. One settled as failing is E2077 from `BuildPatchSQL`, with the operation's `Index`, as `ApplyValidatedPatch` reports it.
 
 The rest depend on the stored row:
@@ -49,8 +55,10 @@ The rest depend on the stored row:
 The single statement enforces the preconditions as a WHERE guard: a row that fails one is not written. A row that is not written cannot say why, so:
 
 - `quarryplan.Update` adds `quarryplan.UpdatePlan.Conflict`, a read of the rows `Current` locked that returns the position of the first failing precondition, which `quarryplan.UpdatePlan.ConflictError` turns into its E2077.
-- `Update` runs it with `Owner`, after `Current`, and returns that E2077 with the operation's `Index` and `Path`, keeping nothing ([Resource updates](../guides/updates.md)).
+- `Update` runs it with `Owner`, after `Current`, and returns that E2077 with the operation's `Index` and `Path`, keeping nothing ([Update rows](../guides/updates.md)).
 - A caller running `BuildPatchSQL` itself treats a target row its guarded `UPDATE` did not return as that failure.
+
+### Which members can be addressed
 
 A member is addressed by object keys only.
 
@@ -69,12 +77,16 @@ Below any other declared Go type, `ParsePatch` holds the member to it, for SQL a
 
 Each is E2077, and each remove a finding under `WithPatchFindings`.
 
+### Removing the last map entry
+
 A `remove` of an entry of a map or a list the type leaves out when it is empty (`omitempty`) works whatever the row holds:
 
 - Where it leaves the map or the list empty, the same statement drops the member, which the type writes nothing for, so `remove /profile/labels/a` of the last label stores the profile without `labels`, not `"labels":{}`.
 - The drop comes after the patch's last operation on the field, so a later `add` to the map keeps it, and removing the last two keys in one patch drops it.
 - `ComposedPatch.Apply`, the rows a `Judge` is shown and `ApplyValidatedPatch` drop it alike.
 - SQL writes no element of an array, so a list's element is removed by `ApplyValidatedPatch` alone.
+
+### What add and replace store
 
 An `add` or a `replace` writes its member whole, as a whole write of the field writes it ([typed document behavior](../guides/typed-documents.md)), so the row stores what a replace of the document it leaves would:
 
@@ -89,6 +101,8 @@ An `add` or a `replace` whose document the type writes by no value is E2077, and
 
 - An empty value of a member the type leaves out when it is empty (`add /profile/limit 0` for `omitempty`; remove the member instead).
 - An `add` to a fixed-size array, which changes how many elements it holds.
+
+## How values bind
 
 Values bind through the dialect's `MarshalValue(value, core.TypeInfo)` (`filtersql.Dialect`):
 
@@ -106,6 +120,8 @@ An integer above int64, which no provider stores ([integer storage](providers.md
 
 SQLite's `MarshalValue` is `corevalue.StorageValue`, the form [composed updates](#composed-updates) read and write, with a document or an array in [the one text of its value](sqlite.md#stored-documents-and-arrays), which the in-place writes above store through `parse_canonical`.
 
+## Declared column types
+
 `quarry.ColumnType` / `core.WithColumnTypes` carries the physical storage profile into patch paths and binding.
 
 - A declared JSON string, byte slice or scalar slice binds its Go JSON encoding; native SQL arrays keep their array representation.
@@ -114,6 +130,8 @@ SQLite's `MarshalValue` is `corevalue.StorageValue`, the form [composed updates]
 - The database cannot reach inside the text such a column holds, so a merge patch's object for it, an operation below it and an append to its stored list are E2077 unless an earlier operation of the patch writes it whole.
 
 A path that is neither a relation nor has a `SQLColumn` fails with `patch.ErrSQLColumnMissing`, a plain error: the schema is the server's, and the request's path text is never used as an identifier.
+
+## Relation operations and the UPDATE
 
 Relation paths go to `PatchSQLResult.RelationOps`. `RenderRelationOp(op, dialect, ownerPKs, opts)` renders their junction statements for the caller's transaction:
 
@@ -124,7 +142,7 @@ Relation paths go to `PatchSQLResult.RelationOps`. `RenderRelationOp(op, dialect
 
 `PatchSQLResult.Assignments` exposes each folded `ColumnAssignment{Column, Expression}` before rendering the comma-separated `SetClause`. Both forms share `Args` and placeholder numbering. `quarryplan.UpdateBatch` composes these expressions for distinct per-key column patches; its [transaction and exact-preimage contract](../operations/concurrency.md#varied-native-update-batches) applies to every chunk. A row patch with a document-member precondition the stored row decides is E2070 there: update that row with `quarryplan.Update`, whose `Conflict` reports the operation it fails.
 
-A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete statement ([Resource updates](../guides/updates.md)); without a resource, add a trusted table/column projection, scoped WHERE, and correctly offset placeholders, and reject or deliberately handle an empty patch before executing SQL. The [example server](../../examples/server/server.go) runs every update through `Resource.Update`. With `WithChangePredicate()`, `ChangePredicate` ANDed into that WHERE writes only the rows the patch changes; it uses the SET clause's placeholders, so the WHERE's own still start after `ParamCount`.
+A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete statement ([Update rows](../guides/updates.md)); without a resource, add a trusted table/column projection, scoped WHERE, and correctly offset placeholders, and reject or deliberately handle an empty patch before executing SQL. The [example server](../../examples/server/server.go) runs every update through `Resource.Update`. With `WithChangePredicate()`, `ChangePredicate` ANDed into that WHERE writes only the rows the patch changes; it uses the SET clause's placeholders, so the WHERE's own still start after `ParamCount`.
 
 ## Composed updates
 
@@ -132,7 +150,7 @@ A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete s
 
 `patch.ComposePatch(parsed, opts...)` decides what the update writes:
 
-- Each column's operations folded as [SQL compilation](patch-sql.md) describes.
+- Each column's operations folded as [above](#what-each-operation-compiles-to).
 - Columns in the order the patch first touches them.
 - The server's stamped and counted columns dropped from the patch.
 - The stamp and counters.
@@ -142,6 +160,8 @@ A SET clause is not a complete UPDATE. `quarryplan.Update` builds the complete s
 It refuses every patch `BuildPatchSQL` refuses, with the same error.
 
 `ComposedPatch.SQL(dialect, opts...)` renders it for a dialect; `BuildPatchSQL(p, d, opts...)` is exactly the two. Each step takes its own options ([configuration](../guides/patches.md#configuration)) and refuses the other's.
+
+### Applying to a stored row
 
 `ComposedPatch.Apply(row)` applies the update to one row's stored values:
 
@@ -174,6 +194,8 @@ A row's values are in the form a row stores them, `corevalue.StorageValue`'s:
 
 A SQLite column holds the same, a document or an array [respelled in the one text of its value](sqlite.md#stored-documents-and-arrays); a store that compares documents as text, for a unique index say, keeps `quarrysql.Canonical(value, "document")` too.
 
+### What Apply writes per column
+
 `Columns` names the columns the SET clause assigns, in its order, and `RowWrite.Values` what each becomes, as the database writes it:
 
 | Column | Written |
@@ -189,11 +211,15 @@ A patch that assigns no column of its own writes nothing, stamp and counters inc
 
 A row that fails a precondition writes nothing, and `Apply` returns the first failing operation's `Precondition.Err`, the E2077 `Update` returns.
 
+### What Apply refuses
+
 `Apply` also refuses what it cannot write as a database does:
 
 - A stamp of a SQL expression (`WithAutoTimestampSQL`), which only a database evaluates.
 - A counter at `math.MaxInt64`, which PostgreSQL refuses as out of range and SQLite turns into a REAL the row then cannot scan, so the update fails on both.
 - A stored document or array that is not JSON text, which both databases refuse too, or a counter that is not an integer.
+
+### How changed rows are detected
 
 `RowWrite.Changed` is `WithChangePredicate`'s verdict over the patch's columns, the stamp and counters left out, compared as each engine's SQL compares them ([skipping unchanged rows](../guides/updates.md#skipping-unchanged-rows)), but for a document number's scale and the sign of a float array's zero, which only PostgreSQL's and CockroachDB's columns keep:
 
@@ -212,6 +238,8 @@ A row that fails a precondition writes nothing, and `Apply` returns the first fa
 A document's number compares exactly and at a cost linear in its literal, however many digits its value takes (`1e100000` costs what its seven characters do). PostgreSQL's and CockroachDB's updates write `1.0` over `1`, since a read returns the scale.
 
 A document and an array compare through one implementation, `internal/canonical`, which SQLite's `parse_canonical` runs, so `Apply` and SQLite reach one verdict on any stored text. PostgreSQL compares a document as `jsonb` text whatever its column's type, and every other type by the one output text it has per value.
+
+### Agreement with the databases
 
 A test in each provider's corpus (`ComposedPatch_ApplyAgreesWithTheDatabase`) runs every patch the corpus's other patch cases use, and more, on SQLite and PostgreSQL and through `Apply` over the row's stored values. Among them are values another writer stored in other forms:
 

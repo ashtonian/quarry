@@ -44,19 +44,17 @@ sequenceDiagram
     H-->>C: JSON page
 ```
 
-**Entry points:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` body on QUERY or POST; the scope comes from the verified token alone.
+### Request inputs and failures
 
-**Exit points:** Database rows become a typed page and cursor metadata.
-
-**Failure modes:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is E2063, read no further. Database execution and page construction errors reach the HTTP error boundary.
-
-**Dependencies:**
-
-- The request's context, carrying `--request-timeout`, flows to database execution.
-- The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.
-- An update runs in one transaction, on SQLite begun IMMEDIATE, as `quarrysql.Open` opens it, and is run again after a serialization failure or deadlock within `db.cockroachdb.max_attempts` on CockroachDB and `db.postgres.max_attempts`, 1 by default, on PostgreSQL.
-- A write of one product runs in one transaction that reads the row under its lock, holds it to the request's `If-Match`, writes it, and tags the answer with the version it left.
-- A patch answers every target row it matched: those it wrote and those it left as they were.
+- **What a request supplies:** An HTTP list request supplies its parameters in a GET's query string or an `application/json` body on QUERY or POST; the scope comes from the verified token alone.
+- **What it answers:** Database rows become a typed page and cursor metadata.
+- **What fails:** A request whose token is missing, invalid or expired is 401 `E4010` before anything is parsed. Query validation returns the native Parse error. A POST with list parameters in its query string is E2067, and one whose body is not `application/json` 415 E2123; a body over the resource's list body limit (80 KiB at the default limits) is E2063, read no further. Database execution and page construction errors reach the HTTP error boundary.
+- **What it runs on:**
+  - The request's context, carrying `--request-timeout`, flows to database execution.
+  - The Resource compiles the request for its provider's dialect, runs the statements on the provider's database, and owns grammar and page construction.
+  - An update runs in one transaction, on SQLite begun IMMEDIATE, as `quarrysql.Open` opens it, and is run again after a serialization failure or deadlock within `db.cockroachdb.max_attempts` on CockroachDB and `db.postgres.max_attempts`, 1 by default, on PostgreSQL.
+  - A write of one product runs in one transaction that reads the row under its lock, holds it to the request's `If-Match`, writes it, and tags the answer with the version it left.
+  - A patch answers every target row it matched: those it wrote and those it left as they were.
 
 ## Authentication and authorization
 
@@ -72,6 +70,8 @@ The token is the example's own minimal scheme, there to show how an authenticate
   - A forbidden path is 422 `E2084`, refused before any statement runs, so `pricing` changes prices and neither creates nor replaces a product.
   - A delete and a restore carry no body, and any role sends them.
 - **The answer** to a request that is not authenticated is 401 `E4010` with `WWW-Authenticate: Bearer realm="quarry-example"`, adding `error="invalid_token"` when the request carried a token that did not verify (RFC 6750 §3), with a message that says only whether the token was missing, invalid or expired.
+
+### The token command
 
 The `token` command:
 

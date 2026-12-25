@@ -111,23 +111,16 @@ Turn a policy on where aborts are expected: sessions at `REPEATABLE READ` or `SE
 
 ## Read replicas
 
-A provider opened with a reader (`Reader`, or `reader.dsn` through `Open`) runs every read outside a transaction on the reader's pool: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's `REPEATABLE READ READ ONLY` transaction (`quarry.OneSnapshot`), which a hot standby serves.
+A provider opened with a reader (`Reader`, or `reader.dsn` through `quarrypgx.Open`) runs every read outside a transaction on the reader's pool, and everything else on the pool `quarrypgx.New` was given. [Reader handles](providers.md#reader-handles) lists which request goes where.
 
-Everything else runs on the pool `New` was given:
-
-- Every write.
-- Every request in a transaction the resource runs in (`In`, `Provider.Transact`).
-- The application's own statements (`quarryplan.QueryStatement`).
-- The catalog check.
-- A read that asks for the writer with `quarry.Primary()`.
-
-A write is therefore never sent to the reader, whose sessions may refuse every write (`default_transaction_read_only`), as a standby's do.
+- A one-snapshot list's transaction (`quarry.OneSnapshot`) is `REPEATABLE READ READ ONLY`, which a hot standby serves.
+- A write is never sent to the reader, whose sessions may refuse every write (`default_transaction_read_only`), as a standby's do.
 
 A replica applies the primary's commits after they return, so a read on it may miss a write committed a moment before, the caller's own included. Read what must follow a write with `quarry.Primary()` (`devices.Get(ctx, req, key, scope, quarry.Primary())`), or in the write's transaction. The reader's lag is the replica's (`pg_stat_replication.replay_lag` on the primary); quarry neither measures nor bounds it.
 
 A long read on a hot standby can be cancelled by the replay of a change its snapshot still needs: `canceling statement due to conflict with recovery` (SQLSTATE `40001`, which the error carries as `quarry.ErrSerialization`). Turn on `hot_standby_feedback` on the standby, or raise `max_standby_streaming_delay`, or read that request with `quarry.Primary()`.
 
-Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included, so the reader's pool saturation and failures are told apart from the writer's ([observing stages](../operations/observability.md)).
+Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included, so the reader's pool saturation and failures are told apart from the writer's ([observe stages](../operations/observability.md)).
 
 `TestCorpus/Reader_ServesReadsOutsideATransaction` holds the split on a reader whose sessions refuse every write; `TestOpen_OpensTheReadersPool`, `Open`'s pools and their limits.
 
@@ -156,7 +149,7 @@ Tested by:
 - `TestListPartial_WalksInEveryExecMode` runs a list under a field mask.
 - `TestTypedValues_EveryExecMode` runs an update writing a column of each type, a date into a text column among them, which `$eq` and `$in` then find as they find an integer a text column holds, and a walk over a float key whose cursors carry NaN and the infinities. It sends every statement again through database/sql.
 
-Sets and key sets:
+### Sets and key sets
 
 - A set (`$in`, `$nin`, a lookup's `WhereIn`) and a key set of one column bind their members' canonical text as one array, which `= ANY` types as the column's array.
 - A key set of several columns, an include's or an expansion's owners and a pair table's insert without a target table bind each key column as one array typed as the column (`COALESCE($n, ARRAY[(NULL::<table>).<column>])`). An enum's, a domain's or citext's array is among them, which pgx holds no codec for and sends as text: each key binds as its canonical text, which the column reads.
@@ -167,6 +160,8 @@ Sets and key sets:
 - The pair writes and an update by one key over enum keys, which a list or an include refuses to order (see Troubleshooting).
 - Every statement it sent again through database/sql (pgx's `stdlib`).
 
+### Choosing an execution mode
+
 A list under a field mask (`ListPartial`) selects the columns that mask needs, so each set of masked columns is a statement text of its own. Under the two caching modes each is one more prepared statement or description in the connection's cache, which pgx bounds by `StatementCacheCapacity` and `DescriptionCacheCapacity` (512 by default), evicting the least recently used.
 
 | `ConnConfig.DefaultQueryExecMode` | Use |
@@ -175,6 +170,8 @@ A list under a field mask (`ListPartial`) selects the columns that mask needs, s
 | `QueryExecModeCacheDescribe` | Behind PgBouncer in transaction mode with statement caching off |
 | `QueryExecModeDescribeExec` | No cache; one extra round trip per statement |
 | `QueryExecModeExec`, `QueryExecModeSimpleProtocol` | Poolers or proxies that cannot prepare; text encoding |
+
+### Poolers and PgBouncer
 
 What each path needs of the connection, and so of a pooler between the provider and the server:
 
@@ -245,3 +242,10 @@ The planner estimates from the table's statistics, which `ANALYZE` gathers and a
 - *Correlated conditions* (`category` and `brand`, where one implies the other) multiply their selectivities and underestimate; `CREATE STATISTICS … (dependencies) ON category, brand FROM products` and an `ANALYZE` correct that. A condition the planner has no statistics for (a JSON path, a function of a column, a relation's `EXISTS`) takes a default selectivity, so its estimate tells the order of magnitude at best.
 
 The estimate is never a count: show it as one ("about 1.2M"), and ask for `exact` where a client compares totals.
+
+## Dialect settings
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `PostgresConfig.Collation` (a resource's: `quarrypgx.Collation`) | `filtersql.PostgresCollation` | `CollationPgCUTF8` | Code-point collation for string sorts, keyset seeks and string ranges: `CollationPgCUTF8` (`pg_c_utf8`, PostgreSQL 17+) or `CollationC` (`"C"`, PostgreSQL 14–16). Both order by code point; index the sorted columns with the same collation |
+| `PostgresConfig.ContainmentMaxValues` (a resource's: `quarrypgx.ContainmentMaxValues`) | int | `0` (`DefaultContainmentMaxValues`, 256) | Largest `$in` set a jsonb path compares by containment, one GIN probe per member; a larger set joins its members unnested. Negative compares no set by containment (`$eq` still does) |

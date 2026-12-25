@@ -117,7 +117,7 @@ What `Open` sets on the database:
 | `SkipCatalogCheck()` | — | the check reads the catalog | As `skip_catalog_check` above. |
 | `Reader(db)` | `*sql.DB` | none: every read runs on `New`'s database | Runs the reads outside a transaction on `db`, a read-only pool of `New`'s database file ([reader pool](../docs/operations/sqlite.md#reader-pool)). `db` stays the caller's to close. |
 | `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
-| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every statement of a resource's requests and every one that begins or settles their transaction or savepoint ([observing stages](../docs/operations/observability.md)). |
+| `Observer(o)` | `observe.Observer` | none: nothing is reported | Reports each stage the provider runs to `o`: every statement of a resource's requests and every one that begins or settles their transaction or savepoint ([observe stages](../docs/operations/observability.md)). |
 
 More on four of those options:
 

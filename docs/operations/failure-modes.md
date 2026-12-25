@@ -1,8 +1,8 @@
 # Failure modes
 
-By when each is found.
+What can fail and when it is found: as a resource is declared, at the catalog check, as a request is served, as a write runs, and when the database fails. Each entry names the error and where it is explained.
 
-When a resource is declared and bound:
+## When a resource is declared and bound
 
 | Cause | What refuses it |
 |---|---|
@@ -13,7 +13,9 @@ When a resource is declared and bound:
 | A belongs-to and the has-many over its columns that disagree on whether a foreign key holds them | `NewModel` |
 | A resource that declares neither `TenantColumn` nor `Global`, bound on a provider opened to require tenancy (each provider package's `RequireTenancy`) | `ErrTenancyUndeclared`, from `Bind`, `Model.Bind` and `New` |
 
-When the database's catalog contradicts a declaration, so a schema behind the code fails startup rather than every request ([the catalog check](catalog-check.md)):
+## When the catalog contradicts a declaration
+
+A schema behind the code fails startup rather than every request ([the catalog check](catalog-check.md)):
 
 | Cause | Error |
 |---|---|
@@ -25,7 +27,7 @@ When the database's catalog contradicts a declaration, so a schema behind the co
 | A table the catalog lacks | `ErrTableNotFound` |
 | A column a table lacks that the resource's statements name | `ErrColumnNotFound` |
 
-When a request is served:
+## When a request is served
 
 | Cause | Error |
 |---|---|
@@ -35,7 +37,7 @@ When a request is served:
 | A tenant a reached tenant column cannot hold | `ErrTenantInvalid` |
 | An operation the provider does not support | `ErrUnsupported`, an `*quarryerr.UnsupportedError` naming the provider and the operation, refused before anything runs |
 
-When a write runs:
+## When a write runs
 
 | Cause | Error |
 |---|---|
@@ -48,7 +50,7 @@ When a write runs:
 | A write naming a row a belongs-to's target lacks, or another tenant's | The same error, on every provider ([references](../guides/relations.md#references)) |
 | A hard delete of a row a belongs-to names | The same error, on every provider ([references](../guides/relations.md#references)) |
 
-When the database fails:
+## When the database fails
 
 | Cause | Error |
 |---|---|

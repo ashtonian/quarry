@@ -1,6 +1,10 @@
 # Validate a patch
 
+What a patch must satisfy before it is written: the shape of its body, its limits, the paths a schema admits, how each value is judged, and what a failed parse returns. Also how to keep a row whose stored value already breaks a constraint, and how a client checks a write before sending it.
+
 JSON Patch bodies must be arrays of operations; resource Merge Patch bodies must be objects. A root `null` is rejected rather than treated as an empty update. An operation carries only the value it writes: a `remove` of a field, a `move` and a `copy` have no `PatchOperation.Value`, whatever `value` member the client sent. A `remove`, a merge-patch null and a `move`'s source are null writes, so the path's validators run with null.
+
+## Operation limits
 
 Every patch schema — generated, or built with `patch.NewPatchSchema` — has `PatchSchema.MaxOperations` `patch.DefaultMaxOperations` (50) unless it is set (0 is unlimited).
 
@@ -8,6 +12,8 @@ Every patch schema — generated, or built with `patch.NewPatchSchema` — has `
 - Code generators can read this constant without constructing a resource.
 - JSON Patch may repeat an operation on one field up to this count; a body budget must account for each operation's path and value envelope.
 - The parser's raw-input byte limit and declared field-value bounds remain independent limits.
+
+## Relation keys and their limits
 
 A relation operation's value is a list of target keys, decided when it parses so that nothing the parser accepts is refused later for its shape.
 
@@ -29,6 +35,8 @@ Every key is a junction row written or removed per owner, the rows the update ta
 - A replace's removal of the members it leaves out is not counted: the pairs stored bound it, not the request.
 - The schema document serves the bound as `write.max_pairs`.
 
+## Schema paths
+
 A schema's paths are its own:
 
 - `NewPatchSchema(resource, paths)` checks every key as a policy checks its patterns, every path schema and its operations. A key is checked as a JSON Pointer, its leading `/` included, whose tokens are each a literal, `*` or `**`; `name` or `attrs/*` is refused, since a request path would never match it.
@@ -40,6 +48,8 @@ A schema's paths are its own:
 - `UpdatePath(key, update)` changes a declared path (a validator, a narrower operation set), checked as `NewPatchSchema` checks one, for every parse that starts after it.
 
 An exact key is matched before a pattern, and patterns most specific first. `patch.IsValidOp` and `patch.Ops` name the recognized operations.
+
+## How each value is judged
 
 A field tagged `json:",string"` takes its value as a JSON string holding it (`{"id":"9007199254740993"}`), as it reads in responses; a bare JSON number is E2077, while a Go number passed in code is the value. A `test` compares canonical text, and a `copy` or `move` between a quoted and an unquoted field is refused ([quoted values](../reference/struct-tags.md#quoted-values)).
 
@@ -53,7 +63,7 @@ Both wire formats judge each value by one rule:
 
 They frame failures their own way: a JSON Patch failure names its operation's index (`at index 0`, `Error.Index`), a merge patch's names only the path. A merge null on a field that cannot hold null reports that it is not nullable rather than that `remove` is not allowed.
 
-What a failed parse returns:
+## What a failed parse returns
 
 - A parse with a nil schema is an error.
 - A rejected patch returns no executable `ParsedPatch`.
@@ -77,12 +87,16 @@ if errors.As(err, &pe) {
 
 Traverse joined errors through `Unwrap() []error` to collect every parse failure. One operation reports at most its first 10, an array failing once per element and a typed document once per member at fault included; when it fails for more, its first error's `Details` holds how many (`patch.DetailFailureCount`, `"failures"`). The TypeScript SDK mirrors the constraint names and limits; multiple merge-patch failures throw `SchemaValidationErrors`, whose `errors` contains the individual failures and whose inherited field/code identify the first.
 
+## Paths and patterns
+
 Paths are RFC 6901 JSON Pointers: `/labels/a~1b` addresses the key `a/b`, and `~0` escapes a tilde. Patterns match tokens:
 
 - `*` matches exactly one token and `**` zero or more, wherever it stands, so `/labels/**` matches `/labels` itself.
 - A token is a literal, `*` or `**`: a policy refuses a pattern whose token holds `*` among other characters (`/internal_*`) when it is built.
 - An empty key is a token, so `/labels/*` admits `/labels/` but not `/labels//x`.
 - Among overlapping patterns the most specific decides: more leading literal tokens, then fewer `**`, then fewer `*`.
+
+## Checks on each operation
 
 | Check | Behavior |
 |---|---|
@@ -102,7 +116,7 @@ Paths are RFC 6901 JSON Pointers: `/labels/a~1b` addresses the key `a/b`, and `~
 | Runtime transfer destination | Validate the resolved value against destination nullability and validators after preceding operations run |
 | `test` | Exact JSON comparison; `1.0` equals `1`, but missing paths or different document members fail E2077 |
 
-More on seven of those checks:
+### Clearing, nullability and value rules
 
 - Clearing takes `remove`:
   - A null within a document is a JSON value of the document, and a relation's null is its clear (a `replace` with no keys).
@@ -137,6 +151,8 @@ More on seven of those checks:
 Integral decimal/exponent values remain exact through the supported integer range. Fractional JSON literals that would change on float64 decimal round-trip are rejected rather than rounded. A [decimal field](../reference/value-types.md#decimals) takes any JSON number or numeric string exactly, as its canonical text. A [byte column](../reference/value-types.md#bytes) takes base64 text and holds the bytes it encodes. A `test` operand preserves its supplied shape rather than filling missing struct members.
 
 
+## Default operations per type
+
 Default operations per type. `remove` follows nullability: it is dropped for non-nullable fields (and rejected in `patch_ops` on them) and added for nullable scalars such as `*bool` or `*uuid.UUID`. `GeneratorOptions.DefaultPatchOps` replaces a type's defaults as given:
 
 <!-- BEGIN rendered patch-operations: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->
@@ -166,6 +182,8 @@ Default operations per type. `remove` follows nullability: it is dropped for non
 
 <!-- END rendered patch-operations -->
 
+## Nesting depth limits
+
 A merge patch is bounded like the JSON Patch it stands for: a member nested `d` objects deep is a `d`-segment pointer (`MaxDepth`, E2074), and each top-level member and each nested object that merges counts as one operation against `MaxOperations` (E2066). Scalar and array members count toward neither — however many an object holds, they compile to one bound value, and an array replaces whole rather than merging.
 
 Every value a patch or a body writes is also bounded by `MaxDocumentDepth` (default 64, at most 1,000). The document it leaves at its field nests at most that many levels, arrays and objects alike, or the operation is refused with E2074 naming its path before any SQL is built. That covers:
@@ -193,6 +211,8 @@ for _, finding := range parsed.Findings() {
 }
 ```
 
+### What becomes a finding
+
 A finding is one of:
 
 - A broken `enum`, `min`, `max`, `numeric`, `minlen`, `maxlen`, `minitems` or `maxitems`, a typed document member's among them ([document member rules](../reference/struct-tags.md#document-member-rules)), whose `Err` names the member's path (`/profile/mode`) where `Path` names the operation's.
@@ -211,7 +231,9 @@ Everything else is refused with the error a parse without the option returns:
 - A value of another type, a document member's included.
 - A merge into a type with JSON methods of its own.
 - A relation's keys.
-- The [policy](policies.md#policy) and the request's validators.
+- The [policy](policies.md#patch-policies) and the request's validators.
+
+### Document member findings
 
 SQL writes a document without decoding it, so a merge patch is held to the Go type of the document it merges into. Three merges are that last kind of finding, each naming the member in `Finding.Member` by its path in the row:
 
@@ -235,6 +257,8 @@ What is no finding:
 - A JSON Patch `add` or `replace` of part of an object: it writes the member whole ([document members](../reference/patch-sql.md#document-members)).
 
 `Path` is the field for a merge (`/profile`), as for every other finding. An operation that leaves several such members has a finding for each, and a parse without the option refuses each, at the member's own path. The parse reads no row, so a partial object is a finding even where the row holds the rest of it.
+
+### Writing a patch with findings
 
 A patch with findings is written by an update with a `Judge` and by nothing else.
 

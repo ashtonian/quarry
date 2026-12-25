@@ -1,8 +1,10 @@
 # Serve over HTTP
 
-`exchange.Routes(devices, scopeOf)` builds the routes of every verb the resource declares (`quarry.Operations`), each run under the scope `scopeOf` gives the request, and a binding mounts them: `quarryhttp` on a `ServeMux` ([HTTP contract](../reference/http-requests.md)). Each route is the steps below, which a handler of the application's own takes the same way.
+How to serve a resource over HTTP: the routes `exchange.Routes` builds and `quarryhttp` mounts, what each reads and answers, and how to use another router or another encoding.
 
-For lists:
+`exchange.Routes(devices, scopeOf)` builds the routes of every verb the resource declares (`quarry.Operations`), each run under the scope `scopeOf` gives the request, and a binding mounts them: `quarryhttp` on a `ServeMux` ([HTTP routes](../reference/http-routes.md)). Each route is the steps below, which a handler of the application's own takes the same way.
+
+## Serving lists
 
 1. The list route decodes the query string (`exchange.ParseQuery`), or reads the body of a `POST` to `{collection}/query`, and `devices.Table().ParseList` (`ParseListPost`) validates the JSON and flat filters, sort, cursor, page size, total, facets and includes.
 2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` runs it:
@@ -20,6 +22,8 @@ Each statement reads its own snapshot, so a write that commits between them can 
 
 In a transaction ([Transactions](transactions.md)) it reads there when the transaction holds one snapshot for its life — any SQLite transaction, a PostgreSQL one at `REPEATABLE READ` or `SERIALIZABLE`. It is refused with `quarry.ErrSnapshotIsolation` at PostgreSQL's `READ COMMITTED`, which `Provider.Begin` gives, before any row returns. Give the request context a deadline.
 
+## Serving updates
+
 For updates, the item route is `PATCH /api/devices/{id}`, a wildcard per key column in key order (`{warehouse_id}/{sku}` for a key of two).
 
 An item URL carries a path segment per key value, each escaped on its own (`/stock/w1/a%2Fb` for the key `("w1", "a/b")`), as `client.ItemPath(key...)` writes it. The route reads each, unescaped, as its column's text (`devices.Table().ParseKey(texts...)`). A text its column cannot hold is `quarry.ErrNoSuchKey`, a row not found (404 E2101). The batch route reads each `id[]` the same way and targets the rows with `quarry.ByKeys(keys...)`.
@@ -35,12 +39,16 @@ Neither holding a row means not found.
 
 A patch that changes relations runs the owner statement and the membership changes for the rows it matched in one transaction (a savepoint in the resource's transaction, under `In`), and `RelationRows` counts the junction rows they deleted and inserted. `devices.UpdateBatch(ctx, rows, scope, limits)` applies a [varied batch](../operations/concurrency.md#varied-native-update-batches) in one transaction.
 
-The other write routes read their body as the update route does, bounded by the resource's `PatchBodyLimit` (`WithMaxInputSize`: [parser options](../reference/parser-options.md)) and named by its `Content-Type`, and run under the same scope ([Writes](creates.md)):
+## Create, replace, delete and restore
+
+The other write routes read their body as the update route does, bounded by the resource's `PatchBodyLimit` (`WithMaxInputSize`: [parser options](../reference/parser-options.md)) and named by its `Content-Type`, and run under the same scope ([create rows](creates.md)):
 
 - **Create**, `POST /api/devices` with one object or an array: `devices.Table().ParseCreateRequest(contentType, body)`, then `devices.Create(ctx, reqs, scope)`, which composes each row with its defaults, key, tenant and stamps and inserts them in one transaction, all or none. One row's answer carries its `Location`, and its `ETag` under a tagger.
 - **Replace**, `PUT /api/devices/{id}` with the row whole: `devices.Table().ParseReplaceRequest(contentType, body)`, then `devices.Replace(ctx, req, key, scope)`, which writes every member the body writes and resets every member it leaves out. A member the replace holds (the key, the lifecycle columns, a read-only or create-only field) may be left out, or carry its stored value; another value is 409 E2092.
 - **Delete**, `DELETE /api/devices/{id}` or the batch's `id[]`: `devices.Delete(ctx, target, scope)`, which stamps the deleted column on a resource that declares `DeletedColumn` and removes the rows otherwise, with their pairs.
 - **Restore**, `POST /api/devices/{id}/restore`: `devices.Restore(ctx, quarry.ByKey(key), scope)`, which clears the deleted column.
+
+## Errors from failed statements
 
 A failed statement is a `*quarryerr.StatementError` naming the resource's table and the statement (`page`, `owner`, `commit`, …) with the driver's error as its cause.
 

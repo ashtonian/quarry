@@ -1,5 +1,9 @@
 # Parser and generator options
 
+The limits and switches of the request parsers (`core.ParserConfig`) and of schema generation, with their defaults, and the options that narrow them for one request.
+
+## Parser limits
+
 `Option`s build a `*ParserConfig` (start from `DefaultConfig()`); `quarry.New` accepts them through `quarry.ParserOptions`.
 
 The limits follow one rule, which filters and patches read alike through `(*ParserConfig).Effective`:
@@ -34,6 +38,8 @@ A parser built directly (`filter.NewFilterParser`, `patch.NewParser`) with a neg
 
 <!-- END rendered parser-options -->
 
+## Generator options
+
 `GeneratorOption`s configure a `SchemaGenerator` (`NewSchemaGenerator` or `WithGeneratorOptions`):
 
 | Option | Type | Default | Description |
@@ -54,12 +60,16 @@ A parser built directly (`filter.NewFilterParser`, `patch.NewParser`) with a neg
 
 `WithColumnMapper(m)`: the mapper's SQL is trusted and emitted as written, so it quotes any name a statement must quote (a reserved word, a mixed-case column).
 
+## Patch schema limits
+
 A patch schema carries the two limits a patch is held to beside the parser's. Set them on a resource's schemas in `quarry.CustomizeSchemas` (`s.Patch`, `s.ServerPatch`), or on a schema built with `patch.NewPatchSchema` before it serves requests:
 
 | Field | Type | Default | Description |
 |--------|------|---------|-------------|
 | `PatchSchema.MaxOperations` | int | `patch.DefaultMaxOperations` (`50`) | Operations in one patch, a merge patch's members and merged objects counted (E2066); `0` is unlimited. A create or a replace body is not counted |
 | `PatchSchema.MaxRelationValues` | int | `patch.DefaultMaxRelationValues` (`1000`) | Keys one operation on a relation path names, repeats counted once (E2119, `Details` `count` and `limit`); `0` is unlimited. Served in the schema document as `max_relation_values` |
+
+## Identifiers and quoting
 
 Table names and columns must be SQL identifiers (`[A-Za-z_][A-Za-z0-9_]*`); `TableName`, `ColumnName` and `MappedExpr` return an error otherwise, so a bad tag fails at schema generation. `MappedExpr` leaves the column unchecked when a `ColumnMapper` renders it. A resource's column must not begin with `quarry__`, in any case, which `New` refuses ([reserved column names](providers.md#reserved-column-names)). A table may take any name, one a statement gives its own rows among them ([table names](providers.md#table-names)).
 
@@ -69,6 +79,8 @@ Every statement quotes the tables and columns it names (`"user"."order"`) and qu
 - SQLite compares names without regard to case.
 - Qualifying matters on SQLite, which reads an unqualified quoted name that matches no column as a string literal: a misspelt column is an error at execution, never a constant.
 
+## The field-name tag
+
 `WithFieldNameTag` changes schema field names, and typed patch application reads and writes each top-level field under that name. The option does not teach `encoding/json` a different struct-tag convention: a row is still encoded under its `json` names, and so are the members of a struct inside a JSON column.
 
 ## Request-specific options
@@ -77,11 +89,11 @@ Parser limits, the JSON decoder, the clock and schema-generation options are `co
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `quarry.WithPatchConstraints(pc)` | `quarry.PatchOption` | none | Holds the operations to `patch.PatchPolicyConstraints` inside `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and the create parsers ([policy](../guides/policies.md#policy)) |
+| `quarry.WithPatchConstraints(pc)` | `quarry.PatchOption` | none | Holds the operations to `patch.PatchPolicyConstraints` inside `ParsePatch`, `ParseMergePatch`, `MergePatchMap`, `ValidateOperations`, `ApplyPatch` and the create parsers ([policy](../guides/policies.md#patch-policies)) |
 | `quarry.WithPatchValidators(validators...)` | `quarry.PatchOption` | none | The request's `patch.PatchValidator`s, after the policy's: checks that close over who is asking. Repeated, they add up in order |
 | `quarry.WithPatchFindings()` | `quarry.PatchOption` | off: a broken constraint refuses the body | Keeps the declared constraints a patch breaks, and the document members it could leave as their type never writes them, on it (`ParsedPatch.Findings`) for the update's `quarry.Judge` to decide; without one the write is `ErrUnjudged`. A create's and a replace's body are refused as ever ([findings](../guides/patch-validation.md#keeping-broken-constraints)) |
 
-Builder options (`filtersql.List*`, `filtersql.With*`, `patch.With*`) are in [queries](../guides/lists.md#configuration) and [patches](../guides/patches.md#configuration).
+Builder options (`filtersql.List*`, `filtersql.With*`, `patch.With*`) are in [the list query builder](list-query.md#list-query-options) and [patches](../guides/patches.md#configuration).
 
 ## Per-call filter cost
 

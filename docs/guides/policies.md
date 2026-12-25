@@ -1,5 +1,7 @@
 # Server policies
 
+How a server restricts what a request reads and writes beyond the request's own filter: the fields a policy may name, the constraints it ANDs into a scope, and the paths and values a patch policy admits.
+
 ## Policy fields
 
 A server policy (`Scope.Policy`, `Scope.Governance`, `Scope.Related`, `ListPolicy`) can name fields a request cannot. A constraint's `Field` that names a system field, the key, tenant or soft-delete column the resource declares, resolves to it. Any other name must designate exactly one of:
@@ -51,63 +53,7 @@ More on three of those constraints:
 
 `Negate` negates one constraint.
 
-Underneath, `NewListQuery(filterSchema, sortSchema, dialect)` returns a `*ListQuery` (or the [key](lists.md#configuration) error), whose `Build(opts...)` returns a `*ListResult`:
-
-| Field | Content |
-|---|---|
-| `Fragment` | `WHERE … ORDER BY … LIMIT n` to append to `SELECT … FROM <table>`, the schema's `Name` |
-| `Where`, `OrderBy`, `Args` | The parts, for custom composition: the page's predicate and order alone, on every dialect, so on CockroachDB a statement composed from them sorts every row `Where` selects where `Fragment` reads segments. `Args` bind both |
-| `FetchLimit` / `Limit` | Rows to fetch (limit + 1) / the requested page size |
-| `Cursor` | The keyset plan `NewPage` needs |
-| `CountSQL`, `CountArgs` | `SELECT COUNT(*)` with the same WHERE (`ListWithTotal`); under `ListCountUpTo(n)`, `SELECT COUNT(*) FROM (SELECT 1 … LIMIT n) AS bounded` |
-| `EstimateSQL`, `EstimateArgs` | `EXPLAIN (FORMAT JSON) SELECT 1` with the same WHERE and arguments, for `ListWithTotal(TotalEstimated)` on a dialect that estimates (`Dialect.EstimateRows`: PostgreSQL); scan with `ScanEstimate` |
-| `Facets` | One `WITH quarry__base AS … UNION ALL` facet query (`ListFacets`); scan with `ScanFacetUnion` |
-| `Sort` | The parsed sort |
-
-On CockroachDB, for a sort no index orders as the walk does (a nullable, float or decimal key), `Fragment` also selects the rows whose key is among the first page of each segment an index does order ([sort indexes](../reference/cockroachdb.md#differences-from-postgresql)). So the page reads a page of rows per segment rather than every row the filter selects.
-
-`NewPage(rows, res.Limit, res.Cursor, value)` truncates the fetched rows, restores presentation order after a backward seek, sets `has_next_page` / `has_prev_page`, and mints `start_cursor` / `end_cursor` (only toward pages that exist): a flag is set exactly when its cursor is.
-
-- An empty page, whether the query returned nil rows or none, has `items` `[]`, never `null`, and sets neither flag, even after a seek. A cursor replayed after the rows on its side were deleted, or under another filter, has no row to mint a cursor from, so the client starts again from the first page.
-- A limit below 1 is an error, whatever the rows.
-- `value(row, column)` resolves a key column; `CursorValueByTag(row, "db", column)` does it by struct tag.
-- A key of a scalar type reads the value as its column's stored value (`corevalue.StoredScalar`), whatever Go value the driver scanned: a DATE that pgx scans into a `time.Time` mints its date, a numeric's text its number, SQLite's 0 or 1 a boolean. So the next request accepts every cursor a page mints.
-
-The keys:
-
-- Keys are the sort fields plus the primary key declared on the resource; NULL sorts greatest (`NULLS LAST` ascending, `NULLS FIRST` descending) and seeks are NULL-aware.
-- A sort key is nullable when its field's type holds NULL (`core.IsNullableType`): a pointer, slice, map or interface, or a type whose zero value scans NULL and writes it back, such as `sql.NullInt64`, `sql.NullTime`, `sql.Null[T]`, `uuid.NullUUID` or `decimal.NullDecimal`.
-- A UUID or decimal type is not, though it is an `sql.Scanner`: it scans NULL as a value it writes (the nil UUID) or refuses it, so its keyset carries no NULL branches.
-- Cursors carry a generation and are capped at 4 KiB; a token from another sort or generation fails with E2082.
-
-A release reads cursors of its own generation only.
-
-- A token of another generation is E2082 with the message `unsupported cursor version`, whatever it holds.
-- A malformed one, including a token of this generation with a member the format does not define, is E2082 `invalid cursor data`.
-- Any change to a token's members comes with a new generation, so during a rolling deploy across two generations each replica answers the other release's cursors with `unsupported cursor version`, and the client starts again from the first page.
-- A value of a member an older release refuses changes no member and keeps the generation: that release answers such a token with E2082, and the client starts again just as it would, while every other cursor still resumes.
-- A NaN or infinite float key ([non-finite floats](lists.md#non-finite-numbers)), which a release that predates carrying them refuses to decode, is `invalid cursor data`.
-- An int or float path key's decimal text ([JSON paths](json-documents.md#json-paths)), which a release that predates it refuses for the key, is `invalid cursor value for field`.
-
-A statement the list builder does not write, such as a search ordered by a computed rank, pages the same way from its own keys. Each `filter.CursorKey` names the key, what it orders by (`Column` of `Table`, which the dialect quotes, a computed `Expr`, or a document member's `Path`), the result column a token reads it from (`Column`), its type and direction, and whether it can be NULL.
-
-- `filtersql.OrderByKeys(dialect, keys, reverse)` renders the `ORDER BY`.
-- `filtersql.SeekPredicate(dialect, keys, token, bind)` checks the token against the keys (`ValidateCursor`, E2082 for a token minted under other keys), normalizes its values and renders the rows strictly after it, binding every value through `bind`.
-- `CursorPlan{Keys: keys}.Token` mints the next token from a page's last row.
-- `filter.EncodeCursor` turns a token into the opaque cursor a client sends back, and `filter.DecodeCursor` reads that cursor into the token `SeekPredicate` takes.
-
-Keys may mix directions; NULL placement and seeks follow the rules above.
-
-Facets, search and array arguments:
-
-- Facets name facetable fields; any other name is E2071, like an unknown filter field.
-- `New` and `WithPaths` refuse a facet, as they refuse a sort key, over a column `quarry.ReadColumns` leaves out: its buckets would carry the withheld values.
-- A filter, search or relation correlation over such a column is refused too (by `NewModel` for a relation a model declares), since which rows match discloses the values, unless `quarry.QueryOnlyColumns` names the column.
-- A relation facet counts distinct owners per target, and `BuildIncludeQuery` returns distinct `(owner, target)` pairs, at most `WithMaxIncludePerRelation` per owner, so two junction rows pairing the same rows (typed edges) count once.
-- Search covers string fields; schema generation refuses `search` on any other type unless a `ColumnMapper` supplies the expression.
-- On PostgreSQL an array argument binds as its elements' canonical text (`[]string`), which the column's array type reads, so pgx sends it in every query mode, including `QueryExecModeExec` and the simple protocol.
-
-## Policy
+## Patch policies
 
 A policy restricts the paths a patch may write and the values it may write there. It holds for every request it is given to, so it is built once, at startup:
 
@@ -118,6 +64,8 @@ pc, err := patch.NewPatchPolicyConstraints(
 	patch.ValidateWith(noControlCharacters),
 )
 ```
+
+### Request validators
 
 A check that depends on who is asking is the request's own: a `patch.PatchValidator` (`func(op *patch.PatchOperation) error`) that closes over the application's identity of the caller, given to the parse with `quarry.WithPatchValidators`. quarry defines no identity and reads none:
 
@@ -133,6 +81,8 @@ closer := func(op *patch.PatchOperation) error {
 parsed, err := issues.Table().ParseMergePatch(body, quarry.WithPatchConstraints(pc), quarry.WithPatchValidators(closer))
 ```
 
+### Policy options
+
 | Option | Effect |
 |---|---|
 | `ForbidPaths(patterns...)` | Forbid writing the paths the patterns match (E2084). A pattern is a JSON Pointer whose tokens are each a literal, `*` (exactly one token) or `**` (zero or more): `/tenant_id`, `/internal/**` |
@@ -145,6 +95,8 @@ parsed, err := issues.Table().ParseMergePatch(body, quarry.WithPatchConstraints(
 - A value constraint given twice for one pattern.
 - A `ValueConstraint.Pattern` that does not compile.
 - A nil validator.
+
+### Enforcing a policy
 
 The policy is immutable. Enforcing it:
 
@@ -159,6 +111,8 @@ A refusal, the policy's or a validator's, is framed as a parse failure is:
 - A member of a merge patch, a create body or a replace body its path alone.
 - A batch create's row its index in the batch.
 
+### How allowed values compare
+
 `AllowedValues` and `DeniedValues` compare as the path's scalar type orders it (`corevalue.CompareCanonical`):
 
 - Numbers by value, a decimal path's exactly.
@@ -171,6 +125,8 @@ A document path, or one no schema types, compares as JSON (`corevalue.JSONEqual`
 `DeniedValues` also refuses a timestamp in the same microsecond as a listed one, as PostgreSQL rounds both (`corevalue.MicrosecondTimestamp`), since a `TIMESTAMPTZ` column would hold the write as the denied value: `…05.0000004Z` is denied by `…05Z`, and is allowed only by itself.
 
 `PatchPolicyFromWritableFields` builds a policy forbidding every path a writable-field set leaves out.
+
+### What each operation is judged on
 
 Policy judges what each operation writes, not its envelope. A whole value writes every path below its own, a merge object writes the members it names, a `remove` writes null whatever `value` it carries, a `move` writes its source as well as its destination, and a `test` writes nothing.
 
@@ -190,5 +146,3 @@ Policy judges what each operation writes, not its envelope. A whole value writes
 - **Affected paths.** `ParsedPatch.AffectedPaths`, and `AuditInfo`'s `affected_paths`, list every path the operations write: a `move`'s source included, a `test`'s path not.
 
 `copy` / `move` validate the resolved source against destination nullability, normalization, and validators after preceding operations run. Copy budgets count every serialized source, including overwrites. These checks complement authorization; the application still decides who may modify the resource.
-
-[Error catalog](../reference/error-codes.md) · [Relations](related-rows.md#change-membership) · [Pair tables](pair-tables.md#update-membership)

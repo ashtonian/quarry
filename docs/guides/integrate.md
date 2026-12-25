@@ -1,17 +1,19 @@
 # Integrate quarry into an application
 
+What quarry owns in an application and what the application keeps: the provider it opens, the contract a row type holds to, and where custom schemas and SQL expressions go. Read it before wiring quarry into a service.
+
 ## Ownership
 
 quarry validates requests, compiles them under the server's scope, and runs them on the provider the application opened. It does not create tables, migrations or indexes, authenticate callers, retry writes (but for the CockroachDB provider, which runs a write in a transaction of its own again after a serialization failure: [CockroachDB](#cockroachdb)), or emit audit events. Choose the smallest entry point your application needs.
 
 | Existing application | Use |
 |---|---|
-| A resource API: lists, gets and writes | A provider (`quarrysql.Open`, `quarrypgx.Open` or `quarrycrdb.Open`, or `quarryprovider.Open` to choose one by configuration), `quarry.New[T](provider, table)`, then `exchange.Routes` mounted by `quarryhttp`, or `List`, `Get`, `Create`, `Replace`, `Update`, `Delete` and `Restore` from handlers of its own ([Serving over HTTP](serve-over-http.md)) |
+| A resource API: lists, gets and writes | A provider (`quarrysql.Open`, `quarrypgx.Open` or `quarrycrdb.Open`, or `quarryprovider.Open` to choose one by configuration), `quarry.New[T](provider, table)`, then `exchange.Routes` mounted by `quarryhttp`, or `List`, `Get`, `Create`, `Replace`, `Update`, `Delete` and `Restore` from handlers of its own ([Serve over HTTP](serve-over-http.md)) |
 | A router other than `net/http`'s, or an encoding beside JSON | A binding of its own over `exchange.Routes`, or `quarryhttp.WithCodec`, held to the contract by `exchangetest.Check` ([Another router](serve-over-http.md#another-router), [Another encoding](serve-over-http.md#another-encoding)) |
 | Entity-tags and conditional writes | `exchange.WithTagger` with `rowtag.Version`, `rowtag.Digest` or a tagger of its own ([Entity-tags](serve-over-http.md#entity-tags)) |
 | A typed repository with its own statements | `quarryplan.QueryStatement` with `quarryplan.Columns`, or `quarryplan.ListQuery` / `quarryplan.ListPlan.Fragment` to compose the request into its SQL |
 | Writes of its own that must commit with quarry's | `Provider.Begin`, or its own transaction through `quarrysql.Tx` / `quarrypgx.Tx` / `quarrycrdb.Tx`, then `Resource.In` ([Transactions](transactions.md)) |
-| A read-modify-write that runs again when the database aborts it | `Provider.Transact`, with `ForUpdate` reads ([Concurrency](write-concurrency.md)) |
+| A read-modify-write that runs again when the database aborts it | `Provider.Transact`, with `ForUpdate` reads ([Concurrent writes](write-concurrency.md)) |
 | An existing SELECT or UPDATE builder | `filtersql.NewSQLBuilder` and placeholder offsets |
 | Rows held in the process, with no database server, for tests or development | `quarrysql.Open` on its default DSN, `:memory:`: SQLite in memory on one connection ([SQLite](#sqlite)) |
 | A non-SQL store of its own | Parsed filters with `filtermem.Evaluate` ([evaluating outside SQL](filter-outside-sql.md)); typed patch application where supported |

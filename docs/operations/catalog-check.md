@@ -1,5 +1,7 @@
 # The catalog check
 
+What the catalog check compares between a resource's declaration and the database's schema, when it runs, what it refuses and how to skip it. Read it when a resource fails at startup or on its first request with a declaration error.
+
 A resource declares its columns in its struct tags, and the schema the migrations created declares its tables' columns.
 
 - A column the table lacks fails every statement that names it (`no such column`), so every request of the resource fails.
@@ -12,13 +14,15 @@ The providers check each resource against the catalog once and keep the verdict 
 - PostgreSQL and CockroachDB: its tables, its columns and their types, its unique constraints and its has-many rules.
 - SQLite, which declares no column type a resource could contradict: its tables, its columns, its unique constraints and its has-many rules.
 
+## Calling Provider.Check
+
 `Provider.Check(ctx, tables...)` checks every resource built on the provider that no read has answered: one built since the last `Check`, and reads the catalog of `tables`, tables no resource names that a policy looks up (below). It reads the catalog for all of them in one round trip, bounded by the catalog timeout (`catalog_timeout`, `5s` by default; `quarrysql.CatalogTimeout`, `quarrypgx.CatalogTimeout`, `quarrycrdb.CatalogTimeout`):
 
 - On PostgreSQL and CockroachDB, two statements in one batch:
   - The columns (`pg_attribute`, `pg_type` and `pg_enum`, each domain resolved to its base type, with whether the database fills the column).
   - The constraints: unique indexes (`pg_index`, `pg_class`) and foreign keys (`pg_constraint`).
 - On SQLite, two statements through its pragma functions:
-  - The tables, their columns and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_info`).
+  - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_info`).
   - The foreign keys (`pragma_foreign_key_list`, with `pragma_foreign_keys`: whether the connection enforces them).
 
 Call it in `main` once every resource is bound, and before serving, as `database/sql`'s `Ping` checks a connection, so a misdeclared resource fails startup rather than a request; the [example server](../../examples/server/README.md) does:
@@ -35,7 +39,11 @@ if err != nil {
 }
 ```
 
-It judges the columns the resource reads from its table, but for those it computes (`ReadExpr`), and each relation's key columns in its pair table and in its target's table. It refuses a column:
+## What the check refuses
+
+### Enum values and missing columns
+
+The check judges the columns the resource reads from its table, but for those it computes (`ReadExpr`), and each relation's key columns in its pair table and in its target's table. It refuses a column:
 
 - the database declares an enum, directly or through a domain, and the resource declares no enum of (`storage:"enum"`);
 - the resource declares an enum of, and the database's column is none;
@@ -43,7 +51,9 @@ It judges the columns the resource reads from its table, but for those it comput
 
 A column the table lacks refuses the resource with `ErrColumnNotFound`, naming it, but for one it computes (`ReadExpr`).
 
-It refuses a column a create leaves to the database, a `DatabaseDefault` column or, under `DatabaseKeys`, a key column but the tenant's, that the database does not fill, with a `*quarryerr.DeclarationError` naming the column. The database fills:
+### Columns a create leaves unfilled
+
+The check refuses a column a create leaves to the database, a `DatabaseDefault` column or, under `DatabaseKeys`, a key column but the tenant's, that the database does not fill, with a `*quarryerr.DeclarationError` naming the column. The database fills:
 
 - A column with a default of its own (a serial's `nextval`, `gen_random_uuid()`) or of a domain it is.
 - An identity or a generated column.
@@ -58,7 +68,9 @@ quarry: serials: declares DatabaseKeys(), which table serials does not hold: col
 
 Give the column its `DEFAULT`, or make the key an identity, in a migration; or declare the column one the resource writes, without the option.
 
-It refuses a key (`PrimaryKey`, `"id"` by default) that does not hold every column of the table's primary key, or of a unique index over every row whose columns are all `NOT NULL` ([a key the schema holds unique](../guides/keys.md#a-key-the-schema-holds-unique)). The refusal is a `*quarryerr.DeclarationError` naming the unique indexes it found and what keeps each from proving a key:
+### Keys not held unique
+
+The check refuses a key (`PrimaryKey`, `"id"` by default) that does not hold every column of the table's primary key, or of a unique index over every row whose columns are all `NOT NULL` ([a key the schema holds unique](../guides/keys.md#a-key-the-schema-holds-unique)). The refusal is a `*quarryerr.DeclarationError` naming the unique indexes it found and what keeps each from proving a key:
 
 ```
 quarry: events: declares PrimaryKey("id") (the default), which table events does not hold: no primary key or unique constraint of its holds (id) unique; it holds events_pkey (id, at), the key; declare a key it holds unique, or UnverifiedKey for a resource that only reads
@@ -67,7 +79,9 @@ quarry: items: declares PrimaryKey("sku"), which table items does not hold: no p
 
 Declare every column of a listed index as the key, add the constraint or its columns' `NOT NULL` in a migration, or, for a view or another relation the schema holds no key of, declare `quarry.UnverifiedKey()`, which only reads.
 
-It refuses a unique constraint the resource declares (`Unique`) that no unique index of its table holds. Such an index is:
+### Missing unique constraints
+
+The check refuses a unique constraint the resource declares (`Unique`) that no unique index of its table holds. Such an index is:
 
 - Over the constraint's columns, in any order.
 - With no predicate and over no expression.
@@ -81,7 +95,9 @@ quarry: items: declares Unique("items_sku", "sku"), which table items does not h
 
 A constraint whose name the database holds over other columns is refused as such (`its unique index items_sku is over (sku, name)`), and one of a table with no unique index as `it holds no unique index`. Fix the migration, or the declaration, to agree.
 
-It refuses a has-many's `OnDelete`, declared or the default `Restrict`, that the related table's foreign keys do not carry out ([deletes](../guides/deletes.md#pairs-and-the-rows-that-reference-a-row)). A foreign key counts when it references the owner's columns from the relation's, paired in any order.
+### Mismatched OnDelete rules
+
+The check refuses a has-many's `OnDelete`, declared or the default `Restrict`, that the related table's foreign keys do not carry out ([deletes](../guides/deletes.md#pairs-and-the-rows-that-reference-a-row)). A foreign key counts when it references the owner's columns from the relation's, paired in any order.
 
 | Rule | The foreign key it needs |
 |---|---|
@@ -108,7 +124,9 @@ To fix it, do one of:
 
 On SQLite open the database with foreign keys enforced (`quarrysql.Open` does; `_pragma=foreign_keys(1)` for `quarrysql.New`).
 
-It refuses a belongs-to the table's foreign keys contradict ([references](../guides/relations.md#references)).
+### Mismatched belongs-to references
+
+The check refuses a belongs-to the table's foreign keys contradict ([references](../guides/relations.md#references)).
 
 - An enforced one needs a foreign key from its columns to the columns it references, paired in any order, on a connection that enforces it. The tenant columns are paired too when both tables are tenant-scoped and the relation is not `PolicyScoped`.
 - Its `ON DELETE` must restrict unless a has-many over the same columns declares the rule, which the has-many's own check then holds.
@@ -124,6 +142,8 @@ quarry: products: declares BelongsTo(suppliers, "supplier_id") of relation "supp
 
 Add the foreign key in a migration, pairing the tenant columns, which needs a unique constraint over the target's `(tenant_id, id)`; declare the has-many whose `OnDelete` the key's `ON DELETE` carries out; or, for a reference the schema does not hold, declare `quarry.Unenforced()`.
 
+## Errors and verdict caching
+
 | Outcome | Error | Cached | The next `Check` or request |
 |---|---|---|---|
 | The resource agrees | none | Yes | Reads nothing: a request's check is one atomic load |
@@ -136,12 +156,16 @@ Add the foreign key in a migration, pairing the tenant columns, which needs a un
 
 `Check` returns every refusal the provider holds, an earlier `Check`'s included, so a second call fails as the first did.
 
+## The check on a first request
+
 A resource no read has answered checks itself on its first request (`List`, `Facets`, `Get`, `quarryplan.QueryStatement`, `Create`, `Update`, `UpdateBatch`, and a list's expansion checks its target), before any of the request's statements, so an application that never calls `Check` is held to the same verdict.
 
 - The requests that arrive while that read runs share it: one statement, whose failure each of them returns.
 - The catalog timeout is its only bound: the read runs under the context of the request that started it without that context's cancellation (`context.WithoutCancel`), keeping its values, so the observer sees its ids and trace.
 - Each request waits as long as its own context allows and returns that context's error once it ends (`quarry: devices: awaiting the catalog check: context canceled`), while the read goes on and answers the others, which start no read of their own.
-- The read is reported to the provider's observer as stages of the operation `check`, each naming the resource's table, or no table when the read covers several resources ([observing stages](observability.md)). On PostgreSQL and CockroachDB those are its wait for a connection (`acquire`), then `catalog` and `constraints`; on SQLite `catalog` and `constraints`.
+- The read is reported to the provider's observer as stages of the operation `check`, each naming the resource's table, or no table when the read covers several resources ([observe stages](observability.md)). On PostgreSQL and CockroachDB those are its wait for a connection (`acquire`), then `catalog` and `constraints`; on SQLite `catalog` and `constraints`.
+
+### SQLite reads inside transactions
 
 On SQLite a request run in a transaction (`In`) whose resource no read has answered reads the catalog in that transaction when the transaction holds the pool's only connection (`max_open_conns` 1, the default). It reads under its own context, and shares the read with no other request: a read on the pool would wait for the connection the transaction holds until the catalog timeout.
 
@@ -151,6 +175,8 @@ On SQLite a request run in a transaction (`In`) whose resource no read has answe
 - On a larger pool the read takes another connection, as on PostgreSQL and CockroachDB, and the transaction is left to its own statements ([`TestOnDisk_AnUpdateInADeferredTransactionFailsWhenAnotherWriterCommitsBetweenItsReadAndWrite`](../../quarrysql/ondisk_integration_test.go)).
 
 PostgreSQL and CockroachDB always read on another of the pool's connections, since a statement that fails in a transaction there aborts it.
+
+## Skipping the catalog check
 
 `SkipCatalogCheck` (`skip_catalog_check`) reads less, for a role that cannot inspect the schema.
 
@@ -167,12 +193,16 @@ PostgreSQL and CockroachDB always read on another of the pool's connections, sin
 
 A violation of a declared constraint is still named by it on every provider.
 
+## Statement types from the catalog
+
 What a read finds types the provider's statements too: the provider keeps the columns of every table its reads found, each table as its latest read found it, and compiles each request for the dialect they type (`filtersql.Dialect.WithCatalog`).
 
 - PostgreSQL types every parameter itself, and takes from the catalog only which columns hold a document as `json` or text ([json and text columns](../reference/value-model.md#documents-in-json-and-text-columns)).
 - On CockroachDB an array compared with a `CITEXT` column, and a value written to a domain-typed or a `CITEXT[]` column, are cast to the catalog's type, so every pgx execution mode runs them. A `CITEXT` key equated with a `STRING` one is read as a `STRING` ([CockroachDB's differences](../reference/cockroachdb.md#differences-from-postgresql)).
 
 A request is checked before it is compiled, so it is always typed.
+
+## Policy lookup tables
 
 A scope's policy may look up a table no resource names (a membership's `filter.Lookup`, at any depth: `filter.PolicyConstraints.LookupTables`), whose columns its comparisons need on CockroachDB just as a resource's. A request whose dialect lacks one reads its catalog on demand, before it compiles, with the same machinery as a resource's check:
 
@@ -188,6 +218,8 @@ What is kept:
 - What the provider keeps is bounded by the tables the database has: its resources', and the lookup tables requests named that the database holds.
 
 A lookup may name its table's schema (`authz.grants`), which the read resolves as the statement does. PostgreSQL's dialect needs no column's type, so its requests read no lookup table.
+
+## SQL builders before a check
 
 A SQL builder compiles for what the reads so far found. The builders are `quarryplan.List`, `quarryplan.Facets`, `quarryplan.Get`, `quarryplan.Count`, `quarryplan.Exists`, `quarryplan.IncludeQueries`, `quarryplan.ListQuery`, `quarryplan.Create`, `quarryplan.Replace`, `quarryplan.Update`, `quarryplan.UpdateBatch`, `quarryplan.Delete` and `quarryplan.Restore`.
 
@@ -210,39 +242,17 @@ The verdict is the catalog as it was read. A schema change the resources must se
 - **A column is not found.** `ErrColumnNotFound` ([server errors](server-errors.md)): the migration that adds it has not run, or the struct tag misnames it. On PostgreSQL `\d <table>` lists the columns, on SQLite `PRAGMA table_xinfo(<table>)`.
 - **A column is refused.** `*quarryerr.EnumMismatchError` ([server errors](server-errors.md)): correct the declaration or migrate the type, then restart.
 - **It panicked.** `quarry: postgres: reading the catalog: panicked: <value>` followed by the read's stack. It comes as a `*quarryerr.CatalogPanicError` from every request that waited on the read, or from the next request to claim it once the request that started it had stopped waiting, and as the panic of the one that started it.
-  - If the stack's panicking frame is the provider's observer, it panicked in the read's `acquire`, `catalog` or `constraints` stage: fix it ([observing stages](observability.md)).
+  - If the stack's panicking frame is the provider's observer, it panicked in the read's `acquire`, `catalog` or `constraints` stage: fix it ([observe stages](observability.md)).
   - Any other frame is a quarry defect to report with the stack.
   - Nothing was cached, so the next request reads again.
 
 ## How the check reads SQLite's catalog
 
-SQLite declares no column type a resource could contradict, so the check ([the catalog check](catalog-check.md)) reads, in two statements sent together and bounded by `CatalogTimeout`:
+SQLite declares no column type a resource could contradict, so the check compares no types there. The refusals above apply as they do on the other providers, and these are the differences in how it reads:
 
-- Which of the resources' tables are present, their columns' names and their unique indexes, one statement through `pragma_table_list`, `pragma_table_xinfo` (generated and hidden columns included) and `pragma_index_list` and `pragma_index_info` (the stage `catalog` of operation `check`).
-- Their foreign keys and whether the connection enforces them, a second through `pragma_foreign_key_list` and `pragma_foreign_keys` (the stage `constraints`).
-
-What it refuses:
-
-- A table no schema holds is `quarry.ErrTableNotFound`.
-- A column the resource's statements name that its table lacks is `quarry.ErrColumnNotFound`, the name compared as SQLite compares it, ignoring ASCII case.
-- These are `*quarryerr.DeclarationError`s:
-  - A key that does not hold every column of the primary key, or of a unique index over every row of `NOT NULL` columns.
-  - A declared `quarry.Unique` no unique index holds over its columns.
-  - A has-many's `OnDelete` the foreign keys do not carry out, the default included.
-- A column a resource leaves to the database (`quarry.DatabaseDefault`, or a key column under `quarry.DatabaseKeys`) must have a `DEFAULT` (`dflt_value`), be generated, or be the rowid; any other is a `*quarryerr.DeclarationError`. The rowid is an `INTEGER PRIMARY KEY` that has no index (one declared `DESC`, or a `WITHOUT ROWID` table's, has one and is no rowid).
-
-How it reads keys, indexes and foreign keys:
-
-- An `INTEGER PRIMARY KEY` has no index, so the key is read from the columns' own key flags (`pragma_table_xinfo`).
-- SQLite keeps no name of an index a `UNIQUE` or `PRIMARY KEY` clause made, so any unique index over a declared constraint's columns holds it; one `CREATE UNIQUE INDEX` named must carry the declared name.
-- SQLite keeps no name of a foreign key either, so a refusal names it by its columns; and a connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
-- A partial index can satisfy `quarry.LiveUnique` when its predicate checks the deleted column for NULL. It cannot satisfy `quarry.Unique`. An expression index satisfies neither.
-- For an unqualified table, the check resolves its schema once and reads the index columns and predicate there, even if another schema has an index of the same name.
-- Reading partial predicates adds one query per schema containing those indexes, under the same catalog deadline.
-
-Where a request reads the catalog:
-
-- A request in a transaction (`In`) whose resource is unchecked reads the catalog in that transaction, under its own context, when the transaction holds the pool's only connection (`max_open_conns` 1, the default), which a read on the pool would wait for.
-- On a larger pool it reads on another connection, so a `DEFERRED` transaction's snapshot begins at its own first statement.
-- On a pool of one the read is a deferred transaction's first, where it takes its snapshot: call `Provider.Check` before serving and no request reads the catalog.
-- `SkipCatalogCheck` reads no catalog at all.
+- **Column names** are compared as SQLite compares them, ignoring ASCII case.
+- **The key** is read from the columns' own key flags (`pragma_table_xinfo`), since an `INTEGER PRIMARY KEY` has no index.
+- **A foreign key** has no name, so a refusal names it by its columns. A connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
+- **An expression index** satisfies neither `quarry.Unique` nor `quarry.LiveUnique`.
+- **An unqualified table's schema** is resolved once, and the check reads the index columns and predicate there, even if another schema has an index of the same name.
+- **Partial index predicates** add one query per schema containing those indexes, under the same catalog deadline.

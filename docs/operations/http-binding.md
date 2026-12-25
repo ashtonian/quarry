@@ -30,7 +30,9 @@ What a client does with each is in [handle errors](../guides/error-handling.md#f
 - **Why work stopped is read from the request's context,** not from the error's text, which differs by driver: put the request's deadline on its context before the binding's handler runs.
 - **Each answer carries its code's catalog message** and nothing of the error, which may name what a client should not learn. The reporter (`quarryhttp.WithReporter`) receives the failure instead: an error that matches its code, wraps the cause and names both in its text. That includes the two a client causes (E2125, E2126), so the reporter picks a level by the code.
 - **A failure whose own body does not encode,** as under a JSON encoder that refuses it, is answered with its status alone, and both errors are reported.
-- **A cancelled request is answered, though its client is gone,** because `net/http` answers for a handler that wrote nothing with an empty 200, which is what a request log would then record. No client reads the 499: the status is for the request log and an intermediary. A server that cancels its requests' contexts itself, such as one whose `BaseContext` ends at shutdown, answers 499 to clients that are still there; its error handler can answer first, with a 503 of its own while the server shuts down.
+- **A cancelled request is answered, though its client is gone,** because `net/http` answers for a handler that wrote nothing with an empty 200, which is what a request log would then record.
+  - No client reads the 499: the status is for the request log and an intermediary.
+  - A server that cancels its requests' contexts itself, such as one whose `BaseContext` ends at shutdown, answers 499 to clients that are still there. Its error handler can answer first, with a 503 of its own while the server shuts down.
 
 ## What the error handler receives
 

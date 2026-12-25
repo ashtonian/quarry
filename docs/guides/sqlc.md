@@ -1,6 +1,6 @@
-# sqlc and quarry
+# Use quarry beside sqlc
 
-[Package overview](../../README.md)
+How to use sqlc and quarry on one database: which queries each owns, how they share a pool and a transaction, and how sqlc's usual workarounds map to quarry requests.
 
 sqlc generates type-checked Go from SQL written in advance. quarry builds the SQL a request asks for at run time, held to the schema and scope the server declares. One application uses both on one database: sqlc for the queries the application fixes, quarry for the ones its clients shape, and one transaction where a write needs both.
 

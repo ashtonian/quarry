@@ -1,6 +1,6 @@
 # Choosing a provider
 
-[Package overview](../../README.md)
+How the three providers (PostgreSQL, CockroachDB and SQLite) compare and which to choose: what each serves, where they differ, and the names and storage rules they share.
 
 A provider is the database every resource built on it runs on, chosen once at startup. The providers are alternatives with one API for different runtime requirements: an application opens one, builds its resources on it, and serves every request from it.
 
@@ -13,7 +13,8 @@ Each provider is a module of its own, released with quarry at one version, so a 
 | | SQLite | PostgreSQL | CockroachDB |
 |---|---|---|---|
 | Module | [`quarrysql`](../../quarrysql/README.md) | [`quarrypgx`](../../quarrypgx/README.md) | [`quarrycrdb`](../../quarrycrdb/README.md) |
-| Opened by | `quarrysql.Open(ctx, quarrysql.Config)`, or `quarrysql.New` on a `*sql.DB` | `quarrypgx.Open(ctx, quarrypgx.Config)`, or `quarrypgx.New` on a `*pgxpool.Pool` | `quarrycrdb.Open(ctx, quarrycrdb.Config)`, or `quarrycrdb.New` on a `*pgxpool.Pool` |
+| Name in a configuration ([`quarryprovider`](../../quarryprovider/README.md)) | `sqlite` | `postgres` | `cockroachdb` |
+| Opened by | `quarrysql.Open(ctx, quarrysql.Config)`, or `quarrysql.New` on a `*sql.DB` with quarry's functions registered ([SQLite functions](sqlite-functions.md)) | `quarrypgx.Open(ctx, quarrypgx.Config)`, or `quarrypgx.New` on a `*pgxpool.Pool` | `quarrycrdb.Open(ctx, quarrycrdb.Config)`, or `quarrycrdb.New` on a `*pgxpool.Pool` |
 | Serves | One process with its own database: in memory, for tests and data that lives and dies with the process, or a file | A service on a database server, several replicas on one database | A service on a distributed SQL cluster: data replicated across nodes or regions, writes that scale past one server |
 | Data outlives the process | With a file DSN | Yes | Yes |
 | Concurrency | One writer at a time (`_txlock=immediate`) | Row locks | `SERIALIZABLE` transactions and row locks; a write in a transaction of its own runs again after a serialization failure |
@@ -58,6 +59,8 @@ The [capability matrix](capabilities.md) lists what each provider runs and refus
 | Follower reads (a snapshot in the past, served by the nearest replica) | No | No | `quarrycrdb.FollowerRead`; a write in one refused: [`TestFollowerRead_RefusesWrites`](../../quarrycrdb/open_integration_test.go), [`TestFollowerRead_RefusesEveryWriteBeforeSendingAnything`](../../quarrycrdb/follower_test.go) |
 | Reads outside a transaction on a reader ([reader handles](#reader-handles)) | A read-only pool of the same file (`reader_max_open_conns`, `quarrysql.Reader`), which sees every commit; beside one writer in WAL mode | A replica's pool (`reader.dsn`, `quarrypgx.Reader`), which may lag the primary; `quarry.Primary()` reads on the writer | Another cluster's pool, or a gateway's (`reader.dsn`, `quarrycrdb.Reader`); a stale read of the cluster itself needs none (follower reads). Held by [`Reader_ServesReadsOutsideATransaction`](../../internal/corpus/provider/reader.go) on the three |
 
+### Failed writes in your transaction
+
 On every provider a write (a create, replace, update, delete or restore) that fails in the application's transaction leaves the transaction usable, its own writes undone by its savepoint ([`Writes_InTheCallersTransaction`](../../internal/corpus/updates/writes.go)).
 
 There is one exception. On CockroachDB a write's `quarry.ErrSerialization`, once the transaction has read or written, means the database aborted the whole transaction, which no savepoint recovers. So the application rolls it back and runs it again from its start ([`TestUpdate_InTheCallersTransactionReturnsTheSentinel`](../../quarrycrdb/retry_integration_test.go)).
@@ -66,27 +69,7 @@ A write that is the transaction's first statement keeps the contract there too: 
 
 ## CockroachDB's differences from PostgreSQL
 
-CockroachDB reads PostgreSQL's SQL, and `filtersql.Cockroach` renders what it answers differently so that a request returns what it returns on PostgreSQL, or refuses it. Each difference, how quarry renders or refuses it, and the test that holds it, is in [`quarrycrdb`'s table](cockroachdb.md#differences-from-postgresql):
-
-- string order by code point, a linguistic-collation column read by code point too, and case-insensitive columns declared `STRING COLLATE "und-u-ks-level2"`;
-- each of a row's spellings in a junction column of a case-insensitive relation key's own type (`CITEXT` or that collation) takes a place of the include's cap;
-- `$ilike` and substring search lower-case both sides as the other providers fold them, served by a trigram index on the lowered column;
-- NaN orders after `+Infinity`;
-- a sort that includes a nullable, float, decimal or expression key is served by no CockroachDB index, so each page sorts the rows its filter selects;
-- `float32` terms facets refused;
-- JSON documents compared in PostgreSQL's canonical number form, with exponents bounded to ±100000;
-- every document column a create or an upsert inserts, declared JSON or only `JSONB` in the catalog, read from the statement's JSON with `->`, since CockroachDB reads a JSON string a row type takes as the text of a document;
-- containment served by an inverted index;
-- MAC addresses stored as `STRING`, networks as `INET`, intervals read as ISO 8601 text, timestamps at microseconds rounded half up;
-- intervals compared as an exact `DECIMAL` of seconds, since CockroachDB's own interval `=` disagrees with PostgreSQL's on fields of mixed signs, and indexed on that expression;
-- a key of inet or cidr values refused, since CockroachDB orders an `INET` by its prefix length before its network;
-- geo filters decided in exact SQL, native geo storage refused;
-- `SERIALIZABLE` transactions with retries, and follower reads;
-- a `NOT NULL` violation's column read from the error's message, the only place CockroachDB names it, with no table to tell it from another table's column of that name;
-- the parameters CockroachDB cannot type itself in some pgx execution modes, an array compared with a `CITEXT` column and a value written to a domain-typed or a `CITEXT[]` column, cast to the types the catalog check read, so every mode runs every statement;
-- an append to a `CITEXT[]` column, which CockroachDB serves through no function, made to it as `STRING[]` and cast back;
-- a `CITEXT` key column equated with a `STRING` one, which CockroachDB does not compare, read as a `STRING`, so it pairs as PostgreSQL's `text = text` does;
-- not rendered around yet: a membership change on a junction of domain-typed columns, which CockroachDB refuses in some pgx execution modes; and an include's or expansion's read of each owner's pairs, which CockroachDB does not stop at the cap.
+CockroachDB reads PostgreSQL's SQL, and `filtersql.Cockroach` renders what it answers differently so that a request returns what it returns on PostgreSQL, or refuses it. [Differences from PostgreSQL](cockroachdb.md#differences-from-postgresql) lists each difference, how quarry renders or refuses it, and the test that holds it.
 
 ## Reader handles
 
@@ -118,7 +101,7 @@ counts, err := devices.Table().Facets(ctx, facets, scope, quarry.Primary())  // 
 - **PostgreSQL** opens a pool on a read replica, or a pooler that routes to one (`reader.dsn` and its own pool limits, or `quarrypgx.Reader`). A replica applies commits after they return, so a read there may miss the caller's own write: read it with `quarry.Primary()` ([read replicas](postgresql.md#read-replicas)).
 - **CockroachDB** opens a pool on another cluster that serves this one's data for reads, or a gateway (`reader.dsn`, or `quarrycrdb.Reader`), its one-snapshot lists retried as the writer's are ([reader](cockroachdb.md#reader)). Reads of the cluster itself that may be a little stale need no reader: a follower read is served by the nearest replica.
 
-Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observing stages](../operations/observability.md)). `New` checks the reader as it checks the database, its server or SQLite version, and refuses a nil reader and the writer's own handle before any statement; SQLite's also refuses a pool of another file. `Database.Ping` covers both handles, and `Database.Close` closes both.
+Every stage run on the reader reports `observe.Stage.Reader`, its `acquire` included ([observe stages](../operations/observability.md)). `New` checks the reader as it checks the database, its server or SQLite version, and refuses a nil reader and the writer's own handle before any statement; SQLite's also refuses a pool of another file. `Database.Ping` covers both handles, and `Database.Close` closes both.
 
 ## Integer storage
 
@@ -177,40 +160,7 @@ A CTE hides a table of its name from all of the statement, raw SQL it carries in
 
 Where the providers differ in what a request returns — text order, timestamps, empty facets, isolation — [backend semantics](filter-grammar.md#type-capabilities) and each provider's README say how, and why it is not a defect.
 
-## Providers and boundaries
-
-A resource runs on one provider: the database an application selects at startup, with one API on each. They are alternatives for different runtime requirements, never layered, nested or run side by side: nothing moves data between them. [Choosing a provider](providers.md) covers the requirement each serves and each one's capabilities.
-
-| Provider | Opened by |
-|---|---|
-| SQLite (`sqlite`) | The `quarrysql` module: `quarrysql.Open(ctx, quarrysql.Config)`, or `quarrysql.New(ctx, *sql.DB)` on modernc.org/sqlite with quarry's functions registered (`quarrysql.Register`) |
-| PostgreSQL (`postgres`) | The `quarrypgx` module: `quarrypgx.Open(ctx, quarrypgx.Config)`, or `quarrypgx.New(ctx, *pgxpool.Pool)` |
-| CockroachDB (`cockroachdb`) | The `quarrycrdb` module: `quarrycrdb.Open(ctx, quarrycrdb.Config)`, or `quarrycrdb.New(ctx, *pgxpool.Pool)` |
-| Go values | `ApplyValidatedPatch` |
-
-Important differences:
-
-- **SQLite**
-  - In-process, a file or `:memory:`.
-  - JSON text and JSON functions.
-  - Timestamps stored as canonical UTC text ([timestamps](value-types.md#timestamps)).
-  - Substring search and `$ilike` folding as the other providers fold (`quarry_fold`: [string operators](filter-grammar.md#type-capabilities)). No stemmed search.
-  - Geo predicates on JSONB points through `quarrysql`'s functions. No native geometry storage.
-  - One writer at a time.
-- **PostgreSQL**
-  - Native arrays/JSONB, stemmed full-text search (`quarry.SearchLanguage`), row locks.
-  - Geo predicates require PostGIS.
-  - Batches send a request's statements in one round trip.
-- **CockroachDB** ([differences](cockroachdb.md#differences-from-postgresql))
-  - PostgreSQL's SQL on a distributed cluster, rendered to answer as PostgreSQL does where CockroachDB differs, or refused (`float32` terms facets, native geo storage).
-  - `SERIALIZABLE` transactions. A write in a transaction of its own is run again after a serialization failure. One in the application's returns `ErrSerialization` with the transaction aborted.
-  - Geo predicates in exact SQL, no spatial extension.
-  - Follower reads (`quarrycrdb.FollowerRead`).
-- **Go values**
-  - Supports allowed nested paths, `test`, `copy`, and `move`.
-  - Persist the result yourself.
-
-What every provider shares:
+## What every provider shares
 
 - **String ordering** uses PostgreSQL's `pg_c_utf8` collation (PostgreSQL 17+; `filtersql.CollationC` for 14–16), CockroachDB's byte order of a plain `STRING` and SQLite binary ordering, each the code-point order.
 - **Unknown names.** A flat parameter naming no filterable field is refused (E2071) on every entry point unless the endpoint accepts it. So is a facet, include, expand or `fields` name that names no field it can serve.
@@ -219,7 +169,24 @@ What every provider shares:
 - **Related rows** filter by their own attributes through declared relations (`{"commands": {"$some": {"status": "pending"}}}`, [Relations](../guides/relations.md)).
 - **Patches.** SQL patch compilation rejects unsupported operations rather than skipping them.
 
-[Backend details](filter-grammar.md#type-capabilities) · [Patch limits](../guides/patches.md)
+## SQL dialects
+
+`filtersql.Postgres`, `filtersql.Cockroach` and `filtersql.SQLite` return the dialects, `filtersql.KindOf` tells one from another, and the set is sealed: `filtersql.Dialect` has unexported methods, so no type outside the module implements it of its own.
+
+- A resource compiles for its provider's dialect, which the provider package sets (`quarrypgx`'s from its `Collation` and `ContainmentMaxValues` options); the filter builders take one directly.
+- A type that embeds one of the three to override a method is not a dialect quarry supports, whatever it compiles to. The built-in methods call their own receiver's, so a statement quotes identifiers and binds values as the embedded dialect does whatever the outer type declares.
+- Application SQL that differs between databases switches on `filtersql.KindOf`, as the computed-column example above does.
+
+Every dialect-specific choice is a method of the dialect, never a test of which dialect it is:
+
+- `filtersql.Dialect`'s for filters, lists, facets and includes, and `StoresAsText` for what a row scan decodes.
+- The SQL a write renders is a method of each dialect that `patch.BuildPatchSQL`, the relation renderers and the providers' inserts reach through the `filtersql.Dialect` they are given. That is an internal contract (`internal/sqlwrite`) rather than a part of `filtersql.Dialect`, and a dialect that does not implement it renders no write.
+- A type that embeds one of the three has `filtersql.Dialect`'s methods alone, so `patch.BuildPatchSQL` and the relation renderers refuse it.
+
+A new SQL provider is:
+
+- One type in `filter/filtersql` implementing `filtersql.Dialect` and that write contract, over a type of `internal/dialect` that gives its name, placeholders, identifier quoting and parameter limit.
+- A provider package that sends the statements the SQL executor (`internal/sqlexec`) compiles and holds its transactions.
 
 ## Versions
 

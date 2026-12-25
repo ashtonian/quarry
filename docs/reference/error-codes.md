@@ -1,5 +1,7 @@
 # Error codes
 
+Every error code quarry answers a request with, its HTTP status and its message. For a client matching on a code and a server mapping one to an answer.
+
 All known codes describe permanent failures and are listed below; retry and catalog classification belong to the consumer. `exchange.Status(code)` answers each code's status, the HTTP column below, so a handler that writes `client.Error` itself needs no table of its own; a code quarry does not define is 422. A code quarry no longer raises is retired, never given to another error: [`testdata/retired_error_codes.json`](../../testdata/retired_error_codes.json) lists each with the release that last raised it.
 
 <!-- BEGIN rendered error-codes: edit the code, then go test -tags=unit -run TestDocTables ./internal/apitest/wire -update -->

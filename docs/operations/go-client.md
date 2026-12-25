@@ -12,7 +12,7 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 
 ## When a call fails
 
-- `*client.Error` with a code: the server refused the request ([error catalog](../reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
+- `*client.Error` with a code: the server refused the request ([error codes](../reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
 - `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](http-binding.md#failures-no-route-answers)).
   - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `RetryTransport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
@@ -32,7 +32,7 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 
 ## When the client and the server disagree
 
-The module builds requests and decodes answers, and sends nothing ([`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error catalog](../reference/error-codes.md)); `DecodeErrorResponse` reads it. When the client and a server disagree:
+The module builds requests and decodes answers, and sends nothing ([`quarry/client/quarryclient`](../../client/quarryclient/README.md) sends them): the caller's `http.Client` carries the timeouts, retries and connection limits, so give it a `Timeout` or each request a context deadline. A request the server refuses answers its E-code ([error codes](../reference/error-codes.md)); `DecodeErrorResponse` reads it. When the client and a server disagree:
 
 - A request the server refuses that it should take: compare the request the client built with `testdata/sdk_wire.json`'s record of the same request.
 - An answer that fails to decode: a `*SchemaVersionError` means the server serves another schema document version (upgrade the client); a JSON type error names the member whose shape changed, so compare the answer with the recorded one.

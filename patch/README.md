@@ -68,13 +68,13 @@ The first line is the JSON Patch's `SET` on PostgreSQL. The second is the merge 
 | Compose an update for any store | `ComposePatch`, `ComposedPatch` | [Composed updates](../docs/reference/patch-sql.md#composed-updates) |
 | Compile the `SET` clause for a dialect | `BuildPatchSQL`, `RenderPreconditions` | [Patch SQL](../docs/reference/patch-sql.md) |
 | Write relation memberships | `RenderRelationOp`, `RenderRelationPairs` | [Update membership](../docs/guides/pair-tables.md#update-membership) |
-| Hold a patch to a server policy | `NewPatchPolicyConstraints`, `ApplyPolicy`, `PatchPolicyFromWritableFields` | [Policy](../docs/guides/policies.md#policy) |
+| Hold a patch to a server policy | `NewPatchPolicyConstraints`, `ApplyPolicy`, `PatchPolicyFromWritableFields` | [Policy](../docs/guides/policies.md#patch-policies) |
 
 ## Configuration
 
 - **Limits.** Parsers read their limits from `core.ParserConfig`, `MaxDocumentDepth` among them. Every value a patch or a create or replace body writes leaves its field's document at most that many levels deep, arrays and objects alike (E2074), since SQLite's JSON functions read no document nested more than 1,000 levels.
 - **SQL compilation** takes `PatchSQLOption`s ([patch configuration](../docs/guides/patches.md#configuration)).
-- **A policy** takes its `PolicyOption`s ([policy](../docs/guides/policies.md#policy)).
+- **A policy** takes its `PolicyOption`s ([policy](../docs/guides/policies.md#patch-policies)).
 
 What bounds a patch ([patch configuration](../docs/guides/patches.md#configuration)):
 
@@ -91,7 +91,7 @@ patch names no database: every piece of SQL whose form differs between databases
 - **The write SQL is an internal contract** (`internal/sqlwrite`) each dialect implements beside `filtersql.Dialect`.
 - **The renderers take a `filtersql.Dialect`.** `BuildPatchSQL`, `ComposedPatch.SQL`, `RenderPreconditions` and the relation renderers render through its write methods, and refuse a dialect that has none.
 - **A new SQL provider** is one type in `quarry/filter` that implements both.
-- **The set is sealed.** `filtersql.Dialect` has unexported methods, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/guides/lists.md#configuration)).
+- **The set is sealed.** `filtersql.Dialect` has unexported methods, and a type outside the module that embeds a built-in dialect to override a method is not a dialect quarry supports ([dialects](../docs/reference/providers.md#sql-dialects)).
 
 ## When it fails
 
@@ -119,7 +119,7 @@ patch validates operations and compiles them to SQL. It runs no statement and ha
 - **Policy** (`ForbidPaths`, `ConstrainValues`, `ValidateWith`, and a request's validators through `ApplyPolicy`) judges every path an operation writes, a `move`'s source included. Forbid the system columns a client must not write, such as the tenant.
 - **Membership writes** pair an owner only with targets the request may relate.
 
-See [policy](../docs/guides/policies.md#policy) and [trust boundaries](../docs/operations/trust-boundaries.md).
+See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](../docs/operations/trust-boundaries.md).
 
 ## Code map
 

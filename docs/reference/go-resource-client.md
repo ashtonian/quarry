@@ -32,6 +32,8 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 | `Collection.Do` | Any method to `Call.Path` below the collection, or below a row when the key is not nil; `Call.Query`; `Call.Header`; `Call.Body` as `application/json` | Decoded into `out`; `out` nil reads no body |
 | `API.Do` | Any method to `Call.Path` below the base URL | As `Collection.Do` |
 
+### If-Match preconditions
+
 `Replace`, `Patch`, `PatchOps` and `Delete` take `IfMatch(etag)`, which sends `If-Match` with the tag as the server sent it.
 
 - The write is made only while the row holds that state, and is refused 412 (`client.CodePreconditionFailed`) with nothing written otherwise; `IfMatch("*")` asserts only that the row exists.
@@ -39,6 +41,8 @@ A collection's path is below `quarryclient.Config.BaseURL`: `NewClient(api, "dev
 - A server that requires preconditions (`exchange.RequirePreconditions`) answers a write without one 428 (`client.CodePreconditionRequired`).
 - A row read from routes that tag no rows has no `ETag`, and `IfMatch("")` is `ErrNoETag` before anything is sent.
 - `Restore` takes none: a deleted row is outside every read, so no tag a client holds names its state.
+
+### Bodies, keys and schema names
 
 `Replace` sends `T` whole, as a get answers it: read the row whole, not under a field mask, since a member the type holds is written as it holds it and one the body leaves out is reset. A row type holding a member the service fills, which no column stores, cannot be sent whole: the server refuses the member (`client.CodeMemberNotWritable`), so such a resource is replaced through `Do` with a body of its own.
 

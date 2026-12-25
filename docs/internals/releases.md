@@ -47,7 +47,10 @@ The check exits 1 when a module breaks the rule above and 2 when it cannot compa
 
 - **`the checkout is shallow`**: the clone has no history to find the release tags in. CI's `modules` job checks out with `fetch-depth: 0`.
 - **`no release tag is reachable from HEAD`**: the clone has no tags, though the manifest records releases. Run `git fetch --tags origin`.
-- **`this check no longer reads its tools' output`**: apidiff exits 0 whatever it finds, so before comparing a module the check compares two trees of a module of its own, and requires exactly the changes between them: a removed package, function and internal package, and a change to each internal type the first tree exports, with none to a type of a module it requires. The message lists what it found beside what it expected. A pin of apidiff, or a Go release, whose output reads otherwise fails here; fix `tools/ci_api_check.py` with it.
+- **`this check no longer reads its tools' output`**: a pin of apidiff, or a Go release, writes output the check does not read. Fix `tools/ci_api_check.py` with it.
+  - apidiff exits 0 whatever it finds, so before comparing a module the check compares two trees of a module of its own.
+  - It requires exactly the changes between them: a removed package, function and internal package, and a change to each internal type the first tree exports, with none to a type of a module it requires.
+  - The message lists what it found beside what it expected.
 
 A clone whose tags are older than the manifest compares with an older release than the last, and the check says so in a line naming both versions. That line is expected on the release pull request, whose manifest names the release it makes; anywhere else, fetch the tags and run it again.
 

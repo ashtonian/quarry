@@ -114,7 +114,9 @@ gh workflow run release-please.yml -R ashtonian/quarry -f tag=vX.Y.Z
 
 A release can end without a run that publishes it. A run on main then fails with `Quarry release not published`, naming the dispatch that publishes it:
 
-- **`unpublished`** reports a release at a commit the push brought before its head, whose provenance no run can attest, and one this run's `release-please` job tagged for an earlier push whose own run does not publish it. `sdk-release` asks the Actions API for that commit's runs of `release-please.yml`, and refuses the release unless one published it, is queued or is in progress. That publication takes `release-<major>.<minor>` when a newer version is published already, so `latest` stays on the newer one.
+- **`unpublished`** reports two kinds of release: one at a commit the push brought before its head, whose provenance no run can attest, and one this run's `release-please` job tagged for an earlier push whose own run does not publish it.
+  - `sdk-release` asks the Actions API for that commit's runs of `release-please.yml`, and refuses the release unless one published it, is queued or is in progress.
+  - That publication takes `release-<major>.<minor>` when a newer version is published already, so `latest` stays on the newer one.
 - **`published`**, the last job of every push's run, reports a release tagged at the push's commit that neither the run's `publish` nor anything before it published. It reads the remote's tags as they are then.
 
 The guide to go-ci-actions' release tools lists [every state of a run and what it means](https://github.com/ashtonian/go-ci-actions/blob/main/docs/release-please.md#release-workflow-runs).

@@ -20,6 +20,8 @@ v.serves("facets");         // whether the document's operations serve facets
 
 The document lists every name the server's filter accepts, the resource's key included whether or not it is tagged, and for each the operators the server takes on it: a field that declares one NULL test (`null`, `not_null`, `exists`) lists all three. `filterableFields()` and `operatorsFor()` read them as listed.
 
+### How rows are written
+
 The document also says how the resource's rows are written:
 
 - `operations`, the verbs the server serves (`ResourceOperation`), so a UI offers only those, and `v.serves(operation)` reads them, a document that lists none (one no route of quarry's serves) serving every one.

@@ -25,7 +25,7 @@ The statements also use:
 
 An older SQLite refuses those when it prepares a statement; quarry has no fallback SQL for any of them.
 
-`New` enforces the minimum: it reads `sqlite_version()` once and refuses an older library with a `*VersionError` (`Have`, `Need`; `errors.As`): `quarrysql: SQLite 3.46.1 is older than 3.47.0, the oldest release quarry's plans run on`.
+`quarrysql.New` enforces the minimum: it reads `sqlite_version()` once and refuses an older library with a `*VersionError` (`Have`, `Need`; `errors.As`): `quarrysql: SQLite 3.46.1 is older than 3.47.0, the oldest release quarry's plans run on`.
 
 Every connection of a `*sql.DB` comes from one driver, and so from one library, so the one check covers them all, and a statement never meets a library that misreads a member name: a JSON Patch writes any document member, `"` and `\` in its name included. `CheckVersion(version)` is the same check on a release string.
 
@@ -58,7 +58,7 @@ The resource composes each request and scans the rows it gets back. This package
 
 ### Statements
 
-The statements of one step run one after another on the provider's `*sql.DB` (each on a connection the pool hands out) or on the transaction's connection. A step's failure stops the rest and is reported as that step (`quarryerr.StatementError`). Each runs through `database/sql`'s `QueryContext` or `ExecContext`, never a `*sql.Stmt`: on a database opened through a `Connector`, `Open`'s included, the connection keeps the statement it prepared for the next run of the same SQL ([statement cache](../operations/sqlite.md#statement-cache)).
+The statements of one step run one after another on the provider's `*sql.DB` (each on a connection the pool hands out) or on the transaction's connection. A step's failure stops the rest and is reported as that step (`quarryerr.StatementError`). Each runs through `database/sql`'s `QueryContext` or `ExecContext`, never a `*sql.Stmt`: on a database opened through a `Connector`, `quarrysql.Open`'s included, the connection keeps the statement it prepared for the next run of the same SQL ([statement cache](../operations/sqlite.md#statement-cache)).
 
 ### Lists
 

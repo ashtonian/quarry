@@ -1,5 +1,7 @@
 # Get, count and check rows
 
+How to read rows by key, count the rows a filter matches and check that one exists, without listing: `Get`, `GetMany`, `GetPartial`, `Count` and `Exists`.
+
 ## Gets
 
 A get reads rows by key in exactly the scope a list reads them in, and runs on the list executor: the list of a filter on the keys under the floor a list in the same scope takes, its page the number of keys. It serves an item endpoint in two calls, `ParseGet` and `Get`.
@@ -34,7 +36,7 @@ Where a get reads:
 - A get takes `quarry.OneSnapshot()` as a list does, so its row, includes and expansions describe one state of the database ([Providers](integrate.md#providers)).
 - On a provider opened with a reader, a get and a list outside a transaction read there, which on a replica may not hold the caller's last write yet; `quarry.Primary()` reads them on the writer ([reader handles](../reference/providers.md#reader-handles)).
 - In a transaction (`Resource.In`) it reads the transaction's own writes.
-- An observer sees the list's stages (`page`, `include <relation>`, `expand <relation>`) under `OperationGet` ([observing stages](../operations/observability.md)).
+- An observer sees the list's stages (`page`, `include <relation>`, `expand <relation>`) under `OperationGet` ([observe stages](../operations/observability.md)).
 
 ### Building a get's statements
 
@@ -74,5 +76,5 @@ A caller that needs a number or a yes reads no row for it.
 Both run where a list and a get run: on the provider's reader outside a transaction, unless `quarry.Primary()` asks for the writer, and in the caller's transaction through `Resource.In`, where they see its own writes.
 
 - `quarryplan.Count` compiles a count, bounded or not, into the `quarryplan.ListPlan` it runs: a plan for no rows whose `Count` (and `Estimate`) are its statements.
-- An observer sees a count's `count` stage (and `estimate`) under `observe.OperationCount`, and an existence check's `page` stage of at most one row under `observe.OperationExists` ([observing stages](../operations/observability.md)).
+- An observer sees a count's `count` stage (and `estimate`) under `observe.OperationCount`, and an existence check's `page` stage of at most one row under `observe.OperationExists` ([observe stages](../operations/observability.md)).
 - The list route answers `page_size=0` with a total alone through `Count` ([exchange](../../exchange/README.md)).

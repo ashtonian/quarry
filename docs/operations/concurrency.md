@@ -1,5 +1,9 @@
 # Concurrency and ownership
 
+What is safe to share between goroutines, which values belong to a request, and how concurrent writes of one row are ordered.
+
+## Sharing a resource
+
 Construct a resource once and share it.
 
 - Its schemas are fixed when `New` returns: customize them in `quarry.CustomizeSchemas`, which runs before the read-set and column checks, so a customized field over a column `ReadColumns` withholds fails construction as a generated one does.
@@ -9,6 +13,8 @@ Construct a resource once and share it.
 - The field walks schemas are built from (`core.StructFieldsOf`, `core.JSONFieldsOf`, `SchemaGenerator.StructFields`), and the document shapes stored documents are checked against, are shared by the whole process and read-only. Their accessors return shared handles or copies the caller owns, so nothing a caller does with them reaches another generator, resource or stored-document check.
 - `ListQuery.WithFilterConfig` and `WithSearchSchema` configure a builder: do not mutate a shared builder while requests are using it.
 
+## Requests belong to the resource that parsed them
+
 A resource compiles and applies only what it parsed itself.
 
 - `ListRequest` and `filter.ParsedFilter` hold their fields behind methods and carry the schema that parsed them; `patch.ParsedPatch` carries its patch schema.
@@ -17,9 +23,13 @@ A resource compiles and applies only what it parsed itself.
 - Server code that makes a request without a transport parses it with the typed entry points: `ParseListInput`, `ParseFilterMap`, `MergePatchMap`, `ValidateOperations`.
 - To compile a request under another filter its resource parsed, use `ListRequest.WithFilter`.
 
+## Request-owned values
+
 Treat parsed filters, patch operations, policies, and user-supplied maps as request-owned values. Do not mutate them during compilation/application. Custom JSON decoders and encoders, clocks, validators, and column mappers must be safe for the concurrency with which the caller uses them.
 
 `ApplyValidatedPatch` does not mutate the input. That does not make the result a general deep-clone API; unchanged reference-valued fields can remain shared. Synchronize access to shared application state separately.
+
+## Ordering concurrent writes
 
 A row's `UpdatedAt` stamp orders its writes by the row, not by the writers' clocks: each write stamps the later of its clock and a step past the stored stamp, evaluated under the row's lock. So two writers whose clocks read in one order and who write in the other leave the second writer's stamp the greater ([update stamps](../guides/lifecycle-columns.md#update-stamps)). It is no version: use `VersionColumn` to count writes.
 

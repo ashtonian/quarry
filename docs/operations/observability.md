@@ -1,5 +1,7 @@
 # Observe stages
 
+How to log, trace and time what quarry runs: the observer a provider reports each stage to, what a stage carries, the stage names of each provider, and a Prometheus example.
+
 quarry writes no logs or metrics of its own. A provider opened with an observer reports to it each stage it runs: every statement a provider sends, and every statement that begins or settles a transaction or a savepoint. The observer belongs to the provider, so every resource on it, every transaction it begins (`Provider.Begin`) and every request run in a transaction (`In`) is reported; no resource can be left out.
 
 ```go
@@ -8,6 +10,8 @@ db, err := quarrycrdb.Open(ctx, cfg.Cockroach, quarrycrdb.Observer(o))
 db, err := quarrysql.Open(ctx, cfg.SQLite, quarrysql.Observer(o))
 ```
 
+## Observer methods
+
 `observe.Observer` has two methods:
 
 - `StageStart(ctx, stage)` runs before the stage and returns the context it runs under: `ctx`, or `ctx` holding a span or a start time.
@@ -15,12 +19,16 @@ db, err := quarrysql.Open(ctx, cfg.SQLite, quarrysql.Observer(o))
 
 Both run on the request's goroutine, but for the catalog check's read (operation `check`). That read runs on a goroutine of its own, since it answers every request waiting on it ([the catalog check](catalog-check.md)), unless SQLite reads it in the request's transaction. The stages of concurrent requests are reported concurrently, so an observer must be safe for concurrent use and must not block: the request waits for it.
 
+## Contexts statements run under
+
 The context a statement runs under:
 
 - A statement a provider sends alone runs under its stage's context, so a span the observer starts there is the parent of whatever the driver traces for it (a pgx tracer, a hooked `database/sql` driver).
 - The pool's wait for a connection runs under the `acquire` stage's.
 - A stage of a PostgreSQL batch of several statements starts when the batch is sent and ends as its result is read, so the stages of one batch overlap, and their statements run under the request's context rather than each stage's.
 - A batch of one statement runs under its stage's.
+
+## When an observer panics
 
 Neither method may panic. One that does panics the request, as a panic in a row's decoder would, and the provider still leaves nothing held:
 
@@ -38,6 +46,8 @@ A panic in the catalog check's read is a `*quarryerr.CatalogPanicError`, which h
 
 A nil observer is none. A typed nil pointer, such as `quarrypgx.Observer((*tracer)(nil))`, is an observer whose methods are called, which is a programming error unless they are written for a nil receiver.
 
+## What a stage carries
+
 An `observe.Stage` carries:
 
 - The provider's name (`sqlite`, `postgres`, `cockroachdb`).
@@ -52,6 +62,8 @@ An `observe.Stage` carries:
 
 `Reader` is set on each stage that ran on the provider's reader (`quarrysql.Reader`, `quarrypgx.Reader`, `quarrycrdb.Reader`; [reader handles](../reference/providers.md#reader-handles)). That is every stage of a read outside a transaction on a provider opened with one, its `acquire` included, so a label taken from it tells the reader's load, latency and failures from the writer's.
 
+## Operation names
+
 The operation is a `quarry.Operation`, one of `OperationList`, `OperationFacets`, `observe.OperationQuery`, `OperationGet`, `OperationUpdate`, `observe.OperationUpdateBatch`, `OperationCreate`, `OperationReplace`, `OperationDelete`, `OperationRestore`, `observe.OperationTransaction` and `observe.OperationCheck` (`list` … `check`):
 
 - `get` for a get's list stages (`Get`, `GetPartial`, `GetMany`).
@@ -60,6 +72,8 @@ The operation is a `quarry.Operation`, one of `OperationList`, `OperationFacets`
 - `restore` for a restore's, an update's too ([deletes](../guides/deletes.md#deletes)).
 - `transaction` for the begin, commit and rollback of a transaction `Provider.Begin` or `Provider.Transact` began, whose table is empty.
 - `check` for a read of the catalog ([the catalog check](catalog-check.md)), whose table is empty when it checks several resources.
+
+## Stage names
 
 The name is an `observe.StageName`, which the table below sets out per provider. It is one of:
 
@@ -95,6 +109,8 @@ The name is an `observe.StageName`, which the table below sets out per provider.
 
 `Relation` is the relation field of a `observe.StageInclude` or `observe.StageExpand` stage and empty on every other, so each label an observer takes from a stage has a bounded set of values.
 
+## Row counts and stage errors
+
 An `observe.StageEnd` carries the rows the stage read (a query) or changed (an `INSERT`, `UPDATE` or `DELETE` sent without `RETURNING`), and its failure. The failure is the cause, never the `*quarryerr.StatementError` the request's failure names the stage with, and the request's error wraps it, so `errors.Is(requestErr, end.Err)` holds. It is one of:
 
 - the driver's or the store's error, or a row that did not scan;
@@ -103,6 +119,8 @@ An `observe.StageEnd` carries the rows the stage read (a query) or changed (an `
 - `observe.ErrStagePanicked` for the stage a panic unwound, such as a row's decoder panicking, or for every stage of a batch a panic unwound before any of its results was read, such as a parameter's `driver.Valuer` panicking as pgx sent it. The panic goes on to the caller.
 
 A batch pgx refuses before sending it (`pgx.ErrPreprocessingBatch`: a statement that did not prepare, or a value that did not encode) fails at the statement whose SQL the refusal names (`SQL()`), not at the batch's first; where several of the batch's statements share that SQL, at the first of them. The request's `*quarryerr.StatementError` names that statement too.
+
+## Stages by provider
 
 CockroachDB's stages are PostgreSQL's (the column below): both providers send their statements over one pgx transport (`internal/pgxconn`), in the same batches. CockroachDB runs a one-snapshot list's `BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY` as `SERIALIZABLE` unless `sql.txn.repeatable_read_isolation.enabled` is set, reading at one timestamp either way, and its isolation check in a transaction passes for `SERIALIZABLE`, a follower read's included, and refuses `READ COMMITTED`.
 
@@ -131,6 +149,8 @@ More on two of those rows:
 
 A stage's `Statement()` is the name its failure carries (`quarryerr.StatementError.Statement`): its name, then its relation (`include tags`), so a log line can name a stage that failed as the error the request returned does. The commit and rollback of a transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), and of a follower read (`quarrycrdb.FollowerRead`), are the application's, and no provider reports them; the requests run in it are reported.
 
+## Timing stages with Prometheus
+
 An observer that times each stage by provider, table, operation, stage name and relation, each label a bounded set, since a relation is a field of the schema:
 
 ```go
@@ -154,6 +174,8 @@ func (o stageTimer) StageEnd(ctx context.Context, s observe.Stage, end observe.S
 
 [The example server](example-server.md#metrics) wires such an observer, with its pools' statistics beside it, and serves them on `GET /metrics`: what to read for pool saturation on each provider is there.
 
+## Describing a plan's stages
+
 A plan describes itself for a log line or a trace attribute without its SQL or its values. `quarryplan.ListPlan.Describe`, `quarryplan.UpdatePlan.Describe`, `quarryplan.UpdateBatchPlan.Describe` and `quarryplan.DeletePlan.Describe` return a `quarryplan.Description`:
 
 - Its operation.
@@ -170,6 +192,8 @@ What a description holds and leaves out:
 ```json
 {"operation":"list","table":"devices","stages":[{"name":"page","params":["string","string"]},{"name":"estimate","params":["string","string"]},{"name":"count","params":["string","string"]}]}
 ```
+
+## Observer overhead
 
 Without an observer a stage costs one nil check and no allocation. With one, each stage allocates:
 

@@ -1,11 +1,18 @@
 # Index and query design
 
+The indexes quarry's statements need: for keyset pages and sorts, filters, sets and JSON, keys of special types, field masks and totals, and the reads behind includes and expansions. For whoever writes the migrations.
+
+## Keyset and sort indexes
+
 - Match indexes to frequently filtered columns and the stable sort plus unique tie-breaker used by keyset pagination.
   - A keyset whose keys all walk one direction and none is nullable seeks with a row value on both dialects, `("price", "id") < (?1, ?2)`. An index on the sort columns and then the key serves it as a search from the cursor (on SQLite, `EXPLAIN QUERY PLAN` shows `SEARCH … USING INDEX`).
   - SQLite seeks a row value only from a bare leading column. So a seek led by an expression also bounds that key on its own on both dialects, `parse_decimal_key("amount") >= parse_decimal_key(?1) AND (…) > (…)`. Such an expression is a decimal key's `parse_decimal_key("amount")` on SQLite, a `ColumnMapper`'s or computed column's expression, or a path. An index on the expression and then the remaining keys serves it (`CREATE INDEX … (parse_decimal_key(amount), id)`); PostgreSQL's index condition takes both.
   - Mixed directions or a nullable key take an OR chain of the keys instead, which SQLite answers by scanning the index from its start.
   - Text keys walk by code point: SQLite collates the cursor's value BINARY, so a text sort column's index serves the seek only when it is BINARY-collated (the default; a column declared `COLLATE NOCASE` needs `CREATE INDEX … ("name" COLLATE BINARY, "id")`).
   - A key read through an expression (`ColumnMapper`, a computed `CursorKey.Expr`) is collated BINARY on the expression instead, which an index on that expression serves.
+
+## Filter, set and JSON indexes
+
 - Index junction owner/target columns and the tenant scope used by the emitted correlated queries.
 - On CockroachDB an index orders a nullable key's NULLs first and a float's or decimal's NaN before every number, and has no `NULLS LAST` index.
   - So a list sorted by such a key reads its page as the segments an index does order, a page from each, through an index on the sort's columns and then the key, as on PostgreSQL.
@@ -14,12 +21,18 @@
 - PostgreSQL JSON containment can use GIN indexes; choose an index/operator class for the predicates actually issued. Path `$eq` and `$in` sets of at most `quarrypgx.ContainmentMaxValues` members (256 by default) on `jsonb` columns compile to containment outside `$not`, so `GIN (doc jsonb_path_ops)` serves them.
 - A `$in` / `$nin` set, and a lookup's `WhereIn` list, binds as one parameter. On PostgreSQL a column's set compares with `= ANY($1)`: index columns that large sets filter, since under a generic plan an unindexed column probes the array member by member for each row. A path's set joins its members unnested, which a hash serves in any plan.
 - SQLite JSON comparisons traverse document structure; measure representative document sizes and filter complexity.
+
+## Decimal key indexes
+
 - SQLite compares and orders decimals through `parse_decimal_key` ([`quarrysql`](../reference/sqlite-functions.md)), one Go call per row and expression: equality, `$ne`, `$in` and `$nin` compare the column's key with each operand's, as ranges, sorts and keyset seeks do.
   - One expression index, the key and then the keyset's tiebreaker, serves them all: `CREATE INDEX prices_amount_key ON prices (parse_decimal_key(amount), id)`, if every connection that writes the table has the functions registered, since the index's maintenance calls them.
   - Two keys are equal exactly where the canonical texts `parse_decimal` returns are, for every value a column holds (`TestDecimalKey_EqualExactlyWhereTextIsEqual`).
   - A decimal path's key is `parse_decimal_key(doc -> '$.price')`.
   - Facet terms key decimal and float values through `parse_decimal` (a `float32` field's through `parse_decimal_float32`), one call per row.
   - An int or float path's member is a number only within 1000 digits in plain notation: a literal of at most 1000 characters with no exponent is, without a call, and `parse_decimal` reads any other, one call per such member.
+
+## Network, interval and enum keys
+
 - A resource keyed by an inet or cidr column pages in PostgreSQL's network order ([network keys](../guides/keys.md#network-keys)).
   - PostgreSQL orders and seeks by the column itself, so the primary key's index serves each page, forwards and backwards (`TestKeyPlans_NetworkKeysReadThePrimaryKey` in `quarrypgx`).
   - SQLite orders and seeks by `parse_network_key(key)`, one Go call per row it compares, which the TEXT primary key's index does not hold. `CREATE INDEX hosts_key ON hosts (parse_network_key(key))` serves the pages, under the same registration rule as a decimal key's index, and equality on the key still compares its text through the primary key (`KeysetSeek_SQLiteNetworkKeySearchesItsIndex`).
@@ -35,6 +48,9 @@
   - The index calls no function, so it needs no registration.
   - A label added to or moved in the tag changes the `CASE`, and the index must be recreated with it, or the sort reads the table and sorts it.
   - Equality and sets compare the column's text, which an index on the column serves (`KeysetSeek_SQLiteEnumOrderSearchesItsIndex`).
+
+## Field masks and totals
+
 - A list under a field mask (`ListPartial`) reads only the masked columns and the page's own: the key and the sort's columns. On a wide row the read, decode and copy of the columns a mask leaves out is most of a list's cost.
   - On a 100-row page of rows of about 3 KiB, sixteen fields masked to two (`BenchmarkListPartial` in `quarrysql` and `quarrypgx`, an Apple M2 Pro):
   - On in-memory SQLite `ListPartial` took 0.62 ms and 145 KiB where `List` with its items masked after took 4.84 ms and 831 KiB.
@@ -44,6 +60,9 @@
   - An unmasked `ListPartial` measures as `List` does.
 - Facets and exact counts can scan a much larger population than the returned page. Request them only when needed, and bound what a client may ask for with `quarry.TotalsUpTo` or `quarry.EstimatedTotalsOnly` ([totals](../guides/lists.md#totals)).
 - Includes cap targets per owner, but the caller still executes and assembles them. Avoid loading an unbounded related object graph.
+
+## Include and expansion reads
+
 - An include and an expansion are each one statement after the page. Each owner's pairs are read through the relation's index in key order and the read stops one past the owner's cap:
   - A `LATERAL` subquery with a `LIMIT` per owner on PostgreSQL.
   - A correlated capped tuple array per owner on CockroachDB.
@@ -63,6 +82,9 @@
   - Without such an index each owner's pairs are read in full and sorted.
   - `IncludeReads_StopAtTheCapPerOwner` holds that plan bound on PostgreSQL and SQLite.
   - CockroachDB's `IncludeReads_WorkBudget` holds it under custom and forced-generic plans with an indexed non-null foreign key, including a page with an owner of 2,000 pairs and ordinary pages of 50 and 200 owners. Its [read bounds and costs](../reference/cockroachdb.md#capped-relation-reads) describe the scan prefetch and visibility conditions: the cap bounds visible distinct rows, while rejecting candidates can require more index reads.
+
+## Per-owner read cost
+
 - The per-owner read costs one index descent per owner, where one scan of every owner's entries would serve a page whose owners have few related rows.
   - On PostgreSQL the expansion's per-owner ranking (`ROW_NUMBER()` and `LEAD()`, which marks a cut list) runs over each owner's at most cap+1 pairs in the index's order, so it sorts nothing.
   - CockroachDB materializes and orders only the capped arrays, at most owners × (cap+1) rows.

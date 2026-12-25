@@ -78,7 +78,7 @@ The program is this package's `Example`, checked by its unit lane. A request nev
 | AND a server policy into a request's filter | `PolicyConstraints`, `ApplyPolicyConstraints`, `ComposeConstraints`, `Lookup` | [Policy constraints](../docs/guides/policies.md#policy-constraints) |
 | Read the tree in a backend of your own | `FilterNode`, `TypeTakes`, `ElementOf`, `RelatedShorthand` | [Grammar rules for a backend](../docs/guides/filter-outside-sql.md#grammar-rules-for-a-backend) |
 
-**Configuration.** Parsers read their limits from `core.ParserConfig`. The flat-parameter parser takes its own functional options (`QueryParamOption`), each tabled with its default in the list guide's [configuration](../docs/guides/lists.md#configuration) beside the SQL builders' options.
+**Configuration.** Parsers read their limits from `core.ParserConfig`. The flat-parameter parser takes its own functional options (`QueryParamOption`), each tabled with its default beside the SQL builders' options ([the list query builder](../docs/reference/list-query.md#builder-and-parameter-options)).
 
 ## When it fails
 

@@ -1,5 +1,7 @@
 # Value model
 
+How quarry decodes request JSON and brings each value to one canonical form before comparing or storing it: the decoder, the normalization and comparison functions, and how numbers and documents keep their value in storage.
+
 Request documents (JSON filters, JSON Patch and merge patch bodies) decode with `core.StdlibJSON`: the standard library's JSON on `encoding/json/v2` with encoding/json's data model, refusing a member named twice, invalid UTF-8 and data after the document (E2086), and keeping every number's literal (`json.Number`).
 
 ## Another JSON library
@@ -17,6 +19,8 @@ Request documents (JSON filters, JSON Patch and merge patch bodies) decode with 
 `encoding/json` as it decodes by default breaks three of these, and so does a library that copies it, so one needs its strict options set. The [example server's tests](../../examples/server/json_library_integration_test.go) hold `github.com/goccy/go-json` v0.12.0 to both settings: its `encoding/json` counterpart is refused, and its `encoding/json/v2` counterpart passes under the options written there.
 
 A program that reads requests with a decoder of its own can run `CheckJSONDecoder` as it starts. The answers are written by the binding's encoder, a setting of its own ([`quarryhttp.WithJSONEncoder`](http-encodings.md#another-json-encoder)).
+
+## Normalization and comparison functions
 
 | Function | Canonical result |
 |---|---|
@@ -43,7 +47,7 @@ A program that reads requests with a decoder of its own can run `CheckJSONDecode
 | `KeyTextOf(types, key)` / `CanonicalText(t, v)` | A key's, or one value's, canonical text, each value normalized as its column's type: equal for two keys a database holds exactly when it holds them equal (`"1.50"` and `1.5`, one instant in two zones, `-0` and `0`, a UUID in any spelling) |
 | `SchemaGenerator.FieldType(field)` | Go classification combined with declared physical `SQLType`; JSON scalar/slice fields become documents, typed objects retain members, and native arrays remain arrays |
 
-More on nine of those functions:
+### Rules for individual functions
 
 - `NormalizeScalar(type, kind, v)`:
   - A `time.Time` at midnight gives a date, and a `time.Time`'s wall clock a time of day, as drivers scan and pgx binds them.
@@ -90,6 +94,8 @@ So:
 
 It holds for every row quarry reads: `Get`, `List` and its projections, the rows a write answers with, `Resource.Query` and `quarryplan.RowScanner`. The [Go client](go-client-wire.md#numbers-in-an-answer) decodes its answers the same way.
 
+### Reading a json.Number
+
 A `json.Number` is a string type: `n.Int64()` and `n.Float64()` read its number, `n.String()` its digits, and `encoding/json` writes it as a number. A member the application computes with is better declared, in a struct field of the type it has:
 
 ```go
@@ -104,6 +110,8 @@ if !ok {
 }
 degrees, err := celsius.Float64()
 ```
+
+### How databases spell numbers
 
 Every database keeps the number's value, and its own spelling of it. `1.50` and `1e2` read:
 

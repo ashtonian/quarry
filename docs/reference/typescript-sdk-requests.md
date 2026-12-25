@@ -10,7 +10,7 @@ The request each method sends is the [server contract](../../sdk/ts/README.md#se
 
 Relation targets are fetched by registry name too, and the [schema cache](../guides/typescript-validation.md#the-schema-cache) is keyed by it, so `schemas()` followed by any handle's `schema()` sends nothing while the documents are fresh. A collection served under another name than its table, `/api/work-orders` over `work_orders`, is `client.resource("work-orders", { schema: "work_orders" })`.
 
-A schema document for another resource than the one requested is `SchemaResourceError`. An empty path, and one a [`request` path](../guides/typescript-rows.md#other-routes) may not be, throw `RangeError`.
+A schema document for another resource than the one requested is `SchemaResourceError`. An empty path, and one a [`request` path](../guides/typescript-rows.md#call-a-servers-own-routes) may not be, throw `RangeError`.
 
 ## List options
 

@@ -40,7 +40,7 @@ Each case gets a fresh schema, first on the search path of every connection it o
 - **An unrequested PostgreSQL case skips**, unless `QUARRY_REQUIRE_PG=1`. A run that must cover PostgreSQL sets it, as CI's jobs do, so that a missing variable fails rather than skipping its PostgreSQL coverage.
 - **An unrequested PgBouncer case skips**, unless `QUARRY_REQUIRE_PGBOUNCER=1`.
 
-### Variables
+### PostgreSQL variables
 
 | Variable | Default | Description |
 |---|---|---|
@@ -90,7 +90,7 @@ make quarry-cockroach-down
 - **Memory.** The container's memory is bounded, a quarter of it the node's cache and a quarter its SQL memory, so it fits a host whose Docker VM others share.
 - **No diagnostics.** The node starts with `COCKROACH_SKIP_ENABLING_DIAGNOSTIC_REPORTING=true`, so it sends no usage reports or update checks, and makes no cloud metadata requests (to `169.254.169.254`, `instance-data.ec2.internal` and `metadata.google.internal`) to fill them in. Without it, a host whose network blocks link-local metadata logs a dropped connection for each such request as the node starts. Its `diagnostics.reporting.enabled` setting reads `false`.
 
-### Variables
+### CockroachDB variables
 
 | Variable | Default | Description |
 |---|---|---|
@@ -109,7 +109,11 @@ make quarry-cockroach-down
 - **`conn closed`, then `connection reset by peer` on every later test, partway through the CockroachDB run**: the kernel killed the node at its memory bound. `docker inspect -f '{{.State.OOMKilled}}' quarry-cockroach` says `true` until the node is removed; raise `QUARRY_CRDB_MEMORY`.
 - **`<name>: not ready after Ns`**, then the log: the node was still starting, or `CREATE DATABASE` failed; the log says which. Raise `QUARRY_CRDB_READY_SECONDS` on a loaded host.
 - **A name or port already in use** fails as for PostgreSQL above; choose another `QUARRY_CRDB_NAME` or `QUARRY_CRDB_PORT`.
-- **`create schema` or `create database` fails with SQLSTATE `53400`**: dropped schemas and tables still hold descriptors until garbage collection, and repeated suites exhausted the node's approximate 20,000-descriptor cap; one run of quarrycrdb's tests leaves about 2,400. `quarry-cockroach-up` sets `gc.ttlseconds=600` on the default range, which the test database and every database the tests create take, so descriptors become eligible after ten minutes, instead of the four-hour default. On a server started before that setting was applied, run `ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = 600`; if the cap is already reached, restart the disposable test container. To retain older follower-read snapshots, raise `QUARRY_CRDB_GC_TTL_SECONDS` before starting it.
+- **`create schema` or `create database` fails with SQLSTATE `53400`**: the node has reached its cap of about 20,000 descriptors. Dropped schemas and tables hold theirs until garbage collection, and one run of quarrycrdb's tests leaves about 2,400.
+  - `quarry-cockroach-up` sets `gc.ttlseconds=600` on the default range, which the test database and every database the tests create take, so descriptors become eligible after ten minutes instead of the four-hour default.
+  - On a server started before that setting was applied, run `ALTER RANGE default CONFIGURE ZONE USING gc.ttlseconds = 600`.
+  - If the cap is already reached, restart the disposable test container.
+  - To retain older follower-read snapshots, raise `QUARRY_CRDB_GC_TTL_SECONDS` before starting it.
 
 ## Both servers: the examples and the cross-server tests
 

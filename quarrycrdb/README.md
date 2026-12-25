@@ -117,11 +117,11 @@ More on two of those settings:
 | `CatalogTimeout(d)` | `time.Duration` | `5s` (`core.DefaultCatalogTimeout`) | Bounds each read of the catalog (`pg_catalog.pg_attribute`, `pg_type`, `pg_enum`; `pg_index`, `pg_class`) that checks what the resources declare of their columns and unique constraints, `quarry.Provider.Check`'s or a resource's first request's, or reads a policy's lookup tables no resource names, `Check`'s or a request's before it compiles. Must be positive. |
 | `SkipCatalogCheck()` | — | the check reads the unique indexes and foreign keys | Reads no constraint from the catalog (the `constraints` statement is not sent), for a role that may not read the schema's indexes. |
 | `RequireTenancy()` | — | a resource may declare neither | Every resource bound on the provider declares `quarry.TenantColumn` or `quarry.Global`: `quarry.New`, `Definition.Bind` and `Model.Bind` refuse one that declares neither with `quarry.ErrTenancyUndeclared` naming its table, so a multi-tenant application fails at startup rather than at a scoped request (500 E2122). |
-| `Observer(o)` | `observe.Observer` | none | Reports every stage the provider runs to `o` ([observing stages](../docs/operations/observability.md)): each statement, each that begins or settles a transaction or savepoint, each wait for a pool connection (`acquire`) and each read of the catalog (`catalog`, of operation `check`), as `quarrypgx` reports them. |
+| `Observer(o)` | `observe.Observer` | none | Reports every stage the provider runs to `o` ([observe stages](../docs/operations/observability.md)): each statement, each that begins or settles a transaction or savepoint, each wait for a pool connection (`acquire`) and each read of the catalog (`catalog`, of operation `check`), as `quarrypgx` reports them. |
 | `Retries(p)` | `core.RetryPolicy`, shared with `quarrypgx` | `DefaultMaxAttempts` attempts, `core.DefaultRetryBackoff` to `core.DefaultRetryBackoffMax` | How a write or a one-snapshot list in a transaction of its own, and an application's transaction run by `quarry.Provider.Transact`, runs again after a serialization failure, and a one-snapshot list after a `COMMIT` whose outcome is unknown too. |
 | `Reader(pool)` | `*pgxpool.Pool` | none: every read runs on `New`'s pool | Runs the reads outside a transaction on `pool`, another cluster's or a gateway's ([reader](../docs/reference/cockroachdb.md#reader)), its one-snapshot lists run again under `Retries` as on the pool. `New` checks its server as its own, and refuses a nil pool and its own before any statement. `pool` stays the application's to close. |
 
-More on six of those options:
+### Option details
 
 - `SettleTimeout(d)`: the application's transaction (`Tx`) settles under the context it gives. A `COMMIT` still in flight when it runs out is `quarry.ErrCommitUnknown`.
 - `CatalogTimeout(d)` ([the catalog check](../docs/operations/catalog-check.md)):
@@ -230,7 +230,7 @@ QUARRY_COCKROACH_DSN=postgresql://root@127.0.0.1:56257/quarry?sslmode=disable \
   go test -tags=integration -count=1 ./...                                              # TestCorpus, retries, one-snapshot lists, follower reads
 ```
 
-From the repository root ([CONTRIBUTING](../docs/internals/sql-matrix.md)):
+From the repository root ([The SQL test matrix](../docs/internals/sql-matrix.md)):
 
 - `eval "$(make -s quarry-cockroach-up)"` starts a single insecure node, its memory bounded (`QUARRY_CRDB_MEMORY`, `4g`), and exports `QUARRY_COCKROACH_DSN`.
 - `make test-quarry-cockroach` runs these tests under the race detector, and `make quarry-cockroach-down` removes the node.

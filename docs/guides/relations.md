@@ -1,11 +1,15 @@
 # Declare relations
 
+How to declare the relations between resources in a model: the kinds of relation and their options, the tenant key, governed lists, keys of several columns and keys that hold the tenant.
+
 A relation lets a request filter rows by the rows they are related to.
 
 - Declare it in a model (`quarry.NewModel`) over definitions: `quarry.Related` names the owner's definition, the relation's name and a has-many, a belongs-to or a many-to-many to another definition. Requests filter by the related rows with the target's own filter.
 - A `relation:"…"` struct tag declares a [pair table](pair-tables.md) instead: membership compared by the target's key alone, for a target the application declares no definition of or a request that only matches related keys.
 
 Every relation predicate compiles to one correlated `EXISTS` / `NOT EXISTS`, so a row matches once however many related rows it has.
+
+## Declaring a model
 
 A model declares relations over definitions, with no provider, in the one place that names both sides: a package of the application that knows both, or `main`. Two packages whose resources relate therefore import neither each other. `Model.Bind` binds every member on a provider and returns resources that are complete: nothing changes them afterwards. A definition with no relations binds alone (`Definition.Bind`).
 
@@ -32,6 +36,8 @@ if err != nil {
 deviceResource := quarry.Of(bound, devices) // *quarry.Resource[Device], its relations declared
 ```
 
+## What NewModel and Bind check
+
 The two stages check what each can:
 
 - **`NewModel`** runs every check of a relation that needs no provider: the names, the columns and their types on both sides, the options against the relation's kind, the read sets, and the tenant columns each resource then reaches ([Tenant key](#tenant-key)). It returns the first error; `MustModel` panics with it.
@@ -39,7 +45,7 @@ The two stages check what each can:
   - It gives every member the `BindOption`s among its options, such as `WithClock`, and gives one member those `For(def, opts...)` names, such as the key generator only that member declares (`WithKeyGenerator`).
   - It refuses a member's options as `Definition.Bind` does, naming the member, and refuses `For` naming a definition the model does not hold.
 
-What a model and its bound resources give:
+## What a bound model gives
 
 - `Model.Schema(def)` is a member's schema document as its bound resource serves it, relation fields and revision included, with no provider: what a generator or a document builder reads.
 - `Model.FilterSchema(def)` is a copy of the member's filter schema, relation fields included, with no provider (`Declaration.FilterSchema()` is a definition's own, without them). It holds the fields a request names, for a check that must run before any database is opened, such as one of the fields an authorization policy names.
@@ -48,6 +54,8 @@ What a model and its bound resources give:
 - `exchange.RegisterResources` registers every resource of a bound model with a schema registry, all or none.
 
 A definition can belong to several models, each with relations of its own, as a test that binds a subset of an application's resources does. Each model's resources have that model's relations only, and the definition has none. A model is immutable and safe for concurrent use.
+
+## Relation kinds and columns
 
 | Declaration | Relates | Correlation |
 |---|---|---|
@@ -65,6 +73,8 @@ A definition can belong to several models, each with relations of its own, as a 
 A relation's name must be a name no server policy already resolves on the owner: a request field, a system field, or any [policy field](policies.md#policy-fields), the owner's columns among them. Otherwise the relation would change what a policy on that name constrains.
 
 A relation may lead back to its own table (an asset's parent); the query aliases it so it does not shadow the owner.
+
+## Relation options
 
 | Option | Effect |
 |---|---|
@@ -201,6 +211,8 @@ model := quarry.MustModel(
 - A relation whose lists are one column each compiles exactly as before.
 - A has-many need not hold the whole of the target's key: `bins` relates the stock rows whose `warehouse_id` is its key.
 
+### Declarations NewModel refuses
+
 `NewModel` refuses these, naming the relation and the columns:
 
 - A list of another length than its key (one that leaves out [the tenant's column](#keys-that-hold-the-tenant) aside).
@@ -209,6 +221,8 @@ model := quarry.MustModel(
 - A pair of columns of different key kinds (a string or UUID beside an integer).
 
 `HasMany(moves, "sku")` on stock is `relation "moves": foreign key (sku) pairs by position with stock's key (warehouse_id, sku), so it names as many columns`.
+
+### Filters, includes and key text
 
 | Use | A relation whose owner key has several columns | A relation whose target key has several columns |
 |---|---|---|
@@ -253,6 +267,8 @@ model := quarry.MustModel(
 - A [governed list](#governed-lists) reads rows of several tenants, which may share an id, and `_expanded` is one map for the page. So its includes, facets and expansions name a related row by its whole key, `["t1","red"]`; its filters take `red`, each row's relations being its own tenant's. `Scope.Governance` decides which: a client that reads one resource through both governed and ungoverned lists sees both shapes of key, and reads each by the list it came from.
 - The tenant column of a key with other columns is no request field ([keys](keys.md)). One that is the whole key, as of a table with one row per tenant, is the rows' only name and stays one.
 
+### Naming the tenant columns
+
 A declaration may name the tenant columns or leave them out. `HasMany(devices, "site_id")` and `HasMany(devices, []string{"tenant_id", "site_id"})` are one relation, as are a `Junction`'s `Source` and `Target` with the pair table's tenant column and without it.
 
 - The column left out is the one that holds the tenant in the foreign key's table, or the pair table's (`Junction.Tenant`, or the `Source` column holding the owner's tenant).
@@ -263,6 +279,8 @@ A pair table that names no tenant column names one per key column:
 ```text
 quarry: owners: relation "sites": pair table owner_sites's target (site_id) pairs by position with sites's key (tenant_id, id), so it names as many columns; only a pair table that names its tenant column (Junction.Tenant) leaves tenant_id out
 ```
+
+### SetNull on delete
 
 `OnDelete(quarry.SetNull)` clears the columns of the foreign key that can hold NULL, and never the rows' tenant column, so the rows stay their tenant's. `NewModel` refuses the rule where no column is left to clear, and the [catalog check](../operations/catalog-check.md) refuses a foreign key that clears more:
 

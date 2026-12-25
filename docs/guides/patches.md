@@ -1,5 +1,7 @@
 # Patch rows
 
+How to patch rows: which operation to use, patches built in code, patches inside a JSON document, and the options of the SQL a patch compiles to.
+
 ## Choose the operation
 
 ```go
@@ -20,7 +22,7 @@ A field tagged `quarry:"server"` is a column only the server sets — a credenti
 - `add`, `replace` and `remove` on a member of a JSON document write that member of the stored document (siblings survive) under RFC 6902's preconditions.
 - `array_append`, and an `add` at a native array's end (`/tags/-`), append atomically.
 
-Operations SQL cannot express — `move`, `copy`, `test`, any other write of an array element — fail with E2068 / E2070 and apply through `ApplyValidatedPatch`. See [SQL compilation](../reference/patch-sql.md).
+Operations SQL cannot express — `move`, `copy`, `test`, any other write of an array element — fail with E2068 / E2070 and apply through `ApplyValidatedPatch`. See [How a patch compiles to SQL](../reference/patch-sql.md).
 
 | Need | Use | Execution |
 |---|---|---|

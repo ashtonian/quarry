@@ -290,6 +290,14 @@ func (c *catalog) field(receiver, row, name string, f client.FilterFieldSchema, 
 				reserved["OptionalEq"] = true
 			}
 		}
+		for _, function := range f.Aggregates {
+			methodName := identifier(function)
+			reserved[methodName] = true
+		}
+		if f.Groupable {
+			reserved["Group"] = true
+			reserved["Bucket"] = true
+		}
 		used := make(map[string]bool, len(f.Elements))
 		members := maps.Keys(f.Elements)
 		for _, member := range slices.Sorted(members) {
@@ -410,6 +418,41 @@ func (c *catalog) capabilities(receiver, row, name string, f client.FilterFieldS
 			}
 		}
 		write("FacetField", row+","+v)
+	}
+	if f.Groupable {
+		c.grouping(receiver, name, f.DataType)
+	}
+	err := c.aggregates(receiver, name, f.Aggregates)
+	return err
+}
+
+// grouping writes the group_by terms of a groupable field: its values and,
+// for a number or an instant, their buckets.
+func (c *catalog) grouping(receiver, name, dataType string) {
+	fmt.Fprintf(&c.Buffer, "func (%s) Group() string {return %q}\n", receiver, name)
+	bucket := func(parameter, width string) {
+		fmt.Fprintf(&c.Buffer, "func (%s) Bucket(%s) string {term := %q + %s; return term}\n", receiver, parameter, name+":", width)
+	}
+	switch dataType {
+	case "int", "float", "decimal":
+		bucket("width string", "width")
+	case "date", "timestamp":
+		bucket("unit client.TimeUnit", "string(unit)")
+	}
+}
+
+// aggregates writes a method per function a field takes, each its member of
+// aggregate and its group_sort key.
+func (c *catalog) aggregates(receiver, name string, functions []string) error {
+	for _, function := range functions {
+		switch function {
+		case "count", "sum", "avg", "min", "max":
+		default:
+			err := fmt.Errorf("%s: unknown aggregate %q", name, function)
+			return err
+		}
+		method := identifier(function)
+		fmt.Fprintf(&c.Buffer, "func (%s) %s() string {return %q}\n", receiver, method, name+":"+function)
 	}
 	return nil
 }

@@ -25,7 +25,9 @@ type ListRequest struct {
 	cursor   string
 	offset   int
 	pageSize int
-	// noRows is a request for no rows, only its facets and total
+	// grouping is what the request groups and aggregates by, nil for none.
+	grouping *filter.Grouping
+	// noRows is a request for no rows, only its facets, groups and total
 	// (NoRows); pageSize stays the default the list composes with.
 	noRows bool
 	total  filter.Total
@@ -49,6 +51,13 @@ type ListRequest struct {
 	now time.Time
 	// schema is the filter schema of the resource that parsed the request.
 	schema *filter.ResourceSchema
+}
+
+// Grouping is what the request groups and aggregates the matched rows by
+// (group_by, aggregate, group_sort, group_limit); nil for nothing.
+func (req *ListRequest) Grouping() *filter.Grouping {
+	grouping := req.grouping.Clone()
+	return grouping
 }
 
 // Filter is the JSON filter parameter ANDed with the flat field parameters.
@@ -189,10 +198,11 @@ type ListInput struct {
 	// clamped, and a negative one is E2067. PageBounds replaces the default
 	// and may lower the maximum.
 	PageSize int
-	// NoRows asks for no rows, only the facets and the total, and needs one
-	// of them (page_size=0 in a query or a body). A page size, cursor,
-	// sort, include, field mask or expansion shapes rows, so each is E2067
-	// beside it, as is NoRows without facets or a total.
+	// NoRows asks for no rows, only the facets, the groups and the total,
+	// and needs one of them (page_size=0 in a query or a body). A page
+	// size, cursor, sort, include, field mask or expansion shapes rows, so
+	// each is E2067 beside it, as is NoRows without facets, groups or a
+	// total.
 	NoRows bool
 	// IncludeTotal asks for the matched population's size, counted
 	// (filter.TotalExact) or estimated (filter.TotalEstimated); the zero
@@ -209,6 +219,14 @@ type ListInput struct {
 	Include []string
 	Fields  []string
 	Expand  []string
+	// GroupBy, Aggregate, GroupSort and GroupLimit group the matched rows
+	// and aggregate each group's (filter.ParseGrouping), over fields the
+	// resource declares groupable or aggregatable. GroupLimit 0 is the
+	// resource's bound (MaxGroups).
+	GroupBy    []string
+	Aggregate  []string
+	GroupSort  []string
+	GroupLimit int
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation (`fields[relation]`): names of the related resource's
 	// response fields, trimmed, empty and repeated ones dropped. Each
@@ -353,7 +371,36 @@ func (r *Core) parseListInputAt(in ListInput, now time.Time, opts ...ListParseOp
 	if err != nil {
 		return nil, err
 	}
+	req.grouping, err = r.parseGrouping(in, req.filter)
+	if err != nil {
+		return nil, err
+	}
 	return req, nil
+}
+
+// parseGrouping reads in's grouping members against r's schema and bounds,
+// and refuses one that costs more than MaxCost beside the filter.
+func (r *Core) parseGrouping(in ListInput, filtered *filter.ParsedFilter) (*filter.Grouping, error) {
+	grouping, err := filter.ParseGrouping(r.FilterSchema, in.grouping(), r.groupBounds)
+	if err != nil || grouping == nil {
+		return nil, err
+	}
+	var root *filter.FilterNode
+	ast := filtered.AST()
+	if ast != nil {
+		root = ast.Root
+	}
+	err = filter.CheckGroupingCost(grouping, root, r.Cfg)
+	if err != nil {
+		return nil, err
+	}
+	return grouping, nil
+}
+
+// grouping is in's grouping members.
+func (in ListInput) grouping() filter.GroupingRequest {
+	request := filter.GroupingRequest{GroupBy: in.GroupBy, Aggregate: in.Aggregate, Sort: in.GroupSort, Limit: in.GroupLimit}
+	return request
 }
 
 // parseOffset is the rows in asks to skip: within the bound of a resource
@@ -412,7 +459,7 @@ func (a *Resource) ParseList(q url.Values, opts ...ListParseOption) (*ListReques
 }
 
 // checkNoRows refuses a request for no rows (ListInput.NoRows) that asks
-// for neither facets nor a total, or that names a parameter shaping rows.
+// for no facets, groups or total, or that names a parameter shaping rows.
 func checkNoRows(in ListInput) error {
 	shaping := []struct {
 		name  string
@@ -432,8 +479,9 @@ func checkNoRows(in ListInput) error {
 			return err
 		}
 	}
-	if len(in.Facets) == 0 && in.IncludeTotal == filter.TotalNone {
-		err := listParamError(filter.ParamPageSize, "page_size=0 asks for no rows, and needs facets or include_total to answer anything")
+	grouped := in.grouping().Requested()
+	if len(in.Facets) == 0 && !grouped && in.IncludeTotal == filter.TotalNone {
+		err := listParamError(filter.ParamPageSize, "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything")
 		return err
 	}
 	return nil
@@ -452,6 +500,10 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 		return ListInput{}, err
 	}
 	in := ListInput{
+		GroupBy:   splitNames(q.Get(filter.ParamGroupBy)),
+		Aggregate: splitNames(q.Get(filter.ParamAggregate)),
+		GroupSort: splitNames(q.Get(filter.ParamGroupSort)),
+
 		Filter:  q.Get(filter.ParamFilter),
 		Sort:    q.Get(filter.ParamSort),
 		Cursor:  q.Get(filter.ParamCursor),
@@ -464,6 +516,15 @@ func (r *Core) listInput(q url.Values) (ListInput, error) {
 	in.Offset, err = r.offsetValue(q)
 	if err != nil {
 		return ListInput{}, err
+	}
+	rawLimit := q.Get(filter.ParamGroupLimit)
+	if rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n < 1 {
+			err = listParamError(filter.ParamGroupLimit, fmt.Sprintf("group_limit must be a positive integer, got %q", rawLimit))
+			return ListInput{}, err
+		}
+		in.GroupLimit = n
 	}
 	raw := q.Get(filter.ParamPageSize)
 	if raw != "" {
@@ -849,12 +910,15 @@ type ListPlan struct {
 	EstimateThreshold int64
 	// Facets counts the same population by the requested fields.
 	Facets *filter.FacetQuery
+	// Groups groups the same population as the request asks, nil when it
+	// asks for no grouping.
+	Groups *filtersql.GroupQuery
 	// Include names the relation fields to read once the page's keys are
 	// known (IncludeQueries).
 	Include []string
 	// NoRows is a plan for no rows (ListRequest.NoRows), as a count's is:
-	// Page, Fragment and Include are empty, and only Count, Estimate and
-	// Facets run.
+	// Page, Fragment and Include are empty, and only Count, Estimate,
+	// Facets and Groups run.
 	NoRows bool
 	// Keyset turns the fetched rows into a page (Page).
 	Keyset filter.CursorPlan
@@ -901,6 +965,7 @@ func (r *Core) listPlan(list backend.ListRequest) (*ListPlan, error) {
 		Estimate:          (*Statement)(compiled.Estimate),
 		EstimateThreshold: list.EstimateThreshold,
 		Facets:            compiled.Facets,
+		Groups:            compiled.Groups,
 		Include:           list.Include,
 		Keyset:            list.List.Plan(),
 		Limit:             list.List.Limit(),
@@ -979,6 +1044,9 @@ func (r *Core) composeListOf(req *ListRequest, s Scope, target *filter.PolicyCon
 	}
 	if len(req.facets) > 0 {
 		opts = append(opts, filtersql.ListFacets(req.facets...))
+	}
+	if req.grouping != nil {
+		opts = append(opts, filtersql.ListGroups(req.grouping))
 	}
 	if req.countUpTo > 0 && req.total != filter.TotalNone {
 		opts = append(opts, filtersql.ListCountUpTo(req.countUpTo))

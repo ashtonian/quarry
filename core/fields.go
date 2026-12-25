@@ -276,7 +276,7 @@ type Tags struct {
 
 	Relation, RelationName string
 	FilterOps, PatchOps    string
-	Facet                  string
+	Facet, Aggregate       string
 	Paths, Elements        string
 	Storage                string
 	Geo, GeoSRID           string
@@ -287,7 +287,8 @@ type Tags struct {
 }
 
 // Capability is a value of a field's `quarry` tag. A document's `paths`
-// tag grants its members the same filter, sort and facet capabilities.
+// tag grants its members the same filter, sort, facet, group and aggregate
+// capabilities.
 //
 // Three values say how a field is written, at most one per field: patch (a
 // client writes it on every write), create (a client writes it when it
@@ -306,12 +307,18 @@ const (
 	CapabilityFacet   Capability = "facet"
 	CapabilityInclude Capability = "include"
 	CapabilityServer  Capability = "server"
+	// CapabilityGroup lets a list group its rows by the field.
+	CapabilityGroup Capability = "group"
+	// CapabilityAggregate lets a list aggregate the field's values, by the
+	// functions its aggregate tag names.
+	CapabilityAggregate Capability = "aggregate"
 )
 
 // Capabilities are the values of a field's `quarry` tag. Excluded is
 // `quarry:"-"`, which also keeps a document's declared paths out of sorts.
 type Capabilities struct {
 	Filter, Sort, Patch, Create, Search, Facet, Include, Server bool
+	Group, Aggregate                                            bool
 	Excluded                                                    bool
 }
 
@@ -330,6 +337,10 @@ func (c Capabilities) Has(capability Capability) bool {
 		return c.Search
 	case CapabilityFacet:
 		return c.Facet
+	case CapabilityGroup:
+		return c.Group
+	case CapabilityAggregate:
+		return c.Aggregate
 	case CapabilityInclude:
 		return c.Include
 	case CapabilityServer:
@@ -342,8 +353,8 @@ func (c Capabilities) Has(capability Capability) bool {
 // nothing; any other value must be a list of known capabilities, so a
 // misspelt one fails schema generation instead of silently turning a
 // capability off. A field is written one way (Capability): two of patch,
-// create and server fail it too, and so do facet and include without
-// filter, which would turn themselves off. required, which the required
+// create and server fail it too, and so do facet, group, aggregate and
+// include without filter, which would turn themselves off. required, which the required
 // tag declares, fails it naming the tag that says the same.
 func parseCapabilities(tag string) (Capabilities, error) {
 	var c Capabilities
@@ -373,6 +384,10 @@ func parseCapabilities(tag string) (Capabilities, error) {
 			c.Search = true
 		case CapabilityFacet:
 			c.Facet = true
+		case CapabilityGroup:
+			c.Group = true
+		case CapabilityAggregate:
+			c.Aggregate = true
 		case CapabilityInclude:
 			c.Include = true
 		case CapabilityServer:
@@ -397,9 +412,9 @@ func parseCapabilities(tag string) (Capabilities, error) {
 	return c, nil
 }
 
-// checkFilterDependents refuses facet or include without filter: a field
-// is faceted and included through the entry filter gives it in the filter
-// schema, so either alone would do nothing.
+// checkFilterDependents refuses facet, group, aggregate or include without
+// filter: a field takes each through the entry filter gives it in the filter
+// schema, so one alone would do nothing.
 func (c Capabilities) checkFilterDependents() error {
 	if c.Filter {
 		return nil
@@ -407,9 +422,9 @@ func (c Capabilities) checkFilterDependents() error {
 	for _, dependent := range []struct {
 		capability Capability
 		set        bool
-	}{{CapabilityFacet, c.Facet}, {CapabilityInclude, c.Include}} {
+	}{{CapabilityFacet, c.Facet}, {CapabilityGroup, c.Group}, {CapabilityAggregate, c.Aggregate}, {CapabilityInclude, c.Include}} {
 		if dependent.set {
-			err := fmt.Errorf("quarry tag capability %s needs filter: a field is faceted and included through its filter schema", dependent.capability)
+			err := fmt.Errorf("quarry tag capability %s needs filter: a field takes it through its filter schema", dependent.capability)
 			return err
 		}
 	}
@@ -717,6 +732,7 @@ func textTags(t *Tags) []taggedText {
 		{"filter_ops", &t.FilterOps},
 		{"patch_ops", &t.PatchOps},
 		{"facet", &t.Facet},
+		{"aggregate", &t.Aggregate},
 		{"paths", &t.Paths},
 		{"elements", &t.Elements},
 		{"storage", &t.Storage},

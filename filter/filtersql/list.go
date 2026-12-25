@@ -181,6 +181,7 @@ type listConfig struct {
 	total       filter.Total
 	countUpTo   int64
 	facetFields []string
+	grouping    *filter.Grouping
 	searchQuery string
 	startParam  int
 	scope       relationScope
@@ -276,6 +277,13 @@ func ListFacets(fields ...string) ListOption {
 	return facets
 }
 
+// ListGroups groups the matched population and computes aggregates over
+// each group (filter.ParseGrouping); nil groups nothing.
+func ListGroups(g *filter.Grouping) ListOption {
+	groups := func(c *listConfig) { c.grouping = g }
+	return groups
+}
+
 // ListSearch sets the per-request full-text search query. The schema comes
 // from the ListQuery ([ListQuery.WithSearchSchema]); an empty query or an
 // unset schema is a no-op.
@@ -335,6 +343,9 @@ type ListResult struct {
 	// Facets is the single CTE + UNION ALL facet query (see BuildFacetQuery)
 	// when ListFacets was requested; scan its rows with ScanFacetUnion.
 	Facets *filter.FacetQuery
+	// Groups is the statement that groups the matched population when
+	// ListGroups was requested; read its rows with GroupQuery.Scan.
+	Groups *GroupQuery
 }
 
 // ComposedList is one list request over a ListQuery's rows, composed
@@ -364,6 +375,7 @@ type ComposedList struct {
 	// every row.
 	countUpTo  int64
 	facets     []string
+	grouping   *filter.Grouping
 	scope      RelationScope
 	tenancy    relationScope
 	related    relatedPolicies
@@ -441,6 +453,13 @@ func (c *ComposedList) CountAtLeast(n int64) bool {
 func (c *ComposedList) Facets() []string {
 	facets := slices.Clone(c.facets)
 	return facets
+}
+
+// Grouping is what the request groups and aggregates the matched
+// population by; nil for nothing.
+func (c *ComposedList) Grouping() *filter.Grouping {
+	grouping := c.grouping.Clone()
+	return grouping
 }
 
 // RelationScope is how the filter, count, facets and includes reach related
@@ -561,7 +580,7 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	c := &ComposedList{
 		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
 		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
-		tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
+		grouping: cfg.grouping.Clone(), tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
 	}
 	c.scope = RelationScope{Tenant: cfg.scope.tenant, RowTenant: cfg.scope.row.column, Unscoped: cfg.scope.unscoped, Related: related.byTable, Now: related.now}
 	if cfg.cursor != "" {
@@ -694,7 +713,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// total and the facet counts describe. These are standalone queries
 	// with their own arguments, independent of the main fragment's offset.
 	population := filterSQL
-	if c.startParam != 0 && (c.Count() || len(c.facets) > 0) {
+	if c.startParam != 0 && (c.Count() || len(c.facets) > 0 || c.grouping != nil) {
 		populationBuilder := *builder
 		populationBuilder.startParam = 0
 		population, err = populationBuilder.build(c.ast, exprs)
@@ -737,6 +756,14 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 			return nil, err
 		}
 		result.Facets = &fq
+	}
+
+	if c.grouping != nil {
+		groups, err := buildGroupQuery(lq.filterSchema, d, popWhere, popArgs, c.grouping)
+		if err != nil {
+			return nil, err
+		}
+		result.Groups = groups
 	}
 
 	return result, nil

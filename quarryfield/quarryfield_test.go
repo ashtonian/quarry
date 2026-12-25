@@ -186,7 +186,7 @@ func TestOptions_DeclareEveryTag(t *testing.T) {
 		{Relation(Junction{Table: "j", SourceColumns: []string{"a", "b"}, TargetColumns: []string{"c"}, OwnerKey: []string{"x", "y"}, TenantColumn: "t"}), "relation", "j,a+b,c,x+y,t"},
 		{Relation(Junction{Table: "j", SourceColumns: []string{"a"}, TargetColumns: []string{"b"}}), "relation", "j,a,b,id,-"},
 		{RelationName("tags"), "relation_name", "tags"},
-		{Paths(Path{Member: "a.b", Type: core.FieldTypeString, Sort: true, Facet: true, Indexed: true}), "paths", "a.b:string:sort+facet+indexed"},
+		{Paths(Path{Member: "a.b", Type: core.FieldTypeString, Sort: true, Facet: true, Group: true, Aggregate: true, Indexed: true}), "paths", "a.b:string:sort+facet+group+aggregate+indexed"},
 		{Elements(Path{Member: "v", Type: core.FieldTypeArray, Elem: core.FieldTypeInt}, Path{Member: "n", Type: core.FieldTypeBool}), "elements", "v:[]int;n:bool"},
 	}
 	declared := map[string]bool{}
@@ -198,7 +198,11 @@ func TestOptions_DeclareEveryTag(t *testing.T) {
 		assert.Equal(t, tt.value, got.Value, tt.tag)
 		declared[got.Tag] = true
 	}
-	for _, option := range []Option{Sort(), Patch(), Create(), Server(), Search(), Facet(), Include()} {
+	aggregate := Aggregate(filter.AggregateSum, filter.AggregateAvg).settings
+	require.Len(t, aggregate, 2)
+	assert.Equal(t, "sum,avg", aggregate[1].Value)
+	declared[aggregate[1].Tag] = true
+	for _, option := range []Option{Sort(), Patch(), Create(), Server(), Search(), Facet(), Group(), Aggregate(), Include()} {
 		assert.Equal(t, "quarry", option.settings[0].Tag)
 	}
 	for _, s := range GeoMembers("latitude", "longitude").settings {

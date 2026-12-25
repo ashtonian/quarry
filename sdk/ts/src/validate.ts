@@ -119,6 +119,15 @@ function listNames(names: readonly string[]): string[] {
   return [...out];
 }
 
+/** The members of a list that group its matched rows
+ *  ({@link SchemaValidator.validateGrouping}). */
+export interface Grouping {
+  readonly groupBy?: readonly string[] | undefined;
+  readonly aggregate?: readonly string[] | undefined;
+  readonly groupSort?: readonly string[] | undefined;
+  readonly groupLimit?: number | undefined;
+}
+
 /**
  * A pre-bound validator for a specific resource schema.
  * Provides both validation (throws on invalid input) and introspection
@@ -403,6 +412,59 @@ export class SchemaValidator {
   validateFacetsServed(fields: readonly string[]): void {
     if (listNames(fields).length > 0 && !this.serves("facets")) {
       throw new SchemaValidationError("facets", Code.InvalidListParam, `${this.schema.resource} serves no facets`);
+    }
+  }
+
+  /** Validate a list's `groupBy`, `aggregate`, `groupSort` and
+   *  `groupLimit` as the server reads them: each term a groupable field
+   *  (E2071), each aggregate a function its field takes, and the groups'
+   *  order and bound. The server judges a term's bucket. */
+  validateGrouping(grouping: Grouping): void {
+    const terms = listNames(grouping.groupBy ?? []);
+    for (const term of terms) {
+      const colon = term.lastIndexOf(":");
+      const field = this.filterField(term) !== undefined || colon < 0 ? term : term.slice(0, colon);
+      if (!this.filterField(field)?.groupable) {
+        throw new SchemaValidationError(field, Code.UnknownField, `group field '${field}' does not exist or is not groupable`);
+      }
+    }
+    const aggregates = listNames(grouping.aggregate ?? []);
+    for (const name of aggregates) {
+      const colon = name.lastIndexOf(":");
+      if (colon < 0) {
+        throw new SchemaValidationError("aggregate", Code.InvalidListParam, `aggregate ${name}: want field:function, such as price:sum`);
+      }
+      const field = name.slice(0, colon);
+      const takes: readonly string[] | undefined = this.filterField(field)?.aggregates;
+      if (takes === undefined) {
+        throw new SchemaValidationError(field, Code.UnknownField, `aggregate field '${field}' does not exist or is not aggregatable`);
+      }
+      if (!takes.includes(name.slice(colon + 1))) {
+        throw new SchemaValidationError("aggregate", Code.InvalidListParam, `aggregate ${name}: ${field} takes ${takes.join(", ")}`);
+      }
+    }
+    const max = this.schema.list?.max_aggregates;
+    if (max !== undefined && aggregates.length > max) {
+      throw new SchemaValidationError("aggregate", Code.InvalidListParam, `aggregate takes at most ${String(max)}, got ${String(aggregates.length)}`);
+    }
+    const sorts = listNames(grouping.groupSort ?? []);
+    const limit = grouping.groupLimit ?? 0;
+    if (terms.length === 0) {
+      if (sorts.length > 0) {
+        throw new SchemaValidationError("group_sort", Code.InvalidListParam, "group_sort orders groups, and needs group_by");
+      }
+      if (limit !== 0) {
+        throw new SchemaValidationError("group_limit", Code.InvalidListParam, "group_limit bounds groups, and needs group_by");
+      }
+    }
+    for (const sort of sorts) {
+      const bare = sort.startsWith("-") ? sort.slice(1) : sort;
+      if (bare !== "count" && !terms.includes(bare) && !aggregates.includes(bare)) {
+        throw new SchemaValidationError("group_sort", Code.InvalidListParam, `group_sort ${bare}: want count, or a group_by or aggregate name of the request`);
+      }
+    }
+    if (limit < 0) {
+      throw new SchemaValidationError("group_limit", Code.InvalidListParam, `group_limit must be at least 1, got ${String(limit)}`);
     }
   }
 

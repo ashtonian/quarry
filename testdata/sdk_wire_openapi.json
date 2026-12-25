@@ -283,7 +283,7 @@
           "wire_items"
         ],
         "summary": "List wire_items",
-        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.",
+        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.",
         "operationId": "listWireItem",
         "parameters": [
           {
@@ -636,7 +636,7 @@
           {
             "name": "page_size",
             "in": "query",
-            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.",
+            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.",
             "schema": {
               "type": "integer",
               "default": 50,
@@ -666,6 +666,41 @@
               "items": {
                 "type": "string"
               }
+            }
+          },
+          {
+            "name": "group_by",
+            "in": "query",
+            "description": "Up to 3 terms to group by, of name; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100).",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "group_sort",
+            "in": "query",
+            "description": "count, a group_by term or an aggregate to order groups by, each descending after a \"-\".",
+            "style": "form",
+            "explode": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "group_limit",
+            "in": "query",
+            "description": "The most groups answered; above 100, that many.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           },
           {
@@ -1825,7 +1860,7 @@
           "wire_notes"
         ],
         "summary": "List wire_notes",
-        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.",
+        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.",
         "operationId": "listWireNote",
         "parameters": [
           {
@@ -1948,7 +1983,7 @@
           {
             "name": "page_size",
             "in": "query",
-            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.",
+            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.",
             "schema": {
               "type": "integer",
               "default": 50,
@@ -2999,7 +3034,7 @@
           "wire_stock"
         ],
         "summary": "List wire_stock",
-        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.",
+        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.",
         "operationId": "listWireStock",
         "parameters": [
           {
@@ -3149,7 +3184,7 @@
           {
             "name": "page_size",
             "in": "query",
-            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.",
+            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.",
             "schema": {
               "type": "integer",
               "default": 50,
@@ -4229,6 +4264,56 @@
           "message"
         ]
       },
+      "RowGroups": {
+        "description": "The matched rows' groups and aggregates; truncated reports more groups than items.",
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "key": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "values": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "key",
+                "count"
+              ]
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "truncated"
+        ]
+      },
       "SchemaDocument": {
         "description": "A resource's native schema document: its filter, sort, search, patch, create and replace grammars and bounds.",
         "type": "object",
@@ -4437,6 +4522,12 @@
       "SchemaDocument.FilterFieldSchema": {
         "type": "object",
         "properties": {
+          "aggregates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "data_type": {
             "type": "string"
           },
@@ -4475,6 +4566,9 @@
           },
           "geo_config": {
             "$ref": "#/components/schemas/SchemaDocument.GeoConfigSchema"
+          },
+          "groupable": {
+            "type": "boolean"
           },
           "includable": {
             "type": "boolean"
@@ -4572,7 +4666,19 @@
               "$ref": "#/components/schemas/SchemaDocument.ExpandPathSchema"
             }
           },
+          "max_aggregates": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "max_expand_rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
+          "max_groups": {
             "type": "integer",
             "format": "int64",
             "minimum": -9223372036854775808,
@@ -5038,6 +5144,9 @@
             "id"
           ],
           "facetable": [
+            "name"
+          ],
+          "groupable": [
             "name"
           ],
           "relations": {
@@ -5533,6 +5642,22 @@
           "filter": {
             "$ref": "#/components/schemas/WireItemFilter"
           },
+          "group_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "group_limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "group_sort": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "include": {
             "type": "array",
             "items": {
@@ -5548,7 +5673,7 @@
             ]
           },
           "page_size": {
-            "description": "Rows per page, at most the resource's maximum; 0 for the facets or the total alone.",
+            "description": "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.",
             "type": "integer",
             "minimum": 0
           },
@@ -5584,7 +5709,7 @@
         "additionalProperties": false
       },
       "WireItemPage": {
-        "description": "A page of wire_items: its rows, the cursors either side, and what the request includes, expands and facets.",
+        "description": "A page of wire_items: its rows, the cursors either side, and what the request includes, expands, facets and groups.",
         "type": "object",
         "properties": {
           "_expanded": {
@@ -5652,6 +5777,9 @@
               }
             },
             "additionalProperties": true
+          },
+          "groups": {
+            "$ref": "#/components/schemas/RowGroups"
           },
           "items": {
             "type": "array",
@@ -6015,7 +6143,7 @@
             ]
           },
           "page_size": {
-            "description": "Rows per page, at most the resource's maximum; 0 for the facets or the total alone.",
+            "description": "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.",
             "type": "integer",
             "minimum": 0
           },
@@ -6037,7 +6165,7 @@
         "additionalProperties": false
       },
       "WireNotePage": {
-        "description": "A page of wire_notes: its rows, the cursors either side, and what the request includes, expands and facets.",
+        "description": "A page of wire_notes: its rows, the cursors either side, and what the request includes, expands, facets and groups.",
         "type": "object",
         "properties": {
           "_expanded": {
@@ -6613,7 +6741,7 @@
             ]
           },
           "page_size": {
-            "description": "Rows per page, at most the resource's maximum; 0 for the facets or the total alone.",
+            "description": "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.",
             "type": "integer",
             "minimum": 0
           },
@@ -6638,7 +6766,7 @@
         "additionalProperties": false
       },
       "WireStockPage": {
-        "description": "A page of wire_stock: its rows, the cursors either side, and what the request includes, expands and facets.",
+        "description": "A page of wire_stock: its rows, the cursors either side, and what the request includes, expands, facets and groups.",
         "type": "object",
         "properties": {
           "_expanded": {

@@ -19,6 +19,10 @@ const (
 	ParamIncludeDeleted = "include_deleted" // "true": include soft-deleted rows
 	ParamSearch         = "search"          // free-text search
 	ParamFacets         = "facets"          // comma-separated facet fields
+	ParamGroupBy        = "group_by"        // comma-separated group terms (Grouping)
+	ParamAggregate      = "aggregate"       // comma-separated field:function aggregates
+	ParamGroupSort      = "group_sort"      // "-count,price:sum"
+	ParamGroupLimit     = "group_limit"     // groups answered
 	ParamFields         = "fields"          // comma-separated response field mask
 	ParamInclude        = "include"         // comma-separated relation fields to project as _relations
 	ParamExpand         = "expand"          // comma-separated relation fields whose rows _expanded carries

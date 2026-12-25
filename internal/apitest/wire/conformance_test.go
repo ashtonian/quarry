@@ -74,9 +74,9 @@ func confClock() time.Time {
 type confEntity struct {
 	ID      string          `json:"id"      quarry:"filter,sort" filter_ops:"eq,ne,in,nin"`
 	Name    string          `json:"name"    quarry:"filter,sort" filter_ops:"eq,ne,like,ilike,contains,null,not_null,exists"`
-	Status  string          `json:"status"  quarry:"filter,facet" filter_ops:"eq,ne,in,nin" enum:"active,offline,error" facet:"terms:5"`
+	Status  string          `json:"status"  quarry:"filter,facet,group" filter_ops:"eq,ne,in,nin" enum:"active,offline,error" facet:"terms:5"`
 	Count   int             `json:"count"   quarry:"filter,sort" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
-	Price   decimal.Decimal `json:"price"   quarry:"filter" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
+	Price   decimal.Decimal `json:"price"   quarry:"filter,aggregate" filter_ops:"eq,ne,gt,gte,lt,lte,in,nin"`
 	Active  bool            `json:"active"  quarry:"filter" filter_ops:"eq,ne"`
 	Created time.Time       `json:"created" quarry:"filter,sort" filter_ops:"eq,gt,gte,lt,lte"`
 	Meta    map[string]any  `json:"meta"    quarry:"filter" paths:"region:string;labels:[]string;sizes:[]int"`

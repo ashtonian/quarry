@@ -673,6 +673,9 @@ type Page[T any] struct {
 	// Facets counts the matched population by each requested facet field
 	// (FacetMap), when the request asked for `facets`.
 	Facets map[string][]FacetBucket `json:"facets,omitempty"`
+	// Groups are the matched population's groups and aggregates, when the
+	// request asked to `group_by` or `aggregate`.
+	Groups *Groups `json:"groups,omitempty"`
 }
 
 // NewPage builds a Page from rows fetched with a Build result's query:

@@ -513,11 +513,12 @@ func (r *routes) list(ctx context.Context, req Request, scope quarry.Scope) (Res
 
 // page is the page a list answers: read under the request's field mask,
 // its columns alone, when it has one. A request for no rows that asks for
-// its total alone is counted (counted); one that asks for facets reads
-// them and its total together, as a list for no rows does.
+// its total alone is counted (counted); one that asks for facets or groups
+// reads them and its total together, as a list for no rows does.
 func (r *routes) page(ctx context.Context, lr *quarry.ListRequest, scope quarry.Scope) (any, error) {
 	facets := lr.Facets()
-	if lr.NoRows() && len(facets) == 0 {
+	grouping := lr.Grouping()
+	if lr.NoRows() && len(facets) == 0 && grouping == nil {
 		counted, err := r.counted(ctx, lr, scope)
 		return counted, err
 	}

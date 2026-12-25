@@ -83,6 +83,8 @@ type Declared struct {
 	// maxOffset is the most rows a list request skips (OffsetPaging), 0 for
 	// a resource that pages by cursor alone.
 	maxOffset int
+	// groupBounds bound one request's grouping (MaxGroups, MaxAggregates).
+	groupBounds filter.GroupingBounds
 	// maxExpand is the most related rows a page expands (MaxExpandRows).
 	maxExpand int
 	// expandDepth is the most relations of a path a list expands
@@ -279,6 +281,14 @@ func checkResourceConfig(cfg resourceConfig) error {
 		err := fmt.Errorf("TotalsUpTo(%d): a total's bound is at least 1", *cfg.totalsUpTo)
 		return err
 	}
+	if cfg.maxGroups != nil && (*cfg.maxGroups < 1 || *cfg.maxGroups >= math.MaxInt32) {
+		err := fmt.Errorf("MaxGroups(%d): a list answers at least 1 group", *cfg.maxGroups)
+		return err
+	}
+	if cfg.maxAggregates != nil && *cfg.maxAggregates < 1 {
+		err := fmt.Errorf("MaxAggregates(%d): a request names at least 1 aggregate", *cfg.maxAggregates)
+		return err
+	}
 	if cfg.global && cfg.tenant != "" {
 		err := fmt.Errorf("Global and TenantColumn(%q) exclude each other: a global resource's rows belong to no tenant", cfg.tenant)
 		return err
@@ -310,6 +320,7 @@ func newDeclaration(table string, rowType reflect.Type, cfg resourceConfig) *Dec
 		pageSize:          cfg.pageSize,
 		maxPageSize:       cfg.maxPage,
 		maxOffset:         cfg.offsetBound(),
+		groupBounds:       cfg.groupBounds(),
 		maxExpand:         cfg.maxExpandRows,
 		expandDepth:       cfg.expandDepth,
 		estimateThreshold: cfg.estimateThreshold,
@@ -578,6 +589,12 @@ func (d *Declared) Bind(p *Provider, given bindConfig, filterSchema *filter.Reso
 	err = filtersql.CheckFacets(r.FilterSchema, r.dialect)
 	if err != nil {
 		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the facets the schema declares"}
+		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)
+		return nil, err
+	}
+	err = filtersql.CheckGroups(r.FilterSchema, r.dialect)
+	if err != nil {
+		unsupported := &quarryerr.UnsupportedError{Provider: p.name, Capability: "the groups and aggregates the schema declares"}
 		err = fmt.Errorf("quarry: %s: %w: %w", r.Table, unsupported, err)
 		return nil, err
 	}

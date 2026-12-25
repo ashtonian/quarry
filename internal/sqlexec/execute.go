@@ -18,8 +18,8 @@ import (
 // the steps below, and their rows go to the request's sink, which scans
 // them and builds the result.
 
-// List sends the page, count and facet statements together (a list for no
-// rows, the count and facets alone), then, once the
+// List sends the page, count, facet and group statements together (a list
+// for no rows, all but the page), then, once the
 // page's keys are known (backend.ListSink.Keys), the includes and the
 // expansions of its rows (sqlplan.ExpansionOf) together, then each longer
 // path's once the rows owning it are read. An estimated total sends the
@@ -52,6 +52,9 @@ func (e Executor) List(ctx context.Context, req backend.ListRequest, sink backen
 	}
 	if plan.Facets != nil {
 		first = append(first, facetStep(*plan.Facets, sink.Facets))
+	}
+	if plan.Groups != nil {
+		first = append(first, groupStep(plan.Groups, sink.Groups))
 	}
 	readsRelations := !req.NoRows && (len(req.Include) > 0 || len(req.Expand) > 0)
 	// A list without includes, expansions or an estimate ends with its
@@ -808,6 +811,19 @@ func estimateStep(stmt sqlplan.Statement, keep func(int64)) Step {
 			return err
 		}
 		keep(estimate)
+		return nil
+	}}
+	return step
+}
+
+// groupStep runs q and hands its groups to keep.
+func groupStep(q *filtersql.GroupQuery, keep func(*filter.Groups)) Step {
+	step := Step{Name: observe.StageGroups, SQL: q.SQL, Args: q.Args, Read: func(rows backend.Rows) error {
+		groups, err := q.Scan(rows)
+		if err != nil {
+			return err
+		}
+		keep(groups)
 		return nil
 	}}
 	return step

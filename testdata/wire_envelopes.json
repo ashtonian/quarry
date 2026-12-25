@@ -150,6 +150,27 @@
     "$.facets.*[].key": [
       "string"
     ],
+    "$.groups": [
+      "object"
+    ],
+    "$.groups.items": [
+      "array"
+    ],
+    "$.groups.items[]": [
+      "object"
+    ],
+    "$.groups.items[].count": [
+      "number"
+    ],
+    "$.groups.items[].key": [
+      "object"
+    ],
+    "$.groups.items[].key.name": [
+      "string"
+    ],
+    "$.groups.truncated": [
+      "boolean"
+    ],
     "$.items": [
       "array"
     ],
@@ -304,6 +325,9 @@
     "$.filter.fields.*.facetable": [
       "boolean"
     ],
+    "$.filter.fields.*.groupable": [
+      "boolean"
+    ],
     "$.filter.fields.*.includable": [
       "boolean"
     ],
@@ -352,7 +376,13 @@
     "$.list.deleted_rows": [
       "boolean"
     ],
+    "$.list.max_aggregates": [
+      "number"
+    ],
     "$.list.max_expand_rows": [
+      "number"
+    ],
+    "$.list.max_groups": [
       "number"
     ],
     "$.list.max_page_size": [

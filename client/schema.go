@@ -388,6 +388,14 @@ type ListSchema struct {
 	// offers offset paging; a larger offset is E2067 on offset. Zero when
 	// the resource pages by cursor alone, where any offset is.
 	MaxOffset int `json:"max_offset,omitempty"`
+	// MaxGroups is the most groups one list answers (ListParams.GroupBy); a
+	// larger group limit is that many. Zero when no field is groupable or
+	// aggregatable.
+	MaxGroups int `json:"max_groups,omitempty"`
+	// MaxAggregates is the most aggregates one list names
+	// (ListParams.Aggregate); more are E2067 on aggregate. Zero when no
+	// field is groupable or aggregatable.
+	MaxAggregates int `json:"max_aggregates,omitempty"`
 }
 
 // ExpandPathSchema is a path a list expands, as its last relation.
@@ -475,9 +483,19 @@ type FilterFieldSchema struct {
 	// Facetable reports a field a list may count its rows by
 	// (ListParams.Facets): declared facetable on a resource whose
 	// Operations include "facets", or list none.
-	Facetable  bool `json:"facetable,omitempty"`
-	Searchable bool `json:"searchable,omitempty"`
-	Includable bool `json:"includable,omitempty"`
+	Facetable bool `json:"facetable,omitempty"`
+	// Groupable reports a field a list may group by (ListParams.GroupBy), a
+	// date or a timestamp by calendar bucket and a number by width too:
+	// declared groupable on a resource whose Operations include "list", or
+	// list none.
+	Groupable bool `json:"groupable,omitempty"`
+	// Aggregates are the functions a list may aggregate the field by
+	// (ListParams.Aggregate), of "count", "sum", "avg", "min" and "max";
+	// none for a field that is not aggregatable, under the same operations
+	// as Groupable.
+	Aggregates []string `json:"aggregates,omitempty"`
+	Searchable bool     `json:"searchable,omitempty"`
+	Includable bool     `json:"includable,omitempty"`
 	// Expandable reports a relation whose rows a list may return beside
 	// their keys (ListParams.Expand), each a row of Relation.Target, whose
 	// schema lists the names the relation's field mask may hold.

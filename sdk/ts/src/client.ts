@@ -88,7 +88,7 @@ function sendsNames(names: readonly string[] | undefined): names is readonly str
 // checkRows throws the server's refusal of a list for no rows before
 // anything is sent (Go quarry's checkNoRows, client.ListParams): beside a
 // member that shapes rows, the first in the server's order, then one
-// asking for neither facets nor a total. It needs no schema, so it holds
+// asking for no facets, groups or total. It needs no schema, so it holds
 // whatever validateBeforeSend; testdata/no_rows_conformance.json holds it
 // to the server's verdict.
 function checkRows<T>(opts: ListOptions<T>): void {
@@ -108,8 +108,9 @@ function checkRows<T>(opts: ListOptions<T>): void {
       throw new SchemaValidationError(param, Code.InvalidListParam, `page_size=0 asks for no rows, and ${param} shapes rows`);
     }
   }
-  if (!sendsNames(opts.facets) && !opts.includeTotal) {
-    throw new SchemaValidationError("page_size", Code.InvalidListParam, "page_size=0 asks for no rows, and needs facets or include_total to answer anything");
+  const grouped = sendsNames(opts.groupBy) || sendsNames(opts.aggregate) || sendsNames(opts.groupSort) || Boolean(opts.groupLimit);
+  if (!sendsNames(opts.facets) && !grouped && !opts.includeTotal) {
+    throw new SchemaValidationError("page_size", Code.InvalidListParam, "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything");
   }
 }
 
@@ -146,10 +147,32 @@ function buildListQuery<T>(opts: ListOptions<T>, filter: Encoded<unknown> | unde
   if (sendsNames(opts.facets)) {
     params.set("facets", opts.facets.join(","));
   }
+  for (const [param, names] of groupingParams(opts)) {
+    params.set(param, names.join(","));
+  }
+  if (opts.groupLimit) {
+    params.set("group_limit", String(opts.groupLimit));
+  }
   for (const [param, names] of projectionParams(opts)) {
     params.set(param, names.join(","));
   }
   return query(params);
+}
+
+// groupingParams are a list's grouping name lists (Go filter.ParamGroupBy,
+// ParamAggregate and ParamGroupSort), those either transport sends.
+function groupingParams<T>(opts: ListOptions<T>): [string, readonly string[]][] {
+  const params: [string, readonly string[]][] = [];
+  if (sendsNames(opts.groupBy)) {
+    params.push(["group_by", opts.groupBy]);
+  }
+  if (sendsNames(opts.aggregate)) {
+    params.push(["aggregate", opts.aggregate]);
+  }
+  if (sendsNames(opts.groupSort)) {
+    params.push(["group_sort", opts.groupSort]);
+  }
+  return params;
 }
 
 // The projection a list or a get names of its rows: the relations it
@@ -226,6 +249,8 @@ function buildListBody<T>(opts: ListOptions<T>, filter: Encoded<unknown> | undef
   if (opts.includeDeleted) body["include_deleted"] = true;
   if (opts.search) body["search"] = opts.search;
   if (sendsNames(opts.facets)) body["facets"] = wireNames(opts.facets);
+  for (const [param, names] of groupingParams(opts)) body[param] = wireNames(names);
+  if (opts.groupLimit) body["group_limit"] = opts.groupLimit;
   for (const [param, names] of projectionParams(opts)) body[param] = wireNames(names);
   return body;
 }
@@ -1275,8 +1300,8 @@ export function createClient(cfg: ClientConfig): Client {
   // name's schema, related schemas included, in the order quarry's list
   // route parses them (quarry/list.go), so a request with several faults is
   // refused with the server's first: offset, include_total, include_deleted, search,
-  // the filter, sort, include, facets, the field mask, the expansions, then
-  // whether the resource serves facets at all.
+  // the filter, sort, include, facets, the field mask, the expansions, the
+  // grouping, then whether the resource serves facets at all.
   async function validateRequest<T>(name: string, opts: ListOptions<T>, filter: Encoded<Record<string, unknown>> | undefined, reqOpts: RequestOptions | undefined, reads: SchemaReads): Promise<void> {
     const v = validatorFor(await fetchSchema(name, reqOpts, reads));
     // A document that predates totals or deleted_rows says nothing of that
@@ -1321,6 +1346,9 @@ export function createClient(cfg: ClientConfig): Client {
           validatorFor(await fetchSchema(target, reqOpts)).validateExpandFields(relation, fields);
         }
       }));
+    }
+    if (groupingParams(opts).length > 0 || opts.groupLimit) {
+      v.validateGrouping(opts);
     }
     if (opts.facets) {
       v.validateFacetsServed(opts.facets);

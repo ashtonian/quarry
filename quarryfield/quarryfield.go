@@ -119,6 +119,30 @@ func Facet() Option {
 	return option
 }
 
+// Group lets a list group its rows by the field, which needs Filter
+// (quarry:"group").
+func Group() Option {
+	option := capability("Group", core.CapabilityGroup)
+	return option
+}
+
+// Aggregate lets a list aggregate the field's values by funcs, count with
+// them, or by every function its type takes when funcs names none, which
+// needs Filter (quarry:"aggregate", aggregate).
+func Aggregate(funcs ...filter.AggregateFunc) Option {
+	option := capability("Aggregate", core.CapabilityAggregate)
+	if len(funcs) == 0 {
+		return option
+	}
+	names := make([]string, len(funcs))
+	for i, fn := range funcs {
+		names[i] = string(fn)
+	}
+	named := setting("Aggregate", "aggregate", strings.Join(names, ","))
+	option.settings = append(option.settings, named.settings...)
+	return option
+}
+
 // Include lets requests include the field's related keys, which needs Filter
 // (quarry:"include").
 func Include() Option {
@@ -406,6 +430,10 @@ type Path struct {
 	// and say the database indexes it. An element's path takes none of them
 	// but Indexed.
 	Sort, Facet, Indexed bool
+	// Group and Aggregate let a list group its rows by the path and
+	// aggregate its values by every function its type takes. An element's
+	// path takes neither.
+	Group, Aggregate bool
 }
 
 func (p Path) entry() (string, error) {
@@ -426,6 +454,12 @@ func (p Path) entry() (string, error) {
 	}
 	if p.Facet {
 		capabilities = append(capabilities, string(core.CapabilityFacet))
+	}
+	if p.Group {
+		capabilities = append(capabilities, string(core.CapabilityGroup))
+	}
+	if p.Aggregate {
+		capabilities = append(capabilities, string(core.CapabilityAggregate))
 	}
 	if p.Indexed {
 		capabilities = append(capabilities, "indexed")

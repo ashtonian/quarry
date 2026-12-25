@@ -9,7 +9,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Client, createClient } from "./client.js";
 // ApiError and the problem types come through the package's public entry points.
 import { ApiError, NonFiniteNumberError, ResponseError, ResponseTooLargeError, SchemaResourceError, SchemaValidationError, SchemaVersionError, UnencodableValueError } from "./core/index.js";
-import type { FacetResult, IncludeTotal, ListOptions, ListResult, PageInfo } from "./filter/types.js";
+import type { FacetResult, Groups, IncludeTotal, ListOptions, ListResult, PageInfo } from "./filter/types.js";
 import type { FieldError, Problem } from "./index.js";
 import type { PatchInput, PatchResult } from "./patch/types.js";
 import type { CreateResult } from "./rows.js";
@@ -426,6 +426,8 @@ describe("list transport", () => {
     expand?: string[];
     expand_fields?: Record<string, string[]>;
     facets?: string[];
+    group_by?: string[];
+    aggregate?: string[];
     include_total?: IncludeTotal;
     error?: { code: string; message: string; parameter: string };
   }
@@ -443,6 +445,8 @@ describe("list transport", () => {
     if (c.expand) opts.expand = c.expand;
     if (c.expand_fields) opts.expandFields = c.expand_fields;
     if (c.facets) opts.facets = c.facets;
+    if (c.group_by) opts.groupBy = c.group_by;
+    if (c.aggregate) opts.aggregate = c.aggregate;
     if (c.include_total) opts.includeTotal = c.include_total;
     const server = fakeServer((call) => json(isNoRows(call) ? noRows() : page(0)));
     const items = client(server.fetch).resource<WireItem>("items", { schema: "wire_items" });
@@ -461,7 +465,7 @@ describe("list transport", () => {
   // fetches one.
   it("refuses facets of no field as a list for no rows asking for nothing, validation on or off", async () => {
     const server = fakeServer(() => json(noRows()));
-    const refusal = { code: "E2067", field: "page_size", detail: "page_size=0 asks for no rows, and needs facets or include_total to answer anything" };
+    const refusal = { code: "E2067", field: "page_size", detail: "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything" };
     for (const validating of [false, true]) {
       const items = client(server.fetch, validating).resource<WireItem>("items", { schema: "wire_items" });
       await expect(items.facets([])).rejects.toMatchObject(refusal);
@@ -900,6 +904,35 @@ describe("patch", () => {
     // The Go schema holds "/unit~1si~0v" for the field named "unit/si~v".
     await expect(items.patch("a", { "unit/si~v": "kg" })).resolves.toBeDefined();
     await expect(items.patch("a", { "unit~1si~0v": "kg" })).rejects.toMatchObject({ code: "E2076" });
+  });
+});
+
+describe("groups", () => {
+  it("reads a grouped list by GET and by either body, as the server answered it", async () => {
+    const recorded = exchange<{ groups: Groups }>("groups").response.body;
+    const server = replay(exchange("groups"), exchange("groups_post"), exchange("groups_query"));
+    const items = client(server.fetch).resource<WireItem>("wire_items");
+    const opts = { filter: { name: { $ne: "echo" } }, groupBy: ["name" as const], groupSort: ["-name"], groupLimit: 2, noRows: true };
+
+    const got = await items.list(opts);
+    expect(got.groups).toEqual(recorded.groups);
+    expect(got.groups).toEqual({ items: [{ key: { name: "delta" }, count: 1 }, { key: { name: "charlie" }, count: 1 }], truncated: true });
+    await expect(items.list(opts, { method: "POST" })).resolves.toEqual(got);
+    await expect(items.list(opts, { method: "QUERY" })).resolves.toEqual(got);
+  });
+
+  it.each([
+    { what: "a field not groupable", opts: { groupBy: ["labels" as never] }, refusal: { code: "E2071", field: "labels" } },
+    { what: "a field not aggregatable", opts: { aggregate: ["name:count" as never] }, refusal: { code: "E2071", field: "name" } },
+    { what: "a sort by what is not computed", opts: { groupBy: ["name" as const], groupSort: ["-id"] }, refusal: { code: "E2067", field: "group_sort" } },
+    { what: "a sort without terms", opts: { groupSort: ["count"] }, refusal: { code: "E2067", field: "group_sort" } },
+    { what: "a limit below one", opts: { groupBy: ["name" as const], groupLimit: -1 }, refusal: { code: "E2067", field: "group_limit" } },
+  ])("refuses $what before sending", async ({ opts, refusal }) => {
+    const server = replay(exchange("schema"));
+    const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
+
+    await expect(items.list(opts)).rejects.toMatchObject(refusal);
+    expect(server.calls).toHaveLength(1);
   });
 });
 

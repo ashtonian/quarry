@@ -52,6 +52,8 @@ func TestDefine_RefusesAValueSetTwice(t *testing.T) {
 		{[]string{"TotalsUpTo"}, quarry.TotalsUpTo(100), quarry.TotalsUpTo(1000), `TotalsUpTo(100) and TotalsUpTo(1000) both set the bound of a total's count`},
 		{[]string{"MaxExpandRows"}, quarry.MaxExpandRows(5), quarry.MaxExpandRows(500), `MaxExpandRows(5) and MaxExpandRows(500) both set the most rows a page expands`},
 		{[]string{"ExpandDepth"}, quarry.ExpandDepth(2), quarry.ExpandDepth(3), `ExpandDepth(2) and ExpandDepth(3) both set the longest path a list expands`},
+		{[]string{"MaxGroups"}, quarry.MaxGroups(5), quarry.MaxGroups(500), `MaxGroups(5) and MaxGroups(500) both set the bound of a list's groups`},
+		{[]string{"MaxAggregates"}, quarry.MaxAggregates(2), quarry.MaxAggregates(20), `MaxAggregates(2) and MaxAggregates(20) both set the bound of a list's aggregates`},
 		{[]string{"OffsetPaging"}, quarry.OffsetPaging(5), quarry.OffsetPaging(500), `OffsetPaging(5) and OffsetPaging(500) both set offset paging`},
 		{[]string{"SearchSubstring", "SearchLanguage"}, quarry.SearchSubstring(), quarry.SearchLanguage("english"), `SearchSubstring() and SearchLanguage("english") both set the search mode`},
 		{[]string{"CreatedAt"}, quarry.CreatedAt("created_at"), quarry.CreatedAt("made_at"), `CreatedAt("created_at") and CreatedAt("made_at") both set the creation stamp's column`},

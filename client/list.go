@@ -24,6 +24,10 @@ const (
 	paramFields         = "fields"
 	paramInclude        = "include"
 	paramExpand         = "expand"
+	paramGroupBy        = "group_by"
+	paramAggregate      = "aggregate"
+	paramGroupSort      = "group_sort"
+	paramGroupLimit     = "group_limit"
 )
 
 // Total is how a list asks for the number of rows it matches
@@ -67,9 +71,9 @@ type ListParams[T any] struct {
 	Offset int
 	// PageSize is the number of rows per page; 0 is the server's default.
 	PageSize int
-	// NoRows asks for no rows, only the facets and the total
-	// (page_size=0), so the server reads no page. It needs Facets or
-	// IncludeTotal, and a PageSize, Cursor, Sort, Include, Fields, Expand or
+	// NoRows asks for no rows, only the facets, the groups and the total
+	// (page_size=0), so the server reads no page. It needs Facets, GroupBy,
+	// Aggregate or IncludeTotal, and a PageSize, Cursor, Sort, Include, Fields, Expand or
 	// ExpandFields beside it shapes rows: ListQuery's Values and Body refuse
 	// each as the server does, with E2067 naming the parameter.
 	NoRows bool
@@ -106,6 +110,22 @@ type ListParams[T any] struct {
 	// resource's mask (Schema.Mask). A relation it does not name returns
 	// every member; one the request does not expand is E2067.
 	ExpandFields map[string][]string
+	// GroupBy groups the matched rows by up to three terms, each a
+	// groupable field's name (FilterFieldSchema.Groupable), or with a
+	// bucket: "created_at:day" (hour, day, week, month, quarter or year, in
+	// UTC; a date takes no hour) or "price:100", a number's width. The page
+	// answers them as Page.Groups.
+	GroupBy []string
+	// Aggregate computes "field:function" over each group, of a field's
+	// FilterFieldSchema.Aggregates, at most ListSchema.MaxAggregates;
+	// without GroupBy, over every matched row as one group.
+	Aggregate []string
+	// GroupSort orders the groups by "count", a GroupBy term or an
+	// Aggregate, '-' for descending, then by the terms, NULL last.
+	GroupSort []string
+	// GroupLimit is the most groups answered; 0, or more than
+	// ListSchema.MaxGroups, is that many. Groups.Truncated reports more.
+	GroupLimit int
 }
 
 // Untyped is p without its row type: its filter and sort as the Filter and
@@ -122,6 +142,7 @@ func (p ListParams[T]) Untyped() ListQuery {
 		Filter: Filter(p.Filter), Sort: orderings, Cursor: p.Cursor, Offset: p.Offset, PageSize: p.PageSize, NoRows: p.NoRows,
 		IncludeTotal: p.IncludeTotal, IncludeDeleted: p.IncludeDeleted, Search: p.Search,
 		Facets: p.Facets, Include: p.Include, Fields: p.Fields, Expand: p.Expand, ExpandFields: p.ExpandFields,
+		GroupBy: p.GroupBy, Aggregate: p.Aggregate, GroupSort: p.GroupSort, GroupLimit: p.GroupLimit,
 	}
 	return q
 }
@@ -146,11 +167,15 @@ type ListQuery struct {
 	Fields         []string
 	Expand         []string
 	ExpandFields   map[string][]string
+	GroupBy        []string
+	Aggregate      []string
+	GroupSort      []string
+	GroupLimit     int
 }
 
 // checkNoRows refuses a list for no rows (NoRows) as quarry's list
 // parsing does: beside a parameter that shapes rows, naming the first in
-// the server's order, or asking for neither facets nor a total. A name
+// the server's order, or asking for no facets, groups or total. A name
 // list names something when either transport sends it (wireNames).
 func (q ListQuery) checkNoRows() error {
 	if !q.NoRows {
@@ -175,11 +200,18 @@ func (q ListQuery) checkNoRows() error {
 		}
 	}
 	facets := wireNames(q.Facets)
-	if facets == nil && q.IncludeTotal == "" {
-		refused := noRowsError(paramPageSize, "page_size=0 asks for no rows, and needs facets or include_total to answer anything")
+	if facets == nil && !q.grouped() && q.IncludeTotal == "" {
+		refused := noRowsError(paramPageSize, "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything")
 		return refused
 	}
 	return nil
+}
+
+// grouped reports that q names any part of a grouping.
+func (q ListQuery) grouped() bool {
+	named := wireNames(q.GroupBy) != nil || wireNames(q.Aggregate) != nil || wireNames(q.GroupSort) != nil
+	grouped := named || q.GroupLimit != 0
+	return grouped
 }
 
 // noRowsError is the server's refusal of a list for no rows, naming
@@ -235,6 +267,12 @@ func (q ListQuery) Values() (url.Values, error) {
 	}
 	setNonEmpty(values, paramSearch, q.Search)
 	setNonEmpty(values, paramFacets, strings.Join(q.Facets, ","))
+	setNonEmpty(values, paramGroupBy, strings.Join(q.GroupBy, ","))
+	setNonEmpty(values, paramAggregate, strings.Join(q.Aggregate, ","))
+	setNonEmpty(values, paramGroupSort, strings.Join(q.GroupSort, ","))
+	if q.GroupLimit != 0 {
+		values.Set(paramGroupLimit, strconv.Itoa(q.GroupLimit))
+	}
 	rows := GetParams{Include: q.Include, Fields: q.Fields, Expand: q.Expand, ExpandFields: q.ExpandFields}
 	rows.setOn(values)
 	return values, nil
@@ -269,6 +307,10 @@ func (q ListQuery) Body() ([]byte, error) {
 		Include        []string        `json:"include,omitempty"`
 		Fields         []string        `json:"fields,omitempty"`
 		Expand         []string        `json:"expand,omitempty"`
+		GroupBy        []string        `json:"group_by,omitempty"`
+		Aggregate      []string        `json:"aggregate,omitempty"`
+		GroupSort      []string        `json:"group_sort,omitempty"`
+		GroupLimit     int             `json:"group_limit,omitempty"`
 	}
 	b.Filter = filterDoc
 	b.Sort, b.Cursor, b.Offset = sortParam(q.Sort), q.Cursor, q.Offset
@@ -278,6 +320,8 @@ func (q ListQuery) Body() ([]byte, error) {
 	}
 	b.IncludeTotal, b.IncludeDeleted, b.Search = q.IncludeTotal, q.IncludeDeleted, q.Search
 	b.Facets, b.Include, b.Fields, b.Expand = wireNames(q.Facets), wireNames(q.Include), wireNames(q.Fields), wireNames(q.Expand)
+	b.GroupBy, b.Aggregate, b.GroupSort = wireNames(q.GroupBy), wireNames(q.Aggregate), wireNames(q.GroupSort)
+	b.GroupLimit = q.GroupLimit
 	doc, err := json.Marshal(b)
 	masks := expandMasks(q.ExpandFields)
 	if err != nil || len(masks) == 0 {

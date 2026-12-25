@@ -105,6 +105,13 @@ func (req *ListRequest) Search() string {
 	return search
 }
 
+// Grouping is what the request groups and aggregates the matched rows by;
+// nil for nothing. It is a copy.
+func (req *ListRequest) Grouping() *filter.Grouping {
+	grouping := (*engine.ListRequest)(req).Grouping()
+	return grouping
+}
+
 // Facets names facetable fields to count by.
 func (req *ListRequest) Facets() []string {
 	facets := (*engine.ListRequest)(req).Facets()
@@ -201,6 +208,19 @@ type ListInput struct {
 	Include []string
 	Fields  []string
 	Expand  []string
+	// GroupBy, Aggregate, GroupSort and GroupLimit group the matched rows
+	// and aggregate each group's (group_by, aggregate, group_sort,
+	// group_limit), over fields the resource declares groupable or
+	// aggregatable; the page answers them as its Groups. A GroupBy term is
+	// a field's name, "created_at:day" for a calendar bucket or
+	// "price:100" for a numeric one; an Aggregate is "field:function", of
+	// count, sum, avg, min and max; GroupSort names count, a term or an
+	// aggregate, '-' for descending. GroupLimit 0, or one above the
+	// resource's bound, is the bound (MaxGroups).
+	GroupBy    []string
+	Aggregate  []string
+	GroupSort  []string
+	GroupLimit int
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation (`fields[relation]`): names of the related resource's
 	// response fields, trimmed, empty and repeated ones dropped. Each

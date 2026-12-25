@@ -1165,6 +1165,167 @@
         }
       }
     },
+    "groups": {
+      "request": {
+        "method": "GET",
+        "path": "/wire_items",
+        "query": {
+          "filter": [
+            "{\"name\":{\"$ne\":\"echo\"}}"
+          ],
+          "group_by": [
+            "name"
+          ],
+          "group_limit": [
+            "2"
+          ],
+          "group_sort": [
+            "-name"
+          ],
+          "page_size": [
+            "0"
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Vary": "Prefer"
+        },
+        "content_type": "application/json",
+        "body": {
+          "items": [],
+          "page_info": {
+            "has_next_page": false,
+            "has_prev_page": false
+          },
+          "groups": {
+            "items": [
+              {
+                "key": {
+                  "name": "delta"
+                },
+                "count": 1
+              },
+              {
+                "key": {
+                  "name": "charlie"
+                },
+                "count": 1
+              }
+            ],
+            "truncated": true
+          }
+        }
+      }
+    },
+    "groups_post": {
+      "request": {
+        "method": "POST",
+        "path": "/wire_items/query",
+        "content_type": "application/json",
+        "body": {
+          "filter": {
+            "name": {
+              "$ne": "echo"
+            }
+          },
+          "group_by": [
+            "name"
+          ],
+          "group_sort": [
+            "-name"
+          ],
+          "group_limit": 2,
+          "page_size": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "Vary": "Prefer"
+        },
+        "content_type": "application/json",
+        "body": {
+          "items": [],
+          "page_info": {
+            "has_next_page": false,
+            "has_prev_page": false
+          },
+          "groups": {
+            "items": [
+              {
+                "key": {
+                  "name": "delta"
+                },
+                "count": 1
+              },
+              {
+                "key": {
+                  "name": "charlie"
+                },
+                "count": 1
+              }
+            ],
+            "truncated": true
+          }
+        }
+      }
+    },
+    "groups_query": {
+      "request": {
+        "method": "QUERY",
+        "path": "/wire_items",
+        "content_type": "application/json",
+        "body": {
+          "filter": {
+            "name": {
+              "$ne": "echo"
+            }
+          },
+          "group_by": [
+            "name"
+          ],
+          "group_sort": [
+            "-name"
+          ],
+          "group_limit": 2,
+          "page_size": 0
+        }
+      },
+      "response": {
+        "status": 200,
+        "header": {
+          "ETag": "\"c9baaec3decd4a9bd45b211e74a1b3192cceb7ce26e62b5eeefd28a6ac3de6df\"",
+          "Vary": "Accept, Prefer"
+        },
+        "content_type": "application/json",
+        "body": {
+          "items": [],
+          "page_info": {
+            "has_next_page": false,
+            "has_prev_page": false
+          },
+          "groups": {
+            "items": [
+              {
+                "key": {
+                  "name": "delta"
+                },
+                "count": 1
+              },
+              {
+                "key": {
+                  "name": "charlie"
+                },
+                "count": 1
+              }
+            ],
+            "truncated": true
+          }
+        }
+      }
+    },
     "list_backward": {
       "request": {
         "method": "GET",
@@ -2431,14 +2592,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"8630430478ef0ff724ca6ba8b5d3c30e\"",
+          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "8630430478ef0ff724ca6ba8b5d3c30e",
+          "revision": "c6982d8779e3e0599959152e1a0e5faa",
           "key": [
             "id"
           ],
@@ -2510,7 +2671,8 @@
                   "delta",
                   "echo"
                 ],
-                "facetable": true
+                "facetable": true,
+                "groupable": true
               },
               "parts": {
                 "name": "parts",
@@ -2667,7 +2829,9 @@
             "totals": [
               "exact",
               "estimated"
-            ]
+            ],
+            "max_groups": 100,
+            "max_aggregates": 8
           },
           "write": {
             "max_rows": 500,
@@ -2701,13 +2865,13 @@
         "method": "GET",
         "path": "/schemas/wire_items",
         "header": {
-          "If-None-Match": "\"8630430478ef0ff724ca6ba8b5d3c30e\""
+          "If-None-Match": "\"c6982d8779e3e0599959152e1a0e5faa\""
         }
       },
       "response": {
         "status": 304,
         "header": {
-          "ETag": "\"8630430478ef0ff724ca6ba8b5d3c30e\"",
+          "ETag": "\"c6982d8779e3e0599959152e1a0e5faa\"",
           "Vary": "Prefer"
         }
       }
@@ -2838,14 +3002,14 @@
       "response": {
         "status": 200,
         "header": {
-          "ETag": "\"06f5547ea1943d9f7f09253638579598\"",
+          "ETag": "\"0d136a0dd423260b8a6c3adc22039f46\"",
           "Vary": "Prefer"
         },
         "content_type": "application/json",
         "body": {
           "version": 2,
           "resource": "wire_items",
-          "revision": "06f5547ea1943d9f7f09253638579598",
+          "revision": "0d136a0dd423260b8a6c3adc22039f46",
           "key": [
             "id"
           ],
@@ -2939,7 +3103,8 @@
                   "delta",
                   "echo"
                 ],
-                "facetable": true
+                "facetable": true,
+                "groupable": true
               },
               "parts": {
                 "name": "parts",
@@ -3097,7 +3262,9 @@
             "totals": [
               "exact",
               "estimated"
-            ]
+            ],
+            "max_groups": 100,
+            "max_aggregates": 8
           },
           "write": {
             "max_rows": 500,
@@ -3122,7 +3289,7 @@
             {
               "version": 2,
               "resource": "wire_items",
-              "revision": "8630430478ef0ff724ca6ba8b5d3c30e",
+              "revision": "c6982d8779e3e0599959152e1a0e5faa",
               "key": [
                 "id"
               ],
@@ -3194,7 +3361,8 @@
                       "delta",
                       "echo"
                     ],
-                    "facetable": true
+                    "facetable": true,
+                    "groupable": true
                   },
                   "parts": {
                     "name": "parts",
@@ -3351,7 +3519,9 @@
                 "totals": [
                   "exact",
                   "estimated"
-                ]
+                ],
+                "max_groups": 100,
+                "max_aggregates": 8
               },
               "write": {
                 "max_rows": 500,

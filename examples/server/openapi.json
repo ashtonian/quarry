@@ -3350,7 +3350,7 @@
             "type": "string"
           },
           "page_size": {
-            "description": "Rows per page, at most the resource's maximum; 0 for the facets or the total alone.",
+            "description": "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone.",
             "minimum": 0,
             "type": "integer"
           },
@@ -3387,7 +3387,7 @@
       },
       "ProductPage": {
         "additionalProperties": false,
-        "description": "A page of products: its rows, the cursors either side, and what the request includes, expands and facets.",
+        "description": "A page of products: its rows, the cursors either side, and what the request includes, expands, facets and groups.",
         "properties": {
           "_expanded": {
             "additionalProperties": false,
@@ -3545,6 +3545,56 @@
         },
         "required": [
           "updated"
+        ],
+        "type": "object"
+      },
+      "RowGroups": {
+        "additionalProperties": false,
+        "description": "The matched rows' groups and aggregates; truncated reports more groups than items.",
+        "properties": {
+          "items": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "format": "int64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "key": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": "object"
+                },
+                "values": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": "object"
+                }
+              },
+              "required": [
+                "key",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "truncated"
         ],
         "type": "object"
       },
@@ -3755,6 +3805,12 @@
       },
       "SchemaDocument.FilterFieldSchema": {
         "properties": {
+          "aggregates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "data_type": {
             "type": "string"
           },
@@ -3793,6 +3849,9 @@
           },
           "geo_config": {
             "$ref": "#/components/schemas/SchemaDocument.GeoConfigSchema"
+          },
+          "groupable": {
+            "type": "boolean"
           },
           "includable": {
             "type": "boolean"
@@ -3890,7 +3949,19 @@
             },
             "type": "object"
           },
+          "max_aggregates": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "max_expand_rows": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
+          "max_groups": {
             "format": "int64",
             "maximum": 9223372036854776000,
             "minimum": -9223372036854776000,
@@ -4592,7 +4663,7 @@
         ]
       },
       "get": {
-        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone.",
+        "description": "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone.",
         "operationId": "listProduct",
         "parameters": [
           {
@@ -5159,7 +5230,7 @@
             }
           },
           {
-            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.",
+            "description": "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.",
             "in": "query",
             "name": "page_size",
             "schema": {

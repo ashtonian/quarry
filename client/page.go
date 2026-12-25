@@ -8,8 +8,8 @@ import (
 
 // Page is a list answer, as quarry's handlers write it: a page of items in
 // the order the request sorted them, the page's position among the matched
-// rows, and the includes, expansions and facet counts the request asked
-// for. T is the item: the resource's row type, a narrower one for a field
+// rows, and the includes, expansions, facet counts and groups the request
+// asked for. T is the item: the resource's row type, a narrower one for a field
 // mask (each item then holds the masked members only), or json.RawMessage.
 type Page[T any] struct {
 	// Items are the page's rows. A list that matches nothing answers [].
@@ -29,6 +29,32 @@ type Page[T any] struct {
 	// Facets are the matched rows' counts by each field the request's
 	// facets named.
 	Facets map[string][]FacetBucket `json:"facets,omitempty"`
+	// Groups are the matched rows' groups and aggregates, nil unless the
+	// request named GroupBy or Aggregate.
+	Groups *Groups `json:"groups,omitempty"`
+}
+
+// Groups are the groups of a grouped list (ListParams.GroupBy,
+// ListParams.Aggregate).
+type Groups struct {
+	// Items are the groups in order. A list that groups nothing answers [].
+	Items []Group `json:"items"`
+	// Truncated reports that the matched rows make more groups than Items.
+	Truncated bool `json:"truncated"`
+}
+
+// Group is one group of a grouped list. Each key and value is canonical
+// text, as a FacetBucket's key is: a number's plain decimal, a timestamp's
+// UTC instant.
+type Group struct {
+	// Key holds each term's value or bucket, by the term as the request
+	// spells it; nil for NULL, and for NaN and the infinities.
+	Key map[string]*string `json:"key"`
+	// Count is the rows in the group.
+	Count int64 `json:"count"`
+	// Values holds each aggregate, by its name ("price:sum"); nil where no
+	// row of the group holds a value.
+	Values map[string]*string `json:"values,omitempty"`
 }
 
 // MarshalJSON writes Items as [] when it is nil, as the server does.

@@ -157,6 +157,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			Label:            tags.Label,
 			Description:      tags.Description,
 			Facetable:        tags.Quarry.Facet,
+			Groupable:        tags.Quarry.Group,
 			Searchable:       tags.Quarry.Search,
 			Includable:       tags.Quarry.Include,
 		}
@@ -181,6 +182,19 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			}
 			facetSchema.Field = fieldName
 			fs.FacetSchema = facetSchema
+		}
+
+		var declaredFuncs []AggregateFunc
+		if tags.Aggregate != "" {
+			if !tags.Quarry.Aggregate {
+				err = fmt.Errorf("field %s: aggregate:%q on a field without the aggregate capability", field.Label(), tags.Aggregate)
+				return nil, err
+			}
+			declaredFuncs, err = parseAggregateTag(tags.Aggregate)
+			if err != nil {
+				err = fmt.Errorf("field %s: aggregate:%q: %w", field.Label(), tags.Aggregate, err)
+				return nil, err
+			}
 		}
 
 		if tags.Relation != "" {
@@ -246,6 +260,25 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		// After storage, which can make a document field a scalar.
 		if fs.Facetable {
 			err = CheckFacet(fs, fs.FacetConfig())
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+		}
+		if fs.Groupable {
+			err = CheckGroupable(fs)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+		}
+		if tags.Quarry.Aggregate {
+			fs.Aggregates, err = aggregatesOf(fs.DataType, declaredFuncs)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+			err = CheckAggregatable(fs)
 			if err != nil {
 				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err

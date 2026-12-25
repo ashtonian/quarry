@@ -30,7 +30,8 @@ None beyond quarry's `core`, `filter` and `patch` packages.
 
 | Options | Tag |
 |---|---|
-| `Filter`, `Sort`, `Patch`, `Create`, `Server`, `Search`, `Facet`, `Include`, `Exclude` | `quarry` |
+| `Filter`, `Sort`, `Patch`, `Create`, `Server`, `Search`, `Facet`, `Group`, `Aggregate`, `Include`, `Exclude` | `quarry` |
+| `Aggregate(funcs...)`, given functions | `aggregate` |
 | `FilterOps`, `PatchOps`, `SortDefault` | `filter_ops`, `patch_ops`, `sort_default` |
 | `Indexed`, `Label`, `Description` | `indexed`, `label`, `description` |
 | `FacetTerms`, `FacetRanges` (of `Range`s, `Between` and `AtLeast`) | `facet` |

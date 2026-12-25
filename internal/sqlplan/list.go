@@ -30,6 +30,8 @@ type List struct {
 	Estimate *Statement
 	// Facets counts the same population by the list's facets.
 	Facets *filter.FacetQuery
+	// Groups groups the same population as the list asks.
+	Groups *filtersql.GroupQuery
 }
 
 // CompileList compiles req's composed list for d
@@ -45,8 +47,8 @@ func CompileList(untyped filtersql.Dialect, req backend.ListRequest) (*List, err
 	}
 	page := "SELECT " + projection(req) + " FROM " + d.QuoteIdent(req.Resource.Table) + " " + res.Fragment
 	if req.Lock {
-		if req.List.Count() || res.Facets != nil {
-			err = fmt.Errorf("quarry: %s: a locked read counts and facets nothing", req.Resource.Table)
+		if req.List.Count() || res.Facets != nil || res.Groups != nil {
+			err = fmt.Errorf("quarry: %s: a locked read counts, facets and groups nothing", req.Resource.Table)
 			return nil, err
 		}
 		page += d.RowLock()
@@ -55,6 +57,7 @@ func CompileList(untyped filtersql.Dialect, req backend.ListRequest) (*List, err
 		Page:     Statement{SQL: page, Args: res.Args},
 		Fragment: res.Fragment,
 		Facets:   res.Facets,
+		Groups:   res.Groups,
 	}
 	if req.List.Count() {
 		list.Count = &Statement{SQL: res.CountSQL, Args: res.CountArgs}

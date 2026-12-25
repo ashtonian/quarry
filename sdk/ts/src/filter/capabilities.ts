@@ -106,10 +106,12 @@ export interface ReplaceCapabilities extends BodyCapabilities {
  *
  * `filter` is a type literal of {@link FieldCapability} by field name (the
  * document's `filter.fields` and their `operators`); `sort`, `include`,
- * `facet`, `mask` and `expand` are unions of the sortable, includable,
- * facetable, maskable and expandable names (`sort.fields`, the `includable`
- * and `facetable` fields, `mask.fields`, the expandable relations and the
- * `list.expand_paths`), `never` for none. `create` and `replace` are the document's sections of the same
+ * `facet`, `group`, `mask` and `expand` are unions of the sortable,
+ * includable, facetable, groupable, maskable and expandable names
+ * (`sort.fields`, the `includable`, `facetable` and `groupable` fields,
+ * `mask.fields`, the expandable relations and the `list.expand_paths`),
+ * `never` for none. `aggregate` is the union of each field's
+ * `"field:function"`, of its `aggregates`. `create` and `replace` are the document's sections of the same
  * names ({@link BodyCapabilities}, {@link ReplaceCapabilities}), from which
  * {@link CreateInput} and {@link ReplaceInput} type the bodies. A member a
  * declaration leaves out keeps this interface's `string`, which takes any
@@ -125,6 +127,8 @@ export interface ResourceCapabilities {
   readonly sort: string;
   readonly include: string;
   readonly facet: string;
+  readonly group: string;
+  readonly aggregate: string;
   readonly mask: string;
   readonly expand: string;
   readonly create: BodyCapabilities;
@@ -235,6 +239,13 @@ export type FacetableField<X> = Declared<X> extends true ? Caps<X>["facet"] : ke
 
 /** The facets a list of X may ask for: any name for a row type. */
 export type ListFacetField<X> = Declared<X> extends true ? Caps<X>["facet"] : string;
+
+/** The terms a list of X may group by: a groupable field, or one with a
+ *  bucket after a colon; any text for a row type. */
+export type GroupTerm<X> = Declared<X> extends true ? Caps<X>["group"] | `${Caps<X>["group"]}:${string}` : string;
+
+/** The aggregates a list of X may ask for: any text for a row type. */
+export type AggregateName<X> = Declared<X> extends true ? Caps<X>["aggregate"] : string;
 
 /** The names a list of X's field mask may hold: any name for a row type. */
 export type MaskField<X> = Declared<X> extends true ? Caps<X>["mask"] : string;

@@ -57,6 +57,7 @@ const (
 	Facets         Capability = "Terms and range facets"
 	RelationFacets Capability = "Relation facets"
 	PathFacets     Capability = "JSON path facets"
+	Groups         Capability = "Groups and aggregates (`group_by`, `aggregate`)"
 	Includes       Capability = "Includes (`include`)"
 	Expansions     Capability = "Expansions (`expand`)"
 	FieldMasks     Capability = "Field masks (`fields`)"
@@ -233,6 +234,7 @@ func CapabilityTables() []CapabilityTable {
 			{Capability: Facets},
 			{Capability: RelationFacets},
 			{Capability: PathFacets},
+			{Capability: Groups},
 			{Capability: Includes},
 			{Capability: Expansions},
 			{Capability: FieldMasks},

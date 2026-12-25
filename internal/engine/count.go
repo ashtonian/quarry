@@ -196,6 +196,8 @@ func (s *countSink) Estimate(n int64) { s.counted = RowCount{N: n, Estimated: tr
 
 func (s *countSink) Facets([]filter.FacetResult) {}
 
+func (s *countSink) Groups(*filter.Groups) {}
+
 func (s *countSink) Keys() ([]core.Key, error) { return nil, nil }
 
 func (s *countSink) Include(string, filter.IncludeRows) {}
@@ -225,6 +227,8 @@ func (s *existsSink) Count(int64) {}
 func (s *existsSink) Estimate(int64) {}
 
 func (s *existsSink) Facets([]filter.FacetResult) {}
+
+func (s *existsSink) Groups(*filter.Groups) {}
 
 func (s *existsSink) Keys() ([]core.Key, error) { return nil, nil }
 

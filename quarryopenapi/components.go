@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ashtonian/quarry"
@@ -22,6 +23,7 @@ const (
 	componentFailure        = "Failure"
 	componentPageInfo       = "PageInfo"
 	componentFacetBucket    = "FacetBucket"
+	componentRowGroups      = "RowGroups"
 	componentCreateIndexes  = "CreateIndexes"
 	componentSchemaDocument = "SchemaDocument"
 	componentSchemaList     = "SchemaList"
@@ -53,7 +55,7 @@ var resourceSuffixes = []string{ //nolint:gochecknoglobals // read-only
 // sharedComponents are the components every document holds.
 var sharedComponents = []string{ //nolint:gochecknoglobals // read-only
 	componentProblem, componentCode, componentFailure, componentPageInfo, componentFacetBucket,
-	componentCreateIndexes, componentSchemaDocument, componentSchemaList,
+	componentRowGroups, componentCreateIndexes, componentSchemaDocument, componentSchemaList,
 }
 
 // The members of quarry's answers (client.CreateAnswer, PatchAnswer,
@@ -67,6 +69,7 @@ const (
 	memberPathTruncated = "_path_truncated"
 	memberExpanded      = "_expanded"
 	memberFacets        = "facets"
+	memberGroups        = "groups"
 	memberCreated       = "created"
 	memberUpdated       = "updated"
 	memberExisting      = "existing"
@@ -88,8 +91,11 @@ type quarryExtension struct {
 	// document at, when the document describes them.
 	Schema string `json:"schema,omitempty"`
 	// Key are the key's columns, in the order an item path names them.
-	Key        []string                     `json:"key,omitempty"`
-	Facetable  []string                     `json:"facetable,omitempty"`
+	Key       []string `json:"key,omitempty"`
+	Facetable []string `json:"facetable,omitempty"`
+	Groupable []string `json:"groupable,omitempty"`
+	// Aggregates are each aggregatable field's functions.
+	Aggregates map[string][]string          `json:"aggregates,omitempty"`
 	Searchable []string                     `json:"searchable,omitempty"`
 	Relations  map[string]relationExtension `json:"relations,omitempty"`
 }
@@ -161,6 +167,24 @@ func (b *builder) addShared() error {
 		Properties:           map[string]*Schema{"key": {Type: Types{"string"}}, "count": count},
 		AdditionalProperties: Boolean(false),
 	}
+	// A key or a value is canonical text, null where there is none.
+	texts := &Schema{Type: Types{"object"}, AdditionalProperties: &Schema{Type: Types{"string", "null"}}}
+	group := &Schema{
+		Type:                 Types{"object"},
+		Required:             []string{"key", "count"},
+		Properties:           map[string]*Schema{"key": texts, "count": count, "values": texts},
+		AdditionalProperties: Boolean(false),
+	}
+	rowGroups := &Schema{
+		Type:        Types{"object"},
+		Description: "The matched rows' groups and aggregates; truncated reports more groups than items.",
+		Required:    []string{memberItems, "truncated"},
+		Properties: map[string]*Schema{
+			memberItems: {Type: Types{"array"}, Items: group},
+			"truncated": {Type: Types{"boolean"}},
+		},
+		AdditionalProperties: Boolean(false),
+	}
 	positions := &Schema{Type: Types{"array", "null"}, Items: &Schema{Type: Types{"integer"}, Minimum: number("0")}}
 	indexes := &Schema{
 		Type:                 Types{"object"},
@@ -182,7 +206,7 @@ func (b *builder) addShared() error {
 	}
 	for name, schema := range map[string]*Schema{
 		componentCode: code, componentProblem: problem, componentFailure: failure, componentPageInfo: pageInfo,
-		componentFacetBucket: bucket, componentCreateIndexes: indexes, componentSchemaDocument: document, componentSchemaList: list,
+		componentFacetBucket: bucket, componentRowGroups: rowGroups, componentCreateIndexes: indexes, componentSchemaDocument: document, componentSchemaList: list,
 	} {
 		_, err = b.component(name, schema)
 		if err != nil {
@@ -245,6 +269,15 @@ func (b *builder) extension(r *resource) quarryExtension {
 		field := r.doc.Filter.Fields[name]
 		if field.Facetable {
 			ext.Facetable = append(ext.Facetable, name)
+		}
+		if field.Groupable {
+			ext.Groupable = append(ext.Groupable, name)
+		}
+		if len(field.Aggregates) > 0 {
+			if ext.Aggregates == nil {
+				ext.Aggregates = make(map[string][]string)
+			}
+			ext.Aggregates[name] = field.Aggregates
 		}
 		if field.Relation == nil {
 			continue
@@ -454,8 +487,12 @@ func (b *builder) pageSchema(r *resource) (*Schema, error) {
 			return nil, err
 		}
 	}
+	groupable, aggregates := r.groupable(), r.aggregates()
+	if len(groupable) > 0 || len(aggregates) > 0 {
+		members[memberGroups] = RefTo(componentRowGroups)
+	}
 	page := &Schema{
-		Description:          fmt.Sprintf("A page of %s: its rows, the cursors either side, and what the request includes, expands and facets.", r.table),
+		Description:          fmt.Sprintf("A page of %s: its rows, the cursors either side, and what the request includes, expands, facets and groups.", r.table),
 		Type:                 Types{"object"},
 		Required:             []string{memberItems, memberPageInfo},
 		Properties:           members,
@@ -789,7 +826,7 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		filter.ParamFilter:       RefTo(filterName),
 		filter.ParamSort:         {Type: Types{"string"}, Description: "The sort fields, comma-separated, each descending after a \"-\"."},
 		filter.ParamCursor:       {Type: Types{"string"}},
-		filter.ParamPageSize:     {Type: Types{"integer"}, Minimum: number("0"), Description: "Rows per page, at most the resource's maximum; 0 for the facets or the total alone."},
+		filter.ParamPageSize:     {Type: Types{"integer"}, Minimum: number("0"), Description: "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone."},
 		filter.ParamIncludeTotal: includeTotal,
 		filter.ParamInclude:      nameEnum(r.relations(false), open),
 		filter.ParamExpand:       nameEnum(r.expandable(), open),
@@ -811,6 +848,9 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 	}
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
 		properties[filter.ParamFacets] = nameEnum(r.facetable(), open)
+	}
+	for _, param := range b.groupingParameters(r) {
+		properties[param.name] = param.schema
 	}
 	expandFields, err := b.expandFields(r)
 	if err != nil {
@@ -836,6 +876,63 @@ func (r *resource) facetable() []string {
 		}
 	}
 	return facetable
+}
+
+// groupable are r's groupable fields, in order.
+func (r *resource) groupable() []string {
+	var groupable []string
+	for _, name := range r.filterFields() {
+		if r.doc.Filter.Fields[name].Groupable {
+			groupable = append(groupable, name)
+		}
+	}
+	return groupable
+}
+
+// aggregates are the aggregates r takes, "field:function", in the fields'
+// order.
+func (r *resource) aggregates() []string {
+	var aggregates []string
+	for _, name := range r.filterFields() {
+		for _, fn := range r.doc.Filter.Fields[name].Aggregates {
+			aggregates = append(aggregates, name+":"+fn)
+		}
+	}
+	return aggregates
+}
+
+// groupingParameter is one list parameter of a grouping: an array of
+// names, sent comma-separated in a query, or the integer group_limit.
+type groupingParameter struct {
+	name, description string
+	schema            *Schema
+}
+
+// groupingParameters are the grouping parameters r's list takes: none
+// without a groupable or an aggregatable field.
+func (b *builder) groupingParameters(r *resource) []groupingParameter {
+	var params []groupingParameter
+	groupable := r.groupable()
+	aggregates := r.aggregates()
+	if len(groupable) > 0 {
+		terms := "Up to " + strconv.Itoa(filter.MaxGroupTerms) + " terms to group by, of " + strings.Join(groupable, ", ") +
+			"; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100)."
+		params = append(params, groupingParameter{filter.ParamGroupBy, terms, &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"string"}}}})
+	}
+	if len(aggregates) > 0 {
+		schema := nameEnum(aggregates, b.open(r))
+		schema.MaxItems = &r.doc.List.MaxAggregates
+		params = append(params, groupingParameter{filter.ParamAggregate, "Aggregates over each group, or without group_by over every matched row.", schema})
+	}
+	if len(groupable) == 0 {
+		return params
+	}
+	limit := "The most groups answered; above " + strconv.Itoa(r.doc.List.MaxGroups) + ", that many."
+	params = append(params,
+		groupingParameter{filter.ParamGroupSort, "count, a group_by term or an aggregate to order groups by, each descending after a \"-\".", &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"string"}}}},
+		groupingParameter{filter.ParamGroupLimit, limit, &Schema{Type: Types{"integer"}, Minimum: number("1")}},
+	)
+	return params
 }
 
 // expandFields are the field masks of r's expandable relations and paths, by

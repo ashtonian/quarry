@@ -869,6 +869,9 @@ type ListSink interface {
 	// Facets keeps the population's facet counts, when the list asks for
 	// them.
 	Facets([]filter.FacetResult)
+	// Groups keeps the population's groups and aggregates, when the list
+	// asks for them.
+	Groups(*filter.Groups)
 	// Keys builds the page from the rows Page scanned and returns its rows'
 	// keys, normalized to the key columns' types, for the list's includes
 	// and expansions: none when the list includes and expands nothing or

@@ -1,0 +1,437 @@
+package filtersql
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/decimals"
+)
+
+// averagePlaces is the digits after the point an average keeps.
+const averagePlaces = 16
+
+// GroupQuery is the statement that groups a list's matched population
+// (ListGroups): its SQL, its arguments and how its rows read.
+type GroupQuery struct {
+	SQL  string
+	Args []any
+
+	terms      []groupColumn
+	aggregates []aggregateColumns
+	limit      int
+}
+
+// groupColumn is one term's key column: its name in the answer, and
+// whether its text is a number's, read canonically.
+type groupColumn struct {
+	name   string
+	number bool
+}
+
+// aggregateColumns are the columns one aggregate reads: a count, a value's
+// text, or for an average the sum's text and the count.
+type aggregateColumns struct {
+	name   string
+	fn     filter.AggregateFunc
+	number bool
+}
+
+// CheckGroups refuses each groupable or aggregatable field of schema whose
+// values d does not key or add as the other dialects do, naming the field,
+// wrapping ErrUnsupportedDialect: a resource checks its schema when it is
+// built, so a provider's refusal comes before any request.
+func CheckGroups(schema *filter.ResourceSchema, d Dialect) error {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(schema.Fields)) {
+		f := schema.Fields[name]
+		if f.Groupable || f.Aggregates != nil {
+			errs = append(errs, checkDialectGroup(d, name, f))
+		}
+	}
+	err := errors.Join(errs...)
+	return err
+}
+
+// checkDialectGroup refuses grouping or aggregating field name where d does
+// not read its values as the other dialects do, which is where it keys no
+// terms facet of them.
+func checkDialectGroup(d Dialect, name string, f *filter.FieldSchema) error {
+	err := d.checkTermsFacet(f)
+	if err != nil {
+		err = fmt.Errorf("group or aggregate %s: %w", name, err)
+		return err
+	}
+	return nil
+}
+
+// groupBuilder renders a group statement: the matched rows project each
+// term's key and each aggregated value, the middle select groups them, and
+// the outer one orders the groups and keeps the first.
+type groupBuilder struct {
+	d      Dialect
+	schema *filter.ResourceSchema
+	st     *buildState
+
+	rows, groups []string // select lists
+	grouped      []string // GROUP BY
+	// columns are the outer select list, named apart from the columns it
+	// selects, which ORDER BY names: a bare name there is an output's first.
+	columns []string
+	// values are the projected aggregate inputs, by field; computed the
+	// group's aggregates, by input and function.
+	values   map[string]string
+	computed map[string]string
+	// order is what orders the groups by each name a request may sort by.
+	order map[string]groupOrder
+}
+
+// groupOrder orders groups by expr, those where null is NULL last.
+type groupOrder struct{ null, expr string }
+
+// buildGroupQuery renders g over the rows of schema's table that where,
+// numbering its placeholders from 1 over args, selects.
+func buildGroupQuery(schema *filter.ResourceSchema, d Dialect, where string, args []any, g *filter.Grouping) (*GroupQuery, error) {
+	b := &groupBuilder{
+		d: d, schema: schema, st: &buildState{paramIndex: len(args), args: slices.Clone(args)},
+		values: map[string]string{}, computed: map[string]string{}, order: map[string]groupOrder{},
+	}
+	query := &GroupQuery{limit: g.Limit}
+	for i, term := range g.By {
+		column, err := b.term(i, term)
+		if err != nil {
+			return nil, err
+		}
+		query.terms = append(query.terms, column)
+	}
+	b.groups = append(b.groups, "COUNT(*) AS n")
+	b.output("n")
+	b.order[filter.SortCount] = groupOrder{expr: "n"}
+	for _, aggregate := range g.Aggregates {
+		columns, err := b.aggregate(aggregate)
+		if err != nil {
+			return nil, err
+		}
+		query.aggregates = append(query.aggregates, columns)
+	}
+
+	inner := "SELECT " + selectList(b.rows) + " FROM " + d.QuoteIdent(schema.Name) + " WHERE " + where
+	middle := "SELECT " + strings.Join(b.groups, ", ") + " FROM (" + inner + ") AS " + ComputedColumnPrefix + "rows"
+	if len(b.grouped) > 0 {
+		middle += " GROUP BY " + strings.Join(b.grouped, ", ")
+	}
+	statement := "SELECT " + strings.Join(b.columns, ", ") + " FROM (" + middle + ") AS " + ComputedColumnPrefix + "groups"
+	if len(g.By) > 0 {
+		statement += " ORDER BY " + b.orderBy(g) + " LIMIT " + strconv.Itoa(g.Limit+1)
+	}
+	query.SQL, query.Args = statement, b.st.args
+	return query, nil
+}
+
+// output selects expr in the outer select list.
+func (b *groupBuilder) output(expr string) {
+	b.columns = append(b.columns, expr+" AS c"+strconv.Itoa(len(b.columns)))
+}
+
+// selectList is columns, or a constant for a statement that projects none:
+// a count alone reads no column.
+func selectList(columns []string) string {
+	if len(columns) == 0 {
+		return "1 AS one"
+	}
+	list := strings.Join(columns, ", ")
+	return list
+}
+
+// field is the schema's field name, reading a computed column as the filter
+// does, refused where the dialect reads it unlike the others.
+func (b *groupBuilder) field(name string) (*filter.FieldSchema, error) {
+	f, ok := b.schema.Fields[name]
+	if !ok {
+		err := fmt.Errorf("group statement: %s has no field %s", b.schema.Name, name)
+		return nil, err
+	}
+	f = columnExprs(b.schema.ComputedSQL()).field(f)
+	err := checkDialectGroup(b.d, name, f)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// term projects and groups the i-th term's key.
+func (b *groupBuilder) term(i int, term filter.GroupTerm) (groupColumn, error) {
+	f, err := b.field(term.Field)
+	if err != nil {
+		return groupColumn{}, err
+	}
+	if !f.Groupable {
+		err = fmt.Errorf("group statement: %s is not groupable", term.Field)
+		return groupColumn{}, err
+	}
+	key := "k" + strconv.Itoa(i)
+	column := groupColumn{name: term.Name}
+	order := groupOrder{null: key, expr: b.d.CodePointOrder(key)}
+	output := key
+	switch {
+	case term.Unit != "":
+		bucket := b.d.timeBucket(f, term.Unit)
+		b.rows = append(b.rows, b.d.CodePointOrder("("+bucket+")")+" AS "+key)
+	case term.Width != "":
+		width := b.st.binder(b.d)(term.Width)
+		bucket := b.d.numberBucket(b.d.exactNumber(f), width)
+		b.rows = append(b.rows, bucket+" AS "+key)
+		order.expr = b.d.decimalOrder(DecimalColumn(key))
+		output = b.d.textKey(key)
+		column.number = true
+	default:
+		expr := termsKeyExpr(f, b.d)
+		if f.DataType == core.FieldTypeString {
+			// Grouped by code point, as a relation facet's keys are: a column
+			// collation that equates two texts must not merge their groups.
+			expr = b.d.CodePointOrder("(" + b.d.textKey(expr) + ")")
+		}
+		b.rows = append(b.rows, expr+" AS "+key)
+		value := facetValueOrder(f, b.d)
+		if value != "" {
+			ordered := "o" + strconv.Itoa(i)
+			b.rows = append(b.rows, value+" AS "+ordered)
+			b.groups = append(b.groups, "MIN("+ordered+") AS "+ordered)
+			order.expr = ordered
+		}
+	}
+	b.groups = append(b.groups, key)
+	b.grouped = append(b.grouped, key)
+	b.output(output)
+	b.order[term.Name] = order
+	return column, nil
+}
+
+// value projects the values field f's aggregates read, once.
+func (b *groupBuilder) value(name string, f *filter.FieldSchema, number bool) string {
+	alias, ok := b.values[name]
+	if ok {
+		return alias
+	}
+	alias = "v" + strconv.Itoa(len(b.values))
+	var expr string
+	if number {
+		expr = b.d.exactNumber(f)
+	} else {
+		// A date's and a timestamp's canonical text orders as its value.
+		expr = b.d.CodePointOrder("(" + termsKeyExpr(f, b.d) + ")")
+	}
+	b.rows = append(b.rows, expr+" AS "+alias)
+	b.values[name] = alias
+	return alias
+}
+
+// compute selects fn of the values projected as value, once.
+func (b *groupBuilder) compute(fn filter.AggregateFunc, value string, number bool) string {
+	name := string(fn) + " " + value
+	alias, ok := b.computed[name]
+	if ok {
+		return alias
+	}
+	alias = "a" + strconv.Itoa(len(b.computed))
+	var expr string
+	switch {
+	case fn == filter.AggregateCount:
+		expr = "COUNT(" + value + ")"
+	case number:
+		expr = b.d.aggregateNumbers(fn, value)
+	case fn == filter.AggregateMin:
+		expr = "MIN(" + value + ")"
+	default:
+		expr = "MAX(" + value + ")"
+	}
+	b.groups = append(b.groups, expr+" AS "+alias)
+	b.computed[name] = alias
+	return alias
+}
+
+// aggregate selects the columns aggregate a reads.
+func (b *groupBuilder) aggregate(a filter.Aggregate) (aggregateColumns, error) {
+	f, err := b.field(a.Field)
+	if err != nil {
+		return aggregateColumns{}, err
+	}
+	if !slices.Contains(f.Aggregates, a.Func) {
+		err = fmt.Errorf("group statement: %s takes no %s", a.Field, a.Func)
+		return aggregateColumns{}, err
+	}
+	number := f.DataType == core.FieldTypeInt || f.DataType == core.FieldTypeFloat || f.DataType == core.FieldTypeDecimal
+	value := b.value(a.Field, f, number)
+	columns := aggregateColumns{name: a.Name, fn: a.Func, number: number}
+	switch a.Func {
+	case filter.AggregateCount:
+		count := b.compute(filter.AggregateCount, value, number)
+		b.output(count)
+		b.order[a.Name] = groupOrder{expr: count}
+	case filter.AggregateAvg:
+		sum := b.compute(filter.AggregateSum, value, number)
+		count := b.compute(filter.AggregateCount, value, number)
+		b.output(b.d.textKey(sum))
+		b.output(count)
+		b.order[a.Name] = groupOrder{null: sum, expr: b.d.averageOrder(sum, count)}
+	default:
+		result := b.compute(a.Func, value, number)
+		output, order := result, b.d.CodePointOrder(result)
+		if number {
+			output = b.d.textKey(result)
+			order = b.d.decimalOrder(DecimalColumn(result))
+		}
+		b.output(output)
+		b.order[a.Name] = groupOrder{null: result, expr: order}
+	}
+	return columns, nil
+}
+
+// orderBy orders the groups as g.Sort names, then by each term ascending,
+// NULL last either way.
+func (b *groupBuilder) orderBy(g *filter.Grouping) string {
+	sorts := slices.Clone(g.Sort)
+	for _, term := range g.By {
+		named := slices.ContainsFunc(sorts, func(s filter.GroupSort) bool {
+			same := s.Name == term.Name
+			return same
+		})
+		if !named {
+			sorts = append(sorts, filter.GroupSort{Name: term.Name})
+		}
+	}
+	var parts []string
+	for _, s := range sorts {
+		order := b.order[s.Name]
+		if order.null != "" {
+			parts = append(parts, "("+order.null+" IS NULL)")
+		}
+		direction := ""
+		if s.Desc {
+			direction = " DESC"
+		}
+		parts = append(parts, order.expr+direction)
+	}
+	orderBy := strings.Join(parts, ", ")
+	return orderBy
+}
+
+// Scan reads the statement's rows into the groups it answers. The caller
+// closes rows.
+func (q *GroupQuery) Scan(rows Rows) (*filter.Groups, error) {
+	groups := &filter.Groups{Items: []filter.Group{}}
+	keys := make([]sql.NullString, len(q.terms))
+	var count int64
+	texts := make([]sql.NullString, len(q.aggregates))
+	counts := make([]int64, len(q.aggregates))
+	var dest []any
+	for i := range keys {
+		dest = append(dest, &keys[i])
+	}
+	dest = append(dest, &count)
+	for i, a := range q.aggregates {
+		switch a.fn {
+		case filter.AggregateCount:
+			dest = append(dest, &counts[i])
+		case filter.AggregateAvg:
+			dest = append(dest, &texts[i], &counts[i])
+		default:
+			dest = append(dest, &texts[i])
+		}
+	}
+	for rows.Next() {
+		err := rows.Scan(dest...)
+		if err != nil {
+			err = fmt.Errorf("scanning group row: %w", err)
+			return nil, err
+		}
+		if len(q.terms) > 0 && len(groups.Items) == q.limit {
+			groups.Truncated = true
+			continue
+		}
+		group, err := q.group(keys, count, texts, counts)
+		if err != nil {
+			return nil, err
+		}
+		groups.Items = append(groups.Items, group)
+	}
+	err := rows.Err()
+	if err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+// group is one row's group.
+func (q *GroupQuery) group(keys []sql.NullString, count int64, texts []sql.NullString, counts []int64) (filter.Group, error) {
+	group := filter.Group{Key: make(map[string]*string, len(q.terms)), Count: count}
+	for i, term := range q.terms {
+		key, err := canonicalText(keys[i], term.number)
+		if err != nil {
+			err = fmt.Errorf("group key %s: %w", term.name, err)
+			return filter.Group{}, err
+		}
+		group.Key[term.name] = key
+	}
+	if len(q.aggregates) > 0 {
+		group.Values = make(map[string]*string, len(q.aggregates))
+	}
+	for i, a := range q.aggregates {
+		value, err := a.value(texts[i], counts[i])
+		if err != nil {
+			err = fmt.Errorf("aggregate %s: %w", a.name, err)
+			return filter.Group{}, err
+		}
+		group.Values[a.name] = value
+	}
+	return group, nil
+}
+
+// value is the aggregate's canonical text of a row's columns, nil where no
+// row of the group holds a value.
+func (a aggregateColumns) value(text sql.NullString, count int64) (*string, error) {
+	switch a.fn {
+	case filter.AggregateCount:
+		counted := strconv.FormatInt(count, 10)
+		answer := &counted
+		return answer, nil
+	case filter.AggregateAvg:
+		sum, err := canonicalText(text, true)
+		if err != nil || sum == nil {
+			return nil, err
+		}
+		divisor := strconv.FormatInt(count, 10)
+		average, err := decimals.DivPlaces(*sum, divisor, averagePlaces)
+		if err != nil {
+			return nil, err
+		}
+		answer := &average
+		return answer, nil
+	}
+	value, err := canonicalText(text, a.number)
+	return value, err
+}
+
+// canonicalText is text, a number's rewritten as its canonical decimal
+// (core.DecimalText): a database writes trailing zeros and exponents.
+func canonicalText(text sql.NullString, number bool) (*string, error) {
+	if !text.Valid {
+		return nil, nil
+	}
+	canonical := text.String
+	if number {
+		decimal, err := core.DecimalText(canonical)
+		if err != nil {
+			return nil, err
+		}
+		canonical = decimal
+	}
+	answer := &canonical
+	return answer, nil
+}

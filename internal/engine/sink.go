@@ -28,6 +28,7 @@ type listSink struct {
 	// estimated is a total the planner estimated (Estimate).
 	estimated bool
 	facets    []filter.FacetResult
+	groups    *filter.Groups
 	includes  []pageInclude
 	// expand are the request's expansions, and expanded what Expanded
 	// scanned of each, by path.
@@ -60,6 +61,8 @@ func (s *listSink) Count(n int64) {
 func (s *listSink) Estimate(n int64) { s.total, s.estimated, s.atLeast = &n, true, false }
 
 func (s *listSink) Facets(results []filter.FacetResult) { s.facets = results }
+
+func (s *listSink) Groups(groups *filter.Groups) { s.groups = groups }
 
 func (s *listSink) Reset() { *s = listSink{r: s.r, list: s.list, expand: s.expand} }
 
@@ -153,7 +156,7 @@ func (s *listSink) page() (RowsPage, error) {
 }
 
 // result is the list's page with its total when the list counted, its
-// facet counts, its includes and its expansions' keys and rows, held to
+// facet counts, its groups, its includes and its expansions' keys and rows, held to
 // each other (agree).
 func (s *listSink) result() (RowsPage, error) {
 	page, err := s.page()
@@ -166,6 +169,7 @@ func (s *listSink) result() (RowsPage, error) {
 		page.PageInfo.TotalCountAtLeast = s.atLeast
 	}
 	page.Facets = filter.FacetMap(s.facets)
+	page.Groups = s.groups
 	for _, include := range s.includes {
 		filter.SetInclude(page.Page, include.field, include.rows)
 	}

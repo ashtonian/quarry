@@ -129,7 +129,7 @@ func (b *builder) list(op *Operation, r *resource, kind routeKind, route exchang
 		return nil
 	}
 	op.Summary = "List " + r.table
-	op.Description = "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets or the total alone."
+	op.Description = "A page of rows the filter matches, in the sort's order, under the field mask; with page_size=0, the facets, the groups or the total alone."
 	params, err := b.listParameters(r, route.PageSize)
 	if err != nil {
 		return err
@@ -687,7 +687,7 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 	}
 	params = append(params,
 		&Parameter{Name: filter.ParamCursor, In: "query", Description: "A page_info cursor: the page before or after.", Schema: &Schema{Type: Types{"string"}}},
-		&Parameter{Name: filter.ParamPageSize, In: "query", Description: "Rows per page; above the list's maximum, its maximum. 0 asks for the facets or the total alone.", Schema: pageSize},
+		&Parameter{Name: filter.ParamPageSize, In: "query", Description: "Rows per page; above the list's maximum, its maximum. 0 asks for the facets, the groups or the total alone.", Schema: pageSize},
 		&Parameter{Name: filter.ParamIncludeTotal, In: "query", Description: totalsDescription(r), Schema: totalsSchema(r)},
 	)
 	offset := offsetSchema(r)
@@ -711,6 +711,13 @@ func (b *builder) listParameters(r *resource, defaultPageSize int) ([]*Parameter
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
 		facets := commaList(filter.ParamFacets, "The fields whose counts the page carries in facets.", nameEnum(r.facetable(), b.open(r)))
 		params = append(params, facets)
+	}
+	for _, grouping := range b.groupingParameters(r) {
+		param := &Parameter{Name: grouping.name, In: "query", Description: grouping.description, Schema: grouping.schema}
+		if grouping.name != filter.ParamGroupLimit {
+			param = commaList(grouping.name, grouping.description, grouping.schema)
+		}
+		params = append(params, param)
 	}
 	masks, err := b.maskParameters(r)
 	if err != nil {

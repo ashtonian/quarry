@@ -55,7 +55,7 @@ import (
 
 type wireItem struct {
 	ID     string         `json:"id"     db:"id"     quarry:"filter,sort"`
-	Name   string         `json:"name"   db:"name"   quarry:"filter,sort,patch,facet" filter_ops:"eq,ne,like,in" enum:"alpha,bravo,charlie,delta,echo" facet:"terms:5"`
+	Name   string         `json:"name"   db:"name"   quarry:"filter,sort,patch,facet,group" filter_ops:"eq,ne,like,in" enum:"alpha,bravo,charlie,delta,echo" facet:"terms:5"`
 	Labels map[string]any `json:"labels" db:"labels" quarry:"filter,patch"`
 	// Unit's name holds "/" and "~", which a JSON Pointer escapes: the SDK
 	// must look it up as /unit~1si~0v.
@@ -682,6 +682,12 @@ func buildSDKWire(t *testing.T, b kit.SQLBackend) ([]byte, []exchangetest.Exchan
 	facetsBody := json.RawMessage(`{"filter":` + wireNotEcho + `,"facets":["name"],"page_size":0}`)
 	rec.recordBodies("facets", facetsBody, wire.Exchanges["facets"])
 	require.Contains(t, string(wire.Exchanges["facets"].Response.Body), `"items":[]`)
+	// Groups ride the list too, bounded and ordered by their rows.
+	rec.record("groups", listGET(url.Values{
+		filter.ParamFilter: {wireNotEcho}, filter.ParamGroupBy: {"name"}, filter.ParamGroupSort: {"-name"}, filter.ParamGroupLimit: {"2"}, filter.ParamPageSize: {"0"},
+	}))
+	groupsBody := json.RawMessage(`{"filter":` + wireNotEcho + `,"group_by":["name"],"group_sort":["-name"],"group_limit":2,"page_size":0}`)
+	rec.recordBodies("groups", groupsBody, wire.Exchanges["groups"])
 	rec.record("error", listGET(url.Values{filter.ParamFilter: {wireUnknown}}))
 	rec.record("schema", exchangetest.Request{Method: http.MethodGet, Path: "/schemas/wire_items"})
 	rec.record("schemas", exchangetest.Request{Method: http.MethodGet, Path: "/schemas"})
@@ -740,7 +746,7 @@ func buildSDKWire(t *testing.T, b kit.SQLBackend) ([]byte, []exchangetest.Exchan
 	}
 	require.Equal(t, []string{
 		"create", "create_conflict", "create_many", "create_optional_key", "create_upsert", "create_upsert_created", "create_upsert_existing", "delete", "delete_composite_key", "delete_many", "error", "facets", "facets_post", "facets_query",
-		"get", "get_expanded", "get_masked", "get_not_found", "get_not_modified", "list_backward", "list_empty", "list_estimated", "list_expanded", "list_expanded_post", "list_expanded_query",
+		"get", "get_expanded", "get_masked", "get_not_found", "get_not_modified", "groups", "groups_post", "groups_query", "list_backward", "list_empty", "list_estimated", "list_expanded", "list_expanded_post", "list_expanded_query",
 		"list_masked", "list_masked_post", "list_masked_query", "list_next_post", "list_next_query", "list_post", "list_query", "list_total", "list_total_at_least", "list_view", "patch", "patch_composite_key", "patch_many", "patch_minimal",
 		"preference_refused", "replace", "replace_stale", "restore_composite_key", "schema", "schema_not_found", "schema_not_modified", "schema_optional_key",
 		"schema_view", "schemas",

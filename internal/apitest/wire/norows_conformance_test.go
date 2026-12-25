@@ -40,6 +40,8 @@ type noRowsCase struct {
 	Expand       []string            `json:"expand,omitempty"`
 	ExpandFields map[string][]string `json:"expand_fields,omitempty"`
 	Facets       []string            `json:"facets,omitempty"`
+	GroupBy      []string            `json:"group_by,omitempty"`
+	Aggregate    []string            `json:"aggregate,omitempty"`
 	IncludeTotal filter.Total        `json:"include_total,omitempty"`
 	Error        *noRowsRefusal      `json:"error,omitempty"`
 }
@@ -54,13 +56,16 @@ type noRowsRefusal struct {
 
 // noRowsInputs are a list for no rows beside each parameter that shapes
 // rows, alone and with others to show which the server names first, with
-// nothing to answer, and with facets or a total alone, which it answers;
+// nothing to answer, and with facets, groups or a total alone, which it
+// answers;
 // and lists for rows beside them, which the rule leaves alone.
 func noRowsInputs() []noRowsCase {
 	cases := []noRowsCase{
 		{Name: "no rows with facets", NoRows: true, Facets: []string{"status"}},
 		{Name: "no rows with a total", NoRows: true, IncludeTotal: filter.TotalExact},
 		{Name: "no rows with facets and an estimated total", NoRows: true, Facets: []string{"status"}, IncludeTotal: filter.TotalEstimated},
+		{Name: "no rows with groups", NoRows: true, GroupBy: []string{"status"}},
+		{Name: "no rows with an aggregate alone", NoRows: true, Aggregate: []string{"price:sum"}},
 		{Name: "no rows with nothing to answer", NoRows: true},
 		{Name: "no rows and a page size", NoRows: true, PageSize: 10, IncludeTotal: filter.TotalExact},
 		{Name: "no rows and a cursor", NoRows: true, Cursor: "c1", IncludeTotal: filter.TotalExact},
@@ -76,6 +81,7 @@ func noRowsInputs() []noRowsCase {
 		{Name: "no rows, an include and a field mask: the include first", NoRows: true, Include: []string{"parts"}, Fields: []string{"id"}, Facets: []string{"status"}},
 		{Name: "no rows beside every parameter that shapes rows: the page size first", NoRows: true, PageSize: 10, Cursor: "c1", Sort: "name", Include: []string{"parts"}, Fields: []string{"id"}, Expand: []string{"parts"}, IncludeTotal: filter.TotalExact},
 		{Name: "no rows, a sort and nothing to answer: the sort first", NoRows: true, Sort: "name"},
+		{Name: "no rows, a page size and groups: the page size first", NoRows: true, PageSize: 10, GroupBy: []string{"status"}},
 		{Name: "rows with a page size, a sort, an include, a field mask, facets and a total", PageSize: 10, Sort: "name", Include: []string{"parts"}, Fields: []string{"id"}, Facets: []string{"status"}, IncludeTotal: filter.TotalExact},
 		{Name: "a list naming nothing"},
 	}
@@ -87,7 +93,7 @@ func (c noRowsCase) input() quarry.ListInput {
 	in := quarry.ListInput{
 		NoRows: c.NoRows, PageSize: c.PageSize, Cursor: c.Cursor, Offset: c.Offset, Sort: c.Sort,
 		Include: c.Include, Fields: c.Fields, Expand: c.Expand, ExpandFields: c.ExpandFields,
-		Facets: c.Facets, IncludeTotal: c.IncludeTotal,
+		Facets: c.Facets, GroupBy: c.GroupBy, Aggregate: c.Aggregate, IncludeTotal: c.IncludeTotal,
 	}
 	return in
 }
@@ -117,6 +123,8 @@ func (c noRowsCase) query() (url.Values, bool) {
 		set(filter.ExpandFieldsParam(relation), strings.Join(fields, ","))
 	}
 	set(filter.ParamFacets, strings.Join(c.Facets, ","))
+	set(filter.ParamGroupBy, strings.Join(c.GroupBy, ","))
+	set(filter.ParamAggregate, strings.Join(c.Aggregate, ","))
 	set(filter.ParamIncludeTotal, string(c.IncludeTotal))
 	if c.PageSize != 0 {
 		q.Set(filter.ParamPageSize, strconv.Itoa(c.PageSize))
@@ -142,8 +150,8 @@ func noRowsVerdict(t *testing.T, name string, err error) *noRowsRefusal {
 }
 
 // The server refuses a list for no rows beside a parameter that shapes
-// rows, naming the first in its order, and one asking for neither facets
-// nor a total; ParseList refuses the GET a client sends of each as
+// rows, naming the first in its order, and one asking for no facets, groups
+// or total; ParseList refuses the GET a client sends of each as
 // ParseListInput refuses the list. TestEmitNoRowsConformance records each
 // verdict for the clients and requires the file to hold them.
 func TestEmitNoRowsConformance(t *testing.T) {

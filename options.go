@@ -171,6 +171,22 @@ func TotalsUpTo(n int64) ResourceOption {
 	return option
 }
 
+// MaxGroups bounds the groups one list request answers (group_by,
+// group_limit), at least 1; filter.DefaultMaxGroups without it. Matched
+// rows that make more groups are answered as the first of them, reported
+// truncated (filter.Groups).
+func MaxGroups(n int) ResourceOption {
+	option := engine.MaxGroups(n)
+	return option
+}
+
+// MaxAggregates bounds the aggregates one list request names (aggregate),
+// at least 1; filter.DefaultMaxAggregates without it.
+func MaxAggregates(n int) ResourceOption {
+	option := engine.MaxAggregates(n)
+	return option
+}
+
 // DefaultMaxOffset is the most rows a list of a resource that offers offset
 // paging skips, unless OffsetPaging says otherwise.
 const DefaultMaxOffset = engine.DefaultMaxOffset

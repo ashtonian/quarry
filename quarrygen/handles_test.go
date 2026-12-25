@@ -66,6 +66,9 @@ func TestGeneratedCatalog(t *testing.T) {
 		`,"list":{"default_page_size":50,"max_page_size":200,"max_expand_rows":500,"expand_depth":2}}`)
 	corpus.Schemas["flat_devices"] = json.RawMessage(`{"version":2,"resource":"flat_devices",` + commands + `}`)
 	corpus.Schemas["path_commands"] = json.RawMessage(`{"version":2,"resource":"path_commands"}`)
+	corpus.Schemas["grouped_rows"] = json.RawMessage(`{"version":2,"resource":"grouped_rows","filter":{"fields":{` +
+		`"at":{"name":"at","data_type":"timestamp","groupable":true,"aggregates":["count","min","max"]},` +
+		`"qty":{"name":"qty","data_type":"int","groupable":true}}}}`)
 	var list []json.RawMessage
 	rows := map[string]string{"conf_tags": "example.org/f.ConfTags"}
 	for _, name := range slices.Sorted(maps.Keys(corpus.Schemas)) {
@@ -111,6 +114,13 @@ func TestGeneratedCatalog(t *testing.T) {
 		{"path through a relation", "path_devicesq", `var _ client.ExpandField[pkg0.PathDevices] = Commands.Then(client.ExpandField[pkg0.PathCommands]("receipts"))`, true},
 		{"path through another row's relation", "path_devicesq", `_ = Commands.Then(client.ExpandField[pkg0.PathDevices]("receipts"))`, false},
 		{"path where the resource expands none", "flat_devicesq", `_ = Commands.Then(client.ExpandField[pkg0.PathCommands]("receipts"))`, false},
+		{"declared grouping and aggregates", "conf_entitiesq", `_ = client.ListParams[pkg0.ConfEntities]{GroupBy: []string{Status.Group()}, Aggregate: []string{Price.Count(), Price.Sum(), Price.Avg(), Price.Min(), Price.Max()}}`, true},
+		{"undeclared grouping", "conf_entitiesq", `_ = Name.Group()`, false},
+		{"undeclared aggregate", "conf_entitiesq", `_ = Status.Sum()`, false},
+		{"calendar and width buckets", "grouped_rowsq", `_ = []string{At.Bucket(client.UnitDay), Qty.Bucket("10"), At.Min()}`, true},
+		{"a width for a calendar bucket", "grouped_rowsq", `width := "10"; _ = At.Bucket(width)`, false},
+		{"a unit for a width bucket", "grouped_rowsq", `_ = Qty.Bucket(client.UnitDay)`, false},
+		{"an aggregate its type lacks", "grouped_rowsq", `_ = At.Sum()`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(dir, tt.catalog, "catalog_gen.go")

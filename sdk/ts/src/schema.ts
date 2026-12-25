@@ -170,6 +170,12 @@ export interface ListSchema {
   /** The most rows a list's `offset` skips. Absent when the resource pages
    *  by cursor alone, where an `offset` is E2067. */
   max_offset?: number;
+  /** The most groups one list answers. Absent when no field is groupable
+   *  or aggregatable. */
+  max_groups?: number;
+  /** The most aggregates one list names; more are E2067 on `aggregate`.
+   *  Absent when no field is groupable or aggregatable. */
+  max_aggregates?: number;
 }
 
 /** A path a list expands, as its last relation (mirrors Go

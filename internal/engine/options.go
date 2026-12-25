@@ -71,6 +71,9 @@ type resourceConfig struct {
 	// TotalsUpTo's bound, nil for none.
 	estimatedTotalsOnly bool
 	totalsUpTo          *int64
+	// maxGroups and maxAggregates are MaxGroups' and MaxAggregates'
+	// arguments, nil without them.
+	maxGroups, maxAggregates *int
 	// search is the search mode SearchSubstring or SearchLanguage chose;
 	// nil keeps the generated schema's.
 	search *searchMode
@@ -178,6 +181,36 @@ func TotalsUpTo(n int64) ResourceOption {
 		c.totalsUpTo = &n
 	}
 	return totalsUpTo
+}
+
+// MaxGroups bounds the groups one list request answers.
+func MaxGroups(n int) ResourceOption {
+	maxGroups := func(c *resourceConfig) {
+		c.set("the bound of a list's groups", fmt.Sprintf("MaxGroups(%d)", n))
+		c.maxGroups = &n
+	}
+	return maxGroups
+}
+
+// MaxAggregates bounds the aggregates one list request names.
+func MaxAggregates(n int) ResourceOption {
+	maxAggregates := func(c *resourceConfig) {
+		c.set("the bound of a list's aggregates", fmt.Sprintf("MaxAggregates(%d)", n))
+		c.maxAggregates = &n
+	}
+	return maxAggregates
+}
+
+// groupBounds are the bounds of one request's grouping.
+func (c *resourceConfig) groupBounds() filter.GroupingBounds {
+	bounds := filter.GroupingBounds{Aggregates: filter.DefaultMaxAggregates, Groups: filter.DefaultMaxGroups}
+	if c.maxAggregates != nil {
+		bounds.Aggregates = *c.maxAggregates
+	}
+	if c.maxGroups != nil {
+		bounds.Groups = *c.maxGroups
+	}
+	return bounds
 }
 
 // DefaultMaxOffset is the most rows a list of a resource that offers offset

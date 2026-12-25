@@ -20,13 +20,16 @@ var goTypeText = regexp.MustCompile(`interface \{|\bmap\[|\[\][A-Za-z*]|\b[a-z][
 // (json:",string", storage:"text").
 var structTag = regexp.MustCompile(`\b[a-z_]+:\\?"`) //nolint:gochecknoglobals // read-only
 
+// sqlColumn matches a column named by its quoted name (column "words").
+var sqlColumn = regexp.MustCompile(`\bcolumn \\?"`) //nolint:gochecknoglobals // read-only
+
 // RequestTermFaults is what message, a refusal's that whoever sent the
 // request reads, holds that is not in the request's terms: a Go type's
 // text, the name of one of packages (those whose types a test declares)
-// before a type's, a struct tag, or a value its format did not take. A
-// type's name and a tag are the server author's: a client can act on
-// neither, and the name of an application's package would leave the server
-// in an answer.
+// before a type's, a struct tag, a SQL column's name, or a value its format
+// did not take. A type's name, a tag and a column are the server author's:
+// a client can act on none of them, and the name of an application's
+// package would leave the server in an answer.
 func RequestTermFaults(message string, packages ...string) []string {
 	var faults []string
 	typeText := goTypeText.FindString(message)
@@ -36,6 +39,9 @@ func RequestTermFaults(message string, packages ...string) []string {
 	tag := structTag.FindString(message)
 	if tag != "" {
 		faults = append(faults, "holds the struct tag "+tag)
+	}
+	if sqlColumn.MatchString(message) {
+		faults = append(faults, "names a SQL column")
 	}
 	for _, name := range packages {
 		if strings.Contains(message, name+".") {

@@ -40,7 +40,7 @@ sequenceDiagram
 
 ## Supported CockroachDB
 
-The CI job `quarry-cockroach` runs the integration tests and the corpus on CockroachDB v26.4.1, the release `make quarry-cockroach-up` pins by digest.
+The CI job `quarry-cockroach` runs the integration tests and the corpus on CockroachDB v26.4.3, the release `make quarry-cockroach-up` pins by digest.
 
 ## Transactions and retries
 

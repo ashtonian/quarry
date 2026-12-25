@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"testing"
 
@@ -272,7 +271,8 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 		refusal, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, code.String(), refusal.Code)
-		assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be JSON", c.column))
+		assert.Contains(t, refusal.Message, "the field is stored as the text its value writes for itself, which need not be JSON")
+		assert.NotContains(t, refusal.Message, `column "`)
 		assert.NotContains(t, refusal.Message, c.typeName)
 		assert.NotContains(t, refusal.Message, "ColumnType")
 		assert.NotContains(t, refusal.Message, "storage:")

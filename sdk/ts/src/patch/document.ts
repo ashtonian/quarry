@@ -23,19 +23,22 @@ export interface DocumentVerdict {
   /** The refusals, at most the ten the server reports of one field. */
   readonly failures: SchemaValidationError[];
   /**
-   * Whether a fixed-size array in it has another length than its type's: the
-   * server refuses that before it holds the value to any constraint.
+   * Whether it holds a value its type does not take that the schema tells
+   * of, a fixed-size array of another length or a member sent under two
+   * names: the server refuses that before it holds the value to any
+   * constraint.
    */
-  readonly resized: boolean;
+  readonly unfit: boolean;
 }
 
 /**
  * The member rules `value`, what `write` gives the field at `at`, breaks in
  * the typed document the value schema `path` describes, each refusal at the
  * member it is about (E2077): the members it leaves out that the write
- * requires, then the fixed-size arrays of another length than their type's
- * (`exact_items`), or else the constraints of the members it holds. No
- * failures for a value whose schema states no member rules.
+ * requires, then the values its type does not take, a fixed-size array of
+ * another length (`exact_items`) and a member sent under two names, or else
+ * the constraints of the members it holds. No failures for a value whose
+ * schema states no member rules.
  *
  * A merge patch's object merges into the stored document, so it is judged
  * for the members it names alone; every other value is written whole. A
@@ -43,14 +46,15 @@ export interface DocumentVerdict {
  *
  * What the schema does not state is left to the server: a member the type
  * does not have, and a member's own type, which its JSON may not show. A
- * document that holds one is judged only for what it leaves out and for its
- * arrays' lengths, as the server cannot read the rest of it either.
+ * document that holds one is judged only for what it leaves out and for the
+ * values its type does not take, as the server cannot read the rest of it
+ * either.
  */
 export function judgeDocument(at: Place, value: unknown, path: ValueSchema, write: Write): DocumentVerdict {
-  if (!holdsRules(path) || typeof value !== "object" || value === null) return { failures: [], resized: false };
+  if (!holdsRules(path) || typeof value !== "object" || value === null) return { failures: [], unfit: false };
   // The document as it is sent: toJSON called, undefined members gone.
   const text = JSON.stringify(value) as string | undefined;
-  if (text === undefined) return { failures: [], resized: false };
+  if (text === undefined) return { failures: [], unfit: false };
   const sent: unknown = JSON.parse(text);
   const check = new DocumentCheck(at, write);
   const root: Level = { schema: path, above: undefined };
@@ -59,7 +63,7 @@ export function judgeDocument(at: Place, value: unknown, path: ValueSchema, writ
   } else {
     check.whole(sent, root, "");
   }
-  return { failures: check.failures().slice(0, MAX_FIELD_FAILURES), resized: check.resizes() };
+  return { failures: check.failures().slice(0, MAX_FIELD_FAILURES), unfit: check.holdsUnfit() };
 }
 
 function holdsRules(schema: ValueSchema): boolean {
@@ -90,8 +94,10 @@ interface Missing {
 
 class DocumentCheck {
   private missing: Missing[] = [];
-  // The fixed-size arrays of another length than their type's.
-  private resized: SchemaValidationError[] = [];
+  // The values the document's type does not take, in the order the server
+  // finds them: the fixed-size arrays of another length than their type's
+  // and the members sent under two names.
+  private unfit: SchemaValidationError[] = [];
   private broken: SchemaValidationError[] = [];
   private unreadable = false;
   // The declared names of each struct's members by the names sent.
@@ -100,21 +106,19 @@ class DocumentCheck {
   constructor(private readonly at: Place, private readonly write: Write) {}
 
   /** The refusals, in the server's order: the members left out, then the
-   *  arrays of another length than their type's, or else the constraints
-   *  broken. One broken at or below a member refused already is not reported
-   *  again. */
+   *  values the type does not take, or else the constraints broken. One
+   *  broken at or below a member refused already is not reported again. */
   failures(): SchemaValidationError[] {
     const missing = this.missing.map((m) => m.error);
-    if (this.unreadable || this.resizes()) return [...missing, ...this.resized];
+    if (this.unreadable || this.holdsUnfit()) return [...missing, ...this.unfit];
     const refused = missing.map((error) => error.path ?? "");
     const broken = this.broken.filter(({ path = "" }) => !refused.some((at) => path === at || path.startsWith(`${at}/`)));
     return [...missing, ...broken];
   }
 
-  /** Whether a fixed-size array in the document has another length than its
-   *  type's. */
-  resizes(): boolean {
-    return this.resized.length > 0;
+  /** Whether the document holds a value its type does not take. */
+  holdsUnfit(): boolean {
+    return this.unfit.length > 0;
   }
 
   /** Judges a value other than null written whole at `below`. */
@@ -153,7 +157,7 @@ class DocumentCheck {
     const exact = schema.exact_items;
     if (exact === undefined || !Array.isArray(value) || value.length === exact) return value;
     const at = memberPlace(this.at, below);
-    this.resized.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold exactly ${String(exact)} elements, got ${String(value.length)}`));
+    this.unfit.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} must hold exactly ${String(exact)} elements, got ${String(value.length)}`));
     return value.slice(0, exact);
   }
 
@@ -181,21 +185,32 @@ class DocumentCheck {
     for (let i = 0; i < held.exact_items; i++) this.entry(null, held.element, level, `${below}/${String(i)}`);
   }
 
+  // object judges a struct's object: the members it gives, then those it
+  // leaves out. A member it gives under two names, as "w" and "W" are both a
+  // member named w, is refused at the member, as the server's decode refuses
+  // it, and neither value is judged.
   private object(value: Record<string, unknown>, members: Record<string, BodyFieldSchema>, level: Level, below: string): void {
     const given = new Map<string, unknown>();
+    const twice = new Set<string>();
     for (const [name, member] of Object.entries(value)) {
       const declared = this.declaredName(members, name);
       if (declared === undefined) continue;
       if (given.has(declared)) {
-        // Which of the two the type holds is its decoder's to say.
-        this.unreadable = true;
-        return;
+        twice.add(declared);
+        continue;
       }
       given.set(declared, member);
     }
     const schemas = Object.entries(members).toSorted(([a], [b]) => (a < b ? -1 : 1));
     for (const [name, schema] of schemas) {
-      if (given.has(name)) this.member(given.get(name), schema, level, `${below}/${escapePointerToken(name)}`);
+      if (!given.has(name)) continue;
+      const memberBelow = `${below}/${escapePointerToken(name)}`;
+      if (twice.has(name)) {
+        const at = memberPlace(this.at, memberBelow);
+        this.unfit.push(refusal(at, Code.PatchValueInvalid, `${subject(at)} is sent more than once`));
+        continue;
+      }
+      this.member(given.get(name), schema, level, memberBelow);
     }
     for (const [name, schema] of schemas) {
       if (!given.has(name)) this.leftOut(schema, `${below}/${escapePointerToken(name)}`);

@@ -74,7 +74,7 @@ This module imports nothing of quarry, which imports its wire types and its deco
   - The patch bodies and content types.
   - `Do`'s requests.
   - A call ending with its context.
-  - The bound past which a list is a body, by each method, its retry behind httpx's `RetryTransport`, where a create is sent once.
+  - The bound past which a list is a body, by each method, its retry behind httpx's `retry.Transport`, where a create is sent once.
 - `check_test.go` holds `WithWriteChecks` to its contract: every write method refuses before sending, writes at the same moment share one fetch, and a write the kept document refuses is judged by the server's current one, or sent where that cannot be read.
 - `stencil_test.go` bounds what one more resource costs an SDK to compile (`TestStencilsPerRowType`): the functions the compiler stencils for one more `Client[T, C, P]`, counted between the archives of `internal/stencilprobe`'s two packages. A method added to `Client` or to an answer type raises the count, and the bound is raised with it, deliberately. It runs in quarry's workspace, against the `quarry/client` beside this module, and skips elsewhere.
 - `../../examples/server/client_integration_test.go` drives the client against the example server on SQLite, PostgreSQL and CockroachDB:

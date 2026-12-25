@@ -81,8 +81,8 @@ The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as 
 A refusal's message is written for whoever sent the request, in the terms the schema document uses:
 
 - A value is named by its JSON kind (`a string`, `a number`, `a boolean`, `an object`, `an array`, `null`): `expected a boolean, got a string`.
-- A document's member is named by its name and its JSON Pointer, and a field's type by its `data_type`.
-- quarry's own text for a refused create, replace or patch names no Go type and holds no struct tag: a type's name is no part of the API, and a client can act on neither. The write corpora hold every refusal they produce to it (`quarrytest.AssertRequestTerms`).
+- A document's member is named by its name and, where it is nested below another member, by its JSON Pointer below the field (`member "sku" at /by_key/k/1/sku is required on patch`). A whole write, a merge patch and a JSON Patch operation name it alike, however deep each reached. A field's type is named by its `data_type`.
+- quarry's own text for a refused create, replace or patch names no Go type and no SQL column, and holds no struct tag: none is part of the API, and a client can act on none of them. The write corpora hold every refusal they produce to it (`quarrytest.AssertRequestTerms`).
 - A Go value the server gives that its type does not write as JSON is refused in the type's own words (`invalid civil date "": expected YYYY-MM-DD`), without the type encoding/json's error names.
 - What only the server's author can change, such as a column to declare JSON, is named by this documentation and by the errors of schema generation, not by a request's message.
 
@@ -125,7 +125,7 @@ A request can fail with no fault in it: the database aborts its transaction, its
 
 The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed. A `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
 
-`quarryclient` behind httpx's `RetryTransport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
+`quarryclient` behind httpx's `retry.Transport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../operations/go-client.md#state-retries-and-telemetry)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
 
 ## RFC 9457 problem details
 

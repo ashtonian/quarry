@@ -67,3 +67,76 @@ func TestApplier_RefusesUnparsedPatches(t *testing.T) {
 		require.ErrorIs(t, err, patch.ErrUnparsed, "ApplyPolicy: %v", err)
 	}
 }
+
+// applyDeclaredRow holds the documents of ApplyRow in columns declared
+// JSON, which an apply decodes as a row read from the database is.
+type applyDeclaredRow struct {
+	ID   int64               `json:"id" db:"id"`
+	Dims patchtest.ApplyDims `json:"dims" db:"dims" quarry:"patch" storage:"jsonb"`
+	Meta map[string]any      `json:"meta" db:"meta" quarry:"patch" storage:"jsonb"`
+}
+
+// A copy or a move into a document's member writes a value no parse sees,
+// so the apply judges it where the patched document decodes. It refuses
+// each member left holding what its type does not take, at the member and
+// in JSON's terms, as a parse refuses a value: a request reads no Go type.
+func TestApplier_RefusesATransferTheMembersTypeDoesNotTake(t *testing.T) {
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove, patch.PatchOpMove, patch.PatchOpCopy}
+	members := map[string]string{"/meta/**": "meta", "/dims/*": "dims"}
+	meta := map[string]any{"text": "a", "part": map[string]any{"w": 1}}
+	apply := map[string]func(t *testing.T, body string) error{
+		"a column of its type's JSON": func(t *testing.T, body string) error {
+			err := applyTransfer(t, ops, members, body, patchtest.ApplyRow{ID: 1, Dims: patchtest.ApplyDims{Note: "x"}, Meta: meta})
+			return err
+		},
+		"a column declared JSON": func(t *testing.T, body string) error {
+			err := applyTransfer(t, ops, members, body, applyDeclaredRow{ID: 1, Dims: patchtest.ApplyDims{Note: "x"}, Meta: meta})
+			return err
+		},
+	}
+	tests := []struct {
+		name, body string
+		refusals   map[string]string
+	}{
+		{"a copy within the document", `[{"op":"copy","from":"/dims/note","path":"/dims/w"}]`,
+			map[string]string{"/dims/w": "invalid value for path '/dims/w': expected an integer, got a string"}},
+		{"a move within the document", `[{"op":"move","from":"/dims/note","path":"/dims/w"}]`,
+			map[string]string{"/dims/w": "invalid value for path '/dims/w': expected an integer, got a string"}},
+		{"copies from another column", `[{"op":"copy","from":"/meta/text","path":"/dims/w"},{"op":"copy","from":"/meta/part","path":"/dims/h"}]`,
+			map[string]string{
+				"/dims/h": "invalid value for path '/dims/h': expected an integer, got an object",
+				"/dims/w": "invalid value for path '/dims/w': expected an integer, got a string",
+			}},
+	}
+	for column, run := range apply {
+		for _, tt := range tests {
+			t.Run(column+"/"+tt.name, func(t *testing.T) {
+				err := run(t, tt.body)
+				got := map[string]string{}
+				for _, refusal := range refusalsOf(err) {
+					assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
+					got[refusal.Path] = refusal.Message
+				}
+				assert.Equal(t, tt.refusals, got, "%v", err)
+			})
+		}
+	}
+}
+
+// applyTransfer applies body, a JSON Patch, to row, whose schema allows
+// ops on the members of the documents columns names by pattern.
+func applyTransfer[T any](t *testing.T, ops []patch.PatchOp, columns map[string]string, body string, row T) error {
+	t.Helper()
+	gen := core.NewSchemaGenerator()
+	schema, err := patch.GeneratePatchSchema[T](gen)
+	require.NoError(t, err)
+	for path, column := range columns {
+		require.NoError(t, schema.AddPath(path, &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: column}))
+	}
+	parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
+	require.NoError(t, err)
+	applier, err := patch.NewApplier[T](gen, nil)
+	require.NoError(t, err)
+	_, err = applier.Apply(parsed, row)
+	return err
+}

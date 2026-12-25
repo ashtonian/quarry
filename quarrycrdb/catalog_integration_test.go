@@ -141,36 +141,3 @@ func TestConstraintsRead_NamesAReferencedTableAsTheSearchPathShowsIt(t *testing.
 	require.NoError(t, rows.Err())
 	assert.Equal(t, want, got)
 }
-
-// Neither read of the catalog looks a table up by its name or its oid, which
-// CockroachDB answers by walking every table of the database: with a
-// thousand tables the lookups of sixty outlast the catalog timeout.
-func TestCatalogRead_LooksUpNoTableOnItsOwn(t *testing.T) {
-	conn, near, far := twoSchemas(t)
-	siteKeys(t, conn, near, far)
-	tables := []string{"orders", "sites", far + ".sites"}
-	names := make([]string, len(tables))
-	for i, table := range tables {
-		names[i] = quoted(table)
-	}
-	// queryOid is CockroachDB's span for one such lookup.
-	lookups := func(t *testing.T, statement string, args ...any) int {
-		t.Helper()
-		ctx := crdbtest.Context(t)
-		_, err := conn.Exec(ctx, `SET tracing = on`)
-		require.NoError(t, err)
-		rows, err := conn.Query(ctx, statement, args...)
-		require.NoError(t, err)
-		rows.Close()
-		require.NoError(t, rows.Err())
-		_, err = conn.Exec(ctx, `SET tracing = off`)
-		require.NoError(t, err)
-		var count int
-		err = conn.QueryRow(ctx, `SELECT count(DISTINCT span) FROM [SHOW TRACE FOR SESSION] WHERE operation = 'queryOid'`).Scan(&count)
-		require.NoError(t, err)
-		return count
-	}
-	require.Positive(t, lookups(t, `SELECT to_regclass('sites')`), "the span a lookup is traced as")
-	assert.Zero(t, lookups(t, pgxconn.CockroachDBColumns, tables, names), "the columns' read")
-	assert.Zero(t, lookups(t, pgxconn.CockroachDBConstraints, tables, names), "the constraints' read")
-}

@@ -50,6 +50,7 @@ func TestBodySchemas_HoldTheConformanceCorpora(t *testing.T) {
 		"err_document_member_unknown":                     "a member the type does not have, which the schema document does not name",
 		"err_document_fixed_array_past_a_recurrence":      "a type below itself, a component by its Go type, which the corpus does not hold",
 		"err_document_fixed_array_named_in_another_case":  "a member named in another case than the schema states it in",
+		"err_document_member_sent_twice":                  "a member sent under two names, which a JSON Schema reads as two members",
 	}
 	wholeRespelled := map[string]string{
 		"document_member_named_in_another_case":  "encoding/json reads a member's name in any case",

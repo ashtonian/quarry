@@ -15,16 +15,18 @@ const maxFieldFailures = 10
 // and Values), as the server's parser does. What the schema does not state,
 // a member the type does not have or a member's own type, leaves the
 // document unreadable: it is judged only for what it leaves out and for the
-// fixed-size arrays of another length (ValueSchema.ExactItems), as the
-// server cannot read the rest of it either.
+// values its type does not take that the schema tells of, a fixed-size
+// array of another length (ValueSchema.ExactItems) and a member sent under
+// two names, as the server cannot read the rest of it either.
 type documentCheck struct {
 	at      string
 	write   string
 	missing []missingMember
-	// resized are the fixed-size arrays of another length than their
-	// type's, which the server refuses before it holds the document to a
-	// constraint.
-	resized    []*Error
+	// unfit are the values the document's type does not take, in the order
+	// the server finds them: the fixed-size arrays of another length than
+	// their type's and the members sent under two names, which the server
+	// refuses before it holds the document to a constraint.
+	unfit      []*Error
 	broken     []*Error
 	unreadable bool
 }
@@ -67,14 +69,14 @@ func (l *documentLevel) below(schema *ValueSchema) *documentLevel {
 }
 
 // refusals are the document's, in the server's order: the members it leaves
-// out, then the arrays of another length than their type's, or else the
-// constraints it breaks, but for one at or below a member refused already.
+// out, then the values its type does not take, or else the constraints it
+// breaks, but for one at or below a member refused already.
 func (c *documentCheck) refusals() []*Error {
-	refusals := make([]*Error, 0, len(c.missing)+len(c.resized)+len(c.broken))
+	refusals := make([]*Error, 0, len(c.missing)+len(c.unfit)+len(c.broken))
 	for _, m := range c.missing {
 		refusals = append(refusals, m.refused)
 	}
-	refusals = append(refusals, c.resized...)
+	refusals = append(refusals, c.unfit...)
 	if c.readable() {
 		refusals = append(refusals, c.ofOtherMembers()...)
 	}
@@ -85,7 +87,7 @@ func (c *documentCheck) refusals() []*Error {
 // readable reports a document the server decodes into its type, and so
 // holds to its constraints.
 func (c *documentCheck) readable() bool {
-	readable := !c.unreadable && len(c.resized) == 0
+	readable := !c.unreadable && len(c.unfit) == 0
 	return readable
 }
 
@@ -149,7 +151,7 @@ func (c *documentCheck) sized(value any, schema *ValueSchema, below string) any 
 	if !isList || schema.ExactItems == nil || len(items) == *schema.ExactItems {
 		return value
 	}
-	c.resized = append(c.resized, invalidValue(c.at+below, "expected exactly %d elements, got %d", *schema.ExactItems, len(items)))
+	c.unfit = append(c.unfit, invalidValue(c.at+below, "expected exactly %d elements, got %d", *schema.ExactItems, len(items)))
 	read := items[:min(len(items), *schema.ExactItems)]
 	return read
 }
@@ -178,30 +180,40 @@ func (c *documentCheck) entry(value any, schema *ValueSchema, holder *documentLe
 }
 
 // object judges a struct's object: the members it gives, then those it
-// leaves out.
+// leaves out. A member it gives under two names, as "w" and "W" are both a
+// member named w, is refused at the member, as the server's decode refuses
+// it, and neither value is judged.
 func (c *documentCheck) object(object map[string]any, level *documentLevel, below string) {
 	members := level.schema.Members
 	given := make(map[string]any, len(object))
+	var twice map[string]bool
 	for name, value := range object {
 		declared, ok := declaredName(members, name)
 		if !ok {
 			continue
 		}
-		_, twice := given[declared]
-		if twice {
-			// Which of the two the type holds is its decoder's to say.
-			c.unreadable = true
-			return
+		_, held := given[declared]
+		if held {
+			if twice == nil {
+				twice = map[string]bool{}
+			}
+			twice[declared] = true
+			continue
 		}
 		given[declared] = value
 	}
 	names := slices.Sorted(maps.Keys(members))
 	for _, name := range names {
 		value, ok := given[name]
-		if ok {
-			member := members[name]
-			c.member(value, &member, level, below+Pointer(name))
+		if !ok {
+			continue
 		}
+		if twice[name] {
+			c.unfit = append(c.unfit, invalidValue(c.at+below+Pointer(name), "the member is sent more than once"))
+			continue
+		}
+		member := members[name]
+		c.member(value, &member, level, below+Pointer(name))
 	}
 	for _, name := range names {
 		_, ok := given[name]

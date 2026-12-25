@@ -7,7 +7,7 @@ Which servers the tests run on, how to start them locally, the variables that po
 CI runs all of it ([continuous integration](ci.md)):
 
 - **Unit tests.** Every one under the race detector with `make test-quarry-race-all`; the ones tagged `concurrency` with `make test-quarry-race`.
-- **SQLite and PostgreSQL integration**, under the race detector: SQLite beside PostgreSQL 17 and 18 with PostGIS 3.6, with PgBouncer in transaction and in statement pool mode in front of the server.
+- **SQLite and PostgreSQL integration**, under the race detector: SQLite beside PostgreSQL 17 and 18 with PostGIS 3.7, with PgBouncer in transaction and in statement pool mode in front of the server.
 - **CockroachDB.** The CockroachDB provider's integration tests and corpus on a single node, also under the race detector.
 - **Cross-server tests** of the pgx providers.
 - **Both examples** on every server.
@@ -24,9 +24,9 @@ make test-quarry-integration
 make quarry-postgres-down
 ```
 
-- **`quarry-postgres-up`** starts PostGIS 3.6 on PostgreSQL 18 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode. It waits until each accepts connections.
+- **`quarry-postgres-up`** starts PostGIS 3.7 on PostgreSQL 18 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode. It waits until each accepts connections.
 - **It exports** `QUARRY_POSTGRES_DSN` and `QUARRY_POSTGIS_DSN`, pointing at the server, and `QUARRY_PGBOUNCER_TRANSACTION_DSN` and `QUARRY_PGBOUNCER_STATEMENT_DSN`, pointing at the PgBouncers.
-- **PostgreSQL 17:** `make quarry-postgres-up QUARRY_PG_IMAGE=postgis/postgis:17-3.6`.
+- **PostgreSQL 17:** `make quarry-postgres-up QUARRY_PG_IMAGE=postgis/postgis:17-3.7`.
 - **`quarry-postgres-down`** removes all three and their network.
 - **An existing server:** set the variables yourself. A PgBouncer must pool that same server and serve every database on it under its own name (a `*` entry in `[databases]`).
 
@@ -51,11 +51,11 @@ Each case gets a fresh schema, first on the search path of every connection it o
 | `QUARRY_PGBOUNCER_STATEMENT_DSN` | unset | The same in `pool_mode = statement` |
 | `QUARRY_REQUIRE_PGBOUNCER` | unset | `1` fails a PgBouncer test whose variable is unset instead of skipping it |
 | `QUARRY_TEST_TIMEOUT` | `30s` | A Go duration bounding the fixture's statements, connecting included, and each `quarrypgx` PostgreSQL test; raise it on a contended host |
-| `QUARRY_PG_IMAGE` | `postgis/postgis:18-3.6@sha256:4a43…` | Make variable: the image `quarry-postgres-up` runs, pinned by digest, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
+| `QUARRY_PG_IMAGE` | `postgis/postgis:18-3.7@sha256:5444…` | Make variable: the image `quarry-postgres-up` runs, pinned by digest, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
 | `QUARRY_PG_NAME` | `quarry-postgres` | Make variable: the container's name, which `quarry-postgres-down` removes |
 | `QUARRY_PG_PORT` | `55432` | Make variable: the server's port on 127.0.0.1 |
 | `QUARRY_PG_READY_SECONDS` | `180` | Make variable: how many seconds from a container's start `quarry-postgres-up` waits for its server to accept connections, the PostgreSQL server's and each PgBouncer's. A server that stops before then, or is not ready by then, fails the target |
-| `QUARRY_PGBOUNCER_IMAGE` | `edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624` | Make variable: the PgBouncer image, pinned by digest (PgBouncer 1.26.1); multi-arch |
+| `QUARRY_PGBOUNCER_IMAGE` | `edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c` | Make variable: the PgBouncer image, pinned by digest (PgBouncer 1.26.2); multi-arch |
 | `QUARRY_PGBOUNCER_TRANSACTION_PORT` | `56432` | Make variable: the transaction-mode PgBouncer's port on 127.0.0.1; its container is `<QUARRY_PG_NAME>-pgbouncer-transaction` |
 | `QUARRY_PGBOUNCER_STATEMENT_PORT` | `56433` | Make variable: the statement-mode PgBouncer's port on 127.0.0.1; its container is `<QUARRY_PG_NAME>-pgbouncer-statement` |
 
@@ -96,7 +96,7 @@ make quarry-cockroach-down
 |---|---|---|
 | `QUARRY_COCKROACH_DSN` | unset | The CockroachDB server of `quarrycrdb`'s integration tests, in either form pgx reads: a URL (`postgresql://root@127.0.0.1:56257/quarry?sslmode=disable`) or keyword/value pairs. Unset, its tests skip |
 | `QUARRY_REQUIRE_COCKROACH` | unset | `1` fails a CockroachDB test when `QUARRY_COCKROACH_DSN` is unset instead of skipping it |
-| `QUARRY_CRDB_IMAGE` | `cockroachdb/cockroach:v26.4.1@sha256:1333…` | Make variable: the image `quarry-cockroach-up` runs, pinned by the digest of its amd64 and arm64 index |
+| `QUARRY_CRDB_IMAGE` | `cockroachdb/cockroach:v26.4.3@sha256:e65e…` | Make variable: the image `quarry-cockroach-up` runs, pinned by the digest of its amd64 and arm64 index |
 | `QUARRY_CRDB_NAME` | `quarry-cockroach` | Make variable: the container's name, which `quarry-cockroach-down` removes |
 | `QUARRY_CRDB_PORT` | `56257` | Make variable: the node's SQL port on 127.0.0.1 |
 | `QUARRY_CRDB_MEMORY` | `4g` | Make variable: the container's memory limit (docker's `--memory`) |

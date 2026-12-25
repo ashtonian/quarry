@@ -15,9 +15,8 @@ MODULES := $(QUARRY_MODULES) $(QUARRY_CLIENT_MODULES)
 QUARRY_EXAMPLE := examples/server
 QUARRY_SQLC_EXAMPLE := examples/sqlc
 # sqlc generates the sqlc example's fixed queries; the committed code is
-# checked against this release (quarry-sqlc-generate-check). Its PostgreSQL
-# parser is cgo, so it builds with the host's C compiler.
-SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+# checked against this release (quarry-sqlc-generate-check).
+SQLC := go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0
 # Staticcheck runs on Go 1.27.4 or later whatever toolchain vets. Earlier 1.27
 # releases write export data with a type's generic methods moved last, so its
 # facts for every method declared after a generic one belong to another method
@@ -174,13 +173,13 @@ test-quarry-cross-server:
 # The PostgreSQL integration server: one PostGIS server serves both DSN
 # variables. postgis/postgis publishes amd64 images only, so arm64 hosts run
 # it emulated. CI's jobs run the same image.
-QUARRY_PG_IMAGE ?= postgis/postgis:18-3.6@sha256:4a43e3c3e5d55b9208240fc71db543b79c638766280c625a425bd0a2390989c4
+QUARRY_PG_IMAGE ?= postgis/postgis:18-3.7@sha256:5444531ee802df86c55f9c9b36f95b1c56b99768278c48105e9e927fe8359a7a
 QUARRY_PG_NAME ?= quarry-postgres
 QUARRY_PG_PORT ?= 55432
 QUARRY_PG_READY_SECONDS ?= 180
 QUARRY_PG_DSN = postgres://quarry:quarry@127.0.0.1:$(QUARRY_PG_PORT)/quarry?sslmode=disable
 # PgBouncer in front of it in transaction and statement pool mode.
-QUARRY_PGBOUNCER_IMAGE ?= edoburu/pgbouncer:v1.26.1-p0@sha256:488422e38cff912895d0d65d8963fcd306e6ac589a724398b6eb8e294e94d624
+QUARRY_PGBOUNCER_IMAGE ?= edoburu/pgbouncer:v1.26.2-p0@sha256:001ba8507c02529935f25116d7ca678b95a1112c7b1d8b682f6d986b8c76f28c
 QUARRY_PGBOUNCER_TRANSACTION_PORT ?= 56432
 QUARRY_PGBOUNCER_STATEMENT_PORT ?= 56433
 QUARRY_PGBOUNCER_DSN = postgres://quarry:quarry@127.0.0.1:$(1)/quarry?sslmode=disable
@@ -211,7 +210,7 @@ quarry-postgres-down:
 # index of amd64 and arm64 images), its memory bounded, a quarter of it the
 # node's cache and a quarter its SQL memory, and its diagnostics reporting off
 # (tools/db-up.sh).
-QUARRY_CRDB_IMAGE ?= cockroachdb/cockroach:v26.4.1@sha256:13331054ac7b815bcf7d4396e3416d3ef53522be308b5c4a8155079f35fe58a1
+QUARRY_CRDB_IMAGE ?= cockroachdb/cockroach:v26.4.3@sha256:e65ed42aecf4ff3090301a06c3bfcc1e7a079bc97878cefb844b7b811f40c764
 QUARRY_CRDB_NAME ?= quarry-cockroach
 QUARRY_CRDB_PORT ?= 56257
 QUARRY_CRDB_MEMORY ?= 4g

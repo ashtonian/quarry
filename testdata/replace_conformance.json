@@ -3087,6 +3087,147 @@
       ]
     },
     {
+      "name": "err_document_fixed_arrays_named_in_another_case",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "SPAN": [
+            1
+          ],
+          "legs": [
+            [
+              1
+            ]
+          ]
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/legs/0",
+        "/profile/span"
+      ]
+    },
+    {
+      "name": "err_document_members_left_out_named_in_another_case",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "name": "a",
+          "Work": {},
+          "home": {}
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/home/city",
+        "/profile/work/city",
+        "/profile/home/zip",
+        "/profile/work/zip"
+      ]
+    },
+    {
+      "name": "err_document_member_sent_twice",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "name": "a",
+          "Name": "b",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          }
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/name"
+      ]
+    },
+    {
+      "name": "err_document_member_sent_twice_after_a_member_left_out",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "mode": "auto",
+          "Mode": "manual"
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/name",
+        "/profile/mode"
+      ]
+    },
+    {
+      "name": "err_document_member_sent_twice_before_a_constraint",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "name": "abcdefghi",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "mode": "auto",
+          "Mode": "manual"
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/mode"
+      ]
+    },
+    {
+      "name": "err_document_member_sent_twice_beside_a_fixed_array",
+      "input": {
+        "name": "a",
+        "rank": 1,
+        "pin": null,
+        "profile": {
+          "name": "a",
+          "home": {
+            "city": "Oslo",
+            "zip": "01"
+          },
+          "span": [
+            1
+          ],
+          "mode": "auto",
+          "Mode": "manual"
+        }
+      },
+      "valid": false,
+      "errorCode": "E2077",
+      "errorPaths": [
+        "/profile/mode",
+        "/profile/span"
+      ]
+    },
+    {
       "name": "fixed_array_null",
       "input": {
         "name": "a",

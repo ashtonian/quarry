@@ -80,7 +80,7 @@ Every make target, grouped by what it checks, and the variables that change what
 | `DOCCHECK` | `github.com/ashtonian/ci/doccheck@v0.2.0` | The [doccheck](https://github.com/ashtonian/ci/tree/main/doccheck) release `make docs-check` runs, as `module@version` |
 | `APIDIFF` | `golang.org/x/exp/cmd/apidiff@v0.0.0-20261221221335-b60be12c2001` | The [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff) `make api-check` runs, as `module@version`; `golang.org/x/exp` tags no release, so the version is a commit's pseudo-version. make exports it to the check |
 | `COMPILE_MEMORY_LIMIT_MIB` | `2048` | The most resident memory, in MiB, one compile or link may take under `make compile-memory` ([compile memory](compile-memory.md#compile-memory)) |
-| `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1` | The sqlc release the generate targets run |
+| `SQLC` | `go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0` | The sqlc release the generate targets run |
 | `LINT_ALL` | empty | Empty: golangci-lint in `make lint` reports only the issues on lines changed since the merge base with `origin/main`. `1`: every issue. The examples are held to every issue either way |
 | `LINT_TOOLCHAIN` | `$(CURDIR)/tools/lint-toolchain` | The launcher that verifies the pinned lint release and composes the lint configuration |
 | `RELEASE_CHECKS` | every module's release check | The checks `make release-check` runs |

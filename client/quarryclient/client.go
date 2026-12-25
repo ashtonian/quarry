@@ -169,7 +169,7 @@ func (c *Collection) list(ctx context.Context, q client.ListQuery, page any) (re
 // listRequest is the request that lists q: a GET of the collection with q
 // as its query, or q's body by Config.ListBodyMethod when that URL is longer
 // than Config.MaxURLLength. The POST reads as the GET does, so it is declared
-// safe to replay, which httpx's RetryTransport otherwise refuses a POST; a
+// safe to replay, which httpx's retry.Transport otherwise refuses a POST; a
 // QUERY is safe by its method.
 func (c *Collection) listRequest(q client.ListQuery) (request, error) {
 	values, err := q.Values()

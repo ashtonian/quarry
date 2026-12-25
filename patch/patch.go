@@ -471,6 +471,14 @@ func operationFailure(f stepFailure, op PatchOp, path string, at position) *quar
 			at.options(quarryerr.WithPath(path))...)
 		return failure
 	}
+	failure := valueFailure(f, path, at)
+	return failure
+}
+
+// valueFailure frames f, the failure of a value written at path by the
+// operation at, by the pointer of what it is the failure of
+// (stepFailure.at).
+func valueFailure(f stepFailure, path string, at position) *quarryerr.Error {
 	where := f.at(path)
 	failure := quarryerr.NewError(f.code, fmt.Sprintf("invalid value for path '%s'%s: %v", where, at.phrase(), f.cause),
 		f.options(at.options(quarryerr.WithPath(where))...)...)

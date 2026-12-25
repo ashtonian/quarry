@@ -380,3 +380,136 @@ func TestDocumentRulesOf_AFixedSizeArrayLeftOut(t *testing.T) {
 	assert.False(t, kinds.Required)
 	assert.JSONEq(t, `[{"kind":"a"},{"kind":"a"}]`, string(kinds.Default))
 }
+
+type placedInner struct {
+	Title string   `json:"title" required:"patch"`
+	Tags  []string `json:"tags,omitempty"`
+}
+
+// placedDocument holds members with rules below a map, a list and a
+// pointer, where a merge and a JSON Patch operation reach them at another
+// depth than a whole write does.
+type placedDocument struct {
+	ByKey map[string][]requiredLine `json:"by_key,omitempty"`
+	In    *placedInner              `json:"in,omitempty"`
+}
+
+type placedRow struct {
+	Doc placedDocument `json:"doc" db:"doc" quarry:"patch"`
+}
+
+// A refusal names a member by its name and its pointer below the field's
+// document, whichever write found it and however deep that write reached:
+// a whole write from the field, a merge from the object it merges into, a
+// JSON Patch operation from the value it writes.
+func TestParse_NamesAMemberByItsPointerBelowTheDocument(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[placedRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
+	require.NoError(t, schema.AddPath("/doc/**", &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "doc"}))
+	create := func(body string) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseCreateMembers(decoded(t, body).(map[string]any), schema, nil)
+		return parsed, err
+	}
+	merge := func(body string) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseMergePatch([]byte(body), schema, nil)
+		return parsed, err
+	}
+	operations := func(body string) (*patch.ParsedPatch, error) {
+		parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
+		return parsed, err
+	}
+	const lines = `[{"sku":"ab"},{}]`
+	tests := []struct {
+		name, body string
+		parse      func(string) (*patch.ParsedPatch, error)
+		path       string
+		reason     string
+	}{
+		{"a create", `{"doc":{"by_key":{"k":` + lines + `}}}`, create,
+			"/doc/by_key/k/1/sku", `member "sku" at /by_key/k/1/sku is required on create`},
+		{"a merge into a map's entry", `{"doc":{"by_key":{"k":` + lines + `}}}`, merge,
+			"/doc/by_key/k/1/sku", `member "sku" at /by_key/k/1/sku is required on patch`},
+		{"a JSON Patch add of the entry", `[{"op":"add","path":"/doc/by_key/k","value":` + lines + `}]`, operations,
+			"/doc/by_key/k/1/sku", `member "sku" at /by_key/k/1/sku is required on patch`},
+		{"a JSON Patch add of an element", `[{"op":"add","path":"/doc/by_key/k/0","value":{}}]`, operations,
+			"/doc/by_key/k/0/sku", `member "sku" at /by_key/k/0/sku is required on patch`},
+		{"a merge's null below an object", `{"doc":{"in":{"title":null}}}`, merge,
+			"/doc/in/title", `member "title" at /in/title is required on patch, so a merge cannot delete it`},
+		{"a merge's empty list below an object", `{"doc":{"in":{"tags":[]}}}`, merge,
+			"/doc/in/tags", `member "tags" at /in/tags is left out when it is empty; use null to delete it`},
+		{"a JSON Patch remove below an object", `[{"op":"remove","path":"/doc/in/title"}]`, operations,
+			"/doc/in/title", `member "title" at /in/title is required on patch, so it cannot be removed`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.parse(tt.body)
+			refusals := refusalsOf(err)
+			require.Len(t, refusals, 1, "%v", err)
+			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusals[0].Code)
+			assert.Equal(t, tt.path, refusals[0].Path)
+			assert.True(t, strings.HasSuffix(refusals[0].Message, ": "+tt.reason), refusals[0].Message)
+		})
+	}
+}
+
+type spelledPart struct {
+	X string `json:"x" required:"create"`
+}
+
+// spelledDocument holds members a whole write may send in another case
+// than their type declares, as encoding/json reads them.
+type spelledDocument struct {
+	A    spelledPart `json:"a"`
+	B    spelledPart `json:"b"`
+	W    int         `json:"w,omitempty"`
+	H    int         `json:"h,omitempty"`
+	D    int         `json:"d,omitempty"`
+	Pair [2]int      `json:"pair,omitzero"`
+	Trio [3]int      `json:"trio,omitzero"`
+}
+
+type spelledRow struct {
+	Doc spelledDocument `json:"doc" db:"doc" quarry:"patch"`
+}
+
+// A whole write's refusals come in the order of the names the document's
+// type declares, whatever case the write sent a name in, which is the
+// order a client that checks the write first reports them in. A member
+// sent under two names is refused once, at the member, and neither value
+// is judged.
+func TestParse_PlacesAMemberByTheNameDeclared(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[spelledRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	const parts = `"a":{"x":"1"},"b":{"x":"1"}`
+	tests := []struct {
+		name, body string
+		paths      []string
+		reason     string
+	}{
+		{"values of another type", `{"doc":{` + parts + `,"H":"x","d":"y","W":"z"}}`,
+			[]string{"/doc/d", "/doc/h", "/doc/w"}, "expected an integer, got a string"},
+		{"arrays of another length", `{"doc":{` + parts + `,"TRIO":[1],"pair":[1]}}`,
+			[]string{"/doc/pair", "/doc/trio"}, ""},
+		{"members left out below", `{"doc":{"B":{},"a":{}}}`,
+			[]string{"/doc/a/x", "/doc/b/x"}, ""},
+		{"a member sent twice", `{"doc":{` + parts + `,"w":1,"W":2}}`,
+			[]string{"/doc/w"}, `member "w" is sent more than once, as "W" and "w"`},
+		{"an array sent twice", `{"doc":{` + parts + `,"pair":[1,2,3],"PAIR":[1]}}`,
+			[]string{"/doc/pair"}, `member "pair" is sent more than once, as "PAIR" and "pair"`},
+		{"an object sent twice", `{"doc":{"a":{},"A":{},"b":{"x":"1"}}}`,
+			[]string{"/doc/a"}, `member "a" is sent more than once, as "A" and "a"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := patch.ParseCreateMembers(decoded(t, tt.body).(map[string]any), schema, nil)
+			var paths []string
+			for _, refusal := range refusalsOf(err) {
+				paths = append(paths, refusal.Path)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+				assert.True(t, strings.HasSuffix(refusal.Message, tt.reason), refusal.Message)
+			}
+			assert.Equal(t, tt.paths, paths, "%v", err)
+		})
+	}
+}

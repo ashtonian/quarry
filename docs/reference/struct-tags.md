@@ -195,13 +195,13 @@ The request and response JSON is the value's JSON in every case, a list's elemen
 
 Any other column holds whatever text `Value` writes, which need not be JSON, so the database cannot reach inside it, and no write or read that would is sent to it:
 
-- **A merge patch's object** for a struct or map column is E2077 when the patch parses, under `WithPatchFindings` too. Its message says the column holds the text its value writes for itself, which need not be JSON, and to write the field whole. It names neither the type nor the declaration above, which are the server's.
+- **A merge patch's object** for a struct or map column is E2077 when the patch parses, under `WithPatchFindings` too. Its message says the field is stored as the text its value writes for itself, which need not be JSON, and to write the field whole. It names neither the column, the type nor the declaration above, which are the server's.
   - Any other value a merge patch gives the column, a list's array or a Go value of the type (`ServerMergePatchMap`), writes it whole.
   - An upsert writes each member it names whole ([resolving conflicts](../guides/creates.md#resolving-conflicts)), so it never merges into one.
 - **A JSON Patch operation below the column** of a struct, a map or a list of documents, on a path the resource declares below it (`/point/*` from `quarry.CustomizeSchemas`), is E2077 the same way, its source included for a `move` or a `copy`.
   - That holds unless an earlier operation of the patch writes the column whole: the operations after that one apply in Go to the value it wrote, which is then written whole through `Value`.
 - **An append to a list of scalars** (`array_append`, or an `add` at `/tags/-`) is E2077 when the update is composed, before any statement, where the catalog says whether the column is a native array, unless an earlier operation writes the list whole.
-  - Its message says the column's text need not be an array, and to write the list whole. What takes the append is a native array (`quarry.ColumnType(column, core.SQLTextArray)` for text): a list declared JSON is a document, whose elements no update reaches either (E2070).
+  - Its message says the field is stored as text that need not be an array, and to write the list whole. What takes the append is a native array (`quarry.ColumnType(column, core.SQLTextArray)` for text): a list declared JSON is a document, whose elements no update reaches either (E2070).
   - Any other write of an element is E2070, as for a native array ([appending to an array](../guides/patch-validation.md#appending-to-an-array)).
 - **A filter, a sort or a facet that reads inside the column** is refused the same way ([types that write themselves](../guides/json-documents.md#types-that-write-themselves)).
   - A struct, a map or a list of documents takes the NULL tests alone, which the schema document lists alone. Another operator is E2072 when the filter parses, and a path its type's member tags imply, which the document does not list, is E2071 to filter or facet by and E2079 to sort by.

@@ -1116,7 +1116,7 @@ func memberRulesOpenAFixedSizeArrayLeftOut(t *testing.T, engine kit.Engine) {
 			before := w.Held(t)
 			const operations = `[{"op":"replace","path":"/v/pair","value":null}]`
 			err := w.PatchRow(t, operations)
-			assertRefused(t, err, mrRefusal{"/v/pair/0/sku", `member "sku" at /0/sku is required on patch`})
+			assertRefused(t, err, mrRefusal{"/v/pair/0/sku", `member "sku" at /pair/0/sku is required on patch`})
 			parsed, err := r.Table().ParsePatch([]byte(operations), quarry.WithPatchFindings())
 			require.NoError(t, err)
 			var found []string

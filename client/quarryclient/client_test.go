@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/httpx"
+	"github.com/ashtonian/pkg/httpx/auth"
+	"github.com/ashtonian/pkg/httpx/retry"
 	"github.com/ashtonian/quarry/client"
 )
 
@@ -585,7 +587,7 @@ func TestClient_DoSendsTheCallsHeader(t *testing.T) {
 	check(t, jsonMediaType, sent.Get("Content-Type"))
 }
 
-// Behind httpx's RetryTransport, a list too long for a URL is retried on a
+// Behind httpx's retry.Transport, a list too long for a URL is retried on a
 // retryable status, by POST and by QUERY, as the GET of the same list is: it
 // reads and changes nothing. A create, a write the server does not
 // deduplicate, is sent once.
@@ -606,7 +608,7 @@ func TestClient_RetriesAListBodyAndNotACreate(t *testing.T) {
 				}
 				answer(http.StatusOK, jsonMediaType, onePump)(w, r)
 			})
-			retrying, err := httpx.NewRetryTransport(srv.Client().Transport, httpx.WithMaxAttempts(2), httpx.WithBackoff(time.Millisecond, time.Millisecond, 2))
+			retrying, err := retry.New(srv.Client().Transport, retry.WithMaxAttempts(2), retry.WithBackoff(time.Millisecond, time.Millisecond, 2))
 			must(t, err)
 			api, err := NewAPI(Config{BaseURL: srv.URL + "/api", MaxURLLength: 1, ListBodyMethod: method}, &http.Client{Transport: retrying, Timeout: 10 * time.Second})
 			must(t, err)
@@ -645,10 +647,10 @@ func TestClient_ReplaysAQueryWithARefreshedToken(t *testing.T) {
 		answer(http.StatusOK, jsonMediaType, onePump)(w, r)
 	})
 	refresh := func(context.Context) (string, time.Time, error) { return "fresh", time.Time{}, nil }
-	tokens, err := httpx.NewTokenSource("stale", time.Time{}, refresh)
+	tokens, err := auth.NewTokenSource("stale", time.Time{}, refresh)
 	must(t, err)
 	t.Cleanup(func() { must(t, tokens.Close()) })
-	transport, err := httpx.NewTokenTransport(srv.Client().Transport, httpx.TokenBinding{URL: srv.URL, Source: tokens})
+	transport, err := auth.NewTokenTransport(srv.Client().Transport, auth.TokenBinding{URL: srv.URL, Source: tokens})
 	must(t, err)
 	api, err := NewAPI(Config{BaseURL: srv.URL, MaxURLLength: 1, ListBodyMethod: httpx.MethodQuery}, &http.Client{Transport: transport, Timeout: 10 * time.Second})
 	must(t, err)

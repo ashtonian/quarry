@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/kong v1.17.0
 	github.com/ashtonian/pkg/config v0.19.0
 	github.com/ashtonian/pkg/config/kongprovider v0.10.0
-	github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.0
+	github.com/ashtonian/pkg/httpx/codec/msgpack v0.5.1
 	github.com/ashtonian/quarry v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/client v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/client/quarryclient v0.40.0 // x-release-please-version
@@ -14,9 +14,9 @@ require (
 	github.com/ashtonian/quarry/quarrypgx v0.40.0 // x-release-please-version
 	github.com/ashtonian/quarry/quarrysql v0.40.0 // x-release-please-version
 	github.com/goccy/go-json v0.12.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.0
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/pb33f/libopenapi v0.45.5
+	github.com/pb33f/libopenapi v0.46.0
 	github.com/pb33f/libopenapi-validator v0.17.1
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
@@ -25,7 +25,7 @@ require (
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
-	github.com/ashtonian/pkg/httpx v0.10.0 // indirect
+	github.com/ashtonian/pkg/httpx v0.11.0 // indirect
 	github.com/ashtonian/quarry/internal/pgxconn v0.40.0 // indirect; x-release-please-version
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
 	github.com/basgys/goxml2json v1.1.1-0.20231018121955-e66ee54ceaad // indirect
@@ -45,7 +45,7 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/kylelemons/godebug v1.1.0 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect

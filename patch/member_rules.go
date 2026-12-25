@@ -1,6 +1,7 @@
 package patch
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -388,6 +389,56 @@ func (rules *documentRules) decoded(name string) *memberRule {
 		}
 	}
 	return nil
+}
+
+// sentMember is a member an object sends: the name it sent, and the rule
+// of the struct member encoding/json decodes that name into, nil where no
+// field takes it.
+type sentMember struct {
+	name   string
+	member *memberRule
+}
+
+// placed is the name s is placed by: the one its type declares, or the one
+// sent where the type declares none.
+func (s sentMember) placed() string {
+	if s.member == nil {
+		return s.name
+	}
+	return s.member.name
+}
+
+// sent are obj's members as a struct of the rules decodes them, in the
+// order of the names the type declares, whatever case the object sent one
+// in: the order a member left out and a broken constraint are reported in
+// (ordered), and the order a client judges the document in. A name no
+// field takes is placed by itself, and the names one member takes, which
+// the decode refuses (sentTwice), are neighbours.
+func (rules *documentRules) sent(obj map[string]any) []sentMember {
+	sent := make([]sentMember, 0, len(obj))
+	for name := range obj {
+		sent = append(sent, sentMember{name: name, member: rules.decoded(name)})
+	}
+	slices.SortFunc(sent, func(x, y sentMember) int {
+		order := cmp.Or(cmp.Compare(x.placed(), y.placed()), cmp.Compare(x.name, y.name))
+		return order
+	})
+	return sent
+}
+
+// sentTwice reports whether the object sends the member sent[i] names
+// under another name too, as "w" and "W" are both a member named w. The
+// decode refuses it: which of the values the member holds is not for a
+// walk of the document to say.
+func sentTwice(sent []sentMember, i int) bool {
+	member := sent[i].member
+	if member == nil {
+		return false
+	}
+	before := i > 0 && sent[i-1].member == member
+	after := i+1 < len(sent) && sent[i+1].member == member
+	twice := before || after
+	return twice
 }
 
 // violations are the constraints value, a document of the rules' type as a

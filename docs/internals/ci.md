@@ -194,7 +194,7 @@ Dependabot stops rebasing a pull request once someone else has pushed to it, so 
 Dependabot does not update the database images, which the Makefile and `ci.yml` pin by digest. To move one, read its tag's current digest from the registry, write it wherever the image is named, and run CI. `make test-ci` fails when two places name the same image at different digests.
 
 ```bash
-docker buildx imagetools inspect postgis/postgis:18-3.6 --format '{{.Manifest.Digest}}'
+docker buildx imagetools inspect postgis/postgis:18-3.7 --format '{{.Manifest.Digest}}'
 ```
 
 ## CI on main

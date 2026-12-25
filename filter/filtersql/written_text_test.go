@@ -73,7 +73,7 @@ func TestElementsHeld_TheCatalogDecidesAList(t *testing.T) {
 				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, tt.code.String(), refusal.Code)
-				assert.Contains(t, refusal.Message, `column "words" holds the text its value writes for itself, which need not be an array`)
+				assert.Contains(t, refusal.Message, `the field is stored as the text its value writes for itself, which need not be an array`)
 				assert.NotContains(t, refusal.Message, "ColumnType", "the declaration is the server author's")
 			default:
 				require.NoError(t, err)

@@ -535,9 +535,8 @@ func appendToWrittenText(t core.TypeInfo, op *PatchOperation) error {
 	if !t.WritesItself() {
 		return nil
 	}
-	list := op.columnSchema()
-	message := fmt.Sprintf("%s of '%s': column %q holds the text its value writes for itself, which need not be an array, so the database cannot append to it; write the list whole",
-		op.Op, op.Path, list.SQLColumn)
+	message := fmt.Sprintf("%s of '%s': the field is stored as the text its value writes for itself, which need not be an array, so the database cannot append to it; write the list whole",
+		op.Op, op.Path)
 	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, message, quarryerr.WithPath(op.Path))
 	return err
 }

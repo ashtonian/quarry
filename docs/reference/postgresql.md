@@ -189,7 +189,7 @@ Use a direct connection or a pooler in transaction (or session) mode for the sec
   - An older PgBouncer reports none: a list of one batch, which holds its `BEGIN` and `COMMIT`, then runs in one snapshot.
   - On an older PgBouncer a list with includes is refused by PgBouncer at its first batch's `BEGIN`, as an update is (`quarry: devices: begin: FATAL: transaction blocks not allowed in statement pooling mode (SQLSTATE 08P01)`, measured on PgBouncer 1.25.1 in every execution mode), and the pool discards the connection.
 
-`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.1 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
+`TestPgBouncer_TransactionModeRunsEveryPath` and `TestPgBouncer_StatementModeRefusesTransactions` run these against PgBouncer 1.26.2 in each mode (`QUARRY_PGBOUNCER_TRANSACTION_DSN`, `QUARRY_PGBOUNCER_STATEMENT_DSN`; [build, run and test](../../quarrypgx/README.md#tests)). `TestUpdate_CurrentLocksHoldAcrossItsSends` holds the update's requirement: while a guarded update's membership changes wait, the target its owner statement left unchanged is still locked by `Current`.
 
 `pgx.NamedArgs` rewrites whole statements and cannot compose with the plans' positional placeholders; it is not used.
 

@@ -28,6 +28,8 @@ func TestRequestTermFaults(t *testing.T) {
 		{"an interface type", `got interface {}`, []string{"names the Go type interface {"}},
 		{"a struct tag", `expected the value as a JSON string holding it (json:",string")`,
 			[]string{`holds the struct tag json:"`}},
+		{"a SQL column", `column "words" holds the text its value writes for itself`, []string{"names a SQL column"}},
+		{"a key column unnamed", `not a value of the key column's type`, nil},
 		{"a value its format did not take", `got %!s(int=5)`, []string{"is not formatted whole"}},
 	}
 	for _, tt := range tests {

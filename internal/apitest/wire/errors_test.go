@@ -298,12 +298,12 @@ func TestTypeText_ErrorsLeaveOutTagValues(t *testing.T) {
 			want: `JSON member "/Kind" is noncanonical for struct { Kind string }; use "kind"`,
 		},
 		{
-			name: "patch target type",
+			name: "patch target member",
 			err: func(t *testing.T) error {
 				_, err := docs(t).Table().ParsePatch([]byte(`[{"op":"replace","path":"/doc/nope","value":1}]`))
 				return err
 			},
-			want: `struct { Kind string } has no member "nope"`,
+			want: `invalid member '/doc/nope' at index 0: unknown member "nope"`,
 		},
 		{
 			name: "filter field type",

@@ -191,12 +191,16 @@ func TestPatch_ADocumentElementTakesNullAsJSONWritesIt(t *testing.T) {
 			}
 		})
 	}
-	for _, body := range []string{
-		`[{"op":"replace","path":"/notes","value":[null]}]`,
-		`[{"op":"array_append","path":"/notes","value":null}]`,
+	for _, tt := range []struct{ body, path, reason string }{
+		{`[{"op":"replace","path":"/notes","value":[{"String":"a","Valid":true},null]}]`, "/notes/1", "expected an object, got null"},
+		{`[{"op":"array_append","path":"/notes","value":null}]`, "/notes", "expected an object, got null"},
+		{`[{"op":"replace","path":"/notes","value":{"String":"a"}}]`, "/notes", "expected an array, got an object"},
 	} {
-		_, err := patch.NewParser(schema, nil).Parse([]byte(body))
-		assert.ErrorContains(t, err, "null is not valid for sql.NullString", body)
+		_, err := patch.NewParser(schema, nil).Parse([]byte(tt.body))
+		refusals := refusalsOf(err)
+		require.Len(t, refusals, 1, tt.body)
+		assert.Equal(t, tt.path, refusals[0].Path, tt.body)
+		assert.Equal(t, "invalid value for path '"+tt.path+"' at index 0: "+tt.reason, refusals[0].Message, tt.body)
 	}
 }
 
@@ -417,7 +421,7 @@ func TestPatch_ANativeArrayTakesTheElements(t *testing.T) {
 }
 
 // Elements the list's type cannot hold have no text for it to write: the
-// patch is refused as a request's, naming the path.
+// patch is refused as a request's, naming the element's path.
 func TestPatch_AListItsTypeCannotHoldIsRefused(t *testing.T) {
 	schema, err := patch.GeneratePatchSchema[listing](core.NewSchemaGenerator())
 	require.NoError(t, err)
@@ -427,7 +431,8 @@ func TestPatch_AListItsTypeCannotHoldIsRefused(t *testing.T) {
 	coded, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.EqualValues(t, quarryerr.CodePatchValueInvalid, coded.Code)
-	assert.ErrorContains(t, err, "invalid value for path '/letters': value does not fit patch_test.lettered")
+	assert.Equal(t, "/letters/1", coded.Path)
+	assert.ErrorContains(t, err, `invalid value for path '/letters/1': "bc" is no letter`)
 }
 
 // A Go value is the list a pointer to it holds.

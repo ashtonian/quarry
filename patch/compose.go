@@ -556,8 +556,7 @@ func (f *folder) setChange(col string, ops []*PatchOperation, base *PatchOperati
 		var err error
 		value, err = writingItself(columnType(base.Schema.GoType), value)
 		if err != nil {
-			refused := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid value for path '%s': %v", base.Path, err),
-				quarryerr.WithPath(base.Path), quarryerr.WithCause(err))
+			refused := operationFailures(invalidValue(err), base.Op, base.Path, position{})
 			return nil, refused
 		}
 	}

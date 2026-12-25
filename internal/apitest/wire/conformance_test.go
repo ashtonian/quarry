@@ -1102,7 +1102,7 @@ func memberPatchInputs() []patchCase {
 		{Name: "document_list_member_left_out_when_empty", Input: profile(map[string]any{"contacts": []any{map[string]any{"email": "a", "kind": ""}}})},
 		{Name: "err_document_member_items_max", Input: profile(map[string]any{"stops": []any{address("a", "01"), address("b", "02"), address("c", "03")}})},
 		{Name: "err_document_member_items_min", Input: profile(map[string]any{"tags": []any{}})},
-		{Name: "err_document_member_items_null", Input: profile(map[string]any{"tags": nil})},
+		{Name: "document_member_items_null_deletes", Input: profile(map[string]any{"tags": nil})},
 		{Name: "err_document_member_array_enum", Input: profile(map[string]any{"tags": []any{"a", "c"}})},
 		{Name: "document_member_decimal", Input: profile(map[string]any{"fee": "999.99"})},
 		{Name: "err_document_member_decimal_scale", Input: profile(map[string]any{"fee": "1.005"})},

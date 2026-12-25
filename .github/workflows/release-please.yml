@@ -63,7 +63,7 @@ jobs:
       # release-pr.yml's token: this job creates the releases and labels each
       # merged release PR tagged.
       - id: release
-        uses: ashtonian/go-ci-actions/release-please@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
+        uses: ashtonian/go-ci-actions/release-please@e2ebb0c6e843a93e2c86fb8fce29916ac187df2b # v1.20.0
         with:
           command: release
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
@@ -89,7 +89,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ashtonian/go-ci-actions/release-please@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
+      - uses: ashtonian/go-ci-actions/release-please@e2ebb0c6e843a93e2c86fb8fce29916ac187df2b # v1.20.0
         with:
           command: check-release-sums
           release-shas: ${{ needs.release-please.outputs.release-shas }}
@@ -120,7 +120,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: select
-        uses: ashtonian/go-ci-actions/release-please@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
+        uses: ashtonian/go-ci-actions/release-please@e2ebb0c6e843a93e2c86fb8fce29916ac187df2b # v1.20.0
         with:
           command: select-publication
           release-path: .
@@ -231,7 +231,7 @@ jobs:
           bash tooling/tools/check-quarry-sdk-release.sh "artifacts/ashtonian-quarry-$version.tgz"
           git -C source rev-parse HEAD > artifacts/source-commit.txt
       - name: Retain the verified package
-        uses: ashtonian/go-ci-actions/upload-artifact@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
+        uses: ashtonian/go-ci-actions/upload-artifact@e2ebb0c6e843a93e2c86fb8fce29916ac187df2b # v1.20.0
         with:
           name: quarry-sdk-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/
@@ -310,7 +310,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ashtonian/go-ci-actions/release-please@09f49d2a419896d2d8cbd3115a3d55a80808ecd7 # v1.19.0
+      - uses: ashtonian/go-ci-actions/release-please@e2ebb0c6e843a93e2c86fb8fce29916ac187df2b # v1.20.0
         with:
           command: check-published
           release-path: .

@@ -12,7 +12,7 @@ require (
 )
 
 require (
-	github.com/ashtonian/pkg/gowalker v0.10.1 // indirect
+	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
 	github.com/ashtonian/quarry/client v0.40.0 // indirect; x-release-please-version
 	github.com/ashtonian/quarry/internal/pgxconn v0.40.0 // indirect; x-release-please-version
 	github.com/dustin/go-humanize v1.1.0 // indirect

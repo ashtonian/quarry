@@ -213,6 +213,12 @@ jobs:
               "*_test.go": ["./internal/apitest/wire"],
               "docs/**/*.md": ["./internal/apitest/wire"],
               "docs/capabilities.md": ["./internal/corpus"],
+              "filter/README.md": ["./internal/apitest/wire"],
+              "filter/*_test.go": ["./internal/apitest/wire"],
+              "filter/filtersql/README.md": ["./internal/apitest/wire"],
+              "filter/filtersql/*_test.go": ["./internal/apitest/wire"],
+              "patch/README.md": ["./internal/apitest/wire"],
+              "patch/*_test.go": ["./internal/apitest/wire"],
               "internal/stencilprobe/**": ["./internal/apitest/build"],
               "quarrypgx/*_test.go": ["./internal/apitest/wire"],
               "quarrysql/*_test.go": ["./internal/apitest/wire"]

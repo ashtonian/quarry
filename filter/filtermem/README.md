@@ -15,10 +15,48 @@ The [evaluator example](example_test.go), a parsed filter deciding rows whose do
 
 ## API reference
 
-- Evaluation: `Evaluate` (a filter's three-valued `Truth` — `True`, `False`, `Unknown` — on one row, as SQL gives it: the filter compiled, then evaluated), `CompileFilter` (a filter compiled once for many rows into a plan of its nodes in pre-order, each holding its operand, `$in` / `$nin` set or key set read once as the `corevalue.Scalar`s the value it meets is read as — a column's in its type, a document member's in its member type — so `CompiledFilter.Evaluate` decides a row by its own values alone, a set's or key set's member found in O(1), without boxing a value or allocating; it refuses what the SQL builders refuse, with their error, whatever rows the filter would read: a nil node, a logical node of no children, a `$not` of other than one, a condition of no field, `$some` / `$none` on a field of no elements, an operator the field's type does not define, an operand its operator does not take, a key set of no table, columns or keys, a JSON array document's condition on a field that is no element path; and an operand its field's type does not hold, a relation predicate and a geo operator on native storage, which only SQL evaluates), `CompiledFilter` (the zero value selects every row; safe for concurrent use), `Row` (a field's value in the canonical domain), `RowFunc`, `ColumnRow` (a row of Go values read by column, given the `filter.ColumnRef` a field reads — `filter.FieldSchema.ColumnRef`, the field's own strings, so a lookup builds no name per row; paths through `filter.PathValue`), `ElementRow` (one array element), `ColumnValue` (one stored value in that domain: an array a `[]any` of its elements, each normalized to its element type), `Document` / `DecodeDocument` / `DecodeDocumentString` (a document read once, which every reader takes in place of its JSON text: its text and an index of its values in fixed-size entries free of pointers, so the collector scans none, an object's members sorted by key for a binary search, a number read to its canonical decimal text and the value `corevalue.CompareNumbers` reads; a path's member is compared, keyed, sorted and faceted from its entry without boxing it, and nothing decodes the text again but a reader asking for Go values, off the hot path; `DecodeDocumentString` shares the string it reads)
-- Array elements: `ElementRow` (the row a `$some` / `$none` condition is evaluated on: one element, its element paths read on the decoded element, or on the entries of an element of a `Document`, which `Evaluate` reads in place)
-- Facets: `FacetKeys` (a value's bucket keys, its canonical text, for a backend counting in Go: a column's value read into its `corevalue.Scalar` through `corevalue.StoredScalarOf` and keyed by `corevalue.Scalar.CanonicalText`, so a value held in its canonical form is neither normalized nor boxed; a field whose values have no key every backend reads alike is refused, as `filtersql.BuildFacetQuery` refuses it, once per call)
-- Reference semantics: `MatchLike` (`$like` and `$ilike`), `JSONContains`, `JSONHasKey` (document equality is `corevalue.JSONEqual`)
+Evaluation:
+
+- `Evaluate` (a filter's three-valued `Truth` — `True`, `False`, `Unknown` — on one row, as SQL gives it: the filter compiled, then evaluated).
+- `CompileFilter`: a filter compiled once for many rows into a plan of its nodes in pre-order.
+  - Each holds its operand, `$in` / `$nin` set or key set read once as the `corevalue.Scalar`s the value it meets is read as — a column's in its type, a document member's in its member type.
+  - So `CompiledFilter.Evaluate` decides a row by its own values alone, a set's or key set's member found in O(1), without boxing a value or allocating.
+- `CompileFilter` refuses what the SQL builders refuse, with their error, whatever rows the filter would read:
+  - A nil node.
+  - A logical node of no children.
+  - A `$not` of other than one.
+  - A condition of no field.
+  - `$some` / `$none` on a field of no elements.
+  - An operator the field's type does not define.
+  - An operand its operator does not take.
+  - A key set of no table, columns or keys.
+  - A JSON array document's condition on a field that is no element path.
+  - And an operand its field's type does not hold, a relation predicate and a geo operator on native storage, which only SQL evaluates.
+- `CompiledFilter` (the zero value selects every row; safe for concurrent use).
+- `Row` (a field's value in the canonical domain).
+- `RowFunc`.
+- `ColumnRow` (a row of Go values read by column, given the `filter.ColumnRef` a field reads — `filter.FieldSchema.ColumnRef`, the field's own strings, so a lookup builds no name per row; paths through `filter.PathValue`).
+- `ElementRow` (one array element).
+- `ColumnValue` (one stored value in that domain: an array a `[]any` of its elements, each normalized to its element type).
+- `Document` / `DecodeDocument` / `DecodeDocumentString`: a document read once, which every reader takes in place of its JSON text.
+  - Its text and an index of its values in fixed-size entries free of pointers, so the collector scans none, an object's members sorted by key for a binary search, a number read to its canonical decimal text and the value `corevalue.CompareNumbers` reads.
+  - A path's member is compared, keyed, sorted and faceted from its entry without boxing it, and nothing decodes the text again but a reader asking for Go values, off the hot path.
+  - `DecodeDocumentString` shares the string it reads.
+
+Array elements:
+
+- `ElementRow` (the row a `$some` / `$none` condition is evaluated on: one element, its element paths read on the decoded element, or on the entries of an element of a `Document`, which `Evaluate` reads in place).
+
+Facets:
+
+- `FacetKeys`: a value's bucket keys, its canonical text, for a backend counting in Go.
+  - A column's value is read into its `corevalue.Scalar` through `corevalue.StoredScalarOf` and keyed by `corevalue.Scalar.CanonicalText`, so a value held in its canonical form is neither normalized nor boxed.
+  - A field whose values have no key every backend reads alike is refused, as `filtersql.BuildFacetQuery` refuses it, once per call.
+
+Reference semantics:
+
+- `MatchLike` (`$like` and `$ilike`).
+- `JSONContains`, `JSONHasKey` (document equality is `corevalue.JSONEqual`).
 
 ## Code map
 

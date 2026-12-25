@@ -1,6 +1,8 @@
 # quarry/examples/sqlc
 
-quarry and [sqlc](https://sqlc.dev) in one application, on one database, in one transaction where a write needs both. The `fleet` package keeps a tenant's devices, which quarry serves (the lists a client filters, sorts, pages and facets, and the creates and patches held to the client's scope), and an audit trail of who changed them, which sqlc's generated queries write and report on. Registering a device creates it through quarry and records the registration through sqlc in the same transaction, and an update does the same with a patch: the device and its audit entry are kept together or not at all. The same code runs on PostgreSQL through [`quarrypgx`](../../quarrypgx/README.md) and pgx, and on SQLite through [`quarrysql`](../../quarrysql/README.md) and `database/sql`.
+quarry and [sqlc](https://sqlc.dev) in one application, on one database, in one transaction where a write needs both. The `fleet` package keeps a tenant's devices, which quarry serves (the lists a client filters, sorts, pages and facets, and the creates and patches held to the client's scope), and an audit trail of who changed them, which sqlc's generated queries write and report on.
+
+Registering a device creates it through quarry and records the registration through sqlc in the same transaction, and an update does the same with a patch: the device and its audit entry are kept together or not at all. The same code runs on PostgreSQL through [`quarrypgx`](../../quarrypgx/README.md) and pgx, and on SQLite through [`quarrysql`](../../quarrysql/README.md) and `database/sql`.
 
 It is the runnable form of the [sqlc guide](../../docs/sqlc.md): who owns which query, the shared transaction, the two ways of typing a resource, timestamps on each database, and keeping the generated code current. The guide explains each choice; this README says what the example runs and how to check it. The [grammar mapping](../../docs/grammar-mapping.md) sets each quarry operator against the SQL a fixed sqlc query writes for it.
 
@@ -13,7 +15,13 @@ flowchart LR
     fleet -->|"Audit entries and reports (sqlc)"| db
 ```
 
-**Entry points:** `fleet.NewPostgres` and `fleet.NewSQLite` build a `fleet.Fleet` on the handle the application opened: a `*pgxpool.Pool` or a `*sql.DB`. Both the quarry provider (`quarrypgx.New`, `quarrysql.New`) and sqlc's generated `New` run on that one handle. The devices resource is declared once with no database (`fleet.Define`) and bound to the provider with the clock the application passes. `Fleet.Register` and `Fleet.Update` begin one transaction on the handle and give it to both layers: quarry through `quarrypgx.Tx` or `quarrysql.Tx` and `Resource.In`, sqlc through its `New(tx)`. The transaction is committed through quarry's `Tx`. `Fleet.List` reads a client's query through quarry alone. `Fleet.AuditTrail`, `Fleet.Activity` and `Fleet.UnchangedDevices` run sqlc's fixed queries alone, each naming the scope's tenant in its `WHERE` clause.
+**Entry points:**
+
+- `fleet.NewPostgres` and `fleet.NewSQLite` build a `fleet.Fleet` on the handle the application opened: a `*pgxpool.Pool` or a `*sql.DB`. Both the quarry provider (`quarrypgx.New`, `quarrysql.New`) and sqlc's generated `New` run on that one handle.
+- The devices resource is declared once with no database (`fleet.Define`) and bound to the provider with the clock the application passes.
+- `Fleet.Register` and `Fleet.Update` begin one transaction on the handle and give it to both layers: quarry through `quarrypgx.Tx` or `quarrysql.Tx` and `Resource.In`, sqlc through its `New(tx)`. The transaction is committed through quarry's `Tx`.
+- `Fleet.List` reads a client's query through quarry alone.
+- `Fleet.AuditTrail`, `Fleet.Activity` and `Fleet.UnchangedDevices` run sqlc's fixed queries alone, each naming the scope's tenant in its `WHERE` clause.
 
 **Exit points:** Parameterized SQL to PostgreSQL or SQLite: quarry's, compiled from each request, and sqlc's, fixed at generation. The example opens no listener and writes no logs. An application serves `Fleet` over its own transport.
 
@@ -39,7 +47,11 @@ The `fleet` package is what an application's own package looks like when it comb
 - `fleet.Define`: the devices resource with no database. It is tenant-scoped on `tenant_id`, stamped with its creation time, counts each write in `version`, and pages 25 rows by default and 100 at most.
 - `fleet.Device`: the resource's type. Its tags are the API contract: the fields a client may filter, sort, facet, create and patch.
 - `Fleet.Register(ctx, scope, actor, device)`: creates the device through quarry and inserts a `registered` entry through sqlc, at the device's creation time, in one transaction.
-- `Fleet.Update(ctx, scope, actor, id, contentType, body)`: applies a JSON Merge Patch or a JSON Patch, as `contentType` names it, through quarry. When the patch changed the device it inserts an `updated` entry through sqlc at the clock's time, in the same transaction. A patch that changes nothing returns the device as it is and records nothing. A key the scope does not reach is `quarry.ErrNotFound`. The patch and the key are parsed before the transaction begins, so a malformed one holds no connection.
+- `Fleet.Update(ctx, scope, actor, id, contentType, body)`: applies a JSON Merge Patch or a JSON Patch, as `contentType` names it, through quarry.
+  - When the patch changed the device it inserts an `updated` entry through sqlc at the clock's time, in the same transaction.
+  - A patch that changes nothing returns the device as it is and records nothing.
+  - A key the scope does not reach is `quarry.ErrNotFound`.
+  - The patch and the key are parsed before the transaction begins, so a malformed one holds no connection.
 - `Fleet.List(ctx, scope, query)`: a page of devices, read from the query string as quarry reads it: `filter`, flat filters such as `kind=sensor` or `name_ilike`, `sort`, `cursor`, `page_size`, `facets` and the field mask.
 - `Fleet.AuditTrail(ctx, scope, id)`: a device's entries, oldest first (`fleet.AuditEntry`).
 - `Fleet.Activity(ctx, scope)`: each actor's number of changes and latest change, the most active first (`fleet.Activity`).

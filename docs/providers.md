@@ -2,7 +2,11 @@
 
 [Package overview](../README.md)
 
-A provider is the database every resource built on it runs on, chosen once at startup. The providers are alternatives with one API for different runtime requirements: an application opens one, builds its resources on it, and serves every request from it. Nothing in quarry layers one provider over another, runs two side by side for one resource, or moves data between them; an application that needs its data in another provider moves it itself. Each provider is a module of its own, released with quarry at one version, so a binary carries only the drivers of the providers it links; [`quarryprovider`](../quarryprovider/README.md) opens the one a configuration names among those.
+A provider is the database every resource built on it runs on, chosen once at startup. The providers are alternatives with one API for different runtime requirements: an application opens one, builds its resources on it, and serves every request from it.
+
+Nothing in quarry layers one provider over another, runs two side by side for one resource, or moves data between them. An application that needs its data in another provider moves it itself.
+
+Each provider is a module of its own, released with quarry at one version, so a binary carries only the drivers of the providers it links. [`quarryprovider`](../quarryprovider/README.md) opens the one a configuration names among those.
 
 ## Which provider serves which requirement
 
@@ -54,7 +58,11 @@ The [capability matrix](capabilities.md) lists what each provider runs and refus
 | Follower reads (a snapshot in the past, served by the nearest replica) | No | No | `quarrycrdb.FollowerRead`; a write in one refused: [`TestFollowerRead_RefusesWrites`](../quarrycrdb/open_integration_test.go), [`TestFollowerRead_RefusesEveryWriteBeforeSendingAnything`](../quarrycrdb/follower_test.go) |
 | Reads outside a transaction on a reader ([reader handles](#reader-handles)) | A read-only pool of the same file (`reader_max_open_conns`, `quarrysql.Reader`), which sees every commit; beside one writer in WAL mode | A replica's pool (`reader.dsn`, `quarrypgx.Reader`), which may lag the primary; `quarry.Primary()` reads on the writer | Another cluster's pool, or a gateway's (`reader.dsn`, `quarrycrdb.Reader`); a stale read of the cluster itself needs none (follower reads). Held by [`Reader_ServesReadsOutsideATransaction`](../internal/corpus/provider/reader.go) on the three |
 
-On every provider a write (a create, replace, update, delete or restore) that fails in the application's transaction leaves the transaction usable, its own writes undone by its savepoint ([`Writes_InTheCallersTransaction`](../internal/corpus/updates/writes.go)), with one exception: on CockroachDB a write's `quarry.ErrSerialization`, once the transaction has read or written, means the database aborted the whole transaction, which no savepoint recovers, so the application rolls it back and runs it again from its start ([`TestUpdate_InTheCallersTransactionReturnsTheSentinel`](../quarrycrdb/retry_integration_test.go)). A write that is the transaction's first statement keeps the contract there too: CockroachDB restarts the transaction at its savepoint ([`TestUpdate_FirstInTheCallersTransactionRecoversAtItsSavepoint`](../quarrycrdb/retry_integration_test.go)).
+On every provider a write (a create, replace, update, delete or restore) that fails in the application's transaction leaves the transaction usable, its own writes undone by its savepoint ([`Writes_InTheCallersTransaction`](../internal/corpus/updates/writes.go)).
+
+There is one exception. On CockroachDB a write's `quarry.ErrSerialization`, once the transaction has read or written, means the database aborted the whole transaction, which no savepoint recovers. So the application rolls it back and runs it again from its start ([`TestUpdate_InTheCallersTransactionReturnsTheSentinel`](../quarrycrdb/retry_integration_test.go)).
+
+A write that is the transaction's first statement keeps the contract there too: CockroachDB restarts the transaction at its savepoint ([`TestUpdate_FirstInTheCallersTransactionRecoversAtItsSavepoint`](../quarrycrdb/retry_integration_test.go)).
 
 ## CockroachDB's differences from PostgreSQL
 
@@ -82,7 +90,21 @@ CockroachDB reads PostgreSQL's SQL, and `filtersql.Cockroach` renders what it an
 
 ## Reader handles
 
-A SQL provider opened with a reader runs every read outside a transaction there: `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`, their includes and expansions, and a one-snapshot list's transaction (`quarry.OneSnapshot`). The rest runs on the provider's database, the writer: every write, every request in a transaction the resource runs in (`Resource.In`, `Provider.Transact`), the application's own statements (`quarryplan.QueryStatement`), the catalog check, and a read that asks for the writer with `quarry.Primary()`, which `Facets` takes as a list does. Writes are never sent to the reader, so its sessions can refuse every write, and the split is per request, never per statement: a list's page, total, facets and includes read on one handle.
+A SQL provider opened with a reader runs every read outside a transaction there:
+
+- `List`, `ListPartial`, `Facets`, `Get`, `GetPartial` and `GetMany`.
+- Their includes and expansions.
+- A one-snapshot list's transaction (`quarry.OneSnapshot`).
+
+The rest runs on the provider's database, the writer:
+
+- Every write.
+- Every request in a transaction the resource runs in (`Resource.In`, `Provider.Transact`).
+- The application's own statements (`quarryplan.QueryStatement`).
+- The catalog check.
+- A read that asks for the writer with `quarry.Primary()`, which `Facets` takes as a list does.
+
+Writes are never sent to the reader, so its sessions can refuse every write. The split is per request, never per statement: a list's page, total, facets and includes read on one handle.
 
 ```go
 db, err := quarrypgx.Open(ctx, cfg) // cfg.Reader.DSN names the replica; reader.dsn in configuration
@@ -115,13 +137,34 @@ A JSON path's number is a document member, which no integer column holds: Postgr
 
 ## Reserved column names
 
-Column names beginning with `quarry__` (`filtersql.ComputedColumnPrefix`), in any case, are reserved on every provider: the SQL providers' include and expansion statements name the columns they compute with it (`quarry__target`, `quarry__owner`, `quarry__rank`, `quarry__more`, `quarry__pair`), and a resource declares the same columns on whichever provider it runs. `New` refuses a field whose column begins with the prefix, naming the field and the column ([`TestNew_RefusesTheComputedColumnPrefix`](../internal/apitest/resource/resource_test.go)), and `filtersql.BuildExpandQuery` refuses to read a column of such a name. [The catalog check](operations.md#the-catalog-check) judges the columns a resource reads and no other, so quarry does not refuse a column of the table that no field declares; such a column, unread, never reaches an include or an expansion, which read the related rows' columns the resource reads and nothing else ([`ExpandReads_TableColumnsOfComputedNames`](../internal/corpus/plans/pair_reads.go)).
+Column names beginning with `quarry__` (`filtersql.ComputedColumnPrefix`), in any case, are reserved on every provider. The SQL providers' include and expansion statements name the columns they compute with it (`quarry__target`, `quarry__owner`, `quarry__rank`, `quarry__more`, `quarry__pair`), and a resource declares the same columns on whichever provider it runs.
 
-An expansion computes the related rows' columns, a computed column (`ReadExpr`) among them, as the target's own statements do: its bare column names, a system column (`"<table>".xmin`) and the whole row (`to_jsonb("<table>")`) read the related table, whichever relation reaches it and whatever columns the owner's table or the junction share with it ([`ExpandReads_TermsReadTheTableAlone`](../internal/corpus/plans/pair_reads.go)). On PostgreSQL every relation's columns are computed in the subquery that reads each owner's first pairs: a has-many's from its table alone, a many-to-many's and a belongs-to's from the target rows the pairs join, beside a junction that passes on its key columns alone, under reserved names; on SQLite beside the pairs, whose computed columns alone stand beside the table there. A computed column that reads a table column of a reserved name bare (`quarry__more`, `quarry__pair`) can be ambiguous (SQLSTATE 42702 on PostgreSQL), which is one more reason not to name a column with the prefix.
+- `New` refuses a field whose column begins with the prefix, naming the field and the column ([`TestNew_RefusesTheComputedColumnPrefix`](../internal/apitest/resource/resource_test.go)).
+- `filtersql.BuildExpandQuery` refuses to read a column of such a name.
+
+[The catalog check](operations.md#the-catalog-check) judges the columns a resource reads and no other, so quarry does not refuse a column of the table that no field declares. Such a column, unread, never reaches an include or an expansion, which read the related rows' columns the resource reads and nothing else ([`ExpandReads_TableColumnsOfComputedNames`](../internal/corpus/plans/pair_reads.go)).
+
+An expansion computes the related rows' columns, a computed column (`ReadExpr`) among them, as the target's own statements do. Its bare column names, a system column (`"<table>".xmin`) and the whole row (`to_jsonb("<table>")`) read the related table, whichever relation reaches it and whatever columns the owner's table or the junction share with it ([`ExpandReads_TermsReadTheTableAlone`](../internal/corpus/plans/pair_reads.go)).
+
+Where each provider computes them:
+
+- On PostgreSQL every relation's columns are computed in the subquery that reads each owner's first pairs: a has-many's from its table alone, a many-to-many's and a belongs-to's from the target rows the pairs join, beside a junction that passes on its key columns alone, under reserved names.
+- On SQLite they are computed beside the pairs, whose computed columns alone stand beside the table there.
+
+A computed column that reads a table column of a reserved name bare (`quarry__more`, `quarry__pair`) can be ambiguous (SQLSTATE 42702 on PostgreSQL), which is one more reason not to name a column with the prefix.
 
 ## Table names
 
-A table may take any name, among them the names an include's, an expansion's or a facet query's statement gives the rows it reads (`j`, `target__`, `owner__`, `owners__`, `include__`, …). Each statement chooses those names apart from the tables it reads — the relation's junction and target; for a row tenant, the owner's; a facet query's owner table; and every table a filter or a target's policy within the statement may read through relations, at any depth — compared in any case, as SQLite compares names, and on CockroachDB apart from every table its catalog holds too, suffixing a name a table takes (`j_1` beside a table named `j`) ([`Expand_TablesNamedAsAliases`, `Expand_PolicyTablesNamedAsAliases`](../internal/corpus/relations/expand_names.go), [`Facet_TablesNamedAsAliases`](../internal/corpus/reads/facet_names.go)). A relation a policy reads within the statement is aliased apart from them in turn. A CTE hides a table of its name from all of the statement, raw SQL it carries included, so a CTE's name — SQLite's owners (`quarry__owners`), CockroachDB's arrays of each owner's pairs (`quarry__kept`), a facet query's filtered rows (`quarry__base`) — also begins with `quarry__`: a computed column (`ReadExpr`), a raw policy or a `filtersql.WithFacetFrom` clause that reads a table no relation names should not name one beginning with `quarry__`.
+A table may take any name, among them the names an include's, an expansion's or a facet query's statement gives the rows it reads (`j`, `target__`, `owner__`, `owners__`, `include__`, …). Each statement chooses those names apart from the tables it reads:
+
+- The relation's junction and target.
+- For a row tenant, the owner's.
+- A facet query's owner table.
+- Every table a filter or a target's policy within the statement may read through relations, at any depth.
+
+The names are compared in any case, as SQLite compares names, and on CockroachDB they are chosen apart from every table its catalog holds too. A name a table takes is suffixed (`j_1` beside a table named `j`) ([`Expand_TablesNamedAsAliases`, `Expand_PolicyTablesNamedAsAliases`](../internal/corpus/relations/expand_names.go), [`Facet_TablesNamedAsAliases`](../internal/corpus/reads/facet_names.go)). A relation a policy reads within the statement is aliased apart from them in turn.
+
+A CTE hides a table of its name from all of the statement, raw SQL it carries included. So a CTE's name also begins with `quarry__`: SQLite's owners (`quarry__owners`), CockroachDB's arrays of each owner's pairs (`quarry__kept`), a facet query's filtered rows (`quarry__base`). A computed column (`ReadExpr`), a raw policy or a `filtersql.WithFacetFrom` clause that reads a table no relation names should not name one beginning with `quarry__`.
 
 ## Choosing
 

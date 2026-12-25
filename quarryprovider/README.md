@@ -2,7 +2,15 @@
 
 ## Overview
 
-Opens the one quarry provider an application's configuration names, among the providers its binary links, once, at startup. Each provider is a module of its own that owns its settings and how it opens: SQLite in [`quarrysql`](../quarrysql/README.md) (`quarrysql.Config`, `quarrysql.Open`), PostgreSQL in [`quarrypgx`](../quarrypgx/README.md) (`quarrypgx.Config`, `quarrypgx.Open`) and CockroachDB in [`quarrycrdb`](../quarrycrdb/README.md) (`quarrycrdb.Config`, `quarrycrdb.Open`). `main` hands `Open` a `Choice` for each provider it links, built from that provider's settings (`quarrysql.Choice`, `quarrypgx.Choice`, `quarrycrdb.Choice`), and the configured name; `Open` opens that one and returns it as a `Database`. This package imports no provider and no driver, so a binary carries only the drivers of the providers it passes: one that runs on SQLite alone requires `quarrysql` and never links pgx.
+Opens the one quarry provider an application's configuration names, among the providers its binary links, once, at startup. Each provider is a module of its own that owns its settings and how it opens:
+
+- SQLite in [`quarrysql`](../quarrysql/README.md) (`quarrysql.Config`, `quarrysql.Open`).
+- PostgreSQL in [`quarrypgx`](../quarrypgx/README.md) (`quarrypgx.Config`, `quarrypgx.Open`).
+- CockroachDB in [`quarrycrdb`](../quarrycrdb/README.md) (`quarrycrdb.Config`, `quarrycrdb.Open`).
+
+`main` hands `Open` a `Choice` for each provider it links, built from that provider's settings (`quarrysql.Choice`, `quarrypgx.Choice`, `quarrycrdb.Choice`), and the configured name; `Open` opens that one and returns it as a `Database`.
+
+This package imports no provider and no driver, so a binary carries only the drivers of the providers it passes: one that runs on SQLite alone requires `quarrysql` and never links pgx.
 
 The providers are alternatives with one API, for different runtime requirements ([choosing a provider](../docs/providers.md)): nothing here moves data between them, migrates from one to the other, or runs one beside another. An application that runs on one provider only needs no selector: it calls that provider's `Open`.
 
@@ -49,7 +57,12 @@ None of its own: the root module (`github.com/ashtonian/quarry`), which requires
 
 - `Choice{Name, Open}`: a provider the binary links, by its name in configuration (`quarry.Provider.Name`), and how it opens from the settings it was built with. `quarrysql.Choice(cfg)`, `quarrypgx.Choice(cfg)` and `quarrycrdb.Choice(cfg)` build them; a `Choice` of another provider module, or one the application wraps (to seed a database it opens, say), is any `Open` that returns a `Database`.
 - `Open(ctx, name, choices...) (Database, error)`: opens the choice named `name` under `ctx` and returns what its `Open` returned, or its error as it is. It refuses, before opening anything, no choices, a choice with no name or no `Open`, a name given twice, and a name no choice has.
-- `Database`: what every provider's opened database is: `Provider() *quarry.Provider`, to build every resource on (`quarry.New`); `Ping(ctx) error`, for a readiness probe; `Close() error`, once the work on it is done. Each provider's own type (`*quarrysql.Database`, `*quarrypgx.Database`, `*quarrycrdb.Database`) also hands out its handle for the application's own SQL (`DB() *sql.DB`, `Pool() *pgxpool.Pool`): its schema, its own statements, a transaction it shares with quarry through `quarrysql.Tx`, `quarrypgx.Tx` or `quarrycrdb.Tx` and `Resource.In`. Code that needs the handle asserts the type the configuration chose (the [example server](../examples/server/main.go)'s `seed`).
+- `Database`: what every provider's opened database is.
+  - `Provider() *quarry.Provider`, to build every resource on (`quarry.New`).
+  - `Ping(ctx) error`, for a readiness probe.
+  - `Close() error`, once the work on it is done.
+  - Each provider's own type (`*quarrysql.Database`, `*quarrypgx.Database`, `*quarrycrdb.Database`) also hands out its handle for the application's own SQL (`DB() *sql.DB`, `Pool() *pgxpool.Pool`): its schema, its own statements, a transaction it shares with quarry through `quarrysql.Tx`, `quarrypgx.Tx` or `quarrycrdb.Tx` and `Resource.In`.
+  - Code that needs the handle asserts the type the configuration chose (the [example server](../examples/server/main.go)'s `seed`).
 
 ## Build and test
 

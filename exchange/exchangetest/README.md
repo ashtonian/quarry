@@ -1,6 +1,8 @@
 # quarry/exchange/exchangetest
 
-Holds a binding to quarry's HTTP contract. An exchange is a request as a client sends it and the answer it got, in the form `testdata/sdk_wire.json` records them; `Record` records one through a binding, and `Check` replays a sequence of them through a binding in one encoding and compares each answer with the recorded one. A binding for another router, or one that speaks another encoding, is held this way to what [`quarry/exchange`](../README.md) answers. `Router` is a binding over route tables with no HTTP stack, the contract alone; `Handler` adapts any `net/http` handler.
+Holds a binding to quarry's HTTP contract. An exchange is a request as a client sends it and the answer it got, in the form `testdata/sdk_wire.json` records them. `Record` records one through a binding, and `Check` replays a sequence of them through a binding in one encoding and compares each answer with the recorded one.
+
+A binding for another router, or one that speaks another encoding, is held this way to what [`quarry/exchange`](../README.md) answers. `Router` is a binding over route tables with no HTTP stack, the contract alone; `Handler` adapts any `net/http` handler.
 
 quarry runs `Check` over every recorded exchange of `testdata/sdk_wire.json` on SQLite, PostgreSQL and CockroachDB, through `Router`, quarryhttp in JSON with the default encoder and with another, and quarryhttp with `HexJSON` in both encodings.
 
@@ -24,11 +26,15 @@ Exchanges run on state like the recording's: the binding starts from the data th
 For each exchange, in order, in the encoding given:
 
 - **The request.** In `JSON` each request is sent as it was recorded. In another encoding its body is carried to that encoding and its media type with it (`application/json` to the codec's type, `application/merge-patch+json` to `application/merge-patch+<subtype>`, and so for JSON Patch), and the codec's type is accepted.
-- **The answer.** It must have the recorded status; the recorded `ETag`, `Location` and `Preference-Applied` (a `QUERY`'s `ETag` is of the page's encoded bytes, which another encoder writes otherwise, so there an answer has a tag exactly when the record does, whichever tag it is); `Vary`'s recorded members (and `Accept` in an encoding beside JSON, which a binding of several encodings varies by); and a body exactly when the record has one, in the encoding's media type, decoding to the recorded document with numbers equal digit for digit.
+- **The answer.** It must have:
+  - The recorded status.
+  - The recorded `ETag`, `Location` and `Preference-Applied`. A `QUERY`'s `ETag` is of the page's encoded bytes, which another encoder writes otherwise, so there an answer has a tag exactly when the record does, whichever tag it is.
+  - `Vary`'s recorded members (and `Accept` in an encoding beside JSON, which a binding of several encodings varies by).
+  - A body exactly when the record has one, in the encoding's media type, decoding to the recorded document with numbers equal digit for digit.
 
 `Check` returns every mismatch, joined, each naming its exchange.
 
-`HexJSON` (`application/x-hexjson`, the hex digits of a document's JSON text) is a second encoding for a binding's tests: a binding that hands a route the bytes it received, answers without its codec, or carries a number through `float64` fails `Check` in it, and an encoder that reflects over Go structs (field names, `json:"-"` fields) cannot pass for it.
+`HexJSON` (`application/x-hexjson`, the hex digits of a document's JSON text) is a second encoding for a binding's tests. A binding that hands a route the bytes it received, answers without its codec, or carries a number through `float64` fails `Check` in it, and an encoder that reflects over Go structs (field names, `json:"-"` fields) cannot pass for it.
 
 `Check` in `JSON` also holds a JSON library to the one it would replace (`quarryhttp.WithJSONEncoder`): record the application's own exchanges with the default encoder, then replay them through a binding built with the other, on a database seeded alike. It compares documents, not bytes, so white space and escaping may differ ([another JSON encoder](../../quarryhttp/README.md#another-json-encoder)).
 
@@ -47,7 +53,12 @@ None: `exchangetest` reads no environment, and `NewRouter`'s mounts are its only
 - `Binding` (`RoundTrip(ctx, Sent) (Received, error)`), `BindingFunc` — a server under test; an error is a request it could not answer at all, which fails the exchange.
 - `Sent{Method, Path, Query, Header, Body}`, `Received{Status, Header, Body}` — a request on its way to a binding and the answer as a client receives it.
 - `Handler(h http.Handler) Binding` — a `net/http` handler served in the process (`httptest`).
-- `Router`, `NewRouter(mounts ...Mount) (*Router, error)`, `Mount{Prefix, Routes}` — a binding over route tables: it routes by method and path segments (a literal segment before a parameter, as `http.ServeMux` ranks them), reads a request as a binding must (each path parameter unescaped on its own, the collection's path as the client spelled it, the header, the body with its `Content-Type`), and answers the route's `Response` in its `encoding/json` form, in JSON alone. A prefix that is not `""` or absolute, or ends in `/`, and two routes of one method and path, are refused. A request no route serves, an error a route returns unanswered and a failure a route reports are errors.
+- `Router`, `NewRouter(mounts ...Mount) (*Router, error)`, `Mount{Prefix, Routes}` — a binding over route tables.
+  - It routes by method and path segments (a literal segment before a parameter, as `http.ServeMux` ranks them).
+  - It reads a request as a binding must (each path parameter unescaped on its own, the collection's path as the client spelled it, the header, the body with its `Content-Type`).
+  - It answers the route's `Response` in its `encoding/json` form, in JSON alone.
+  - A prefix that is not `""` or absolute, or ends in `/`, and two routes of one method and path, are refused.
+  - A request no route serves, an error a route returns unanswered and a failure a route reports are errors.
 - `Codec`, `JSON`, `HexJSON` — an encoding in `quarryhttp.Codec`'s shape; the contract's own; the test encoding.
 
 ## External Dependencies

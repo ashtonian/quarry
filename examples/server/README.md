@@ -574,6 +574,18 @@ The example is a module of its own. It imports:
 
 Through the provider modules it links the pure-Go SQLite driver and pgx's pool. Quarry itself requires no database driver and none of the CLI and configuration modules: a binary that links only `quarrysql` carries no pgx. The bearer token is the standard library's HMAC-SHA256; a service verifies its identity provider's credentials instead.
 
+### Generated files
+
+From this directory, after a change to the model or the routes:
+
+```bash
+GOWORK=off go run ./cmd/generate                 # the query catalogs under internal/catalog
+GOWORK=off go test -tags=integration -run TestOpenAPI_TheDocumentIsRendered . -update   # openapi.json
+GOWORK=off go generate ./internal/productsapi    # the oapi-codegen client, from openapi.json
+```
+
+The example's CI job regenerates the catalogs into a temporary directory and diffs them against the tracked files, and `make quarry-openapi-client-check` from the repository root does the same for the client.
+
 ### Tests
 
 From this directory:

@@ -85,7 +85,7 @@ The `token` command:
 
 ## Typed server queries
 
-The generator and the running server use the same product and supplier definitions. From this module, run `GOWORK=off go run ./cmd/generate` to refresh the sibling catalogs. The example CI job regenerates both catalogs into a temporary directory and diffs them against the tracked files.
+The generator (`cmd/generate`) and the running server use the same product and supplier definitions, so the catalogs the server's queries are written with are generated from the model it binds. [Generated files](../../examples/server/README.md#generated-files) has the command that refreshes them and the check that holds them current.
 
 ```go
 books := products.Query().Where(productsq.Category.Eq("books")).OrderBy(productsq.Price.Desc())
@@ -107,7 +107,7 @@ The integration test runs this projection, exact count, terms and range facets, 
 
 The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E2130`, 503 `E2128` with `Retry-After`, 504 `E2127`) are quarry's, and `quarryopenapi` states them itself. The example adds the bearer security scheme and requires it on every operation; the document is served without one, since it describes the API's shape, which every tenant shares. `openapi.json` in this directory is the document as served.
 
-`internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by `go generate ./internal/productsapi`): the client a language quarry has no SDK for gets from the document alone. Its integration test:
+`internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by the package's `go:generate` line): the client a language quarry has no SDK for gets from the document alone. Its integration test:
 
 - Lists, pages by the query string and by a body, filters by the JSON filter and the flat parameters, creates, merge-patches and gets a product on each database through it.
 - Writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../reference/openapi-document.md#application-types)).
@@ -115,7 +115,7 @@ The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E21
 
 The generated client uses POST for body lists. The 3.1 QUERY extension becomes a native operation through `UseOpenAPI32` for exchange validation. Both document versions are validated.
 
-- **The served document is the committed one.** `TestOpenAPI_TheDocumentIsRendered` compares what `GET /openapi.json` serves with `openapi.json`; after a change to the routes, regenerate it with `GOWORK=off go test -tags=integration -run TestOpenAPI_TheDocumentIsRendered . -update`, then the client with `GOWORK=off go generate ./internal/productsapi`. `make quarry-openapi-client-check` from the repository root regenerates the client into a temporary directory and fails on any difference.
+- **The served document is the committed one.** `TestOpenAPI_TheDocumentIsRendered` compares what `GET /openapi.json` serves with `openapi.json`; after a change to the routes, regenerate it and then the client ([generated files](../../examples/server/README.md#generated-files)). `make quarry-openapi-client-check` from the repository root regenerates the client into a temporary directory and fails on any difference.
 - **Every exchange of the integration tests validates.** Each test's server sends its HTTP client's traffic through a validator of the document it serves ([libopenapi-validator](https://github.com/pb33f/libopenapi-validator), independent of quarry): every answer, and every request the server accepted, sent as JSON.
   - A query parameter or header the document does not declare fails, as does a body or answer its schema refuses.
   - `TestOpenAPI_ValidationRefusesWhatTheDocumentDoesNot` shows the check is not vacuous: the same exchanges fail against a document that types an answer's member otherwise, or leaves out a parameter the server reads.

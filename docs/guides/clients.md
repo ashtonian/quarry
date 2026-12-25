@@ -14,7 +14,7 @@ The two clients quarry ships for calling a quarry server, the TypeScript SDK and
 
 The [TypeScript SDK](../../sdk/ts/README.md) (`@ashtonian/quarry`) builds, validates and sends requests through `fetch`: `createClient`, `filter`, schema discovery, validation before sending, cursor pagination, facets, the reads and writes of a row with their ETags, and a typed `request` for a server's own routes. It does not retry: a caller's `fetch` wrapper decides.
 
-JavaScript numbers hold no integer past 2^53 exactly. Declare a 64-bit member `json:",string"` on the server so it travels as a string ([what patch validation checks](typescript-validation.md#what-patch-validation-checks)), and pass such a key as a bigint or a string ([row keys](typescript-rows.md#row-keys-for-patches)).
+JavaScript numbers hold no integer past 2^53 exactly, which bears on numeric identifiers and payloads. A member the server declares `json:",string"` travels as a string and is checked exactly ([what patch validation checks](typescript-validation.md#what-patch-validation-checks)), and a 64-bit key is passed as a bigint or a string ([row keys](typescript-rows.md#row-keys-for-patches)).
 
 - **Install and a first request:** [the SDK's README](../../sdk/ts/README.md#quick-start).
 - **Filters, lists, pages and facets:** [query with the TypeScript SDK](typescript-queries.md), with [typed resources](typescript-queries.md#typed-resources) for a handle that compiles only what the schema document declares.

@@ -471,7 +471,11 @@ Suppliers have no route: they are registered for schema discovery, so a client r
 
 The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E2130`, 503 `E2128` with `Retry-After`, 504 `E2127`) are quarry's, and `quarryopenapi` states them itself. The example adds the bearer security scheme and requires it on every operation; the document is served without one, since it describes the API's shape, which every tenant shares. `openapi.json` in this directory is the document as served.
 
-`internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by `go generate ./internal/productsapi`): the client a language quarry has no SDK for gets from the document alone. Its integration test lists, pages by the query string and by a body, filters by the JSON filter and the flat parameters, creates, merge-patches and gets a product on each database through it, writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../../quarryopenapi/README.md#application-types)), and reads a 404's code from the generated problem type.
+`internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by `go generate ./internal/productsapi`): the client a language quarry has no SDK for gets from the document alone. Its integration test:
+
+- Lists, pages by the query string and by a body, filters by the JSON filter and the flat parameters, creates, merge-patches and gets a product on each database through it.
+- Writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../../quarryopenapi/README.md#application-types)).
+- Reads a 404's code from the generated problem type.
 
 The generated client uses POST for body lists. The 3.1 QUERY extension becomes a native operation through `UseOpenAPI32` for exchange validation. Both document versions are validated.
 

@@ -300,7 +300,12 @@ The SDK takes the `Config` and `*http.Client` from its caller, so the applicatio
 | Option | Default | Effect |
 |---|---|---|
 | `WithSchemaName(name)` | The collection path's last segment, unescaped | The registry name `Schema` asks the schema route for and checks the document against; one path segment |
-| `WithWriteChecks()` | Off | Checks each create, replace and patch against the resource's schema document before it is sent ([checking a write](../README.md#checking-a-write)), and returns the refusal without a request. The first write fetches the document (`Schema`), which writes at the same moment share and the `Client` keeps, one per collection; that fetch failing fails the write. A write the kept document refuses is checked once more against the document as the server then serves it, one fetch per refused write, and is sent where that fetch fails, since the server checks it again. `Collection.Do` is not checked |
+| `WithWriteChecks()` | Off | Checks each create, replace and patch against the resource's schema document before it is sent ([checking a write](../README.md#checking-a-write)), and returns the refusal without a request. `Collection.Do` is not checked |
+
+More on `WithWriteChecks`:
+
+- The first write fetches the document (`Schema`), which writes at the same moment share and the `Client` keeps, one per collection; that fetch failing fails the write.
+- A write the kept document refuses is checked once more against the document as the server then serves it, one fetch per refused write, and is sent where that fetch fails, since the server checks it again.
 
 ## Configuration
 

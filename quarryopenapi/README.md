@@ -99,12 +99,23 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 
 ### Application types
 
-A type a row's documents hold (a struct in a JSON column, a list or a map of them, and the types those hold) is described once and referred to with `$ref` wherever it is held, itself included, so a type that holds itself (`type Part struct { Parts []Part }`) is described at every depth. A generated client declares one type for it.
+A type a row's documents hold (a struct in a JSON column, a list or a map of them, and the types those hold) is described once and referred to with `$ref` wherever it is held, itself included. So a type that holds itself (`type Part struct { Parts []Part }`) is described at every depth. A generated client declares one type for it.
 
-- **A component per use.** `Address` is the type as an answer writes it, `AddressCreate` as a create body gives it and `AddressReplace` as a replace body does. They differ as the uses do: each body's requires the members its write requires and states their constraints and defaults, and takes null where decoding does. A member a replace holds is the stored value, so it refers to `Address`. A type has the component of each use it is in, whether or not they come out alike, so tagging a member never moves a client from one name to another.
+- **A component per use.** `Address` is the type as an answer writes it, `AddressCreate` as a create body gives it and `AddressReplace` as a replace body does.
+  - They differ as the uses do: each body's requires the members its write requires and states their constraints and defaults, and takes null where decoding does.
+  - A member a replace holds is the stored value, so it refers to `Address`.
+  - A type has the component of each use it is in, whether or not they come out alike, so tagging a member never moves a client from one name to another.
 - **Its name is the Go type's,** its first letter upper case, without its package. A generic instance's arguments follow it: `Page[billing.Note]` is `PageNote`, and `Pair[string, []Note]` `PairStringNote`.
-- **Two names that meet are refused.** Where two types share a name (`billing.Address` and `shipping.Address`), or a type and a resource do (a type whose name is a mounted row's, which a document holds too), `Build` fails and names both. Name one with `TypeName[billing.Address]("BillingAddress")`. No package is prefixed for you: a prefix that appeared with the second `Address` would rename the first in every generated client. A type claims all three names wherever it is used, so a new use of it never collides later.
-- **Described where it is used** are a type without a name (a `struct { … }` in a field, or a generic instance of one), a list, a map or an array, whose elements are described themselves, a scalar, and a type that writes its own JSON, which is any JSON. A list or a map that holds itself (`type Tree map[string]Tree`) is a component. One of no name that holds itself has none to take, and `Build` asks for a `TypeName`, which makes a component of any of them.
+- **Two names that meet are refused.** Where two types share a name (`billing.Address` and `shipping.Address`), or a type and a resource do (a type whose name is a mounted row's, which a document holds too), `Build` fails and names both.
+  - Name one with `TypeName[billing.Address]("BillingAddress")`.
+  - No package is prefixed for you: a prefix that appeared with the second `Address` would rename the first in every generated client.
+  - A type claims all three names wherever it is used, so a new use of it never collides later.
+- **Described where it is used** are:
+  - A type without a name (a `struct { … }` in a field, or a generic instance of one).
+  - A list, a map or an array, whose elements are described themselves.
+  - A scalar.
+  - A type that writes its own JSON, which is any JSON.
+- **A list or a map that holds itself** (`type Tree map[string]Tree`) is a component. One of no name that holds itself has none to take, and `Build` asks for a `TypeName`, which makes a component of any of them.
 
 A component's name changes when its Go type is renamed or its `TypeName` is, and by nothing else.
 

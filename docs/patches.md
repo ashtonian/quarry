@@ -313,7 +313,12 @@ Other array writes:
 
 ### Checking a write before it is sent
 
-Both clients check a write against the resource's [schema document](http-errors.md#schema-routes) when asked to, and refuse it with the code, the path and the operation or batch row (`index`) the server would answer: the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../client/quarryclient/README.md#api-reference), and the TypeScript SDK with [`validateBeforeSend`](../sdk/ts/README.md#schema-discovery--validation). They hold a value to its field's type and constraints, and a typed document to its [member rules](schema-configuration.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
+Both clients check a write against the resource's [schema document](http-errors.md#schema-routes) when asked to, and refuse it with the code, the path and the operation or batch row (`index`) the server would answer:
+
+- the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../client/quarryclient/README.md#api-reference);
+- the TypeScript SDK with [`validateBeforeSend`](../sdk/ts/README.md#schema-discovery--validation).
+
+They hold a value to its field's type and constraints, and a typed document to its [member rules](schema-configuration.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
 
 A client judges what the schema document states and leaves the rest to the server, so it refuses nothing the server takes. Left to the server are:
 

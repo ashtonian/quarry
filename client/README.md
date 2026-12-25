@@ -231,10 +231,17 @@ Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `versi
 
 | Method | Checks |
 |---|---|
-| `CheckCreate(body)` | A create body, or a batch of them where `body` encodes as an array: a member the create requires (E2090), one it does not write (E2091) or the resource does not have (E2076), each value's type and constraints and a typed document's member rules (E2077), a batch past `Write.MaxRows` (E2096). A batch is refused for its first refused row, its `Index` |
+| `CheckCreate(body)` | A create body, or a batch of them where `body` encodes as an array. A batch is refused for its first refused row, its `Index` |
 | `CheckReplace(body)` | A replace body, by the `Replace` section. A held member's value is the server's to compare |
 | `CheckMergePatch(patch)` | A merge patch: each path (E2076), its operations (E2064), its value and a typed document's member rules (E2077), the patch's `MaxOperations` |
 | `CheckJSONPatch(ops)` | A JSON Patch, each operation on its own, its `Index` on the refusal |
+
+`CheckCreate` checks:
+
+- A member the create requires (E2090).
+- A member it does not write (E2091) or the resource does not have (E2076).
+- Each value's type and constraints and a typed document's member rules (E2077).
+- A batch past `Write.MaxRows` (E2096).
 
 A body is anything encoding/json encodes: a generated struct, a map, or a `json.RawMessage`. A refusal is an `*Error` with the server's `Code`, `Path`, `Index` and `Details` and no `Status`, or several joined, which `errors.AsType[*Error]` finds the first of and `Unwrap() []error` lists. A `nil` is not the server's acceptance: it validates every write itself, and [some refusals the document does not state](../docs/patches.md#checking-a-write-before-it-is-sent). No default is filled in. `quarryclient.WithWriteChecks` makes these checks for every write a `quarryclient.Client` sends.
 
@@ -326,7 +333,9 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 - `Unmarshal` — decodes as encoding/json does, a number an `any` receives as a `json.Number` of the digits sent; `ExactNumbers`, the `encoding/json/v2` unmarshalers it reads them with for a type
 - `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`, `Code` and its `Code*` constants — a refused request
 - `Problem`, `FieldError`, `ProblemMediaType` — an RFC 9457 problem document a refused request was answered with, and its `errors` entries
-- `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types — the schema document, which quarry's registry builds as these types too; `Schema.ExpandPerItem` — the rows an expansion carries per item under the resource's page sizes, or the E2067 a page too large is refused with; `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch` — a write checked as the server does ([checking a write](#checking-a-write))
+- `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types — the schema document, which quarry's registry builds as these types too
+  - `Schema.ExpandPerItem` — the rows an expansion carries per item under the resource's page sizes, or the E2067 a page too large is refused with
+  - `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch` — a write checked as the server does ([checking a write](#checking-a-write))
 
 ## Configuration
 

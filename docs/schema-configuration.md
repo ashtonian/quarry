@@ -1101,7 +1101,7 @@ More on those sections:
 
 - In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element.
 - A member that holds no rule is not listed.
-- A type that holds itself is described once, and where it recurs below itself its value holds `repeats` instead of its rules: how many levels up the document (a member, an `element` or a `values` each one) the value stands that states them, so the rules hold at any depth.
+- A type that holds itself is described once, and where it recurs below itself its value holds `repeats` instead of its rules. `repeats` is how many levels up the document (a member, an `element` or a `values` each one) the value stands that states them, so the rules hold at any depth.
 
 Two members say what a refusal of a left-out or an empty member names:
 

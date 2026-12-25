@@ -109,6 +109,7 @@ func jsonPatchInputs() []writeInput {
 		{name: "err_document_fixed_array_held_by_value_left_out", body: `[{"op":"add","path":"/profile/relay","value":{}}]`},
 		{name: "err_document_fixed_array_held_by_value_null", body: `[{"op":"replace","path":"/profile/relay/ends","value":null}]`},
 		{name: "err_document_fixed_array_in_a_list_null", body: `[{"op":"add","path":"/profile/relay/hops/-","value":null}]`},
+		{name: "err_document_member_sent_twice", body: `[{"op":"add","path":"/profile/next","value":{"home":{"city":"Oslo","zip":"01"},"span":[1,2],"mode":"auto","Mode":"manual"}}]`},
 		{name: "fixed_array", body: `[{"op":"replace","path":"/corner","value":[1,2]}]`},
 		{name: "err_fixed_array_long", body: `[{"op":"replace","path":"/corner","value":[1,2,3]}]`},
 

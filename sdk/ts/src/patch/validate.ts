@@ -84,8 +84,8 @@ export function validateValue(at: Place, value: unknown, path: ValueSchema, writ
   const mistyped = typeRefusal(at, value, path);
   if (mistyped) return [mistyped];
   const document = judgeDocument(at, value, path, write);
-  // The server refuses an array it cannot read before any constraint.
-  if (document.resized) return document.failures;
+  // The server refuses a value it cannot read before any constraint.
+  if (document.unfit) return document.failures;
   return [...document.failures, ...constraintFailures(at, value, path)];
 }
 

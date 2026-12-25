@@ -795,7 +795,9 @@ func (r *documentResolver) enter(container reflect.Value) (uintptr, bool) {
 
 // object is obj, an object decoding into a struct of the rules, resolved:
 // each member it sends, which encoding/json matches by name, exactly or
-// else in any case, then each it leaves without a value (missing).
+// else in any case, in the order their type declares them
+// (documentRules.sent), then each it leaves without a value (missing). A
+// member sent twice is left as it is, for the decode to refuse.
 func (r *documentResolver) object(rules *documentRules, obj map[string]any, depth int, at []string) (map[string]any, bool, error) {
 	if len(obj) > 0 {
 		key, entered := r.enter(reflect.ValueOf(obj))
@@ -817,14 +819,18 @@ func (r *documentResolver) object(rules *documentRules, obj map[string]any, dept
 	if rules.fills {
 		given = make(map[string]bool, len(obj))
 	}
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		member := rules.decoded(name)
+	sent := rules.sent(obj)
+	for i, s := range sent {
+		name, member := s.name, s.member
 		if member == nil {
 			// The decode refuses a member no field takes.
 			continue
 		}
 		if given != nil {
 			given[member.name] = true
+		}
+		if sentTwice(sent, i) {
+			continue
 		}
 		resolved, present, memberChanged, err := r.member(member, obj[name], depth+1, append(slices.Clip(at), member.name))
 		if err != nil {

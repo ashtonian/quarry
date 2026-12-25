@@ -292,7 +292,7 @@ Both clients check a write against the resource's [schema document](../reference
 - the Go client with `client.Schema`'s `CheckCreate`, `CheckReplace`, `CheckMergePatch` and `CheckJSONPatch`, or for every write of a resource with [`quarryclient.WithWriteChecks`](../../client/quarryclient/README.md#configuration);
 - the TypeScript SDK with [`validateBeforeSend`](typescript-validation.md#read-a-resources-schema).
 
-They hold a value to its field's type and constraints, and a typed document to its [member rules](../reference/struct-tags.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, a fixed-size array of another length than the document states (`exact_items`), and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
+They hold a value to its field's type and constraints, and a typed document to its [member rules](../reference/struct-tags.md#document-member-rules) at any depth, through lists, maps and a type that holds itself: a member the write requires and the document leaves out, a fixed-size array of another length than the document states (`exact_items`), a member sent under two names that differ only in case, and a member's constraints. A document at fault for several members is refused for each, as the server refuses it, its first 10.
 
 A client judges what the schema document states and leaves the rest to the server, so it refuses nothing the server takes. Left to the server are:
 

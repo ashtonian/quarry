@@ -279,7 +279,7 @@ func (f *misfitFinder) length(rules *documentRules, items []any, at []string) []
 // decodes into the rules' type: the one value a type does not take that
 // its decode does not refuse. It reads only the members that hold an array
 // (documentRules.sized), named as encoding/json matches a member and placed
-// as object places one.
+// and ordered as object places one.
 func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at []string) {
 	if rules == nil || !rules.sized || depth > maxDocumentDepth {
 		return
@@ -288,10 +288,11 @@ func (f *misfitFinder) lengths(rules *documentRules, v any, depth int, at []stri
 	items, list := v.([]any)
 	switch {
 	case object && rules.kind == reflect.Struct:
-		for _, name := range slices.Sorted(maps.Keys(obj)) {
-			member := rules.decoded(name)
-			if member != nil {
-				f.lengths(member.doc, obj[name], depth+1, append(slices.Clip(at), member.name))
+		sent := rules.sent(obj)
+		for i, s := range sent {
+			// A member sent twice is the decode's to refuse (object).
+			if s.member != nil && !sentTwice(sent, i) {
+				f.lengths(s.member.doc, obj[s.name], depth+1, append(slices.Clip(at), s.member.name))
 			}
 		}
 	case object && rules.kind == reflect.Map:
@@ -316,9 +317,12 @@ func holdsFixedArray(t reflect.Type) bool {
 	return holds
 }
 
-// checkArrayLengths refuses document, which decodes into t, for each
-// fixed-size array in it of another length than its type's: an unfitError
-// of every one, where the decode would store the array cut or filled.
+// checkArrayLengths refuses document, which decodes into t, where it
+// holds a fixed-size array of another length than its type's, which the
+// decode would store cut or filled: an unfitError of every value in it t
+// does not take (misfitsOf), so that a member sent twice beside such an
+// array is refused with it, as a client that checks the write refuses
+// both.
 func checkArrayLengths(t reflect.Type, document any) error {
 	rules, err := rulesOf(t)
 	if err != nil {
@@ -329,7 +333,7 @@ func checkArrayLengths(t reflect.Type, document any) error {
 	if len(finder.found) == 0 {
 		return nil
 	}
-	unfit := &unfitError{misfits: finder.found}
+	unfit := &unfitError{misfits: misfitsOf(t, document)}
 	return unfit
 }
 
@@ -341,23 +345,47 @@ func arrayLengthReason(want, got int) string {
 }
 
 // object judges obj as a struct of the rules: each member by the field
-// encoding/json decodes it into, placed by the name its type declares, as a
-// member left out or one that breaks a constraint is, whatever case it was
-// sent in.
+// encoding/json decodes it into, placed by the name its type declares and
+// in those names' order (documentRules.sent), as a member left out or one
+// that breaks a constraint is, whatever case it was sent in. A member sent
+// twice is refused once, at the member, and neither value is judged.
 func (f *misfitFinder) object(rules *documentRules, obj map[string]any, depth int, at []string) {
-	for _, name := range slices.Sorted(maps.Keys(obj)) {
-		member := rules.decoded(name)
+	sent := rules.sent(obj)
+	for i, s := range sent {
+		name, member := s.name, s.member
 		if member == nil || member.field.Hidden() {
 			f.add(append(slices.Clip(at), name), nil, unknownMemberReason(name))
 			continue
 		}
 		below := append(slices.Clip(at), member.name)
+		if sentTwice(sent, i) {
+			first := i == 0 || sent[i-1].member != member
+			if first {
+				f.add(below, nil, sentTwiceReason(sent, i))
+			}
+			continue
+		}
 		if member.field.Quoted() {
 			f.quoted(member, obj[name], below)
 			continue
 		}
 		f.value(member.t, obj[name], depth+1, below)
 	}
+}
+
+// sentTwiceReason is why the member sent[i] names is refused, the first of
+// the names the object sends it under: each of them.
+func sentTwiceReason(sent []sentMember, i int) string {
+	member := sent[i].member
+	var names []string
+	for _, s := range sent[i:] {
+		if s.member != member {
+			break
+		}
+		names = append(names, strconv.Quote(s.name))
+	}
+	reason := fmt.Sprintf("member %q is sent more than once, as %s", member.name, strings.Join(names, " and "))
+	return reason
 }
 
 // entries judges obj as a map of type t: each member's name as a key, then

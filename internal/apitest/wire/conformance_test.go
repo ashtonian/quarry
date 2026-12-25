@@ -1141,6 +1141,8 @@ func memberPatchInputs() []patchCase {
 		{Name: "err_document_fixed_array_before_a_constraint", Input: profile(map[string]any{"mode": "off", "span": []any{}})},
 		{Name: "err_document_fixed_arrays_past_a_recurrence", Input: profile(map[string]any{"team": []any{map[string]any{"name": "b", "home": address("a", "01"), "span": []any{1}, "legs": []any{[]any{}}}}})},
 		{Name: "err_document_fixed_array_in_a_list_null", Input: profile(map[string]any{"relay": map[string]any{"hops": []any{nil}}})},
+		{Name: "err_document_list_members_named_in_another_case", Input: profile(map[string]any{"stops": []any{map[string]any{"city": "a", "ZIP": "1", "Floor": 100}}})},
+		{Name: "err_document_list_member_sent_twice", Input: profile(map[string]any{"stops": []any{map[string]any{"city": "a", "City": "b", "zip": "01"}}})},
 		{Name: "err_document_fixed_array_held_by_value_null_type_writes_again", Input: profile(map[string]any{"relay": map[string]any{"ends": nil}}), ClientJudges: &no},
 		{Name: "fixed_array", Input: map[string]any{"corner": []any{1, 2}}},
 		{Name: "err_fixed_array_short", Input: map[string]any{"corner": []any{1}}},

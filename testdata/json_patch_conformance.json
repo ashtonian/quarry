@@ -2929,6 +2929,33 @@
       ]
     },
     {
+      "name": "err_document_member_sent_twice",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/next",
+          "value": {
+            "home": {
+              "city": "Oslo",
+              "zip": "01"
+            },
+            "span": [
+              1,
+              2
+            ],
+            "mode": "auto",
+            "Mode": "manual"
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/next/mode"
+      ]
+    },
+    {
       "name": "fixed_array",
       "input": [
         {

@@ -7,7 +7,7 @@ Which servers the tests run on, how to start them locally, the variables that po
 CI runs all of it ([continuous integration](ci.md)):
 
 - **Unit tests.** Every one under the race detector with `make test-quarry-race-all`; the ones tagged `concurrency` with `make test-quarry-race`.
-- **SQLite and PostgreSQL integration**, under the race detector: SQLite beside PostgreSQL 17 and 18 with PostGIS 3.7, with PgBouncer in transaction and in statement pool mode in front of the server.
+- **SQLite and PostgreSQL integration**, under the race detector: SQLite beside PostgreSQL 19 with PostGIS 3.7, with PgBouncer in transaction and in statement pool mode in front of the server.
 - **CockroachDB.** The CockroachDB provider's integration tests and corpus on a single node, also under the race detector.
 - **Cross-server tests** of the pgx providers.
 - **Both examples** on every server.
@@ -24,15 +24,14 @@ make test-quarry-integration
 make quarry-postgres-down
 ```
 
-- **`quarry-postgres-up`** starts PostGIS 3.7 on PostgreSQL 18 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode. It waits until each accepts connections.
+- **`quarry-postgres-up`** starts PostGIS 3.7 on PostgreSQL 19 in Docker and two PgBouncer servers in front of it, one in transaction and one in statement pool mode. It waits until each accepts connections.
 - **It exports** `QUARRY_POSTGRES_DSN` and `QUARRY_POSTGIS_DSN`, pointing at the server, and `QUARRY_PGBOUNCER_TRANSACTION_DSN` and `QUARRY_PGBOUNCER_STATEMENT_DSN`, pointing at the PgBouncers.
-- **PostgreSQL 17:** `make quarry-postgres-up QUARRY_PG_IMAGE=postgis/postgis:17-3.7`.
 - **`quarry-postgres-down`** removes all three and their network.
 - **An existing server:** set the variables yourself. A PgBouncer must pool that same server and serve every database on it under its own name (a `*` entry in `[databases]`).
 
 ### How a case is isolated
 
-Each case gets a fresh schema, first on the search path of every connection it opens. A PgBouncer case gets a fresh database instead, since PgBouncer forwards `search_path` only where it tracks it (PostgreSQL 18 and later).
+Each case gets a fresh schema, first on the search path of every connection it opens. A PgBouncer case gets a fresh database instead, so its isolation does not rest on the pooler tracking `search_path`.
 
 ### Skipping and requiring
 
@@ -51,7 +50,7 @@ Each case gets a fresh schema, first on the search path of every connection it o
 | `QUARRY_PGBOUNCER_STATEMENT_DSN` | unset | The same in `pool_mode = statement` |
 | `QUARRY_REQUIRE_PGBOUNCER` | unset | `1` fails a PgBouncer test whose variable is unset instead of skipping it |
 | `QUARRY_TEST_TIMEOUT` | `30s` | A Go duration bounding the fixture's statements, connecting included, and each `quarrypgx` PostgreSQL test; raise it on a contended host |
-| `QUARRY_PG_IMAGE` | `postgis/postgis:18-3.7@sha256:5444…` | Make variable: the image `quarry-postgres-up` runs, pinned by digest, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
+| `QUARRY_PG_IMAGE` | `postgis/postgis:19-3.7@sha256:be72…` | Make variable: the image `quarry-postgres-up` runs, pinned by digest, as `linux/amd64`; postgis/postgis publishes no arm64 image, so arm64 hosts emulate it |
 | `QUARRY_PG_NAME` | `quarry-postgres` | Make variable: the container's name, which `quarry-postgres-down` removes |
 | `QUARRY_PG_PORT` | `55432` | Make variable: the server's port on 127.0.0.1 |
 | `QUARRY_PG_READY_SECONDS` | `180` | Make variable: how many seconds from a container's start `quarry-postgres-up` waits for its server to accept connections, the PostgreSQL server's and each PgBouncer's. A server that stops before then, or is not ready by then, fails the target |

@@ -2,12 +2,12 @@ package dialect
 
 import "strings"
 
-// QuoteLiteral is s as a string literal that reads as s whatever the
-// session sets: its single quotes doubled and, when it holds a backslash,
-// an escape string (E'…') with its backslashes doubled. A plain literal
-// reads a backslash as itself only under standard_conforming_strings = on,
-// the default since 9.1, and an escape string under either setting. A
-// string without a backslash is the plain literal, which both read alike.
+// QuoteLiteral is s as a string literal that reads as s: its single quotes
+// doubled and, when it holds a backslash, an escape string (E'…') with its
+// backslashes doubled. PostgreSQL 19 holds standard_conforming_strings on,
+// under which a plain literal reads a backslash as itself too. An older
+// server's session may turn it off, where a plain literal's backslash
+// escapes the quote after it; an escape string reads as s under either.
 func (Postgres) QuoteLiteral(s string) string {
 	quoted := strings.ReplaceAll(s, "'", "''")
 	if !strings.Contains(s, `\`) {

@@ -1,6 +1,6 @@
 # Database workload
 
-The corpus's workload ([`internal/corpus/plans/workload*.go`](../../internal/corpus/plans/)) holds quarry's SQL to the plans each engine runs it with, on a dataset large enough that a planner prefers an index where one serves. `TestWorkload` runs it on every provider (`quarrysql`, `quarrypgx`, `quarrycrdb`), in the integration jobs CI runs on every change to them (PostgreSQL 17 and 18, CockroachDB), and `BenchmarkWorkload` times it in the benchmark job.
+The corpus's workload ([`internal/corpus/plans/workload*.go`](../../internal/corpus/plans/)) holds quarry's SQL to the plans each engine runs it with, on a dataset large enough that a planner prefers an index where one serves. `TestWorkload` runs it on every provider (`quarrysql`, `quarrypgx`, `quarrycrdb`), in the integration jobs CI runs on every change to them (PostgreSQL, CockroachDB), and `BenchmarkWorkload` times it in the benchmark job.
 
 **The catalog** ([`workload_data.go`](../../internal/corpus/plans/workload_data.go)):
 

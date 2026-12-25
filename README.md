@@ -203,7 +203,7 @@ The provider modules and the Go client release with quarry at one version.
 - **Before v1**, minor releases may change the Go API or the grammar. Patch releases keep the published contract.
 - **Schema documents** carry their own version, independent of module versions.
 - **PostgreSQL 17 or later** for the default collation. `CollationC` compiles for PostgreSQL 14 to 16, with a matching index collation, but those versions are outside the CI matrix.
-- **The test matrix** is PostgreSQL 17 and 18, the SQLite release [supported SQLite](docs/reference/sqlite.md#supported-sqlite) names, which `quarrysql.New` checks when it opens a provider, and the CockroachDB release [`quarrycrdb`'s versions](docs/reference/cockroachdb.md#supported-cockroachdb) name.
+- **The test matrix** is PostgreSQL 19, the SQLite release [supported SQLite](docs/reference/sqlite.md#supported-sqlite) names, which `quarrysql.New` checks when it opens a provider, and the CockroachDB release [`quarrycrdb`'s versions](docs/reference/cockroachdb.md#supported-cockroachdb) name.
 
 ## Dependencies
 

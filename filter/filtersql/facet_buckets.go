@@ -100,10 +100,9 @@ func (sqliteDialect) rangeBound(bound float64, ph string) (any, string, error) {
 // escapeSQLString escapes single quotes for inclusion in a SQL string
 // literal: facet names and range bucket keys, which schemas declare and
 // requests only select, are written into the statement as literals. Doubling
-// the quote is the whole escape only where backslashes are ordinary
-// characters in literals: SQLite always, PostgreSQL under
-// standard_conforming_strings = on, its default since 9.1. A PostgreSQL
-// session that turns it off is not supported.
+// the quote is the whole escape where backslashes are ordinary characters
+// in literals: in SQLite's, and in PostgreSQL 19's and CockroachDB's, which
+// hold standard_conforming_strings on.
 func escapeSQLString(s string) string {
 	if !strings.ContainsRune(s, '\'') {
 		return s

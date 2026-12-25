@@ -133,7 +133,7 @@ func generateSearchSchema(g *core.SchemaGenerator, t reflect.Type) (*SearchSchem
 		}
 		info, err := g.FieldType(field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		fieldType := info.Type
@@ -141,24 +141,24 @@ func generateSearchSchema(g *core.SchemaGenerator, t reflect.Type) (*SearchSchem
 			// Search matches the column's text; a document, an array or a
 			// number has none, and the query would fail at run time. A
 			// ColumnMapper owns its expression and may make one.
-			err = fmt.Errorf("field %s: only string fields are searchable, not %s", field.GoName(), fieldType)
+			err = fmt.Errorf("field %s: only string fields are searchable, not %s", field.Label(), fieldType)
 			return nil, err
 		}
 		if info.Enum != nil {
 			// A label is a value, compared whole as a pattern filter is
 			// not (enumOperators); a search would match parts of it.
-			err = fmt.Errorf("field %s: a database enum field is not searchable; filter it by its labels", field.GoName())
+			err = fmt.Errorf("field %s: a database enum field is not searchable; filter it by its labels", field.Label())
 			return nil, err
 		}
 		expr, err := g.MappedExpr(tableName, fieldName, fieldType, field.Tags().Column)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 
 		column, err := rowColumn(g, field, fieldName, expr)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		fields = append(fields, SearchField{Name: fieldName, Table: tableName, Column: column, Expr: expr})

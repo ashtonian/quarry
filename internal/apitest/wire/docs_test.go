@@ -599,7 +599,8 @@ func mappingListParameterRows(t *testing.T, kept doctable.Kept) [][]string {
 		keep := strings.HasPrefix(name, "Param")
 		return keep
 	}) {
-		require.True(t, filter.IsListParam(name), "filter.Param* %q is no list parameter", name)
+		// offset is a list parameter only where a resource offers it.
+		require.True(t, name == filter.ParamOffset || filter.IsListParam(name), "filter.Param* %q is no list parameter", name)
 		key := "`" + name + "`"
 		rows = append(rows, []string{key, kept.Cell(key, 1), kept.Cell(key, 2), kept.Cell(key, 3), kept.Cell(key, 4)})
 	}

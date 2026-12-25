@@ -89,6 +89,14 @@ func (q *Query[T]) Take(size int) *Query[T] {
 	return next
 }
 
+// Offset skips n rows of the query's order, on a resource that offers offset
+// paging (OffsetPaging). All skips them once, then walks on by cursor.
+func (q *Query[T]) Offset(n int) *Query[T] {
+	next := &Query[T]{expr: q.expr}
+	next.expr.params.Offset = n
+	return next
+}
+
 // After continues from the given cursor.
 func (q *Query[T]) After(cursor filter.Cursor) *Query[T] {
 	next := &Query[T]{expr: q.expr}
@@ -160,7 +168,7 @@ func (e *queryExpr) populationRequest(ctx context.Context, scope Scope, total cl
 	population.params.IncludeTotal = total
 	population.params.Facets = facets
 	p := population.params
-	shapesRows := p.PageSize != 0 || p.Cursor != "" || len(p.Sort) != 0 || len(p.Include) != 0 || len(p.Expand) != 0
+	shapesRows := p.PageSize != 0 || p.Cursor != "" || p.Offset != 0 || len(p.Sort) != 0 || len(p.Include) != 0 || len(p.Expand) != 0
 	if !shapesRows {
 		population.takeZero = true
 	}
@@ -280,8 +288,8 @@ func (e *queryExpr) matching() Target {
 		target := engine.FailedTarget(err)
 		return target
 	}
-	if e.params.PageSize != 0 || e.takeZero || e.params.Cursor != "" {
-		err = errors.New("quarry: a matching write target cannot specify a page size or cursor")
+	if e.params.PageSize != 0 || e.takeZero || e.params.Cursor != "" || e.params.Offset != 0 {
+		err = errors.New("quarry: a matching write target cannot specify a page size, cursor or offset")
 		target := engine.FailedTarget(err)
 		return target
 	}

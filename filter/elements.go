@@ -64,7 +64,8 @@ func documentElements(g *core.SchemaGenerator, field *core.Field, doc *FieldSche
 	fields := make(map[string]*FieldSchema, len(decls))
 	for i, d := range decls {
 		segs := strings.Split(d.Path, ".")
-		d.Facet = nil // elements have no facets: a facet counts rows
+		// Elements have no facets, groups or aggregates: each counts rows.
+		d.Facet, d.Group, d.Aggregates = nil, false, nil
 		f, err := newPathField(placeholder, segs, d, kinds[i])
 		if err != nil {
 			err = fmt.Errorf("element path %s: %w", d.Path, err)

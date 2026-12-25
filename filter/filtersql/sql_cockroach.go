@@ -885,6 +885,40 @@ func (cockroachDialect) timestampKey(expr string) string {
 	return timestampKey
 }
 
+// exactNumber is postgresDialect.exactNumber: CockroachDB reads the same
+// SQL. It reads no float32 (checkTermsFacet).
+func (d cockroachDialect) exactNumber(f *filter.FieldSchema) string {
+	exactNumber := pgExactNumber(d, f)
+	return exactNumber
+}
+
+// aggregateNumbers is postgresDialect.aggregateNumbers: CockroachDB's
+// DECIMAL sum, min and max are exact.
+func (cockroachDialect) aggregateNumbers(fn filter.AggregateFunc, expr string) string {
+	aggregate := pgAggregateNumbers(fn, expr)
+	return aggregate
+}
+
+// numberBucket is postgresDialect.numberBucket: CockroachDB's DECIMAL
+// remainder is exact.
+func (cockroachDialect) numberBucket(value, width string) string {
+	bucket := pgNumberBucket(value, width)
+	return bucket
+}
+
+// averageOrder is postgresDialect.averageOrder: CockroachDB reads the same
+// SQL.
+func (cockroachDialect) averageOrder(sum, count string) string {
+	order := pgAverageOrder(sum, count)
+	return order
+}
+
+// timeBucket is postgresDialect.timeBucket: CockroachDB reads the same SQL.
+func (d cockroachDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string {
+	bucket := pgTimeBucket(d, f, unit)
+	return bucket
+}
+
 // PathExpr is postgresDialect.PathExpr: CockroachDB reads the same SQL.
 func (d cockroachDialect) PathExpr(p *filter.JSONPath, t core.FieldType) string {
 	pathExpr := pgPathExpr(d, p, t)

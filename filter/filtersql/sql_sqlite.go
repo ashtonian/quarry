@@ -731,6 +731,63 @@ func (d sqliteDialect) numberKey(f *filter.FieldSchema) string {
 	return numberKey
 }
 
+// exactNumber is the value's canonical decimal text, numberKey's, which
+// quarry_sum, quarry_min and quarry_max read exactly.
+func (d sqliteDialect) exactNumber(f *filter.FieldSchema) string {
+	exactNumber := d.numberKey(f)
+	return exactNumber
+}
+
+func (sqliteDialect) aggregateNumbers(fn filter.AggregateFunc, expr string) string {
+	name := SQLiteSumFunc
+	switch fn {
+	case filter.AggregateMin:
+		name = SQLiteMinFunc
+	case filter.AggregateMax:
+		name = SQLiteMaxFunc
+	}
+	aggregate := name + "(" + expr + ")"
+	return aggregate
+}
+
+func (sqliteDialect) numberBucket(value, width string) string {
+	bucket := SQLiteBucketFunc + "(" + value + ", " + width + ")"
+	return bucket
+}
+
+func (sqliteDialect) averageOrder(sum, count string) string {
+	order := SQLiteAverageFunc + "(" + sum + ", " + count + ")"
+	return order
+}
+
+// timeBucket cuts the bucket from the canonical text SQLite holds, whose
+// date and hour are its first characters. A week's Monday is the Sunday on
+// or after the day less six days.
+func (d sqliteDialect) timeBucket(f *filter.FieldSchema, unit filter.TimeUnit) string {
+	expr := FieldExpr(d, f)
+	day := "substr(" + expr + ", 1, 10)"
+	switch unit {
+	case filter.UnitWeek:
+		day = "date(" + day + ", 'weekday 0', '-6 days')"
+	case filter.UnitMonth:
+		day = "substr(" + expr + ", 1, 8) || '01'"
+	case filter.UnitQuarter:
+		month := "(CAST(substr(" + expr + ", 6, 2) AS INTEGER) - 1) / 3 * 3 + 1"
+		day = "substr(" + expr + ", 1, 5) || printf('%02d', " + month + ") || '-01'"
+	case filter.UnitYear:
+		day = "substr(" + expr + ", 1, 5) || '01-01'"
+	}
+	if f.DataType == core.FieldTypeDate {
+		return day
+	}
+	if unit == filter.UnitHour {
+		bucket := "substr(" + expr + ", 1, 13) || ':00:00.000000000Z'"
+		return bucket
+	}
+	bucket := day + " || 'T00:00:00.000000000Z'"
+	return bucket
+}
+
 // PathExpr renders p's typed value for SQLite, whose documents are JSON
 // text: json_type selects the member's kind; json_extract reads it. A
 // decimal member is read as the JSON literal `->` returns, which keeps the

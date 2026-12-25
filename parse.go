@@ -63,6 +63,12 @@ func (req *ListRequest) Cursor() string {
 	return cursor
 }
 
+// Offset is the rows the page skips (OffsetPaging); 0 skips none.
+func (req *ListRequest) Offset() int {
+	offset := (*engine.ListRequest)(req).Offset()
+	return offset
+}
+
 // PageSize is the page size: the request's, clamped to the maximum, or the
 // default when it names none; 0 for a request for no rows (NoRows). Both are
 // the resource's, or the PageBounds' it was parsed under.
@@ -97,6 +103,13 @@ func (req *ListRequest) IncludeDeleted() bool {
 func (req *ListRequest) Search() string {
 	search := (*engine.ListRequest)(req).Search()
 	return search
+}
+
+// Grouping is what the request groups and aggregates the matched rows by;
+// nil for nothing. It is a copy.
+func (req *ListRequest) Grouping() *filter.Grouping {
+	grouping := (*engine.ListRequest)(req).Grouping()
+	return grouping
 }
 
 // Facets names facetable fields to count by.
@@ -166,6 +179,11 @@ type ListInput struct {
 	// Sort is the sort grammar: comma-separated fields, '-' for descending.
 	Sort   string
 	Cursor string
+	// Offset skips that many rows of the list, in its sort's order, on a
+	// resource that offers offset paging (OffsetPaging), up to its bound; 0
+	// skips none. An offset on another resource, past the bound, negative or
+	// beside a Cursor is E2067.
+	Offset int
 	// PageSize zero takes the resource's default; a size above its maximum is
 	// clamped, and a negative one is E2067. PageBounds replaces the default
 	// and may lower the maximum.
@@ -190,6 +208,19 @@ type ListInput struct {
 	Include []string
 	Fields  []string
 	Expand  []string
+	// GroupBy, Aggregate, GroupSort and GroupLimit group the matched rows
+	// and aggregate each group's (group_by, aggregate, group_sort,
+	// group_limit), over fields the resource declares groupable or
+	// aggregatable; the page answers them as its Groups. A GroupBy term is
+	// a field's name, "created_at:day" for a calendar bucket or
+	// "price:100" for a numeric one; an Aggregate is "field:function", of
+	// count, sum, avg, min and max; GroupSort names count, a term or an
+	// aggregate, '-' for descending. GroupLimit 0, or one above the
+	// resource's bound, is the bound (MaxGroups).
+	GroupBy    []string
+	Aggregate  []string
+	GroupSort  []string
+	GroupLimit int
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation (`fields[relation]`): names of the related resource's
 	// response fields, trimmed, empty and repeated ones dropped. Each

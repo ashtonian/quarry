@@ -253,6 +253,11 @@ type FieldSchema struct {
 	Description string
 	Facetable   bool
 	Searchable  bool
+	// Groupable lets a list group its rows by the field (group_by).
+	Groupable bool
+	// Aggregates are the functions a list may apply to the field's values
+	// (aggregate), count among them; nil for a field that takes none.
+	Aggregates []AggregateFunc
 	// Includable opts a relation field into a request's include parameter
 	// (filtersql.ParseIncludeNames). Valid only when Relation is non-nil. It
 	// gates what a client may ask for, not what a server reads for itself.

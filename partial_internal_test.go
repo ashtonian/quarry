@@ -33,6 +33,7 @@ func TestWithItems_KeepsEveryPageMember(t *testing.T) {
 		Truncated: map[string][]string{"tags": {"a"}},
 		Expanded:  map[string]map[string]any{"tags": {"red": &Partial[partialRow]{Item: partialRow{ID: "red"}}}},
 		Facets:    map[string][]filter.FacetBucket{"name": {{Key: "x", Count: 1}}},
+		Groups:    &filter.Groups{Items: []filter.Group{{Count: 2}}},
 	}
 	partial := engine.WithItems(page, partialItems(page.Items, nil))
 	src, dst := reflect.ValueOf(page).Elem(), reflect.ValueOf(partial).Elem()

@@ -198,6 +198,7 @@ func WithItems[I, J any](page *filter.Page[I], items []J) *filter.Page[J] {
 		Truncated: page.Truncated,
 		Expanded:  page.Expanded,
 		Facets:    page.Facets,
+		Groups:    page.Groups,
 	}
 	return out
 }

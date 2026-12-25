@@ -303,7 +303,7 @@ quarry-sqlc-example-check:
 	cd $(QUARRY_SQLC_EXAMPLE) && GOWORK=off go mod tidy -diff && GOWORK=off go vet -tags=integration ./... && GOWORK=off $(GOFIX) -diff -tags=integration ./... && GOWORK=off $(STATICCHECK) -tags=integration ./... && GOWORK=off $(GOLANGCI_LINT_EVERY) --build-tags=integration ./... && GOWORK=off go test $(RACE) -tags=integration -count=1 ./...
 
 ## quarry-sqlc-generate: regenerate the sqlc example's fixed queries
-## (internal/pgdb, internal/litedb, internal/taggeddb) from its sqlc.yaml with
+## (internal/pgdb, internal/litedb, internal/onestructdb) from its sqlc.yaml with
 ## the pinned sqlc.
 quarry-sqlc-generate:
 	cd $(QUARRY_SQLC_EXAMPLE) && $(SQLC) generate

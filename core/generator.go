@@ -3,8 +3,10 @@ package core
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ashtonian/quarry/internal/shapes"
 )
@@ -65,6 +67,9 @@ type GeneratorOptions struct {
 	// though one is a character from a key quarry reads ("path" beside
 	// "paths"). Any other such key fails schema generation as a misspelling.
 	ForeignTagKeys []string
+
+	// rows are the fields declared in code, beside struct tags (WithFields).
+	rows []declaredRow
 }
 
 // SQLColumnMapper maps a field's column to the SQL expression that reads it.
@@ -170,6 +175,11 @@ type SchemaGenerator struct {
 	// opts are fixed when the generator is built: every schema it generates
 	// for the life of a resource reads the same options.
 	opts GeneratorOptions
+	// declared are opts.rows by row type, and walks the walk of each such
+	// type, built once so every view reads the same fields (reflect.Type ->
+	// func() (*StructFields, error)).
+	declared map[reflect.Type][]declaredRow
+	walks    sync.Map
 }
 
 // NewSchemaGenerator creates a SchemaGenerator with the given options. The
@@ -184,7 +194,16 @@ func NewSchemaGenerator(opts ...GeneratorOption) *SchemaGenerator {
 	o.DefaultFilterOps = cloneOpNames(o.DefaultFilterOps)
 	o.DefaultPatchOps = cloneOpNames(o.DefaultPatchOps)
 	o.ForeignTagKeys = slices.Clone(o.ForeignTagKeys)
-	schemaGenerator := &SchemaGenerator{opts: o}
+	o.rows = slices.Clone(o.rows)
+	var declared map[reflect.Type][]declaredRow
+	for _, d := range o.rows {
+		if declared == nil {
+			declared = make(map[reflect.Type][]declaredRow, 1)
+		}
+		rowType := d.row.Type().Elem()
+		declared[rowType] = append(declared[rowType], d)
+	}
+	schemaGenerator := &SchemaGenerator{opts: o, declared: declared}
 	return schemaGenerator
 }
 

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ashtonian/quarry"
@@ -22,6 +23,7 @@ const (
 	componentFailure        = "Failure"
 	componentPageInfo       = "PageInfo"
 	componentFacetBucket    = "FacetBucket"
+	componentRowGroups      = "RowGroups"
 	componentCreateIndexes  = "CreateIndexes"
 	componentSchemaDocument = "SchemaDocument"
 	componentSchemaList     = "SchemaList"
@@ -53,24 +55,27 @@ var resourceSuffixes = []string{ //nolint:gochecknoglobals // read-only
 // sharedComponents are the components every document holds.
 var sharedComponents = []string{ //nolint:gochecknoglobals // read-only
 	componentProblem, componentCode, componentFailure, componentPageInfo, componentFacetBucket,
-	componentCreateIndexes, componentSchemaDocument, componentSchemaList,
+	componentRowGroups, componentCreateIndexes, componentSchemaDocument, componentSchemaList,
 }
 
 // The members of quarry's answers (client.CreateAnswer, PatchAnswer,
 // DeleteAnswer, client.Failure, client.Error, filter.Page, quarry.Row).
 const (
-	memberItems     = "items"
-	memberPageInfo  = "page_info"
-	memberRelations = "_relations"
-	memberTruncated = "_truncated"
-	memberExpanded  = "_expanded"
-	memberFacets    = "facets"
-	memberCreated   = "created"
-	memberUpdated   = "updated"
-	memberExisting  = "existing"
-	memberIndexes   = "indexes"
-	memberDeleted   = "deleted"
-	memberFailed    = "failed"
+	memberItems         = "items"
+	memberPageInfo      = "page_info"
+	memberRelations     = "_relations"
+	memberTruncated     = "_truncated"
+	memberPathRelations = "_path_relations"
+	memberPathTruncated = "_path_truncated"
+	memberExpanded      = "_expanded"
+	memberFacets        = "facets"
+	memberGroups        = "groups"
+	memberCreated       = "created"
+	memberUpdated       = "updated"
+	memberExisting      = "existing"
+	memberIndexes       = "indexes"
+	memberDeleted       = "deleted"
+	memberFailed        = "failed"
 )
 
 // extensionQuarry is the extension a resource's read shape carries: what
@@ -86,8 +91,11 @@ type quarryExtension struct {
 	// document at, when the document describes them.
 	Schema string `json:"schema,omitempty"`
 	// Key are the key's columns, in the order an item path names them.
-	Key        []string                     `json:"key,omitempty"`
-	Facetable  []string                     `json:"facetable,omitempty"`
+	Key       []string `json:"key,omitempty"`
+	Facetable []string `json:"facetable,omitempty"`
+	Groupable []string `json:"groupable,omitempty"`
+	// Aggregates are each aggregatable field's functions.
+	Aggregates map[string][]string          `json:"aggregates,omitempty"`
 	Searchable []string                     `json:"searchable,omitempty"`
 	Relations  map[string]relationExtension `json:"relations,omitempty"`
 }
@@ -159,6 +167,24 @@ func (b *builder) addShared() error {
 		Properties:           map[string]*Schema{"key": {Type: Types{"string"}}, "count": count},
 		AdditionalProperties: Boolean(false),
 	}
+	// A key or a value is canonical text, null where there is none.
+	texts := &Schema{Type: Types{"object"}, AdditionalProperties: &Schema{Type: Types{"string", "null"}}}
+	group := &Schema{
+		Type:                 Types{"object"},
+		Required:             []string{"key", "count"},
+		Properties:           map[string]*Schema{"key": texts, "count": count, "values": texts},
+		AdditionalProperties: Boolean(false),
+	}
+	rowGroups := &Schema{
+		Type:        Types{"object"},
+		Description: "The matched rows' groups and aggregates; truncated reports more groups than items.",
+		Required:    []string{memberItems, "truncated"},
+		Properties: map[string]*Schema{
+			memberItems: {Type: Types{"array"}, Items: group},
+			"truncated": {Type: Types{"boolean"}},
+		},
+		AdditionalProperties: Boolean(false),
+	}
 	positions := &Schema{Type: Types{"array", "null"}, Items: &Schema{Type: Types{"integer"}, Minimum: number("0")}}
 	indexes := &Schema{
 		Type:                 Types{"object"},
@@ -180,7 +206,7 @@ func (b *builder) addShared() error {
 	}
 	for name, schema := range map[string]*Schema{
 		componentCode: code, componentProblem: problem, componentFailure: failure, componentPageInfo: pageInfo,
-		componentFacetBucket: bucket, componentCreateIndexes: indexes, componentSchemaDocument: document, componentSchemaList: list,
+		componentFacetBucket: bucket, componentRowGroups: rowGroups, componentCreateIndexes: indexes, componentSchemaDocument: document, componentSchemaList: list,
 	} {
 		_, err = b.component(name, schema)
 		if err != nil {
@@ -244,6 +270,15 @@ func (b *builder) extension(r *resource) quarryExtension {
 		if field.Facetable {
 			ext.Facetable = append(ext.Facetable, name)
 		}
+		if field.Groupable {
+			ext.Groupable = append(ext.Groupable, name)
+		}
+		if len(field.Aggregates) > 0 {
+			if ext.Aggregates == nil {
+				ext.Aggregates = make(map[string][]string)
+			}
+			ext.Aggregates[name] = field.Aggregates
+		}
 		if field.Relation == nil {
 			continue
 		}
@@ -285,6 +320,34 @@ func (r *resource) relations(expandable bool) []string {
 	return names
 }
 
+// paths are the paths of two relations or more r's lists and gets expand,
+// in order.
+func (r *resource) paths() []string {
+	if r.doc.List == nil {
+		return nil
+	}
+	paths := slices.Sorted(maps.Keys(r.doc.List.ExpandPaths))
+	return paths
+}
+
+// expandable are the names expand takes of r: its expandable relations,
+// then its paths.
+func (r *resource) expandable() []string {
+	names := slices.Concat(r.relations(true), r.paths())
+	return names
+}
+
+// targetOf is the resource the relation or path name of r's expansions
+// reaches.
+func (r *resource) targetOf(name string) string {
+	field, ok := r.doc.Filter.Fields[name]
+	if ok {
+		return field.Relation.Target
+	}
+	target := r.doc.List.ExpandPaths[name].Target
+	return target
+}
+
 // open reports that a view of r may declare fields r's document does not
 // (exchange.RegisterResourceViews): the names a request may give are then
 // not all known.
@@ -317,45 +380,21 @@ func texts() *Schema {
 // carries beside its items for what the request includes and expands:
 // _relations, each relation's keys, by owner on a page; _truncated, the
 // relations, or each relation's owners, cut at the per-owner cap; and
-// _expanded, each expanded relation's rows by key.
+// _expanded, each expanded relation's rows by key. A path's keys are by
+// owner, the rows the shorter path expands: on a page beside the relations',
+// on a row in _path_relations and _path_truncated.
 func (b *builder) relatedMembers(r *resource, owners bool) (map[string]*Schema, error) {
 	open := b.open(r)
-	keys := func(string) (*Schema, error) {
-		if !owners {
-			keyTexts := texts()
-			return keyTexts, nil
-		}
-		byOwner := &Schema{Type: Types{"object"}, AdditionalProperties: texts()}
-		return byOwner, nil
+	byOwner := func(string) (*Schema, error) {
+		owned := &Schema{Type: Types{"object"}, AdditionalProperties: texts()}
+		return owned, nil
 	}
-	relations, err := names(r.relations(false), keys, open)
-	if err != nil {
-		return nil, err
-	}
-	var truncated *Schema
-	if owners {
-		ownerTexts := func(string) (*Schema, error) {
-			owned := texts()
-			return owned, nil
-		}
-		truncated, err = names(r.relations(false), ownerTexts, open)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		named := make([]any, 0)
-		for _, name := range r.relations(false) {
-			named = append(named, name)
-		}
-		element := &Schema{Type: Types{"string"}}
-		if !open {
-			element.Enum = named
-		}
-		truncated = &Schema{Type: Types{"array"}, Items: element}
+	ownerTexts := func(string) (*Schema, error) {
+		owned := texts()
+		return owned, nil
 	}
 	rows := func(name string) (*Schema, error) {
-		target := r.doc.Filter.Fields[name].Relation.Target
-		targetResource, err := b.resource(target)
+		targetResource, err := b.resource(r.targetOf(name))
 		if err != nil {
 			return nil, err
 		}
@@ -366,12 +405,43 @@ func (b *builder) relatedMembers(r *resource, owners bool) (map[string]*Schema, 
 		byKey := &Schema{Type: Types{"object"}, AdditionalProperties: shape}
 		return byKey, nil
 	}
-	expanded, err := names(r.relations(true), rows, open)
+	expanded, err := names(r.expandable(), rows, open)
 	if err != nil {
 		return nil, err
 	}
-	members := map[string]*Schema{memberRelations: relations, memberTruncated: truncated, memberExpanded: expanded}
-	return members, nil
+	members := map[string]*Schema{memberExpanded: expanded}
+	if owners {
+		keyed := slices.Concat(r.relations(false), r.paths())
+		members[memberRelations], err = names(keyed, byOwner, open)
+		if err != nil {
+			return nil, err
+		}
+		members[memberTruncated], err = names(keyed, ownerTexts, open)
+		return members, err
+	}
+	members[memberRelations], err = names(r.relations(false), ownerTexts, open)
+	if err != nil {
+		return nil, err
+	}
+	named := make([]any, 0)
+	for _, name := range r.relations(false) {
+		named = append(named, name)
+	}
+	element := &Schema{Type: Types{"string"}}
+	if !open {
+		element.Enum = named
+	}
+	members[memberTruncated] = &Schema{Type: Types{"array"}, Items: element}
+	paths := r.paths()
+	if len(paths) == 0 {
+		return members, nil
+	}
+	members[memberPathRelations], err = names(paths, byOwner, open)
+	if err != nil {
+		return nil, err
+	}
+	members[memberPathTruncated], err = names(paths, ownerTexts, open)
+	return members, err
 }
 
 // rowSchema is a get's answer: r's read shape, with the related keys and
@@ -417,8 +487,12 @@ func (b *builder) pageSchema(r *resource) (*Schema, error) {
 			return nil, err
 		}
 	}
+	groupable, aggregates := r.groupable(), r.aggregates()
+	if len(groupable) > 0 || len(aggregates) > 0 {
+		members[memberGroups] = RefTo(componentRowGroups)
+	}
 	page := &Schema{
-		Description:          fmt.Sprintf("A page of %s: its rows, the cursors either side, and what the request includes, expands and facets.", r.table),
+		Description:          fmt.Sprintf("A page of %s: its rows, the cursors either side, and what the request includes, expands, facets and groups.", r.table),
 		Type:                 Types{"object"},
 		Required:             []string{memberItems, memberPageInfo},
 		Properties:           members,
@@ -772,10 +846,15 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 		filter.ParamFilter:       RefTo(filterName),
 		filter.ParamSort:         {Type: Types{"string"}, Description: "The sort fields, comma-separated, each descending after a \"-\"."},
 		filter.ParamCursor:       {Type: Types{"string"}},
-		filter.ParamPageSize:     {Type: Types{"integer"}, Minimum: number("0"), Description: "Rows per page, at most the resource's maximum; 0 for the facets or the total alone."},
+		filter.ParamPageSize:     {Type: Types{"integer"}, Minimum: number("0"), Description: "Rows per page, at most the resource's maximum; 0 for the facets, the groups or the total alone."},
 		filter.ParamIncludeTotal: includeTotal,
 		filter.ParamInclude:      nameEnum(r.relations(false), open),
-		filter.ParamExpand:       nameEnum(r.relations(true), open),
+		filter.ParamExpand:       nameEnum(r.expandable(), open),
+	}
+	offset := offsetSchema(r)
+	if offset != nil {
+		offset.Description = offsetDescription
+		properties[filter.ParamOffset] = offset
 	}
 	if r.keepsDeletedRows() {
 		properties[filter.ParamIncludeDeleted] = &Schema{Type: Types{"boolean"}}
@@ -789,6 +868,9 @@ func (b *builder) listBodySchema(r *resource) (*Schema, error) {
 	}
 	if slices.Contains(r.doc.Operations, string(quarry.OperationFacets)) {
 		properties[filter.ParamFacets] = nameEnum(r.facetable(), open)
+	}
+	for _, param := range b.groupingParameters(r) {
+		properties[param.name] = param.schema
 	}
 	expandFields, err := b.expandFields(r)
 	if err != nil {
@@ -816,13 +898,70 @@ func (r *resource) facetable() []string {
 	return facetable
 }
 
-// expandFields are the field masks of r's expandable relations, by their
-// parameter (filter.ExpandFieldsParam): each an array of the target's
+// groupable are r's groupable fields, in order.
+func (r *resource) groupable() []string {
+	var groupable []string
+	for _, name := range r.filterFields() {
+		if r.doc.Filter.Fields[name].Groupable {
+			groupable = append(groupable, name)
+		}
+	}
+	return groupable
+}
+
+// aggregates are the aggregates r takes, "field:function", in the fields'
+// order.
+func (r *resource) aggregates() []string {
+	var aggregates []string
+	for _, name := range r.filterFields() {
+		for _, fn := range r.doc.Filter.Fields[name].Aggregates {
+			aggregates = append(aggregates, name+":"+fn)
+		}
+	}
+	return aggregates
+}
+
+// groupingParameter is one list parameter of a grouping: an array of
+// names, sent comma-separated in a query, or the integer group_limit.
+type groupingParameter struct {
+	name, description string
+	schema            *Schema
+}
+
+// groupingParameters are the grouping parameters r's list takes: none
+// without a groupable or an aggregatable field.
+func (b *builder) groupingParameters(r *resource) []groupingParameter {
+	var params []groupingParameter
+	groupable := r.groupable()
+	aggregates := r.aggregates()
+	if len(groupable) > 0 {
+		terms := "Up to " + strconv.Itoa(filter.MaxGroupTerms) + " terms to group by, of " + strings.Join(groupable, ", ") +
+			"; a date or a timestamp by calendar unit in UTC (created_at:day; hour, day, week, month, quarter or year), a number by width (price:100)."
+		params = append(params, groupingParameter{filter.ParamGroupBy, terms, &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"string"}}}})
+	}
+	if len(aggregates) > 0 {
+		schema := nameEnum(aggregates, b.open(r))
+		schema.MaxItems = &r.doc.List.MaxAggregates
+		params = append(params, groupingParameter{filter.ParamAggregate, "Aggregates over each group, or without group_by over every matched row.", schema})
+	}
+	if len(groupable) == 0 {
+		return params
+	}
+	limit := "The most groups answered; above " + strconv.Itoa(r.doc.List.MaxGroups) + ", that many."
+	params = append(params,
+		groupingParameter{filter.ParamGroupSort, "count, a group_by term or an aggregate to order groups by, each descending after a \"-\".", &Schema{Type: Types{"array"}, Items: &Schema{Type: Types{"string"}}}},
+		groupingParameter{filter.ParamGroupLimit, limit, &Schema{Type: Types{"integer"}, Minimum: number("1")}},
+	)
+	return params
+}
+
+// expandFields are the field masks of r's expandable relations and paths, by
+// their parameter (filter.ExpandFieldsParam): each an array of the target's
 // mask fields.
 func (b *builder) expandFields(r *resource) (map[string]*Schema, error) {
 	masks := make(map[string]*Schema)
-	for _, name := range r.relations(true) {
-		target, err := b.resource(r.doc.Filter.Fields[name].Relation.Target)
+	for _, name := range r.expandable() {
+		target, err := b.resource(r.targetOf(name))
 		if err != nil {
 			return nil, err
 		}

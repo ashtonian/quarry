@@ -513,11 +513,12 @@ func (r *routes) list(ctx context.Context, req Request, scope quarry.Scope) (Res
 
 // page is the page a list answers: read under the request's field mask,
 // its columns alone, when it has one. A request for no rows that asks for
-// its total alone is counted (counted); one that asks for facets reads
-// them and its total together, as a list for no rows does.
+// its total alone is counted (counted); one that asks for facets or groups
+// reads them and its total together, as a list for no rows does.
 func (r *routes) page(ctx context.Context, lr *quarry.ListRequest, scope quarry.Scope) (any, error) {
 	facets := lr.Facets()
-	if lr.NoRows() && len(facets) == 0 {
+	grouping := lr.Grouping()
+	if lr.NoRows() && len(facets) == 0 && grouping == nil {
 		counted, err := r.counted(ctx, lr, scope)
 		return counted, err
 	}
@@ -626,7 +627,8 @@ func (r *routes) untagged(ctx context.Context, gr *quarry.GetRequest, key quarry
 func requestedRow(row quarry.Row[any], gr *quarry.GetRequest) quarry.Row[any] {
 	included := gr.Include()
 	expanded := gr.Expand()
-	shown := quarry.Row[any]{Item: row.Item, Expanded: row.Expanded}
+	// A path is read only when asked for: a tagger reads relations alone.
+	shown := quarry.Row[any]{Item: row.Item, PathRelations: row.PathRelations, PathTruncated: row.PathTruncated, Expanded: row.Expanded}
 	for _, name := range slices.Sorted(maps.Keys(row.Relations)) {
 		keys := row.Relations[name]
 		asked := slices.Contains(included, name) || slices.Contains(expanded, name)
@@ -650,7 +652,7 @@ func requestedRow(row quarry.Row[any], gr *quarry.GetRequest) quarry.Row[any] {
 }
 
 // rowMembers are the members a row's JSON carries beside its item's.
-var rowMembers = []string{"_relations", "_truncated", "_expanded"} //nolint:gochecknoglobals // read-only
+var rowMembers = []string{"_relations", "_truncated", "_path_relations", "_path_truncated", "_expanded"} //nolint:gochecknoglobals // read-only
 
 // maskRow is row's JSON under a field mask: the item's members the mask
 // names, and the row's own members.

@@ -173,6 +173,21 @@ describe("expansion validation", () => {
     expect(() => { children.validateExpandFields("children", ["note"]); }).toThrow("response field 'note' of relation 'children' does not exist");
   });
 
+  it("takes a path the document lists, and masks its rows and those it runs through", () => {
+    const deep = new SchemaValidator({
+      version: SCHEMA_VERSION, resource: "owners",
+      list: {
+        default_page_size: 50, max_page_size: 200, max_expand_rows: 500,
+        expand_depth: 2, expand_paths: { "children.tags": { kind: "many_to_many", target: "tags", expand_limit: 20 } },
+      },
+      filter: { fields: { children: { name: "children", data_type: "string", operators: ["eq"], expandable: true, expand_limit: 20, relation: { kind: "has_many", target: "items" } } } },
+    });
+    expect(() => { deep.validateExpand(["children.tags"], ["children", "children.tags"]); }).not.toThrow();
+    expect(() => { deep.validateExpand(["children"], ["children.tags"]); }).toThrow("fields[children.tags] masks the rows of a relation the list does not expand");
+    expect(deep.expandableFields()).toEqual(["children", "children.tags"]);
+    expect(deep.relationTarget("children.tags")).toBe("tags");
+  });
+
   describe("a page's share of the expanded rows", () => {
     const bounded = new SchemaValidator({
       version: SCHEMA_VERSION, resource: "owners",
@@ -228,7 +243,7 @@ describe("expansion validation", () => {
       const refused = c.error && expect.objectContaining({ field: c.error.field ?? c.error.parameter, code: c.error.code, detail: c.error.message }) as Error;
       const pageSizes = c.page_bounds === undefined ? [c.page_rows, c.page_size] : [c.page_rows];
       for (const pageSize of pageSizes) {
-        for (const name of Object.keys(c.relations)) {
+        for (const name of [...Object.keys(c.relations), ...Object.keys(c.list.expand_paths ?? {})]) {
           if (refused === undefined) {
             expect(v.expandPerItem(name, c.expand, pageSize), name).toBe(c.per_item?.[name]);
           } else {

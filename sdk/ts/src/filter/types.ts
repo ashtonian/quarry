@@ -1,6 +1,6 @@
 import type { FieldType, WriteOperation } from "../core/types.js";
 import type { Wire } from "../core/wire.js";
-import type { ExpandableField, ExpandFields, FilterExpression, IncludableField, ListFacetField, MaskField, SortableField, SortString } from "./capabilities.js";
+import type { AggregateName, ExpandableField, ExpandFields, FilterExpression, GroupTerm, IncludableField, ListFacetField, MaskField, SortableField, SortString } from "./capabilities.js";
 
 export type { FilterExpression } from "./capabilities.js";
 
@@ -116,6 +116,9 @@ export interface FilterSchema {
   fields: Record<string, FilterFieldSchema>;
 }
 
+/** A function a list aggregates a field by (mirrors Go filter.AggregateFunc). */
+export type AggregateFunc = "count" | "sum" | "avg" | "min" | "max";
+
 /** A single filterable field with UI metadata (mirrors Go client.FilterFieldSchema). */
 export interface FilterFieldSchema {
   name: string;
@@ -137,6 +140,10 @@ export interface FilterFieldSchema {
   range_facet?: boolean;
   number_kind?: string;
   facetable?: boolean;
+  /** A list may group by the field (`groupBy`). */
+  groupable?: boolean;
+  /** The functions a list may aggregate the field by (`aggregate`). */
+  aggregates?: AggregateFunc[];
   searchable?: boolean;
   /** A relation field whose related IDs a list can project (`include`). */
   includable?: boolean;
@@ -211,12 +218,17 @@ export interface ListOptions<X> {
   /** `cursor` — a `page_info` cursor from an earlier page: its `end_cursor`
    *  fetches the page after it, its `start_cursor` the page before it. */
   cursor?: string;
+  /** `offset` — rows to skip before the page, on a resource that offers
+   *  offset paging, up to its `list.max_offset`; 0 or unset skips none. It
+   *  excludes `cursor`: `listAll` skips once and walks on by cursor. */
+  offset?: number;
   /** `page_size`; 0 or unset is the server's default. */
   pageSize?: number;
-  /** `page_size=0` — no rows, only the facets and the total, so the server
-   *  reads no page. It needs `facets` or `includeTotal`, and a `pageSize`,
-   *  `cursor`, `sort`, `include`, `fields`, `expand` or `expandFields`
-   *  beside it shapes rows: the client throws the server's refusal of
+  /** `page_size=0` — no rows, only the facets, the groups and the total, so
+   *  the server reads no page. It needs `facets`, `groupBy`, `aggregate` or
+   *  `includeTotal`, and a `pageSize`,
+   *  `cursor`, `offset`, `sort`, `include`, `fields`, `expand` or
+   *  `expandFields` beside it shapes rows: the client throws the server's refusal of
    *  each before sending, a `SchemaValidationError` of E2067 naming the
    *  parameter, whatever `validateBeforeSend`. */
   noRows?: boolean;
@@ -231,6 +243,21 @@ export interface ListOptions<X> {
   include?: readonly IncludableField<X>[];
   /** `facets` — facetable fields whose counts over the matched rows the page carries in `facets`. */
   facets?: readonly ListFacetField<X>[];
+  /** `group_by` — up to three terms the matched rows are grouped by, each a
+   *  groupable field, or with a bucket: `"created_at:day"` (`hour`, `day`,
+   *  `week`, `month`, `quarter` or `year`, in UTC; a date takes no `hour`)
+   *  or `"price:100"`, a number's width. The page carries them in `groups`. */
+  groupBy?: readonly GroupTerm<X>[];
+  /** `aggregate` — `"field:function"` computed over each group, of a field's
+   *  `aggregates`; without `groupBy`, over every matched row as one group. */
+  aggregate?: readonly AggregateName<X>[];
+  /** `group_sort` — orders the groups by `"count"`, a `groupBy` term or an
+   *  `aggregate`, `-` for descending, then by the terms, NULL last. */
+  groupSort?: readonly string[];
+  /** `group_limit` — the most groups answered; 0, or more than the
+   *  resource's `list.max_groups`, is that many. `groups.truncated` reports
+   *  more. */
+  groupLimit?: number;
   /** `fields` — the response field mask: the members each item carries.
    *  The server refuses a name that is no field of its response (E2071);
    *  `validateBeforeSend` checks each against the schema document's
@@ -290,6 +317,26 @@ export interface ListResult<T> {
   _expanded?: Record<string, Record<string, Record<string, unknown>>>;
   /** `facets` counts: field → buckets, terms by count then key, ranges as declared. */
   facets?: FacetResult;
+  /** The matched rows' groups and aggregates, when the list named `groupBy`
+   *  or `aggregate`. */
+  groups?: Groups;
+}
+
+/** The groups of a grouped list (mirrors Go filter.Groups). */
+export interface Groups {
+  items: Group[];
+  /** The matched rows make more groups than `items`. */
+  truncated: boolean;
+}
+
+/** One group (mirrors Go filter.Group). Keys and values are canonical text,
+ *  `null` for NULL. */
+export interface Group {
+  /** Each term's value or bucket, by the term as the request spells it. */
+  key: Record<string, string | null>;
+  count: number;
+  /** Each aggregate, by its name (`"price:sum"`). */
+  values?: Record<string, string | null>;
 }
 
 /** Options for a facet request: the population whose counts to return. */

@@ -306,27 +306,44 @@ func (g GetRead) unrepeated(table string) error {
 	return err
 }
 
-// firstRelated are the related keys of the page's first row, by relation,
-// and the relations whose keys were cut for it at their cap, in name
-// order (GotRow).
-func (g GetRead) firstRelated() (relations map[string][]string, truncated []string) {
+// relatedTo sets on got what the page of a get of one key carries of its
+// relations: of its row, the related keys by relation and the relations cut
+// for it, and of each expanded path, whose owners are rows that row
+// expands, the whole of both.
+func (g GetRead) relatedTo(got *GotRow) {
 	owner := g.rowIDs[0]
-	for field, owners := range g.Page.Relations {
+	for name, owners := range g.Page.Relations {
+		path := isPath(name)
+		if path {
+			if got.PathRelations == nil {
+				got.PathRelations = make(map[string]map[string][]string, len(g.Page.Relations))
+			}
+			got.PathRelations[name] = owners
+			continue
+		}
 		keys, named := owners[owner]
 		if !named {
 			continue
 		}
-		if relations == nil {
-			relations = make(map[string][]string, len(g.Page.Relations))
+		if got.Relations == nil {
+			got.Relations = make(map[string][]string, len(g.Page.Relations))
 		}
-		relations[field] = keys
+		got.Relations[name] = keys
 	}
-	for _, field := range slices.Sorted(maps.Keys(g.Page.Truncated)) {
-		if slices.Contains(g.Page.Truncated[field], owner) {
-			truncated = append(truncated, field)
+	for _, name := range slices.Sorted(maps.Keys(g.Page.Truncated)) {
+		owners := g.Page.Truncated[name]
+		path := isPath(name)
+		if path {
+			if got.PathTruncated == nil {
+				got.PathTruncated = make(map[string][]string, len(g.Page.Truncated))
+			}
+			got.PathTruncated[name] = owners
+			continue
+		}
+		if slices.Contains(owners, owner) {
+			got.Truncated = append(got.Truncated, name)
 		}
 	}
-	return relations, truncated
 }
 
 // GotRow is the row a get of one key read (GetOne), without its row type.
@@ -338,7 +355,11 @@ type GotRow struct {
 	Mask      *FieldMask
 	Relations map[string][]string
 	Truncated []string
-	Expanded  map[string]map[string]any
+	// PathRelations and PathTruncated are the related keys of each expanded
+	// path, and its owners cut at their cap, by path.
+	PathRelations map[string]map[string][]string
+	PathTruncated map[string][]string
+	Expanded      map[string]map[string]any
 }
 
 // GetOne reads the row of key under s, as quarry.Resource.Get does, or
@@ -354,9 +375,9 @@ func (r *Core) GetOne(ctx context.Context, req *GetRequest, key Key, s Scope, op
 		err = fmt.Errorf("quarry: %s: key %s: %w", r.Table, corevalue.KeyText(read.Target.Keys[0]), ErrNotFound)
 		return GotRow{}, err
 	}
-	relations, truncated := read.firstRelated()
 	item := read.Page.Rows.Row(0)
-	got := GotRow{Item: item, Mask: read.Mask, Relations: relations, Truncated: truncated, Expanded: read.Page.Expanded}
+	got := GotRow{Item: item, Mask: read.Mask, Expanded: read.Page.Expanded}
+	read.relatedTo(&got)
 	return got, nil
 }
 
@@ -468,23 +489,19 @@ func (r *Core) composeGet(req *GetRequest, keys []Key, s Scope) (composedGet, ke
 }
 
 // expansionsOver are expand, a request's expansions, for a page of rows
-// rows: each owner's share of the related rows a read expands
-// (expandShare), at most its relation's ExpandLimit. ErrTooManyRows when
-// the share holds no row an owner.
+// rows: each owner's share of the related rows a read expands (shareRows).
+// ErrTooManyRows when the share holds no row an owner.
 func (r *Core) expansionsOver(expand []listExpansion, rows int) ([]listExpansion, error) {
 	if len(expand) == 0 {
 		return nil, nil
 	}
-	perOwner := r.expandShare(len(expand), rows)
-	if perOwner == 0 {
+	out := slices.Clone(expand)
+	shared := r.shareRows(out, rows)
+	if !shared {
 		share := r.maxExpand / len(expand)
 		err := fmt.Errorf("quarry: %s: get of %d keys expanding %d relations: at most %d keys, its share of the %d related rows a read expands: %w",
 			r.Table, rows, len(expand), share, r.maxExpand, ErrTooManyRows)
 		return nil, err
-	}
-	out := slices.Clone(expand)
-	for i := range out {
-		out[i].perOwner = min(out[i].exp.limit, perOwner)
 	}
 	return out, nil
 }

@@ -162,7 +162,7 @@
     "conf_entities": {
       "version": 2,
       "resource": "conf_entities",
-      "revision": "72d372e3d405f19eb098433d3871262a",
+      "revision": "02398240d4b6b100f5c4f1920b850ddc",
       "key": [
         "id"
       ],
@@ -515,6 +515,13 @@
               "lte",
               "in",
               "nin"
+            ],
+            "aggregates": [
+              "count",
+              "sum",
+              "avg",
+              "min",
+              "max"
             ]
           },
           "ratio": {
@@ -587,7 +594,8 @@
               "offline",
               "error"
             ],
-            "facetable": true
+            "facetable": true,
+            "groupable": true
           },
           "subnet": {
             "name": "subnet",
@@ -752,7 +760,9 @@
         "totals": [
           "exact",
           "estimated"
-        ]
+        ],
+        "max_groups": 100,
+        "max_aggregates": 8
       },
       "write": {
         "max_rows": 500,

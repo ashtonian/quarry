@@ -227,7 +227,7 @@ The resource methods (`List`, `Facets`, `Get`, `quarryplan.QueryStatement`, `Cre
 - `parse_canonical: document: decoding the stored document: …` (or `array:<type>: …`): a merge, a member write, an append or a statement with the change predicate (`SkipUnchanged`, `patch.WithChangePredicate`) met a row whose document or array column another writer filled with text that is not JSON, or not valid UTF-8; nothing was written. A resource's update that skips unchanged rows of an untyped document usually fails first, reading its targets (`quarry: <table>: current: column <col>: …`). Find the rows with `SELECT … WHERE json_valid(col) = 0`, then repair the value, or write it with an update that does not skip unchanged rows, which replaces it. PostgreSQL fails the same statement with `invalid input syntax for type json`.
 - `parse_geo_near: geo: decode point: …`: the stored point is not JSON (`json()` in the plan reports malformed JSON first). `want the point's member names as text`, `want the point as JSON text`, `want a number for operand n`, `parse_geo_covered_by: want the polygon as a WKB blob` or `geo: want a little-endian one-ring polygon WKB`: hand-written SQL called a geo function with arguments `filtersql.SQLite` never binds. The operands are checked before the point, so the error comes on the first row, a NULL point's included. The dialect passes `json(column)`, the member names as text, numbers, and the polygon `geo.AppendPolygonWKB` writes.
 
-The constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc` and `CanonicalFunc` hold the SQL names below, as `filtersql.SQLite` calls them. A program that writes a schema's SQL without opening a database, such as a generator, takes the decimal functions' names and the collation's from [`filter`](../filter/README.md) (`filtersql.SQLiteDecimalFunc`, `filtersql.SQLiteDecimalCollation`), which links no driver.
+The constants `AverageFunc`, `BucketFunc`, `SumFunc`, `MinFunc`, `MaxFunc`, `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc` and `CanonicalFunc` hold the SQL names below, as `filtersql.SQLite` calls them. A program that writes a schema's SQL without opening a database, such as a generator, takes the decimal functions' names and the collation's from [`filter`](../filter/README.md) (`filtersql.SQLiteDecimalFunc`, `filtersql.SQLiteDecimalCollation`), which links no driver.
 
 | SQL | Returns | Used for |
 |---|---|---|
@@ -339,6 +339,19 @@ SQLite holds a document or an array as JSON text and compares it as text, in a u
 
 The newer functions' names take quarry's prefix; the older functions keep `parse_`, the prefix expression indexes in existing databases name them by.
 
+### Groups and aggregates
+
+A [grouped list](../docs/queries.md#groups-and-aggregates) calls these, since SQLite's own `SUM` and `AVG` round to doubles and its `MIN` and `MAX` order decimal text as text.
+
+| SQL | Returns | Used for |
+|---|---|---|
+| `quarry_sum(x)` | The exact sum of the decimals `x` holds, as canonical text; NULL, and a value that holds no decimal, are skipped; NULL for none | `aggregate=<field>:sum`, and the dividend of `:avg` |
+| `quarry_min(x)`, `quarry_max(x)` | The least and greatest of them, by value | `<field>:min` and `:max` of a number |
+| `quarry_average(total, count)` | The float64 quotient of `total` over `count` (`quarrysql.Average`); NULL for a NULL total or a zero count | `group_sort=<field>:avg`, the order alone: the average answered is divided exactly, in Go, from `quarry_sum` and the count |
+| `quarry_bucket(x, width)` | The greatest multiple of `width` not above `x` (`quarrysql.Bucket`); NULL for a value that holds no decimal | `group_by=<field>:<width>` |
+
+The first three are aggregate functions, which `Register` and `RegisterOn` register with the scalar ones.
+
 ### Another SQLite driver
 
 `Functions()` is the registration contract for a database the application opens on another driver and hands to `New`: each entry's `Name` is what `filtersql.SQLite` calls, `NArgs` how many arguments it passes, and `Call` the implementation over the `database/sql/driver` values a scalar function receives. Register every entry, as a deterministic function: SQLite uses an index on an expression only when its functions are deterministic. `New` checks the release the database runs ([supported SQLite](#supported-sqlite)).
@@ -361,6 +374,9 @@ The newer functions' names take quarry's prefix; the older functions keep `parse
 | `quarry_decimal_abs`, `quarry_decimal_ceil`, `quarry_decimal_floor`, `quarry_decimal_float` | 1 |
 | `quarry_decimal_round`, `quarry_decimal_trunc` | 2 |
 | `quarry_decimal_fits` | 3 |
+| `quarry_average`, `quarry_bucket` | 2 |
+
+`AggregateFunctions()` is the same contract for the aggregate functions, `quarry_sum`, `quarry_min` and `quarry_max`, one argument each: `New` returns the `Accumulator` of one group, whose `Step` takes each row's arguments and whose `Result` is the group's value. Register them too, or a list that sums or takes a minimum fails with `no such function: quarry_sum` (or `quarry_min`, `quarry_max`).
 
 A table that declares `COLLATE quarry_decimal` needs the collation too: register `CompareDecimals` under `DecimalCollation`, for UTF-8 text.
 

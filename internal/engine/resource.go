@@ -512,9 +512,16 @@ func (r *Declared) checkUnreadColumns(fields map[string]*filter.FieldSchema, key
 			}
 			continue
 		}
+		// A facet's buckets, a group's keys and an aggregate carry the
+		// column's values to the request.
 		capability, need := "filter field", columnQueryOnly
-		if f.Facetable {
+		switch {
+		case f.Facetable:
 			capability, need = "facet", columnRead
+		case f.Groupable:
+			capability, need = "group", columnRead
+		case f.Aggregates != nil:
+			capability, need = "aggregate", columnRead
 		}
 		err := r.admits(f.RowColumn(), need)
 		if err != nil {
@@ -1085,7 +1092,7 @@ func resourceColumns(gen *core.SchemaGenerator, walk *core.StructFields) ([]stri
 		}
 		prev, dup := byColumn[col]
 		if dup {
-			err = fmt.Errorf("fields %s and %s are both column %q", prev.GoName(), f.GoName(), col)
+			err = fmt.Errorf("fields %s and %s are both column %q", prev.Label(), f.GoName(), col)
 			return nil, nil, err
 		}
 		byColumn[col] = f
@@ -1219,6 +1226,10 @@ func (r *Declared) generateSchemas(rc resourceConfig) error {
 	}
 	cfg = cfg.Effective()
 	gen := core.NewSchemaGenerator(cfg.GeneratorOpts...)
+	err = gen.CheckDeclaredRows(r.rowType)
+	if err != nil {
+		return err
+	}
 	createKeys := rc.keys.bodyColumns(rc.pk, rc.tenant)
 	s, err := tagSchemas(gen, r.rowType, createKeys)
 	if err != nil {

@@ -30,12 +30,9 @@ import (
 // queryWalk walks the pages lq builds under opts, such as a filter, query
 // reading each built page's rows (filter.NewPage).
 func queryWalk[T any](lq *filtersql.ListQuery, query func(t *testing.T, res *filtersql.ListResult) []T, id func(T) int64, opts ...filtersql.ListOption) kit.ListWalk[T] {
-	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
+	list := func(t *testing.T, sort string, limit int, start filtersql.ListOption) *filter.Page[T] {
 		t.Helper()
-		built := slices.Concat([]filtersql.ListOption{filtersql.ListSort(sort), filtersql.ListLimit(limit)}, opts)
-		if cursor != "" {
-			built = append(built, filtersql.ListCursor(cursor))
-		}
+		built := slices.Concat([]filtersql.ListOption{filtersql.ListSort(sort), filtersql.ListLimit(limit), start}, opts)
 		res, err := lq.Build(built...)
 		require.NoError(t, err)
 		p, err := filter.NewPage(query(t, res), res.Limit, res.Cursor, func(r T, column string) (any, error) {
@@ -45,7 +42,17 @@ func queryWalk[T any](lq *filtersql.ListQuery, query func(t *testing.T, res *fil
 		require.NoError(t, err, "sort=%s, %d a page", sort, limit)
 		return p
 	}
-	walk := kit.ListWalk[T]{Page: page, ID: id}
+	page := func(t *testing.T, sort string, limit int, cursor string) *filter.Page[T] {
+		t.Helper()
+		built := list(t, sort, limit, filtersql.ListCursor(cursor))
+		return built
+	}
+	from := func(t *testing.T, sort string, limit, offset int) *filter.Page[T] {
+		t.Helper()
+		built := list(t, sort, limit, filtersql.ListOffset(offset))
+		return built
+	}
+	walk := kit.ListWalk[T]{Page: page, From: from, ID: id}
 	return walk
 }
 

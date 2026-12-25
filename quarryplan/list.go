@@ -29,12 +29,16 @@ type ListPlan struct {
 	EstimateThreshold int64
 	// Facets counts the same population by the requested fields.
 	Facets *filter.FacetQuery
+	// Groups groups the same population as the request asks (group_by,
+	// aggregate), nil when it asks for no grouping. Run its SQL with its
+	// Args and read the rows with its Scan.
+	Groups *filtersql.GroupQuery
 	// Include names the relation fields to read once the page's keys are
 	// known (IncludeQueries).
 	Include []string
 	// NoRows is a plan for no rows (quarry.ListRequest.NoRows), as a
 	// count's is: Page, Fragment and Include are empty, and only Count,
-	// Estimate and Facets run.
+	// Estimate, Facets and Groups run.
 	NoRows bool
 	// Keyset turns the fetched rows into a page (Page).
 	Keyset filter.CursorPlan
@@ -57,6 +61,7 @@ func listPlan(e *engine.ListPlan) *ListPlan {
 		Estimate:          (*Statement)(e.Estimate),
 		EstimateThreshold: e.EstimateThreshold,
 		Facets:            e.Facets,
+		Groups:            e.Groups,
 		Include:           e.Include,
 		NoRows:            e.NoRows,
 		Keyset:            e.Keyset,
@@ -83,6 +88,7 @@ func (p *ListPlan) enginePlan() *engine.ListPlan {
 	e.Estimate = (*engine.Statement)(p.Estimate)
 	e.EstimateThreshold = p.EstimateThreshold
 	e.Facets = p.Facets
+	e.Groups = p.Groups
 	e.Include = p.Include
 	e.NoRows = p.NoRows
 	e.Keyset = p.Keyset
@@ -92,7 +98,7 @@ func (p *ListPlan) enginePlan() *engine.ListPlan {
 
 // Describe describes the list's or the count's stages: page, unless the
 // list asks for no rows (NoRows), as a count never does, then estimate,
-// count and facets when asked for, then an include for each relation the
+// count, facets and groups when asked for, then an include for each relation the
 // list includes. An estimated total's count runs only for an estimate
 // below the threshold, and is described whether it runs or not. An include
 // is compiled once the page's keys are known, so it is described without
@@ -112,8 +118,8 @@ func (p *ListPlan) engineRead() engine.ReadPlan {
 // List compiles req under scope s into the statements quarry.Resource.List
 // runs: the tenant floor (or governance), soft-delete masking and policy
 // ANDed with the request's filter, the request's sort with the key as the
-// final keyset column, the cursor's seek, search, and the count and facets
-// when asked. The SQL is the provider's dialect's, its parameters typed by
+// final keyset column, the cursor's seek, search, and the count, facets and
+// groups when asked. The SQL is the provider's dialect's, its parameters typed by
 // the catalog the provider's checks have read (quarry.Provider.Check), so
 // that CockroachDB takes them in every pgx execution mode: on CockroachDB,
 // a resource whose tables no check has read yet is

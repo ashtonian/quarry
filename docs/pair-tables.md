@@ -28,11 +28,28 @@ The four filters select the products in a collection, the products not in it, th
 
 A tag relation compares related IDs only; filter by a related row's attributes through a declared relation. It costs 8 when the field is tagged `indexed:"true"` and 80 when not, against a default `MaxCost` of 50 (`core.WithMaxCost`); tag it indexed when the pair table is indexed on the owner column, as it should be. Only SQL evaluates it: `filtermem.Evaluate` refuses a relation predicate (`filter.ErrRelationUnresolvable`).
 
-A junction with a tenant column (`relation:"…,id,tenant_id"`) binds the caller's tenant in every statement and refuses to build without one (`filtersql.RelationScope.Tenant`, `RenderRelationOpOptions.TenantValue`), or, for rows of several tenants, compares it with the owner row's tenant column (`RelationScope.RowTenant`, as a [governed list](relations.md#governed-lists) does); `RelationScope.Unscoped` is the explicit opt-out for platform tooling. The tenant column may be one of the owner columns, as of an owner keyed within its tenant: `relation:"site_labels,tenant_id+site_id,label,tenant_id+id,tenant_id"`. It is then written once. `Define` refuses a patchable relation whose tenant column holds another part of the owner's key than its tenant column, or is the target column, since a pair would have two values for it; `patch.RenderRelationOp` refuses one unless `RenderRelationOpOptions.Owner` names the owner's tenant column.
+A junction with a tenant column (`relation:"…,id,tenant_id"`) binds the caller's tenant in every statement and refuses to build without one (`filtersql.RelationScope.Tenant`, `RenderRelationOpOptions.TenantValue`). For rows of several tenants, it compares it with the owner row's tenant column instead (`RelationScope.RowTenant`, as a [governed list](relations.md#governed-lists) does). `RelationScope.Unscoped` is the explicit opt-out for platform tooling.
+
+The tenant column may be one of the owner columns, as of an owner keyed within its tenant: `relation:"site_labels,tenant_id+site_id,label,tenant_id+id,tenant_id"`. It is then written once.
+
+`Define` refuses a patchable relation whose tenant column holds another part of the owner's key than its tenant column, or is the target column, since a pair would have two values for it. `patch.RenderRelationOp` refuses one unless `RenderRelationOpOptions.Owner` names the owner's tenant column.
 
 ## Declare a pair table
 
-The tag grammar is `relation:"table,owner_column,target_column[,primary_key[,tenant_column]]"`. The owner primary key defaults to `id`. Every component must be an identifier. An owner key of several columns joins its columns with `+` in both the owner-column and primary-key parts, paired by position: `relation:"stock_tags,warehouse_id+sku,tag_id,warehouse_id+sku"` correlates `stock_tags.warehouse_id = stock.warehouse_id AND stock_tags.sku = stock.sku`. The field is a virtual slice of target IDs, usually `db:"-"`; its `quarry` capabilities independently allow filtering, including, faceting, and patching. The slice's element types the target column, and the struct's fields holding the primary key's columns type the owner columns, so each primary key column must be a field of the struct (`core.SchemaGenerator.RelationTag`). Any scalar is a key, a decimal, a float or a timestamp as well as a string, UUID or integer, and every statement compares it as a filter compares its type: a pair stored as `"1.50"` belongs to the key `1.5`. A document, array or geometry has no equality to pair by and is refused, naming the column.
+The tag grammar is `relation:"table,owner_column,target_column[,primary_key[,tenant_column]]"`.
+
+- The owner primary key defaults to `id`.
+- Every component must be an identifier.
+- An owner key of several columns joins its columns with `+` in both the owner-column and primary-key parts, paired by position: `relation:"stock_tags,warehouse_id+sku,tag_id,warehouse_id+sku"` correlates `stock_tags.warehouse_id = stock.warehouse_id AND stock_tags.sku = stock.sku`.
+
+The field is a virtual slice of target IDs, usually `db:"-"`. Its `quarry` capabilities independently allow filtering, including, faceting, and patching.
+
+How the columns are typed:
+
+- The slice's element types the target column.
+- The struct's fields holding the primary key's columns type the owner columns, so each primary key column must be a field of the struct (`core.SchemaGenerator.RelationTag`).
+- Any scalar is a key, a decimal, a float or a timestamp as well as a string, UUID or integer. Every statement compares it as a filter compares its type: a pair stored as `"1.50"` belongs to the key `1.5`.
+- A document, array or geometry has no equality to pair by and is refused, naming the column.
 
 A target key of several columns joins them with `+` in the target part, and the slice holds a struct with a field per target column, found by its column as the owner's are, which types it:
 
@@ -48,7 +65,13 @@ type Tag struct {
 }
 ```
 
-One value cannot name such a key, so the field takes only `$null` (and `$exists`): whether the owner has pairs. An include and a facet name each target key by its text (`["1","a"]`, [keys of several columns](relations.md#keys-of-several-columns)), and a membership patch takes each key as an array of a value per column, `{"stock":[[1,"a"],[2,"b"]]}`, each value in its field's wire form (a `json:",string"` field's as a JSON string). The schema document lists each column under the path's `key`. A struct that holds no field for a target column, and an element that is no struct, are refused at schema generation, naming the column; so is an operator other than the NULL tests.
+One value cannot name such a key, so the field takes only `$null` (and `$exists`): whether the owner has pairs.
+
+- An include and a facet name each target key by its text (`["1","a"]`, [keys of several columns](relations.md#keys-of-several-columns)).
+- A membership patch takes each key as an array of a value per column, `{"stock":[[1,"a"],[2,"b"]]}`, each value in its field's wire form (a `json:",string"` field's as a JSON string).
+- The schema document lists each column under the path's `key`.
+
+A struct that holds no field for a target column, and an element that is no struct, are refused at schema generation, naming the column. So is an operator other than the NULL tests.
 
 For a virtual relation hidden from the base row JSON, add `relation_name:"tag_ids"` beside `json:"-"` to preserve its external capability name. This avoids deriving `TagIDs` as an unintended snake-case spelling. It only affects the hidden-relation fallback, does not change visible JSON names, and does not grant additional filter/include/facet/patch capabilities. Duplicate external names are rejected during schema generation.
 
@@ -56,18 +79,37 @@ For a virtual relation hidden from the base row JSON, add `relation_name:"tag_id
 
 1. Validate the requested names with `filtersql.ParseIncludes(schema, parameter)`.
 2. Execute the base page query and collect its owner IDs.
-3. For each requested relation, call `filtersql.BuildIncludeQuery(field, dialect, ownerKeys, options...)`, each owner key a `core.Key` of a value per owner key column. The owner keys are typed as the relation's owner correlation fields (`FieldSchema.RelatedBy`, one per owner key column, which a resource sets; a field without one is an error) and bind on PostgreSQL as an array per owner key column, each read back as the pair table's own column type (`unnest`), and on SQLite as one JSON parameter, so the statement's text is the same for every page and no other column of the pair table is read. Each distinct owner reads its own pairs, to one past the cap: index the pair table on its owner columns and then its target columns, so an owner's read stops at the cap however many pairs it has. A UUID or integer target orders as its column does; a text target orders by code point, so on PostgreSQL its index column takes the code-point collation (`CREATE INDEX widget_tags_widget ON widget_tags (widget_id, tag_id COLLATE pg_c_utf8)`, `"C"` where `quarrypgx` compiles under `C`). Scope it with `WithIncludeRelationScope`: a `Tenant` for tenant-scoped junctions, or a `RowTenant` with `WithIncludeOwner(ownerSchema)` when the owners span tenants.
-4. Execute its SQL and read the rows with the query's `Scan`, which groups target IDs by owner and lists the owners whose IDs were cut at the cap in `Truncated`. A relation with a target table names each pair by the key of the row it joins, once an owner however many spellings of a case-insensitive key the pair table holds of it ([target keys compared case-insensitively](relations.md#target-keys-compared-case-insensitively)). An owner is named by its key's text, `corevalue.KeyText`: a one-column key's value, a longer key's compact JSON array of its columns' texts (`["1","a"]`), which the statement writes for the row as Go writes it for the key.
+3. For each requested relation, call `filtersql.BuildIncludeQuery(field, dialect, ownerKeys, options...)`, each owner key a `core.Key` of a value per owner key column.
+   - The owner keys are typed as the relation's owner correlation fields (`FieldSchema.RelatedBy`, one per owner key column, which a resource sets; a field without one is an error).
+   - They bind on PostgreSQL as an array per owner key column, each read back as the pair table's own column type (`unnest`), and on SQLite as one JSON parameter. So the statement's text is the same for every page and no other column of the pair table is read.
+   - Each distinct owner reads its own pairs, to one past the cap. Index the pair table on its owner columns and then its target columns, so an owner's read stops at the cap however many pairs it has.
+   - A UUID or integer target orders as its column does. A text target orders by code point, so on PostgreSQL its index column takes the code-point collation (`CREATE INDEX widget_tags_widget ON widget_tags (widget_id, tag_id COLLATE pg_c_utf8)`, `"C"` where `quarrypgx` compiles under `C`).
+   - Scope it with `WithIncludeRelationScope`: a `Tenant` for tenant-scoped junctions, or a `RowTenant` with `WithIncludeOwner(ownerSchema)` when the owners span tenants.
+4. Execute its SQL and read the rows with the query's `Scan`, which groups target IDs by owner and lists the owners whose IDs were cut at the cap in `Truncated`.
+   - A relation with a target table names each pair by the key of the row it joins, once an owner however many spellings of a case-insensitive key the pair table holds of it ([target keys compared case-insensitively](relations.md#target-keys-compared-case-insensitively)).
+   - An owner is named by its key's text, `corevalue.KeyText`: a one-column key's value, a longer key's compact JSON array of its columns' texts (`["1","a"]`), which the statement writes for the row as Go writes it for the key.
 5. Attach the result to `filter.Page[T].Relations`, whose JSON name is `_relations`.
 
 Includes return IDs, not nested child objects. The default cap is 100 distinct targets per owner; change it with `filtersql.WithMaxIncludePerRelation`. The query reads one more than the cap, so `Scan` knows a cut list from a complete one; put `Truncated` in the page's `Truncated[field]` (`_truncated` on the wire). `Resource.List` does this for you; `quarryplan.IncludeQueries` gives the statements to an application that runs them itself. The caller owns execution and transaction consistency.
 
 ## Update membership
 
-`patch.BuildPatchSQL` separates junction operations into `RelationOps`. For each operation, `patch.RenderRelationOp` produces statements for the selected owner keys (`[]core.Key`, a value per owner key column), owners and values each bound as one parameter; owner keys of several columns bind as one row-value set (`(a, b) IN (…)`). Without a target table there are no target rows to select, so PostgreSQL's insert reads the owners and values back as rows of their key columns alone (`unnest`), a parameter per key column typed as the pair table's column (`COALESCE($n, ARRAY[(NULL::"<pair table>")."<column>"])`) and each key bound as its canonical text, and the tenant as one parameter typed the same way. No other column of the pair table is read or written, so each takes its default, a NOT NULL domain's included. Run owner authorization/selection and every resulting statement in one transaction. Membership `replace` removes targets not in the new set and adds missing ones; `add` and `remove` modify the selected memberships. Every statement reads each table under an alias of its own (`DELETE FROM "<pair table>" AS "pairs__"`, the owner rows as `owner__`, the target rows as `target__`), so no table's name is a name the statement refers to, and a table may be named as any of those aliases.
+`patch.BuildPatchSQL` separates junction operations into `RelationOps`. For each operation, `patch.RenderRelationOp` produces statements for the selected owner keys (`[]core.Key`, a value per owner key column), owners and values each bound as one parameter. Owner keys of several columns bind as one row-value set (`(a, b) IN (…)`).
 
-A create pairs each new row with targets of its own, which an operation's one set of values cannot say: `patch.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](writes.md#creates)).
+Without a target table there are no target rows to select, so PostgreSQL's insert reads the owners and values back as rows of their key columns alone (`unnest`):
 
-Bind the trusted tenant with `patch.RenderRelationOpOptions.TenantValue`. An operation's values name a target by its key without the tenant column where the relation says which column that is (`core.RelationSchema.TargetKeyTenant`, which a model sets; [keys that hold the tenant](relations.md#keys-that-hold-the-tenant)): the statement completes each with `TenantValue`, and fails without one, `Unscoped` or not. Serialize conflicting replacements of the same owner (for example by locking the owner row in PostgreSQL) so concurrent replacements do not combine memberships. The package renders SQL; it does not open a transaction or acquire locks.
+- A parameter per key column is typed as the pair table's column (`COALESCE($n, ARRAY[(NULL::"<pair table>")."<column>"])`), and each key is bound as its canonical text.
+- The tenant is one parameter typed the same way.
+- No other column of the pair table is read or written, so each takes its default, a NOT NULL domain's included.
+
+Run owner authorization/selection and every resulting statement in one transaction. Membership `replace` removes targets not in the new set and adds missing ones; `add` and `remove` modify the selected memberships.
+
+Every statement reads each table under an alias of its own (`DELETE FROM "<pair table>" AS "pairs__"`, the owner rows as `owner__`, the target rows as `target__`). So no table's name is a name the statement refers to, and a table may be named as any of those aliases.
+
+A create pairs each new row with targets of its own, which an operation's one set of values cannot say. `patch.RenderRelationPairs` writes a `patch.RelationPairs`, every owner with each of its targets, in one `INSERT … ON CONFLICT DO NOTHING` whose pairs bind as one set, under the same options and visibility as an add ([creates](writes.md#creates)).
+
+Bind the trusted tenant with `patch.RenderRelationOpOptions.TenantValue`. An operation's values name a target by its key without the tenant column where the relation says which column that is (`core.RelationSchema.TargetKeyTenant`, which a model sets; [keys that hold the tenant](relations.md#keys-that-hold-the-tenant)). The statement completes each with `TenantValue`, and fails without one, `Unscoped` or not.
+
+Serialize conflicting replacements of the same owner (for example by locking the owner row in PostgreSQL) so concurrent replacements do not combine memberships. The package renders SQL; it does not open a transaction or acquire locks.
 
 See [declared relations](relations.md), [query options](queries.md#configuration), [patch compilation](patches.md#sql-compilation), and [integration responsibilities](integrations.md).

@@ -155,7 +155,12 @@ A `WriteOption` applies to every write: a create, an update and a delete. A `Cre
 |---|---|---|---|
 | `Limits.MaxRows` | int | `quarry.DefaultMaxRows` (`500`) | The most rows a multi-row write reaches: a batch of more rows, a key target naming more keys or a filter matching more rows fails with `ErrTooManyRows` and writes nothing; zero selects the default and negative refuses |
 | `Limits.MaxParameters` | int | SQLite `999`; PostgreSQL and CockroachDB `65535` | Parameters per batch statement; zero selects the provider's default and negative refuses |
-| `Limits.MaxPairs` | int | `quarry.DefaultMaxPairs` (`10000`) | The most junction rows one write's relation membership changes name: a create batch's relation members over its rows, an update's target rows times its patch's relation keys summed over the operations. A create or a key target past it is E2098 (`ErrTooManyRows`) before any statement runs; a filter target holds at most `MaxPairs` over its keys rows. Served as `write.max_pairs`; zero selects the default and negative refuses. [Write limits](../schema-configuration.md#write-limits) |
+| `Limits.MaxPairs` | int | `quarry.DefaultMaxPairs` (`10000`) | The most junction rows one write's relation membership changes name. Served as `write.max_pairs`; zero selects the default and negative refuses. [Write limits](../schema-configuration.md#write-limits) |
+
+More on `Limits.MaxPairs`:
+
+- The junction rows are a create batch's relation members over its rows, an update's target rows times its patch's relation keys summed over the operations.
+- A create or a key target past it is E2098 (`ErrTooManyRows`) before any statement runs; a filter target holds at most `MaxPairs` over its keys rows.
 
 ## Other packages
 

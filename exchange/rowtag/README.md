@@ -17,8 +17,13 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 
 ## Choosing one
 
-- **`Version`** names a row by its version column (`quarry.VersionColumn`) in decimal. Every write that changes the row, its memberships of `Writable` relations included, moves it, so it reads nothing beside the row's columns: a write's answer is tagged from the row it returned, with no read. A key deleted and created again starts again at 1, so a tag of the row the key held before matches the new row's. Where keys are reused, tag with `Digest`.
-- **`Digest`** names a row by SHA-256, cut to 128 bits and written in unpadded base64url, of every column a get answers (server fields included unless `ExcludeServerFields`, each as the column holds it, so values it holds equal digest alike) and of the sorted related keys of each `Writable` many-to-many the scope may relate. It needs no version column and tells a recreated row from its predecessor, at the cost of reading each `Writable` relation's keys beside the row (`quarry.IncludeKeys`) for every tag it gives. Two reads of one state name it alike on every provider. The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
+- **`Version`** names a row by its version column (`quarry.VersionColumn`) in decimal.
+  - Every write that changes the row, its memberships of `Writable` relations included, moves it, so it reads nothing beside the row's columns: a write's answer is tagged from the row it returned, with no read.
+  - A key deleted and created again starts again at 1, so a tag of the row the key held before matches the new row's. Where keys are reused, tag with `Digest`.
+- **`Digest`** names a row by SHA-256, cut to 128 bits and written in unpadded base64url. The hash is of every column a get answers (server fields included unless `ExcludeServerFields`, each as the column holds it, so values it holds equal digest alike) and of the sorted related keys of each `Writable` many-to-many the scope may relate.
+  - It needs no version column and tells a recreated row from its predecessor, at the cost of reading each `Writable` relation's keys beside the row (`quarry.IncludeKeys`) for every tag it gives.
+  - Two reads of one state name it alike on every provider.
+  - The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
 
 ## Configuration
 
@@ -27,7 +32,9 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `WithMaxKeys(n)` | `int` | `DefaultMaxKeys` (10000) | The related keys of each `Writable` relation `Digest` reads for one row, which bounds what tagging one row costs. A row that relates more has no tag (`exchange.ErrNoTag`): its answers send no `ETag`, and `If-Match` holds for it only as `*`. Below 1 is refused |
-| `ExcludeServerFields()` | — | off: server fields are digested | Leaves the fields tagged `quarry:"server"` out of the digest, so a change confined to them keeps the tag. Only for responses that leave those fields out: `quarry/exchange` sends them, and behind its routes a client revalidating after such a change gets 304 for a body that changed, and a write under that tag's `If-Match` passes ([security](#security)) |
+| `ExcludeServerFields()` | — | off: server fields are digested | Leaves the fields tagged `quarry:"server"` out of the digest, so a change confined to them keeps the tag. Only for responses that leave those fields out ([security](#security)) |
+
+More on `ExcludeServerFields`: `quarry/exchange` sends the server fields, and behind its routes a client revalidating after a change confined to them gets 304 for a body that changed, and a write under that tag's `If-Match` passes.
 
 ## API Reference
 
@@ -47,7 +54,11 @@ None at runtime: the quarry module and the standard library (`crypto/sha256`).
 go test -tags=integration -run 'TestCorpus/(RowTags|Conditional|SDKWire)' ./quarrysql   # and ./quarrypgx, ./quarrycrdb
 ```
 
-The corpus holds both taggers to the state they name on every engine (`internal/corpus/updates/conditional.go`): a column write and a membership change each give another tag, a read of one state the same one, and a row past `WithMaxKeys` none. One stored state has one digest on every engine (`g1Digest`). A row changed and changed back has its first digest again, unless it keeps a version column, which is part of its state. Scopes whose policies admit different targets of a policy-scoped relation give one row different digests, and a scope with no policy for those targets gets none. The recorded exchanges of `testdata/sdk_wire.json` are tagged by `Digest`, so every engine gives the same tags byte for byte.
+The corpus holds both taggers to the state they name on every engine (`internal/corpus/updates/conditional.go`): a column write and a membership change each give another tag, a read of one state the same one, and a row past `WithMaxKeys` none.
+
+One stored state has one digest on every engine (`g1Digest`). A row changed and changed back has its first digest again, unless it keeps a version column, which is part of its state. Scopes whose policies admit different targets of a policy-scoped relation give one row different digests, and a scope with no policy for those targets gets none.
+
+The recorded exchanges of `testdata/sdk_wire.json` are tagged by `Digest`, so every engine gives the same tags byte for byte.
 
 ## Operations
 
@@ -59,7 +70,9 @@ The corpus holds both taggers to the state they name on every engine (`internal/
 
 ## Security
 
-A tag is a digest or a counter: it reveals nothing of the row's content beyond whether two states are equal. `Digest` covers server fields by default, since `quarry/exchange` sends them in every body: a change to one still changes the tag, so a revalidating client gets the new body and a client never writes over a state it did not read. `ExcludeServerFields` gives up both for those fields: a client holding a tag from before a change confined to them gets 304 and its `If-Match` still passes. Use it only where the application's responses leave those fields out; where they don't, tag with `Digest` as it is or with `Version`.
+- A tag is a digest or a counter: it reveals nothing of the row's content beyond whether two states are equal.
+- `Digest` covers server fields by default, since `quarry/exchange` sends them in every body: a change to one still changes the tag, so a revalidating client gets the new body and a client never writes over a state it did not read.
+- `ExcludeServerFields` gives up both for those fields: a client holding a tag from before a change confined to them gets 304 and its `If-Match` still passes. Use it only where the application's responses leave those fields out; where they don't, tag with `Digest` as it is or with `Version`.
 
 ## Code Map
 

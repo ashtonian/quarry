@@ -2,7 +2,18 @@
 
 [Package overview](../README.md)
 
-Quarry's HTTP contract is one route table per resource and the schema routes, built by [`quarry/exchange`](../exchange/README.md) (`exchange.Routes`, `exchange.SchemaRoutes`) with no HTTP stack, and served by a binding: [`quarry/quarryhttp`](../quarryhttp/README.md) for `net/http`, or an application's own for another router. exchange decides each answer's status, contract header fields (`ETag`, `Location`, `Preference-Applied`, `Vary`, `Cache-Control`) and document; the binding owns the bytes, the encodings a client sends and accepts. [Routes](../exchange/README.md#routes) lists every route and its answer, [conditional requests](../exchange/README.md#conditional-requests) the entity-tags and preconditions, and [preferences](../exchange/README.md#preferences) `Prefer`. The TypeScript SDK and `quarry/client` call these routes ([server contract](../sdk/ts/README.md#server-contract)); the [example server](../examples/server/) serves them, and `exchangetest` holds another binding to them ([`quarry/exchange/exchangetest`](../exchange/exchangetest/README.md)). [`quarry/quarryopenapi`](../quarryopenapi/README.md) describes the same tables as an OpenAPI 3.1 document, each status a route answers with the codes it may carry, for a client generated in a language quarry has no SDK for.
+Quarry's HTTP contract is one route table per resource and the schema routes. [`quarry/exchange`](../exchange/README.md) builds them (`exchange.Routes`, `exchange.SchemaRoutes`) with no HTTP stack, and a binding serves them: [`quarry/quarryhttp`](../quarryhttp/README.md) for `net/http`, or an application's own for another router.
+
+- exchange decides each answer's status, contract header fields (`ETag`, `Location`, `Preference-Applied`, `Vary`, `Cache-Control`) and document.
+- The binding owns the bytes, the encodings a client sends and accepts.
+
+Where it is documented, called and served:
+
+- [Routes](../exchange/README.md#routes) lists every route and its answer.
+- [Conditional requests](../exchange/README.md#conditional-requests) lists the entity-tags and preconditions, and [preferences](../exchange/README.md#preferences) `Prefer`.
+- The TypeScript SDK and `quarry/client` call these routes ([server contract](../sdk/ts/README.md#server-contract)).
+- The [example server](../examples/server/) serves them, and `exchangetest` holds another binding to them ([`quarry/exchange/exchangetest`](../exchange/exchangetest/README.md)).
+- [`quarry/quarryopenapi`](../quarryopenapi/README.md) describes the same tables as an OpenAPI 3.1 document, each status a route answers with the codes it may carry, for a client generated in a language quarry has no SDK for.
 
 ## Request parameters
 
@@ -30,35 +41,101 @@ The list routes read the `filter.Param*` query parameters, the names the TypeScr
 
 Each list parameter is given once: a repeat is E2067 naming it, from `Table.ParseList` and `ParseRequestFilter` alike, where `q.Get` would otherwise read the first and drop the rest. `facets`, `group_by`, `aggregate`, `group_sort`, `fields`, `include`, `expand` and `fields[<relation>]` take their names comma-separated in one value. A flat field parameter may repeat: `status=a&status=b` is the set `{"status":{"$in":["a","b"]}}`.
 
-A list parameter's name is the list parameter on every resource, one with a filterable field of that name included: `sort=name` sorts by `name` and never filters a field named `sort`. Such a field's equality travels in the JSON filter (`filter={"sort":"name"}`, or the `filter` member of a body) or as its set of one (`sort_in=name`), and its other flat forms carry a suffix and reach it as any field's do (`sort_ne=name`). The OpenAPI document lists no flat parameter for that equality, and `ListInput.FieldFilters`, which holds field filters alone, reads `sort` there as the field.
+A list parameter's name is the list parameter on every resource, one with a filterable field of that name included: `sort=name` sorts by `name` and never filters a field named `sort`.
+
+- Such a field's equality travels in the JSON filter (`filter={"sort":"name"}`, or the `filter` member of a body) or as its set of one (`sort_in=name`).
+- Its other flat forms carry a suffix and reach it as any field's do (`sort_ne=name`).
+- The OpenAPI document lists no flat parameter for that equality, and `ListInput.FieldFilters`, which holds field filters alone, reads `sort` there as the field.
 
 A binding decodes the query string with `exchange.ParseQuery`, never `url.URL.Query()`. The latter drops a pair that does not decode, an invalid percent-escape or a `;`, and keeps the rest, so `?category=%zz` would list every row and a filter that targets an update would reach rows the client did not name. `ParseQuery` refuses the whole query string as E2067; `quarryhttp` and `exchangetest.Router` read every request through it.
 
-Lists answer with `filter.Page[T]`, each item narrowed to the request's [field mask](queries.md#field-mask) (the list route reads the masked columns alone, as `Resource.ListPartial` does): `{"items": […], "page_info": {"has_next_page", "has_prev_page", "start_cursor", "end_cursor", "total_count", "total_count_estimated", "total_count_at_least"}, "_relations": {…}, "_truncated": {…}, "_expanded": {…}, "facets": {…}, "groups": {"items": […], "truncated"}}`. `items` is always an array: `[]` for a list that matches nothing, since `filter.NewPage` (and so `quarryplan.Page` and `Resource.List`) never leaves it `null`. `start_cursor`, `end_cursor` and `total_count` are present when set (`total_count` with `include_total`), `total_count_estimated` only as `true`, when the total is an estimate, and `total_count_at_least` only as `true`, when the resource's `list.totals_up_to` stopped the count at `total_count`, so the list matches that many rows or more; `_relations` holds, per `include` or `expand` field, each owner's related IDs, present when the request asked for includes or expansions; `_truncated`, per `include` or `expand` field, the owners whose IDs were cut at the per-owner cap, present when one was; `_expanded`, per `expand` field, each related row once by its ID, under the relation's mask `fields[<relation>]`, present when one was found; `facets`, per facet field, its `{"key", "count"}` buckets, present when the request asked for facets and the server ran the list plan's facet statement (`Resource.List` does); and `groups`, each `{"key", "count", "values"}`, present when the request grouped or aggregated. Errors answer `{"code", "message", "path", "index", "details"}` (`client.Error`; `path`, `index` and `details` only when set), or an RFC 9457 problem document ([below](#rfc-9457-problem-details)).
+Lists answer with `filter.Page[T]`, each item narrowed to the request's [field mask](queries.md#field-mask) (the list route reads the masked columns alone, as `Resource.ListPartial` does):
+
+`{"items": […], "page_info": {"has_next_page", "has_prev_page", "start_cursor", "end_cursor", "total_count", "total_count_estimated", "total_count_at_least"}, "_relations": {…}, "_truncated": {…}, "_expanded": {…}, "facets": {…}, "groups": {"items": […], "truncated"}}`
+
+Its members:
+
+- `items` is always an array: `[]` for a list that matches nothing, since `filter.NewPage` (and so `quarryplan.Page` and `Resource.List`) never leaves it `null`.
+- `start_cursor`, `end_cursor` and `total_count` are present when set (`total_count` with `include_total`).
+- `total_count_estimated` is present only as `true`, when the total is an estimate.
+- `total_count_at_least` is present only as `true`, when the resource's `list.totals_up_to` stopped the count at `total_count`, so the list matches that many rows or more.
+- `_relations` holds, per `include` or `expand` field, each owner's related IDs. It is present when the request asked for includes or expansions.
+- `_truncated` holds, per `include` or `expand` field, the owners whose IDs were cut at the per-owner cap. It is present when one was.
+- `_expanded` holds, per `expand` field, each related row once by its ID, under the relation's mask `fields[<relation>]`. It is present when one was found.
+- `facets` holds, per facet field, its `{"key", "count"}` buckets. It is present when the request asked for facets and the server ran the list plan's facet statement (`Resource.List` does).
+- `groups` holds each group's `{"key", "count", "values"}`. It is present when the request grouped or aggregated.
+
+Errors answer `{"code", "message", "path", "index", "details"}` (`client.Error`; `path`, `index` and `details` only when set), or an RFC 9457 problem document ([below](#rfc-9457-problem-details)).
 
 ### Facets
 
-Facet counts alone are a list for no rows: `GET {collection}?page_size=0&facets=category,brand`, or `"page_size": 0` in a [list body](#the-same-request-as-a-post-body). The answer is a page of no items and no cursors, with its `facets` (and its `total_count` under `include_total=exact` or `estimated`), counted over the whole match under the same filter, search, tenant floor, soft-delete masking and policy a page would be; no page is read. `page_size=0` takes `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`, `include_total`, the filters, `search` and `include_deleted`; `cursor`, `offset`, `sort`, `include`, `expand`, `fields` and `fields[<relation>]` shape rows and are E2067 beside it, the first in that order named by the error's `parameter`, as is `page_size=0` asking for no facets, groups or total (on `page_size`). Both clients refuse these lists before sending, with the same code, message and parameter (Go `client.ListParams`, TypeScript `noRows`), and both are held to the server's verdict in [`testdata/no_rows_conformance.json`](../testdata/no_rows_conformance.json). A total alone, `GET {collection}?page_size=0&include_total=exact`, is `Table.Count`'s: the list's count statement and no page ([counts and existence](queries.md#counts-and-existence)). A list that names `facets` from a resource that does not declare `quarry.OperationFacets` is E2067 "serves no facets". Because facets are a list, they have the list's body form, and a cache or proxy treats them as it treats any `GET`. On the server, `Table.ParseFacets` and `Table.Facets` count the same facets with no page to refuse, and `quarryplan.Facets` compiles the statement a page asking for the same facets carries.
+Facet counts alone are a list for no rows: `GET {collection}?page_size=0&facets=category,brand`, or `"page_size": 0` in a [list body](#the-same-request-as-a-post-body). The answer is a page of no items and no cursors, with its `facets` (and its `total_count` under `include_total=exact` or `estimated`), counted over the whole match under the same filter, search, tenant floor, soft-delete masking and policy a page would be. No page is read.
+
+What `page_size=0` takes and refuses:
+
+- It takes `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`, `include_total`, the filters, `search` and `include_deleted`.
+- `cursor`, `offset`, `sort`, `include`, `expand`, `fields` and `fields[<relation>]` shape rows and are E2067 beside it, the first in that order named by the error's `parameter`.
+- So is `page_size=0` asking for no facets, groups or total (on `page_size`).
+- Both clients refuse these lists before sending, with the same code, message and parameter (Go `client.ListParams`, TypeScript `noRows`), and both are held to the server's verdict in [`testdata/no_rows_conformance.json`](../testdata/no_rows_conformance.json).
+
+Beside it:
+
+- A total alone, `GET {collection}?page_size=0&include_total=exact`, is `Table.Count`'s: the list's count statement and no page ([counts and existence](queries.md#counts-and-existence)).
+- A list that names `facets` from a resource that does not declare `quarry.OperationFacets` is E2067 "serves no facets".
+- Because facets are a list, they have the list's body form, and a cache or proxy treats them as it treats any `GET`.
+- On the server, `Table.ParseFacets` and `Table.Facets` count the same facets with no page to refuse, and `quarryplan.Facets` compiles the statement a page asking for the same facets carries.
 
 ### Search parameter
 
-The search's query parameter is `search` unless the resource's generator options name another (`core.WithGeneratorOptions(core.WithSearchParam("q"))` in `quarry.ParserOptions`). The schema document advertises it as `search.param`, and `Table.ParseList`, `ParseFacets` and `ParseRequestFilter` read it as a list parameter, never a field filter. `search` stays an alias: the bundled clients (`quarry/client`, the TypeScript SDK) always send `search`, so they reach a resource whatever it advertises. The search is given once: `q` and `search` in one request, or either twice, is E2067 naming the parameter. A list body takes the search in the member `search` whatever the query parameter is, and the schema document states it as `search.member`; a `q` in a POST's query string is E2067, like any list parameter there, and the SDK's switch from `GET` to a body moves its `search` parameter to that member. `New` refuses a search parameter a request already gives another meaning, naming both: another list parameter (`sort`), a parameter the endpoint reads itself (`AcceptParams`), or a flat filter on a field (`name`, `price_gte`, the key). `NewModel` refuses a relation and `WithPaths` a path whose flat filter the search parameter would be.
+The search's query parameter is `search` unless the resource's generator options name another (`core.WithGeneratorOptions(core.WithSearchParam("q"))` in `quarry.ParserOptions`).
+
+- The schema document advertises it as `search.param`, and `Table.ParseList`, `ParseFacets` and `ParseRequestFilter` read it as a list parameter, never a field filter.
+- `search` stays an alias: the bundled clients (`quarry/client`, the TypeScript SDK) always send `search`, so they reach a resource whatever it advertises.
+- The search is given once: `q` and `search` in one request, or either twice, is E2067 naming the parameter.
+- A list body takes the search in the member `search` whatever the query parameter is, and the schema document states it as `search.member`. A `q` in a POST's query string is E2067, like any list parameter there, and the SDK's switch from `GET` to a body moves its `search` parameter to that member.
+
+`New` refuses a search parameter a request already gives another meaning, naming both: another list parameter (`sort`), a parameter the endpoint reads itself (`AcceptParams`), or a flat filter on a field (`name`, `price_gte`, the key). `NewModel` refuses a relation and `WithPaths` a path whose flat filter the search parameter would be.
 
 ### The same request as a POST body
 
-A filter document travels in the URL, and every proxy, CDN and load balancer in front of the server caps URL length, commonly at 8 or 16 KB, below what a filter may hold once an endpoint raises `MaxArraySize`. List routes accept the same request as one JSON document on `QUERY {collection}` or `POST {collection}/query` with the parameters above as members, `filter` as the filter document itself (an object), `page_size` as a number, the flags as booleans, and `facets`, `include`, `expand`, `fields` and each `fields[<relation>]` (the member named as the parameter) as arrays of names. Each element is one name, not split at commas as a query's value is: `{"expand":["a,b"]}` names a field `a,b`, which no field is (E2071). quarry's Go and TypeScript clients send an element listing names apart by commas split, so their transports carry the same names.
+A filter document travels in the URL, and every proxy, CDN and load balancer in front of the server caps URL length, commonly at 8 or 16 KB, below what a filter may hold once an endpoint raises `MaxArraySize`. List routes accept the same request as one JSON document on `QUERY {collection}` or `POST {collection}/query` with the parameters above as members:
+
+- `filter` as the filter document itself (an object).
+- `page_size` as a number.
+- The flags as booleans.
+- `facets`, `include`, `expand`, `fields` and each `fields[<relation>]` (the member named as the parameter) as arrays of names.
+
+Each element is one name, not split at commas as a query's value is: `{"expand":["a,b"]}` names a field `a,b`, which no field is (E2071). quarry's Go and TypeScript clients send an element listing names apart by commas split, so their transports carry the same names.
 
 ```json
 {"filter": {"status": "active", "id": {"$in": ["…", "…"]}}, "sort": "-price,name", "page_size": 50, "include_total": "exact"}
 ```
 
-`Table.ParseListBody` validates it as `ParseList` validates a query string, with the same limits and codes. An unknown member, or one of the wrong JSON type, is E2067; a member named twice is E2086. The `filter` member is bounded by `MaxInputSize`, as the `filter` parameter is, and the whole body by `MaxListBodySize` ([`core.WithMaxListBodySize`](schema-configuration.md#parser-and-generator-options)): by default `MaxInputSize` plus 16 KiB for the other members, or 1 MiB when `MaxInputSize` is unlimited. A body over it is E2063, read no further. Flat field filters don't apply to a body. A body that cannot be read to its end is a `*quarryerr.BodyReadError`, not a request error ([reading a patch request](patches.md#reading-a-patch-request)). `client.ListParams.Body` encodes the document from Go. An endpoint's own page sizes (`quarry.PageBounds`) hold on every transport ([list requests](queries.md#lists-and-keyset-pagination)).
+`Table.ParseListBody` validates it as `ParseList` validates a query string, with the same limits and codes.
 
-The query string on either body transport may carry only the parameters the endpoint reads itself (`AcceptParams`), so one request cannot carry two filters; its body is `application/json`, or a binding codec's media type, which the binding carries to JSON text first. A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`. `ParseListPost` remains available. A cursor from any list transport works on all three. `POST {collection}` still creates rows. `quarry/client` and the TypeScript SDK send every list and facets request as a `GET` until a client sets its URL bound (`MaxURLLength`, `maxURLLength`), past which the same request goes as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../sdk/ts/README.md#large-filters)). A batch's `id[]` keys stay in the URL: the batch routes have no body form for them.
+- An unknown member, or one of the wrong JSON type, is E2067; a member named twice is E2086.
+- The `filter` member is bounded by `MaxInputSize`, as the `filter` parameter is.
+- The whole body is bounded by `MaxListBodySize` ([`core.WithMaxListBodySize`](schema-configuration.md#parser-and-generator-options)): by default `MaxInputSize` plus 16 KiB for the other members, or 1 MiB when `MaxInputSize` is unlimited. A body over it is E2063, read no further.
+- Flat field filters don't apply to a body.
+- A body that cannot be read to its end is a `*quarryerr.BodyReadError`, not a request error ([reading a patch request](patches.md#reading-a-patch-request)).
+- `client.ListParams.Body` encodes the document from Go.
+- An endpoint's own page sizes (`quarry.PageBounds`) hold on every transport ([list requests](queries.md#lists-and-keyset-pagination)).
+
+The query string on either body transport may carry only the parameters the endpoint reads itself (`AcceptParams`), so one request cannot carry two filters. Its body is `application/json`, or a binding codec's media type, which the binding carries to JSON text first.
+
+- A framework that hands its handlers a request's parts calls `Table.ParseListRequest(query, contentType, body)`. `ParseListPost` remains available.
+- A cursor from any list transport works on all three.
+- `POST {collection}` still creates rows.
+- `quarry/client` and the TypeScript SDK send every list and facets request as a `GET` until a client sets its URL bound (`MaxURLLength`, `maxURLLength`), past which the same request goes as a body: a `POST`, or a `QUERY` where the client's `ListBodyMethod` or `listBodyMethod` says so. A TypeScript call can also ask for one of the three ([large filters](../sdk/ts/README.md#large-filters)).
+- A batch's `id[]` keys stay in the URL: the batch routes have no body form for them.
 
 ### HTTP QUERY
 
-`QUERY` is case-sensitive, safe and idempotent ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)). Send one explicit `Content-Type` and no content coding. `Accept-Query` lists supported types on QUERY results and media refusals. Enable `quarryhttp.WithQueryDiscovery()` to advertise them on `OPTIONS {collection}`. A missing, repeated or unsupported type is 415 E2123. A malformed document in a supported format is 422 E2086. If no encoding that carries the page satisfies `Accept`, the response is 406 with no body; an encoding does not carry a page that holds a number it has no form for ([encodings](../quarryhttp/README.md#encodings)).
+`QUERY` is case-sensitive, safe and idempotent ([RFC 10008](https://www.rfc-editor.org/rfc/rfc10008.html)). Send one explicit `Content-Type` and no content coding. `Accept-Query` lists supported types on QUERY results and media refusals. Enable `quarryhttp.WithQueryDiscovery()` to advertise them on `OPTIONS {collection}`.
+
+- A missing, repeated or unsupported type is 415 E2123.
+- A malformed document in a supported format is 422 E2086.
+- If no encoding that carries the page satisfies `Accept`, the response is 406 with no body. An encoding does not carry a page that holds a number it has no form for ([encodings](../quarryhttp/README.md#encodings)).
 
 Replay the document with `If-None-Match` to revalidate. Quarry reapplies scope and policy, then tags the selected page using the collection path, tenant, response media type and encoded bytes. A match returns 304 with the same `ETag`, `Vary` and cache policy. A failed `If-Match` returns 412 E2094. The default `Cache-Control: private, no-cache` requires revalidation. Byte ranges are ignored. Use cursors for pagination.
 
@@ -76,11 +153,34 @@ Access-Control-Expose-Headers: Accept-Query, ETag
 
 ### One row's URL
 
-One row is `{collection}/{item}`, for its get, replace, patch, delete and restore: a path segment per key column, in the order of the schema document's `key`, each value escaped on its own, so a value holding `/` keeps it, as `%2F`, in its segment. A one-column key is one segment, `/api/products/p01`; the key `("w1", "a/b")` of a resource keyed `(warehouse_id, sku)` is `/api/stock/w1/a%2Fb`, routed as `/api/stock/{warehouse_id}/{sku}`. The item routes read each segment, unescaped on its own, as its column's text (`Table.ParseKey`): an integer column's as decimal digits, a float's as a JSON number, a bool's as `strconv.ParseBool` reads it, and any other column's as its value's text. A router routes no path of another number of segments, and a text its column cannot hold is `quarry.ErrNoSuchKey`, answered 404 E2101 as a row the scope does not reach is. A value that is empty, `.` or `..` has no URL, since URL parsing drops dot segments, escaped or not, so a client's create naming one is E2077 on its key member ([creates](writes.md#reading-a-create-body)). A created row's `Location` is its item URL, built the same way (`Table.KeyTexts`). A client builds the path with `client.ItemPath(key...)` in Go and `resource.patch(key, input)` in the TypeScript SDK, each writing a value as `ParseKey` reads it. A batch's `id[]` holds one value per row, so the batch routes are served for a one-column key only; each value is read with `ParseKey`, and one that names no row the scope reaches is a `failed` entry with E2101. An application handler that passes a request's text straight to `quarry.ByIDs` gets the server's error, `quarry.ErrKeyInvalid`, when its column cannot hold it: read keys with `ParseKey` first.
+One row is `{collection}/{item}`, for its get, replace, patch, delete and restore: a path segment per key column, in the order of the schema document's `key`, each value escaped on its own, so a value holding `/` keeps it, as `%2F`, in its segment.
+
+- A one-column key is one segment, `/api/products/p01`.
+- The key `("w1", "a/b")` of a resource keyed `(warehouse_id, sku)` is `/api/stock/w1/a%2Fb`, routed as `/api/stock/{warehouse_id}/{sku}`.
+
+The item routes read each segment, unescaped on its own, as its column's text (`Table.ParseKey`): an integer column's as decimal digits, a float's as a JSON number, a bool's as `strconv.ParseBool` reads it, and any other column's as its value's text.
+
+- A router routes no path of another number of segments.
+- A text its column cannot hold is `quarry.ErrNoSuchKey`, answered 404 E2101 as a row the scope does not reach is.
+- A value that is empty, `.` or `..` has no URL, since URL parsing drops dot segments, escaped or not. So a client's create naming one is E2077 on its key member ([creates](writes.md#reading-a-create-body)).
+
+Who builds the path:
+
+- A created row's `Location` is its item URL, built the same way (`Table.KeyTexts`).
+- A client builds the path with `client.ItemPath(key...)` in Go and `resource.patch(key, input)` in the TypeScript SDK, each writing a value as `ParseKey` reads it.
+
+A batch's `id[]` holds one value per row, so the batch routes are served for a one-column key only. Each value is read with `ParseKey`, and one that names no row the scope reaches is a `failed` entry with E2101.
+
+An application handler that passes a request's text straight to `quarry.ByIDs` gets the server's error, `quarry.ErrKeyInvalid`, when its column cannot hold it: read keys with `ParseKey` first.
 
 ### Body media types
 
-A route reads a body in the media types its `Content-Type` may name: a create (`POST {collection}`), a replace (`PUT`) and a list query (`QUERY {collection}` or `POST {collection}/query`) read `application/json`; a patch (`PATCH`) reads `application/merge-patch+json` or `application/json` as a merge patch and `application/json-patch+json` as a JSON Patch ([reading a patch request](patches.md#reading-a-patch-request)). A body in another type, or one whose request names none, is refused unread with 415 E2123 (RFC 9110 §15.5.16): `details.accept` lists the types the route reads, in the order it prefers them, and the answer sends them as `Accept`, and as `Accept-Patch` to a `PATCH` (RFC 5789 §2.2), `Accept-Post` to a `POST` or `Accept-Query` to a `QUERY`:
+A route reads a body in the media types its `Content-Type` may name:
+
+- A create (`POST {collection}`), a replace (`PUT`) and a list query (`QUERY {collection}` or `POST {collection}/query`) read `application/json`.
+- A patch (`PATCH`) reads `application/merge-patch+json` or `application/json` as a merge patch and `application/json-patch+json` as a JSON Patch ([reading a patch request](patches.md#reading-a-patch-request)).
+
+A body in another type, or one whose request names none, is refused unread with 415 E2123 (RFC 9110 §15.5.16). `details.accept` lists the types the route reads, in the order it prefers them. The answer sends them as `Accept`, and as `Accept-Patch` to a `PATCH` (RFC 5789 §2.2), `Accept-Post` to a `POST` or `Accept-Query` to a `QUERY`:
 
 ```
 POST /api/products  Content-Type: text/plain
@@ -89,13 +189,21 @@ POST /api/products  Content-Type: text/plain
     {"code":"E2123","message":"a create body is application/json","details":{"accept":["application/json"]}}
 ```
 
-A binding that carries another encoding to JSON (`quarryhttp.WithCodec`) adds each type it reads as one of the route's to those fields, after the route's; `details.accept` keeps the route's JSON types. An empty body keeps the type its request names, so an empty `application/json` body is refused as JSON (E2086), not as a type the route does not read. A handler of the application's own that calls `ParseCreateRequest`, `ParseReplaceRequest`, `ParsePatchRequest` or `ParseListPost` and answers with `exchange.Problem(err)` gets `Accept`; it sets the answer's `ResponseHeader.Accepted.Method` to the request's method to send `Accept-Patch` or `Accept-Post` too, as the routes do.
+A binding that carries another encoding to JSON (`quarryhttp.WithCodec`) adds each type it reads as one of the route's to those fields, after the route's; `details.accept` keeps the route's JSON types. An empty body keeps the type its request names, so an empty `application/json` body is refused as JSON (E2086), not as a type the route does not read.
+
+A handler of the application's own that calls `ParseCreateRequest`, `ParseReplaceRequest`, `ParsePatchRequest` or `ParseListPost` and answers with `exchange.Problem(err)` gets `Accept`. It sets the answer's `ResponseHeader.Accepted.Method` to the request's method to send `Accept-Patch` or `Accept-Post` too, as the routes do.
 
 ## Handler responsibilities
 
-An application that writes its own list handler rather than serving `exchange.Routes` takes on what the list route does. `ParseRequestFilter(q)` ANDs the JSON `filter` with flat field parameters and applies limits to the combined filter. It does not parse every list option or execute a query. Your handler validates page size/booleans, selects policy from authenticated context, passes sort/search/cursor options, and executes the plan. `Table.ParseList` checks every `fields` name, but neither `fields` nor `include_deleted` takes effect by itself: the service drops the members the mask leaves out when it writes the rows ([field mask](queries.md#field-mask)), and grants deleted rows through `Scope.IncludeDeleted`. Neither is an authorization control.
+An application that writes its own list handler rather than serving `exchange.Routes` takes on what the list route does.
 
-A flat parameter naming no filterable field is E2071 unless it is a list parameter (`Param*`) or one the handler reads itself: pass those names with `filter.QueryParamAccept(names...)` (to `ParseRequestFilter` or `filter.NewQueryParamParser`) or `quarry.AcceptParams` (to `Table.ParseList`). Neither takes a name a list request already reads, a list parameter or a flat filter on a field: `New` and `NewQueryParamParser` refuse it with a plain error, the server's mistake rather than the client's. JSON filter fields are schema-checked as well.
+- `ParseRequestFilter(q)` ANDs the JSON `filter` with flat field parameters and applies limits to the combined filter. It does not parse every list option or execute a query.
+- Your handler validates page size/booleans, selects policy from authenticated context, passes sort/search/cursor options, and executes the plan.
+- `Table.ParseList` checks every `fields` name, but neither `fields` nor `include_deleted` takes effect by itself. The service drops the members the mask leaves out when it writes the rows ([field mask](queries.md#field-mask)), and grants deleted rows through `Scope.IncludeDeleted`. Neither is an authorization control.
+
+A flat parameter naming no filterable field is E2071 unless it is a list parameter (`Param*`) or one the handler reads itself. Pass those names with `filter.QueryParamAccept(names...)` (to `ParseRequestFilter` or `filter.NewQueryParamParser`) or `quarry.AcceptParams` (to `Table.ParseList`).
+
+Neither takes a name a list request already reads, a list parameter or a flat filter on a field: `New` and `NewQueryParamParser` refuse it with a plain error, the server's mistake rather than the client's. JSON filter fields are schema-checked as well.
 
 ## Schema routes
 
@@ -118,38 +226,166 @@ schemas, err := exchange.SchemaRoutes(registry)
 err = binding.Mount(mux, "/api", schemas) // GET /api/schemas/{resource}, GET /api/schemas
 ```
 
-The schema document advertises each resource's filterable fields and their operators, its patch paths, sort fields, the names its field mask may hold (`mask.fields`: every field a response carries, sorted; [field mask](queries.md#field-mask)), its list bounds (`list`: `default_page_size`, `max_page_size` and `max_expand_rows`, with each expandable relation's `expand_limit`, from which a client computes the rows an expansion carries per item; an endpoint's own page sizes, `quarry.PageBounds`, are not stated; [expand related rows](relations.md#expand-related-rows)), totals (`list.totals`, the `include_total` values a request may give, `exact` refused with E2067 where it is left out, and `list.totals_up_to`, the most rows a total's count reads, so a counted `total_count` of that many means at least that many, absent when a count reads every row; [totals](queries.md#totals)), `list.max_offset`, the most rows a list's `offset` skips, absent when the resource pages by cursor alone ([offset paging](queries.md#offset-paging)), whether a list may ask for deleted rows (`list.deleted_rows`: true for a resource that declares `DeletedColumn`; always sent, so a client refuses `include_deleted` on a resource without deleted rows before it sends, E2067 as the server answers, and tells a document of a server that predates the member by its absence) and search: the searched fields, how they are matched (`search.mode`: `substring`, or `language` with its text search configuration in `search.language`; [search and facets](queries.md#search-and-facets)), the query parameter a `GET` takes the search in (`search.param`) and the body member a `POST` takes it in (`search.member`, always `search`; [search parameter](#search-parameter)). It states how the resource's rows are written ([definitions and writes](schema-configuration.md#definitions-and-writes)): `operations`, the verbs the server serves a client (`quarry.Operations`), so a client or admin interface offers only those, and a field is `facetable` only on a resource whose `operations` include `facets` or list none, as the list route refuses facets elsewhere (E2067); `key_source`, where a created row's key comes from (`client`, `generated`, `client_or_generated` or `database`); `tenancy`, whose rows the resource holds (`tenant`, `global` or `none`: a scope naming a tenant is held to it, reaches every row, or is refused with E2122; [tenancy](schema-configuration.md#tenancy)); `create` and `replace`, the members of a create body and of a replace body, each with its value's schema as a patch path carries it, `required` for a member the body must name (E2090: in a replace, also each member a response carries that holds no NULL and declares no default on replace, which the replace could not reset) and `default` for the constant an absent member takes on that write (`quarry.Default`, scoped by `quarry.DefaultOn`); in `create`, `replace` and `patch`, a typed document's `members` with the rules that write holds each to, at any depth ([schema discovery](schema-configuration.md#schema-discovery)), and in `patch` a path required on patch marked `required`, a column's `allowed_ops` without `remove`; with `refused`, the members a response carries that the body may not name (E2091), `max_relation_values`, the most keys a relation member names (E2119), and, in `replace`, `held`, those a replace compares with the stored value rather than writes (E2092 for another); `write.max_rows`, the most rows one multi-row write names (`quarry.Limits.MaxRows`: E2096 for a create batch, E2098 for a batch patch's or delete's keys); `write.max_pairs`, the most junction rows one write's membership changes name (`quarry.Limits.MaxPairs`, E2098); `unique`, each declared unique constraint's `name` and the `fields` that hold its values, the tenant column left out, which a create may name as its `on_conflict` target beside `$key` ([resolving conflicts](writes.md#resolving-conflicts)); and each filter field's `writable`, the verbs that take it from a client. A member a body names that its section neither writes, refuses nor holds is E2076. `create`, `replace` and `writable` describe the declaration, whichever verbs `operations` serves. Its filter fields are exactly the names a request filter may name (`ResourceSchema.RequestFields`): the `quarry:"filter"` fields and the key, tagged or not, never the tenant or soft-delete column; each lists the operators the parser takes on it, so a field that declares one NULL test (`null`, `not_null`, `exists`) lists all three. A client validating against the document accepts what the server accepts; [`testdata/schema_document.json`](../testdata/schema_document.json) is one with every member set. In Go it is a `client.Schema` on both sides: the registry's accessors and a definition's `Schema` return the type a Go client decodes it into. It is a versioned format: `version` is `client.SchemaVersion`, which stays the same when a member is added and increments when one is removed, renamed or redefined. Version 2 removed a field's `immutable`, which `writable` replaces. A client refuses a version it does not read, as the TypeScript SDK does with `SchemaVersionError`. `GET schemas/{resource}` answers 404 E2078 for a resource the registry lacks. Registration and discovery are separate from the resource's own routes; the [example server](../examples/server/server.go) shows both.
+The schema document advertises what each resource reads:
 
-Each document carries its `revision`, a hash of its content ([schema discovery](schema-configuration.md#schema-discovery)): a client caches the document by its `resource` and `revision`. `GET schemas/{resource}` sends the revision, quoted, as the answer's `ETag`, and answers a request whose `If-None-Match` names it (`*`, or a tag equal by weak comparison, so `W/"…"` too) 304 with the `ETag` and no body. The list route carries each document's revision and no `ETag`. For a resource registered with views (`exchange.RegisterResourceViews`), every answer of `GET schemas/{resource}` (the document, the 304 and the view function's error) carries `Cache-Control: private, no-cache`, and so does the list route's when any resource has views. The answer is the request's own, such as a tenant's declared fields, and a shared cache cannot know what picks the view, so it must not store it. A private cache, such as a browser's, revalidates it on every use, by its `ETag` where it has one, so a client whose user or tenant changed is answered for the new one. A 304 still saves the body while the view's revision holds. The binding adds the header only to a response that has no `Cache-Control`: one the application set before it, such as `private, max-age=60` from a middleware that knows how long a tenant's declarations hold, is kept as it is, on the 304 and the error too, and is then the application's to get right. No `Vary` names the view's headers, since the route cannot know which request headers pick the view. The answers for a resource registered without views carry no `Cache-Control`, which stays the application's.
+- Its filterable fields and their operators, its patch paths and its sort fields.
+- The names its field mask may hold (`mask.fields`: every field a response carries, sorted; [field mask](queries.md#field-mask)).
+- Its list bounds (`list`): `default_page_size`, `max_page_size` and `max_expand_rows`, with each expandable relation's `expand_limit`, from which a client computes the rows an expansion carries per item ([expand related rows](relations.md#expand-related-rows)). An endpoint's own page sizes, `quarry.PageBounds`, are not stated.
+- Totals ([totals](queries.md#totals)):
+  - `list.totals`: the `include_total` values a request may give, `exact` refused with E2067 where it is left out.
+  - `list.totals_up_to`: the most rows a total's count reads, so a counted `total_count` of that many means at least that many. It is absent when a count reads every row.
+- `list.max_offset`: the most rows a list's `offset` skips. It is absent when the resource pages by cursor alone ([offset paging](queries.md#offset-paging)).
+- Whether a list may ask for deleted rows (`list.deleted_rows`): true for a resource that declares `DeletedColumn`. It is always sent, so a client refuses `include_deleted` on a resource without deleted rows before it sends, E2067 as the server answers, and tells a document of a server that predates the member by its absence.
+- Search:
+  - The searched fields.
+  - How they are matched (`search.mode`: `substring`, or `language` with its text search configuration in `search.language`; [search and facets](queries.md#search-and-facets)).
+  - The query parameter a `GET` takes the search in (`search.param`) and the body member a `POST` takes it in (`search.member`, always `search`; [search parameter](#search-parameter)).
 
-A resource registered with `exchange.RegisterResourceViews` is served, on both routes, as the request sees it: the document of the view its view function returns for the request's context (`exchange.SchemaRegistry.SchemaForContext`), with that view's revision, so a tenant's declared fields are discoverable and a client that cached another view's document sees a new revision. Serve the resource's own routes with the same function (`exchange.WithViews`), so each request is parsed in the view its document describes. A view function's `*quarryerr.Error` is answered as its problem; any other error is answered 500 E2121 with the catalog message only, the error, wrapped and matching `quarryerr.CodeSchemaViewFailed` through `errors.Is`, going to the binding's reporter alone, since it is the application's and may name what a client should not see. A failing view fails the whole list route.
+It states how the resource's rows are written ([definitions and writes](schema-configuration.md#definitions-and-writes)):
 
-Each document is encoded once, when the registry builds it, and answered as that JSON text (`exchange.JSONText`): in JSON the binding writes it as it is, with its `Content-Length`; in another encoding the binding encodes it whole before writing any of it. A document that cannot be encoded is answered 500 E2120 with the catalog message only; the encoding error, which names Go types, goes to the reporter alone, matching `quarryerr.CodeSchemaEncodingFailed` through `errors.Is`. A `Write` the `ResponseWriter` fails once the status is sent (a body past net/http's buffers going to a client that left, an `http.TimeoutHandler` past its deadline, a middleware writer's own error) reaches the reporter as that error; the status is already sent, so nothing changes for the client. Reporting write failures is best effort: net/http buffers a response of up to about 6 KiB and sends it after the handler returns, so a client that disconnects in that window is not reported. The reporter runs on the request's goroutine and must be safe for concurrent use. Without one, the routes answer the same way and nothing is reported. Every member of the schema document encodes, so E2120 means a defect in quarry or in a `CustomizeSchemas` hook: alert on it, not on write errors.
+- `operations`: the verbs the server serves a client (`quarry.Operations`), so a client or admin interface offers only those. A field is `facetable` only on a resource whose `operations` include `facets` or list none, as the list route refuses facets elsewhere (E2067).
+- `key_source`: where a created row's key comes from (`client`, `generated`, `client_or_generated` or `database`).
+- `tenancy`: whose rows the resource holds (`tenant`, `global` or `none`: a scope naming a tenant is held to it, reaches every row, or is refused with E2122; [tenancy](schema-configuration.md#tenancy)).
+- `create` and `replace`: the members of a create body and of a replace body, each with its value's schema as a patch path carries it:
+  - `required` for a member the body must name (E2090: in a replace, also each member a response carries that holds no NULL and declares no default on replace, which the replace could not reset).
+  - `default` for the constant an absent member takes on that write (`quarry.Default`, scoped by `quarry.DefaultOn`).
+- In `create`, `replace` and `patch`, a typed document's `members` with the rules that write holds each to, at any depth ([schema discovery](schema-configuration.md#schema-discovery)).
+- In `patch`, a path required on patch marked `required`, a column's `allowed_ops` without `remove`.
+- With those:
+  - `refused`, the members a response carries that the body may not name (E2091).
+  - `max_relation_values`, the most keys a relation member names (E2119).
+  - In `replace`, `held`, those a replace compares with the stored value rather than writes (E2092 for another).
+- `write.max_rows`: the most rows one multi-row write names (`quarry.Limits.MaxRows`: E2096 for a create batch, E2098 for a batch patch's or delete's keys).
+- `write.max_pairs`: the most junction rows one write's membership changes name (`quarry.Limits.MaxPairs`, E2098).
+- `unique`: each declared unique constraint's `name` and the `fields` that hold its values, the tenant column left out, which a create may name as its `on_conflict` target beside `$key` ([resolving conflicts](writes.md#resolving-conflicts)).
+- Each filter field's `writable`: the verbs that take it from a client.
+
+A member a body names that its section neither writes, refuses nor holds is E2076. `create`, `replace` and `writable` describe the declaration, whichever verbs `operations` serves.
+
+Its filter fields are exactly the names a request filter may name (`ResourceSchema.RequestFields`): the `quarry:"filter"` fields and the key, tagged or not, never the tenant or soft-delete column. Each lists the operators the parser takes on it, so a field that declares one NULL test (`null`, `not_null`, `exists`) lists all three.
+
+A client validating against the document accepts what the server accepts; [`testdata/schema_document.json`](../testdata/schema_document.json) is one with every member set. In Go it is a `client.Schema` on both sides: the registry's accessors and a definition's `Schema` return the type a Go client decodes it into.
+
+It is a versioned format: `version` is `client.SchemaVersion`, which stays the same when a member is added and increments when one is removed, renamed or redefined. Version 2 removed a field's `immutable`, which `writable` replaces. A client refuses a version it does not read, as the TypeScript SDK does with `SchemaVersionError`.
+
+`GET schemas/{resource}` answers 404 E2078 for a resource the registry lacks. Registration and discovery are separate from the resource's own routes; the [example server](../examples/server/server.go) shows both.
+
+Each document carries its `revision`, a hash of its content ([schema discovery](schema-configuration.md#schema-discovery)): a client caches the document by its `resource` and `revision`.
+
+- `GET schemas/{resource}` sends the revision, quoted, as the answer's `ETag`, and answers a request whose `If-None-Match` names it (`*`, or a tag equal by weak comparison, so `W/"…"` too) 304 with the `ETag` and no body.
+- The list route carries each document's revision and no `ETag`.
+
+For a resource registered with views (`exchange.RegisterResourceViews`), every answer of `GET schemas/{resource}` (the document, the 304 and the view function's error) carries `Cache-Control: private, no-cache`, and so does the list route's when any resource has views.
+
+- The answer is the request's own, such as a tenant's declared fields, and a shared cache cannot know what picks the view, so it must not store it.
+- A private cache, such as a browser's, revalidates it on every use, by its `ETag` where it has one, so a client whose user or tenant changed is answered for the new one.
+- A 304 still saves the body while the view's revision holds.
+- The binding adds the header only to a response that has no `Cache-Control`. One the application set before it, such as `private, max-age=60` from a middleware that knows how long a tenant's declarations hold, is kept as it is, on the 304 and the error too, and is then the application's to get right.
+- No `Vary` names the view's headers, since the route cannot know which request headers pick the view.
+
+The answers for a resource registered without views carry no `Cache-Control`, which stays the application's.
+
+A resource registered with `exchange.RegisterResourceViews` is served, on both routes, as the request sees it: the document of the view its view function returns for the request's context (`exchange.SchemaRegistry.SchemaForContext`), with that view's revision. So a tenant's declared fields are discoverable and a client that cached another view's document sees a new revision. Serve the resource's own routes with the same function (`exchange.WithViews`), so each request is parsed in the view its document describes.
+
+A view function's `*quarryerr.Error` is answered as its problem. Any other error is answered 500 E2121 with the catalog message only. The error, wrapped and matching `quarryerr.CodeSchemaViewFailed` through `errors.Is`, goes to the binding's reporter alone, since it is the application's and may name what a client should not see. A failing view fails the whole list route.
+
+Each document is encoded once, when the registry builds it, and answered as that JSON text (`exchange.JSONText`): in JSON the binding writes it as it is, with its `Content-Length`; in another encoding the binding encodes it whole before writing any of it.
+
+- A document that cannot be encoded is answered 500 E2120 with the catalog message only. The encoding error, which names Go types, goes to the reporter alone, matching `quarryerr.CodeSchemaEncodingFailed` through `errors.Is`.
+- A `Write` the `ResponseWriter` fails once the status is sent (a body past net/http's buffers going to a client that left, an `http.TimeoutHandler` past its deadline, a middleware writer's own error) reaches the reporter as that error. The status is already sent, so nothing changes for the client.
+- Reporting write failures is best effort: net/http buffers a response of up to about 6 KiB and sends it after the handler returns, so a client that disconnects in that window is not reported.
+
+The reporter runs on the request's goroutine and must be safe for concurrent use. Without one, the routes answer the same way and nothing is reported. Every member of the schema document encodes, so E2120 means a defect in quarry or in a `CustomizeSchemas` hook: alert on it, not on write errors.
 
 ## Error handling
 
-Every route answers an error quarry codes (`exchange.Coded`) with its problem: its code's status (`exchange.Status`) and `client.Error`. That is a parse error anywhere in the error's chain, and every refusal of the store: a key no row has (E2101), a unique value or key held already (E2093), a reference or check constraint (E2099, E2100), a member left without a value where its column takes no NULL (E2124), a request that reaches too many rows (E2098). Any other error the route returns unanswered, for the binding to answer (`quarryhttp`'s `Fail`): the application's error handler (`quarryhttp.WithErrorHandler`) first, for the errors that are its own, such as its scope function's, and then the binding, as the failure it is ([failures](#failures)). An application's own handler answers an error the same way: `exchange.Problem(err)` returns the problem answer, or the error itself when quarry does not code it, to send through its binding (`quarryhttp`'s `Send`), and `Fail` answers either. A patch error names the member it is about in `path`, its JSON Pointer, the resource field that pointer's first token names in `details.field`, and, from a JSON Patch, the operation in `index`, counting from 0 (from a batch create, the row; a merge patch's or a replace's refusal has none, since its body holds no operations), so a client binds it to a form field or an operation without reading the message:
+Every route answers an error quarry codes (`exchange.Coded`) with its problem: its code's status (`exchange.Status`) and `client.Error`. That is a parse error anywhere in the error's chain, and every refusal of the store:
+
+- A key no row has (E2101).
+- A unique value or key held already (E2093).
+- A reference or check constraint (E2099, E2100).
+- A member left without a value where its column takes no NULL (E2124).
+- A request that reaches too many rows (E2098).
+
+Any other error the route returns unanswered, for the binding to answer (`quarryhttp`'s `Fail`): the application's error handler (`quarryhttp.WithErrorHandler`) first, for the errors that are its own, such as its scope function's, and then the binding, as the failure it is ([failures](#failures)).
+
+An application's own handler answers an error the same way: `exchange.Problem(err)` returns the problem answer, or the error itself when quarry does not code it, to send through its binding (`quarryhttp`'s `Send`), and `Fail` answers either.
+
+A patch error names what it is about, so a client binds it to a form field or an operation without reading the message:
+
+- `path`: the member it is about, its JSON Pointer.
+- `details.field`: the resource field that pointer's first token names.
+- `index`: from a JSON Patch, the operation, counting from 0 (from a batch create, the row). A merge patch's or a replace's refusal has none, since its body holds no operations.
+
+For example:
 
 ```
 PATCH /api/products/p01  {"category":"nope"}
 422 {"code":"E2077","message":"invalid value for path '/category': value \"nope\" is not one of: electronics, clothing, books, home","path":"/category","details":{"field":"category"}}
 ```
 
-A `*quarryerr.Error` marshalled by a server itself writes the same members. `quarryhttp` encodes the body before writing anything and sends it with its `Content-Length`; middleware that rewrites the body, such as compression, must drop that header, as it must for `http.ServeContent`. A `Details` entry an encoding cannot hold, such as a `NaN` from `strconv.ParseFloat`, is left out: the client still gets the status, code, message and the entries that encode, and the reporter (`quarryhttp.WithReporter`) receives an error matching `quarryhttp.ErrUnencodableDetails` that names each dropped entry and wraps its encoding error. The reporter also receives a `Write` that fails once the status is sent, on the same best-effort terms as the [schema routes](#schema-routes). Without one, both are dropped.
+A `*quarryerr.Error` marshalled by a server itself writes the same members. `quarryhttp` encodes the body before writing anything and sends it with its `Content-Length`; middleware that rewrites the body, such as compression, must drop that header, as it must for `http.ServeContent`.
 
-`Send(w, r, exchange.Response{Status: status, Body: v})` answers a handler's own value the same way, in the encoding the request accepts: encoded whole before a header field is set or anything is written, then sent with its `Content-Length`, a failed `Write` going to the reporter. A value that cannot be encoded, and an answer with no HTTP status, are answered as a fault of the server ([failures](#failures): the error handler first, then 500 E2130) with nothing written and the header as the application left it, so that answer carries no `ETag` of a row the client does not receive; streaming a `json.Encoder` into the `ResponseWriter` instead sends the status before the encoder can fail, so the client receives a 200 with a truncated body.
+A `Details` entry an encoding cannot hold, such as a `NaN` from `strconv.ParseFloat`, is left out. The client still gets the status, code, message and the entries that encode, and the reporter (`quarryhttp.WithReporter`) receives an error matching `quarryhttp.ErrUnencodableDetails` that names each dropped entry and wraps its encoding error. The reporter also receives a `Write` that fails once the status is sent, on the same best-effort terms as the [schema routes](#schema-routes). Without one, both are dropped.
 
-A `*quarryerr.Error` a route returns means the request is at fault, and nothing else is one, but for the three coded 500s: E2120 and E2121 from the [schema routes](#schema-routes), and E2122, a scope naming a tenant on a resource that declares no tenancy (`quarry.ErrTenantUnbound`, [tenancy](schema-configuration.md#tenancy)). Each is answered with the catalog message alone, and `exchange.Problem` returns the error beside the answer for the binding's reporter, since it is the server's and may name what a client should not learn. The codes of the [failures](#failures) (E2125 to E2130) are never a route's: `exchange.Failure` gives one to an error quarry does not code. What the server supplied and cannot build is a plain error wrapping a sentinel, which quarry does not code, so a route returns it unanswered and the binding answers it 500 E2130, the error going to its reporter: a policy that does not compile (`filter.ErrPolicyInvalid`: a field the resource lacks, an operator or value the field's type does not take, a negated empty group, a membership lookup that does not apply), a policy-scoped relation built without the target's policy (`filtersql.ErrRelatedPolicyRequired`), a tenant-scoped relation table joined or looked up without a tenant (`filtersql.ErrRelationTenantRequired`), a relation declared or wired so it cannot be evaluated, such as one resolved outside SQL without a lookup (`filter.ErrRelationUnresolvable`), a missing tenant (`quarry.ErrTenantRequired`), a write's widened scope (`quarry.ErrWriteScope`), a patch schema path with no column (`patch.ErrSQLColumnMissing`), a computed column's expression refusing the dialect, a raw SQL fragment or a hand-built AST that does not build. A request value no provider stores is the request's, refused before any statement runs: an integer above the int64 every provider stores ([integer storage](providers.md#integer-storage)) is E2073 as a filter operand, alone, in a set or in an array's `$contains`, as a typed field whose Go kind cannot hold it is, and E2077 as a patch value or a key a membership change names; a cursor bound beyond it is E2082, since quarry mints no such cursor. The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as `Scope.Tenant` the server's `quarry.ErrTenantInvalid`.
+`Send(w, r, exchange.Response{Status: status, Body: v})` answers a handler's own value the same way, in the encoding the request accepts: encoded whole before a header field is set or anything is written, then sent with its `Content-Length`, a failed `Write` going to the reporter.
 
-`exchange.Coded(err)` returns the coded error a client is answered with: a `*quarryerr.Error` anywhere in the chain, or a store refusal coded as above, which wraps the store's error so `errors.Is` and `errors.As` still find it. `exchange.Status(quarryerr.Code(pe.Code))` is its status; expose `Code`, `Message`, and appropriate `Details` in the error envelope. `Details` is keyed by `quarryerr.DetailField` (`"field"`, the request field a refusal is about, as the request named it: [the field rule](../core/README.md#api-reference)) and `quarryerr.DetailParameter` (`"parameter"`, the list parameter). Treat unrelated database/internal errors through your normal server error handling rather than labeling every failure a bad request. Do not leak underlying SQL or credentials through error details. Where quarry's own text names a Go type it writes the type as `gowalker.TypeText` does, an unnamed struct type's fields without their tags, so no tag value (a `description`, a `label`, anything an application keeps there) reaches a message; the module's source is checked for any other way of printing a type. Text quarry wraps from encoding/json or a driver is that library's own and can still print such a type with its tags.
+A value that cannot be encoded, and an answer with no HTTP status, are answered as a fault of the server ([failures](#failures): the error handler first, then 500 E2130). Nothing is written and the header is as the application left it, so that answer carries no `ETag` of a row the client does not receive. Streaming a `json.Encoder` into the `ResponseWriter` instead sends the status before the encoder can fail, so the client receives a 200 with a truncated body.
 
-Patch validation can return joined parse errors. `errors.As` returns the first; applications needing all failures traverse the joined errors. An operation reports at most its first 10 failures, and the first carries the total in `details.failures` (`patch.DetailFailureCount`) when there were more. Declared enum/bounds failures expose `patch.ConstraintError{Constraint, Limit}` through each E2077's cause; [patch validation](patches.md#validation) defines the vocabulary and ordering. The application still owns its HTTP envelope and any translation of these typed causes into client details.
+A `*quarryerr.Error` a route returns means the request is at fault, and nothing else is one, but for the three coded 500s: E2120 and E2121 from the [schema routes](#schema-routes), and E2122, a scope naming a tenant on a resource that declares no tenancy (`quarry.ErrTenantUnbound`, [tenancy](schema-configuration.md#tenancy)). Each is answered with the catalog message alone, and `exchange.Problem` returns the error beside the answer for the binding's reporter, since it is the server's and may name what a client should not learn.
 
-`errors.Is(err, quarryerr.CodeUnknownField)` matches a specific code through wrapping. `quarryerr.Codes()` returns every `quarryerr.Code`, sorted; each provides its wire string and default message, and `exchange.Status(code)` its HTTP status, which exchange's routes answer. Each code is defined once, as a row of the `quarryerr.Code` table (`quarryerr.CodeUnknownField`) holding its message, and `quarryerr.Codes()` is that table; a status is the transport's, so the grammar packages hold none. `filter.Codes()` and `patch.Codes()` list the codes their grammars raise, and with the verbs' refusals (E2090–E2093, E2096–E2101: `quarryerr.CodeConflict` and the others `exchange.Coded` answers), schema discovery's E2078, E2120 and E2121 (`quarryerr.CodeSchemaNotFound`, `quarryerr.CodeSchemaEncodingFailed`, `quarryerr.CodeSchemaViewFailed`) and the contract's E2094, E2095 and E2102 (`quarryerr.CodePreconditionFailed`, `quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`) they are the table; a limit both grammars enforce, such as E2063, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
+The codes of the [failures](#failures) (E2125 to E2130) are never a route's: `exchange.Failure` gives one to an error quarry does not code.
+
+What the server supplied and cannot build is a plain error wrapping a sentinel, which quarry does not code. So a route returns it unanswered and the binding answers it 500 E2130, the error going to its reporter:
+
+- A policy that does not compile (`filter.ErrPolicyInvalid`): a field the resource lacks, an operator or value the field's type does not take, a negated empty group, a membership lookup that does not apply.
+- A policy-scoped relation built without the target's policy (`filtersql.ErrRelatedPolicyRequired`).
+- A tenant-scoped relation table joined or looked up without a tenant (`filtersql.ErrRelationTenantRequired`).
+- A relation declared or wired so it cannot be evaluated, such as one resolved outside SQL without a lookup (`filter.ErrRelationUnresolvable`).
+- A missing tenant (`quarry.ErrTenantRequired`).
+- A write's widened scope (`quarry.ErrWriteScope`).
+- A patch schema path with no column (`patch.ErrSQLColumnMissing`).
+- A computed column's expression refusing the dialect.
+- A raw SQL fragment or a hand-built AST that does not build.
+
+A request value no provider stores is the request's, refused before any statement runs:
+
+- An integer above the int64 every provider stores ([integer storage](providers.md#integer-storage)) is E2073 as a filter operand, alone, in a set or in an array's `$contains`, as a typed field whose Go kind cannot hold it is.
+- It is E2077 as a patch value or a key a membership change names.
+- A cursor bound beyond it is E2082, since quarry mints no such cursor.
+
+The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as `Scope.Tenant` the server's `quarry.ErrTenantInvalid`.
+
+`exchange.Coded(err)` returns the coded error a client is answered with: a `*quarryerr.Error` anywhere in the chain, or a store refusal coded as above, which wraps the store's error so `errors.Is` and `errors.As` still find it.
+
+- `exchange.Status(quarryerr.Code(pe.Code))` is its status; expose `Code`, `Message`, and appropriate `Details` in the error envelope.
+- `Details` is keyed by `quarryerr.DetailField` (`"field"`, the request field a refusal is about, as the request named it: [the field rule](../core/README.md#api-reference)) and `quarryerr.DetailParameter` (`"parameter"`, the list parameter).
+- Treat unrelated database/internal errors through your normal server error handling rather than labeling every failure a bad request.
+- Do not leak underlying SQL or credentials through error details.
+
+Where quarry's own text names a Go type it writes the type as `gowalker.TypeText` does, an unnamed struct type's fields without their tags, so no tag value (a `description`, a `label`, anything an application keeps there) reaches a message. The module's source is checked for any other way of printing a type. Text quarry wraps from encoding/json or a driver is that library's own and can still print such a type with its tags.
+
+Patch validation can return joined parse errors.
+
+- `errors.As` returns the first; applications needing all failures traverse the joined errors.
+- An operation reports at most its first 10 failures, and the first carries the total in `details.failures` (`patch.DetailFailureCount`) when there were more.
+- Declared enum/bounds failures expose `patch.ConstraintError{Constraint, Limit}` through each E2077's cause; [patch validation](patches.md#validation) defines the vocabulary and ordering.
+- The application still owns its HTTP envelope and any translation of these typed causes into client details.
+
+`errors.Is(err, quarryerr.CodeUnknownField)` matches a specific code through wrapping. `quarryerr.Codes()` returns every `quarryerr.Code`, sorted; each provides its wire string and default message, and `exchange.Status(code)` its HTTP status, which exchange's routes answer.
+
+Each code is defined once, as a row of the `quarryerr.Code` table (`quarryerr.CodeUnknownField`) holding its message, and `quarryerr.Codes()` is that table. A status is the transport's, so the grammar packages hold none. Together these are the table:
+
+- `filter.Codes()` and `patch.Codes()`, which list the codes their grammars raise.
+- The verbs' refusals (E2090–E2093, E2096–E2101: `quarryerr.CodeConflict` and the others `exchange.Coded` answers).
+- Schema discovery's E2078, E2120 and E2121 (`quarryerr.CodeSchemaNotFound`, `quarryerr.CodeSchemaEncodingFailed`, `quarryerr.CodeSchemaViewFailed`).
+- The contract's E2094, E2095 and E2102 (`quarryerr.CodePreconditionFailed`, `quarryerr.CodePreconditionRequired`, `quarryerr.CodePreferenceRefused`).
+
+A limit both grammars enforce, such as E2063, is one value. The package imports no application error catalog. Consumers can map these values when registering their own catalog.
 
 ### Failures
 
-A request can fail with no fault in it: the database aborts its transaction, its deadline passes, the server breaks. A route returns such an error unanswered, and the binding answers it with a problem like any other, whose message is its code's catalog text and says nothing of the error (`exchange.Failure`; [`quarryhttp` failures](../quarryhttp/README.md#failures) covers the server's side: the error handler, the reporter and what to log):
+A request can fail with no fault in it: the database aborts its transaction, its deadline passes, the server breaks. A route returns such an error unanswered, and the binding answers it with a problem like any other, whose message is its code's catalog text and says nothing of the error (`exchange.Failure`). [`quarryhttp` failures](../quarryhttp/README.md#failures) covers the server's side: the error handler, the reporter and what to log.
 
 | Answer | The failure | What a client does |
 |--------|-------------|--------------------|
@@ -160,7 +396,7 @@ A request can fail with no fault in it: the database aborts its transaction, its
 | 400 E2125 | The request body was not received whole | Send the whole body |
 | 500 E2130 | Any other failure of the server | Report it; the server's log holds the cause |
 
-The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed: a `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
+The database's verdict on the transaction is read first, so a 500 E2129 or a 503 E2128 is answered even when the request's deadline has passed. A `COMMIT` settles past the deadline, and answering an unknown outcome as a timeout would invite a client to repeat a write that may have been applied. An application answers its own errors before these, such as an unauthenticated request's 401, with codes of its own.
 
 `quarryclient` behind httpx's `RetryTransport` sends again the requests it may replay after a 503, waiting its `Retry-After`, and after a 504 ([retries](../client/quarryclient/README.md#operations)); the TypeScript SDK does not retry, and a caller's `fetch` wrapper decides.
 
@@ -175,9 +411,18 @@ Both clients read RFC 9457 problem documents (`application/problem+json`) as wel
 | `code` (extension) | `Code` |
 | `errors` (extension) | One `{"pointer": Path, "detail": Message, "code": Code}` per joined patch failure; `Path` is the member's JSON Pointer |
 
-`type` names the server's own problem type; `about:blank`, with `title` set to the status phrase, is valid when it has none. A body is a problem when it is sent as `application/problem+json`, or when it is a JSON object whose `type` is an absolute URI or whose `title` is a string beside an integer HTTP `status`. A problem not also in quarry's shape takes its code from the `code` extension, else from `type` (none for `about:blank`), and its message from `detail`, else `title`; the `errors` entries are its field errors. The Go client keeps them as `client.Error`'s `Code`, `Message`, `Problem` and `FieldErrors` (`client.DecodeErrorResponse`, which `quarryclient` uses; [Go client errors](../client/README.md#decoding)), and the TypeScript SDK as `ApiError`'s `code`, `message`, `problem` and `errors` ([client errors](../sdk/ts/README.md#errors)). Both replay [`testdata/error_bodies.json`](../testdata/error_bodies.json), which holds answers of each kind and what each reads as; httpx's `DecodeProblem`, accepting `application/json` problems, replays it too and recognises the same problems ([httpx problem details](https://github.com/ashtonian/pkg/blob/main/httpx/docs/requests.md#problem-details)).
+`type` names the server's own problem type; `about:blank`, with `title` set to the status phrase, is valid when it has none.
 
-exchange's routes answer quarry's own body, `client.Error`, for servers that have no envelope. A server that answers RFC 9457 has a problem writer for all its errors, not only quarry's: authentication, not-found and internal failures share its `type` URIs, `instance` and extension members. It serves each route with its binding's `Read`, then `Route.Serve`, and writes an answer whose body is a `client.Error` through that writer with the mapping above, every other answer through the binding's `Send`; a quarry-specific problem writer would answer in a second, inconsistent dialect.
+- A body is a problem when it is sent as `application/problem+json`, or when it is a JSON object whose `type` is an absolute URI or whose `title` is a string beside an integer HTTP `status`.
+- A problem not also in quarry's shape takes its code from the `code` extension, else from `type` (none for `about:blank`), and its message from `detail`, else `title`. The `errors` entries are its field errors.
+- The Go client keeps them as `client.Error`'s `Code`, `Message`, `Problem` and `FieldErrors` (`client.DecodeErrorResponse`, which `quarryclient` uses; [Go client errors](../client/README.md#decoding)).
+- The TypeScript SDK keeps them as `ApiError`'s `code`, `message`, `problem` and `errors` ([client errors](../sdk/ts/README.md#errors)).
+
+Both replay [`testdata/error_bodies.json`](../testdata/error_bodies.json), which holds answers of each kind and what each reads as. httpx's `DecodeProblem`, accepting `application/json` problems, replays it too and recognises the same problems ([httpx problem details](https://github.com/ashtonian/pkg/blob/main/httpx/docs/requests.md#problem-details)).
+
+exchange's routes answer quarry's own body, `client.Error`, for servers that have no envelope. A server that answers RFC 9457 has a problem writer for all its errors, not only quarry's: authentication, not-found and internal failures share its `type` URIs, `instance` and extension members.
+
+It serves each route with its binding's `Read`, then `Route.Serve`, and writes an answer whose body is a `client.Error` through that writer with the mapping above, every other answer through the binding's `Send`. A quarry-specific problem writer would answer in a second, inconsistent dialect.
 
 ## Error codes
 

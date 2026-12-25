@@ -2,7 +2,7 @@
 
 ## Overview
 
-What a quarry provider reports of each stage it runs: every statement a request sends, and every statement that begins or settles a transaction or a savepoint. quarry writes no logs or metrics of its own; an application implements `Observer` for its logs, metrics and traces and gives it to the provider it opens, which reports to it the stages of every resource on it, in a transaction (`quarry.Resource.In`) or not, and of every transaction it begins (`quarry.Provider.Begin`).
+What a quarry provider reports of each stage it runs: every statement a request sends, and every statement that begins or settles a transaction or a savepoint. quarry writes no logs or metrics of its own. An application implements `Observer` for its logs, metrics and traces and gives it to the provider it opens, which reports to it the stages of every resource on it, in a transaction (`quarry.Resource.In`) or not, and of every transaction it begins (`quarry.Provider.Begin`).
 
 ```go
 type logObserver struct{ logger *slog.Logger }
@@ -39,11 +39,21 @@ None. A provider takes its observer when it is opened: `quarrysql.Observer`, `qu
 
 ## API
 
-- `Observer` (`StageStart`, `StageEnd`): told of each stage a provider runs, as it starts and once as it ends, whether it succeeds, fails or panics. `StageStart` returns the context the stage runs under (`ctx`, or `ctx` with a span or a start time); `StageEnd` gets that context back. Both run on the request's goroutine, but for the catalog check's read (`OperationCheck`), which runs on a goroutine of its own. An `Observer` must be safe for concurrent use and must neither block nor panic; one that panics panics the request, and the provider still leaves nothing held. A nil `Observer` is none; a typed nil pointer is an observer whose methods are called. A transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), or a follower read (`quarrycrdb.FollowerRead`), settles without the provider, so its commit and rollback are not reported.
+- `Observer` (`StageStart`, `StageEnd`): told of each stage a provider runs, as it starts and once as it ends, whether it succeeds, fails or panics.
+  - `StageStart` returns the context the stage runs under (`ctx`, or `ctx` with a span or a start time); `StageEnd` gets that context back.
+  - Both run on the request's goroutine, but for the catalog check's read (`OperationCheck`), which runs on a goroutine of its own.
+  - An `Observer` must be safe for concurrent use and must neither block nor panic; one that panics panics the request, and the provider still leaves nothing held.
+  - A nil `Observer` is none; a typed nil pointer is an observer whose methods are called.
+  - A transaction the application began and wrapped (`quarrysql.Tx`, `quarrypgx.Tx`, `quarrycrdb.Tx`), or a follower read (`quarrycrdb.FollowerRead`), settles without the provider, so its commit and rollback are not reported.
 - `Stage`: `Provider` (`sqlite`, `postgres`, `cockroachdb`), `Table` (empty for a transaction's own begin, commit or rollback), `Operation`, `Attempt` (1, and 2 on for each retry under `core.RetryPolicy`), `Reader` (the stage ran on the provider's reader handle), and its `StageDescription`. No field holds a value the request binds.
 - `Operation`: the request a stage is part of. `OperationList`, `OperationFacets`, `OperationGet`, `OperationCreate`, `OperationReplace`, `OperationUpdate`, `OperationDelete` and `OperationRestore` are the verbs a resource serves a client; `OperationQuery`, `OperationUpdateBatch`, `OperationCount`, `OperationExists`, `OperationTransaction` and `OperationCheck` are requests only a stage reports.
 - `StageName`: a closed set, `StagePage` … `StageConstraints`. `StageAcquire` is the wait for a PostgreSQL pool connection; `StageEstimate`, `StageFacets`, `StageGroups`, `StageInclude`, `StageExpand`, `StageQuery`, `StageCount`, `StageCurrent`, `StageConflict`, `StageLock`, `StageOwner`, `StageRelations`, `StageTouch`, `StageReread`, `StageInsert`, `StageDelete`, `StageBegin`, `StageSnapshot`, `StageSavepoint`, `StageReleaseSavepoint`, `StageRollbackToSavepoint`, `StageRollback`, `StageCommit`, `StageCatalog` and `StageConstraints` are tabled per provider in the [guide](../docs/operations.md#observing-stages).
-- `StageDescription` (`Name`; `Relation`, the relation field of an include or an expansion; `Params`, the Go types of the values it binds, never the values; `Statement()`, the name a failure of the stage carries): `DescribeStage` builds one from the values a statement binds, each by its type with struct tags left out, `"nil"` for a nil value or a nil pointer.
+- `StageDescription`:
+  - `Name`.
+  - `Relation`, the relation field of an include or an expansion.
+  - `Params`, the Go types of the values it binds, never the values.
+  - `Statement()`, the name a failure of the stage carries.
+- `DescribeStage` builds a `StageDescription` from the values a statement binds, each by its type with struct tags left out, `"nil"` for a nil value or a nil pointer.
 - `StatementName`: the name a failure of a stage carries (`quarryerr.StatementError.Statement`): its name, then its relation (`include tags`).
 - `StageEnd` (`Rows`, `Err`): how a stage ended. `Err` is the cause, never the `*quarryerr.StatementError` that names the stage.
 - `ErrStageNotRun`: a stage of a pipelined batch whose result was never read because another stage of it failed.

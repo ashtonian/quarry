@@ -2,7 +2,11 @@
 
 ## Overview
 
-A resource's requests compiled into the statements its provider would run, without running them, and the scanners for rows of statements an application runs itself. A resource's own methods (`List`, `Get`, `Create`, `Update`, …) compile and run a request in one call; this package is for an application that runs the statements on a connection or in a transaction of its own, beside statements of its own, reads its own projection of the resource's table (`ListPlan.Fragment`, `Columns`, `RowScanner`), or logs and traces a plan's stages (`Describe`).
+A resource's requests compiled into the statements its provider would run, without running them, and the scanners for rows of statements an application runs itself. A resource's own methods (`List`, `Get`, `Create`, `Update`, …) compile and run a request in one call. This package is for an application that:
+
+- runs the statements on a connection or in a transaction of its own, beside statements of its own;
+- reads its own projection of the resource's table (`ListPlan.Fragment`, `Columns`, `RowScanner`); or
+- logs and traces a plan's stages (`Describe`).
 
 ```go
 plan, err := quarryplan.List(items.Table(), req, scope)
@@ -45,7 +49,9 @@ A plan takes its dialect, catalog and limits from the resource and its provider;
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `ScanJSON(columns...)` | `ScanOption` | the resource's declared JSON columns | Columns a `RowScanner` decodes as stored JSON documents where the resource declares none, for a driver that learns them from the result, as the PostgreSQL provider names the columns PostgreSQL reports as json or jsonb. An `sql.Scanner` column whose type holds a member encoding/json cannot decode (promoted through an unexported embedded pointer) is refused |
+| `ScanJSON(columns...)` | `ScanOption` | the resource's declared JSON columns | Columns a `RowScanner` decodes as stored JSON documents where the resource declares none, for a driver that learns them from the result, as the PostgreSQL provider names the columns PostgreSQL reports as json or jsonb |
+
+More on `ScanJSON`: an `sql.Scanner` column whose type holds a member encoding/json cannot decode (promoted through an unexported embedded pointer) is refused.
 
 ## External Dependencies
 
@@ -81,7 +87,19 @@ go test -tags unit ./quarryplan/ ./internal/apitest/...
 go test -race -tags concurrency ./quarryplan/
 ```
 
-The package's own tests hold what it adds over the engine: an edit to a plan's exported fields reaches what the engine reads back (`Describe`, `Page`, `IncludeQueries`), a plan made by hand is refused as another resource's, `Page` allocates nothing beyond the engine's page of the plan it wraps, a `RowScanner` allocates only a row's decoded values, and, under the race detector, concurrent scans through one `RowScanner` share no state. The allocation tests build only without the race detector, whose instrumentation allocates. The package's plans are compiled, with no database, against each dialect by `internal/apitest` (read, write, wire and build), and run end to end on SQLite, PostgreSQL and CockroachDB by `internal/corpus`, which each provider's integration tests run (`quarrysql`, `quarrypgx`, `quarrycrdb`), and by `quarrypgx`'s and `quarrycrdb`'s own integration tests. `internal/apitest/build`'s `TestSurface_DeclaresWhatACallerReads` holds each plan type's exported fields to the engine's, by name, order, tag and type.
+The package's own tests hold what it adds over the engine:
+
+- An edit to a plan's exported fields reaches what the engine reads back (`Describe`, `Page`, `IncludeQueries`).
+- A plan made by hand is refused as another resource's.
+- `Page` allocates nothing beyond the engine's page of the plan it wraps.
+- A `RowScanner` allocates only a row's decoded values.
+- Under the race detector, concurrent scans through one `RowScanner` share no state.
+
+The allocation tests build only without the race detector, whose instrumentation allocates.
+
+The package's plans are compiled, with no database, against each dialect by `internal/apitest` (read, write, wire and build). They are run end to end on SQLite, PostgreSQL and CockroachDB by `internal/corpus`, which each provider's integration tests run (`quarrysql`, `quarrypgx`, `quarrycrdb`), and by `quarrypgx`'s and `quarrycrdb`'s own integration tests.
+
+`internal/apitest/build`'s `TestSurface_DeclaresWhatACallerReads` holds each plan type's exported fields to the engine's, by name, order, tag and type.
 
 ## Operations
 

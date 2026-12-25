@@ -1,6 +1,8 @@
 # quarry/filter/filtertest
 
-The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort. The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filtermem.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
+The filter conformance fixture. Each family of cases is an entity with a field of every type it covers, its rows, and the rows a backend must return for each filter, each server policy, each facet and each sort.
+
+The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filtermem.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
 
 ## Configuration
 

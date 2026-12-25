@@ -33,7 +33,7 @@ Every make target, grouped by what it checks, and the variables that change what
 | Command | What it runs |
 |---|---|
 | `make test-quarry-sdk` | The repository's pnpm contract, then the TypeScript SDK's type checks, lint, shared corpora and production build |
-| `make quarry-sdk-release-check` | Packed SDK consumer, TypeScript declarations, runtime subpaths and sourcemaps; run `make test-quarry-sdk` first, which builds the SDK |
+| `make quarry-sdk-release-check` | Packed SDK consumer, TypeScript declarations, runtime subpaths, sourcemaps and the packed README's links; run `make test-quarry-sdk` first, which builds the SDK |
 | `make quarry-sdk-registry-check` | Registry readiness and retries: a version that appears late, never appears, or fails otherwise, through scripted pnpm and through the real pnpm against a loopback registry; integrity checks and the bounds' configuration |
 
 ## The examples

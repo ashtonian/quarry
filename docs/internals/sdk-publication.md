@@ -1,6 +1,6 @@
 # SDK publication
 
-How `@ashtonian/quarry` reaches npm: what a publication checks, which dist-tag it takes, how it waits for the registry, and what to do when a step fails. For maintainers publishing a release or registering a package name.
+How `@ashtonian/quarry` reaches npm: what a publication checks, what the package's README carries, which dist-tag it takes, how it waits for the registry, and what to do when a step fails. For maintainers publishing a release or registering a package name.
 
 ## What a publication runs
 
@@ -19,6 +19,31 @@ None of the checks needs Go or the workspace, so a push's publication and a disp
 Repeating a publication accepts an existing registry version only when its package integrity matches: `tools/check-quarry-sdk-registry.mjs needs-publish` reads npm's version document (`/@ashtonian%2Fquarry/X.Y.Z`), with a 30-second request deadline.
 
 Publications run one at a time, none cancelled, in the job-level concurrency group `quarry-sdk-publish` with `queue: max`, so each reads `latest` after the one before it has published.
+
+## The packed README
+
+`sdk/ts/README.md` links the repository's documentation by relative path, which a checkout and GitHub resolve and a registry's page for the package cannot. So the package carries a README whose links are absolute, at the release's tag: a reader on npm reaches the pages of the version they installed.
+
+`pnpm pack` runs the package's `prepack` script, `node scripts/pack-readme.js stage`, which rewrites `README.md`, and then `postpack`, `node scripts/pack-readme.js restore`, which puts the original back. Every pack of a tag runs both, so the tag packs to the same bytes wherever it is packed.
+
+| The README links | The packed README names |
+|---|---|
+| A file, such as `../../docs/guides/typescript-queries.md#sorting` | `https://github.com/ashtonian/quarry/blob/vX.Y.Z/docs/guides/typescript-queries.md#sorting` |
+| A directory, such as `../../examples/server/` | `https://github.com/ashtonian/quarry/tree/vX.Y.Z/examples/server` |
+| An image | `https://raw.githubusercontent.com/ashtonian/quarry/vX.Y.Z/…`, the file's bytes |
+| An address with a scheme, or a heading of the README itself | The same address |
+
+- **What is read:** the destinations of Markdown links and images, reference definitions, and the `href` and `src` of HTML elements. Code spans and fenced blocks are left as written.
+- **Where the addresses come from:** `repository` in `sdk/ts/package.json` names the repository and the package's directory in it, and the tag is `v` and the package's `version`, which a release sets.
+- **Between releases** the version is the last release's, so a pack from `main` names that tag, where a page added since does not exist. Only a release's tag is published.
+- **What holds it:** `pnpm test` packs the real README (`scripts/pack-readme.test.js`), and `make quarry-sdk-release-check` packs as the publication does and reads the installed README: no relative address, and every address in the repository at the version's tag.
+
+When a pack fails on the README:
+
+- **`pack-readme: README.md links what a packed README cannot name: …`**: each line names a link and why: it names nothing in the repository, leaves the repository, or starts at the repository's root. Correct the link in `sdk/ts/README.md`; nothing was rewritten.
+- **`pack-readme: package.json: repository …`**: `repository.url` is not the GitHub repository or `repository.directory` is not `sdk/ts`. Correct `sdk/ts/package.json`.
+- **`README.md` is left rewritten in the working tree**: a pack failed after `prepack`. The original is in `sdk/ts/node_modules/.cache/pack-readme/README.md`; `node scripts/pack-readme.js restore` in `sdk/ts` puts it back, and so does the next pack before it rewrites.
+- **A JSON syntax error** from `make quarry-sdk-release-check`, or from a registry step reading `pack.json`: a lifecycle script wrote to stdout, which `pnpm pack --json` prints ahead of its document. `scripts/pack-readme.js` writes to stderr alone; keep any script added beside it to the same.
 
 ## The dist-tag
 
@@ -138,6 +163,7 @@ A retained tarball is in the artifact storage, which `gh run download` does not 
 - **`installing @ashtonian/quarry@X.Y.Z from …: pnpm add exited with status 1 (ERR_PNPM_…)`**: a failure that is not a missing version, such as `HTTP status client error (403 Forbidden)` or a 5xx from the registry; pnpm's output above it says which. Nothing was retried. Rerun once the registry answers.
 - **`… published version has different bytes`**: the registry's version is not the retained tarball. Inspect the retained tarball and the registry version; do not change an existing tag or overwrite a published version.
 - **`TS2305: Module '"@ashtonian/quarry"' has no exported member …`** from `check-quarry-sdk-release.sh --registry` on an older release: the consumer program exercises the current SDK's API. Run that release tag's own `tools/check-quarry-sdk-release.sh` against its SDK instead.
+- **`relative address in the packed README: …`** from the same check on a release before the packed README's links were absolute: that release's README carries relative links. Run that release tag's own `tools/check-quarry-sdk-release.sh` against its SDK instead.
 - **On authentication failure** in `Publish with npm trusted publishing`: the package's trusted publisher does not name repository `ashtonian/quarry`, workflow `release-please.yml` and environment `npm`, each exactly. Correct it in the package's npm settings, then rerun the failed jobs.
 
 ## The npm package

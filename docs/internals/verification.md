@@ -174,7 +174,7 @@ Builds use TypeScript 7 through `@typescript/native`; typed ESLint uses the supp
 
 The tarball includes compiled output and original library source for declaration-map navigation; test sources stay out. JavaScript maps include their source text.
 
-From the repository root, `make quarry-sdk-release-check` installs the built tarball in a fresh consumer and verifies both TypeScript compilers, runtime subpath imports and packaged sourcemaps.
+From the repository root, `make quarry-sdk-release-check` packs the SDK as a publication does, installs the tarball in a fresh consumer and verifies both TypeScript compilers, runtime subpath imports, packaged sourcemaps and [the packed README's links](sdk-publication.md#the-packed-readme).
 
 ### Verifying a published release
 

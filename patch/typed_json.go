@@ -78,14 +78,28 @@ func newMemberError(name, format string, args ...any) *memberError {
 	return failure
 }
 
-// membersOf are members, those of the value a merge names name and the
-// document holds as key, as members of the object around it.
-func membersOf(name, key string, members []*memberError) []*memberError {
+// membersOf are members, those of the value the document holds as key, as
+// members of the object around it. Each one's reason names it already, by
+// its pointer below the document (memberPhrase).
+func membersOf(key string, members []*memberError) []*memberError {
 	around := make([]*memberError, len(members))
 	for i, member := range members {
-		around[i] = &memberError{below: core.FormatPointer(key) + member.below, reason: fmt.Sprintf("member %q: %s", name, member.reason)}
+		around[i] = &memberError{below: core.FormatPointer(key) + member.below, container: member.container, reason: member.reason}
 	}
 	return around
+}
+
+// memberPhrase names the member at at, its pointer's tokens below its
+// field's document, in a message: by its name, and by that pointer where
+// it is nested below another member. A whole write, a merge and a JSON
+// Patch operation name a member alike, however deep each reached.
+func memberPhrase(at []string) string {
+	name := fmt.Sprintf("member %q", at[len(at)-1])
+	if len(at) == 1 {
+		return name
+	}
+	phrase := name + " at " + core.FormatPointer(at...)
+	return phrase
 }
 
 // normalizeMergeValue is the merge of v normalized (typedMerge.object)
@@ -379,7 +393,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 	// A whole write of the object resolves what the client sent, not the
 	// members resolveMergeMembers writes whole already.
 	sent := obj
-	obj, members, err := resolveMergeMembers(rules, obj)
+	obj, members, err := resolveMergeMembers(rules, obj, at)
 	if err != nil {
 		return nil, members, err
 	}
@@ -414,7 +428,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				continue
 			}
 			n, nested, err := m.member(t.Elem(), value, false, append(slices.Clip(at), canonical))
-			members = append(members, membersOf(name, canonical, nested)...)
+			members = append(members, membersOf(canonical, nested)...)
 			if err != nil {
 				err = withinMember(name, canonical, err)
 				return nil, members, err
@@ -452,9 +466,9 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			if value == nil {
 				switch {
 				case rules.members[name].rules.Required.Has(core.WritePatch):
-					members = append(members, newMemberError(name, "member %q is required on patch, so a merge cannot delete it", name))
+					members = append(members, newMemberError(name, "%s is required on patch, so a merge cannot delete it", memberPhrase(append(slices.Clip(at), name))))
 				case rewritesRemovedMember(field):
-					members = append(members, rewrittenMember(name, field))
+					members = append(members, rewrittenMember(name, memberPhrase(append(slices.Clip(at), name)), field))
 				}
 				out[name] = nil
 				continue
@@ -468,7 +482,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				return nil, members, err
 			}
 			if jsonFieldOmitted(field, decodedMember) {
-				members = append(members, newMemberError(name, "member %q is left out when it is empty; use null to delete it", name))
+				members = append(members, newMemberError(name, "%s is left out when it is empty; use null to delete it", memberPhrase(append(slices.Clip(at), name))))
 				// The type's encoding holds no form of it: the client's stands.
 				out[name], err = documentValue(value)
 				if err != nil {
@@ -487,7 +501,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			if merges {
 				var below []*memberError
 				n, below, err = m.member(field.Type(), value, present && !fieldOmits(field), append(slices.Clip(at), name))
-				members = append(members, membersOf(name, name, below)...)
+				members = append(members, membersOf(name, below)...)
 			} else {
 				n, _, err = writtenMember(field.Type(), field.Tags().FieldNameOptions, value, true, m.declared)
 				_, array := corevalue.AnySlice(value)
@@ -612,13 +626,15 @@ func unsuppliedMembers(fields map[string]*core.Field, decoded reflect.Value, out
 // rules' type, with each member it writes whole, a value neither an object
 // nor null, which deletes, resolved as a patch resolves the
 // value of a member it writes (typedMember.resolve), and the members that
-// leaves without a value a patch needs, by their pointers below obj. obj is
-// not changed.
-func resolveMergeMembers(rules *documentRules, obj map[string]any) (map[string]any, []*memberError, error) {
+// leaves without a value a patch needs, by their pointers below obj, which
+// sits at at, its pointer's tokens below its field's document. obj is not
+// changed.
+func resolveMergeMembers(rules *documentRules, obj map[string]any, at []string) (map[string]any, []*memberError, error) {
 	if rules == nil || (rules.kind != reflect.Struct && rules.kind != reflect.Map) {
 		return obj, nil, nil
 	}
 	r := newDocumentResolver(operationPatch)
+	r.base = at
 	out := obj
 	changed := false
 	for _, name := range slices.Sorted(maps.Keys(obj)) {
@@ -634,16 +650,16 @@ func resolveMergeMembers(rules *documentRules, obj map[string]any) (map[string]a
 		var resolved any
 		var valueChanged bool
 		var err error
-		at := []string{name}
+		below := []string{name}
 		if rules.kind == reflect.Map {
-			resolved, valueChanged, err = r.entry(rules, value, 1, at)
+			resolved, valueChanged, err = r.entry(rules, value, 1, below)
 		} else {
 			member, named := rules.members[name]
 			if !named {
 				// The merge refuses a member no field takes.
 				continue
 			}
-			resolved, _, valueChanged, err = r.member(member, value, 1, at)
+			resolved, _, valueChanged, err = r.member(member, value, 1, below)
 		}
 		if err != nil {
 			err = fmt.Errorf("member %q: %w", name, err)
@@ -708,7 +724,10 @@ type documentResolver struct {
 	operation writeOperation
 	onPath    map[uintptr]bool
 	failures  []*memberError
-	root      string
+	// base is where the value resolved sits, its pointer's tokens below its
+	// field's document, and root the value's name where it sits at none.
+	base []string
+	root string
 }
 
 func newDocumentResolver(operation writeOperation) *documentResolver {
@@ -723,19 +742,17 @@ func (r *documentResolver) fail(at []string, format string, args ...any) {
 	r.failures = append(r.failures, failure)
 }
 
-// phrase names the member at at in a message: by its name, and by its
-// pointer below the value resolved where it is nested deeper; the value
-// itself by its root name.
+// phrase names the member at at, the pointer's tokens below the value
+// resolved, in a message, as every refusal of a member does (memberPhrase):
+// by its pointer below the field's document, which base places the value
+// in. The value itself, where base places it nowhere, is named by root.
 func (r *documentResolver) phrase(at []string) string {
-	if len(at) == 0 {
+	below := slices.Concat(r.base, at)
+	if len(below) == 0 {
 		root := fmt.Sprintf("member %q", r.root)
 		return root
 	}
-	name := fmt.Sprintf("member %q", at[len(at)-1])
-	if len(at) == 1 {
-		return name
-	}
-	phrase := name + " at " + core.FormatPointer(at...)
+	phrase := memberPhrase(below)
 	return phrase
 }
 
@@ -1077,8 +1094,10 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 // members' names below the field. declared marks a field declared JSON,
 // which a whole write writes as normalizeDeclaredJSON does.
 type typedMember struct {
-	parent     reflect.Type
-	name       string
+	parent reflect.Type
+	name   string
+	// at is the member's pointer below its field's document, as tokens.
+	at         []string
 	t          reflect.Type
 	field      *core.Field
 	holder     *core.Field
@@ -1153,7 +1172,7 @@ func typedMemberAt(schema *PatchSchema, path string) (*typedMember, error) {
 		}
 		last := i == len(tokens)-2
 		if last {
-			member := &typedMember{parent: parent, name: token, t: t, field: field, holder: holder, holderPath: holderPath, declared: column.SQLType.IsJSON(), rule: rule, holderRule: holderRule}
+			member := &typedMember{parent: parent, name: token, at: slices.Clip(tokens[1:]), t: t, field: field, holder: holder, holderPath: holderPath, declared: column.SQLType.IsJSON(), rule: rule, holderRule: holderRule}
 			return member, nil
 		}
 		holder, holderPath, holderRule = field, slices.Clip(tokens[1:i+2]), rule
@@ -1258,7 +1277,7 @@ func (m *typedMember) write(value any) (any, bool, []*memberError, error) {
 // that writes no zero value.
 func (m *typedMember) resolve(value any) (any, bool, []*memberError, error) {
 	r := newDocumentResolver(operationPatch)
-	r.root = m.name
+	r.base = m.at
 	if m.rule != nil {
 		member, present, _, err := r.member(m.rule, value, 1, nil)
 		return member, present, r.failures, err
@@ -1298,7 +1317,7 @@ func (m *typedMember) removal() *memberError {
 	case required != nil:
 		return required
 	case m.field != nil && rewritesRemovedMember(m.field):
-		removed := &memberError{reason: fmt.Sprintf("removing member %q: it is written again as its zero value; replace it instead", m.name)}
+		removed := &memberError{reason: fmt.Sprintf("removing %s: it is written again as its zero value; replace it instead", memberPhrase(m.at))}
 		return removed
 	case parentKind == reflect.Array:
 		resized := m.resized()
@@ -1314,7 +1333,7 @@ func (m *typedMember) requiredRemoval() *memberError {
 	if m.rule == nil || !m.rule.rules.Required.Has(core.WritePatch) {
 		return nil
 	}
-	required := &memberError{reason: fmt.Sprintf("member %q is required on patch, so it cannot be removed", m.name)}
+	required := &memberError{reason: memberPhrase(m.at) + " is required on patch, so it cannot be removed"}
 	return required
 }
 
@@ -1686,11 +1705,12 @@ func normalizeMergeReplacement(t reflect.Type, value any, declared bool) (any, e
 	return mergeReplacement, err
 }
 
-// rewrittenMember is the memberError of a merge's null for member name of
-// a struct that writes it again once it is deleted (rewritesRemovedMember),
-// naming what makes the change: the value the struct writes for the member
-// when it is empty, which a merge sends but for a null, which it cannot.
-func rewrittenMember(name string, field *core.Field) *memberError {
+// rewrittenMember is the memberError of a merge's null for member name,
+// which a message names as phrase (memberPhrase), of a struct that writes
+// it again once it is deleted (rewritesRemovedMember), naming what makes
+// the change: the value the struct writes for the member when it is empty,
+// which a merge sends but for a null, which it cannot.
+func rewrittenMember(name, phrase string, field *core.Field) *memberError {
 	empty, _, err := missingJSONMember(field, reflect.Zero(field.Type()))
 	var text []byte
 	if err == nil {
@@ -1703,7 +1723,7 @@ func rewrittenMember(name string, field *core.Field) *memberError {
 	case empty == nil:
 		remedy = "set it to null with JSON Patch replace"
 	}
-	failure := newMemberError(name, "deleting member %q: it is written again as its zero value; %s", name, remedy)
+	failure := newMemberError(name, "deleting %s: it is written again as its zero value; %s", phrase, remedy)
 	return failure
 }
 

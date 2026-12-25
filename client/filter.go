@@ -1,9 +1,11 @@
 package client
 
 import (
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 )
 
 var (
@@ -277,12 +279,40 @@ func Compare(field string, op FilterOp, operand any) Filter {
 // values: OpIn, OpNin, and OpContains of an array. values is a slice, and
 // one of no values, nil included, is the empty list.
 func CompareList(field string, op FilterOp, values any) Filter {
-	condition := Compare(field, op, values)
+	condition := Compare(field, op, elementsOf(values))
 	if condition.err == nil && string(condition.n.operand) == "null" {
 		condition.n.operand = json.RawMessage("[]")
 	}
 	return condition
 }
+
+// elementsOf returns values as a slice of its elements when it is a slice of
+// a byte type with no JSON marshaler of its own. encoding/json would write
+// such a slice as one base64 string, where the server reads a list. Other
+// operands are returned unchanged.
+func elementsOf(values any) any {
+	rv := reflect.ValueOf(values)
+	if rv.Kind() != reflect.Slice || rv.Type().Elem().Kind() != reflect.Uint8 {
+		return values
+	}
+	t := rv.Type()
+	if t.Implements(jsonMarshaler) || t.Implements(textMarshaler) {
+		return values
+	}
+	if rv.IsNil() {
+		return values
+	}
+	out := make([]any, rv.Len())
+	for i := range out {
+		out[i] = rv.Index(i).Interface()
+	}
+	return out
+}
+
+var (
+	jsonMarshaler = reflect.TypeFor[json.Marshaler]()
+	textMarshaler = reflect.TypeFor[encoding.TextMarshaler]()
+)
 
 // Nested is the condition that field's related rows or elements stand in
 // op to inner: OpSome, OpNone and OpEvery of a relation, a document array

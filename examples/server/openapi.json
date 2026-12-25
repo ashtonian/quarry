@@ -3790,6 +3790,12 @@
             },
             "type": "array"
           },
+          "exact_items": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "key": {
             "items": {
               "$ref": "#/components/schemas/SchemaDocument.RelationKeySchema"
@@ -4157,6 +4163,12 @@
             },
             "type": "array"
           },
+          "exact_items": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
+          },
           "key": {
             "items": {
               "$ref": "#/components/schemas/SchemaDocument.RelationKeySchema"
@@ -4420,6 +4432,12 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "exact_items": {
+            "format": "int64",
+            "maximum": 9223372036854776000,
+            "minimum": -9223372036854776000,
+            "type": "integer"
           },
           "key": {
             "items": {

@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -543,7 +544,7 @@ func pgTextArray(elem core.TypeInfo, value any) (string, error) {
 func pgArrayTexts(elem core.TypeInfo, value any) ([]string, error) {
 	items, ok := corevalue.AnySlice(value)
 	if !ok {
-		err := fmt.Errorf("an array column requires an array value, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+		err := fmt.Errorf("an array column requires an array value, got %s", corebase.JSONKind(value))
 		return nil, err
 	}
 	texts := make([]string, len(items))

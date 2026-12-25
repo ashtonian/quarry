@@ -18,8 +18,8 @@ import (
 type WrittenText struct {
 	// Type is the field's type as its resource declares the column.
 	Type core.TypeInfo
-	// Column is the field's column, and GoType its Go type, as a refusal
-	// names them.
+	// Column is the field's column, as a refusal names it, and GoType its
+	// Go type, which only schema generation's errors name (Declaration).
 	Column, GoType string
 	// Elements reports a list of documents whose element paths generation
 	// withheld, which `$some`, `$none` and `$every` would test were the
@@ -35,19 +35,29 @@ func (w *WrittenText) Settled() bool {
 	return settled
 }
 
-// Reason is why the database reaches nothing inside the column, and the
-// declaration that makes it hold what the database reads: JSON for a
-// document, as a JSON Patch below one names, and a native array of its
-// elements for a list, as an append to one names.
+// Reason is why the database reaches nothing inside the column, as a
+// request's refusal says it: what the request cannot do, with no Go type
+// and no declaration, which are the server author's to read (Declaration).
 func (w *WrittenText) Reason() string {
 	if w.Settled() {
-		reason := fmt.Sprintf("column %q holds whatever text %s's Value method writes, which need not be JSON, so the database cannot reach inside it; "+
-			"declare the column JSON so that it holds the value's JSON: quarry.ColumnType(%q, core.SQLJSONB), or storage:%q or storage:%q on the field for a column of text or json",
-			w.Column, w.GoType, w.Column, core.StorageText, core.StorageJSON)
+		reason := fmt.Sprintf("column %q holds the text its value writes for itself, which need not be JSON, so the database cannot reach inside it", w.Column)
 		return reason
 	}
-	reason := fmt.Sprintf("column %q holds whatever text %s's Value method writes, which need not be an array, so the database cannot reach its elements; "+
-		"keep it in a native array of its elements, as the column's type in the database or quarry.ColumnType(%q, core.SQLTextArray) for text declares it",
-		w.Column, w.GoType, w.Column)
+	reason := fmt.Sprintf("column %q holds the text its value writes for itself, which need not be an array, so the database cannot reach its elements", w.Column)
 	return reason
+}
+
+// Declaration is Reason as schema generation says it to the server's
+// author: the Go type whose Value method writes the column, and the
+// declaration that makes the column hold what the database reads, JSON for
+// a document and a native array of its elements for a list.
+func (w *WrittenText) Declaration() string {
+	if w.Settled() {
+		declaration := fmt.Sprintf("%s: %s's Value method writes it; declare the column JSON so that it holds the value's JSON: quarry.ColumnType(%q, core.SQLJSONB), or storage:%q or storage:%q on the field for a column of text or json",
+			w.Reason(), w.GoType, w.Column, core.StorageText, core.StorageJSON)
+		return declaration
+	}
+	declaration := fmt.Sprintf("%s: %s's Value method writes it; keep it in a native array of its elements, as the column's type in the database or quarry.ColumnType(%q, core.SQLTextArray) for text declares it",
+		w.Reason(), w.GoType, w.Column)
+	return declaration
 }

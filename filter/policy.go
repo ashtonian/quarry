@@ -4,12 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"time"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -385,7 +384,7 @@ func policyValue(norm *FilterParser, field *FieldSchema, op FilterOperator, valu
 		if value != nil || op == OpExists {
 			want, ok := value.(bool)
 			if !ok {
-				err := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, gowalker.TypeText(reflect.TypeOf(value))),
+				err := quarryerr.NewError(quarryerr.CodeValueTypeMismatch, fmt.Sprintf("$%s requires a boolean value, got %s", op, corebase.JSONKind(value)),
 					quarryerr.WithField(field.ExternalName))
 				return "", nil, err
 			}

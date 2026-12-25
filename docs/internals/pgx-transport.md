@@ -74,7 +74,7 @@ The two statements are the `catalog` and `constraints` stages of operation `chec
 
 ## Settings and assembly
 
-`PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`koanf:",squash"`), so they are keys of each provider's configuration.
+`PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`config:",squash"`), so they are keys of each provider's configuration.
 
 - `PoolConfig` reads a DSN into a `pgxpool.Config` with them, refusing a setting out of range or a DSN that sets them itself (`pool_*`), and never quoting the DSN.
 - `PoolDefaults` and `ProviderDefaults` put each zero setting at its default, which each provider's `Open` does before it checks them, so a `Config` built in code with its DSN alone opens as one configuration loads.
@@ -87,7 +87,7 @@ The two statements are the `catalog` and `constraints` stages of operation `chec
 
 A provider supplies only what differs (`Spec`): its name, savepoint and `COMMIT` SQLSTATEs, its server product, its dialect and its own checks.
 
-`ProviderConfig` is the configuration both providers' `Config` embed (`koanf:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`pgxconn.Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
+`ProviderConfig` is the configuration both providers' `Config` embed (`config:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`pgxconn.Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
 
 `Open` opens the pool and a provider on it, closing the pool if the provider refuses it, as both providers' `Open` returns it (`Database`: `Provider`, `Pool`, `Ping`, `Close`).
 

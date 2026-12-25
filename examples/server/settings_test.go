@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ashtonian/pkg/config"
+	"github.com/ashtonian/pkg/config/reload"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,15 +31,16 @@ func settingsFrom(t *testing.T, args ...string) (*serverSettings, error) {
 	return settings, nil
 }
 
-// reloaderFrom loads the settings the serve command args name.
-func reloaderFrom(t *testing.T, args []string, opts ...config.ReloadOption) (*config.Reloader[serverSettings], error) {
+// reloaderFrom loads the settings the serve command args name, its loads
+// and reload events logged nowhere.
+func reloaderFrom(t *testing.T, args []string, opts ...reload.Option) (*reload.Reloader[serverSettings], error) {
 	t.Helper()
 	c, parsed, err := parseCommandLine(args)
 	if err != nil {
 		return nil, err
 	}
 	require.Equal(t, "serve", parsed.Command(), "the serve command runs when none is named")
-	settings, err := loadSettings(t.Context(), parsed, &c.Serve, opts...)
+	settings, err := loadSettings(t.Context(), parsed, &c.Serve, slog.New(slog.DiscardHandler), opts...)
 	return settings, err
 }
 

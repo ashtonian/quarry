@@ -76,7 +76,17 @@ The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as 
 - Treat unrelated database/internal errors through your normal server error handling rather than labeling every failure a bad request.
 - Do not leak underlying SQL or credentials through error details.
 
-Where quarry's own text names a Go type it writes the type as `gowalker.TypeText` does, an unnamed struct type's fields without their tags, so no tag value (a `description`, a `label`, anything an application keeps there) reaches a message. The module's source is checked for any other way of printing a type. Text quarry wraps from encoding/json or a driver is that library's own and can still print such a type with its tags.
+### What a refusal says
+
+A refusal's message is written for whoever sent the request, in the terms the schema document uses:
+
+- A value is named by its JSON kind (`a string`, `a number`, `a boolean`, `an object`, `an array`, `null`): `expected a boolean, got a string`.
+- A document's member is named by its name and its JSON Pointer, and a field's type by its `data_type`.
+- quarry's own text for a refused create, replace or patch names no Go type and holds no struct tag: a type's name is no part of the API, and a client can act on neither. The write corpora hold every refusal they produce to it (`quarrytest.AssertRequestTerms`).
+- A Go value the server gives that its type does not write as JSON is refused in the type's own words (`invalid civil date "": expected YYYY-MM-DD`), without the type encoding/json's error names.
+- What only the server's author can change, such as a column to declare JSON, is named by this documentation and by the errors of schema generation, not by a request's message.
+
+Where quarry's own text does name a Go type, as schema generation's errors and a row's scan do, it writes the type as `gowalker.TypeText` does, an unnamed struct type's fields without their tags, so no tag value (a `description`, a `label`, anything an application keeps there) reaches a message. The module's source is checked for any other way of printing a type. Text quarry wraps from encoding/json's decoder or a driver is that library's own and can still print such a type with its tags.
 
 ## Joined patch errors
 

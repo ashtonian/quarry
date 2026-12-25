@@ -48,8 +48,8 @@ GOVULNCHECK := go run golang.org/x/vuln/cmd/govulncheck@v1.11.0
 # The repository tools, released from github.com/ashtonian/ci and pinned here
 # as module@version. docs-check runs doccheck; the release scripts archive
 # with modarchive, which make exports to them.
-DOCCHECK := github.com/ashtonian/ci/doccheck@v0.1.0
-export MODARCHIVE := github.com/ashtonian/ci/modarchive@v0.2.0
+DOCCHECK := github.com/ashtonian/ci/doccheck@v0.2.0
+export MODARCHIVE := github.com/ashtonian/ci/modarchive@v0.2.1
 # apidiff compares a module's exported API with its last release's (api-check),
 # which make exports it to. golang.org/x/exp tags no release, so the pin is a
 # commit's pseudo-version.

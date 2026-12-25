@@ -6,7 +6,7 @@ go 1.27.0
 ignore node_modules
 
 require (
-	github.com/ashtonian/pkg/gowalker v0.10.1
+	github.com/ashtonian/pkg/gowalker v0.11.1
 	// quarry/client and this module release together at one version, which
 	// release-please writes here as it releases them.
 	github.com/ashtonian/quarry/client v0.40.0 // x-release-please-version

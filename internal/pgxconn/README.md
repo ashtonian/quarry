@@ -38,7 +38,7 @@ It is a module of its own because it imports pgx, which quarry's root module mus
 
 ## Configuration
 
-None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed, their `koanf` keys, defaults and checks held here once and documented in each provider's `Config` table.
+None of its own to load. The settle and catalog timeouts, the savepoint's name and the retry are the providers' settings, passed in by `quarrypgx` and `quarrycrdb` (`Settings`, `Spec`). The provider settings are `ProviderConfig` and the pool's `PoolSettings`, which both providers' `Config` embed, their `config` tag keys, defaults and checks held here once and documented in each provider's `Config` table.
 
 | Input | Type | Set by | Description |
 |---|---|---|---|

@@ -45,7 +45,8 @@ const (
 // create-only and a server-only member, a read-only column, a writable
 // relation, a member the service fills, which no column stores, an
 // append-only array, which no body writes, a nullable list of structs with
-// element counts, and typed documents whose members have rules of their own.
+// element counts, typed documents whose members have rules of their own, and
+// a nullable fixed-size array.
 type confWrite struct {
 	ID     string      `json:"id"     db:"id"`
 	Name   string      `json:"name"   db:"name"   quarry:"patch" required:"create,replace" maxlen:"8"`
@@ -65,6 +66,7 @@ type confWrite struct {
 	Sites   []confAddress          `json:"sites"   db:"sites"   quarry:"patch" maxitems:"2"`
 	Depots  map[string]confAddress `json:"depots"  db:"depots"  quarry:"patch"`
 	Yards   []*confAddress         `json:"yards"   db:"yards"   quarry:"patch"`
+	Corner  *[2]int32              `json:"corner"  db:"corner"  quarry:"patch"`
 }
 
 // confWriteMaxRows is the most rows a create batch of confWrite holds.
@@ -154,6 +156,28 @@ func memberInputs(row string) []writeInput {
 		document("err_document_list_count_and_element", `"sites":[{"city":"a","zip":"01"},{"city":"b","zip":"02"},{"zip":"03"}]`),
 		unstated("err_document_member_type", `"profile":{"name":"a","mode":3,`+home+`}`),
 		unstated("err_document_member_unknown", `"profile":{"name":"a","colour":"red",`+home+`}`),
+		document("document_fixed_array", `"profile":{"name":"a",`+home+`,"span":[1,2],"legs":[[3,4]]}`),
+		document("document_fixed_array_null_is_left_out", `"profile":{"name":"a",`+home+`,"span":null}`),
+		document("err_document_fixed_array_short", `"profile":{"name":"a",`+home+`,"span":[1]}`),
+		document("err_document_fixed_array_long", `"profile":{"name":"a",`+home+`,"span":[1,2,3]}`),
+		document("err_document_fixed_array_in_a_list", `"profile":{"name":"a",`+home+`,"legs":[[1,2],[3]]}`),
+		document("err_document_fixed_arrays_after_a_member_left_out", `"profile":{`+home+`,"span":[1],"legs":[[1,2,3]]}`),
+		document("err_document_fixed_array_before_a_constraint", `"profile":{"name":"a","mode":"off",`+home+`,"span":[]}`),
+		document("err_document_fixed_array_past_a_recurrence", `"profile":{"name":"a",`+home+`,"team":[{"name":"b",`+home+`,"span":[1]}]}`),
+		document("err_document_fixed_array_named_in_another_case", `"profile":{"name":"a",`+home+`,"Span":[1]}`),
+		document("document_fixed_array_of_objects", `"profile":{"name":"a",`+home+`,"ends":[{"email":"a"},{"email":null,"kind":"ab"}]}`),
+		document("err_document_fixed_array_of_objects_member_left_out", `"profile":{"name":"a",`+home+`,"ends":[{"email":"a"},{"kind":"ab"}]}`),
+		document("err_document_fixed_array_of_objects_long", `"profile":{"name":"a",`+home+`,"ends":[{"email":"a"},{"email":"b"},{"kind":"c"}]}`),
+		document("err_document_fixed_array_of_objects_short", `"profile":{"name":"a",`+home+`,"ends":[{"kind":"c"}]}`),
+		document("err_document_fixed_array_of_objects_members_left_out", `"profile":{"name":"a",`+home+`,"ends":[{},{}]}`),
+		document("document_fixed_array_held_by_value", `"profile":{"name":"a",`+home+`,"relay":{"ends":[{"email":"a"},{"email":"b"}],"hops":[[{"email":"c"},{"email":null}]]}}`),
+		document("err_document_fixed_array_held_by_value_left_out", `"profile":{"name":"a",`+home+`,"relay":{}}`),
+		document("err_document_fixed_array_held_by_value_null", `"profile":{"name":"a",`+home+`,"relay":{"ends":null}}`),
+		document("err_document_fixed_array_in_a_list_null", `"profile":{"name":"a",`+home+`,"relay":{"ends":[{"email":"a"},{"email":"b"}],"hops":[null]}}`),
+		document("fixed_array_null", `"corner":null`),
+		document("fixed_array", `"corner":[1,2]`),
+		document("err_fixed_array_short", `"corner":[1]`),
+		document("err_fixed_array_long", `"corner":[1,2,3]`),
 		document("document_list", `"sites":[{"city":"a","zip":"01"}]`),
 		document("err_document_list_elements", `"sites":[{"zip":"01"},{"city":"abcdefghi","zip":"1"}]`),
 		document("document_list_element_null_held", `"yards":[null,{"city":"a","zip":"01"}]`),

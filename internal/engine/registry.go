@@ -594,11 +594,16 @@ func valueSchemaToResponse(p *patch.PathSchema) client.ValueSchema {
 }
 
 // documentToResponse sets v's Members, its Element or Values, or its
-// Repeats, to the rules doc publishes of the document v describes; nothing
-// for a nil doc.
+// Repeats, to the rules doc publishes of the document v describes, and its
+// ExactItems where the document is a fixed-size array; nothing for a nil
+// doc.
 func documentToResponse(v *client.ValueSchema, doc *patch.DocumentValue) {
 	if doc == nil {
 		return
+	}
+	if doc.Length > 0 {
+		length := doc.Length
+		v.ExactItems = &length
 	}
 	v.Repeats = doc.Repeats
 	if doc.Members != nil {

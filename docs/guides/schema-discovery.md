@@ -20,20 +20,21 @@ Each lists its value's type and constraints (`enum_values`, the bounds), and wha
 - `required` where the write refuses it:
   - By its `required` tag.
   - By a type that writes no zero value (`rowtype.Date`).
-  - By a struct held by value whose own members would be required.
+  - By a struct held by value whose own members would be required, or a fixed-size array of such structs.
   - By a zero value its constraints refuse (`min:"1"` on an `int`).
-- `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object its own members' rules fill.
+- `default` where the write gives it more than its zero value, as its type writes it: its `default` tag's value on the write, or the object, or the fixed-size array of objects, its own members' rules fill.
 
 More on those sections:
 
 - In `patch` they are the rules of an object a patch writes whole: a merge into a column that holds no document, and a JSON Patch `add` or `replace` of an object or an element.
 - A member's `nullable` says the write takes a `null` for it: its type holds one, and it is no list held to a `minitems` above zero that its type writes as `null`.
+- A value whose type is a fixed-size array (`[2]int`) states how many elements it holds as `exact_items` (`client.ValueSchema.ExactItems`), on a path, a member, an `element` or a `values`. A write sends it exactly that many (E2077 otherwise, [typed documents](typed-documents.md#what-each-input-does)), and a member that is one, or holds one at any depth, is listed for it.
 - A member that holds no rule is not listed.
 - A type that holds itself is described once, and where it recurs below itself its value holds `repeats` instead of its rules. `repeats` is how many levels up the document (a member, an `element` or a `values` each one) the value stands that states them, so the rules hold at any depth.
 
 Two members say what a refusal of a left-out or an empty member names:
 
-- `required_at` lists the members a write refuses in place of one it requires for their sake, a struct held by value, each as its JSON Pointer below it (`["/city", "/zip"]`); without it the refusal names the member itself.
+- `required_at` lists the members a write refuses in place of one it requires for their sake, each as its JSON Pointer below it: those of a struct held by value (`["/city", "/zip"]`), and those of a fixed-size array of structs at each element (`["/0/sku", "/1/sku"]`). Without it the refusal names the member itself.
 - `refuses_empty` marks a member whose type writes it when it is empty, so its constraints hold for `""`, `0` and an empty list too. Without it the member's `omitempty` or `omitzero` leaves an empty value out before a create or a replace judges it, and a client leaves one that breaks a constraint to the server.
 
 The clients read these rules to [check a write before it is sent](patch-validation.md#checking-a-write-before-it-is-sent).

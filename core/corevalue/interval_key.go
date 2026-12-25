@@ -3,10 +3,9 @@ package corevalue
 import (
 	"encoding/binary"
 	"fmt"
-	"reflect"
 	"time"
 
-	"github.com/ashtonian/pkg/gowalker"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/rowtype"
 )
 
@@ -96,7 +95,7 @@ func intervalScalar(v any) (Scalar, error) {
 		}
 		iv = parsed
 	default:
-		err := fmt.Errorf("expected ISO 8601 duration string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected an ISO 8601 duration string, got %s", corebase.JSONKind(v))
 		return Scalar{}, err
 	}
 	var key [intervalKeyLen]byte

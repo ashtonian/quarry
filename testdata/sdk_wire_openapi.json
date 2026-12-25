@@ -4402,6 +4402,12 @@
               "type": "string"
             }
           },
+          "exact_items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "key": {
             "type": "array",
             "items": {
@@ -4769,6 +4775,12 @@
               "type": "string"
             }
           },
+          "exact_items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
+          },
           "key": {
             "type": "array",
             "items": {
@@ -5032,6 +5044,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "exact_items": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": -9223372036854775808,
+            "maximum": 9223372036854775807
           },
           "key": {
             "type": "array",

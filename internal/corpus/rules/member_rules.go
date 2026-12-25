@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/rowtype"
@@ -104,6 +105,26 @@ type mrPlain struct {
 
 type mrPlainLine struct {
 	SKU string `json:"sku"`
+}
+
+// mrSized holds fixed-size arrays, which a write sends at their length: a
+// member, a list's element and a map's value.
+type mrSized struct {
+	Name  string            `json:"name"`
+	Pair  [2]int            `json:"pair"`
+	Cells [][2]int          `json:"cells,omitempty"`
+	ByKey map[string][2]int `json:"by_key,omitempty"`
+}
+
+// mrSlotted holds fixed-size arrays of structs by value, which a write
+// that leaves one out, or sends null for it, writes as its elements: one
+// whose elements' defaults fill it, one whose elements require a member,
+// and a list's element.
+type mrSlotted struct {
+	Name   string        `json:"name"`
+	Themes [2]mrSettings `json:"themes"`
+	Pair   [2]mrLine     `json:"pair"`
+	Cells  [][2]mrLine   `json:"cells,omitempty"`
 }
 
 // mrDated holds dates, whose zero value a document holds by no value.
@@ -236,12 +257,23 @@ func checkMemberRules[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable
 	})
 }
 
+// requestRefusal is the request's error err holds. Every refusal the
+// corpus reads comes through here, and each is held to the request's
+// terms: its message names no Go type, of this package or of the kit's,
+// and holds no struct tag.
+func requestRefusal(t *testing.T, err error) *quarryerr.Error {
+	t.Helper()
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
+	require.True(t, ok, "a request's error: %v", err)
+	quarrytest.AssertRequestTerms(t, err.Error(), "rules", "kit", "quarrytest")
+	return refusal
+}
+
 // assertRefused holds err to want: an E2077 at its path whose message holds
 // its reason.
 func assertRefused(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, want.path, refusal.Path, refusal.Message)
 	assert.Contains(t, refusal.Message, want.reason)
@@ -287,7 +319,7 @@ func memberRulesDefaultAndRequirePerOperation(t *testing.T, engine kit.Engine) {
 				"patch":   `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
 				"":        `{"name":"n","status":"","mode":"","owner":"","note":""}`,
 			}, paths: map[string]mrStored{
-				"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/owner", `deleting JSON member "owner"`}}},
+				"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/owner", `deleting member "owner": it is written again as its zero value`}}},
 			}},
 			{body: `{"owner":"o"}`, refused: map[string]mrRefusal{
 				"create":  {"/v/name", `member "name" is required on create`},
@@ -410,8 +442,7 @@ func checkPatchRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTab
 				w.Reset(t, true)
 				before := w.Held(t)
 				err := w.PatchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refused := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Equal(t, refusal.member, refused.Path, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
@@ -486,8 +517,7 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine kit.Engine) {
 			// whole, which a batch compiles for no row.
 			rows = []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: partial}}
 			_, err = r.UpdateBatch(t.Context(), rows, quarry.Scope{})
-			refusal, ok := errors.AsType[*quarryerr.Error](err)
-			require.True(t, ok, "a request's error: %v", err)
+			refusal := requestRefusal(t, err)
 			assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 		})
 		t.Run("ApplyValidatedPatch", func(t *testing.T) {
@@ -647,8 +677,7 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 					before := w.Held(t)
 					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 					if tt.decidedByRow {
-						refusal, ok := errors.AsType[*quarryerr.Error](err)
-						require.True(t, ok, "a request's error: %v", err)
+						refusal := requestRefusal(t, err)
 						assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 						assert.Equal(t, before, w.Held(t), "nothing is written")
 						return
@@ -902,12 +931,101 @@ func memberRulesRefuseWhatTheTypeDoesNotTake(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// memberRulesHoldAnArrayToItsLength refuses a fixed-size array of another
+// length than its type's, which a decode would cut or fill with zeros, at
+// the array and in the API's words: on every write that sets the document
+// whole from a body, a JSON Patch operation below it and a merge into it.
+// It is no finding, so a parse under WithPatchFindings refuses with the
+// same error, and nothing is written. An array of its length is stored as
+// sent.
+func memberRulesHoldAnArrayToItsLength(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"name":"s","pair":[1,2],"cells":[[3,4]],"by_key":{"k":[5,6]}}`
+		resized := func(path string, got int) mrRefusal {
+			refusal := mrRefusal{path, fmt.Sprintf("expected exactly 2 elements, got %d", got)}
+			return refusal
+		}
+		assertResized := func(t *testing.T, err error, want mrRefusal) {
+			t.Helper()
+			assertNotTaken(t, err, want)
+			assert.NotContains(t, err.Error(), "[2]int")
+		}
+
+		table := kit.RuleTable{Name: "mr_sized", Column: document, Seed: seed}
+		r, db := kit.RuleRows[mrSized](t, b, table)
+		w := kit.RuleWriter[mrSized]{Backend: b, DB: db, Resource: r, Table: table}
+		whole := []struct {
+			body string
+			want mrRefusal
+		}{
+			{`{"name":"n","pair":[1,2,3]}`, resized("/v/pair", 3)},
+			{`{"name":"n","pair":[1]}`, resized("/v/pair", 1)},
+			{`{"name":"n","pair":[1,2],"cells":[[1,2],[3]]}`, resized("/v/cells/1", 1)},
+			{`{"name":"n","pair":[1,2],"by_key":{"k":[1,2,3]}}`, resized("/v/by_key/k", 3)},
+		}
+		for _, tt := range whole {
+			t.Run(tt.body, func(t *testing.T) {
+				for _, path := range mrPaths[mrSized]() {
+					// A Go value holds an array at its length.
+					if path.operation == "" {
+						continue
+					}
+					t.Run(path.Name, func(t *testing.T) {
+						w.Reset(t, path.Seeded)
+						before := w.Count(t)
+						err := path.Write(t, w, tt.body)
+						assertResized(t, err, tt.want)
+						assert.Equal(t, before, w.Count(t), "nothing is written")
+					})
+				}
+			})
+		}
+		t.Run("an array of its length is stored as sent", func(t *testing.T) {
+			sent := `{"name":"n","pair":[7,8],"cells":[[1,2]],"by_key":{"k":[3,4]}}`
+			for _, path := range mrPaths[mrSized]() {
+				t.Run(path.Name, func(t *testing.T) {
+					w.Reset(t, path.Seeded)
+					require.NoError(t, path.Write(t, w, sent))
+					assert.JSONEq(t, sent, w.Held(t).Read)
+				})
+			}
+		})
+
+		members := kit.RuleTable{Name: "mr_sized_members", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		r, db = kit.RuleRows[mrSized](t, b, members)
+		w = kit.RuleWriter[mrSized]{Backend: b, DB: db, Resource: r, Table: members}
+		below := []struct {
+			name, body string
+			want       mrRefusal
+		}{
+			{"a replace of the array", `[{"op":"replace","path":"/v/pair","value":[1,2,3]}]`, resized("/v/pair", 3)},
+			{"an add of a list's element", `[{"op":"add","path":"/v/cells/-","value":[1]}]`, resized("/v/cells/-", 1)},
+			{"an add of a map's entry", `[{"op":"add","path":"/v/by_key/j","value":[1,2,3]}]`, resized("/v/by_key/j", 3)},
+			{"a merge of the array", `{"v":{"pair":[1]}}`, resized("/v/pair", 1)},
+			{"a merge of a list", `{"v":{"cells":[[1,2,3]]}}`, resized("/v/cells/0", 3)},
+			{"a merge of a map's entry", `{"v":{"by_key":{"k":[1]}}}`, resized("/v/by_key/k", 1)},
+		}
+		for _, tt := range below {
+			t.Run(tt.name, func(t *testing.T) {
+				w.Reset(t, true)
+				before := w.Held(t)
+				err := w.PatchRow(t, tt.body)
+				assertResized(t, err, tt.want)
+				_, judged := w.Parse(tt.body, quarry.WithPatchFindings())
+				require.Error(t, judged)
+				assert.Equal(t, err.Error(), judged.Error(), "it is no finding")
+				assert.Equal(t, before, w.Held(t), "nothing is written")
+			})
+		}
+	})
+}
+
 // assertNotTaken holds err to want: an E2077 at its path whose message
 // ends with its reason, naming no Go type.
 func assertNotTaken(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, want.path, refusal.Path, refusal.Message)
 	assert.Contains(t, refusal.Message, "'"+want.path+"'")
@@ -937,14 +1055,78 @@ func memberPatch(t *testing.T, violation mrViolation) string {
 // and a constraint error of its constraint and limit.
 func assertViolation(t *testing.T, err error, violation mrViolation) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, violation.member, refusal.Path, refusal.Message)
 	broken, ok := errors.AsType[*patch.ConstraintError](err)
 	require.True(t, ok, "a constraint error: %v", err)
 	assert.Equal(t, violation.constraint, broken.Constraint)
 	assert.Equal(t, violation.limit, broken.Limit)
+}
+
+// memberRulesOpenAFixedSizeArrayLeftOut writes a fixed-size array of
+// structs held by value that a write leaves out, or sends as null, as its
+// elements, each an object that names no member: its elements' defaults
+// fill it, and it is refused for each member they require, at the member,
+// as a finding with its member under WithPatchFindings. A list's element
+// sent as null is so too. A Go value carries every element.
+func memberRulesOpenAFixedSizeArrayLeftOut(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"name":"s","themes":[{"theme":"s"},{"theme":"t"}],"pair":[{"sku":"s","qty":5},{"sku":"t","qty":6}]}`
+		const (
+			pair        = `[{"sku":"a"},{"sku":"b"}]`
+			filled      = `{"name":"n","themes":[{"theme":"light"},{"theme":"light"}],"pair":[{"sku":"a","qty":1},{"sku":"b","qty":1}]}`
+			goValues    = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"a","qty":0},{"sku":"b","qty":0}]}`
+			goZeroPair  = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"","qty":0},{"sku":"","qty":0}]}`
+			goZeroCells = `{"name":"n","themes":[{"theme":""},{"theme":""}],"pair":[{"sku":"a","qty":0},{"sku":"b","qty":0}],"cells":[[{"sku":"","qty":0},{"sku":"","qty":0}]]}`
+		)
+		stored := map[string]string{"create": filled, "replace": filled, "patch": filled, "": goValues}
+		refusedEverywhere := func(member string) map[string]mrRefusal {
+			refusal := mrRefusal{"/v" + member, `member "sku" at ` + member + ` is required on`}
+			refused := map[string]mrRefusal{"create": refusal, "replace": refusal, "patch": refusal}
+			return refused
+		}
+		// A merge's null deletes the member, which its type writes again.
+		deleted := func(member string) map[string]mrStored {
+			refusal := mrRefusal{"/v/" + member, `deleting member "` + member + `": it is written again as its zero value`}
+			paths := map[string]mrStored{"merge into NULL": {refused: map[string]mrRefusal{"patch": refusal}}}
+			return paths
+		}
+		table := kit.RuleTable{Name: "mr_slotted", Column: document, Seed: seed}
+		checkMemberRules[mrSlotted](t, b, table, []mrStored{
+			{body: `{"name":"n","pair":` + pair + `}`, stored: stored},
+			{body: `{"name":"n","themes":null,"pair":` + pair + `}`, stored: stored, paths: deleted("themes")},
+			{body: `{"name":"n"}`, refused: refusedEverywhere("/pair/0/sku"), stored: map[string]string{"": goZeroPair}},
+			{body: `{"name":"n","pair":null}`, refused: refusedEverywhere("/pair/0/sku"), stored: map[string]string{"": goZeroPair}, paths: deleted("pair")},
+			{body: `{"name":"n","pair":` + pair + `,"cells":[null]}`, refused: refusedEverywhere("/cells/0/0/sku"), stored: map[string]string{"": goZeroCells}},
+		})
+
+		members := kit.RuleTable{Name: "mr_slotted_members", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		checkMemberWrites[mrSlotted](t, b, members, []memberWrite{
+			{"the array sent as null", `[{"op":"replace","path":"/v/themes","value":null}]`,
+				withMember(t, seed, "/themes", `[{"theme":"light"},{"theme":"light"}]`)},
+			{"the array in part", `[{"op":"replace","path":"/v/pair","value":[{"sku":"x"},{"sku":"y","qty":2}]}]`,
+				withMember(t, seed, "/pair", `[{"sku":"x","qty":1},{"sku":"y","qty":2}]`)},
+		})
+		t.Run("a JSON Patch null of an array whose elements require a member", func(t *testing.T) {
+			r, db := kit.RuleRows[mrSlotted](t, b, members)
+			w := kit.RuleWriter[mrSlotted]{Backend: b, DB: db, Resource: r, Table: members}
+			w.Reset(t, true)
+			before := w.Held(t)
+			const operations = `[{"op":"replace","path":"/v/pair","value":null}]`
+			err := w.PatchRow(t, operations)
+			assertRefused(t, err, mrRefusal{"/v/pair/0/sku", `member "sku" at /0/sku is required on patch`})
+			parsed, err := r.Table().ParsePatch([]byte(operations), quarry.WithPatchFindings())
+			require.NoError(t, err)
+			var found []string
+			for _, finding := range parsed.Findings() {
+				found = append(found, finding.Member)
+			}
+			assert.Equal(t, []string{"/v/pair/0/sku", "/v/pair/1/sku"}, found)
+			assert.Equal(t, before, w.Held(t), "nothing is written")
+		})
+	})
 }
 
 // memberRulesNeedADateValue refuses a whole write that leaves out a member
@@ -1128,8 +1310,7 @@ func checkStoredMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 				w.Reset(t, true)
 				before := w.Held(t)
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
-				refusal, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refusal := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, before, w.Held(t), "nothing is written")
 			})

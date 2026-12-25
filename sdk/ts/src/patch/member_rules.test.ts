@@ -58,6 +58,30 @@ describe("the recorded schema document's member rules", () => {
     expect(member(create?.members?.by_key?.values, "city").max_length).toBe(32);
   });
 
+  it("states how many elements a fixed-size array holds", () => {
+    expect(member(create, "span").exact_items).toBe(2);
+    expect(member(replace, "span").exact_items).toBe(2);
+    expect(member(patch, "span").exact_items).toBe(2);
+  });
+
+  it("refuses a fixed-size array of another length at the array, with no constraint", () => {
+    const schema = recorded.patch;
+    if (!schema) throw new Error("no patch section");
+    let error: unknown;
+    try {
+      validatePatch({ profile: { span: [1, 2, 3] } }, schema);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(SchemaValidationError);
+    expect(error).toMatchObject({ field: "profile", code: Code.PatchValueInvalid, path: "/profile/span" });
+    expect(error).toMatchObject({ constraint: undefined, limit: undefined });
+    expect((error as SchemaValidationError).message).toContain("must hold exactly 2 elements, got 3");
+    expect(() => {
+      validatePatch({ profile: { span: [1, 2] } }, schema);
+    }).not.toThrow();
+  });
+
   it("states a column's default and requirement on their writes", () => {
     expect(recorded.create?.fields.rank?.default).toBe(1);
     expect(recorded.replace?.fields.rank?.default).toBeUndefined();

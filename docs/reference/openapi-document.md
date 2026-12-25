@@ -22,7 +22,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Bodies.**
   - A create takes `<Name>Create` or `<Name>CreateBatch` (at most the resource's `write.max_rows`).
   - A replace `<Name>Replace`, its held members admitted.
-  - Each states the schema document's `create` or `replace` section: a member it requires among the object's `required`, its constraints and its `default`, and a typed document's members as that section states them (`members`). It states them at any depth, through a list's `items` and a map's `additionalProperties`, each document type a component of its own ([application types](#application-types)).
+  - Each states the schema document's `create` or `replace` section: a member it requires among the object's `required`, its constraints (a fixed-size array's `exact_items` as both `minItems` and `maxItems` of an `array`, whatever its elements are) and its `default`, and a typed document's members as that section states them (`members`). It states them at any depth, through a list's `items` and a map's `additionalProperties`, each document type a component of its own ([application types](#application-types)).
   - An update `application/merge-patch+json` (`<Name>MergePatch`) or `application/json-patch+json` (`<Name>JSONPatch`, each operation on a path that takes it).
   - A query `<Name>ListBody`.
 - **Answers.**

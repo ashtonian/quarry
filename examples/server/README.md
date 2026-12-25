@@ -397,6 +397,8 @@ Suppliers have no route: they are registered for schema discovery, so a client r
 
 Environment variables use the `QUARRY_SERVER_` prefix. The file's keys are the settings' names below the prefix, lowercased, the `db` and `auth` settings nested under theirs: `log_level: debug`, `db: {provider: postgres}`.
 
+A `QUARRY_SERVER_` variable that names no setting fails the start, and the error suggests the nearest one; a key of the file that names none fails it too. A variable set to nothing sets nothing: the setting keeps the file's value or its default.
+
 With no settings at all the server listens on `127.0.0.1:8080` over an in-memory SQLite database, and refuses every `/api` request until `auth.signing_key` is set.
 
 ### Flags and their environment variables

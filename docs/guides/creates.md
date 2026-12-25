@@ -36,7 +36,7 @@ A list body travels to the collection's `/query` ([the same request as a POST bo
   - Every path that creates a row stores the same: `ParseCreate`, `ParseCreateBatch`, `ServerCreate`, `ServerCreateMap`, an upsert's insert and a column `Default`.
 - A document member's tags apply as a create's ([document member rules](../reference/struct-tags.md#document-member-rules)):
   - A member the body leaves out, or sends as such a `null`, takes its `default` where `default_on` lists `create`, at any depth, and one `required` on `create` is E2077 naming it.
-  - A struct held by value that the body leaves out is filled by its members' defaults.
+  - A struct held by value that the body leaves out is filled by its members' defaults, and so is each element of a fixed-size array of structs.
   - Each member is held to its constraint tags (`enum`, bounds, element counts), E2077 at the member's path.
   - `ServerCreate` writes a Go value, which takes no default.
 - A create body's refusals:

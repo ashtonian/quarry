@@ -181,7 +181,7 @@ func TestComposedPatch_ApplyRefusesWhatItCannotWrite(t *testing.T) {
 		{"a document that is no JSON", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", `{"a":`, "patch: column doc: decoding the stored document"},
 		{"a document with text after it", `[{"op":"add","path":"/doc/b","value":2}]`, "doc", `{"a":1} {}`, "patch: column doc: decoding the stored document: text follows its value"},
 		{"an array to append to that is an object", `[{"op":"array_append","path":"/tags","value":"b"}]`, "tags", `{"a":1}`, "patch: column tags holds an object, not an array, to append to"},
-		{"a counter that is no integer", `[{"op":"replace","path":"/name","value":"x"}]`, "version", "1", "patch: counter column version holds string, not an integer"},
+		{"a counter that is no integer", `[{"op":"replace","path":"/name","value":"x"}]`, "version", "1", "patch: counter column version holds a string, not an integer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			composed, err := patch.ComposePatch(composeParse(t, tc.body), patch.WithIncrement("version"))

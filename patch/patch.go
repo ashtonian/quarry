@@ -3,7 +3,6 @@ package patch
 import (
 	"bytes"
 	"database/sql/driver"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -11,9 +10,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -620,7 +619,7 @@ func checkTransfer(from *PathSchema, fromDepth int, to *PathSchema, toDepth int)
 	fields := fromDepth == 1 && toDepth == 1
 	matched := fields && from.GoType != nil && to.GoType != nil && valueType(from.GoType) != valueType(to.GoType)
 	if matched {
-		mismatch := fmt.Errorf("the source holds %s, the destination %s", gowalker.TypeText(from.GoType), gowalker.TypeText(to.GoType))
+		mismatch := transferMismatch(from, to)
 		return mismatch
 	}
 	if fields && from.Wire != to.Wire {
@@ -635,7 +634,7 @@ func checkTransfer(from *PathSchema, fromDepth int, to *PathSchema, toDepth int)
 // wireName describes a wire form for messages.
 func wireName(w core.Wire) string {
 	if w == core.WireString {
-		return `a JSON string (json:",string")`
+		return "a JSON string holding it"
 	}
 	return "its JSON type"
 }
@@ -706,6 +705,18 @@ func columnValue(ps *PathSchema, v any, depth int) any {
 	return column
 }
 
+// transferMismatch is why a move or a copy from from to to is refused for
+// their types, in the schema document's terms: each field's data type, and
+// for two of one data type that they hold different values.
+func transferMismatch(from, to *PathSchema) error {
+	if from.DataType != to.DataType {
+		mismatch := fmt.Errorf("the source's data type is %s, the destination's %s", from.DataType, to.DataType)
+		return mismatch
+	}
+	mismatch := fmt.Errorf("the source and the destination are both %s, of types that hold different values", from.DataType)
+	return mismatch
+}
+
 // checkNullability rejects writing null into, or removing, a field whose Go
 // type cannot hold null: SQL would store NULL into a non-nullable column (or
 // fail to scan it back) while a patch applied to the Go value stored its
@@ -720,7 +731,7 @@ func checkNullability(ps *PathSchema, op PatchOp, value any, depth int) error {
 	if !clears {
 		return nil
 	}
-	reason := fmt.Sprintf("field is not nullable (%s)", gowalker.TypeText(ps.GoType))
+	reason := "field is not nullable"
 	if mustHoldElement(ps.GoType, ps.Bounds) {
 		reason = fmt.Sprintf("field cannot be cleared to an empty array (minitems %d)", *ps.Bounds.MinItems)
 	}
@@ -861,7 +872,7 @@ func normalizeValue(ps *PathSchema, op PatchOp, v any, depth int) (any, error) {
 			opValue, err = untypedElement(v)
 			return opValue, err
 		case target.Kind() == reflect.Array:
-			err = fmt.Errorf("array_append cannot grow a fixed-size array (%s)", gowalker.TypeText(target))
+			err = fmt.Errorf("array_append cannot grow a fixed-size array of %d elements", target.Len())
 			return nil, err
 		case target.Kind() != reflect.Slice:
 			var opValue any
@@ -929,7 +940,7 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 	if ps.Wire != "" {
 		items, ok := corevalue.AnySlice(v)
 		if !ok {
-			err := fmt.Errorf("expected an array, got %s", jsonKindOf(v))
+			err := fmt.Errorf("expected an array, got %s", corebase.JSONKind(v))
 			return nil, err
 		}
 		key := ps.DataType
@@ -960,7 +971,7 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 func normalizeCompositeKeys(columns []RelationKey, v any) (any, error) {
 	items, ok := corevalue.AnySlice(v)
 	if !ok {
-		err := fmt.Errorf("expected an array of keys, got %s", jsonKindOf(v))
+		err := fmt.Errorf("expected an array of keys, got %s", corebase.JSONKind(v))
 		return nil, err
 	}
 	keys := make([]any, len(items))
@@ -1012,7 +1023,7 @@ func holdsJSONNull(t reflect.Type) (holds bool) {
 	}()
 	// Through a pointer, as encoding/json reaches a member or an element:
 	// its pointer-receiver methods count too.
-	data, err := json.Marshal(reflect.New(t).Interface())
+	data, err := encodeJSON(reflect.New(t).Interface())
 	holds = err == nil && string(data) == "null"
 	return holds
 }
@@ -1086,14 +1097,14 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		items, ok := corevalue.AnySlice(list)
 		if !ok {
-			unfit := misfitValue("expected an array, got " + jsonKindOf(v))
+			unfit := misfitValue("expected an array, got " + corebase.JSONKind(v))
 			return nil, unfit
 		}
 		matched := t.Kind() == reflect.Array && len(items) != t.Len()
 		if matched {
 			// Decoding would drop the extra elements or zero-fill the
 			// missing ones while SQL stored what was sent.
-			unfit := misfitValue(fmt.Sprintf("expected exactly %d elements, got %d", t.Len(), len(items)))
+			unfit := misfitValue(arrayLengthReason(t.Len(), len(items)))
 			return nil, unfit
 		}
 		out := make([]any, len(items))
@@ -1124,7 +1135,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 	if writes {
 		return valuer, nil
 	}
-	data, err := json.Marshal(dst.Elem().Interface())
+	data, err := encodeJSON(dst.Elem().Interface())
 	if err != nil {
 		return nil, err
 	}
@@ -1138,7 +1149,7 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 
 // decodeTyped is v decoded into a new t from its JSON, as a pointer to it.
 func decodeTyped(t reflect.Type, v any) (reflect.Value, error) {
-	data, err := json.Marshal(v)
+	data, err := encodeJSON(v)
 	if err != nil {
 		return reflect.Value{}, err
 	}

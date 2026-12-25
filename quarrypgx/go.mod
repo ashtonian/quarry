@@ -14,7 +14,7 @@ require (
 )
 
 require (
-	github.com/ashtonian/pkg/gowalker v0.10.1 // indirect
+	github.com/ashtonian/pkg/gowalker v0.11.1 // indirect
 	github.com/ashtonian/quarry/client v0.40.0 // indirect; x-release-please-version
 	github.com/evanphx/json-patch/v5 v5.9.11 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect

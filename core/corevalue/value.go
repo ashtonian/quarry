@@ -13,7 +13,6 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/coretext"
@@ -164,7 +163,7 @@ func NormalizeScalar(dt core.FieldType, kind reflect.Kind, v any) (any, error) {
 	case core.FieldTypeBool:
 		b, ok := boolean(v)
 		if !ok {
-			err = fmt.Errorf("expected boolean, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+			err = fmt.Errorf("expected a boolean, got %s", corebase.JSONKind(v))
 			return nil, err
 		}
 		return b, nil
@@ -193,7 +192,7 @@ func bytesOf(v any) ([]byte, error) {
 	}
 	text, isText := plainString(v).(string)
 	if !isText {
-		err := fmt.Errorf("expected base64 text, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected base64 text, got %s", corebase.JSONKind(v))
 		return nil, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(text)
@@ -227,7 +226,7 @@ func canonicalText(dt core.FieldType, v any) (string, error) {
 	case core.FieldTypeString:
 		s, ok := text(v)
 		if !ok {
-			err := fmt.Errorf("expected string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+			err := fmt.Errorf("expected a string, got %s", corebase.JSONKind(v))
 			return "", err
 		}
 		return s, nil
@@ -255,7 +254,7 @@ func canonicalText(dt core.FieldType, v any) (string, error) {
 			s := string(date)
 			return s, err
 		}
-		err := fmt.Errorf("expected civil date string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected a civil date string, got %s", corebase.JSONKind(v))
 		return "", err
 	case core.FieldTypeTimestamp:
 		text, isText := v.(string)
@@ -319,7 +318,7 @@ func uuidOf(v any) (uuid.UUID, error) {
 	}
 	s, ok := text(v)
 	if !ok {
-		err := fmt.Errorf("expected UUID string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected a UUID string, got %s", corebase.JSONKind(v))
 		return uuid.UUID{}, err
 	}
 	id, err := uuid.Parse(s)
@@ -568,7 +567,7 @@ func toTime(v any) (time.Time, error) {
 		}
 		return parsed, nil
 	}
-	err := fmt.Errorf("expected timestamp string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	err := fmt.Errorf("expected a timestamp string, got %s", corebase.JSONKind(v))
 	return time.Time{}, err
 }
 
@@ -721,7 +720,7 @@ func normalizeInet(v any) (string, error) {
 	case string:
 		inet, err = rowtype.ParseInet(x)
 	default:
-		err = fmt.Errorf("expected inet string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err = fmt.Errorf("expected an inet string, got %s", corebase.JSONKind(v))
 		return "", err
 	}
 	if err != nil {
@@ -745,7 +744,7 @@ func normalizeCIDR(v any) (string, error) {
 	case string:
 		cidr, err = rowtype.ParseCIDR(x)
 	default:
-		err = fmt.Errorf("expected cidr string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err = fmt.Errorf("expected a cidr string, got %s", corebase.JSONKind(v))
 		return "", err
 	}
 	if err != nil {
@@ -772,7 +771,7 @@ func normalizeInterval(v any) (string, error) {
 		interval := parsed.String()
 		return interval, nil
 	}
-	err := fmt.Errorf("expected ISO 8601 duration string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	err := fmt.Errorf("expected an ISO 8601 duration string, got %s", corebase.JSONKind(v))
 	return "", err
 }
 
@@ -795,7 +794,7 @@ func normalizeLocalTime(v any) (string, error) {
 		localTime := string(parsed)
 		return localTime, err
 	}
-	err := fmt.Errorf("expected time of day string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	err := fmt.Errorf("expected a time of day string, got %s", corebase.JSONKind(v))
 	return "", err
 }
 
@@ -817,6 +816,6 @@ func normalizeMACAddr(v any) (string, error) {
 		macAddr := string(parsed)
 		return macAddr, err
 	}
-	err := fmt.Errorf("expected MAC address string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	err := fmt.Errorf("expected a MAC address string, got %s", corebase.JSONKind(v))
 	return "", err
 }

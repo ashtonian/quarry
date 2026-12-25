@@ -13,6 +13,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/cursor"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/jsondoc"
@@ -635,7 +636,7 @@ func DecodeCursor(encoded string) (*PageToken, error) {
 			int, int8, int16, int32, int64,
 			uint, uint8, uint16, uint32, uint64:
 		default:
-			err = invalid("invalid cursor data", fmt.Errorf("field %q holds %s", f.Name, gowalker.TypeText(reflect.TypeOf(f.Value))))
+			err = invalid("invalid cursor data", fmt.Errorf("field %q holds %s", f.Name, corebase.JSONKind(f.Value)))
 			return nil, err
 		}
 		v, err := canonicalCursorValue(f.Value)

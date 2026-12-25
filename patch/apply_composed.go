@@ -1,13 +1,13 @@
 package patch
 
 import (
-	"encoding/json"
 	"fmt"
 	"reflect"
 	"time"
 
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
@@ -304,7 +304,7 @@ func writeText(dst reflect.Value, ch *columnChange, stored any) error {
 		dst.SetZero()
 		return nil
 	}
-	data, err := json.Marshal(document)
+	data, err := encodeJSON(document)
 	if err != nil {
 		return err
 	}
@@ -336,7 +336,7 @@ func (ch *columnChange) applyDocument(doc any) (any, error) {
 	case changeAppend:
 		elems, array := doc.([]any)
 		if doc != nil && !array {
-			err := fmt.Errorf("the row holds %s, not an array, to append to", jsonKind(doc))
+			err := fmt.Errorf("the row holds %s, not an array, to append to", corebase.JSONKind(doc))
 			return nil, err
 		}
 		for _, op := range ch.appends {

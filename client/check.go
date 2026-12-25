@@ -482,6 +482,10 @@ func fieldRefusals(at string, value any, schema *ValueSchema, write string, merg
 		check.whole(value, root, "")
 	}
 	refusals := check.refusals()
+	if len(check.resized) > 0 {
+		// The server refuses an array it cannot read before any constraint.
+		return refusals
+	}
 	refusals = append(refusals, constraintRefusals(at, value, schema)...)
 	return refusals
 }

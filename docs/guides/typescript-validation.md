@@ -30,7 +30,7 @@ The document also says how the resource's rows are written:
 - `create` and `replace` (`BodySchema`), the members of each body, each a `BodyFieldSchema` with its value's `ValueSchema`, `required` and constant `default`.
 - In `create`, `replace` and `patch`, a typed document's `members` (`ValueSchema.members`, through a list's `element` and a map's `values`).
   - Each is a `BodyFieldSchema` saying what that section's write does with the member left out: `required` where it refuses to (`required_at` the members that refusal names, where they are not the member itself) and `default` where it gives the member more than its zero value.
-  - Each comes with the member's constraints, which hold an empty value where `refuses_empty` says so, and `repeats` in place of the rules of a type below itself.
+  - Each comes with the member's constraints, which hold an empty value where `refuses_empty` says so, `exact_items`, how many elements a fixed-size array holds, and `repeats` in place of the rules of a type below itself.
 - In `patch`, a path a patch may not clear marked `required`, its `allowed_ops` without `remove`.
 - Each filter field's `writable`, the verbs (`WriteOperation`) that take it from a client.
 
@@ -111,7 +111,7 @@ Patch validation checks what the server checks per path:
 - An integer within its Go kind (`number_kind`, exactly for kinds of 32 bits or fewer, and for every kind when the path's `wire` is `"string"`).
 - The enum.
 - The bounds (`min_length` / `max_length` in code points; `minimum` / `maximum`, exact decimal text compared exactly with an integer or decimal and at the kind's precision with a float).
-- An array's element type and element counts (`min_items` / `max_items`) with each element's enum and bounds.
+- An array's element type and element counts (`min_items` / `max_items`, and `exact_items` for a fixed-size array) with each element's enum and bounds.
 - A relation's list of keys and their count once repeats are removed (`max_relation_values`, E2119).
 - The operation count.
 

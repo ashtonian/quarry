@@ -3,8 +3,10 @@
 package patch_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -240,11 +242,11 @@ func TestParse_ANullDeletesAListItsTypeLeavesOut(t *testing.T) {
 		{"a JSON Patch remove of it", `[{"op":"remove","path":"/profile/tags"}]`, operations, "", ""},
 		{"a create that sends it null", `{"profile":{"zones":["a"],"tags":null}}`, create, "", ""},
 		{"a create that leaves it out", `{"profile":{"zones":["a"]}}`, create, "", ""},
-		{"a JSON Patch replace of it with null", `[{"op":"replace","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
-		{"a JSON Patch add of null to it", `[{"op":"add","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
-		{"a merge's empty list", `{"profile":{"tags":[]}}`, merge, "/profile/tags", `JSON member "tags" is omitted`},
-		{"a JSON Patch replace with an empty list", `[{"op":"replace","path":"/profile/tags","value":[]}]`, operations, "/profile/tags", `leaves out member "tags" when it is empty; remove it instead`},
-		{"a merge's null of a list its type writes again", `{"profile":{"zones":null}}`, merge, "/profile/zones", `deleting JSON member "zones"`},
+		{"a JSON Patch replace of it with null", `[{"op":"replace","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `member "tags" is left out when it is empty; remove it instead`},
+		{"a JSON Patch add of null to it", `[{"op":"add","path":"/profile/tags","value":null}]`, operations, "/profile/tags", `member "tags" is left out when it is empty; remove it instead`},
+		{"a merge's empty list", `{"profile":{"tags":[]}}`, merge, "/profile/tags", `member "tags" is left out when it is empty; use null to delete it`},
+		{"a JSON Patch replace with an empty list", `[{"op":"replace","path":"/profile/tags","value":[]}]`, operations, "/profile/tags", `member "tags" is left out when it is empty; remove it instead`},
+		{"a merge's null of a list its type writes again", `{"profile":{"zones":null}}`, merge, "/profile/zones", `deleting member "zones": it is written again as its zero value`},
 		{"a create's null of a list its type writes", `{"profile":{"zones":null}}`, create, "/profile/zones", "0 elements is fewer than the minimum 1"},
 		{"a merge's null of a list a patch requires", `{"profile":{"owners":null}}`, merge, "/profile/owners", `member "owners" is required on patch, so a merge cannot delete it`},
 		{"a merge's null of a list column", `{"labels":null}`, merge, "/labels", "field cannot be cleared to an empty array (minitems 1)"},
@@ -279,4 +281,102 @@ func TestDocumentRulesOf_AListLeftOutWhenEmptyTakesANull(t *testing.T) {
 		assert.False(t, document.Members["zones"].Nullable, "zones on %s", op)
 		assert.True(t, document.Members["owners"].Nullable, "owners on %s", op)
 	}
+}
+
+type defaultedLine struct {
+	Kind string `json:"kind" enum:"a,b" default:"a"`
+}
+
+// slottedDocument holds fixed-size arrays of structs whose members have
+// rules: one of structs, one of arrays of them, one its type leaves out
+// when zero, one of pointers, and one whose elements' rules only default.
+type slottedDocument struct {
+	Name  string             `json:"name,omitempty"`
+	Pair  [2]requiredLine    `json:"pair"`
+	Grid  [1][2]requiredLine `json:"grid"`
+	Spare [2]requiredLine    `json:"spare,omitzero"`
+	Refs  [2]*requiredLine   `json:"refs"`
+	Kinds [2]defaultedLine   `json:"kinds"`
+}
+
+type slottedRow struct {
+	Slots slottedDocument `json:"slots" db:"slots" quarry:"patch"`
+}
+
+// A fixed-size array held by value that a whole write leaves out, or sends
+// as null, is written as its elements, each as a struct left out is: its
+// required members are refused at their own paths and its defaults fill
+// it. One its type leaves out when zero, and one of pointers, whose
+// elements are null, hold no member to fill.
+func TestParse_OpensAFixedSizeArrayLeftOut(t *testing.T) {
+	schema, err := patch.GeneratePatchSchema[slottedRow](core.NewSchemaGenerator())
+	require.NoError(t, err)
+	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
+	require.NoError(t, schema.AddPath("/slots/**", &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: "slots"}))
+	create := func(body string) (*patch.ParsedPatch, error) {
+		parsed, err := patch.ParseCreateMembers(decoded(t, body).(map[string]any), schema, nil)
+		return parsed, err
+	}
+	operations := func(body string) (*patch.ParsedPatch, error) {
+		parsed, err := patch.NewParser(schema, nil).Parse([]byte(body))
+		return parsed, err
+	}
+	const (
+		pair = `[{"sku":"ab","kind":"b"},{"sku":"cd","kind":"a"}]`
+		grid = `[` + pair + `]`
+	)
+	atPair := []string{"/slots/pair/0/sku", "/slots/pair/1/sku"}
+	atGrid := []string{"/slots/grid/0/0/sku", "/slots/grid/0/1/sku"}
+	refused := []struct {
+		name, body string
+		parse      func(string) (*patch.ParsedPatch, error)
+		paths      []string
+	}{
+		{"a create that leaves both out", `{"slots":{}}`, create, append(slices.Clone(atGrid), atPair...)},
+		{"a create that leaves the array out", `{"slots":{"grid":` + grid + `}}`, create, atPair},
+		{"a create that sends it as null", `{"slots":{"grid":` + grid + `,"pair":null}}`, create, atPair},
+		{"a create that leaves the array of arrays out", `{"slots":{"pair":` + pair + `}}`, create, atGrid},
+		{"an array of arrays' element sent as null", `{"slots":{"pair":` + pair + `,"grid":[null]}}`, create, atGrid},
+		{"a JSON Patch replace", `[{"op":"replace","path":"/slots","value":{"grid":` + grid + `}}]`, operations, atPair},
+	}
+	for _, tt := range refused {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.parse(tt.body)
+			var paths []string
+			for _, refusal := range refusalsOf(err) {
+				paths = append(paths, refusal.Path)
+				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+				assert.Contains(t, refusal.Message, `member "sku" at `+strings.TrimPrefix(refusal.Path, "/slots")+` is required on`)
+			}
+			assert.Equal(t, tt.paths, paths, "%v", err)
+		})
+	}
+
+	t.Run("its defaults fill it", func(t *testing.T) {
+		parsed, err := create(`{"slots":{"pair":` + pair + `,"grid":` + grid + `}}`)
+		require.NoError(t, err)
+		require.Len(t, parsed.Operations, 1)
+		written, err := json.Marshal(parsed.Operations[0].Value)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"pair":`+pair+`,"grid":`+grid+`,"refs":[null,null],"kinds":[{"kind":"a"},{"kind":"a"}]}`, string(written))
+	})
+}
+
+// The schema document says what a write does with such an array left out:
+// the members its refusal names, or the value its defaults give it.
+func TestDocumentRulesOf_AFixedSizeArrayLeftOut(t *testing.T) {
+	document, err := patch.DocumentRulesOf(reflect.TypeFor[slottedDocument](), core.WriteCreate)
+	require.NoError(t, err)
+	require.NotNil(t, document)
+	pair := document.Members["pair"]
+	assert.True(t, pair.Required)
+	assert.Equal(t, []string{"/0/sku", "/1/sku"}, pair.RequiredAt)
+	grid := document.Members["grid"]
+	assert.True(t, grid.Required)
+	assert.Equal(t, []string{"/0/0/sku", "/0/1/sku"}, grid.RequiredAt)
+	assert.False(t, document.Members["spare"].Required, "left out when zero")
+	assert.False(t, document.Members["refs"].Required, "its elements are null")
+	kinds := document.Members["kinds"]
+	assert.False(t, kinds.Required)
+	assert.JSONEq(t, `[{"kind":"a"},{"kind":"a"}]`, string(kinds.Default))
 }

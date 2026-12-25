@@ -1,6 +1,6 @@
 import { Code } from "../core/codes.js";
 import { SchemaValidationError, SchemaValidationErrors } from "../core/errors.js";
-import { documentFailures } from "./document.js";
+import { judgeDocument } from "./document.js";
 import type { Write } from "./document.js";
 import { resolvePath } from "./pattern.js";
 import type { PatchOp, PatchSchema, ValueSchema } from "./types.js";
@@ -22,7 +22,7 @@ import type { Place } from "./value.js";
  * a value per key column for a target key of several, none null (a null
  * membership is the clear) —
  * a typed document's members within the rules the schema publishes for them
- * (`documentFailures`) —
+ * (`judgeDocument`) —
  * and the operation count within the maximum, counting each
  * top-level member and each nested object below it. The corpus
  * testdata/patch_conformance.json holds the two to one answer per input.
@@ -83,7 +83,10 @@ export function validateValue(at: Place, value: unknown, path: ValueSchema, writ
   if (path.relation) return membershipFailures(at, value, path, maxRelationValues);
   const mistyped = typeRefusal(at, value, path);
   if (mistyped) return [mistyped];
-  return [...documentFailures(at, value, path, write), ...constraintFailures(at, value, path)];
+  const document = judgeDocument(at, value, path, write);
+  // The server refuses an array it cannot read before any constraint.
+  if (document.resized) return document.failures;
+  return [...document.failures, ...constraintFailures(at, value, path)];
 }
 
 /** A one-token pointer back to its key, for messages. */

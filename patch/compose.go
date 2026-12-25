@@ -5,15 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -378,7 +377,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		}
 		obj, ok := ops[0].Value.(map[string]any)
 		if !ok {
-			err := fmt.Errorf("merge value is %s, not an object", gowalker.TypeText(reflect.TypeOf(ops[0].Value)))
+			err := fmt.Errorf("merge value is %s, not an object", corebase.JSONKind(ops[0].Value))
 			err = dialectError(string(ops[0].Op), ops[0].Path, err)
 			return nil, err
 		}
@@ -459,7 +458,7 @@ func (f *folder) column(col string, ops []*PatchOperation) (*columnChange, error
 		if value != nil {
 			arr, ok := corevalue.AnySlice(value)
 			if !ok {
-				err := fmt.Errorf("array append for %s: base value is %s, not an array", base.Path, gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("array append for %s: base value is %s, not an array", base.Path, corebase.JSONKind(value))
 				return nil, err
 			}
 			elems = slices.Clone(arr)
@@ -489,7 +488,7 @@ func absentWholes(op *PatchOperation) (map[string]json.RawMessage, error) {
 			continue
 		}
 		pointer := core.FormatPointer(absent.member...)
-		text, err := json.Marshal(absent.whole)
+		text, err := encodeJSON(absent.whole)
 		if err != nil {
 			err = fmt.Errorf("patch: %s: encoding the object at %s written whole: %w", op.Path, pointer, err)
 			return nil, err
@@ -514,7 +513,7 @@ func replacedWholes(op *PatchOperation, merge map[string]any) (map[string]json.R
 	for _, member := range op.replaced {
 		pointer := core.FormatPointer(member...)
 		object, _ := documentMember(merge, member)
-		text, err := json.Marshal(object)
+		text, err := encodeJSON(object)
 		if err != nil {
 			err = fmt.Errorf("patch: %s: encoding the object at %s written whole: %w", op.Path, pointer, err)
 			return nil, err
@@ -537,9 +536,8 @@ func appendToWrittenText(t core.TypeInfo, op *PatchOperation) error {
 		return nil
 	}
 	list := op.columnSchema()
-	message := fmt.Sprintf("%s of '%s': column %q holds whatever text %s's Value method writes, which need not be an array, so the database cannot append to it; "+
-		"write the list whole, or keep it in a native array of its elements, as the column's type in the database or quarry.ColumnType(%q, core.SQLTextArray) for text declares it",
-		op.Op, op.Path, list.SQLColumn, gowalker.TypeText(columnType(list.GoType)), list.SQLColumn)
+	message := fmt.Sprintf("%s of '%s': column %q holds the text its value writes for itself, which need not be an array, so the database cannot append to it; write the list whole",
+		op.Op, op.Path, list.SQLColumn)
 	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, message, quarryerr.WithPath(op.Path))
 	return err
 }
@@ -822,7 +820,7 @@ func (d *documentFold) record(op PatchOp, member []string, value any) {
 func (d *documentFold) edit(op *PatchOperation, member []string, value any) error {
 	e := memberEdit{op: op, member: member, need: d.need(op, member)}
 	if op.Op != PatchOpRemove {
-		text, err := json.Marshal(value)
+		text, err := encodeJSON(value)
 		if err != nil {
 			return err
 		}

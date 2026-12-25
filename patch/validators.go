@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/decimals"
 )
 
@@ -52,7 +52,7 @@ func enumValidator(values []string) Validator {
 	validator := eachValue(func(value any) error {
 		s, ok := value.(string)
 		if !ok {
-			err := fmt.Errorf("expected string for enum validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+			err := fmt.Errorf("expected a string for enum validation, got %s", corebase.JSONKind(value))
 			return err
 		}
 		if !core.EnumAllows(values, s) {
@@ -77,7 +77,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		validator := eachValue(func(value any) error {
 			s, ok := value.(string)
 			if !ok {
-				err := fmt.Errorf("expected string for length validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("expected a string for length validation, got %s", corebase.JSONKind(value))
 				return err
 			}
 			n := utf8.RuneCountInString(s)
@@ -104,7 +104,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		validator := eachValue(func(value any) error {
 			f, ok := value.(float64)
 			if !ok {
-				err := fmt.Errorf("expected float64 for range validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("expected a number for range validation, got %s", corebase.JSONKind(value))
 				return err
 			}
 			if f < lo {
@@ -124,7 +124,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		if b.Min != "" {
 			c, ok := core.CompareDecimals(value, b.Min)
 			if !ok {
-				err := fmt.Errorf("expected a number for range validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("expected a number for range validation, got %s", corebase.JSONKind(value))
 				return err
 			}
 			if c < 0 {
@@ -135,7 +135,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		if b.Max != "" {
 			c, ok := core.CompareDecimals(value, b.Max)
 			if !ok {
-				err := fmt.Errorf("expected a number for range validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("expected a number for range validation, got %s", corebase.JSONKind(value))
 				return err
 			}
 			if c > 0 {
@@ -146,7 +146,7 @@ func boundsValidator(b core.Bounds, info core.TypeInfo) Validator {
 		if b.Numeric != nil {
 			text, ok := value.(string)
 			if !ok {
-				err := fmt.Errorf("expected a decimal's text for digits validation, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+				err := fmt.Errorf("expected a decimal's text for digits validation, got %s", corebase.JSONKind(value))
 				return err
 			}
 			if !decimals.Fits(text, int64(b.Numeric.Precision), int64(b.Numeric.Scale)) {

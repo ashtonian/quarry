@@ -47,7 +47,7 @@ func TestNormalizeScalar_NamedScalars(t *testing.T) {
 		})
 	}
 	_, err := corevalue.NormalizeScalar(core.FieldTypeBool, reflect.Bool, namedText("true"))
-	assert.ErrorContains(t, err, "expected boolean, got corevalue_test.namedText")
+	assert.ErrorContains(t, err, "expected a boolean, got a string")
 }
 
 // A value of a named string type normalizes as its string does for every

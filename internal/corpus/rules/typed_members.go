@@ -4,7 +4,6 @@ package rules
 
 import (
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -115,8 +114,7 @@ func checkMemberRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTa
 				w.Reset(t, true)
 				before := w.Held(t)
 				err := w.PatchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refused := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Equal(t, refusal.member, refused.Path, refused.Message)
 				parsed, err := r.Table().ParsePatch([]byte(refusal.operations), quarry.WithPatchFindings())
@@ -430,8 +428,7 @@ func typedMembersFoldNamesInAValue(t *testing.T, engine kit.Engine) {
 			before := w.Held(t)
 			const operations = `[{"op":"replace","path":"/v/nested/City","value":"c"}]`
 			err := w.PatchRow(t, operations)
-			refused, ok := errors.AsType[*quarryerr.Error](err)
-			require.True(t, ok, "a request's error: %v", err)
+			refused := requestRefusal(t, err)
 			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code)
 			_, err = r.Table().ParsePatch([]byte(operations), quarry.WithPatchFindings())
 			require.EqualError(t, err, refused.Error(), "no judge can take it")
@@ -459,8 +456,7 @@ func checkRemedies[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable, c
 			t.Run(tt.name, func(t *testing.T) {
 				w.Reset(t, true)
 				err := w.PatchRow(t, tt.refused)
-				refused, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refused := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code)
 				assert.Contains(t, refused.Message, tt.says)
 			})
@@ -490,19 +486,19 @@ func typedMembersNameARemedyThatWorks(t *testing.T, engine kit.Engine) {
 		seed := `{"name":"s","limit":5,"home":{"city":"h","zip":"1"},"office":{"city":"o","zip":"p"},"nested":{"city":"x","zip":"y"},"labels":{"a":"b"},"tags":["s"],"any":{"q":1},"custom":{"custom":"c"}}`
 		profiles := kit.RuleTable{Name: "tm_remedies", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
 		checkRemedies[ruleProfile](t, b, profiles, []remedied{
-			{"a merge deleting a string", `{"v":{"name":null}}`, `writes it again as its zero value; send "" instead`, []memberWrite{
+			{"a merge deleting a string", `{"v":{"name":null}}`, `it is written again as its zero value; send "" instead`, []memberWrite{
 				{"its zero value", `{"v":{"name":""}}`, withMember(t, seed, "/name", `""`)},
 			}},
-			{"a merge deleting a pointer", `{"v":{"home":null}}`, "writes it again as its zero value; set it to null with JSON Patch replace", []memberWrite{
+			{"a merge deleting a pointer", `{"v":{"home":null}}`, "it is written again as its zero value; set it to null with JSON Patch replace", []memberWrite{
 				{"a JSON Patch replace of null", `[{"op":"replace","path":"/v/home","value":null}]`, withMember(t, seed, "/home", `null`)},
 			}},
-			{"a merge of an empty member the type leaves out", `{"v":{"limit":0}}`, `is omitted by rules.ruleProfile when it is empty; use null to delete it`, []memberWrite{
+			{"a merge of an empty member the type leaves out", `{"v":{"limit":0}}`, `member "limit" is left out when it is empty; use null to delete it`, []memberWrite{
 				{"a null", `{"v":{"limit":null}}`, withoutMember(t, seed, "limit")},
 			}},
-			{"a JSON Patch removing a member the type writes again", `[{"op":"remove","path":"/v/name"}]`, "writes it again as its zero value; replace it instead", []memberWrite{
+			{"a JSON Patch removing a member the type writes again", `[{"op":"remove","path":"/v/name"}]`, "it is written again as its zero value; replace it instead", []memberWrite{
 				{"a replace", `[{"op":"replace","path":"/v/name","value":""}]`, withMember(t, seed, "/name", `""`)},
 			}},
-			{"a JSON Patch of an empty member the type leaves out", `[{"op":"add","path":"/v/limit","value":0}]`, `leaves out member "limit" when it is empty; remove it instead`, []memberWrite{
+			{"a JSON Patch of an empty member the type leaves out", `[{"op":"add","path":"/v/limit","value":0}]`, `member "limit" is left out when it is empty; remove it instead`, []memberWrite{
 				{"a remove", `[{"op":"remove","path":"/v/limit"}]`, withoutMember(t, seed, "limit")},
 			}},
 		})

@@ -508,6 +508,16 @@ class Scope(unittest.TestCase):
                     missing.append(f"{test} reads {path}")
         self.assertEqual(missing, [])
 
+    def test_owned_paths_are_tracked(self):
+        # An entry whose path moved selects nothing, so a change to the file
+        # at its new path skips the packages that read it.
+        tracked = [p for p in subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z"]).decode().split("\0") if p]
+        for pattern, dirs in OWNERS.items():
+            with self.subTest(pattern=pattern):
+                self.assertTrue(any(glob(pattern).match(p) for p in tracked), "no tracked file matches")
+                for directory in dirs:
+                    self.assertTrue((ROOT / directory).is_dir(), directory)
+
     def test_ci_scripts_are_shared_inputs(self):
         shared = scope_input("shared").split("\n")
         for script in sorted((ROOT / "tools").glob("*.py")):

@@ -50,6 +50,7 @@ The answer types mirror the JSON the server writes, member for member, so each d
   - `Create` and `Replace` (`BodySchema`, `BodyFieldSchema`: a member's `ValueSchema`, `Required` and constant `Default`, the `Refused` members and `MaxRelationValues`; `ReplaceSchema`'s `Held` members).
   - In every section, a typed document's `ValueSchema` lists its `Members` that hold a rule on the section's write, at any depth, through a list's `Element` and a map's `Values`, `Repeats` naming the value above that states a type's rules where the type recurs.
   - Each member is a `BodyFieldSchema` with its value's constraints, `Required` and `Default` as its type writes it, `RequiredAt`, the members a refusal of it left out names, and `RefusesEmpty`, whether an empty value is held to its constraints.
+  - A `ValueSchema` that is a fixed-size array states how many elements it holds (`ExactItems`).
   - `Sort` (`SortSchema`, `SortFieldSchema`).
   - `Search` (`SearchSchema`: the searched fields, the parameter and body member, and `Mode`, `substring` or `language` with its `Language`).
   - `Mask` (`MaskSchema`: the names a field mask may name).
@@ -126,7 +127,7 @@ Decoding a `Schema`, alone or in a `SchemaList`, refuses a document whose `versi
 
 - A member the create requires (E2090).
 - A member it does not write (E2091) or the resource does not have (E2076).
-- Each value's type and constraints and a typed document's member rules (E2077).
+- Each value's type and constraints, a typed document's member rules and a fixed-size array's length (`ExactItems`) (E2077).
 - A batch past `Write.MaxRows` (E2096).
 
 A body is anything encoding/json encodes: a generated struct, a map, or a `json.RawMessage`. A refusal is an `*Error` with the server's `Code`, `Path`, `Index` and `Details` and no `Status`, or several joined, which `errors.AsType[*Error]` finds the first of and `Unwrap() []error` lists. A `nil` is not the server's acceptance: it validates every write itself, and [some refusals the document does not state](../guides/patch-validation.md#checking-a-write-before-it-is-sent). No default is filled in. `quarryclient.WithWriteChecks` makes these checks for every write a `quarryclient.Client` sends.

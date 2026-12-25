@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/filter/filtersql"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
@@ -159,7 +158,7 @@ func checkMemberPath(schema *PatchSchema, op *PatchOperation) error {
 	for _, token := range tokens[1:] {
 		declared := derefType(t)
 		if declared != nil && core.CustomJSON(declared) {
-			err = notCompilable(op, fmt.Sprintf("%s is a member of %s, which decodes itself, so SQL cannot hold the stored document to it", op.Path, gowalker.TypeText(declared)))
+			err = notCompilable(op, fmt.Sprintf("%s is a member of a value that decodes itself, so SQL cannot hold the stored document to it", op.Path))
 			return err
 		}
 		shape := shapeOf(t)

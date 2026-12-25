@@ -3,7 +3,7 @@ module github.com/ashtonian/quarry/quarrysql
 go 1.27.0
 
 require (
-	github.com/ashtonian/pkg/gowalker v0.10.1
+	github.com/ashtonian/pkg/gowalker v0.11.1
 	// quarry and this module release together at one version, which
 	// release-please writes here as it releases them.
 	github.com/ashtonian/quarry v0.40.0 // x-release-please-version

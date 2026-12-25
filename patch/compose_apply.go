@@ -2,15 +2,14 @@ package patch
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
 	"reflect"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/corebase"
 )
 
 // StoredRow reads one row's stored values: column's value in the form a
@@ -223,7 +222,7 @@ func (r *storedRow) increment(column string) (any, error) {
 	}
 	n, ok := v.(int64)
 	if !ok {
-		err = fmt.Errorf("patch: counter column %s holds %s, not an integer", column, gowalker.TypeText(reflect.TypeOf(v)))
+		err = fmt.Errorf("patch: counter column %s holds %s, not an integer", column, corebase.JSONKind(v))
 		return nil, err
 	}
 	if n == math.MaxInt64 {
@@ -313,7 +312,7 @@ func (ch *columnChange) appendTo(r *storedRow) (any, error) {
 	if doc != nil {
 		arr, ok := doc.([]any)
 		if !ok {
-			err = fmt.Errorf("patch: column %s holds %s, not an array, to append to", ch.column, jsonKind(doc))
+			err = fmt.Errorf("patch: column %s holds %s, not an array, to append to", ch.column, corebase.JSONKind(doc))
 			return nil, err
 		}
 		elems = arr
@@ -431,27 +430,10 @@ func storedBytesEqual(a, b any) bool {
 // documentText is doc, a document as encoding/json decodes one, as a row
 // stores it: its JSON text.
 func documentText(doc any) (any, error) {
-	text, err := json.Marshal(doc)
+	text, err := encodeJSON(doc)
 	if err != nil {
 		return nil, err
 	}
 	s := string(text)
 	return s, nil
-}
-
-// jsonKind names the JSON type of v, a decoded document.
-func jsonKind(v any) string {
-	switch v.(type) {
-	case map[string]any:
-		return "an object"
-	case []any:
-		return "an array"
-	case string:
-		return "a string"
-	case json.Number:
-		return "a number"
-	case bool:
-		return "a boolean"
-	}
-	return "null"
 }

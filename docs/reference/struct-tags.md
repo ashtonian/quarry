@@ -195,18 +195,18 @@ The request and response JSON is the value's JSON in every case, a list's elemen
 
 Any other column holds whatever text `Value` writes, which need not be JSON, so the database cannot reach inside it, and no write or read that would is sent to it:
 
-- **A merge patch's object** for a struct or map column is E2077 when the patch parses, under `WithPatchFindings` too, whose message says the column holds whatever text `Value` writes and names `quarry.ColumnType(column, core.SQLJSONB)` and, for a column of text or json, `storage:"text"` and `storage:"json"`.
+- **A merge patch's object** for a struct or map column is E2077 when the patch parses, under `WithPatchFindings` too. Its message says the column holds the text its value writes for itself, which need not be JSON, and to write the field whole. It names neither the type nor the declaration above, which are the server's.
   - Any other value a merge patch gives the column, a list's array or a Go value of the type (`ServerMergePatchMap`), writes it whole.
   - An upsert writes each member it names whole ([resolving conflicts](../guides/creates.md#resolving-conflicts)), so it never merges into one.
 - **A JSON Patch operation below the column** of a struct, a map or a list of documents, on a path the resource declares below it (`/point/*` from `quarry.CustomizeSchemas`), is E2077 the same way, its source included for a `move` or a `copy`.
   - That holds unless an earlier operation of the patch writes the column whole: the operations after that one apply in Go to the value it wrote, which is then written whole through `Value`.
 - **An append to a list of scalars** (`array_append`, or an `add` at `/tags/-`) is E2077 when the update is composed, before any statement, where the catalog says whether the column is a native array, unless an earlier operation writes the list whole.
-  - Its message names a native array (`quarry.ColumnType(column, core.SQLTextArray)` for text): a list declared JSON is a document, whose elements no update reaches either (E2070).
+  - Its message says the column's text need not be an array, and to write the list whole. What takes the append is a native array (`quarry.ColumnType(column, core.SQLTextArray)` for text): a list declared JSON is a document, whose elements no update reaches either (E2070).
   - Any other write of an element is E2070, as for a native array ([appending to an array](../guides/patch-validation.md#appending-to-an-array)).
 - **A filter, a sort or a facet that reads inside the column** is refused the same way ([types that write themselves](../guides/json-documents.md#types-that-write-themselves)).
   - A struct, a map or a list of documents takes the NULL tests alone, which the schema document lists alone. Another operator is E2072 when the filter parses, and a path its type's member tags imply, which the document does not list, is E2071 to filter or facet by and E2079 to sort by.
-  - A `filter_ops` naming another operator, a `paths` tag or an `elements` tag fails schema generation, naming the same declarations.
-  - A condition on a list of scalars' elements (`$contains`, `$some`, `$none`, `$every`) is E2072, and its facet E2071, when the list is compiled, where the catalog says whether its column is a native array, naming `quarry.ColumnType(column, core.SQLTextArray)` for text.
+  - A `filter_ops` naming another operator, a `paths` tag or an `elements` tag fails schema generation, its error naming the type and the declaration that lets the database read inside the column.
+  - A condition on a list of scalars' elements (`$contains`, `$some`, `$none`, `$every`) is E2072, and its facet E2071, when the list is compiled, where the catalog says whether its column is a native array (`quarry.ColumnType(column, core.SQLTextArray)` declares one for text). The refusal says what the database cannot reach and names no declaration ([what a refusal says](../guides/error-handling.md#what-a-refusal-says)).
 
 Declare the column JSON, or store a list as a native array, to merge into it, operate on its members or elements, or filter, sort or facet by them. A type with a `Value` and no `Scan` is read by the driver, which reads no list from text: give it a `Scan`, or declare the column ([`Valuers_ListsStoreTheirOwnText`, `Valuers_ListsLeaveElementsToTheColumn`, `Valuers_ElementsAreTheColumnsText`, `Valuers_WriteArrayLiterals`](../../internal/corpus/valuers/list_valuers.go), [`Valuers_WholeWritesStoreWhatValueWrites`, `Valuers_MembersOnlyAsJSON`](../../internal/corpus/valuers/valuer_columns.go), [`Valuers_FiltersOnMembersOnlyAsJSON`](../../internal/corpus/valuers/valuer_filters.go), [`Valuers_StorageTagsDeclareJSON`](../../internal/corpus/valuers/valuer_storage.go)).
 
@@ -266,7 +266,7 @@ A member a whole write leaves out, or sends as a `null` its type holds none of:
 - Else, where the operation requires it, the write is refused with E2077 at the member's path (`/profile/address/city`; `Finding.Member` under `WithPatchFindings`), one for each such member.
 - Else it takes its zero value.
 
-A struct held by value that the write leaves out is written as an object that names no member, so its own members' defaults fill it and its required members are refused, unless its zero value is one its tags leave out (`omitzero`). So are a map's value and a list's element sent as `null`. A `null` a member holds, a pointer's, is its value.
+A struct held by value that the write leaves out is written as an object that names no member, so its own members' defaults fill it and its required members are refused, unless its zero value is one its tags leave out (`omitzero`). A fixed-size array held by value (`[2]Line`) is written as its elements, each as such a struct, so a member they require is refused at every element (`/pair/0/sku`, `/pair/1/sku`). So are a map's value and a list's element sent as `null`. A `null` a member holds, a pointer's, is its value.
 
 A patch never fills, nor requires, the members of a stored object it merges into: the merge writes the members it names and keeps the rest.
 
@@ -330,6 +330,7 @@ More on the constraint tags:
 - A slice its type leaves out when empty (`omitempty`, `omitzero`) takes a `null` whatever its `minitems`. A whole write leaves the member out and a merge deletes it, as a JSON Patch `remove` does, since the counts bound a list that is there, and `required` keeps one that must stay.
 - A refusal is the E2077 a column's constraint gives, its path the member's (`/profile/mode`) and its cause a `*patch.ConstraintError`; under `WithPatchFindings` a patch keeps it as a finding of the constraint ([keeping broken constraints](../guides/patch-validation.md#keeping-broken-constraints)).
 - An element added to a list below a document is held to its elements' constraints, but the list's element counts are left to the store.
+- A fixed-size array (`[2]int`) is held to its length by its type, with no tag: a write of another number of elements is E2077 at the array ([typed documents](../guides/typed-documents.md#what-each-input-does)).
 
 The schema document publishes the members' rules in the section of each write ([schema discovery](../guides/schema-discovery.md)), and a `quarryopenapi` create or replace body states its own.
 

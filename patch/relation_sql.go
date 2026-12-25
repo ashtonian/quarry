@@ -7,10 +7,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter/filtersql"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/sqlwrite"
 )
 
@@ -292,7 +292,7 @@ func valueKeys(values []any, columns []string) ([]core.Key, error) {
 			keys[i] = k
 		default:
 			if len(columns) != 1 {
-				err := fmt.Errorf("value %d is %s; a target key of %d columns is a core.Key", i, gowalker.TypeText(reflect.TypeOf(v)), len(columns))
+				err := fmt.Errorf("value %d is %s; a target key of %d columns is an array of its values", i, corebase.JSONKind(v), len(columns))
 				return nil, err
 			}
 			keys[i] = core.Key{v}

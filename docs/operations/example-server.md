@@ -23,6 +23,7 @@ What to check:
 - `commit outcome unknown` (ERROR, `500` E2129) is a `COMMIT` that went unanswered: the write may have been applied, so the client reads before sending it again.
   - It is logged, and answered E2129, even when the request's deadline passed while the `COMMIT` settled, which it does for up to the provider's `settle_timeout`.
   - When the client had already left, the entry has `client_left` and no one read the answer, so the client cannot know whether its write was kept: check the row before acting on a retry from it.
+- `server exited` (ERROR) at startup with `environment variables no field of main.serverSettings reads: QUARRY_SERVER_…` is a `QUARRY_SERVER_` variable that names no setting: the error suggests the nearest one, so correct the name or unset the variable. A key of the settings file that names no setting fails the start with `keys no field of main.serverSettings decodes: …`.
 - `database not ready` (WARN) is `GET /readyz` failing its ping: check that the database is up and reachable at the provider's DSN (`db.sqlite.dsn`, `db.postgres.dsn`, `db.cockroachdb.dsn`), then the pool's connections.
 - `serving metrics` (ERROR) is a collector that failed during a scrape: its metrics are missing from it, and its `error` names it.
 - A scrape of `--metrics-addr` that is refused means the endpoint listens on loopback by default: set it to an address the scraper reaches, and keep it off the network the API is published on, since it needs no token.
@@ -100,7 +101,7 @@ What an entry carries:
 
 With `--config`, the settings file is watched, and SIGHUP reloads the settings too: a new `log_level` applies at once and logs `log level changed` at any level.
 
-Every other setting takes a restart: the reloader's `config reloaded` entry (at `info`) lists a change to one under `pending_restart`, and a reload that fails validation logs `config reload failed` at ERROR and keeps the settings it had. A flag or environment variable that sets `log_level` pins it, since those sources do not change.
+Every other setting takes a restart: the reloader's `config reloaded` entry (at `info`) lists a change to one under `pending_restart`, and a reload that fails validation logs `config reload failed` at ERROR and keeps the settings it had. At `debug` a reload also logs what it read (`config sources loaded`, and each input a higher source outranks), by key and source and never by value. A flag or environment variable that sets `log_level` pins it, since those sources do not change.
 
 SIGINT or SIGTERM stops new requests and drains active requests for the configured grace period, the API's first and then the metrics endpoint's, so a scrape still reads the drain; a second signal during the drain ends the process at once. Connections close if that deadline expires; the database then closes (a PostgreSQL or CockroachDB pool waits for its connections to be released).
 

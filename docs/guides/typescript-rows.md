@@ -110,7 +110,7 @@ Under `validateBeforeSend`, `create` and `createMany` validate each body against
 - A member no field has is E2076.
 - Each value is held to its field's type, enum and bounds, and a list, a column of structs included, to its element counts (E2077).
 - A typed document is held to the rules its `members` state for the write, at any depth, through a list's `element` and a map's `values`, and through a type that holds itself.
-  - Each member the write requires and the document leaves out, and each member that breaks its constraints, is E2077 on the field, its `path` the member's JSON Pointer; several throw `SchemaValidationErrors`.
+  - Each member the write requires and the document leaves out, each fixed-size array of another length than its `exact_items`, and each member that breaks its constraints, is E2077 on the field, its `path` the member's JSON Pointer; several throw `SchemaValidationErrors`.
   - No default is filled in, and [what the document does not state](patch-validation.md#checking-a-write-before-it-is-sent), such as a member of the wrong type, is the server's to judge.
 
 `onConflict` is validated against the document too (`validateConflict`): a target neither `KEY_CONFLICT` nor in `unique` is E2067 on `on_conflict`, and `merge` where `operations` lists no `update` E2067 on `resolution`. A key of another number of values than the document's `key` columns is `RangeError`, as for `patch`.

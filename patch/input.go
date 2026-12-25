@@ -1,8 +1,6 @@
 package patch
 
 import (
-	"encoding/json"
-
 	"github.com/ashtonian/quarry/core"
 )
 
@@ -40,7 +38,7 @@ func Prepare(body Input, s *PatchSchema, cfg *core.ParserConfig) (*ParsedPatch, 
 
 // Merge encodes a Go merge-patch value once. Validation uses the destination's schema.
 func Merge(value any) Input {
-	data, err := json.Marshal(value)
+	data, err := encodeJSON(value)
 	body := mergeBody{data: data, err: err}
 	return body
 }

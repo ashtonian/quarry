@@ -3,6 +3,7 @@
 package patch_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -44,11 +45,30 @@ type unfitSigned struct {
 	W    int    `json:"w"`
 }
 
+type unfitCorner struct {
+	At [2]int `json:"at"`
+}
+
+// unfitGrid holds a fixed-size array wherever a document holds a value.
+type unfitGrid struct {
+	Name  string            `json:"name,omitempty"`
+	Pair  [2]int            `json:"pair"`
+	RGB   [3]uint8          `json:"rgb"`
+	Rows  [2][2]int         `json:"rows"`
+	Cells [][2]int          `json:"cells,omitempty"`
+	ByKey map[string][2]int `json:"by_key,omitempty"`
+	Boxes []unfitCorner     `json:"boxes,omitempty"`
+	Opt   *[2]int           `json:"opt,omitempty"`
+}
+
 type unfitRow struct {
 	Dims   unfitDims   `json:"dims" db:"dims" quarry:"patch"`
 	Stored unfitDims   `json:"stored" db:"stored" quarry:"patch" storage:"json"`
 	Lines  []unfitLine `json:"lines" db:"lines" quarry:"patch" storage:"json"`
 	Signed unfitSigned `json:"signed" db:"signed" quarry:"patch"`
+	Grid   unfitGrid   `json:"grid" db:"grid" quarry:"patch"`
+	Kept   unfitGrid   `json:"kept" db:"kept" quarry:"patch" storage:"json"`
+	Cells  [][2]int    `json:"cells" db:"cells" quarry:"patch" storage:"json"`
 }
 
 // unfitWrites are the spellings of a write over unfitRow's schema.
@@ -61,7 +81,7 @@ func newUnfitWrites(t *testing.T) unfitWrites {
 	schema, err := patch.GeneratePatchSchema[unfitRow](core.NewSchemaGenerator())
 	require.NoError(t, err)
 	ops := []patch.PatchOp{patch.PatchOpAdd, patch.PatchOpReplace, patch.PatchOpRemove}
-	for _, column := range []string{"dims", "stored", "lines", "signed"} {
+	for _, column := range []string{"dims", "stored", "lines", "signed", "grid", "kept", "cells"} {
 		require.NoError(t, schema.AddPath(core.FormatPointer(column, "**"), &patch.PathSchema{AllowedOps: ops, DataType: core.FieldTypeAny, SQLColumn: column}))
 	}
 	writes := unfitWrites{
@@ -142,7 +162,7 @@ func TestParse_RefusesEachValueADocumentsTypeDoesNotTake(t *testing.T) {
 		{"an object for a list column", `[{"op":"replace","path":"/lines","value":{"sku":"a"}}]`, writes.operations, []unfitRefusal{{"/lines", "expected an array, got an object"}}},
 		{"a merge patch's array of another length", `{"stored":{"pair":[1,2,3]}}`, writes.merge, []unfitRefusal{{"/stored/pair", "expected exactly 2 elements, got 3"}}},
 		{"a key its map does not take", `{"dims":{"counts":{"x":1}}}`, writes.merge, []unfitRefusal{{"/dims/counts/x", `member "x" is no key of its map: expected an integer`}}},
-		{"a bare number for a quoted one", `{"dims":{"w":1,"quoted":5}}`, writes.create, []unfitRefusal{{"/dims/quoted", `expected the value as a JSON string holding it (json:",string"), got the bare number 5`}}},
+		{"a bare number for a quoted one", `{"dims":{"w":1,"quoted":5}}`, writes.create, []unfitRefusal{{"/dims/quoted", `expected the value as a JSON string holding it ("5"), got the bare number 5`}}},
 		{"a number for a type that reads text", `{"dims":{"w":1,"at":5}}`, writes.create, []unfitRefusal{{"/dims/at", "expected a string, got a number"}}},
 		{"text its type's decoder refuses", `{"dims":{"at":"noon"}}`, writes.merge, []unfitRefusal{{"/dims/at", `parsing time "noon" as "2006-01-02T15:04:05Z07:00": cannot parse "noon" as "2006"`}}},
 	}
@@ -235,4 +255,94 @@ func TestParse_BoundsTheValuesADocumentsTypeDoesNotTake(t *testing.T) {
 	require.Len(t, refusals, 10)
 	assert.Equal(t, "/dims/m00", refusals[0].Path)
 	assert.Equal(t, 12, refusals[0].Details[patch.DetailFailureCount])
+}
+
+// A fixed-size array takes exactly as many elements as its type holds, at
+// any depth and by every spelling of a write, whether its column is declared
+// JSON or not: decoding one of another length would store it cut, or filled
+// with zero values, where the request sent something else.
+func TestParse_RefusesAnArrayOfAnotherLengthThanItsTypes(t *testing.T) {
+	writes := newUnfitWrites(t)
+	const every = `{"pair":[1,2,3],"rgb":[255,0],"rows":[[1,2],[3]],"cells":[[1,2],[]],"by_key":{"k":[1]},"boxes":[{"at":[1,2]},{"at":[1,2,3]}],"opt":[1]}`
+	atEvery := func(column string) []unfitRefusal {
+		refusals := []unfitRefusal{
+			{column + "/boxes/1/at", "expected exactly 2 elements, got 3"},
+			{column + "/by_key/k", "expected exactly 2 elements, got 1"},
+			{column + "/cells/1", "expected exactly 2 elements, got 0"},
+			{column + "/opt", "expected exactly 2 elements, got 1"},
+			{column + "/pair", "expected exactly 2 elements, got 3"},
+			{column + "/rgb", "expected exactly 3 elements, got 2"},
+			{column + "/rows/1", "expected exactly 2 elements, got 1"},
+		}
+		return refusals
+	}
+	long := []unfitRefusal{{"/grid/pair", "expected exactly 2 elements, got 3"}}
+	tests := []struct {
+		name, body string
+		parse      func(string, ...patch.ParseOption) (*patch.ParsedPatch, error)
+		want       []unfitRefusal
+	}{
+		{"a create", `{"grid":{"pair":[1,2,3]}}`, writes.create, long},
+		{"a replace", `{"grid":{"pair":[1,2,3]}}`, writes.replace, long},
+		{"a JSON Patch replace", `[{"op":"replace","path":"/grid","value":{"pair":[1,2,3]}}]`, writes.operations, long},
+		{"a JSON Patch add", `[{"op":"add","path":"/grid","value":{"pair":[1,2,3]}}]`, writes.operations, long},
+		{"a merge patch", `{"grid":{"pair":[1,2,3]}}`, writes.merge, long},
+		{"too few elements", `{"grid":{"pair":[1]}}`, writes.create, []unfitRefusal{{"/grid/pair", "expected exactly 2 elements, got 1"}}},
+		{"an array of arrays", `{"grid":{"rows":[[1,2]]}}`, writes.create, []unfitRefusal{{"/grid/rows", "expected exactly 2 elements, got 1"}}},
+		{"a member named in another case", `{"grid":{"PAIR":[1,2,3]}}`, writes.create, []unfitRefusal{{"/grid/pair", "expected exactly 2 elements, got 3"}}},
+		{"every array of a create", `{"grid":` + every + `}`, writes.create, atEvery("/grid")},
+		{"every array of a JSON Patch replace", `[{"op":"replace","path":"/grid","value":` + every + `}]`, writes.operations, atEvery("/grid")},
+		{"every array of a column declared JSON", `{"kept":` + every + `}`, writes.create, atEvery("/kept")},
+		{"a merge patch into a column declared JSON", `{"kept":{"cells":[[1,2,3]]}}`, writes.merge, []unfitRefusal{{"/kept/cells/0", "expected exactly 2 elements, got 3"}}},
+		{"a merge patch of a member's list", `{"grid":{"boxes":[{"at":[1]}]}}`, writes.merge, []unfitRefusal{{"/grid/boxes/0/at", "expected exactly 2 elements, got 1"}}},
+		{"beside an unknown member", `{"grid":{"pair":[1,2,3],"h":1}}`, writes.create, []unfitRefusal{
+			{"/grid/h", `unknown member "h"`},
+			{"/grid/pair", "expected exactly 2 elements, got 3"},
+		}},
+		{"a JSON Patch replace of the array", `[{"op":"replace","path":"/grid/pair","value":[1,2,3]}]`, writes.operations, long},
+		{"a JSON Patch replace of a byte array", `[{"op":"replace","path":"/kept/rgb","value":[1,2,3,4]}]`, writes.operations, []unfitRefusal{{"/kept/rgb", "expected exactly 3 elements, got 4"}}},
+		{"a JSON Patch replace of a member that holds one", `[{"op":"replace","path":"/grid/boxes/0","value":{"at":[1]}}]`, writes.operations, []unfitRefusal{{"/grid/boxes/0/at", "expected exactly 2 elements, got 1"}}},
+		{"a JSON Patch add of an element that is one", `[{"op":"add","path":"/grid/cells/0","value":[1]}]`, writes.operations, []unfitRefusal{{"/grid/cells/0", "expected exactly 2 elements, got 1"}}},
+		{"an element of a list column", `[{"op":"replace","path":"/cells","value":[[1,2],[3]]}]`, writes.operations, []unfitRefusal{{"/cells/1", "expected exactly 2 elements, got 1"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := tt.parse(tt.body)
+			assertUnfit(t, err, "invalid value for path", tt.want)
+			_, err = tt.parse(tt.body, patch.WithFindings())
+			assertUnfit(t, err, "invalid value for path", tt.want)
+		})
+	}
+}
+
+// An array of its type's length is written as it was sent, and an element
+// of one is replaced alone: the length is held where an array is written,
+// not where one of its elements is.
+func TestParse_TakesAnArrayOfItsTypesLength(t *testing.T) {
+	writes := newUnfitWrites(t)
+	const whole = `{"pair":[1,2],"rgb":[255,0,1],"rows":[[1,2],[3,4]],"cells":[[5,6]],"by_key":{"k":[7,8]},"boxes":[{"at":[9,10]}],"opt":[11,12]}`
+	tests := []struct {
+		name, body string
+		parse      func(string, ...patch.ParseOption) (*patch.ParsedPatch, error)
+		want       string
+	}{
+		{"a create", `{"grid":` + whole + `}`, writes.create, whole},
+		{"a JSON Patch replace", `[{"op":"replace","path":"/grid","value":` + whole + `}]`, writes.operations, whole},
+		{"a column declared JSON", `{"kept":` + whole + `}`, writes.create, whole},
+		{"a JSON Patch replace of the array", `[{"op":"replace","path":"/grid/pair","value":[3,4]}]`, writes.operations, `[3,4]`},
+		{"a JSON Patch replace of an element", `[{"op":"replace","path":"/grid/pair/1","value":5}]`, writes.operations, `5`},
+		{"a JSON Patch replace of an element that is an array", `[{"op":"replace","path":"/grid/rows/0","value":[7,8]}]`, writes.operations, `[7,8]`},
+		{"a JSON Patch replace of a byte array's element", `[{"op":"replace","path":"/kept/rgb/2","value":9}]`, writes.operations, `9`},
+		{"a list column", `[{"op":"replace","path":"/cells","value":[[1,2],[3,4]]}]`, writes.operations, `[[1,2],[3,4]]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed, err := tt.parse(tt.body)
+			require.NoError(t, err)
+			require.Len(t, parsed.Operations, 1)
+			written, err := json.Marshal(parsed.Operations[0].Value)
+			require.NoError(t, err)
+			assert.JSONEq(t, tt.want, string(written))
+		})
+	}
 }

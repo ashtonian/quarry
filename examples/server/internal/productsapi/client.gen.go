@@ -1204,6 +1204,7 @@ type SchemaDocumentBodyFieldSchema struct {
 	Elem         *string                                   `json:"elem,omitempty"`
 	Element      *SchemaDocumentValueSchema                `json:"element,omitempty"`
 	EnumValues   *[]string                                 `json:"enum_values,omitempty"`
+	ExactItems   *int64                                    `json:"exact_items,omitempty"`
 	Key          *[]SchemaDocumentRelationKeySchema        `json:"key,omitempty"`
 	MaxItems     *int64                                    `json:"max_items,omitempty"`
 	MaxLength    *int64                                    `json:"max_length,omitempty"`
@@ -1304,6 +1305,7 @@ type SchemaDocumentPatchPathSchema struct {
 	Elem       *string                                   `json:"elem,omitempty"`
 	Element    *SchemaDocumentValueSchema                `json:"element,omitempty"`
 	EnumValues *[]string                                 `json:"enum_values,omitempty"`
+	ExactItems *int64                                    `json:"exact_items,omitempty"`
 	Key        *[]SchemaDocumentRelationKeySchema        `json:"key,omitempty"`
 	MaxItems   *int64                                    `json:"max_items,omitempty"`
 	MaxLength  *int64                                    `json:"max_length,omitempty"`
@@ -1387,6 +1389,7 @@ type SchemaDocumentValueSchema struct {
 	Elem       *string                                   `json:"elem,omitempty"`
 	Element    *SchemaDocumentValueSchema                `json:"element,omitempty"`
 	EnumValues *[]string                                 `json:"enum_values,omitempty"`
+	ExactItems *int64                                    `json:"exact_items,omitempty"`
 	Key        *[]SchemaDocumentRelationKeySchema        `json:"key,omitempty"`
 	MaxItems   *int64                                    `json:"max_items,omitempty"`
 	MaxLength  *int64                                    `json:"max_length,omitempty"`

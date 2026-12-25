@@ -245,8 +245,10 @@ func listed(t *testing.T, r *quarry.Resource[filteredRow], query url.Values) (*f
 }
 
 // refusedReading holds err to read's refusal of a column of typeName that
-// holds the text its type writes: its code, and the declaration that would
-// let the database read inside it. No statement reached the database.
+// holds the text its type writes: its code, and what the column would have
+// to hold for the database to read inside it, in the request's terms, with
+// neither the type nor the declaration that is the server author's. No
+// statement reached the database.
 func refusedReading(t *testing.T, err error, read filteredRead, typeName string) {
 	t.Helper()
 	var failed *quarryerr.StatementError
@@ -254,12 +256,13 @@ func refusedReading(t *testing.T, err error, read filteredRead, typeName string)
 	refusal, ok := errors.AsType[*quarryerr.Error](err)
 	require.True(t, ok, "%v", err)
 	assert.Equal(t, read.code.String(), refusal.Code)
-	assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text %s's Value method writes", read.column, typeName))
-	remedy := fmt.Sprintf("quarry.ColumnType(%q, core.SQLJSONB)", read.column)
+	held := "JSON"
 	if read.list {
-		remedy = fmt.Sprintf("quarry.ColumnType(%q, core.SQLTextArray)", read.column)
+		held = "an array"
 	}
-	assert.Contains(t, refusal.Message, remedy)
+	assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be %s", read.column, held))
+	assert.NotContains(t, refusal.Message, typeName)
+	assert.NotContains(t, refusal.Message, "ColumnType")
 }
 
 // typeOf is the type filteredRow's column column holds, as a refusal names
@@ -329,7 +332,7 @@ func valuersFiltersOnMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 						refusal, ok := errors.AsType[*quarryerr.Error](err)
 						require.True(t, ok, "%v", err)
 						assert.Equal(t, read.code.String(), refusal.Code)
-						assert.NotContains(t, refusal.Message, "ColumnType")
+						assert.NotContains(t, refusal.Message, "holds the text its value writes", "the column holds what the database reads")
 						return
 					}
 					require.NoError(t, err)

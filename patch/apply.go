@@ -2,7 +2,6 @@ package patch
 
 import (
 	"encoding"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -13,6 +12,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/exactjson"
 	"github.com/ashtonian/quarry/internal/jsonmerge"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -270,7 +270,7 @@ func (a *applier) fieldDocument(f *core.Field, value reflect.Value) (any, error)
 // valueDocument is v as encoding/json writes it, decoded with numbers
 // exact.
 func valueDocument(v any) (any, error) {
-	data, err := json.Marshal(v)
+	data, err := encodeJSON(v)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +307,7 @@ func (a *applier) setField(dst reflect.Value, f *core.Field, doc any) error {
 
 // decodeInto is doc, a document value, decoded into a new value of t.
 func decodeInto(t reflect.Type, doc any) (reflect.Value, error) {
-	data, err := json.Marshal(doc)
+	data, err := encodeJSON(doc)
 	if err != nil {
 		return reflect.Value{}, err
 	}
@@ -575,7 +575,7 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 func (a *applier) writable(w *workingCopy, name, path string) (reflect.Value, error) {
 	field, ok := a.fields[name]
 	if !ok {
-		err := quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("schema-validated path %q has no matching %q-tagged struct field on %s", path, a.fieldNameTag, gowalker.TypeText(w.root.Type())),
+		err := quarryerr.NewError(quarryerr.CodePatchFieldNotFound, fmt.Sprintf("path %q is in the schema but names no field of the row the patch is applied to", path),
 			quarryerr.WithPath(path))
 		return reflect.Value{}, err
 	}
@@ -595,7 +595,7 @@ func assignStoredJSON(dst reflect.Value, value any) error {
 		dst.SetZero()
 		return nil
 	}
-	data, err := json.Marshal(value)
+	data, err := encodeJSON(value)
 	if err != nil {
 		return err
 	}
@@ -682,7 +682,7 @@ func assignValue(dst reflect.Value, v any) error {
 	case reflect.String:
 		s, ok := v.(string)
 		if !ok {
-			err := fmt.Errorf("assigning %s to %s: incompatible types", gowalker.TypeText(reflect.TypeOf(v)), gowalker.TypeText(t))
+			err := fmt.Errorf("assigning %s to a string field", corebase.JSONKind(v))
 			return err
 		}
 		dst.SetString(s)
@@ -690,7 +690,7 @@ func assignValue(dst reflect.Value, v any) error {
 	case reflect.Bool:
 		b, ok := v.(bool)
 		if !ok {
-			err := fmt.Errorf("assigning %s to %s: incompatible types", gowalker.TypeText(reflect.TypeOf(v)), gowalker.TypeText(t))
+			err := fmt.Errorf("assigning %s to a boolean field", corebase.JSONKind(v))
 			return err
 		}
 		dst.SetBool(b)
@@ -706,7 +706,7 @@ func assignValue(dst reflect.Value, v any) error {
 	}
 	decoded, err := decodeInto(t, v)
 	if err != nil {
-		err = fmt.Errorf("assigning %s to %s: %w", gowalker.TypeText(reflect.TypeOf(v)), gowalker.TypeText(t), err)
+		err = fmt.Errorf("assigning %s: %w", corebase.JSONKind(v), err)
 		return err
 	}
 	dst.Set(decoded)

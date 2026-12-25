@@ -80,7 +80,7 @@ These are the server's mistakes, never the request's: none is a `quarryerr.Error
 
 ### Key, stamp and policy errors
 
-- `ErrKeyInvalid`, for example `quarry: devices: target key: not a value of the key column's type: expected string, got int`, or `update batch row 2 key: …` from `quarryplan.UpdateBatch`. One of these holds of the key `ByID`, `ByIDs`, `ByKey`, `ByKeys` or a batch row named:
+- `ErrKeyInvalid`, for example `quarry: devices: target key: not a value of the key column's type: expected a string, got a number`, or `update batch row 2 key: …` from `quarryplan.UpdateBatch`. One of these holds of the key `ByID`, `ByIDs`, `ByKey`, `ByKeys` or a batch row named:
   - It is not of the key column's Go type.
   - It is not a UUID for a UUID key.
   - A `quarry.Key` has another number of values than the resource has key columns (`… 1 values for the 2 key columns (warehouse_id, sku)`).

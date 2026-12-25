@@ -52,7 +52,7 @@ func TestDocument_ComparesAsDecodedJSON(t *testing.T) {
 	}
 	f := &filter.FieldSchema{ExternalName: "doc", Column: "doc", DataType: core.FieldTypeJSON}
 	_, err := CompileFilter(&filter.FilterNode{Field: f, Op: filter.OpHasKey, Value: 1})
-	require.EqualError(t, err, "$has_key requires a string value, got int", "$has_key takes a string")
+	require.EqualError(t, err, "$has_key requires a string value, got a number", "$has_key takes a string")
 }
 
 // encodingJSON is text as encoding/json's Decoder decodes one value, its

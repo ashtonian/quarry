@@ -4,7 +4,6 @@ package rules
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"testing"
 
@@ -376,8 +375,7 @@ func typedWritesRefuseNullForANonNullableDocument(t *testing.T, engine kit.Engin
 				w.Reset(t, path.Seeded)
 				rows := w.Count(t)
 				err := path.Write(t, w, "null")
-				refusal, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refusal := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, "/v", refusal.Path)
 				assert.Contains(t, refusal.Message, "field is not nullable")

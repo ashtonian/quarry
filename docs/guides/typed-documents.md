@@ -18,7 +18,8 @@ For a document with required integer members `w` and `h`:
 | Merge patch into a column that holds no document, whose merged object leaves out a member `required:"patch"` or breaks a member's constraint | E2077 from the update, at the path of the first such member (`/doc/title`), for a row whose column holds no document: the parse reads no row, and a row that holds one is merged into, as any merge |
 | A member's constraint tag (`enum`, bounds, element counts) broken by a whole write, a merge's member or a JSON Patch value below the column | E2077 at the member's path, its cause a `*patch.ConstraintError`, a finding of the constraint under `WithPatchFindings` |
 | A member the document's type does not declare, at any depth: in a whole write, a merge patch, or a JSON Patch value or path below the column | E2077 at the member's path (`/dims/depth`, `/lines/1/skuu`), `unknown member "depth"`, rather than silently losing it on Go decode |
-| A value its member's type does not take: a string for a number, a number outside the type's range, a name that is no key of its map | E2077 at the member's path, saying what was expected in JSON's terms (`expected an integer, got a string`; `the number 300 is out of range`), or in the words of a type that decodes itself. No message names the Go type |
+| A value its member's type does not take: a string for a number, a number outside the type's range, a name that is no key of its map | E2077 at the member's path, saying what was expected in JSON's terms (`expected an integer, got a string`; `the number 300 is out of range`), or in the words of a type that decodes itself. No message names the Go type ([what a refusal says](error-handling.md#what-a-refusal-says)) |
+| A fixed-size array (`[2]int`) of another length than its type's, at any depth: a member, a list's element or a map's value, in a whole write, a merge patch, or a JSON Patch value at the column or below it | E2077 at the array's path (`/dims/pair`), `expected exactly 2 elements, got 3`, rather than a Go decode dropping the elements past its length or writing the missing ones as zero |
 | A `null` for a list the type leaves out when empty (`omitempty`, `omitzero`), whatever its `minitems` | A whole write leaves the member out and a merge deletes it, as a JSON Patch `remove` does. Refused (E2077) where the type writes the member again, where it is `required:"patch"`, and for an empty list (`[]`), which the type never writes |
 | Merge deletes required `h` with `null` | E2077 because Go serialization would recreate `h` |
 | Merge patch into an object below the column that the stored document does not hold, at any depth: a pointer's target, a map's entry, or a struct member its type leaves out when empty | Writes that object whole, as a whole write of it writes it, with the `patch` defaults, and merges the rest. Where the stored document holds the object, the merge merges into it |
@@ -36,6 +37,11 @@ For a document with required integer members `w` and `h`:
   - Each such member of a document is refused, up to the first ten of an operation, beside the members the write requires and leaves out.
   - `WithPatchFindings` refuses alike, since it is no finding.
   - A merge names a member as its type writes it: another case of the name is refused with the name the member has.
+- A value its member's type does not take: the path names each member as its type declares it, whatever case a whole write sent the name in.
+- A fixed-size array of another length than its type's:
+  - Each such array of a document is refused, up to the first ten of an operation, after the members the write requires and leaves out.
+  - A document refused for one is held to no constraint, and `WithPatchFindings` refuses alike, since it is no finding.
+  - The schema document states the count (`exact_items`), and both clients hold a write to it before they send it.
 - A `null` for a list the type leaves out when empty, whatever its `minitems`: the element counts bound a list that is there.
 - A merge patch into an object below the column that the stored document does not hold:
   - For a member `in` of type `*Inner`, whose members are `title`, `mode` with `default:"auto"`, and `note`, `{"in":{"title":"t"}}` into `{}` stores `{"in":{"title":"t","mode":"auto","note":""}}`.
@@ -44,7 +50,7 @@ For a document with required integer members `w` and `h`:
   - The E2077, at the path of the first such member: `the document holds no object at /in, so the merge writes it whole: member "title" at /in/title is required on patch`.
   - A judged update, `ComposedPatch.Apply` and `ApplyValidatedPatch` refuse alike. The row is held to it by a `patch.Precondition` naming the object, so an update batch refuses such a merge (E2070).
 - A merge patch object, or a JSON Patch operation below the column, for a type that writes itself in a column not declared JSON:
-  - The message names `quarry.ColumnType(column, core.SQLJSONB)` and, for a column of text or json, `storage:"text"` and `storage:"json"`, under which the column holds the type's JSON and takes both.
+  - The message says to write the field whole, and names no declaration. Declared JSON (`quarry.ColumnType(column, core.SQLJSONB)`, or `storage:"text"` or `storage:"json"` for a column of text or json), the column holds the type's JSON and takes both.
   - An operation after one that writes the column whole applies to the value written ([types that write themselves](../reference/struct-tags.md#types-that-write-themselves)).
 
 ## Values of self-encoding types

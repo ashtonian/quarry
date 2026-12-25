@@ -2,7 +2,7 @@
   "schema": {
     "version": 2,
     "resource": "conf_patches",
-    "revision": "446e433dfc7a32298fb1da884d04e458",
+    "revision": "67b923c4eb7a001cd63e457ea6eb1755",
     "key": [
       "id"
     ],
@@ -99,6 +99,16 @@
           "nullable": true,
           "max_length": 2,
           "elem": "string"
+        },
+        "/corner": {
+          "allowed_ops": [
+            "replace",
+            "add"
+          ],
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32"
         },
         "/count": {
           "allowed_ops": [
@@ -319,6 +329,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -364,6 +392,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -382,11 +420,68 @@
               "nullable": true,
               "repeats": 1
             },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "serial": {
               "data_type": "int",
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -706,6 +801,12 @@
           "max_length": 2,
           "elem": "string"
         },
+        "corner": {
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32"
+        },
         "count": {
           "data_type": "int",
           "number_kind": "int32"
@@ -855,6 +956,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -900,6 +1019,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -919,11 +1048,68 @@
               "nullable": true,
               "repeats": 1
             },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "serial": {
               "data_type": "int",
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -1151,6 +1337,13 @@
           "max_length": 2,
           "elem": "string"
         },
+        "corner": {
+          "data_type": "array",
+          "exact_items": 2,
+          "elem": "int",
+          "number_kind": "int32",
+          "required": true
+        },
         "count": {
           "data_type": "int",
           "number_kind": "int32",
@@ -1304,6 +1497,24 @@
                 }
               }
             },
+            "ends": {
+              "data_type": "json",
+              "exact_items": 2,
+              "element": {
+                "data_type": "object",
+                "members": {
+                  "email": {
+                    "data_type": "string",
+                    "nullable": true,
+                    "required": true
+                  },
+                  "kind": {
+                    "data_type": "string",
+                    "min_length": 2
+                  }
+                }
+              }
+            },
             "extra": {
               "data_type": "object",
               "members": {
@@ -1349,6 +1560,16 @@
                 "/zip"
               ]
             },
+            "legs": {
+              "data_type": "json",
+              "nullable": true,
+              "element": {
+                "data_type": "array",
+                "exact_items": 2,
+                "elem": "int",
+                "number_kind": "int32"
+              }
+            },
             "mode": {
               "data_type": "string",
               "enum_values": [
@@ -1368,11 +1589,68 @@
               "nullable": true,
               "repeats": 1
             },
+            "relay": {
+              "data_type": "object",
+              "nullable": true,
+              "members": {
+                "ends": {
+                  "data_type": "json",
+                  "exact_items": 2,
+                  "element": {
+                    "data_type": "object",
+                    "members": {
+                      "email": {
+                        "data_type": "string",
+                        "nullable": true,
+                        "required": true
+                      },
+                      "kind": {
+                        "data_type": "string",
+                        "min_length": 2
+                      }
+                    }
+                  },
+                  "required": true,
+                  "required_at": [
+                    "/0/email",
+                    "/1/email"
+                  ]
+                },
+                "hops": {
+                  "data_type": "json",
+                  "nullable": true,
+                  "element": {
+                    "data_type": "json",
+                    "exact_items": 2,
+                    "element": {
+                      "data_type": "object",
+                      "members": {
+                        "email": {
+                          "data_type": "string",
+                          "nullable": true,
+                          "required": true
+                        },
+                        "kind": {
+                          "data_type": "string",
+                          "min_length": 2
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "serial": {
               "data_type": "int",
               "wire": "string",
               "maximum": "9007199254740993",
               "number_kind": "int64"
+            },
+            "span": {
+              "data_type": "array",
+              "exact_items": 2,
+              "elem": "int",
+              "number_kind": "int32"
             },
             "stops": {
               "data_type": "json",
@@ -1592,6 +1870,7 @@
         "amount",
         "big",
         "codes",
+        "corner",
         "count",
         "currency",
         "depots",
@@ -2494,6 +2773,196 @@
       "valid": true
     },
     {
+      "name": "document_fixed_array_member",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/span",
+          "value": [
+            1,
+            2
+          ]
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "document_fixed_array_element",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/span/1",
+          "value": 5
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_fixed_array_member_short",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/span",
+          "value": [
+            1
+          ]
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/span"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_in_a_list",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/legs/-",
+          "value": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/legs/-"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_in_an_object_member",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/next",
+          "value": {
+            "home": {
+              "city": "Oslo",
+              "zip": "01"
+            },
+            "span": []
+          }
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/next/span"
+      ]
+    },
+    {
+      "name": "document_fixed_array_held_by_value",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/relay",
+          "value": {
+            "ends": [
+              {
+                "email": "a"
+              },
+              {
+                "email": "b"
+              }
+            ]
+          }
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_document_fixed_array_held_by_value_left_out",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/relay",
+          "value": {}
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/relay/ends/0/email",
+        "/profile/relay/ends/1/email"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_held_by_value_null",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/profile/relay/ends",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/relay/ends/0/email",
+        "/profile/relay/ends/1/email"
+      ]
+    },
+    {
+      "name": "err_document_fixed_array_in_a_list_null",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/relay/hops/-",
+          "value": null
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/relay/hops/-/0/email",
+        "/profile/relay/hops/-/1/email"
+      ]
+    },
+    {
+      "name": "fixed_array",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/corner",
+          "value": [
+            1,
+            2
+          ]
+        }
+      ],
+      "valid": true
+    },
+    {
+      "name": "err_fixed_array_long",
+      "input": [
+        {
+          "op": "replace",
+          "path": "/corner",
+          "value": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/corner"
+      ]
+    },
+    {
       "name": "err_document_member_unknown",
       "input": [
         {
@@ -2557,6 +3026,23 @@
       "errorIndex": 0,
       "errorPaths": [
         "/profile/tags"
+      ],
+      "clientJudges": false
+    },
+    {
+      "name": "err_document_fixed_array_element_added",
+      "input": [
+        {
+          "op": "add",
+          "path": "/profile/span/0",
+          "value": 5
+        }
+      ],
+      "valid": false,
+      "errorCode": "E2077",
+      "errorIndex": 0,
+      "errorPaths": [
+        "/profile/span"
       ],
       "clientJudges": false
     },

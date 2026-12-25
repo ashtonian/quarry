@@ -191,7 +191,7 @@ func TestStoredScalar(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, present, "NULL")
 	_, _, err = corevalue.StoredScalar(core.FieldTypeBool, reflect.Invalid, int64(2))
-	require.ErrorContains(t, err, "expected boolean, got int64")
+	require.ErrorContains(t, err, "expected a boolean, got a number")
 }
 
 // A value is stored in one form, whatever Go value spells it: a timestamp

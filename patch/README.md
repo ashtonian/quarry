@@ -149,7 +149,7 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
 | `typed_json.go` | Document values held to the Go type of the member they write |
 | `unfit.go` | `unfitError`: the refusal of a document that does not decode into its Go type |
 | `member_rules.go` | A typed document's member rules, compiled once per Go type (`rulesOf`, `documentRules`, `memberRule`) |
-| `member_schema.go` | `DocumentRulesOf`, `DocumentValue`, `DocumentMember`: a typed document's member rules on one write as the schema document publishes them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
+| `member_schema.go` | `DocumentRulesOf`, `DocumentValue`, `DocumentMember`: a typed document's member rules on one write as the schema document publishes them, a fixed-size array's `Length` among them, each member's outcome left out resolved as a whole write resolves it (`memberRule.leftOut`), a type that holds itself described to its first recurrence |
 | `writes.go` | The paths an operation writes and reads, and the members a written value holds |
 | `errors.go` | E-codes |
 
@@ -197,15 +197,18 @@ See [policy](../docs/guides/policies.md#patch-policies) and [trust boundaries](.
   - The refusal as each value in the document that the type does not take (`misfitsOf`): a member no field takes, a name that is no key of its map, a value of another JSON type.
   - Each by its pointer below the document and in JSON's terms, never the type's name.
   - encoding/json stays the judge, and the locator runs only once a decode has refused.
+  - `checkArrayLengths` refuses the one value a type does not take that its decode does not refuse, a fixed-size array of another length, in a walk of its own over the members that hold one, which runs for no other type.
+  - `encodeJSON` writes the JSON of every value the package encodes. A Go value its type does not write is refused in the type's own words, without the Go type encoding/json's error names (`encodeRefusal`).
   - `withinMember` and `withinElement` move a refusal below what holds its document, and `invalidValue` turns each into an operation's E2077 at the value.
 - **`member_rules.go`**
   - Defaults decoded and held to their members at `Define`.
-  - The members a whole write fills or requires.
+  - The members a whole write fills or requires, those of a struct or a fixed-size array held by value that it leaves out among them (`memberRule.opens`).
   - Each member's `enum`, bounds and element counts, held on every write that sets the member (`documentRules.violations`).
+  - Whether a type holds a fixed-size array at any depth (`sized`), and each one's `length`.
 
 ### Dependencies and tests
 
-- **Imports:** `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `gowalker` (type text in errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application).
+- **Imports:** `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in schema generation's errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application).
 - **Imported by:** `quarry`, the example server, and servers that apply patches themselves.
 - **Tests:**
 

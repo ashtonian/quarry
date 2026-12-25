@@ -2,14 +2,13 @@ package filtersql
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
 )
@@ -85,7 +84,7 @@ func (b *SQLBuilder) buildArrayPath(s *buildState, node *filter.FilterNode) (str
 	case filter.OpContains:
 		values, ok := corevalue.AnySlice(node.Value)
 		if !ok {
-			err := fmt.Errorf("field %s: $contains on an array requires an array value, got %s", f.ExternalName, gowalker.TypeText(reflect.TypeOf(node.Value)))
+			err := fmt.Errorf("field %s: $contains on an array requires an array value, got %s", f.ExternalName, corebase.JSONKind(node.Value))
 			return "", err
 		}
 		present, err := b.buildElements(s, &filter.FilterNode{Field: f, Op: filter.OpSome})

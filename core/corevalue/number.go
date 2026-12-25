@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corebase"
 )
@@ -383,7 +382,7 @@ func toExactInt(v any) (exactInt, error) {
 	}
 	x, ok := nativeInt(v)
 	if !ok {
-		err := fmt.Errorf("expected a number, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected a number, got %s", corebase.JSONKind(v))
 		return exactInt{}, err
 	}
 	return x, nil

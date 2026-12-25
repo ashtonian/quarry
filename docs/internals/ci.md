@@ -40,7 +40,7 @@ CI runs what a change reaches. The change-scope job runs go-ci-actions' [`scope`
 - **The jobs whose packages or paths the change reaches**, [below](#the-jobs).
 - **The release checks of the module trees it touches**, through `tools/ci_release_checks.py`. The modules job runs only when one is selected.
 
-A file a test reads from outside its package, such as a corpus in `testdata`, is declared in the scope's `go-owners`. `tools/test_ci_release_checks.py` fails when a test reads a tracked file outside its directory that `go-owners` does not name.
+A file a test reads from outside its package, such as a corpus in `testdata`, is declared in the scope's `go-owners`. `tools/test_ci_release_checks.py` fails when a test reads a tracked file outside its directory that `go-owners` does not name, and when an entry of `go-owners` matches no tracked file, as one whose file moved does.
 
 **What widens it:**
 

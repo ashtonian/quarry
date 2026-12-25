@@ -634,8 +634,9 @@ type schemaDocEntity struct {
 }
 
 // schemaDocProfile's members take each rule a member takes: a requirement
-// and a default scoped to writes, a constraint, and rules below it in a
-// struct held by value, a list's elements and a map's values.
+// and a default scoped to writes, a constraint, rules below it in a struct
+// held by value, a list's elements and a map's values, and a fixed-size
+// array's count.
 type schemaDocProfile struct {
 	Name   string                      `json:"name" required:"create,replace"`
 	Status string                      `json:"status" default:"draft" default_on:"create"`
@@ -645,6 +646,7 @@ type schemaDocProfile struct {
 	Tags   []string                    `json:"tags" maxitems:"3" enum:"a,b"`
 	ByKey  map[string]schemaDocAddress `json:"by_key"`
 	Note   string                      `json:"note"`
+	Span   [2]int32                    `json:"span"`
 }
 
 // schemaDocAddress is required on patch alone, and defaulted on every

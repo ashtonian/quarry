@@ -142,6 +142,12 @@ export interface ValueSchema {
    */
   min_items?: number;
   max_items?: number;
+  /**
+   * How many elements the value holds where its type is a fixed-size array:
+   * a write of it sends exactly that many, at a path or anywhere within a
+   * typed document.
+   */
+  exact_items?: number;
   /** An array path's element type. */
   elem?: FieldType;
   /** The Go numeric kind of a number path, or of an array path's elements. */
@@ -157,13 +163,14 @@ export interface ValueSchema {
   /**
    * A typed document's members that a whole write of the section holds to
    * a rule, by JSON name: a default or a requirement on the section's
-   * write, a constraint (`enum_values` and the bounds), or members below it
-   * that hold one. A member that holds none is not listed.
+   * write, a constraint (`enum_values` and the bounds), a fixed-size
+   * array's count (`exact_items`), or members below it that hold one. A
+   * member that holds none is not listed.
    */
   members?: Record<string, BodyFieldSchema>;
-  /** Each element's schema of a list whose elements hold members with rules. */
+  /** Each element's schema of a list whose elements hold members with rules or are fixed-size arrays. */
   element?: ValueSchema;
-  /** Each value's schema of a map whose values hold members with rules. */
+  /** Each value's schema of a map whose values hold members with rules or are fixed-size arrays. */
   values?: ValueSchema;
   /**
    * Set on a value of a type that holds itself, in place of its `members`,

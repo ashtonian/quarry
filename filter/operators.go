@@ -305,7 +305,7 @@ func CheckOperators(fs *FieldSchema) error {
 				kind = "database enum"
 			}
 			if fs.refuses(op) {
-				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, filterbase.OfField(fs).Written.Reason())
+				err := fmt.Errorf("operator %q does not apply to field %s (allowed: %v): %s", op, fs.ExternalName, allowed, filterbase.OfField(fs).Written.Declaration())
 				return err
 			}
 			err := fmt.Errorf("operator %q does not apply to %s fields (allowed: %v)", op, kind, allowed)

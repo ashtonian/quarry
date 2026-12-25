@@ -30,7 +30,7 @@ The first holds when `attrs` holds these members, at any depth; SQLite, which ha
 
 A column of a struct, map or list type that is a `driver.Valuer`, or whose pointer is, holds whatever text `Value` writes ([types that write themselves](../reference/struct-tags.md#types-that-write-themselves)), which need not be JSON or an array, so the database reads nothing inside it but whether it is NULL.
 
-A column is declared JSON by `quarry.ColumnType(column, core.SQLJSONB)`, or by the field's storage tag written out: `storage:"text"` for a column of text, `storage:"json"` or `storage:"jsonb"`. Unless the column is declared JSON, or a list's column is a native array, a filter, a sort or a facet that would read inside it is refused before any statement, its message naming the declaration that offers it:
+A column is declared JSON by `quarry.ColumnType(column, core.SQLJSONB)`, or by the field's storage tag written out: `storage:"text"` for a column of text, `storage:"json"` or `storage:"jsonb"`. Unless the column is declared JSON, or a list's column is a native array, a filter, a sort or a facet that would read inside it is refused before any statement. The refusal says what the database cannot reach; the declaration that offers it is the server's, named here and by schema generation's errors ([what a refusal says](error-handling.md#what-a-refusal-says)):
 
 - A struct, a map or a list of documents takes the NULL tests alone: `$eq` and `$ne` compare it as a JSON document, `$contains` and `$has_key` read its members, and `$some`, `$none` and `$every` its elements.
   - Its type's default operators are narrowed to the NULL tests, which the schema document lists alone, and a request naming another is E2072 when it parses.
@@ -38,7 +38,7 @@ A column is declared JSON by `quarry.ColumnType(column, core.SQLJSONB)`, or by t
 - The paths its type's members imply by their own tags (`quarry:"filter"`, `quarry:"sort"`, `facet`), and the element paths of a list of structs, are withheld: the schema document lists none, and a filter naming one is E2071, a sort E2079 and a facet E2071 when the request parses.
 - A list of scalars keeps its operators and its facet, and the schema document lists them, since the [catalog check](../operations/catalog-check.md) may find its column a native array, which holds the elements (`lib/pq`'s `StringArray` over `text[]`).
   - Where it finds none, and always on SQLite, which has no arrays, unless the column is declared one (`core.SQLTextArray`), a condition on the elements (`$contains`, `$some`, `$none`, `$every`) is E2072 and the facet E2071 when the list is compiled, before any statement.
-  - The message names `quarry.ColumnType(column, core.SQLTextArray)` for text.
+  - `quarry.ColumnType(column, core.SQLTextArray)` declares one for text.
   - SQL built for a dialect without the table's catalog (`quarryplan.List` before `Provider.Check`) refuses such a condition with `core.ErrCatalogUnchecked`.
 - The NULL tests read the column whole, on every such column. A struct whose storage tag declares a scalar (`storage:"scalar:string"`) is that scalar, the text `Value` writes, and takes its operators.
 

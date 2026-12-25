@@ -796,7 +796,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine kit.Engine) {
 				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
-				assert.Contains(t, refusal.Message, "Value method writes")
+				assert.Contains(t, refusal.Message, "holds the text its value writes for itself")
 				read, err := r.Get(t.Context(), nil, quarry.Key{"a"}, quarry.Scope{})
 				require.NoError(t, err)
 				assert.Equal(t, seeded, read.Item)
@@ -827,7 +827,7 @@ func valuersElementsAreTheColumnsText(t *testing.T, engine kit.Engine) {
 				refusal, ok := errors.AsType[*quarryerr.Error](err)
 				require.True(t, ok, "%v", err)
 				assert.Equal(t, tc.code.String(), refusal.Code)
-				assert.Contains(t, refusal.Message, "Value method writes")
+				assert.Contains(t, refusal.Message, "holds the text its value writes for itself")
 			})
 		}
 	})

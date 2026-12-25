@@ -131,7 +131,7 @@ func DecimalText(v any) (string, error) {
 		decimalText, parseDecimalErr := corebase.ParseDecimal(rv.String())
 		return decimalText, parseDecimalErr
 	}
-	err = fmt.Errorf("expected a decimal number or numeric string, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+	err = fmt.Errorf("expected a decimal number or numeric string, got %s", corebase.JSONKind(v))
 	return "", err
 }
 

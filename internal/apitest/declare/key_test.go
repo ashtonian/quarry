@@ -297,7 +297,7 @@ func TestCompositeKey_UpdateTargets(t *testing.T) {
 		{"ByID", quarry.ByID("w1"), "1 values for the 2 key columns (warehouse_id, sku)"},
 		{"ByIDs", quarry.ByIDs("w1", "w2"), "target key 0: not a value of the key column's type: 1 values for the 2 key columns (warehouse_id, sku)"},
 		{"long key", quarry.ByKey(quarry.Key{"w1", "a", "x"}), "3 values for the 2 key columns"},
-		{"mistyped column", quarry.ByKey(quarry.Key{"w1", 5}), "key column sku: expected string"},
+		{"mistyped column", quarry.ByKey(quarry.Key{"w1", 5}), "key column sku: expected a string, got a number"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := quarryplan.Update(r.Table(), p, tc.target, scope)

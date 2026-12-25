@@ -85,7 +85,7 @@ func TestWireStringFilters(t *testing.T) {
 		})
 	}
 	_, err := r.Table().ParseFilter(`{"id":9}`)
-	require.ErrorContains(t, err, `json:",string"`)
+	require.ErrorContains(t, err, `expected the value as a JSON string holding it ("9"), got the bare number 9`)
 
 	// Null tests and sorts take no field value.
 	_, err = r.Table().ParseFilter(`{"opt":{"$null":true}}`)

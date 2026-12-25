@@ -11,7 +11,10 @@ import (
 	"github.com/ashtonian/quarry/quarryerr"
 )
 
-// FilterOperator represents a comparison or logical operator.
+// FilterOperator represents a comparison or logical operator. Its Op*
+// constants name each operator of the grammar, the logical ones included,
+// and the nodes only a policy or a builder makes (OpRawSQL, OpMember,
+// OpKeyIn, OpUnknown, OpIsNotTrue).
 type FilterOperator string
 
 const (
@@ -99,10 +102,11 @@ type ResourceSchema struct {
 	PolicyFields map[string]*FieldSchema
 	// Computed are the columns the resource reads through an expression
 	// (quarry.ReadExpr), in declaration order, each resolved for the dialect
-	// the schema's statements compile for. A statement reads such a
-	// column's fields, sort keys and search fields through its expression
-	// (ComputedSQL), and a relation's target the same way; the schema
-	// itself, and filtersql.FieldExpr, name the column.
+	// the schema's statements compile for, once. A statement reads such a
+	// column's fields, sort keys, facets and search fields through its
+	// expression (ComputedSQL), and a relation's target the same way; the
+	// schema itself, and filtersql.FieldExpr, name the column. A computed
+	// column is no key: filtersql.NewListQuery refuses one.
 	Computed []ComputedColumn
 
 	// policyRefused are the names a generated schema refuses to policies,
@@ -229,8 +233,9 @@ type FieldSchema struct {
 	// relation compared by key alone.
 	Related *ResourceSchema
 	// RelatedBy are the owner's fields a relation correlates on (its key,
-	// or a belongs-to's foreign key), paired by position with
-	// Relation.OwnerColumns: they type the owner keys of includes.
+	// or a belongs-to's foreign key), one per owner key column in key
+	// order, paired by position with Relation.OwnerColumns: they type the
+	// owner keys of includes.
 	RelatedBy []*FieldSchema
 	// Path makes the field a typed member of a document column; its value
 	// expression is filtersql.Dialect.PathExpr (render with
@@ -241,11 +246,13 @@ type FieldSchema struct {
 	Storage JSONStorage
 	// Elements is a JSON array document's element schema: paths into one
 	// element, which `$some` / `$none` filters test on one element at a
-	// time. Nil for a document without element paths.
+	// time. The paths come from a slice of structs' members or from the
+	// elements tag. Nil for a document without element paths.
 	Elements *ResourceSchema
 	// Element is a scalar array's element, an array column's or an array
 	// path's: `$some` / `$none` conditions compare it, one element at a
-	// time, with the element type's operators. Nil for any other field.
+	// time, with the element type's operators but the NULL tests. Nil for
+	// any other field.
 	Element *FieldSchema
 
 	// UI metadata (populated from struct tags, used by the schema document).
@@ -358,7 +365,7 @@ type FilterAST struct {
 // Where is a selection predicate: it selects exactly the rows the filter
 // holds True, for a WHERE, ON or FILTER clause. On a row the filter holds
 // Unknown it may be False (filtersql.Dialect.TwoValuedCondition), so it is
-// not a value to negate or project.
+// not a value to negate or project. filtersql.SQLBuilder.Build returns it.
 type SQLResult struct {
 	Where      string
 	Args       []any
@@ -443,7 +450,7 @@ type SortFieldSchema struct {
 	// key reads.
 	Table string
 	// Column is the row column the key's value is read from when a cursor
-	// is minted.
+	// is minted. Generation sets it even under a column mapper.
 	Column string
 	// Expr is the key's SQL when it is not Column of Table (a column
 	// mapper's or a computed column's), emitted as written.

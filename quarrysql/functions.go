@@ -141,10 +141,10 @@ var register = sync.OnceValue(func() error {
 })
 
 // RegisterOn registers the functions, the aggregates and the collation on d
-// alone, so they
-// reach only the connections d opens: a driver the caller constructs and
-// registers under a name of its own with sql.Register, or opens through a
-// connector. Call it once per driver, before d opens its first connection.
+// alone, so they reach only the connections d opens: a driver the caller
+// constructs and registers under a name of its own with sql.Register, or
+// opens through a connector. What Register registers never reaches such a
+// driver. Call it once per driver, before d opens its first connection.
 // A name already taken on d stops it as one stops [Register].
 func RegisterOn(d *sqlite.Driver) error {
 	err := registerAll(d.RegisterDeterministicScalarFunction, d.RegisterFunction, d.RegisterCollationUtf8)

@@ -54,7 +54,8 @@ type GeoPolygon struct {
 
 // --- Storage Configuration ---
 
-// GeoStorageType describes how geo data is stored in the database column.
+// GeoStorageType describes how geo data is stored in the database column:
+// as a JSONB point, or as PostGIS geometry or geography.
 type GeoStorageType string
 
 const (

@@ -1,8 +1,6 @@
 # quarry/quarryfield
 
-## Overview
-
-Declare a row type's fields in code, saying what its struct tags would: for a type the application does not own, such as one sqlc or protobuf generates, or to have the compiler check every field a declaration names.
+Declares a row type's fields in code, saying what its struct tags would. Use it for a type the application does not own, such as one sqlc or protobuf generates, or to have the compiler check every field a declaration names. Otherwise declare fields with [struct tags](../docs/reference/struct-tags.md).
 
 ```go
 var d Device
@@ -14,17 +12,16 @@ quarry.MustDefine[Device]("devices",
 )
 ```
 
-[Declaring fields in code](../docs/schema-configuration.md#declaring-fields-in-code) holds the rules: what may be declared twice, what a declaration may point to and what stays in tags.
+A declaration is an argument to `quarry.Fields` with the row it points into, or to `core.WithFields` for a `SchemaGenerator` used on its own. [Declaring fields in code](../docs/guides/declare-a-resource.md#declaring-fields-in-code) holds the rules: what may be declared twice, what a declaration may point to and what stays in tags.
 
-## Configuration
+The package reads no environment or configuration, and imports only quarry's `core`, `filter` and `patch` packages.
 
-The package reads no environment or configuration. A declaration is an argument to `quarry.Fields` with the row it points into, or to `core.WithFields` for a `SchemaGenerator` used on its own.
+## Where to start
 
-## External dependencies
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/quarryfield). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../docs/README.md).
 
-None beyond quarry's `core`, `filter` and `patch` packages.
-
-## API
+## Options
 
 `Of` declares the field a pointer names, with options. Each option stands for one tag:
 
@@ -43,15 +40,7 @@ None beyond quarry's `core`, `filter` and `patch` packages.
 | `Relation` (with a `Junction`), `RelationName` | `relation`, `relation_name` |
 | `Paths`, `Elements` (of `Path`s) | `paths`, `elements` |
 
-## Build and test
-
-```sh
-go test -tags unit ./quarryfield ./internal/apitest/declare
-```
-
-`internal/apitest/declare` declares one resource both ways and compares the schema document, the OpenAPI document and the `quarrygen` catalog byte for byte.
-
-## Operations
+## When a declaration is refused
 
 Declarations are resolved when `Define` generates a resource's schemas, at startup, and never on a request. A refused one is `Define`'s error, naming the field and the options that declared it.
 
@@ -72,3 +61,5 @@ A declaration grants what a request may do with a field, as a tag does: nothing 
 |---|---|
 | [`quarryfield.go`](quarryfield.go) | `Of`, the options and the values they take (`Junction`, `Path`, `Range`) |
 | [`quarryfield_test.go`](quarryfield_test.go) | The field a pointer declares, what is refused, and an option for every tag |
+
+`internal/apitest/declare` declares one resource both ways and compares the schema document, the OpenAPI document and the `quarrygen` catalog byte for byte.

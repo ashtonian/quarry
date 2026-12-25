@@ -25,7 +25,8 @@ import (
 //     (NonFinite), alike, as it orders numeric; a float32 column's
 //     finite values at float32 precision, as its column holds them, so
 //     0.1 and float32(0.1) are equal there;
-//   - string: by code point;
+//   - string: by code point, and a database enum's labels (t.Enum) by
+//     their position;
 //   - uuid, timestamp, date, time, macaddr: as their canonical texts
 //     (NormalizeScalar) order, a UUID by its bytes and a timestamp by its
 //     instant, which order alike (the text is lower-case hexadecimal, and
@@ -163,7 +164,8 @@ func CanonicalValue(t core.TypeInfo, v any) (any, error) {
 // they do (a UUID's lower-case hexadecimal, a timestamp's fixed width).
 // Text that names no value of a number, network or interval type, or no
 // label of an enum, and a type of no scalar, are errors. A terms facet
-// orders its keys by it.
+// orders its keys by it, which breaks the ties between buckets of one
+// count.
 func CompareCanonicalTexts(t core.TypeInfo, a, b string) (int, error) {
 	switch {
 	case t.Enum != nil:
@@ -187,7 +189,8 @@ func CompareCanonicalTexts(t core.TypeInfo, a, b string) (int, error) {
 // of type t order by code point as CompareCanonical orders the values:
 // every key type's but a number's, whose text is a decimal's, a network
 // value's, which orders by its NetworkKey, and an interval's, which
-// compares by its IntervalKey.
+// compares by its IntervalKey. A keyset walk may compare the texts of a
+// type it reports as text.
 func TextOrdered(t core.FieldType) bool {
 	switch t {
 	case core.FieldTypeInt, core.FieldTypeFloat, core.FieldTypeDecimal, core.FieldTypeInet, core.FieldTypeCIDR, core.FieldTypeInterval:

@@ -85,7 +85,9 @@ type PolicyConstraint struct {
 	RawArgs []any
 
 	// Member makes the constraint a membership: Field's value is one of the
-	// values the lookup projects. Operator, Value and RawSQL are unused. SQL
+	// values the lookup projects, such as a closure's descendants, granted
+	// ids or a pair relation's resources. Operator, Value and RawSQL are
+	// unused. SQL
 	// evaluates it as a subquery; filtermem.Evaluate holds it Unknown, as it
 	// does RawSQL.
 	Member *Lookup
@@ -94,9 +96,10 @@ type PolicyConstraint struct {
 	// key order, in place of Field: under OpEq, Value is one core.Key and
 	// the row's columns equal it; under OpIn, Value is a []core.Key and the
 	// row's columns, together, equal one of them, SQL binding the set as one
-	// parameter. Each key holds a value per column. One column compiles as
-	// Field does; a key over several compares stored columns of a key type
-	// (core.IsKeyType), never a computed one (ResourceSchema.Computed).
+	// parameter, and an empty set admitting no row. Each key holds a value
+	// per column. One column compiles as Field does; a key over several
+	// compares stored columns of a key type (core.IsKeyType), never a
+	// computed one (ResourceSchema.Computed), which is ErrPolicyInvalid.
 	Fields []string
 }
 
@@ -142,8 +145,9 @@ func (pc *PolicyConstraints) IsEmpty() bool {
 // (WhereMember, WhereKeyMember), and those of its Filter, sorted, each once,
 // as each Lookup names it (optionally schema-qualified). A database whose
 // catalog types statements types a lookup's comparisons by these tables'
-// columns (filtersql.Dialect.WithCatalog), which a provider reads on demand;
-// nil for none, and for a nil pc.
+// columns (filtersql.Dialect.WithCatalog), which a provider reads on demand
+// (quarry.Provider.Check, where a builder on CockroachDB needs them); nil
+// for none, and for a nil pc.
 func (pc *PolicyConstraints) LookupTables() []string {
 	var tables []string
 	pc.addLookupTables(&tables)
@@ -169,7 +173,10 @@ func (pc *PolicyConstraints) addLookupTables(tables *[]string) {
 
 // ApplyPolicyConstraints merges policy constraints into the filter AST.
 // Constraint values are normalized as request values are,
-// since dialects and filtermem.Evaluate read canonical values only; request
+// since dialects and filtermem.Evaluate read canonical values only. Each
+// Go value, an operand, a set's member or a key's position, is first read
+// as the database holds it (corevalue.StoredValue), so a driver.Valuer
+// stands for the value it writes. Request
 // limits do not apply, as policy lists (allowed IDs) are trusted and may be
 // long. Relative-time tokens resolve against one reading of the wall clock.
 // A policy that does not compile is an error wrapping ErrPolicyInvalid.

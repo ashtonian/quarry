@@ -279,7 +279,7 @@ func TestClient_ARefusedRequestIsItsStatusAndCode(t *testing.T) {
 }
 
 // A server whose errors are RFC 9457 problems, mapping quarry's codes as
-// docs/http-errors.md describes, is asked for them and keeps its codes and
+// docs/guides/error-handling.md describes, is asked for them and keeps its codes and
 // field errors; a relative problem type resolves against the URL that
 // answered, without its query.
 func TestClient_ARefusedRequestAnsweredWithAProblemKeepsItsCode(t *testing.T) {

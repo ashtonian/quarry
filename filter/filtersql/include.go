@@ -288,7 +288,8 @@ func (q ExpandQuery) Pairs() *ExpandPairs {
 // its owner's text, its key's and whether the owner has pairs past the
 // cap. A key of several columns joins on each column and comes back as its
 // text (corevalue.KeyText). A relation that pairs keys alone, with no target
-// table, has no rows to read.
+// table, has no rows to read and is refused, as is an expansion of no
+// columns.
 func BuildExpandQuery(field *filter.FieldSchema, dialect Dialect, ownerKeys []core.Key, columns []ExpandColumn, opts ...IncludeQueryOption) (ExpandQuery, error) {
 	cfg, err := includeConfig(field, opts...)
 	if err != nil {
@@ -350,7 +351,7 @@ func checkExpandColumns(columns []ExpandColumn) error {
 
 // ExpandPairs are the pairs an expansion's rows lead with (ExpandQuery.SQL),
 // gathered as a scan of the rows reads them, and the include they name
-// (Include).
+// (Include). filter.SetExpanded puts the rows scanned beside them on a page.
 type ExpandPairs struct {
 	// keys are each owner's related keys in the order the rows came, and
 	// truncated the owners a row flagged as having more.
@@ -1269,7 +1270,7 @@ func relatedJoin(d Dialect, rel *core.RelationSchema, join, target string) (stri
 // Limit and is listed in Truncated, in key order. A row naming the key
 // its owner's previous row named is a second spelling of one target row
 // (pairSpelling) and names it once, its place of the cap spent. Caller
-// owns the iterator's Close.
+// owns the iterator's Close. filter.SetInclude puts the result on a page.
 func (q IncludeQuery) Scan(rows Rows) (filter.IncludeRows, error) {
 	out := filter.IncludeRows{IDs: make(map[string][]string)}
 	truncated := make(map[string]bool)

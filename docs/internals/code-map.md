@@ -1,0 +1,141 @@
+# Code map
+
+Where each thing is declared: the root package's files, then every package under it. For a contributor looking for the code behind a behaviour.
+
+## What each root file declares
+
+- **`definition.go`**
+  - `Declaration` is everything a definition declares that names no row type, which `Definition.Declaration` returns: `Table`, `RowType`, `StructFields`, `Schema`, `FilterSchema`, and the role columns it names (`TenantColumnName`, `DeletedColumnName`, `CreatedAtColumnName`, `UpdatedAtColumnName`, `VersionColumnName`, [role columns](../guides/lifecycle-columns.md#role-columns)).
+  - `AnyDefinition` is a definition of any row type, read through its `Declaration`: a relation's target, a model's member.
+  - Each `Bind` builds a resource with schemas and dependencies of its own on a provider and runs the checks the provider decides.
+  - What `Bind` takes beside a definition: `BindOption` and `WithKeyGenerator`, `WithDefaultFunc` (a `DefaultFunc`) and `WithClock`.
+  - `WriteTime` is the instant a write's `DefaultFunc` and `KeyGenerator` calls read from their context.
+  - `Option` is `New`'s option, a `ResourceOption` or a `BindOption`.
+  - `Define` hands the engine `T` as a `reflect.Type`, which the schemas and the patch applier are built from, and the two functions that need `T` itself: the partial row, and the one that makes a `*Resource[T]` from an engine core.
+- **`resource.go`**
+  - `Table` holds the engine's handle and declares the methods that need no `T`, and `Resource.Table` returns it.
+  - Go compiles a generic type's whole method set, promoted methods included, once for each type argument, so `Resource[T]` does not embed `Table`. Each row type compiles `Resource[T]`'s typed methods alone, and `Table`'s methods and the engine compile once (`TestStencilsPerRowType` bounds the count).
+  - `New[T]` is `Define` with its `ResourceOption`s, then `Bind` with its `BindOption`s.
+  - On `Table`: schema access (`FilterSchema`, `PatchSchema`, `ServerPatchSchema`, `SortSchema`, `SearchSchema`: deep copies), identity (`Name`, `PrimaryKeyColumns`, `Key`, a row's key), the role columns, `Provider`, and `Operations`, the verbs the resource serves a client.
+  - On `Resource[T]`: `In` (a view in a transaction, joined by the provider's database), `WithPaths` (a request's view with declared JSON paths), `IsViewOf` (whether a resource is another or a view of it).
+- **`options.go`**
+  - The resource options: `Fields`, `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo`, `OffsetPaging` (`DefaultMaxOffset`), `MaxGroups`, `MaxAggregates`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ExpandDepth` (`DefaultExpandDepth`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
+  - The write declaration: `CreatedAt`, `UpdatedAt`, `VersionColumn`.
+  - Tenancy: `Tenancy`, `TenancyTenant`, `TenancyGlobal`, `TenancyNone` (whose rows a resource holds, as the document names it).
+  - Keys: `KeySource` (`KeySourceClient` … `KeySourceDatabase`), `KeyGenerator`, `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys`.
+  - Defaults: `Default`, `GeneratedDefault`, `DefaultOption`, `DefaultOn`, `DatabaseDefault`.
+  - Unique constraints: `Unique`, `LiveUnique`.
+  - Limits: `Limits`, `DefaultMaxRows`, `DefaultMaxPairs`, `WriteLimits`.
+  - Verbs: `Operations`.
+  - Computed columns: `ReadExpr`, `ColumnExpr`, `SQL`.
+  - `DefaultExpandLimit`.
+- **`relation.go`**
+  - `Relation`, `RelationOption`, `HasMany`, `BelongsTo`, `ManyToMany` (`KeyColumns`: one column or a key of several), `Junction` / `Through`, `Indexed`, `Includable`, `Expandable`, `ExpandLimit`, `Facetable`, `Writable`, `PolicyScoped`, `References`, `OnDelete` with `DeleteRule` (`Restrict`, `Cascade`, `SetNull`, `Orphan`), `Unenforced`, `Describe`.
+- **`model.go`**
+  - `Model`, `NewModel`, `MustModel`, `Related` (a `ModelRelation`): relations declared over definitions with no provider, checked as declared.
+  - Each member's document and filter schema with its relations: `Model.Schema`, `Model.FilterSchema`, `Declarations`.
+  - `Model.Bind` with `ModelBindOption`s (every member's `BindOption`s, and `For` a member's own) binds every member on one provider into complete `Resources`.
+  - `Of` is a member's `*Resource[T]`.
+- **`scope.go`**
+  - `Scope` holds a request's `Tenant`, `Governance`, `Policy`, `Related` policies and `IncludeDeleted`. It is a struct whose fields the engine's own `Scope` repeats, which it converts to.
+  - `Key` is a value per key column (`core.Key`).
+  - The eight operations (`OperationList` … `OperationRestore`) are `observe`'s, and `Operations` takes them.
+- **`parse.go`**
+  - Lists: `ListInput`, `ParseListInput`, `ListRequest` (sealed: read through methods, `WithFilter`), `ParseList`, `ListParseOption` (`PageBounds`: an endpoint's page sizes).
+  - The filter and sort entry points: `ParseFilter`, `ParseFilterWithCost`, `ParseRequestFilter`, `ParseFilterMap`, `ParseSort`.
+  - `ParseFacets` reads a facets request, refusing the parameters that shape a page.
+  - Bodies, bounded before they are read: `ParseListBody`, a list request as one JSON document, `ParseListRequest` for QUERY and POST, and the `ParseListPost` compatibility wrapper; `Accepts`.
+  - Gets: `GetInput`, `ParseGetInput`, `GetRequest` (sealed: a list request of one row's mask, includes and expansions), `ParseGet`.
+  - Creates: `CreateRequest` (sealed: a resource's own; `Members`, what its create writes, as JSON), `ParseCreate`, `ParseCreateBatch`, `ParseCreateRequest`, `ServerCreateMap`.
+  - Replaces: `ReplaceRequest` (`Members`), `ParseReplace`, `ParseReplaceRequest`, `ServerReplaceMap`.
+  - Keys: `ParseKey`, a key read from its columns' texts, and `KeyTexts`, a key's column texts, an item path's segments.
+- **`patch.go`**
+  - `ParsePatchRequest` reads a patch request's body, bounded before it is read, in the grammar its media type names (`MediaTypeMergePatch`, `MediaTypeJSONPatch`, `application/json`).
+  - The patch entry points: `Merge`, `ParsePatch`, `ParseMergePatch`, `ParseServerMergePatch`, `MergePatchMap`, `ServerMergePatchMap`, `ValidateOperations`, `ValidateServerOperations`, `PatchOption`, `WithPatchConstraints`, `WithPatchValidators`, `WithPatchFindings`.
+  - `Resource[T]`'s typed patch application (`ApplyPatch`, `ApplyValidatedPatch`) goes through `patch.Applier`.
+- **`query.go`**
+  - `Query` is held as the `*Query[T]` `Resource.Query` and each refining method return, a copy that leaves the query it was called on as it was.
+  - `Where`, `OrderBy`, `Take`, `After`, `Request`, `Page`, `First`, `All`, `Count` and `Matching`.
+  - The expression a query holds names no `T`, so what refines, parses and runs it compiles once.
+  - `Facet` and its `Bucket`, `Include` and `Expand`.
+  - `Into` and the masked `Projection` page.
+- **`read.go`**
+  - `List`, with `ListOption`.
+  - `ExactBelow` is a `TotalOption` a count takes too.
+  - `OneSnapshot` is a `ReadOption` a get, a count and an existence check take too. It reads every part of the list from one snapshot.
+  - `Primary`, another `ReadOption`, reads on the provider's writer rather than its reader.
+  - `ListPartial` is the list under its field mask, reading the mask's columns and the page's own.
+  - `Table.Facets` takes a list's `ListOption`s, reading where the list would.
+  - `Get`, `GetPartial` and `GetMany`, with `GetOption`, and `Row`, `GetResult`. `ForUpdate` locks the rows a get reads. `IncludeKeys` reads a relation's related keys beside the row, one clients may not include among them.
+  - `Table.Count` (with `CountOption`; `UpTo`), `RowCount`, `Table.Exists` (with `ExistsOption`).
+  - `ExpandedRows` and `ExpandedRowsOf`: a page's or a get's expanded rows.
+  - `Partial[T]` is a `ListPartial` page's item: the row as its selected columns hold it and the fields its mask names (`Has`, `Fields`), encoded as those fields' members alone.
+- **`write.go`**
+  - Creates: `Create`, `CreateResult`, `ServerCreate`.
+  - Replaces: `Replace`, `ServerReplace`.
+  - Updates: `Update`, `UpdateBatch`, `UpdateResult`, `RowUpdate`.
+  - Targets: `Target` (`ByID`, `ByIDs` for a one-column key, `ByKey`, `ByKeys` for keys of any length, `ByFilter`).
+  - Deletes and restores: `Delete`, `Restore`, `DeleteResult`, `Hard`, `RequireAll`.
+  - `Judge` and `JudgedRow`: the functions an update holds its target rows to.
+  - A create's conflicts: `OnConflict`, `KeyConflict`, `ConflictResolution` (`SkipExisting`, `MergeExisting` and its `MergeOption`s, `MergeMembers` and `Revive`), `CreateIndexes`.
+  - The per-verb option interfaces: `CreateOption`, `UpdateOption`, `DeleteOption`, `WriteOption`.
+  - The options: `Stamp`, `StampSQL`, `WithLimits`, `Increment`, `SkipUnchanged`.
+- **`provider.go`**
+  - `Provider` has `Name`, `Begin`, `Transact`, `Provider.Check` ([the catalog check](../operations/catalog-check.md)), and the operations it supports, refused otherwise with `ErrUnsupported`.
+  - `Transact` runs a function in a transaction of its own and runs it again after a serialization failure under the provider's retry policy.
+  - Only quarry's provider packages open one: they call the engine's `NewProvider` and `NewTx` with the internal `sqlexec` types and convert the result.
+  - The SQL providers' default bounds (`core.DefaultSettleTimeout`, `core.DefaultCatalogTimeout`) are `core`'s.
+
+## What each package holds
+
+- **`quarryplan`**
+  - `List`, `Count`, `Facets`, `Get`, `Exists`, `Create`, `Replace`, `Update`, `UpdateBatch`, `Delete` and `Restore`, each over a `Resource`.
+  - Their plans (`ListPlan`, `GetPlan`, `CreatePlan`, `ReplacePlan`, `UpdatePlan`, `UpdateBatchPlan`, `DeletePlan`), each with `Describe`.
+  - `Page`, `PagePointers`, `IncludeQueries` and `ListQuery`.
+  - The row scanners (`RowScanner`, `KeyScanner`, `ScanJSON`), the columns a statement selects (`Columns`, `ColumnNames`, `ColumnSQLType`) and `QueryStatement`.
+- **`exchange`**
+  - `Routes` is a resource's route table, one route per verb it declares.
+  - `SchemaRoutes` is the discovery routes, and `SchemaRegistry` what they serve (`RegisterResource`, `RegisterResources`, `RegisterResourceViews`).
+  - `Found` and `Problem` are the answers to a read and an error for a route of the application's own.
+  - `Coded` is an error as the coded error a client is answered with: a parse error as it is and each store refusal as its code.
+  - `Status`, entity-tags and conditional writes (`Tagger`, `Tag`, `Conditional`), `Prefer`, `ParseQuery`, views (`WithViews`).
+- **`quarryhttp`**
+  - `New`, `Mount` and `Handler`: exchange's routes on a `ServeMux`.
+  - `Read` and `Send`: one request and its answer for a handler of the application's own.
+  - `Fail`: the answer to an error no route answers, a failure no request is to blame for among them.
+  - `WithCodec`: encodings beside JSON.
+  - `WithJSONEncoder`: what writes JSON.
+  - `WithErrorHandler` and `WithReporter`.
+- **`quarrypgx`**
+  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `Collation`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.
+  - It sends a request's statements in pgx batches, and runs a transaction PostgreSQL aborts once unless given a `core.RetryPolicy`.
+- **`quarrycrdb`**
+  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `FollowerRead`, `ContainmentMaxValues`, `SettleTimeout`, `Retries`, `DefaultMaxAttempts`, `Observer`.
+  - It runs a write or a one-snapshot list in a transaction of its own again after a serialization failure, and the list after a `COMMIT` whose outcome is unknown too.
+- **`quarrysql`**
+  - `Config`, `Open`, `Choice`, `Database`, `New`, `Tx`, `SettleTimeout`, `Observer`, `MinSQLiteVersion`, `CheckVersion`, `Register`, `RegisterOn`, `Functions`.
+  - It holds the SQL functions plans compare decimals, bound an int or float path's number members and decide geo predicates through, registered with `modernc.org/sqlite`.
+- **`core`**
+  - Field and SQL types, schema generation, the parser limits and pointers.
+  - The field walk every schema shares. Embedded structs are promoted as encoding/json promotes them. A field promoted through an unexported embedded pointer is neither scanned nor patched ([fields and embedding](../reference/struct-tags.md#fields-and-embedding)).
+  - The transaction retry policy (`RetryPolicy`) and the providers' default bounds (`DefaultRetryBackoff`, `DefaultRetryBackoffMax`, `DefaultSettleTimeout`, `DefaultCatalogTimeout`).
+- **`core/corevalue`**
+  - `NormalizeScalar` and `NormalizeKey`: a request value's canonical form.
+  - `CanonicalText` and `KeyText`.
+  - `CompareCanonical`: the one order.
+  - `Scalar`: a key type's value unboxed.
+  - `StoredValue` and `StorageValue`: a Go value as the database holds and stores it.
+  - `FormatTimestamp`, `CheckText`.
+  - It imports `core` and `rowtype`, and neither imports it.
+- **`rowtype`**
+  - `Date`, `LocalTime`, `Interval`, `Inet`, `CIDR`, `MACAddr` and their parsers, each with one canonical text in JSON, text, SQL parameters and cursors.
+  - It imports no other quarry package.
+- **`quarryerr`**
+  - The catalog: `Code`, `Codes`.
+  - A refused request's `Error` and `NewError`.
+  - A write's constraint violation: `ConstraintError`, `ErrConflict`.
+  - The failures that are no request error: `StatementError`, `DeclarationError`, `EnumMismatchError`, `CatalogPanicError`, `UnsupportedError`, `BodyReadError`.
+  - It imports nothing of the type model.
+- **`client/quarryclient`**
+  - It decodes lists with a POST fallback, page walks, facets, patches, schemas, coded errors, and the application's own routes through `Do`.
+  - It is held to the recorded wire and the example server.

@@ -315,7 +315,8 @@ func (o *KeyValueOrder) Value(v SortValue) any {
 
 // Read is raw, a row's value of the key's column, as the key's value: a
 // column's read in its type (corevalue.StoredScalarOf: a value held in its
-// canonical form as it is, any other normalized once, a date key's
+// canonical form as it is, neither normalized nor boxed, any other
+// normalized once, a date key's
 // time.Time as its day, a decimal key's INTEGER or REAL as its canonical
 // text); a path's member read from the column's document in its member
 // type, unboxed; a codec's as the scalar its Valuer or text form reduces
@@ -545,7 +546,8 @@ type CursorField struct {
 
 // PageToken encodes a composite keyset cursor position. The field list
 // mirrors the effective keyset; Reverse marks a backward seek (a page's
-// start cursor).
+// start cursor). A field's value may be a float's NaN or infinity, since
+// a page may end on one.
 type PageToken struct {
 	Fields  []CursorField `msgpack:"f" json:"fields"`
 	Reverse bool          `msgpack:"r,omitempty" json:"reverse,omitempty"`

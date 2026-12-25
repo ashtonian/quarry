@@ -51,7 +51,7 @@ class DocumentedCommands(unittest.TestCase):
         tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "*.md"], cwd=ROOT).decode().split("\0")[:-1]
         # A changelog keeps the commands of the releases it records.
         documents = [path for path in tracked if PurePosixPath(path).name != "CHANGELOG.md"]
-        self.assertIn("docs/operations.md", documents)
+        self.assertIn("docs/internals/verification.md", documents)
         for document in documents:
             with self.subTest(document=document):
                 self.assertEqual(unresolved(document, (ROOT / document).read_text()), [],
@@ -68,12 +68,12 @@ class DocumentedCommands(unittest.TestCase):
             ("`docker run -w /src/quarry/quarrysql image`\n", ["/src/quarry/quarrysql"]),
         ):
             with self.subTest(markdown=markdown):
-                self.assertEqual(unresolved("docs/operations.md", markdown), want)
+                self.assertEqual(unresolved("docs/internals/verification.md", markdown), want)
 
     def test_what_names_no_missing_directory_is_left_alone(self):
         for document, markdown in (
-            ("docs/operations.md", "`go test ./...` and `go test ./quarrysql/ -run X`\n"),
-            ("docs/operations.md", "`go test ./<provider>/` and `go doc ./internal/<name>`\n"),
+            ("docs/internals/verification.md", "`go test ./...` and `go test ./quarrysql/ -run X`\n"),
+            ("docs/internals/verification.md", "`go test ./<provider>/` and `go doc ./internal/<name>`\n"),
             ("examples/server/README.md", "`go generate ./internal/productsapi`\n"),
             # Not packages: a built binary, a database file.
             ("examples/server/README.md", "```sh\n./server --addr 127.0.0.1:8080\nDSN=./products.db\n```\n"),

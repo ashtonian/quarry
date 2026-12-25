@@ -128,7 +128,7 @@ func mappingGapRows(t *testing.T, _ doctable.Kept) [][]string {
 		}
 		res, err := routes[at].Serve(t.Context(), req)
 		if errors.Is(err, providertest.ErrNoDatabase) {
-			t.Fatalf("%s reaches the database, so quarry answers it now: take it out of gapRequests and its gap out of docs/grammar-mapping.md", gap.Label)
+			t.Fatalf("%s reaches the database, so quarry answers it now: take it out of gapRequests and its gap out of docs/reference/grammar-mapping.md", gap.Label)
 		}
 		require.NoError(t, err, gap.Label)
 		problem, ok := res.Body.(client.Error)

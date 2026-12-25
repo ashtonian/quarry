@@ -141,7 +141,8 @@ func keyValueText(d Dialect, expr string, t core.TypeInfo) string {
 // the keyset's order on every dialect (text by code point, decimals
 // through Dialect.DecimalOrder, a date by its calendar day, an inet or
 // cidr as corevalue.NetworkKey orders it, a database enum's labels by
-// position), so a key walks and locks in one order. An interval, which no
+// position: the column itself on PostgreSQL and CockroachDB, a CASE of the
+// labels on SQLite), so a key walks and locks in one order. An interval, which no
 // key holds (core.ErrIntervalKey), orders by value
 // (Dialect.intervalOrder). A statement that locks rows in key order orders
 // by it, so its order and a sort in Go (filter.KeyValueOrder) agree.

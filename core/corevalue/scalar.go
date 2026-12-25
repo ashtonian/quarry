@@ -22,9 +22,11 @@ import (
 // (TextOrdered), an inet's or cidr's canonical text, which orders by its
 // NetworkKey, an interval's IntervalKey, or a boolean. CompareCanonical
 // reduces the values it orders to Scalars (ScalarOf) and orders those
-// (CompareScalars), so a reader that holds its values unboxed, a
-// Document's array elements, compares them by the one order every reader
-// is held to. Each value has one Scalar, so two Scalars of one type are
+// (CompareScalars), so a reader that holds its values unboxed compares
+// them by the one order every reader is held to: filter reads a scalar
+// array's elements and a document's typed members as Scalars, so each
+// element comparison, $contains and $in set compares without boxing. Each
+// value has one Scalar, so two Scalars of one type are
 // equal (==) exactly where CompareScalars orders them equal, and a set of
 // Scalars finds a value by it. The zero Scalar is no value.
 type Scalar struct {
@@ -202,8 +204,8 @@ func (s Scalar) Value(t core.TypeInfo) any {
 // column's number in decimal digits and a float column's as its canonical
 // decimal text at the column's precision. It is the one encoding of a value's text, which
 // CanonicalText and KeyTextOf write a normalized value through, so a
-// reader that holds Scalars keys a value by the text a statement keys it
-// by without boxing it. A float's or a decimal's NaN or infinity
+// reader that holds Scalars, as a terms facet counting in Go does, keys a
+// value by the text a statement keys it by without boxing it. A float's or a decimal's NaN or infinity
 // (NonFinite), an interval's, whose key no one text spells, and the zero
 // Scalar have none.
 func (s Scalar) CanonicalText(t core.TypeInfo) (string, error) {
@@ -418,11 +420,15 @@ func ScalarOf(t core.TypeInfo, v any) (Scalar, error) {
 
 // StoredScalarOf is v, the value a row holds for a column of type t, as the
 // Scalar it compares as: StoredScalar's value read by ScalarOf, and false
-// for SQL NULL. A value a store holds in its canonical form
-// (canonicalReading), or a decimal's text, is read without normalizing it
-// first, since a filter and a sort key read one on every row; any other
-// is normalized once, and its Scalar read from the canonical value
-// (normalizedScalar). A database enum's label is read by its position.
+// for SQL NULL. A value a store holds in its canonical form, or a
+// decimal's text, is read without normalizing or boxing it first, since a
+// filter and a sort key read one on every row. The canonical forms are a
+// string column's string, a UUID's or a timestamp's canonical text, a
+// signed 64-bit int column's int64, a float64 column's float64 and a bool
+// column's bool. Any other value is normalized once, and its Scalar read
+// from the canonical value, never parsed twice. A database enum's label
+// is read by its position. It is the one reading a filter, a sort key and
+// a memory store's key share.
 func StoredScalarOf(t core.TypeInfo, v any) (Scalar, bool, error) {
 	if v == nil {
 		return Scalar{}, false, nil

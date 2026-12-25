@@ -56,6 +56,8 @@ func IsKeyType(t FieldType) bool {
 
 // SQLType declares a resource column's storage role and any dialect read cast.
 // JSON and native arrays remain distinct even when their Go shapes coincide.
+// SQLInet, SQLCIDR, SQLInterval and their arrays are database types a
+// resource declares for its dialect to read as text.
 type SQLType string
 
 const (
@@ -73,7 +75,8 @@ const (
 	SQLUUIDArray     SQLType = "uuid[]"
 	// SQLEnum is a string column of a database enum type, which its
 	// field declares with storage:"enum" (StorageEnum) and its labels,
-	// in the type's order, in the enum tag (TypeInfo.Enum).
+	// in the type's order, in the enum tag (TypeInfo.Enum). Only the
+	// field declares it: a WithColumnTypes entry of it is refused.
 	SQLEnum SQLType = "enum"
 )
 
@@ -101,4 +104,5 @@ func (t SQLType) IsJSON() bool {
 
 // Key is a row's key: one value per key column, in the order the resource
 // declares its key columns. A one-column key holds one value.
+// corevalue.NormalizeKey reads one by the one key rule.
 type Key []any

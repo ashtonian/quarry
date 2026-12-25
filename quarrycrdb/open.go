@@ -91,7 +91,7 @@ func Choice(cfg Config, opts ...Option) quarryprovider.Choice {
 // Observer. It refuses, naming the setting, an empty DSN, one of another
 // database or one pgx does not read, a DSN that sets the pool's limits,
 // and a setting out of its range. A zero setting is its default (Config).
-// Errors never quote a DSN.
+// Errors never quote a DSN. A failure closes the pools Open opened.
 func Open(ctx context.Context, cfg Config, opts ...Option) (*Database, error) {
 	cfg = cfg.withDefaults()
 	poolConfig, err := cfg.pool()

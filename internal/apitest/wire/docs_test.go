@@ -80,9 +80,22 @@ func TestGuideBlocksMatchTheirExamples(t *testing.T) {
 	}
 	_, rootBeside := examples("")
 	require.True(t, rootBeside, "the root package's examples are read from the module root")
-	guides, err := filepath.Glob("../../../docs/*.md")
-	require.NoError(t, err)
-	require.NotEmpty(t, guides, "the guides are in the module's docs directory")
+	var guides []string
+	walkErr := filepath.WalkDir("../../../docs", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		extension := filepath.Ext(path)
+		if extension == ".md" {
+			guides = append(guides, path)
+		}
+		return nil
+	})
+	require.NoError(t, walkErr)
+	require.NotEmpty(t, guides, "the guides are under the module's docs directory")
 	documents := []string{
 		"../../../README.md",
 		"../../../filter/README.md",
@@ -323,14 +336,14 @@ const docTablesUpdate = "go test -tags=unit -run TestDocTables ./internal/apites
 // determines to it (doctable.Table).
 func TestDocTables(t *testing.T) {
 	tables := []doctable.Table{
-		{File: "../../../docs/queries.md", Name: "operators", Header: []string{"Type", "Operators", "Default when `filter_ops` is omitted", "As the key"}, Rows: operatorRows},
-		{File: "../../../docs/patches.md", Name: "patch-operations", Header: []string{"Type", "Default operations"}, Rows: patchOperationRows},
-		{File: "../../../docs/schema-configuration.md", Name: "parser-options", Header: []string{"Option", "Type", "Default", "Description"}, Rows: parserOptionRows},
-		{File: "../../../docs/http-errors.md", Name: "error-codes", Header: []string{"Code", "HTTP", "Meaning"}, Rows: errorCodeRows},
-		{File: "../../../docs/grammar-mapping.md", Name: "mapping-operators", Header: []string{"Operator", "Flat parameter", "PostgREST", "django-filter", "ent", "sqlc"}, Rows: mappingOperatorRows},
-		{File: "../../../docs/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent", "sqlc"}, Rows: mappingListParameterRows},
-		{File: "../../../docs/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent", "sqlc"}, Rows: mappingPatchOperationRows},
-		{File: "../../../docs/grammar-mapping.md", Name: "mapping-gaps", Header: []string{"Request", "quarry's answer"}, Rows: mappingGapRows},
+		{File: "../../../docs/reference/filter-grammar.md", Name: "operators", Header: []string{"Type", "Operators", "Default when `filter_ops` is omitted", "As the key"}, Rows: operatorRows},
+		{File: "../../../docs/guides/patch-validation.md", Name: "patch-operations", Header: []string{"Type", "Default operations"}, Rows: patchOperationRows},
+		{File: "../../../docs/reference/parser-options.md", Name: "parser-options", Header: []string{"Option", "Type", "Default", "Description"}, Rows: parserOptionRows},
+		{File: "../../../docs/reference/error-codes.md", Name: "error-codes", Header: []string{"Code", "HTTP", "Meaning"}, Rows: errorCodeRows},
+		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-operators", Header: []string{"Operator", "Flat parameter", "PostgREST", "django-filter", "ent", "sqlc"}, Rows: mappingOperatorRows},
+		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-list-parameters", Header: []string{"Parameter", "PostgREST", "django-filter and DRF", "ent", "sqlc"}, Rows: mappingListParameterRows},
+		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-patch-operations", Header: []string{"Operation", "quarry", "PostgREST", "DRF", "ent", "sqlc"}, Rows: mappingPatchOperationRows},
+		{File: "../../../docs/reference/grammar-mapping.md", Name: "mapping-gaps", Header: []string{"Request", "quarry's answer"}, Rows: mappingGapRows},
 	}
 	references := optionTables()
 	for _, reference := range references {

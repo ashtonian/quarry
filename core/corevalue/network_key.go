@@ -34,6 +34,10 @@ const (
 // and cidr order (network_cmp) is the same order, which quarry's corpus
 // holds every provider to. CockroachDB's is not, and quarry refuses a
 // network key there.
+//
+// The key is a persisted format: an SQLite index on parse_network_key
+// holds these bytes, so a change to the encoding needs such an index
+// rebuilt.
 func NetworkKey(text string) ([]byte, error) {
 	inet, err := rowtype.ParseInet(text)
 	if err != nil {

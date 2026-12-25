@@ -1,7 +1,5 @@
 # quarry/internal/pgxconn
 
-## Overview
-
 The pgx transport quarry's two pgx providers share, [`quarrypgx`](../../quarrypgx/README.md) (PostgreSQL) and [`quarrycrdb`](../../quarrycrdb/README.md) (CockroachDB): a pgx pool, or a transaction on one, as the connection the SQL executor ([`internal/sqlexec`](../sqlexec/)) sends a resource's statements on.
 
 The two databases speak one wire protocol and answer these statements alike, so the providers differ only in:
@@ -14,55 +12,29 @@ The two databases speak one wire protocol and answer these statements alike, so 
 
 Everything pgx-specific is here, once.
 
-- The statements of one step go in one pgx batch, one round trip, and every result is read through its step, even past a step or an observer that panics, so the connection is left idle (`send`, `batchRead`).
-- Every statement is a stage of the request it serves, reported to the provider's observer (`backend.Request`).
-  - Each step's stage starts as its batch is sent and ends as its result is read.
-  - A step whose result was never read, because another of its batch failed or pgx refused the batch before sending it, ends with `observe.ErrStageNotRun`, and one a panic ran in with `observe.ErrStagePanicked`.
-  - A batch of one step is sent under its stage's context, so a span the observer starts there parents pgx's tracer's.
-- The pool's wait for a connection is the `acquire` stage, and in no other: once for each batch a request sends outside a transaction (`DB.Send`), and once for each attempt of a write or a one-snapshot list, and for the life of a `Provider.Begin` transaction. A connection the observer's panic keeps from the caller goes back to the pool as the panic unwinds.
-- A write (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own (`DB.Transact`: `BEGIN`, its batches, then `COMMIT` once every returned row has scanned).
-  - In a transaction the caller began, it runs under a savepoint the provider names, released once the write succeeds and rolled back to otherwise (`transaction.Transact`).
-  - Each settling statement runs under `sqlexec.Settle`, past the caller's cancellation and bounded by the provider's settle timeout, as a settle stage of the request (`backend.Request.Settle`).
-- A one-snapshot list reads on one connection in a `REPEATABLE READ READ ONLY` transaction whose `BEGIN` leads its first batch and whose `COMMIT` ends its last (`DB.Snapshot`), rolled back where a failure leaves it open.
-  - Behind PgBouncer in statement pooling mode it is refused before anything is sent (`statementPooled`).
-  - In a caller's transaction the list reads there when the transaction holds one snapshot for its life, an isolation check leading its first batch (`transaction.Snapshot`), and is refused with `quarry.ErrSnapshotIsolation` at `READ COMMITTED`.
-- A provider that runs a transaction of its own again (`Config.Retry`) runs each attempt of a write or a one-snapshot list from its acquire to its settle, on a connection and in a transaction of its own. The attempt's request carries its number (`backend.Request.Attempt`), which its stages report and from which the executor discards what an earlier attempt kept.
-  - Which failures may run again is the transport's to say, since it knows what the transaction does (`Attempt`'s `again`).
-  - A write's may run again after `quarry.ErrSerialization` alone, never after `quarry.ErrCommitUnknown`, as it may have been applied (`writeAgain`).
-  - A one-snapshot list's may run again after `quarry.ErrSerialization` at any statement, its `COMMIT` included, since its reads hold only once it commits, and after `quarry.ErrCommitUnknown` too, as a read-only transaction has nothing to apply twice (`snapshotAgain`).
-  - How often and how soon is the `Retry`'s.
-  - `DB.Attempts` runs an application's whole transaction, from its begin to its settle, under the same `Retry`, with the attempt's number handed to it for the transaction's begin and every request in it; the caller says which failures may run again.
-  - A transaction the caller began itself (`Provider.Begin`) is never run again.
-- A statement's constraint violation is classified by SQLSTATE for the executor to name (`violation`, `backend.Violation`):
-  - `23505` a unique constraint or the key, `23503` a foreign key, `23514` a check, each with the constraint the error names.
-  - `23502` a column that takes no `NULL` (`notNull`): the column and its table from the error's own fields, which PostgreSQL fills, and on CockroachDB, which fills neither, the column its message quotes and no table.
-- Every failure is reported as the stage it is (`backend.StatementFailed`), marked with the quarry sentinel its SQLSTATE means.
-  - `40001` and `40P01` are `quarry.ErrSerialization` (`classify`).
-  - A `COMMIT` that may have taken is `quarry.ErrCommitUnknown` (`commitOutcome`), whether it was sent alone or ends a one-snapshot list's batch (`mark`).
-  - A `COMMIT` that may have taken is one with `40003` (statement completion unknown, CockroachDB's ambiguous result), a SQLSTATE the provider names as leaving a `COMMIT`'s outcome unknown on its database (`Config.CommitUnknown`: CockroachDB's `57014`), a lost connection, a settle timeout or a `FATAL` while it was in flight.
-  - A stage's end carries the cause, not the `*quarryerr.StatementError`, so an observer sees the outcome as the caller's error wraps it.
-- `DB.ReadCatalog` reads what the catalog declares of the tables the resources name, and of a policy's lookup tables, for `quarry.Provider.Check` and a resource's first request ([the catalog check](../../docs/operations.md#the-catalog-check)). It is one statement over `pg_attribute`, `pg_type` and `pg_enum` for every table at once (`Config.Columns`), and in the same batch one of their constraints (`Config.Constraints`, unless `Config.SkipConstraints`). It reads:
-  - Over `pg_index` and `pg_class`, their unique indexes without a predicate or an expression, each index's name, key columns in order and whether it is the primary key.
-  - Over `pg_constraint`, their foreign keys, each one's name, columns in order, the table it references (named as quarry names it where quarry names it), the columns it references and its `ON DELETE` action.
-  - Each table found as quarry names it (each part of the name quoted on its own, `pgx.Identifier`, so `authz.grants` is schema-qualified and a bare name is found on the search path). It is found by `to_regclass` on PostgreSQL, and on CockroachDB, where that walks every table for each name, in one pass of `pg_class`.
-  - Each column's type with the base type a domain, or a domain over a domain, is over.
-  - An enum's labels in their order.
-  - Whether the database fills the column when an insert leaves it out: a default of its own (`atthasdef`, a generation expression's included) or of a domain it is (`typdefault`), or an identity (`attidentity`).
-- The two statements are the `catalog` and `constraints` stages of operation `check`, after their own `acquire`, bounded by the catalog timeout alone (`sqlexec.Config.CatalogTimeout`, which the executor sets on the read's context). One read answers every request waiting on it, so quarry runs it under the starting caller's context without its cancellation (`context.WithoutCancel`), keeping its values. A table the catalog lacks is absent from the result, for quarry to refuse.
-- `QueryCatalog` is the columns' statement and decoding sent on an application's pool, connection or transaction (`Querier`), reporting no stage and bounded by its context alone, which `quarrycrdb.ReadCatalog` exports.
-- `PoolSettings` is the pool's settings, held once and embedded in both providers' `Config` (`config:",squash"`), so they are keys of each provider's configuration.
-  - `PoolConfig` reads a DSN into a `pgxpool.Config` with them, refusing a setting out of range or a DSN that sets them itself (`pool_*`), and never quoting the DSN.
-  - `PoolDefaults` and `ProviderDefaults` put each zero setting at its default, which each provider's `Open` does before it checks them, so a `Config` built in code with its DSN alone opens as one configuration loads.
-- `Assemble` is what both providers' `New` open a provider from (`sqlexec.Config`, which `engine.NewProvider` takes):
-  - The shared options (`Settings`) checked before any statement: a nil pool, a timeout that is not positive (`sqlexec.Config.Validate`), an option of the provider's own (`Spec.CheckOptions`: PostgreSQL's collation), the retry policy and the reader's pool.
-  - Then the server of the pool and of the reader's (`CheckServer` and `Spec.CheckServer`: PostgreSQL's collation, CockroachDB's product).
-  - And the pool and the reader's as the provider runs them (`Spec.Transport`).
-- A provider supplies only what differs (`Spec`): its name, savepoint and `COMMIT` SQLSTATEs, its server product, its dialect and its own checks.
-- `ProviderConfig` is the configuration both providers' `Config` embed (`config:",squash"`): `settle_timeout`, `catalog_timeout`, `skip_catalog_check`, `retry_backoff` and `retry_backoff_max`, refused out of range by key with the provider's `max_attempts` (`CheckConfig`) and passed to `New` as `Settings` (`Settings.Configure`). `skip_catalog_check` reads the columns and enums and no constraint on both, where `quarrysql`'s reads no catalog.
-- `Open` opens the pool and a provider on it, closing the pool if the provider refuses it, as both providers' `Open` returns it (`Database`: `Provider`, `Pool`, `Ping`, `Close`).
-- `CheckServer` reads the database product a pool's server runs (`ServerProduct`: `ProductPostgreSQL`, `ProductCockroachDB`) and refuses the other pgx provider's, naming the package that opens it, so each provider refuses the other's server when it opens.
-
 It is a module of its own because it imports pgx, which quarry's root module must not require, and it is internal: only quarry's provider modules import it. It releases with quarry at one version ([release-please](https://github.com/ashtonian/go-ci-actions)), its `contract.go` refusing another release of quarry as each provider's does.
+
+## Where to start
+
+- **How it works:** [the pgx transport](../../docs/internals/pgx-transport.md): batches and stages, writes, one-snapshot lists, transactions run again, how failures are classified, the catalog read, and how a provider is assembled.
+- **What an application sees:** the [PostgreSQL provider](../../docs/reference/postgresql.md) and [CockroachDB provider](../../docs/reference/cockroachdb.md) references, and their errors pages, [PostgreSQL errors](../../docs/operations/postgresql-errors.md) and [CockroachDB errors](../../docs/operations/cockroachdb-errors.md).
+- **The catalog read's rules:** [the catalog check](../../docs/operations/catalog-check.md).
+- **API reference:** `go doc -all .` from this module's directory. Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
+
+## What it does
+
+| To | Start from | Covered in |
+|---|---|---|
+| Run a pool as a SQL provider's database | `NewDB`, `DB`, `Config` | [Batches and stages](../../docs/internals/pgx-transport.md#batches-and-stages) |
+| Run a resource in the application's transaction | `NewTx` | [Writes](../../docs/internals/pgx-transport.md#writes) |
+| Run a transaction of the provider's own again | `Retrying`, `Retry`, `Attempt`, `DB.Attempts` | [Transactions run again](../../docs/internals/pgx-transport.md#transactions-run-again) |
+| Read the catalog | `DB.ReadCatalog`, `QueryCatalog`, `Querier` | [The catalog read](../../docs/internals/pgx-transport.md#the-catalog-read) |
+| Assemble a provider from its options | `Assemble`, `Spec`, `Settings` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
+| Share the providers' configuration | `ProviderConfig`, `PoolSettings`, `ReaderSettings`, `PoolConfig` | [Configuration](#configuration) |
+| Open the pools, and the provider on them | `Open`, `Pools`, `ReaderPool` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
+| Refuse the other pgx provider's server | `CheckServer`, `ServerProduct` | [Settings and assembly](../../docs/internals/pgx-transport.md#settings-and-assembly) |
+| Run a provider's tests on a fresh schema or database | `pgxtest` | [Test support](#test-support) |
 
 ## Configuration
 
@@ -83,75 +55,22 @@ None of its own to load. The settle and catalog timeouts, the savepoint's name a
 | `PoolSettings` (`PoolDefaults`, `PoolConfig`) | struct, embedded in each provider's `Config` | `max_conns` (`10`), `min_conns` (`0`), `max_conn_lifetime` (`1h`), `max_conn_lifetime_jitter` (`5m`), `max_conn_idle_time` (`30m`), `health_check_period` (`1m`), `connect_timeout` (`5s`) | The pool's settings, each refused out of range by its configuration key |
 | `ReaderSettings` (`PoolConfig` with `ReaderPrefix`) | struct, the `reader` key of each provider's `Config` | `dsn` (none), and `PoolSettings`' defaults | A reader handle's pool: its DSN (sensitive; empty opens none) and its own pool settings, each refused by its key under `reader.` |
 
-More on `Config.CommitUnknown`: CockroachDB answers a `COMMIT` its `statement_timeout` or `transaction_timeout` cut short with `57014` whether or not the commit took, where PostgreSQL's `57014` at `COMMIT` is a cancel during the deferred triggers, which rolled the transaction back.
+`Config.CommitUnknown` exists because CockroachDB answers a `COMMIT` its `statement_timeout` or `transaction_timeout` cut short with `57014` whether or not the commit took, where PostgreSQL's `57014` at `COMMIT` is a cancel during the deferred triggers, which rolled the transaction back.
 
-## External Dependencies
+## When it fails
 
-- `github.com/jackc/pgx/v5` — the pool, batches, transactions and `*pgconn.PgError`.
-- `github.com/ashtonian/quarry` — `core` (`RetryPolicy`, the constraint kinds), `observe` (the stage names, `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
+The package has no health check or metrics of its own: the providers' `Database.Ping`, their `Observer` and a pgx tracer on the pool observe it. What each failure returns is in [failure modes](../../docs/internals/pgx-transport.md#failure-modes). Symptoms and what to do:
 
-## API
-
-- `NewDB(pool, Config) DB` — the pool as a SQL provider's database (`sqlexec.DB`):
-  - `Send`, `Transact`, `Snapshot`, `Begin`.
-  - `BeginTx` (with `pgx.TxOptions`, such as a follower read's `BeginQuery`; an unobserved request for a transaction the application begins without the provider).
-  - `ReadCatalog(ctx, op, tables) (backend.CatalogRead, error)`, the executor's catalog reader (`sqlexec.Catalog`): the columns of each table found, and its unique indexes (`backend.TableConstraints`) unless `SkipConstraints`.
-- `Retrying(prefix, core.RetryPolicy) Retry` — the retry both providers run their own transactions under:
-  - Attempts while the transport says each may run again (`Attempt`), up to `MaxAttempts`, each numbered on its request, with a jittered wait between them that doubles from `Backoff` up to `MaxBackoff`; no attempt or wait once the context ends.
-  - Its refusals start with `prefix`, the provider's package (`quarrypgx: 3 attempts: …`, `quarrycrdb: waiting to retry after attempt 2: …`).
-  - The provider checks the policy first (`core.RetryPolicy.Check`).
-- `Config{Provider, Savepoint, Retry, Columns, Constraints, SkipConstraints, CommitUnknown}` — how the provider runs its database; `Retry func(ctx, op, attempt Attempt) error` runs an attempt again with `op.Attempt` numbering each, while `Attempt func(op) (again bool, err error)` reports that its failure may run again.
-- `NewTx(tx pgx.Tx, savepoint) sqlexec.Tx` — the application's transaction on the pool as the executor's transaction: `Send`, `Transact` under the savepoint, `Snapshot` after its isolation check, `Commit`, `Rollback`; its connection stays the application's.
-- `Assemble(ctx, pool, Spec, Settings) (sqlexec.Config, error)` — the configuration a pgx provider is opened from, its refusals prefixed by `Spec.Label` (`quarrypgx: nil pool`, `quarrycrdb: settle timeout 0s: must be positive`, `quarrypgx: reader: …`). `Spec{Transport, Label, Product, Dialect, CheckOptions, CheckServer}` is what the provider is; `Settings` what its options set.
-- `ProviderConfig` — the shared `config`-tagged settings; `CheckConfig(prefix, ProviderConfig, maxAttempts) error` refuses one out of range by key (`quarrycrdb: retry_backoff_max: 5ms: must be at least retry_backoff (10ms)`), `ProviderDefaults(ProviderConfig) ProviderConfig` puts each zero setting at its default, and `Settings.Configure(ProviderConfig, maxAttempts)` sets the options they configure. None is a method of `ProviderConfig`, so a provider's `Config` that embeds it gains no method.
-- `PoolDefaults(PoolSettings) PoolSettings` — the settings with each zero at its default; `max_conn_lifetime_jitter`, whose default is not zero, takes a negative value for none.
-- `PoolConfig(dsn, PoolSettings, prefix) (*pgxpool.Config, error)` — the pool configuration for a DSN with the providers' settings, each refusal naming its key under `prefix` (`""` for the writer's, `ReaderPrefix`, `reader.`, for a reader's).
-- `ReaderSettings`, `ReaderPrefix` — a reader handle's DSN and pool settings, the `reader` key of both providers' `Config`.
-- `ReaderPool(name, writer, reader *pgxpool.Pool) error` — refuses a reader pool before any statement: nil (`<name>: reader: nil pool`), and the writer's own.
-- `Open[P](ctx, name, config, readerConfig *pgxpool.Config, newProvider) (Pools, P, error)` — a pool, a reader's pool when `readerConfig` is set (nil for none), and the provider `newProvider` opens on them, for the provider package `name` its errors start with (`<name>: opening the pool: …`).
-  - The pools are closed if one fails to open or `newProvider` fails.
-  - `Pools` has `Pool()`, `Reader()` (nil without a reader), `Ping(ctx)` (`<name>: pinging the database: …`) and `Close()`, which each provider's `Database` embeds beside its `Provider()`.
-- `ServerProduct(ctx, pool) (string, error)` — `version()`'s first word: `ProductPostgreSQL` or `ProductCockroachDB`.
-- `CheckServer(ctx, pool, name, want) (string, error)` — `ServerProduct`, refusing the product the other pgx provider compiles for: `<name>: the server is CockroachDB, not PostgreSQL; open it with quarrycrdb`. Any other product is returned for the provider to judge.
-- `pgxtest` (tests only, build tag `integration`):
-  - The test servers' environment variables (`PostgresDSNEnv`, `PostGISDSNEnv`, `RequirePostgresEnv`, `CockroachDSNEnv`, `RequireCockroachEnv`), named once for both providers' tests.
-  - `NewServer(dsnEnv, requireEnv, setup)`: a test server named by an environment variable, skipped while the variable is unset unless `requireEnv` is `1`. Each test is on a fresh schema first on the search path (`Server.Pool`, `Server.PoolConfig`) or on a fresh database (`Server.Database`). The database is for a connection through PgBouncer, and for CockroachDB tests that run in parallel: a schema change versions its database's descriptor, which aborts the transactions of the tests on the database's other schemas.
-  - `Context` and `Timeout` bound each test by `QUARRY_TEST_TIMEOUT`.
-  - `ClosePool` closes a pool at cleanup, failing the test after a minute rather than waiting forever on a connection a request kept.
-  - `CallerTx(wrap)` is the corpus's caller transaction for a provider whose `Tx` is `wrap`, each statement it sends announced to `dbtest.OnStatement`'s hook.
-  - `SimpleQuery(ctx, conn, query, args)` runs a statement over the simple protocol on a `database/sql` connection of pgx's stdlib driver and returns each row's first column as text. `args` are written into the text as literals or, with none, the text is sent as written, its placeholders left to the server (the corpus's workload reads CockroachDB's plans and every prepared statement's through it).
-
-## Build, Run and Test
-
-From this module's directory:
-
-```bash
-go test -tags=unit ./...                                                       # classification of failed statements and commits; the retry; the product check
-QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./...       # pgxtest's fixture against PostgreSQL
-```
-
-`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observing stages](../../docs/operations.md#observing-stages)).
-
-## Operations
-
-- *Health and metrics*: none of its own; the providers' `Database.Ping`, their `Observer` and a pgx tracer on the pool observe it.
-- *Failure modes*:
-  - A statement error is a `*quarryerr.StatementError` naming the table and the stage (`acquire`, `page`, `owner`, `begin`, `snapshot`, `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback`, `commit`, `catalog`, `constraints`, `insert`, `delete`, …), the pgx error under it, and a constraint's violation a `*quarryerr.ConstraintError` under that.
-  - A catalog read past `CatalogTimeout` fails at `acquire` (no connection came free) or `catalog` or `constraints` (the statement ran past it), each with `context.DeadlineExceeded`.
-  - A role that may not read `pg_catalog` fails at `catalog`, or at `constraints` for `pg_index` and `pg_class`, with SQLSTATE `42501` (the providers' `SkipCatalogCheck` sends no `constraints`).
-  - A transaction the database aborted whole (`quarry.ErrSerialization` on CockroachDB) refuses the rollback to the savepoint too, and the error joins that refusal: the caller's transaction must then be rolled back.
-  - A panic while rows are read, or in the observer, leaves the batch read to its end, the transaction rolled back, or in a transaction the savepoint rolled back to unless its release has run, and the connection released, and goes on to the caller. A connection still in a transaction (a rollback that failed) goes back to the pool, which discards it.
-- *Troubleshooting*:
-  - `dsn: not a PostgreSQL connection string pgx reads` replaces pgx's parse error, which can quote the DSN: check the DSN by hand.
-  - `dsn: pool_max_conns: …`: remove the parameter and use the provider's setting.
-  - Requests slow at `acquire` are waiting on the pool: raise `max_conns`, or look for transactions held open (`Provider.Begin`, `Tx`).
-  - A one-snapshot list refused with `one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode` reaches the database through PgBouncer in statement mode: use transaction mode or a direct connection.
+- `dsn: not a PostgreSQL connection string pgx reads` replaces pgx's parse error, which can quote the DSN: check the DSN by hand.
+- `dsn: pool_max_conns: …`: remove the parameter and use the provider's setting.
+- Requests slow at `acquire` are waiting on the pool: raise `max_conns`, or look for transactions held open (`Provider.Begin`, `Tx`).
+- A one-snapshot list refused with `one snapshot (quarry.OneSnapshot) behind PgBouncer in statement pooling mode` reaches the database through PgBouncer in statement mode: use transaction mode or a direct connection.
 
 ## Security
 
 No error quotes a DSN or a password. Statement text comes only from the executor's plans, every value a bound argument; a stage reports its parameters' types to the observer, never their values. The package reads no environment and holds no credentials; `pgxtest` reads its server's DSN from the variable a provider's tests name.
 
-## Code Map
+## Code map
 
 | File | Responsibility |
 |------|----------------|
@@ -172,8 +91,37 @@ No error quotes a DSN or a password. Statement text comes only from the executor
 | `server_test.go` | Each provider refusing the other's product, and leaving an unknown one to its provider |
 | `pgxtest/` | The test servers' fresh schemas and databases, their deadline and their refusals (`pgxtest_test.go`), the pool's close and the corpus's caller transaction |
 
-More on `pgxconn.go`:
+### What the longer files hold
+
+`pgxconn.go`:
 
 - The transaction's settle is a provider's own past the caller's cancellation within the settle timeout, the application's under its context.
 - The savepoint in a transaction is `sqlexec.UnderSavepoint`, which quarrysql takes too.
 - It also holds which failures run again (`writeAgain`, `snapshotAgain`) and the json/jsonb columns a result reports.
+
+### Test support
+
+`pgxtest` holds what both providers' tests share, under the build tag `integration`:
+
+- The test servers' environment variables (`PostgresDSNEnv`, `PostGISDSNEnv`, `RequirePostgresEnv`, `CockroachDSNEnv`, `RequireCockroachEnv`), named once for both providers' tests.
+- `NewServer(dsnEnv, requireEnv, setup)`: a test server named by an environment variable, skipped while the variable is unset unless `requireEnv` is `1`. Each test is on a fresh schema first on the search path (`Server.Pool`, `Server.PoolConfig`) or on a fresh database (`Server.Database`). The database is for a connection through PgBouncer, and for CockroachDB tests that run in parallel: a schema change versions its database's descriptor, which aborts the transactions of the tests on the database's other schemas.
+- `Context` and `Timeout` bound each test by `QUARRY_TEST_TIMEOUT`.
+- `ClosePool` closes a pool at cleanup, failing the test after a minute rather than waiting forever on a connection a request kept.
+- `CallerTx(wrap)` is the corpus's caller transaction for a provider whose `Tx` is `wrap`, each statement it sends announced to `dbtest.OnStatement`'s hook.
+- `SimpleQuery(ctx, conn, query, args)` runs a statement over the simple protocol on a `database/sql` connection of pgx's stdlib driver and returns each row's first column as text. `args` are written into the text as literals or, with none, the text is sent as written, its placeholders left to the server (the corpus's workload reads CockroachDB's plans and every prepared statement's through it).
+
+### Dependencies
+
+- `github.com/jackc/pgx/v5` — the pool, batches, transactions and `*pgconn.PgError`.
+- `github.com/ashtonian/quarry` — `core` (`RetryPolicy`, the constraint kinds), `observe` (the stage names, `ErrStageNotRun`, `ErrStagePanicked`) and the internal `backend` (the sentinels and `StatementFailed`, which the root package aliases) and `sqlexec` contracts. It never imports the root package.
+
+### Tests
+
+From this module's directory:
+
+```bash
+go test -tags=unit ./...                                                       # classification of failed statements and commits; the retry; the product check
+QUARRY_POSTGRES_DSN=postgres://… go test -tags=integration -count=1 ./...       # pgxtest's fixture against PostgreSQL
+```
+
+`make test-quarry-unit` and `make test-quarry-integration` run them with quarry's other modules. Every statement this package sends, and every stage it reports, is exercised by the providers' corpora (`TestCorpus` in `quarrypgx` and `quarrycrdb`), whose observer cases hold each request's stages to the ones expected for PostgreSQL ([observe stages](../../docs/operations/observability.md)).

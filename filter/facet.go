@@ -39,12 +39,15 @@ type FacetRange struct {
 }
 
 // FacetQuery is a generated facet query: SQL plus its bound arguments.
+// filtersql.BuildFacetQuery returns it.
 type FacetQuery struct {
 	SQL  string
 	Args []any
 }
 
-// FacetResult holds the aggregated facet data after query execution.
+// FacetResult holds the aggregated facet data after query execution: one
+// field's buckets. A list field's facet counts each distinct element once
+// per row.
 type FacetResult struct {
 	Field   string        `json:"field"`
 	Buckets []FacetBucket `json:"buckets"`

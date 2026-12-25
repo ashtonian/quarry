@@ -471,7 +471,8 @@ func FormatTimestamp(t time.Time) string {
 // text (FormatTimestamp), so a row's stamps strictly increase however the
 // writers' clocks read; at's when stored is nil, NULL. at and stored are
 // each a time.Time or RFC 3339 text, stored as a row stores it, a BLOB's
-// bytes included; step is positive.
+// bytes included; step is positive. patch.ComposedPatch.Apply and SQLite's
+// quarry_stamp compute it for quarry.UpdatedAt.
 func StampAfter(at, stored any, step time.Duration) (string, error) {
 	bound, err := stampTime(at)
 	if err != nil {

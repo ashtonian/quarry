@@ -116,6 +116,16 @@ var ErrBuild = errors.New("quarryopenapi: building the document")
 // and of every relation's target, which a relation's filter refers to.
 // The document is the application's to extend with its own paths,
 // servers and security before serving it (Handler).
+//
+// Build refuses, wrapping ErrBuild: an Info without a title or a version;
+// a nil registry; a part not made by Resource, Schemas, Refusals or
+// TypeName; a resource, or the schema routes, mounted twice; a route no
+// table of exchange's holds; a component name or an operation ID that two
+// resources, two types or a type and a resource share; a type that holds
+// itself and has no name to be a component by; a resource or a relation
+// target the registry lacks; a refusal outside 400 to 599 or whose code is
+// not E and four digits; and two routes of one verb that would answer a
+// status with different codes.
 func Build(info Info, reg *exchange.SchemaRegistry, parts ...Part) (*Document, error) {
 	if info.Title == "" || info.Version == "" {
 		err := fmt.Errorf("%w: Info needs a title and a version", ErrBuild)

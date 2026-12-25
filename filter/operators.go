@@ -257,7 +257,8 @@ func enumOnly(ops []FilterOperator) []FilterOperator {
 // (OperatorsFor), a relation's without `$contains`, a database enum's
 // (fs.Enum) equality, sets and NULL tests alone, and the NULL tests alone
 // for a document whose column holds the text its type writes
-// (core.TypeInfo.WritesItself).
+// (core.TypeInfo.WritesItself: a driver.Valuer type whose column is not
+// declared JSON).
 func FieldOperators(fs *FieldSchema) []FilterOperator {
 	ops := OperatorsFor(fs.DataType, fs.Relation != nil)
 	if fs.Enum != nil {
@@ -290,8 +291,8 @@ func KeyOperators(t core.TypeInfo) []FilterOperator {
 
 // CheckOperators refuses an operator fs allows that does not apply to it
 // (FieldOperators), naming the operator and the type. Schema generation
-// checks every field it generates; a schema completed by hand checks its
-// own.
+// checks every field it generates, and quarry.New every system field; a
+// schema completed by hand checks its own.
 func CheckOperators(fs *FieldSchema) error {
 	allowed := FieldOperators(fs)
 	for _, op := range fs.AllowedOperators {

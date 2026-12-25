@@ -4,17 +4,25 @@ The filter conformance fixture. Each family of cases is an entity with a field o
 
 The SQL dialects, through PostgreSQL and SQLite, and the in-memory evaluator (`filtermem.Evaluate`) run the same cases, so an operator, a policy and an order mean one thing on every backend. A backend for quarry's filter grammar, in this module or outside it, is conformant when it passes every family.
 
-## Configuration
+## Where to start
 
-The fixture holds fixed data and reads no environment. Its parsers pin the clock to `Now`, an offset from `Base`, so relative-time tokens resolve the same on every run. `SetConfig` is the parser configuration the set cases need: `$in` / `$nin` sets of every size in `SetSizes`, up to an authorized-ID set of 100 000 members.
+- **API reference:** [pkg.go.dev](https://pkg.go.dev/github.com/ashtonian/quarry/filter/filtertest). Every exported name's rules are in its doc comment.
+- **Everything else:** the [documentation index](../../docs/README.md).
 
-## External dependencies
+## Run a backend against it
 
-`quarry/core` and `quarry/filter`; the standard library's `testing`, through which every `Run*` function reports; `github.com/shopspring/decimal` for the decimal family's rows. A backend brings its own database.
+A backend is one of two functions:
 
-## API
+- **`Backend`:** from a parsed filter to the IDs it matches over the family's rows.
+- **`PolicyBackend`:** the same from a `PolicyQuery`, which holds the parsed request filter, the policy and the search.
 
-A family is its rows, its schema, its cases and a `Run*` function that parses each case and asks the backend for the IDs it matches:
+Each family's `Run*` function parses each case and asks the backend for the IDs it matches. `RunPolicy` skips the cases a memory backend cannot evaluate (raw SQL, a membership, search) unless it is told the backend is SQL.
+
+The fixture holds fixed data and reads no environment. Its parsers pin the clock to `Now`, an offset from `Base`, so relative-time tokens resolve the same on every run.
+
+## The families
+
+A family is its rows, its schema, its cases and a `Run*` function:
 
 | Family | Rows | Schema | Cases and expectations | Run |
 |---|---|---|---|---|
@@ -31,25 +39,18 @@ A family is its rows, its schema, its cases and a `Run*` function that parses ea
 | Memberships | `Records` and the lookup tables `LookupTables` (`LookupTable`, `LookupColumn`) | `Schema` | `MembershipCases`, each a `MembershipCase` | `RunMembership`, for a SQL backend: `filtermem.Evaluate` holds a membership `Unknown` |
 | Server policies | `Records`, `LookupTables` | `Schema`, `SearchSchema` | `PolicyCases`, each a `PolicyCase`: a request filter, a policy, an optional search, and the IDs or the error | `RunPolicy` |
 
-A backend is a `Backend`, a function from a parsed filter to the IDs it matches over the family's rows, or a `PolicyBackend`, which receives a `PolicyQuery` (the parsed request filter, the policy and the search). `RunPolicy` skips the cases a memory backend cannot evaluate (raw SQL, a membership, search) unless it is told the backend is SQL. A `FacetOrder` is a facet's expected bucket order under a limit.
+- **`SetConfig`** is the parser configuration the set cases need: `$in` / `$nin` sets of every size in `SetSizes`, up to an authorized-ID set of 100 000 members.
+- **A `FacetOrder`** is a facet's expected bucket order under a limit.
 
-## Build, run and test
+## When a family fails
 
-The fixture has no tests of its own beyond `arrays_test.go`; it is exercised by the suites that run it:
+A family failing on one backend and passing on the others is a disagreement between that backend and quarry's semantics. The subtest names the family and the case, and the message gives the IDs the backend returned against the IDs every backend must.
 
-```bash
-go test -tags=unit ./filter/...                  # Evaluate against every family but memberships
-go test -tags=unit ./internal/apitest/wire       # the SQL each family compiles to
-go test -tags=integration ./...                   # PostgreSQL and SQLite: see ../../docs/operations.md
-```
-
-## Operations
-
-A family failing on one backend and passing on the others is a disagreement between that backend and quarry's semantics: the subtest names the family and the case, and the message gives the IDs the backend returned against the IDs every backend must. Check the backend's rendering of the operator in the case first, then the case's rows. A case is never changed to fit a backend.
+Check the backend's rendering of the operator in the case first, then the case's rows. A case is never changed to fit a backend.
 
 ## Security
 
-The fixture is test data: it holds no credentials and opens no connection. The policy family is where a backend proves it applies a server policy, tenant floors and soft-delete masking included, exactly as the SQL builder does; a backend that skips it can return rows a policy forbids.
+The fixture is test data: it holds no credentials and opens no connection. The policy family is where a backend proves it applies a server policy, tenant floors and soft-delete masking included, exactly as the SQL builder does. A backend that skips it can return rows a policy forbids.
 
 ## Code map
 
@@ -69,3 +70,12 @@ The fixture is test data: it holds no credentials and opens no connection. The p
 | `membership.go` | Lookup tables, `MembershipCases`, `RunMembership` |
 | `policy.go` | `PolicyCases`, `PolicyQuery`, `PolicyBackend`, `SearchSchema`, `RunPolicy` |
 | `facets.go` | `FacetOrder` |
+
+- **Dependencies:** `quarry/core` and `quarry/filter`; the standard library's `testing`, through which every `Run*` function reports; `github.com/shopspring/decimal` for the decimal family's rows. A backend brings its own database.
+- **Tests.** The fixture has no tests of its own beyond `arrays_test.go`; the suites that run it exercise it:
+
+  ```bash
+  go test -tags=unit ./filter/...                  # Evaluate against every family but memberships
+  go test -tags=unit ./internal/apitest/wire       # the SQL each family compiles to
+  go test -tags=integration ./...                   # PostgreSQL and SQLite: see docs/internals/sql-matrix.md
+  ```

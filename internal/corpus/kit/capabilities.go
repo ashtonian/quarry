@@ -9,7 +9,7 @@ import (
 	"github.com/ashtonian/quarry/patch"
 )
 
-// The capability matrix (docs/capabilities.md): what a request asks of a
+// The capability matrix (docs/reference/capabilities.md): what a request asks of a
 // provider, against each engine, each cell linking the cases that execute
 // it there. A case declares the capabilities it executes (Case.Covers),
 // and a capability declares the engines that do not implement it

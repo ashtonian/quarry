@@ -1,0 +1,230 @@
+# Create rows
+
+How a resource creates rows: reading the body, where the key comes from, how the row is composed, what is refused before any statement, resolving conflicts (`OnConflict`), and the statements a create runs.
+
+A resource's writes are declared once ([rules for writes](write-rules.md)), and each write is held to the scope a list in the same scope reads: the tenant, live rows and the policy.
+
+A create serves `POST {collection}` in two calls: a parser validates the body into `*quarry.CreateRequest`s, and `Create` composes and inserts them under the server's scope. The create route `exchange.Routes` builds is these two calls, answered 201 with `{"created": [...]}` and, for one row, its `Location` and `ETag` (an empty array creates nothing and sends no statement: 200 with `{"created": []}`); a handler of the application's own makes them so:
+
+```go
+rows, err := devices.Table().ParseCreateRequest(r.Header.Get("Content-Type"), r.Body)
+if err != nil {
+	s.answer(w, r, err) // exchange.Problem: E2063, E2076, E2086, E2090, E2091, E2096, or a member's own code
+	return
+}
+res, err := devices.Create(ctx, rows, quarry.Scope{Tenant: tenantID, Policy: policy})
+if err != nil {
+	/* a *quarryerr.Error (E2096, E2097, E2085) and ErrConflict (E2093, a key or unique value the
+	   table holds) are the request's: exchange.Problem answers them; ErrTenantRequired, ErrTenantUnbound, ErrTenantInvalid,
+	   ErrWriteScope and ErrForeign are the server's. Nothing was kept, unless ErrCommitUnknown */
+}
+// res.Created: the rows as stored, in the request's order. res.RelationRows: the pairs written.
+```
+
+A list body travels to the collection's `/query` ([the same request as a POST body](../reference/http-requests.md#the-same-request-as-a-post-body)), so `POST {collection}` is the create's alone.
+
+## Reading a create body
+
+- `ParseCreate(body)` validates one JSON object as a create of one row. Each member is named by its JSON name, written whole and held to what a replace of its field takes: type, `enum`, bounds, document schema, document depth (`MaxDocumentDepth`, E2074) and the patch policy (`WithPatchConstraints`, [validation](patch-validation.md)). A `null` member writes NULL to a nullable field, whatever its `patch_ops`: a create clears nothing stored, so it needs no `remove`.
+- A typed document is stored as its type writes it, as a replace stores it ([typed document behavior](typed-documents.md)): decoded into its Go type and encoded again. So a member the body leaves out takes its zero value, and a create of `{"profile":{}}` stores the full document a replace of it stores.
+  - A member sent as `null` is stored as the type writes null for it where it holds one: null for a pointer, map, slice, `any` or `json.RawMessage`.
+  - A member whose type holds no null, such as a `string` or a struct, sent as `null` has no value: it is stored as one the body leaves out, at its zero value.
+  - A map entry, or a list element within the document, sent as such a `null` is stored as its element's zero value, a struct's with each member at its own (`{"labels":{"k":null}}` stores `"k":""`).
+  - An untyped document (`map[string]any`, `any`, `json.RawMessage`) is stored as sent, its nulls kept.
+  - A struct, map or list type that writes itself (`driver.Valuer`) is stored as its `Value` writes the value decoded ([types that write themselves](../reference/struct-tags.md#types-that-write-themselves)).
+  - A create's body is no merge patch: a `null` in it deletes nothing.
+  - Every path that creates a row stores the same: `ParseCreate`, `ParseCreateBatch`, `ServerCreate`, `ServerCreateMap`, an upsert's insert and a column `Default`.
+- A document member's tags apply as a create's ([document member rules](../reference/struct-tags.md#document-member-rules)):
+  - A member the body leaves out, or sends as such a `null`, takes its `default` where `default_on` lists `create`, at any depth, and one `required` on `create` is E2077 naming it.
+  - A struct held by value that the body leaves out is filled by its members' defaults, and so is each element of a fixed-size array of structs.
+  - Each member is held to its constraint tags (`enum`, bounds, element counts), E2077 at the member's path.
+  - `ServerCreate` writes a Go value, which takes no default.
+- A create body's refusals:
+  - A member the client does not write on a create is E2091 naming it. Those are a `server` or read-only field, the tenant, soft-delete or a lifecycle column, a computed column, the key under `GeneratedKeys` or `DatabaseKeys`, or a field whose `patch_ops` allow no `replace` (an append-only array's), which a body would write whole.
+  - A member no field has is E2076, as in a patch.
+  - A body that leaves out a member required on create (its `required` tag lists `create`, [required fields](write-rules.md#required-fields)), or a key column under `ClientKeys`, is E2090, as is one naming part of the key under `ClientOrGeneratedKeys`.
+  - A key value under `ClientKeys` or `ClientOrGeneratedKeys` whose text (`KeyTexts`) is empty, `.` or `..` is E2077 on its member. URL parsing drops such a segment from a path, so no [item route](../reference/http-requests.md#one-rows-url) would reach the row, and `client.ItemPath` and the TypeScript SDK refuse the value alike. The server's own create (`ServerCreate`, `ServerCreateMap`) may name any key.
+  - The refusals come in that order: E2091 for the first such member, then every member's value, then E2090, then the key's text.
+- The body names each member of its schema once, so `MaxOperations` does not bound it.
+- The schema document's `create` lists the members it writes, each `required` one, and the members it refuses (`refused`), and each typed document's `members` with what a create does with each left out ([schema discovery](schema-discovery.md)).
+- The member of a `Writable` many-to-many names the row's related keys, as a replace of the set names them (`{"tags": ["red", "blue"]}`, [change membership](related-rows.md#change-membership)).
+- `ParseCreateBatch(body)` validates a JSON array of objects, each element as `ParseCreate` validates one, an element's error carrying its index. An array of more elements than the resource's `MaxRows` is E2096, refused at the element past the bound, before the rest is read; E2096 also matches `quarry.ErrTooManyRows`.
+- `ParseCreateRequest(contentType, body)` reads an HTTP body of `application/json`: an object is a create of one row and an array a batch. The body is read no further than `PatchBodyLimit` (E2063); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
+- The server makes a create of its own with one of two calls:
+  - `ServerCreate(row)`: every field a create body or the server writes taken from `row` as it is, none left to a default.
+  - `ServerCreateMap(values)`: a body's members by their JSON names, the `server` fields among them, a member left out taking its default on create, and one required on create refused (E2090).
+  - Each value is refused as a body's would be.
+  - A field whose `patch_ops` allow no `replace` is written by neither: `ServerCreate` leaves it to its default, and `ServerCreateMap` refuses it (E2091).
+- `CreateRequest.Members()` is the members a request's create writes, by their JSON names, as one JSON object, each as the row's JSON holds it:
+  - A typed document decoded into its Go type with its members' `create` defaults filled and encoded again.
+  - Any other column's value as the create stores it (normalized from any spelling `ParseCreate` reads, a quoted number a JSON string).
+  - A relation's keys as given.
+  - A member the request leaves out is left out, and takes its default at the create.
+- A server that validates a body and runs its hooks on a type of its own decodes `Members` of `ParseCreate`'s request, or of each of `ParseCreateBatch`'s, into that type instead of the body, then writes the type's members with `ServerCreateMap`. `ParseCreate` has refused what the create refuses, with the same code and path, and the row written is the one `ParseCreate`'s request writes ([document member rules](../reference/struct-tags.md#document-member-rules)).
+
+For a `json.RawMessage` field declared with `ColumnType` as `core.SQLJSON` or `core.SQLJSONB`, `ServerCreateMap` distinguishes a nil member (SQL NULL) from a present `json.RawMessage("null")` (the JSON document null). An omitted member takes its declared default. A JSON null satisfies a database NOT NULL constraint.
+
+The body parsers take `PatchOption`s, as `ParseMergePatch` does: a policy (`WithPatchConstraints`) and the request's validators (`WithPatchValidators`), each member of the body one operation ([policy](policies.md#patch-policies)). A request is its resource's: a create of another resource's request, over the same table or not, is `quarry.ErrForeign`.
+
+## A key the client names or the server makes
+
+`quarry.ClientOrGeneratedKeys()` lets a create body name its row's key or leave it to the server ([keys of created rows](write-rules.md#keys-of-created-rows)), for an API whose clients may keep an id of their own (an import, an idempotent retry) and otherwise get a generated one. The schema document's `key_source` is `client_or_generated`, and its `create` section lists the key's members without `required`.
+
+- A body that names every key column but the tenant column writes that key, held as under `ClientKeys`:
+  - A text no item route carries is E2077.
+  - Two rows of one batch naming it are E2097.
+  - A stored row holding it fails the create with `ErrConflict`, the key's `*quarryerr.ConstraintError` (`Key` true).
+- A body that names none takes `KeyGenerator.NewKey(ctx)`'s key, called once for each such row in the batch's order, with the create's context (`quarry.WriteTime` included). A key the generator gives that another row of the batch holds is the server's error, not the request's; one a stored row holds is `ErrConflict`, as under `GeneratedKeys`.
+- A body that names part of a key of several columns is E2090 naming the first it leaves out.
+- One batch may mix rows of both.
+- `ServerCreate(row)` takes the key `row` holds, and leaves it to the generator when each key field holds its type's zero value; `ServerCreateMap(values)` takes the key its values name, or the generator's when they name none.
+- `OnConflict` on a target that holds the key resolves a row that names its key against the row holding it, so a client that lost a create's answer may send it again and read back what the first attempt wrote.
+  - The target is `quarry.KeyConflict`, or, on a tenant-scoped resource whose key does not hold the tenant column, a `Unique` over the tenant column and the key, since `KeyConflict` there is E2103 ([resolving conflicts](#resolving-conflicts)).
+  - A row whose key the generator made conflicts with no row on such a target: a stored row holding that key fails the create as a plain create's conflict does, the key's `*quarryerr.ConstraintError`.
+
+```go
+notes, err := quarry.MustDefine[Note]("notes", quarry.ClientOrGeneratedKeys()).
+	Bind(provider, quarry.WithKeyGenerator(keys))
+rows, err := notes.Table().ParseCreateBatch([]byte(`[{"id":"n-imported","text":"kept"},{"text":"new"}]`))
+res, err := notes.Create(ctx, rows, scope, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
+// res.Created: n-imported under its own key, the new row under keys.NewKey's;
+// sent again, n-imported is in res.Existing as the first create wrote it.
+```
+
+## How a row is composed
+
+`Create(ctx, rows, scope, opts...)` composes every row before any statement runs:
+
+1. The members its request names.
+2. Each member it leaves out that has a default on create (`DefaultOn`, both a create and a replace without it): `Default`'s value, or a `GeneratedDefault` column's `DefaultFunc` (`WithDefaultFunc`), called with `ctx` carrying the create's instant (`quarry.WriteTime`, [defaults](write-rules.md#defaults)).
+   - It is written whole as a member is, so a default given as a map is stored as the document's type writes it, as a replace that resets the column stores it.
+   - A `DefaultFunc` error fails the create, naming the row (`quarry: devices: create row 3: …`).
+3. The key:
+   - Under `ClientKeys`, the request's.
+   - Under `GeneratedKeys`, `KeyGenerator.NewKey(ctx)`'s (the generator `WithKeyGenerator` gave `Bind`, `ctx` carrying the same instant).
+   - Under `ClientOrGeneratedKeys`, the request's, or the generator's for a request that names none ([a key the client names or the server makes](#a-key-the-client-names-or-the-server-makes)).
+   - Under `DatabaseKeys`, the database's, read back with the row.
+   - A generator that gives two rows one key, or a row the key another row names, is a server error, not the request's.
+4. The tenant, from `Scope.Tenant`. A tenant-scoped resource needs one (`ErrTenantRequired`) that its tenant column can hold (`ErrTenantInvalid`); a global resource's row takes none, and a resource that declares neither refuses one (`ErrTenantUnbound`, [tenancy](tenancy.md)).
+5. The `CreatedAt` and `UpdatedAt` columns, at the resource clock's time read once for the create, the instant steps 2 and 3 read, or a call's `Stamp` or `StampSQL` of `UpdatedAt`'s column.
+6. NULL for every other column, the soft-delete column included. A database `DEFAULT` applies only through `DatabaseDefault`, whose column the create never sends and reads back, so every provider stores the same row.
+
+A create writes its tenant's live rows, so `Scope.Governance` or `Scope.IncludeDeleted` is `quarry.ErrWriteScope`.
+
+## Refused before any statement
+
+A batch is refused whole, before anything is written:
+
+- More rows than `MaxRows` (`WriteLimits`, or the call's `WithLimits`) is E2096, which matches `ErrTooManyRows`. A server that gathers rows parsed apart is held to it here.
+- Relation members that name more junction rows than `MaxPairs`, counted over every row and relation, are E2098, which matches `ErrTooManyRows`: `index` is the row whose members pass it, `details.field` the relation among them that does, `details.count` the pairs the batch names and `details.limit` the bound ([write limits](write-rules.md#write-limits)).
+- Two rows with one key, or with the values of one declared `Unique`, are E2097. Its `Index` is the later row, `details.rows` names both, and a unique value's adds `details.constraint`. NULLs never duplicate, as in the databases.
+
+A key or a unique value the table already holds is a `*quarryerr.ConstraintError` matching `quarry.ErrConflict`, under the `*quarryerr.StatementError` of the `insert` stage; its `Index` is the batch row where the provider can tell ([unique constraints](write-rules.md#unique-constraints)).
+
+## A member without a value
+
+A create omits the column of a member its body leaves out, so the database's default fills it. Where the column takes no NULL and the schema declares no default, the database refuses the row; so it does a body or a patch that sets such a member to `null`, and a replace that resets one. Every provider reports the refusal alike:
+
+- The write fails with a `*quarryerr.ConstraintError` of kind `quarryerr.ConstraintNotNull`, under the `*quarryerr.StatementError` of the `insert` or `owner` stage. `Columns` holds the column the database reports, `Index` the batch row where the provider can tell, and nothing of the write is kept.
+- `Member` is the JSON name of the member a body of the write gives that column's value by: a member a create's body may carry, or one the patch or the replace body wrote. `exchange.Coded` answers it E2124 (`quarryerr.CodeNotNullViolated`), 422, naming the member in `details.field` and `path`.
+- `Member` is empty for a column no body of the write fills: a `server` field, the tenant, a lifecycle column, a generated key, or a column an update did not write. That is the server's to fill, so it is not coded, and the error stays the application's to report. So does a column of another table the statement writes, such as a trigger's, on PostgreSQL and SQLite, which name the table; CockroachDB names the column alone ([providers](../reference/providers.md#capabilities)).
+
+To refuse the body before any statement runs, declare the member `required:"create"` ([required fields](write-rules.md#required-fields), E2090), or declare the value it takes when a body leaves it out ([defaults](write-rules.md#defaults)).
+
+## Statements and transaction
+
+A create runs in one transaction, or under a savepoint of the transaction the resource runs in (`Resource.In`), which a failed create leaves usable. An error means nothing it wrote is kept, unless `errors.Is(err, quarry.ErrCommitUnknown)`: the `COMMIT`'s outcome is unknown and the create may have been applied, so read before retrying ([which commits](write-concurrency.md#transactions-run-again)).
+
+1. **Rows.** One `INSERT … RETURNING` a chunk of at most `MaxParameters` parameters.
+   - On PostgreSQL and CockroachDB a chunk binds its rows as one JSON document, so one statement writes every row; where the database fills the keys and CockroachDB's `RETURNING` keeps no order, one statement a row.
+   - On SQLite every value is a parameter, so a statement holds as many rows as the budget holds all their values: 99 rows of ten columns at the default 999, six statements for 500 rows.
+2. **Pairs.** One statement a `Writable` many-to-many whose rows name targets, binding every row's targets as one parameter. A target the scope may not relate is skipped, as a membership add skips it: another tenant's, a soft-deleted one, one the relation's `Scope.Related` policy refuses, or none at all. `CreateResult.RelationRows` counts the pairs written.
+3. **Reread.** One statement that reads the rows again: under a policy (below), or for a resource whose computed columns (`ReadExpr`) may read the pairs the create wrote. `Created` holds the rows it read.
+
+`CreateResult.Created` holds the rows as the database stored them, keys, defaults and stamps included, in the order of the requests.
+
+## Policy
+
+Under `Scope.Policy` a create makes only rows its scope then lists. Once the pairs are written, in the create's transaction, the rows are read back by key under the floor and the policy a list in the same scope reads. A row that read does not return is E2085, its `Index` the first such row, and nothing is kept, the rows the policy admits included.
+
+The policy therefore judges each row as stored, whatever it reaches: a default or a column the database fills, a membership or a raw SQL predicate, and a relation predicate over the pairs the create just wrote. A policy that admits only rows tagged `red` refuses a create of an untagged row and admits one that names `red` among its tags:
+
+```go
+tagged := quarry.Scope{Tenant: "t1", Policy: &filter.PolicyConstraints{Constraints: []*filter.PolicyConstraint{
+	{Field: "id", Member: &filter.Lookup{Table: "item_tags", Project: "item_id", Where: filter.WhereEq("tag_id", "red")}},
+}}}
+_, err := items.Create(ctx, rows, tagged) // {"id":"c","tags":["blue"]}: E2085, index 0
+_, err = items.Create(ctx, rows, tagged)  // {"id":"c","tags":["red","blue"]}: created, 2 pairs
+```
+
+The read-back is one statement, the keys bound as one parameter as a get's are. A create under no policy reads nothing back for it.
+
+## Resolving conflicts
+
+`quarry.OnConflict(target, resolution)` makes a create resolve a row that conflicts on `target` rather than fail: an upsert.
+
+- `target` names a declared `Unique` or `LiveUnique` ([unique constraints](write-rules.md#unique-constraints)), or is `quarry.KeyConflict` (`"$key"`) for the key; a `LiveUnique` target conflicts with live rows alone.
+- A row conflicts when a row of the table holds its values of the target's columns; a row holding NULL in one of them conflicts with none, as NULLs are distinct.
+- A conflict on any other constraint fails the create as it would without the option.
+
+### Skip and merge resolutions
+
+`resolution` is one of:
+
+- `quarry.SkipExisting()` leaves the existing row as it stands and reports it in `CreateResult.Existing`.
+- `quarry.MergeExisting(opts...)` writes each of the row's members into the existing row whole, as a replace writes it: a typed document as its type writes it, a type that writes itself as its `Value` writes it, an untyped document as sent, a relation's memberships as exactly the keys given.
+  - A member the row does not name keeps its stored value.
+  - A body upsert and a `ServerCreate` upsert of the same row store the same values.
+  - To merge into a stored document, update the row with a merge patch (`ParseMergePatch`, [update rows](updates.md)).
+  - The write runs under the update's rules: the patch schema (the server patch schema for `ServerCreate`), the request's patch options, `UpdatedAt`'s stamp and `SkipUnchanged`.
+  - A member the patch does not write that a response carries, such as the key or a `quarry:"create"` field, is held to the stored value, as a replace holds one (E2092). Any other member, a computed column's or one a body may not name, is E2091.
+  - Every row's merge is composed before any statement, so such a member refuses the create whether or not its row conflicts.
+  - A row the merge changes is reported in `Updated` as the merge left it, and one it leaves unchanged in `Existing`.
+  - `quarry.MergeMembers(names...)` limits the merge to those members, by their JSON names: a member it leaves out is the create's alone, neither written into the existing row nor compared with it. A name no field has is refused.
+  - `quarry.Revive()` reaches soft-deleted rows too: a deleted existing row is restored (`Restore`), then merged into, and reported in `Updated`. Without it, a soft-deleted row conflicts as a row the scope does not reach does. A resource without a `DeletedColumn` refuses it, and so does a `LiveUnique` target, on which no deleted row conflicts (`ErrUnsupported`).
+
+```go
+res, err := devices.Create(ctx, rows, scope,
+	quarry.OnConflict("devices_serial", quarry.MergeExisting(quarry.MergeMembers("name", "firmware"))))
+// res.Created, res.Updated, res.Existing: the rows by outcome, each in the order of rows.
+// *res.Indexes: each one's position among rows. A create without OnConflict leaves Indexes nil.
+```
+
+### Refused conflict targets
+
+Refused before any statement, beside a plain create's refusals:
+
+- A target the resource does not declare is `quarry.ErrConflictTarget` (422 E2067 naming `on_conflict` over HTTP).
+- A target that includes a key column under `GeneratedKeys` or `DatabaseKeys`, or a `DatabaseDefault` column, is E2104.
+  - Under `ClientOrGeneratedKeys`, a target that includes only part of a composite key is E2104 if it respects the tenant scope and any row leaves its key to the generator. A generated value could otherwise select another row for the merge.
+  - When the target includes the entire key, only rows that supply their keys can resolve a conflict. A generated key that already exists fails as it would on a plain create.
+- On a tenant-scoped resource, a target that does not hold the tenant column is E2103, since another tenant's row could hold the row's values: the constraint spans tenants. This refuses `KeyConflict` too where the key does not hold the tenant column. Each error names the constraint in `details.constraint`, the key's none.
+- Two rows with one value of the target are E2097, as two of the key or of any declared `Unique` are.
+
+### How an upsert runs
+
+A create with `OnConflict` runs in one transaction, or under a savepoint of `Resource.In`'s, and a transaction that fails to serialize runs again from the start where the provider runs its own transactions again (CockroachDB):
+
+1. **Insert.** The rows, ordered by their values of the target, in the chunks a plain create sends, as `INSERT … ON CONFLICT (<target columns>) DO NOTHING RETURNING`. The rows it returns are created, with their pairs and the policy's read-back as a plain create's. Two creates of overlapping rows insert them in one order, so one waits for the other rather than each for the other: inserted in opposite orders, PostgreSQL detects a deadlock (40P01).
+2. **Read.** One read of the existing rows holding the skipped rows' values, under the floor an update in the same scope selects its targets by: the tenant, live rows (every row under `Revive`) and the policy. It locks them (`FOR UPDATE`), in key order.
+   - A skipped row whose existing row it does not find, one deleted since or that the scope does not reach (soft-deleted, or hidden by the policy), is inserted once more.
+   - A row that conflicts again is the `*quarryerr.ConstraintError` matching `ErrConflict` (409 E2093) a plain create's conflict would be, so the create tells nothing of a row its scope does not reach.
+3. **Merge.** Under `MergeExisting`: the restore of the revived rows, then one update batch of every row's members, with `SkipUnchanged`. A merge that changes a relation's pairs or carries a precondition runs as an update of its own row, since an update batch writes neither, and reports the row in `Updated` when it wrote the row: a column, or a membership ([membership writes](updates.md#membership-writes)).
+
+Concurrent creates of the same values each resolve rather than fail: one creates the row, the others merge into it or skip it, on every provider and at PostgreSQL's and CockroachDB's `READ COMMITTED`. A resource's `quarryplan.Create` refuses `OnConflict` (`ErrUnsupported`): which rows the merge writes depends on what the insert returned. Its stages are a plain create's `insert`, the read under `quarry.OperationGet` (`page`) and the update batch's ([observe stages](../operations/observability.md)).
+
+Over HTTP the create route takes the target and the resolution as `?on_conflict=<name|$key>&resolution=merge|skip` ([exchange routes](../reference/http-routes.md)): `merge` needs the resource to serve updates (`quarry.Operations`), and `Revive` and `MergeMembers` are the Go API's alone. The answer is `{"created": [...], "updated": [...], "existing": [...], "indexes": {"created": [...], "updated": [...], "existing": [...]}}`, 201 when every row was created and 200 otherwise, and for one row its `ETag`, with its `Location` only when the row was created.
+
+## Building a create's statements
+
+`quarryplan.Create(ctx, res.Table(), rows, scope, opts...)` composes the create as `Create` does and returns its `*quarryplan.CreatePlan` for an application that runs the statements itself, in one transaction:
+
+1. `Inserts`, in order: each chunk's `INSERT … RETURNING` returns the resource's `Columns` of rows `First` to `First+Rows-1`.
+2. `Relations(owners)`, where `owners` are the inserted rows' keys in the create's order, as the inserts returned them: a database-filled key is known only then. `HasRelations` reports whether there are any.
+3. `Reread(owners)`, nil when there is nothing to read again. When `Admits` reports a policy, it selects the rows the floor and the policy pass, and the application must refuse the create (E2085) and roll back when it returns fewer rows than `owners`.
+
+`Describe` lists the stages in that order. On CockroachDB `quarryplan.Create` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`, [the catalog check](../operations/catalog-check.md)).
+
+## Observing a create
+
+A create's stages run under `quarry.OperationCreate`: `insert` for each chunk, `relations` for each relation's pairs and `reread`, each with its `*quarryerr.StatementError` name ([observe stages](../operations/observability.md)). A resource no read has answered checks itself on its first create, as on its first list.

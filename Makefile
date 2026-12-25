@@ -398,7 +398,7 @@ release-config-check: release-tools
 ## it exports, against its last release, read from that release's tag
 ## (apidiff). It lists a v0 module's incompatible changes and fails on any in
 ## a module at v1 or above, where one is a new major version at a /vN module
-## path (CONTRIBUTING.md, Compatibility). It needs the repository's history
+## path (docs/internals/releases.md, Compatibility). It needs the repository's history
 ## and tags.
 api-check:
 	python3 -B tools/ci_api_check.py
@@ -407,7 +407,7 @@ api-check:
 ## published modules' packages and tests, each compiled afresh under both
 ## build tags. It lists the largest and fails when one takes more than
 ## COMPILE_MEMORY_LIMIT_MIB: a package past the bound is split
-## (CONTRIBUTING.md, Compile memory).
+## (docs/internals/compile-memory.md).
 COMPILE_MEMORY_LIMIT_MIB ?= 2048
 compile-memory:
 	python3 -B tools/ci_compile_memory.py --limit-mib=$(COMPILE_MEMORY_LIMIT_MIB) --tags=$(LINT_TAGS) $(foreach m,$(MODULES),$(call module-pattern,$(m)))

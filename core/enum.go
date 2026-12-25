@@ -18,7 +18,9 @@ const StorageEnum = "enum"
 // position, not by their text. PostgreSQL and CockroachDB order an enum
 // column so themselves; SQLite, which holds the labels as text, orders by
 // the position Enum gives each. Its labels are
-// fixed when it is built, so a TypeInfo holds it by pointer.
+// fixed when it is built, so a TypeInfo holds it by pointer. A value that
+// is no label is refused wherever one is read as the type:
+// corevalue.ScalarOf, corevalue.StoredScalarOf, corevalue.NormalizeKey.
 type Enum struct {
 	labels    []string
 	positions map[string]int

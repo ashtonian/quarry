@@ -1,8 +1,17 @@
 # quarrygen
 
-Generate query handles from the public schema of a Quarry resource. An application can generate from its declarations without opening a provider. A remote SDK can generate from the schema JSON its server serves.
+Generates typed query catalogs from the public schema of a quarry resource: a `Fields` catalog of handles that build filters, sorts and includes, and a typed `Patch`.
 
-## Configuration and API
+- **An application** generates from its declarations, without opening a provider.
+- **A remote SDK** generates from the schema JSON its server serves.
+
+```sh
+go run ./cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/model.Device
+```
+
+From Go, an application-owned `main` calls `Write(dir, defs...)` with each definition's `Declaration()`. [Typed queries](../docs/guides/typed-queries.md) shows the generated catalog in use.
+
+## Settings
 
 | Setting | Type | Default | Effect |
 |---|---|---|---|
@@ -12,44 +21,49 @@ Generate query handles from the public schema of a Quarry resource. An applicati
 | -schema | file | required: without it the command prints its usage and exits 2 | Served schema or schema-list JSON |
 | -row | repeated binding | required per document | Bind resource=import/path.Type to the SDK's actual model |
 
-Call `Write(dir, defs...)` from an application-owned main, with each definition's `Declaration()`. For a package that queries its own definition, call the Write method of `Options` with `OwnPackage` set. Each `Definition`, which a `*quarry.Declaration` is, supplies its schema and its Go row identity. Only the schema declares capabilities.
+## Choose an entry point
 
-StructFields supplies the definition’s configured field names for Go operands and patches. Sources supplying only a row type and schema use the row’s JSON names. Document operands preserve inline structs, their tags and instantiated Go types. An element member whose Go name overlaps a handle operation uses the Member_ prefix, as in Member_Contains. A composite membership key whose Go name already names a field uses the _Key suffix.
+| Source | Call | Notes |
+|---|---|---|
+| The application's definitions | `Write(dir, defs...)` | Each `Definition`, which a `*quarry.Declaration` is, supplies its schema and its Go row identity. Only the schema declares capabilities |
+| A package that queries its own definition | The `Write` method of `Options` with `OwnPackage` set | Emits the `Fields` catalog into the row's own package |
+| A model with relations, without a database | `WriteModel` with the same `Model` the server binds | A standalone definition describes its own columns only; the model adds its declared relations |
+| A subset of a model | The `WriteModel` method of `Options` | Select one member with `OwnPackage` to generate its `Fields` in place. All model members remain available to type its relation predicates |
+| Served schema documents | `WriteSchema`, or the command | Bind each relation target's SDK row, including targets whose own catalog is generated separately |
 
-Definition generation takes a named struct row. The schema-file command uses exported SDK row names. Catalogs for resources with no query fields still provide their typed Patch.
+- **Definition generation** takes a named struct row.
+- **The schema-file command** uses exported SDK row names.
+- **A resource with no query fields** still gets its typed `Patch`.
 
-Each generated field exposes exactly its declared operators, with additional ascending and descending order methods for sort fields. Optional equality and pattern comparisons take pointers. A nil pointer yields the empty condition.
+## What a catalog holds
 
-A generated field is a type of the catalog's own and not one of the vocabulary's generic handle types: its methods build each condition through the vocabulary's functions of no row type (`client.Compare`, `client.Nested`) and convert it to the row's `client.Cond`.
+- **Fields.** Each generated field exposes exactly its declared operators, with additional ascending and descending order methods for sort fields.
+  - Optional equality and pattern comparisons take pointers. A nil pointer yields the empty condition.
+  - A groupable field's handle has `Group`, and `Bucket` over a number or a timestamp or date. A field has `Count`, `Sum`, `Avg`, `Min` and `Max` for the functions its schema lists ([groups and aggregates](../docs/guides/groups-and-aggregates.md)).
+  - A range facet reports labels, and a numeric terms facet reports numeric keys of its declared kind.
+- **Patch.** A generated `Patch` holds a nullable member for each merge-patch field. Writable relations expose membership operations.
+- **Expand paths.** Where a resource offers expand paths (`list.expand_depth`), an expandable relation's handle composes one with `Then`, `Commands.Then(commandsq.Receipts)`, typed by the target's row.
+
+### Names
+
+- **Field names.** `StructFields` supplies the definition's configured field names for Go operands and patches. Sources supplying only a row type and schema use the row's JSON names.
+- **Document operands** preserve inline structs, their tags and instantiated Go types.
+- **Collisions.** An element member whose Go name overlaps a handle operation uses the `Member_` prefix, as in `Member_Contains`. A composite membership key whose Go name already names a field uses the `_Key` suffix.
+
+### What a catalog costs to compile
+
+A generated field is a type of the catalog's own and not one of the vocabulary's generic handle types. Its methods build each condition through the vocabulary's functions of no row type (`client.Compare`, `client.Nested`) and convert it to the row's `client.Cond`.
 
 A catalog therefore compiles once, in its own package, and costs a program none of the handle types' methods for its row, which a catalog written by hand pays in every package that uses it ([what a row type costs to compile](../client/README.md#what-a-row-type-costs-to-compile)). `TestGeneratedCatalog` holds a catalog to naming a row in no vocabulary type with more than one method.
 
-`WriteSchema` consumes the same served documents as the command. Bind each relation target's SDK row, including targets whose own catalog is generated separately.
+## Run it
 
-A generated Patch holds a nullable member for each merge-patch field. Writable relations expose membership operations.
+Run generation during development or CI, and check generated files into the consuming package.
 
-Where a resource offers expand paths (`list.expand_depth`), an expandable relation's handle composes one with `Then`, `Commands.Then(commandsq.Receipts)`, typed by the target's row.
-
-A groupable field's handle has `Group`, and `Bucket` over a number or a timestamp or date; a field has `Count`, `Sum`, `Avg`, `Min` and `Max` for the functions its schema lists ([groups and aggregates](../docs/guides/groups-and-aggregates.md)).
-
-A range facet reports labels, and a numeric terms facet reports numeric keys of its declared kind.
-
-A standalone definition describes its own columns. To include declared relations without a database, call `WriteModel` with the same Model the server binds. The WriteModel method of Options accepts a subset of its definitions. Select one member with OwnPackage to generate its Fields in place. All model members remain available to type its relation predicates.
-
-## External dependencies, build and test
-
-The generator reads Quarry and its client vocabulary. Generated catalogs import the vocabulary and the row packages they use. Run the following from the repository root:
-
-```sh
-go run ./cmd/quarrygen -schema schemas.json -dir sdk -row devices=example.org/model.Device
-go test -tags unit ./quarrygen
-```
-
-## Operations and security
-
-Run generation during development or CI. Check generated files into the consuming package. A schema decoding or formatting error is returned before any catalog is replaced. Output is replaced atomically per file. Only a catalog carrying the generator header may be overwritten. Generation performs no network access and executes no schema content.
-
-The command exits 0 once every catalog is written, 1 when the schema file cannot be read or a catalog cannot be generated (the reason on stderr, no catalog replaced), and 2 with its usage on stderr for a command line it refuses.
+- **Nothing is half-written.** A schema decoding or formatting error is returned before any catalog is replaced, and output is replaced atomically per file.
+- **Only generated files are overwritten.** A catalog must carry the generator header to be replaced.
+- **Exit status.** The command exits 0 once every catalog is written, 1 when the schema file cannot be read or a catalog cannot be generated (the reason on stderr, no catalog replaced), and 2 with its usage on stderr for a command line it refuses.
+- **Security.** Generation performs no network access and executes no schema content.
 
 ## Troubleshooting
 
@@ -84,3 +98,6 @@ Each entry starts with the text the command prints, or the Go API returns; `<…
 | [`schema.go`](schema.go) | Served schema documents and SDK model bindings |
 | [`handles_test.go`](handles_test.go) | Compiler checks on generated catalogs |
 | [`../cmd/quarrygen/main.go`](../cmd/quarrygen/main.go) | The command: its flags, the refusal of a command line without `-schema`, exit statuses |
+
+- **Dependencies.** The generator reads quarry and its client vocabulary. Generated catalogs import the vocabulary and the row packages they use.
+- **Tests:** `go test -tags unit ./quarrygen`, from the repository root.

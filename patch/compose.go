@@ -56,8 +56,9 @@ type stampedColumn struct {
 // ComposePatch composes p for any store, with the options that decide what
 // the update writes beyond the patch: WithSetTimestamp, WithSetNull,
 // WithAutoTimestamp, WithAutoTimestampAt, WithMonotonicTimestamp,
-// WithAutoTimestampSQL, WithIncrement and WithTimeFunc, and with
-// WithFindingsJudged, which admits a patch with findings. The rendering
+// WithAutoTimestampSQL, WithIncrement, WithCatalogColumns and
+// WithTimeFunc, and with WithFindingsJudged, which admits a patch with
+// findings. The rendering
 // options, WithStartParam, WithTable and WithChangePredicate, are SQL's:
 // pass them to ComposedPatch.SQL. It refuses what BuildPatchSQL refuses,
 // with the same errors: test (E2068), move and copy, an array element

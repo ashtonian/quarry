@@ -34,7 +34,8 @@ type RowApplier struct {
 }
 
 // NewRowApplier builds the RowApplier of rows of typ, as NewApplier builds
-// the Applier of T, for a caller that holds the row type as a value.
+// the Applier of T, for a caller that holds the row type as a value. It is
+// not generic, so it compiles once for every row type a caller has.
 func NewRowApplier(gen *core.SchemaGenerator, cfg *core.ParserConfig, typ reflect.Type) (RowApplier, error) {
 	a, err := newApplier(gen, cfg, typ)
 	if err != nil {

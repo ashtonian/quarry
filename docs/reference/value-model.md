@@ -16,7 +16,7 @@ Request documents (JSON filters, JSON Patch and merge patch bodies) decode with 
 
 `encoding/json` as it decodes by default breaks three of these, and so does a library that copies it, so one needs its strict options set. The [example server's tests](../../examples/server/json_library_integration_test.go) hold `github.com/goccy/go-json` v0.12.0 to both settings: its `encoding/json` counterpart is refused, and its `encoding/json/v2` counterpart passes under the options written there.
 
-A program that reads requests with a decoder of its own can run `CheckJSONDecoder` as it starts. The answers are written by the binding's encoder, a setting of its own ([`quarryhttp.WithJSONEncoder`](../../quarryhttp/README.md#another-json-encoder)).
+A program that reads requests with a decoder of its own can run `CheckJSONDecoder` as it starts. The answers are written by the binding's encoder, a setting of its own ([`quarryhttp.WithJSONEncoder`](http-encodings.md#another-json-encoder)).
 
 | Function | Canonical result |
 |---|---|
@@ -115,7 +115,7 @@ PostgreSQL's `json` keeps the text that was stored. `Int64` refuses a spelling w
 
 - A document used as a filter's operand is refused (422 E2073) when it holds an integer beyond `int64` or a decimal of more digits than a `float64` keeps, since the databases would compare it differently.
 - A type that decodes itself (`UnmarshalJSON`) reads its numbers as it chooses.
-- An answer is in JSON where the encoding a client asked for holds no such number ([encodings](../../quarryhttp/README.md#encodings)).
+- An answer is in JSON where the encoding a client asked for holds no such number ([encodings](http-encodings.md)).
 
 ## Documents in json and text columns
 

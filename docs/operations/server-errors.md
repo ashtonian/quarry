@@ -16,14 +16,14 @@ The server's:
   - The database answered with a `FATAL` that ended the session, or with `40003` (statement completion unknown, CockroachDB's ambiguous result).
   - On CockroachDB, the database answered with `57014`, which it answers whether or not the commit took when its `statement_timeout` or `transaction_timeout` cuts a `COMMIT` short ([server-side bounds](limits.md#server-side-bounds)).
 
-  The update may have been applied: read the rows back before retrying a write that is not idempotent. Every other update error means nothing was written. SQLite's commit never leaves its outcome unknown. A request that ends with it is answered 500 E2129 ([failures](../../quarryhttp/README.md#failures)).
+  The update may have been applied: read the rows back before retrying a write that is not idempotent. Every other update error means nothing was written. SQLite's commit never leaves its outcome unknown. A request that ends with it is answered 500 E2129 ([failures](http-binding.md#failures-no-route-answers)).
 
   A one-snapshot list's (`quarry.OneSnapshot()`) unknown `COMMIT` wrote nothing and leaves only its reads unconfirmed. CockroachDB's provider runs the list again on it, as on `ErrSerialization`, so it reaches the caller under `quarrycrdb: <n> attempts:` once they run out. PostgreSQL's returns it, after which the list may be run again as it is.
 - `ErrSerialization`, for example `quarry: devices: owner: transaction aborted to keep transactions serializable: … (SQLSTATE 40001)`: the database aborted the write's transaction because it could not order it among concurrent ones (`40001`), or to break a deadlock (`40P01`). Nothing was kept, and running the whole transaction again may succeed.
   - On CockroachDB a write or a one-snapshot list in a transaction of its own has already run again up to `max_attempts` times (`quarrycrdb: 5 attempts: …`), the list after a failure at any of its statements or at its `COMMIT`. Look for hot rows or long transactions writing the same keys.
   - On PostgreSQL it is returned after one attempt unless the provider was given a retry policy (`quarrypgx.Retries`, `max_attempts` above 1), which runs it again the same way (`quarrypgx: 3 attempts: …`). A `40P01` there involves a writer that locks rows in its own order, as quarry's own lock theirs in key order ([`quarrypgx` retries](../../quarrypgx/README.md#retries)).
   - In the application's transaction it is returned at once; on CockroachDB the transaction is aborted and must be rolled back and run again from its start ([`quarrycrdb` transactions](../../quarrycrdb/README.md#transactions-and-retries)).
-  - A request that ends with it is answered 503 E2128 with `Retry-After` ([failures](../../quarryhttp/README.md#failures)).
+  - A request that ends with it is answered 503 E2128 with `Retry-After` ([failures](http-binding.md#failures-no-route-answers)).
 - `*quarryerr.StatementError`, for example `quarry: devices: page: context deadline exceeded` or `quarry: devices: owner: column name: …`: a statement the database failed, or whose rows did not scan.
   - `Table` and `Statement` name it for a log attribute or a metric label, and the cause is the driver's error: check the request's deadline, the pool, and that the table's columns are the ones the resource reads.
   - An expansion's statement (`expand <name>`) failing with `column reference "quarry__more" is ambiguous` (or another `quarry__` name) means a computed column (`ReadExpr`) of the related resource reads a table column whose name begins with the reserved `quarry__` by its bare name: rename the column ([reserved column names](../reference/providers.md#reserved-column-names)).
@@ -161,7 +161,7 @@ A provider's errors say whose fault a failure is.
 | `ErrSnapshotIsolation` | A list that asks for one snapshot, `OneSnapshot`, in a transaction at `READ COMMITTED` |
 | `ErrNoTransaction` | A locking get, `ForUpdate`, outside a transaction |
 
-The sentinels of [filter](../../filter/README.md#operations) and [patch](../../patch/README.md#operations) are the server's too.
+The sentinels of [filter](../../filter/README.md#when-it-fails) and [patch](../../patch/README.md#when-it-fails) are the server's too.
 
 `exchange.Failure`, which a `quarryhttp` binding answers every error no route answers by, reads each as an answer with its catalog message alone ([failures](../guides/error-handling.md#failures)):
 

@@ -7,8 +7,8 @@ Quarry's HTTP contract is one route table per resource and the schema routes. [`
 
 Where it is documented, called and served:
 
-- [Routes](../../exchange/README.md#routes) lists every route and its answer.
-- [Conditional requests](../../exchange/README.md#conditional-requests) lists the entity-tags and preconditions, and [preferences](../../exchange/README.md#preferences) `Prefer`.
+- [Routes](http-routes.md) lists every route and its answer.
+- [Conditional requests](conditional-requests.md) lists the entity-tags and preconditions, and [preferences](conditional-requests.md#preferences) `Prefer`.
 - The TypeScript SDK and `quarry/client` call these routes ([server contract](../../sdk/ts/README.md#server-contract)).
 - The [example server](../../examples/server/) serves them, and `exchangetest` holds another binding to them ([`quarry/exchange/exchangetest`](../../exchange/exchangetest/README.md)).
 - [`quarry/quarryopenapi`](../../quarryopenapi/README.md) describes the same tables as an OpenAPI 3.1 document, each status a route answers with the codes it may carry, for a client generated in a language quarry has no SDK for.
@@ -131,7 +131,7 @@ The query string on either body transport may carry only the parameters the endp
 
 - A missing, repeated or unsupported type is 415 E2123.
 - A malformed document in a supported format is 422 E2086.
-- If no encoding that carries the page satisfies `Accept`, the response is 406 with no body. An encoding does not carry a page that holds a number it has no form for ([encodings](../../quarryhttp/README.md#encodings)).
+- If no encoding that carries the page satisfies `Accept`, the response is 406 with no body. An encoding does not carry a page that holds a number it has no form for ([encodings](http-encodings.md)).
 
 Replay the document with `If-None-Match` to revalidate. Quarry reapplies scope and policy, then tags the selected page using the collection path, tenant, response media type and encoded bytes. A match returns 304 with the same `ETag`, `Vary` and cache policy. A failed `If-Match` returns 412 E2094. The default `Cache-Control: private, no-cache` requires revalidation. Byte ranges are ignored. Use cursors for pagination.
 
@@ -146,6 +146,14 @@ Access-Control-Expose-Headers: Accept-Query, ETag
 ```
 
 [`cors_integration_test.go`](../../examples/server/cors_integration_test.go) holds such a middleware, and the example server behind it, to that exchange.
+
+### Discovery
+
+`quarryhttp.WithQueryDiscovery()` lets `Mount` register `OPTIONS` on QUERY collections unless the route table supplies it.
+
+- `Allow` lists the mounted collection methods, including HEAD for GET. ServeMux also lists them on 405.
+- `Accept-Query` on OPTIONS, QUERY results and QUERY media refusals lists JSON and the enabled codecs. A codec needs a concrete media type.
+- Leave discovery off when the application handles OPTIONS, including catch-all preflights. If you enable it, handle browser preflights in middleware before routing and authentication. The binding sets no CORS policy.
 
 ## One row's URL
 

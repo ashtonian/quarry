@@ -22,7 +22,11 @@ import (
 // required tags (MemberRules). A rule tag it cannot read is kept as the
 // field's CheckMemberRules error, never a failure of the walk, which reads
 // stored documents too. StructFieldsOf is the walk with quarry's row rules.
-// Each type is walked once.
+// A type that codes itself as JSON (CustomJSON) still has its fields
+// named. The key validation of stored documents names members the same
+// way, through internal/shapes. Each type is walked once, and the walk is
+// kept for the life of the process: types are finite and never unloaded,
+// so the cache holds one entry per type asked for and has no other bound.
 func JSONFieldsOf(t reflect.Type) (*StructFields, error) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()

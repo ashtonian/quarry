@@ -35,7 +35,7 @@ func NewSchemaRegistry() *SchemaRegistry {
 // over it registered is ErrRegistered, and the registry is unchanged:
 // register the one resource whose grammar discovery describes. A view
 // (quarry.Resource.WithPaths, In), a value for one request, is not
-// registered.
+// registered, and a nil resource is refused.
 func RegisterResource[T any](r *SchemaRegistry, res *quarry.Resource[T]) error {
 	table := tableOf(res)
 	err := registerTable(r, table)
@@ -78,7 +78,8 @@ func RegisterResources(r *SchemaRegistry, rs *quarry.Resources) error {
 // declarations to serve its cached one. view's error fails the request: a
 // parse error is answered as its problem (SchemaRoutes), so an unknown
 // tenant can be E2078, and any other 500/E2121. A resource it returns that
-// is neither res nor a view of it fails the request too.
+// is neither res nor a view of it fails the request too. A nil view is
+// refused at registration.
 func RegisterResourceViews[T any](r *SchemaRegistry, res *quarry.Resource[T], view ViewFunc[T]) error {
 	table := tableOf(res)
 	views := untypedViews(view)

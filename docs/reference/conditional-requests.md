@@ -1,0 +1,34 @@
+# Conditional requests and preferences
+
+How the routes `exchange.Routes` builds name a row's state with an entity-tag, hold a write to the state the client read (`If-Match`, `If-None-Match`; RFC 9110 §13), and apply a request's `Prefer` (RFC 7240). Read it to write a client that does not lose updates, or to choose a tagger for a server.
+
+- **The routes themselves** are in [HTTP routes](http-routes.md).
+- **Choosing and mounting a tagger** is in [serve over HTTP](../guides/serve-over-http.md#entity-tags), and concurrent writes without HTTP in [write concurrency](../guides/write-concurrency.md).
+
+## Conditional requests
+
+`exchange.WithTagger` names each row's state with an `exchange.Tagger`. Without one no route sends an `ETag`, and an `If-Match` naming a tag is 412 E2094.
+
+- **Answers.** A get, and a one-row create, replace, patch or restore, send the row's tag as a strong `ETag` (`"…"`). A get whose `If-None-Match` names it, or is `*`, is 304 with no body.
+- **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs through `exchange.Conditional`: in a transaction of its own (`quarry.Provider.Transact`) it reads the row with `quarry.ForUpdate` and what the tagger reads, holds the preconditions to the row's tag, and only then writes.
+  - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
+  - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).
+- **Required preconditions.** `exchange.RequirePreconditions` refuses a one-row replace, patch or delete without `If-Match` as 428 E2095, so no client writes a row without naming the state it read.
+- **Collections.** [QUERY](http-requests.md#http-query) validates the encoded page after applying the current scope.
+  - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
+  - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`quarry.Table.Exists` on the writer, under a scope with `IncludeDeleted`), and only for a refused restore.
+- **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, never read as no condition.
+
+Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong comparison, then `If-None-Match` by weak comparison.
+
+- **In a handler of your own.** `exchange.Tag` gives the tag of a row a write left, in the write's transaction, and `exchange.Conditional` is the building block for an application's own conditional write.
+- **Taggers.** [`exchange/rowtag`](../../exchange/rowtag/README.md) holds two (`rowtag.Version`, `rowtag.Digest`). An application that already versions or tags its rows returns its own, so the tags its clients and caches hold stay valid.
+
+## Preferences
+
+Every route reads `Prefer` (RFC 7240 §2: several fields, comma lists, parameters, quoted strings) and answers `Vary: Prefer`.
+
+- `return=minimal` on a write: a create answers 201 with no body (204 for an empty array, which creates nothing), a replace, patch, delete or restore 204, the `Location` and `ETag` still sent.
+- `return=representation` on a write: the default answer.
+- `handling=strict`: a preference the server does not recognise, or the route cannot apply (`return=` on a read; both `return=` values at once), is 400 E2102, `details.tokens` naming them, before anything runs. Without it they are ignored.
+- `Preference-Applied` names what the answer honoured, when the request sent any preference.

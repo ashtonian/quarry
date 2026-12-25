@@ -50,7 +50,7 @@ type CatalogColumn struct {
 	// of them, stores, by the precision its type declares, through any
 	// domain: a microsecond for one that declares none, a millisecond for
 	// timestamptz(3), a second for timestamptz(0). It is zero for a column of
-	// any other type.
+	// any other type. quarry.UpdatedAt's stamp steps by it.
 	Resolution time.Duration
 	// HasDefault reports that the database fills the column when an insert
 	// leaves it out: the column or a domain it is declares a default (a

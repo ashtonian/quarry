@@ -88,8 +88,12 @@ Looked up, not read through.
 | [Filter grammar and operators](reference/filter-grammar.md) | The filter grammar and the operators each type takes |
 | [Value types](reference/value-types.md) | Dates, timestamps, bytes, intervals, network values, enums, decimals |
 | [Value model](reference/value-model.md) | How request documents decode, another JSON library, numbers in stored documents |
+| [HTTP routes](reference/http-routes.md) | Every route a resource serves: method, path, body, answer, and the rules they share |
 | [HTTP requests](reference/http-requests.md) | Request parameters, POST and QUERY bodies, row URLs, media types |
+| [Conditional requests and preferences](reference/conditional-requests.md) | Entity-tags, `If-Match`, `If-None-Match` and `Prefer` |
+| [HTTP encodings](reference/http-encodings.md) | Codecs beside JSON, and another JSON encoder |
 | [Schema routes](reference/schema-routes.md) | The routes that serve schema documents |
+| [The OpenAPI document](reference/openapi-document.md) | What `quarryopenapi` describes, how types become components, where it says less than the server |
 | [Error codes](reference/error-codes.md) | Every code, its HTTP status and meaning |
 | [Capabilities](reference/capabilities.md) | What each provider does with each kind of request |
 | [Providers](reference/providers.md) | SQLite, PostgreSQL and CockroachDB compared |
@@ -107,6 +111,7 @@ Running quarry in production.
 | [Failure modes](operations/failure-modes.md) | What fails at startup, on a request, on a write and when the database fails |
 | [Trust boundaries](operations/trust-boundaries.md) | What the server decides and what a caller can influence |
 | [Server errors](operations/server-errors.md) | Each server-side error, what causes it and what to do |
+| [Operate the HTTP binding](operations/http-binding.md) | How the binding answers a failure, what its reporter receives, troubleshooting, cost of a request |
 | [The catalog check](operations/catalog-check.md) | What quarry verifies against the database's catalog at startup |
 | [Observe stages](operations/observability.md) | Stage observers, statement names, metrics and logs |
 | [Query costs and limits](operations/limits.md) | Request budgets and server-side bounds |

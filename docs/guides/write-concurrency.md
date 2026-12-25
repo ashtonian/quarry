@@ -10,7 +10,7 @@ Three tools keep concurrent writers from losing each other's work, each on every
 - A row a `SkipUnchanged` write leaves, and a membership write that moves no membership, keep their version.
 - The column is an integer that holds no NULL, and no call increments or stamps it (`Increment` and `Stamp` of it are refused).
 
-A server compares the version a client read with the row's, in the transaction that writes it after a get with `ForUpdate`, so a client that read a stale row is refused instead of overwriting the newer one. Over HTTP the item routes do this for an `If-Match` (`exchange.Conditional`), with `rowtag.Version` naming each row's state by its version ([conditional requests](../../exchange/README.md#conditional-requests)).
+A server compares the version a client read with the row's, in the transaction that writes it after a get with `ForUpdate`, so a client that read a stale row is refused instead of overwriting the newer one. Over HTTP the item routes do this for an `If-Match` (`exchange.Conditional`), with `rowtag.Version` naming each row's state by its version ([conditional requests](../reference/conditional-requests.md)).
 
 A membership is part of that state: a write that adds or removes one moves the row's version and its `UpdatedAt` stamp, by the strictly increasing rule a column write stamps by ([update stamps](lifecycle-columns.md#update-stamps)). So a client that read the row before another writer moved its memberships is refused too, whichever column its ETag reads.
 

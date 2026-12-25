@@ -40,12 +40,12 @@ Operations SQL cannot express — `move`, `copy`, `test`, any other write of an 
 - `application/json-patch+json` (`quarry.MediaTypeJSONPatch`) is a JSON Patch.
 - Any other media type, or none, is 415 E2123, its `details.accept` the three types ([body media types](../reference/http-requests.md#body-media-types)).
 
-The body is read no further than `MaxInputSize`, the size the patch parsers hold a body to, or 1 MiB when `MaxInputSize` is unlimited (`(*core.ParserConfig).PatchBodyLimit`); a longer one is E2063. A binding that speaks another encoding carries the body to JSON text first, its media type with it (`application/merge-patch+msgpack` to `application/merge-patch+json`: [encodings](../../quarryhttp/README.md#encodings)).
+The body is read no further than `MaxInputSize`, the size the patch parsers hold a body to, or 1 MiB when `MaxInputSize` is unlimited (`(*core.ParserConfig).PatchBodyLimit`); a longer one is E2063. A binding that speaks another encoding carries the body to JSON text first, its media type with it (`application/merge-patch+msgpack` to `application/merge-patch+json`: [encodings](../reference/http-encodings.md)).
 
 A body that cannot be read to its end, because the client went away or sent less than its `Content-Length`, is a `*quarryerr.BodyReadError` wrapping the reader's error, for a patch and a list body alike.
 
 - It is not a `quarryerr.Error`, so `exchange.Problem` returns it as it is and a route returns it unanswered.
-- It is not a server fault: the binding answers it 400 E2125 ([failures](../../quarryhttp/README.md#failures)) and hands it to the reporter under that code, to log at `WARN`, as the [example server](../../examples/server/server.go) does, without an `ERROR` entry.
+- It is not a server fault: the binding answers it 400 E2125 ([failures](../operations/http-binding.md#failures-no-route-answers)) and hands it to the reporter under that code, to log at `WARN`, as the [example server](../../examples/server/server.go) does, without an `ERROR` entry.
 
 ## Patches built in code
 

@@ -94,13 +94,20 @@ const relationTarget = "target__"
 // Without one, the insert reads the owners and the values as the rows the
 // dialect renders for them, each key typed as its column.
 //
+// A pair table's column and its target's key are read as the dialect
+// equates them (filtersql.Dialect.EquatedKey): on CockroachDB a CITEXT key
+// against a STRING one is read as a STRING. An insert leaves out a pair the
+// table holds under another spelling, a decimal "1.50" in a text column
+// for 1.5.
+//
 // No owners need no statements. An operation it cannot render is an error: a
 // relation whose columns do not pair or are not typed
 // (core.RelationSchema.Check), a tenant-scoped pair table without
 // RenderRelationOpOptions.TenantValue (or Unscoped), target keys the tenant
 // completes without TenantValue, an add or remove with no values, a null
 // value, a key of another length than its columns, or a value its column's
-// type cannot hold.
+// type cannot hold. A key holding an integer above int64 is
+// corevalue.ErrIntegerBeyondStorage.
 func RenderRelationOp(op RelationPatchOp, dialect filtersql.Dialect, ownerKeys []core.Key, opts RenderRelationOpOptions) ([]RenderedRelationStatement, error) {
 	if op.Schema == nil {
 		err := errors.New("patch: relation patch op has nil schema")

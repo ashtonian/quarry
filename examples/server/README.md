@@ -60,7 +60,7 @@ flowchart LR
 - A get, replace, patch, delete or restore of a missing product, another tenant's included, or of a key its columns cannot hold, is 404 `E2101`. A batch's missing keys, and those its column cannot hold, are its `failed` items, each `E2101`.
 - A batch patch or delete that names no `id[]` key, or a write given a query parameter its route does not read, is 422 `E2067`.
 - A batch create of more than 100 rows is 422 `E2096`, and a batch patch or delete of more than 100 keys 422 `E2098`.
-- A failure no request is to blame for is answered by the binding with quarry's code ([failures](../../quarryhttp/README.md#failures)) and logged by the example's reporter (`report`):
+- A failure no request is to blame for is answered by the binding with quarry's code ([failures](../../docs/operations/http-binding.md#failures-no-route-answers)) and logged by the example's reporter (`report`):
   - A request body the client did not finish sending is 400 `E2125`, logged at WARN.
   - A request that outlives `--request-timeout` is 504 `E2127`, logged at WARN.
   - A request whose client left is 499 `E2126`, which no client reads, logged at DEBUG.
@@ -421,7 +421,7 @@ Every route but `GET /readyz` and `GET /openapi.json` takes `Authorization: Bear
 
 The binding speaks JSON and MessagePack (`quarryhttp.WithCodec(msgpack.Codec)`, httpx's codec, which carries the JSON data model):
 
-- An answer is MessagePack where `Accept` prefers `application/msgpack` (`Vary: Accept`), but JSON, by its `Content-Type`, where it holds a number MessagePack does not (an integer beyond 64 bits in `labels`; [encodings](../../quarryhttp/README.md#encodings)).
+- An answer is MessagePack where `Accept` prefers `application/msgpack` (`Vary: Accept`), but JSON, by its `Content-Type`, where it holds a number MessagePack does not (an integer beyond 64 bits in `labels`; [encodings](../../docs/reference/http-encodings.md)).
 - A body may be sent as `application/msgpack`, `application/merge-patch+msgpack` or `application/json-patch+msgpack`, read as the JSON it carries. One the codec does not decode is 422 `E2086`.
 
 | Route | SDK call | Served by |
@@ -475,7 +475,7 @@ The failures the binding answers (400 `E2125`, 499 `E2126`, 500 `E2129` and `E21
 `internal/productsapi` is a Go client [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) generates from `openapi.json` (`go tool oapi-codegen`, run by `go generate ./internal/productsapi`): the client a language quarry has no SDK for gets from the document alone. Its integration test:
 
 - Lists, pages by the query string and by a body, filters by the JSON filter and the flat parameters, creates, merge-patches and gets a product on each database through it.
-- Writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../../quarryopenapi/README.md#application-types)).
+- Writes and reads back a product's `parts`, whose type holds itself and is one generated type for each use (`Part`, `PartCreate`, `PartReplace`: [application types](../../docs/reference/openapi-document.md#application-types)).
 - Reads a 404's code from the generated problem type.
 
 The generated client uses POST for body lists. The 3.1 QUERY extension becomes a native operation through `UseOpenAPI32` for exchange validation. Both document versions are validated.

@@ -23,7 +23,9 @@ import (
 )
 
 // Route is one entry of the route table: what a binding registers in its
-// router's syntax, and the function that serves it.
+// router's syntax, and the function that serves it. A description of the
+// routes, such as quarryopenapi's OpenAPI document, reads the table
+// instead of restating it.
 type Route struct {
 	// Operation is the verb the route serves; "" for a schema route.
 	Operation quarry.Operation

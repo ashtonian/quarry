@@ -14,9 +14,9 @@ import (
 
 // JSONText is a Body that is JSON text already: a binding's JSON encoding
 // writes it as it is, its Len bytes through WriteTo, and another encoding
-// reads it through MarshalJSON. The schema routes answer with one, so a
-// document the registry encoded once is written without being encoded
-// again.
+// reads it through MarshalJSON. The schema routes answer with one, an
+// EncodedSchema, so a document the registry encoded once is written
+// without being encoded again.
 type JSONText interface {
 	json.Marshaler
 	io.WriterTo

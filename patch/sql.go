@@ -51,7 +51,8 @@ type PatchSQLResult struct {
 	// ChangePredicate, rendered with WithChangePredicate, is true for a row
 	// the SET clause's patch columns would change: a parenthesized OR of
 	// null-safe comparisons of each column with the expression it is set to,
-	// over the SET clause's own placeholders and no arguments of its own. It
+	// over the SET clause's own placeholders and no arguments of its own,
+	// so a caller may AND or OR it as one operand. It
 	// leaves out the auto-timestamp and increments, so ANDed into an UPDATE's
 	// WHERE it keeps them from moving on a row the patch leaves as it is.
 	// Empty when SetClause is.
@@ -350,6 +351,11 @@ func (cfg *patchSQLConfig) now() time.Time {
 // type does not make its parent an object (E2070). Apply those through the typed document path instead. What the
 // composition refuses is refused before anything is rendered, so a patch
 // every store refuses is refused alike whatever dialect it is rendered for.
+// What the dialect's database cannot write, test or compare is refused as
+// the operation's E2070 too (quarryerr.CodeOpNotSQLCompilable), naming the
+// operation's path. A relation operation's target key above int64, which
+// no store holds, is E2077 on the operation's path, here and from
+// ComposePatch.
 func BuildPatchSQL(patch *ParsedPatch, dialect filtersql.Dialect, opts ...PatchSQLOption) (*PatchSQLResult, error) {
 	cfg := newPatchSQLConfig(opts)
 	c, err := compose(patch, cfg)

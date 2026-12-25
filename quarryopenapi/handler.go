@@ -24,8 +24,11 @@ const etagBytes = 16
 // Handler serves doc, encoded once, to GET and HEAD. Its ETag is the
 // encoding's digest, so a client's If-None-Match is answered 304 while the
 // document is unchanged, and If-Match evaluated as quarry's routes
-// evaluate it (exchange.Found). Changing doc after Handler returns changes
-// nothing it serves.
+// evaluate it (exchange.Found): 412 where it names another tag. The tag is
+// the first 16 bytes of the encoding's SHA-256, base64url. Any other
+// method is 405 with Allow: GET, HEAD. A document that does not encode is
+// refused here, never at request time. Changing doc after Handler returns
+// changes nothing it serves.
 func Handler(doc *Document) (http.Handler, error) {
 	body, err := json.Marshal(doc)
 	if err != nil {

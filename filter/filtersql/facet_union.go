@@ -102,8 +102,11 @@ func WithFacetFrom(from string) BuildFacetQueryOption {
 // joined and grouped column by column, and its bucket key is its text
 // (corevalue.KeyText). Range facets on a relation field are rejected here.
 //
-// Errors when the schema is nil, no facets are requested, or any requested
-// field is missing or not [filter.FieldSchema.Facetable].
+// Errors when the schema is nil, no facets are requested, any requested
+// field is missing or not [filter.FieldSchema.Facetable], or a facet is one
+// filter.CheckFacet refuses: terms on a type with no key every backend
+// reads alike, a range off a scalar number field, ranges that are
+// unbounded, inverted or overlapping.
 func BuildFacetQuery(
 	schema *filter.ResourceSchema,
 	dialect Dialect,

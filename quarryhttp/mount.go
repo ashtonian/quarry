@@ -17,7 +17,8 @@ import (
 // parameters as ServeMux wildcards, each answered by Handler. A path that
 // is neither "" nor absolute, or that ends in "/", is refused; a pattern
 // that conflicts with one the router holds panics, as ServeMux.Handle
-// does. WithQueryDiscovery adds OPTIONS unless routes already supply it.
+// does. A GET route answers HEAD too, as ServeMux routes it.
+// WithQueryDiscovery adds OPTIONS unless routes already supply it.
 func (b *Binding) Mount(router Router, path string, routes []exchange.Route) error {
 	if router == nil {
 		err := errors.New("quarryhttp: Mount needs a router")

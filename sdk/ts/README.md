@@ -885,7 +885,7 @@ A `message` of `""` is a body that states none, which this client reads as the s
   - A create of a key the client gives is 409 E2093 once it landed, while one of a key the server generates creates a second row.
   - A patch without `ifMatch` is not, unless the server makes it so.
   - A `request` is as its method and route are.
-  - Of the server's failures ([failures](../../quarryhttp/README.md#failures)), a 503 E2128 kept nothing and says when to send the request again in `Retry-After`, a 500 E2129 may have been applied, so read before sending a write again, and a 504 E2127 is the server's own deadline.
+  - Of the server's failures ([failures](../../docs/operations/http-binding.md#failures-no-route-answers)), a 503 E2128 kept nothing and says when to send the request again in `Retry-After`, a 500 E2129 may have been applied, so read before sending a write again, and a 504 E2127 is the server's own deadline.
 - *Connections*: a `request` with `response: "none"` cancels the body of a 2xx it does not read, so the connection is released at once rather than when the response is collected.
 - *Memory*: every response body, an error body included, is read up to `maxResponseBytes` (10 MiB by default); past it the client stops reading and cancels the body, so one answer holds at most that much, beside the last chunk the platform delivered.
 - *Encoding*: a JSON payload without `null` is written by `JSON.stringify` alone. One holding `null` (a removal, a NULL filter) may hide a value written as `null`, so it is written again with a replacer that checks every member, several times `JSON.stringify`'s cost on that payload: microseconds for a patch, tens of microseconds for a 1000-element document.

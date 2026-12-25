@@ -34,8 +34,9 @@ func KeyText(key core.Key) string {
 // paired by position with types: read as the database holds it
 // (StoredValue), so a driver.Valuer stands for the value it writes, then
 // normalized as its column's type (NormalizeScalar). It is the one rule a
-// key is bound and compared by — an update's target, the owner of the
-// relation rows it writes, a relation's member, a key set's key — so two
+// key is bound and compared by — a parsed key, an update's target, the
+// owner of the relation rows it writes, a relation's member, a key set's
+// key — so two
 // spellings of one key (an int32 and a uint64, a UUID in either case) name
 // one row wherever they are bound. A key of another number of values than
 // types is an error; a value that is NULL, of no scalar type (core.IsKeyType)

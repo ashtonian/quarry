@@ -4,7 +4,7 @@
 
 The Go resource client of a quarry server: it sends the requests [`quarry/client`](../README.md) builds and decodes their answers, over an `*http.Client` built with [`httpx`](https://github.com/ashtonian/pkg/blob/main/httpx/README.md). A generated Go SDK emits a resource's row, create, merge-patch and catalog types and binds the resource to a `Client`; everything between a typed call and the server's answer is here, once, instead of in every SDK.
 
-A `Client` serves the routes quarry defines for a collection ([exchange](../../exchange/README.md#routes)):
+A `Client` serves the routes quarry defines for a collection ([exchange](../../docs/reference/http-routes.md)):
 
 - a list (a GET with the query, or the same request as a JSON body, by POST or QUERY, once the URL would pass `Config.MaxURLLength`), a walk over its pages, and its facets;
 - a get of one row with its includes, mask and expansions, and its `ETag`;
@@ -397,7 +397,7 @@ Metrics, logs and traces of each request come from the `*http.Client` (`httpx.Wi
 When a call fails:
 
 - `*client.Error` with a code: the server refused the request ([error catalog](../../docs/reference/error-codes.md)). A 422 names the field or operator; compare the request with the server's schema document (`Collection.Schema`).
-- `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](../../quarryhttp/README.md#failures)).
+- `*client.Error` with a failure's code: the server failed the request, and no request is to blame ([failures](../../docs/operations/http-binding.md#failures-no-route-answers)).
   - A 503 E2128 is a transaction the database aborted, which kept nothing: httpx's `RetryTransport` waits the `Retry-After` and sends again the requests it may replay, and a create, a patch or a restore is the caller's to send again.
   - A 500 E2129 is a commit whose outcome is unknown: read the rows before sending a write again.
   - A 504 E2127 is the server's own deadline, which `RetryTransport` retries as it does a 503.

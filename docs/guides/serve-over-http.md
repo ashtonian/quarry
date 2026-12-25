@@ -46,7 +46,7 @@ A failed statement is a `*quarryerr.StatementError` naming the resource's table 
 
 A write's error means nothing it wrote is kept, except `quarry.ErrCommitUnknown`: the `COMMIT`'s outcome is unknown and it may have been applied, so read before retrying ([which commits](write-concurrency.md#transactions-run-again)). `quarry.ErrSerialization` is a transaction the database aborted to keep transactions serializable (PostgreSQL's and CockroachDB's `40001`, PostgreSQL's deadlock `40P01`): nothing was kept, and running the whole transaction again may succeed.
 
-A route returns each unanswered, and the binding answers the request for it ([failures](../../quarryhttp/README.md#failures)):
+A route returns each unanswered, and the binding answers the request for it ([failures](../operations/http-binding.md#failures-no-route-answers)):
 
 - 500 E2129 for the unknown commit.
 - 503 E2128 with `Retry-After` for the abort.
@@ -79,7 +79,7 @@ A route returns each unanswered, and the binding answers the request for it ([fa
    - An answer and an error is a server failure the route answered without disclosing it, to send and report.
 3. Encode the body, as `encoding/json` writes it, or as it is for `exchange.JSONText`. One that does not encode is the application's failure to answer, with none of the response's header fields. Then send the `exchange.Response`: the contract's header fields (`ResponseHeader.All()`), the status and the body.
    - A binding that offers several encodings picks the one `Accept` prefers with `exchange.Negotiate`.
-   - Another encoder of the same JSON is the binding's to offer, as `quarryhttp.WithJSONEncoder` is ([another JSON encoder](../../quarryhttp/README.md#another-json-encoder)).
+   - Another encoder of the same JSON is the binding's to offer, as `quarryhttp.WithJSONEncoder` is ([another JSON encoder](../reference/http-encodings.md#another-json-encoder)).
 
 `exchangetest.Check` replays the recorded exchanges of `testdata/sdk_wire.json` through the binding and compares each status, contract header field and decoded body with the recording; `exchangetest.Router` is the reference binding with no HTTP stack, and `exchangetest.Handler` adapts any `net/http` handler for it ([exchangetest](../../exchange/exchangetest/README.md)).
 
@@ -88,7 +88,7 @@ A route returns each unanswered, and the binding answers the request for it ([fa
 JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose codec carries the JSON data model: `Encode` writes what `encoding/json` writes for a value, field masks and `json:"-"` included, and decoding into a `*json.RawMessage` gives the document's JSON text.
 
 - A request body in the codec's media type is carried to JSON text before the route reads it, `application/merge-patch+<subtype>` and `application/json-patch+<subtype>` with it.
-- An answer is written in the encoding the request's `Accept` prefers of those that carry it, JSON winning a tie, with `Vary: Accept`, so a client reads an answer by its `Content-Type` ([encodings](../../quarryhttp/README.md#encodings)).
+- An answer is written in the encoding the request's `Accept` prefers of those that carry it, JSON winning a tie, with `Vary: Accept`, so a client reads an answer by its `Content-Type` ([encodings](../reference/http-encodings.md)).
 
 `httpx/codec/msgpack` is one such codec, which the [example server](../../examples/server/README.md) speaks. `exchangetest.Check` in the codec holds it to the contract: a codec that reflects over Go structs, or carries a number through `float64`, fails it.
 
@@ -98,7 +98,7 @@ JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose code
 
 - A get and a one-row create, replace, patch or restore send it as the `ETag`.
 - A get whose `If-None-Match` names it is 304.
-- A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../../exchange/README.md#conditional-requests)).
+- A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../reference/conditional-requests.md)).
 
 `exchange.RequirePreconditions()` refuses such a write without `If-Match` (428 E2095).
 

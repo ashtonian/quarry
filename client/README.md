@@ -297,7 +297,7 @@ A generator emits, per resource, from its schema document (`Schema`):
 - **A merge-patch struct** of `Nullable` members tagged `omitzero`, one per `patch.paths` entry; `Relation.Add`, `Remove` and `Replace` for membership paths (`relation: true`), with `Quoted` keys where `key` or `wire` says `string`.
 - **The key**: `ItemPath` takes a value per `key` column, in order.
 
-The routes are those `quarry/exchange` builds ([routes](../exchange/README.md#routes)). Send:
+The routes are those `quarry/exchange` builds ([routes](../docs/reference/http-routes.md)). Send:
 
 - `ListQuery.Values` (a list's `ListParams.Untyped` is its `ListQuery`) on a GET of the collection's path, or `ListQuery.Body` as a POST to the collection's `/query` or a [QUERY](../docs/reference/http-requests.md#http-query) of the collection's path when the URL would be too long.
 - The facets as a list with `NoRows`.

@@ -37,7 +37,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2091 | 422 | A create body names a member a create does not take from a client: a server, read-only, tenant, lifecycle or computed field, or the key under `GeneratedKeys` or `DatabaseKeys`; a replace body names a member the resource stores no column of |
 | E2092 | 409 | A replace body carries a member the replace does not write (the key, the tenant, a lifecycle, `create`, `server`, computed or read-only field) with a value other than the stored one; nothing is written |
 | E2093 | 409 | A write the key or a declared `Unique` refuses: the value is held by another row; `details.key` or `details.constraint` names which, and `Index` the batch row (`quarry.ErrConflict`) |
-| E2094 | 412 | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists; nothing is written ([conditional requests](../../exchange/README.md#conditional-requests)) |
+| E2094 | 412 | `If-Match` names no tag the row has, or `If-None-Match: *` names a row that exists; nothing is written ([conditional requests](conditional-requests.md)) |
 | E2095 | 428 | A one-row replace, patch or delete without `If-Match` on routes built with `exchange.RequirePreconditions` |
 | E2096 | 422 | A create batch of more rows than its `MaxRows` (`WriteLimits`); also matches `quarry.ErrTooManyRows` |
 | E2097 | 422 | Two rows of a create batch share a key, or the values of a declared `Unique` (NULLs distinct); `details.rows` names both |
@@ -45,7 +45,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2099 | 409 | A reference refuses the write, the schema's foreign key's: a delete a has-many's `Restrict` or a belongs-to refuses, or a row naming a related row that does not exist or is another tenant's ([references](../guides/relations.md#references)); the constraint is not named |
 | E2100 | 422 | A check constraint refuses the row; the constraint is not named |
 | E2101 | 404 | The scope reaches no row with this key: none is stored, it is outside the scope, or no key column holds the text; in a batch, a `failed` entry |
-| E2102 | 400 | `Prefer: handling=strict` with a preference the route does not apply; `details.tokens` names them ([preferences](../../exchange/README.md#preferences)) |
+| E2102 | 400 | `Prefer: handling=strict` with a preference the route does not apply; `details.tokens` names them ([preferences](conditional-requests.md#preferences)) |
 | E2103 | 422 | A create's `on_conflict` target of a tenant-scoped resource does not hold the tenant column, so another tenant's row could conflict; `details.constraint` names the target, the key's none ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
 | E2104 | 422 | A create's `on_conflict` target holds a column the server or the database fills (a generated or database key, part of a generated composite key under `ClientOrGeneratedKeys`, or a `DatabaseDefault` column). `details.constraint` names the unique constraint when the target is a named constraint ([resolving conflicts](../guides/creates.md#resolving-conflicts)) |
 | E2112 | 400 | Invalid geo coordinates or box |

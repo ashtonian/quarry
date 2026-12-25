@@ -406,7 +406,7 @@ Under `READ COMMITTED`, PostgreSQL's default, quarry's own writes lock the rows 
 - A trigger that raises one.
 - Sessions whose `default_transaction_isolation` (the DSN, the pool's `RuntimeParams`, the role's or the database's) is stricter, under which `40001` is routine.
 
-By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_attempts` 1) and returns the abort, so the caller decides: served through `quarryhttp`, it is answered `503` E2128 with `Retry-After` ([failures](../quarryhttp/README.md#failures)). Given a retry policy (`Retries`, or `max_attempts` above 1, with `retry_backoff` and `retry_backoff_max`) it runs the transaction again as [`quarrycrdb`](../quarrycrdb/README.md#transactions-and-retries) does by default, through the pgx transport they share:
+By default the provider runs each transaction once (`DefaultMaxAttempts`, `max_attempts` 1) and returns the abort, so the caller decides: served through `quarryhttp`, it is answered `503` E2128 with `Retry-After` ([failures](../docs/operations/http-binding.md#failures-no-route-answers)). Given a retry policy (`Retries`, or `max_attempts` above 1, with `retry_backoff` and `retry_backoff_max`) it runs the transaction again as [`quarrycrdb`](../quarrycrdb/README.md#transactions-and-retries) does by default, through the pgx transport they share:
 
 | Where it runs | With a retry policy | What is kept | Tested by |
 |---|---|---|---|

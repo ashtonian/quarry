@@ -60,7 +60,7 @@ The same integer as a target key is the caller's `quarry.ErrKeyInvalid`, and as 
 `exchange.Coded(err)` returns the coded error a client is answered with: a `*quarryerr.Error` anywhere in the chain, or a store refusal coded as above, which wraps the store's error so `errors.Is` and `errors.As` still find it.
 
 - `exchange.Status(quarryerr.Code(pe.Code))` is its status; expose `Code`, `Message`, and appropriate `Details` in the error envelope.
-- `Details` is keyed by `quarryerr.DetailField` (`"field"`, the request field a refusal is about, as the request named it: [the field rule](../../core/README.md#api-reference)) and `quarryerr.DetailParameter` (`"parameter"`, the list parameter).
+- `Details` is keyed by `quarryerr.DetailField` (`"field"`, the request field a refusal is about, as the request named it: [the field rule](../../quarryerr/README.md#which-field-an-error-names)) and `quarryerr.DetailParameter` (`"parameter"`, the list parameter).
 - Treat unrelated database/internal errors through your normal server error handling rather than labeling every failure a bad request.
 - Do not leak underlying SQL or credentials through error details.
 
@@ -86,7 +86,7 @@ A limit both grammars enforce, such as E2063, is one value. The package imports 
 
 ## Failures
 
-A request can fail with no fault in it: the database aborts its transaction, its deadline passes, the server breaks. A route returns such an error unanswered, and the binding answers it with a problem like any other, whose message is its code's catalog text and says nothing of the error (`exchange.Failure`). [`quarryhttp` failures](../../quarryhttp/README.md#failures) covers the server's side: the error handler, the reporter and what to log.
+A request can fail with no fault in it: the database aborts its transaction, its deadline passes, the server breaks. A route returns such an error unanswered, and the binding answers it with a problem like any other, whose message is its code's catalog text and says nothing of the error (`exchange.Failure`). [`quarryhttp` failures](../operations/http-binding.md#failures-no-route-answers) covers the server's side: the error handler, the reporter and what to log.
 
 | Answer | The failure | What a client does |
 |--------|-------------|--------------------|

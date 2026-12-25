@@ -11,6 +11,7 @@ import (
 // MarshalJSONTo or UnmarshalJSONFrom, which encoding/json honours too, on
 // its value or its pointer. Its JSON need not follow its Go fields, so what
 // a document of it holds is the type's own business. A nil type is false.
+// It is the one test every reader of a document applies.
 func CustomJSON(t reflect.Type) bool {
 	unmarshalers := shapes.JSONUnmarshalers()
 	customJSON := MarshalsJSON(t) || implementsOnValueOrPointer(t, unmarshalers[:]...)

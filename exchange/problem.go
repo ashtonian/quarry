@@ -9,7 +9,10 @@ import (
 )
 
 // ErrPrecondition matches a write refused because the row's state is not
-// the one If-Match names (errors.Is): E2094, nothing written.
+// the one If-Match names (errors.Is): E2094, nothing written. E2094, E2095
+// (a required If-Match left out) and E2102 (a preference refused under
+// handling=strict) are the contract's own codes: the routes raise them, and
+// no store verb does.
 var ErrPrecondition error = quarryerr.CodePreconditionFailed
 
 // preconditionFailed is the E2094 of a request whose If-Match or

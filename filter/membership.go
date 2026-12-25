@@ -26,6 +26,12 @@ type Lookup struct {
 	// ProjectKey's order, a NULL column's value nil. A membership tests
 	// one field, so only WhereKeyMember tests such a lookup.
 	ProjectKey []string
+	// ProjectText reads each projected column as its text, so that a text
+	// column is tested against a UUID or integer key: PostgreSQL has no
+	// equality between the two. The projected columns hold strings, UUIDs or
+	// integers, whose text is their canonical form, and only a string column
+	// tests such a lookup.
+	ProjectText bool
 	// Where selects the lookup rows; nil selects every row.
 	Where *LookupCond
 	// Filter further selects the lookup rows by a filter over the lookup

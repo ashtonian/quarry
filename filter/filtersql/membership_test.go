@@ -57,6 +57,41 @@ func TestMembership_CompilesToAnInSubquery(t *testing.T) {
 	}
 }
 
+// A lookup that projects text reads its columns as text, the tested column
+// as it is, so an index on it still serves; only a string column tests one.
+func TestMembership_ProjectsText(t *testing.T) {
+	keys := &filter.Lookup{Table: "grants", Project: "resource_id", ProjectText: true}
+	nested := &filter.Lookup{Table: "shares", Project: "doc_id", Where: filter.WhereKeyMember([]string{"owner", "doc_key"}, &filter.Lookup{
+		Table: "grants", ProjectKey: []string{"grantor_id", "resource_id"}, ProjectText: true,
+	})}
+	for name, tc := range map[string]struct {
+		d            Dialect
+		field, tuple string
+	}{
+		"postgres": {
+			Postgres(PostgresConfig{}),
+			`"docs"."id" IN (SELECT "grants"."resource_id"::text FROM "grants")`,
+			`"docs"."id" IN (SELECT "shares"."doc_id" FROM "shares" WHERE ("shares"."owner", "shares"."doc_key") IN (SELECT "grants"."grantor_id"::text, "grants"."resource_id"::text FROM "grants"))`,
+		},
+		"sqlite": {
+			SQLite(),
+			`"docs"."id" IN (SELECT CAST("grants"."resource_id" AS TEXT) FROM "grants")`,
+			`"docs"."id" IN (SELECT "shares"."doc_id" FROM "shares" WHERE ("shares"."owner", "shares"."doc_key") IN (SELECT CAST("grants"."grantor_id" AS TEXT), CAST("grants"."resource_id" AS TEXT) FROM "grants"))`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res, err := NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "id", keys, false))
+			require.NoError(t, err)
+			assert.Equal(t, tc.field, res.Where)
+			res, err = NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "id", nested, false))
+			require.NoError(t, err)
+			assert.Equal(t, tc.tuple, res.Where)
+			_, err = NewSQLBuilder(memberSchema(), tc.d).Build(memberAST(t, "parent_id", keys, false))
+			require.ErrorIs(t, err, filter.ErrPolicyInvalid)
+		})
+	}
+}
+
 // A decimal lookup value compares its column by value, as a decimal
 // field's `$eq` and `$in` do: through DecimalOrder on both sides, so on
 // SQLite a stored "1.50" equals 1.5 and digits beyond float64's precision

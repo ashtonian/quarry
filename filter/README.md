@@ -203,7 +203,7 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 
 ### Lookups
 
-- `Lookup`: `Project`, or `ProjectKey` for a key of several columns, each answer a `core.Key`; `Where`, `Filter`.
+- `Lookup`: `Project`, or `ProjectKey` for a key of several columns, each answer a `core.Key`; `ProjectText` for text tested against UUID or integer keys; `Where`, `Filter`.
 - `LookupCond` (`Types`): the compared columns' types, each comparison then made as a filter compares the type.
 - `WhereEq` / `WhereIn` / `WhereNull` / `WhereMember` / `WhereKeyMember` / `WhereAll` / `WhereAny`.
 

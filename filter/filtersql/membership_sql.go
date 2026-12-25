@@ -33,7 +33,7 @@ func (b *SQLBuilder) buildMember(s *buildState, node *filter.FilterNode) (string
 	left := core.KeyColumn{Table: ref.Table, Column: ref.Column, Expr: FieldExpr(b.dialect, node.Field)}
 	column := l.Projected()[0]
 	right := core.KeyColumn{Table: l.Table, Column: column, Expr: quoteTable(b.dialect, l.Table) + "." + b.dialect.QuoteIdent(column)}
-	operand, projected, err := equatedOperands(b.dialect, left, right, t)
+	operand, projected, err := memberOperands(b.dialect, l, left, right, t)
 	if err != nil {
 		return "", err
 	}
@@ -43,6 +43,26 @@ func (b *SQLBuilder) buildMember(s *buildState, node *filter.FilterNode) (string
 	}
 	member := operand + " IN " + sub
 	return member, nil
+}
+
+// memberOperands are what the tested column left, typed t, and right, the
+// column l projects for it, compare by: the two as a statement equates them
+// (equatedOperands), or left with right's text (filter.Lookup.ProjectText).
+func memberOperands(d Dialect, l *filter.Lookup, left, right core.KeyColumn, t core.TypeInfo) (string, string, error) {
+	if !l.ProjectText {
+		operand, projected, err := equatedOperands(d, left, right, t)
+		return operand, projected, err
+	}
+	if t.Type != core.FieldTypeString || t.Enum != nil {
+		err := filterbase.InvalidLookup(fmt.Sprintf("lookup on %s projects text, which only a string column tests; %s is %s", l.Table, left.Column, t.Type))
+		return "", "", err
+	}
+	tested, err := d.EquatedKey(left, right, t)
+	if err != nil {
+		return "", "", err
+	}
+	text := d.textKey(right.Expr)
+	return tested, text, nil
 }
 
 // lookupRenderFailed is err, the dialect's failure to render a lookup's
@@ -202,7 +222,7 @@ func (b *SQLBuilder) lookupMemberSQL(s *buildState, c *filter.LookupCond, table 
 		right := core.KeyColumn{Table: c.Lookup.Table, Column: projected[i],
 			Expr: quoteTable(b.dialect, c.Lookup.Table) + "." + b.dialect.QuoteIdent(projected[i])}
 		var err error
-		operands[i], selected[i], err = equatedOperands(b.dialect, left, right, t)
+		operands[i], selected[i], err = memberOperands(b.dialect, c.Lookup, left, right, t)
 		if err != nil {
 			return "", err
 		}

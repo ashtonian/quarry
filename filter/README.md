@@ -148,6 +148,21 @@ For `quarry.Resource`, start with the [runnable package example](../README.md#qu
 - `IncludeRows`: what an include query scans: IDs, owners `Truncated` at the cap.
 - `SetInclude` (canonical page projection; empty results omitted) and `SetExpanded` (an expansion's rows, `Page.Expanded`; empty results omitted): functions of a page, compiled where they are called and not for every item type a program lists.
 
+### Groups and aggregates
+
+- `ParseGrouping`: a `GroupingRequest`'s `group_by`, `aggregate`, `group_sort` and `group_limit` against a schema, under `GroupingBounds`, `MaxGroupTerms`, `DefaultMaxAggregates` and `DefaultMaxGroups`.
+- `Grouping`:
+  - `Clone`.
+  - Its `GroupTerm`s with their `TimeUnit`: `UnitHour`, `UnitDay`, `UnitWeek`, `UnitMonth`, `UnitQuarter`, `UnitYear`.
+  - Its `Aggregate`s and its `GroupSort`s, `SortCount`.
+- `CheckGroupingCost`.
+- `Groups` and `Group`: the answer, `Page.Groups`.
+- `AggregateFunc`:
+  - `AggregateCount`, `AggregateSum`, `AggregateAvg`, `AggregateMin`, `AggregateMax`.
+  - `AggregateFuncs`: the functions a type takes.
+  - `ValidateAggregateTag`: an `aggregate` struct tag checked as schema generation parses it.
+- `CheckGroupable` and `CheckAggregatable`: the fields `FieldSchema.Groupable` and `FieldSchema.Aggregates` may mark.
+
 ### Policy
 
 - `ErrPolicyInvalid`: a policy the schema cannot compile. It is a plain error and never a `*quarryerr.Error`: policy is the server's.
@@ -246,6 +261,7 @@ Each one is the rule `filtersql`'s builders and `filtermem.Evaluate` apply ([gra
 | `path_declare.go` | Path declaration: `paths` / `storage` tags, struct members, `PathDecl`, `WithPaths` |
 | `page.go` | Resource `Cursor` and `PageInfo` wire types; `Total`, what the `include_total` parameter asks for |
 | `keyset.go` | Keyset plan, cursors, `NewPage`, `Page[T]` (items, page info, `Relations`, `Truncated`, `Expanded`, `Facets`), `KeyValueOrder` |
+| `group.go` / `aggregate.go` | A list's grouping and its parser, the groups it answers, and the aggregate functions a field takes |
 | `facet.go` | Facet schema, `ValidateFacetTag`, the facet statement and result types, and for a backend counting in Go `FacetBuckets` (the buckets' order) |
 | `relation_parse.go` | Relation predicates: target filters and key shorthand |
 | `elements.go` | Element paths of JSON arrays and scalar arrays' elements |

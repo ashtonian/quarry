@@ -32,17 +32,17 @@ func TestQuarryTagKeys_AreRead(t *testing.T) {
 	readTag := func(t *testing.T, tag string) (read, error) {
 		t.Helper()
 		sf := reflect.StructField{Name: "F", Type: reflect.TypeFor[string](), Tag: reflect.StructTag(`json:"f"` + tag)}
-		tags, err := readTags(sf, k)
+		tags, err := readTags(sf.Tag, k)
 		require.NoError(t, err, tag)
-		enum, bounds, err := readConstraints(sf)
+		enum, bounds, err := readConstraints(sf.Tag)
 		require.NoError(t, err, tag)
-		rules, rulesErr := readRowRules(sf, tags.Quarry)
+		rules, rulesErr := readRowRules(sf.Type, sf.Tag, tags.Quarry)
 		got := read{tags: tags, enum: enum, bounds: bounds, rules: rules}
 		return got, rulesErr
 	}
 	zero, err := readTag(t, "")
 	require.NoError(t, err)
-	for _, key := range quarryTagKeys() {
+	for _, key := range TagKeys() {
 		t.Run(key, func(t *testing.T) {
 			value, ok := values[key]
 			if !ok {

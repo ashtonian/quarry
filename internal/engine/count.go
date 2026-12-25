@@ -196,11 +196,15 @@ func (s *countSink) Estimate(n int64) { s.counted = RowCount{N: n, Estimated: tr
 
 func (s *countSink) Facets([]filter.FacetResult) {}
 
+func (s *countSink) Groups(*filter.Groups) {}
+
 func (s *countSink) Keys() ([]core.Key, error) { return nil, nil }
 
 func (s *countSink) Include(string, filter.IncludeRows) {}
 
 func (s *countSink) Expanded(string, backend.Rows) error { return errCountReadsNoRows }
+
+func (s *countSink) ExpandedKeys(string) []core.Key { return nil }
 
 func (s *countSink) Reset() { s.counted = RowCount{} }
 
@@ -224,6 +228,8 @@ func (s *existsSink) Estimate(int64) {}
 
 func (s *existsSink) Facets([]filter.FacetResult) {}
 
+func (s *existsSink) Groups(*filter.Groups) {}
+
 func (s *existsSink) Keys() ([]core.Key, error) { return nil, nil }
 
 func (s *existsSink) Include(string, filter.IncludeRows) {}
@@ -232,5 +238,7 @@ func (s *existsSink) Expanded(string, backend.Rows) error {
 	err := fmt.Errorf("quarry: an existence check expands nothing")
 	return err
 }
+
+func (s *existsSink) ExpandedKeys(string) []core.Key { return nil }
 
 func (s *existsSink) Reset() { s.found = false }

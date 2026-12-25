@@ -154,6 +154,7 @@ func (c *schemaCloner) field(f *FieldSchema) *FieldSchema {
 	c.fields[f] = out
 	out.AllowedOperators = slices.Clone(f.AllowedOperators)
 	out.EnumValues = slices.Clone(f.EnumValues)
+	out.Aggregates = slices.Clone(f.Aggregates)
 	out.Relation = f.Relation.Clone()
 	out.Related = c.schema(f.Related)
 	if f.RelatedBy != nil {

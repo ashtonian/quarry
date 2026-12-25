@@ -89,11 +89,11 @@ The client calls the routes Go `exchange.Routes` and `exchange.SchemaRoutes` bui
 
 | Client call | Request | Served in Go by |
 |---|---|---|
-| `list(opts)` | `GET /{resource}?filter=&sort=&cursor=&page_size=&include_total=&include_deleted=&search=&include=&facets=&fields=&expand=&fields[<relation>]=` | The list route: `Table.ParseList`, then `Resource.List` (`Resource.ListPartial` under a `fields` mask) |
-| `list(opts, { method: "POST" })`, or a list URL past `maxURLLength` | `POST /{resource}/query` with `{"filter": {…}, "sort", "cursor", "page_size", "include_total", "include_deleted", "search", "include": […], "facets": […], "fields": […], "expand": […], "fields[<relation>]": […]}` as `application/json` ([HTTP contract](../../docs/http-errors.md#the-same-request-as-a-post-body)) | The query route: `Table.ParseListPost`, then as the GET; each transport's cursors continue the others' |
+| `list(opts)` | `GET /{resource}?filter=&sort=&cursor=&offset=&page_size=&include_total=&include_deleted=&search=&include=&facets=&group_by=&aggregate=&group_sort=&group_limit=&fields=&expand=&fields[<relation>]=` | The list route: `Table.ParseList`, then `Resource.List` (`Resource.ListPartial` under a `fields` mask) |
+| `list(opts, { method: "POST" })`, or a list URL past `maxURLLength` | `POST /{resource}/query` with `{"filter": {…}, "sort", "cursor", "offset", "page_size", "include_total", "include_deleted", "search", "include": […], "facets": […], "group_by": […], "aggregate": […], "group_sort": […], "group_limit", "fields": […], "expand": […], "fields[<relation>]": […]}` as `application/json` ([HTTP contract](../../docs/http-errors.md#the-same-request-as-a-post-body)) | The query route: `Table.ParseListPost`, then as the GET; each transport's cursors continue the others' |
 | `list(opts, { method: "QUERY" })`, or a list URL past `maxURLLength` with `listBodyMethod: "QUERY"` | `QUERY /{resource}` with the POST's body and media type ([HTTP contract](../../docs/http-errors.md#http-query)) | The list route's path: `Table.ParseListPost`, then as the GET |
-| `listAll(opts)` | `list` repeated with `cursor = page_info.end_cursor` while `page_info.has_next_page`, each page on the transport `list` would take; a next page without an `end_cursor`, or with the cursor just sent, is a `ResponseError` | The list route |
-| `get(key, opts)` | `GET /{resource}/{value}/…?include=&fields=&expand=&fields[<relation>]=`, the key as `patch` sends it → the row, its `_relations`, `_truncated` and `_expanded` split off into `Row<T>`, and the answer's `ETag` | The item route: `Table.ParseKey`, `Table.ParseGet`, then `Resource.Get` (`GetPartial` under a mask); 304 for an `If-None-Match` naming the tag, a key that names no row 404 E2101, any other parameter E2067 |
+| `listAll(opts)` | `list` repeated with `cursor = page_info.end_cursor` while `page_info.has_next_page`, an `offset` going with the first request alone, each page on the transport `list` would take; a next page without an `end_cursor`, or with the cursor just sent, is a `ResponseError` | The list route |
+| `get(key, opts)` | `GET /{resource}/{value}/…?include=&fields=&expand=&fields[<relation>]=`, the key as `patch` sends it → the row, its `_relations`, `_truncated`, `_path_relations`, `_path_truncated` and `_expanded` split off into `Row<T>`, and the answer's `ETag` | The item route: `Table.ParseKey`, `Table.ParseGet`, then `Resource.Get` (`GetPartial` under a mask); 304 for an `If-None-Match` naming the tag, a key that names no row 404 E2101, any other parameter E2067 |
 | `create(body)` | `POST /{resource}` with one row's body (`application/json`) → `{ created }`, with the answer's `ETag` and `Location` | The collection's create route: `Table.ParseCreateRequest`, then `Resource.Create`, answered 201; a key or unique value another row holds is 409 E2093, a reference that names no row 409 E2099 |
 | `createMany(bodies)` | `POST /{resource}` with an array of row bodies → `{ created }` in the array's order, with no `ETag` or `Location` | The same route, all rows or none; past `write.max_rows` E2096, rows sharing a key E2097, a refusal naming its row by `index` |
 | `create(body, { onConflict })`, `createMany(bodies, { onConflict })` | `POST /{resource}?on_conflict=<target>&resolution=merge\|skip` → `{ created, updated, existing, indexes }` | The create route with `quarry.OnConflict`: a row that conflicts on the target is written into the existing row, each member it names whole, or left as it stands; 201 when every row was created, else 200 |
@@ -121,12 +121,12 @@ A handle's methods close over the handle, and the client's over the client, so n
 
 `listAll` sends nothing until its first page is asked for.
 
-Members a list leaves zero (an empty `sort`, `include`, `facets`, `fields`, `expand` or `expandFields` mask, `pageSize: 0`) are not sent, so the server applies its defaults; a name list whose names join to nothing (`[""]`) is sent on neither transport.
+Members a list leaves zero (an empty `sort`, `include`, `facets`, `groupBy`, `aggregate`, `groupSort`, `fields`, `expand` or `expandFields` mask, `pageSize: 0`) are not sent, so the server applies its defaults; a name list whose names join to nothing (`[""]`) is sent on neither transport.
 
 A list for no rows (`noRows`) throws the server's refusal before sending, whatever `validateBeforeSend`, in two cases:
 
 - Beside a member that shapes rows (`pageSize`, `cursor`, `sort`, `include`, `fields`, `expand` or `expandFields`, the first in that order).
-- With neither `facets` nor `includeTotal`.
+- With none of `facets`, `groupBy`, `aggregate` and `includeTotal`.
 
 The refusal is a `SchemaValidationError` of E2067 naming the parameter (`page_size` for one asking for nothing).
 
@@ -155,12 +155,22 @@ A document whose `list` bounds no page, a page size or `max_expand_rows` that is
 
 The client sends the query as written and matches nothing itself.
 
-A list page is `{ items, page_info: { has_next_page, has_prev_page, start_cursor?, end_cursor?, total_count?, total_count_estimated?, total_count_at_least? }, _relations?, _truncated?, _expanded?, facets? }` — Go `filter.Page`:
+`groupBy`, `aggregate`, `groupSort` and `groupLimit` ask for [groups and aggregates](../../docs/queries.md#groups-and-aggregates):
+
+- `list({ groupBy: ["region", "sold_at:month"], aggregate: ["price:sum"], groupSort: ["-price:sum"], noRows: true })` answers `groups`, `{ items: [{ key, count, values? }], truncated }`, each key and value canonical text or `null`.
+- A typed handle takes the names its declaration's `group` and `aggregate` list.
+- `validateBeforeSend` refuses a field that is not groupable or aggregatable (E2071), a function it does not take, more aggregates than `list.max_aggregates`, and a `groupSort` or `groupLimit` no request could satisfy (E2067).
+
+A list page is `{ items, page_info: { has_next_page, has_prev_page, start_cursor?, end_cursor?, total_count?, total_count_estimated?, total_count_at_least? }, _relations?, _truncated?, _expanded?, facets?, groups? }` — Go `filter.Page`:
 
 - `total_count_estimated` flags a total that is the database's estimate, and `total_count_at_least` one the resource's bound on a count (the schema document's `list.totals_up_to`) stopped at: the list matches `total_count` rows or more. The document's `list.totals` are the `includeTotal` values the resource answers; another is E2067 on `include_total`.
 - `_relations` carries `include` and `expand` projections: relation field → owner key → related keys (at most 100 per owner by default). Each key is its text: a one-column key's value, a key of several columns the compact JSON array of its columns' texts (`["1","a"]`).
 - `_truncated` lists, per relation field, the owners whose ids were cut at that cap (an expansion's cap is the relation's `ExpandLimit`, 20 by default, and the owner's share of the page's `MaxExpandRows`).
 - `_expanded` carries, per `expand` relation, each related row once by the key `_relations` names it by, under the relation's mask.
+- Where the document offers paths (`list.expand_paths`, up to `list.expand_depth` relations), `expand: ["commands.receipts"]` expands one:
+  - The path is a key of `_relations`, `_truncated` and `_expanded` beside the relations, its owners named as the path one relation shorter names its rows.
+  - A get of one row carries them in `_path_relations` (path → owner key → keys) and `_path_truncated` (path → owner keys).
+  - A typed handle takes the paths its declaration's `expand` names.
 - `facets` carries the counts a list's `facets` option asked for, over the matched rows: field → buckets, a terms facet's by count with ties in the field's type order (numbers by value), a range facet's as declared. The list route answers them through `Resource.List`, which runs the list plan's facet statement; `facets(fields, opts)` asks the same route for a list for no rows.
 
 A patch returns `{ updated, failed? }`: `failed` lists the keys of a `patchMany` that updated no row, each with the server's `code` (E2101) and `error`.
@@ -304,7 +314,7 @@ The type parameter `X` of `filter`, `sort`, `and`, `or`, `not`, `Filterable`, `F
 | `include` | the `includable` fields | `ListOptions.include` |
 | `facet` | the `facetable` fields | `ListOptions.facets`, `facets(fields)` |
 | `mask` | `mask.fields` | `ListOptions.fields`, and on the target's declaration the names of an expanded relation's `ListOptions.expandFields` |
-| `expand` | the `expandable` relations | `ListOptions.expand` and the relations of `ListOptions.expandFields` (`ExpandableField<X>`, `ExpandFields<X>`) |
+| `expand` | the `expandable` relations and the `list.expand_paths` | `ListOptions.expand` and the relations of `ListOptions.expandFields` (`ExpandableField<X>`, `ExpandFields<X>`) |
 | `create` | the `create` section: its `fields`, each with `required`, and `refused` | The body of `create` and `createMany` (`CreateInput<X, T>`) |
 | `replace` | the `replace` section: its `fields`, `refused` and `held` | The body of `replace` (`ReplaceInput<X, T>`) |
 
@@ -426,7 +436,7 @@ const { deleted, failed } = await products.deleteMany(["p15", "p99"]);
 console.log(item, etag, deleted, failed);
 ```
 
-`get(key, opts)` takes the projection a list takes of its items, `include`, `fields`, `expand` and `expandFields`, typed by the handle's declaration ([typed resources](#typed-resources)) and, under `validateBeforeSend`, validated as a list's. It resolves a `Row<T>`: the row's members in `item`, and `_relations`, `_truncated` and `_expanded` beside it, as a page carries them of its items. A row the caller's scope does not reach, deleted or never written, is an `ApiError` of 404 (E2101).
+`get(key, opts)` takes the projection a list takes of its items, `include`, `fields`, `expand` and `expandFields`, typed by the handle's declaration ([typed resources](#typed-resources)) and, under `validateBeforeSend`, validated as a list's. It resolves a `Row<T>`: the row's members in `item`, and `_relations`, `_truncated` and `_expanded` beside it, as a page carries them of its items, with an expanded path's keys and cut owners in `_path_relations` and `_path_truncated`. A row the caller's scope does not reach, deleted or never written, is an `ApiError` of 404 (E2101).
 
 `create(body)` sends one row:
 

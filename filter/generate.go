@@ -77,7 +77,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		if len(enum) > 0 {
 			err = enumField(g, field)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		}
@@ -94,13 +94,13 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		}
 		_, exists := fields[fieldName]
 		if exists {
-			err = fmt.Errorf("field %s: duplicate filter field name %q", field.GoName(), fieldName)
+			err = fmt.Errorf("field %s: duplicate filter field name %q", field.Label(), fieldName)
 			return nil, err
 		}
 
 		info, err := g.FieldType(field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		fieldType := info.Type
@@ -111,14 +111,14 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			fieldType = core.FieldTypeGeo
 			geoConfig, err = parseGeoTag(&tags)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		}
 
 		expr, err := g.MappedExpr(tableName, fieldName, fieldType, tags.Column)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 
@@ -127,13 +127,13 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		if opsTag != "" {
 			allowedOps, err = parseOperatorList(strings.Split(opsTag, ","))
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		} else {
 			defaults, err := defaultFilterOpsFor(g, fieldType)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			if info.Enum != nil {
@@ -157,6 +157,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			Label:            tags.Label,
 			Description:      tags.Description,
 			Facetable:        tags.Quarry.Facet,
+			Groupable:        tags.Quarry.Group,
 			Searchable:       tags.Quarry.Search,
 			Includable:       tags.Quarry.Include,
 		}
@@ -164,29 +165,42 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		if tags.Relation == "" {
 			fs.Column, err = rowColumn(g, field, fieldName, expr)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		}
 
 		if tags.Facet != "" {
 			if !fs.Facetable {
-				err = fmt.Errorf("field %s: facet:%q on a field without the facet capability", field.GoName(), tags.Facet)
+				err = fmt.Errorf("field %s: facet:%q on a field without the facet capability", field.Label(), tags.Facet)
 				return nil, err
 			}
 			facetSchema, err := parseFacetTag(tags.Facet)
 			if err != nil {
-				err = fmt.Errorf("field %s: facet:%q: %w", field.GoName(), tags.Facet, err)
+				err = fmt.Errorf("field %s: facet:%q: %w", field.Label(), tags.Facet, err)
 				return nil, err
 			}
 			facetSchema.Field = fieldName
 			fs.FacetSchema = facetSchema
 		}
 
+		var declaredFuncs []AggregateFunc
+		if tags.Aggregate != "" {
+			if !tags.Quarry.Aggregate {
+				err = fmt.Errorf("field %s: aggregate:%q on a field without the aggregate capability", field.Label(), tags.Aggregate)
+				return nil, err
+			}
+			declaredFuncs, err = parseAggregateTag(tags.Aggregate)
+			if err != nil {
+				err = fmt.Errorf("field %s: aggregate:%q: %w", field.Label(), tags.Aggregate, err)
+				return nil, err
+			}
+		}
+
 		if tags.Relation != "" {
 			rel, err := g.RelationTag(walk, field)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			fs.Elem = ""
@@ -210,7 +224,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 				}
 				for _, op := range fs.AllowedOperators {
 					if !op.IsNullTest() {
-						err = fmt.Errorf("field %s: relation target key %s has %d columns, which $%s cannot name; it takes $null", field.GoName(), strings.Join(rel.TargetColumns, "+"), len(rel.TargetColumns), op)
+						err = fmt.Errorf("field %s: relation target key %s has %d columns, which $%s cannot name; it takes $null", field.Label(), strings.Join(rel.TargetColumns, "+"), len(rel.TargetColumns), op)
 						return nil, err
 					}
 				}
@@ -223,13 +237,13 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 
 		err = applyStorage(g, fs, field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		record := filterbase.OfField(fs)
 		record.Written, err = fieldWrittenText(g, field, fs.DataType)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		if opsTag == "" {
@@ -240,14 +254,33 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		}
 		err = CheckOperators(fs)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		// After storage, which can make a document field a scalar.
 		if fs.Facetable {
 			err = CheckFacet(fs, fs.FacetConfig())
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+		}
+		if fs.Groupable {
+			err = CheckGroupable(fs)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+		}
+		if tags.Quarry.Aggregate {
+			fs.Aggregates, err = aggregatesOf(fs.DataType, declaredFuncs)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
+				return nil, err
+			}
+			err = CheckAggregatable(fs)
+			if err != nil {
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 		}
@@ -259,12 +292,12 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 		if core.IsDocument(fs.DataType) {
 			err = declaresBelowWrittenText(record.Written, tags)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			paths, err := documentPathFields(g, field, fs)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			if record.Written.Settled() {
@@ -276,7 +309,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			for _, p := range paths {
 				_, exists = fields[p.ExternalName]
 				if exists {
-					err = fmt.Errorf("field %s: path %q collides with another field", field.GoName(), p.ExternalName)
+					err = fmt.Errorf("field %s: path %q collides with another field", field.Label(), p.ExternalName)
 					return nil, err
 				}
 				fields[p.ExternalName] = p
@@ -284,7 +317,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 			}
 			elems, err := documentElements(g, field, fs)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			switch {
@@ -295,7 +328,7 @@ func generateFilterSchema(g *core.SchemaGenerator, t reflect.Type) (*ResourceSch
 				fs.AllowedOperators = append(fs.AllowedOperators, OpSome, OpNone, OpEvery)
 			}
 		} else if tags.Paths != "" || tags.Elements != "" {
-			fieldErr := fmt.Errorf("field %s: paths are declared on json or object fields, not %s", field.GoName(), fs.DataType)
+			fieldErr := fmt.Errorf("field %s: paths are declared on json or object fields, not %s", field.Label(), fs.DataType)
 			return nil, fieldErr
 		}
 	}
@@ -346,7 +379,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 		tags := field.Tags()
 		info, err := g.FieldType(field)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 
@@ -357,21 +390,21 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 			if core.IsDocument(dt) {
 				withheld, err = addDocSortPaths(g, fields, withheld, tableName, field, dt)
 				if err != nil {
-					err = fmt.Errorf("field %s: %w", field.GoName(), err)
+					err = fmt.Errorf("field %s: %w", field.Label(), err)
 					return nil, err
 				}
 			}
 		}
 		if !tags.Quarry.Sort {
 			if tags.SortDefault != "" {
-				err = fmt.Errorf("field %s: sort_default:%q on a field without the sort capability", field.GoName(), tags.SortDefault)
+				err = fmt.Errorf("field %s: sort_default:%q on a field without the sort capability", field.Label(), tags.SortDefault)
 				return nil, err
 			}
 			continue
 		}
 		if tags.Relation != "" {
 			// A relation has no row column to sort or resume a cursor on.
-			err = fmt.Errorf("field %s: relation fields are not sortable", field.GoName())
+			err = fmt.Errorf("field %s: relation fields are not sortable", field.Label())
 			return nil, err
 		}
 		fieldName := field.External()
@@ -385,7 +418,7 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 			// A cursor carries a scalar per key; a document, array or geo
 			// value has no portable order, and an interval or network
 			// value's text order is not its order.
-			err = fmt.Errorf("field %s: %s fields are not sortable", field.GoName(), fieldType)
+			err = fmt.Errorf("field %s: %s fields are not sortable", field.Label(), fieldType)
 			return nil, err
 		}
 		if fieldType == core.FieldTypeObject {
@@ -396,11 +429,11 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 			// cursor compares.
 			scalar, err := ScalarStorage(g, field)
 			if err != nil {
-				err = fmt.Errorf("field %s: %w", field.GoName(), err)
+				err = fmt.Errorf("field %s: %w", field.Label(), err)
 				return nil, err
 			}
 			if scalar.Type == "" {
-				err = fmt.Errorf("field %s: a struct sorts as the scalar its column holds: declare it with storage:\"scalar:<type>\" (<type> is %s)", field.GoName(), pathTypeNames)
+				err = fmt.Errorf("field %s: a struct sorts as the scalar its column holds: declare it with storage:\"scalar:<type>\" (<type> is %s)", field.Label(), pathTypeNames)
 				return nil, err
 			}
 			fieldType, kind = scalar.Type, scalar.NumberKind
@@ -408,12 +441,12 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 		// A mapper sees the field's own type, as the filter schema's does.
 		expr, err := g.MappedExpr(tableName, fieldName, info.Type, tags.Column)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		column, err := g.ColumnName(fieldName, tags.Column)
 		if err != nil {
-			err = fmt.Errorf("field %s: %w", field.GoName(), err)
+			err = fmt.Errorf("field %s: %w", field.Label(), err)
 			return nil, err
 		}
 		fields[fieldName] = &SortFieldSchema{
@@ -430,14 +463,14 @@ func generateSortSchema(g *core.SchemaGenerator, t reflect.Type) (*SortSchema, e
 		defaultTag := tags.SortDefault
 		if defaultTag != "" {
 			if defaultField != "" {
-				err = fmt.Errorf("field %s: sort_default:%q: %s already declares the default sort", field.GoName(), defaultTag, defaultField)
+				err = fmt.Errorf("field %s: sort_default:%q: %s already declares the default sort", field.Label(), defaultTag, defaultField)
 				return nil, err
 			}
 			switch SortDirection(defaultTag) {
 			case SortAsc, SortDesc:
 				defaultField, defaultDir = fieldName, SortDirection(defaultTag)
 			default:
-				err = fmt.Errorf("field %s: sort_default:%q is neither %q nor %q", field.GoName(), defaultTag, SortAsc, SortDesc)
+				err = fmt.Errorf("field %s: sort_default:%q is neither %q nor %q", field.Label(), defaultTag, SortAsc, SortDesc)
 				return nil, err
 			}
 		}

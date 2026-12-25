@@ -147,7 +147,7 @@ jobs:
             {
               "test": {"go": ["./..."]},
               "test-darwin": {"go": ["./..."]},
-              "quarry-postgres": {"go": [".", "./cmd/...", "./core/...", "./exchange/...", "./filter/...", "./internal/...", "./observe/...", "./patch/...", "./quarryerr/...", "./quarrygen/...", "./quarryhttp/...", "./quarryopenapi/...", "./quarrypgx/...", "./quarryplan/...", "./quarryprovider/...", "./quarrysql/...", "./rowtype/..."]},
+              "quarry-postgres": {"go": [".", "./cmd/...", "./core/...", "./exchange/...", "./filter/...", "./internal/...", "./observe/...", "./patch/...", "./quarryerr/...", "./quarryfield/...", "./quarrygen/...", "./quarryhttp/...", "./quarryopenapi/...", "./quarrypgx/...", "./quarryplan/...", "./quarryprovider/...", "./quarrysql/...", "./rowtype/..."]},
               "quarry-cockroach": {"go": ["./quarrycrdb/..."]},
               "quarry-example": ["**", "!.doccheck.json", "!.gitignore", "!.release-please-manifest.json", "!CONTRIBUTING.md", "!LICENSE", "!SECURITY.md", "!release-please-config.json", "!sdk/**", "!tools/bench-quarry.sh", "!tools/check-*"],
               "quarry-sqlc": ["examples/sqlc/sqlc.yaml", "examples/sqlc/sql/**", "examples/sqlc/internal/**"],

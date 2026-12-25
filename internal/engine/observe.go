@@ -48,6 +48,9 @@ func (p *ListPlan) Describe() PlanDescription {
 	if p.Facets != nil {
 		stages = append(stages, observe.DescribeStage(observe.StageFacets, "", p.Facets.Args))
 	}
+	if p.Groups != nil {
+		stages = append(stages, observe.DescribeStage(observe.StageGroups, "", p.Groups.Args))
+	}
 	for _, field := range p.Include {
 		stages = append(stages, observe.DescribeStage(observe.StageInclude, field, nil))
 	}

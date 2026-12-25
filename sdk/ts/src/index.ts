@@ -41,12 +41,14 @@ export type {
   CreateInput,
   ExpandableField,
   ExpandFields,
+  AggregateName,
   FacetableField,
   FieldCapabilities,
   FieldCapability,
   FieldCondition,
   FilterField,
   FilterValue,
+  GroupTerm,
   IncludableField,
   ListFacetField,
   MaskField,
@@ -62,9 +64,12 @@ export type {
 } from "./filter/index.js";
 export type {
   ElementCondition,
+  AggregateFunc,
   FacetBucket,
   FacetOptions,
   FacetResult,
+  Group,
+  Groups,
   FilterExpression,
   FilterFieldSchema,
   FilterOperator,
@@ -109,7 +114,8 @@ export { createClient } from "./client.js";
 export type { Client, ClientConfig, Resource } from "./client.js";
 export type { CreateIndexes, CreateResult, DeleteResult, GetOptions, Row } from "./rows.js";
 export { KEY_CONFLICT, SCHEMA_VERSION } from "./schema.js";
-export type { KeySource, ListSchema, MaskSchema, ResourceSchema, Tenancy, UniqueSchema, WriteSchema } from "./schema.js";
+export type { ExpandPath, KeySource, ListSchema, MaskSchema, ResourceSchema, Tenancy, UniqueSchema, WriteSchema } from "./schema.js";
 export { SchemaValidator } from "./validate.js";
+export type { Grouping } from "./validate.js";
 
 export type { ConstraintName, ConstraintFailure } from "./core/errors.js";

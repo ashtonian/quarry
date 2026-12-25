@@ -125,12 +125,13 @@ A `Quoted[T]` travels as encoding/json writes a `json:",string"` field: its JSON
 ## Encoding
 
 - **Cond** encodes every condition in operator form (`{"name":{"$eq":"a"}}`), so a document value whose members start with `$` is never read as operators. `And` and `Or` flatten nested groups, so a filter built up in a loop stays within the server's nesting depth. The zero `Cond` matches every row and encodes as `{}`.
-- **ListParams** encodes the list parameters the server's `ParseList` reads (`filter`, `sort`, `cursor`, `page_size`, `include_total`, `include_deleted`, `search`, `facets`, `include`, `fields`, `expand`, and `fields[<relation>]` for each relation in `ExpandFields`) and leaves zero members out.
+- **ListParams** encodes the list parameters the server's `ParseList` reads (`filter`, `sort`, `cursor`, `offset`, `page_size`, `include_total`, `include_deleted`, `search`, `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`, `include`, `fields`, `expand`, and `fields[<relation>]` for each relation in `ExpandFields`) and leaves zero members out.
   - `Values` encodes them as a query string, `Body` as the JSON document the server's `ParseListBody` reads from a POST to the collection's `/query` or a QUERY of the collection, for a request too large for a URL.
   - The query joins a name list's elements by commas and the server splits them, so an element listing names apart by commas (`Expand: []string{"a,b"}`) is those names. `Body` sends them split, and `Schema.ExpandPerItem` checks them split, so every transport carries the same request and gets the same verdict.
   - `IncludeTotal` is a `Total`: `TotalExact` counts the matching rows, and `TotalEstimated` takes the server's estimate of a large population where it has one (PostgreSQL), which the page flags in `PageInfo.TotalCountEstimated`.
-  - `NoRows` asks for no rows, only the facets or the total, as `page_size=0`.
-  - `Values` and `Body` refuse a list for no rows as the server refuses it, returning the `*Error` it answers (E2067, its `Details` naming the `parameter`, no `Status`). They refuse one beside a `PageSize`, `Cursor`, `Sort`, `Include`, `Fields`, `Expand` or `ExpandFields`, each of which shapes rows, the first in that order, and then one with neither `Facets` nor `IncludeTotal`, on `page_size`.
+  - `GroupBy`, `Aggregate`, `GroupSort` and `GroupLimit` ask for [groups and aggregates](../docs/queries.md#groups-and-aggregates), answered as `Page.Groups`: `Groups{Items []Group, Truncated bool}`, each `Group` its `Key` by term, its `Count` and its `Values` by aggregate, canonical text or nil.
+  - `NoRows` asks for no rows, only the facets, the groups or the total, as `page_size=0`.
+  - `Values` and `Body` refuse a list for no rows as the server refuses it, returning the `*Error` it answers (E2067, its `Details` naming the `parameter`, no `Status`). They refuse one beside a `PageSize`, `Cursor`, `Offset`, `Sort`, `Include`, `Fields`, `Expand` or `ExpandFields`, each of which shapes rows, the first in that order, and then one with none of `Facets`, `GroupBy`, `Aggregate` and `IncludeTotal`, on `page_size`.
   - A name list whose names join to nothing (`[]string{""}`) is sent on neither transport, so it names nothing.
 - **Nullable[T]** is a merge-patch (RFC 7396) member: with the `omitzero` tag option the zero value is absent, `Null[T]()` clears the field, `Set(v)` writes it.
   - Tag every `Nullable` member `omitzero`: `omitempty` does not omit a struct, so an absent member under it (or under no option) would encode as `null` and clear its column; encoding one is `ErrAbsentMember` instead.
@@ -146,10 +147,10 @@ The answer types mirror the JSON the server writes, member for member, so each d
 
 | Type | Answer | Members |
 |------|--------|---------|
-| `Page[T]` | a list (a GET of the collection, or a POST of its `/query`) | `Items` (never null), `PageInfo`, `Relations` (`_relations`: related keys by relation, then by the owner's key text), `Truncated` (`_truncated`: the owners whose related keys were cut at the server's cap), `Expanded` (`_expanded`: each expanded relation's rows by key text, as JSON; `ExpandedRows[U](page, relation)` decodes them), `Facets` |
+| `Page[T]` | a list (a GET of the collection, or a POST of its `/query`) | `Items` (never null), `PageInfo`, `Relations` (`_relations`: related keys by relation or expanded path, then by the owner's key text), `Truncated` (`_truncated`: the owners whose related keys were cut at the server's cap), `Expanded` (`_expanded`: each expanded relation's or path's rows by key text, as JSON; `ExpandedRows[U](page, relation)` decodes them), `Facets` |
 | `PageInfo` | a page's position | `HasNextPage`, `HasPrevPage`, `StartCursor`, `EndCursor` (send one back as `ListParams.Cursor`), `TotalCount` (with `IncludeTotal`), `TotalCountEstimated` (a total the server estimated: `TotalEstimated` on PostgreSQL, at or above the resource's threshold), `TotalCountAtLeast` (a count the resource's bound, `ListSchema.TotalsUpTo`, stopped at: the list matches `TotalCount` rows or more) |
 | `FacetsAnswer` | the facets of a list for no rows (`NoRows`, `page_size=0`) | `Facets`: a `[]FacetBucket` (`Key`, `Count`) by field |
-| `Row[T]` | a get of one row | `Item` (the row's members), `Relations` (`_relations`: the related keys by relation), `Truncated` (`_truncated`: the relations whose keys were cut at the server's cap), `Expanded` (`_expanded`: each expanded relation's rows by key text; `ExpandedRowsOf[U](row.Expanded, relation)` decodes them), `ETag` (the answer's header, not its body) |
+| `Row[T]` | a get of one row | `Item` (the row's members), `Relations` (`_relations`: the related keys by relation), `Truncated` (`_truncated`: the relations whose keys were cut at the server's cap), `PathRelations` (`_path_relations`: an expanded path's keys by path, then by owner), `PathTruncated` (`_path_truncated`: the owners cut, by path), `Expanded` (`_expanded`: each expanded relation's or path's rows by key text; `ExpandedRowsOf[U](row.Expanded, relation)` decodes them), `ETag` (the answer's header, not its body) |
 | `CreateAnswer[T]` | a create of one row or of a batch | `Created` (the rows as the create wrote them, in the request's order); `ETag` and `Location`, the answer's header fields of a one-row create; `Updated`, `Existing` and `Indexes` for a create that names a conflict target (`on_conflict`) |
 | `PatchAnswer[T]` | a patch, replace or restore of one row or of a batch | `Updated` (the rows as the write left them), `Failed` (`[]Failure`: `ID`, `Code`, `Error` of each batch key that matched no row, E2101); `ETag`, the answer's header field of a one-row write |
 | `DeleteAnswer[T]` | a delete of one row or of a batch | `Deleted` (the rows as they were before the delete), `Failed` (`[]Failure`) |
@@ -175,7 +176,7 @@ More on two of those answers:
 
 `T` is the type the items decode into: the row type, a narrower struct for a field mask (`ListParams.Fields`, `GetParams.Fields`), whose items hold the masked members only, or `json.RawMessage` to keep each item as sent. A list stays a list of the row's rows, typed by its conditions, whatever its items decode into: `quarryclient`'s `ListInto` and `PagesInto` decode a `ListParams[Row]`'s page into another type.
 
-A `Row`'s object carries the row's members and its own (`_relations`, `_truncated`, `_expanded`) side by side; decoding splits them, so `Item` holds the row's members alone, in the order sent, and encoding writes them back after the item's. The `ETag` and `Location` members are `json:"-"`: the server sends them as header fields, which the body does not carry, and `quarryclient` fills them from the answer.
+A `Row`'s object carries the row's members and its own (`_path_relations`, `_path_truncated`, `_relations`, `_truncated`, `_expanded`) side by side; decoding splits them, so `Item` holds the row's members alone, in the order sent, and encoding writes them back after the item's. The `ETag` and `Location` members are `json:"-"`: the server sends them as header fields, which the body does not carry, and `quarryclient` fills them from the answer.
 
 An expansion (`ListParams.Expand`, a relation the schema field marks `Expandable`) returns the relation's rows one hop away beside the page. `Relations[relation][owner]` names an item's related keys, and `ExpandedRows[U](page, relation)[key]` is that row as `U`, the target's row type or a narrower one for the relation's mask (`ListParams.ExpandFields`). Each row comes once however many items name it.
 
@@ -310,6 +311,17 @@ The module releases with quarry, at quarry's version, as `quarry/client/quarrycl
 
 The generator reads `RangeFacet` to distinguish range labels from terms, and `NumberKind` to preserve integer widths and unsigned values. Catalogs expose a `FacetField`, `IncludeField` or `ExpandField` only where the schema declares that capability.
 
+A groupable field's handle has `Group`, its term of `ListParams.GroupBy`, and `Bucket` for a number's width (`Bucket("100")`) or a timestamp's or date's `TimeUnit` (`Bucket(client.UnitDay)`). A field has `Count`, `Sum`, `Avg`, `Min` and `Max` where its schema lists the function, each its member of `Aggregate` and, `-` before it for descending, of `GroupSort`:
+
+```go
+params := client.ListParams[model.Sale]{
+	NoRows:    true,
+	GroupBy:   []string{salesq.SoldAt.Bucket(client.UnitMonth)},
+	Aggregate: []string{salesq.Price.Sum()},
+	GroupSort: []string{"-" + salesq.Price.Sum()},
+}
+```
+
 ## API reference
 
 - `NewField[T, V]`, `NewOrdered[T, V]`, `NewText[T]`, `NewTime[T]`, `NewArray[T, E]`, `NewOrderedArray[T, E]`, `NewTextArray[T]`, `NewDocument[T, V]`, `NewElements[T, E, V]`, `NewRelation[T, R, K]`, `NewReference[T, R, K]`, `NewGeo[T]`, `NewSortKey[T]`, `NewSortable*` — catalog fields of `T` by name
@@ -317,6 +329,7 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 - `Filter`, `Compare`, `CompareList`, `Nested`, `Near`, `AllOf`, `AnyOf`, `Negate` — a condition of no row type and the functions that build one; `Filter.IsZero`, `Filter.Err`, `Filter.MarshalJSON`
 - `FilterOp` — the operator `Compare`, `CompareList` and `Nested` take: `OpEq`, `OpNe`, `OpGt`, `OpGte`, `OpLt`, `OpLte`, `OpIn`, `OpNin`, `OpLike`, `OpILike`, `OpContains`, `OpHasKey`, `OpNull`, `OpNotNull`, `OpSome`, `OpNone`, `OpEvery`, `OpIs`, `OpIsNot`, `OpNear`, `OpWithin`, `OpIntersects`
 - `ArrayElement[E]` — the row type of an array element's conditions
+- `TimeUnit` — the calendar bucket a catalog's `Bucket` takes: `UnitHour`, `UnitDay`, `UnitWeek`, `UnitMonth`, `UnitQuarter`, `UnitYear`
 - `At`, `Now`, `Ago`, `FromNow` — timestamp operands
 - `Point`, `Box`, `Polygon` — geographic operands
 - `Order[T]`, `Sort[T]` — sort orders of `T`'s rows; `Ordering`, `Asc`, `Desc` — an order of no row type, which `Order[T]` marks; `Ordering.String` is its sort key
@@ -334,7 +347,8 @@ The generator reads `RangeFacet` to distinguish range labels from terms, and `Nu
 - `Error`, `ErrorResponse`, `DecodeErrorResponse`, `DecodeError`, `Code` and its `Code*` constants — a refused request
 - `Problem`, `FieldError`, `ProblemMediaType` — an RFC 9457 problem document a refused request was answered with, and its `errors` entries
 - `Schema`, `SchemaList`, `SchemaVersion`, `SchemaVersionError` and the section types — the schema document, which quarry's registry builds as these types too
-  - `Schema.ExpandPerItem` — the rows an expansion carries per item under the resource's page sizes, or the E2067 a page too large is refused with
+  - `ListSchema.ExpandPaths` (`ExpandPathSchema`: the kind, target and `ExpandLimit` of each path a list may expand, up to `ListSchema.ExpandDepth` relations)
+  - `Schema.ExpandPerItem` — the rows an expansion of a relation or path carries per owner under the resource's page sizes, or the E2067 a page too large is refused with
   - `Schema.CheckCreate`, `CheckReplace`, `CheckMergePatch`, `CheckJSONPatch` — a write checked as the server does ([checking a write](#checking-a-write))
 
 ## Configuration
@@ -376,7 +390,7 @@ The module's tests read quarry's recorded wire and corpora from `../testdata`, b
 - `schema_test.go`:
   - Round-trips every schema document quarry records: `testdata/schema_document.json` and the schemas the filter, patch, create and replace corpora are judged against, so a member the server adds fails to decode until the types hold it.
   - Reads a document's member rules at every depth.
-  - Holds `ExpandPerItem`, given the rows of the page the server reads, to its verdict on every case of `testdata/expand_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitExpandConformance -update ./internal/engine/`), which the TypeScript client reads too.
+  - Holds `ExpandPerItem`, given the rows of the page the server reads, to its verdict on every case of `testdata/expand_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitExpandConformance ./internal/engine/ -update`), which the TypeScript client reads too.
   - Refuses list bounds no server sends, decoded or built by hand.
 - `client_test.go` holds `ListQuery.Values` and `Body` to the server's verdict on every case of `testdata/no_rows_conformance.json` (regenerated from quarry with `go test -tags=unit -run TestEmitNoRowsConformance ./internal/apitest/wire -update`). The cases are a list for no rows beside each parameter that shapes rows, with nothing to answer, and the lists it takes, each refusal with the server's code, message and parameter. The TypeScript client reads it too.
 - `conformance_test.go` classifies every case of `testdata/filter_conformance.json` and `testdata/patch_conformance.json`: the client builds it, refuses it itself, or cannot express it because its types rule it out. A new corpus case fails until it is classified, and a classification that names no corpus case fails too. A merge patch the client builds equals the corpus input.
@@ -413,6 +427,7 @@ The module builds requests and decodes answers, and sends nothing ([`quarry/clie
 | `doc.go` | Package overview |
 | `filter.go` | `Filter` and the functions of no row type that build one (`Compare`, `CompareList`, `Nested`, `AllOf`, `AnyOf`, `Negate`), `FilterOp`, `Cond` (a `Filter` marked with a row type), `And`, `Or`, `Not`, encoding, `ErrEmptyOr`, `ErrNegatedEmpty`, `ErrEmptyEvery`, `ErrOperand` |
 | `query_fields.go` | Typed facet and relation capabilities |
+| `group.go` | `TimeUnit`, the calendar buckets of a group term |
 | `conformance_filters.go` | `ConformanceFilters`, the typed expressions shared by the client and server corpus tests under the unit build tag |
 | `field.go` | `Field`, `Ordered`, `Text`, `Time`, `SortKey` and the sortable variants: each a name with its whole method set on a pointer, embedding none of the others |
 | `moment.go` | `Moment` (`At`, `Now`, `Ago`, `FromNow`), `ErrSubSecond` |

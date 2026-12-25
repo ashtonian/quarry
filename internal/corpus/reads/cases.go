@@ -28,6 +28,10 @@ func Cases() []kit.Case {
 		{Name: "Count_IsTheListsTotal", Covers: []kit.Capability{kit.Counts, kit.Totals, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies}, Run: countIsTheListsTotal},
 		{Name: "Count_UpToStopsAtItsBound", Covers: []kit.Capability{kit.Counts}, Run: countUpToStopsAtItsBound},
 
+		{Name: "OffsetPaging_ListsSkipRows", Covers: []kit.Capability{kit.OffsetPages, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.Includes, kit.Expansions, kit.Facets}, Run: offsetLists},
+
+		{Name: "Groups_ListsGroupAndAggregate", Covers: []kit.Capability{kit.Groups, kit.Tenants, kit.SoftDeletes, kit.FieldPolicies, kit.SQLBuilders}, Run: groupedLists},
+
 		{Name: "Facet_TablesNamedAsAliases", Covers: []kit.Capability{kit.RelationFacets}, Run: facetTablesNamedAsAliases},
 
 		{Name: "ArrayMatrix", Covers: []kit.Capability{kit.FilterOn(core.FieldTypeArray)}, Run: arrayMatrix},

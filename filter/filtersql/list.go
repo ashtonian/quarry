@@ -173,6 +173,7 @@ type listConfig struct {
 	sortParam   string
 	sortResult  *filter.SortResult
 	cursor      string
+	offset      int
 	limit       int
 	maxLimit    int
 	policy      *filter.PolicyConstraints
@@ -180,6 +181,7 @@ type listConfig struct {
 	total       filter.Total
 	countUpTo   int64
 	facetFields []string
+	grouping    *filter.Grouping
 	searchQuery string
 	startParam  int
 	scope       relationScope
@@ -213,6 +215,13 @@ func ListSortResult(sr *filter.SortResult) ListOption {
 // ListCursor sets the opaque cursor string.
 func ListCursor(cursor string) ListOption {
 	listOption := func(c *listConfig) { c.cursor = cursor }
+	return listOption
+}
+
+// ListOffset skips n rows of the list, in its sort's order, before the page.
+// It excludes a cursor: each says where the page starts.
+func ListOffset(n int) ListOption {
+	listOption := func(c *listConfig) { c.offset = n }
 	return listOption
 }
 
@@ -268,6 +277,13 @@ func ListFacets(fields ...string) ListOption {
 	return facets
 }
 
+// ListGroups groups the matched population and computes aggregates over
+// each group (filter.ParseGrouping); nil groups nothing.
+func ListGroups(g *filter.Grouping) ListOption {
+	groups := func(c *listConfig) { c.grouping = g }
+	return groups
+}
+
 // ListSearch sets the per-request full-text search query. The schema comes
 // from the ListQuery ([ListQuery.WithSearchSchema]); an empty query or an
 // unset schema is a no-op.
@@ -294,7 +310,7 @@ func ListStartParam(n int) ListOption {
 
 // ListResult contains the composed SQL fragments.
 type ListResult struct {
-	// Fragment is WHERE … ORDER BY … LIMIT n, appended to SELECT … FROM
+	// Fragment is WHERE … ORDER BY … LIMIT n [OFFSET m], appended to SELECT … FROM
 	// <table>, the schema's Name. On a dialect whose indexes order a sort
 	// key's classes apart from the walk, CockroachDB's NULLs and NaNs, it
 	// also selects the rows whose key is among the first page of each
@@ -309,7 +325,10 @@ type ListResult struct {
 	Args       []any
 	FetchLimit int
 	Limit      int
-	Sort       *filter.SortResult
+	// Offset is the rows the page skips (ListOffset), which Fragment does
+	// and Where and OrderBy alone do not.
+	Offset int
+	Sort   *filter.SortResult
 	// Cursor is the keyset plan for building the page from the fetched
 	// rows: pass it with Limit to filter.NewPage.
 	Cursor    filter.CursorPlan
@@ -324,6 +343,9 @@ type ListResult struct {
 	// Facets is the single CTE + UNION ALL facet query (see BuildFacetQuery)
 	// when ListFacets was requested; scan its rows with ScanFacetUnion.
 	Facets *filter.FacetQuery
+	// Groups is the statement that groups the matched population when
+	// ListGroups was requested; read its rows with GroupQuery.Scan.
+	Groups *GroupQuery
 }
 
 // ComposedList is one list request over a ListQuery's rows, composed
@@ -346,12 +368,14 @@ type ComposedList struct {
 	// page.
 	token  *filter.PageToken
 	limit  int
+	offset int
 	search string
 	total  filter.Total
 	// countUpTo is the most rows the count reads (ListCountUpTo); 0 counts
 	// every row.
 	countUpTo  int64
 	facets     []string
+	grouping   *filter.Grouping
 	scope      RelationScope
 	tenancy    relationScope
 	related    relatedPolicies
@@ -381,7 +405,7 @@ func (c *ComposedList) Cursor() *filter.PageToken { return c.token }
 // Plan is the keyset plan that turns the fetched rows into a page
 // (filter.NewPage).
 func (c *ComposedList) Plan() filter.CursorPlan {
-	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil}
+	plan := filter.CursorPlan{Keys: slices.Clone(c.keys), HasCursor: c.token != nil, Offset: c.offset}
 	if c.token != nil {
 		plan.Reverse = c.token.Reverse
 	}
@@ -391,6 +415,9 @@ func (c *ComposedList) Plan() filter.CursorPlan {
 // Limit is the page size, clamped to the query's maximum: a page fetches
 // Limit+1 rows to tell whether another follows.
 func (c *ComposedList) Limit() int { return c.limit }
+
+// Offset is the rows the page skips; 0 skips none.
+func (c *ComposedList) Offset() int { return c.offset }
 
 // Search is the full-text search query, "" for none. It narrows the page,
 // the count and the facets and never orders them.
@@ -426,6 +453,13 @@ func (c *ComposedList) CountAtLeast(n int64) bool {
 func (c *ComposedList) Facets() []string {
 	facets := slices.Clone(c.facets)
 	return facets
+}
+
+// Grouping is what the request groups and aggregates the matched
+// population by; nil for nothing.
+func (c *ComposedList) Grouping() *filter.Grouping {
+	grouping := c.grouping.Clone()
+	return grouping
 }
 
 // RelationScope is how the filter, count, facets and includes reach related
@@ -476,6 +510,15 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	}
 	if cfg.countUpTo != 0 && (cfg.countUpTo < 1 || cfg.total == filter.TotalNone) {
 		err := fmt.Errorf("composing a list: a count up to %d: the bound must be at least 1, on a total", cfg.countUpTo)
+		return nil, err
+	}
+
+	if cfg.offset < 0 {
+		err := fmt.Errorf("composing a list: offset %d is negative", cfg.offset)
+		return nil, err
+	}
+	if cfg.offset > 0 && cfg.cursor != "" {
+		err := fmt.Errorf("composing a list: a cursor and an offset both say where the page starts")
 		return nil, err
 	}
 
@@ -535,9 +578,9 @@ func (lq *ListQuery) Compose(opts ...ListOption) (*ComposedList, error) {
 	}
 
 	c := &ComposedList{
-		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit,
+		query: lq, ast: ast, sort: sortResult, keys: keys, limit: cfg.limit, offset: cfg.offset,
 		search: cfg.searchQuery, total: cfg.total, countUpTo: cfg.countUpTo, facets: slices.Clone(cfg.facetFields),
-		tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
+		grouping: cfg.grouping.Clone(), tenancy: cfg.scope, related: related, now: now, startParam: cfg.startParam,
 	}
 	c.scope = RelationScope{Tenant: cfg.scope.tenant, RowTenant: cfg.scope.row.column, Unscoped: cfg.scope.unscoped, Related: related.byTable, Now: related.now}
 	if cfg.cursor != "" {
@@ -638,7 +681,9 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// every placeholder is read and a segment reads the same arguments.
 	split := splitSort(d, lq.filterSchema.Name, keys, lq.keys)
 	if split != nil {
-		segments, err := split.in(matched, plan.Reverse, bounds, fetchLimit)
+		// The page is among the first offset+fetchLimit rows of the walk,
+		// so each segment reads that many.
+		segments, err := split.in(matched, plan.Reverse, bounds, c.offset+fetchLimit)
 		if err != nil {
 			return nil, err
 		}
@@ -648,6 +693,9 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 		parts = append(parts, orderBy)
 	}
 	parts = append(parts, fmt.Sprintf("LIMIT %d", fetchLimit))
+	if c.offset > 0 {
+		parts = append(parts, fmt.Sprintf("OFFSET %d", c.offset))
+	}
 
 	result := &ListResult{
 		Fragment:   strings.Join(parts, " "),
@@ -656,6 +704,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 		Args:       args,
 		FetchLimit: fetchLimit,
 		Limit:      c.limit,
+		Offset:     c.offset,
 		Sort:       c.sort,
 		Cursor:     plan,
 	}
@@ -664,7 +713,7 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 	// total and the facet counts describe. These are standalone queries
 	// with their own arguments, independent of the main fragment's offset.
 	population := filterSQL
-	if c.startParam != 0 && (c.Count() || len(c.facets) > 0) {
+	if c.startParam != 0 && (c.Count() || len(c.facets) > 0 || c.grouping != nil) {
 		populationBuilder := *builder
 		populationBuilder.startParam = 0
 		population, err = populationBuilder.build(c.ast, exprs)
@@ -707,6 +756,14 @@ func (c *ComposedList) Compile(d Dialect) (*ListResult, error) {
 			return nil, err
 		}
 		result.Facets = &fq
+	}
+
+	if c.grouping != nil {
+		groups, err := buildGroupQuery(lq.filterSchema, d, popWhere, popArgs, c.grouping)
+		if err != nil {
+			return nil, err
+		}
+		result.Groups = groups
 	}
 
 	return result, nil

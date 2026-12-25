@@ -74,7 +74,20 @@ The cost is one mapping function per resource a fixed query returns rows of. The
 
 ### One struct
 
-sqlc's model is the resource's type. `emit_json_tags` and `emit_db_tags` give it the JSON names and columns quarry reads, and a `column` override's `go_struct_tag` adds quarry's tags field by field:
+sqlc's model is the resource's type. `emit_json_tags` and `emit_db_tags` give it the JSON names and columns quarry reads, and [`quarry.Fields`](schema-configuration.md#declaring-fields-in-code) declares the rest in Go, where the compiler checks each field it names:
+
+```go
+var d onestructdb.Device
+quarry.Define[onestructdb.Device]("devices",
+	quarry.TenantColumn("tenant_id"),
+	quarry.Fields(&d,
+		quarryfield.Of(&d.Name, quarryfield.Filter(), quarryfield.Sort(), quarryfield.Patch(),
+			quarryfield.FilterOps(filter.OpEq, filter.OpILike, filter.OpContains)),
+	),
+)
+```
+
+One thing stays in `sqlc.yaml`: what `encoding/json` writes is the `json` tag's, so a column no response carries takes an override.
 
 ```yaml
 emit_json_tags: true
@@ -82,19 +95,16 @@ emit_db_tags: true
 overrides:
   - column: devices.tenant_id
     go_struct_tag: json:"-"
-  - column: devices.name
-    go_struct_tag: quarry:"filter,sort,patch" required:"create,replace" filter_ops:"eq,ilike,contains"
 ```
 
 An override's `json` tag replaces the one `emit_json_tags` writes: sqlc v1.31.1 generates `db:"tenant_id" json:"-"`, so the tenant stays out of the API.
 
-This suits a small application whose tables are its API. It has three costs:
+This suits a small application whose tables are its API. It has two costs:
 
-- the API contract is YAML, one column at a time;
-- any regeneration can change the API;
+- a regeneration can change the API: a new column is served read-only until it is declared, and a renamed one no longer compiles where it is declared;
 - sqlc's types become the API's types.
 
-The example's `TestOneStruct_SqlcModelIsTheResourceType` runs this form.
+The example's `fleet.DefineModel` declares this form, and `TestOneStruct_SqlcModelIsTheResourceType` holds it to the tagged `Device`'s schema document and runs it.
 
 ## Timestamps
 

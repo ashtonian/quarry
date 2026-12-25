@@ -191,7 +191,8 @@ A `*StructFields` and each `*Field` it yields are shared handles; what their met
 | `config.go` | `ParserConfig` and its limit rule (`Effective`, `Validate`), `DefaultConfig`, the parser options, `ListBodyLimit` and `PatchBodyLimit` (one body-limit rule) |
 | `naming.go` | Column and table naming conventions, each a function, `Pluralize` |
 | `generator.go` | `SchemaGenerator`, `GeneratorOptions` and their options, `SQLColumnMapper` |
-| `tag_keys.go` | The tag keys quarry reads, and the walked fields' keys that misspell one, which `SchemaGenerator.StructFields` refuses |
+| `declare.go` | `FieldDeclaration` — a field declared in code (`DeclareField`, `WithFields`) as `FieldSetting`s, each one tag's key and value (`ColumnSetting` standing for the column tag's, whatever `WithColumnTag` names it), matched to the walked field it points to and merged with its tag's settings, a setting both give refused |
+| `tag_keys.go` | The tag keys quarry reads (`TagKeys`), and the walked fields' keys that misspell one, which `SchemaGenerator.StructFields` refuses |
 | `fields.go` | `StructFields` — one gowalker walk per struct type and tag pair, on `gowalker.WithJSONFields` under the field-name tag: encoding/json field names with embedded structs promoted, hidden fields kept unnamed for columns, every tag parsed once (`Tags`); read-only handles whose accessors copy what a caller could change |
 | `constraint.go` | The `Constraint*` names (each also the tag that declares it, and the constraint `patch.ConstraintError` names); `CheckEnumType` |
 | `bounds.go` | `Bounds` — the `minlen` / `maxlen` / `min` / `max` / `numeric` / `minitems` / `maxitems` tags, read and checked against the type a column holds a field's value as (`Check`) or a document member's (`CheckMember`); element counts take a list of any element encoding/json writes as an array |

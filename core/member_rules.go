@@ -126,14 +126,14 @@ type MemberRules struct {
 	Required WriteOperations
 }
 
-// readMemberRules reads the default, default_on and required tags of sf, a
-// document member. default_on without default, an operation both defaulted
+// readMemberRules reads the default, default_on and required tags of a
+// document member of type t. default_on without default, an operation both defaulted
 // and required, and a non-string member's default that is not JSON are
 // errors; whether the default decodes into the member is the writer's to
 // decide.
-func readMemberRules(sf reflect.StructField) (MemberRules, error) {
+func readMemberRules(t reflect.Type, set settings) (MemberRules, error) {
 	var rules MemberRules
-	requiredText, required := sf.Tag.Lookup(TagRequired)
+	requiredText, required := set.Lookup(TagRequired)
 	if required {
 		ops, err := ParseWriteOperations(requiredText)
 		if err != nil {
@@ -142,8 +142,8 @@ func readMemberRules(sf reflect.StructField) (MemberRules, error) {
 		}
 		rules.Required = ops
 	}
-	defaultText, defaulted := sf.Tag.Lookup(TagDefault)
-	onText, scoped := sf.Tag.Lookup(TagDefaultOn)
+	defaultText, defaulted := set.Lookup(TagDefault)
+	onText, scoped := set.Lookup(TagDefaultOn)
 	if scoped && !defaulted {
 		err := fmt.Errorf("%s:%q lists the operations of a default, but there is no %s tag", TagDefaultOn, onText, TagDefault)
 		return MemberRules{}, err
@@ -165,7 +165,7 @@ func readMemberRules(sf reflect.StructField) (MemberRules, error) {
 		err := fmt.Errorf("the member is both required and defaulted on %s: a required member is always sent, so its default never applies", both)
 		return MemberRules{}, err
 	}
-	document, err := defaultDocument(sf.Type, defaultText)
+	document, err := defaultDocument(t, defaultText)
 	if err != nil {
 		err = fmt.Errorf("%s:%q: %w", TagDefault, defaultText, err)
 		return MemberRules{}, err
@@ -174,26 +174,26 @@ func readMemberRules(sf reflect.StructField) (MemberRules, error) {
 	return rules, nil
 }
 
-// readRowRules reads the rule tags of sf, a row's field whose quarry tag
-// grants caps: its required tag, read as a member's (readMemberRules), which
+// readRowRules reads the rule settings of a row's field of type t whose
+// capabilities are caps: its required tag, read as a member's (readMemberRules), which
 // may name only the writes whose bodies carry the field
 // (Capabilities.writableOperations). A default or default_on tag is an
 // error naming the option that defaults a column, so it is never ignored.
-func readRowRules(sf reflect.StructField, caps Capabilities) (MemberRules, error) {
+func readRowRules(t reflect.Type, set settings, caps Capabilities) (MemberRules, error) {
 	for _, key := range []string{TagDefault, TagDefaultOn} {
-		text, tagged := sf.Tag.Lookup(key)
+		text, tagged := set.Lookup(key)
 		if tagged {
 			err := fmt.Errorf("%s:%q defaults a typed document's member; a column's default is the resource's quarry.Default or quarry.GeneratedDefault option", key, text)
 			return MemberRules{}, err
 		}
 	}
-	rules, err := readMemberRules(sf)
+	rules, err := readMemberRules(t, set)
 	if err != nil {
 		return MemberRules{}, err
 	}
 	unwritable := rules.Required &^ caps.writableOperations()
 	if unwritable != 0 {
-		err = fmt.Errorf("%s:%q names %s, which %s", TagRequired, sf.Tag.Get(TagRequired), unwritable, unwrittenBy(caps))
+		err = fmt.Errorf("%s:%q names %s, which %s", TagRequired, set.Get(TagRequired), unwritable, unwrittenBy(caps))
 		return MemberRules{}, err
 	}
 	return rules, nil

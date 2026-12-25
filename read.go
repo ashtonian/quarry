@@ -29,9 +29,17 @@ type Row[T any] struct {
 	// Truncated names the relations whose keys were cut at the per-owner
 	// cap (filtersql.WithMaxIncludePerRelation, ExpandLimit).
 	Truncated []string
-	// Expanded holds each expanded relation's rows, by relation and then
-	// the related key's text, as Relations names them. Each row is the
-	// related resource's, as it encodes under the relation's field mask.
+	// PathRelations are the related keys of each path the request expands
+	// (commands.receipts), by path and then the key's text of the row that
+	// owns them, one the path one relation shorter expands.
+	PathRelations map[string]map[string][]string
+	// PathTruncated names, by path, the owning rows whose keys were cut at
+	// the per-owner cap.
+	PathTruncated map[string][]string
+	// Expanded holds each expanded relation's and path's rows, by name and
+	// then the related key's text, as Relations and PathRelations name them.
+	// Each row is the related resource's, as it encodes under the
+	// expansion's field mask.
 	Expanded map[string]map[string]any
 }
 
@@ -69,7 +77,10 @@ func (r *Resource[T]) Get(ctx context.Context, req *GetRequest, key Key, s Scope
 		return Row[T]{}, err
 	}
 	item := got.Item.(*T)
-	row := Row[T]{Item: *item, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	row := Row[T]{
+		Item: *item, Relations: got.Relations, Truncated: got.Truncated,
+		PathRelations: got.PathRelations, PathTruncated: got.PathTruncated, Expanded: got.Expanded,
+	}
 	return row, nil
 }
 
@@ -85,7 +96,10 @@ func (r *Resource[T]) GetPartial(ctx context.Context, req *GetRequest, key Key, 
 	}
 	item := got.Item.(*T)
 	partial := Partial[T]{Item: *item, mask: got.Mask}
-	row := Row[Partial[T]]{Item: partial, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	row := Row[Partial[T]]{
+		Item: partial, Relations: got.Relations, Truncated: got.Truncated,
+		PathRelations: got.PathRelations, PathTruncated: got.PathTruncated, Expanded: got.Expanded,
+	}
 	return row, nil
 }
 
@@ -438,14 +452,28 @@ func partialItems[T any](items []T, mask *engine.FieldMask) []Partial[T] {
 // _expanded, each only when not empty. An Item that does not then encode as
 // a JSON object is an error.
 func (r *Row[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
-	err := marshalRow(enc, &r.Item, r.Relations, r.Truncated, r.Expanded)
+	related := rowRelated{
+		relations: r.Relations, truncated: r.Truncated,
+		pathRelations: r.PathRelations, pathTruncated: r.PathTruncated, expanded: r.Expanded,
+	}
+	err := marshalRow(enc, &r.Item, related)
 	return err
+}
+
+// rowRelated is what a row carries of its relations (Row).
+type rowRelated struct {
+	relations     map[string][]string
+	truncated     []string
+	pathRelations map[string]map[string][]string
+	pathTruncated map[string][]string
+	expanded      map[string]map[string]any
 }
 
 // marshalRow is Row.MarshalJSONTo of the row of item, a *T, with what it
 // carries of its relations.
-func marshalRow(enc *jsontext.Encoder, item any, relations map[string][]string, truncated []string, expanded map[string]map[string]any) error {
-	if len(relations) == 0 && len(truncated) == 0 && len(expanded) == 0 {
+func marshalRow(enc *jsontext.Encoder, item any, related rowRelated) error {
+	carried := len(related.relations) + len(related.truncated) + len(related.pathRelations) + len(related.pathTruncated) + len(related.expanded)
+	if carried == 0 {
 		err := jsonv2.MarshalEncode(enc, item)
 		return err
 	}
@@ -463,15 +491,23 @@ func marshalRow(enc *jsontext.Encoder, item any, relations map[string][]string, 
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowRelationsMember, relations, len(relations))
+	err = engine.WriteMember(enc, engine.RowRelationsMember, related.relations, len(related.relations))
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowTruncatedMember, truncated, len(truncated))
+	err = engine.WriteMember(enc, engine.RowTruncatedMember, related.truncated, len(related.truncated))
 	if err != nil {
 		return err
 	}
-	err = engine.WriteMember(enc, engine.RowExpandedMember, expanded, len(expanded))
+	err = engine.WriteMember(enc, engine.RowPathRelationsMember, related.pathRelations, len(related.pathRelations))
+	if err != nil {
+		return err
+	}
+	err = engine.WriteMember(enc, engine.RowPathTruncatedMember, related.pathTruncated, len(related.pathTruncated))
+	if err != nil {
+		return err
+	}
+	err = engine.WriteMember(enc, engine.RowExpandedMember, related.expanded, len(related.expanded))
 	if err != nil {
 		return err
 	}

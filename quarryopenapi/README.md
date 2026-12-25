@@ -58,8 +58,10 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
   - Every flat filter parameter a field's declared operators give (`price_gte`, `category_in`, from `filter.FlatParam`).
   - `sort`, `cursor`, `page_size` (its default the resource's).
   - `include_total` (an enum of the schema document's `list.totals`, its description stating `list.totals_up_to` where the resource bounds a total's count).
+  - `offset` (at most `list.max_offset`) where the resource offers offset paging.
   - `include_deleted` where the schema document keeps deleted rows (`list.deleted_rows`).
-  - `facets`, `fields`, and `include`/`expand` where the resource declares relations that take them.
+  - `facets`, `group_by`, `aggregate` (an enum of the fields' functions), `group_sort` and `group_limit` where a field is groupable or aggregatable.
+  - `fields`, and `include`/`expand` where the resource declares relations that take them (`expand` naming the paths of `list.expand_paths` too; an item's answer carries them in `_path_relations` and `_path_truncated`).
 - **Bodies.**
   - A create takes `<Name>Create` or `<Name>CreateBatch` (at most the resource's `write.max_rows`).
   - A replace `<Name>Replace`, its held members admitted.
@@ -67,7 +69,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
   - An update `application/merge-patch+json` (`<Name>MergePatch`) or `application/json-patch+json` (`<Name>JSONPatch`, each operation on a path that takes it).
   - A query `<Name>ListBody`.
 - **Answers.**
-  - A page (`<Name>Page`: `items` of `<Name>Row`, `page_info` with its cursors, `total_count` and the flags `total_count_estimated` and `total_count_at_least`, `facets` keyed by facetable field, and `_relations` and `_expanded` where the resource's relations take includes and expansions).
+  - A page (`<Name>Page`: `items` of `<Name>Row`, `page_info` with its cursors, `total_count` and the flags `total_count_estimated` and `total_count_at_least`, `facets` keyed by facetable field, `groups` (the shared `RowGroups`) where a field is groupable or aggregatable, and `_relations` and `_expanded` where the resource's relations take includes and expansions).
   - A row.
   - `<Name>Created`, `<Name>Updated`, `<Name>Deleted` with their batch `failed` entries.
   - 204 and 304 where `Prefer: return=minimal` and `If-None-Match` give them.
@@ -83,7 +85,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
 - **Components.**
   - Per resource: `<Name>` (the read shape, every member optional since a field mask may leave any out, with the `x-quarry` extension), `<Name>Row`, `<Name>Page`, `<Name>Filter`, `<Name>ListBody`, `<Name>Create`, `<Name>CreateBatch`, `<Name>Replace`, `<Name>MergePatch`, `<Name>JSONPatch`, `<Name>Created`, `<Name>Updated`, `<Name>Deleted`.
   - A relation's target not itself a part gets its read shape and filter, named for its table (`Suppliers`, `SuppliersFilter`).
-  - Shared: `Problem`, `Code`, `Failure`, `PageInfo`, `FacetBucket`, `CreateIndexes`, `SchemaDocument`, `SchemaList`, and a component of each section type the schema document holds, named for its type in package `client` below `SchemaDocument` (`SchemaDocument.BodyFieldSchema`, `SchemaDocument.ValueSchema`). Each is described once and referred to wherever the document holds it, a typed document's `members`, `element` and `values` included, so a member is described at every depth. A generator names their types for them (`SchemaDocumentValueSchema`).
+  - Shared: `Problem`, `Code`, `Failure`, `PageInfo`, `FacetBucket`, `RowGroups`, `CreateIndexes`, `SchemaDocument`, `SchemaList`, and a component of each section type the schema document holds, named for its type in package `client` below `SchemaDocument` (`SchemaDocument.BodyFieldSchema`, `SchemaDocument.ValueSchema`). Each is described once and referred to wherever the document holds it, a typed document's `members`, `element` and `values` included, so a member is described at every depth. A generator names their types for them (`SchemaDocumentValueSchema`).
   - A component of each [application type](#application-types) the rows' documents hold.
 - **Null.**
   - In an answer, a pointer, slice or map may be null unless its member's `omitempty` or `omitzero` leaves a nil out; that member is optional and never null.
@@ -94,6 +96,7 @@ The default OpenAPI 3.1.1 document declares `QUERY` in `x-oai-additionalOperatio
   - `schema` (the path the schema routes serve its native document at).
   - `key` (the key's columns in path order).
   - `facetable` (the native document's facetable fields, none on a resource that serves no facets, as the list then takes no `facets` parameter).
+  - `groupable` and `aggregates` (each aggregatable field's functions).
   - `searchable`.
   - `relations`, each with its `kind`, `target`, `includable`, `expandable` and `expand_limit`.
 

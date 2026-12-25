@@ -237,6 +237,7 @@ Each table names the entry points for a need and the guide that covers it. The [
 | Declare unique constraints | `Unique` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare row bounds | `WriteLimits` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
 | Declare the served verbs | `Operations` | [Definitions and writes](docs/schema-configuration.md#definitions-and-writes) |
+| Declare a row type's fields in code, for a type the application does not own or to have the compiler check the fields | `quarry.Fields` with a row and `quarryfield.Of` for each field | [Declaring fields in code](docs/schema-configuration.md#declaring-fields-in-code) |
 | Relate resources declared in different packages, and read their relations with no database | `NewModel`, `MustModel`, `Related`, `Model.Schema`, `Model.FilterSchema`, `Model.Bind` with `For`, `Of`, `exchange.RegisterResources` | [Declare relations](docs/relations.md#declare-relations) |
 
 ### Read
@@ -404,6 +405,7 @@ A query is refined by:
 - **OrderBy** appends sort keys.
 - **Take** sets the page size.
 - **After** advances a cursor.
+- **Offset** skips rows of a resource that offers [offset paging](docs/queries.md#offset-paging).
 - **Include** and **Expand** take generated relation handles.
 
 It is read by:
@@ -424,7 +426,7 @@ What the reads share:
 
 It writes through:
 
-- **Matching** uses a nonempty query filter as a write target. It refuses a cursor or page size, since filter writes affect the full scoped population. The resource's write limits still apply.
+- **Matching** uses a nonempty query filter as a write target. It refuses a cursor, offset or page size, since filter writes affect the full scoped population. The resource's write limits still apply.
 - **Merge** encodes the generated Patch value for the destination's merge-patch parser.
 
 ## API and code map
@@ -457,6 +459,7 @@ It writes through:
 | [`quarrysql`](quarrysql/README.md) | The SQLite provider on a `database/sql` database. A module of its own (`github.com/ashtonian/quarry/quarrysql`), released with quarry at one version |
 | [`core`](core/README.md) | The type model and its configuration |
 | [`core/corevalue`](core/corevalue/README.md) | The rules every backend agrees on for a column's value |
+| [`quarryfield`](quarryfield/README.md) | `Of`, which declares one field of a row in code, and the options that say what each struct tag does (`Filter`, `Patch`, `MaxLen`, `Paths`, `Relation` with a `Junction`, …) |
 | [`rowtype`](rowtype/README.md) | The types a row field is declared with for SQL DATE, TIME, INTERVAL, INET, CIDR and MACADDR columns |
 | [`quarryerr`](quarryerr/README.md) | The errors quarry returns and the codes it names them by |
 | [`observe`](observe/README.md) | What a provider reports of each stage it runs: `Observer`, `Stage`, `StageDescription`, `StageEnd`, `Operation` and its constants, `StageName` and its constants, `ErrStageNotRun`, `ErrStagePanicked`. It imports no other quarry package |
@@ -490,7 +493,7 @@ It writes through:
   - On `Table`: schema access (`FilterSchema`, `PatchSchema`, `ServerPatchSchema`, `SortSchema`, `SearchSchema`: deep copies), identity (`Name`, `PrimaryKeyColumns`, `Key`, a row's key), the role columns, `Provider`, and `Operations`, the verbs the resource serves a client.
   - On `Resource[T]`: `In` (a view in a transaction, joined by the provider's database), `WithPaths` (a request's view with declared JSON paths), `IsViewOf` (whether a resource is another or a view of it).
 - **`options.go`**
-  - The resource options: `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
+  - The resource options: `Fields`, `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `EstimateThreshold` (`DefaultEstimateThreshold`), `EstimatedTotalsOnly`, `TotalsUpTo`, `OffsetPaging` (`DefaultMaxOffset`), `MaxGroups`, `MaxAggregates`, `MaxExpandRows` (`DefaultMaxExpandRows`), `ExpandDepth` (`DefaultExpandDepth`), `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ParserOptions`, `AcceptParams`, `SearchSubstring`, `SearchLanguage`, `Schemas`, `CustomizeSchemas`.
   - The write declaration: `CreatedAt`, `UpdatedAt`, `VersionColumn`.
   - Tenancy: `Tenancy`, `TenancyTenant`, `TenancyGlobal`, `TenancyNone` (whose rows a resource holds, as the document names it).
   - Keys: `KeySource` (`KeySourceClient` … `KeySourceDatabase`), `KeyGenerator`, `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys`.

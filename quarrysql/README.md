@@ -430,7 +430,7 @@ A statement's failure is a `*quarryerr.StatementError` naming it, wrapped once w
   - The operands are checked before the point, so the error comes on the first row, a NULL point's included.
   - The dialect passes `json(column)`, the member names as text, numbers, and the polygon `geo.AppendPolygonWKB` writes.
 
-The constants `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc` and `CanonicalFunc` hold the SQL names below, as `filtersql.SQLite` calls them. A program that writes a schema's SQL without opening a database, such as a generator, takes the decimal functions' names and the collation's from [`filter`](../filter/README.md) (`filtersql.SQLiteDecimalFunc`, `filtersql.SQLiteDecimalCollation`), which links no driver.
+The constants `AverageFunc`, `BucketFunc`, `SumFunc`, `MinFunc`, `MaxFunc`, `DecimalFunc`, `DecimalKeyFunc`, `DecimalFloat32Func`, `NetworkKeyFunc`, `IntervalKeyFunc`, `GeoNearFunc`, `GeoInBoxFunc`, `GeoCoveredByFunc` and `CanonicalFunc` hold the SQL names below, as `filtersql.SQLite` calls them. A program that writes a schema's SQL without opening a database, such as a generator, takes the decimal functions' names and the collation's from [`filter`](../filter/README.md) (`filtersql.SQLiteDecimalFunc`, `filtersql.SQLiteDecimalCollation`), which links no driver.
 
 | SQL | Returns | Used for |
 |---|---|---|
@@ -575,6 +575,19 @@ A `stored` or `at` that is not RFC 3339 text, or a BLOB of it, and a `step` that
 
 The newer functions' names take quarry's prefix; the older functions keep `parse_`, the prefix expression indexes in existing databases name them by.
 
+### Groups and aggregates
+
+A [grouped list](../docs/queries.md#groups-and-aggregates) calls these, since SQLite's own `SUM` and `AVG` round to doubles and its `MIN` and `MAX` order decimal text as text.
+
+| SQL | Returns | Used for |
+|---|---|---|
+| `quarry_sum(x)` | The exact sum of the decimals `x` holds, as canonical text; NULL, and a value that holds no decimal, are skipped; NULL for none | `aggregate=<field>:sum`, and the dividend of `:avg` |
+| `quarry_min(x)`, `quarry_max(x)` | The least and greatest of them, by value | `<field>:min` and `:max` of a number |
+| `quarry_average(total, count)` | The float64 quotient of `total` over `count` (`quarrysql.Average`); NULL for a NULL total or a zero count | `group_sort=<field>:avg`, the order alone: the average answered is divided exactly, in Go, from `quarry_sum` and the count |
+| `quarry_bucket(x, width)` | The greatest multiple of `width` not above `x` (`quarrysql.Bucket`); NULL for a value that holds no decimal | `group_by=<field>:<width>` |
+
+The first three are aggregate functions, which `Register` and `RegisterOn` register with the scalar ones.
+
 ### Another SQLite driver
 
 `Functions()` is the registration contract for a database the application opens on another driver and hands to `New`: each entry's `Name` is what `filtersql.SQLite` calls, `NArgs` how many arguments it passes, and `Call` the implementation over the `database/sql/driver` values a scalar function receives. Register every entry, as a deterministic function: SQLite uses an index on an expression only when its functions are deterministic. `New` checks the release the database runs ([supported SQLite](#supported-sqlite)).
@@ -597,6 +610,9 @@ The newer functions' names take quarry's prefix; the older functions keep `parse
 | `quarry_decimal_abs`, `quarry_decimal_ceil`, `quarry_decimal_floor`, `quarry_decimal_float` | 1 |
 | `quarry_decimal_round`, `quarry_decimal_trunc` | 2 |
 | `quarry_decimal_fits` | 3 |
+| `quarry_average`, `quarry_bucket` | 2 |
+
+`AggregateFunctions()` is the same contract for the aggregate functions, `quarry_sum`, `quarry_min` and `quarry_max`, one argument each: `New` returns the `Accumulator` of one group, whose `Step` takes each row's arguments and whose `Result` is the group's value. Register them too, or a list that sums or takes a minimum fails with `no such function: quarry_sum` (or `quarry_min`, `quarry_max`).
 
 A table that declares `COLLATE quarry_decimal` needs the collation too: register `CompareDecimals` under `DecimalCollation`, for UTF-8 text.
 

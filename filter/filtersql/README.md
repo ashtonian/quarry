@@ -163,6 +163,13 @@ Which renders need the catalog:
 - `SearchesLanguage(Dialect)`: whether a dialect compiles stemmed search: PostgreSQL and CockroachDB.
 - A list renders a `filter.SearchSchema`'s condition (`ListSearch`).
 
+### Groups and aggregates
+
+- `ListGroups`: a list's `filter.Grouping`, composed beside its page as `ListResult.Groups`.
+- `GroupQuery`: the one `GROUP BY` statement, its arguments and `Scan`.
+- `CheckGroups`: a schema's groupable and aggregatable fields a dialect does not key as the others do.
+- `SQLiteSumFunc`, `SQLiteMinFunc`, `SQLiteMaxFunc`, `SQLiteAverageFunc`, `SQLiteBucketFunc`: the functions `SQLite`'s group statements call, which `quarrysql` registers.
+
 ### Facets
 
 - `FacetRequest`: a field to count and its optional limit.
@@ -260,6 +267,7 @@ A SQLite table's own expressions (generated columns, CHECK constraints, indexes)
 | `sort_segments.go` | A page read as the segments a dialect's indexes order (CockroachDB's NULLs and NaNs apart from a key's values): the segments, each one's seek past the cursor, and the `IN` of their keys `ListResult.Fragment` holds |
 | `aliases.go` | The names a statement reads its own rows by — subquery, CTE and join aliases — chosen apart from the tables it reads (`statementNames`, `readableTables`) |
 | `facet_check.go` | `CheckFacets`: a schema's facets a dialect cannot key |
+| `group.go` / `sqlite_group.go` | The group statement and its scan; the names of SQLite's functions for it |
 | `facet_union.go` / `facet_buckets.go` | The single facet query (`BuildFacetQuery`, `ScanFacetUnion`) and a range facet's buckets |
 | `relation_sql.go` | Relation predicates: one correlated EXISTS per predicate with per-depth aliases |
 | `elements_sql.go` | One EXISTS over the elements per `$some` / `$none` / `$every`; PostgreSQL element containment; array path NULL tests; array `$contains` as a count over its list bound as one set (`containsAll`) |

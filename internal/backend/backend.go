@@ -387,6 +387,18 @@ func (r ListRequest) Operation() observe.Operation {
 // one snapshot, hands the rows, of Columns, to ListSink.Expanded and the
 // keys to ListSink.Include.
 type Expansion struct {
+	// Path names the expansion on the page (_relations, _expanded): the
+	// relation, or a path's relations joined by ".".
+	Path string
+	// Parent is the index in ListRequest.Expand of the expansion whose rows
+	// own this one's, and -1 where the page's rows do. A parent precedes the
+	// expansions of its rows.
+	Parent int
+	// RowTenant is the owner's column holding its tenant, which holds the
+	// related rows to that tenant under a list whose rows span tenants
+	// (filtersql.RelationScope.RowTenant); empty where the owner holds none
+	// or the list scopes relations another way.
+	RowTenant string
 	// Relation is the relation as an include reads it, its name the
 	// field's ExternalName: the resource's has-many or many-to-many field,
 	// or for a belongs-to a relation of the owner's key with the target's
@@ -857,6 +869,9 @@ type ListSink interface {
 	// Facets keeps the population's facet counts, when the list asks for
 	// them.
 	Facets([]filter.FacetResult)
+	// Groups keeps the population's groups and aggregates, when the list
+	// asks for them.
+	Groups(*filter.Groups)
 	// Keys builds the page from the rows Page scanned and returns its rows'
 	// keys, normalized to the key columns' types, for the list's includes
 	// and expansions: none when the list includes and expands nothing or
@@ -864,12 +879,16 @@ type ListSink interface {
 	// the page's rows are read.
 	Keys() ([]core.Key, error)
 	// Include keeps the related keys of one relation field the list
-	// includes or expands, by owner key.
+	// includes, or of one path it expands, by owner key.
 	Include(field string, rows filter.IncludeRows)
-	// Expanded scans the related rows of one relation field the list
-	// expands: the rows of its Expansion's target, of the expansion's
-	// columns, in any order.
-	Expanded(field string, rows Rows) error
+	// Expanded scans the related rows of one path the list expands
+	// (Expansion.Path): the rows of its Expansion's target, of the
+	// expansion's columns, in any order.
+	Expanded(path string, rows Rows) error
+	// ExpandedKeys are the keys of the rows Expanded scanned for path,
+	// normalized to the key columns' types: the owners of the expansions
+	// whose Parent it is.
+	ExpandedKeys(path string) []core.Key
 	// Reset discards everything the sink kept, for an executor that reads
 	// a one-snapshot list again from its start after the database aborted
 	// its transaction (quarry.ErrSerialization).

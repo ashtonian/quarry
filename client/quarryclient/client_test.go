@@ -413,6 +413,30 @@ func TestClient_PagesWalksAgainEachRange(t *testing.T) {
 	}
 }
 
+// A walk that starts at an offset skips it once: each later page is asked
+// for by its cursor alone.
+func TestClient_PagesSendsTheOffsetWithItsFirstPageAlone(t *testing.T) {
+	pages := map[string]string{
+		"":   `{"items":[{"id":"e"}],"page_info":{"has_next_page":true,"has_prev_page":true,"end_cursor":"c1"}}`,
+		"c1": `{"items":[{"id":"f"}],"page_info":{"has_next_page":false,"has_prev_page":true}}`,
+	}
+	var mu sync.Mutex
+	var sent []string
+	srv, _ := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		sent = append(sent, r.URL.Query().Get("cursor")+"@"+r.URL.Query().Get("offset"))
+		mu.Unlock()
+		answer(http.StatusOK, jsonMediaType, pages[r.URL.Query().Get("cursor")])(w, r)
+	})
+	devices := newClient[device, device, devicePatch](t, newAPI(t, srv, Config{}), "devices")
+	for _, err := range devices.Pages(t.Context(), client.ListParams[device]{Offset: 4}) {
+		must(t, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	checkDeep(t, []string{"@4", "c1@"}, sent)
+}
+
 // What the grammar or the key cannot carry fails the call before anything
 // is sent.
 func TestClient_RefusesWhatItCannotSend(t *testing.T) {

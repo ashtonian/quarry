@@ -67,7 +67,10 @@ func untypedTagger[T any](tagger Tagger[T]) *rowTagger {
 	}
 	tag := func(row quarry.Row[any]) (string, error) {
 		item := row.Item.(*T)
-		typed := quarry.Row[T]{Item: *item, Relations: row.Relations, Truncated: row.Truncated, Expanded: row.Expanded}
+		typed := quarry.Row[T]{
+			Item: *item, Relations: row.Relations, Truncated: row.Truncated,
+			PathRelations: row.PathRelations, PathTruncated: row.PathTruncated, Expanded: row.Expanded,
+		}
 		named, err := tagger.Tag(typed)
 		return named, err
 	}
@@ -100,7 +103,10 @@ func (t *rowTagger) named(row quarry.Row[any]) (string, error) {
 
 // rowOf is got, a get's row, as the row a get answers and a tagger names.
 func rowOf(got engine.GotRow) quarry.Row[any] {
-	row := quarry.Row[any]{Item: got.Item, Relations: got.Relations, Truncated: got.Truncated, Expanded: got.Expanded}
+	row := quarry.Row[any]{
+		Item: got.Item, Relations: got.Relations, Truncated: got.Truncated,
+		PathRelations: got.PathRelations, PathTruncated: got.PathTruncated, Expanded: got.Expanded,
+	}
 	return row
 }
 

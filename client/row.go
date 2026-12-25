@@ -18,8 +18,8 @@ type GetParams struct {
 	// Fields names the members the row returns, the response field mask,
 	// as ListParams.Fields names them for each item.
 	Fields []string
-	// Expand names the relations whose rows the answer returns beside the
-	// row (Row.Expanded), as ListParams.Expand does for a page.
+	// Expand names the relations and paths whose rows the answer returns
+	// beside the row (Row.Expanded), as ListParams.Expand does for a page.
 	Expand []string
 	// ExpandFields is the field mask of each expanded relation's rows, by
 	// relation, as ListParams.ExpandFields is.
@@ -50,8 +50,7 @@ func (p GetParams) setOn(q url.Values) {
 // resource's row type, a narrower one for a field mask, or json.RawMessage
 // to keep the row's members as sent.
 type Row[T any] struct {
-	// Item holds the row's members alone, not _relations, _truncated or
-	// _expanded.
+	// Item holds the row's members alone, none of the row's own members.
 	Item T
 	// Relations are the keys of the related rows of each relation the
 	// request included or expanded, by relation, each key by its text.
@@ -59,10 +58,17 @@ type Row[T any] struct {
 	// Truncated names the relations whose keys were cut at the server's
 	// per-owner cap.
 	Truncated []string
-	// Expanded are the rows of each relation the request expanded, by
-	// relation, then by the key text Relations names them by, each holding
-	// the members of the relation's mask (GetParams.ExpandFields).
-	// ExpandedRowsOf decodes them.
+	// PathRelations are the keys of the related rows of each path the
+	// request expanded ("commands.receipts"), by path, then by the key text
+	// the path one relation shorter names its owner by.
+	PathRelations map[string]map[string][]string
+	// PathTruncated names, by path, the owners whose keys were cut at the
+	// server's per-owner cap.
+	PathTruncated map[string][]string
+	// Expanded are the rows of each relation and path the request expanded,
+	// by relation or path, then by the key text Relations or PathRelations
+	// names them by, each holding the members of its mask
+	// (GetParams.ExpandFields). ExpandedRowsOf decodes them.
 	Expanded map[string]map[string]json.RawMessage
 	// ETag is the answer's ETag field, which its body does not carry: the
 	// row's entity-tag, as a Go client reads it, "" from routes that tag no
@@ -73,16 +79,20 @@ type Row[T any] struct {
 
 // The members a row's object carries beside its item's.
 const (
-	memberRelations = "_relations"
-	memberTruncated = "_truncated"
-	memberExpanded  = "_expanded"
+	memberRelations     = "_relations"
+	memberTruncated     = "_truncated"
+	memberPathRelations = "_path_relations"
+	memberPathTruncated = "_path_truncated"
+	memberExpanded      = "_expanded"
 )
 
 // rowMembers are the members a row's object carries beside its item's.
 type rowMembers struct {
-	Relations map[string][]string                   `json:"_relations,omitempty"`
-	Truncated []string                              `json:"_truncated,omitempty"`
-	Expanded  map[string]map[string]json.RawMessage `json:"_expanded,omitempty"`
+	Relations     map[string][]string                   `json:"_relations,omitempty"`
+	Truncated     []string                              `json:"_truncated,omitempty"`
+	PathRelations map[string]map[string][]string        `json:"_path_relations,omitempty"`
+	PathTruncated map[string][]string                   `json:"_path_truncated,omitempty"`
+	Expanded      map[string]map[string]json.RawMessage `json:"_expanded,omitempty"`
 }
 
 // UnmarshalJSON decodes data, one JSON object, into the row's own members
@@ -106,6 +116,8 @@ func (r *Row[T]) UnmarshalJSON(data []byte) error {
 	r.Item = item
 	r.Relations = own.Relations
 	r.Truncated = own.Truncated
+	r.PathRelations = own.PathRelations
+	r.PathTruncated = own.PathTruncated
 	r.Expanded = own.Expanded
 	return nil
 }
@@ -141,6 +153,10 @@ func splitRow(data []byte) (json.RawMessage, rowMembers, error) {
 			err = json.Unmarshal(value, &own.Relations)
 		case memberTruncated:
 			err = json.Unmarshal(value, &own.Truncated)
+		case memberPathRelations:
+			err = json.Unmarshal(value, &own.PathRelations)
+		case memberPathTruncated:
+			err = json.Unmarshal(value, &own.PathTruncated)
 		case memberExpanded:
 			err = json.Unmarshal(value, &own.Expanded)
 		default:
@@ -185,7 +201,11 @@ func (r Row[T]) MarshalJSON() ([]byte, error) {
 		err = fmt.Errorf("client: a row's item is %.32q, not a JSON object", object)
 		return nil, err
 	}
-	own := rowMembers{Relations: r.Relations, Truncated: r.Truncated, Expanded: r.Expanded}
+	own := rowMembers{
+		Relations: r.Relations, Truncated: r.Truncated,
+		PathRelations: r.PathRelations, PathTruncated: r.PathTruncated,
+		Expanded: r.Expanded,
+	}
 	members, err := json.Marshal(own)
 	if err != nil {
 		return nil, err

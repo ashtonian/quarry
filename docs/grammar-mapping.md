@@ -116,11 +116,16 @@ A list endpoint reads the `filter.Param*` parameters ([request parameters](http-
 | `filter` | — : a parameter per condition, with `or=(…)` and `and=(…)` for logic | — : a parameter per declared filter | predicates in Go: `Query().Where(…)` | — : the `WHERE` clause is fixed; an optional condition takes `(sqlc.narg('f')::text IS NULL OR f = sqlc.narg('f'))`, one per field and operator ([sqlc#3414](https://github.com/sqlc-dev/sqlc/issues/3414), open) |
 | `sort` | `order=f.desc,g`, with `nullsfirst` / `nullslast` | DRF's `OrderingFilter`: `ordering=-f,g`; django-filter's `OrderingFilter`, CSV, named by the attribute it is declared as | `Order(ent.Asc(user.FieldName))`, `Order(user.ByName(sql.OrderDesc()))` | — : `ORDER BY` is fixed; `CASE WHEN @asc::bool THEN f END ASC, CASE WHEN NOT @asc::bool THEN f END DESC` per sortable field ([sqlc#2061](https://github.com/sqlc-dev/sqlc/issues/2061), open) |
 | `cursor` | — : `limit` and `offset`, or a `Range` header | DRF's `CursorPagination` (`cursor_query_param`) | — : `Limit` and `Offset`; the entgql extension's Relay `after` / `before` | — : a keyset predicate written for one order, `(f, id) > (@f::bigint, @id::text)`, with its `ORDER BY` and `LIMIT` |
+| `offset` | `offset=n`, or the start of a `Range` | DRF's `LimitOffsetPagination` (`offset`), or `PageNumberPagination`, which names a page | `Offset(n)` | `OFFSET @skip` |
 | `page_size` | `limit=n`, or `Range: 0-19` with `Range-Unit: items` | DRF's `page_size_query_param` (off unless set), or `limit` under `LimitOffsetPagination` | `Limit(n)`; entgql `first` / `last` | `LIMIT @page_size` |
 | `include_total` | `Prefer: count=exact`, `planned` or `estimated`; the total follows the `/` of `Content-Range` | DRF's page-number and limit-offset pages carry `count` | `Count(ctx)`, a query of its own | a `count(*)` query of its own (`:one`), repeating the filter |
 | `include_deleted` | — | — | — | — : `deleted_at IS NULL` written into each query |
 | `search` | `fts`, `plfts` (`plainto_tsquery`, quarry's `SearchLanguage` search), `phfts` or `wfts` on a `tsvector` column, with a language: `fts(french)` | DRF's `SearchFilter`: `search=` (renamed by `SEARCH_PARAM`), `icontains` by default, every term required | — : a custom predicate | `doc @@ plainto_tsquery('english', @query)` on a `tsvector` column |
 | `facets` | aggregates, disabled by default (`db-aggregates-enabled`): `select=count(),category` groups by `category` | — | `GroupBy(user.FieldName).Aggregate(ent.Count())` | a `GROUP BY` query with `count(*)` per facet |
+| `group_by` | with aggregates enabled, the columns `select` names beside an aggregate: `select=amount.sum(),order_date` | — : `values(…).annotate(…)` in a view | `GroupBy(user.FieldName)` | a `GROUP BY` written into a query, one per grouping |
+| `aggregate` | `sum()`, `avg()`, `count()`, `min()` and `max()` on a column in `select`, disabled by default (`db-aggregates-enabled`) | — : `aggregate(…)` or `annotate(…)` in a view | `Aggregate(ent.Sum(user.FieldAge))` | `sum(f)` written into a query |
+| `group_sort` | — : no ordering by an aggregated column, and no `HAVING` | — : `order_by` on the annotation, in a view | — | — : `ORDER BY` is fixed |
+| `group_limit` | `limit=n`, on the grouped rows | — : a slice of the grouped queryset, in a view | — | `LIMIT` written into a query |
 | `fields` | `select=first_name,age`, which narrows the query and can rename and cast | — | `Select(pet.FieldName)` | — : a query's select list is fixed, each list generating a row struct of its own |
 | `include` | embedding, `select=*,actors(*)`: the related rows themselves | — | eager loading, `With<Edge>(…)`: one more query per edge | a query of the page's related keys: `product_id = ANY(@product_ids::text[])` |
 | `expand` | embedding with its own columns and limit: `select=*,actors(name)&actors.limit=20` | nested serializers or `Meta.depth`, with `prefetch_related` a query per relation; `expand=` is the third-party drf-flex-fields | eager loading with a column list, `With<Edge>(func(q) { q.Select(…) })`; a `Limit` there limits the edge's one query, not each owner | `sqlc.embed(reviews)` in a `JOIN`: the related model in each result row, a row per pair; or a query of the related rows by the page's keys |
@@ -132,10 +137,11 @@ What quarry does with each, where it differs:
 - `include_total=exact` runs `SELECT COUNT(*)` over the same filter, policy and search, ignoring the cursor. `include_total=estimated` is PostgREST's `count=estimated`: on PostgreSQL the planner's estimate of the same rows at or above the resource's threshold, flagged `page_info.total_count_estimated`, and the count below it; every other provider counts ([totals](queries.md#totals)). There is no `planned` count, an estimate whatever its size, since a small population is where the planner errs most.
 - `include_deleted` is the request asking; the server grants it through `Scope.IncludeDeleted`, and it is E2067 on a resource without a `quarry.DeletedColumn`.
 - `search` is one predicate that never orders the page: a case-insensitive substring match of the whole query, alike on every provider, or under `quarry.SearchLanguage` `to_tsvector` / `plainto_tsquery` in the resource's language on PostgreSQL and CockroachDB ([search and facets](queries.md#search-and-facets)). The search fields are the schema's, not the request's.
-- `facets` counts the matched rows per term or per declared range of a field tagged `quarry:"filter,facet"`, or per related key of a `Facetable()` relation ([facet by related keys](relations.md#facet-by-related-keys)); no sum, average, minimum or maximum.
+- `facets` counts the matched rows per term or per declared range of a field tagged `quarry:"filter,facet"`, or per related key of a `Facetable()` relation ([facet by related keys](relations.md#facet-by-related-keys)); sums, averages, minimums and maximums are `aggregate`'s.
+- `group_by` and `aggregate` group the matched rows by up to 3 fields or buckets of fields tagged `quarry:"filter,group"`, and compute functions of fields tagged `quarry:"filter,aggregate"`, exactly and alike on every engine ([groups and aggregates](queries.md#groups-and-aggregates)). PostgREST's aggregates take any column; Django and ent compose them in code.
 - `fields` is checked (a name that is no field of the response is E2071). `ListPartial`, which the list route calls for a request with a mask, narrows the `SELECT` to the masked fields' columns and the key's and sort's; `List` reads every column, and the service drops the members the mask leaves out ([field mask](queries.md#field-mask)).
 - `include` returns related keys, not rows: each page row's visible related keys in `_relations`, at most `filtersql.MaxIncludes` (3) relations and 100 keys per owner (`filtersql.WithMaxIncludePerRelation`) ([include related keys](relations.md#include-related-keys)).
-- `expand` returns the rows of a relation declared `Expandable()` one hop from the page: the keys in `_relations` and each related row once in `_expanded`, by key, narrowed to its own mask `fields[relation]`, whose bracket names the relation where JSON:API's `fields[type]` names a type. An owner carries at most the relation's `ExpandLimit` (20 by default) and the page at most `MaxExpandRows` (500) related rows; the include and expansion relations together are at most `filtersql.MaxIncludes` ([expand related rows](relations.md#expand-related-rows)).
+- `expand` returns the rows of a relation declared `Expandable()` one hop from the page, or along a [path](relations.md#expand-paths) of them where the resource declares `ExpandDepth` (`commands.receipts`): the keys in `_relations` and each related row once in `_expanded`, by key, narrowed to its own mask `fields[relation]`, whose bracket names the relation where JSON:API's `fields[type]` names a type. An owner carries at most the relation's `ExpandLimit` (20 by default) and the page at most `MaxExpandRows` (500) related rows; the include and expansion relations together are at most `filtersql.MaxIncludes` ([expand related rows](relations.md#expand-related-rows)).
 
 ## Sorting
 
@@ -156,7 +162,7 @@ What quarry does with each, where it differs:
 
 ## Paging
 
-quarry pages by keyset only.
+quarry pages by keyset.
 
 - `page_size` sets the page:
   - The resource's default applies, 50 unless `quarry.PageSize` says otherwise.
@@ -166,11 +172,12 @@ quarry pages by keyset only.
 - Each page's `page_info` carries `start_cursor` and `end_cursor` toward the pages that exist, with `has_prev_page` and `has_next_page`, and `cursor` takes either one back.
 - The next page seeks past the last row's key rather than counting rows. So with an index on the sort's columns it costs the same at any depth, and rows inserted or deleted before the cursor neither repeat nor skip a row.
 - A cursor is opaque, capped at 4 KiB, and refused with E2082 under another sort, key or release generation ([lists and keyset pagination](queries.md#lists-and-keyset-pagination)).
-- There is no offset, page number or `Range`: `offset` and `limit` are E2071 like any unknown parameter.
+- A resource that declares `quarry.OffsetPaging` also answers `offset`, up to a bound ([offset paging](queries.md#offset-paging)).
+- There is no page number or `Range`, and `limit` is E2071 like any unknown parameter.
 
 | | quarry | PostgREST | DRF | ent | sqlc |
 |---|---|---|---|---|---|
-| Offset | — | `limit` / `offset`, `Range: 10-` | `LimitOffsetPagination`, `PageNumberPagination` | `Limit`, `Offset` | `LIMIT @page_size OFFSET @skip` |
+| Offset | `offset`, on a resource that declares `OffsetPaging`, up to its bound | `limit` / `offset`, `Range: 10-` | `LimitOffsetPagination`, `PageNumberPagination` | `Limit`, `Offset` | `LIMIT @page_size OFFSET @skip` |
 | Cursor | Keyset under any allowed sort, both directions | — | `CursorPagination`: an opaque cursor, forward and reverse only, needing a unique, unchanging ordering (`-created` by default) | entgql's Relay connections | — : a keyset predicate written for one order |
 | Page size | `page_size`, clamped to the maximum | `limit`, or the `Range` header; the server may return fewer | `page_size_query_param`, `max_page_size` | `Limit` | `LIMIT @page_size` |
 | Total | `include_total=exact` or `estimated` | `Prefer: count=exact`, `planned` or `estimated` in `Content-Range` | `count` on page-number and limit-offset pages | `Count` | A `count(*)` query of its own |
@@ -188,7 +195,7 @@ quarry filters by related rows through relations a model declares over definitio
 | A related key | `{"commands":"c1"}`, flat `commands=c1`, `$in`, `$ne`, `$nin` | `commands.id=eq.c1` on an `!inner` embed | `commands=c1` (`ModelMultipleChoiceFilter`) | `HasCommandsWith(command.ID(c1))` | `EXISTS (… AND c.id = @id)` |
 | OR across relations | `{"$or":[{"tags":"red"},{"commands":{"$some":{…}}}]}` | `or=(tags.not.is.null,commands.not.is.null)` over filtered empty embeds | A `method` | `Or(HasTagsWith(…), HasCommandsWith(…))` | `EXISTS (…) OR EXISTS (…)` |
 
-quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and 8 relation predicates per filter (E2089 beyond). A relation predicate's cost (8 indexed, 80 not) counts against `MaxCost`. Related rows come back as keys (`include`) or, one hop from the page and capped per owner and per page, as rows beside the page's own (`expand`); deeper rows are read through the target's own list.
+quarry allows two levels (`devices → commands → receipts`, E2074 beyond) and 8 relation predicates per filter (E2089 beyond). A relation predicate's cost (8 indexed, 80 not) counts against `MaxCost`. Related rows come back as keys (`include`) or, capped per owner and per page, as rows beside the page's own (`expand`), one hop away or along a path of at most three relations.
 
 ## Patches
 
@@ -231,14 +238,15 @@ Under `quarry.OnConflict`, a row whose key (`quarry.KeyConflict`) or declared `U
 
 What quarry refuses that one of the others accepts. sqlc runs whatever SQL a query holds, so a fixed query can do each of these; quarry refuses them as requests a client shapes:
 
-- **Offset paging.** `offset`, `limit` or a page number, each E2071 as an unknown parameter; a `Range` header is ignored. Keyset cursors only, so a client cannot jump to page N.
+- **Offset paging by default, `limit` and page numbers.** `limit` and `page` are E2071 as unknown parameters, and a `Range` header is ignored. `offset` is answered only by a resource that declares `quarry.OffsetPaging`, up to its bound ([offset paging](queries.md#offset-paging)), and a client computes it from a page number.
 - **Request-chosen NULL placement, sorts on related rows or counts, more than 3 sort fields** (by default): PostgREST's `nullsfirst` and to-one embed columns, ent's `ByPostsCount` and `OrderNullsFirst`. A server can still declare a count as a sortable [computed column](queries.md#computed-columns).
 - **Operators outside the table** (E2072): regular expressions (`match`, `imatch`, `regex`, `iregex`), `isdistinct`, contained-by (`cd`, `contained_by`), the range operators (`ov` on a range, `sl`, `sr`, `nxr`, `nxl`, `adj`), array length (`len`, `sqljson.LenEQ`) and Django's date-part transforms. PostgREST's `any` / `all` modifiers are `$or` / `$and` of the operator, and `has_keys` / `has_any_keys` `$and` / `$or` of `$has_key`.
 - **Undeclared fields and members** (E2071): PostgREST filters any column and any JSON key it can read, Django any key through a key lookup; quarry only the fields tagged `quarry:"filter"`, the key, and declared paths.
 - **A null equality** (`{"f":null}`, E2073), where Django's `exact=None` is `IS NULL`.
 - **Repeated list parameters** (E2067) and repeated non-equality flat parameters (E2072), each of which another server might read as first or last.
 - **Search variants.** One search parameter per request, matched in the resource's mode: the whole query as one substring, not split into terms as DRF's is, or `plainto_tsquery` in the resource's language; no per-request mode or language, no phrase or web-search syntax, no DRF prefix (`^`, `=`, `$`, `@`).
-- **Nested rows and other aggregates.** `include` returns related keys, `expand` the related rows one hop away beside the page's rows rather than nested in each, `facets` counts; no rows two hops away, sums or averages.
+- **Nested rows.** `include` returns related keys, and `expand` the related rows beside the page's rows rather than nested in each.
+- **Aggregation beyond one `GROUP BY`** (E2067, E2071): a condition on an aggregate (`HAVING`), a second page of groups, groups by a relation or an array, and aggregates of related rows, which PostgREST's embedded aggregates and ent's `Aggregate` over an edge reach. A server can still declare one as a [computed column](queries.md#computed-columns).
 - **Deletes by filter over HTTP, and patch operations SQL cannot run.** The delete routes name rows by key, one row or a batch's `id[]`; a delete by filter (`quarry.ByFilter`) is the server's own call. `move`, `copy`, `test` and writes of an array element other than an `add` at a native array's end apply to a Go value only (E2068 / E2070 in SQL).
 
 Each request below is one of those gaps as a client sends it, with the status and code quarry answers it with. `TestDocTables` sends each through a resource's routes, so a release that starts answering one fails until the request, and its gap above, leave this page.
@@ -247,7 +255,6 @@ Each request below is one of those gaps as a client sends it, with the status an
 
 | Request | quarry's answer |
 |---|---|
-| `GET ?offset=10` | 422 E2071 |
 | `GET ?limit=10` | 422 E2071 |
 | `GET ?page=2` | 422 E2071 |
 | `GET ?sort=name.nullsfirst` | 422 E2079 |
@@ -262,7 +269,6 @@ Each request below is one of those gaps as a client sends it, with the status an
 | `GET ?sort=name&sort=id` | 422 E2067 |
 | `GET ?count_gte=1&count_gte=2` | 422 E2072 |
 | `GET ?search=a&search_language=french` | 422 E2071 |
-| `GET ?expand=commands.receipts` | 422 E2071 |
 | `DELETE ?status=offline` | 422 E2067 |
 | `PATCH` of a row with `move` | 422 E2070 |
 | `PATCH` of a row with `copy` | 422 E2070 |

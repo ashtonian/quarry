@@ -16,9 +16,22 @@ import (
 // replaces another. The key sources (ClientKeys and the rest) set one value
 // between them, and so do the search modes. Options that each add to a list
 // (ReadColumns, QueryOnlyColumns, ColumnType, ReadExpr, AcceptParams,
-// ParserOptions, CustomizeSchemas, Unique, LiveUnique and the defaults)
-// accumulate.
+// ParserOptions, Fields, CustomizeSchemas, Unique, LiveUnique and the
+// defaults) accumulate.
 type ResourceOption = engine.ResourceOption
+
+// Fields declares fields of the row type in code (package quarryfield), as
+// their struct tags would: a row type the application does not own, such as
+// one sqlc or protobuf generates, needs no quarry tag. row is any value of
+// the row type, and each declaration points to one of its fields, such as
+// quarryfield.Of(&row.Name, quarryfield.Filter()). Each setting of a field is
+// declared once, by its tag or here; Define refuses one declared twice, and
+// fields of another type than the row's.
+func Fields[T any](row *T, fields ...core.FieldDeclaration) ResourceOption {
+	generation := core.WithFields(row, fields...)
+	option := engine.ParserOptions(core.WithGeneratorOptions(generation))
+	return option
+}
 
 // PrimaryKey names the key's columns, in key order; the default is
 // core.DefaultPrimaryKey ("id") alone. The columns must be unique together
@@ -158,6 +171,38 @@ func TotalsUpTo(n int64) ResourceOption {
 	return option
 }
 
+// MaxGroups bounds the groups one list request answers (group_by,
+// group_limit), at least 1; filter.DefaultMaxGroups without it. Matched
+// rows that make more groups are answered as the first of them, reported
+// truncated (filter.Groups).
+func MaxGroups(n int) ResourceOption {
+	option := engine.MaxGroups(n)
+	return option
+}
+
+// MaxAggregates bounds the aggregates one list request names (aggregate),
+// at least 1; filter.DefaultMaxAggregates without it.
+func MaxAggregates(n int) ResourceOption {
+	option := engine.MaxAggregates(n)
+	return option
+}
+
+// DefaultMaxOffset is the most rows a list of a resource that offers offset
+// paging skips, unless OffsetPaging says otherwise.
+const DefaultMaxOffset = engine.DefaultMaxOffset
+
+// OffsetPaging lets the resource's list requests skip rows by offset
+// (ListInput.Offset, the offset parameter) beside paging by cursor, up to
+// maxOffset rows, or DefaultMaxOffset when it is 0. The database reads and
+// discards the rows an offset skips, and rows written between two requests
+// shift the pages an offset names, so a list past the bound, and a walk that
+// must miss no row, pages by cursor. A resource that offers it has no field
+// filtered by the name offset.
+func OffsetPaging(maxOffset int) ResourceOption {
+	option := engine.OffsetPaging(maxOffset)
+	return option
+}
+
 // DefaultMaxExpandRows is the most related rows one page of a list
 // expands (MaxExpandRows).
 const DefaultMaxExpandRows = engine.DefaultMaxExpandRows
@@ -172,6 +217,21 @@ const DefaultMaxExpandRows = engine.DefaultMaxExpandRows
 // expanded) is E2067.
 func MaxExpandRows(n int) ResourceOption {
 	option := engine.MaxExpandRows(n)
+	return option
+}
+
+// DefaultExpandDepth is the relations of the longest path a list expands
+// unless ExpandDepth says otherwise: one, no path.
+const DefaultExpandDepth = engine.DefaultExpandDepth
+
+// ExpandDepth lets the resource's lists expand paths of up to n relations
+// (expand=commands.receipts is a path of two), from 1 to
+// filtersql.MaxIncludes. Every relation on a path is Expandable on the
+// resource the one before it reaches, and each relation of a path counts
+// against the relations a list includes and expands. The paths share
+// MaxExpandRows with the other expansions.
+func ExpandDepth(n int) ResourceOption {
+	option := engine.ExpandDepth(n)
 	return option
 }
 

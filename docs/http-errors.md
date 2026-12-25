@@ -24,17 +24,22 @@ The list routes read the `filter.Param*` query parameters, the names the TypeScr
 | `filter` | `ParamFilter` | JSON filter |
 | `sort` | `ParamSort` | `-price,name` |
 | `cursor` | `ParamCursor` | A `page_info` cursor |
+| `offset` | `ParamOffset` | Rows to skip before the page, on a resource that offers [offset paging](queries.md#offset-paging), up to the schema document's `list.max_offset`; E2067 past it, beside `cursor`, and for any offset above 0 elsewhere |
 | `page_size` | `ParamPageSize` | Items per page; `0` asks for no rows, only the facets or the total ([facets](#facets)) |
 | `include_total` | `ParamIncludeTotal` | Populate `page_info.total_count`: `exact` counts, `estimated` takes PostgreSQL's estimate of a large population and flags it `page_info.total_count_estimated` ([totals](queries.md#totals)). A resource may refuse `exact` (E2067) and bound the count, flagging a total the bound stopped at `page_info.total_count_at_least`; the schema document states both (`list.totals`, `list.totals_up_to`) |
 | `include_deleted` | `ParamIncludeDeleted` | Include soft-deleted rows |
 | `search` | `ParamSearch` | Free-text search. A resource built with `core.WithSearchParam(p)` also reads it from `p`, the parameter its schema document advertises ([search parameter](#search-parameter)) |
 | `facets` | `ParamFacets` | Facet fields. A list, on `GET` or over a `POST` body, answers their counts in the page's `facets` beside its items; with `page_size=0`, the counts alone ([facets](#facets)). The resource must declare `quarry.OperationFacets` |
+| `group_by` | `ParamGroupBy` | Up to 3 fields, or buckets of fields, the matched rows are grouped by, answered in the page's `groups` ([groups and aggregates](queries.md#groups-and-aggregates)) |
+| `aggregate` | `ParamAggregate` | `field:function` names computed over each group, or over every matched row without `group_by` |
+| `group_sort` | `ParamGroupSort` | The groups' order: `count`, a term or an aggregate of the request, `-` for descending |
+| `group_limit` | `ParamGroupLimit` | The most groups answered, up to the resource's `list.max_groups` |
 | `fields` | `ParamFields` | Response field mask: the fields each item returns ([field mask](queries.md#field-mask)) |
 | `include` | `ParamInclude` | Relation fields whose related IDs the page carries in `_relations` |
 | `expand` | `ParamExpand` | Expandable relation fields whose related IDs the page carries in `_relations` and whose rows it carries in `_expanded` ([expand related rows](relations.md#expand-related-rows)) |
 | `fields[<relation>]` | `ExpandFieldsParam(relation)` | The field mask of an expanded relation's rows: names of the target resource's response fields. The bracket names the list's relation, not a type as JSON:API's does; given beside `fields`, which masks the items |
 
-Each list parameter is given once: a repeat is E2067 naming it, from `Table.ParseList` and `ParseRequestFilter` alike, where `q.Get` would otherwise read the first and drop the rest. `facets`, `fields`, `include`, `expand` and `fields[<relation>]` take their names comma-separated in one value. A flat field parameter may repeat: `status=a&status=b` is the set `{"status":{"$in":["a","b"]}}`.
+Each list parameter is given once: a repeat is E2067 naming it, from `Table.ParseList` and `ParseRequestFilter` alike, where `q.Get` would otherwise read the first and drop the rest. `facets`, `group_by`, `aggregate`, `group_sort`, `fields`, `include`, `expand` and `fields[<relation>]` take their names comma-separated in one value. A flat field parameter may repeat: `status=a&status=b` is the set `{"status":{"$in":["a","b"]}}`.
 
 A list parameter's name is the list parameter on every resource, one with a filterable field of that name included: `sort=name` sorts by `name` and never filters a field named `sort`.
 
@@ -46,7 +51,7 @@ A binding decodes the query string with `exchange.ParseQuery`, never `url.URL.Qu
 
 Lists answer with `filter.Page[T]`, each item narrowed to the request's [field mask](queries.md#field-mask) (the list route reads the masked columns alone, as `Resource.ListPartial` does):
 
-`{"items": […], "page_info": {"has_next_page", "has_prev_page", "start_cursor", "end_cursor", "total_count", "total_count_estimated", "total_count_at_least"}, "_relations": {…}, "_truncated": {…}, "_expanded": {…}, "facets": {…}}`
+`{"items": […], "page_info": {"has_next_page", "has_prev_page", "start_cursor", "end_cursor", "total_count", "total_count_estimated", "total_count_at_least"}, "_relations": {…}, "_truncated": {…}, "_expanded": {…}, "facets": {…}, "groups": {"items": […], "truncated"}}`
 
 Its members:
 
@@ -58,6 +63,7 @@ Its members:
 - `_truncated` holds, per `include` or `expand` field, the owners whose IDs were cut at the per-owner cap. It is present when one was.
 - `_expanded` holds, per `expand` field, each related row once by its ID, under the relation's mask `fields[<relation>]`. It is present when one was found.
 - `facets` holds, per facet field, its `{"key", "count"}` buckets. It is present when the request asked for facets and the server ran the list plan's facet statement (`Resource.List` does).
+- `groups` holds each group's `{"key", "count", "values"}`. It is present when the request grouped or aggregated.
 
 Errors answer `{"code", "message", "path", "index", "details"}` (`client.Error`; `path`, `index` and `details` only when set), or an RFC 9457 problem document ([below](#rfc-9457-problem-details)).
 
@@ -67,9 +73,9 @@ Facet counts alone are a list for no rows: `GET {collection}?page_size=0&facets=
 
 What `page_size=0` takes and refuses:
 
-- It takes `facets`, `include_total`, the filters, `search` and `include_deleted`.
-- `cursor`, `sort`, `include`, `expand`, `fields` and `fields[<relation>]` shape rows and are E2067 beside it, the first in that order named by the error's `parameter`.
-- So is `page_size=0` asking for neither facets nor a total (on `page_size`).
+- It takes `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`, `include_total`, the filters, `search` and `include_deleted`.
+- `cursor`, `offset`, `sort`, `include`, `expand`, `fields` and `fields[<relation>]` shape rows and are E2067 beside it, the first in that order named by the error's `parameter`.
+- So is `page_size=0` asking for no facets, groups or total (on `page_size`).
 - Both clients refuse these lists before sending, with the same code, message and parameter (Go `client.ListParams`, TypeScript `noRows`), and both are held to the server's verdict in [`testdata/no_rows_conformance.json`](../testdata/no_rows_conformance.json).
 
 Beside it:
@@ -228,6 +234,7 @@ The schema document advertises what each resource reads:
 - Totals ([totals](queries.md#totals)):
   - `list.totals`: the `include_total` values a request may give, `exact` refused with E2067 where it is left out.
   - `list.totals_up_to`: the most rows a total's count reads, so a counted `total_count` of that many means at least that many. It is absent when a count reads every row.
+- `list.max_offset`: the most rows a list's `offset` skips. It is absent when the resource pages by cursor alone ([offset paging](queries.md#offset-paging)).
 - Whether a list may ask for deleted rows (`list.deleted_rows`): true for a resource that declares `DeletedColumn`. It is always sent, so a client refuses `include_deleted` on a resource without deleted rows before it sends, E2067 as the server answers, and tells a document of a server that predates the member by its absence.
 - Search:
   - The searched fields.

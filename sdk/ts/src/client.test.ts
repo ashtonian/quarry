@@ -9,7 +9,7 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { type Client, createClient } from "./client.js";
 // ApiError and the problem types come through the package's public entry points.
 import { ApiError, NonFiniteNumberError, ResponseError, ResponseTooLargeError, SchemaResourceError, SchemaValidationError, SchemaVersionError, UnencodableValueError } from "./core/index.js";
-import type { FacetResult, IncludeTotal, ListOptions, ListResult, PageInfo } from "./filter/types.js";
+import type { FacetResult, Groups, IncludeTotal, ListOptions, ListResult, PageInfo } from "./filter/types.js";
 import type { FieldError, Problem } from "./index.js";
 import type { PatchInput, PatchResult } from "./patch/types.js";
 import type { CreateResult } from "./rows.js";
@@ -383,6 +383,19 @@ describe("list transport", () => {
     expect(server.calls.every((c) => c.method === method)).toBe(true);
   });
 
+  it.each(["GET", "POST"] as const)("sends an offset with a %s walk's first page alone", async (method) => {
+    const server = fakeServer(() => {
+      const last = server.calls.length > 1;
+      return json({ items: [], page_info: { has_next_page: !last, has_prev_page: true, ...(last ? {} : { end_cursor: "c1" }) } });
+    });
+    const items = client(server.fetch).resource<WireItem>("items", { schema: "wire_items" });
+    const pages: unknown[] = [];
+    for await (const answered of items.listAll({ offset: 4 }, { method })) pages.push(answered);
+    expect(pages).toHaveLength(2);
+    const offsets = server.calls.map((c) => (method === "GET" ? c.url.searchParams.get(p("ParamOffset")) : (c.body as Record<string, unknown>)[p("ParamOffset")]));
+    expect(offsets).toEqual(method === "GET" ? ["4", null] : [4, undefined]);
+  });
+
   // Facets are a list for no rows, so they take the list's body form; a
   // patch's ids have none in the server contract.
   it.each([
@@ -406,12 +419,15 @@ describe("list transport", () => {
     no_rows?: boolean;
     page_size?: number;
     cursor?: string;
+    offset?: number;
     sort?: string;
     include?: string[];
     fields?: string[];
     expand?: string[];
     expand_fields?: Record<string, string[]>;
     facets?: string[];
+    group_by?: string[];
+    aggregate?: string[];
     include_total?: IncludeTotal;
     error?: { code: string; message: string; parameter: string };
   }
@@ -422,12 +438,15 @@ describe("list transport", () => {
     if (c.no_rows) opts.noRows = true;
     if (c.page_size) opts.pageSize = c.page_size;
     if (c.cursor) opts.cursor = c.cursor;
+    if (c.offset) opts.offset = c.offset;
     if (c.sort) opts.sort = c.sort;
     if (c.include) opts.include = c.include;
     if (c.fields) opts.fields = c.fields;
     if (c.expand) opts.expand = c.expand;
     if (c.expand_fields) opts.expandFields = c.expand_fields;
     if (c.facets) opts.facets = c.facets;
+    if (c.group_by) opts.groupBy = c.group_by;
+    if (c.aggregate) opts.aggregate = c.aggregate;
     if (c.include_total) opts.includeTotal = c.include_total;
     const server = fakeServer((call) => json(isNoRows(call) ? noRows() : page(0)));
     const items = client(server.fetch).resource<WireItem>("items", { schema: "wire_items" });
@@ -446,7 +465,7 @@ describe("list transport", () => {
   // fetches one.
   it("refuses facets of no field as a list for no rows asking for nothing, validation on or off", async () => {
     const server = fakeServer(() => json(noRows()));
-    const refusal = { code: "E2067", field: "page_size", detail: "page_size=0 asks for no rows, and needs facets or include_total to answer anything" };
+    const refusal = { code: "E2067", field: "page_size", detail: "page_size=0 asks for no rows, and needs facets, groups or include_total to answer anything" };
     for (const validating of [false, true]) {
       const items = client(server.fetch, validating).resource<WireItem>("items", { schema: "wire_items" });
       await expect(items.facets([])).rejects.toMatchObject(refusal);
@@ -885,6 +904,35 @@ describe("patch", () => {
     // The Go schema holds "/unit~1si~0v" for the field named "unit/si~v".
     await expect(items.patch("a", { "unit/si~v": "kg" })).resolves.toBeDefined();
     await expect(items.patch("a", { "unit~1si~0v": "kg" })).rejects.toMatchObject({ code: "E2076" });
+  });
+});
+
+describe("groups", () => {
+  it("reads a grouped list by GET and by either body, as the server answered it", async () => {
+    const recorded = exchange<{ groups: Groups }>("groups").response.body;
+    const server = replay(exchange("groups"), exchange("groups_post"), exchange("groups_query"));
+    const items = client(server.fetch).resource<WireItem>("wire_items");
+    const opts = { filter: { name: { $ne: "echo" } }, groupBy: ["name" as const], groupSort: ["-name"], groupLimit: 2, noRows: true };
+
+    const got = await items.list(opts);
+    expect(got.groups).toEqual(recorded.groups);
+    expect(got.groups).toEqual({ items: [{ key: { name: "delta" }, count: 1 }, { key: { name: "charlie" }, count: 1 }], truncated: true });
+    await expect(items.list(opts, { method: "POST" })).resolves.toEqual(got);
+    await expect(items.list(opts, { method: "QUERY" })).resolves.toEqual(got);
+  });
+
+  it.each([
+    { what: "a field not groupable", opts: { groupBy: ["labels" as never] }, refusal: { code: "E2071", field: "labels" } },
+    { what: "a field not aggregatable", opts: { aggregate: ["name:count" as never] }, refusal: { code: "E2071", field: "name" } },
+    { what: "a sort by what is not computed", opts: { groupBy: ["name" as const], groupSort: ["-id"] }, refusal: { code: "E2067", field: "group_sort" } },
+    { what: "a sort without terms", opts: { groupSort: ["count"] }, refusal: { code: "E2067", field: "group_sort" } },
+    { what: "a limit below one", opts: { groupBy: ["name" as const], groupLimit: -1 }, refusal: { code: "E2067", field: "group_limit" } },
+  ])("refuses $what before sending", async ({ opts, refusal }) => {
+    const server = replay(exchange("schema"));
+    const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
+
+    await expect(items.list(opts)).rejects.toMatchObject(refusal);
+    expect(server.calls).toHaveLength(1);
   });
 });
 
@@ -1503,6 +1551,34 @@ describe("validation before sending", () => {
     expect(v.facetableFields()).toContain("name");
   });
 
+  // The document states the most rows a list's offset skips (list.max_offset),
+  // absent for a resource that pages by cursor alone.
+  const offsetCases = [
+    { name: "within the bound", max: 100, opts: { offset: 100 }, refused: false },
+    { name: "past the bound", max: 100, opts: { offset: 101 }, refused: true },
+    { name: "negative", max: 100, opts: { offset: -1 }, refused: true },
+    { name: "a fraction", max: 100, opts: { offset: 1.5 }, refused: true },
+    { name: "beside a cursor", max: 100, opts: { offset: 1, cursor: "c1" }, refused: true },
+    { name: "on a resource that pages by cursor alone", max: undefined, opts: { offset: 1 }, refused: true },
+  ];
+  it.each(offsetCases)("checks offset against the document: $name", async (c) => {
+    const bounds = { default_page_size: 50, max_page_size: 1000, max_expand_rows: 500 };
+    const document: ResourceSchema = { ...schema, list: c.max === undefined ? bounds : { ...bounds, max_offset: c.max } };
+    const server = fakeServer((call) => {
+      if (call.url.pathname.includes("/schemas/")) return json(document);
+      return json(page(0));
+    });
+    const items = client(server.fetch, true).resource<WireItem>("items", { schema: "wire_items" });
+    const listing = items.list(c.opts);
+    if (c.refused) {
+      await expect(listing).rejects.toMatchObject({ code: "E2067", field: "offset" });
+    } else {
+      await expect(listing).resolves.toBeDefined();
+    }
+    const sent = server.calls.filter((call) => !call.url.pathname.includes("/schemas/"));
+    expect(sent).toHaveLength(c.refused ? 0 : 1);
+  });
+
   // The document states whether a list may ask for deleted rows
   // (list.deleted_rows); one from a server that predates the member says
   // neither, and the client leaves include_deleted to the server.
@@ -1595,7 +1671,7 @@ describe("validation before sending", () => {
       if (refusal) return json({ code: refusal.code, message: refusal.message, details: { parameter: refusal.parameter } }, 422);
       return json({ items: [], page_info: { has_next_page: false, has_prev_page: false } });
     });
-    const owners = client(server.fetch, true).resource<{ id: string }>("owners", { schema: "owners" });
+    const owners = client(server.fetch, true).resource<{ id: string }>("cap_owners");
     const listing = owners.list({ expand: c.expand, pageSize: c.page_size });
     const refusedName = refusal?.field !== undefined;
     if (refusal === undefined) {
@@ -2266,6 +2342,14 @@ describe("the reads and writes of a row", () => {
     expect(Object.keys(row.item)).toEqual(["id", "name", "labels", "unit/si~v"]);
 
     await expect(items.get("f")).rejects.toMatchObject(refusal("get_not_found"));
+  });
+
+  it("splits a row's paths off its members", async () => {
+    const paths = { _path_relations: { "parts.tags": { p1: ["red"] } }, _path_truncated: { "parts.tags": ["p1"] } };
+    const server = fakeServer(() => json({ id: "b", ...paths, _expanded: { "parts.tags": { red: {} } } }));
+    const items = client(server.fetch).resource<{ id: string }>("items");
+    await expect(items.get("b", { expand: ["parts.tags"] })).resolves.toStrictEqual({ item: { id: "b" }, ...paths, _expanded: { "parts.tags": { red: {} } } });
+    expect(server.calls[0]?.url.searchParams.get("expand")).toBe("parts.tags");
   });
 
   it("creates one row with its ETag and Location, and a batch with neither", async () => {

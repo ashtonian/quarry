@@ -11,7 +11,7 @@ import (
 // lists, as a Partial item of the same mask encodes: each item is encoded
 // as encoding/json encodes it and keeps the members of that object names
 // lists, in the order they were written. The cursors, total, includes,
-// expanded rows and facets are page's. A page of no items has items []. An
+// expanded rows, facets and groups are page's. A page of no items has items []. An
 // item that does not encode as a JSON object is an error. quarry's tests
 // hold ListPartial's pages to it.
 func MaskPage[T any](page *filter.Page[T], names []string) (*filter.Page[json.RawMessage], error) {
@@ -22,6 +22,7 @@ func MaskPage[T any](page *filter.Page[T], names []string) (*filter.Page[json.Ra
 		Truncated: page.Truncated,
 		Expanded:  page.Expanded,
 		Facets:    page.Facets,
+		Groups:    page.Groups,
 	}
 	mask := New(names)
 	var encoded []byte

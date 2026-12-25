@@ -61,7 +61,7 @@ None beyond the quarry module's own packages.
 
 - `Resource`: a `*quarry.Resource[T]` of any row type.
 - Reads:
-  - `List` and `Count` compile a `*ListPlan`: `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
+  - `List` and `Count` compile a `*ListPlan`: `Page`, its `WHERE … ORDER BY … LIMIT` alone (`Fragment`), `Count`, `Estimate` and `EstimateThreshold`, `Facets`, `Groups`, `Include`, `NoRows`, `Keyset` and `Limit`. `Page` and `PagePointers` turn the rows `Page` fetched into a `*filter.Page`.
   - `Get` and `Exists` compile a `*GetPlan`: `Rows`, `Keys` and `Include`.
   - `IncludeQueries` returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
   - `Facets` compiles a facets request into its `*filter.FacetQuery`; `ListQuery` returns a `*filtersql.ListQuery` builder over the resource's schemas.

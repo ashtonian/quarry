@@ -11,25 +11,27 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/examples/sqlc/internal/taggeddb"
+	"github.com/ashtonian/quarry/examples/sqlc/internal/onestructdb"
 	"github.com/ashtonian/quarry/quarrypgx"
 )
 
-// The one-struct alternative: sqlc's generated model, given quarry's tags
-// by sqlc.yaml's go_struct_tag overrides, is the resource's type. quarry
-// creates and lists it, sqlc's query reads the same row into the same
-// type, and the tenant column stays out of its JSON (json:"-").
+// The one-struct alternative: sqlc's generated model, its fields declared in
+// code (DefineModel), is the resource's type. It declares what Device's tags
+// do, quarry creates and lists it, sqlc's query reads the same row into the
+// same type, and the tenant column stays out of its JSON (json:"-").
 func TestOneStruct_SqlcModelIsTheResourceType(t *testing.T) {
 	pool := openPool(t, DecodeTimestamptzInUTC)
 	provider, err := quarrypgx.New(t.Context(), pool)
 	require.NoError(t, err)
-	definition, err := quarry.Define[taggeddb.Device](devicesTable, quarry.TenantColumn(tenantColumn),
-		quarry.CreatedAt("created_at"), quarry.VersionColumn("version"))
+	definition, err := DefineModel()
 	require.NoError(t, err)
+	tagged, err := Define()
+	require.NoError(t, err)
+	assert.Equal(t, tagged.Declaration().Schema(), definition.Declaration().Schema())
 	devices, err := definition.Bind(provider, quarry.WithClock(clock))
 	require.NoError(t, err)
 
-	create, err := devices.ServerCreate(taggeddb.Device{ID: "d1", Name: "Boiler sensor", Kind: "sensor", Firmware: "1.0.0"})
+	create, err := devices.ServerCreate(onestructdb.Device{ID: "d1", Name: "Boiler sensor", Kind: "sensor", Firmware: "1.0.0"})
 	require.NoError(t, err)
 	created, err := devices.Create(t.Context(), []*quarry.CreateRequest{create}, acme)
 	require.NoError(t, err)
@@ -41,7 +43,7 @@ func TestOneStruct_SqlcModelIsTheResourceType(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, page.Items, 1)
 
-	read, err := taggeddb.New(pool).GetDevice(t.Context(), taggeddb.GetDeviceParams{TenantID: "acme", ID: "d1"})
+	read, err := onestructdb.New(pool).GetDevice(t.Context(), onestructdb.GetDeviceParams{TenantID: "acme", ID: "d1"})
 	require.NoError(t, err)
 	assert.Equal(t, page.Items[0].Name, read.Name)
 	assert.True(t, page.Items[0].CreatedAt.Equal(read.CreatedAt))

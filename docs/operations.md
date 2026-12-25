@@ -457,6 +457,7 @@ The name is an `observe.StageName`, which the table below sets out per provider.
 | `observe.StageCount` | `count` |
 | `observe.StageEstimate` | `estimate` |
 | `observe.StageFacets` | `facets` |
+| `observe.StageGroups` | `groups` |
 | `observe.StageInclude` | `include` |
 | `observe.StageExpand` | `expand` |
 | `observe.StageQuery` | `query` |
@@ -495,7 +496,7 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 
 | Stage | SQLite | PostgreSQL |
 |---|---|---|
-| `page`, `count`, `facets`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation | One statement each, a list's first three in one batch and its includes and expansions in a second |
+| `page`, `count`, `facets`, `groups`, `include`, `expand`, `query` | One statement each; an include and an expansion one for each relation | One statement each, a list's first four in one batch and its includes and expansions in a second |
 | `estimate` | None: an estimated total is counted (`count`) | `EXPLAIN (FORMAT JSON)` of the count's rows, in the first batch in the count's place; `count` follows in the second batch, with the includes and expansions, only for an estimate below the threshold ([estimated totals](../quarrypgx/README.md#estimated-totals)). CockroachDB counts |
 | `current`, `conflict`, `lock`, `owner` | One statement each; no `lock` of an update but a bounded filter's count, since the write transaction holds every row (a delete's `lock` is below) | One statement each; `current` or `lock` in a batch of its own, then `conflict` and `owner` in one batch over the rows it locked, and nothing more when it locked none ([locked targets](patches.md#locked-targets)) |
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
@@ -768,7 +769,7 @@ More on five of those sources:
   - Failing with `ErrSerialization` once every attempt is aborted.
 - sqlc example: a write and its audit entry kept together, rolled back together when the database refuses the entry, tenants isolated through both layers, sqlc's rows mapped to the resource's type, and sqlc's tagged model as the resource's type.
 - Compile cost per row type: three are bounded.
-  - A resource an application binds and serves ([`internal/stencilprobe`](../internal/stencilprobe/), `maxStencilsPerRowType`, 152).
+  - A resource an application binds and serves ([`internal/stencilprobe`](../internal/stencilprobe/), `maxStencilsPerRowType`, 154).
   - A catalog written by hand with one handle of every type ([`internal/stencilprobe/handles`](../internal/stencilprobe/handles/), `maxHandleStencilsPerRowType`, 359).
   - An SDK's client of a resource ([`client/quarryclient/internal/stencilprobe`](../client/quarryclient/internal/stencilprobe/), in [the module's own test](../client/quarryclient/stencil_test.go), 74).
   - A generic method or helper that could run without `T` fails its bound until it moves to code of no row type or the bound is raised deliberately ([generic code](../CONTRIBUTING.md#generic-code)).

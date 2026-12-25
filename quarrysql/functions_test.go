@@ -86,6 +86,7 @@ func TestFunctions(t *testing.T) {
 		quarrysql.DecimalAddFunc, quarrysql.DecimalSubFunc, quarrysql.DecimalMulFunc, quarrysql.DecimalDivFunc, quarrysql.DecimalAbsFunc,
 		quarrysql.DecimalRoundFunc, quarrysql.DecimalTruncFunc, quarrysql.DecimalCeilFunc, quarrysql.DecimalFloorFunc,
 		quarrysql.DecimalFloatFunc, quarrysql.DecimalFitsFunc,
+		quarrysql.AverageFunc, quarrysql.BucketFunc,
 	}, names)
 
 	fns := quarrysql.Functions()

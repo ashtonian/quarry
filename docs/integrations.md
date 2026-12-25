@@ -118,7 +118,7 @@ For lists:
 1. The list route decodes the query string (`exchange.ParseQuery`), or reads the body of a `POST` to `{collection}/query`, and `devices.Table().ParseList` (`ParseListPost`) validates the JSON and flat filters, sort, cursor, page size, total, facets and includes.
 2. `devices.List(ctx, req, quarry.Scope{Tenant: tenant})` runs it:
    - It compiles it under the server's tenant, policy and deleted-row decision (`quarryplan.List`).
-   - It sends the page, count and facet statements together — one `pgx.Batch` on PostgreSQL.
+   - It sends the page, count, facet and group statements together — one `pgx.Batch` on PostgreSQL.
    - It scans the rows through the [row contract](#row-contract) and builds the page with its cursors.
    - It then reads the includes for the page's keys through `filter.SetInclude`.
 

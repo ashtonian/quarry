@@ -106,11 +106,13 @@ type WriteSchema struct {
 	MaxPairs int `json:"max_pairs"`
 }
 
-// ExpandPerItem is the most rows of relation each item of p's page carries
-// when p expands it: the relation's ExpandLimit, or the item's share of
-// the page's expanded rows where that is smaller, the share the server
-// gives it (MaxExpandRows shared evenly among p.Expand, over the page's
-// rows).
+// ExpandPerItem is the most rows of relation, a relation or a path p
+// expands, each of its owners carries on p's page: its ExpandLimit, or its
+// share of the page's expanded rows where that is smaller, the share the
+// server gives it. MaxExpandRows is shared evenly among the paths p.Expand
+// names and the shorter ones they run through; an owner is an item for a
+// relation, and for a path a row the path one relation shorter carries. A
+// to-many relation splits its share with the to-many relations after it.
 //
 // It reads p.PageSize under the resource's page sizes, the only ones the
 // document states. An endpoint may set its own (quarry.PageBounds): make
@@ -119,10 +121,10 @@ type WriteSchema struct {
 //
 // It returns the server's refusal of p.Expand, read as either transport
 // carries it (an element "a,b" names a and b, as its query does), as an
-// *Error without a Status, in the server's order: a name of no field
-// (E2071) or of a field that is no expandable relation (E2083), then a page
-// too large to carry one row of each expansion per item (E2067 on
-// page_size). It counts neither p.ExpandFields nor p.Include: a mask of a
+// *Error without a Status, in the server's order: a first name of no field
+// (E2071), any other name that is no expandable relation or path (E2083),
+// then a page too large to carry one row of each expansion per item (E2067
+// on page_size). It counts neither p.ExpandFields nor p.Include: a mask of a
 // relation p does not expand (E2067), and more than three relations
 // included and expanded together (E2083), are the server's to refuse, and
 // it refuses them before a page too large, so for those requests the
@@ -139,11 +141,11 @@ func (s *Schema) ExpandPerItem[T any](relation string, p ListParams[T]) (int, er
 	if err != nil {
 		return 0, err
 	}
-	expanded := listNames(p.Expand)
-	if p.PageSize < 0 || len(expanded) == 0 {
+	names := listNames(p.Expand)
+	if p.PageSize < 0 || len(names) == 0 {
 		return 0, nil
 	}
-	for _, name := range expanded {
+	for _, name := range names {
 		err = s.expandable(name)
 		if err != nil {
 			return 0, err
@@ -153,46 +155,179 @@ func (s *Schema) ExpandPerItem[T any](relation string, p ListParams[T]) (int, er
 	if p.PageSize > 0 {
 		page = min(p.PageSize, s.List.MaxPageSize)
 	}
-	share := s.List.MaxExpandRows / len(expanded)
-	perItem := share / page
-	if perItem == 0 {
+	paths := s.expandedPaths(names)
+	share := s.List.MaxExpandRows / len(paths)
+	if share < page {
 		refused := &Error{
 			Code: CodeInvalidListParam,
 			Message: fmt.Sprintf("a page expanding %d relations holds at most %d rows, its share of the %d related rows a page expands; got page_size %d",
-				len(expanded), share, s.List.MaxExpandRows, page),
+				len(paths), share, s.List.MaxExpandRows, page),
 			Details: map[string]any{"parameter": paramPageSize},
 		}
 		return 0, refused
 	}
-	if !slices.Contains(expanded, relation) {
-		return 0, nil
-	}
-	limit := s.Filter.Fields[relation].ExpandLimit
-	if limit == 0 {
-		return 0, nil
-	}
-	expandPerItem := min(limit, perItem)
+	expandPerItem := perOwner(paths, relation, page, share)
 	return expandPerItem, nil
 }
 
-// expandable is nil for a field a list may expand, otherwise the server's
-// refusal of its name in expand, an *Error: E2071 for no field, E2083 for
-// a field that is no expandable relation.
+// expandedPath is one expansion of a list, as ExpandPerItem shares the
+// page's rows: its path, the index of the path one relation shorter (-1 for
+// a relation), whether it is a belongs-to and its ExpandLimit.
+type expandedPath struct {
+	path   string
+	parent int
+	toOne  bool
+	limit  int
+}
+
+// pathSegments are the relations of the name expand holds: the whole name on
+// a resource that expands no path.
+func (s *Schema) pathSegments(name string) []string {
+	if s.List.ExpandDepth <= 1 {
+		segments := []string{name}
+		return segments
+	}
+	segments := strings.Split(name, ".")
+	return segments
+}
+
+// expandable is nil for a name a list may expand, otherwise the server's
+// refusal of it in expand, an *Error: E2071 for a first name of no field,
+// E2083 for any other that is no expandable relation or path.
 func (s *Schema) expandable(name string) error {
+	segments := s.pathSegments(name)
+	depth := max(s.List.ExpandDepth, 1)
+	if len(segments) > depth {
+		refused := &Error{
+			Code: CodeInvalidRelation, Message: fmt.Sprintf("%s expands paths of at most %d relations, got %q", s.Resource, depth, name),
+			Details: map[string]any{"field": name},
+		}
+		return refused
+	}
 	var field FilterFieldSchema
 	ok := false
 	if s.Filter != nil {
-		field, ok = s.Filter.Fields[name]
+		field, ok = s.Filter.Fields[segments[0]]
 	}
-	switch {
-	case !ok:
-		refused := &Error{Code: CodeUnknownField, Message: fmt.Sprintf("expand field '%s' does not exist", name), Details: map[string]any{"field": name}}
+	if !ok {
+		refused := &Error{Code: CodeUnknownField, Message: fmt.Sprintf("expand field '%s' does not exist", segments[0]), Details: map[string]any{"field": segments[0]}}
 		return refused
-	case !field.Expandable:
-		refused := &Error{Code: CodeInvalidRelation, Message: fmt.Sprintf("field '%s' is not an expandable relation", name), Details: map[string]any{"field": name}}
-		return refused
+	}
+	for i := range segments {
+		path := strings.Join(segments[:i+1], ".")
+		expandable := field.Expandable
+		if i > 0 {
+			_, expandable = s.List.ExpandPaths[path]
+		}
+		if !expandable {
+			refused := &Error{Code: CodeInvalidRelation, Message: fmt.Sprintf("field '%s' is not an expandable relation", path), Details: map[string]any{"field": path}}
+			return refused
+		}
 	}
 	return nil
+}
+
+// expandedPaths are the expansions of names, which expandable admitted: each
+// path and every shorter one it runs through, once, a parent before its
+// paths.
+func (s *Schema) expandedPaths(names []string) []expandedPath {
+	var out []expandedPath
+	index := make(map[string]int)
+	for depth := 1; depth <= max(s.List.ExpandDepth, 1); depth++ {
+		for _, name := range names {
+			segments := s.pathSegments(name)
+			if len(segments) < depth {
+				continue
+			}
+			path := strings.Join(segments[:depth], ".")
+			_, seen := index[path]
+			if seen {
+				continue
+			}
+			expanded := expandedPath{path: path, parent: -1}
+			if depth == 1 {
+				field := s.Filter.Fields[path]
+				expanded.toOne = field.Relation != nil && field.Relation.Kind == relationBelongsTo
+				expanded.limit = field.ExpandLimit
+			} else {
+				expanded.parent = index[strings.Join(segments[:depth-1], ".")]
+				related := s.List.ExpandPaths[path]
+				expanded.toOne = related.Kind == relationBelongsTo
+				expanded.limit = related.ExpandLimit
+			}
+			index[path] = len(out)
+			out = append(out, expanded)
+		}
+	}
+	return out
+}
+
+// relationBelongsTo is the RelationSchema.Kind of a belongs-to.
+const relationBelongsTo = "belongs_to"
+
+// perOwner is the most rows of relation each of its owners carries on a
+// page of page rows whose expansions, paths, each take share rows, at least
+// page of them, as the server shares them; 0 for a relation paths do not
+// hold or one the schema does not bound.
+func perOwner(paths []expandedPath, relation string, page, share int) int {
+	toMany := make([]int, len(paths))
+	for i := len(paths) - 1; i >= 0; i-- {
+		if !paths[i].toOne {
+			toMany[i]++
+		}
+		parent := paths[i].parent
+		if parent >= 0 {
+			toMany[parent] = max(toMany[parent], toMany[i])
+		}
+	}
+	carried := make([]int, len(paths))
+	for i, expanded := range paths {
+		owners := page
+		if expanded.parent >= 0 {
+			owners = carried[expanded.parent]
+		}
+		most := share / owners
+		if !expanded.toOne {
+			most = integerRoot(most, toMany[i])
+		}
+		if expanded.limit > 0 {
+			most = min(most, expanded.limit)
+		}
+		carried[i] = owners
+		if !expanded.toOne {
+			carried[i] = owners * most
+		}
+		if expanded.path == relation {
+			if expanded.limit == 0 {
+				return 0
+			}
+			return most
+		}
+	}
+	return 0
+}
+
+// integerRoot is the largest number whose nth power is at most v; v and n
+// are positive.
+func integerRoot(v, n int) int {
+	if n == 1 {
+		return v
+	}
+	root := 1
+	for powerFits(root+1, n, v) {
+		root++
+	}
+	return root
+}
+
+// powerFits reports whether the nth power of base, positive, is at most v,
+// without computing a power that would overflow.
+func powerFits(base, n, v int) bool {
+	for range n {
+		v /= base
+	}
+	ok := v >= 1
+	return ok
 }
 
 // listNames are the names a list parameter lists, as the server reads
@@ -227,6 +362,13 @@ type ListSchema struct {
 	// together, shared evenly among them (ExpandPerItem); a page too large
 	// to carry one row of each per item is E2067 on page_size.
 	MaxExpandRows int `json:"max_expand_rows"`
+	// ExpandDepth is the most relations of a path ListParams.Expand names
+	// (commands.receipts), each expandable on the resource the one before it
+	// reaches; zero when the resource expands relations alone.
+	ExpandDepth int `json:"expand_depth,omitempty"`
+	// ExpandPaths are the paths of two relations or more a list expands, by
+	// path; a path of one is a field of Schema.Filter.
+	ExpandPaths map[string]ExpandPathSchema `json:"expand_paths,omitempty"`
 	// DeletedRows reports a resource that keeps soft-deleted rows, which
 	// ListParams.IncludeDeleted lists; a list of one that keeps none is
 	// E2067 on include_deleted. A server always states it, false included;
@@ -242,6 +384,27 @@ type ListSchema struct {
 	// estimate (PageInfo.TotalCountEstimated) is unbounded. Zero when
 	// counts read every row.
 	TotalsUpTo int64 `json:"totals_up_to,omitempty"`
+	// MaxOffset is the most rows ListParams.Offset skips on a resource that
+	// offers offset paging; a larger offset is E2067 on offset. Zero when
+	// the resource pages by cursor alone, where any offset is.
+	MaxOffset int `json:"max_offset,omitempty"`
+	// MaxGroups is the most groups one list answers (ListParams.GroupBy); a
+	// larger group limit is that many. Zero when no field is groupable or
+	// aggregatable.
+	MaxGroups int `json:"max_groups,omitempty"`
+	// MaxAggregates is the most aggregates one list names
+	// (ListParams.Aggregate); more are E2067 on aggregate. Zero when no
+	// field is groupable or aggregatable.
+	MaxAggregates int `json:"max_aggregates,omitempty"`
+}
+
+// ExpandPathSchema is a path a list expands, as its last relation.
+type ExpandPathSchema struct {
+	// Kind and Target are the relation's, as RelationSchema states them.
+	Kind   string `json:"kind"`
+	Target string `json:"target"`
+	// ExpandLimit is the most rows of it one owner carries.
+	ExpandLimit int `json:"expand_limit"`
 }
 
 // check refuses bounds no quarry server sends, those of resource's document.
@@ -320,9 +483,19 @@ type FilterFieldSchema struct {
 	// Facetable reports a field a list may count its rows by
 	// (ListParams.Facets): declared facetable on a resource whose
 	// Operations include "facets", or list none.
-	Facetable  bool `json:"facetable,omitempty"`
-	Searchable bool `json:"searchable,omitempty"`
-	Includable bool `json:"includable,omitempty"`
+	Facetable bool `json:"facetable,omitempty"`
+	// Groupable reports a field a list may group by (ListParams.GroupBy), a
+	// date or a timestamp by calendar bucket and a number by width too:
+	// declared groupable on a resource whose Operations include "list", or
+	// list none.
+	Groupable bool `json:"groupable,omitempty"`
+	// Aggregates are the functions a list may aggregate the field by
+	// (ListParams.Aggregate), of "count", "sum", "avg", "min" and "max";
+	// none for a field that is not aggregatable, under the same operations
+	// as Groupable.
+	Aggregates []string `json:"aggregates,omitempty"`
+	Searchable bool     `json:"searchable,omitempty"`
+	Includable bool     `json:"includable,omitempty"`
 	// Expandable reports a relation whose rows a list may return beside
 	// their keys (ListParams.Expand), each a row of Relation.Target, whose
 	// schema lists the names the relation's field mask may hold.

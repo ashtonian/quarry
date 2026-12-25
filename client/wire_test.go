@@ -216,7 +216,7 @@ func TestWire_ParamsAreTheServersNames(t *testing.T) {
 		"ParamPageSize": paramPageSize, "ParamIncludeTotal": paramIncludeTotal,
 		"ParamIncludeDeleted": paramIncludeDeleted, "ParamSearch": paramSearch,
 		"ParamFacets": paramFacets, "ParamFields": paramFields, "ParamInclude": paramInclude,
-		"ParamExpand": paramExpand,
+		"ParamExpand": paramExpand, "ParamOffset": paramOffset,
 	}, readWire(t).Params)
 }
 

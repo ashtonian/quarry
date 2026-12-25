@@ -2,6 +2,7 @@ export { and, filter, FilterBuilder, not, or, sort, SortBuilder } from "./builde
 export type { Filterable } from "./builder.js";
 export { validateFilter, validateSort } from "./validate.js";
 export type {
+  AggregateName,
   BodyCapabilities,
   CapabilityFilter,
   CreateInput,
@@ -13,6 +14,7 @@ export type {
   FieldCondition,
   FilterField,
   FilterValue,
+  GroupTerm,
   IncludableField,
   ListFacetField,
   MaskField,
@@ -27,6 +29,7 @@ export type {
   WriteCapability,
 } from "./capabilities.js";
 export type {
+  AggregateFunc,
   ElementCondition,
   FacetBucket,
   FacetOptions,
@@ -39,6 +42,8 @@ export type {
   GeoDistance,
   GeoPoint,
   GeoShape,
+  Group,
+  Groups,
   IncludeTotal,
   ListOptions,
   NestedFilter,

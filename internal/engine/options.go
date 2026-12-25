@@ -56,6 +56,9 @@ type resourceConfig struct {
 	global            bool
 	pageSize, maxPage int
 	maxExpandRows     int
+	expandDepth       int
+	// maxOffset is OffsetPaging's argument, nil without it.
+	maxOffset         *int
 	estimateThreshold int64
 	parserOpts        []core.Option
 	accepted          []string
@@ -68,6 +71,9 @@ type resourceConfig struct {
 	// TotalsUpTo's bound, nil for none.
 	estimatedTotalsOnly bool
 	totalsUpTo          *int64
+	// maxGroups and maxAggregates are MaxGroups' and MaxAggregates'
+	// arguments, nil without them.
+	maxGroups, maxAggregates *int
 	// search is the search mode SearchSubstring or SearchLanguage chose;
 	// nil keeps the generated schema's.
 	search *searchMode
@@ -177,6 +183,60 @@ func TotalsUpTo(n int64) ResourceOption {
 	return totalsUpTo
 }
 
+// MaxGroups bounds the groups one list request answers.
+func MaxGroups(n int) ResourceOption {
+	maxGroups := func(c *resourceConfig) {
+		c.set("the bound of a list's groups", fmt.Sprintf("MaxGroups(%d)", n))
+		c.maxGroups = &n
+	}
+	return maxGroups
+}
+
+// MaxAggregates bounds the aggregates one list request names.
+func MaxAggregates(n int) ResourceOption {
+	maxAggregates := func(c *resourceConfig) {
+		c.set("the bound of a list's aggregates", fmt.Sprintf("MaxAggregates(%d)", n))
+		c.maxAggregates = &n
+	}
+	return maxAggregates
+}
+
+// groupBounds are the bounds of one request's grouping.
+func (c *resourceConfig) groupBounds() filter.GroupingBounds {
+	bounds := filter.GroupingBounds{Aggregates: filter.DefaultMaxAggregates, Groups: filter.DefaultMaxGroups}
+	if c.maxAggregates != nil {
+		bounds.Aggregates = *c.maxAggregates
+	}
+	if c.maxGroups != nil {
+		bounds.Groups = *c.maxGroups
+	}
+	return bounds
+}
+
+// DefaultMaxOffset is the most rows a list of a resource that offers offset
+// paging skips, unless OffsetPaging says otherwise.
+const DefaultMaxOffset = 10_000
+
+// OffsetPaging lets the resource's list requests skip rows by offset.
+func OffsetPaging(maxOffset int) ResourceOption {
+	offsetPaging := func(c *resourceConfig) {
+		c.set("offset paging", fmt.Sprintf("OffsetPaging(%d)", maxOffset))
+		c.maxOffset = &maxOffset
+	}
+	return offsetPaging
+}
+
+// offsetBound is the most rows a list skips: 0 without offset paging.
+func (c *resourceConfig) offsetBound() int {
+	if c.maxOffset == nil {
+		return 0
+	}
+	if *c.maxOffset == 0 {
+		return DefaultMaxOffset
+	}
+	return *c.maxOffset
+}
+
 // DefaultMaxExpandRows is the most related rows one page of a list expands.
 const DefaultMaxExpandRows = 500
 
@@ -187,6 +247,19 @@ func MaxExpandRows(n int) ResourceOption {
 		c.maxExpandRows = n
 	}
 	return maxExpandRows
+}
+
+// DefaultExpandDepth is the relations of the longest path a list expands
+// unless ExpandDepth says otherwise: one, no path.
+const DefaultExpandDepth = 1
+
+// ExpandDepth lets the resource's lists expand paths of up to n relations.
+func ExpandDepth(n int) ResourceOption {
+	expandDepth := func(c *resourceConfig) {
+		c.set("the longest path a list expands", fmt.Sprintf("ExpandDepth(%d)", n))
+		c.expandDepth = n
+	}
+	return expandDepth
 }
 
 // ReadColumns limits the columns the resource reads.

@@ -113,7 +113,9 @@ func (a *Resource) ParseListBody(body io.Reader, opts ...ListParseOption) (*List
 // listMember decodes one member of a list body into in; null is an absent
 // member.
 func (r *Core) listMember(in *ListInput, name string, raw json.RawMessage) error {
-	if !filter.IsListParam(name) {
+	// offset is a member on every resource: one without offset paging
+	// refuses a value that skips rows, as it does a ListInput's.
+	if name != filter.ParamOffset && !filter.IsListParam(name) {
 		err := listParamError(name, fmt.Sprintf("a list body has no member %q", name))
 		return err
 	}
@@ -147,6 +149,18 @@ func (r *Core) listMember(in *ListInput, name string, raw json.RawMessage) error
 	case filter.ParamSearch:
 		err := decode(&in.Search, "a string")
 		return err
+	case filter.ParamOffset:
+		var offset int64
+		err := decode(&offset, "a non-negative integer")
+		if err != nil {
+			return err
+		}
+		if offset < 0 || int64(int(offset)) != offset {
+			err = listParamError(name, fmt.Sprintf("offset must be a non-negative integer, got %d", offset))
+			return err
+		}
+		in.Offset = int(offset)
+		return nil
 	case filter.ParamPageSize:
 		var size int64
 		err := decode(&size, "a positive integer, or 0 for no rows")
@@ -178,6 +192,27 @@ func (r *Core) listMember(in *ListInput, name string, raw json.RawMessage) error
 	case filter.ParamExpand:
 		err := decode(&in.Expand, "an array of field names")
 		return err
+	case filter.ParamGroupBy:
+		err := decode(&in.GroupBy, "an array of group terms")
+		return err
+	case filter.ParamAggregate:
+		err := decode(&in.Aggregate, "an array of field:function aggregates")
+		return err
+	case filter.ParamGroupSort:
+		err := decode(&in.GroupSort, "an array of names")
+		return err
+	case filter.ParamGroupLimit:
+		var limit int
+		err := decode(&limit, "a positive integer")
+		if err != nil {
+			return err
+		}
+		if limit < 1 {
+			err = listParamError(name, fmt.Sprintf("group_limit must be a positive integer, got %d", limit))
+			return err
+		}
+		in.GroupLimit = limit
+		return nil
 	}
 	relation, masks := filter.ExpandFieldsRelation(name)
 	if masks {

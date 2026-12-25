@@ -154,7 +154,7 @@ A collection's path is below `Config.BaseURL`: `NewClient(api, "devices")`, or `
 |---|---|---|
 | `Client.List` | `GET {collection}?{ListParams.Values}`; once that URL is longer than `Config.MaxURLLength`, `ListParams.Body` as `application/json` by `Config.ListBodyMethod`: `POST {collection}/query`, declared safe to replay (`httpx.WithReplaySafe`) since it reads as the GET does, or `QUERY {collection}`, safe by its method ([large lists](#large-lists)) | `client.Page[T]` |
 | `Client.ListInto[U]` | As `List` | `client.Page[U]`: the items decoded into `U`, a projection such as a field mask's |
-| `Client.Pages` | `List`, then `List` again with each page's `end_cursor` as the cursor while `has_next_page` is true | `iter.Seq2[client.Page[T], error]` |
+| `Client.Pages` | `List`, then `List` again with each page's `end_cursor` as the cursor, and no `Offset`, while `has_next_page` is true | `iter.Seq2[client.Page[T], error]` |
 | `Client.PagesInto[U]` | As `Pages` | `iter.Seq2[client.Page[U], error]` |
 | `Client.Facets` | `List` of `{facets, filter, search, include_deleted}` with `NoRows` (`page_size=0`), sent as `List` sends it | `client.FacetsAnswer` |
 | `Client.Get` | `GET {collection}/{client.ItemPath(key…)}?{GetParams.Values}` | `client.Row[T]`, its `ETag` from the answer's |
@@ -192,7 +192,7 @@ The schema name is the path's last segment unless `WithSchemaName` names it, for
 
 A list's includes and expansions (`ListParams.Include`, `Expand`, `ExpandFields`) travel with its other parameters, in the query or the body, naming the same names on either: an element listing names apart by commas is those names, as the query's reading has it ([`ListParams`](../README.md)).
 
-The page answers them in `Relations`, `Truncated` and `Expanded`: `page.Relations[relation][owner]` names an item's related keys, and `client.ExpandedRows[U](page, relation)` decodes the expanded rows by those keys into `U`, the target's row type or a narrower one for the relation's mask. A get's (`GetParams`) come back on the row: `row.Relations[relation]` and `client.ExpandedRowsOf[U](row.Expanded, relation)`.
+The page answers them in `Relations`, `Truncated` and `Expanded`: `page.Relations[relation][owner]` names an item's related keys (a path's name, `commands.receipts`, stands where a relation's does), and `client.ExpandedRows[U](page, relation)` decodes the expanded rows by those keys into `U`, the target's row type or a narrower one for the relation's mask. A get's (`GetParams`) come back on the row: `row.Relations[relation]` (a path's in `row.PathRelations[path][owner]`) and `client.ExpandedRowsOf[U](row.Expanded, relation)`.
 
 `Client.Collection()` is the client apart from its row types, a `*Collection`: the two requests that name none, `Schema` and `Do`, are its methods (`devices.Collection().Schema(ctx)`), and every request a `Client` sends is built and checked there.
 
@@ -273,7 +273,7 @@ A generator emits, per resource, the types [`quarry/client`'s generator notes](.
   - A typed document's `members` say the same of the document's own members on a create, at any depth: one marked `required` the create refuses to leave out, and one with a `default` takes it when left out.
 - **A constructor** per resource: `quarryclient.NewClient[Row, RowCreate, RowPatch](api, path)`, with `WithSchemaName` when the collection's path does not end in its registry name.
 - **Typed calls** that forward to the `Client`: `List`, `Pages`, `Facets`, and `ListInto` and `PagesInto` where the SDK offers a projection of the row, `Get`, `Create` and `CreateMany` (with their `CreateOption`s), `Replace`, `Patch`, `PatchMany`, `PatchOps`, `PatchManyOps`, `Delete`, `DeleteMany`, `Restore` and `Schema`. They are keyed by `Key` in the schema document's `key` order, for the verbs the schema document's `operations` lists.
-- **Typed expansions**: for each relation the schema document marks `expandable`, a reader of a page's rows over `client.ExpandedRows`, typed by the target resource's row type, or by a narrower type when the SDK offers the relation's mask (`ExpandFields`).
+- **Typed expansions**: for each relation the schema document marks `expandable`, and each path of `list.expand_paths`, a reader of a page's rows over `client.ExpandedRows`, typed by the target resource's row type, or by a narrower type when the SDK offers the relation's mask (`ExpandFields`).
 - **The application's routes** through `Collection.Do` and `API.Do`, which keeps their encoding, error decoding and transport the same as quarry's.
 
 The SDK takes the `Config` and `*http.Client` from its caller, so the application keeps the base URL in its configuration and the credentials, retries and limits in its transport.

@@ -351,7 +351,7 @@ Its limits:
 
 - A has-many or many-to-many expands on the owner's key and a belongs-to by the target's key, so neither takes `References` (`NewModel` refuses it).
 - A pair-table tag (`relation:"…"`) names no target resource and has no rows to expand.
-- A relation of the target is not expanded: a second hop (`expand=commands.receipts`) is E2071.
+- A relation of the target is expanded by a [path](#expand-paths), where the resource offers them.
 
 ```go
 quarry.Related(devices, "commands", quarry.HasMany(commands, "device_id", quarry.Expandable(), quarry.ExpandLimit(10))),
@@ -420,6 +420,52 @@ The related rows' columns, computed columns among them, read the target's table 
 Where an index orders each owner's pairs by the related key in code-point order, the owner's read stops there, and an owner with a million pairs costs what one with the cap does. So index the foreign key or the pair table's owner columns, then the related key, a string key's column in the code-point collation on PostgreSQL ([index and query design](operations.md#index-and-query-design)).
 
 A target row several owners name (a many-to-many's shared target, a belongs-to's parent) comes back once per owner and is carried once, all within the page's `MaxExpandRows`.
+
+### Expand paths
+
+A list asks for rows more than one hop away by a path, `expand=commands.receipts`, where its resource declares `quarry.ExpandDepth(n)`: the most relations a path names, from 1 (the default, `quarry.DefaultExpandDepth`: no paths) to `filtersql.MaxIncludes` (3). Each relation on a path is `Expandable()` on the resource the one before it reaches; only the list's resource declares the depth. A path may return to a resource (`commands.device`).
+
+```go
+devices := quarry.MustDefine[Device]("devices", quarry.TenantColumn("tenant_id"), quarry.ExpandDepth(2))
+
+quarry.Related(devices, "commands", quarry.HasMany(commands, "device_id", quarry.Expandable())),
+quarry.Related(commands, "receipts", quarry.HasMany(receipts, "command_id", quarry.Expandable())),
+```
+
+```
+GET /devices?expand=commands.receipts&fields[commands.receipts]=ok
+```
+
+A path expands every relation it runs through, so this request carries `commands` too. The answer stays flat: each path is a key of `_relations`, `_truncated` and `_expanded` beside the relations, with its own mask `fields[<path>]`, and its owners are named as `_expanded` names the rows of the path one relation shorter.
+
+```json
+{
+  "items": [{"id": "d1"}],
+  "page_info": {"has_next_page": false, "has_prev_page": false},
+  "_relations": {"commands": {"d1": ["c1", "c2"]}, "commands.receipts": {"c1": ["r1", "r2"]}},
+  "_expanded": {
+    "commands": {"c1": {"id": "c1", "device_id": "d1"}, "c2": {"id": "c2", "device_id": "d1"}},
+    "commands.receipts": {"r1": {"ok": true}, "r2": {"ok": false}}
+  }
+}
+```
+
+**Bounds.** Paths and relations share the bounds of an expansion:
+
+- Each relation a path runs through counts once toward `filtersql.MaxIncludes` (3) with the includes: `commands.receipts` is two of the three.
+- `MaxExpandRows` is shared evenly among them. A path's owners are the rows the path before it carries, so what a to-many relation's share leaves each owner is split with the to-many relations after it: with `h` to-many relations from it to the end of its longest path, an owner carries at most the `h`th root of that, and never more than the relation's `ExpandLimit`. A belongs-to splits nothing. A page too large to carry one row per owner of every path is E2067 on `page_size`.
+- At the default page of 50 rows, `commands.receipts` gives 250 rows to each of its two expansions: a device carries at most 2 commands (the square root of 250/50) and a command at most 2 receipts. `page_size=10` gives 5 of each.
+- Each owner's rows are the first in key order, and an owner cut there is named in `_truncated[<path>]`.
+
+**Reads.** Each path is one statement, run after the path before it, and every hop shows only the rows visible to the request, as the first does. Without `OneSnapshot()` a write between two statements can show in the later one; each path's keys and rows still come from one snapshot. No hop takes a filter, sort or limit of the request's.
+
+**Governed lists.** Each hop holds to the tenant of the row it starts from. A path that runs through rows of a resource with no tenant column into a tenant-scoped relation is E2083 on a list spanning tenants, since the shared row names no tenant to hold the next rows to. A list in one tenant expands it.
+
+**Gets.** A get of one row names a path's owners beside the row's own keys: `_path_relations` (path, then owner, then keys) and `_path_truncated` (path, then owners), `Row.PathRelations` and `Row.PathTruncated` in Go. A get of several rows answers as a page does.
+
+**Refusals.** Where the resource offers no paths, a dotted name is no field (E2071). Where it does, a first name that is no field is E2071, and any later name that is no expandable relation, or a path longer than the depth, is E2083.
+
+The schema document states `list.expand_depth` and `list.expand_paths`, each path's relation kind, target and `expand_limit`, and the OpenAPI document's `expand` names them. Go reads a path's rows by its name, `quarry.ExpandedRows[Receipt](page, "commands.receipts")`, and `quarrygen` catalogs compose one as `devicesq.Commands.Then(commandsq.Receipts)`.
 
 ### Facet by related keys
 

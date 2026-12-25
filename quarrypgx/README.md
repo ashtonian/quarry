@@ -91,7 +91,7 @@ sequenceDiagram
   - A table the catalog lacks is `quarry.ErrTableNotFound`, and a column the resource's statements name that its table lacks `quarry.ErrColumnNotFound` (`quarry: devices: table devices: column version: the table has no such column`, the name compared exactly, as statements quote it), neither cached.
 - A read of the catalog that fails is the `catalog` or `constraints` statement's, or its `acquire`'s, error below, and is read again by the next `Check` or request.
 - A statement error: a `*quarryerr.StatementError` naming the table and the statement (`quarry: devices: owner: …`); `errors.As` reaches it and the pgx/PostgreSQL error under it (`*pgconn.PgError`). In pgx's default mode a batch prepares every statement first, so a bad column fails there. The statement is one of:
-  - `page`, `count`, `facets`, `include <field>`, `expand <field>`, `query`, `current`, `conflict`, `lock`, `owner`, `relations`, `reread`, a create's `insert`, a delete's `delete`.
+  - `page`, `count`, `facets`, `groups`, `include <field>`, `expand <field>`, `query`, `current`, `conflict`, `lock`, `owner`, `relations`, `reread`, a create's `insert`, a delete's `delete`.
   - The wait for a pool's connection, `acquire`.
   - The reads of the catalog, `catalog` and `constraints`.
   - The transaction's `begin`, `snapshot` (a one-snapshot list's isolation check), `savepoint`, `release savepoint`, `rollback to savepoint`, `rollback`, `commit`.

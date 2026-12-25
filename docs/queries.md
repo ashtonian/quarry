@@ -206,8 +206,8 @@ A document column's typed members are filterable as dotted fields — `{"attrs.c
 
 | Declaration | Where | Paths |
 |---|---|---|
-| Struct (object) column | members tagged `quarry:"filter"` / `quarry:"sort"`, with `facet` beside `filter` (nested structs too, each step tagged) | `<column>.<member>`, by the members' JSON names; `filter_ops`, `facet`, `indexed`, `label` and `enum` on a member apply to its path |
-| Map, `any` or `json.RawMessage` column | `paths:"color:string:filter+sort+facet;size:int:filter+indexed;dims.w:float"` | each `member.path:type[:caps]`; caps `filter` (implied), `sort`, `facet` (terms) and `indexed` |
+| Struct (object) column | members tagged `quarry:"filter"` / `quarry:"sort"`, with `facet`, `group` and `aggregate` beside `filter` (nested structs too, each step tagged) | `<column>.<member>`, by the members' JSON names; `filter_ops`, `facet`, `aggregate`, `indexed`, `label` and `enum` on a member apply to its path |
+| Map, `any` or `json.RawMessage` column | `paths:"color:string:filter+sort+facet;size:int:filter+indexed;dims.w:float"` | each `member.path:type[:caps]`; caps `filter` (implied), `sort`, `facet` (terms), `group`, `aggregate` (every function of the type) and `indexed` |
 | Per request (tenant custom fields) | `resource.WithPaths(filter.PathDecl{Path: "custom.tier", Type: core.FieldTypeString, Sort: true, Facet: &filter.FacetSchema{Type: filter.FacetTerms}})` — or, below a resource, `schema.WithPaths` / `sorts.WithPaths(schema, …)` | a copy-on-write view that parses, lists and updates like the resource, with the relations it declared; the shared resource is unchanged, and the view keeps its own copy of each declaration's `Ops`, `Facet` and `Enum` |
 
 More on a request's view:
@@ -424,11 +424,13 @@ A list endpoint declares its resource once, on the application's provider — `q
 1. `ParseList(url.Values)` reads every `filter.Param*` parameter into a `*ListRequest`:
    - The JSON filter ANDed with the flat field parameters and bounded as one expression.
    - Sort and cursor.
-   - Page size (missing: the default; above the maximum: clamped; `0`: no rows, for the facets or the total alone, [totals](#totals); malformed or negative: E2067).
+   - `offset` (on a resource that offers [offset paging](#offset-paging)).
+   - Page size (missing: the default; above the maximum: clamped; `0`: no rows, for the facets, the groups or the total alone, [totals](#totals); malformed or negative: E2067).
    - `include_total` (`exact` or `estimated`, [totals](#totals); anything else is E2067, `true` included, and so is `exact` on a resource that answers estimated totals alone).
    - `include_deleted` (a boolean; anything else is E2067, as is `true` on a resource that keeps no deleted rows, which its schema document's `list.deleted_rows` states).
    - Search (`search`, or the parameter the resource advertises with `core.WithSearchParam`, [given once](http-errors.md#search-parameter); E2067 on a resource without search fields).
    - Facets (unknown or not facetable: E2071).
+   - [Groups and aggregates](#groups-and-aggregates) (`group_by`, `aggregate`, `group_sort`, `group_limit`).
    - Includes (unknown: E2071; not an includable relation: E2083).
    - Expansions and their masks `fields[relation]` ([expand related rows](relations.md#expand-related-rows)). Unknown, a second hop or a mask name that is no field of the target: E2071. Not an expandable relation, or more than `filtersql.MaxIncludes` relations included and expanded: E2083. A mask of a relation not expanded, or a page too large for the expansions' share of `MaxExpandRows`: E2067.
    - The [field mask](#field-mask) (a name that is no field of the response: E2071).
@@ -445,7 +447,7 @@ A list endpoint declares its resource once, on the application's provider — `q
    - On a SQL provider each of those statements reads the database as it finds it; `List(ctx, req, scope, quarry.OneSnapshot())` reads them all from one snapshot, so the total, facets and includes describe the state the page was read from ([Providers](integrations.md#providers)).
    - A list composed into the application's own SQL builds its page with `quarryplan.Page` (or `quarryplan.PagePointers`) the same way.
 
-Off HTTP — an RPC, a message, a saved view — build a `ListInput` (the JSON filter, `FieldFilters` keyed `field` or `field_<op>`, sort, cursor, page size, flags and name lists) and call `ParseListInput`. `ParseList` is that call behind a query-string adapter, with the same limits and codes; a `ListInput` page size of zero is the default and a negative one E2067.
+Off HTTP — an RPC, a message, a saved view — build a `ListInput` (the JSON filter, `FieldFilters` keyed `field` or `field_<op>`, sort, cursor, offset, page size, flags and name lists) and call `ParseListInput`. `ParseList` is that call behind a query-string adapter, with the same limits and codes; a `ListInput` page size of zero is the default and a negative one E2067.
 
 An endpoint with page sizes of its own gives them where it reads the request, in every form of it:
 
@@ -466,6 +468,30 @@ The `*quarryplan.ListPlan` holds:
 - `Fragment`, its `WHERE … ORDER BY … LIMIT` alone, for a caller's own projection, bound with `Page`'s `Args`. A value the table holds in no column is usually better declared with `quarry.ReadExpr`, which `Page` then selects.
 - `Count`, `Estimate` and `EstimateThreshold` ([totals](#totals)).
 - `Facets`, `Include` and `Keyset`.
+
+### Offset paging
+
+A list pages by keyset. A resource may offer offset paging beside it, for a screen that jumps to a position:
+
+```go
+orders, err := quarry.New[Order](provider, "orders",
+	quarry.PrimaryKey("id"), quarry.TenantColumn("tenant_id"), quarry.OffsetPaging(0))
+```
+
+```
+GET /orders?sort=-placed_at&offset=100&page_size=25
+```
+
+- **Per resource, off by default.** `quarry.OffsetPaging(maxOffset)` turns it on for every list the resource's parsers read. `0` takes `quarry.DefaultMaxOffset`, 10,000; `New` refuses a negative bound and one above `math.MaxInt32`. The bound is what a list costs at worst, so it is the resource's, stated in its schema document, rather than one endpoint's.
+- **`offset` is the rows skipped**, in the sort's order; `0` is the same as none. There is no `page` parameter: page n is `offset=(n-1)*page_size`, and a server-side page number would have to be defined against a `page_size` it may clamp.
+- **Refusals.** Each is E2067 on `offset`: a resource that does not offer it, a value that is negative or no integer, one above the bound (the problem's `limit` detail carries it), one beside a `cursor`, and one beside `page_size=0`.
+- **`page_info` is unchanged.** A page past the first row has `has_prev_page` and `start_cursor`, and `end_cursor` when rows follow, so a client jumps once and goes on by cursor. A page whose offset is past the last row is empty and reports neither direction.
+- **No total is required.** A pager that shows a page count asks `include_total` for one; under [`TotalsUpTo`](#totals) it may be "at least".
+- **Cost.** The database reads and discards the rows an offset skips, so a page at offset n reads about n rows more than the first, up to the bound. `MaxCost` does not price it.
+- **Not a walk.** Rows inserted or deleted between two requests shift what an offset names, so a client that must see every row once follows cursors. `Query.All`, `quarryclient.PagesInto` and the TypeScript `listAll` send an offset with the first request only.
+- **The name.** A resource that offers it cannot also filter by a flat parameter named `offset`, and `New` refuses a field, search parameter or `AcceptParams` name that would take it. Every other resource treats `offset` as any other name.
+
+A list body carries it as `"offset": 100`, `ListInput` and `client.ListParams` as `Offset`, a `Query[T]` as `Offset(n)` and the TypeScript client as `offset`. The schema document's `list.max_offset` states the bound and is absent without the option; the OpenAPI document has the parameter only where it is offered.
 
 ### Totals
 
@@ -738,7 +764,7 @@ quarry: accounts: computed column "group_ids" for dialect sqlite: unsupported SQ
 A get reads rows by key in exactly the scope a list reads them in, and runs on the list executor: the list of a filter on the keys under the floor a list in the same scope takes, its page the number of keys. It serves an item endpoint in two calls, `ParseGet` and `Get`.
 
 1. `ParseGet(url.Values)` reads `fields`, `include`, `expand` and each expanded relation's `fields[relation]` as `ParseList` reads them, with the same codes: an unknown field is E2071, a relation that is not includable or expandable E2083, a mask of a relation not expanded E2067.
-   - A get reads one row by its key, so any other parameter, a list's (`filter`, `sort`, `cursor`, `page_size`, `include_total`, `include_deleted`, `search`, `facets`) or a flat field filter, is E2067 naming it, as is a get parameter given twice.
+   - A get reads one row by its key, so any other parameter, a list's (`filter`, `sort`, `cursor`, `page_size`, `include_total`, `include_deleted`, `search`, `facets`, `group_by`, `aggregate`, `group_sort`, `group_limit`) or a flat field filter, is E2067 naming it, as is a get parameter given twice.
    - The parameters `AcceptParams` names are the endpoint's own and are skipped.
    - Off HTTP, build a `GetInput` and call `ParseGetInput`.
    - A nil `*GetRequest` reads the row alone, every field and no relations.
@@ -792,7 +818,7 @@ A caller that needs a number or a yes reads no row for it.
 
 - **`Count(ctx, req, scope)`** is the number of rows a list of `req` under `scope` matches: its filter and search, the tenant or governance, live rows unless `Scope.IncludeDeleted`, the policy.
   - It is the list's total alone and runs the same way: the statement a list's total is (`quarryplan.ListPlan.Count`), and none at all for a request of no filter or search, whose count is the table's size.
-  - It ignores the request's cursor, sort, page size, facets, field mask, includes and expansions, so `Count` of a page's request equals that page's `total_count`; a nil request counts every row the scope reaches.
+  - It ignores the request's cursor, sort, page size, facets, groups, field mask, includes and expansions, so `Count` of a page's request equals that page's `total_count`; a nil request counts every row the scope reaches.
   - It returns a `quarry.RowCount`: `N`, `Estimated` and `AtLeast`.
   - `Estimated` is set when a request for `include_total=estimated` is answered with PostgreSQL's estimate as a list's total is ([totals](#totals)). `quarry.ExactBelow(n)` sets that threshold for one count as for one list, and any other request is counted exactly.
   - `AtLeast` is set when the count stopped at its bound, as the page's `total_count_at_least` is.
@@ -845,6 +871,66 @@ and `éclair` finds "Éclair" on every provider. SQLite matches through `quarry_
 `Table.Facets(ctx, req, scope, opts...)` counts a facets request (`ParseFacets`) without a page, through the statement `quarryplan.Facets` compiles. It takes a list's options (`quarry.ListOption`) and reads where that list would: on the provider's reader outside a transaction, unless `quarry.Primary()` asks for the writer, so counts that must include the caller's own last write include it ([reader handles](providers.md#reader-handles)), and in the caller's transaction through `Resource.In`.
 
 Its counts are one statement, which reads one snapshot without `quarry.OneSnapshot`, and hold no total for `quarry.ExactBelow` to count.
+
+## Groups and aggregates
+
+A list groups and aggregates the rows it matches, for a dashboard's totals, a chart's series or a report's subtotals. Only the fields a resource declares for it take either:
+
+```go
+type Sale struct {
+	ID     string          `json:"id"      db:"id"      quarry:"filter,sort"`
+	Region string          `json:"region"  db:"region"  quarry:"filter,group"`
+	Price  decimal.Decimal `json:"price"   db:"price"   quarry:"filter,group,aggregate" aggregate:"sum,avg"`
+	SoldAt time.Time       `json:"sold_at" db:"sold_at" quarry:"filter,group,aggregate"`
+}
+```
+
+```
+GET /sales?group_by=region,sold_at:month&aggregate=price:sum,price:avg&group_sort=-price:sum&group_limit=20&page_size=0
+```
+
+```json
+{
+  "items": [],
+  "page_info": {"has_next_page": false, "has_prev_page": false},
+  "groups": {
+    "items": [
+      {"key": {"region": "eu", "sold_at:month": "2026-02-01T00:00:00.000000000Z"}, "count": 2,
+       "values": {"price:sum": "10.75", "price:avg": "5.375"}}
+    ],
+    "truncated": false
+  }
+}
+```
+
+The groups come beside a page, or alone with `page_size=0`. A list body carries the same members, `group_by`, `aggregate` and `group_sort` as arrays and `group_limit` as a number; `ListInput` and `client.ListParams` have `GroupBy`, `Aggregate`, `GroupSort` and `GroupLimit`, and the TypeScript client `groupBy`, `aggregate`, `groupSort` and `groupLimit`. They are list parameters on every resource, so no flat filter or `AcceptParams` name is one of the four.
+
+**Declaring.** `quarry:"group"` and `quarry:"aggregate"` go beside `filter`, as `facet` does (`quarryfield.Group()`, `quarryfield.Aggregate(...)` in code; `group` and `aggregate` among a JSON path's caps; `PathDecl.Group` and `PathDecl.Aggregates` per request).
+
+- **Groupable** fields are columns and paths of a type every backend keys alike, the types a terms facet takes. A relation and an array are not grouped by: facet them.
+- **Aggregatable** fields are numbers (`count`, `sum`, `avg`, `min`, `max`), dates and timestamps (`count`, `min`, `max`). The `aggregate` tag narrows the functions; `count` comes with any.
+- **Refused at definition:** a capability the field's type does not take, a column no read of the resource selects (its groups would hand out the value), and a `float32` column on CockroachDB.
+- **Elements** of an array of objects take neither.
+
+**Parameters.**
+
+| Parameter | Takes | Bound |
+|---|---|---|
+| `group_by` | Up to 3 terms (`filter.MaxGroupTerms`): a field, or a bucket of one | 3 |
+| `aggregate` | `field:function` names | `quarry.MaxAggregates(n)`, 8 by default |
+| `group_sort` | `count`, a term or an aggregate of the request; `-` for descending | the names requested |
+| `group_limit` | The groups answered; more than the bound is the bound | `quarry.MaxGroups(n)`, 100 by default, which is also what no `group_limit` answers |
+
+- **Buckets.** `field:hour`, `day`, `week`, `month`, `quarter` or `year` of a timestamp, and all but `hour` of a date, in UTC; a week starts on Monday (ISO 8601). `field:<width>` of a number is the greatest multiple of the width, a positive decimal, not above the value: `price:100`, `qty:5` (where -7 is in the bucket -10). A bucket with no row is not answered.
+- **Without `group_by`**, the aggregates are one group of every matched row, its `key` empty, its `count` 0 when none matches. `group_sort` and `group_limit` need `group_by`.
+- **Order.** Groups come in `group_sort`'s order, ties and an unsorted request in ascending order of the terms, NULL last either way. An average is ordered by its float64 quotient, on every engine, so averages that differ past its precision tie. `truncated` says the matched rows make more groups than were answered. There is no second page of groups and no condition on an aggregate: filter the rows, sort the groups.
+- **Population.** The groups are of the rows the list matches: its filter and search, tenant or governance, policy and soft deletes, without its cursor, offset or page size. They are counted exactly, whatever `include_total` asks.
+- **Values** are canonical text, as a facet bucket's key is, and `null` for NULL, NaN and the infinities; `count` is a number. A PostgreSQL or CockroachDB date of `infinity` or `-infinity` keeps that text, and has no calendar bucket (`null`). `values` is absent from a request with no aggregate.
+- **Exact and alike on every engine.** A sum, a count, a minimum and a maximum are exact, a float added by its shortest text; an average is the sum over the count, rounded half away from zero to 16 digits after the point. SQLite's own `SUM` and `AVG` round to doubles, so its statements call [quarrysql's aggregates](../quarrysql/README.md).
+- **Cost.** Each term and aggregate costs one toward `MaxCost` beside the filter's conditions (E2061 past it). The database reads every matched row, whatever index the fields have, so bound a large table's grouped list with a required filter or a policy.
+- **Refusals.** A field that is not groupable or aggregatable is E2071. A malformed term, a function the field does not take, a `group_sort` name the request does not compute and a request past a bound are E2067 on their parameter.
+
+A grouped list runs one `GROUP BY` statement beside the page's (`quarryplan.ListPlan.Groups`, scanned by its `Scan`; the stage observer reports it as `observe.StageGroups`). The schema document marks each field `groupable` and `aggregates`, and its `list` states `max_groups` and `max_aggregates`.
 
 ## Configuration
 

@@ -8,7 +8,7 @@ Declare each resource once (`quarry.Define`, [definitions and writes](#definitio
 
 | Tag | Example | Used by | Meaning |
 |-----|---------|---------|---------|
-| `quarry` | `"filter,sort,patch,facet,search,include"` | all | Subsystems the field joins; `"-"` excludes it. Any other value fails schema generation |
+| `quarry` | `"filter,sort,patch,facet,group,aggregate,search,include"` | all | Subsystems the field joins; `"-"` excludes it. Any other value fails schema generation |
 | `json` | `"name"` | all | External field name, as Go 1.27's encoding/json reads it: the tag's name, else the Go name; `"-"` hides the field from requests; `"-,"` names it `-` (`core.WithFieldNameTag` picks another tag) |
 | `db` | `"name"` | all | SQL column; must be an identifier; options after `,` are ignored; `"-"` is not a column. Default: snake_case of the external name, or of the Go name for a field `json:"-"` hides (`core.WithColumnTag` picks another tag) |
 | `filter_ops` | `"eq,ne,in"` | filter | Allowed operators; each must apply to the field (`filter.FieldOperators`: its type's, `filter.OperatorsFor`, and a [database enum](#database-enums)'s equality, sets and NULL tests alone) |
@@ -26,8 +26,9 @@ Declare each resource once (`quarry.Define`, [definitions and writes](#definitio
 | `relation` | `"device_tags,device_id,tag_id[,pk[,tenant_col]]"`, `"stock_tags,warehouse_id+sku,tag_id,warehouse_id+sku"`, `"stock_tags,tag_id,warehouse_id+sku"` | filter, patch, facet, include | A virtual relation field: the table holding the pairs, its owner and target columns (see Relations); every part must be an identifier |
 | `relation_name` | `"tag_ids"` | hidden relation fields | Explicit external name when a virtual relation is hidden by the field-name tag (for example `json:"-"`); preserves acronym spellings. Ordinary visible field names are unchanged |
 | `facet` | `"terms:20"`, `"range:0-50,50-100,100+"` | facet | Facet aggregation, on a field (or struct member) with the `facet` capability, by terms or by ranges. Anything else fails generation, and `BuildFacetQuery` refuses the same on a hand-built schema |
+| `aggregate` | `"sum,avg"` | aggregate | The functions a list may apply to the field, from `count`, `sum`, `avg`, `min`, `max`; `count` comes with any, and no tag is every function its type takes ([groups and aggregates](queries.md#groups-and-aggregates)). A function the type does not take, or the tag without the `aggregate` capability, fails schema generation |
 | `elements` | `"by:string;priority:int"` | filter | Typed members of each element of a JSON array, filtered together with `$some` / `$none` / `$every` ([array elements](queries.md#array-elements)); a slice-of-struct document derives them from its element type's members tagged `quarry:"filter"` |
-| `paths` | `"color:string:filter+sort+facet;size:int:filter+indexed;dims.w:float;tags:[]string"` | filter, sort, facet | Typed members of a map / `any` document, filterable (with `sort` sortable, with `facet` a terms facet) as `<field>.<member>` ([JSON paths](queries.md#json-paths)) |
+| `paths` | `"color:string:filter+sort+facet;size:int:filter+indexed;dims.w:float;tags:[]string"` | filter, sort, facet, group, aggregate | Typed members of a map / `any` document, filterable (with `sort` sortable, with `facet` a terms facet) as `<field>.<member>` ([JSON paths](queries.md#json-paths); with `group` or `aggregate`, [grouped and aggregated](queries.md#groups-and-aggregates)) |
 | `storage` | `"jsonb"` (default), `"json"`, `"text"`, `"scalar:decimal"`, `"enum"` | filter, sort, patch | `enum` declares a string field's column a [database enum](#database-enums), its labels in the `enum` tag. Otherwise, how a document column holds its JSON ([json and text columns](#documents-in-json-and-text-columns); a document a unique index covers takes `jsonb`: [unique constraints](#unique-constraints)) |
 | `geo` | `"jsonb"`, `"geography"`, `"geometry"` | filter | Geo field storage |
 | `geo_srid` | `"3857"` | filter | SRID of a native `geometry` column (jsonb / geography are 4326) |
@@ -40,7 +41,7 @@ More on eleven of those tags:
 - `quarry`:
   - `patch` makes a client write the field in a create, replace and update, `create` in a create alone, and `server` the server alone (`ParseServerMergePatch`): one of the three at most ([who writes a field](#who-writes-a-field)).
   - The writes that must name a field are its `required` tag's; `required` here fails schema generation, naming the `required` tag that says the same (`required:"create,replace"` for a `patch` field, `required:"create"` for a `create` field).
-  - `facet` and `include` go beside `filter`, since a field is faceted and included through its filter schema; `sort` and `search` stand alone.
+  - `facet`, `group`, `aggregate` and `include` go beside `filter`, since a field is faceted, grouped, aggregated and included through its filter schema ([groups and aggregates](queries.md#groups-and-aggregates)); `sort` and `search` stand alone.
 - `patch_ops`: a create or a replace writes a field whole, so only where they allow `replace`: a replace holds any other, a create refuses it (E2091), and a field required on create or replace without `replace` fails definition.
 - `enum`:
   - Plain values are comma-separated and trimmed; a value in single quotes keeps its commas and edge spaces, a doubled quote inside it is one quote (`'it''s'`), and `''` is the empty string.
@@ -324,6 +325,41 @@ The schema document publishes the members' rules in the section of each write ([
 
 A default the application may change later belongs where it is read: keep the member a pointer with `omitempty`, and resolve its default when reading. A `default` tag, by contrast, stores its value in each row.
 
+## Declaring fields in code
+
+A field's settings need not be struct tags. `quarry.Fields` takes declarations that [`quarryfield`](../quarryfield/quarryfield.go) builds, for a row type the application does not own, such as one sqlc or protobuf generates, or to have the compiler check each field a declaration names:
+
+```go
+var d Device
+quarry.MustDefine[Device]("devices",
+	quarry.TenantColumn("tenant_id"),
+	quarry.Fields(&d,
+		quarryfield.Of(&d.ID, quarryfield.Filter(), quarryfield.Sort()),
+		quarryfield.Of(&d.Name, quarryfield.Filter(), quarryfield.Patch(),
+			quarryfield.MaxLen(200), quarryfield.Required(core.WriteCreate|core.WriteReplace)),
+	),
+)
+```
+
+- **One model.** Each option says what one tag says, and the walk that reads tags reads both. The same declaration made either way gives byte-identical schema documents, OpenAPI documents and `quarrygen` catalogs, and is refused by the same rules.
+- **Declared once.** A setting comes from a field's tag or from code, never both: `Define` refuses `quarryfield.MaxLen` on a field whose tag has `maxlen`, and any capability option (`Filter`, `Patch`, …) on a field with a `quarry` tag, since that tag is the one list of its capabilities. Settings that do not overlap combine. A field is declared once, and an option given twice is refused. A refusal names the options that declared the field.
+- **The row.** `quarry.Fields` takes any value of the row type, and each `quarryfield.Of` points to one of its fields, a field an embedded struct promotes among them, so the compiler checks every name. The value is read for nothing but where its fields are. A pointer elsewhere is refused (a member of a named struct field is no field of the row), and so is a row of another type than the resource's. A field behind an embedded pointer needs the pointer set, such as `d := Device{Audit: &Audit{}}`.
+- **What stays in tags.** A field's name in requests and responses, and whether it is written at all (`json:"-"`), are what `encoding/json` reads, so only the `json` tag (or `core.WithFieldNameTag`'s) says them. A document's members declare their own `default`, `required` and bounds in their types' tags. A relation's composite target key is read from its element struct's `db` tags or the column convention.
+
+| Option | Tag |
+|---|---|
+| `Filter`, `Sort`, `Patch`, `Create`, `Server`, `Search`, `Facet`, `Include`, `Exclude` | `quarry` (`Exclude` is `"-"`) |
+| `FilterOps`, `PatchOps`, `SortDefault`, `Indexed`, `Label`, `Description` | `filter_ops`, `patch_ops`, `sort_default`, `indexed`, `label`, `description` |
+| `FacetTerms`, `FacetRanges` with `Between` and `AtLeast` | `facet` |
+| `Column` | `db` (`core.WithColumnTag`'s) |
+| `Enum`, `MinLen`, `MaxLen`, `Min`, `Max`, `Numeric`, `MinItems`, `MaxItems`, `Required` | `enum`, `minlen`, `maxlen`, `min`, `max`, `numeric`, `minitems`, `maxitems`, `required` |
+| `Storage`, `EnumStorage`, `ScalarStorage` | `storage` |
+| `Geo`, `GeoSRID`, `GeoMembers` | `geo`, `geo_srid`, `geo_lat` and `geo_lon` |
+| `Relation` with a `Junction`, `RelationName` | `relation`, `relation_name` |
+| `Paths`, `Elements` with `Path` values | `paths`, `elements` |
+
+A `SchemaGenerator` used on its own takes the same row and declarations as `core.WithFields`.
+
 ## Keys
 
 A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` alone unless it names others. The columns must be unique together among the table's rows, and the schema must hold them so ([a key the schema holds unique](#a-key-the-schema-holds-unique)): columns two rows share page one of them out of every list and let an update by key change both. A key of several columns, such as a stock table's `("warehouse_id", "sku")`, serves wherever a one-column key does:
@@ -503,7 +539,7 @@ So options assembled from several places, such as generated ones and an applicat
 
 | Options | Given more than once |
 |---|---|
-| `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `MaxExpandRows`, `EstimateThreshold`, `EstimatedTotalsOnly`, `TotalsUpTo`, `CreatedAt`, `UpdatedAt`, `VersionColumn`, `WriteLimits`, `Operations` | Refused |
+| `PrimaryKey`, `UnverifiedKey`, `TenantColumn`, `Global`, `DeletedColumn`, `PageSize`, `MaxExpandRows`, `EstimateThreshold`, `EstimatedTotalsOnly`, `TotalsUpTo`, `OffsetPaging`, `CreatedAt`, `UpdatedAt`, `VersionColumn`, `WriteLimits`, `Operations` | Refused |
 | `ClientKeys`, `GeneratedKeys`, `ClientOrGeneratedKeys`, `DatabaseKeys` | Refused: one key source between them |
 | `SearchSubstring`, `SearchLanguage` | Refused: one search mode between them |
 | `ReadColumns`, `QueryOnlyColumns`, `ColumnType`, `ReadExpr`, `AcceptParams`, `ParserOptions`, `CustomizeSchemas`, `Unique`, `LiveUnique`, `Default`, `GeneratedDefault`, `DatabaseDefault` | Each adds to the ones before it; a column or constraint declared twice is refused |
@@ -912,6 +948,7 @@ A parser built directly (`filter.NewFilterParser`, `patch.NewParser`) with a neg
 | `WithColumnTag(tag)` | string | `"db"` | Tag holding column names |
 | `WithSortMaxFields(n)` | int | `3` | Sort fields a request may name |
 | `WithSearchParam(p)` | string | `"search"` | Query parameter a search schema advertises (`search.param` in the schema document), which a resource's `ParseList` reads beside `search`; the list body member stays `search`. `New` refuses a `p` that is another list parameter, an `AcceptParams` name or a flat filter on a field ([search parameter](http-errors.md#search-parameter)) |
+| `WithFields(row, fields...)` | `*T`, `...FieldDeclaration` | none | Fields of `T` [declared in code](#declaring-fields-in-code); calls accumulate, and `quarry.Fields` sets it for a resource |
 | `WithForeignTagKeys(keys...)` | `...string` | none | Tag keys another library reads, left alone though one is a character from a key quarry reads; calls accumulate |
 | `GeneratorOptions.DefaultFilterOps` | `map[FieldType][]string` | filter package defaults | Default operators per type; each must apply to the type (`filter.OperatorsFor`) |
 | `GeneratorOptions.DefaultPatchOps` | `map[FieldType][]string` | patch package defaults | Default patch operations per type |

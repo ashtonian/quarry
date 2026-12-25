@@ -110,6 +110,7 @@ const (
 	// follows it when the estimate falls below the resource's threshold.
 	StageEstimate StageName = "estimate"
 	StageFacets   StageName = "facets"
+	StageGroups   StageName = "groups"
 	// StageInclude reads an included relation's related keys; the stage's
 	// Relation names the relation.
 	StageInclude StageName = "include"

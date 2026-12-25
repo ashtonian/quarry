@@ -299,13 +299,19 @@ func (a *applier) setField(dst reflect.Value, f *core.Field, doc any) error {
 	}
 	holder, err := decodeInto(form, map[string]any{quotedMember: doc})
 	if err != nil {
+		unfit, located := unfitOf(err)
+		if located {
+			// The holder only wraps the field so that its tag option applies.
+			err = unfit.inside()
+		}
 		return err
 	}
 	dst.Set(holder.Field(0))
 	return nil
 }
 
-// decodeInto is doc, a document value, decoded into a new value of t.
+// decodeInto is doc, a document value, decoded into a new value of t, or
+// the refusal of each value in doc that t does not take (unfitError).
 func decodeInto(t reflect.Type, doc any) (reflect.Value, error) {
 	data, err := encodeJSON(doc)
 	if err != nil {
@@ -314,10 +320,28 @@ func decodeInto(t reflect.Type, doc any) (reflect.Value, error) {
 	value := reflect.New(t)
 	err = core.StdlibJSON{}.Decode(data, value.Interface())
 	if err != nil {
-		return reflect.Value{}, err
+		unfit := newUnfitError(t, data, err)
+		return reflect.Value{}, unfit
 	}
 	elem := value.Elem()
 	return elem, nil
+}
+
+// unsetField is the refusal of an apply that leaves the field at pointer
+// holding what its type does not take, as cause says. It is framed as a
+// parse frames a value it refuses: one E2077 for each value of the field's
+// document the type does not take (unfitError), at that value's pointer and
+// in JSON's terms, so a request reads no Go type's name. A copy or a move
+// into a document's member is judged here, where the patched document
+// decodes (checkTransfer).
+func unsetField(pointer string, cause error) error {
+	failures := boundFailures(invalidValue(cause))
+	refusals := make([]error, len(failures))
+	for i, failure := range failures {
+		refusals[i] = valueFailure(failure, pointer, position{})
+	}
+	refusal := errors.Join(refusals...)
+	return refusal
 }
 
 // wrappedDocument is the document value of v, a wrapper or a pointer to
@@ -538,11 +562,10 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		}
 		value, cleared := wholeValue(op)
 		if op.Schema.SQLType.IsJSON() {
-			assignStoredJSONErr := assignStoredJSON(fv, value)
-			if assignStoredJSONErr != nil {
-				err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", fieldName, assignStoredJSONErr),
-					quarryerr.WithPath(op.Path), quarryerr.WithCause(assignStoredJSONErr))
-				return err
+			err = assignStoredJSON(fv, value)
+			if err != nil {
+				refusal := unsetField(op.Path, err)
+				return refusal
 			}
 			continue
 		}
@@ -557,9 +580,8 @@ func (a *applier) applyDirect(parsed *ParsedPatch, target reflect.Value) error {
 		}
 		err = assignValue(fv, value)
 		if err != nil {
-			invalid := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", fieldName, err),
-				quarryerr.WithPath(op.Path), quarryerr.WithCause(err))
-			return invalid
+			refusal := unsetField(op.Path, err)
+			return refusal
 		}
 	}
 	return nil
@@ -589,7 +611,8 @@ func (a *applier) writable(w *workingCopy, name, path string) (reflect.Value, er
 
 // assignStoredJSON stores a declared JSON column's value with the decoder SQL
 // row scanning uses, so a value applied in Go reads as one read back from the
-// database.
+// database. A value the column's type does not take is refused for each
+// value in it the type does not take (unfitError).
 func assignStoredJSON(dst reflect.Value, value any) error {
 	if value == nil {
 		dst.SetZero()
@@ -601,7 +624,11 @@ func assignStoredJSON(dst reflect.Value, value any) error {
 	}
 	dst.SetZero()
 	err = exactjson.For(dst.Type()).UnmarshalPresent(data, dst.Addr().Interface())
-	return err
+	if err != nil {
+		unfit := newUnfitError(dst.Type(), data, err)
+		return unfit
+	}
+	return nil
 }
 
 // assignValue stores a normalized patch value into dst through one checked,
@@ -914,9 +941,8 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		if storage[name].IsJSON() {
 			err = assignStoredJSON(dst, value)
 			if err != nil {
-				err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting JSON field %s: %v", name, err),
-					quarryerr.WithPath(pointer), quarryerr.WithCause(err))
-				return err
+				refusal := unsetField(pointer, err)
+				return refusal
 			}
 			continue
 		}
@@ -926,9 +952,8 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 		}
 		err = a.setField(dst, a.fields[name], value)
 		if err != nil {
-			err = quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("setting field %s: %v", name, err),
-				quarryerr.WithPath(pointer), quarryerr.WithCause(err))
-			return err
+			refusal := unsetField(pointer, err)
+			return refusal
 		}
 	}
 	return nil

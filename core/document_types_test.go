@@ -75,5 +75,5 @@ func TestDocumentTypes_AsMapValuesScanValidateAndMergePatch(t *testing.T) {
 	// encoding/json drops both fields that claim "X", so a merge cannot
 	// name it.
 	_, err = resource.Table().ParseMergePatch([]byte(`{"ties":{"k":{"X":1}}}`))
-	assert.ErrorContains(t, err, `unknown field "X"`)
+	assert.ErrorContains(t, err, `invalid value for path '/ties/k/X': unknown member "X"`)
 }

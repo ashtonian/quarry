@@ -380,9 +380,26 @@ func (p *Parser) checkerOf(path string, depth int) (valueChecker, error) {
 // invalidMember is the refusal of the operation at, of path below a field,
 // whose typed document holds no such member as err says.
 func invalidMember(path string, at position, err error) *quarryerr.Error {
-	invalid := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid member '%s'%s: %v", path, at.phrase(), err),
-		at.options(quarryerr.WithPath(path), quarryerr.WithCause(err))...)
+	member, reason := unknownMemberAt(path, err)
+	invalid := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("invalid member '%s'%s: %s", member, at.phrase(), reason),
+		at.options(quarryerr.WithPath(member), quarryerr.WithCause(err))...)
 	return invalid
+}
+
+// unknownMemberAt is the pointer of the member err refuses path for, and
+// why: the first one the field's type declares none for (typedMemberAt),
+// which may be above the one path names, and path itself for any other
+// refusal.
+func unknownMemberAt(path string, err error) (string, string) {
+	unfit, located := unfitOf(err)
+	tokens, parseErr := core.ParsePointer(path)
+	if !located || parseErr != nil || len(tokens) == 0 {
+		reason := err.Error()
+		return path, reason
+	}
+	unknown := unfit.misfits[0]
+	member := core.FormatPointer(tokens[0]) + unknown.below
+	return member, unknown.reason
 }
 
 // removedSource holds the source of raw, a move, which removes it (RFC 6902
@@ -780,7 +797,8 @@ func itemCountFailure(b core.Bounds, n int) error {
 // members the resolution refuses. A document that leaves a member without
 // a value it needs may not normalize, a member of a type that writes no
 // zero value failing to encode: its refusal is those members, beside the
-// value as resolved.
+// value as resolved. One that holds a value its type does not take
+// (unfitError) is refused for that too, whatever it leaves out.
 func normalizeOpValue(ps *PathSchema, op PatchOp, v any, depth int, operation writeOperation) (any, []*memberError, error) {
 	whole := depth == 1 && (op == PatchOpReplace || op == PatchOpAdd) && ps.Relation == nil
 	var members []*memberError
@@ -792,6 +810,10 @@ func normalizeOpValue(ps *PathSchema, op PatchOp, v any, depth int, operation wr
 		v, members = resolved, refused
 	}
 	normalized, err := normalizeValue(ps, op, v, depth)
+	_, unfit := unfitOf(err)
+	if unfit {
+		return nil, members, err
+	}
 	if err != nil && len(members) > 0 {
 		return v, members, nil
 	}
@@ -907,7 +929,7 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 	if ps.Wire != "" {
 		items, ok := corevalue.AnySlice(v)
 		if !ok {
-			err := fmt.Errorf("expected an array, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+			err := fmt.Errorf("expected an array, got %s", jsonKindOf(v))
 			return nil, err
 		}
 		key := ps.DataType
@@ -938,7 +960,7 @@ func normalizeRelationKeys(ps *PathSchema, v any) (any, error) {
 func normalizeCompositeKeys(columns []RelationKey, v any) (any, error) {
 	items, ok := corevalue.AnySlice(v)
 	if !ok {
-		err := fmt.Errorf("expected an array of keys, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected an array of keys, got %s", jsonKindOf(v))
 		return nil, err
 	}
 	keys := make([]any, len(items))
@@ -1040,8 +1062,8 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		if holdsJSONNull(t) {
 			return nil, nil
 		}
-		err := fmt.Errorf("null is not valid for %s", gowalker.TypeText(t))
-		return nil, err
+		unfit := misfitValue(fmt.Sprintf("expected %s, got null", expectedJSON(t)))
+		return nil, unfit
 	}
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -1064,21 +1086,21 @@ func normalizeTyped(t reflect.Type, v any) (any, error) {
 		}
 		items, ok := corevalue.AnySlice(list)
 		if !ok {
-			err := fmt.Errorf("expected an array, got %s", gowalker.TypeText(reflect.TypeOf(v)))
-			return nil, err
+			unfit := misfitValue("expected an array, got " + jsonKindOf(v))
+			return nil, unfit
 		}
 		matched := t.Kind() == reflect.Array && len(items) != t.Len()
 		if matched {
 			// Decoding would drop the extra elements or zero-fill the
 			// missing ones while SQL stored what was sent.
-			err := fmt.Errorf("expected exactly %d elements for %s, got %d", t.Len(), gowalker.TypeText(t), len(items))
-			return nil, err
+			unfit := misfitValue(fmt.Sprintf("expected exactly %d elements, got %d", t.Len(), len(items)))
+			return nil, unfit
 		}
 		out := make([]any, len(items))
 		for i, item := range items {
 			n, err := normalizeTyped(t.Elem(), item)
 			if err != nil {
-				err = fmt.Errorf("element %d: %w", i, err)
+				err = withinElement(i, err)
 				return nil, err
 			}
 			out[i] = n
@@ -1127,8 +1149,8 @@ func decodeTyped(t reflect.Type, v any) (reflect.Value, error) {
 	dst := reflect.New(t)
 	err = core.StdlibJSON{}.Decode(data, dst.Interface())
 	if err != nil {
-		err = fmt.Errorf("value does not fit %s: %w", gowalker.TypeText(t), err)
-		return reflect.Value{}, err
+		unfit := newUnfitError(t, data, err)
+		return reflect.Value{}, unfit
 	}
 	return dst, nil
 }

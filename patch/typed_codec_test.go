@@ -30,5 +30,5 @@ func TestTypedValueRefusesAnUnknownMember(t *testing.T) {
 	_, err = parser.Parse([]byte(`[{"op":"replace","path":"/dims","value":{"w":1}}]`))
 	require.NoError(t, err)
 	_, err = parser.Parse([]byte(`[{"op":"replace","path":"/dims","value":{"w":1,"h":2}}]`))
-	assert.ErrorContains(t, err, `unknown field "h"`)
+	assert.ErrorContains(t, err, `invalid value for path '/dims/h' at index 0: unknown member "h"`)
 }

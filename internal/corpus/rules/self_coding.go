@@ -56,7 +56,8 @@ type selfCodingUnder struct {
 // a map's entry or a member of an object the document may lack, to
 // replacing the value whole, null members included, whatever the document
 // holds there, while the document around it merges. Its own decoder judges
-// the value, and refuses at parse what it does not read.
+// the value, and refuses at parse what it does not read, at the value's
+// path and in the decoder's words.
 func typedMembersMergeReplacesAValueThatCodesItself(t *testing.T, engine kit.Engine) {
 	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
 		holding := `{"name":"n","own":{"a":1,"b":2},"by_key":{"k":{"a":1,"b":2},"other":{"a":1}},"under":{"own":{"a":1,"b":2},"note":"x"}}`
@@ -87,14 +88,14 @@ func typedMembersMergeReplacesAValueThatCodesItself(t *testing.T, engine kit.Eng
 		checkAbsentMerges[selfCoding](t, b, kit.RuleTable{Name: "tm_self_coding_field", Column: document, Opts: declared}, whole)
 
 		r, _ := kit.RuleRows[selfCodingHolder](t, b, kit.RuleTable{Name: "tm_self_coding_refused", Column: document})
-		for _, tt := range []struct{ name, merge, refused string }{
-			{"a member", `{"v":{"own":{"c":1}}}`, `invalid value for path '/v': member "own": no member "c"`},
-			{"a map's entry", `{"v":{"by_key":{"k":{"c":1}}}}`, `invalid value for path '/v': member "by_key": member "k": no member "c"`},
-			{"a member of an object below", `{"v":{"under":{"own":{"c":1}}}}`, `invalid value for path '/v': member "under": member "own": no member "c"`},
+		for _, tt := range []struct{ name, merge, path string }{
+			{"a member", `{"v":{"own":{"c":1}}}`, "/v/own"},
+			{"a map's entry", `{"v":{"by_key":{"k":{"c":1}}}}`, "/v/by_key/k"},
+			{"a member of an object below", `{"v":{"under":{"own":{"c":1}}}}`, "/v/under/own"},
 		} {
 			t.Run(tt.name+" its type refuses", func(t *testing.T) {
 				_, err := r.Table().ParseMergePatch([]byte(tt.merge))
-				assertRefused(t, err, mrRefusal{"/v", tt.refused})
+				assertRefused(t, err, mrRefusal{tt.path, `invalid value for path '` + tt.path + `': no member "c"`})
 			})
 		}
 	})

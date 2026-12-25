@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,6 +91,19 @@ type mrBounded struct {
 // mrBoundedInner bounds a member nested below mrBounded.
 type mrBoundedInner struct {
 	Level int `json:"level" max:"3"`
+}
+
+// mrPlain's members declare no rule: its type alone decides what a write
+// may send it.
+type mrPlain struct {
+	Name  string                 `json:"name"`
+	Limit int                    `json:"limit"`
+	Lines []mrPlainLine          `json:"lines"`
+	ByKey map[string]mrPlainLine `json:"by_key"`
+}
+
+type mrPlainLine struct {
+	SKU string `json:"sku"`
 }
 
 // mrDated holds dates, whose zero value a document holds by no value.
@@ -747,6 +761,98 @@ func memberRulesHoldConstraintsOnEveryPath(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// memberRulesRefuseWhatTheTypeDoesNotTake refuses a member a document's
+// type does not declare, and a value its member's type does not take, at
+// the member and in the API's words, never the type's name: on every
+// write that sets the document whole from a body, a JSON Patch operation
+// below it and a merge into it. Neither is a finding, so a parse under
+// WithPatchFindings refuses with the same error, and nothing is written.
+func memberRulesRefuseWhatTheTypeDoesNotTake(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		document := kit.Column[map[string]any]("v")
+		seed := `{"name":"s","limit":1,"lines":[{"sku":"s"}],"by_key":{"k":{"sku":"s"}}}`
+		unknown := func(path, name string) mrRefusal {
+			refusal := mrRefusal{path, `unknown member "` + name + `"`}
+			return refusal
+		}
+		mistyped := mrRefusal{"/v/limit", "expected an integer, got a string"}
+
+		table := kit.RuleTable{Name: "mr_plain", Column: document, Seed: seed}
+		r, db := kit.RuleRows[mrPlain](t, b, table)
+		w := kit.RuleWriter[mrPlain]{Backend: b, DB: db, Resource: r, Table: table}
+		whole := []struct {
+			body string
+			want mrRefusal
+		}{
+			{`{"name":"n","colour":"red"}`, unknown("/v/colour", "colour")},
+			{`{"name":"n","lines":[{"sku":"a"},{"skuu":"b"}]}`, unknown("/v/lines/1/skuu", "skuu")},
+			{`{"name":"n","by_key":{"k":{"skuu":"b"}}}`, unknown("/v/by_key/k/skuu", "skuu")},
+			{`{"name":"n","limit":"ten"}`, mistyped},
+		}
+		for _, tt := range whole {
+			t.Run(tt.body, func(t *testing.T) {
+				for _, path := range mrPaths[mrPlain]() {
+					// A Go value holds only what its type declares.
+					if path.operation == "" {
+						continue
+					}
+					t.Run(path.Name, func(t *testing.T) {
+						w.Reset(t, path.Seeded)
+						before := w.Count(t)
+						err := path.Write(t, w, tt.body)
+						assertNotTaken(t, err, tt.want)
+						assert.Equal(t, before, w.Count(t), "nothing is written")
+					})
+				}
+			})
+		}
+
+		members := kit.RuleTable{Name: "mr_plain_members", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
+		r, db = kit.RuleRows[mrPlain](t, b, members)
+		w = kit.RuleWriter[mrPlain]{Backend: b, DB: db, Resource: r, Table: members}
+		below := []struct {
+			name, body string
+			want       mrRefusal
+		}{
+			{"an add of an undeclared member", `[{"op":"add","path":"/v/colour","value":"red"}]`, unknown("/v/colour", "colour")},
+			{"a replace below an undeclared member", `[{"op":"replace","path":"/v/lines/0/skuu/x","value":1}]`, unknown("/v/lines/0/skuu", "skuu")},
+			{"a remove of an undeclared member", `[{"op":"remove","path":"/v/colour"}]`, unknown("/v/colour", "colour")},
+			{"a replace of a list's element", `[{"op":"replace","path":"/v/lines/0","value":{"skuu":"b"}}]`, unknown("/v/lines/0/skuu", "skuu")},
+			{"an add of a map's entry", `[{"op":"add","path":"/v/by_key/j","value":{"skuu":"b"}}]`, unknown("/v/by_key/j/skuu", "skuu")},
+			{"a replace with another type's value", `[{"op":"replace","path":"/v/limit","value":"ten"}]`, mistyped},
+			{"a merge of an undeclared member", `{"v":{"colour":"red"}}`, unknown("/v/colour", "colour")},
+			{"a merge of a list", `{"v":{"lines":[{"skuu":"b"}]}}`, unknown("/v/lines/0/skuu", "skuu")},
+			{"a merge of a map's entry", `{"v":{"by_key":{"k":{"skuu":"b"}}}}`, unknown("/v/by_key/k/skuu", "skuu")},
+			{"a merge of another type's value", `{"v":{"limit":"ten"}}`, mistyped},
+		}
+		for _, tt := range below {
+			t.Run(tt.name, func(t *testing.T) {
+				w.Reset(t, true)
+				before := w.Held(t)
+				err := w.PatchRow(t, tt.body)
+				assertNotTaken(t, err, tt.want)
+				_, judged := w.Parse(tt.body, quarry.WithPatchFindings())
+				require.Error(t, judged)
+				assert.Equal(t, err.Error(), judged.Error(), "it is no finding")
+				assert.Equal(t, before, w.Held(t), "nothing is written")
+			})
+		}
+	})
+}
+
+// assertNotTaken holds err to want: an E2077 at its path whose message
+// ends with its reason, naming no Go type.
+func assertNotTaken(t *testing.T, err error, want mrRefusal) {
+	t.Helper()
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
+	require.True(t, ok, "a request's error: %v", err)
+	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
+	assert.Equal(t, want.path, refusal.Path, refusal.Message)
+	assert.Contains(t, refusal.Message, "'"+want.path+"'")
+	assert.True(t, strings.HasSuffix(refusal.Message, ": "+want.reason), refusal.Message)
+	assert.NotContains(t, refusal.Message, "mrPlain")
+}
+
 // memberPatch is the JSON Patch that replaces the member violation names
 // with the value its body gives it.
 func memberPatch(t *testing.T, violation mrViolation) string {
@@ -799,7 +905,7 @@ func memberRulesNeedADateValue(t *testing.T, engine kit.Engine) {
 				refused: map[string]mrRefusal{"": goValue}},
 			{body: `{"name":"n"}`, refused: withGoValue(needs, goValue)},
 			{body: `{"name":"n","when":null}`, refused: needs, skip: []string{""},
-				paths: map[string]mrStored{"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v", "a civil date cannot be null"}}}}},
+				paths: map[string]mrStored{"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/when", "a civil date cannot be null"}}}}},
 		})
 		refused := kit.RuleTable{Name: "mr_dated_refused", Column: document, Opts: []quarry.Option{memberPaths()}, Seed: seed}
 		checkMemberRefusals[mrDated](t, b, refused, []memberRefusal{
@@ -1037,7 +1143,7 @@ func memberRulesDefineRefusals(t *testing.T, engine kit.Engine) {
 				_, err := quarry.New[kit.RuleRow[notJSON]](provider, "mr_refused")
 				return err
 			}},
-			{"a default that does not decode", `cannot unmarshal`, func() error {
+			{"a default that does not decode", `default "10": on create: expected an integer, got a string`, func() error {
 				_, err := quarry.New[kit.RuleRow[notDecoded]](provider, "mr_refused")
 				return err
 			}},

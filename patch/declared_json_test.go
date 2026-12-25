@@ -425,7 +425,7 @@ func TestDeclaredJSONMergeCanonicalMapKeys(t *testing.T) {
 	_, err = patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"01": nil, "1": nil}}, intKeys, nil)
 	require.ErrorContains(t, err, `JSON map keys "01" and "1" both encode as "1"`)
 	_, err = patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"one": nil}}, intKeys, nil)
-	require.ErrorContains(t, err, `JSON member "one" is not a int map key`)
+	require.ErrorContains(t, err, `invalid value for path '/value/one': member "one" is no key of its map: expected an integer`)
 }
 
 // A member of a document whose type decodes itself parses, since only its

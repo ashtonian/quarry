@@ -2247,7 +2247,7 @@
       "valid": false,
       "errorCode": "E2077",
       "errorPaths": [
-        "/sites"
+        "/sites/0"
       ],
       "clientJudges": false
     },
@@ -2296,7 +2296,7 @@
       "valid": false,
       "errorCode": "E2077",
       "errorPaths": [
-        "/profile"
+        "/profile/mode"
       ],
       "clientJudges": false
     },
@@ -2318,7 +2318,7 @@
       "valid": false,
       "errorCode": "E2077",
       "errorPaths": [
-        "/profile"
+        "/profile/colour"
       ],
       "clientJudges": false
     },

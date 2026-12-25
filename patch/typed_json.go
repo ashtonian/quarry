@@ -3,6 +3,7 @@ package patch
 import (
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"reflect"
@@ -10,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
@@ -141,9 +141,7 @@ func writesItself(ps *PathSchema) bool {
 // writtenTextError is why the database cannot reach inside the column ps,
 // which holds the text its type writes.
 func writtenTextError(ps *PathSchema) error {
-	err := fmt.Errorf("column %q holds whatever text %s's Value method writes, which need not be JSON, so the database cannot reach inside it; "+
-		"write the field whole, or declare the column JSON so that it holds the value's JSON: quarry.ColumnType(%q, core.SQLJSONB), or storage:%q or storage:%q on the field for a column of text or json",
-		ps.SQLColumn, gowalker.TypeText(columnType(ps.GoType)), ps.SQLColumn, core.StorageText, core.StorageJSON)
+	err := fmt.Errorf("column %q holds the text its value writes for itself, which need not be JSON, so the database cannot reach inside it; write the field whole", ps.SQLColumn)
 	return err
 }
 
@@ -443,7 +441,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		}
 		textMarshaler := reflect.TypeFor[encoding.TextMarshaler]()
 		if t.Implements(textMarshaler) {
-			err = fmt.Errorf("object merge into %s, which does not encode an object, is not supported; set it whole with JSON Patch add", gowalker.TypeText(t))
+			err = errors.New("merging an object into a value that is written as a string is not supported; set it whole with JSON Patch add")
 			return nil, members, err
 		}
 		// Sorted, as the map branch is: the first failure reported must not
@@ -460,7 +458,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				case rules.members[name].rules.Required.Has(core.WritePatch):
 					members = append(members, newMemberError(name, "member %q is required on patch, so a merge cannot delete it", name))
 				case rewritesRemovedMember(field):
-					members = append(members, rewrittenMember(t, name, field))
+					members = append(members, rewrittenMember(name, field))
 				}
 				out[name] = nil
 				continue
@@ -474,7 +472,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 				return nil, members, err
 			}
 			if jsonFieldOmitted(field, decodedMember) {
-				members = append(members, newMemberError(name, "JSON member %q is omitted by %s when it is empty; use null to delete it", name, gowalker.TypeText(t)))
+				members = append(members, newMemberError(name, "member %q is left out when it is empty; use null to delete it", name))
 				// The type's encoding holds no form of it: the client's stands.
 				out[name], err = documentValue(value)
 				if err != nil {
@@ -512,7 +510,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 			return out, members, nil
 		}
 		if len(at) == 0 {
-			members = append(members, unsuppliedMembers(t, fields, decoded.Elem(), out)...)
+			members = append(members, unsuppliedMembers(fields, decoded.Elem(), out)...)
 			return out, members, nil
 		}
 		err = m.mayBeAbsent(t, sent, out, at)
@@ -521,7 +519,7 @@ func (m *typedMerge) object(t reflect.Type, obj map[string]any, present bool, at
 		}
 		return out, members, nil
 	default:
-		err := fmt.Errorf("merging an object into %s: it holds no members", gowalker.TypeText(t))
+		err := errors.New("merging an object into a value that holds no members")
 		return nil, nil, err
 	}
 }
@@ -597,7 +595,7 @@ func wholeObject(t reflect.Type, merge map[string]any, declared bool, at []strin
 // that the merge, normalized as out, does not supply: merged into no
 // object, it would leave them out. A member the type leaves out, as it is
 // empty or behind an embedded struct's nil pointer, needs none.
-func unsuppliedMembers(t reflect.Type, fields map[string]*core.Field, decoded reflect.Value, out map[string]any) []*memberError {
+func unsuppliedMembers(fields map[string]*core.Field, decoded reflect.Value, out map[string]any) []*memberError {
 	var members []*memberError
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		_, supplied := out[name]
@@ -609,7 +607,7 @@ func unsuppliedMembers(t reflect.Type, fields map[string]*core.Field, decoded re
 		if err != nil || jsonFieldOmitted(field, value) {
 			continue
 		}
-		members = append(members, newMemberError(name, "object merge into %s, which may be absent, must supply member %q", gowalker.TypeText(t), name))
+		members = append(members, newMemberError(name, "an object merge into a field that may hold no document must supply member %q", name))
 	}
 	return members
 }
@@ -887,7 +885,7 @@ func (r *documentResolver) missing(m *memberRule, depth int, at []string) (any, 
 		r.fail(at, "is required on %s", r.operation)
 		return nil, false, nil
 	case m.unwritten:
-		r.fail(at, "needs a value: %s has no zero value a document holds", gowalker.TypeText(m.t))
+		r.fail(at, "needs a value: its type has no zero value a document holds")
 		return nil, false, nil
 	case m.opens && m.doc != nil && m.doc.fills:
 		resolved, _, err := r.object(m.doc, map[string]any{}, depth, at)
@@ -997,7 +995,7 @@ func (r *documentResolver) zero(t reflect.Type, rules *documentRules, depth int,
 		empty, _, err := r.object(rules, map[string]any{}, depth, at)
 		return empty, err
 	}
-	data, err := json.Marshal(reflect.Zero(t).Interface())
+	data, err := encodeJSON(reflect.Zero(t).Interface())
 	if err != nil {
 		return nil, err
 	}
@@ -1026,7 +1024,7 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 	if jsonNil(rv) {
 		return nil, nil
 	}
-	raw, err := json.Marshal(value)
+	raw, err := encodeJSON(value)
 	if err != nil {
 		return nil, err
 	}
@@ -1038,7 +1036,7 @@ func normalizeDeclaredJSON(t reflect.Type, value any) (any, error) {
 	}
 	elem := decoded.Elem()
 	if jsonNil(elem) {
-		err = fmt.Errorf("JSON document decodes to nil %s; use json.RawMessage to preserve JSON null", gowalker.TypeText(t))
+		err = errors.New("the document is a JSON null, which the field does not store as a document")
 		return nil, err
 	}
 	var document any
@@ -1188,7 +1186,7 @@ func (m *typedMember) written(op PatchOp, value any) (any, []*memberError, error
 		return nil, members, err
 	}
 	if !present && len(members) == 0 {
-		omitted := []*memberError{{reason: fmt.Sprintf("%s leaves out %s when it is empty; remove it instead", gowalker.TypeText(m.parent), slotName(m.parent, m.name))}}
+		omitted := []*memberError{{reason: slotName(m.parent, m.name) + " is left out when it is empty; remove it instead"}}
 		return value, omitted, nil
 	}
 	return written, members, nil
@@ -1289,7 +1287,7 @@ func (m *typedMember) removal() *memberError {
 	case required != nil:
 		return required
 	case m.field != nil && rewritesRemovedMember(m.field):
-		removed := &memberError{reason: fmt.Sprintf("removing member %q: %s writes it again as its zero value; replace it instead", m.name, gowalker.TypeText(m.parent))}
+		removed := &memberError{reason: fmt.Sprintf("removing member %q: it is written again as its zero value; replace it instead", m.name)}
 		return removed
 	case parentKind == reflect.Array:
 		resized := m.resized()
@@ -1323,7 +1321,7 @@ func (m *typedMember) emptiable() [][]string {
 // resized is the memberError of an operation that changes how many elements
 // m's parent, a fixed-size array, holds.
 func (m *typedMember) resized() *memberError {
-	failure := &memberError{container: true, reason: fmt.Sprintf("%s holds exactly %d elements; replace the array whole instead", gowalker.TypeText(m.parent), m.parent.Len())}
+	failure := &memberError{container: true, reason: fmt.Sprintf("the array holds exactly %d elements; replace it whole instead", m.parent.Len())}
 	return failure
 }
 
@@ -1399,7 +1397,7 @@ func memberWrapper(t reflect.Type, options string) reflect.Type {
 // encoding/json applies them. An array's element is decoded in a list of
 // its type: one element is no array of its length.
 func checkMemberFits(parent reflect.Type, name string, value any) error {
-	raw, err := json.Marshal(value)
+	raw, err := encodeJSON(value)
 	if err != nil {
 		return err
 	}
@@ -1410,7 +1408,7 @@ func checkMemberFits(parent reflect.Type, name string, value any) error {
 		parent = reflect.SliceOf(parent.Elem())
 	} else {
 		var key []byte
-		key, err = json.Marshal(name)
+		key, err = encodeJSON(name)
 		if err != nil {
 			return err
 		}
@@ -1519,7 +1517,8 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 		for _, name := range slices.Sorted(maps.Keys(input)) {
 			key, canonical, err := jsonkeys.CanonicalMapKey(t.Key(), name)
 			if err != nil {
-				return nil, err
+				unfit := unknownKey(t.Key(), name)
+				return nil, unfit
 			}
 			err = claimJSONMapKey(sources, name, canonical)
 			if err != nil {
@@ -1560,7 +1559,7 @@ func canonicalJSONReplacement(value reflect.Value, document any) (any, error) {
 }
 
 func encodedJSONDocument(value any) (any, error) {
-	raw, err := json.Marshal(value)
+	raw, err := encodeJSON(value)
 	if err != nil {
 		return nil, err
 	}
@@ -1636,7 +1635,7 @@ func missingJSONMember(field *core.Field, value reflect.Value) (any, bool, error
 	// this missing zero field cannot replay a supplied custom value's encoding.
 	wrapper := reflect.New(memberWrapper(field.Type(), field.Tags().FieldNameOptions)).Elem()
 	wrapper.Field(0).Set(value)
-	raw, err := json.Marshal(wrapper.Interface())
+	raw, err := encodeJSON(wrapper.Interface())
 	if err != nil {
 		return nil, false, err
 	}
@@ -1677,14 +1676,14 @@ func normalizeMergeReplacement(t reflect.Type, value any, declared bool) (any, e
 }
 
 // rewrittenMember is the memberError of a merge's null for member name of
-// struct t, which t writes again once it is deleted (rewritesRemovedMember),
-// naming what makes the change: the value t writes for the member when it
-// is empty, which a merge sends but for a null, which it cannot.
-func rewrittenMember(t reflect.Type, name string, field *core.Field) *memberError {
+// a struct that writes it again once it is deleted (rewritesRemovedMember),
+// naming what makes the change: the value the struct writes for the member
+// when it is empty, which a merge sends but for a null, which it cannot.
+func rewrittenMember(name string, field *core.Field) *memberError {
 	empty, _, err := missingJSONMember(field, reflect.Zero(field.Type()))
 	var text []byte
 	if err == nil {
-		text, err = json.Marshal(empty)
+		text, err = encodeJSON(empty)
 	}
 	remedy := fmt.Sprintf("send %s instead", text)
 	switch {
@@ -1693,7 +1692,7 @@ func rewrittenMember(t reflect.Type, name string, field *core.Field) *memberErro
 	case empty == nil:
 		remedy = "set it to null with JSON Patch replace"
 	}
-	failure := newMemberError(name, "deleting JSON member %q: %s writes it again as its zero value; %s", name, gowalker.TypeText(t), remedy)
+	failure := newMemberError(name, "deleting member %q: it is written again as its zero value; %s", name, remedy)
 	return failure
 }
 

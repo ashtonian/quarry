@@ -362,7 +362,7 @@ See [trust boundaries](../../docs/operations.md#trust-boundaries).
 
 ## Dependencies
 
-- *Imports*: `quarry/filter`, `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `quarry/internal/filterbase`, `quarry/internal/filterkit` (the refusals and operand readings it shares with `filtermem`), `gowalker` (type text in errors)
+- *Imports*: `quarry/filter`, `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/dialect`, `quarry/internal/canonical`, `quarry/internal/decimals`, `quarry/internal/geo`, `quarry/internal/filterbase`, `quarry/internal/filterkit` (the refusals and operand readings it shares with `filtermem`), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in errors)
 - *Imported by*: `quarry`, `quarry/patch`, `quarry/exchange`, `quarry/quarryplan`, `quarry/quarrysql`, `quarry/quarrypgx`, `quarry/quarrycrdb`, the example server, and servers that compile lists themselves
 - *Package boundary*: standalone Quarry module; it does not import `filtermem`, nor `filtermem` it, which the layout test holds (`TestLayout_FilterBackendsStandOnTheGrammar`)
 

@@ -127,14 +127,14 @@ func FromWire(w Wire, t FieldType, v any) (any, error) {
 		value, err := unquote(t, x)
 		return value, err
 	case json.Number:
-		err := fmt.Errorf("expected the value as a JSON string holding it (json:\",string\"), got the bare number %s", x)
+		err := fmt.Errorf("expected the value as a JSON string holding it (%q), got the bare number %s", x.String(), x)
 		return nil, err
 	case bool,
 		int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64,
 		float32, float64:
 		return v, nil
 	}
-	err := fmt.Errorf("expected the value as a JSON string holding it (json:\",string\"), got %s", jsonKind(v))
+	err := fmt.Errorf("expected the value as a JSON string holding it, got %s", corebase.JSONKind(v))
 	return nil, err
 }
 
@@ -186,16 +186,4 @@ func ToWire(w Wire, v any) (any, error) {
 	}
 	err := fmt.Errorf("%s has no string wire form", gowalker.TypeText(reflect.TypeOf(v)))
 	return nil, err
-}
-
-// jsonKind names a decoded JSON value's kind for messages.
-func jsonKind(v any) string {
-	switch v.(type) {
-	case map[string]any:
-		return "an object"
-	case []any:
-		return "an array"
-	}
-	kind := gowalker.TypeText(reflect.TypeOf(v))
-	return kind
 }

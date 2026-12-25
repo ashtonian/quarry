@@ -1173,7 +1173,10 @@ func buildPatchCorpus(t *testing.T) []byte {
 }
 
 // parseErrors are the coded errors a parse joined into err, in its order;
-// none for nil. An error of the parse that carries no code fails the test.
+// none for nil. An error of the parse that carries no code fails the test,
+// and so does a refusal whose message is not in the request's terms: every
+// refusal of the write corpora is read here, and none names a Go type of
+// this package or holds a struct tag.
 func parseErrors(t *testing.T, name string, err error) []*quarryerr.Error {
 	t.Helper()
 	if err == nil {
@@ -1181,6 +1184,7 @@ func parseErrors(t *testing.T, name string, err error) []*quarryerr.Error {
 	}
 	coded, ok := err.(*quarryerr.Error) //nolint:errorlint // err itself: those it joins or wraps are read below
 	if ok {
+		quarrytest.AssertRequestTerms(t, coded.Message, "wire_test", "fixture", "quarrytest")
 		single := []*quarryerr.Error{coded}
 		return single
 	}

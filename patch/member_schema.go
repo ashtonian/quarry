@@ -245,7 +245,7 @@ func (m *memberRule) leftOut(op core.WriteOperations) (leftOutMember, error) {
 	if !kept || !present {
 		return leftOutMember{}, nil
 	}
-	encoded, err := json.Marshal(written)
+	encoded, err := encodeJSON(written)
 	if err != nil {
 		err = fmt.Errorf("encoding the value of member %q left out: %w", m.name, err)
 		return leftOutMember{}, err

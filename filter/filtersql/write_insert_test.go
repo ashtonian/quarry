@@ -66,7 +66,7 @@ func TestInsertRows_RefusesWhatTheDocumentCannotCarry(t *testing.T) {
 					name: "bytes for text", table: "items",
 					columns: []string{"id", "blob"}, types: []core.TypeInfo{text, text},
 					rows: [][]any{{"a", []byte{1}}},
-					want: "insert row 0: column blob: expected string, got []uint8",
+					want: "insert row 0: column blob: expected a string, got an array",
 				},
 				{
 					name: "an integer no column stores", table: "items",

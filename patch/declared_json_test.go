@@ -214,7 +214,7 @@ func TestDeclaredJSONReplacementRejectsMissingCodecZero(t *testing.T) {
 		Value declaredRejectZero `json:"member"`
 	}
 	_, err := declaredJSONParser(reflect.TypeFor[row]()).Parse([]byte(`[{"op":"replace","path":"/value","value":{}}]`))
-	require.ErrorContains(t, err, `member "member" needs a value: patch_test.declaredRejectZero has no zero value a document holds`)
+	require.ErrorContains(t, err, `member "member" needs a value: its type has no zero value a document holds`)
 }
 
 func declaredJSONParser(typ reflect.Type) *patch.Parser {
@@ -302,7 +302,7 @@ func TestDeclaredJSONReplacementPresence(t *testing.T) {
 		assert.Nil(t, parsed.Operations[0].Value)
 	}
 	_, err := p.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/value", Value: json.RawMessage("null")}})
-	require.ErrorContains(t, err, "use json.RawMessage to preserve JSON null")
+	require.ErrorContains(t, err, "the document is a JSON null, which the field does not store as a document")
 
 	p = declaredJSONParser(reflect.TypeFor[json.RawMessage]())
 	parsed, err := p.ParseOps([]patch.RawPatchOp{{Op: "replace", Path: "/value", Value: json.RawMessage("null")}})

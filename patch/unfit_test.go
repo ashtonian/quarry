@@ -162,7 +162,7 @@ func TestParse_RefusesEachValueADocumentsTypeDoesNotTake(t *testing.T) {
 		{"an object for a list column", `[{"op":"replace","path":"/lines","value":{"sku":"a"}}]`, writes.operations, []unfitRefusal{{"/lines", "expected an array, got an object"}}},
 		{"a merge patch's array of another length", `{"stored":{"pair":[1,2,3]}}`, writes.merge, []unfitRefusal{{"/stored/pair", "expected exactly 2 elements, got 3"}}},
 		{"a key its map does not take", `{"dims":{"counts":{"x":1}}}`, writes.merge, []unfitRefusal{{"/dims/counts/x", `member "x" is no key of its map: expected an integer`}}},
-		{"a bare number for a quoted one", `{"dims":{"w":1,"quoted":5}}`, writes.create, []unfitRefusal{{"/dims/quoted", `expected the value as a JSON string holding it (json:",string"), got the bare number 5`}}},
+		{"a bare number for a quoted one", `{"dims":{"w":1,"quoted":5}}`, writes.create, []unfitRefusal{{"/dims/quoted", `expected the value as a JSON string holding it ("5"), got the bare number 5`}}},
 		{"a number for a type that reads text", `{"dims":{"w":1,"at":5}}`, writes.create, []unfitRefusal{{"/dims/at", "expected a string, got a number"}}},
 		{"text its type's decoder refuses", `{"dims":{"at":"noon"}}`, writes.merge, []unfitRefusal{{"/dims/at", `parsing time "noon" as "2006-01-02T15:04:05Z07:00": cannot parse "noon" as "2006"`}}},
 	}

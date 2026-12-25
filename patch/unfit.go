@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/ashtonian/quarry/core"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/jsonkeys"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -382,7 +383,7 @@ func (f *misfitFinder) list(rules *documentRules, items []any, depth int, at []s
 // leaf judges v as a value of type t that holds no member with rules of its
 // own, by decoding it alone.
 func (f *misfitFinder) leaf(t reflect.Type, v any, at []string) {
-	data, err := json.Marshal(v)
+	data, err := encodeJSON(v)
 	if err != nil {
 		return
 	}
@@ -397,7 +398,7 @@ func (f *misfitFinder) leaf(t reflect.Type, v any, at []string) {
 // encoding/json applies the option.
 func (f *misfitFinder) quoted(m *memberRule, v any, at []string) {
 	wrapped := map[string]any{"value": v}
-	data, err := json.Marshal(wrapped)
+	data, err := encodeJSON(wrapped)
 	if err != nil {
 		return
 	}
@@ -411,7 +412,7 @@ func (f *misfitFinder) quoted(m *memberRule, v any, at []string) {
 		f.add(at, err, wireErr.Error())
 		return
 	}
-	f.add(at, err, "expected a JSON string holding the value, got "+jsonKindOf(v))
+	f.add(at, err, "expected a JSON string holding the value, got "+corebase.JSONKind(v))
 }
 
 // unknownKeyReason is why name is no key of a map whose key type is t.
@@ -422,6 +423,49 @@ func unknownKeyReason(t reflect.Type, name string) string {
 		reason += ": expected an integer"
 	}
 	return reason
+}
+
+// errNoJSONForm refuses a Go value encoding/json writes no JSON of: one of
+// a type JSON has no form for, or one that holds itself.
+var errNoJSONForm = errors.New("the value has no JSON form")
+
+// encodeJSON is v as encoding/json writes it. Where it writes none, the
+// error names no Go type (encodeRefusal).
+func encodeJSON(v any) ([]byte, error) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		err = encodeRefusal(err)
+		return nil, err
+	}
+	return data, nil
+}
+
+// encodeRefusal is why encoding/json wrote no JSON of a Go value, without
+// the Go type its own text names, which is the server's and no part of a
+// refusal: the words of a type that writes itself, the number JSON does
+// not hold, and errNoJSONForm for anything else.
+func encodeRefusal(err error) error {
+	for {
+		written, ok := errors.AsType[*json.MarshalerError](err)
+		if !ok {
+			break
+		}
+		err = written.Err
+	}
+	_, untyped := errors.AsType[*json.UnsupportedTypeError](err)
+	if untyped {
+		return errNoJSONForm
+	}
+	unsupported, ok := errors.AsType[*json.UnsupportedValueError](err)
+	if !ok {
+		return err
+	}
+	kind := unsupported.Value.Kind()
+	if kind != reflect.Float32 && kind != reflect.Float64 {
+		return errNoJSONForm
+	}
+	err = fmt.Errorf("the number %s has no JSON form", unsupported.Str)
+	return err
 }
 
 // decodeRefusal is why encoding/json refused a value, in JSON's terms: what
@@ -499,31 +543,6 @@ func sentJSON(value string) string {
 		return "an array"
 	}
 	return value
-}
-
-// jsonKindOf names v, a decoded JSON value or a Go value a server gave in
-// its place, by the kind of JSON value it is.
-func jsonKindOf(v any) string {
-	switch v.(type) {
-	case nil:
-		return "null"
-	case json.Number:
-		return "a number"
-	}
-	kind := reflect.TypeOf(v).Kind()
-	switch {
-	case kind == reflect.String:
-		return "a string"
-	case kind == reflect.Bool:
-		return "a boolean"
-	case isIntegerKind(kind) || kind == reflect.Float32 || kind == reflect.Float64:
-		return "a number"
-	case kind == reflect.Map || kind == reflect.Struct:
-		return "an object"
-	case kind == reflect.Slice || kind == reflect.Array:
-		return "an array"
-	}
-	return "another value"
 }
 
 func isIntegerKind(kind reflect.Kind) bool {

@@ -172,7 +172,7 @@ func untypedElement(v any) (any, error) {
 // documentOf is v as encoding/json decodes its encoding, numbers kept as
 // written: a value the fold owns and may change.
 func documentOf(v any) (any, error) {
-	raw, err := json.Marshal(v)
+	raw, err := encodeJSON(v)
 	if err != nil {
 		return nil, err
 	}

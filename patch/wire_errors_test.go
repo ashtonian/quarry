@@ -30,8 +30,8 @@ func TestWireFormatErrorTexts(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{`[{"op":"remove","path":"/note"}]`, "[E2064] operation 'remove' not allowed on path '/note' at index 0"},
 		{`{"note":null}`, "[E2064] operation 'remove' not allowed on path '/note'"},
-		{`[{"op":"replace","path":"/count","value":null}]`, "[E2077] invalid value for path '/count' at index 0: field is not nullable (int8)"},
-		{`{"count":null}`, "[E2077] invalid value for path '/count': field is not nullable (int8) and cannot be removed"},
+		{`[{"op":"replace","path":"/count","value":null}]`, "[E2077] invalid value for path '/count' at index 0: field is not nullable"},
+		{`{"count":null}`, "[E2077] invalid value for path '/count': field is not nullable and cannot be removed"},
 		{`[{"op":"remove","path":"/count"}]`, "[E2064] operation 'remove' not allowed on path '/count' at index 0"},
 		{`[{"op":"replace","path":"/count","value":300}]`, "[E2077] invalid value for path '/count' at index 0: 300 overflows int8"},
 		{`{"count":300}`, "[E2077] invalid value for path '/count': 300 overflows int8"},
@@ -61,7 +61,7 @@ func TestRelationRemoveNormalizesItsMembers(t *testing.T) {
 	require.NoError(t, err)
 	parser := patch.NewParser(schema, nil)
 	_, err = parser.Parse([]byte(`[{"op":"remove","path":"/things","value":[1]}]`))
-	assert.EqualError(t, err, "[E2077] invalid value for path '/things' at index 0: element 0: expected string, got json.Number")
+	require.EqualError(t, err, "[E2077] invalid value for path '/things' at index 0: element 0: expected a string, got a number")
 	parsed, err := parser.Parse([]byte(`[{"op":"remove","path":"/things","value":["a"]}]`))
 	require.NoError(t, err)
 	assert.Equal(t, []any{"a"}, parsed.Operations[0].Value)

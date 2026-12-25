@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/internal/filterkit"
@@ -1212,7 +1212,7 @@ func (b *SQLBuilder) buildPairTable(s *buildState, node *filter.FilterNode) (str
 	case filter.OpIn, filter.OpNin:
 		arr, ok := corevalue.AnySlice(node.Value)
 		if !ok {
-			err = fmt.Errorf("$%s requires an array value, got %s", node.Op, gowalker.TypeText(reflect.TypeOf(node.Value)))
+			err = fmt.Errorf("$%s requires an array value, got %s", node.Op, corebase.JSONKind(node.Value))
 			return "", err
 		}
 		if len(arr) == 0 {

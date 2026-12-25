@@ -84,7 +84,7 @@ The server's:
   - The schema document's `tenancy` says which a deployed resource declares ([tenancy](schema-configuration.md#tenancy)).
   - A multi-tenant application that opens its provider with `RequireTenancy()` meets this at startup instead, as `ErrTenancyUndeclared`.
 - `ErrTenancyUndeclared`, `quarry: devices: declares neither TenantColumn nor Global, and the provider requires tenancy`: startup bound a resource that declares no tenancy on a provider opened with `RequireTenancy()`, and `Bind`, `Model.Bind` or `New` refused it, so it served nothing. If the table's rows are each one tenant's, declare its `TenantColumn`; if they belong to no tenant, declare `Global()`. If the application is single-tenant, open the provider without `RequireTenancy()` ([tenancy](schema-configuration.md#tenancy)).
-- `ErrKeyInvalid`, for example `quarry: devices: target key: not a value of the key column's type: expected string, got int`, or `update batch row 2 key: …` from `quarryplan.UpdateBatch`. One of these holds of the key `ByID`, `ByIDs`, `ByKey`, `ByKeys` or a batch row named:
+- `ErrKeyInvalid`, for example `quarry: devices: target key: not a value of the key column's type: expected a string, got a number`, or `update batch row 2 key: …` from `quarryplan.UpdateBatch`. One of these holds of the key `ByID`, `ByIDs`, `ByKey`, `ByKeys` or a batch row named:
   - It is not of the key column's Go type.
   - It is not a UUID for a UUID key.
   - A `quarry.Key` has another number of values than the resource has key columns (`… 1 values for the 2 key columns (warehouse_id, sku)`).

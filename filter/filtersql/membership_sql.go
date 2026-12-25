@@ -6,10 +6,10 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 )
 
@@ -261,7 +261,7 @@ func lookupSet(c *filter.LookupCond, expr string) (*filter.FieldSchema, []any, e
 	for i, v := range stored {
 		info := core.TypeOf(reflect.TypeOf(v))
 		if !core.IsKeyType(info.Type) {
-			err := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q lists a %s, no scalar value", c.Column, gowalker.TypeText(reflect.TypeOf(v))))
+			err := filterbase.InvalidLookup(fmt.Sprintf("lookup column %q lists %s, no scalar value", c.Column, corebase.JSONKind(v)))
 			return nil, nil, err
 		}
 		if typ == "" {

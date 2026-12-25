@@ -17,6 +17,7 @@ import (
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
+	"github.com/ashtonian/quarry/internal/quarrytest"
 	"github.com/ashtonian/quarry/patch"
 	"github.com/ashtonian/quarry/quarryerr"
 	"github.com/ashtonian/quarry/rowtype"
@@ -245,12 +246,23 @@ func checkMemberRules[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTable
 	})
 }
 
+// requestRefusal is the request's error err holds. Every refusal the
+// corpus reads comes through here, and each is held to the request's
+// terms: its message names no Go type, of this package or of the kit's,
+// and holds no struct tag.
+func requestRefusal(t *testing.T, err error) *quarryerr.Error {
+	t.Helper()
+	refusal, ok := errors.AsType[*quarryerr.Error](err)
+	require.True(t, ok, "a request's error: %v", err)
+	quarrytest.AssertRequestTerms(t, err.Error(), "rules", "kit", "quarrytest")
+	return refusal
+}
+
 // assertRefused holds err to want: an E2077 at its path whose message holds
 // its reason.
 func assertRefused(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, want.path, refusal.Path, refusal.Message)
 	assert.Contains(t, refusal.Message, want.reason)
@@ -296,7 +308,7 @@ func memberRulesDefaultAndRequirePerOperation(t *testing.T, engine kit.Engine) {
 				"patch":   `{"name":"n","status":"","limit":10,"mode":"auto","owner":"system","note":""}`,
 				"":        `{"name":"n","status":"","mode":"","owner":"","note":""}`,
 			}, paths: map[string]mrStored{
-				"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/owner", `deleting JSON member "owner"`}}},
+				"merge into NULL": {refused: map[string]mrRefusal{"patch": {"/v/owner", `deleting member "owner": it is written again as its zero value`}}},
 			}},
 			{body: `{"owner":"o"}`, refused: map[string]mrRefusal{
 				"create":  {"/v/name", `member "name" is required on create`},
@@ -419,8 +431,7 @@ func checkPatchRefusals[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTab
 				w.Reset(t, true)
 				before := w.Held(t)
 				err := w.PatchRow(t, refusal.operations)
-				refused, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refused := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refused.Code, refused.Message)
 				assert.Equal(t, refusal.member, refused.Path, refused.Message)
 				assert.Contains(t, refused.Message, "required on patch")
@@ -495,8 +506,7 @@ func memberRulesMergeIntoNullFollowsPatch(t *testing.T, engine kit.Engine) {
 			// whole, which a batch compiles for no row.
 			rows = []quarry.RowUpdate{{Key: quarry.Key{"b"}, Patch: partial}}
 			_, err = r.UpdateBatch(t.Context(), rows, quarry.Scope{})
-			refusal, ok := errors.AsType[*quarryerr.Error](err)
-			require.True(t, ok, "a request's error: %v", err)
+			refusal := requestRefusal(t, err)
 			assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 		})
 		t.Run("ApplyValidatedPatch", func(t *testing.T) {
@@ -656,8 +666,7 @@ func checkAbsentMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 					before := w.Held(t)
 					_, err := r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
 					if tt.decidedByRow {
-						refusal, ok := errors.AsType[*quarryerr.Error](err)
-						require.True(t, ok, "a request's error: %v", err)
+						refusal := requestRefusal(t, err)
 						assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 						assert.Equal(t, before, w.Held(t), "nothing is written")
 						return
@@ -1005,8 +1014,7 @@ func memberRulesHoldAnArrayToItsLength(t *testing.T, engine kit.Engine) {
 // ends with its reason, naming no Go type.
 func assertNotTaken(t *testing.T, err error, want mrRefusal) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, want.path, refusal.Path, refusal.Message)
 	assert.Contains(t, refusal.Message, "'"+want.path+"'")
@@ -1036,8 +1044,7 @@ func memberPatch(t *testing.T, violation mrViolation) string {
 // and a constraint error of its constraint and limit.
 func assertViolation(t *testing.T, err error, violation mrViolation) {
 	t.Helper()
-	refusal, ok := errors.AsType[*quarryerr.Error](err)
-	require.True(t, ok, "a request's error: %v", err)
+	refusal := requestRefusal(t, err)
 	assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code, refusal.Message)
 	assert.Equal(t, violation.member, refusal.Path, refusal.Message)
 	broken, ok := errors.AsType[*patch.ConstraintError](err)
@@ -1227,8 +1234,7 @@ func checkStoredMerges[V any](t *testing.T, b kit.SQLBackend, table kit.RuleTabl
 				w.Reset(t, true)
 				before := w.Held(t)
 				_, err = r.UpdateBatch(t.Context(), []quarry.RowUpdate{{Key: quarry.Key{"a"}, Patch: parsed}}, quarry.Scope{})
-				refusal, ok := errors.AsType[*quarryerr.Error](err)
-				require.True(t, ok, "a request's error: %v", err)
+				refusal := requestRefusal(t, err)
 				assert.Equal(t, quarryerr.CodeOpNotSQLCompilable.String(), refusal.Code, refusal.Message)
 				assert.Equal(t, before, w.Held(t), "nothing is written")
 			})

@@ -17,7 +17,7 @@ The root package forwards to `engine` everything that does not depend on a row t
 | `modeltest/device/`, `modeltest/tag/` | Two definitions in two packages, neither importing the other, that a model in `internal/apitest/model`'s tests relates both ways (`TestModel_RelatesDefinitionsOfPackagesThatImportNeither`) |
 | `providertest/` | What every provider's tests share without a database |
 | `corpus/` | The database-backed corpus every provider is held to — `corpus.Run(t, engine)`, which `quarrysql`'s, `quarrypgx`'s and `quarrycrdb`'s `TestCorpus` run on SQLite, PostgreSQL and CockroachDB, each case on a fresh database and asserting the rows read and stored |
-| `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them) |
+| `quarrytest/` | The fixtures `internal/apitest`'s tests and the corpus share (model types, the resources built on them, the calls that run them), and `AssertRequestTerms`, which holds a refusal's message to the request's terms: no Go type and no struct tag |
 | `patchtest/` | The patch schemas and row types patch's tests and the corpus share |
 | `stencilprobe/` | Quarry's generic API used for a row type as an application uses it (`Use`), from a package that binds one row type (`one`) and one that binds two (`two`) |
 | `apitest/declare/`, `apitest/resource/`, `apitest/model/`, `apitest/read/`, `apitest/write/`, `apitest/wire/`, `apitest/build/`, `apitest/fixture/` | The root package's black-box tests, by topic, each package holding only `_test.go` files that import `quarry` as an application does. `fixture` holds the row types, resources, providers and assertions more than one topic shares |
@@ -163,6 +163,7 @@ The root directory keeps only its examples (`example_test.go`, `example_guides_t
 - The reflection helpers and limits, among them:
   - `HeldAsIs` (a value of a type every provider holds as it is: a builtin scalar, a `json.Number`, a `time.Time` or one of `rowtype`'s).
   - `Follow` (the value a chain of pointers and interfaces leads to, refused past `MaxDerefDepth`, 32, so one that holds itself is an error and no loop: the one bound `core.Deref` and every reader in `core/corevalue` follow a chain by).
+  - `JSONKind` (the JSON kind a refusal names a value by, `a string` or `an object`, in place of its Go type: the one namer `core`, `core/corevalue`, `patch` and `filter` share).
 
 Of quarry `corebase` imports `rowtype` alone, and nothing in it names a type of the model.
 

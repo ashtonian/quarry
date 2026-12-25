@@ -75,7 +75,7 @@ func TestMergePatch_ATypeThatWritesTextIsNoObject(t *testing.T) {
 	for name, schema := range schemas {
 		t.Run(name, func(t *testing.T) {
 			_, err := patch.ParseMergePatchMap(map[string]any{"value": map[string]any{"A": 3}}, schema, nil)
-			require.ErrorContains(t, err, "object merge into patch_test.texted, which does not encode an object, is not supported")
+			require.ErrorContains(t, err, "merging an object into a value that is written as a string is not supported")
 		})
 	}
 }

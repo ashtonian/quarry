@@ -338,7 +338,7 @@ function validateQuotedMember(name: string, val: unknown, type: FieldType): void
   if (type === "float") ok = typeof v === "number" && Number.isFinite(v);
   if (!ok) {
     throw new SchemaValidationError(name, Code.ValueTypeMismatch,
-      `Field "${name}" expects its ${type} as a JSON string holding it (json:",string"), got ${describe(val)}`);
+      `Field "${name}" expects its ${type} as a JSON string holding it, got ${describe(val)}`);
   }
 }
 

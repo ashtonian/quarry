@@ -79,7 +79,7 @@ export function typeRefusal(at: Place, value: unknown, path: ValueSchema): Schem
   if (path.wire === "string") {
     if (quotedValue(value, path.data_type, path.number_kind) !== undefined) return undefined;
     const got = typeof value === "string" ? JSON.stringify(value) : typeof value;
-    return refusal(at, Code.PatchValueInvalid, `${subject(at)} expects its ${path.data_type} as a JSON string holding it (json:",string"), got ${got}`);
+    return refusal(at, Code.PatchValueInvalid, `${subject(at)} expects its ${path.data_type} as a JSON string holding it, got ${got}`);
   }
   if (!scalarOK(value, path.data_type, path.number_kind)) {
     return refusal(at, Code.PatchValueInvalid, `${subject(at)} expects ${path.data_type}, got ${typeof value}`);
@@ -151,7 +151,7 @@ export function membershipFailures(at: Place, value: unknown, path: ValueSchema,
   } else if (path.elem) {
     const elementType = path.elem;
     if (!value.every(el => keyValue(el, elementType, path.wire, path.number_kind) !== undefined)) {
-      const form = path.wire === "string" ? ` as JSON strings holding them (json:",string")` : "";
+      const form = path.wire === "string" ? ` as JSON strings holding them` : "";
       return [refusal(at, Code.PatchValueInvalid, `Relation "${at.name}" expects ${elementType} keys${form}`)];
     }
     identity = el => keyValue(el, elementType, path.wire, path.number_kind);

@@ -122,7 +122,7 @@ func declaresBelowWrittenText(w *filterbase.WrittenText, tags core.Tags) error {
 	}
 	for _, declared := range []struct{ key, value string }{{"paths", tags.Paths}, {"elements", tags.Elements}} {
 		if declared.value != "" {
-			err := fmt.Errorf("%s:%q: %s", declared.key, declared.value, w.Reason())
+			err := fmt.Errorf("%s:%q: %s", declared.key, declared.value, w.Declaration())
 			return err
 		}
 	}
@@ -136,6 +136,6 @@ func belowWrittenText(path string, doc *FieldSchema) error {
 	if !written.Settled() {
 		return nil
 	}
-	err := fmt.Errorf("path %q: %s", path, written.Reason())
+	err := fmt.Errorf("path %q: %s", path, written.Declaration())
 	return err
 }

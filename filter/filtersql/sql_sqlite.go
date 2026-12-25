@@ -15,6 +15,7 @@ import (
 	"github.com/ashtonian/quarry/core/corevalue"
 	"github.com/ashtonian/quarry/filter"
 	"github.com/ashtonian/quarry/internal/canonical"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/decimals"
 	"github.com/ashtonian/quarry/internal/dialect"
 	"github.com/ashtonian/quarry/internal/filterbase"
@@ -102,7 +103,7 @@ func (d sqliteDialect) Condition(field *filter.FieldSchema, op filter.FilterOper
 		}
 		elems, ok := corevalue.AnySlice(value)
 		if !ok {
-			err := fmt.Errorf("$contains on an array requires an array value, got %s", gowalker.TypeText(reflect.TypeOf(value)))
+			err := fmt.Errorf("$contains on an array requires an array value, got %s", corebase.JSONKind(value))
 			return "", err
 		}
 		// The column's JSON text is read as its element type, as `$some`

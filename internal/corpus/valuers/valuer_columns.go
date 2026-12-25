@@ -205,21 +205,27 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 			"droute": `[{"city":"x","zip":"y"}]`, "dwords": `["x","y"]`, "nwords": `["x","y"]`,
 		}, stored)
 		// refusedAs holds err to the E2077 of an operation on path that
-		// reaches inside column, of typeName, whose remedy is declaring the
-		// column storage, a core constant's name.
-		refusedAs := func(t *testing.T, storage string, err error, path, column, typeName string) {
+		// reaches inside column, which the database cannot: the message
+		// says what the column would have to hold, held, and what the
+		// request can send. The declaration that makes the column hold it
+		// is the server author's, so the message names neither it nor
+		// typeName, the column's Go type.
+		refusedAs := func(t *testing.T, held string, err error, path, column, typeName string) {
 			t.Helper()
 			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
 			assert.Equal(t, path, refusal.Path)
-			assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text %s's Value method writes", column, typeName))
-			assert.Contains(t, refusal.Message, fmt.Sprintf("quarry.ColumnType(%q, core.%s)", column, storage))
+			assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be %s", column, held))
+			assert.Contains(t, refusal.Message, "whole")
+			assert.NotContains(t, refusal.Message, typeName)
+			assert.NotContains(t, refusal.Message, "ColumnType")
+			assert.NotContains(t, refusal.Message, "storage:")
 			assert.NotContains(t, refusal.Message, "JSON Patch replace")
 		}
 		refused := func(t *testing.T, err error, path, column, typeName string) {
 			t.Helper()
-			refusedAs(t, "SQLJSONB", err, path, column, typeName)
+			refusedAs(t, "JSON", err, path, column, typeName)
 		}
 		for _, tc := range []struct{ column, typeName, object string }{
 			{"point", "kit.RulePointJSON", `{"x":5}`}, {"place", "kit.RulePointText", `{"x":5}`}, {"pin", "valuers.rulePinText", `{"x":5}`},
@@ -242,7 +248,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 			refusal, ok := errors.AsType[*quarryerr.Error](err)
 			require.True(t, ok, "%v", err)
 			assert.Equal(t, quarryerr.CodePatchValueInvalid.String(), refusal.Code)
-			assert.NotContains(t, refusal.Message, "ColumnType", "declaring the column JSON merges no object into a list")
+			assert.NotContains(t, refusal.Message, "holds the text its value writes", "declaring the column JSON merges no object into a list")
 		})
 		for _, tc := range []struct{ column, typeName, member, value string }{
 			{"point", "kit.RulePointJSON", "x", "5"}, {"place", "kit.RulePointText", "x", "5"}, {"pin", "valuers.rulePinText", "x", "5"},
@@ -278,7 +284,7 @@ func valuersMembersOnlyAsJSON(t *testing.T, engine kit.Engine) {
 					p, err := r.Table().ParsePatch([]byte(`[{"op":"` + op.name + `","path":"` + op.path + `","value":"z"}]`))
 					require.NoError(t, err, "the catalog says what the column is")
 					_, err = r.Update(t.Context(), p, quarry.ByID("a"), quarry.Scope{})
-					refusedAs(t, "SQLTextArray", err, op.path, tc.column, tc.typeName)
+					refusedAs(t, "an array", err, op.path, tc.column, tc.typeName)
 				})
 			}
 		}

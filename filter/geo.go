@@ -11,6 +11,7 @@ import (
 	"github.com/ashtonian/pkg/gowalker"
 	"github.com/ashtonian/quarry/core"
 	"github.com/ashtonian/quarry/core/corevalue"
+	"github.com/ashtonian/quarry/internal/corebase"
 	"github.com/ashtonian/quarry/internal/filterbase"
 	"github.com/ashtonian/quarry/quarryerr"
 )
@@ -293,7 +294,7 @@ func parseGeoPolygonValue(fieldName string, obj map[string]any) (*GeoPolygon, er
 func extractGeoPoint(v any) (*GeoPoint, error) {
 	obj, ok := v.(map[string]any)
 	if !ok {
-		err := fmt.Errorf("expected object with lat/lon, got %s", gowalker.TypeText(reflect.TypeOf(v)))
+		err := fmt.Errorf("expected an object with lat/lon, got %s", corebase.JSONKind(v))
 		return nil, err
 	}
 	lat, ok := toFloat64(obj[filterbase.GeoMemberLat])

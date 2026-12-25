@@ -1,7 +1,6 @@
 package patch
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -38,7 +37,7 @@ func (r *jsonPatchRun) apply(doc map[string]any, ops []map[string]any, indexes [
 		if !ok {
 			continue
 		}
-		encoded, err := json.Marshal(value)
+		encoded, err := encodeJSON(value)
 		if err != nil {
 			err = fmt.Errorf("patch: encoding copy source: %w", err)
 			return nil, err
@@ -53,7 +52,7 @@ func (r *jsonPatchRun) apply(doc map[string]any, ops []map[string]any, indexes [
 	if err != nil {
 		return nil, err
 	}
-	patchJSON, err := json.Marshal(ops)
+	patchJSON, err := encodeJSON(ops)
 	if err != nil {
 		err = fmt.Errorf("patch: encoding patch operations: %w", err)
 		return nil, err
@@ -63,7 +62,7 @@ func (r *jsonPatchRun) apply(doc map[string]any, ops []map[string]any, indexes [
 		err = fmt.Errorf("patch: decoding patch operations: %w", err)
 		return nil, err
 	}
-	docJSON, err := json.Marshal(doc)
+	docJSON, err := encodeJSON(doc)
 	if err != nil {
 		err = fmt.Errorf("patch: encoding document: %w", err)
 		return nil, err
@@ -141,7 +140,7 @@ func (r *jsonPatchRun) escapeEmptyKeys(doc map[string]any, ops []map[string]any)
 	}
 	// Canonicalize typed operation values as JSON before renaming keys
 	// inside them.
-	encoded, err := json.Marshal(ops)
+	encoded, err := encodeJSON(ops)
 	if err != nil {
 		err = fmt.Errorf("patch: encoding patch operations: %w", err)
 		return nil, nil, nil, err

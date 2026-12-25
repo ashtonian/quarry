@@ -259,8 +259,8 @@ func checkTaggedJSON[T any](t *testing.T, b kit.SQLBackend, provider *quarry.Pro
 // checkUntaggedRefused holds the same columns without a storage tag, over
 // table, to what the database can do with the text Value writes: a merge
 // into each, an operation below each and a filter on its members are
-// refused before any statement, naming both declarations under which the
-// column holds the value's JSON.
+// refused before any statement, in the request's terms: the declarations
+// under which the column holds the value's JSON are the server author's.
 func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string) {
 	t.Helper()
 	r, err := quarry.New[untaggedRow](provider, table, quarry.ClientKeys(), belowTaggedColumns())
@@ -272,10 +272,10 @@ func checkUntaggedRefused(t *testing.T, provider *quarry.Provider, table string)
 		refusal, ok := errors.AsType[*quarryerr.Error](err)
 		require.True(t, ok, "%v", err)
 		assert.Equal(t, code.String(), refusal.Code)
-		assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds whatever text %s's Value method writes", c.column, c.typeName))
-		assert.Contains(t, refusal.Message, fmt.Sprintf("quarry.ColumnType(%q, core.SQLJSONB)", c.column))
-		assert.Contains(t, refusal.Message, `storage:"text"`)
-		assert.Contains(t, refusal.Message, `storage:"json"`)
+		assert.Contains(t, refusal.Message, fmt.Sprintf("column %q holds the text its value writes for itself, which need not be JSON", c.column))
+		assert.NotContains(t, refusal.Message, c.typeName)
+		assert.NotContains(t, refusal.Message, "ColumnType")
+		assert.NotContains(t, refusal.Message, "storage:")
 	}
 	members := map[string]string{"point": `{"x":5}`, "place": `{"x":5}`, "tags": `{"k":"v"}`, "pairs": `{"k":"v"}`}
 	for _, c := range taggedColumns() {

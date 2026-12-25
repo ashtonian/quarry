@@ -237,6 +237,7 @@ What the longer files hold:
   - Each by its pointer below the document and in JSON's terms, never the type's name.
   - encoding/json stays the judge, and the locator runs only once a decode has refused.
   - `checkArrayLengths` refuses the one value a type does not take that its decode does not refuse, a fixed-size array of another length, in a walk of its own over the members that hold one, which runs for no other type.
+  - `encodeJSON` writes the JSON of every value the package encodes. A Go value its type does not write is refused in the type's own words, without the Go type encoding/json's error names (`encodeRefusal`).
   - `withinMember` and `withinElement` move a refusal below what holds its document, and `invalidValue` turns each into an operation's E2077 at the value.
 - **`member_rules.go`**
   - Defaults decoded and held to their members at `Define`.
@@ -289,7 +290,7 @@ See [policy](../docs/patches.md#policy) and [trust boundaries](../docs/operation
 
 ## Dependencies
 
-- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `gowalker` (type text in errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
+- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/filter` (the dialect a patch's SQL is rendered for), `quarry/internal/{canonical,decimals,exactjson,jsonkeys,jsonmerge,sqlwrite}` (`exactjson`: declared JSON columns decode as rows scan them; `decimals`: whether a `numeric(precision, scale)` column holds a decimal as it is), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in schema generation's errors), `github.com/evanphx/json-patch/v5` (RFC 6902 application)
 - *Imported by*: `quarry`, the example server, and servers that apply patches themselves
 - *Package boundary*: standalone Quarry module
 

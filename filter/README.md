@@ -288,7 +288,7 @@ What `written_text.go` holds for a column whose type writes its own text:
 
 - A document's field narrowed to the NULL tests with its member paths withheld.
 - A list's element conditions and facets refused at compile where the catalog declares no native array.
-- The refusals naming the declaration that lets the database read inside it.
+- The refusals: a request's says what the database cannot reach (`WrittenText.Reason`), and schema generation's also names the type and the declaration that lets it (`WrittenText.Declaration`).
 
 The conformance fixture's cases:
 
@@ -338,7 +338,7 @@ See [trust boundaries](../docs/operations.md#trust-boundaries).
 
 ## Dependencies
 
-- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/cursor`, `quarry/internal/jsondoc` (the document reader), `quarry/internal/filterbase` (LIKE patterns, quarry's own state on a field schema and a path, and the errors and value readings that name no grammar type), `gowalker` (type text in errors), stdlib `uuid`
+- *Imports*: `quarry/core`, `quarry/core/corevalue`, `quarry/quarryerr`, `quarry/internal/cursor`, `quarry/internal/jsondoc` (the document reader), `quarry/internal/filterbase` (LIKE patterns, quarry's own state on a field schema and a path, and the errors and value readings that name no grammar type), `quarry/internal/corebase` (`JSONKind`, the JSON kind a refusal names a value by), `gowalker` (type text in schema generation's errors), stdlib `uuid`
 - *Imported by*: `quarry`, `quarry/filter/filtersql`, `quarry/filter/filtermem`, `quarry/filter/filtertest`, `quarry/exchange`, `quarry/quarryhttp`, `quarry/quarryopenapi`, `quarry/quarryplan`, the example server, and servers that compile lists themselves
 - *Package boundary*: standalone Quarry module; it imports neither backend, which the layout test holds (`TestLayout_FilterBackendsStandOnTheGrammar`)
 

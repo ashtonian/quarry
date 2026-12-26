@@ -11,7 +11,10 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -300,6 +303,14 @@ func canonicalCases() []caseInput {
 		// --- set membership ---
 		{name: "in_array", input: map[string]any{"status": map[string]any{"$in": []any{"active", "offline"}}}},
 		{name: "nin_array", input: map[string]any{"status": map[string]any{"$nin": []any{"error"}}}},
+		{name: "in_number", input: map[string]any{"count": map[string]any{"$in": []any{1, 2}}}},
+
+		// --- a string is compared with the space around it, alone or in a set ---
+		{name: "eq_string_spaces", input: map[string]any{"id": " a "}},
+		{name: "in_string_spaces", input: map[string]any{"id": map[string]any{"$in": []any{" a", "b "}}}},
+		{name: "nin_string_spaces", input: map[string]any{"id": map[string]any{"$nin": []any{" a", "b "}}}},
+		{name: "err_enum_spaces", input: map[string]any{"status": " active"}},
+		{name: "err_in_enum_spaces", input: map[string]any{"status": map[string]any{"$in": []any{"active", " offline"}}}},
 
 		// --- string matching ---
 		{name: "like", input: map[string]any{"name": map[string]any{"$like": "dev%"}}},
@@ -421,6 +432,7 @@ func canonicalCases() []caseInput {
 		{name: "err_array_element_empty_not", input: map[string]any{"tags": map[string]any{"$some": map[string]any{"$not": map[string]any{}}}}},
 		{name: "err_array_contains_member_type", input: map[string]any{"meta.sizes": map[string]any{"$contains": []any{"a"}}}},
 		{name: "array_contains_scalar", input: map[string]any{"tags": map[string]any{"$contains": "a"}}},
+		{name: "array_contains_scalar_number", input: map[string]any{"meta.sizes": map[string]any{"$contains": 5}}},
 
 		// --- declared relations filter by the target's own fields ---
 		{name: "relation_some", input: map[string]any{"parts": map[string]any{"$some": map[string]any{"state": "worn"}}}},
@@ -1282,6 +1294,126 @@ func TestFilterConformance_ThroughBothListTransports(t *testing.T) {
 			assert.Equal(t, normalize(t, c.CanonicalAST), normalize(t, got))
 		})
 	}
+}
+
+// Every corpus case a query string can spell as flat parameters reaches the
+// JSON form's verdict: the same validity, error code and canonical AST. A
+// lone value, a repeated parameter and a list each spell one.
+func TestFilterConformance_FlatParametersAgree(t *testing.T) {
+	res := confResources(t).entities
+	schema := res.Table().FilterSchema()
+	spelled := map[string]bool{}
+	for _, c := range readFilterCorpus(t).Cases {
+		for _, params := range flatSpellings(schema, c.Input) {
+			t.Run(c.Name+"?"+params.Encode(), func(t *testing.T) {
+				req, err := res.Table().ParseList(params)
+				if !c.Valid {
+					require.Error(t, err)
+					assert.Equal(t, c.ErrorCode, parseErrorCode(err))
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, normalize(t, c.CanonicalAST), normalize(t, toASTNode(req.Filter().AST().Root)))
+			})
+			for param := range params {
+				spelled[param] = true
+			}
+		}
+	}
+	for _, param := range []string{"count", "count_in", "status_in", "active", "tags_contains", "meta.sizes_contains", "name_contains", "note_null"} {
+		assert.True(t, spelled[param], "no corpus case is spelled %s", param)
+	}
+}
+
+// flatSpellings are the query strings that spell a corpus input as flat
+// parameters; none for an input no query string spells: a composition, a
+// nested filter, an operator without a parameter, a null, an empty list, a
+// list member holding the comma that separates them, or a value whose JSON
+// kind is not the one its field's text is read as, since a query string has
+// text alone.
+func flatSpellings(schema *filter.ResourceSchema, input map[string]any) []url.Values {
+	whole, repeated := url.Values{}, url.Values{}
+	for name, condition := range input {
+		field, ok := schema.RequestField(name)
+		if !ok {
+			return nil
+		}
+		operands, ok := condition.(map[string]any)
+		if !ok {
+			operands = map[string]any{"$eq": condition}
+		}
+		for key, operand := range operands {
+			op := filter.FilterOperator(strings.TrimPrefix(key, "$"))
+			param, ok := filter.FlatParam(name, op)
+			if !ok {
+				return nil
+			}
+			texts, ok := flatTexts(field, op, operand)
+			if !ok {
+				return nil
+			}
+			whole.Set(param, strings.Join(texts, ","))
+			repeated[param] = []string{whole.Get(param)}
+			if op == filter.OpIn && len(texts) > 1 {
+				delete(repeated, param)
+				repeated[name] = texts
+			}
+		}
+	}
+	if len(whole) == 0 {
+		return nil
+	}
+	spellings := []url.Values{whole}
+	if !reflect.DeepEqual(whole, repeated) {
+		spellings = append(spellings, repeated)
+	}
+	return spellings
+}
+
+// flatTexts are the texts of a corpus operand's values as one flat
+// parameter carries them.
+func flatTexts(field *filter.FieldSchema, op filter.FilterOperator, operand any) ([]string, bool) {
+	values, isList := operand.([]any)
+	isSet := op == filter.OpIn || op == filter.OpNin
+	switch {
+	case isSet && !isList, op == filter.OpContains && isList && len(values) != 1, isList && len(values) == 0:
+		return nil, false
+	case !isList:
+		values = []any{operand}
+	}
+	read := field.DataType
+	if read == core.FieldTypeArray {
+		read = field.Elem
+	}
+	if field.Wire == core.WireString {
+		read = core.FieldTypeString
+	}
+	texts := make([]string, len(values))
+	for i, value := range values {
+		nullTest := op.IsNullTest()
+		switch v := value.(type) {
+		case string:
+			texts[i] = v
+			_, notNumber := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			number := read == core.FieldTypeInt || read == core.FieldTypeFloat
+			if nullTest || read == core.FieldTypeBool || number && notNumber == nil || isList && strings.Contains(v, ",") {
+				return nil, false
+			}
+		case json.Number:
+			texts[i] = v.String()
+			if nullTest || read != core.FieldTypeInt && read != core.FieldTypeFloat && read != core.FieldTypeDecimal {
+				return nil, false
+			}
+		case bool:
+			texts[i] = strconv.FormatBool(v)
+			if !nullTest && read != core.FieldTypeBool {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
+	}
+	return texts, true
 }
 
 // The server's half of quarry/client's conformance. quarry/client is a module

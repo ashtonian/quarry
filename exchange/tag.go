@@ -25,6 +25,11 @@ type Tagger[T any] interface {
 	// or control characters), the same for every read of one state and
 	// another for another state. A read that does not hold what Tag needs,
 	// as a relation cut at its cap, is ErrNoTag.
+	//
+	// Tag need not name related rows a request includes or expands: a get
+	// whose body carries them adds a digest of them to the tag, as
+	// ";related=" and 22 characters of base64url, and a write is held to
+	// what comes before it. A tag of Tag's own that ends so is an error.
 	Tag(row quarry.Row[T]) (string, error)
 }
 
@@ -170,7 +175,8 @@ func tagRow(ctx context.Context, in *engine.Resource, scope quarry.Scope, tagger
 // Conditional runs write, a one-row write of the row of key, under req's
 // If-Match and If-None-Match: in a transaction of its own
 // (quarry.Provider.Transact), it reads the row with quarry.ForUpdate and
-// what tagger reads, holds the row's tag to them, and only then runs write
+// what tagger reads, holds the row's tag to them (the row's part alone of a
+// tag a get sent with related rows, Tagger.Tag), and only then runs write
 // with res bound to the transaction, so no other writer changes the row
 // between the comparison and the write. A key the scope reaches no row
 // with is quarry.ErrNotFound (404 E2101), as the request without its
@@ -225,6 +231,7 @@ func conditional(ctx context.Context, table *quarry.Table, key quarry.Key, scope
 		err = tagging(ctx, table, tagger, write)
 		return err
 	}
+	p = p.ofRow()
 	run := func(ctx context.Context, tx *quarry.Tx) error {
 		in, bindErr := bound(table, tx)
 		if bindErr != nil {

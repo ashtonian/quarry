@@ -628,6 +628,10 @@ func (r *routes) get(ctx context.Context, req Request, scope quarry.Scope) (Resp
 		return Response{}, err
 	}
 	shown := requestedRow(row, gr)
+	etag, err = relatedTag(etag, shown)
+	if err != nil {
+		return Response{}, err
+	}
 	fields := gr.Fields()
 	if len(fields) == 0 {
 		found := Found(req, shown, etag)

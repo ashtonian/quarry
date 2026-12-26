@@ -105,7 +105,7 @@ JSON is always spoken. `quarryhttp.WithCodec(codec)` adds an encoding whose code
 `exchange.WithTagger(tagger)` names each row's state:
 
 - A get and a one-row create, replace, patch or restore send it as the `ETag`.
-- A get whose `If-None-Match` names it is 304.
+- A get whose `If-None-Match` names it is 304. The tag of a get with `include` or `expand` also names the related rows it answers, so it is 304 only while those are unchanged too, with no work of the tagger's ([answers](../reference/conditional-requests.md#conditional-requests)).
 - A one-row replace, patch or delete under `If-Match` reads the row under its lock in a transaction of its own, compares the tag, and only then writes, 412 E2094 otherwise ([conditional requests](../reference/conditional-requests.md)).
 
 `exchange.RequirePreconditions()` holds every write of an existing row to the state its client read: a one-row write without `If-Match` is refused (428 E2095), and so are a batch and a create that merges, which no `If-Match` guards (428 E2135). A restore needs none ([required preconditions](../reference/conditional-requests.md#conditional-requests)).

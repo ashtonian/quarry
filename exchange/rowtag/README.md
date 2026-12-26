@@ -33,6 +33,8 @@ routes, err := exchange.Routes(res, scopeOf, exchange.WithTagger(byVersion))
   - Two reads of one state name it alike on every provider.
   - The encoding the digest covers may change in any release, which changes every tag once: clients holding a tag read the row again.
 
+Neither names the related rows a get includes or expands. `exchange`'s get route adds a digest of those to the tag it sends ([answers](../../docs/reference/conditional-requests.md#conditional-requests)).
+
 ## Options
 
 `Digest` takes `...DigestOption`; `Version` takes none.

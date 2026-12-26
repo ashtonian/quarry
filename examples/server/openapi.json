@@ -6206,7 +6206,7 @@
             "description": "The row.",
             "headers": {
               "ETag": {
-                "description": "The row's state, for If-Match and If-None-Match.",
+                "description": "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone.",
                 "schema": {
                   "type": "string"
                 }
@@ -6214,10 +6214,10 @@
             }
           },
           "304": {
-            "description": "If-None-Match names the row's state: it is unchanged.",
+            "description": "If-None-Match names the row's state and the related rows it would carry: they are unchanged.",
             "headers": {
               "ETag": {
-                "description": "The row's state, for If-Match and If-None-Match.",
+                "description": "The row's state and the related rows the answer carries, for If-None-Match. In a write's If-Match it names the row's state alone.",
                 "schema": {
                   "type": "string"
                 }

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -812,7 +813,8 @@ func recordWireWrites(rec *wireRecorder) {
 	require.Equal(t, etag, exchanges["get_masked"].Response.Header["ETag"], "a masked read carries the row's tag")
 	related := url.Values{filter.ParamInclude: {"tags"}, filter.ParamExpand: {"parts"}, filter.ExpandFieldsParam("parts"): {"state"}}
 	rec.record("get_expanded", exchangetest.Request{Method: http.MethodGet, Path: "/wire_items/b", Query: related})
-	require.Equal(t, etag, exchanges["get_expanded"].Response.Header["ETag"], "a read with its relations carries the row's tag")
+	withRelated := exchanges["get_expanded"].Response.Header["ETag"]
+	require.Regexp(t, "^"+strings.TrimSuffix(regexp.QuoteMeta(etag), `"`)+`;related=[\w-]{22}"$`, withRelated, "a read with its relations names them beside the row")
 	var expandedRow struct {
 		Relations map[string][]string            `json:"_relations"`
 		Truncated []string                       `json:"_truncated"`

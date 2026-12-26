@@ -25,6 +25,7 @@ func Cases() []kit.Case {
 		{Name: "KeysetWalk_LinguisticCollationWalksByCodePoint", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: keysetWalkLinguisticCollationWalksByCodePoint},
 		{Name: "ListQuery_CompositeKeyBreaksTies", Run: listQueryCompositeKeyBreaksTies},
 		{Name: "ListQuery_KeyBreaksTies", Run: listQueryKeyBreaksTies},
+		{Name: "ListQuery_KeyNamedAsAnotherField", Run: listQueryKeyNamedAsAnotherField},
 		{Name: "PathWalks", Covers: []kit.Capability{kit.SortsAndPages}, Run: pathWalks},
 
 		{Name: "CanonicalOrder", Run: canonicalOrder},

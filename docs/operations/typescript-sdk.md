@@ -13,7 +13,7 @@ What the [TypeScript SDK](../../sdk/ts/README.md) does under failure and load: w
 - A `ResponseError` from `listAll` naming `end_cursor` is a server whose cursors do not advance.
 - A validating call refused for a field the server has just added to the view: check that the server's schema route serves the view the list route parses with (one view function for both), and that the client's requests carry what picks it. A client whose user or tenant changed needs `invalidateSchemas()`.
 - A 412 E2094 is a row another write moved since its tag was read: get it again, reapply the change and send the new `etag`.
-- A 428 E2095 is a server that requires `ifMatch` on every one-row write.
+- A 428 E2095 is a server that requires `ifMatch` on every one-row write. A 428 E2135 is the same server refusing `patchMany`, `deleteMany` or a create that merges, which take no `ifMatch`: write each row by its key.
 - An `etag` or `location` absent in a browser though the server sends it: the server's CORS policy does not list `ETag` and `Location` in `Access-Control-Expose-Headers`.
 - A write with `ifMatch` refused at its preflight: `Access-Control-Allow-Headers` does not name `If-Match`.
 - A `ResponseError` with status 204 from `request` means the route answers no body: pass `response: "none"` and type the call `request<undefined>`.

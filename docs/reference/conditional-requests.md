@@ -13,7 +13,11 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
 - **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs through `exchange.Conditional`: in a transaction of its own (`quarry.Provider.Transact`) it reads the row with `quarry.ForUpdate` and what the tagger reads, holds the preconditions to the row's tag, and only then writes.
   - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
   - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).
-- **Required preconditions.** `exchange.RequirePreconditions` refuses a one-row replace, patch or delete without `If-Match` as 428 E2095, so no client writes a row without naming the state it read.
+- **Required preconditions.** Under `exchange.RequirePreconditions` every write of an existing row names the state its client read, or is refused with 428 and nothing written. `Route.RequiresPrecondition` is true for each route below but the restore's:
+  - `PUT`, `PATCH` and `DELETE {collection}/{item}` need `If-Match`: 428 E2095 without one.
+  - `PATCH` and `DELETE {collection}?id[]=…` are refused whatever they send, `If-Match: *` included: 428 E2135. One `If-Match` names one row's state, so send each row to the item route, which `details.route` names.
+  - `POST {collection}` with `resolution=merge` writes the existing row, and is refused the same way: 428 E2135. A plain create and `resolution=skip` write no existing row and need no `If-Match`. The field is false for a create of a resource that serves no update, which merges into none.
+  - `POST {collection}/{item}/restore` needs none. No read reaches a soft-deleted row, so a client has no tag to send.
 - **Collections.** [QUERY](http-requests.md#http-query) validates the encoded page after applying the current scope.
   - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
   - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`quarry.Table.Exists` on the writer, under a scope with `IncludeDeleted`), and only for a refused restore.

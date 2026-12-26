@@ -303,5 +303,10 @@
     "code": "E2130",
     "status": 500,
     "message": "internal error"
+  },
+  {
+    "code": "E2135",
+    "status": 428,
+    "message": "the write takes no precondition where one is required"
   }
 ]

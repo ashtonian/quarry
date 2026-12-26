@@ -54,9 +54,19 @@ type Route struct {
 	// If-None-Match to it. False for a schema route, whose document's
 	// revision is its tag whatever the options.
 	Tagged bool
-	// RequiresPrecondition reports that the route refuses a one-row write
-	// without If-Match, 428 E2095 (RequirePreconditions): set on the item
-	// routes of replace, update and delete.
+	// RequiresPrecondition reports that the route writes no existing row
+	// whose state the request does not name (RequirePreconditions), each
+	// refusal a 428:
+	//
+	//   - PUT, PATCH and DELETE {item} are refused without If-Match, E2095.
+	//   - PATCH and DELETE {collection}, the batch routes, are refused
+	//     whatever they send, E2135: one If-Match names one row's state.
+	//   - POST {collection} is refused with resolution=merge, which writes
+	//     the existing row, E2135. Any other create needs no If-Match, and
+	//     the field is false where the resource serves no update, so no
+	//     merge.
+	//
+	// False for a restore, whose row no read reaches.
 	RequiresPrecondition bool
 	// Serve answers one request. A Response with no error is the answer,
 	// or the problem a refusal is answered with. An error with no Response
@@ -113,9 +123,14 @@ func WithTagger[T any](tagger Tagger[T]) Option {
 	return withTagger
 }
 
-// RequirePreconditions has a one-row patch, replace or delete without
-// If-Match refused with 428 E2095, so no client writes a row without
-// naming the state it read. Routes refuses it without a tagger.
+// RequirePreconditions has every write of an existing row name the state
+// its client read, and refuses with 428 one that does not: a one-row patch,
+// replace or delete without If-Match (E2095), and a batch patch or delete
+// and a create that merges into the existing row, which no If-Match guards
+// (E2135, naming the item route to send each row to instead). A restore
+// needs none: no read reaches a soft-deleted row, so a client has no tag to
+// send. Route.RequiresPrecondition says which routes it holds. Routes
+// refuses the option without a tagger.
 func RequirePreconditions() Option {
 	requirePreconditions := func(o *options) { o.require = true }
 	return requirePreconditions
@@ -220,8 +235,10 @@ type routes struct {
 	pageSize    int
 	// serves are the operations the resource serves.
 	serves map[quarry.Operation]bool
-	// keyColumns are the key's columns, an item path's parameters.
+	// keyColumns are the key's columns, an item path's parameters, and
+	// item that path.
 	keyColumns []string
+	item       string
 }
 
 // Routes is res's route table: the routes of the verbs its Operations
@@ -324,7 +341,8 @@ func buildRoutes(table *quarry.Table, scopeOf ScopeFunc, opts []Option) ([]Route
 	if err != nil {
 		return nil, err
 	}
-	routeTable := r.routeTable(item)
+	r.item = item
+	routeTable := r.routeTable()
 	return routeTable, nil
 }
 
@@ -348,10 +366,10 @@ func itemPath(table string, columns []string) (string, error) {
 	return path, nil
 }
 
-// routeTable is the route table of the operations r serves, item being an
-// item route's path.
-func (r *routes) routeTable(item string) []Route {
+// routeTable is the route table of the operations r serves.
+func (r *routes) routeTable() []Route {
 	var table []Route
+	item := r.item
 	batch := len(r.keyColumns) == 1
 	inner := engine.Of(r.table)
 	listBody := inner.ListBodyLimit()
@@ -360,11 +378,9 @@ func (r *routes) routeTable(item string) []Route {
 		if !r.serves[op] {
 			return
 		}
-		// A one-row write but a restore names the state it read (required).
-		requires := r.require && write && params != nil && op != quarry.OperationRestore
 		route := Route{
 			Operation: op, Method: method, Path: path, Params: params, BodyLimit: body,
-			Tagged: r.tagger != nil, RequiresPrecondition: requires, Serve: r.serve(write, serve),
+			Tagged: r.tagger != nil, RequiresPrecondition: r.requires(op), Serve: r.serve(write, serve),
 		}
 		if op == quarry.OperationList {
 			route.PageSize = r.pageSize
@@ -387,6 +403,23 @@ func (r *routes) routeTable(item string) []Route {
 	}
 	add(quarry.OperationRestore, "POST", item+"/restore", r.keyColumns, 0, true, (*routes).restore)
 	return table
+}
+
+// requires is the RequiresPrecondition of the routes of op: whether they
+// hold a write of an existing row to the state its client read (required,
+// unguarded).
+func (r *routes) requires(op quarry.Operation) bool {
+	if !r.require {
+		return false
+	}
+	switch op {
+	case quarry.OperationReplace, quarry.OperationUpdate, quarry.OperationDelete:
+		return true
+	case quarry.OperationCreate:
+		merges := r.serves[quarry.OperationUpdate]
+		return merges
+	}
+	return false
 }
 
 // handler serves one route's request under its scope, by in, the routes
@@ -669,11 +702,11 @@ func maskRow(row quarry.Row[any], members []string) (json.RawMessage, error) {
 }
 
 func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
-	err := collectionPrecondition(req)
+	createOpts, err := r.createOptions(req)
 	if err != nil {
 		return Response{}, err
 	}
-	createOpts, err := r.createOptions(req)
+	err = collectionPrecondition(req)
 	if err != nil {
 		return Response{}, err
 	}
@@ -716,7 +749,8 @@ const (
 // createOptions are the options a create's parameters name: OnConflict of
 // on_conflict's target, resolved as resolution says, merge or skip, each
 // named once and together. A merge writes the existing row as a patch
-// does, so it needs the update operation. Any other parameter, value or
+// does, so it needs the update operation, and is refused where a write
+// must name the state it read (unguarded). Any other parameter, value or
 // combination is E2067, before anything runs.
 func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
 	for _, name := range slices.Sorted(maps.Keys(req.Query)) {
@@ -749,6 +783,10 @@ func (r *routes) createOptions(req Request) ([]quarry.CreateOption, error) {
 		if !r.serves[quarry.OperationUpdate] {
 			err := quarryerr.NewError(quarryerr.CodeInvalidListParam, fmt.Sprintf("%s serves no update, which a merge into an existing row is", r.table.Name()),
 				quarryerr.WithParameter(ParamResolution))
+			return nil, err
+		}
+		err := r.unguarded(fmt.Sprintf("%s %s with %s=%s", req.Method, collectionTarget, ParamResolution, ResolutionMerge), "PATCH")
+		if err != nil {
 			return nil, err
 		}
 		resolution = quarry.MergeExisting()
@@ -844,6 +882,16 @@ func (r *routes) required(req Request) error {
 		return nil
 	}
 	err := preconditionRequired()
+	return err
+}
+
+// unguarded refuses write, one no If-Match guards, on routes that require
+// a precondition, naming the item route of method that takes one.
+func (r *routes) unguarded(write, method string) error {
+	if !r.require {
+		return nil
+	}
+	err := unguardedWrite(write, method+" "+collectionTarget+"/"+r.item)
 	return err
 }
 
@@ -956,6 +1004,10 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 }
 
 func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
+	err := r.unguarded(req.Method+" "+collectionTarget, req.Method)
+	if err != nil {
+		return Response{}, err
+	}
 	targets, err := r.batch(req)
 	if err != nil {
 		return Response{}, err
@@ -1026,6 +1078,10 @@ func (r *routes) deleting(key quarry.Key, scope quarry.Scope, deleted *engine.Ro
 }
 
 func (r *routes) deleteMany(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
+	err := r.unguarded(req.Method+" "+collectionTarget, req.Method)
+	if err != nil {
+		return Response{}, err
+	}
 	targets, err := r.batch(req)
 	if err != nil {
 		return Response{}, err

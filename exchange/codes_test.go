@@ -423,6 +423,10 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 			res := served(t, routes, "PATCH", "{id}", Request{Params: []string{"1"}, Media: "application/merge-patch+json", Body: strings.NewReader(`{"name":"n"}`)})
 			return res
 		},
+		quarryerr.CodeUnguardedWrite: func() Response {
+			res := served(t, routes, "PATCH", "", Request{Query: url.Values{ParamIDs: {"1"}}, Media: "application/merge-patch+json", Body: strings.NewReader(`{"name":"n"}`)})
+			return res
+		},
 		quarryerr.CodePreferenceRefused: func() Response {
 			header := textproto.MIMEHeader{"Prefer": {"handling=strict, respond-async"}}
 			res := served(t, routes, "GET", "", Request{Header: header})
@@ -524,7 +528,7 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 		quarryerr.CodeConflict, quarryerr.CodeTooManyRows, quarryerr.CodeReferenceViolated, quarryerr.CodeCheckViolated, quarryerr.CodeNotNullViolated,
 		quarryerr.CodeNotFound, quarryerr.CodeTenantUnbound,
 	}
-	protocol := []quarryerr.Code{quarryerr.CodePreconditionFailed, quarryerr.CodePreconditionRequired, quarryerr.CodePreferenceRefused}
+	protocol := []quarryerr.Code{quarryerr.CodePreconditionFailed, quarryerr.CodePreconditionRequired, quarryerr.CodePreferenceRefused, quarryerr.CodeUnguardedWrite}
 	failures := []quarryerr.Code{
 		quarryerr.CodeBodyIncomplete, quarryerr.CodeRequestCanceled, quarryerr.CodeDeadlineExceeded, quarryerr.CodeTransactionAborted,
 		quarryerr.CodeCommitUnknown, quarryerr.CodeInternal,

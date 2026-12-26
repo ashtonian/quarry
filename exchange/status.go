@@ -68,6 +68,7 @@ var statuses = map[string]int{ //nolint:gochecknoglobals // the status table, re
 	"E2128": 503, // the database aborted the transaction, which kept nothing; send the request again
 	"E2129": 500, // the commit's outcome is unknown: what the request wrote may have been applied, so read before sending a write again
 	"E2130": 500, // internal error
+	"E2135": 428, // the write takes no precondition where one is required
 }
 
 // statusUnprocessable is the status of a code the table does not hold.
@@ -78,7 +79,7 @@ const statusUnprocessable = 422
 // handling=strict, 404 for a schema the registry lacks or a row the scope
 // does not reach, 409 for a write the stored rows refuse (a held member,
 // a unique value, a reference), 412 and 428 for a precondition that fails
-// or is missing, 415 for a body in a media type the route does not read,
+// or that a required one is missing, 415 for a body in a media type the route does not read,
 // 500 for a schema the server could not build, the statuses of the
 // failures no request is to blame for (Failure: 400, 499, 500, 503 and
 // 504), and 422 for every other code and for one quarry does not define.

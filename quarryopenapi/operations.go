@@ -169,7 +169,7 @@ func (b *builder) create(op *Operation, r *resource, route exchange.Route) error
 		return err
 	}
 	op.RequestBody = &RequestBody{Required: true, Content: jsonContent(body)}
-	op.Parameters = append(op.Parameters, b.conflictParameters(r)...)
+	op.Parameters = append(op.Parameters, b.conflictParameters(r, route.RequiresPrecondition)...)
 	answer, err := b.ref(r.name+suffixCreated, func() (*Schema, error) {
 		extra := map[string]*Schema{memberIndexes: RefTo(componentCreateIndexes)}
 		rows := []string{memberCreated, memberUpdated, memberExisting}
@@ -247,7 +247,7 @@ func (b *builder) update(op *Operation, r *resource, kind routeKind, route excha
 	op.Description = "A JSON Merge Patch, or a JSON Patch, of the row."
 	if kind == kindUpdateMany {
 		op.Summary = "Patch " + r.table + " by key"
-		op.Description = "One patch of every row the id[] keys name; a key that names none is a failed entry."
+		op.Description = "One patch of every row the id[] keys name; a key that names none is a failed entry." + batchRefused(route)
 		op.Parameters = append(op.Parameters, idsParameter())
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
@@ -306,7 +306,7 @@ func (b *builder) remove(op *Operation, r *resource, kind routeKind, route excha
 	op.Description = "Deletes the row: soft-deletes it where the resource keeps deleted rows."
 	if kind == kindDeleteMany {
 		op.Summary = "Delete " + r.table + " by key"
-		op.Description = "Deletes every row the id[] keys name; a key that names none is a failed entry."
+		op.Description = "Deletes every row the id[] keys name; a key that names none is a failed entry." + batchRefused(route)
 		op.Parameters = append(op.Parameters, idsParameter())
 	} else {
 		op.Parameters = append(op.Parameters, ifMatchHeader(route.RequiresPrecondition))
@@ -323,6 +323,16 @@ func (b *builder) remove(op *Operation, r *resource, kind routeKind, route excha
 	op.Responses[statusOK] = &Response{Description: "The rows as they were.", Headers: headers, Content: jsonContent(answer)}
 	op.Responses[statusNoContent] = &Response{Description: "As 200, under Prefer: return=minimal.", Headers: headers}
 	return nil
+}
+
+// batchRefused is what a batch route that requires a precondition adds to
+// its description: one If-Match names one row's state, so it answers no
+// request.
+func batchRefused(route exchange.Route) string {
+	if !route.RequiresPrecondition {
+		return ""
+	}
+	return " This server requires a write to name the row's state, which a batch cannot, so every request is refused (E2135): send each row to the item route with If-Match."
 }
 
 // describeSchemas adds the schema routes' operations.
@@ -590,14 +600,17 @@ func idsParameter() *Parameter {
 	return param
 }
 
-// conflictParameters are a create's conflict target and resolution.
-func (b *builder) conflictParameters(r *resource) []*Parameter {
+// conflictParameters are a create's conflict target and resolution. A
+// route that requires a precondition refuses a merge (E2135), so it offers
+// none.
+func (b *builder) conflictParameters(r *resource, requiresPrecondition bool) []*Parameter {
 	targets := []any{quarry.KeyConflict}
 	for _, unique := range r.doc.Unique {
 		targets = append(targets, unique.Name)
 	}
 	resolutions := []any{exchange.ResolutionSkip}
-	if slices.Contains(r.doc.Operations, string(quarry.OperationUpdate)) {
+	merges := slices.Contains(r.doc.Operations, string(quarry.OperationUpdate)) && !requiresPrecondition
+	if merges {
 		resolutions = append(resolutions, exchange.ResolutionMerge)
 	}
 	onConflict := &Parameter{

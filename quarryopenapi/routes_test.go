@@ -72,8 +72,8 @@ type parityAPI struct {
 	// items are every route of items, untagged, each write's body held to
 	// a policy that forbids /memo and allows /status only "active".
 	items []exchange.Route
-	// tagged are items' routes tagged by version, each one-row write
-	// requiring If-Match.
+	// tagged are items' routes tagged by version, each write of an
+	// existing row held to the state its client read.
 	tagged []exchange.Route
 	// tenanted are items' routes under a scope naming a tenant, which
 	// items, declaring no tenancy, cannot hold.
@@ -463,6 +463,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
 		raised{code: quarryerr.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
 		raised{code: quarryerr.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: withQuery(created(validCreate), "on_conflict=$key&resolution=merge")},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)
@@ -488,6 +489,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeInvalidListParam, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "")},
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(withBody(updateMany, mediaMergePatch, `{"name":"n"}`), tooMany)},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: withBody(updateMany, mediaMergePatch, `{"name":"n"}`)},
 	)
 
 	out = append(out,
@@ -504,6 +506,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodePreconditionFailed, on: api.items, call: withHeader(deleteMany, "If-None-Match", "*")},
 		raised{code: quarryerr.CodeTenantUnbound, on: api.tenanted, call: deleteMany},
 		raised{code: quarryerr.CodeTooManyRows, on: api.items, call: withQuery(deleteMany, tooMany)},
+		raised{code: quarryerr.CodeUnguardedWrite, on: api.tagged, call: deleteMany},
 		raised{code: quarryerr.CodeReferenceViolated, on: api.refused(reference), call: deleteMany},
 
 		raised{code: quarryerr.CodePreferenceRefused, on: api.items, call: withHeader(restore, "Prefer", strictPrefer)},

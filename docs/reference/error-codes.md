@@ -69,6 +69,7 @@ All known codes describe permanent failures and are listed below; retry and cata
 | E2128 | 503 | A transaction the database aborted to keep transactions serializable or to break a deadlock (`quarry.ErrSerialization`). Nothing was kept, and `Retry-After` says when to send the request again |
 | E2129 | 500 | A `COMMIT` whose outcome is unknown (`quarry.ErrCommitUnknown`): what the request wrote may have been applied, so read before sending a write again |
 | E2130 | 500 | Any other failure of the server that no request is to blame for |
+| E2135 | 428 | A batch patch or delete, or a create with `resolution=merge`, on routes built with `exchange.RequirePreconditions`: no `If-Match` guards it. `details.route` is the item route to send each row to under its `ETag` |
 
 <!-- END rendered error-codes -->
 

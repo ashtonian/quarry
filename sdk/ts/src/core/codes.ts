@@ -130,6 +130,8 @@ export const Code = {
   CommitUnknown: "E2129",
   /** 500: internal error. */
   Internal: "E2130",
+  /** 428: the write takes no precondition where one is required. */
+  UnguardedWrite: "E2135",
 } as const;
 
 /** A code quarry answers: one of {@link Code}'s values. */

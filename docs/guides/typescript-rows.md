@@ -97,7 +97,7 @@ A restore takes no precondition: a deleted row is outside every read, so no tag 
 `ifMatch` is the tag a get or a write of the row answered, or an array of them, any of which may hold: `replace`, `patch` and `delete` send it as `If-Match`, the tags joined by `", "` as the server sent each.
 
 - A tag the row no longer has is an `ApiError` of 412 (E2094) with nothing written, so read the row again, reapply the change and send the new tag.
-- On routes built with `exchange.RequirePreconditions` a write without one is 428 (E2095).
+- On routes built with `exchange.RequirePreconditions` a write without one is 428 (E2095), and so are `patchMany`, `deleteMany` and a create that merges, which take none (E2135): write each row with `replace`, `patch` or `delete`.
 - An empty tag, an empty array, or `ifMatch` together with an `If-Match` in the call's `headers` is `RangeError` before sending.
 - Each `etag` is absent from routes that tag no rows.
 

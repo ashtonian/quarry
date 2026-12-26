@@ -49,6 +49,10 @@ The reporter runs on the request's goroutine. A binding with no `quarryhttp.With
   - E2125 (a body cut short) and E2126 (a cancelled request) are the client's: `WARN` and `DEBUG`.
 - **`quarryhttp.ErrCodecRefused`** is an answer a client asked for in a codec and got in another encoding, since the codec's holds no such number ([codecs](../reference/http-encodings.md#codecs)). The client was answered, unless it was a QUERY that accepts nothing else (406). A row that causes it causes it on every read: find it by the request's path and store the number as a string, or in a field of a type the codec holds.
 - **`quarryhttp.ErrUnencodableDetails`, or a 500 E2120,** is a defect in this server: a problem's `Details` value, left out of its answer, or a schema document type, that does not encode. Alert on it.
+- **An error holding `exchange: tagging a row`** is the tagger's (`exchange.WithTagger`).
+  - Beside a write's 2xx answer, the write was made and answered without its `ETag`: a tagger that reads the columns alone names the row once the write is committed, and an error would have had the client send the write again.
+  - Beside a 500 E2130, nothing was written: a get, or a write tagged in its own transaction, which was undone.
+  - Either is a defect in the tagger or a row it cannot name. Alert on it, since a client without the tag cannot send `If-Match`.
 - **A 500 E2121** wraps the error a view function returned (`exchange.RegisterResourceViews`), such as a tenant's field declarations that did not load: alert on its rate.
 - **A 500 E2122** is `quarry.ErrTenantUnbound`, naming a resource that declares neither `TenantColumn` nor `Global` under a scope with a tenant: a deployment defect, so alert on any.
 - **A failed `Write`** once the status is sent means the client left or a middleware writer failed. The status was already sent, so nothing changed for the client: log it at `WARN`. Reporting it is best effort: `net/http` buffers a response of up to about 6 KiB and sends it after the handler returns, so a client that disconnects in that window is not reported.

@@ -18,6 +18,8 @@ func Cases() []kit.Case {
 		{Name: "QuotedRelationKeys", Run: quotedRelationKeys},
 		{Name: "RequiredPreconditions", Run: requiredPreconditions},
 		{Name: "SDKWire", Run: sdkWireFixture},
+		{Name: "TagsNamedVersion", Run: namedVersionTags},
+		{Name: "UntaggableWrites", Run: untaggableWrites},
 	}
 	return cases
 }

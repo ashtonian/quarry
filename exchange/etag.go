@@ -1,6 +1,7 @@
 package exchange
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,13 +14,13 @@ import (
 // DEL; RFC 9110 §8.8.3's etagc) is the tagger's error.
 func entityTag(tag string) (string, error) {
 	if tag == "" {
-		err := fmt.Errorf("exchange: the tagger named a row's state with no text")
+		err := errors.New("the tagger named the row's state with no text")
 		return "", err
 	}
 	for i := 0; i < len(tag); i++ {
 		c := tag[i]
 		if c <= ' ' || c == '"' || c == 0x7f {
-			err := fmt.Errorf("exchange: the tagger's tag %q holds %q, which an entity-tag cannot", tag, c)
+			err := fmt.Errorf("the tagger's tag %q holds %q, which an entity-tag cannot", tag, c)
 			return "", err
 		}
 	}

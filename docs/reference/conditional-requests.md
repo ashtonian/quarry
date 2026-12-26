@@ -10,6 +10,7 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
 `exchange.WithTagger` names each row's state with an `exchange.Tagger`. Without one no route sends an `ETag`, and an `If-Match` naming a tag is 412 E2094.
 
 - **Answers.** A get, and a one-row create, replace, patch or restore, send the row's tag as a strong `ETag` (`"…"`). A get whose `If-None-Match` names it, or is `*`, is 304 with no body.
+  - A write whose row the tagger fails to name is answered as made, without an `ETag`, and the tagger's error goes to the binding's reporter. A tagger that reads beyond the row's columns, or a write under a precondition, has the row tagged in the write's transaction, so there the failure undoes the write and is a 500 E2130.
 - **Writes.** A one-row replace, patch or delete under `If-Match` or `If-None-Match` runs through `exchange.Conditional`: in a transaction of its own (`quarry.Provider.Transact`) it reads the row with `quarry.ForUpdate` and what the tagger reads, holds the preconditions to the row's tag, and only then writes.
   - No other writer changes the row between the comparison and the write: of writers that all name one state, one writes and every other is 412 E2094, nothing written.
   - A key the scope reaches no row with is 404 E2101, as without the precondition (RFC 9110 §13.2.1).

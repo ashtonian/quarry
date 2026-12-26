@@ -73,8 +73,10 @@ type Route struct {
 	// is the application's to answer: its own error from the scope
 	// function, or a failure no request is to blame for (a context that
 	// ended, a database gone). A Response with an error is a server failure
-	// Serve answered without disclosing it (a schema that did not encode):
-	// send the Response, and report the error.
+	// Serve answered without disclosing it: a schema that did not encode, or
+	// a write that was made and whose row the tagger failed to name, answered
+	// as the success it is without an ETag. Send the Response, and report the
+	// error.
 	Serve func(ctx context.Context, req Request) (Response, error)
 }
 
@@ -429,7 +431,8 @@ type handler func(in *routes, ctx context.Context, req Request, scope quarry.Sco
 // serve is a route's Serve: the request's scope (scopeOf), then its
 // answer (answer), or the problem quarry codes for answer's error. A
 // problem is sent with what the preferences set on every response; h's
-// answers set it themselves (Found, answerCreate…).
+// answers set it themselves (Found, answerCreate…), and one h returns
+// beside an error stands (Route.Serve).
 func (r *routes) serve(write bool, h handler) func(ctx context.Context, req Request) (Response, error) {
 	serve := func(ctx context.Context, req Request) (Response, error) {
 		scope, err := r.scopeOf(ctx, req)
@@ -438,8 +441,8 @@ func (r *routes) serve(write bool, h handler) func(ctx context.Context, req Requ
 		}
 		p := readPreferences(req, write)
 		res, err := r.answer(ctx, req, scope, p, h)
-		if err == nil {
-			return res, nil
+		if err == nil || res.Status != 0 {
+			return res, err
 		}
 		problem, unanswered := Problem(err)
 		if problem.Status == 0 {
@@ -732,7 +735,7 @@ func (r *routes) create(ctx context.Context, req Request, scope quarry.Scope) (R
 		return Response{}, err
 	}
 	created := answerCreate(req, made.result, location, made.etag)
-	return created, nil
+	return created, made.untagged
 }
 
 // The parameters a create reads: ParamOnConflict names the conflict
@@ -824,7 +827,7 @@ func (r *routes) creating(rows []*quarry.CreateRequest, scope quarry.Scope, opts
 			return nil
 		}
 		row := firstRow(res.Created, res.Updated, res.Existing)
-		made.etag, err = tagRow(ctx, in, scope, r.tagger, row)
+		err = made.tag(ctx, tx, in, scope, r.tagger, row)
 		return err
 	}
 	return write
@@ -844,10 +847,26 @@ func firstRow(parts ...engine.RowSlice) any {
 }
 
 // tagged is a write's result with the ETag of the one row it left, "" for
-// none.
+// none, and untagged, the tagger's failure to name that row once the write
+// was made.
 type tagged[R any] struct {
-	result R
-	etag   string
+	result   R
+	etag     string
+	untagged error
+}
+
+// tag names row, the one row a write in tx left. A failure in tx is the
+// write's, which it undoes. Without tx the write is committed, and an error
+// would have the client send it again, so the failure is kept for the route
+// to report beside its answer.
+func (t *tagged[R]) tag(ctx context.Context, tx *quarry.Tx, in *engine.Resource, scope quarry.Scope, tagger *rowTagger, row any) error {
+	etag, err := tagRow(ctx, in, scope, tagger, row)
+	if err != nil && tx == nil {
+		t.untagged = err
+		return nil
+	}
+	t.etag = etag
+	return err
 }
 
 // location is the Location of rows, a create's rows: the collection's
@@ -930,11 +949,12 @@ func (r *routes) replace(ctx context.Context, req Request, scope quarry.Scope) (
 		return Response{}, err
 	}
 	updated := answerUpdate(req, written.result, nil, written.etag)
-	return updated, nil
+	return updated, written.untagged
 }
 
 // taggedUpdates is write, a one-row write, run into written with the ETag
-// of the row it left beside its result (taggedUpdate).
+// of the row it left beside its result; quarry.ErrNotFound when it matched
+// none.
 func (r *routes) taggedUpdates(scope quarry.Scope, write func(ctx context.Context, in *engine.Resource) (engine.RowsUpdate, error), written *tagged[engine.RowsUpdate]) txWrite {
 	run := func(ctx context.Context, tx *quarry.Tx) error {
 		*written = tagged[engine.RowsUpdate]{}
@@ -946,23 +966,16 @@ func (r *routes) taggedUpdates(scope quarry.Scope, write func(ctx context.Contex
 		if err != nil {
 			return err
 		}
-		*written, err = r.taggedUpdate(ctx, in, scope, res)
+		row := firstRow(res.Changed, res.Unchanged)
+		if row == nil {
+			err = fmt.Errorf("exchange: %s: %w", r.table.Name(), quarry.ErrNotFound)
+			return err
+		}
+		written.result = res
+		err = written.tag(ctx, tx, in, scope, r.tagger, row)
 		return err
 	}
 	return run
-}
-
-// taggedUpdate is res, a one-row write's result, with the ETag of its row;
-// quarry.ErrNotFound when it matched none.
-func (r *routes) taggedUpdate(ctx context.Context, in *engine.Resource, scope quarry.Scope, res engine.RowsUpdate) (tagged[engine.RowsUpdate], error) {
-	row := firstRow(res.Changed, res.Unchanged)
-	if row == nil {
-		err := fmt.Errorf("exchange: %s: %w", r.table.Name(), quarry.ErrNotFound)
-		return tagged[engine.RowsUpdate]{}, err
-	}
-	etag, err := tagRow(ctx, in, scope, r.tagger, row)
-	result := tagged[engine.RowsUpdate]{result: res, etag: etag}
-	return result, err
 }
 
 func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
@@ -1000,7 +1013,7 @@ func (r *routes) updateOne(ctx context.Context, req Request, scope quarry.Scope)
 		return Response{}, err
 	}
 	updated := answerUpdate(req, written.result, nil, written.etag)
-	return updated, nil
+	return updated, written.untagged
 }
 
 func (r *routes) updateMany(ctx context.Context, req Request, scope quarry.Scope) (Response, error) {
@@ -1131,7 +1144,7 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 		return Response{}, err
 	}
 	updated := answerUpdate(req, written.result, nil, written.etag)
-	return updated, nil
+	return updated, written.untagged
 }
 
 // unrestorable is the answer to a restore of key whose preconditions

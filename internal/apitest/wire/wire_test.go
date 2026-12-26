@@ -220,6 +220,22 @@ func TestWireStringGoValues(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(math.MinInt64), ops.Operations[0].Value)
 
+	// A pointer to the number, as a nullable field holds it, is the number,
+	// and a nil one is null.
+	parsed, err = r.Table().ParseFilterMap(map[string]any{"id": new(int64(math.MaxInt64))})
+	require.NoError(t, err)
+	assert.Equal(t, int64(math.MaxInt64), parsed.AST().Root.Value)
+	created, err := r.Table().ServerCreateMap(map[string]any{
+		"key": int64(1), "id": int64(1), "big": new(uint64(math.MaxUint64)), "ratio": new(0.5), "on": new(true), "opt": new(int64(math.MinInt64)), "count": new(int64(3)),
+	})
+	require.NoError(t, err)
+	members, err := created.Members()
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"key":1,"id":"1","big":"18446744073709551615","ratio":"0.5","on":"true","opt":"-9223372036854775808","count":3}`, string(members))
+	merge, err = r.Table().ServerMergePatchMap(map[string]any{"id": new(int64(7)), "opt": (*int64)(nil)})
+	require.NoError(t, err)
+	assert.Len(t, merge.Operations, 2)
+
 	// A JSON number decoded into the map, as a request body holds one, is
 	// still the bare form.
 	_, err = r.Table().ParseFilterMap(map[string]any{"id": json.Number("5")})

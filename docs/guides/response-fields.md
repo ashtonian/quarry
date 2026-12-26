@@ -12,6 +12,7 @@ What a mask may name:
 - A field the field-name tag hides (`json:"-"`) is no field of the response, and neither is a field whose column `ReadColumns` leaves out, query-only columns included: it is zero in every item.
 - The error for either reads as it does for a name the type lacks, so it does not tell a client which fields the server withholds.
 - A mask names top-level members; a path into a document is no field.
+- `*` alone (`filter.EveryField`) names every field: the request reads and answers as one without a mask, and `ListRequest.EveryField` and `GetRequest.EveryField` report it. A name beside it is E2067. A server that leaves out of its answers the fields a caller may not read refuses this request instead of leaving one out, so a client that sends it can rely on every member. quarry hides no field by caller, so its own routes always answer it.
 - An expanded relation's rows take a mask of their own, `fields[<relation>]`, naming the target resource's response fields, which the list's `fields` does not narrow. Its rows read only those columns and the target's key, under `List` and `ListPartial` alike ([expand related rows](related-rows.md#expand-related-rows)).
 
 `ListPartial(ctx, req, scope)` reads the page under the mask.

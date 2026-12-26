@@ -6,6 +6,7 @@ export type {
   BodyCapabilities,
   CapabilityFilter,
   CreateInput,
+  EveryField,
   ExpandableField,
   ExpandFields,
   FacetableField,

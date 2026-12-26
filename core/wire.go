@@ -116,8 +116,10 @@ func (g *SchemaGenerator) MemberWire(t reflect.Type, path []string) (Wire, error
 //     ("1.0", "1e3"), as quarry reads integers anywhere;
 //   - a bare JSON number (json.Number, which request bodies decode to) is an
 //     error naming the expected form;
-//   - a Go number or bool, as code and policy pass, is the value itself;
-//   - nil passes through, for the caller's null rules.
+//   - a Go number or bool, as code and policy pass, is the value itself, of a
+//     named type or behind a pointer too;
+//   - nil, or a nil pointer, passes through as nil, for the caller's null
+//     rules.
 func FromWire(w Wire, t FieldType, v any) (any, error) {
 	if w != WireString || v == nil {
 		return v, nil
@@ -134,7 +136,20 @@ func FromWire(w Wire, t FieldType, v any) (any, error) {
 		float32, float64:
 		return v, nil
 	}
-	err := fmt.Errorf("expected the value as a JSON string holding it, got %s", corebase.JSONKind(v))
+	held, err := corebase.Follow(v)
+	if err != nil || !held.IsValid() {
+		return nil, err
+	}
+	kind := held.Kind()
+	if kind == reflect.Bool || corebase.IsNumericKind(kind) {
+		return v, nil
+	}
+	isPointer := reflect.TypeOf(v).Kind() == reflect.Pointer
+	if isPointer {
+		value, pointerErr := FromWire(w, t, held.Interface())
+		return value, pointerErr
+	}
+	err = fmt.Errorf("expected the value as a JSON string holding it, got %s", corebase.JSONKind(v))
 	return nil, err
 }
 

@@ -255,6 +255,7 @@ func (e ProductListBodyFacets) Valid() bool {
 
 // Defines values for ProductListBodyFields.
 const (
+	ProductListBodyFieldsAsterisk   ProductListBodyFields = "*"
 	ProductListBodyFieldsCategory   ProductListBodyFields = "category"
 	ProductListBodyFieldsCreatedAt  ProductListBodyFields = "created_at"
 	ProductListBodyFieldsDeletedAt  ProductListBodyFields = "deleted_at"
@@ -270,6 +271,8 @@ const (
 // Valid indicates whether the value is a known member of the ProductListBodyFields enum.
 func (e ProductListBodyFields) Valid() bool {
 	switch e {
+	case ProductListBodyFieldsAsterisk:
+		return true
 	case ProductListBodyFieldsCategory:
 		return true
 	case ProductListBodyFieldsCreatedAt:
@@ -558,6 +561,7 @@ func (e ListProductParamsFacets) Valid() bool {
 
 // Defines values for ListProductParamsFields.
 const (
+	ListProductParamsFieldsAsterisk   ListProductParamsFields = "*"
 	ListProductParamsFieldsCategory   ListProductParamsFields = "category"
 	ListProductParamsFieldsCreatedAt  ListProductParamsFields = "created_at"
 	ListProductParamsFieldsDeletedAt  ListProductParamsFields = "deleted_at"
@@ -573,6 +577,8 @@ const (
 // Valid indicates whether the value is a known member of the ListProductParamsFields enum.
 func (e ListProductParamsFields) Valid() bool {
 	switch e {
+	case ListProductParamsFieldsAsterisk:
+		return true
 	case ListProductParamsFieldsCategory:
 		return true
 	case ListProductParamsFieldsCreatedAt:
@@ -633,6 +639,7 @@ func (e CreateProductParamsResolution) Valid() bool {
 
 // Defines values for GetProductParamsFields.
 const (
+	GetProductParamsFieldsAsterisk   GetProductParamsFields = "*"
 	GetProductParamsFieldsCategory   GetProductParamsFields = "category"
 	GetProductParamsFieldsCreatedAt  GetProductParamsFields = "created_at"
 	GetProductParamsFieldsDeletedAt  GetProductParamsFields = "deleted_at"
@@ -648,6 +655,8 @@ const (
 // Valid indicates whether the value is a known member of the GetProductParamsFields enum.
 func (e GetProductParamsFields) Valid() bool {
 	switch e {
+	case GetProductParamsFieldsAsterisk:
+		return true
 	case GetProductParamsFieldsCategory:
 		return true
 	case GetProductParamsFieldsCreatedAt:
@@ -1967,7 +1976,7 @@ type ListProductParams struct {
 	// Facets The fields whose counts the page carries in facets.
 	Facets *[]ListProductParamsFacets `form:"facets,omitempty" json:"facets,omitempty"`
 
-	// Fields The members each row carries.
+	// Fields The members each row carries; "*" alone names every one.
 	Fields *[]ListProductParamsFields `form:"fields,omitempty" json:"fields,omitempty"`
 
 	// Prefer handling=strict refuses a preference the route does not apply (E2102).
@@ -2119,7 +2128,7 @@ type DeleteProductParams struct {
 
 // GetProductParams defines parameters for GetProduct.
 type GetProductParams struct {
-	// Fields The members each row carries.
+	// Fields The members each row carries; "*" alone names every one.
 	Fields *[]GetProductParamsFields `form:"fields,omitempty" json:"fields,omitempty"`
 
 	// Prefer handling=strict refuses a preference the route does not apply (E2102).

@@ -51,7 +51,7 @@ An exact key is matched before a pattern, and patterns most specific first. `pat
 
 ## How each value is judged
 
-A field tagged `json:",string"` takes its value as a JSON string holding it (`{"id":"9007199254740993"}`), as it reads in responses; a bare JSON number is E2077, while a Go number passed in code is the value. A `test` compares canonical text, and a `copy` or `move` between a quoted and an unquoted field is refused ([quoted values](../reference/struct-tags.md#quoted-values)).
+A field tagged `json:",string"` takes its value as a JSON string holding it (`{"id":"9007199254740993"}`), as it reads in responses; a bare JSON number is E2077, while a Go number passed in code, or a pointer to one, is the value. A `test` compares canonical text, and a `copy` or `move` between a quoted and an unquoted field is refused ([quoted values](../reference/struct-tags.md#quoted-values)).
 
 Both wire formats judge each value by one rule:
 

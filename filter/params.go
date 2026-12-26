@@ -28,6 +28,10 @@ const (
 	ParamExpand         = "expand"          // comma-separated relation fields whose rows _expanded carries
 )
 
+// EveryField, alone in a response field mask (ParamFields), asks for every
+// field of the response.
+const EveryField = "*"
+
 // ExpandFieldsParam is the parameter that holds the field mask of an
 // expanded relation's rows, fields[<relation>]: comma-separated in a query
 // string, an array in a list body.

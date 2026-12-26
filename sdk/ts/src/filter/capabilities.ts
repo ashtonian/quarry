@@ -250,6 +250,9 @@ export type AggregateName<X> = Declared<X> extends true ? Caps<X>["aggregate"] :
 /** The names a list of X's field mask may hold: any name for a row type. */
 export type MaskField<X> = Declared<X> extends true ? Caps<X>["mask"] : string;
 
+/** The field mask that asks for every member of the response, alone in `fields`. */
+export type EveryField = readonly ["*"];
+
 /** The relations and paths a list of X may expand (`expand`): any name for a row type. */
 export type ExpandableField<X> = Declared<X> extends true ? Caps<X>["expand"] : string;
 

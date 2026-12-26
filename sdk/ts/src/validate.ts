@@ -470,9 +470,14 @@ export class SchemaValidator {
 
   /** Validate a `fields` mask. Throws unless each name is a field the
    *  response carries (E2071, as the server); a blank name is skipped, as
-   *  the server skips it. A schema without a `mask` checks nothing. */
+   *  the server skips it. `*` asks for every field and stands alone (E2067).
+   *  A schema without a `mask` checks nothing. */
   validateFields(fields: readonly string[]): void {
-    this.checkMask(fields, (field) => `response field '${field}' does not exist`);
+    const names = listNames(fields);
+    this.checkMask(names.filter((name) => name !== "*"), (field) => `response field '${field}' does not exist`);
+    if (this.schema.mask && names.length > 1 && names.includes("*")) {
+      throw new SchemaValidationError("fields", Code.InvalidListParam, "* names every field, and stands alone in fields");
+    }
   }
 
   private checkMask(fields: readonly string[], unknown: (field: string) => string): void {

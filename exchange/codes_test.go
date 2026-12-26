@@ -384,6 +384,12 @@ func TestEveryCodeIsAnsweredWithItsStatus(t *testing.T) {
 		// The codes below are raised once a store has read or written, which
 		// no store here runs; the corpus raises each on every provider
 		// (TestCorpus/SDKWire records them). Each is the error quarry returns.
+		quarryerr.CodeConflictTargetUnusable: func() Response {
+			refused := quarryerr.NewError(quarryerr.CodeConflictTargetUnusable, "the database resolves no conflict on target $key: the constraint items_id, which holds it, is deferrable",
+				quarryerr.WithDetail(quarryerr.DetailConstraint, "items_id"), quarryerr.WithParameter(ParamOnConflict))
+			res := answer(fmt.Errorf("quarry: items: %w", refused))
+			return res
+		},
 		quarryerr.CodeStoredValueDiffers: func() Response {
 			judged := quarryerr.NewError(quarryerr.CodeStoredValueDiffers, `member "owner" is not written by a replace, and its value is not the stored one`,
 				quarryerr.WithPath("/owner"), quarryerr.WithField("owner"))
@@ -516,7 +522,7 @@ func TestCodes_TheGrammarsListTheCatalog(t *testing.T) {
 	discovery := []quarryerr.Code{quarryerr.CodeSchemaNotFound, quarryerr.CodeSchemaEncodingFailed, quarryerr.CodeSchemaViewFailed}
 	create := []quarryerr.Code{
 		quarryerr.CodeRequiredMember, quarryerr.CodeMemberNotWritable, quarryerr.CodeTooManyCreateRows, quarryerr.CodeDuplicateBatchRows,
-		quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled,
+		quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled, quarryerr.CodeConflictTargetUnusable,
 	}
 	replace := []quarryerr.Code{quarryerr.CodeStoredValueDiffers}
 	bodies := []quarryerr.Code{quarryerr.CodeUnsupportedMediaType}

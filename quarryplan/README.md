@@ -73,7 +73,7 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 - **`*GetPlan`** holds `Rows`, `Keys` and `Include`.
 - **`IncludeQueries`** returns the statements that read the related keys a `ReadPlan` (a `*ListPlan` or a `*GetPlan`) includes, for the owner keys of its rows. A nil plan is an error.
 - **`Facets`** compiles a facets request into its `*filter.FacetQuery`.
-- **`ListQuery`** returns a `*filtersql.ListQuery` builder over the resource's schemas.
+- **`ListQuery`** returns a `*filtersql.ListQuery` builder over the resource's schemas. It takes no `quarry.Scope`, so its statements carry no tenant, no live-rows condition and no policy: add them to the statement yourself ([list query options](../docs/reference/list-query.md#list-query-options)), or use `List`, which composes them.
 
 ### Writes
 
@@ -81,7 +81,7 @@ Each function takes the resource first, after `ctx` where there is one: `quarryp
 - **`*UpdatePlan`:** `Current` or `Lock`, then `Conflict`, `Owner`, `Relations`, `Touch` and `Reread`, each rendered for the keys the statement before returned. `Writes`, `Assigns`, `MaxRows`, `HasConflict` and `HasRelations` describe it.
 - **`*ReplacePlan[T]`:** an `*UpdatePlan` and `Judge`, the check of the members the body named that it does not write against the rows `Current` or `Owner` returned.
 - **`*UpdateBatchPlan`:** `Chunks`, each `UpdateBatchChunk`'s `Keys`, `Current` and `Owner`.
-- **`*DeletePlan`:** a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`.
+- **`*DeletePlan`:** a soft delete's `Soft` update, or a hard delete's `Lock`, `Pairs` and `Owner`. `Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`), which only the rows the statements return can answer.
 
 ### Describe
 

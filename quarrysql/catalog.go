@@ -24,10 +24,12 @@ import (
 // Each row is of one table present, by its name in the parameter, and of
 // one kind: a column ('c', its name), generated and hidden ones included
 // (pragma_table_xinfo), as a statement may name each, with its place in the
-// primary key, 0 for none, whether it is declared NOT NULL, and whether it
-// declares a default or is generated, so the database fills it; or a key
+// primary key, 0 for none, whether it is declared NOT NULL, whether it
+// declares a default or is generated, so the database fills it, and whether its
+// type gives it text affinity, which compares a text as it is; or a key
 // column of a unique index over whole rows ('i', the index's name, its
-// origin and the column), in index order, and one with no index for a table
+// origin, the column and the collation the index compares it by), in index
+// order, and one with no index for a table
 // or view present without one. A table absent from every schema has no row. An
 // index over an expression has a column without a name, and is left out
 // as it is read (scanCatalog). An index row also says whether the index is
@@ -49,14 +51,15 @@ present AS (
 	WHERE EXISTS (SELECT 1 FROM pragma_table_list(named.tbl) AS t WHERE named.schema IS NULL OR t.schema = named.schema)
 )
 SELECT present.name, 'c', col.name, '', NULL, col.cid, 0, '', col.pk, col."notnull",
-	col.dflt_value IS NOT NULL OR col.hidden IN (2, 3)
+	col.dflt_value IS NOT NULL OR col.hidden IN (2, 3), '',
+	col.type NOT LIKE '%INT%' AND (col.type LIKE '%CHAR%' OR col.type LIKE '%CLOB%' OR col.type LIKE '%TEXT%')
 FROM present
 JOIN pragma_table_xinfo(present.tbl, present.schema) AS col
 UNION ALL
-SELECT present.name, 'i', coalesce(il.name, ''), coalesce(il.origin, ''), ii.name, coalesce(ii.seqno, 0), coalesce(il.partial, 0), coalesce(present.schema, ''), 0, 0, 0
+SELECT present.name, 'i', coalesce(il.name, ''), coalesce(il.origin, ''), ii.name, coalesce(ii.seqno, 0), coalesce(il.partial, 0), coalesce(present.schema, ''), 0, 0, 0, coalesce(ii.coll, ''), 0
 FROM present
 LEFT JOIN pragma_index_list(present.tbl, present.schema) AS il ON il."unique"
-LEFT JOIN pragma_index_info(il.name, present.schema) AS ii
+LEFT JOIN pragma_index_xinfo(il.name, present.schema) AS ii ON ii."key"
 ORDER BY 1, 2, 3, 6`
 
 // predicateSQL reads, from a schema's sqlite_schema, the statement that
@@ -64,6 +67,18 @@ ORDER BY 1, 2, 3, 6`
 // SQLite keeps it: the predicate of a partial index is in no pragma's
 // answer. %s is the schema, quoted.
 const predicateSQL = `SELECT name, sql FROM %s.sqlite_schema WHERE type = 'index' AND name IN (SELECT value FROM json_each(?1))`
+
+// comparisonSQL reads how a column compares text, which no pragma says: a
+// text beside none of the column's own takes its collation, which SQLite gives
+// a compound SELECT's column from its first (sqlplan.SameTexts). It says
+// whether the column holds "a" and "A" equal, as under NOCASE, and "a" and
+// "a ", as under RTRIM. %[1]d numbers the column, %[2]s is the column and
+// %[3]s its table, quoted. A statement asks of several, joined by UNION ALL.
+const comparisonSQL = `SELECT %[1]d, * FROM (WITH k(v) AS MATERIALIZED (SELECT %[2]s FROM %[3]s WHERE FALSE UNION ALL SELECT 'a') SELECT v = 'A', v = 'a ' FROM k)`
+
+// maxComparisons is the most columns one statement asks comparisonSQL of,
+// under the 500 terms SQLite takes in a compound SELECT.
+const maxComparisons = 200
 
 // foreignSQL reads the foreign keys of the tables its parameter names, as
 // catalogSQL's do: a row for each column of each foreign key, in its
@@ -101,8 +116,9 @@ type catalog struct {
 
 // ReadCatalog reads tables' columns and unique indexes, the stage
 // observe.StageCatalog of op, then their foreign keys, the stage
-// observe.StageConstraints, sent together within ctx's deadline, the
-// catalog timeout (sqlexec.Catalog). An index SQLite names
+// observe.StageConstraints, sent together, and then what those leave out, by
+// statements of the same stage (readPredicates, readComparisons), within
+// ctx's deadline, the catalog timeout (sqlexec.Catalog). An index SQLite names
 // itself, a UNIQUE or PRIMARY KEY clause's, has no name, nor has a
 // foreign key: SQLite keeps none of the clause's.
 func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []string) (backend.CatalogRead, error) {
@@ -115,10 +131,10 @@ func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []s
 		FoldName:    dialect.SQLite{}.FoldIdent,
 		Constraints: map[string]backend.TableConstraints{},
 	}
-	var partials []pendingIndex
+	var scanned scannedTables
 	scanTables := func(rows backend.Rows) error {
 		var scanErr error
-		partials, scanErr = scanCatalog(rows, read)
+		scanned, scanErr = scanCatalog(rows, read)
 		return scanErr
 	}
 	scanForeign := func(rows backend.Rows) error {
@@ -131,11 +147,131 @@ func (c catalog) ReadCatalog(ctx context.Context, op backend.Request, tables []s
 	if err != nil {
 		return backend.CatalogRead{}, err
 	}
-	err = c.readPredicates(ctx, op, partials, read)
+	err = c.readComparisons(ctx, op, scanned, read)
+	if err != nil {
+		return backend.CatalogRead{}, err
+	}
+	scanned.keep(read)
+	err = c.readPredicates(ctx, op, scanned.partials, read)
 	if err != nil {
 		return backend.CatalogRead{}, err
 	}
 	return read, nil
+}
+
+// readComparisons reads how the columns of scanned's unique indexes over every
+// row compare text (comparisonSQL), the stage observe.StageConstraints of op:
+// a statement for each maxComparisons columns, sent together, and none when
+// there are none. A
+// column the index tells apart texts of that the column holds equal is Finer in
+// it, and one that compares as quarry pairs no key is Unpaired. In read, a text
+// column that compares as its BINARY index does is Bytewise.
+func (c catalog) readComparisons(ctx context.Context, op backend.Request, scanned scannedTables, read backend.CatalogRead) error {
+	indexes := scanned.whole
+	type columnOf struct{ table, column string }
+	compares := map[columnOf]*comparison{}
+	var asked []*comparison
+	var questions []string
+	for _, index := range indexes {
+		for _, column := range index.index.Columns {
+			of := columnOf{table: index.quoted(), column: column}
+			_, again := compares[of]
+			if again {
+				continue
+			}
+			compared := &comparison{}
+			compares[of] = compared
+			question := fmt.Sprintf(comparisonSQL, len(asked), dialect.SQLite{}.QuoteIdent(column), of.table)
+			asked, questions = append(asked, compared), append(questions, question)
+		}
+	}
+	scan := func(rows backend.Rows) error {
+		err := scanComparisons(rows, asked)
+		return err
+	}
+	var steps []sqlexec.Step
+	for part := range slices.Chunk(questions, maxComparisons) {
+		query := strings.Join(part, " UNION ALL ")
+		steps = append(steps, sqlexec.Step{Name: observe.StageConstraints, SQL: query, Read: scan})
+	}
+	if len(steps) == 0 {
+		return nil
+	}
+	err := c.on.Send(ctx, op, steps...)
+	if err != nil {
+		return err
+	}
+	for i := range indexes {
+		index := &indexes[i]
+		for at, column := range index.index.Columns {
+			compared := compares[columnOf{table: index.quoted(), column: column}]
+			collation := index.collations[at]
+			if compared.finer(collation) {
+				index.index.Finer = append(index.index.Finer, column)
+			}
+			if !pairsKeys(collation) {
+				index.index.Unpaired = append(index.index.Unpaired, column+" COLLATE "+collation)
+			}
+			folded := read.FoldName(column)
+			if collation == collateBinary && !compared.finer(collation) && scanned.keys[index.table].text[folded] {
+				bytewise := read.Columns[index.table][folded]
+				bytewise.Bytewise = true
+				read.Columns[index.table][folded] = bytewise
+			}
+		}
+	}
+	return nil
+}
+
+// The collations SQLite has built in, by the names its pragmas give them.
+const (
+	collateBinary = "BINARY"
+	collateNoCase = "NOCASE"
+)
+
+// pairsKeys reports whether quarry pairs a key with its row in a key column of
+// collation. It does in no RTRIM column, nor in one of a collation the
+// application registers.
+func pairsKeys(collation string) bool {
+	switch collation {
+	case collateBinary, collateNoCase, DecimalCollation:
+		return true
+	}
+	return false
+}
+
+// comparison is how a column compares text (comparisonSQL).
+type comparison struct {
+	noCase, noTrailingSpace bool
+}
+
+// scanComparisons scans comparisonSQL's rows into the comparisons of asked
+// they number.
+func scanComparisons(rows backend.Rows, asked []*comparison) error {
+	for rows.Next() {
+		var at int
+		var read comparison
+		err := rows.Scan(&at, &read.noCase, &read.noTrailingSpace)
+		if err != nil {
+			return err
+		}
+		*asked[at] = read
+	}
+	err := rows.Err()
+	return err
+}
+
+// finer reports whether an index of collation tells apart two texts the
+// column holds equal.
+func (c *comparison) finer(collation string) bool {
+	switch collation {
+	case collateBinary:
+		finer := c.noCase || c.noTrailingSpace
+		return finer
+	case collateNoCase:
+		return c.noTrailingSpace
+	}
+	return false
 }
 
 // readPredicates reads the predicates of partials, the partial unique
@@ -300,45 +436,77 @@ func namedTables(tables []string) (string, error) {
 	return text, nil
 }
 
-// scanCatalog adds the rows of catalogSQL to read: each table present,
-// each of its columns, by its name folded as SQLite compares it, and each
-// of its unique indexes whose every column has a name, but the partial
-// ones, which it returns for their predicates to be read
-// (catalog.readPredicates). A table's columns come before its indexes, and
-// the rows of one index are adjacent, in index order.
-func scanCatalog(rows backend.Rows, read backend.CatalogRead) ([]pendingIndex, error) {
+// scannedTables is what scanCatalog leaves to be read further before it is
+// kept: each table's unique indexes whose every column has a name, those over
+// every row (catalog.readComparisons) and the partial ones
+// (catalog.readPredicates), and its keys, by its name in the parameter.
+type scannedTables struct {
+	whole, partials []pendingIndex
+	keys            map[string]*tableKey
+}
+
+// keep adds the indexes over every row to read, and what they say of each
+// table's key.
+func (s scannedTables) keep(read backend.CatalogRead) {
+	for _, index := range s.whole {
+		index.keep(read)
+	}
+	for table, key := range s.keys {
+		constraints := read.Constraints[table]
+		rowid, isRowid := key.rowid(constraints.Unique)
+		if isRowid {
+			folded := read.FoldName(rowid)
+			column := read.Columns[table][folded]
+			column.HasDefault = true
+			read.Columns[table][folded] = column
+		}
+		constraints.Unique = key.complete(constraints.Unique, read.FoldName)
+		read.Constraints[table] = constraints
+	}
+}
+
+// scanCatalog adds the tables and columns of catalogSQL's rows to read: each
+// table present, and each of its columns, by its name folded as SQLite compares
+// it. It returns the tables' unique indexes and keys. A table's columns come
+// before its indexes, and the rows of one index are adjacent, in index order.
+func scanCatalog(rows backend.Rows, read backend.CatalogRead) (scannedTables, error) {
 	var pending pendingIndex
-	var partials []pendingIndex
-	keys := map[string]*tableKey{}
+	scanned := scannedTables{keys: map[string]*tableKey{}}
+	keys := scanned.keys
 	settle := func() {
-		if pending.partial && pending.name != "" && !pending.overExpression {
-			partials = append(partials, pending)
+		if pending.name == "" || pending.overExpression {
 			return
 		}
-		pending.keep(read)
+		if pending.partial {
+			scanned.partials = append(scanned.partials, pending)
+			return
+		}
+		scanned.whole = append(scanned.whole, pending)
 	}
 	for rows.Next() {
 		var (
-			table, kind, name, origin, schema string
-			column                            sql.NullString
+			table, kind, name, origin, schema, collation string
+
+			column sql.NullString
 			// seq orders the rows alone.
-			seq, keyPlace            int
-			partial, notNull, filled bool
+			seq, keyPlace                  int
+			partial, notNull, filled, text bool
 		)
-		err := rows.Scan(&table, &kind, &name, &origin, &column, &seq, &partial, &schema, &keyPlace, &notNull, &filled)
+		err := rows.Scan(&table, &kind, &name, &origin, &column, &seq, &partial, &schema, &keyPlace, &notNull, &filled, &collation, &text)
 		if err != nil {
-			return nil, err
+			return scannedTables{}, err
 		}
 		_, seen := read.Columns[table]
 		if !seen {
 			read.Columns[table] = map[string]core.CatalogColumn{}
 			read.Constraints[table] = backend.TableConstraints{}
-			keys[table] = &tableKey{notNull: map[string]bool{}}
+			keys[table] = &tableKey{notNull: map[string]bool{}, text: map[string]bool{}}
 		}
 		if kind == "c" {
 			folded := read.FoldName(name)
 			read.Columns[table][folded] = core.CatalogColumn{HasDefault: filled}
 			keys[table].notNull[folded] = notNull
+			keys[table].text[folded] = text
 			if keyPlace > 0 {
 				keys[table].columns = append(keys[table].columns, keyColumn{place: keyPlace, name: name})
 			}
@@ -361,33 +529,23 @@ func scanCatalog(rows backend.Rows, read backend.CatalogRead) ([]pendingIndex, e
 			continue
 		}
 		pending.index.Columns = append(pending.index.Columns, column.String)
+		pending.collations = append(pending.collations, collation)
 	}
 	settle()
 	err := rows.Err()
 	if err != nil {
-		return nil, err
+		return scannedTables{}, err
 	}
-	for table, key := range keys {
-		constraints := read.Constraints[table]
-		rowid, isRowid := key.rowid(constraints.Unique)
-		if isRowid {
-			folded := read.FoldName(rowid)
-			column := read.Columns[table][folded]
-			column.HasDefault = true
-			read.Columns[table][folded] = column
-		}
-		constraints.Unique = key.complete(constraints.Unique, read.FoldName)
-		read.Constraints[table] = constraints
-	}
-	return partials, nil
+	return scanned, nil
 }
 
 // tableKey is what SQLite's column list says of a table's keys: the
-// primary key's columns, and which columns are declared NOT NULL, by folded
-// name.
+// primary key's columns, and which columns are declared NOT NULL and which
+// have text affinity, by folded name.
 type tableKey struct {
 	columns []keyColumn
 	notNull map[string]bool
+	text    map[string]bool
 }
 
 // keyColumn is a column of a table's primary key, at its place in it.
@@ -445,20 +603,30 @@ func (k *tableKey) complete(indexes []backend.UniqueIndex, fold func(string) str
 
 // pendingIndex is the index scanCatalog is reading the rows of: of table,
 // SQLite's name for it, name, in schema, the table's; empty before the
-// first. partial marks a partial index.
+// first. collations are those it compares each of the index's columns by, and
+// partial marks a partial index.
 type pendingIndex struct {
 	table, name, schema string
 	index               backend.UniqueIndex
+	collations          []string
 	overExpression      bool
 	partial             bool
 }
 
-// keep adds the index to its table's constraints in read, unless it is
-// none or over an expression.
-func (p pendingIndex) keep(read backend.CatalogRead) {
-	if p.name == "" || p.overExpression {
-		return
+// quoted is the index's table as a statement names it, in its schema.
+func (p pendingIndex) quoted() string {
+	bare := p.table
+	_, unqualified, qualified := strings.Cut(p.table, ".")
+	if qualified {
+		bare = unqualified
 	}
+	d := dialect.SQLite{}
+	name := d.QuoteIdent(p.schema) + "." + d.QuoteIdent(bare)
+	return name
+}
+
+// keep adds the index to its table's constraints in read.
+func (p pendingIndex) keep(read backend.CatalogRead) {
 	c := read.Constraints[p.table]
 	c.Unique = append(c.Unique, p.index)
 	read.Constraints[p.table] = c

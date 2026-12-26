@@ -46,6 +46,12 @@ type CatalogColumn struct {
 	// their sort order.
 	Enum   bool
 	Labels []string
+	// Bytewise reports a column of text, or of an enum, that holds two
+	// values equal only where their texts are the same, byte for byte: not a
+	// citext column, one of a nondeterministic collation or a char(n) one. On
+	// SQLite it is set for a text column of a unique index, of the collation
+	// BINARY. It is false where the catalog does not say.
+	Bytewise bool
 	// Resolution is the finest step a timestamp column, or one of an array
 	// of them, stores, by the precision its type declares, through any
 	// domain: a microsecond for one that declares none, a millisecond for

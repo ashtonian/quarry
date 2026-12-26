@@ -235,6 +235,9 @@ func (k *keptKeys) Deleted(rows backend.Rows) error {
 	return err
 }
 
+// Pair asks nothing: the sink compares keys by their stored text.
+func (k *keptKeys) Pair(backend.SameTexts) error { return nil }
+
 func (k *keptKeys) Judge() error { return nil }
 
 // Locked keeps the keys of the rows a delete's Lock returned, each row the

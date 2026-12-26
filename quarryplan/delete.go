@@ -123,7 +123,10 @@ func (p *DeletePlan) Owner(locked []quarry.Key) (*Statement, error) {
 // (DeletePlan.Soft); otherwise the statements that remove the target's
 // rows and their pairs, under the floor a list in s reads (the tenant,
 // live rows unless s.IncludeDeleted, s.Policy). Its refusals are
-// quarry.Resource.Delete's.
+// quarry.Resource.Delete's, and quarry.RequireAll is refused with
+// quarry.ErrUnsupported: a key that selects no row is known only once the
+// statements have run, so the caller compares the rows they return with the
+// keys it named and rolls the transaction back.
 func Delete(table *quarry.Table, target quarry.Target, s quarry.Scope, opts ...quarry.DeleteOption) (*DeletePlan, error) {
 	inner, err := engine.Of(table).BuildDelete(target, engine.Scope(s), opts...)
 	if err != nil {

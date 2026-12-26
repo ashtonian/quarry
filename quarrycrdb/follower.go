@@ -87,7 +87,7 @@ type readOnly struct {
 	sqlexec.Tx
 }
 
-func (readOnly) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(sqlexec.Conn, backend.Request) error) error {
+func (readOnly) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(backend.Violation) error, _ func(sqlexec.Conn, backend.Request) error) error {
 	unsupported := &quarryerr.UnsupportedError{Provider: Name, Capability: followerReadCapability}
 	err := fmt.Errorf("quarry: %s: %w", op.Table, unsupported)
 	return err

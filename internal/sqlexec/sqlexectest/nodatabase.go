@@ -26,7 +26,7 @@ func (n NoDatabase) Send(context.Context, backend.Request, ...sqlexec.Step) erro
 	return n.Verdict
 }
 
-func (n NoDatabase) Transact(context.Context, backend.Request, time.Duration, func(sqlexec.Conn, backend.Request) error) error {
+func (n NoDatabase) Transact(context.Context, backend.Request, time.Duration, func(backend.Violation) error, func(sqlexec.Conn, backend.Request) error) error {
 	return n.Verdict
 }
 

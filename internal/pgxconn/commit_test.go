@@ -43,7 +43,7 @@ func TestCommitOutcome_SaysWhetherTheCommitMayHaveTaken(t *testing.T) {
 		{"the settle timeout run out in flight", context.DeadlineExceeded, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := commitOutcome(tc.err, nil)
+			err := commitOutcome(tc.err, nil, nil)
 			require.ErrorIs(t, err, tc.err)
 			assert.Equal(t, tc.unknown, errors.Is(err, backend.ErrCommitUnknown))
 			assert.Equal(t, tc.serialization, errors.Is(err, backend.ErrSerialization))
@@ -55,7 +55,7 @@ func TestCommitOutcome_SaysWhetherTheCommitMayHaveTaken(t *testing.T) {
 			}
 		})
 	}
-	require.NoError(t, commitOutcome(nil, nil))
+	require.NoError(t, commitOutcome(nil, nil, nil))
 }
 
 // committedTx is a pgx.Tx whose COMMIT ends with err.

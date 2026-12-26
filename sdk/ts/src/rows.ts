@@ -2,7 +2,7 @@
 // exchange.Routes), beside a list's pages (filter/types.ts) and a patch's
 // answer (patch/types.ts).
 
-import type { ExpandableField, ExpandFields, IncludableField, MaskField } from "./filter/capabilities.js";
+import type { EveryField, ExpandableField, ExpandFields, IncludableField, MaskField } from "./filter/capabilities.js";
 import type { BatchItemError } from "./patch/types.js";
 
 /**
@@ -14,8 +14,9 @@ import type { BatchItemError } from "./patch/types.js";
 export interface GetOptions<X> {
   /** `include` — relation fields whose related IDs the row carries in `_relations`. */
   include?: readonly IncludableField<X>[];
-  /** `fields` — the response field mask: the members the row carries. */
-  fields?: readonly MaskField<X>[];
+  /** `fields` — the response field mask: the members the row carries; `["*"]`
+   *  asks for every one. */
+  fields?: readonly MaskField<X>[] | EveryField;
   /** `expand` — expandable relation fields whose related IDs the row
    *  carries in `_relations` and whose rows it carries in `_expanded`. */
   expand?: readonly ExpandableField<X>[];

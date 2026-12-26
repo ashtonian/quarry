@@ -3537,7 +3537,8 @@
                 "parts",
                 "price",
                 "supplier_id",
-                "version"
+                "version",
+                "*"
               ],
               "type": "string"
             },
@@ -5560,7 +5561,7 @@
             "style": "form"
           },
           {
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "explode": false,
             "in": "query",
             "name": "fields",
@@ -5576,7 +5577,8 @@
                   "parts",
                   "price",
                   "supplier_id",
-                  "version"
+                  "version",
+                  "*"
                 ],
                 "type": "string"
               },
@@ -6270,7 +6272,7 @@
             }
           },
           {
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "explode": false,
             "in": "query",
             "name": "fields",
@@ -6286,7 +6288,8 @@
                   "parts",
                   "price",
                   "supplier_id",
-                  "version"
+                  "version",
+                  "*"
                 ],
                 "type": "string"
               },

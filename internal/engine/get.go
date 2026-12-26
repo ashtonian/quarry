@@ -67,6 +67,12 @@ func (req *GetRequest) FieldMembers() []string {
 	return members
 }
 
+// EveryField reports whether the request asks for every field of the
+// response by name.
+func (req *GetRequest) EveryField() bool {
+	return req.list.everyField
+}
+
 // ParseGetInput validates a get request against its resource.
 func (a *Resource) ParseGetInput(in GetInput) (*GetRequest, error) {
 	list, err := a.ParseListInput(ListInput{Include: in.Include, Fields: in.Fields, Expand: in.Expand, ExpandFields: in.ExpandFields, PageSize: 1})

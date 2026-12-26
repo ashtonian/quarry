@@ -163,6 +163,17 @@ func (req *ListRequest) FieldMembers() []string {
 	return fieldMembers
 }
 
+// EveryField reports whether the request asks for every field of the
+// response by name: a mask of filter.EveryField, "*", alone. The request reads
+// and answers as one without a mask, so Fields is empty. A server that leaves
+// out of its answers the fields a caller may not read refuses this request
+// instead when it would leave one out, so the client that sends it can rely
+// on every member being there.
+func (req *ListRequest) EveryField() bool {
+	every := (*engine.ListRequest)(req).EveryField()
+	return every
+}
+
 // ListInput is a list request in transport-neutral form: the parameters
 // ParseList reads from a query string, already typed and split.
 // ParseListInput validates it as ParseList validates a query, with the same
@@ -203,7 +214,9 @@ type ListInput struct {
 	IncludeDeleted bool
 	Search         string
 	// Facets, Include, Fields and Expand are field names. Each name is
-	// trimmed, and empty and repeated names are dropped.
+	// trimmed, and empty and repeated names are dropped. Fields may be
+	// filter.EveryField alone (ListRequest.EveryField); a name beside it is
+	// E2067.
 	Facets  []string
 	Include []string
 	Fields  []string
@@ -550,6 +563,13 @@ func (req *GetRequest) Fields() []string {
 func (req *GetRequest) FieldMembers() []string {
 	fieldMembers := (*engine.GetRequest)(req).FieldMembers()
 	return fieldMembers
+}
+
+// EveryField reports whether the request asks for every field of the
+// response by name, as ListRequest.EveryField does.
+func (req *GetRequest) EveryField() bool {
+	every := (*engine.GetRequest)(req).EveryField()
+	return every
 }
 
 // ParseGetInput validates a get request against its resource as

@@ -772,6 +772,51 @@ func TestParseListInput_FieldMask(t *testing.T) {
 	}
 }
 
+// fields=* asks for every field of the response. The request reads as one
+// without a mask, and says it asked, so a server whose answer would leave a
+// field out can refuse it.
+func TestParseList_EveryField(t *testing.T) {
+	type account struct {
+		ID    string `json:"id"    db:"id"    quarry:"filter,sort"`
+		Email string `json:"email" db:"email"`
+	}
+	accounts, err := quarry.New[account](fixture.OnSQLite, "accounts")
+	require.NoError(t, err)
+	table := accounts.Table()
+
+	fromQuery, err := table.ParseList(url.Values{filter.ParamFields: {"*"}})
+	require.NoError(t, err)
+	fromInput, err := table.ParseListInput(quarry.ListInput{Fields: []string{" * ", "", "*"}})
+	require.NoError(t, err)
+	fromBody, err := table.ParseListBody(strings.NewReader(`{"fields":["*"]}`))
+	require.NoError(t, err)
+	for _, req := range []*quarry.ListRequest{fromQuery, fromInput, fromBody} {
+		assert.True(t, req.EveryField())
+		assert.Empty(t, req.Fields(), "no mask narrows the items")
+		assert.Empty(t, req.FieldMembers())
+	}
+	got, err := table.ParseGet(url.Values{filter.ParamFields: {"*"}})
+	require.NoError(t, err)
+	assert.True(t, got.EveryField())
+	assert.Empty(t, got.Fields())
+
+	for _, fields := range []string{"", "id", "id,email"} {
+		req, err := table.ParseList(url.Values{filter.ParamFields: {fields}})
+		require.NoError(t, err)
+		assert.False(t, req.EveryField(), "fields=%s", fields)
+	}
+
+	for _, fields := range []string{"*,id", "id,*"} {
+		_, err = table.ParseList(url.Values{filter.ParamFields: {fields}})
+		var refused *quarryerr.Error
+		require.ErrorAs(t, err, &refused)
+		assert.Equal(t, quarryerr.CodeInvalidListParam.String(), refused.Code)
+		assert.Equal(t, "* names every field, and stands alone in fields", refused.Message)
+	}
+	_, err = table.ParseList(url.Values{filter.ParamFields: {"*,nmae"}})
+	require.ErrorIs(t, err, quarryerr.CodeUnknownField, "a name beside it is checked as any other")
+}
+
 // Under another field-name tag a mask still names fields by it, and its
 // members are the names encoding/json writes the same fields under: a
 // renamed field, one json names by its Go name, a promoted field, and none

@@ -709,7 +709,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -1271,7 +1271,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -2039,7 +2039,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -2048,7 +2048,8 @@
                 "type": "string",
                 "enum": [
                   "id",
-                  "text"
+                  "text",
+                  "*"
                 ]
               }
             }
@@ -2543,7 +2544,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -2552,7 +2553,8 @@
                 "type": "string",
                 "enum": [
                   "id",
-                  "text"
+                  "text",
+                  "*"
                 ]
               }
             }
@@ -3266,7 +3268,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -3276,7 +3278,8 @@
                 "enum": [
                   "qty",
                   "sku",
-                  "warehouse_id"
+                  "warehouse_id",
+                  "*"
                 ]
               }
             }
@@ -3578,7 +3581,7 @@
           {
             "name": "fields",
             "in": "query",
-            "description": "The members each row carries.",
+            "description": "The members each row carries; \"*\" alone names every one.",
             "style": "form",
             "explode": false,
             "schema": {
@@ -3588,7 +3591,8 @@
                 "enum": [
                   "qty",
                   "sku",
-                  "warehouse_id"
+                  "warehouse_id",
+                  "*"
                 ]
               }
             }
@@ -6258,7 +6262,8 @@
               "type": "string",
               "enum": [
                 "id",
-                "text"
+                "text",
+                "*"
               ]
             }
           },
@@ -6860,7 +6865,8 @@
               "enum": [
                 "qty",
                 "sku",
-                "warehouse_id"
+                "warehouse_id",
+                "*"
               ]
             }
           },

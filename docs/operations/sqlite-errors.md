@@ -35,7 +35,11 @@ Errors and symptoms of the SQLite provider, each with its cause and what to do. 
 - `commit: database is locked (5)`: the database is in rollback-journal mode and a reader's transaction held it past the busy timeout. Nothing was kept. Open it in WAL mode (`_journal_mode=WAL`).
 - `owner: database is locked (517)` (`SQLITE_BUSY_SNAPSHOT`): a write in the application's own transaction, begun `DEFERRED`, read and then lost the race to write to another writer, whatever the busy timeout. Begin the application's transactions `IMMEDIATE` (`_txlock=immediate`, as `Open` does) and retry after a rollback ([transaction mode](sqlite.md#transaction-mode)).
 - A call that hangs where it should have panicked (a goroutine dump shows it in `(*sql.Rows).close`): the panic came from inside `rows.Scan` — an `sql.Scanner` field's own `Scan` — where `database/sql` holds the rows' lock without releasing it. So closing the rows as the panic unwinds waits forever and the connection is lost. Fix the scanner. A panic anywhere else, a document's `UnmarshalJSON` included, rolls the update back and frees the connection.
-- `no such savepoint: quarrysql_update`: the caller's transaction ended under the update (a `COMMIT` or `ROLLBACK` from another goroutine on the same `*sql.Tx`).
+- `quarry.ErrTransactionRolledBack` (`the database rolled the transaction back: …`): a statement ended the whole transaction as it failed, and nothing the transaction wrote was kept. The cause after the colon says which.
+  - `constraint failed: … (1811)`: a trigger's `RAISE(ROLLBACK)`. Use `RAISE(ABORT)` for a refusal that should leave the transaction usable.
+  - `context canceled` or `context deadline exceeded`: SQLite interrupted a write. Give the transaction's writes the transaction's own deadline, not a shorter one each.
+  - `database or disk is full (13)`: free space, or raise `max_page_count`.
+  - `no transaction is open: a statement the application sent in it ended it`: one of the application's own statements on the `*sql.Tx` failed that way, or was a `COMMIT` or `ROLLBACK`. Its own error, where the application ran it, says why.
 
 ### Batch and column errors
 

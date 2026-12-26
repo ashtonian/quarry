@@ -89,6 +89,8 @@ func TestFieldWire(t *testing.T) {
 }
 
 func TestFromWire(t *testing.T) {
+	type rank int64
+	count := new(int64(9007199254740993))
 	tests := []struct {
 		t    core.FieldType
 		in   any
@@ -112,6 +114,12 @@ func TestFromWire(t *testing.T) {
 		{core.FieldTypeInt, 7, 7, ""},
 		{core.FieldTypeFloat, 0.5, 0.5, ""},
 		{core.FieldTypeBool, true, true, ""},
+		{core.FieldTypeInt, count, count, ""},
+		{core.FieldTypeInt, rank(3), rank(3), ""},
+		{core.FieldTypeInt, (*int64)(nil), nil, ""},
+		{core.FieldTypeInt, new("7"), json.Number("7"), ""},
+		{core.FieldTypeInt, new(json.Number("7")), nil, "got the bare number 7"},
+		{core.FieldTypeInt, new([]int{7}), nil, "got an array"},
 		{core.FieldTypeInt, " 1", nil, "does not hold a JSON number"},
 		{core.FieldTypeInt, "1 ", nil, "does not hold a JSON number"},
 		{core.FieldTypeInt, "+1", nil, "does not hold a JSON number"},

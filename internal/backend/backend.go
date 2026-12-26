@@ -828,7 +828,8 @@ type DeleteRequest struct {
 // and none is locked out of the key order the first statement locked in.
 type LockSink interface {
 	// Locked scans the rows a write's Lock returned: the key columns
-	// (Resource.Key), in key order, of each row it locked.
+	// (Resource.Key), in key order, of each row it locked. Each scan
+	// replaces the keys scanned before it.
 	Locked(Rows) error
 	// LockedKeys are the keys of the rows the write's first statement
 	// locked, normalized to the key columns' types: the rows Locked
@@ -839,9 +840,12 @@ type LockSink interface {
 // DeleteSink keeps a delete's rows.
 type DeleteSink interface {
 	LockSink
-	// Deleted scans the rows the delete removed, of the resource's
-	// Columns, as they stood, in any order. Each scan replaces the rows
-	// scanned before it.
+	// Reread scans the rows a delete is about to remove the pairs of, of
+	// the resource's Columns, for a resource with computed columns: the
+	// rows as they stood, which stand for those of them Deleted scans.
+	Reread(Rows) error
+	// Deleted scans rows the delete removed, of the resource's Columns, in
+	// any order. Each scan adds to the rows scanned before it.
 	Deleted(Rows) error
 	// Judge refuses the rows Deleted scanned, before the delete commits:
 	// an error it returns fails the delete, which deletes nothing, as it

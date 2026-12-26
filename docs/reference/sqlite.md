@@ -76,7 +76,7 @@ Held by `TestOnDisk_OneSnapshot`: in WAL mode another writer adds a row and a ta
 A write on the provider (a create, replace, update, delete or restore, or a batch) runs in a transaction of its own, begun on a connection taken under the caller's context, so the wait for one keeps its deadline.
 
 - The provider begins it (`BEGIN IMMEDIATE`) and settles it (`COMMIT`, `ROLLBACK`) itself, each without the context's cancellation, which could report a statement that took effect as failed.
-- On a resource scoped to a transaction (`In`) it runs under a savepoint (`quarrysql_update`) of that transaction, released once it succeeds and rolled back to otherwise, so a failed write leaves the caller's transaction as it was and usable.
+- On a resource scoped to a transaction (`In`) it runs under a savepoint (`quarrysql_update`) of that transaction, released once it succeeds and rolled back to otherwise, so a failed write leaves the caller's transaction as it was and usable, unless its failure ended the transaction.
 - Either way it settles only once every returned row has scanned: an error — a failed statement, a row that fails to scan, a cancellation — means nothing the write wrote is kept.
 - Once every statement has run the write commits (or releases its savepoint) whatever its context does since, and reports success, so an error never hides an applied write.
 - SQLite's commit always answers, so `quarry.ErrCommitUnknown` is `quarrypgx`'s alone.
@@ -84,7 +84,10 @@ A write on the provider (a create, replace, update, delete or restore, or a batc
 When the write fails:
 
 - A panic while the write runs — a type's own `UnmarshalJSON` as a row is read — rolls the transaction or savepoint back on its way to the caller, so no transaction stays open on the connection.
-- A statement can end the whole transaction itself (a trigger's `RAISE(ROLLBACK)`, `SQLITE_FULL`, an interrupt), leaving nothing to roll back: the write reports that statement's error alone, and its connection goes back to the pool outside any transaction, an in-memory database on it intact.
+- A statement can end the whole transaction itself (a trigger's `RAISE(ROLLBACK)`, `SQLITE_FULL`, an interrupt), leaving nothing to roll back.
+  - In a transaction of the write's own, the write reports that statement's error alone, and its connection goes back to the pool outside any transaction, an in-memory database on it intact.
+  - In a transaction it is scoped to, the write fails with `quarry.ErrTransactionRolledBack`, that statement's error its cause. So do every later request in the transaction and its `Commit`, none of them sent ([transactions](../guides/transactions.md)).
+  - `database/sql` does not say whether a transaction is still open, so after a statement fails in one the provider sends `BEGIN`, which SQLite refuses inside a transaction. In the application's own (`quarrysql.Tx`) it does so before each write and the `Commit` too, since a statement the application sent may have ended it. No observer stage reports the `BEGIN`.
 - A connection a failed `ROLLBACK` leaves inside a transaction is closed rather than returned holding the write lock.
 
 `Provider.Begin` begins and settles its transaction the same way, on a connection it holds until `Commit` or `Rollback`.

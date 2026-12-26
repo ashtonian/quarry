@@ -4,12 +4,14 @@ package quarrysql
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"modernc.org/sqlite"
 
 	"github.com/ashtonian/quarry"
 	"github.com/ashtonian/quarry/quarryerr"
@@ -110,11 +112,51 @@ func TestUpdate_AStatementThatEndsTheTransactionLeavesTheConnectionUsable(t *tes
 		scoped, err := items.In(tx)
 		require.NoError(t, err)
 		_, err = scoped.Update(t.Context(), rename(t, scoped, "refused"), quarry.ByID("a"), quarry.Scope{})
-		require.ErrorContains(t, err, "quarry: tagged: owner: constraint failed: the name is refused")
-		require.ErrorContains(t, err, "no such savepoint", "the savepoint ended with the transaction")
+		require.ErrorIs(t, err, quarry.ErrTransactionRolledBack)
+		require.EqualError(t, err, "the database rolled the transaction back: quarry: tagged: owner: constraint failed: the name is refused (1811)")
+		require.EqualError(t, tx.Commit(t.Context()), "quarry: sqlite: commit: "+err.Error())
 		require.NoError(t, tx.Rollback(t.Context()), "nothing is left to roll back")
 		_, err = items.Update(t.Context(), rename(t, items, "after"), quarry.ByID("a"), quarry.Scope{})
 		require.NoError(t, err)
 		assert.Equal(t, "after", storedName(t, items))
 	})
+}
+
+// SQLite ends the whole transaction of a write it interrupts, as the driver
+// has it do once the write's context is done: a request's deadline takes
+// the application's transaction with it, and no later write is kept on its
+// own.
+func TestTransact_AnInterruptedWriteEndsTheTransaction(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	// The trigger cancels the write's context and then never ends, so the
+	// interrupt always finds the write running.
+	err := sqlite.RegisterFunction("interrupted_write_started", &sqlite.FunctionImpl{
+		NArgs: 0,
+		Scalar: func(*sqlite.FunctionContext, []driver.Value) (driver.Value, error) {
+			cancel()
+			return int64(1), nil
+		},
+	})
+	require.NoError(t, err)
+	items, db := taggedItems(t)
+	_, err = db.ExecContext(t.Context(), `CREATE TRIGGER tagged_endless BEFORE UPDATE OF name ON tagged WHEN NEW.name = 'endless'
+		BEGIN SELECT count(*) FROM (WITH RECURSIVE n(i) AS (SELECT interrupted_write_started() UNION ALL SELECT i + 1 FROM n) SELECT i FROM n); END`)
+	require.NoError(t, err)
+
+	err = items.Table().Provider().Transact(t.Context(), func(txCtx context.Context, tx *quarry.Tx) error {
+		scoped, err := items.In(tx)
+		require.NoError(t, err)
+		_, err = scoped.Update(txCtx, rename(t, scoped, "first"), quarry.ByID("a"), quarry.Scope{})
+		require.NoError(t, err)
+		_, err = scoped.Update(ctx, rename(t, scoped, "endless"), quarry.ByID("a"), quarry.Scope{})
+		require.ErrorIs(t, err, quarry.ErrTransactionRolledBack)
+		require.ErrorIs(t, err, context.Canceled)
+		_, err = scoped.Update(txCtx, rename(t, scoped, "later"), quarry.ByID("a"), quarry.Scope{})
+		require.ErrorIs(t, err, quarry.ErrTransactionRolledBack)
+		return nil
+	})
+	require.ErrorIs(t, err, quarry.ErrTransactionRolledBack)
+	require.ErrorIs(t, err, context.Canceled, "the interrupt is the cause")
+	assert.Equal(t, "one", storedName(t, items))
 }

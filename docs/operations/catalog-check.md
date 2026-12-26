@@ -260,7 +260,7 @@ The verdict is the catalog as it was read. A schema change the resources must se
 
 SQLite declares no column type a resource could contradict, so the check compares no types there. The refusals above apply as they do on the other providers, and these are the differences in how it reads:
 
-- **Column names** are compared as SQLite compares them, ignoring ASCII case.
+- **Column names**, a foreign key's included, are compared as SQLite compares them, ignoring ASCII case.
 - **The key** is read from the columns' own key flags (`pragma_table_xinfo`), since an `INTEGER PRIMARY KEY` has no index.
 - **A foreign key** has no name, so a refusal names it by its columns. A connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
 - **An expression index** satisfies neither `quarry.Unique` nor `quarry.LiveUnique`.

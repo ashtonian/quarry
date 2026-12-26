@@ -125,3 +125,75 @@ func TestCheck_KeyComparison(t *testing.T) {
 		})
 	}
 }
+
+// Check compares a foreign key's columns as SQLite compares column names,
+// ignoring ASCII case: a key is a relation's however the table, or the key,
+// spells its columns.
+func TestCheck_ForeignKeyColumnsInAnyCase(t *testing.T) {
+	type order struct {
+		ID       string `json:"id" db:"id"`
+		TenantID string `json:"tenant_id" db:"tenant_id"`
+	}
+	type line struct {
+		ID       string  `json:"id" db:"id"`
+		TenantID string  `json:"tenant_id" db:"tenant_id"`
+		OrderID  *string `json:"order_id" db:"order_id"`
+	}
+	const orders = "CREATE TABLE fk_orders (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, UNIQUE (tenant_id, id))"
+	lines := func(columns, key string) string {
+		create := "CREATE TABLE fk_lines (" + columns + ", FOREIGN KEY " + key + ")"
+		return create
+	}
+	const lower, upper = "id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, order_id TEXT", "ID TEXT PRIMARY KEY, TENANT_ID TEXT NOT NULL, ORDER_ID TEXT"
+	for _, tc := range []struct {
+		name, orders, columns, key string
+	}{
+		{"one case", orders, lower, "(order_id) REFERENCES fk_orders(id)"},
+		{"the referenced column in another", orders, lower, "(order_id) REFERENCES fk_orders(ID)"},
+		{"the key's column in another", orders, lower, "(Order_ID) REFERENCES fk_orders(id)"},
+		{"the referenced table in another", orders, lower, "(order_id) REFERENCES FK_Orders(id)"},
+		{"both tables' columns in another", strings.ToUpper(orders), upper, "(ORDER_ID) REFERENCES fk_orders(ID)"},
+		{"both tables' columns in another, the key as declared", strings.ToUpper(orders), upper, "(order_id) REFERENCES fk_orders(id)"},
+		{"both tables' columns in another, the primary key unnamed", strings.ToUpper(orders), upper, "(ORDER_ID) REFERENCES fk_orders"},
+		{"a tenant pair", orders, upper, "(TENANT_ID, ORDER_ID) REFERENCES fk_orders(Tenant_ID, ID)"},
+	} {
+		ordersDef := quarry.MustDefine[order]("fk_orders", quarry.TenantColumn("tenant_id"))
+		linesDef := quarry.MustDefine[line]("fk_lines", quarry.TenantColumn("tenant_id"))
+		tenanted := strings.Contains(tc.key, "TENANT_ID")
+		var reaches []quarry.RelationOption
+		if !tenanted {
+			// A key of one column holds no tenant.
+			reaches = append(reaches, quarry.PolicyScoped())
+		}
+		for _, relation := range []struct {
+			name, action string
+			rel          quarry.ModelRelation
+			refused      bool
+		}{
+			{"Cascade", "CASCADE", quarry.Related(ordersDef, "lines", quarry.HasMany(linesDef, "order_id", quarry.OnDelete(quarry.Cascade))), false},
+			{"SetNull", "SET NULL", quarry.Related(ordersDef, "lines", quarry.HasMany(linesDef, "order_id", quarry.OnDelete(quarry.SetNull))), tenanted},
+			{"Orphan", "CASCADE", quarry.Related(ordersDef, "lines", quarry.HasMany(linesDef, "order_id", quarry.OnDelete(quarry.Orphan))), true},
+			{"BelongsTo", "NO ACTION", quarry.Related(linesDef, "order", quarry.BelongsTo(ordersDef, "order_id", reaches...)), false},
+			{"BelongsTo, Unenforced", "NO ACTION", quarry.Related(linesDef, "order", quarry.BelongsTo(ordersDef, "order_id", quarry.Unenforced())), true},
+		} {
+			t.Run(tc.name+", "+relation.name, func(t *testing.T) {
+				db := quarrysql.MemoryDB(t)
+				dbtest.Exec(t, db, tc.orders, lines(tc.columns, tc.key+" ON DELETE "+relation.action))
+				p, err := quarrysql.New(t.Context(), db)
+				require.NoError(t, err)
+				model, err := quarry.NewModel(relation.rel)
+				require.NoError(t, err)
+				_, err = model.Bind(p)
+				require.NoError(t, err)
+				err = p.Check(t.Context())
+				if !relation.refused {
+					require.NoError(t, err)
+					return
+				}
+				var refused *quarryerr.DeclarationError
+				require.ErrorAs(t, err, &refused)
+				require.Contains(t, refused.Database, "its foreign key (")
+			})
+		}
+	}
+}

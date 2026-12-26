@@ -25,13 +25,13 @@ func Cases() []kit.Case {
 		{Name: "KeysetWalk_LinguisticCollationWalksByCodePoint", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: keysetWalkLinguisticCollationWalksByCodePoint},
 		{Name: "ListQuery_CompositeKeyBreaksTies", Run: listQueryCompositeKeyBreaksTies},
 		{Name: "ListQuery_KeyBreaksTies", Run: listQueryKeyBreaksTies},
-		{Name: "ListQuery_LongSortValues", Covers: []kit.Capability{kit.SortsAndPages}, Run: longSortValues},
 		{Name: "PathWalks", Covers: []kit.Capability{kit.SortsAndPages}, Run: pathWalks},
 
 		{Name: "CanonicalOrder", Run: canonicalOrder},
 		{Name: "CanonicalOrder_SQLiteTimeColumns", Only: []kit.Kind{kit.SQLite}, Run: canonicalOrderSQLiteTimeColumns},
 
 		{Name: "SegmentedWalks", Only: []kit.Kind{kit.Postgres, kit.Cockroach}, Run: segmentedWalks},
+		{Name: "ListQuery_LongSortValues", Covers: []kit.Capability{kit.SortsAndPages}, Run: longSortValues},
 
 		{Name: "CodedWalks", Run: codedWalks},
 		{Name: "NonFiniteDecimal_SQLiteReadsThemAsNull", Only: []kit.Kind{kit.SQLite}, Run: nonFiniteDecimalSQLiteReadsThemAsNull},

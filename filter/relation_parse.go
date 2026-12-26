@@ -180,19 +180,19 @@ func relatedKeyField(f *FieldSchema, i int) (*FieldSchema, error) {
 		err := filterbase.UnresolvableRelation(f.ExternalName, "has no target resource to type its key")
 		return nil, err
 	}
-	name := rel.TargetColumns[i]
+	column := rel.TargetColumns[i]
 	if rel.TargetTable != "" {
-		name = rel.TargetKeys[i]
+		column = rel.TargetKeys[i]
 	}
-	k, ok := f.Related.SystemFields[name]
+	k, ok := f.Related.SystemFields[column]
 	if ok {
 		return k, nil
 	}
-	k, ok = f.Related.Fields[name]
-	if ok && k.Relation == nil {
+	k, ok = f.Related.FieldByColumn(column)
+	if ok {
 		return k, nil
 	}
-	err := filterbase.UnresolvableRelation(f.ExternalName, fmt.Sprintf("has a target, %s, that declares no key field %q", rel.RelatedTable(), name))
+	err := filterbase.UnresolvableRelation(f.ExternalName, fmt.Sprintf("has a target, %s, that declares no key field %q", rel.RelatedTable(), column))
 	return nil, err
 }
 

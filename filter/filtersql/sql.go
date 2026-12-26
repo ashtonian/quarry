@@ -700,11 +700,9 @@ func tenantColumnType(schema *filter.ResourceSchema, column string) core.FieldTy
 	if ok {
 		return systemField.DataType
 	}
-	for _, f := range schema.Fields {
-		matched := f.Relation == nil && f.Path == nil && f.RowColumn() == column
-		if matched {
-			return f.DataType
-		}
+	field, ok := schema.FieldByColumn(column)
+	if ok {
+		return field.DataType
 	}
 	return ""
 }

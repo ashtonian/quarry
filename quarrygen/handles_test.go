@@ -364,6 +364,7 @@ func use(row %[4]sRow) {
 	%[5]sInline.Eq(row.Inline)
 	%[5]sTags.Some(%[5]sTags.Element().Eq("a"))
 	%[5]sTagsValue.Eq("a")
+	_ = []client.Operation{%[5]sMarks.Append("a"), %[5]sEvents.Append(map[string]any{"kind": "start"}), %[5]sRaw.Append(1)}
 }`
 	for _, tt := range []struct {
 		name, pkg, subdir, modelImport, qualifier, handles string

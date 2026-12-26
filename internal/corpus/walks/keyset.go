@@ -597,6 +597,61 @@ func listQueryKeyBreaksTies(t *testing.T, engine kit.Engine) {
 	})
 }
 
+// aliasedRow exposes its key column, id, as key, and another column as id.
+type aliasedRow struct {
+	Key   int64  `json:"key"  db:"id"     quarry:"filter,sort"`
+	ExtID string `json:"id"   db:"ext_id" quarry:"filter,sort"`
+	Name  string `json:"name" db:"name"   quarry:"filter,sort"`
+}
+
+// aliasedPair exposes each column of its key under the other's name.
+type aliasedPair struct {
+	A int64 `json:"b" db:"a" quarry:"filter,sort"`
+	B int64 `json:"a" db:"b" quarry:"filter,sort"`
+}
+
+// A key column is found by its column, whatever the JSON names of the
+// row's fields: a list whose other columns all tie ends on the key and
+// walks every row, whether the sort names no field, the key, or the field
+// whose JSON name is the key column's.
+func listQueryKeyNamedAsAnotherField(t *testing.T, engine kit.Engine) {
+	kit.RunOn(t, engine, func(t *testing.T, b kit.SQLBackend) {
+		p, db := b.Open(t)
+		rows := make([][]any, 5)
+		ascending := make([]int64, len(rows))
+		for i := range rows {
+			ascending[i] = int64(i + 1)
+			rows[i] = []any{ascending[i], "same", "n"}
+		}
+		descending := slices.Clone(ascending)
+		slices.Reverse(descending)
+		b.Load(t, db, kit.SQLTable{Name: "aliased_rows", Key: []string{"id"}, Columns: []kit.SQLColumn{
+			kit.Column[int64]("id").Required(), kit.Column[string]("ext_id").Required(), kit.Column[string]("name").Required(),
+		}}, rows)
+		res := quarry.MustNew[aliasedRow](p, "aliased_rows", quarry.PageSize(1, len(rows)))
+		w := kit.ResourceWalk(res, func(r aliasedRow) int64 { return r.Key })
+		for _, sort := range []string{"", "key", "id", "name", "name,id"} {
+			w.Check(t, sort, ascending)
+		}
+		for _, sort := range []string{"-key", "-id", "-name", "id,-key"} {
+			w.Check(t, sort, descending)
+		}
+
+		b.Load(t, db, kit.SQLTable{Name: "aliased_pairs", Key: []string{"a", "b"}, Columns: []kit.SQLColumn{
+			kit.Column[int64]("a").Required(), kit.Column[int64]("b").Required(),
+		}}, [][]any{{int64(1), int64(2)}, {int64(1), int64(3)}, {int64(2), int64(1)}, {int64(2), int64(2)}})
+		pairs := quarry.MustNew[aliasedPair](p, "aliased_pairs", quarry.PrimaryKey("a", "b"), quarry.PageSize(1, 4))
+		byPair := kit.ResourceWalk(pairs, func(r aliasedPair) int64 {
+			digits := 10*r.A + r.B
+			return digits
+		})
+		byPair.Check(t, "", []int64{12, 13, 21, 22})
+		byPair.Check(t, "b", []int64{12, 13, 21, 22})
+		byPair.Check(t, "a", []int64{21, 12, 22, 13})
+		byPair.Check(t, "a,b", []int64{21, 12, 22, 13})
+	})
+}
+
 // A key of two columns ends every keyset with each column the sort does not
 // name, in key order and in the sort's primary direction, so rows that tie
 // on the sort and on either column alone still page apart: every sort, both

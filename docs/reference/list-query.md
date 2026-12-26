@@ -75,7 +75,7 @@ A flat parameter that is neither a list parameter (`filter.Param*`), an accepted
 
 A `quarry.Resource` declares its primary key once with `quarry.PrimaryKey` (default `id`): one column or several, unique together ([keys](../guides/keys.md)).
 
-- Every list, including `quarryplan.ListQuery`, appends the key columns the sort does not name, in key order and in the sort's primary direction (`filter.Keyset(sort, keys...)`), so a uniform-direction walk keeps the row-value seek.
+- Every list, including `quarryplan.ListQuery`, appends the key columns the sort does not order by, in key order and in the sort's primary direction (`filter.Keyset(sort, keys...)`), so a uniform-direction walk keeps the row-value seek.
 - A hand-built filter schema declares `ResourceSchema.PrimaryKey` before constructing a `ListQuery`, naming typed columns of the sort schema, its `Fields` or its `SystemFields`.
 - `NewListQuery` returns an error for a schema without one, for a key column that is listed twice, is no field, declares no type or is computed, and for a nil schema, since a keyset that does not end on unique typed columns skips or repeats rows.
 - A cursor minted under another key fails `ValidateCursor` (E2082).

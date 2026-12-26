@@ -35,6 +35,8 @@ The tenant and soft-delete columns are system fields only a [server policy](../g
 
 Flat parameters ANDed together build one operator map per field, so two that set the same operator are E2072 naming both: `status=a&status=b` coalesces to `$in`, and `status_in=c` beside it would otherwise replace it. `status=a&status_in=c` keeps both predicates.
 
+A flat parameter's text is read as the field's type, or for `f_contains` on an array as its elements' type: `scores_contains=5` is `{"scores":{"$contains":5}}`. The text is the value exactly as sent, whether it is alone, repeated (`name=a&name=b`) or a member of an `_in` or `_nin` list, and a space around it is part of it, as in a JSON string. So `name_in=a,%20b` looks for `a` and for `b` after a space, and `count_in=1,%202` is E2073: ` 2` is no number. A comma always separates two members of a list; a value that holds one goes in a repeated parameter or the JSON form.
+
 ### Operand normalization
 
 Values normalize before any SQL is built:

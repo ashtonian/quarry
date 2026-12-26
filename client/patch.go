@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"encoding"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -229,11 +230,37 @@ func RemoveMembers(relation string, keys any) Operation {
 // members is the membership operation op on relation with keys, a slice:
 // no keys are [] rather than null.
 func members(op, relation string, keys any) Operation {
-	operation := valued(op, Pointer(relation), keys)
+	operation := valued(op, Pointer(relation), elementsOf(keys))
 	if operation.err == nil && string(operation.value) == "null" {
 		operation.value = json.RawMessage("[]")
 	}
 	return operation
+}
+
+// elementsOf is list, a slice, in a form encoding/json writes as a list. It
+// writes a slice of a byte type as one base64 string, so that slice becomes
+// pointers to its elements: an element's own marshaler, one declared on its
+// pointer included, still writes it. A slice type that writes itself does.
+func elementsOf(list any) any {
+	v := reflect.ValueOf(list)
+	kind := v.Kind()
+	if kind != reflect.Slice {
+		return list
+	}
+	elementKind := v.Type().Elem().Kind()
+	if elementKind != reflect.Uint8 {
+		return list
+	}
+	switch list.(type) {
+	case json.Marshaler, encoding.TextMarshaler:
+		return list
+	}
+	elements := make([]any, v.Len())
+	for i := range elements {
+		element := v.Index(i).Addr()
+		elements[i] = element.Interface()
+	}
+	return elements
 }
 
 // Err is the error the operation was built with: ErrOperand for a value

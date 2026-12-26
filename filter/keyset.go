@@ -55,9 +55,12 @@ type CursorKey struct {
 }
 
 // Keyset derives the effective keys for a sort: its fields followed by each
-// tie-breaker the sort does not already name, in the order given — a
-// composite key's columns, in key order. A tie-breaker without a name is
-// none. The tie-breakers inherit the primary direction so a
+// tie-breaker the sort does not already order by, in the order given — a
+// composite key's columns, in key order. A sort field orders by a
+// tie-breaker when both read the same column (CursorKey.orders), whatever
+// they are named: a sort field may be named as a key column it does not
+// read. A tie-breaker without a name is none. The tie-breakers inherit the
+// primary direction so a
 // uniform-direction list keeps native row-value comparison available. SQL
 // backends get this from filtersql.ListQuery.Build; a backend that walks
 // rows in Go calls it directly so every backend walks one key list.
@@ -85,17 +88,21 @@ func Keyset(sort *SortResult, tieBreakers ...CursorKey) []CursorKey {
 		direction = keys[0].Direction
 	}
 	for _, tieBreaker := range tieBreakers {
-		named := slices.ContainsFunc(keys, func(k CursorKey) bool {
-			ok := k.Name == tieBreaker.Name
-			return ok
-		})
-		if tieBreaker.Name == "" || named {
+		ordered := slices.ContainsFunc(keys, tieBreaker.orders)
+		if tieBreaker.Name == "" || ordered {
 			continue
 		}
 		tieBreaker.Direction = direction
 		keys = append(keys, tieBreaker)
 	}
 	return keys
+}
+
+// orders reports whether k and other order rows by the same value: one
+// column, or one expression, and no path into a document.
+func (k CursorKey) orders(other CursorKey) bool {
+	same := k.Path == nil && other.Path == nil && columnOf(k.Table, k.Column, k.Expr) == columnOf(other.Table, other.Column, other.Expr)
+	return same
 }
 
 // CursorPlan is what a repository needs to turn a fetched row set into a

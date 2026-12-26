@@ -130,7 +130,9 @@ type GetPlan struct {
 	Rows *Statement
 	// Keys are the distinct keys the get reads, as the database holds
 	// them, in the order first named: a key whose row Rows does not return
-	// is one the scope reaches no row of (ErrNotFound, GetResult.Missing).
+	// is one the scope reaches no row of (ErrNotFound, GetResult.Missing). The
+	// database matches a row to a key as the key's columns compare, so under
+	// a case-insensitive one the row carries a spelling of its own.
 	Keys []Key
 	// Include names the relation fields to read once the rows' keys are
 	// known (IncludeQueries): the request's includes and IncludeKeys'.
@@ -204,6 +206,8 @@ func (r *Core) getPlan(list backend.ListRequest, keys []Key) (*GetPlan, error) {
 type GetRead struct {
 	Target keyTarget
 	Page   RowsPage
+	// match is the row of the page each of Target's keys selected.
+	match keyMatch
 	// rowIDs are the identities (keyColumns.identity) of the page's items'
 	// keys, in the page's order.
 	rowIDs []string
@@ -212,26 +216,16 @@ type GetRead struct {
 	Mask *FieldMask
 }
 
-// positions are the page's items by their keys' identities.
-func (g GetRead) positions() map[string]int {
-	at := make(map[string]int, len(g.rowIDs))
-	for i, id := range g.rowIDs {
-		at[id] = i
-	}
-	return at
-}
-
 // Split is the page's rows of keys, the get's, in the order their keys
 // were first named, each once, and the keys, as given and each once, it
 // read no row of (GetMany).
 func (g GetRead) Split(keys []Key) (found RowSlice, missing []Key) {
-	at := g.positions()
-	for i, id := range g.Target.ids {
-		pos, ok := at[id]
-		if ok {
-			found.push(g.Page.Rows.at(pos))
-			continue
+	for i, at := range g.match.row {
+		if at != unmatched && !g.match.again[i] {
+			found.push(g.Page.Rows.at(at))
 		}
+	}
+	for _, i := range g.match.missing() {
 		missing = append(missing, keys[g.Target.named[i]])
 	}
 	return found, missing
@@ -266,13 +260,21 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 		return GetRead{}, err
 	}
 	read := GetRead{Target: target, Page: page, rowIDs: make([]string, page.Rows.Len()), Mask: mask}
-	for i := range page.Rows.Len() {
-		var id string
-		id, err = r.rowKey(page.Rows.at(i))
+	stored, err := r.storedKeys(page.Rows)
+	if err != nil {
+		return GetRead{}, err
+	}
+	for i, key := range stored {
+		read.rowIDs[i], err = r.keyColumns().identity(key)
 		if err != nil {
+			err = fmt.Errorf("quarry: %s: row key: %w", r.Table, err)
 			return GetRead{}, err
 		}
-		read.rowIDs[i] = id
+	}
+	same := reads.SameTexts(ctx, r.Desc, r.provider.typing(), OperationGet)
+	read.match, err = r.newKeyPairs(target).pair(stored, same)
+	if err != nil {
+		return GetRead{}, err
 	}
 	err = read.unrepeated(r.Table)
 	if err != nil {
@@ -286,14 +288,10 @@ func (r *Core) Get(ctx context.Context, req *GetRequest, keys []Key, s Scope, op
 // keys the get has when the second row is past the page, which a resource
 // not declared UnverifiedKey alone meets (composeGet).
 func (g GetRead) unrepeated(table string) error {
-	seen := make(map[string]bool, len(g.rowIDs))
-	for _, id := range g.rowIDs {
-		if seen[id] {
-			key := g.Target.Keys[slices.Index(g.Target.ids, id)]
-			err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(key), ErrKeyRepeated)
-			return err
-		}
-		seen[id] = true
+	if g.match.doubled != unmatched {
+		key := g.Target.Keys[g.match.doubled]
+		err := fmt.Errorf("quarry: %s: key %s: %w", table, corevalue.KeyText(key), ErrKeyRepeated)
+		return err
 	}
 	if !g.Page.PageInfo.HasNextPage {
 		return nil
@@ -390,19 +388,25 @@ type keyTarget struct {
 	Keys []Key
 	ids  []string
 	// named is, for each of keys, the index of the caller's key that
-	// first named it.
+	// first named it, and of is, for each of the caller's keys, the index of
+	// its key in Keys.
 	named []int
+	of    []int
 }
 
-// keyTarget is keys, a get's or a delete's, as the database holds them,
-// each once: a key the key columns cannot hold is ErrKeyInvalid, refused
-// as an update's target key is (targetKeys) and named as what, and two
-// keys the database holds equal, a timestamp's at its precision, are one
-// row's.
+// keyTarget is keys, a get's, an update's or a delete's, as the database
+// holds them, each once: a key the key columns cannot hold is ErrKeyInvalid,
+// refused as the key it is before any constraint binds it and named as what,
+// and two keys the database holds equal, a timestamp's at its precision, are
+// one row's. Nil keys, a filter target's, are the zero keyTarget, whose nil
+// Keys tell a filter target from one of keys.
 func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
+	if keys == nil {
+		return keyTarget{}, nil
+	}
 	kc := r.keyColumns()
-	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys))}
-	seen := make(map[string]bool, len(keys))
+	target := keyTarget{Keys: make([]Key, 0, len(keys)), ids: make([]string, 0, len(keys)), named: make([]int, 0, len(keys)), of: make([]int, len(keys))}
+	seen := make(map[string]int, len(keys))
 	for i, key := range keys {
 		normalized, err := kc.requested(key)
 		if err == nil {
@@ -410,7 +414,7 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 		}
 		var id string
 		if err == nil {
-			id, err = kc.identity(normalized)
+			id, err = kc.normalizedIdentity(normalized)
 		}
 		if err != nil {
 			if len(keys) == 1 {
@@ -420,10 +424,12 @@ func (r *Core) keyTarget(keys []Key, what string) (keyTarget, error) {
 			err = fmt.Errorf("quarry: %s: %s %d: %w", r.Table, what, i, err)
 			return keyTarget{}, err
 		}
-		if seen[id] {
+		at, again := seen[id]
+		if again {
+			target.of[i] = at
 			continue
 		}
-		seen[id] = true
+		seen[id], target.of[i] = len(target.Keys), len(target.Keys)
 		target.Keys = append(target.Keys, normalized)
 		target.ids = append(target.ids, id)
 		target.named = append(target.named, i)

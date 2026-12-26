@@ -476,16 +476,27 @@ func describeForeignKey(fk backend.ForeignKey) string {
 
 // keyRefusal is the *quarryerr.DeclarationError of the key resource declares of
 // its table when no index of indexes, the table's unique indexes, proves it
-// unique (backend.UniqueIndex.ProvesKey); nil when one does, or when the
-// resource declares UnverifiedKey.
+// unique (backend.UniqueIndex.ProvesKey), or each that does compares a column
+// as quarry pairs no key with its row in (backend.UniqueIndex.Unpaired); nil
+// when one does neither, or when the resource declares UnverifiedKey.
 func (s checkSubject) keyRefusal(resource string, indexes []backend.UniqueIndex, fold func(string) string) error {
 	if len(s.key) == 0 {
 		return nil
 	}
+	var unpaired []string
 	for _, index := range indexes {
-		if index.ProvesKey(s.key, fold) {
+		if !index.ProvesKey(s.key, fold) {
+			continue
+		}
+		if len(index.Unpaired) == 0 {
 			return nil
 		}
+		unpaired = index.Unpaired
+	}
+	if len(unpaired) > 0 {
+		database := "its key column is declared " + strings.Join(unpaired, ", ") + ", under which quarry does not pair a key with its row: declare the column BINARY (the default) or NOCASE"
+		err := &quarryerr.DeclarationError{Resource: resource, Table: s.table, Declared: s.keyOption, Database: database}
+		return err
 	}
 	database := "no primary key or unique constraint of its holds (" + strings.Join(s.key, ", ") + ") unique"
 	held := make([]string, len(indexes))
@@ -506,6 +517,9 @@ func describeKeyProof(index backend.UniqueIndex) string {
 	described := describeIndex(index)
 	if len(index.Nullable) > 0 && !index.Primary {
 		described += " (" + strings.Join(index.Nullable, ", ") + " may be NULL)"
+	}
+	if len(index.Finer) > 0 {
+		described += " (which compares " + strings.Join(index.Finer, ", ") + " by a collation of its own, and may hold two rows the column holds equal)"
 	}
 	if index.Invalid {
 		described += " (not a valid index)"

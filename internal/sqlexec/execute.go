@@ -2,6 +2,7 @@ package sqlexec
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/ashtonian/quarry/core"
@@ -233,11 +234,23 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
-		attemptErr := updateTargets(ctx, tx, op, plan, sink, violation)
+		judge := func() error {
+			pairErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+			if pairErr != nil {
+				return pairErr
+			}
+			judgeErr := sink.Judge()
+			return judgeErr
+		}
+		attemptErr := updateTargets(ctx, tx, op, plan, sink, judge, violation)
 		if attemptErr != nil {
 			return attemptErr
 		}
 		attemptErr = sink.Split()
+		if attemptErr != nil {
+			return attemptErr
+		}
+		attemptErr = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil || !plan.HasRelations() {
 			return attemptErr
 		}
@@ -257,11 +270,11 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 // itself, counted against the bound, and the sink judges its rows before
 // any relation changes. A constraint Owner violates is reported as
 // violation reports it.
-func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, violation func(backend.Violation) error) error {
+func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error, violation func(backend.Violation) error) error {
 	var locked []core.Key
 	var err error
 	if plan.Owner.Keyed() {
-		locked, err = lockTargets(ctx, tx, op, plan, sink)
+		locked, err = lockTargets(ctx, tx, op, plan, sink, judge)
 		if err != nil || len(locked) == 0 {
 			return err
 		}
@@ -314,7 +327,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 	if err != nil || !plan.Judged || plan.Current != nil {
 		return err
 	}
-	err = sink.Judge()
+	err = judge()
 	return err
 }
 
@@ -324,7 +337,7 @@ func updateTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlpl
 // bound (sqlplan.Update.MaxRows) is ErrTooManyRows, and a judged update's
 // targets are judged (backend.UpdateSink.Judge), before anything is
 // written.
-func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink) ([]core.Key, error) {
+func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.Update, sink backend.UpdateSink, judge func() error) ([]core.Key, error) {
 	bound := &targetBound{max: plan.MaxRows, refusal: plan.TooManyRows}
 	var first Step
 	if plan.Current != nil {
@@ -341,7 +354,7 @@ func lockTargets(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan
 		return nil, err
 	}
 	if plan.Judged && plan.Current != nil {
-		err = sink.Judge()
+		err = judge()
 		if err != nil {
 			return nil, err
 		}
@@ -565,6 +578,10 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		if err != nil {
 			return err
 		}
+		err = sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
+		if err != nil {
+			return err
+		}
 		err = sink.Check()
 		if err != nil {
 			return err
@@ -751,12 +768,14 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 			if lockErr != nil {
 				return lockErr
 			}
-			if len(locked) == 0 {
-				lockErr = sink.Judge()
-				return lockErr
+		}
+		if plan.Lock == nil || len(locked) > 0 {
+			deleteErr := deleteRows(ctx, tx, op, plan, sink, locked, violation)
+			if deleteErr != nil {
+				return deleteErr
 			}
 		}
-		attemptErr := deleteRows(ctx, tx, op, plan, sink, locked, violation)
+		attemptErr := sink.Pair(e.sameTexts(ctx, tx, op, req.Resource, req.Catalog))
 		if attemptErr != nil {
 			return attemptErr
 		}
@@ -853,6 +872,48 @@ func lockedLeft(ctx context.Context, tx Conn, op backend.Request, plan *sqlplan.
 	}
 	left, err := sink.LockedKeys()
 	return left, err
+}
+
+// SameTexts is how a read of res by key, a request of operation op whose
+// page is read, asks the database which spellings of its keys it holds equal.
+func (e Executor) SameTexts(ctx context.Context, res *backend.Resource, catalog core.Catalog, op observe.Operation) backend.SameTexts {
+	same := e.sameTexts(ctx, e.conn, e.request(res.Table, op), res, catalog)
+	return same
+}
+
+// sameTexts sends each question of op, a statement of its own
+// (sqlplan.SameTexts), through s.
+func (e Executor) sameTexts(ctx context.Context, s Sender, op backend.Request, res *backend.Resource, catalog core.Catalog) backend.SameTexts {
+	same := func(column int, texts []string) ([]int, error) {
+		stmt, err := sqlplan.SameTexts(e.dialect, catalog, res, column, texts)
+		if err != nil {
+			return nil, err
+		}
+		first := make([]int, len(texts))
+		answered := 0
+		err = s.Send(ctx, op, rowsStep(observe.StageKeys, stmt, func(rows backend.Rows) error {
+			for rows.Next() {
+				var text, equal int
+				scanErr := rows.Scan(&text, &equal)
+				if scanErr != nil {
+					return scanErr
+				}
+				first[text] = equal
+				answered++
+			}
+			rowsErr := rows.Err()
+			return rowsErr
+		}))
+		if err != nil {
+			return nil, err
+		}
+		if answered != len(texts) {
+			err = fmt.Errorf("quarry: %s: the database compared %d of %d key texts", res.Table, answered, len(texts))
+			return nil, err
+		}
+		return first, nil
+	}
+	return same
 }
 
 // rowsStep runs stmt, a statement over the resource's Columns, and hands

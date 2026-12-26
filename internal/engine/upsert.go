@@ -667,7 +667,11 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 	if err != nil {
 		return err
 	}
-	sink := &batchSink{r: u.r}
+	pairs, err := u.r.batchKeys(req)
+	if err != nil {
+		return err
+	}
+	sink := &batchSink{r: u.r, pairs: pairs}
 	err = exec.UpdateBatch(ctx, req, sink)
 	if err != nil {
 		return err
@@ -688,7 +692,7 @@ func (u *upsertRun) mergeBatch(ctx context.Context, exec sqlexec.Executor, batch
 func (u *upsertRun) mergeAlone(ctx context.Context, exec sqlexec.Executor, at int, key Key, byKey map[string]int) error {
 	upsert := u.composed.upsert
 	now := u.r.Cfg.Now()
-	req, err := u.r.composeUpdate(upsert.merges[at].patch, ByKeys(key), u.scope, upsert.update, now)
+	req, _, err := u.r.composeUpdate(upsert.merges[at].patch, ByKeys(key), u.scope, upsert.update, now)
 	if err != nil {
 		err = batchRowError(err, at)
 		return err

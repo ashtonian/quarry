@@ -266,7 +266,7 @@ func (a *Resource) BuildUpdate(p patch.Input, target Target, s Scope, opts ...Up
 		return nil, err
 	}
 	now := r.Cfg.Now()
-	req, err := r.composeUpdate(p, target, s, cfg, now)
+	req, _, err := r.composeUpdate(p, target, s, cfg, now)
 	if err != nil {
 		return nil, err
 	}
@@ -303,39 +303,39 @@ func (r *Core) updatePlan(compiled *sqlplan.Update, req backend.UpdateRequest) *
 // runs it: the target's keys as the key columns hold them, the WHERE's
 // filter (updateFilter), the scope its relations are reached under, the
 // options, and the catalog its statements are typed by (composeList).
-func (r *Core) composeUpdate(body patch.Input, target Target, s Scope, cfg UpdateConfig, now time.Time) (backend.UpdateRequest, error) {
+func (r *Core) composeUpdate(body patch.Input, target Target, s Scope, cfg UpdateConfig, now time.Time) (backend.UpdateRequest, keyTarget, error) {
 	p, err := patch.Prepare(body, r.PatchSchema, r.Cfg)
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	err = r.OwnsPatch(p, "patch")
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	limits, err := r.writeTarget(target, cfg.limits)
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
-	keys, err := r.targetKeys(target.keys)
+	keys, err := r.keyTarget(target.keys, "target key")
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	scope, err := r.bindUpdateScope(s, now)
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	options, err := r.updateOptions(cfg, scope.now)
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	targetFilter, maxRows := target.bound(limits)
-	req, err := r.composeUpdateOf(p, keys, targetFilter, maxRows, scope, options)
+	req, err := r.composeUpdateOf(p, keys.Keys, targetFilter, maxRows, scope, options)
 	if err != nil {
-		return backend.UpdateRequest{}, err
+		return backend.UpdateRequest{}, keyTarget{}, err
 	}
 	req.MaxPairs = limits.MaxPairs
 	req.Judged = len(cfg.Judges) > 0
-	return req, nil
+	return req, keys, nil
 }
 
 // writeTarget is the limits of a write of target under the call's call
@@ -406,29 +406,6 @@ func (r *Core) unchangedRows(changed, current RowSlice) (RowSlice, error) {
 	return out, nil
 }
 
-// targetKeys are keys, a target's, as the key columns hold them: the values
-// every statement binds. A key the columns cannot hold is ErrKeyInvalid,
-// refused as the key it is before any constraint binds it.
-func (r *Core) targetKeys(keys []Key) ([]Key, error) {
-	if len(keys) == 0 {
-		return nil, nil
-	}
-	out := make([]Key, len(keys))
-	for i, key := range keys {
-		v, err := r.keyColumns().requested(key)
-		if err != nil {
-			if len(keys) == 1 {
-				err = fmt.Errorf("quarry: %s: target key: %w", r.Table, err)
-				return nil, err
-			}
-			err = fmt.Errorf("quarry: %s: target key %d: %w", r.Table, i, err)
-			return nil, err
-		}
-		out[i] = v
-	}
-	return out, nil
-}
-
 // storedKey is row's key (Key), refusing a key column the database holds
 // as NULL (corevalue.StoredValue: a nil pointer, a Valuer of nil): a row
 // without a key, which no statement can reach by its key.
@@ -450,6 +427,19 @@ func (r *Core) storedKey(row reflect.Value) (Key, error) {
 		}
 	}
 	return k, nil
+}
+
+// storedKeys are the rows' keys (storedKey), in the rows' order.
+func (r *Core) storedKeys(rows RowSlice) ([]Key, error) {
+	keys := make([]Key, rows.Len())
+	for i := range keys {
+		key, err := r.storedKey(rows.at(i))
+		if err != nil {
+			return nil, err
+		}
+		keys[i] = key
+	}
+	return keys, nil
 }
 
 // rowKey is row's key as a map key (keyColumns.identity), so rows scanned
@@ -533,7 +523,7 @@ func (r *Core) bindWriteScope(s Scope, now time.Time) (updateScope, error) {
 // targets by: the floor a list in the same scope reads
 // (filter.ComposeConstraints: the tenant, live rows unless
 // s.includeDeleted, the policy), ANDed with the target, keys (normalized,
-// targetKeys) or, without keys, targetFilter.
+// keyTarget) or, without keys, targetFilter.
 func (r *Core) updateFilter(keys []Key, targetFilter *filter.FilterAST, s updateScope) (*filter.FilterAST, error) {
 	deleted := r.deleted
 	if s.includeDeleted {
@@ -612,30 +602,19 @@ type UpdateBatchChunk struct {
 	Owner   *Statement
 }
 
-// checkTargets verifies keys, those of the rows a batch part read as its
-// targets (Key): each is one of want, the part's keys, and each of those is
-// read once. ErrUpdateBatchTargets otherwise.
-func (kc keyColumns) checkTargets(want, keys []Key) error {
-	if len(keys) != len(want) || len(want) == 0 {
-		return ErrUpdateBatchTargets
+// batchKeys are the keys of req, an update batch's, to pair its targets with:
+// the batch holds each once (composeBatch).
+func (r *Core) batchKeys(req backend.UpdateBatchRequest) (*keyPairs, error) {
+	keys := make([]Key, len(req.Rows))
+	for i, row := range req.Rows {
+		keys[i] = row.Key
 	}
-	wanted := make(map[string]bool, len(want))
-	for _, key := range want {
-		id, err := kc.identity(key)
-		if err != nil || wanted[id] {
-			return ErrUpdateBatchTargets
-		}
-		wanted[id] = true
+	target, err := r.keyTarget(keys, "update batch key")
+	if err != nil {
+		return nil, err
 	}
-	seen := make(map[string]bool, len(keys))
-	for _, key := range keys {
-		id, err := kc.identity(key)
-		if err != nil || !wanted[id] || seen[id] {
-			return ErrUpdateBatchTargets
-		}
-		seen[id] = true
-	}
-	return nil
+	pairs := r.newKeyPairs(target)
+	return pairs, nil
 }
 
 // BuildUpdateBatch compiles distinct column patches as one batch.
@@ -703,7 +682,7 @@ func (r *Core) composeBatch(rows []RowUpdate, scope Scope, cfg UpdateConfig) (ba
 			err = fmt.Errorf("quarry: %s: update batch row %d key: %w", r.Table, i, err)
 			return backend.UpdateBatchRequest{}, err
 		}
-		id, err := key.identity(normalized)
+		id, err := key.normalizedIdentity(normalized)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: update batch row %d key: %w", r.Table, i, err)
 			return backend.UpdateBatchRequest{}, err

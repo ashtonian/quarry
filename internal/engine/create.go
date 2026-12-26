@@ -597,7 +597,7 @@ func (r *Core) createIdentities(rows []map[string]any, generated []bool) ([]stri
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
 			return nil, err
 		}
-		id, err := kc.identity(normalized)
+		id, err := kc.normalizedIdentity(normalized)
 		if err != nil {
 			err = fmt.Errorf("quarry: %s: create row %d key: %w", r.Table, i, err)
 			return nil, err

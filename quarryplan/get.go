@@ -21,7 +21,9 @@ type GetPlan struct {
 	// Keys are the distinct keys the get reads, as the database holds
 	// them, in the order first named: a key whose row Rows does not return
 	// is one the scope reaches no row of (quarry.ErrNotFound,
-	// quarry.GetResult.Missing).
+	// quarry.GetResult.Missing). The database matches a row to a key as the
+	// key's columns compare, so under a case-insensitive one the row carries
+	// a spelling of its own, "ABC" for "abc".
 	Keys []quarry.Key
 	// Include names the relation fields to read once the rows' keys are
 	// known (IncludeQueries): the request's includes and

@@ -127,6 +127,8 @@ type RowsDelete struct {
 	Deleted      RowSlice
 	Missing      []Key
 	RelationRows int64
+	// Reached is an update's (RowsUpdate.Reached).
+	Reached []bool
 }
 
 // Delete is quarry.Resource.Delete's result, its rows untyped.
@@ -140,38 +142,40 @@ func (r *Core) Delete(ctx context.Context, target Target, s Scope, opts []Delete
 	if err != nil {
 		return RowsDelete{}, err
 	}
-	var judge func(RowSlice) error
-	if cfg.requireAll && len(composed.keys.ids) > 0 {
-		judge = func(rows RowSlice) error {
-			judged := r.requireAll(composed.keys, rows)
-			return judged
-		}
-	}
+	pairs := r.newKeyPairs(composed.keys)
+	requireAll := cfg.requireAll && pairs != nil
 	// A soft delete judges the targets as they stand, before it writes; a
 	// hard delete judges the rows it deleted, before it commits.
 	var res RowsDelete
+	var match keyMatch
 	if composed.soft != nil {
-		sink := &updateSink{r: r, keys: len(composed.keys.ids)}
-		if judge != nil {
+		sink := &updateSink{r: r, keys: len(composed.keys.ids), pairs: pairs}
+		if requireAll {
 			composed.soft.Judged = true
-			sink.judge = judge
+			sink.judge = func(RowSlice) error {
+				judged := r.requireAll(composed.keys, sink.match)
+				return judged
+			}
 		}
 		err = r.exec.Update(ctx, *composed.soft, sink)
 		if err != nil {
 			return RowsDelete{}, err
 		}
-		res.Deleted = sink.result().Changed
+		res.Deleted, match = sink.changed, sink.match
 	} else {
-		sink := &deleteSink{r: r, judge: judge}
+		sink := &deleteSink{r: r, pairs: pairs, requireAll: requireAll}
 		err = r.exec.Delete(ctx, *composed.hard, sink)
 		if err != nil {
 			return RowsDelete{}, err
 		}
-		res.Deleted, res.RelationRows = sink.rows, sink.relations
+		res.Deleted, res.RelationRows, match = sink.rows, sink.relations, sink.match
 	}
-	res.Missing, err = r.missingKeys(target.keys, composed.keys, res.Deleted)
-	if err != nil {
-		return RowsDelete{}, err
+	if pairs == nil {
+		return res, nil
+	}
+	res.Reached = match.reached(composed.keys)
+	for _, i := range match.missing() {
+		res.Missing = append(res.Missing, target.keys[composed.keys.named[i]])
 	}
 	return res, nil
 }
@@ -207,7 +211,7 @@ func (r *Core) Restore(ctx context.Context, target Target, s Scope, opts []Updat
 	if err != nil {
 		return RowsUpdate{}, err
 	}
-	sink := &updateSink{r: r, keys: len(keys.ids), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
+	sink := &updateSink{r: r, keys: len(keys.ids), pairs: r.newKeyPairs(keys), judge: r.judging(ctx, cfg, req.Options, onePatch(req.Patch))}
 	err = r.exec.Update(ctx, req, sink)
 	if err != nil {
 		err = refusedBy(err)
@@ -354,52 +358,16 @@ func (r *Core) deletePairs() []*core.RelationSchema {
 	return pairs
 }
 
-// requireAll refuses a delete of keys whose rows, found under its lock,
-// lack one of them: ErrNotFound, naming the caller's index of the first.
-func (r *Core) requireAll(keys keyTarget, rows RowSlice) error {
-	found, err := r.rowIDs(rows)
-	if err != nil {
-		return err
+// requireAll refuses a delete of keys, matched with the rows found under its
+// lock, when one selected none: ErrNotFound, naming the caller's index of the
+// first.
+func (r *Core) requireAll(keys keyTarget, match keyMatch) error {
+	missing := match.missing()
+	if len(missing) == 0 {
+		return nil
 	}
-	for i, id := range keys.ids {
-		if !found[id] {
-			err = fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[i], ErrNotFound)
-			return err
-		}
-	}
-	return nil
-}
-
-// missingKeys are the keys of given, a target's as the caller named them,
-// whose rows deleted lacks, each once (keys).
-func (r *Core) missingKeys(given []Key, keys keyTarget, deleted RowSlice) ([]Key, error) {
-	if len(keys.ids) == 0 {
-		return nil, nil
-	}
-	found, err := r.rowIDs(deleted)
-	if err != nil {
-		return nil, err
-	}
-	var missing []Key
-	for i, id := range keys.ids {
-		if !found[id] {
-			missing = append(missing, given[keys.named[i]])
-		}
-	}
-	return missing, nil
-}
-
-// rowIDs are the key identities of rows (rowKey).
-func (r *Core) rowIDs(rows RowSlice) (map[string]bool, error) {
-	ids := make(map[string]bool, rows.Len())
-	for i := range rows.Len() {
-		id, err := r.rowKey(rows.at(i))
-		if err != nil {
-			return nil, err
-		}
-		ids[id] = true
-	}
-	return ids, nil
+	err := fmt.Errorf("quarry: %s: delete: target key %d names no row the scope reaches: %w", r.Table, keys.named[missing[0]], ErrNotFound)
+	return err
 }
 
 // deleteSink keeps a hard delete's rows (backend.DeleteSink).
@@ -413,8 +381,12 @@ type deleteSink struct {
 	stood     map[string]reflect.Value
 	rows      RowSlice
 	relations int64
-	// judge refuses the deleted rows (Judge); nil judges nothing.
-	judge func(rows RowSlice) error
+	// pairs are the target's keys, nil for a filter's target, and match the
+	// rows they selected (Pair).
+	pairs *keyPairs
+	match keyMatch
+	// requireAll has Judge refuse a key that selected no row.
+	requireAll bool
 }
 
 func (s *deleteSink) Locked(rows backend.Rows) error {
@@ -482,16 +454,28 @@ func (s *deleteSink) asTheyStood(rows RowSlice) error {
 	return nil
 }
 
-func (s *deleteSink) Judge() error {
-	if s.judge == nil {
+func (s *deleteSink) Pair(same backend.SameTexts) error {
+	if s.pairs == nil {
 		return nil
 	}
-	err := s.judge(s.rows)
+	keys, err := s.r.storedKeys(s.rows)
+	if err != nil {
+		return err
+	}
+	s.match, err = s.pairs.pair(keys, same)
+	return err
+}
+
+func (s *deleteSink) Judge() error {
+	if !s.requireAll {
+		return nil
+	}
+	err := s.r.requireAll(s.pairs.target, s.match)
 	return err
 }
 
 func (s *deleteSink) RelationRows(n int64) { s.relations += n }
 
 func (s *deleteSink) Reset() {
-	s.locked, s.stood, s.rows, s.relations = nil, nil, RowSlice{}, 0
+	s.locked, s.stood, s.rows, s.relations, s.match = nil, nil, RowSlice{}, 0, keyMatch{}
 }

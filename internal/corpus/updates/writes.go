@@ -137,6 +137,9 @@ func (w *writtenRows) Deleted(rows backend.Rows) error {
 	return err
 }
 
+// Pair asks nothing: the executor cases compare rows by their stored text.
+func (w *writtenRows) Pair(backend.SameTexts) error { return nil }
+
 func (w *writtenRows) Judge() error { return nil }
 
 // Locked keeps the ids of the rows a delete's Lock returned, each row its

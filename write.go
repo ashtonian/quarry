@@ -103,7 +103,8 @@ func (r *Resource[T]) Update(ctx context.Context, p patch.Input, target Target, 
 // (WithLimits, over the resource's WriteLimits), as quarryplan.UpdateBatch
 // does, and applies them in one transaction, held as Update holds its own.
 // On a SQL provider every chunk's Current goes first, locking its targets in
-// key order, and each chunk's rows must be exactly its keys
+// key order, and each chunk's rows must be exactly its keys, as the key's
+// columns compare them, each key's a row of its own
 // (ErrUpdateBatchTargets otherwise, and nothing is written); then, with
 // Judge, the application's function over every chunk's rows; every Owner
 // then goes. The result holds as Changed the rows the owners wrote, chunk by

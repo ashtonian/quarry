@@ -22,7 +22,7 @@ The providers check each resource against the catalog once and keep the verdict 
   - The columns (`pg_attribute`, `pg_type` and `pg_enum`, each domain resolved to its base type, with whether the database fills the column).
   - The constraints: unique indexes (`pg_index`, `pg_class`) and foreign keys (`pg_constraint`).
 - On SQLite, two statements through its pragma functions:
-  - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_info`).
+  - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_xinfo`), then how each uniquely indexed column compares text, which no pragma says: a statement over one constant, which reads no row.
   - The foreign keys (`pragma_foreign_key_list`, with `pragma_foreign_keys`: whether the connection enforces them).
 
 Call it in `main` once every resource is bound, and before serving, as `database/sql`'s `Ping` checks a connection, so a misdeclared resource fails startup rather than a request; the [example server](../../examples/server/README.md) does:
@@ -78,6 +78,14 @@ quarry: items: declares PrimaryKey("sku"), which table items does not hold: no p
 ```
 
 Declare every column of a listed index as the key, add the constraint or its columns' `NOT NULL` in a migration, or, for a view or another relation the schema holds no key of, declare `quarry.UnverifiedKey()`, which only reads.
+
+A key column that compares as quarry pairs no key with its row, one under `RTRIM` or an application's collation on SQLite, is refused by name ([how keys compare](../guides/keys.md#how-keys-compare)). Declare it `BINARY` (the default) or `NOCASE`:
+
+```text
+quarry: items: declares PrimaryKey("sku"), which table items does not hold: its key column is declared sku COLLATE RTRIM, under which quarry does not pair a key with its row: declare the column BINARY (the default) or NOCASE
+```
+
+An index that compares a column by a collation of its own, and more finely, is listed with that reason. Create it in the column's collation.
 
 ### Missing unique constraints
 

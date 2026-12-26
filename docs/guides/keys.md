@@ -1,6 +1,6 @@
 # Keys
 
-How a resource's key is declared and how it appears in routes, requests, cursors and SQL, for a key of one column or of several. Also what the database must hold unique, and how keys of a network type compare.
+How a resource's key is declared and how it appears in routes, requests, cursors and SQL, for a key of one column or of several. Also what the database must hold unique, and how keys compare, those of a network type among them.
 
 A resource's key is the columns `quarry.PrimaryKey` names, in key order: `"id"` alone unless it names others. The columns must be unique together among the table's rows, and the schema must hold them so ([a key the schema holds unique](#a-key-the-schema-holds-unique)): columns two rows share page one of them out of every list and let an update by key change both. A key of several columns, such as a stock table's `("warehouse_id", "sku")`, serves wherever a one-column key does:
 
@@ -60,6 +60,12 @@ What each database vouches for is read from its catalog:
   - The check takes such a key all the same, since `id TEXT PRIMARY KEY` is how SQLite tables are commonly declared.
   - Declare it `NOT NULL` too, as a row without a key is refused when a write reads it.
 - A key column of a PostgreSQL domain is nullable here unless the column itself is `NOT NULL`.
+- A `DEFERRABLE` PostgreSQL constraint holds a key: PostgreSQL has checked it by `COMMIT` at the latest.
+
+A held key is not always one a create can [resolve a conflict](creates.md#refused-conflict-targets) on. The database takes a constraint over exactly the key's columns, and PostgreSQL none that is `DEFERRABLE`. A create with `OnConflict` on another key is E2131 before any statement:
+
+- Drop `DEFERRABLE` from the constraint, when no transaction needs it checked late.
+- Or declare the key as the constraint's own columns, or add a constraint over the key's.
 
 The refusal is a `*quarryerr.DeclarationError` that names the key and every unique index found:
 
@@ -80,6 +86,27 @@ The option makes the key no more unique than the rows are, so where two rows sha
 - A get of that key, alone or among others (`GetMany`), is `quarry.ErrKeyRepeated`, naming the resource and the key, and never one of the rows; `Exists` is true.
 
 No relation to the resource can be `Expandable`, since an expansion names each related row by its key, and `NewModel` refuses one. A provider opened with `SkipCatalogCheck` judges no key either, and writes by the key as declared.
+
+## How keys compare
+
+A key names the row whose key columns hold it equal, by each column's own type and collation. Under a case-insensitive column `abc` names the row `ABC`, and every call that takes keys answers for that row under the key you gave:
+
+- `GetMany` finds it, in the place of the key that named it, and an update, a replace or a delete writes it. None reports it missing.
+- Two spellings of one key are one key: `GetMany` returns the row once, and a batch route writes it once and lists neither spelling under `failed`. `UpdateBatch`, whose every row has a patch of its own, refuses them with `ErrUpdateBatchTargets`.
+- The row carries its key as stored, `ABC`.
+
+| Database | Key columns that compare more loosely than their text |
+|---|---|
+| PostgreSQL | `citext`, a nondeterministic ICU collation, `char(n)`, and a domain over one |
+| CockroachDB | `CITEXT`, a collated `STRING` |
+| SQLite | `COLLATE NOCASE`; a column of numeric affinity, which reads `007` as `7` |
+
+The [catalog check](../operations/catalog-check.md#keys-not-held-unique) refuses a key whose comparison quarry cannot pair with its rows, naming the column:
+
+- A SQLite column under `RTRIM`, or under a collation the application registers. `BINARY`, `NOCASE` and `quarrysql.DecimalCollation` are the ones it takes.
+- A column whose only unique index compares more finely than the column does, so one key could select two rows: `UNIQUE (code COLLATE BINARY)` over a `NOCASE` column, or a PostgreSQL index of a deterministic collation, or of `text_ops`, over a nondeterministic or `citext` one.
+
+Go cannot reproduce a collation, so where a request names several keys and one has no row under its exact text, quarry asks the database which of the texts it holds equal (the stage `keys`): one statement for each such key column, which reads no row. A text column that compares byte for byte, as the catalog says, is never asked about.
 
 ## Network keys
 
@@ -122,7 +149,7 @@ In that output:
 How each database reads the set:
 
 - PostgreSQL reads the set as rows of the key columns alone (`unnest`), each array typed as its column (`ARRAY[(NULL::"stock")."sku"]`) and each key bound as its canonical text, which the column reads whatever its type.
-  - A key of a uuid, citext or domain column compares as that column.
+  - A key of a uuid, citext or domain column compares as that column ([how keys compare](#how-keys-compare)).
   - A date key a text column holds binds as that text.
   - No other column of the table is read.
 - SQLite reads the set as one JSON parameter with `json_each`, each column by position (`json_extract(value, '$[0]')`).

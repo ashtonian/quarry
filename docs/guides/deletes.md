@@ -51,8 +51,9 @@ quarry.Related(owners, "devices", quarry.HasMany(devices, "owner_id", quarry.OnD
 ```
 
 - The providers leave each rule to the schema, which the [catalog check](../operations/catalog-check.md) holds to it, the default as a declared rule.
-  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), on a connection that enforces it; `Orphan` needs none the connection enforces.
+  - `Restrict`, `Cascade` and `SetNull` need a foreign key from the relation's columns to the owner's whose `ON DELETE` carries the rule out (`RESTRICT` or `NO ACTION`, `CASCADE`, `SET NULL`), and which is enforced; `Orphan` needs none that is.
   - A has-many over a table with no such foreign key is therefore refused until it declares `OnDelete(quarry.Orphan)` or the migration adds the key, so a delete does the same on every provider.
+  - On PostgreSQL a foreign key is enforced unless it is declared `NOT ENFORCED`: the database then records it and never acts on it, so it carries out no rule. CockroachDB enforces every one.
   - `quarrysql.Open` has every SQLite connection enforce foreign keys (`PRAGMA foreign_keys`), which SQLite leaves off; a database the application opens for `quarrysql.New` sets `_pragma=foreign_keys(1)` itself.
   - A row a cascade reaches loses its `Writable` pairs through the pair table's foreign key.
   - The `quarryerr.ConstraintError` of a refused delete names the foreign key on PostgreSQL and CockroachDB, and nothing on SQLite.
@@ -81,6 +82,8 @@ A delete runs in one transaction, or under a savepoint of the transaction the re
 
 - A soft delete is `Soft`, the `*quarryplan.UpdatePlan` it runs.
 - A hard delete is `Lock`, when set, which returns the key columns of the rows it locked; then `Reread(locked)` when it is not nil, `Pairs(locked)` in order and `Owner(locked)`, `locked` the keys `Lock` returned, or nil without `Lock`. They reach those rows alone, and are nil when `Lock` returned no row: nothing is deleted. A row of `locked` still there after `Owner` was paired by another transaction since: run `Pairs` and `Owner` again for it, or roll back. When `MaxRows` is set, the application refuses the delete (`ErrTooManyRows`) and rolls back when `Lock` returns more than `MaxRows` rows.
+
+`quarryplan.Delete` refuses `quarry.RequireAll()` (`quarry.ErrUnsupported`): whether a key selected no row is known only once the statements have run. Compare the rows they return with the keys you named, and roll back when one is missing.
 
 `Describe` lists the stages under `OperationDelete`. On CockroachDB `quarryplan.Delete` refuses a resource no catalog read has found yet (`ErrCatalogUnchecked`).
 

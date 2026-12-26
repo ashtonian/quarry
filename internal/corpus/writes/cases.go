@@ -40,6 +40,7 @@ func Cases() []kit.Case {
 		{Name: "Delete_KeepsThePairsOfARowItKeeps", Covers: []kit.Capability{kit.HardDeletes}, Run: deleteKeepsThePairsOfARowItKeeps},
 		{Name: "Delete_SoftDeletes", Covers: []kit.Capability{kit.Deletes, kit.SoftDeletes, kit.Tenants}, Run: deleteSoftDeletes},
 		{Name: "Delete_StagesUnderItsOperation", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.Restores}, Run: deleteStagesUnderItsOperation},
+		{Name: "Keys_NameTheRowTheDatabaseMatched", Covers: []kit.Capability{kit.Deletes, kit.HardDeletes, kit.SoftDeletes, kit.Batches}, Run: keysNameTheRowTheDatabaseMatched},
 		{Name: "Restore_BringsRowsBack", Covers: []kit.Capability{kit.Restores, kit.SoftDeletes, kit.WriteLimits}, Run: restoreBringsRowsBack},
 
 		{Name: "Writes_KeepADomainsWholeValue", Covers: []kit.Capability{kit.Creates, kit.MergePatch, kit.Batches, kit.Upserts}, Run: writesKeepADomainsWholeValue},

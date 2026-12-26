@@ -96,6 +96,7 @@ The name is an `observe.StageName`, which the table below sets out per provider.
 | `observe.StageReread` | `reread` |
 | `observe.StageInsert` | `insert` |
 | `observe.StageDelete` | `delete` |
+| `observe.StageKeys` | `keys` |
 | `observe.StageAcquire` | `acquire` |
 | `observe.StageBegin` | `begin` |
 | `observe.StageSnapshot` | `snapshot` |
@@ -132,12 +133,13 @@ CockroachDB's stages are PostgreSQL's (the column below): both providers send th
 | `relations`, `touch`, `reread` | A statement each: a relation change is often a `DELETE` and an `INSERT` | As SQLite's, in one batch; when `owner` left rows, `touch` and `reread` in a second batch, once the first's row counts say whose memberships moved |
 | `insert` | A create's rows, as many a statement as its parameter budget holds (999 by default, `MaxParameters`), the statements sent in one transaction, or under a savepoint in one it runs in | One statement of every row, bound as one JSON document; where the database fills the keys and its `RETURNING` keeps no order (CockroachDB), one statement a row; in one transaction, or under a savepoint |
 | `delete` | A hard delete's `DELETE … RETURNING` of the target, after a `lock` that decides a filter target's rows, counted to one row past its bound, or those of a target with pairs, and the `relations` statements that remove their pairs; in one transaction, or under a savepoint | As SQLite's; the `lock` takes a target of several rows, or of rows with pairs, in key order too, in a batch of its own |
+| `keys` | The question which texts of a key column the database holds equal, for a request of several keys one of which has no row under its exact text ([how keys compare](../guides/keys.md#how-keys-compare)); it reads no row. After the `page` of a get, and within the transaction of an update, after its `current` or `owner`, or of a delete | As SQLite's |
 | `acquire` | — | The wait for a pool connection: one for each batch a request sends outside a transaction, and one for the life of a write, a one-snapshot list or a transaction `Provider.Begin` begins. Pool saturation shows here and in no other stage |
 | `begin`, `commit`, `rollback` | Taking a connection and its `BEGIN IMMEDIATE` (a write) or `BEGIN DEFERRED` (a one-snapshot list) together, and its `COMMIT` or `ROLLBACK` | A write's or a `Provider.Begin` transaction's `BEGIN`, `COMMIT` and `ROLLBACK`, each sent alone on the connection `acquire` took; a one-snapshot list's `BEGIN` and `COMMIT` ride in its first and last batches, and a `ROLLBACK` after a failure is sent alone |
 | `savepoint`, `release savepoint`, `rollback to savepoint` | A write's savepoint in a transaction it runs in (`In`) | As SQLite's |
 | `snapshot` | — | The isolation check of a one-snapshot list in a transaction |
 | `catalog` | The read of the catalog that checks the resources (`Provider.Check`, or a resource's first request): one statement of the tables and their unique indexes, in the request's transaction when that holds the pool's only connection | The read of the columns of the catalog that checks the resources, sent with `constraints` in one batch after its own `acquire` |
-| `constraints` | The read of the checked tables' foreign keys and whether the connection enforces them, sent with `catalog` | The read of the checked tables' unique indexes and foreign keys, in the batch of `catalog`; not sent under `SkipCatalogCheck` |
+| `constraints` | The read of the checked tables' foreign keys and whether the connection enforces them, sent with `catalog`; then how each uniquely indexed column compares text, a statement for each, sent together | The read of the checked tables' unique indexes and foreign keys, in the batch of `catalog`; not sent under `SkipCatalogCheck` |
 
 More on two of those rows:
 

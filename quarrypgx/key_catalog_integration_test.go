@@ -23,7 +23,8 @@ type provenItem struct {
 // PostgreSQL vouches for: an INCLUDE column is none of the key's, an index
 // that is not valid holds nothing over the rows stored, and a NOT NULL added
 // NOT VALID leaves the NULLs the table holds. A materialized view's columns
-// are never NOT NULL, so its unique index proves none.
+// are never NOT NULL, so its unique index proves none, and an index that tells
+// apart two values its column holds equal proves none of the column's.
 func TestCheck_HoldsTheKeyToWhatPostgreSQLVouchesFor(t *testing.T) {
 	const advice = "; declare a key it holds unique, or UnverifiedKey for a resource that only reads"
 	for _, tt := range []struct {
@@ -55,6 +56,23 @@ func TestCheck_HoldsTheKeyToWhatPostgreSQLVouchesFor(t *testing.T) {
 			name: "a materialized view",
 			ddl:  `CREATE TABLE proven_rows (id text PRIMARY KEY, at text); CREATE MATERIALIZED VIEW proven AS SELECT * FROM proven_rows; CREATE UNIQUE INDEX proven_id ON proven (id)`,
 			held: "proven_id (id) (id may be NULL)",
+		},
+		{name: "citext", ddl: `CREATE EXTENSION IF NOT EXISTS citext SCHEMA public; CREATE TABLE proven (id citext PRIMARY KEY, at text)`},
+		{
+			name: "a citext column's index as text",
+			ddl:  `CREATE EXTENSION IF NOT EXISTS citext SCHEMA public; CREATE TABLE proven (id citext NOT NULL, at text); CREATE UNIQUE INDEX proven_id ON proven (id text_ops)`,
+			held: "proven_id (id) (which compares id by a collation of its own, and may hold two rows the column holds equal)",
+		},
+		{
+			name: "a deterministic index of a nondeterministic column",
+			ddl: `CREATE COLLATION no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+				CREATE TABLE proven (id text COLLATE no_case NOT NULL, at text); CREATE UNIQUE INDEX proven_id ON proven (id COLLATE "C")`,
+			held: "proven_id (id) (which compares id by a collation of its own, and may hold two rows the column holds equal)",
+		},
+		{
+			name: "a nondeterministic index of a deterministic column",
+			ddl: `CREATE COLLATION no_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false);
+				CREATE TABLE proven (id text NOT NULL, at text); CREATE UNIQUE INDEX proven_id ON proven (id COLLATE no_case)`,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

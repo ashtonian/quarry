@@ -325,6 +325,25 @@ func TestPlanListQuery(t *testing.T) {
 	}
 }
 
+// The builder is over the resource's schemas alone: what a scope adds to a
+// list, its tenant, live rows and policy, is List's.
+func TestPlanListQuery_CarriesNoScope(t *testing.T) {
+	notes := quarrytest.Notes(t, fixture.OnPostgres)
+	lq, err := quarryplan.ListQuery(notes.Table())
+	require.NoError(t, err)
+	unscoped, err := lq.Build(filtersql.ListFilter(`{"title":"x"}`))
+	require.NoError(t, err)
+	assert.NotContains(t, unscoped.Where, "tenant_id")
+	assert.NotContains(t, unscoped.Where, "deleted_at")
+
+	req, err := notes.Table().ParseList(url.Values{filter.ParamFilter: {`{"title":"x"}`}})
+	require.NoError(t, err)
+	scoped, err := quarryplan.List(notes.Table(), req, quarry.Scope{Tenant: "t1"})
+	require.NoError(t, err)
+	assert.Contains(t, scoped.Page.SQL, "tenant_id")
+	assert.Contains(t, scoped.Page.SQL, `"deleted_at" IS NULL`)
+}
+
 // TestSearchParamDefault verifies a generated search schema advertises the
 // default query parameter.
 func TestSearchParamDefault(t *testing.T) {

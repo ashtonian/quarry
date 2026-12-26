@@ -463,6 +463,7 @@ func writeRefusals(api parityAPI) []raised {
 		raised{code: quarryerr.CodeDuplicateBatchRows, on: api.items, call: created(`[{"id":1,"name":"a"},{"id":1,"name":"b"}]`)},
 		raised{code: quarryerr.CodeConflictTargetUnscoped, on: api.unscoped, call: withQuery(created(`{"id":"a","code":"c"}`), "on_conflict=$key&resolution=skip")},
 		raised{code: quarryerr.CodeConflictTargetFilled, on: api.filled, call: withQuery(created(`{"code":"c"}`), "on_conflict=$key&resolution=skip")},
+		raised{code: quarryerr.CodeConflictTargetUnusable, kind: kindCreate, unserved: "the constraint that holds a target is read from a database's catalog"},
 	)
 
 	out = append(out, documentRefusals(api, replace, replaceMembers)...)

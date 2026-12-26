@@ -65,7 +65,7 @@ The batch is bounded by the resource's `quarry.WriteLimits`, overridden limit by
 - A single item exceeding the parameter budget refuses the whole plan.
 - Empty input has no statements.
 - Keys normalize by the one key rule (`corevalue.NormalizeKey`), each value as its column's type; duplicate normalized keys refuse.
-- `UpdateBatch`'s exact check of the keys `Current` returns also rejects rows a database collation matched under another spelling.
+- `UpdateBatch` pairs the rows `Current` returns with its keys as the database compares them ([how keys compare](../guides/keys.md#how-keys-compare)), and refuses two keys that name one row with `ErrUpdateBatchTargets`.
 - All validation finishes before any statement runs.
 
 A batch takes the column patches the ordinary SQL compiler takes. It refuses

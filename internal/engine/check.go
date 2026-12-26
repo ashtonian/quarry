@@ -122,13 +122,11 @@ type catalog struct {
 	// Check named that the database has (awaitTables), so it grows to the
 	// database's tables at most.
 	columns atomic.Pointer[core.Catalog]
-	// keys are the names of the tables' key constraints, by table, as the
-	// latest read of each that found a named one found it, which name a
-	// write's violation of its key (backend.UpdateRequest.KeyConstraint):
-	// never nil, replaced as columns is, and bounded as it is. A table
-	// whose constraints no read found, as under a provider's
-	// SkipCatalogCheck, has none.
-	keys atomic.Pointer[map[string]string]
+	// unique are the tables' unique constraints, by table, as the latest
+	// read of each found them: never nil, replaced as columns is, and
+	// bounded as it is. A table whose constraints no read found, as under a
+	// provider's SkipCatalogCheck, is not in it.
+	unique atomic.Pointer[map[string]uniqueHeld]
 	// tableFlights are the reads of tables no resource names under way
 	// (awaitTables), by table, each removed as its read ends: no more than
 	// the tables being read.
@@ -144,7 +142,7 @@ func newCatalog(provider string, reader backend.CatalogReader) *catalog {
 		tableFlights: map[string]*catalogFlight{},
 	}
 	c.columns.Store(&core.Catalog{})
-	c.keys.Store(&map[string]string{})
+	c.unique.Store(&map[string]uniqueHeld{})
 	return c
 }
 
@@ -273,31 +271,68 @@ func (r *Core) catalogColumns() map[string]core.CatalogColumn {
 	return columns
 }
 
-// keyConstraint is the name of table's key constraint as the provider's
-// catalog reads found it (catalog.keys): "" for a provider that reads no
-// catalog, and for a table no read found a named one of.
-func (p *Provider) keyConstraint(table string) string {
-	if p.catalog == nil {
-		return ""
-	}
-	keys := *p.catalog.keys.Load()
-	key := keys[table]
-	return key
+// uniqueHeld are a table's unique constraints as a catalog read found them.
+type uniqueHeld struct {
+	// key is the name of the key's constraint, which names a write's
+	// violation of its key (backend.UpdateRequest.KeyConstraint): the one
+	// the latest read that found a named one found, "" for none.
+	key     string
+	indexes []backend.UniqueIndex
+	names   folding
 }
 
-// keyConstraints are held, the key constraints earlier reads found, with
-// the named key constraint of each table of constraints, one read's: a new
-// map, so a request holding held keeps it as it was.
-func keyConstraints(held map[string]string, constraints map[string]backend.TableConstraints) map[string]string {
-	keys := maps.Clone(held)
-	for table, c := range constraints {
+// uniqueOf are held, the unique constraints earlier reads found, with those
+// read found: a new map, so a request holding held keeps it as it was.
+func uniqueOf(held map[string]uniqueHeld, read backend.CatalogRead) map[string]uniqueHeld {
+	unique := maps.Clone(held)
+	for table, c := range read.Constraints {
+		found := uniqueHeld{key: held[table].key, indexes: c.Unique, names: foldingOf(read)}
 		for _, index := range c.Unique {
 			if index.Primary && index.Name != "" {
-				keys[table] = index.Name
+				found.key = index.Name
 			}
 		}
+		unique[table] = found
 	}
-	return keys
+	return unique
+}
+
+// uniqueHeld are table's unique constraints as the provider's catalog reads
+// found them (catalog.unique), and whether one did: none for a provider that
+// reads no catalog.
+func (p *Provider) uniqueHeld(table string) (uniqueHeld, bool) {
+	if p.catalog == nil {
+		return uniqueHeld{}, false
+	}
+	unique := *p.catalog.unique.Load()
+	held, found := unique[table]
+	return held, found
+}
+
+// keyConstraint is the name of table's key constraint (uniqueHeld.key), ""
+// where no read found a named one.
+func (p *Provider) keyConstraint(table string) string {
+	held, _ := p.uniqueHeld(table)
+	return held.key
+}
+
+// arbiters are the indexes a database resolves an ON CONFLICT over target
+// by: every valid one over exactly those columns and every row, and, for a
+// target among the live rows alone, one over the rows liveOn is NULL in. ""
+// is a target over every row.
+func (u uniqueHeld) arbiters(target []string, liveOn string) []backend.UniqueIndex {
+	named := foldNames(target, u.names)
+	var arbiters []backend.UniqueIndex
+	for _, index := range u.indexes {
+		sameRows := index.LiveOn == "" || u.names.same(index.LiveOn, liveOn)
+		columns := foldNames(index.Columns, u.names)
+		sameColumns := backend.SameColumns(columns, named)
+		if index.Invalid || !sameRows || !sameColumns {
+			continue
+		}
+		arbiters = append(arbiters, index)
+	}
+	return arbiters
 }
 
 // resourceCheck is one resource's check, shared by every view of it (In,
@@ -622,8 +657,8 @@ func (c *catalog) settle(f *catalogFlight, read backend.CatalogRead, err error, 
 	if err == nil {
 		merged := c.columns.Load().Merged(read.Columns)
 		c.columns.Store(&merged)
-		keys := keyConstraints(*c.keys.Load(), read.Constraints)
-		c.keys.Store(&keys)
+		unique := uniqueOf(*c.unique.Load(), read)
+		c.unique.Store(&unique)
 	}
 	f.held = panicked != nil && f.left
 	if !f.held {

@@ -239,3 +239,26 @@ func TestTx_CommitCutShortByTheTransactionTimeoutIsUnknown(t *testing.T) {
 	assert.Equal(t, int64(10), balance, "the COMMIT never ran")
 	assert.Equal(t, int64(1), version)
 }
+
+// The application's own Commit of a transaction it wrapped returns pgx's
+// error alone, which does not say that the outcome is unknown.
+func TestTx_TheApplicationsOwnCommitReportsTheDriversErrorAlone(t *testing.T) {
+	l := newLedger(t)
+	r := accounts(t, l.pool)
+	ctx := crdbtest.Context(t)
+	appTx, err := l.pool.Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = appTx.Rollback(context.WithoutCancel(ctx)) })
+	scoped, err := r.In(quarrycrdb.Tx(appTx))
+	require.NoError(t, err)
+	_, err = scoped.Update(ctx, balancePatch(t, scoped, 5).Patch, quarry.ByID("a"), quarry.Scope{}, quarry.Increment("version"))
+	require.NoError(t, err)
+	_, err = appTx.Exec(ctx, `SET LOCAL transaction_timeout = '1us'`)
+	require.NoError(t, err)
+
+	err = appTx.Commit(ctx)
+	require.NotErrorIs(t, err, quarry.ErrCommitUnknown)
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	require.True(t, ok, "%v", err)
+	assert.Equal(t, "57014", pgErr.Code)
+}

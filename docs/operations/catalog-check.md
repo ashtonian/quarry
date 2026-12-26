@@ -22,7 +22,7 @@ The providers check each resource against the catalog once and keep the verdict 
   - The columns (`pg_attribute`, `pg_type` and `pg_enum`, each domain resolved to its base type, with whether the database fills the column).
   - The constraints: unique indexes (`pg_index`, `pg_class`) and foreign keys (`pg_constraint`).
 - On SQLite, two statements through its pragma functions:
-  - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_info`).
+  - The tables, their columns, generated and hidden ones included, and unique indexes (`pragma_table_list`, `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_xinfo`), then how each uniquely indexed column compares text, which no pragma says: a statement over one constant, which reads no row.
   - The foreign keys (`pragma_foreign_key_list`, with `pragma_foreign_keys`: whether the connection enforces them).
 
 Call it in `main` once every resource is bound, and before serving, as `database/sql`'s `Ping` checks a connection, so a misdeclared resource fails startup rather than a request; the [example server](../../examples/server/README.md) does:
@@ -79,6 +79,14 @@ quarry: items: declares PrimaryKey("sku"), which table items does not hold: no p
 
 Declare every column of a listed index as the key, add the constraint or its columns' `NOT NULL` in a migration, or, for a view or another relation the schema holds no key of, declare `quarry.UnverifiedKey()`, which only reads.
 
+A key column that compares as quarry pairs no key with its row, one under `RTRIM` or an application's collation on SQLite, is refused by name ([how keys compare](../guides/keys.md#how-keys-compare)). Declare it `BINARY` (the default) or `NOCASE`:
+
+```text
+quarry: items: declares PrimaryKey("sku"), which table items does not hold: its key column is declared sku COLLATE RTRIM, under which quarry does not pair a key with its row: declare the column BINARY (the default) or NOCASE
+```
+
+An index that compares a column by a collation of its own, and more finely, is listed with that reason. Create it in the column's collation.
+
 ### Missing unique constraints
 
 The check refuses a unique constraint the resource declares (`Unique`) that no unique index of its table holds. Such an index is:
@@ -97,20 +105,21 @@ A constraint whose name the database holds over other columns is refused as such
 
 ### Mismatched OnDelete rules
 
-The check refuses a has-many's `OnDelete`, declared or the default `Restrict`, that the related table's foreign keys do not carry out ([deletes](../guides/deletes.md#pairs-and-the-rows-that-reference-a-row)). A foreign key counts when it references the owner's columns from the relation's, paired in any order.
+The check refuses a has-many's `OnDelete`, declared or the default `Restrict`, that the related table's foreign keys do not carry out ([deletes](../guides/deletes.md#pairs-and-the-rows-that-reference-a-row)). A foreign key counts when it references the owner's columns from the relation's, paired in any order. It is enforced unless PostgreSQL holds it as `NOT ENFORCED`, or the SQLite connection enforces none (`PRAGMA foreign_keys`).
 
 | Rule | The foreign key it needs |
 |---|---|
-| `Restrict` | One whose `ON DELETE` is `NO ACTION` or `RESTRICT`, on a connection that enforces it |
-| `Cascade` | One of `CASCADE`, on a connection that enforces it |
-| `SetNull` | One of `SET NULL` that clears neither the rows' tenant column nor one that holds no NULL, on a connection that enforces it |
-| `Orphan` | None the connection enforces |
+| `Restrict` | An enforced one whose `ON DELETE` is `NO ACTION` or `RESTRICT` |
+| `Cascade` | An enforced one of `CASCADE` |
+| `SetNull` | An enforced one of `SET NULL` that clears neither the rows' tenant column nor one that holds no NULL |
+| `Orphan` | None that is enforced |
 
 The refusal is a `*quarryerr.DeclarationError` whose `Table` is the related table, naming its foreign keys, where the database keeps their names (not SQLite):
 
 ```
 quarry: owners: declares OnDelete(Restrict) of relation "kids" (the default), which table kids does not hold: its foreign key kids_owner_id (owner_id) REFERENCES owners (id) ON DELETE CASCADE
 quarry: owners: declares OnDelete(Restrict) of relation "kids" (the default), which table kids does not hold: no foreign key of its references owners (id) from (owner_id); OnDelete(Orphan) declares a relation the schema enforces none of
+quarry: owners: declares OnDelete(Cascade) of relation "kids", which table kids does not hold: its foreign key kids_owner_id (owner_id) REFERENCES owners (id) ON DELETE CASCADE NOT ENFORCED; the database acts on no foreign key that is NOT ENFORCED
 quarry: owners: declares OnDelete(Cascade) of relation "kids", which table kids does not hold: the connection enforces no foreign key (PRAGMA foreign_keys is off)
 ```
 
@@ -120,7 +129,8 @@ To fix it, do one of:
 
 - Declare the rule the foreign key carries out.
 - Change the key's `ON DELETE` in a migration (`ON DELETE SET NULL (site_id)` for a key that clears the tenant column too, [on PostgreSQL](../guides/relations.md#keys-that-hold-the-tenant)).
-- For rows meant to outlive their owner over a table with no foreign key, declare `quarry.OnDelete(quarry.Orphan)`.
+- Have PostgreSQL enforce the key: `ALTER TABLE kids ALTER CONSTRAINT kids_owner_id ENFORCED`, which first checks every row the table holds.
+- For rows meant to outlive their owner over a table with no enforced foreign key, declare `quarry.OnDelete(quarry.Orphan)`.
 
 On SQLite open the database with foreign keys enforced (`quarrysql.Open` does; `_pragma=foreign_keys(1)` for `quarrysql.New`).
 
@@ -128,9 +138,9 @@ On SQLite open the database with foreign keys enforced (`quarrysql.Open` does; `
 
 The check refuses a belongs-to the table's foreign keys contradict ([references](../guides/relations.md#references)).
 
-- An enforced one needs a foreign key from its columns to the columns it references, paired in any order, on a connection that enforces it. The tenant columns are paired too when both tables are tenant-scoped and the relation is not `PolicyScoped`.
+- An enforced one needs a foreign key from its columns to the columns it references, paired in any order, that is enforced, as for a delete rule. The tenant columns are paired too when both tables are tenant-scoped and the relation is not `PolicyScoped`.
 - Its `ON DELETE` must restrict unless a has-many over the same columns declares the rule, which the has-many's own check then holds.
-- An `Unenforced` one must have no foreign key covering its columns that the connection enforces.
+- An `Unenforced` one must have no enforced foreign key covering its columns.
 
 The refusal is a `*quarryerr.DeclarationError` whose `Table` is the belongs-to's table:
 
@@ -250,7 +260,7 @@ The verdict is the catalog as it was read. A schema change the resources must se
 
 SQLite declares no column type a resource could contradict, so the check compares no types there. The refusals above apply as they do on the other providers, and these are the differences in how it reads:
 
-- **Column names** are compared as SQLite compares them, ignoring ASCII case.
+- **Column names**, a foreign key's included, are compared as SQLite compares them, ignoring ASCII case.
 - **The key** is read from the columns' own key flags (`pragma_table_xinfo`), since an `INTEGER PRIMARY KEY` has no index.
 - **A foreign key** has no name, so a refusal names it by its columns. A connection that enforces no foreign key carries out no rule, so every rule but `Orphan` is refused on one.
 - **An expression index** satisfies neither `quarry.Unique` nor `quarry.LiveUnique`.

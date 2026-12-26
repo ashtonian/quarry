@@ -347,7 +347,7 @@ func (r *Core) composeReplaceUpdate(ctx context.Context, req *ReplaceRequest, ke
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}
-	update, err := r.composeUpdate(parsed, ByKey(key), s, cfg, now)
+	update, _, err := r.composeUpdate(parsed, ByKey(key), s, cfg, now)
 	if err != nil {
 		return backend.UpdateRequest{}, err
 	}

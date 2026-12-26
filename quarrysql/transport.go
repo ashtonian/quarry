@@ -29,7 +29,7 @@ func (d database) Send(ctx context.Context, op backend.Request, steps ...sqlexec
 // Transact runs apply in a write transaction (beginWrite, inTransaction)
 // on a connection taken under ctx, so the wait for one keeps ctx's
 // deadline.
-func (d database) Transact(ctx context.Context, op backend.Request, _ time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (d database) Transact(ctx context.Context, op backend.Request, _ time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	conn, err := d.begin(ctx, op, beginWrite)
 	if err != nil {
 		return err
@@ -37,7 +37,7 @@ func (d database) Transact(ctx context.Context, op backend.Request, _ time.Durat
 	// Close fails only on a second close. It runs after inTransaction's
 	// own deferred settle, which ends the transaction holding conn.
 	defer func() { _ = conn.Close() }()
-	err = inTransaction(ctx, op, conn, func() error {
+	err = inTransaction(ctx, op, conn, violated, func() error {
 		applyErr := apply(openTx{q: conn}, op)
 		return applyErr
 	})
@@ -54,7 +54,7 @@ func (d database) Snapshot(ctx context.Context, op backend.Request, _ time.Durat
 	// Close fails only on a second close. It runs after inTransaction's
 	// own deferred settle, which ends the transaction holding conn.
 	defer func() { _ = conn.Close() }()
-	err = inTransaction(ctx, op, conn, func() error {
+	err = inTransaction(ctx, op, conn, nil, func() error {
 		readThroughErr := sqlexec.ReadThrough(ctx, openTx{q: conn}, op, read)
 		return readThroughErr
 	})
@@ -156,8 +156,8 @@ func (t *ownTransaction) Send(ctx context.Context, op backend.Request, steps ...
 	return err
 }
 
-func (t *ownTransaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
-	err := t.open().Transact(ctx, op, settle, apply)
+func (t *ownTransaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
+	err := t.open().Transact(ctx, op, settle, violated, apply)
 	return err
 }
 
@@ -180,6 +180,7 @@ func (t *ownTransaction) Commit(ctx context.Context) error {
 		return t.held.ended
 	}
 	err := commit(ctx, conn)
+	err = sqlexec.Violated(backend.CommitViolation, err, violation)
 	return err
 }
 
@@ -285,9 +286,9 @@ func newTransaction(tx *sql.Tx) transaction {
 // transaction itself has ended it, whose failure quarry never saw: the
 // savepoint would begin a transaction of its own then, and its release
 // commit it.
-func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (t transaction) Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	t.held.look(ctx, errEndedOutside)
-	err := t.openTx.Transact(ctx, op, settle, apply)
+	err := t.openTx.Transact(ctx, op, settle, violated, apply)
 	return err
 }
 
@@ -300,6 +301,7 @@ func (t transaction) Commit(ctx context.Context) error {
 		return t.held.ended
 	}
 	err := t.tx.Commit()
+	err = sqlexec.Violated(backend.CommitViolation, err, violation)
 	return err
 }
 
@@ -338,7 +340,7 @@ func (o openTx) Send(ctx context.Context, op backend.Request, steps ...sqlexec.S
 
 // Transact runs apply in the transaction under a savepoint
 // (sqlexec.UnderSavepoint).
-func (o openTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (o openTx) Transact(ctx context.Context, op backend.Request, settle time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	exec := func(ctx context.Context, statement string) error {
 		_, err := o.q.ExecContext(ctx, statement)
 		err = o.failed(ctx, err)
@@ -364,8 +366,10 @@ func (o openTx) Snapshot(ctx context.Context, op backend.Request, _ time.Duratio
 // stage starts, so conn goes back to the pool outside any transaction. The
 // statements in it take ctx; the ones that begin and settle it take ctx's
 // values without its cancellation. SQLite's commit never leaves its
-// outcome unknown, so quarry.ErrCommitUnknown is not one of its errors.
-func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, body func() error) error {
+// outcome unknown, so quarry.ErrCommitUnknown is not one of its errors, and
+// a deferred foreign key the commit finds broken is reported as violated
+// does (sqlexec.Violated).
+func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, violated func(backend.Violation) error, body func() error) error {
 	settled := false
 	settle := func(end func(context.Context, *sql.Conn) error) func(context.Context) error {
 		settle := func(ctx context.Context) error {
@@ -389,7 +393,12 @@ func inTransaction(ctx context.Context, op backend.Request, conn *sql.Conn, body
 		err = backend.Undone(err, undone)
 		return err
 	}
-	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, settle(commit), undo))
+	commitChecked := settle(func(ctx context.Context, conn *sql.Conn) error {
+		commitErr := commit(ctx, conn)
+		commitErr = sqlexec.Violated(violated, commitErr, violation)
+		return commitErr
+	})
+	err = backend.StatementFailed(op.Table, observe.StageCommit, "", op.Settle(ctx, observe.StageCommit, commitChecked, undo))
 	return err
 }
 

@@ -154,6 +154,12 @@ func (kc keyColumns) identity(key Key) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	id, err := kc.normalizedIdentity(normalized)
+	return id, err
+}
+
+// normalizedIdentity is identity of a key that is normalized already.
+func (kc keyColumns) normalizedIdentity(normalized Key) (string, error) {
 	text, err := corevalue.KeyTextOf(kc.types, normalized)
 	if err != nil {
 		err = fmt.Errorf("%w: %w", ErrKeyInvalid, err)

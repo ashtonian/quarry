@@ -119,9 +119,12 @@ func (p *DeletePlan) Describe() PlanDescription {
 		d := p.Soft.Describe()
 		return d
 	}
-	stages := make([]observe.StageDescription, 0, len(p.compiled.Pairs)+2)
+	stages := make([]observe.StageDescription, 0, len(p.compiled.Pairs)+3)
 	if p.Lock != nil {
 		stages = append(stages, observe.DescribeStage(observe.StageLock, "", p.Lock.Args))
+	}
+	if p.compiled.Reread != nil {
+		stages = append(stages, describeBound(observe.StageReread, *p.compiled.Reread))
 	}
 	for _, pairs := range p.compiled.Pairs {
 		stages = append(stages, describeBound(observe.StageRelations, pairs))

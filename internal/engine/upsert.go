@@ -146,7 +146,9 @@ func (r *Core) checkConflictTarget(t conflictTarget, rows []*CreateRequest) erro
 // (E2131), as the catalog reads found the table's unique constraints: one a
 // deferrable constraint holds, whatever else holds it, and a key the database
 // holds by a constraint over fewer columns. A table whose constraints no read
-// found is left to the database.
+// found is left to the database. It follows the scope's own refusals: a
+// resource declared UnverifiedKey has no constraint to find either, and is
+// refused as one that only reads.
 func (r *Core) checkConflictArbiters(t conflictTarget) error {
 	held, found := r.provider.uniqueHeld(r.Table)
 	if !found {
@@ -227,20 +229,17 @@ type rowMerge struct {
 // checkConflict resolves option, a create's OnConflict, refusing it
 // before any row is composed: an undeclared target, one no row's values
 // decide a conflict on or that reaches past the tenant
-// (checkConflictTarget), one the database resolves no conflict on
-// (checkConflictArbiters), Revive without a deleted column or on a target
+// (checkConflictTarget), Revive without a deleted column or on a target
 // among the live rows alone (LiveUnique), which no deleted row conflicts
-// on, and a member MergeMembers names that the resource lacks.
+// on, and a member MergeMembers names that the resource lacks. One the
+// database resolves no conflict on is refused once the scope is bound
+// (checkConflictArbiters).
 func (r *Core) checkConflict(option conflictOption, rows []*CreateRequest) (conflictTarget, error) {
 	target, err := r.conflictTarget(option.target)
 	if err != nil {
 		return conflictTarget{}, err
 	}
 	err = r.checkConflictTarget(target, rows)
-	if err != nil {
-		return conflictTarget{}, err
-	}
-	err = r.checkConflictArbiters(target)
 	if err != nil {
 		return conflictTarget{}, err
 	}

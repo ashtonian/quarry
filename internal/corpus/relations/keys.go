@@ -258,12 +258,20 @@ func unverifiedKeyOnlyReads(t *testing.T, engine kit.Engine) {
 				_, err := quarryplan.Create(t.Context(), items.Table(), []*quarry.CreateRequest{created}, quarry.Scope{})
 				return err
 			},
+			"built upsert": func() error {
+				_, err := quarryplan.Create(t.Context(), items.Table(), []*quarry.CreateRequest{created}, quarry.Scope{}, quarry.OnConflict(quarry.KeyConflict, quarry.SkipExisting()))
+				return err
+			},
 			"built update": func() error {
 				_, err := quarryplan.Update(items.Table(), patched, byA, quarry.Scope{})
 				return err
 			},
 			"built delete": func() error {
 				_, err := quarryplan.Delete(items.Table(), byA, quarry.Scope{})
+				return err
+			},
+			"built delete of every key": func() error {
+				_, err := quarryplan.Delete(items.Table(), byA, quarry.Scope{}, quarry.RequireAll())
 				return err
 			},
 		} {

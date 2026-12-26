@@ -202,6 +202,12 @@ func (r *Core) composeCreate(ctx context.Context, rows []*CreateRequest, s Scope
 	if err != nil {
 		return composedCreate{}, err
 	}
+	if cfg.conflict != nil {
+		err = r.checkConflictArbiters(target)
+		if err != nil {
+			return composedCreate{}, err
+		}
+	}
 	stamps, err := r.createStamps(cfg.stamps, now)
 	if err != nil {
 		return composedCreate{}, err

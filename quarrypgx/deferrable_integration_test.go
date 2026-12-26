@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ashtonian/quarry"
-	"github.com/ashtonian/quarry/client"
 	"github.com/ashtonian/quarry/exchange"
 	"github.com/ashtonian/quarry/internal/corpus/kit"
 	"github.com/ashtonian/quarry/observe"
@@ -90,12 +89,9 @@ func TestRoutes_CreateOverADeferrableConstraint(t *testing.T) {
 				answer := kit.ServeRoute(t, routes, "", req)
 				return answer
 			}
-			for name, body := range map[string]string{"key": `{"id":"n1","slug":"s9"}`, "slug": `{"id":"n9","slug":"s1"}`} {
+			for _, body := range []string{`{"id":"n1","slug":"s9"}`, `{"id":"n9","slug":"s1"}`} {
 				answer := post(body, nil)
-				assert.Equal(t, http.StatusConflict, answer.Status, "a stored %s: %+v", name, answer.Body)
-				problem, ok := answer.Body.(client.Error)
-				require.True(t, ok, "a problem answer: %#v", answer.Body)
-				assert.Equal(t, client.CodeConflict, problem.Code, name)
+				kit.RequireProblem(t, answer, http.StatusConflict, quarryerr.CodeConflict)
 			}
 			assert.Equal(t, []string{"n1 s1"}, storedNotes(t, pool))
 
@@ -112,10 +108,7 @@ func TestRoutes_CreateOverADeferrableConstraint(t *testing.T) {
 						continue
 					}
 					for _, answer := range []exchange.Response{created, stored} {
-						assert.Equal(t, http.StatusUnprocessableEntity, answer.Status, "%s %s: %+v", target.name, resolution, answer.Body)
-						problem, ok := answer.Body.(client.Error)
-						require.True(t, ok, "a problem answer: %#v", answer.Body)
-						assert.Equal(t, client.CodeConflictTargetUnusable, problem.Code)
+						problem := kit.RequireProblem(t, answer, http.StatusUnprocessableEntity, quarryerr.CodeConflictTargetUnusable)
 						assert.Equal(t, exchange.ParamOnConflict, problem.Details[quarryerr.DetailParameter])
 						assert.Equal(t, target.refused, problem.Details[quarryerr.DetailConstraint])
 					}

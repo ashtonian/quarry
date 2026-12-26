@@ -1,5 +1,6 @@
-// Package reqbody reads a request body to its limit: the one bound quarry's
-// body parsers and quarryhttp's codec bodies are held to.
+// Package reqbody reads a request body to its limit, and refuses one that is
+// over it or does not parse: the one bound, and the one reading of a
+// malformed body, quarry's body parsers and quarryhttp's codec bodies share.
 package reqbody
 
 import (

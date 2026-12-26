@@ -1510,6 +1510,9 @@ type Create409 = Problem
 // Create412 A refused request: its code, a message for people, and where in the request the problem is.
 type Create412 = Problem
 
+// Create413 A refused request: its code, a message for people, and where in the request the problem is.
+type Create413 = Problem
+
 // Create415 A refused request: its code, a message for people, and where in the request the problem is.
 type Create415 = Problem
 
@@ -1672,6 +1675,9 @@ type Query401 = Problem
 // Query412 A refused request: its code, a message for people, and where in the request the problem is.
 type Query412 = Problem
 
+// Query413 A refused request: its code, a message for people, and where in the request the problem is.
+type Query413 = Problem
+
 // Query415 A refused request: its code, a message for people, and where in the request the problem is.
 type Query415 = Problem
 
@@ -1704,6 +1710,9 @@ type Replace409 = Problem
 
 // Replace412 A refused request: its code, a message for people, and where in the request the problem is.
 type Replace412 = Problem
+
+// Replace413 A refused request: its code, a message for people, and where in the request the problem is.
+type Replace413 = Problem
 
 // Replace415 A refused request: its code, a message for people, and where in the request the problem is.
 type Replace415 = Problem
@@ -1768,6 +1777,9 @@ type Update409 = Problem
 // Update412 A refused request: its code, a message for people, and where in the request the problem is.
 type Update412 = Problem
 
+// Update413 A refused request: its code, a message for people, and where in the request the problem is.
+type Update413 = Problem
+
 // Update415 A refused request: its code, a message for people, and where in the request the problem is.
 type Update415 = Problem
 
@@ -1797,6 +1809,9 @@ type UpdateMany409 = Problem
 
 // UpdateMany412 A refused request: its code, a message for people, and where in the request the problem is.
 type UpdateMany412 = Problem
+
+// UpdateMany413 A refused request: its code, a message for people, and where in the request the problem is.
+type UpdateMany413 = Problem
 
 // UpdateMany415 A refused request: its code, a message for people, and where in the request the problem is.
 type UpdateMany415 = Problem
@@ -6733,6 +6748,8 @@ type UpdateManyProductResponse struct {
 	JSON409 *UpdateMany409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *UpdateMany412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *UpdateMany413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *UpdateMany415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -6780,6 +6797,11 @@ func (r UpdateManyProductResponse) GetJSON409() *UpdateMany409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r UpdateManyProductResponse) GetJSON412() *UpdateMany412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r UpdateManyProductResponse) GetJSON413() *UpdateMany413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -6891,6 +6913,8 @@ type CreateProductResponse struct {
 	JSON409 *Create409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Create412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Create413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Create415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -6945,6 +6969,11 @@ func (r CreateProductResponse) GetJSON409() *Create409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r CreateProductResponse) GetJSON412() *Create412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r CreateProductResponse) GetJSON413() *Create413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7033,6 +7062,8 @@ type QueryProductResponse struct {
 	JSON401 *Query401
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Query412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Query413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Query415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7071,6 +7102,11 @@ func (r QueryProductResponse) GetJSON401() *Query401 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r QueryProductResponse) GetJSON412() *Query412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r QueryProductResponse) GetJSON413() *Query413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7446,6 +7482,8 @@ type UpdateProductResponse struct {
 	JSON409 *Update409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Update412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Update413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Update415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7498,6 +7536,11 @@ func (r UpdateProductResponse) GetJSON409() *Update409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r UpdateProductResponse) GetJSON412() *Update412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r UpdateProductResponse) GetJSON413() *Update413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -7601,6 +7644,8 @@ type ReplaceProductResponse struct {
 	JSON409 *Replace409
 	// JSON412 the response for an HTTP 412 `application/json` response
 	JSON412 *Replace412
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Replace413
 	// JSON415 the response for an HTTP 415 `application/json` response
 	JSON415 *Replace415
 	// JSON422 the response for an HTTP 422 `application/json` response
@@ -7653,6 +7698,11 @@ func (r ReplaceProductResponse) GetJSON409() *Replace409 {
 // GetJSON412 returns the response for an HTTP 412 `application/json` response
 func (r ReplaceProductResponse) GetJSON412() *Replace412 {
 	return r.JSON412
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r ReplaceProductResponse) GetJSON413() *Replace413 {
+	return r.JSON413
 }
 
 // GetJSON415 returns the response for an HTTP 415 `application/json` response
@@ -8708,6 +8758,13 @@ func ParseUpdateManyProductResponse(rsp *http.Response) (*UpdateManyProductRespo
 		}
 		response.JSON412 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest UpdateMany413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest UpdateMany415
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -8873,6 +8930,13 @@ func ParseCreateProductResponse(rsp *http.Response) (*CreateProductResponse, err
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Create413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Create415
@@ -9060,6 +9124,13 @@ func ParseQueryProductResponse(rsp *http.Response) (*QueryProductResponse, error
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Query413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Query415
@@ -9484,6 +9555,13 @@ func ParseUpdateProductResponse(rsp *http.Response) (*UpdateProductResponse, err
 		}
 		response.JSON412 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Update413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Update415
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -9663,6 +9741,13 @@ func ParseReplaceProductResponse(rsp *http.Response) (*ReplaceProductResponse, e
 			return nil, err
 		}
 		response.JSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Replace413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
 		var dest Replace415

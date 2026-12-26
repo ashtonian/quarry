@@ -349,7 +349,7 @@ Every route but `GET /readyz` and `GET /openapi.json` takes `Authorization: Bear
 The binding speaks JSON and MessagePack (`quarryhttp.WithCodec(msgpack.Codec)`, httpx's codec, which carries the JSON data model):
 
 - An answer is MessagePack where `Accept` prefers `application/msgpack` (`Vary: Accept`), but JSON, by its `Content-Type`, where it holds a number MessagePack does not (an integer beyond 64 bits in `labels`; [encodings](../../docs/reference/http-encodings.md)).
-- A body may be sent as `application/msgpack`, `application/merge-patch+msgpack` or `application/json-patch+msgpack`, read as the JSON it carries. One the codec does not decode is 422 `E2086`.
+- A body may be sent as `application/msgpack`, `application/merge-patch+msgpack` or `application/json-patch+msgpack`, read as the JSON it carries. One the codec does not decode is 400 `E2137`.
 
 | Route | SDK call | Served by |
 |---|---|---|

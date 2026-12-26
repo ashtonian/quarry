@@ -68,7 +68,7 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"a"},{"op":"replace","path":"/name","value":"b"},{"op":"replace","path":"/name","value":"c"}]`, nil)
 			return err
 		},
-		quarryerr.CodeInputTooLarge: func() error {
+		quarryerr.CodeBodyTooLarge: func() error {
 			cfg := core.DefaultConfig()
 			cfg.MaxInputSize = 8
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":"x"}]`, cfg)
@@ -86,8 +86,12 @@ func TestEveryCodeIsProvoked(t *testing.T) {
 			err := jsonPatch(`[{"op":"replace","path":"/name","value":5}]`, nil)
 			return err
 		},
-		quarryerr.CodeInvalidJSON: func() error {
+		quarryerr.CodeBodyMalformed: func() error {
 			err := jsonPatch(`not json`, nil)
+			return err
+		},
+		quarryerr.CodeInvalidJSON: func() error {
+			err := jsonPatch(`{"op":"replace"}`, nil)
 			return err
 		},
 		quarryerr.CodePatchPolicyForbidden: func() error {

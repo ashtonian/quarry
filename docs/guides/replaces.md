@@ -5,7 +5,7 @@ A replace serves `PUT` on an item: its body is the row whole, what a get answers
 ```go
 put, err := devices.Table().ParseReplaceRequest(r.Header.Get("Content-Type"), r.Body)
 if err != nil {
-	s.answer(w, r, err) // exchange.Problem: E2063, E2076, E2086, E2090, E2091, or a member's own code
+	s.answer(w, r, err) // exchange.Problem: E2076, E2086, E2090, E2091, E2136, E2137, or a member's own code
 	return
 }
 res, err := devices.Replace(ctx, put, quarry.Key{id}, quarry.Scope{Tenant: tenantID})
@@ -39,7 +39,7 @@ if err != nil {
   - A member required on replace left out is E2090 ([required fields](write-rules.md#required-fields)), and so is one that declares no default on replace and whose field holds no NULL or allows no `remove`: the replace could not reset it.
 - The schema document's `replace` states each of these rules: its `fields` are the members it writes, each it requires marked `required`, each typed document's `members` with what a replace does with each left out, `held` the members it compares and `refused` those that are E2091. The body is not bounded by `MaxOperations`.
 - A writable member no response carries, a `Writable` relation the row type has no field of or a patch column the resource does not read (`ReadColumns`), is not part of what the client read: leaving it out keeps it as stored, and naming it writes it.
-- `ParseReplaceRequest(contentType, body)` reads an HTTP body of `application/json`, no further than `PatchBodyLimit` (E2063); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
+- `ParseReplaceRequest(contentType, body)` reads an HTTP body of `application/json`, no further than `PatchBodyLimit` (413 E2136); another media type is 415 E2123 ([body media types](../reference/http-requests.md#body-media-types)), and a read that fails is a `*quarryerr.BodyReadError`.
 - `ServerReplace(row)` is the server's replace: every field the server writes (`patch`, `create` and `server` fields, the memberships of `Writable` relations the row type has a field of) taken from `row` as it is, none left to a default, a nil relation field emptying its memberships. The key, the tenant, the lifecycle columns, read-only fields and fields whose `patch_ops` allow no `replace` are neither written nor compared, so `row` may be one the server read or built.
 - `ServerReplaceMap(values)` is the server's replace of a body's members by their JSON names: those a replace body writes, and those only the server writes (`create` and `server` fields), each written whole as `ParseReplace` writes it. Of the members a replace body writes, it resets, holds and refuses what `ParseReplace` does:
   - A member `values` leave out is reset to its default on replace or NULL, a relation's memberships emptied (as for a nil slice).

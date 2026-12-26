@@ -362,10 +362,10 @@ func (t *Table) ParseFilterWithCost(query string, maxCost int) (*filter.ParsedFi
 // The filter member is bounded by MaxInputSize, as the filter parameter is.
 // The whole body is bounded by the parser's list body limit
 // (core.WithMaxListBodySize; by default MaxInputSize plus room for the
-// other members), and a body over it is E2063, read no further. A body that
-// is not one JSON object, or names a member twice, is E2086. An unknown
-// member, or a member of the wrong JSON type, is E2067, so a misspelt member
-// cannot widen a list. Flat field filters do not apply: a body has filter.
+// other members), and a body over it is E2136, read no further. A body that
+// is not JSON, one that names a member twice included, is E2137, and one
+// that is JSON but no object E2086. An unknown member, or a member of the
+// wrong JSON type, is E2067, so a misspelt member cannot widen a list. Flat field filters do not apply: a body has filter.
 // A read that fails is a *quarryerr.BodyReadError, not a request error.
 func (t *Table) ParseListBody(body io.Reader, opts ...ListParseOption) (*ListRequest, error) {
 	listRequest, err := engine.Of(t).ParseListBody(body, opts...)
@@ -475,7 +475,7 @@ func (t *Table) ParseCreateBatch(body []byte, opts ...PatchOption) ([]*CreateReq
 // contentType, application/json: one JSON object is a create of one row
 // (ParseCreate), and a JSON array a batch (ParseCreateBatch). The body is
 // read no further than its limit (core.ParserConfig's PatchBodyLimit), and
-// a longer one is E2063; another media type is E2123. A read that fails is
+// a longer one is E2136; another media type is E2123. A read that fails is
 // a *quarryerr.BodyReadError.
 func (t *Table) ParseCreateRequest(contentType string, body io.Reader, opts ...PatchOption) ([]*CreateRequest, error) {
 	createRequest, err := engine.Of(t).ParseCreateRequest(contentType, body, opts...)
@@ -646,7 +646,7 @@ func (t *Table) ParseReplace(body []byte, opts ...PatchOption) (*ReplaceRequest,
 
 // ParseReplaceRequest validates a replace body by its media type: JSON, as
 // ParseReplace validates it, read no further than its limit
-// (core.ParserConfig's PatchBodyLimit), a longer one E2063; another media
+// (core.ParserConfig's PatchBodyLimit), a longer one E2136; another media
 // type is E2123. A read that fails is a *quarryerr.BodyReadError.
 func (t *Table) ParseReplaceRequest(contentType string, body io.Reader, opts ...PatchOption) (*ReplaceRequest, error) {
 	replaceRequest, err := engine.Of(t).ParseReplaceRequest(contentType, body, opts...)

@@ -27,7 +27,7 @@ const (
 //
 // The body is read no further than its limit (core.ParserConfig's
 // PatchBodyLimit): MaxInputSize, the size the patch parsers hold a body to,
-// or 1 MiB when MaxInputSize is unlimited, and a longer one is E2063. A
+// or 1 MiB when MaxInputSize is unlimited, and a longer one is E2136. A
 // read that fails is a *quarryerr.BodyReadError.
 func (t *Table) ParsePatchRequest(contentType string, body io.Reader, opts ...PatchOption) (*patch.ParsedPatch, error) {
 	parsedPatch, err := engine.Of(t).ParsePatchRequest(contentType, body, opts...)

@@ -41,7 +41,7 @@ type Route struct {
 	// values, unescaped, as Request.Params.
 	Params []string
 	// BodyLimit is the most bytes of body the route reads, 0 for a route
-	// that reads none; a longer body is E2063. A binding that reads a body
+	// that reads none; a longer body is E2136. A binding that reads a body
 	// whole before the route does, to transcode it, reads at most one byte
 	// more, so the route still refuses it.
 	BodyLimit int

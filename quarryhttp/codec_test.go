@@ -112,16 +112,16 @@ func TestCodec_CarriesTheJSONDataModel(t *testing.T) {
 	assert.JSONEq(t, `{"media":"application/json","body":{"name":"j"}}`, string(resp.body), "JSON is passed as it is")
 
 	resp = post(t, srv, mediaHex, "", []byte("zz"))
-	assert.Equal(t, http.StatusUnprocessableEntity, resp.status)
+	assert.Equal(t, http.StatusBadRequest, resp.status)
 	refused := client.DecodeError(resp.status, resp.body)
-	assert.Equal(t, client.CodeInvalidJSON, refused.Code)
+	assert.Equal(t, client.CodeBodyMalformed, refused.Code)
 
 	long, err := exchangetest.HexJSON.Encode(map[string]string{"name": strings.Repeat("x", 128)})
 	require.NoError(t, err)
 	resp = post(t, srv, mediaHex, "", long)
-	assert.Equal(t, http.StatusUnprocessableEntity, resp.status)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, resp.status)
 	refused = client.DecodeError(resp.status, resp.body)
-	assert.Equal(t, client.CodeInputTooLarge, refused.Code)
+	assert.Equal(t, client.CodeBodyTooLarge, refused.Code)
 	assert.Empty(t, rec.handled())
 }
 
@@ -139,7 +139,7 @@ func TestCodec_HoldsABodyToTheRoutesLimit(t *testing.T) {
 		{"unlimited", math.MaxInt, ""},
 		{"one below unlimited", math.MaxInt - 1, ""},
 		{"the body's length", len(encoded), ""},
-		{"one byte short", len(encoded) - 1, client.CodeInputTooLarge},
+		{"one byte short", len(encoded) - 1, client.CodeBodyTooLarge},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var rec recorder
@@ -435,9 +435,9 @@ func TestCodec_ListsItsTypesInAnUnsupportedMediaTypesAnswer(t *testing.T) {
 		{"a replace of another type", http.MethodPut, "/gadgets/a", "text/plain", `{"id":"a"}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType, json, ""},
 		{"a patch of another type", http.MethodPatch, "/gadgets/a", "text/plain", `{"name":"n"}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType, patches, "Accept-Patch"},
 		{"a body of no type", http.MethodPost, "/gadgets/query", "", `{}`, http.StatusUnsupportedMediaType, client.CodeUnsupportedMediaType, json, "Accept-Post"},
-		{"an empty JSON body", http.MethodPost, "/gadgets", "application/json", "", http.StatusUnprocessableEntity, client.CodeInvalidJSON, "", ""},
-		{"an empty merge patch", http.MethodPatch, "/gadgets/a", "application/merge-patch+json", "", http.StatusUnprocessableEntity, client.CodeInvalidJSON, "", ""},
-		{"an empty codec body", http.MethodPost, "/gadgets", mediaHex, "", http.StatusUnprocessableEntity, client.CodeInvalidJSON, "", ""},
+		{"an empty JSON body", http.MethodPost, "/gadgets", "application/json", "", http.StatusBadRequest, client.CodeBodyMalformed, "", ""},
+		{"an empty merge patch", http.MethodPatch, "/gadgets/a", "application/merge-patch+json", "", http.StatusBadRequest, client.CodeBodyMalformed, "", ""},
+		{"an empty codec body", http.MethodPost, "/gadgets", mediaHex, "", http.StatusBadRequest, client.CodeBodyMalformed, "", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := http.NewRequestWithContext(t.Context(), tt.method, srv.URL+tt.path, strings.NewReader(tt.body))

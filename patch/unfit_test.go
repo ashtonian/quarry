@@ -4,11 +4,15 @@ package patch_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,6 +42,28 @@ type unfitDims struct {
 	Quoted int                 `json:"quoted,omitempty,string"`
 	At     *time.Time          `json:"at,omitempty"`
 	Pair   [2]int              `json:"pair"`
+
+	Addr  *netip.Addr           `json:"addr,omitempty"`
+	Addrs []netip.Addr          `json:"addrs,omitempty"`
+	Hosts map[string]netip.Addr `json:"hosts,omitempty"`
+	Net   *netip.Prefix         `json:"net,omitempty"`
+	Peer  *netip.AddrPort       `json:"peer,omitempty"`
+	Ref   *uuid.UUID            `json:"ref,omitempty"`
+	Cost  *decimal.Decimal      `json:"cost,omitempty"`
+	Grade unfitGrade            `json:"grade,omitempty"`
+}
+
+// unfitGrade chooses the words of its own refusal.
+type unfitGrade string
+
+var errUnfitGrade = errors.New("a grade is one letter")
+
+func (g *unfitGrade) UnmarshalText(text []byte) error {
+	if len(text) != 1 {
+		return errUnfitGrade
+	}
+	*g = unfitGrade(text)
+	return nil
 }
 
 type unfitSigned struct {
@@ -164,7 +190,15 @@ func TestParse_RefusesEachValueADocumentsTypeDoesNotTake(t *testing.T) {
 		{"a key its map does not take", `{"dims":{"counts":{"x":1}}}`, writes.merge, []unfitRefusal{{"/dims/counts/x", `member "x" is no key of its map: expected an integer`}}},
 		{"a bare number for a quoted one", `{"dims":{"w":1,"quoted":5}}`, writes.create, []unfitRefusal{{"/dims/quoted", `expected the value as a JSON string holding it ("5"), got the bare number 5`}}},
 		{"a number for a type that reads text", `{"dims":{"w":1,"at":5}}`, writes.create, []unfitRefusal{{"/dims/at", "expected a string, got a number"}}},
-		{"text its type's decoder refuses", `{"dims":{"at":"noon"}}`, writes.merge, []unfitRefusal{{"/dims/at", `parsing time "noon" as "2006-01-02T15:04:05Z07:00": cannot parse "noon" as "2006"`}}},
+		{"text its type's decoder refuses", `{"dims":{"at":"noon"}}`, writes.merge, []unfitRefusal{{"/dims/at", "expected text holding an RFC 3339 timestamp"}}},
+		{"text that is no address", `{"dims":{"addr":"not an address"}}`, writes.merge, []unfitRefusal{{"/dims/addr", "expected text holding an IP address"}}},
+		{"a list's text that is no address", `{"dims":{"w":1,"addrs":["192.0.2.1","x"]}}`, writes.create, []unfitRefusal{{"/dims/addrs/1", "expected text holding an IP address"}}},
+		{"a map's text that is no address", `{"dims":{"hosts":{"a":"x"}}}`, writes.merge, []unfitRefusal{{"/dims/hosts/a", "expected text holding an IP address"}}},
+		{"text that is no network", `{"dims":{"net":"192.0.2.1"}}`, writes.merge, []unfitRefusal{{"/dims/net", "expected text holding an IP network (address/bits)"}}},
+		{"text that is no address and port", `{"dims":{"peer":"192.0.2.1"}}`, writes.merge, []unfitRefusal{{"/dims/peer", "expected text holding an IP address and port"}}},
+		{"text that is no UUID", `{"dims":{"ref":"x"}}`, writes.merge, []unfitRefusal{{"/dims/ref", "expected text holding a UUID"}}},
+		{"text that is no decimal", `{"dims":{"cost":"x"}}`, writes.merge, []unfitRefusal{{"/dims/cost", "expected text holding a decimal number"}}},
+		{"text a type of the application's refuses", `{"dims":{"grade":"AB"}}`, writes.merge, []unfitRefusal{{"/dims/grade", "a grade is one letter"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

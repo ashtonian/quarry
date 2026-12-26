@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strconv"
@@ -416,9 +418,16 @@ func (f *misfitFinder) leaf(t reflect.Type, v any, at []string) {
 		return
 	}
 	err = decodeStrict(data, reflect.New(t).Interface())
-	if err != nil {
-		f.add(at, err, decodeRefusal(err))
+	if err == nil {
+		return
 	}
+	reason := decodeRefusal(err)
+	_, isText := v.(string)
+	held := heldText(t)
+	if isText && held != "" {
+		reason = "expected text holding " + held
+	}
+	f.add(at, err, reason)
 }
 
 // quoted judges v as member m, a scalar that travels as a JSON string
@@ -498,7 +507,7 @@ func encodeRefusal(err error) error {
 
 // decodeRefusal is why encoding/json refused a value, in JSON's terms: what
 // it expected for a value of another type, and the decoder's own words for
-// anything else, which a type that decodes itself chooses.
+// anything else, which a type that decodes itself chooses (heldText).
 func decodeRefusal(err error) string {
 	mistyped, isType := errors.AsType[*json.UnmarshalTypeError](err)
 	if !isType {
@@ -540,6 +549,32 @@ func expectedJSON(t reflect.Type) string {
 		return "an array"
 	}
 	return "another value"
+}
+
+// heldText names what the text of a value of type t holds, for a type of the
+// standard library or of a library quarry reads, whose decoder's words are
+// about its own code. It is empty for any other type: one that decodes
+// itself chooses the words of its refusal.
+func heldText(t reflect.Type) string {
+	t = derefType(t)
+	switch t {
+	case reflect.TypeFor[netip.Addr](), reflect.TypeFor[net.IP]():
+		return "an IP address"
+	case reflect.TypeFor[netip.AddrPort]():
+		return "an IP address and port"
+	case reflect.TypeFor[netip.Prefix]():
+		return "an IP network (address/bits)"
+	}
+	info := core.MemberTypeOf(t)
+	switch info.Type {
+	case core.FieldTypeTimestamp:
+		return "an RFC 3339 timestamp"
+	case core.FieldTypeUUID:
+		return "a UUID"
+	case core.FieldTypeDecimal:
+		return "a decimal number"
+	}
+	return ""
 }
 
 // readsText reports a type encoding/json decodes from a JSON string through

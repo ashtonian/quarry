@@ -1155,7 +1155,7 @@ func (r *routes) restore(ctx context.Context, req Request, scope quarry.Scope) (
 // refused it: quarry.ErrNotFound, as the restore would answer without them,
 // when the scope reaches no row of key, deleted or live, since that answer
 // takes precedence over a precondition's (RFC 9110 §13.2.1); refused
-// otherwise. A malformed If-Match (E2067) is refused before any read.
+// otherwise. A malformed precondition (E2067) is refused before any read.
 func (r *routes) unrestorable(ctx context.Context, key quarry.Key, scope quarry.Scope, refused error) error {
 	if !errors.Is(refused, ErrPrecondition) {
 		return refused
@@ -1296,8 +1296,8 @@ func noParameters(req Request, target string) error {
 // collectionPrecondition holds a write that no one row's tag guards, a
 // create, a batch or a restore, to its If-Match and If-None-Match: the
 // target exists and has no tag a client read, so If-Match holds only as
-// "*" and If-None-Match fails only as "*" (E2094). A malformed If-Match is
-// E2067.
+// "*" and If-None-Match fails only as "*" (E2094). A malformed one of
+// either is E2067.
 func collectionPrecondition(req Request) error {
 	p, err := readPreconditions(req)
 	if err != nil {

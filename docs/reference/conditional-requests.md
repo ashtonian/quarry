@@ -25,7 +25,7 @@ How the routes `exchange.Routes` builds name a row's state with an entity-tag, h
 - **Collections.** [QUERY](http-requests.md#http-query) validates the encoded page after applying the current scope.
   - A create, a batch, a restore and lists over GET or POST have no validator: `If-Match` holds for them only as `*`, and `If-None-Match: *` fails them (a GET of a list 304, anything else 412).
   - A restore those fields refuse is 404 E2101 when the scope reaches no row of the key, deleted or live, as the restore without them would be (RFC 9110 §13.2.1). The check reads the key alone (`quarry.Table.Exists` on the writer, under a scope with `IncludeDeleted`), and only for a refused restore.
-- **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, never read as no condition.
+- **Malformed fields.** An `If-Match` the grammar does not read is 422 E2067, `details.header` naming it, and so is an `If-None-Match` on a write: neither is read as no condition. An `If-None-Match` on a read (`GET`, `HEAD`, `QUERY`) counts the tags before the text that is none, since one that names no tag costs its client the body alone.
 
 Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong comparison, then `If-None-Match` by weak comparison.
 

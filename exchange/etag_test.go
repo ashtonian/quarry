@@ -113,7 +113,7 @@ func TestPreconditions_Evaluate(t *testing.T) {
 			if tt.noneMatch != nil {
 				header["If-None-Match"] = tt.noneMatch
 			}
-			p, err := readPreconditions(Request{Header: header})
+			p, err := readPreconditions(Request{Method: tt.method, Header: header})
 			require.NoError(t, err)
 			got := p.evaluate(tt.method, tt.etag)
 			assert.Equal(t, tt.want, got)
@@ -121,15 +121,25 @@ func TestPreconditions_Evaluate(t *testing.T) {
 	}
 }
 
-// An If-Match the grammar does not read is refused, never read as no
-// condition, so a write is never made without the precondition its client
-// sent.
-func TestPreconditions_RefuseAnIfMatchThatDoesNotRead(t *testing.T) {
+// A precondition the grammar does not read is refused, never read as no
+// precondition, but for a read's If-None-Match, whose tags count up to the
+// text that is none.
+func TestPreconditions_RefuseWhatDoesNotRead(t *testing.T) {
 	for _, value := range []string{"v1", `"v1`, `"v1" "v2"`, `W/v1`, "\"a\x01b\""} {
-		_, err := readPreconditions(Request{Header: textproto.MIMEHeader{"If-Match": {value}}})
-		pe, ok := errors.AsType[*quarryerr.Error](err)
-		require.True(t, ok, "%q: %v", value, err)
-		assert.Equal(t, string(quarryerr.CodeInvalidListParam), pe.Code, value)
-		assert.Equal(t, "If-Match", pe.Details["header"], value)
+		for _, tt := range []struct{ method, field string }{
+			{"GET", "If-Match"}, {"QUERY", "If-Match"}, {"PATCH", "If-Match"},
+			{"PATCH", "If-None-Match"}, {"PUT", "If-None-Match"}, {"DELETE", "If-None-Match"}, {"POST", "If-None-Match"},
+		} {
+			_, err := readPreconditions(Request{Method: tt.method, Header: textproto.MIMEHeader{tt.field: {value}}})
+			pe, ok := errors.AsType[*quarryerr.Error](err)
+			require.True(t, ok, "%s %s: %q: %v", tt.method, tt.field, value, err)
+			assert.Equal(t, string(quarryerr.CodeInvalidListParam), pe.Code, value)
+			assert.Equal(t, tt.field, pe.Details["header"], value)
+		}
+		for _, method := range []string{"GET", "HEAD", "QUERY"} {
+			p, err := readPreconditions(Request{Method: method, Header: textproto.MIMEHeader{"If-None-Match": {`"v0", ` + value}}})
+			require.NoError(t, err, "%s: %q", method, value)
+			assert.Equal(t, notModified, p.evaluate(method, `"v0"`), value)
+		}
 	}
 }

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/v0.41.0...v0.42.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* quarry targets PostgreSQL 19 alone. PostgreSQL 17 and 18 are no longer tested or documented, and 14 to 16 cannot open the provider, which compiles string order under pg_c_utf8 alone. Removed with the "C" collation: quarrypgx.Collation, quarrypgx.Config.Collation and its collation setting, filtersql.PostgresCollation, filtersql.CollationPgCUTF8, filtersql.CollationC, filtersql.PostgresConfig.Collation and the example server's db.postgres.collation, QUARRY_SERVER_DB_POSTGRES_COLLATION in its environment. An index that orders a sorted text column under "C" for quarry is declared under pg_c_utf8 instead.
+
+### Features
+
+* **filter:** let fields=* ask for every response field ([#119](https://github.com/ashtonian/quarry/issues/119)) ([c8760db](https://github.com/ashtonian/quarry/commit/c8760db3b4f461f7469874cca04d583ad0759cd7))
+* target PostgreSQL 19 alone ([#105](https://github.com/ashtonian/quarry/issues/105)) ([e8f0901](https://github.com/ashtonian/quarry/commit/e8f09012d2e1c4727aac7a0541f469d610cd3f84))
+
+
+### Bug Fixes
+
+* **core:** take a Go number behind a pointer for a quoted field ([#116](https://github.com/ashtonian/quarry/issues/116)) ([16dc87b](https://github.com/ashtonian/quarry/commit/16dc87b3ea08eab517d76d986188613895d723ed)), refs [#115](https://github.com/ashtonian/quarry/issues/115)
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/v0.40.0...v0.41.0) (2026-12-25)
 
 

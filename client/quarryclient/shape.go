@@ -65,10 +65,42 @@ func arrayAnswer(data []byte, name, lacks string) (string, error) {
 	return "", nil
 }
 
+// batchAnswer is the shape of a batch's answer whose rows are the member
+// name: that array, or, from a batch under Prefer: return=minimal, no such
+// member and the keys that failed. A 200 with neither is no batch's
+// answer, since one that wrote every key under the preference is a 204.
+func batchAnswer(data []byte, name, lacks string) (string, error) {
+	var members map[string]json.RawMessage
+	err := json.Unmarshal(data, &members)
+	if err != nil {
+		return "", err
+	}
+	rows, held := members[name]
+	if held {
+		if rows[0] != '[' {
+			return lacks, nil
+		}
+		return "", nil
+	}
+	var failed []json.RawMessage
+	err = json.Unmarshal(members["failed"], &failed)
+	if err != nil || len(failed) == 0 {
+		return lacks, nil
+	}
+	return "", nil
+}
+
 // patchShape is the answer of a patch, a replace or a restore: an updated
 // array, which an answer that updated nothing holds empty.
 func patchShape(data []byte) (string, error) {
 	lacks, err := arrayAnswer(data, "updated", "the patch answer has no updated array")
+	return lacks, err
+}
+
+// patchManyShape is a batch patch's answer: a patch's, or its failures
+// alone (batchAnswer).
+func patchManyShape(data []byte) (string, error) {
+	lacks, err := batchAnswer(data, "updated", "the patch answer has neither an updated array nor failed keys")
 	return lacks, err
 }
 
@@ -108,6 +140,13 @@ func upsertShape(data []byte) (string, error) {
 // deleted nothing holds empty.
 func deleteShape(data []byte) (string, error) {
 	lacks, err := arrayAnswer(data, "deleted", "the delete answer has no deleted array")
+	return lacks, err
+}
+
+// deleteManyShape is a batch delete's answer: a delete's, or its failures
+// alone (batchAnswer).
+func deleteManyShape(data []byte) (string, error) {
+	lacks, err := batchAnswer(data, "deleted", "the delete answer has neither a deleted array nor failed keys")
 	return lacks, err
 }
 

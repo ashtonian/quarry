@@ -181,6 +181,20 @@ func (v viewTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return roundTrip, err
 }
 
+// preferTransport sends each request with a Prefer field, as an
+// application's transport asks for answers without rows.
+type preferTransport struct {
+	prefer string
+	next   http.RoundTripper
+}
+
+func (p preferTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("Prefer", p.prefer)
+	roundTrip, err := p.next.RoundTrip(req)
+	return roundTrip, err
+}
+
 // stockRow is a row of wire_stock, keyed by two columns.
 type stockRow struct {
 	WarehouseID string `json:"warehouse_id"`
@@ -362,6 +376,33 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 		_, err = newClient[wireItem, wireItemCreate, wireItemPatch](t, api, "gadgets").Collection().Schema(ctx)
 		checkErrorIs(t, err, client.CodeSchemaNotFound)
 		check(t, http.StatusNotFound, errorAs[*client.Error](t, err).Status)
+	})
+
+	t.Run("batches answered without their rows", func(t *testing.T) {
+		httpClient := &http.Client{Timeout: 10 * time.Second, Transport: preferTransport{prefer: "return=minimal", next: srv.Client().Transport}}
+		minimalAPI, err := NewAPI(Config{BaseURL: srv.URL}, httpClient)
+		must(t, err)
+		minimal := newClient[wireItem, wireItemCreate, wireItemPatch](t, minimalAPI, "wire_items")
+		toTest := wireItemPatch{Labels: client.Set(map[string]string{"env": "test"})}
+
+		patched, err := minimal.PatchMany(ctx, []any{"f", "zz"}, toTest)
+		must(t, err)
+		check(t, 0, len(patched.Updated))
+		check(t, 1, len(patched.Failed))
+		check(t, "zz", patched.Failed[0].ID)
+		check(t, string(client.CodeNotFound), patched.Failed[0].Code)
+		patched, err = minimal.PatchMany(ctx, []any{"f", "g"}, toTest)
+		must(t, err)
+		check(t, 0, len(patched.Updated)+len(patched.Failed), "a 204 is every key written")
+
+		deleted, err := minimal.DeleteMany(ctx, []any{"h", "zz"})
+		must(t, err)
+		check(t, 0, len(deleted.Deleted))
+		check(t, 1, len(deleted.Failed))
+		check(t, "zz", deleted.Failed[0].ID)
+		deleted, err = minimal.DeleteMany(ctx, []any{"i"})
+		must(t, err)
+		check(t, 0, len(deleted.Deleted)+len(deleted.Failed), "a 204 is every key deleted")
 	})
 
 	t.Run("a request's view", func(t *testing.T) {

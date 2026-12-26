@@ -2284,6 +2284,10 @@ describe("2xx answers of another shape", () => {
     { name: "a page whose items are no array", call: (c) => c.resource<WireItem>("items").list(), answer: { items: {}, page_info: { has_next_page: false } }, reason: "no items array" },
     { name: "a page with a numeric cursor", call: (c) => c.resource<WireItem>("items").list(), answer: { items: [], page_info: { has_next_page: true, end_cursor: 5 } }, reason: "end_cursor is not a string" },
     { name: "a patch answer without updated", call: (c) => c.resource<WireItem>("items").patch("a", { name: "b" }), answer: { ok: true }, reason: "no updated array" },
+    { name: "a patch of one row answered with failures", call: (c) => c.resource<WireItem>("items").patch("a", { name: "b" }), answer: { failed: [{ id: "a" }] }, reason: "no updated array" },
+    { name: "a batch patch answer with neither member", call: (c) => c.resource<WireItem>("items").patchMany(["a"], { name: "b" }), answer: {}, reason: "neither an updated array nor failed keys" },
+    { name: "a batch patch answer whose updated is null", call: (c) => c.resource<WireItem>("items").patchMany(["a"], { name: "b" }), answer: { updated: null, failed: [{ id: "a" }] }, reason: "neither an updated array nor failed keys" },
+    { name: "a batch delete answer with no failed key", call: (c) => c.resource<WireItem>("items").deleteMany(["a"]), answer: { failed: [] }, reason: "neither a deleted array nor failed keys" },
     { name: "a facets answer of facets that are no object", call: (c) => c.resource<WireItem>("items").facets(["name"]), answer: { ...noRows(), facets: [] }, reason: "no facets object" },
     { name: "a facets answer that is no page", call: (c) => c.resource<WireItem>("items").facets(["name"]), answer: { facets: {} }, reason: "no items array" },
   ];
@@ -2435,6 +2439,24 @@ describe("the reads and writes of a row", () => {
     expect(many.failed?.map((f) => f.code)).toEqual(["E2101"]);
     await expect(stock.delete(["w2", "a/b"])).resolves.toStrictEqual(answer("delete_composite_key"));
     await expect(stock.restore(["w2", "a/b"])).resolves.toStrictEqual(answer("restore_composite_key"));
+  });
+
+  it("reads a batch the server answers without its rows: the keys that failed, or none", async () => {
+    const recorded = ["patch_many_minimal", "patch_many_written", "delete_many_minimal", "delete_many_written"];
+    const items = client(replay(...recorded.map((name) => exchange(name))).fetch).resource<WireItem>("wire_items");
+    const minimal = { headers: { Prefer: "return=minimal" } };
+    const toTest = { labels: { env: "test" } };
+    const failed = (name: string) => exchange<Pick<PatchResult<WireItem>, "failed">>(name).response.body.failed;
+
+    const patched = await items.patchMany(["f", "zz"], toTest, minimal);
+    expect(patched).toStrictEqual({ updated: [], failed: failed("patch_many_minimal") });
+    expect(patched.failed?.map((f) => f.id)).toEqual(["zz"]);
+    await expect(items.patchMany(["f", "g"], toTest, minimal)).resolves.toStrictEqual({ updated: [] });
+
+    const deleted = await items.deleteMany(["h", "zz"], minimal);
+    expect(deleted).toStrictEqual({ deleted: [], failed: failed("delete_many_minimal") });
+    expect(deleted.failed?.map((f) => f.id)).toEqual(["zz"]);
+    await expect(items.deleteMany(["i"], minimal)).resolves.toStrictEqual({ deleted: [] });
   });
 
   it("sends each tag ifMatch names as the server sent it, in one If-Match field", async () => {

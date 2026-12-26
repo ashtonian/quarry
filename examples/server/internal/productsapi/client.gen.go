@@ -807,9 +807,14 @@ type ProductCreated struct {
 	Updated *[]Product     `json:"updated,omitempty"`
 }
 
-// ProductDeleted The rows of products as they were, and the keys of a batch that matched none.
+// ProductDeleted The rows of products as they were.
 type ProductDeleted struct {
-	Deleted []Product  `json:"deleted"`
+	Deleted []Product `json:"deleted"`
+}
+
+// ProductDeletedBatch The rows of products as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.
+type ProductDeletedBatch struct {
+	Deleted *[]Product `json:"deleted,omitempty"`
 	Failed  *[]Failure `json:"failed,omitempty"`
 }
 
@@ -1170,10 +1175,15 @@ type ProductRow struct {
 	Version             *int64          `json:"version,omitempty"`
 }
 
-// ProductUpdated The rows of products as the write left them, and the keys of a batch that matched none.
+// ProductUpdated The rows of products as the write left them.
 type ProductUpdated struct {
+	Updated []Product `json:"updated"`
+}
+
+// ProductUpdatedBatch The rows of products as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.
+type ProductUpdatedBatch struct {
 	Failed  *[]Failure `json:"failed,omitempty"`
-	Updated []Product  `json:"updated"`
+	Updated *[]Product `json:"updated,omitempty"`
 }
 
 // SchemaDocument A resource's native schema document: its filter, sort, search, patch, create and replace grammars and bounds.
@@ -1811,7 +1821,7 @@ type DeleteManyProductParams struct {
 	// Id The key of each row, the parameter repeated.
 	Id []string `form:"id[]" json:"id[]"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2075,7 +2085,7 @@ type UpdateManyProductParams struct {
 	// Id The key of each row, the parameter repeated.
 	Id []string `form:"id[]" json:"id[]"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2092,7 +2102,7 @@ type CreateProductParams struct {
 	// Resolution What a row whose target is held already does, given with on_conflict: merge into the held row, or skip it.
 	Resolution *CreateProductParamsResolution `form:"resolution,omitempty" json:"resolution,omitempty"`
 
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -2110,7 +2120,7 @@ type QueryProductParams struct {
 
 // DeleteProductParams defines parameters for DeleteProduct.
 type DeleteProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2137,7 +2147,7 @@ type GetProductParamsFields string
 
 // UpdateProductParams defines parameters for UpdateProduct.
 type UpdateProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2146,7 +2156,7 @@ type UpdateProductParams struct {
 
 // ReplaceProductParams defines parameters for ReplaceProduct.
 type ReplaceProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 
 	// IfMatch Holds the request to the row's state an ETag names, or "*" for any (412 otherwise).
@@ -2155,7 +2165,7 @@ type ReplaceProductParams struct {
 
 // RestoreProductParams defines parameters for RestoreProduct.
 type RestoreProductParams struct {
-	// Prefer return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).
+	// Prefer return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).
 	Prefer *string `json:"Prefer,omitempty"`
 }
 
@@ -6409,7 +6419,7 @@ type DeleteManyProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ProductDeleted
+	JSON200 *ProductDeletedBatch
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *DeleteMany400
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -6439,7 +6449,7 @@ type DeleteManyProductResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r DeleteManyProductResponse) GetJSON200() *ProductDeleted {
+func (r DeleteManyProductResponse) GetJSON200() *ProductDeletedBatch {
 	return r.JSON200
 }
 
@@ -6714,7 +6724,7 @@ type UpdateManyProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *ProductUpdated
+	JSON200 *ProductUpdatedBatch
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *UpdateMany400
 	// JSON401 the response for an HTTP 401 `application/json` response
@@ -6748,7 +6758,7 @@ type UpdateManyProductResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r UpdateManyProductResponse) GetJSON200() *ProductUpdated {
+func (r UpdateManyProductResponse) GetJSON200() *ProductUpdatedBatch {
 	return r.JSON200
 }
 
@@ -8359,7 +8369,7 @@ func ParseDeleteManyProductResponse(rsp *http.Response) (*DeleteManyProductRespo
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ProductDeleted
+		var dest ProductDeletedBatch
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -8661,7 +8671,7 @@ func ParseUpdateManyProductResponse(rsp *http.Response) (*UpdateManyProductRespo
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest ProductUpdated
+		var dest ProductUpdatedBatch
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

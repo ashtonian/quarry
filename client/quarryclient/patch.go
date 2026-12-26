@@ -56,6 +56,10 @@ func (c *Client[T, C, P]) PatchOps(ctx context.Context, key Key, ops []client.Op
 // reports updated no row. The ids travel in the URL whatever
 // Config.MaxURLLength says: the route has no body form for them.
 //
+// Under a Prefer: return=minimal that Config.HTTP's transport adds, the
+// server leaves the rows out: Updated is empty whatever the patch wrote,
+// and Failed still holds the ids that updated no row.
+//
 // A server that requires preconditions answers a batch without one 428
 // (client.CodePreconditionRequired): IfMatch("*") writes the rows whatever
 // their state. To hold a row to the state you read, write it with Patch.
@@ -205,7 +209,11 @@ func idText(id any) (string, error) {
 // patch sends r, a write that leaves its rows in place, and reads its
 // answer into answer and the ETag a one-row write's answer sends into etag.
 func (c *Collection) patch(ctx context.Context, r request, answer any, etag *string) error {
-	header, err := c.api.call(ctx, r, answer, patchShape)
+	shape := patchShape
+	if r.batch {
+		shape = patchManyShape
+	}
+	header, err := c.api.call(ctx, r, answer, shape)
 	if err != nil {
 		return err
 	}

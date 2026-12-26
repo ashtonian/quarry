@@ -34,6 +34,7 @@ Preconditions are evaluated in RFC 9110 §13.2.2's order: `If-Match` by strong c
 Every route reads `Prefer` (RFC 7240 §2: several fields, comma lists, parameters, quoted strings) and answers `Vary: Prefer`.
 
 - `return=minimal` on a write: a create answers 201 with no body (204 for an empty array, which creates nothing), a replace, patch, delete or restore 204, the `Location` and `ETag` still sent.
+  - A batch patch or delete with a key that named no row answers 200 with its failures alone, `{"failed": [...]}`, and `Preference-Applied: return=minimal`. The answer has no `updated` or `deleted` member, whatever the batch wrote. Its 204 says every key was written.
 - `return=representation` on a write: the default answer.
 - `handling=strict`: a preference the server does not recognise, or the route cannot apply (`return=` on a read; both `return=` values at once), is 400 E2102, `details.tokens` naming them, before anything runs. Without it they are ignored.
 - `Preference-Applied` names what the answer honoured, when the request sent any preference.

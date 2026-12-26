@@ -2856,7 +2856,23 @@
       },
       "ProductDeleted": {
         "additionalProperties": false,
-        "description": "The rows of products as they were, and the keys of a batch that matched none.",
+        "description": "The rows of products as they were.",
+        "properties": {
+          "deleted": {
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "ProductDeletedBatch": {
+        "additionalProperties": false,
+        "description": "The rows of products as they were, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "properties": {
           "deleted": {
             "items": {
@@ -2871,9 +2887,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "deleted"
-        ],
         "type": "object"
       },
       "ProductFilter": {
@@ -3633,7 +3646,23 @@
       },
       "ProductUpdated": {
         "additionalProperties": false,
-        "description": "The rows of products as the write left them, and the keys of a batch that matched none.",
+        "description": "The rows of products as the write left them.",
+        "properties": {
+          "updated": {
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
+      "ProductUpdatedBatch": {
+        "additionalProperties": false,
+        "description": "The rows of products as the write left them, and the keys that matched none. Under Prefer: return=minimal it holds the failed keys alone.",
         "properties": {
           "failed": {
             "items": {
@@ -3648,9 +3677,6 @@
             "type": "array"
           }
         },
-        "required": [
-          "updated"
-        ],
         "type": "object"
       },
       "RowGroups": {
@@ -4726,7 +4752,7 @@
         "operationId": "deleteManyProduct",
         "parameters": [
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -4754,11 +4780,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductDeleted"
+                  "$ref": "#/components/schemas/ProductDeletedBatch"
                 }
               }
             },
-            "description": "The rows as they were.",
+            "description": "The rows as they were, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -4769,7 +4795,7 @@
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -5536,7 +5562,7 @@
         "operationId": "updateManyProduct",
         "parameters": [
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -5584,11 +5610,11 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProductUpdated"
+                  "$ref": "#/components/schemas/ProductUpdatedBatch"
                 }
               }
             },
-            "description": "The rows as the write left them.",
+            "description": "The rows as the write left them, and the keys that matched none. Under Prefer: return=minimal, when a key matched none, the failed keys alone.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -5599,7 +5625,7 @@
             }
           },
           "204": {
-            "description": "As 200, under Prefer: return=minimal.",
+            "description": "Every key matched a row, under Prefer: return=minimal.",
             "headers": {
               "Preference-Applied": {
                 "description": "The return preference the answer applied.",
@@ -5650,7 +5676,7 @@
         "operationId": "createProduct",
         "parameters": [
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -6022,7 +6048,7 @@
             }
           },
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -6244,7 +6270,7 @@
             }
           },
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -6375,7 +6401,7 @@
             }
           },
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {
@@ -6498,7 +6524,7 @@
             }
           },
           {
-            "description": "return=minimal answers without the rows (204, or 201 with no body); handling=strict refuses a preference the route does not apply (E2102).",
+            "description": "return=minimal answers without the rows (204, 201 with no body, or 200 with a batch's failed keys alone); handling=strict refuses a preference the route does not apply (E2102).",
             "in": "header",
             "name": "Prefer",
             "schema": {

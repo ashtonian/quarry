@@ -1434,12 +1434,15 @@ describe("response bodies past maxResponseBytes", () => {
 });
 
 describe("timeout", () => {
-  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2 ** 32])("refuses %s", (timeout) => {
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5, 2 ** 31, 2 ** 32 - 1])("refuses %s", (timeout) => {
     expect(() => createClient({ baseURL: "https://api.test", timeout })).toThrow(RangeError);
   });
-  it("takes a positive integer up to 2^32 - 1", () => {
+  it("names the bound in the refusal", () => {
+    expect(() => createClient({ baseURL: "https://api.test", timeout: 2 ** 31 })).toThrow("up to 2147483647, got 2147483648");
+  });
+  it("takes a positive integer up to 2^31 - 1", () => {
     expect(() => createClient({ baseURL: "https://api.test", timeout: 1 })).not.toThrow();
-    expect(() => createClient({ baseURL: "https://api.test", timeout: 2 ** 32 - 1 })).not.toThrow();
+    expect(() => createClient({ baseURL: "https://api.test", timeout: 2 ** 31 - 1 })).not.toThrow();
   });
 });
 

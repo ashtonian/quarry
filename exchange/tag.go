@@ -98,7 +98,11 @@ func (t *rowTagger) named(row quarry.Row[any]) (string, error) {
 		return "", err
 	}
 	etag, err := entityTag(tag)
-	return etag, err
+	if err != nil {
+		err = fmt.Errorf("exchange: tagging a row: %w", err)
+		return "", err
+	}
+	return etag, nil
 }
 
 // rowOf is got, a get's row, as the row a get answers and a tagger names.
@@ -117,6 +121,12 @@ func rowOf(got engine.GotRow) quarry.Row[any] {
 // Call it in the write's transaction (Conditional), so the tag names the state
 // the write left, whatever commits after. It is "" without a tagger, or
 // when in reaches no row of item's key.
+//
+// An error is tagger's, or the read's. In the write's transaction, return
+// it, and the write is undone. Conditional opens none for a request without
+// preconditions whose tagger reads the columns alone, so there the write is
+// already committed: answer it as made, without an ETag, and report the
+// error, as the routes do.
 func Tag[T any](ctx context.Context, in *quarry.Resource[T], scope quarry.Scope, tagger Tagger[T], item T) (string, error) {
 	if tagger == nil {
 		return "", nil

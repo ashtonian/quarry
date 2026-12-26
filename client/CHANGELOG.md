@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/ashtonian/quarry/compare/client/v0.41.0...client/v0.42.0) (2026-12-26)
+
+
+### Features
+
+* **filter:** let fields=* ask for every response field ([#119](https://github.com/ashtonian/quarry/issues/119)) ([c8760db](https://github.com/ashtonian/quarry/commit/c8760db3b4f461f7469874cca04d583ad0759cd7))
+
 ## [0.41.0](https://github.com/ashtonian/quarry/compare/client/v0.40.0...client/v0.41.0) (2026-12-25)
 
 

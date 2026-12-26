@@ -46,7 +46,9 @@ From Go, an application-owned `main` calls `Write(dir, defs...)` with each defin
   - Optional equality and pattern comparisons take pointers. A nil pointer yields the empty condition.
   - A groupable field's handle has `Group`, and `Bucket` over a number or a timestamp or date. A field has `Count`, `Sum`, `Avg`, `Min` and `Max` for the functions its schema lists ([groups and aggregates](../docs/guides/groups-and-aggregates.md)).
   - A range facet reports labels, and a numeric terms facet reports numeric keys of its declared kind.
-- **Patch.** A generated `Patch` holds a nullable member for each merge-patch field. Writable relations expose membership operations.
+- **Patch.** A generated `Patch` holds a nullable member for each merge-patch field. Writable relations expose membership operations, and an array or a JSON document that allows `array_append` has `Append`.
+  - An array's `Append` takes its element type. A document's takes `any`, a JSON value: its schema names no element type.
+  - The update route refuses an append to a document (E2070), since it compiles to no SQL. A route that applies the patch in Go with `Resource.ApplyValidatedPatch` accepts it.
 - **Expand paths.** Where a resource offers expand paths (`list.expand_depth`), an expandable relation's handle composes one with `Then`, `Commands.Then(commandsq.Receipts)`, typed by the target's row.
 
 ### Names

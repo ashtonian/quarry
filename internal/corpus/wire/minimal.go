@@ -31,8 +31,8 @@ func minimalBatches(t *testing.T, engine kit.Engine) {
 			minimal = "Prefer: return=minimal"
 			strict  = "Prefer: return=minimal, handling=strict"
 			patched = `{"name":"patched"}`
-			nope    = `{"id":"nope","code":"E2101","error":"the scope reaches no row with key nope"}`
-			nada    = `{"id":"nada","code":"E2101","error":"the scope reaches no row with key nada"}`
+			nope    = `{"id":"nope","code":"E2101","message":"the scope reaches no row with key nope"}`
+			nada    = `{"id":"nada","code":"E2101","message":"the scope reaches no row with key nada"}`
 		)
 		for _, tt := range []struct {
 			name    string

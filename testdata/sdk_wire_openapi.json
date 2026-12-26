@@ -4182,10 +4182,10 @@
           "code": {
             "type": "string"
           },
-          "error": {
+          "id": {
             "type": "string"
           },
-          "id": {
+          "message": {
             "type": "string"
           }
         },
@@ -4193,7 +4193,7 @@
         "required": [
           "id",
           "code",
-          "error"
+          "message"
         ]
       },
       "PageInfo": {

@@ -706,9 +706,9 @@ type FacetBucket struct {
 
 // Failure A key of a batch that matched no row the scope reaches.
 type Failure struct {
-	Code  string `json:"code"`
-	Error string `json:"error"`
-	Id    string `json:"id"`
+	Code    string `json:"code"`
+	Id      string `json:"id"`
+	Message string `json:"message"`
 }
 
 // PageInfo defines model for PageInfo.

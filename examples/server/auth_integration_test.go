@@ -133,7 +133,7 @@ func TestAuth_ATenantReachesItsOwnProductsAlone(t *testing.T) {
 		require.Equal(t, http.StatusOK, call(t, globex, http.MethodPatch, "/api/products?id[]=p01&id[]=p11", `{"price":2}`, &batch))
 		require.Len(t, batch.Updated, 1)
 		assert.Equal(t, "p11", batch.Updated[0].ID)
-		assert.Equal(t, []client.Failure{{ID: "p01", Code: string(client.CodeNotFound), Error: "the scope reaches no row with key p01"}}, batch.Failed)
+		assert.Equal(t, []client.Failure{{ID: "p01", Code: string(client.CodeNotFound), Message: "the scope reaches no row with key p01"}}, batch.Failed)
 
 		var p01 page
 		require.Equal(t, http.StatusOK, call(t, acme, http.MethodGet, "/api/products?id=p01", "", &p01))

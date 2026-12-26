@@ -1263,7 +1263,7 @@ func (r *routes) failures(targets batchKeys, rows ...engine.RowSlice) ([]client.
 			continue
 		}
 		reported[id] = true
-		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Error: "the scope reaches no row with key " + id}
+		failure := client.Failure{ID: id, Code: quarryerr.CodeNotFound.String(), Message: "the scope reaches no row with key " + id}
 		failed = append(failed, failure)
 	}
 	return failed, nil

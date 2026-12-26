@@ -142,11 +142,11 @@ func (b *builder) addShared() error {
 	failure := &Schema{
 		Type:        Types{"object"},
 		Description: "A key of a batch that matched no row the scope reaches.",
-		Required:    []string{"id", "code", "error"},
+		Required:    []string{"id", "code", "message"},
 		Properties: map[string]*Schema{
-			"id":    {Type: Types{"string"}},
-			"code":  {Type: Types{"string"}},
-			"error": {Type: Types{"string"}},
+			"id":      {Type: Types{"string"}},
+			"code":    {Type: Types{"string"}},
+			"message": {Type: Types{"string"}},
 		},
 		AdditionalProperties: Boolean(false),
 	}

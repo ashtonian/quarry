@@ -360,7 +360,7 @@ func TestWire_EveryExchangeThroughTheClient(t *testing.T) {
 		many, err := items.PatchMany(ctx, []any{"d", "zz"}, wireItemPatch{Labels: client.Set(map[string]string{"env": "test"})})
 		must(t, err)
 		check(t, 1, len(many.Updated))
-		checkDeep(t, []client.Failure{{ID: "zz", Code: string(client.CodeNotFound), Error: "the scope reaches no row with key zz"}}, many.Failed)
+		checkDeep(t, []client.Failure{{ID: "zz", Code: string(client.CodeNotFound), Message: "the scope reaches no row with key zz"}}, many.Failed)
 	})
 
 	t.Run("schemas", func(t *testing.T) {
@@ -648,7 +648,7 @@ func rowExchanges(t *testing.T, api *API, wire sdkWire) {
 	deletedMany, err := items.DeleteMany(ctx, []any{"g", "zz"})
 	must(t, err)
 	answers("delete_many", deletedMany)
-	checkDeep(t, []client.Failure{{ID: "zz", Code: string(client.CodeNotFound), Error: "the scope reaches no row with key zz"}}, deletedMany.Failed)
+	checkDeep(t, []client.Failure{{ID: "zz", Code: string(client.CodeNotFound), Message: "the scope reaches no row with key zz"}}, deletedMany.Failed)
 
 	stock := newClient[stockRow, stockRow, stockPatch](t, api, "wire_stock")
 	gone, err := stock.Delete(ctx, Key{"w2", "a/b"})

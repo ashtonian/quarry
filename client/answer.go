@@ -160,7 +160,7 @@ func (a *DeleteAnswer[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 // text as the request named it, and the code and message it failed with
 // (E2101 for a key the scope reaches no row with, from quarry's routes).
 type Failure struct {
-	ID    string `json:"id"`
-	Code  string `json:"code"`
-	Error string `json:"error"`
+	ID      string `json:"id"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }

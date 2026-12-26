@@ -140,6 +140,10 @@ type UniqueIndex struct {
 	// CONCURRENTLY left, or a partitioned table's that some partition
 	// lacks (PostgreSQL's pg_index.indisvalid).
 	Invalid bool
+	// Deferrable reports the index of a constraint PostgreSQL may check as
+	// late as at COMMIT (pg_index.indimmediate is false). It proves a key,
+	// since the database holds it by then, and no ON CONFLICT takes it.
+	Deferrable bool
 }
 
 // ProvesKey reports whether the index holds the columns of key unique

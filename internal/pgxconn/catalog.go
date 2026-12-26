@@ -128,7 +128,8 @@ LEFT JOIN resolved ON resolved.of_type = cols.of_type`
 // partial index only where it is over the rows a column holds NULL in,
 // backend.LiveColumn), its key columns that may hold NULL, a NOT NULL added
 // NOT VALID being no promise of the rows stored before it,
-// whether the index is valid, and the key columns it compares otherwise than
+// whether the index is valid, whether it is checked at once
+// (pg_index.indimmediate), and the key columns it compares otherwise than
 // the column does (backend.UniqueIndex.Finer). An index over an expression
 // holds no constraint a resource declares, and is left out.
 //
@@ -230,7 +231,7 @@ set_columns (con, ord, col) AS (
 
 const uniqueIndexes = `
 indexes AS MATERIALIZED (
-	SELECT i.indexrelid, i.indrelid, i.indisprimary, i.indisvalid, i.indkey::int2[] AS indkey, i.indnkeyatts,
+	SELECT i.indexrelid, i.indrelid, i.indisprimary, i.indisvalid, i.indimmediate, i.indkey::int2[] AS indkey, i.indnkeyatts,
 		COALESCE(pg_catalog.pg_get_expr(i.indpred, i.indrelid), '') AS predicate
 	FROM pg_catalog.pg_index AS i
 	WHERE i.indrelid IN (SELECT named.rel FROM named) AND i.indisunique AND i.indexprs IS NULL
@@ -253,7 +254,7 @@ SELECT named.name, 'u', relations.name, i.indisprimary,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid ORDER BY keys.ord),
 	'', ARRAY[]::text[], '', i.predicate,
 	ARRAY(SELECT keys.col FROM keys WHERE keys.index = i.indexrelid AND keys.nullable ORDER BY keys.ord),
-	i.indisvalid, true, ARRAY[]::text[],
+	i.indisvalid, i.indimmediate, true, ARRAY[]::text[],
 	ARRAY(SELECT keys.col FROM keys JOIN finer ON finer.index = keys.index AND finer.col = keys.col WHERE keys.index = i.indexrelid ORDER BY keys.ord)
 FROM named
 JOIN indexes AS i ON i.indrelid = named.rel
@@ -277,7 +278,7 @@ SELECT named.name, 'f', con.conname::text, false,
 		JOIN pg_catalog.pg_attribute AS a ON a.attrelid = con.confrelid AND a.attnum = k.attnum
 		ORDER BY k.ord
 	),
-	con.confdeltype::text, '', ARRAY[]::text[], true, con.conenforced,
+	con.confdeltype::text, '', ARRAY[]::text[], true, true, con.conenforced,
 	ARRAY(SELECT set_columns.col FROM set_columns WHERE set_columns.con = con.oid ORDER BY set_columns.ord),
 	ARRAY[]::text[]
 FROM named
@@ -349,11 +350,11 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 	for rows.Next() {
 		var (
 			table, kind, name, referenced, action, predicate string
-			primary, valid, enforced                         bool
+			primary, valid, immediate, enforced              bool
 			columns, referencedColumns, nullable, setColumns []string
 			finer                                            []string
 		)
-		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &enforced, &setColumns, &finer)
+		err := rows.Scan(&table, &kind, &name, &primary, &columns, &referenced, &referencedColumns, &action, &predicate, &nullable, &valid, &immediate, &enforced, &setColumns, &finer)
 		if err != nil {
 			return err
 		}
@@ -364,7 +365,7 @@ func scanConstraints(rows filtersql.Rows, constraints map[string]backend.TableCo
 			constraints[table] = c
 			continue
 		}
-		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, Finer: finer, Invalid: !valid}
+		index := backend.UniqueIndex{Name: name, Primary: primary, Columns: columns, Nullable: nullable, Finer: finer, Invalid: !valid, Deferrable: !immediate}
 		if predicate != "" {
 			liveOn, live := backend.LiveColumn(predicate)
 			if !live {

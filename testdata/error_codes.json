@@ -303,5 +303,10 @@
     "code": "E2130",
     "status": 500,
     "message": "internal error"
+  },
+  {
+    "code": "E2131",
+    "status": 422,
+    "message": "the database resolves no conflict on the conflict target"
   }
 ]

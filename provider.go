@@ -89,7 +89,9 @@ type Tx engine.Tx
 
 // Commit commits the transaction. A failure is a *quarryerr.StatementError of
 // the commit, which wraps ErrCommitUnknown when the outcome is unknown and
-// ErrTransactionRolledBack when the database had ended the transaction. The
+// ErrTransactionRolledBack when the database had ended the transaction, and
+// is a *quarryerr.ConstraintError when a constraint the database checks at
+// the COMMIT refuses it. The
 // COMMIT of a transaction the provider began runs past ctx's cancellation
 // (Provider.Begin); an application's transaction a provider package wrapped
 // commits under ctx.

@@ -32,6 +32,8 @@ On every provider the transaction, once begun, is not bound to the context's can
 
 `Provider.Begin`'s `Commit` and `Rollback` settle as a write's own transaction does, past the cancellation of the context each is given. So a deadline that ends as the handler settles neither discards what it decided to keep nor leaves the outcome unknown. The settle is bounded by the settle timeout on `quarrypgx` and `quarrycrdb`, and is without a deadline on `quarrysql`, whose busy timeout bounds the wait for a lock.
 
+A constraint the database checks at the `COMMIT` (a deferred one, on PostgreSQL and SQLite) can refuse it. `Commit` then fails with the `*quarryerr.ConstraintError` a statement would, naming what the database reports rather than a resource, and nothing the transaction wrote is kept.
+
 The application's own transaction, wrapped, commits and rolls back under the context its call is given, through quarry's `Tx` as through the driver's.
 
 Generated query code joins the same way. sqlc's `New(tx)` takes the `pgx.Tx` or `*sql.Tx` the application wrapped with `quarrypgx.Tx` or `quarrysql.Tx`, so its statements and the resource's run on one connection and commit together. Commit through quarry's `Tx`: on PostgreSQL its `Commit` reports a COMMIT that went unanswered as `quarry.ErrCommitUnknown`, where pgx's own returns the driver's error alone. The [sqlc guide](sqlc.md#one-pool-one-transaction) covers the composition, and the [sqlc example](../../examples/sqlc/README.md) runs it on PostgreSQL and SQLite.

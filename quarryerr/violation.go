@@ -50,9 +50,13 @@ func (k ConstraintKind) String() string {
 // and its columns, the key by its columns, and a column that takes no
 // NULL by the member a body gives its value by (Member), alike. Err is
 // the driver's error. It is the cause of the *StatementError naming
-// the stage whose statement violated it, which names the table.
+// the stage whose statement violated it, which names the table: the commit
+// for a constraint the database checks only there.
 type ConstraintError struct {
-	// Table is the table of the resource whose write it was.
+	// Table is the table of the resource whose write it was. The COMMIT of a
+	// transaction a caller holds (quarry.Tx) may settle several resources'
+	// writes, so its violation names the table the database reports, empty
+	// where it reports none (SQLite), and no Key, Member or Index.
 	Table string
 	Kind  ConstraintKind
 	// Key reports a violation of the key, whose Constraint is empty and

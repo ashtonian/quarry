@@ -113,7 +113,7 @@ func SavepointStages(t *testing.T, savepoint string, open func(exec Exec) sqlexe
 
 			var err error
 			raised := recovered(func() {
-				err = open(exec).Transact(ctx, op, time.Second, apply)
+				err = open(exec).Transact(ctx, op, time.Second, nil, apply)
 			})
 			assert.Equal(t, tt.sent, sent)
 			switch {

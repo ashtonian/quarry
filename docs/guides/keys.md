@@ -60,6 +60,12 @@ What each database vouches for is read from its catalog:
   - The check takes such a key all the same, since `id TEXT PRIMARY KEY` is how SQLite tables are commonly declared.
   - Declare it `NOT NULL` too, as a row without a key is refused when a write reads it.
 - A key column of a PostgreSQL domain is nullable here unless the column itself is `NOT NULL`.
+- A `DEFERRABLE` PostgreSQL constraint holds a key: PostgreSQL has checked it by `COMMIT` at the latest.
+
+A held key is not always one a create can [resolve a conflict](creates.md#refused-conflict-targets) on. The database takes a constraint over exactly the key's columns, and PostgreSQL none that is `DEFERRABLE`. A create with `OnConflict` on another key is E2131 before any statement:
+
+- Drop `DEFERRABLE` from the constraint, when no transaction needs it checked late.
+- Or declare the key as the constraint's own columns, or add a constraint over the key's.
 
 The refusal is a `*quarryerr.DeclarationError` that names the key and every unique index found:
 

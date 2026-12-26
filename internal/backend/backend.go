@@ -156,11 +156,19 @@ type Violation struct {
 	Kind       quarryerr.ConstraintKind
 	Constraint string
 	Columns    []string
-	// Table is the table a NOT NULL violation's column is a column of,
-	// where the database names it; "" where it names none, and for every
-	// other kind.
+	// Table is the table the database names, a NOT NULL violation's the one
+	// its column is a column of; "" where it names none.
 	Table string
 	Err   error
+}
+
+// CommitViolation is v, a violation the COMMIT of a transaction a caller
+// holds raised, as the error it returns. The transaction may hold any
+// number of writes, so it names what the database reports and no resource's
+// constraint, member or row.
+func CommitViolation(v Violation) error {
+	err := &quarryerr.ConstraintError{Table: v.Table, Kind: v.Kind, Constraint: v.Constraint, Columns: v.Columns, Index: -1, Err: v.Err}
+	return err
 }
 
 // WriteMembers are the JSON names of the row's members a client's body

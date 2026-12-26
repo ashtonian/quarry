@@ -158,7 +158,8 @@ func (k routeKind) codes(requires bool) []quarryerr.Code {
 		codes = append(codes, documentCodes()...)
 		codes = append(codes, written...)
 		codes = append(codes, quarryerr.CodeDepthExceeded, quarryerr.CodeRequiredMember, quarryerr.CodeMemberNotWritable, quarryerr.CodeTooManyCreateRows,
-			quarryerr.CodeDuplicateBatchRows, quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled)
+			quarryerr.CodeDuplicateBatchRows, quarryerr.CodeConflictTargetUnscoped, quarryerr.CodeConflictTargetFilled,
+			quarryerr.CodeConflictTargetUnusable)
 	case kindReplace:
 		// A null member that would clear a stored value its operations
 		// allow no remove of is E2064.

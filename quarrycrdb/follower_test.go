@@ -68,7 +68,7 @@ func (r recording) Send(_ context.Context, _ backend.Request, steps ...sqlexec.S
 	return nil
 }
 
-func (r recording) Transact(_ context.Context, op backend.Request, _ time.Duration, apply func(sqlexec.Conn, backend.Request) error) error {
+func (r recording) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(backend.Violation) error, apply func(sqlexec.Conn, backend.Request) error) error {
 	*r.sent = append(*r.sent, "SAVEPOINT "+savepoint)
 	err := apply(r, op)
 	return err

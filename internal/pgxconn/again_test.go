@@ -40,9 +40,9 @@ func TestAgain_SaysWhichFailuresRunAgain(t *testing.T) {
 	}{
 		{"a serialization failure at a statement", serialization, true, true},
 		{"a deadlock at a statement", backend.StatementFailed("accounts", observe.StageOwner, "", classify(refusal("40P01"))), true, true},
-		{"a serialization failure at COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil)), true, true},
-		{"an ambiguous COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40003"), nil)), false, true},
-		{"the connection lost during COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil)), false, true},
+		{"a serialization failure at COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil, nil)), true, true},
+		{"an ambiguous COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40003"), nil, nil)), false, true},
+		{"the connection lost during COMMIT", backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil, nil)), false, true},
 		{"a COMMIT whose outcome is unknown after a serialization failure", fmt.Errorf("%w: %w", backend.ErrCommitUnknown, serialization), false, true},
 		{"a refusal at a statement", backend.StatementFailed("accounts", observe.StagePage, "", classify(refusal("23505"))), false, false},
 		{"the connection lost at a statement", backend.StatementFailed("accounts", observe.StagePage, "", classify(io.ErrUnexpectedEOF)), false, false},
@@ -68,8 +68,8 @@ func TestWriteAgain_NotAfterARefusal(t *testing.T) {
 // The retry hears that an attempt may run again only from a failed one, as
 // the transaction's rule says; without a retry each attempt runs once.
 func TestDB_AttemptsReportWhetherEachMayRunAgain(t *testing.T) {
-	serialization := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil))
-	unknown := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil))
+	serialization := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(refusal("40001"), nil, nil))
+	unknown := backend.StatementFailed("accounts", observe.StageCommit, "", commitOutcome(io.ErrUnexpectedEOF, nil, nil))
 	op := (*backend.Observing)(nil).Request("accounts", observe.OperationList)
 	for _, tc := range []struct {
 		name  string

@@ -37,8 +37,9 @@ type Step struct {
 	Violation func(backend.Violation) error
 }
 
-// Violated is err, a step's failure, as the provider reports it: the
-// error report, the step's Violation, gives the constraint violation
+// Violated is err, a step's failure or a COMMIT's, as the provider reports
+// it: the error report, the step's Violation or the one Conn.Transact was
+// given, gives the constraint violation
 // classify, the provider's reading of its driver's errors, finds in err,
 // or err as it is when it finds none or the step writes nothing (report
 // nil).
@@ -97,7 +98,12 @@ type Conn interface {
 	// (Atomic) once for all of them, and no read does, so a connection that
 	// takes no writes (a CockroachDB follower read) refuses them here,
 	// before anything is sent.
-	Transact(ctx context.Context, op backend.Request, settle time.Duration, apply func(tx Conn, op backend.Request) error) error
+	//
+	// violated is the error a violation of a constraint the database checks
+	// at the COMMIT is reported as, as a Step's Violation is a statement's;
+	// nil reports it as the database does. A savepoint's release checks
+	// none, so a transaction leaves it to its own COMMIT.
+	Transact(ctx context.Context, op backend.Request, settle time.Duration, violated func(backend.Violation) error, apply func(tx Conn, op backend.Request) error) error
 	// Snapshot runs read with every statement it sends reading one
 	// snapshot of the database. read sends what it must read before it can
 	// name the rest and returns the steps that end it, which Snapshot sends
@@ -136,7 +142,7 @@ func join(tx Conn) Conn {
 }
 
 // Transact runs apply in the transaction, as its request (op).
-func (c joined) Transact(_ context.Context, op backend.Request, _ time.Duration, apply func(tx Conn, op backend.Request) error) error {
+func (c joined) Transact(_ context.Context, op backend.Request, _ time.Duration, _ func(backend.Violation) error, apply func(tx Conn, op backend.Request) error) error {
 	err := apply(c, op)
 	return err
 }
@@ -229,7 +235,8 @@ type DB interface {
 // Tx is a transaction a caller holds and settles. Rollback of a
 // transaction already settled does nothing and returns nil. Commit's and
 // Rollback's errors are the causes (Transaction): a COMMIT whose outcome is
-// unknown wraps quarry.ErrCommitUnknown.
+// unknown wraps quarry.ErrCommitUnknown, and one a constraint refuses is a
+// *quarryerr.ConstraintError (backend.CommitViolation).
 type Tx interface {
 	Conn
 	Commit(ctx context.Context) error

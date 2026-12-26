@@ -229,7 +229,7 @@ func (e Executor) Update(ctx context.Context, req backend.UpdateRequest, sink ba
 	// The relation statements write pair tables and the owner's lifecycle
 	// column, no member's value.
 	related := e.violation(req.Resource, nil, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		// An attempt the provider runs again starts from an empty sink.
 		if op.Attempt > 1 {
 			sink.Reset()
@@ -562,7 +562,7 @@ func (e Executor) UpdateBatch(ctx context.Context, req backend.UpdateBatchReques
 		return members
 	}
 	violation := e.violation(req.Resource, patched, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -651,7 +651,14 @@ func (e Executor) Insert(ctx context.Context, req backend.InsertRequest, sink ba
 		})
 		steps[i].Violation = e.violation(req.Resource, created, req.KeyConstraint, index)
 	}
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	// At the COMMIT no statement tells the rows apart, so only a write of one
+	// row names it.
+	index := -1
+	if len(req.Rows) == 1 {
+		index = 0
+	}
+	violation := e.violation(req.Resource, created, req.KeyConstraint, index)
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}
@@ -711,7 +718,7 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 }
 
 // Atomic runs compose, requests a caller composes from what earlier ones
-// returned, as one write of table's: in one transaction, or under one
+// returned, as one write of res's: in one transaction, or under one
 // savepoint of the transaction the executor runs in (Conn.Transact),
 // settled once compose returns. compose runs its requests on exec, the
 // transaction joined (join): each sends its statements there directly,
@@ -720,12 +727,15 @@ func (e Executor) afterInsertSteps(req backend.InsertRequest, sink backend.Inser
 // returns, a request's included, means nothing any of them wrote is kept,
 // unless errors.Is(err, quarry.ErrCommitUnknown). The begin and the
 // settling of the transaction or savepoint are stages of a transaction
-// request of table (observe.OperationTransaction). A provider that runs its
+// request of res's table (observe.OperationTransaction). A provider that runs its
 // own transactions again (CockroachDB) runs compose again from the start,
-// exec reporting the attempt (backend.Request.Attempt).
-func (e Executor) Atomic(ctx context.Context, table string, compose func(ctx context.Context, exec Executor) error) error {
-	op := e.request(table, observe.OperationTransaction)
-	err := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+// exec reporting the attempt (backend.Request.Attempt). A constraint the
+// COMMIT finds violated is a violation of res's, whose key's constraint is
+// keyConstraint (backend.UpdateRequest.KeyConstraint).
+func (e Executor) Atomic(ctx context.Context, res *backend.Resource, keyConstraint string, compose func(ctx context.Context, exec Executor) error) error {
+	op := e.request(res.Table, observe.OperationTransaction)
+	violation := e.violation(res, nil, keyConstraint, -1)
+	err := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		exec := e.in(join(tx), op.Attempt)
 		composeErr := compose(ctx, exec)
 		return composeErr
@@ -749,7 +759,7 @@ func (e Executor) Delete(ctx context.Context, req backend.DeleteRequest, sink ba
 	}
 	op := e.request(req.Resource.Table, observe.OperationDelete)
 	violation := e.violation(req.Resource, nil, req.KeyConstraint, -1)
-	transactErr := e.conn.Transact(ctx, op, e.settle, func(tx Conn, op backend.Request) error {
+	transactErr := e.conn.Transact(ctx, op, e.settle, violation, func(tx Conn, op backend.Request) error {
 		if op.Attempt > 1 {
 			sink.Reset()
 		}

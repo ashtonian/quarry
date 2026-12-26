@@ -849,8 +849,14 @@ func (a *applier) applyDocument(parsed *ParsedPatch, target reflect.Value) error
 			array := op.arrayPath()
 			steps := []map[string]any{addOp(array+"/-", op.appended())}
 			current, ok := pointerValue(doc, array)
-			if !ok || current == nil {
+			_, isArray := current.([]any)
+			missing := !ok || current == nil
+			if missing {
 				steps = append([]map[string]any{addOp(array, []any{})}, steps...)
+			} else if !isArray {
+				// RFC 6902 adds a member named "-" to an object.
+				err = appendTargetError(op, array, i)
+				return err
 			}
 			doc, err = run.apply(doc, steps, slices.Repeat([]int{i}, len(steps)))
 			if err != nil {
@@ -1090,6 +1096,14 @@ func testValue(doc map[string]any, op *PatchOperation, index int) error {
 		return err
 	}
 	return nil
+}
+
+// appendTargetError refuses op, the patch's index-th, whose append meets a
+// value at path array that is no array.
+func appendTargetError(op *PatchOperation, array string, index int) error {
+	err := quarryerr.NewError(quarryerr.CodePatchValueInvalid, fmt.Sprintf("applying operation %d: the value at %s is not an array to append to", index, array),
+		quarryerr.WithPath(op.Path), quarryerr.WithIndex(index))
+	return err
 }
 
 // wireOp renders a parsed operation as an RFC 6902 operation object.
